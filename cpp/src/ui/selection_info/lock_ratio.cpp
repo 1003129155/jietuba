@@ -1,6 +1,7 @@
 #include "ui/selection_info/lock_ratio.h"
 #include "canvas/items/selection_item.h"
 #include "core/logger.h"
+#include <cmath>
 
 namespace jietuba {
 LockRatioLogic::LockRatioLogic(SelectionItem *selection_item) : item_(selection_item) { install_hook(); }
@@ -27,24 +28,26 @@ void LockRatioLogic::install_hook() {
 QRectF LockRatioLogic::constrain(const QRectF &rect, int handle) const {
     const double ratio = *ratio_;
     QRectF r(rect);
+    // The side that follows lands on whole pixels: a fractional selection is resampled on export
+    // and masked a pixel off.
     if (handle == SelectionItem::HANDLE_TOP_LEFT || handle == SelectionItem::HANDLE_TOP_RIGHT || handle == SelectionItem::HANDLE_BOTTOM_LEFT ||
         handle == SelectionItem::HANDLE_BOTTOM_RIGHT) {
         // Corners: width leads; top handles keep the bottom fixed, bottom handles the top.
-        const double h = ratio ? r.width() / ratio : r.height();
+        const double h = std::round(ratio ? r.width() / ratio : r.height());
         if (handle == SelectionItem::HANDLE_TOP_LEFT || handle == SelectionItem::HANDLE_TOP_RIGHT) r.setTop(r.bottom() - h);
         else r.setBottom(r.top() + h);
     } else if (handle == SelectionItem::HANDLE_LEFT || handle == SelectionItem::HANDLE_RIGHT) {
         // Left/right: width leads, height follows around the centre.
-        const double h = ratio ? r.width() / ratio : r.height();
-        const double cy = r.center().y();
-        r.setTop(cy - h / 2);
-        r.setBottom(cy + h / 2);
+        const double h = std::round(ratio ? r.width() / ratio : r.height());
+        const double top = std::round(r.center().y() - h / 2);
+        r.setTop(top);
+        r.setBottom(top + h);
     } else if (handle == SelectionItem::HANDLE_TOP || handle == SelectionItem::HANDLE_BOTTOM) {
         // Top/bottom: height leads, width follows around the centre.
-        const double w = ratio ? r.height() * ratio : r.width();
-        const double cx = r.center().x();
-        r.setLeft(cx - w / 2);
-        r.setRight(cx + w / 2);
+        const double w = std::round(ratio ? r.height() * ratio : r.width());
+        const double left = std::round(r.center().x() - w / 2);
+        r.setLeft(left);
+        r.setRight(left + w);
     }
     return r;
 }

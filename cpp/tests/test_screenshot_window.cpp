@@ -1084,6 +1084,42 @@ private slots:
         QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 280, 240));
     }
 
+    // Sizes the ratio does not divide still end on whole pixels, so the export is the capture itself.
+    void aLockedRatioKeepsTheSelectionOnWholePixels() {
+        QImage image(W, H, QImage::Format_ARGB32);
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) image.setPixel(x, y, qRgb(x % 256, y % 256, (x * 7 + y * 13) % 256));
+        if (window_) window_->cleanup_and_close();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        window_ = new ScreenshotWindow(config_, image, QRectF(0, 0, W, H));
+        QApplication::processEvents();
+        auto *window = window_.data();
+        drag(window, QPoint(50, 40), QPoint(249, 189));
+        window->info_panel->btn_lock->click();
+        const auto resize = [window](const QPoint &from, const QPoint &to) {
+            send_mouse(window, QEvent::MouseButtonPress, Qt::LeftButton, from, Qt::LeftButton);
+            send_mouse(window, QEvent::MouseMove, Qt::NoButton, to, Qt::LeftButton);
+            send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, to, Qt::NoButton);
+        };
+        const auto exported_matches = [window, &image] {
+            const auto rect = window->scene->selection_model->rect();
+            const auto out = window->action_handler->export_service.export_image(rect).convertToFormat(QImage::Format_RGB32);
+            return out == image.copy(rect.toRect()).convertToFormat(QImage::Format_RGB32);
+        };
+        // 213 wide: 159.75 high, around the middle.
+        resize(QPoint(250, 115), QPoint(263, 115));
+        QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 35, 213, 160));
+        QVERIFY(exported_matches());
+        // 221 wide from the corner: 165.75 high, from the top.
+        resize(QPoint(263, 195), QPoint(271, 195));
+        QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 35, 221, 166));
+        QVERIFY(exported_matches());
+        // 170 high from the top edge: 226.67 wide, around the middle.
+        resize(QPoint(160, 35), QPoint(160, 31));
+        QCOMPARE(window->scene->selection_model->rect(), QRectF(47, 31, 227, 170));
+        QVERIFY(exported_matches());
+    }
+
     // Holding the refresh button recaptures the screens behind the selection.
     void refreshReplacesTheBackground() {
         auto *window = open_with_selection();
