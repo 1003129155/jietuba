@@ -63,11 +63,12 @@ void CaptureOverlay::set_passthrough(bool enable) {
 void CaptureOverlay::paintEvent(QPaintEvent *) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    const int m = HIT_MARGIN / 2;
-    const QRect inner(m, m, width() - m * 2, height() - m * 2);
-    p.setPen(QPen(color_, BORDER_W));
+    // Whole pixels, from the area's outermost pixel outward: FrameRecorder insets 1 px,
+    // so no part of the border is recorded.
+    const double centre = HIT_MARGIN / 2 + 1 - BORDER_W / 2.0;
+    p.setPen(QPen(color_, BORDER_W, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
     p.setBrush(Qt::NoBrush);
-    p.drawRect(inner);
+    p.drawRect(QRectF(rect()).adjusted(centre, centre, -centre, -centre));
     p.end();
 }
 

@@ -311,6 +311,25 @@ private slots:
         auto *overlay = visible_window<CaptureOverlay>();
         QVERIFY(overlay);
         QCOMPARE(overlay->capture_rect(), QRect(50, 40, 200, 150));
+        // The border is 3 whole pixels from the area's outermost one outward; the recorder starts a pixel in.
+        const auto frame = overlay->grab().toImage();
+        const QPoint origin = overlay->capture_rect().topLeft() - overlay->geometry().topLeft();
+        const int right = origin.x() + 199, bottom = origin.y() + 149;
+        const auto alpha = [&frame](int x, int y) { return qAlpha(frame.pixel(x, y)); };
+        for (const int y : {origin.y() + 75, origin.y() - 2, bottom + 2}) {
+            QCOMPARE(alpha(origin.x() - 3, y), 0);
+            for (int x = origin.x() - 2; x <= origin.x(); ++x) QCOMPARE(alpha(x, y), 255);
+            for (int x = right; x <= right + 2; ++x) QCOMPARE(alpha(x, y), 255);
+            QCOMPARE(alpha(right + 3, y), 0);
+        }
+        for (const int x : {origin.x() + 100, origin.x() - 2, right + 2}) {
+            QCOMPARE(alpha(x, origin.y() - 3), 0);
+            for (int y = origin.y() - 2; y <= origin.y(); ++y) QCOMPARE(alpha(x, y), 255);
+            for (int y = bottom; y <= bottom + 2; ++y) QCOMPARE(alpha(x, y), 255);
+            QCOMPARE(alpha(x, bottom + 3), 0);
+        }
+        for (const QPoint &inside : {QPoint(origin.x() + 1, origin.y() + 75), QPoint(right - 1, origin.y() + 75), QPoint(origin.x() + 100, origin.y() + 1), QPoint(origin.x() + 100, bottom - 1)})
+            QCOMPARE(alpha(inside.x(), inside.y()), 0);
         QVERIFY(visible_window<RecordToolbar>());
         recording->close_all();
         QTRY_VERIFY(!recording);
