@@ -171,6 +171,7 @@ private:
     bool handle_edit_handle_hover(QMouseEvent *event, const QPointF &scene_pos);
     bool handle_selected_item_drag(QMouseEvent *event, const QPointF &scene_pos);
     void handle_edit_hover_detection(QMouseEvent *event, const QPointF &scene_pos);
+    bool forward_hover_move(QMouseEvent *event);
     void handle_hover_preview(const QPointF &scene_pos);
     QGraphicsItem *text_switch_target(const QPointF &scene_pos, QGraphicsItem *editing_item, Qt::KeyboardModifiers modifiers);
     bool scale_item_size(QGraphicsItem *item, double scale);

@@ -1006,17 +1006,27 @@ bool CanvasView::handle_selected_item_drag(QMouseEvent *event, const QPointF &sc
             QGraphicsView::mouseMoveEvent(event);
             return true;
         }
-        setCursor(QCursor(Qt::CrossCursor));
-        QGraphicsView::mouseMoveEvent(event);
+        if (forward_hover_move(event)) setCursor(QCursor(Qt::CrossCursor));
         return true;
     }
     return false;
 }
 
 void CanvasView::handle_edit_hover_detection(QMouseEvent *event, const QPointF &scene_pos) {
-    if (smart_edit_controller->handle_hover(event->pos(), scene_pos)) setCursor(QCursor(Qt::CrossCursor));
+    const bool hovering = smart_edit_controller->handle_hover(event->pos(), scene_pos);
+    if (!forward_hover_move(event)) return;
+    if (hovering) setCursor(QCursor(Qt::CrossCursor));
     else apply_tool_cursor();
+}
+
+// Once the move reaches the scene, Qt gives the viewport the cursor of the topmost item under the mouse
+// that has one. Returns true when no item has one and the view's own cursor applies; set before the
+// move instead, it would flash on every move.
+bool CanvasView::forward_hover_move(QMouseEvent *event) {
     QGraphicsView::mouseMoveEvent(event);
+    for (auto *item : items(event->pos()))
+        if (item->isEnabled() && item->hasCursor()) return false;
+    return true;
 }
 
 void CanvasView::handle_hover_preview(const QPointF &scene_pos) {
