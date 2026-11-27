@@ -1052,6 +1052,7 @@ int main(int argc, char **argv) {
     config->set_hotkey("ctrl+alt+shift+f9");
     config->set_global_hotkeys("clipboard", {"ctrl+alt+shift+f8", "", "", ""});
     MainApp main_app(argc, argv);
+    main_app.start_resident();
     if (QGuiApplication::platformName() != "windows") {
         qWarning("needs -platform windows: the tray and the capture use the real desktop");
         return 0;

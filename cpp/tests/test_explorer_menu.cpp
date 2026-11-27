@@ -2,9 +2,9 @@
 // verbs of the portable build and the preference file of the packaged one.
 #include "core/explorer_menu.h"
 #include "core/i18n.h"
+#include "core/instance_inbox.h"
+#include "core/instance_request.h"
 #include "core/package_identity.h"
-#include "core/pin_arguments.h"
-#include "core/pin_inbox.h"
 #include "core/pin_request_queue.h"
 #include "core/text_file.h"
 #include "settings/tool_settings.h"
@@ -28,12 +28,32 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <shellapi.h>
 
 using namespace jietuba;
 using explorer_menu::Menu;
 using explorer_menu::Mode;
 
 namespace {
+// The arguments after the program name, split as the program splits its own command line.
+QStringList split_command_line(const QString &command_line) {
+    QStringList args;
+    int count = 0;
+    LPWSTR *wide = CommandLineToArgvW(reinterpret_cast<LPCWSTR>(command_line.utf16()), &count);
+    for (int i = 1; i < count; ++i) args.append(QString::fromWCharArray(wide[i]));
+    LocalFree(wide);
+    return args;
+}
+
+CaptureRequest capture_of(const QString &action, CaptureRequest::Area area = CaptureRequest::Area::Select, const QRect &region = {}, int delay = 0) {
+    CaptureRequest request;
+    request.action = action;
+    request.area = area;
+    request.region = region;
+    request.delay = delay;
+    return request;
+}
+
 // ---- Registry helpers ----
 
 QString key_path(const QString &root, const QString &relative) { return root + "\\" + relative; }
@@ -66,6 +86,17 @@ quint64 last_write(const QString &path) {
 
 using Batches = QList<QStringList>;
 Batches batches_of(std::initializer_list<QStringList> lists) { return Batches(lists); }
+using Actions = QList<InstanceAction>;
+Actions actions_of(const QList<InstanceRequest> &requests) {
+    Actions actions;
+    for (const auto &request : requests) actions << request.action;
+    return actions;
+}
+InstanceRequest pin_request(const QStringList &files) { return {new_request_id(), PinFiles{files}}; }
+// A handler adding the files of each request to got.
+std::function<void(const InstanceRequest &)> collect_files(Batches &got) {
+    return [&got](const InstanceRequest &request) { got << std::get<PinFiles>(request.action).files; };
+}
 
 QString random_name() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 
@@ -177,36 +208,138 @@ private slots:
     // ---- The message ----
 
     void aRequestSurvivesPackingWithItsFilesInOrder() {
-        const PinRequest request{"id-1", {"C:\\a.png", "D:\\" + QString(QChar(0x56FE)) + QString(QChar(0x7247)) + ".jpg", "\\\\s\\h\\c.txt"}};
-        const auto data = pack_pin_request(request);
-        const auto parsed = parse_pin_request(data);
+        const PinFiles pin{{"C:\\a.png", "D:\\" + QString(QChar(0x56FE)) + QString(QChar(0x7247)) + ".jpg", "\\\\s\\h\\c.txt"}};
+        const auto data = pack_request({"id-1", pin});
+        const auto parsed = parse_request(data);
         QVERIFY(parsed);
         QCOMPARE(parsed->id, QString("id-1"));
-        QCOMPARE(parsed->files, request.files);
+        QCOMPARE(parsed->action, InstanceAction(pin));
         // Plain UTF-8 JSON.
         QVERIFY(data.startsWith("{"));
         QVERIFY(data.contains("\"files\""));
     }
 
     void malformedRequestsAreRefused() {
-        QVERIFY(!parse_pin_request({}));
-        QVERIFY(!parse_pin_request("not json"));
-        QVERIFY(!parse_pin_request("[]"));
-        QVERIFY(!parse_pin_request("{\"files\":[\"C:\\\\a.png\"]}"));
-        QVERIFY(!parse_pin_request("{\"id\":\"\",\"files\":[\"C:\\\\a.png\"]}"));
-        QVERIFY(!parse_pin_request("{\"id\":\"x\",\"files\":[]}"));
-        QVERIFY(!parse_pin_request("{\"id\":\"x\",\"files\":\"C:\\\\a.png\"}"));
-        QVERIFY(!parse_pin_request("{\"id\":\"x\",\"files\":[5]}"));
-        QVERIFY(!parse_pin_request("{\"id\":\"x\",\"files\":[\"C:\\\\a.png\",\"relative.png\"]}"));
-        QVERIFY(!parse_pin_request("{\"id\":7,\"files\":[\"C:\\\\a.png\"]}"));
+        QVERIFY(!parse_request({}));
+        QVERIFY(!parse_request("not json"));
+        QVERIFY(!parse_request("[]"));
+        QVERIFY(!parse_request("{\"files\":[\"C:\\\\a.png\"]}"));
+        QVERIFY(!parse_request("{\"id\":\"\",\"files\":[\"C:\\\\a.png\"]}"));
+        QVERIFY(!parse_request("{\"id\":\"x\",\"files\":[]}"));
+        QVERIFY(!parse_request("{\"id\":\"x\",\"files\":\"C:\\\\a.png\"}"));
+        QVERIFY(!parse_request("{\"id\":\"x\",\"files\":[5]}"));
+        QVERIFY(!parse_request("{\"id\":\"x\",\"files\":[\"C:\\\\a.png\",\"relative.png\"]}"));
+        QVERIFY(!parse_request("{\"id\":7,\"files\":[\"C:\\\\a.png\"]}"));
         const QByteArray long_id = QByteArray("{\"id\":\"") + QByteArray(65, 'a') + QByteArray("\",\"files\":[\"C:\\\\a.png\"]}");
-        QVERIFY(!parse_pin_request(long_id));
+        QVERIFY(!parse_request(long_id));
         QJsonArray many;
         for (int i = 0; i < 4097; ++i) many.append("C:\\a.png");
-        QVERIFY(!parse_pin_request(QJsonDocument(QJsonObject{{"id", "x"}, {"files", many}}).toJson()));
+        QVERIFY(!parse_request(QJsonDocument(QJsonObject{{"id", "x"}, {"files", many}}).toJson()));
     }
 
-    void newRequestIdsDiffer() { QVERIFY(new_pin_request_id() != new_pin_request_id()); }
+    void captureIsAskedForWithItsOwnOption() {
+        const auto plain = parse_capture_arguments({"--capture"});
+        QVERIFY(plain.requested && plain.valid);
+        QCOMPARE(plain.request, CaptureRequest{});
+        QVERIFY(parse_capture_arguments({"--pin", "C:\\a.png", "--capture"}).requested);
+        QVERIFY(!parse_capture_arguments({}).requested);
+        QVERIFY(!parse_capture_arguments({"--pin", "C:\\a.png"}).requested);
+        QVERIFY(pin_clipboard_requested({"--pin-clipboard"}));
+        QVERIFY(!pin_clipboard_requested({"--capture"}));
+    }
+
+    void captureOptionsAreReadFromTheCommandLine() {
+        QCOMPARE(parse_capture_arguments({"--capture=ocr"}).request, capture_of("ocr"));
+        QCOMPARE(parse_capture_arguments({"--full", "--capture=pin"}).request, capture_of("pin", CaptureRequest::Area::Full));
+        // Screens left of or above the primary one have negative coordinates.
+        QCOMPARE(parse_capture_arguments({"--region", "-1920,-40,800,600"}).request, capture_of({}, CaptureRequest::Area::Region, QRect(-1920, -40, 800, 600)));
+        QCOMPARE(parse_capture_arguments({"--capture", "--delay", "5"}).request, capture_of({}, CaptureRequest::Area::Select, {}, 5));
+        QCOMPARE(parse_capture_arguments({"--save", "D:\\shots\\"}).request.save_folder, QString("D:\\shots"));
+        for (const auto &action : capture_request_actions()) QVERIFY(parse_capture_arguments({"--capture=" + action}).valid);
+        // An option of a capture asks for one by itself.
+        for (const QStringList &args : {QStringList{"--full"}, {"--region", "0,0,10,10"}, {"--delay", "1"}, {"--save", "D:\\shots"}}) {
+            const auto parsed = parse_capture_arguments(args);
+            QVERIFY(parsed.requested && parsed.valid);
+            QVERIFY(parsed.request.action.isEmpty());
+        }
+    }
+
+    void aRelativeFolderIsTheCurrentDirectorysChild() {
+        QCOMPARE(parse_capture_arguments({"--save", "shots"}).request.save_folder, QDir::toNativeSeparators(QDir::current().filePath("shots")));
+        QCOMPARE(parse_capture_arguments({"--save", "."}).request.save_folder, QDir::toNativeSeparators(QDir::currentPath()));
+    }
+
+    // A file manager's current folder ends in a backslash; quoted, its closing quote comes escaped.
+    void aFolderEndingInABackslashKeepsTheOptionsAfterIt() {
+        const auto split = split_command_line("jietuba.exe --save \"D:\\my shots\\\" --capture=pin --full");
+        QCOMPARE(split.size(), 2);
+        const auto parsed = parse_capture_arguments(split);
+        QVERIFY(parsed.valid);
+        QCOMPARE(parsed.request.save_folder, QString("D:\\my shots"));
+        QCOMPARE(parsed.request.action, QString("pin"));
+        QCOMPARE(parsed.request.area, CaptureRequest::Area::Full);
+        QCOMPARE(parse_capture_arguments(split_command_line("jietuba.exe --capture --save \"D:\\shots\\\"")).request.save_folder, QString("D:\\shots"));
+    }
+
+    void malformedCaptureOptionsCaptureNothing() {
+        const QList<QStringList> malformed = {
+            {"--capture=nothing"}, {"--capture="}, {"--region"}, {"--region", "1,2,3"}, {"--region", "1,2,0,4"}, {"--region", "a,b,c,d"},
+            {"--delay"}, {"--delay", "-1"}, {"--delay", "61"}, {"--delay", "two"}, {"--save"}, {"--save", ""},
+            {"--full", "--region", "0,0,10,10"}, {"--region", "0,0,10,10", "--full"},
+        };
+        for (const auto &args : malformed) {
+            const auto parsed = parse_capture_arguments(args);
+            QVERIFY2(parsed.requested && !parsed.valid, qPrintable(args.join(' ')));
+        }
+        QVERIFY(parse_capture_arguments({"--delay", "60"}).valid);
+    }
+
+    void aCaptureRequestCarriesNoFiles() {
+        const auto data = pack_request({"c1", CaptureRequest{}});
+        QVERIFY(!data.contains("\"files\""));
+        // A capture as from the hotkey reads as earlier builds wrote and read it.
+        QVERIFY(data.contains("\"capture\":true"));
+        const auto parsed = parse_request(data);
+        QVERIFY(parsed);
+        QCOMPARE(parsed->id, QString("c1"));
+        QCOMPARE(parsed->action, InstanceAction(CaptureRequest{}));
+    }
+
+    void captureOptionsSurvivePacking() {
+        for (const auto &request : {capture_of("ocr"), capture_of("pin", CaptureRequest::Area::Full), capture_of({}, CaptureRequest::Area::Region, QRect(-5, 7, 30, 40), 9),
+                                    capture_of("record", CaptureRequest::Area::Select, {}, CaptureRequest::MAX_DELAY)}) {
+            const auto parsed = parse_request(pack_request({"c2", request}));
+            QVERIFY(parsed);
+            QCOMPARE(parsed->action, InstanceAction(request));
+        }
+        // Such a capture runs in the process that was asked: the folder is not sent.
+        auto saving = capture_of("copy");
+        saving.save_folder = "D:\\shots";
+        QVERIFY(!pack_request({"c3", saving}).contains("shots"));
+    }
+
+    void aClipboardPinIsAFlagOfItsOwn() {
+        const auto data = pack_request({"k1", PinClipboard{}});
+        QCOMPARE(data, QByteArray("{\"id\":\"k1\",\"pin_clipboard\":true}"));
+        const auto parsed = parse_request(data);
+        QVERIFY(parsed);
+        QCOMPARE(parsed->action, InstanceAction(PinClipboard{}));
+    }
+
+    void malformedCaptureRequestsAreRefused() {
+        QVERIFY(!parse_request("{\"capture\":true}"));
+        QVERIFY(!parse_request("{\"id\":\"x\",\"capture\":true,\"files\":[\"C:\\\\a.png\"]}"));
+        QVERIFY(!parse_request("{\"id\":\"x\",\"capture\":\"yes\"}"));
+        QVERIFY(!parse_request("{\"id\":\"x\",\"capture\":false}"));
+        for (const char *options : {"{\"action\":\"nothing\"}", "{\"action\":5}", "{\"area\":\"region\"}", "{\"area\":\"select\",\"region\":[0,0,9,9]}",
+                                    "{\"area\":\"region\",\"region\":[0,0,0,9]}", "{\"area\":\"region\",\"region\":[0,0,9]}", "{\"area\":\"region\",\"region\":[0,0,9.5,9]}",
+                                    "{\"area\":\"window\"}", "{\"delay\":61}", "{\"delay\":-1}", "{\"delay\":\"2\"}"})
+            QVERIFY2(!parse_request(QByteArray("{\"id\":\"x\",\"capture\":") + options + "}"), options);
+        QVERIFY(!parse_request("{\"id\":\"x\",\"pin_clipboard\":false}"));
+        QVERIFY(!parse_request("{\"id\":\"x\",\"pin_clipboard\":true,\"capture\":true}"));
+    }
+
+    void newRequestIdsDiffer() { QVERIFY(new_request_id() != new_request_id()); }
 
     void recentIdsRememberTheLastSixtyFour() {
         RecentRequestIds ids;
@@ -230,58 +363,70 @@ private slots:
 
     void theInboxHandsRequestsToItsHandler() {
         const QString name = "inbox-" + random_name();
-        PinInbox inbox(name);
+        InstanceInbox inbox(name);
         QVERIFY(inbox.valid());
-        Batches got;
-        inbox.set_handler([&got](const QStringList &files) { got << files; });
-        const auto result = send_pin_request(name, {"r1", {"C:\\a.png", "C:\\b.txt"}}, 2000);
+        QList<InstanceRequest> got;
+        inbox.set_handler([&got](const InstanceRequest &request) { got << request; });
+        const auto result = send_request(name, {"r1", PinFiles{{"C:\\a.png", "C:\\b.txt"}}}, 2000);
         QCOMPARE(result, SendResult::Delivered);
-        QCOMPARE(got, batches_of({QStringList{"C:\\a.png", "C:\\b.txt"}}));
+        QCOMPARE(actions_of(got), Actions({PinFiles{{"C:\\a.png", "C:\\b.txt"}}}));
+        QCOMPARE(send_request(name, {"c1", capture_of("ocr", CaptureRequest::Area::Full)}, 2000), SendResult::Delivered);
+        QCOMPARE(send_request(name, {"k1", PinClipboard{}}, 2000), SendResult::Delivered);
+        QCOMPARE(actions_of(got), Actions({PinFiles{{"C:\\a.png", "C:\\b.txt"}}, capture_of("ocr", CaptureRequest::Area::Full), PinClipboard{}}));
     }
 
     void aRequestSentAgainIsTakenButNotHandedOverTwice() {
         const QString name = "inbox-" + random_name();
-        PinInbox inbox(name);
+        InstanceInbox inbox(name);
         int calls = 0;
-        inbox.set_handler([&calls](const QStringList &) { ++calls; });
-        const PinRequest request{"same", {"C:\\a.png"}};
-        QCOMPARE(send_pin_request(name, request, 2000), SendResult::Delivered);
-        QCOMPARE(send_pin_request(name, request, 2000), SendResult::Delivered);
+        inbox.set_handler([&calls](const InstanceRequest &) { ++calls; });
+        const InstanceRequest request{"same", PinFiles{{"C:\\a.png"}}};
+        QCOMPARE(send_request(name, request, 2000), SendResult::Delivered);
+        QCOMPARE(send_request(name, request, 2000), SendResult::Delivered);
         QCOMPARE(calls, 1);
-        QCOMPARE(send_pin_request(name, {"other", {"C:\\a.png"}}, 2000), SendResult::Delivered);
+        QCOMPARE(send_request(name, {"other", PinFiles{{"C:\\a.png"}}}, 2000), SendResult::Delivered);
         QCOMPARE(calls, 2);
+        const InstanceRequest capture{"capture", CaptureRequest{}};
+        QCOMPARE(send_request(name, capture, 2000), SendResult::Delivered);
+        QCOMPARE(send_request(name, capture, 2000), SendResult::Delivered);
+        QCOMPARE(calls, 3);
     }
 
+    // File pins wait in order; of the captures and clipboard pins, repeats of one key press, the last waits.
     void requestsBeforeTheHandlerWaitForIt() {
         const QString name = "inbox-" + random_name();
-        PinInbox inbox(name);
-        QCOMPARE(send_pin_request(name, {"1", {"C:\\one.png"}}, 2000), SendResult::Delivered);
-        QCOMPARE(send_pin_request(name, {"2", {"C:\\two.png"}}, 2000), SendResult::Delivered);
-        Batches got;
-        inbox.set_handler([&got](const QStringList &files) { got << files; });
-        QCOMPARE(got, batches_of({QStringList{"C:\\one.png"}, QStringList{"C:\\two.png"}}));
-        QCOMPARE(send_pin_request(name, {"3", {"C:\\three.png"}}, 2000), SendResult::Delivered);
-        QCOMPARE(got.size(), 3);
+        InstanceInbox inbox(name);
+        QCOMPARE(send_request(name, {"1", PinFiles{{"C:\\one.png"}}}, 2000), SendResult::Delivered);
+        QCOMPARE(send_request(name, {"c1", CaptureRequest{}}, 2000), SendResult::Delivered);
+        QCOMPARE(send_request(name, {"2", PinFiles{{"C:\\two.png"}}}, 2000), SendResult::Delivered);
+        QCOMPARE(send_request(name, {"k1", PinClipboard{}}, 2000), SendResult::Delivered);
+        QCOMPARE(send_request(name, {"c2", capture_of("pin")}, 2000), SendResult::Delivered);
+        QList<InstanceRequest> got;
+        inbox.set_handler([&got](const InstanceRequest &request) { got << request; });
+        QCOMPARE(actions_of(got), Actions({PinFiles{{"C:\\one.png"}}, PinFiles{{"C:\\two.png"}}, capture_of("pin")}));
+        QCOMPARE(got.last().id, QString("c2"));
+        QCOMPARE(send_request(name, {"c3", CaptureRequest{}}, 2000), SendResult::Delivered);
+        QCOMPARE(got.size(), 4);
     }
 
     void aWindowOfAnotherNameIsNotFound() {
         const QString name = "inbox-" + random_name();
-        PinInbox inbox(name);
-        QCOMPARE(send_pin_request("inbox-" + random_name(), {"x", {"C:\\a.png"}}, 200), SendResult::NoWindow);
+        InstanceInbox inbox(name);
+        QCOMPARE(send_request("inbox-" + random_name(), pin_request({"C:\\a.png"}), 200), SendResult::NoWindow);
     }
 
     void messagesThatAreNotRequestsAreRefused() {
         const QString name = "inbox-" + random_name();
-        PinInbox inbox(name);
+        InstanceInbox inbox(name);
         int calls = 0;
-        inbox.set_handler([&calls](const QStringList &) { ++calls; });
+        inbox.set_handler([&calls](const InstanceRequest &) { ++calls; });
         HWND window = FindWindowExW(HWND_MESSAGE, nullptr, L"jietuba.PinRequest", name.toStdWString().c_str());
         QVERIFY(window);
         const auto send = [window](ULONG_PTR magic, const QByteArray &payload) {
             COPYDATASTRUCT data = {magic, static_cast<DWORD>(payload.size()), const_cast<char *>(payload.constData())};
             return SendMessageW(window, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&data));
         };
-        const QByteArray good = pack_pin_request({"m1", {"C:\\a.png"}});
+        const QByteArray good = pack_request({"m1", PinFiles{{"C:\\a.png"}}});
         QCOMPARE(send(0x4A544250, "garbage"), static_cast<LRESULT>(FALSE));
         QCOMPARE(send(1234, good), static_cast<LRESULT>(FALSE));
         QCOMPARE(calls, 0);
@@ -294,7 +439,7 @@ private slots:
         QVERIFY(name.endsWith(".exe"));
         QCOMPARE(name, name.toLower());
         const QString other = "inbox-" + random_name();
-        PinInbox inbox(other);
+        InstanceInbox inbox(other);
         HWND window = FindWindowExW(HWND_MESSAGE, nullptr, L"jietuba.PinRequest", other.toStdWString().c_str());
         QVERIFY(window);
         // Its parent is the system's message window, not the desktop.
@@ -355,20 +500,31 @@ private slots:
 
     void withARunningInstanceTheFilesGoToItsWindow() {
         const QString name = "route-" + random_name();
-        PinInbox inbox(name);
+        InstanceInbox inbox(name);
         Batches got;
-        inbox.set_handler([&got](const QStringList &files) { got << files; });
+        inbox.set_handler(collect_files(got));
         PrimaryInstance primary(name);
-        QCOMPARE(route_pin_request(primary, {"C:\\a.png", "C:\\b.png"}, {}, name), PinRoute::Delivered);
+        QCOMPARE(route_request(primary, pin_request({"C:\\a.png", "C:\\b.png"}), {}, name), RequestRoute::Delivered);
         QCOMPARE(got, batches_of({QStringList{"C:\\a.png", "C:\\b.png"}}));
         // Delivering does not make this process the primary one.
+        QVERIFY(!primary.holds());
+    }
+
+    void withARunningInstanceACaptureGoesToItsWindow() {
+        const QString name = "route-" + random_name();
+        InstanceInbox inbox(name);
+        QList<InstanceRequest> got;
+        inbox.set_handler([&got](const InstanceRequest &request) { got << request; });
+        PrimaryInstance primary(name);
+        QCOMPARE(route_request(primary, {new_request_id(), CaptureRequest{}}, {}, name), RequestRoute::Delivered);
+        QCOMPARE(actions_of(got), Actions({CaptureRequest{}}));
         QVERIFY(!primary.holds());
     }
 
     void withNobodyRunningThisProcessBecomesThePrimaryInstance() {
         const QString name = "route-" + random_name();
         PrimaryInstance primary(name);
-        QCOMPARE(route_pin_request(primary, {"C:\\a.png"}, {}, name), PinRoute::Primary);
+        QCOMPARE(route_request(primary, pin_request({"C:\\a.png"}), {}, name), RequestRoute::Primary);
         QVERIFY(primary.holds());
     }
 
@@ -377,12 +533,12 @@ private slots:
         RemoteHolder holder(name);
         QVERIFY(holder.held());
         PrimaryInstance primary(name);
-        PinDelivery quick;
+        RouteOptions quick;
         quick.deadline_ms = 300;
         quick.poll_ms = 20;
         QElapsedTimer waited;
         waited.start();
-        QCOMPARE(route_pin_request(primary, {"C:\\a.png"}, quick, name), PinRoute::TimedOut);
+        QCOMPARE(route_request(primary, pin_request({"C:\\a.png"}), quick, name), RequestRoute::TimedOut);
         QVERIFY(waited.elapsed() >= 280);
         QVERIFY(waited.elapsed() < 3000);
         QVERIFY(!primary.holds());
@@ -396,15 +552,15 @@ private slots:
         std::atomic<int> route{-1};
         std::thread sender([&route, name] {
             PrimaryInstance primary(name);
-            route = static_cast<int>(route_pin_request(primary, {"C:\\late.png"}, {5000, 1000, 20, {}}, name));
+            route = static_cast<int>(route_request(primary, pin_request({"C:\\late.png"}), {5000, 1000, 20, {}}, name));
         });
         QTest::qWait(200);
         QCOMPARE(route.load(), -1);
-        PinInbox inbox(name);
+        InstanceInbox inbox(name);
         Batches got;
-        inbox.set_handler([&got](const QStringList &files) { got << files; });
+        inbox.set_handler(collect_files(got));
         // The sender's message needs this thread's message loop.
-        QTRY_COMPARE_WITH_TIMEOUT(route.load(), static_cast<int>(PinRoute::Delivered), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(route.load(), static_cast<int>(RequestRoute::Delivered), 5000);
         sender.join();
         QCOMPARE(got, batches_of({QStringList{"C:\\late.png"}}));
     }
@@ -412,21 +568,21 @@ private slots:
     void withAdminModeTheElevatedInstanceIsStartedFirstAndItsWindowAwaited() {
         const QString name = "route-" + random_name();
         PrimaryInstance primary(name);
-        std::unique_ptr<PinInbox> elevated;
+        std::unique_ptr<InstanceInbox> elevated;
         Batches got;
         int starts = 0;
-        PinDelivery delivery;
-        delivery.start_elevated = [&] {
+        RouteOptions options;
+        options.start_elevated = [&] {
             ++starts;
             // The mutex was let go for the elevated instance before this was called.
             RemoteHolder probe(name);
             if (!probe.held()) return false;
             probe.stop();
-            elevated = std::make_unique<PinInbox>(name);
-            elevated->set_handler([&got](const QStringList &files) { got << files; });
+            elevated = std::make_unique<InstanceInbox>(name);
+            elevated->set_handler(collect_files(got));
             return true;
         };
-        QCOMPARE(route_pin_request(primary, {"C:\\a.png"}, delivery, name), PinRoute::Delivered);
+        QCOMPARE(route_request(primary, pin_request({"C:\\a.png"}), options, name), RequestRoute::Delivered);
         QCOMPARE(starts, 1);
         QCOMPARE(got, batches_of({QStringList{"C:\\a.png"}}));
         QVERIFY(!primary.holds());
@@ -436,14 +592,62 @@ private slots:
         const QString name = "route-" + random_name();
         PrimaryInstance primary(name);
         int starts = 0;
-        PinDelivery delivery;
-        delivery.start_elevated = [&starts] {
+        RouteOptions options;
+        options.start_elevated = [&starts] {
             ++starts;
             return false;
         };
-        QCOMPARE(route_pin_request(primary, {"C:\\a.png"}, delivery, name), PinRoute::Primary);
+        QCOMPARE(route_request(primary, pin_request({"C:\\a.png"}), options, name), RequestRoute::Primary);
         QCOMPARE(starts, 1);
         QVERIFY(primary.holds());
+    }
+
+    // ---- Where a --capture or --pin-clipboard start goes ----
+
+    void aCaptureGoesToTheResidentInstanceBeforeACaptureOnceProcess() {
+        const QString name = "route-" + random_name();
+        InstanceInbox resident(name);
+        InstanceInbox once(capture_once_inbox_name(name));
+        QList<InstanceRequest> at_resident, at_once;
+        resident.set_handler([&at_resident](const InstanceRequest &request) { at_resident << request; });
+        once.set_handler([&at_once](const InstanceRequest &request) { at_once << request; });
+        PrimaryInstance primary(name);
+        QVERIFY(hand_over_once_request(primary, {new_request_id(), capture_of("pin")}, name));
+        QCOMPARE(actions_of(at_resident), Actions({capture_of("pin")}));
+        QVERIFY(at_once.isEmpty());
+        QVERIFY(!primary.holds());
+    }
+
+    void withOnlyACaptureOnceProcessRunningItTakesTheRequest() {
+        const QString name = "route-" + random_name();
+        InstanceInbox once(capture_once_inbox_name(name));
+        QList<InstanceRequest> got;
+        once.set_handler([&got](const InstanceRequest &request) { got << request; });
+        PrimaryInstance primary(name);
+        QVERIFY(hand_over_once_request(primary, {new_request_id(), PinClipboard{}}, name));
+        QCOMPARE(actions_of(got), Actions({PinClipboard{}}));
+        // The mutex it claimed on the way stays free for a normal start.
+        QVERIFY(!primary.holds());
+        RemoteHolder normal_start(name);
+        QVERIFY(normal_start.held());
+    }
+
+    void withNothingRunningTheRequestStaysHere() {
+        const QString name = "route-" + random_name();
+        PrimaryInstance primary(name);
+        QVERIFY(!hand_over_once_request(primary, {new_request_id(), CaptureRequest{}}, name));
+        QVERIFY(!primary.holds());
+    }
+
+    // The process started for files becomes the resident instance rather than give them to one that ends soon.
+    void filesNeverGoToACaptureOnceProcess() {
+        const QString name = "route-" + random_name();
+        InstanceInbox once(capture_once_inbox_name(name));
+        int calls = 0;
+        once.set_handler([&calls](const InstanceRequest &) { ++calls; });
+        PrimaryInstance primary(name);
+        QCOMPARE(route_request(primary, pin_request({"C:\\a.png"}), {}, name), RequestRoute::Primary);
+        QCOMPARE(calls, 0);
     }
 
     // ---- Batches ----

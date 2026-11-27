@@ -30,6 +30,7 @@
 #include "ui/wait_bar.h"
 #include <QApplication>
 #include <QDateTime>
+#include <QEventLoopLocker>
 #include <QFileInfo>
 #include <QGraphicsItem>
 #include <QPixmap>
@@ -108,9 +109,10 @@ void ActionTools::handle_save(bool close_after) {
     finish_when_ready(selection_rect, [this, selection_rect, base_name] {
         const auto image = export_service.export_image(selection_rect);
         // The capture ends before the save window opens. That window runs once the click
-        // asking for it has returned, owning nothing of the capture, which is being deleted.
+        // asking for it has returned, owning nothing of the capture, which is being deleted;
+        // the application is held meanwhile.
         cleanup_and_close();
-        QTimer::singleShot(0, qApp, [image, base_name, config = config_manager, service = save_service] {
+        QTimer::singleShot(0, qApp, [hold = std::make_shared<QEventLoopLocker>(), image, base_name, config = config_manager, service = save_service] {
             save_image_interactively(nullptr, image, base_name, config, service);
         });
     });

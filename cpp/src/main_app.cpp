@@ -13,8 +13,8 @@
 #include "core/crash_handler.h"
 #include "core/elevation.h"
 #include "core/explorer_menu.h"
+#include "core/instance_inbox.h"
 #include "core/package_identity.h"
-#include "core/pin_inbox.h"
 #include "core/pin_request_queue.h"
 #include "core/game_mode_monitor.h"
 #include "ui/settings_ui/dialog.h"
@@ -58,10 +58,46 @@
 #include <QPainter>
 #include <QScreen>
 #include <QTimer>
+#include <QWidget>
+#include <QWindow>
+#include <unordered_map>
 
 namespace jietuba {
 namespace {
 QString tr_text(const char *text) { return i18n_tr(text, "MainApp"); }
+
+// Holds the application while its parent lives.
+class ApplicationHold : public QObject {
+public:
+    using QObject::QObject;
+private:
+    QEventLoopLocker hold_;
+};
+
+// Holds the application for each visible window, so a capture-once process lives while one is open. Most of
+// them are tool windows, which Qt's own last-window check leaves out. A minimised window stays visible to Qt.
+class VisibleWindowHolds : public QObject {
+public:
+    using QObject::QObject;
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        const auto type = event->type();
+        if ((type == QEvent::Show || type == QEvent::Hide) && watched->isWidgetType()) {
+            auto *widget = static_cast<QWidget *>(watched);
+            if (widget->isWindow()) hold(widget, widget->isVisible());
+        } else if (type == QEvent::Quit && watched == QCoreApplication::instance()) {
+            log_info(T("单次运行已结束，退出"), "MainApp");
+        }
+        return false;
+    }
+private:
+    void hold(QWidget *window, bool visible) {
+        if (!visible) holds_.erase(window);
+        else if (holds_.try_emplace(window).second) connect(window, &QObject::destroyed, this, &VisibleWindowHolds::forget, Qt::UniqueConnection);
+    }
+    void forget(QObject *window) { holds_.erase(window); }
+    std::unordered_map<QObject *, QEventLoopLocker> holds_;
+};
 }
 
 QIcon create_fallback_app_icon() {
@@ -166,7 +202,6 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     // Started before the hotkeys register, so a game already running keeps them from registering at all.
     game_mode_monitor = new GameModeMonitor(this);
     connect(game_mode_monitor, &GameModeMonitor::changed, this, &MainApp::on_game_mode_changed);
-    sync_game_mode_monitor();
     update_controller = new UpdateController(this, this);
     app->setProperty("_update_controller", QVariant::fromValue<QObject *>(update_controller));
     connect(app.get(), &QCoreApplication::aboutToQuit, update_controller, &UpdateController::cancel);
@@ -180,6 +215,8 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     // rebuilt in the background instead of on the next capture.
     display_watcher_ = new DisplayChangeWatcher([this] { on_display_changed(); }, this);
 
+    pin_requests_ = new PinRequestQueue([](const QStringList &files) { clipboard::pin_explorer_files(files, QCursor::pos()); }, PinRequestQueue::QUIET_MS, this);
+
     smart_translation_controller = new SmartTranslationController(this);
     smart_translation_controller->clipboard_monitor_available = [this] { return clipboard_manager && clipboard_manager->is_available() && clipboard_manager->is_monitoring(); };
     connect(this, &MainApp::clipboard_item_received, this, &MainApp::on_clipboard_item_received);
@@ -189,7 +226,20 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     // Start-up: OCR engine choice -> clipboard -> hotkeys and tray, then preloading of
     // capture -> toolbar -> OCR -> settings, then the main UI.
     preloader_ = std::make_unique<PreloadManager>(this);
-    preloader_->build_and_start();
+}
+
+void MainApp::start_resident() {
+    // The holds of work in flight only end a capture-once process.
+    QCoreApplication::setQuitLockEnabled(false);
+    sync_game_mode_monitor();
+    preloader_->start_resident();
+}
+
+void MainApp::start_once(const InstanceRequest &request) {
+    if (const auto *capture = std::get_if<CaptureRequest>(&request.action)) config_manager->set_save_folder_override(capture->save_folder);
+    QCoreApplication::setQuitLockEnabled(true);
+    app->installEventFilter(new VisibleWindowHolds(this));
+    preloader_->start_once(request);
 }
 
 bool MainApp::starting_up() const { return preloader_ && !preloader_->finished(); }
@@ -213,12 +263,12 @@ void MainApp::on_display_changed() {
 }
 
 bool MainApp::capture_busy() const {
-    return capture_pending_ || (screenshot_window && screenshot_window->session_active()) || quick_capture->busy();
+    return pending_capture_ || (screenshot_window && screenshot_window->session_active()) || quick_capture->busy();
 }
 
 void MainApp::on_about_to_quit() {
     delete screenshot_countdown_.data();
-    capture_pending_ = false;
+    pending_capture_.reset();
     set_trim_busy_check({});
     try {
         wait_for_clipboard_writes(3.0);
@@ -435,18 +485,30 @@ bool MainApp::activate_blocking_modal() {
 }
 
 void MainApp::start_screenshot() {
-    request_screenshot(false);
+    request_screenshot({});
 }
 
 void MainApp::start_delayed_screenshot() {
-    request_screenshot(true);
+    CaptureRequest request;
+    request.delay = ScreenshotCountdown::DEFAULT_SECONDS;
+    request_screenshot(request);
 }
 
 void MainApp::start_screen_recording() {
-    request_screenshot(false, true);
+    CaptureRequest request;
+    request.action = "record";
+    request_screenshot(request);
 }
 
-void MainApp::request_screenshot(bool delayed, bool record) {
+void MainApp::start_capture(const CaptureRequest &request) { request_screenshot(request); }
+
+void MainApp::run_request(const InstanceRequest &request) {
+    if (const auto *pin = std::get_if<PinFiles>(&request.action)) pin_requests_->add(pin->files);
+    else if (const auto *capture = std::get_if<CaptureRequest>(&request.action)) start_capture(*capture);
+    else pin_clipboard_image();
+}
+
+void MainApp::request_screenshot(const CaptureRequest &request) {
     if (update_preparing || quick_capture->busy()) return;
 
     // An active session: ignore the repeat and give focus back to the capture window.
@@ -468,7 +530,7 @@ void MainApp::request_screenshot(bool delayed, bool record) {
     // would block the new capture window's input; the modal window comes forward instead.
     if (activate_blocking_modal()) return;
     // Queued but not yet on screen: ignore the repeat.
-    if (capture_pending_) {
+    if (pending_capture_) {
         log_debug(T("截图进行中，忽略重复触发"), "MainApp");
         return;
     }
@@ -482,12 +544,11 @@ void MainApp::request_screenshot(bool delayed, bool record) {
     // An open clipboard window is captured like any window. Once the capture takes the focus it hides
     // unless kept open after pasting; kept open, it stays below the capture.
     // One event loop later, so windows just closed have left the screen.
-    capture_pending_ = true;
-    record_pending_ = record;
+    pending_capture_ = PendingCapture{request};
     quick_capture->set_capture_pending(true);
-    if (delayed) {
+    if (request.delay > 0) {
         auto *screen = QGuiApplication::screenAt(QCursor::pos());
-        auto *countdown = new ScreenshotCountdown(screen ? screen : QGuiApplication::primaryScreen());
+        auto *countdown = new ScreenshotCountdown(screen ? screen : QGuiApplication::primaryScreen(), request.delay);
         screenshot_countdown_ = countdown;
         connect(countdown, &ScreenshotCountdown::finished, this, [this, countdown] {
             screenshot_countdown_ = nullptr;
@@ -504,7 +565,14 @@ void MainApp::request_screenshot(bool delayed, bool record) {
 }
 
 void MainApp::capture_and_prepare_window() {
-    if (!capture_pending_) return;
+    if (!pending_capture_) return;
+    if (pending_capture_->request.area != CaptureRequest::Area::Select) {
+        // Held until the area's action holds the application itself.
+        const auto pending = std::exchange(pending_capture_, std::nullopt);
+        quick_capture->set_capture_pending(false);
+        capture_area(pending->request);
+        return;
+    }
     const bool include_cursor = config_manager->get_capture_include_cursor();
     std::shared_ptr<SystemCursor> cursor;
     QImage image;
@@ -514,14 +582,29 @@ void MainApp::capture_and_prepare_window() {
         std::tie(image, rect) = CaptureService().capture_all_screens(cursor);
     } catch (const std::exception &e) {
         log_exception(e, T("截图失败"));
-        capture_pending_ = false;
+        pending_capture_.reset();
         quick_capture->set_capture_pending(false);
         return;
     }
-    capture_pending_ = false;
+    // Held until the capture window holds the application itself.
+    const auto pending = std::exchange(pending_capture_, std::nullopt);
     quick_capture->set_capture_pending(false);
     on_capture_ready(image, rect, cursor);
-    if (record_pending_ && screenshot_window && screenshot_window->session_active()) screenshot_window->set_record_after_selection(true);
+    if (screenshot_window && screenshot_window->session_active()) screenshot_window->set_action_after_selection(pending->request.action);
+}
+
+void MainApp::capture_area(const CaptureRequest &request) {
+    QRect region = request.region.intersected(desktop_bounds());
+    if (request.area == CaptureRequest::Area::Full) {
+        auto *screen = QGuiApplication::screenAt(QCursor::pos());
+        if (!screen) screen = QGuiApplication::primaryScreen();
+        region = screen ? screen->geometry() : QRect();
+    }
+    if (region.width() < 2 || region.height() < 2) {
+        log_warning(T("截图区域不在屏幕上，不截图"), "MainApp");
+        return;
+    }
+    quick_capture->capture_area(region, request.action.isEmpty() ? QString("copy") : request.action);
 }
 
 void MainApp::on_capture_ready(const QImage &image, const QRectF &rect, std::shared_ptr<SystemCursor> cursor) {
@@ -535,6 +618,8 @@ void MainApp::on_capture_ready(const QImage &image, const QRectF &rect, std::sha
     quick_capture->set_capture_pending(true);
     // A new window per capture; the last one deletes itself when its capture ends.
     screenshot_window = new ScreenshotWindow(config_manager, image, rect, cursor);
+    // It lives on, hidden, while an action handed over by it finishes.
+    new ApplicationHold(screenshot_window);
     // After the capture global dragging resumes.
     connect(screenshot_window, &ScreenshotWindow::session_ended, quick_capture, &QuickCaptureController::sync_input_availability);
     connect(screenshot_window, &ScreenshotWindow::session_ended, this, &MainApp::release_clipboard_from_capture);
@@ -617,10 +702,9 @@ void MainApp::recreate_settings_window(std::optional<bool> reopen) {
     open_settings();
 }
 
-void MainApp::accept_pin_requests(PinInbox &inbox, const QStringList &initial_files) {
-    pin_requests_ = new PinRequestQueue([](const QStringList &files) { clipboard::pin_explorer_files(files, QCursor::pos()); }, PinRequestQueue::QUIET_MS, this);
-    if (!initial_files.isEmpty()) pin_requests_->add(initial_files);
-    inbox.set_handler([this](const QStringList &files) { pin_requests_->add(files); });
+void MainApp::accept_requests(InstanceInbox &inbox) {
+    // After the sender's message returns.
+    inbox.set_handler([this](const InstanceRequest &request) { QTimer::singleShot(0, this, [this, request] { run_request(request); }); });
 }
 
 void MainApp::sync_explorer_menu() { explorer_menu::sync(*config_manager); }
@@ -854,7 +938,7 @@ bool MainApp::quit_app() {
     }
     recording_quit_pending_ = nullptr;
     delete screenshot_countdown_.data();
-    capture_pending_ = false;
+    pending_capture_.reset();
     quick_capture->close();
     if (screen_annotation) screen_annotation->stop();
     // Ends an open capture; its window deletes itself.

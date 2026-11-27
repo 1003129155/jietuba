@@ -288,12 +288,36 @@ private slots:
         QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 200, 150));
     }
 
+    // The command line's --capture=<action>: the selection runs it with no toolbar in between.
+    void anActionAfterSelectionRunsInPlaceOfTheToolbar() {
+        auto *window = open();
+        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
+        window->set_action_after_selection("quick_save");
+        drag(window, QPoint(50, 40), QPoint(249, 189));
+        QVERIFY(!window->toolbar->isVisible());
+        QTRY_COMPARE(ended.count(), 1);
+        QCOMPARE(saved_files().size(), 1);
+        QCOMPARE(QImage(QDir(dir_.filePath("captures")).filePath(saved_files().first())).size(), QSize(200, 150));
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (qobject_cast<Toast *>(widget)) widget->close();
+    }
+
+    void editAfterSelectionKeepsTheToolbar() {
+        auto *window = open();
+        window->set_action_after_selection("edit");
+        drag(window, QPoint(50, 40), QPoint(249, 189));
+        QApplication::processEvents();
+        QVERIFY(window->toolbar->isVisible());
+        QVERIFY(window->session_active());
+        QVERIFY(saved_files().isEmpty());
+    }
+
     // The tray's recording entry: the selection opens the recording window over that region, with
     // no capture toolbar in between. A click that selects nothing keeps the capture open.
     void aRecordingCaptureOpensTheRecordingWindowOnceSelected() {
         config_->set_recording_format("mp4");
         auto *window = open();
-        window->set_record_after_selection(true);
+        window->set_action_after_selection("record");
         click(window, Qt::LeftButton, QPoint(80, 80));
         QApplication::processEvents();
         QVERIFY(!window->scene->selection_model->is_confirmed());

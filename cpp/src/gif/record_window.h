@@ -1,5 +1,6 @@
 #pragma once
 #include "gif/video_settings.h"
+#include <QEventLoopLocker>
 #include <QObject>
 #include <QPointer>
 #include <QRect>
@@ -103,6 +104,8 @@ private:
     // Re-record: a full reset from scratch.
     void on_rerecord();
 
+    // The application lives until the recording is saved or dropped.
+    QEventLoopLocker hold_;
     QRect rect_;
     AppState state_ = AppState::IDLE;
     FrameRecorder *recorder_ = nullptr;

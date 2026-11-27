@@ -323,6 +323,12 @@ if(BUILD_TESTING)
         target_compile_definitions(jietuba_main_app_tests PRIVATE JIETUBA_BARCODE_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
         add_test(NAME main_app_desktop COMMAND jietuba_main_app_tests -o ${JIETUBA_TEST_REPORTS}/main_app_desktop.txt,txt -platform windows)
         set_tests_properties(main_app_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
+        # The application object started for one capture; it reads the real screen but shows nothing on it.
+        qt_add_executable(jietuba_capture_once_tests tests/test_capture_once.cpp ${JIETUBA_ICON_QRC})
+        set_target_properties(jietuba_capture_once_tests PROPERTIES AUTORCC ON)
+        target_link_libraries(jietuba_capture_once_tests PRIVATE jietuba_lib Qt6::Test)
+        add_test(NAME capture_once COMMAND jietuba_capture_once_tests -o ${JIETUBA_TEST_REPORTS}/capture_once.txt,txt)
+        set_tests_properties(capture_once PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
         # Long screenshots of a page window on the real screen.
         qt_add_executable(jietuba_scroll_capture_tests tests/test_scroll_capture.cpp)
         target_link_libraries(jietuba_scroll_capture_tests PRIVATE jietuba_lib Qt6::Test)

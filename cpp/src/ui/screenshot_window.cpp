@@ -594,14 +594,18 @@ void ScreenshotWindow::on_selection_dragging_changed(bool is_dragging) {
 
 void ScreenshotWindow::on_selection_confirmed() {
     if (is_closing) return;
-    if (record_after_selection_) {
+    const QString action = action_after_selection_;
+    const bool runs_action = !action.isEmpty() && action != "edit";
+    if (runs_action && scene->selection_model->is_confirmed()) {
+        // Once: changing the selection afterwards confirms it again.
+        action_after_selection_.clear();
         // Queued: leaving the capture releases the scene that is still emitting this signal.
-        if (scene->selection_model->is_confirmed())
-            QTimer::singleShot(0, this, [this] {
-                if (!is_closing) start_gif_record_mode();
-            });
-        return;
+        QTimer::singleShot(0, this, [this, action] {
+            if (!is_closing) run_action_after_selection(action);
+        });
     }
+    const bool overlay_translation = action == "translate" && config_manager && config_manager->get_screenshot_translate_mode() != "compare";
+    if (runs_action && !overlay_translation) return;
     toolbar->show();
     // Raised only, not activated.
     toolbar->raise();
@@ -610,6 +614,23 @@ void ScreenshotWindow::on_selection_confirmed() {
     // The capture window keeps focus.
     activateWindow();
     setFocus();
+}
+
+void ScreenshotWindow::run_action_after_selection(const QString &action) {
+    if (action == "record") {
+        start_gif_record_mode();
+    } else if (action == "long_screenshot") {
+        start_long_screenshot_mode();
+    } else if (action == "translate") {
+        on_screenshot_translate();
+    } else if (action_handler) {
+        if (action == "copy") action_handler->handle_copy();
+        // The toolbar's pin copies as well.
+        else if (action == "pin" || action == "copy_pin") action_handler->handle_pin();
+        else if (action == "quick_save") action_handler->handle_quick_save();
+        else if (action == "ocr") action_handler->handle_text_recognize();
+        else if (action == "scan_code") action_handler->handle_scan_code();
+    }
 }
 
 void ScreenshotWindow::showEvent(QShowEvent *event) {

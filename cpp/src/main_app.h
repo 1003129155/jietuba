@@ -1,8 +1,10 @@
 #pragma once
 #include "app_version.h"
 #include "clipboard/core/models.h"
+#include "core/instance_request.h"
 #include "core/update_controller.h"
 #include <QApplication>
+#include <QEventLoopLocker>
 #include <QIcon>
 #include <QImage>
 #include <QPointer>
@@ -26,7 +28,7 @@ class DisplayChangeWatcher;
 class GameModeMonitor;
 class GifRecordWindow;
 class HotkeySystem;
-class PinInbox;
+class InstanceInbox;
 class PinRequestQueue;
 class PreloadManager;
 class QuickCaptureController;
@@ -54,6 +56,14 @@ class MainApp : public QObject, public UpdateHost {
 public:
     MainApp(int &argc, char **argv);
     ~MainApp() override;
+    // Tray, hotkeys and the clipboard watcher, until the user quits.
+    void start_resident();
+    // Only request, with nothing resident set up: a process started for one capture or clipboard pin while no
+    // instance ran, or saving to a folder of its own. A capture saving to its own folder sets that folder for the
+    // whole process. The process ends once nothing holds it: Qt quits the application when the last
+    // QEventLoopLocker lets go, held by start-up, a capture being prepared, taken or open, a recording,
+    // background work and each visible window.
+    void start_once(const InstanceRequest &request);
     int run();
 
     // Re-registers every global hotkey (screenshot, clipboard, smart translation).
@@ -69,10 +79,13 @@ public:
     void start_delayed_screenshot();
     // A capture whose selection opens the recording window.
     void start_screen_recording();
+    // A capture with the command line's options (--capture=<action>, --full, --region, --delay).
+    void start_capture(const CaptureRequest &request);
+    // What another process asked for, or this one's command line. Files are pinned in batches at the cursor.
+    void run_request(const InstanceRequest &request);
     void open_settings();
-    // Files to pin: those on this process's command line and the ones other processes hand over
-    // through inbox (Explorer's menu entry). Pinned in batches at the cursor.
-    void accept_pin_requests(PinInbox &inbox, const QStringList &initial_files);
+    // The requests later processes send to inbox run here (run_request).
+    void accept_requests(InstanceInbox &inbox);
     // Makes Explorer's right-click entry match the setting, the interface language and this
     // executable's place.
     void sync_explorer_menu();
@@ -161,8 +174,10 @@ private:
     // capture takes the focus back (a click, a paste). Released when the capture ends.
     void attach_clipboard_to_capture();
     void release_clipboard_from_capture();
-    void request_screenshot(bool delayed, bool record = false);
+    void request_screenshot(const CaptureRequest &request);
     void capture_and_prepare_window();
+    // Full and Region: taken at once and handed to the action, with no capture window unless the action needs one.
+    void capture_area(const CaptureRequest &request);
     // The settings window asks for the wizard: hide it and unregister hotkeys while the wizard runs.
     void on_wizard_requested();
     // Rebuilds the cached settings UI after a process-wide UI setting changes. reopen unset
@@ -179,9 +194,12 @@ private:
     void update_notification_identity();
 
     std::function<void()> tray_message_click_;
-    bool capture_pending_ = false;
-    // The pending capture is for recording.
-    bool record_pending_ = false;
+    // A capture asked for and not yet on screen: what it is for, holding the application meanwhile.
+    struct PendingCapture {
+        CaptureRequest request;
+        QEventLoopLocker hold;
+    };
+    std::optional<PendingCapture> pending_capture_;
     QPointer<ScreenshotCountdown> screenshot_countdown_;
     DisplayChangeWatcher *display_watcher_ = nullptr;
     PinRequestQueue *pin_requests_ = nullptr;

@@ -1,5 +1,5 @@
 #include "core/pin_request_queue.h"
-#include "core/pin_arguments.h"
+#include "core/instance_request.h"
 
 namespace jietuba {
 PinRequestQueue::PinRequestQueue(Sink sink, int quiet_ms, QObject *parent) : QObject(parent), sink_(std::move(sink)) {

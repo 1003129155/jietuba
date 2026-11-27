@@ -11,7 +11,8 @@ bool pause_if_idle();
 void resume();
 // Waits until no task runs; false when the time ran out first.
 bool wait_idle(double timeout_seconds);
-// Runs target on a detached thread. Throws std::runtime_error while paused.
+// Runs target on a detached thread, holding the application (QEventLoopLocker) until it ends. Throws
+// std::runtime_error while paused.
 void start_thread(std::function<void()> target, const QString &name = {});
 }
 }
