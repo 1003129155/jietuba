@@ -139,10 +139,12 @@ QWidget *create_misc_page(SettingsDialog *dialog) {
     } else {
         autostart_card->setChecked(config->get_autostart_enabled());
         // Task Manager's switch is the user's choice in Windows; the card tells about it rather than undoing it.
-        dialog->add_external_refresh([] { return autostart_disabled_by_system(); }, [dialog, autostart_card](bool disabled) {
+        dialog->add_external_refresh([] { return autostart_disabled_by_system(); }, [dialog, grp_startup, autostart_card](bool disabled) {
             autostart_card->setContent(disabled
                                            ? dialog->tr_text("Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.")
                                            : dialog->tr_text("Register in Windows startup via registry."));
+            // Answered after the window is shown, like the Store build's state.
+            grp_startup->refreshHeight();
         });
     }
     add_run_as_admin_card(dialog, grp_startup, autostart_card);

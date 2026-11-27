@@ -7,6 +7,7 @@
 #include "core/elevation.h"
 #include "core/i18n.h"
 #include "core/package_identity.h"
+#include "core/platform_utils.h"
 #include "core/resource_manager.h"
 #include "core/startup_task.h"
 #include "ocr/ocr_manager.h"
@@ -788,6 +789,27 @@ private slots:
         QVERIFY(!card->isChecked());
         QVERIFY(card->isEnabled());
         QVERIFY(!dialog.findChild<StartupTaskSwitch *>());
+    }
+
+    // Task Manager's switch shows on the other builds' card, read again when the window comes back.
+    void portableAutostartCardTellsWhenTaskManagerTurnedItOff() {
+        set_packaged_for_test(false);
+        set_autostart_disabled_by_system_for_test(true);
+        const auto restore = qScopeGuard([] {
+            set_autostart_disabled_by_system_for_test(std::nullopt);
+            set_packaged_for_test(std::nullopt);
+        });
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        auto *card = dialog.attr<SwitchSettingCard>("autostart_toggle");
+        QVERIFY(card);
+        const QString off = dialog.tr_text("Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.");
+        const QString usual = dialog.tr_text("Register in Windows startup via registry.");
+        QTRY_COMPARE(card->contentLabel->text(), off);
+        QVERIFY(card->isEnabled());
+        set_autostart_disabled_by_system_for_test(false);
+        dialog.refresh_external_state();
+        QTRY_COMPARE(card->contentLabel->text(), usual);
     }
 
     // The OCR list holds what can be chosen: Auto, the installed models in catalog order with ones
@@ -3642,36 +3664,65 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
-    // The Store build's autostart card with each of its texts, in every language, at every window
-    // scale and the minimum width: the title and description keep their lines and the card fits.
-    void storeAutostartCardFitsEveryLanguage() {
+    // The autostart card with each of its texts, the Store build's and the others', in every language,
+    // at every window scale and the minimum width: the title and description keep their lines and
+    // the card fits. The texts arrive after the window is shown.
+    void autostartCardFitsEveryLanguage() {
         // Text widths need real fonts, which the offscreen platform does not have.
         if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
         auto &scale = get_dialog_scale();
         const int percent_before = scale.percent();
         const QString language = I18nManager::get_current_language();
         const auto restore = qScopeGuard([&scale, percent_before, language] {
+            set_autostart_disabled_by_system_for_test(std::nullopt);
+            elevation::set_environment_for_test(std::nullopt, std::nullopt, std::nullopt);
+            set_packaged_for_test(std::nullopt);
             scale.set_percent(percent_before);
             I18nManager::load_language(language);
         });
+        using State = startup_task::State;
+        // An account that can elevate gets the administrator row, which folds the card into an expander.
+        struct Case {
+            const char *name;
+            std::optional<State> store;
+            bool off_in_task_manager = false;
+            QString account = elevation::STANDARD;
+        };
+        const Case cases[] = {{"Store, on", State::Enabled},
+                              {"Store, off in Windows", State::DisabledByUser},
+                              {"Store, by policy", State::DisabledByPolicy},
+                              {"Run entry", std::nullopt},
+                              {"Run entry, off in Task Manager", std::nullopt, true},
+                              {"Run entry with the administrator row, off in Task Manager", std::nullopt, true, elevation::CAN_ELEVATE}};
         QStringList problems;
-        for (const auto state : {startup_task::State::Enabled, startup_task::State::DisabledByUser, startup_task::State::DisabledByPolicy})
+        for (const auto &c : cases)
             for (const int percent : {100, 150, 200}) {
                 scale.set_percent(percent);
                 for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
                     QVERIFY(I18nManager::load_language(code));
-                    FakeStartupTask fake(state);
+                    std::optional<FakeStartupTask> fake;
+                    if (c.store) {
+                        fake.emplace(*c.store);
+                    } else {
+                        set_packaged_for_test(false);
+                        set_autostart_disabled_by_system_for_test(c.off_in_task_manager);
+                        elevation::set_environment_for_test(std::nullopt, c.account, std::nullopt);
+                    }
                     SettingsDialog dialog(config_, config_->get_hotkey());
                     dialog.fit_to_available({4000, dialog.height()});
                     dialog.build_all_pages();
                     dialog.resize(0, dialog.height());
                     dialog.show();
                     dialog.on_nav_changed(6, "other");
-                    QTRY_VERIFY(dialog.startup_task->state());
-                    QApplication::processEvents();
-                    const QString where = QString("%1 at %2%, state %3").arg(code).arg(percent).arg(static_cast<int>(state));
                     auto *card = dialog.attr<SwitchSettingCard>("autostart_toggle");
                     QVERIFY(card && card->isVisible());
+                    if (c.store) {
+                        QTRY_VERIFY(dialog.startup_task->state());
+                    } else if (c.off_in_task_manager) {
+                        QTRY_COMPARE(card->contentLabel->text(), dialog.tr_text("Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there."));
+                    }
+                    QApplication::processEvents();
+                    const QString where = QString("%1 at %2%, %3").arg(code).arg(percent).arg(c.name);
                     if (card->titleLabel->width() < card->titleLabel->sizeHint().width()) problems << where + ": the title is cut";
                     if (card->layout()->totalMinimumSize().width() > card->width()) problems << where + ": the card needs more width than it has";
                     auto *label = card->contentLabel;
