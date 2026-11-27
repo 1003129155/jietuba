@@ -1563,6 +1563,36 @@ private slots:
         QVERIFY(copied->hasFormat(QString("application/x-qt-windows-mime;value=\"%1\"").arg(QLatin1String(jb_clipboard_color_marker_format()))));
     }
 
+    // Each zoom step changes the sample size; a level reads as the largest zoom showing it.
+    void magnifierZoomStepsAlwaysChangeThePicture() {
+        QCOMPARE(config_->get_magnifier_zoom_min(), 2.0);
+        QCOMPARE(config_->get_magnifier_zoom_max(), 10.0);
+        const QList<QPair<double, int>> levels = {{2.0, 25}, {2.25, 21}, {2.5, 19}, {3.0, 17}, {3.25, 15},
+                                                  {4.0, 13}, {4.75, 11}, {6.0, 9}, {8.0, 7}, {10.0, 5}};
+        // A zoom saved by an older version opens on its level.
+        config_->set_magnifier_zoom(3.5);
+        auto *window = open();
+        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(120, 100), Qt::NoButton);
+        auto *magnifier = window->magnifier_overlay;
+        QCOMPARE(magnifier->get_zoom_factor(), 4.0);
+        while (magnifier->get_zoom_factor() > 2.0) magnifier->adjust_zoom(-1);
+        for (int i = 0; i < levels.size(); ++i) {
+            if (i > 0) magnifier->adjust_zoom(1);
+            QCOMPARE(magnifier->get_zoom_factor(), levels[i].first);
+            QCOMPARE(magnifier->sample_size(), levels[i].second);
+            QCOMPARE(config_->get_magnifier_zoom(), levels[i].first);
+        }
+        magnifier->adjust_zoom(1);
+        QCOMPARE(magnifier->get_zoom_factor(), 10.0);
+        for (int i = levels.size() - 2; i >= 0; --i) {
+            magnifier->adjust_zoom(-1);
+            QCOMPARE(magnifier->get_zoom_factor(), levels[i].first);
+        }
+        magnifier->adjust_zoom(-1);
+        QCOMPARE(magnifier->get_zoom_factor(), 2.0);
+        window->cleanup_and_close();
+    }
+
     // With the pointer on the selection's left edge, the cells left of the centre pixel are dimmed
     // and the border lies on the boundary between them; off, the magnified pixels stay as captured.
     void magnifierShowsTheSelectionEdge() {

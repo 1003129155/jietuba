@@ -36,12 +36,8 @@ MagnifierOverlay::MagnifierOverlay(QWidget *parent, CanvasScene *scene, CanvasVi
     const double default_zoom = defaults.value("magnifier_zoom").toDouble();
     zoom_min_ = defaults.value("magnifier_zoom_min").toDouble();
     zoom_max_ = defaults.value("magnifier_zoom_max").toDouble();
-    if (config_manager) {
-        zoom_factor_ = config_manager->get_magnifier_zoom();
-        zoom_factor_ = std::max(zoom_min_, std::min(zoom_max_, zoom_factor_));
-    } else {
-        zoom_factor_ = default_zoom;
-    }
+    zoom_factor_ = config_manager ? config_manager->get_magnifier_zoom() : default_zoom;
+    zoom_factor_ = level_zoom(std::max(zoom_min_, std::min(zoom_max_, zoom_factor_)));
     refresh_theme_colors();
     refresh_display_options();
     // Connection ends with this widget.
@@ -203,9 +199,24 @@ bool MagnifierOverlay::copy_color_info() {
     return true;
 }
 
+double MagnifierOverlay::level_zoom(double zoom) const {
+    const int size = sample_size_for(zoom);
+    while (zoom + ZOOM_STEP <= zoom_max_ + 1e-9 && sample_size_for(zoom + ZOOM_STEP) == size) zoom += ZOOM_STEP;
+    return std::min(zoom, zoom_max_);
+}
+
 void MagnifierOverlay::adjust_zoom(int delta) {
-    zoom_factor_ += delta * 0.25;
-    zoom_factor_ = std::max(zoom_min_, std::min(zoom_max_, zoom_factor_));
+    // Neighbouring steps often give the same sample size; each step moves on to the next size.
+    const double direction = delta > 0 ? ZOOM_STEP : -ZOOM_STEP;
+    double zoom = zoom_factor_;
+    for (int i = 0; i < std::abs(delta); ++i) {
+        const int size = sample_size_for(zoom);
+        do zoom += direction;
+        while (zoom >= zoom_min_ - 1e-9 && zoom <= zoom_max_ + 1e-9 && sample_size_for(zoom) == size);
+        zoom = level_zoom(std::max(zoom_min_, std::min(zoom_max_, zoom)));
+    }
+    if (zoom == zoom_factor_) return;
+    zoom_factor_ = zoom;
     if (config_manager) config_manager->set_magnifier_zoom(zoom_factor_);
     log_debug(T("调整倍数: {zoom_factor:.2f}x", {{"zoom_factor", zoom_factor_}}), "Magnifier");
     // The zoom changed, so the cached sample is stale.
@@ -213,10 +224,12 @@ void MagnifierOverlay::adjust_zoom(int delta) {
     update();
 }
 
-int MagnifierOverlay::sample_size() const {
-    const int size = std::max(static_cast<int>(SAMPLE_SIZE / zoom_factor_), 4);
+int MagnifierOverlay::sample_size_for(double zoom) {
+    const int size = std::max(static_cast<int>(SAMPLE_SIZE / zoom), 4);
     return size % 2 == 0 ? size + 1 : size;
 }
+
+int MagnifierOverlay::sample_size() const { return sample_size_for(zoom_factor_); }
 
 void MagnifierOverlay::paintEvent(QPaintEvent *) {
     if (!should_render()) return;
