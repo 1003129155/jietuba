@@ -2,6 +2,7 @@
 #include "core/constants.h"
 #include "core/elevation.h"
 #include "core/logger.h"
+#include "core/package_identity.h"
 #include "settings/tool_settings.h"
 #include <QDir>
 #include <QFile>
@@ -177,7 +178,8 @@ StartupEntries read_startup_entries(bool run_as_admin) {
 void align_startup(ToolSettingsManager &config, const QString &program, const std::function<StartupEntries(bool)> &read_entries,
                    const std::function<void(bool)> &write_run_entry) {
     // Until the welcome wizard or the settings page stores the switch, its default decides nothing.
-    if (!config.qsettings.contains(ToolSettingsManager::app_setting_path("autostart_enabled"))) return;
+    // The Store build has no Run entry: Windows keeps its startup task.
+    if (is_packaged() || !config.qsettings.contains(ToolSettingsManager::app_setting_path("autostart_enabled"))) return;
     const bool autostart = config.get_autostart_enabled();
     const bool run_as_admin = config.get_run_as_admin();
     const auto fix = fix_startup(autostart, run_as_admin, program, read_entries(autostart && run_as_admin));

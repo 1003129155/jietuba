@@ -8,6 +8,7 @@
 #include "core/platform_utils.h"
 #include "core/resource_manager.h"
 #include "core/shortcut_manager.h"
+#include "core/startup_task.h"
 #include "core/theme.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
@@ -533,6 +534,11 @@ void SettingsDialog::schedule_save() {
 void SettingsDialog::apply_startup() {
     auto *autostart_toggle = attr_widget("autostart_toggle");
     const bool autostart = checked_of(autostart_toggle);
+    if (uses_startup_task()) {
+        // Reset This Page can set the switch to what Windows does not allow; the task reports it back.
+        startup_task->request(autostart);
+        return;
+    }
     const bool was_admin = config_manager->get_run_as_admin();
     auto *admin_toggle = attr_widget("run_as_admin_toggle");
     config_manager->set_autostart_enabled(autostart);
@@ -1471,7 +1477,8 @@ void SettingsDialog::refresh_settings() {
     select_clipboard_separator(this, config_manager->get_clipboard_multi_paste_separator());
     if (clipboard_special_paste_entries) clipboard_special_paste_entries = special_paste::load(config_manager);
 
-    if (auto *toggle = attr_widget("autostart_toggle")) set_checked(toggle, config_manager->get_autostart_enabled());
+    // The Store build's switch follows Windows, not the settings.
+    if (auto *toggle = attr_widget("autostart_toggle"); toggle && !uses_startup_task()) set_checked(toggle, config_manager->get_autostart_enabled());
     if (auto *toggle = attr_widget("run_as_admin_toggle")) set_checked(toggle, config_manager->get_run_as_admin());
     if (auto *toggle = attr_widget("show_main_window_toggle")) set_checked(toggle, config_manager->get_show_main_window());
     if (auto *toggle = attr_widget("auto_update_toggle")) set_checked(toggle, config_manager->get_auto_update());

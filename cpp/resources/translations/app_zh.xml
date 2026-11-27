@@ -795,6 +795,10 @@ Replace it?</source>
         <translation>通过注册表注册 Windows 开机启动。</translation>
     </message>
     <message>
+        <source>Start automatically when you sign in to Windows.</source>
+        <translation>登录 Windows 时自动启动。</translation>
+    </message>
+    <message>
         <source>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</source>
         <translation>已在任务管理器的「启动应用」中被禁用，登录时 Windows 不会启动它。可到那里重新启用。</translation>
     </message>
@@ -8168,6 +8172,17 @@ Replace it?</source>
     <message>
         <source>Upload</source>
         <translation>上传</translation>
+    </message>
+</context>
+<context>
+    <name>StartupTask</name>
+    <message>
+        <source>Turned off in Windows' Startup apps, so it will not start at sign-in. Turn it back on in Settings &gt; Apps &gt; Startup.</source>
+        <translation>已在 Windows 的「启动应用」中关闭，登录时不会启动。可到「设置 → 应用 → 启动」重新打开。</translation>
+    </message>
+    <message>
+        <source>Set by your organization's policy and cannot be changed here.</source>
+        <translation>由组织的策略设定，无法在这里更改。</translation>
     </message>
 </context>
 </TS>

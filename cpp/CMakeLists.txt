@@ -35,6 +35,8 @@ target_compile_definitions(jietuba_lib PUBLIC NOMINMAX)
 target_link_libraries(jietuba_lib PUBLIC Qt6::Widgets Qt6::Svg)
 if(WIN32)
     target_link_libraries(jietuba_lib PUBLIC user32 gdi32 shell32 shcore dwmapi ole32 oleaut32 oleacc winhttp version secur32)
+    # The Windows Runtime activation the C++/WinRT headers in the Windows SDK call (core/startup_task).
+    target_link_libraries(jietuba_lib PUBLIC runtimeobject)
 endif()
 # Barcode decoding: the same zxing-cpp release the reference's Python wheel is built from.
 include(FetchContent)
@@ -422,7 +424,7 @@ if(BUILD_TESTING)
                  wizardMouseGridFitsEveryLanguage wizardFinishPageFitsEveryLanguage
                  longScreenshotMousePageFitsEveryLanguage fileNameDialogFitsEveryLanguageAndFollowsWindowScale fileNameDialogDoesNotMoveWhileTyping
                  fileNameDialogErrorsStayVisibleAndKeepPastedText saveOptionCardsFitEveryLanguage explorerMenuCardFitsEveryLanguageAtEveryScale
-                 settingsStyleDialogsFitEveryLanguage)
+                 settingsStyleDialogsFitEveryLanguage storeAutostartCardFitsEveryLanguage)
         set_tests_properties(settings_window_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
         add_test(NAME settings_nav_desktop COMMAND jietuba_settings_window_tests -o ${JIETUBA_TEST_REPORTS}/settings_nav_desktop.txt,txt -platform windows
                  navigationFitsEveryLanguageAtEveryScale)

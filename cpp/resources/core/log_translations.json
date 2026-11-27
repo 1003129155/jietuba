@@ -407,6 +407,8 @@
 "已创建管理员计划任务": "Administrator task created",
 "已创建钉图窗口": "Pin window created",
 "已删除开机自启注册表项": "Autostart registry entry removed",
+"已请求开启开机自启任务，当前状态: {state}": "Asked to enable the startup task; its state is now: {state}",
+"已关闭开机自启任务，当前状态: {state}": "Startup task disabled; its state is now: {state}",
 "已复制设置: {source} → {target}": "Settings copied: {source} → {target}",
 "旧设置已迁移过，不再复制: {source}": "Old settings were already migrated, not copied again: {source}",
 "无法写入设置文件: {path}": "Could not write the settings file: {path}",

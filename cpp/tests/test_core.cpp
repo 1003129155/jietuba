@@ -7,6 +7,7 @@
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
+#include "core/startup_task.h"
 #include "settings/tool_settings.h"
 #include <QCoreApplication>
 #include <QDir>
@@ -15,8 +16,11 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QScopeGuard>
+#include <QSemaphore>
 #include <QTemporaryDir>
 #include <QTest>
+#include <atomic>
 #include <stdexcept>
 #include <windows.h>
 
@@ -314,6 +318,156 @@ private slots:
         const QString packaged = elevation::elevation_state();
         jietuba::set_packaged_for_test(std::nullopt);
         QCOMPARE(packaged, elevation::STANDARD);
+    }
+
+    // Only Disabled and Enabled are the program's to change; the user's and a policy's choices say why.
+    void startupTaskStatesDecideTheSwitch() {
+        using startup_task::State;
+        struct Case {
+            State state;
+            bool on, locked, reason;
+        };
+        for (const auto &c : {Case{State::Disabled, false, false, false}, Case{State::Enabled, true, false, false}, Case{State::DisabledByUser, false, true, true},
+                              Case{State::DisabledByPolicy, false, true, true}, Case{State::EnabledByPolicy, true, true, true}, Case{State::Unavailable, false, true, false}}) {
+            QCOMPARE(startup_task::is_on(c.state), c.on);
+            QCOMPARE(startup_task::is_locked(c.state), c.locked);
+            QCOMPARE(!startup_task::locked_reason(c.state).isEmpty(), c.reason);
+        }
+        QCOMPARE(startup_task::locked_reason(State::EnabledByPolicy), startup_task::locked_reason(State::DisabledByPolicy));
+        // Each language names the page of Windows Settings in its own words.
+        const std::pair<const char *, QString> pages[] = {{"zh", QString::fromUtf8("设置 → 应用 → 启动")}, {"zh_TW", QString::fromUtf8("設定 → 應用程式 → 啟動")},
+                                                          {"en", "Settings > Apps > Startup"}, {"ja", QString::fromUtf8("設定 > アプリ > スタートアップ")},
+                                                          {"ko", QString::fromUtf8("설정 > 앱 > 시작 프로그램")}};
+        for (const auto &[code, page] : pages) {
+            XmlTranslator translator;
+            QVERIFY(translator.load_from_xml(QString(":/translations/app_%1.xml").arg(code)));
+            QCoreApplication::installTranslator(&translator);
+            const auto uninstall = qScopeGuard([&translator] { QCoreApplication::removeTranslator(&translator); });
+            QVERIFY2(startup_task::locked_reason(State::DisabledByUser).contains(page), code);
+            QVERIFY2(startup_task::locked_reason(State::DisabledByPolicy) != startup_task::locked_reason(State::DisabledByUser), code);
+        }
+    }
+
+    // Tests never reach Windows: under the sandbox the calls answer Unavailable unless a backend is set.
+    void startupTaskCallsStayInsideTests() {
+        startup_task::set_backend_for_test(std::nullopt);
+        QVERIFY(!test_sandbox_dir().isEmpty());
+        QCOMPARE(startup_task::query(), startup_task::State::Unavailable);
+        QCOMPARE(startup_task::enable(), startup_task::State::Unavailable);
+        QCOMPARE(startup_task::disable(), startup_task::State::Unavailable);
+    }
+
+    // A read that started before a change answers after it with the old state; the change's answer stays.
+    void aStartupTaskReadOverlappingAChangeIsDropped() {
+        using startup_task::State;
+        QSemaphore release_read;
+        std::atomic<int> reads{0}, reads_done{0}, enables{0};
+        startup_task::set_backend_for_test(startup_task::Backend{[&] {
+                                                                      ++reads;
+                                                                      release_read.acquire();
+                                                                      ++reads_done;
+                                                                      return State::Disabled;
+                                                                  },
+                                                                  [&] {
+                                                                      ++enables;
+                                                                      return State::Enabled;
+                                                                  },
+                                                                  [] { return State::Disabled; }});
+        const auto restore = qScopeGuard([] { startup_task::set_backend_for_test(std::nullopt); });
+        StartupTaskSwitch task;
+        QList<State> reported;
+        connect(&task, &StartupTaskSwitch::state_changed, &task, [&reported](State state) { reported << state; });
+        task.refresh();
+        QTRY_COMPARE(reads.load(), 1);
+        task.set_on(true);
+        QTRY_COMPARE(reported, QList<State>{State::Enabled});
+        release_read.release();
+        QTRY_COMPARE(reads_done.load(), 1);
+        QTest::qWait(50);
+        QCOMPARE(reported, QList<State>{State::Enabled});
+        QCOMPARE(task.state(), std::optional<State>(State::Enabled));
+        QCOMPARE(enables.load(), 1);
+    }
+
+    // While a change runs, reads and further changes wait for its answer instead of racing it.
+    void aStartupTaskChangeHoldsOffReadsAndChanges() {
+        using startup_task::State;
+        QSemaphore release_change;
+        std::atomic<int> reads{0}, disables{0};
+        startup_task::set_backend_for_test(startup_task::Backend{[&] {
+                                                                      ++reads;
+                                                                      return State::Enabled;
+                                                                  },
+                                                                  [] { return State::Enabled; },
+                                                                  [&] {
+                                                                      ++disables;
+                                                                      release_change.acquire();
+                                                                      return State::Disabled;
+                                                                  }});
+        const auto restore = qScopeGuard([] { startup_task::set_backend_for_test(std::nullopt); });
+        StartupTaskSwitch task;
+        QList<State> reported;
+        connect(&task, &StartupTaskSwitch::state_changed, &task, [&reported](State state) { reported << state; });
+        QVERIFY(!task.state());
+        task.set_on(false);
+        QTRY_COMPARE(disables.load(), 1);
+        task.refresh();
+        task.set_on(true);
+        task.set_on(false);
+        release_change.release();
+        QTRY_COMPARE(reported, QList<State>{State::Disabled});
+        QTest::qWait(50);
+        QCOMPARE(reads.load(), 0);
+        QCOMPARE(disables.load(), 1);
+        // Afterwards a read goes through.
+        task.refresh();
+        QTRY_COMPARE(reported, (QList<State>{State::Disabled, State::Enabled}));
+    }
+
+    // A request waits for Windows, skips what already matches, and puts a locked switch back.
+    void aStartupTaskRequestOnlyChangesWhatWindowsAllows() {
+        using startup_task::State;
+        std::atomic<State> current{State::DisabledByUser};
+        std::atomic<int> enables{0}, disables{0};
+        startup_task::set_backend_for_test(startup_task::Backend{[&] { return current.load(); },
+                                                                  [&] {
+                                                                      ++enables;
+                                                                      return State::Enabled;
+                                                                  },
+                                                                  [&] {
+                                                                      ++disables;
+                                                                      return State::Disabled;
+                                                                  }});
+        const auto restore = qScopeGuard([] { startup_task::set_backend_for_test(std::nullopt); });
+        StartupTaskSwitch task;
+        QList<State> reported;
+        connect(&task, &StartupTaskSwitch::state_changed, &task, [&reported](State state) { reported << state; });
+        // Nothing is known yet.
+        task.request(true);
+        QTest::qWait(50);
+        QCOMPARE(enables.load(), 0);
+        QVERIFY(reported.isEmpty());
+        task.refresh();
+        QTRY_COMPARE(reported, QList<State>{State::DisabledByUser});
+        // Locked off by the user: no change, and the state comes back to reset the switch.
+        task.request(true);
+        QCOMPARE(reported, (QList<State>{State::DisabledByUser, State::DisabledByUser}));
+        // Already off: nothing to report.
+        task.request(false);
+        QCOMPARE(reported.size(), 2);
+        QCOMPARE(enables.load() + disables.load(), 0);
+        current = State::Disabled;
+        task.refresh();
+        QTRY_COMPARE(reported.size(), 3);
+        task.request(true);
+        QTRY_COMPARE(reported.size(), 4);
+        QCOMPARE(reported.last(), State::Enabled);
+        QCOMPARE(enables.load(), 1);
+        task.request(true);
+        QCOMPARE(enables.load(), 1);
+        task.request(false);
+        QTRY_COMPARE(reported.last(), State::Disabled);
+        QCOMPARE(disables.load(), 1);
     }
 
     void elevationHandOff() {

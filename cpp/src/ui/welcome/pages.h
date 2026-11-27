@@ -1,4 +1,5 @@
 #pragma once
+#include "core/startup_task.h"
 #include "ui/welcome/base_page.h"
 #include <functional>
 #include <QMap>
@@ -153,7 +154,12 @@ private:
     // Autostart and automatic updates in one card, for builds that update themselves.
     QWidget *make_startup_update_card();
     void retranslate_startup_tooltips();
+    void show_startup_task(startup_task::State state);
+    // Why the Store build's switch cannot be changed, or what it does.
+    QString autostart_description() const;
     ToolSettingsManager *config_;
+    // The Store build's startup task; null in other builds.
+    StartupTaskSwitch *startup_task_ = nullptr;
     WelcomeToggleSwitch *auto_update_switch_ = nullptr;
     QLabel *startup_title_ = nullptr, *auto_update_lbl_ = nullptr;
     WelcomeToggleSwitch *autostart_switch_ = nullptr;

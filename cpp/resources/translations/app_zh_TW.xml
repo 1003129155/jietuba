@@ -797,6 +797,10 @@ Replace it?</source>
         <translation>透過登錄檔註冊 Windows 開機啟動。</translation>
     </message>
     <message>
+        <source>Start automatically when you sign in to Windows.</source>
+        <translation>登入 Windows 時自動啟動。</translation>
+    </message>
+    <message>
         <source>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</source>
         <translation>已在工作管理員的「啟動應用程式」中被停用，登入時 Windows 不會啟動它。可到那裡重新啟用。</translation>
     </message>
@@ -8547,6 +8551,17 @@ Replace it?</source>
     <message>
         <source>Upload</source>
         <translation>上傳</translation>
+    </message>
+</context>
+<context>
+    <name>StartupTask</name>
+    <message>
+        <source>Turned off in Windows' Startup apps, so it will not start at sign-in. Turn it back on in Settings &gt; Apps &gt; Startup.</source>
+        <translation>已在 Windows 的「啟動應用程式」中關閉，登入時不會啟動。可到「設定 → 應用程式 → 啟動」重新開啟。</translation>
+    </message>
+    <message>
+        <source>Set by your organization's policy and cannot be changed here.</source>
+        <translation>由組織的原則設定，無法在這裡變更。</translation>
     </message>
 </context>
 </TS>

@@ -796,6 +796,10 @@ Replace it?</translation>
         <translation>Register in Windows startup via registry.</translation>
     </message>
     <message>
+        <source>Start automatically when you sign in to Windows.</source>
+        <translation>Start automatically when you sign in to Windows.</translation>
+    </message>
+    <message>
         <source>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</source>
         <translation>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</translation>
     </message>
@@ -8120,6 +8124,17 @@ Replace it?</translation>
     <message>
         <source>Upload</source>
         <translation>Upload</translation>
+    </message>
+</context>
+<context>
+    <name>StartupTask</name>
+    <message>
+        <source>Turned off in Windows' Startup apps, so it will not start at sign-in. Turn it back on in Settings &gt; Apps &gt; Startup.</source>
+        <translation>Turned off in Windows' Startup apps, so it will not start at sign-in. Turn it back on in Settings &gt; Apps &gt; Startup.</translation>
+    </message>
+    <message>
+        <source>Set by your organization's policy and cannot be changed here.</source>
+        <translation>Set by your organization's policy and cannot be changed here.</translation>
     </message>
 </context>
 </TS>
