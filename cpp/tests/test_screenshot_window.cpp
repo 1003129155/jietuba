@@ -1536,6 +1536,50 @@ private slots:
         }
     }
 
+    // At every zoom and toolbar scale, with or without the grid and right up to the capture's
+    // corners, both crosshair lines run through the middle of the pointed pixel's square cell.
+    void magnifierCrosshairCrossesTheMiddleOfThePointedPixel() {
+        QImage unique(W, H, QImage::Format_RGB32);
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) unique.setPixel(x, y, qRgb(x & 0xFF, y & 0xFF, ((x >> 8) << 4) | (y >> 8)));
+        const auto restore = qScopeGuard([] { get_ui_scale().set_percent(100); });
+        QStringList off;
+        for (const int percent : {100, 125, 150}) {
+            get_ui_scale().set_percent(percent);
+            const QRect mag(0, 0, scaled(MagnifierOverlay::BASE_MAG_WIDTH), scaled(MagnifierOverlay::BASE_MAG_HEIGHT));
+            // A 2 px line drawn on a whole pixel covers the pixels either side of that edge.
+            const QPointF line(mag.width() / 2, mag.height() / 2);
+            for (const bool grid : {false, true}) {
+                config_->set_app_setting("magnifier_grid", grid);
+                const double zoom_min = config_->get_magnifier_zoom_min(), zoom_max = config_->get_magnifier_zoom_max();
+                for (double zoom = zoom_min; zoom <= zoom_max + 1e-9; zoom += 0.25) {
+                    config_->set_magnifier_zoom(zoom);
+                    auto *window = open();
+                    auto *magnifier = window->magnifier_overlay;
+                    for (const QPoint pointer : {QPoint(120, 100), QPoint(0, 0), QPoint(W - 1, H - 1)}) {
+                        send_mouse(window, QEvent::MouseMove, Qt::NoButton, pointer, Qt::NoButton);
+                        QVERIFY(magnifier->should_render());
+                        magnifier->set_sample_image(unique, QRectF(0, 0, W, H));
+                        const auto image = magnifier->grab().toImage();
+                        // The cell's extent from the pixels the crosshair and grid leave visible.
+                        const QRgb pointed = unique.pixel(pointer);
+                        QRect cell;
+                        for (int y = mag.top(); y <= mag.bottom(); ++y)
+                            for (int x = mag.left(); x <= mag.right(); ++x)
+                                if (image.pixel(x, y) == pointed) cell |= QRect(x, y, 1, 1);
+                        const QPointF middle(cell.left() + cell.width() / 2.0, cell.top() + cell.height() / 2.0);
+                        const double dx = (line.x() - middle.x()) / cell.width(), dy = (line.y() - middle.y()) / cell.height();
+                        if (cell.isEmpty() || std::abs(dx) > 0.1 || std::abs(dy) > 0.1 || std::abs(cell.width() - cell.height()) > 1)
+                            off.append(QString("%1% %2x grid=%3 at (%4, %5): cell %6x%7, off by %8 / %9 of a cell")
+                                           .arg(percent).arg(zoom).arg(grid).arg(pointer.x()).arg(pointer.y())
+                                           .arg(cell.width()).arg(cell.height()).arg(dx, 0, 'f', 2).arg(dy, 0, 'f', 2));
+                    }
+                }
+            }
+        }
+        QVERIFY2(off.isEmpty(), qPrintable("\n" + off.join('\n')));
+    }
+
     // Confirm, translate and recognize keys act only on a confirmed selection.
     void confirmTranslateAndRecognizeKeys() {
         const auto bindings = load_inapp_bindings();

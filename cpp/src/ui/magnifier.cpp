@@ -112,7 +112,6 @@ QStringList MagnifierOverlay::hint_texts() const {
 
 void MagnifierOverlay::clear_sample_cache() {
     last_sample_pt_.reset();
-    cached_source_rect_.reset();
     cached_sample_image_ = QImage();
 }
 
@@ -293,37 +292,52 @@ void MagnifierOverlay::ensure_fixed_fonts(QPainter &painter, int text_width, int
     fixed_hint_metrics_.emplace(*fixed_hint_font_);
 }
 
-void MagnifierOverlay::draw_pixel_grid(QPainter &painter, const QRect &mag_rect, const QRect &src) const {
-    if (src.width() <= 0 || src.height() <= 0) return;
-    const double cell_w = static_cast<double>(mag_rect.width()) / src.width();
-    const double cell_h = static_cast<double>(mag_rect.height()) / src.height();
-    if (std::min(cell_w, cell_h) < GRID_MIN_CELL) return;
+QPoint MagnifierOverlay::crosshair_center(const QRect &mag_rect) {
+    return mag_rect.topLeft() + QPoint(mag_rect.width() / 2, mag_rect.height() / 2);
+}
+
+QRectF MagnifierOverlay::sample_target(const QRect &mag_rect) const {
+    // Rows beyond MAG_HEIGHT are clipped, not rounded away: an even row count would put a cell edge on the crosshair.
+    const double cell = static_cast<double>(mag_rect.width()) / sample_size();
+    const QPoint centre = crosshair_center(mag_rect);
+    // Not the middle of the copy: near the image edge the copy is cut short on one side.
+    const QPoint pointed = last_sample_pt_.value_or(QPoint()) - cached_sample_origin_;
+    return QRectF(centre.x() - (pointed.x() + 0.5) * cell, centre.y() - (pointed.y() + 0.5) * cell,
+                  cached_sample_image_.width() * cell, cached_sample_image_.height() * cell);
+}
+
+void MagnifierOverlay::draw_pixel_grid(QPainter &painter, const QRectF &target) const {
+    const int columns = cached_sample_image_.width(), rows = cached_sample_image_.height();
+    if (columns <= 0 || rows <= 0) return;
+    const double cell = target.width() / columns;
+    if (cell < GRID_MIN_CELL) return;
+    const auto at = [](double value) { return static_cast<int>(python_round(value)); };
+    const int left = at(target.left()), right = at(target.right()), top = at(target.top()), bottom = at(target.bottom());
     painter.setPen(pen_grid_);
-    for (int i = 1; i < src.width(); ++i) {
-        const int x = static_cast<int>(python_round(mag_rect.left() + i * cell_w));
-        painter.drawLine(x, mag_rect.top(), x, mag_rect.bottom());
+    for (int i = 1; i < columns; ++i) {
+        const int x = at(target.left() + i * cell);
+        painter.drawLine(x, top, x, bottom);
     }
-    for (int j = 1; j < src.height(); ++j) {
-        const int y = static_cast<int>(python_round(mag_rect.top() + j * cell_h));
-        painter.drawLine(mag_rect.left(), y, mag_rect.right(), y);
+    for (int j = 1; j < rows; ++j) {
+        const int y = at(target.top() + j * cell);
+        painter.drawLine(left, y, right, y);
     }
 }
 
-void MagnifierOverlay::draw_selection(QPainter &painter, const QRect &mag_rect, const QRect &src) const {
+void MagnifierOverlay::draw_selection(QPainter &painter, const QRect &mag_rect, const QRectF &target) const {
     if (!scene || !scene->selection_model || scene->selection_model->is_empty()) return;
-    if (src.width() <= 0 || src.height() <= 0) return;
+    if (cached_sample_image_.isNull()) return;
     const auto origin = image_origin();
     if (!origin) return;
     // Truncated like the capture window's mask, so the same pixels count as inside.
     const auto sel = scene->selection_model->rect();
-    const int left = static_cast<int>(sel.x() - origin->x()) - cached_sample_origin_.x() - src.x();
-    const int top = static_cast<int>(sel.y() - origin->y()) - cached_sample_origin_.y() - src.y();
+    const int left = static_cast<int>(sel.x() - origin->x()) - cached_sample_origin_.x();
+    const int top = static_cast<int>(sel.y() - origin->y()) - cached_sample_origin_.y();
     const int right = left + static_cast<int>(sel.width());
     const int bottom = top + static_cast<int>(sel.height());
-    const double cell_w = static_cast<double>(mag_rect.width()) / src.width();
-    const double cell_h = static_cast<double>(mag_rect.height()) / src.height();
-    const auto map_x = [&](int column) { return static_cast<int>(python_round(mag_rect.left() + column * cell_w)); };
-    const auto map_y = [&](int row) { return static_cast<int>(python_round(mag_rect.top() + row * cell_h)); };
+    const double cell = target.width() / cached_sample_image_.width();
+    const auto map_x = [&](int column) { return static_cast<int>(python_round(target.left() + column * cell)); };
+    const auto map_y = [&](int row) { return static_cast<int>(python_round(target.top() + row * cell)); };
     const QRect inside(QPoint(map_x(left), map_y(top)), QPoint(map_x(right) - 1, map_y(bottom) - 1));
 
     painter.save();
@@ -344,39 +358,32 @@ void MagnifierOverlay::draw_selection(QPainter &painter, const QRect &mag_rect, 
 void MagnifierOverlay::draw_combined_magnifier(QPainter &painter, const QRect &rect, const QColor &color) {
     const QRect mag_rect(rect.x(), rect.y(), mag_width_, mag_height_);
     const QRect info_rect(rect.x(), rect.y() + mag_height_, info_width_, rect.height() - mag_height_);
-    // Cells are square, sized from MAG_WIDTH; the source is square too, and only its
-    // vertically centred MAG_HEIGHT rows are shown.
-    int ss = std::max(static_cast<int>(SAMPLE_SIZE / zoom_factor_), 4);
-    if (ss % 2 == 0) ++ss;
-    const double px = static_cast<double>(mag_width_) / ss;
-    const double crop_h_px = mag_height_ / px;
-    const double crop_top = (ss - crop_h_px) / 2.0;
 
     painter.setPen(Qt::NoPen);
     painter.setBrush(brush_bg_);
     painter.drawRoundedRect(rect, radius_, radius_);
 
-    // Image: 1:1 horizontally, cropped vertically, never stretched.
     painter.setBrush(Qt::NoBrush);
-    if (!cached_sample_image_.isNull() && cached_source_rect_) {
+    if (!cached_sample_image_.isNull() && last_sample_pt_) {
         painter.save();
         QPainterPath clip_path;
         clip_path.addRoundedRect(rect.x(), rect.y(), rect.width(), rect.height(), radius_, radius_);
         painter.setClipPath(clip_path);
+        // The sample runs past the image area at the bottom and must not cover the info lines.
+        painter.setClipRect(mag_rect, Qt::IntersectClip);
         painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
-        const auto &sr = *cached_source_rect_;
-        const QRectF src_crop(sr.x(), sr.y() + crop_top, sr.width(), crop_h_px);
-        const auto drawn_src = src_crop.toRect();
-        painter.drawImage(mag_rect, cached_sample_image_, drawn_src);
-        if (show_grid_) draw_pixel_grid(painter, mag_rect, drawn_src);
-        if (show_selection_) draw_selection(painter, mag_rect, drawn_src);
+        const auto target = sample_target(mag_rect);
+        painter.drawImage(target, cached_sample_image_, QRectF(cached_sample_image_.rect()));
+        if (show_grid_) draw_pixel_grid(painter, target);
+        if (show_selection_) draw_selection(painter, mag_rect, target);
         painter.restore();
     }
 
     // Crosshair through the centre pixel.
+    const QPoint centre = crosshair_center(mag_rect);
     painter.setPen(pen_teal_2_);
-    painter.drawLine(mag_rect.left(), mag_rect.center().y(), mag_rect.right(), mag_rect.center().y());
-    painter.drawLine(mag_rect.center().x(), mag_rect.top(), mag_rect.center().x(), mag_rect.bottom());
+    painter.drawLine(mag_rect.left(), centre.y(), mag_rect.right(), centre.y());
+    painter.drawLine(centre.x(), mag_rect.top(), centre.x(), mag_rect.bottom());
 
     // Zoom badge at the top-left corner.
     const auto zoom_text = QString::number(zoom_factor_, 'f', 1) + "x";
@@ -504,7 +511,6 @@ void MagnifierOverlay::update_sample_cache(const QImage &image) {
     if (src.width() <= 0 || src.height() <= 0) return;
     // A small local copy, so frames do not address the large image.
     last_sample_pt_ = *pt;
-    cached_source_rect_ = QRect(0, 0, src.width(), src.height());
     cached_sample_origin_ = src.topLeft();
     cached_sample_image_ = image.copy(src);
 }
