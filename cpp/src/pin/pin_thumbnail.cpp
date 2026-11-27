@@ -8,8 +8,20 @@
 #include "pin/pin_toolbar.h"
 #include "pin/pin_window.h"
 #include <QCursor>
+#include <cmath>
 
 namespace jietuba {
+namespace {
+// fitInView keeps a fixed 2 px margin, which draws a 1:1 thumbnail at 96% and blurs it.
+void fit_exactly(QGraphicsView *view, const QTransform &orientation, const QRectF &rect) {
+    const auto shown = orientation.mapRect(rect).size();
+    const auto viewport = view->viewport()->size();
+    const double scale = std::min(viewport.width() / shown.width(), viewport.height() / shown.height());
+    view->setTransform(orientation * QTransform::fromScale(scale, scale));
+    view->centerOn(rect.center());
+}
+}
+
 void PinThumbnailMode::toggle() {
     if (!active_) enter();
     else exit();
@@ -44,8 +56,10 @@ void PinThumbnailMode::enter(const std::optional<QRectF> &region) {
     if (region_rect_) {
         const auto local_rect = win->view->mapFromScene(*region_rect_).boundingRect();
         const auto origin = win->view->viewport()->mapToGlobal(local_rect.topLeft());
+        // The polygon's bounds count both edges and come out a pixel larger than the region.
+        const auto shown = win->view->transform().mapRect(*region_rect_).size();
         scene_center_ = region_rect_->center();
-        win->setGeometry(origin.x(), origin.y(), std::max(3, local_rect.width()), std::max(3, local_rect.height()));
+        win->setGeometry(origin.x(), origin.y(), std::max(3, int(std::lround(shown.width()))), std::max(3, int(std::lround(shown.height()))));
     } else {
         win->setGeometry(new_x, new_y, size_, size_);
     }
@@ -86,27 +100,26 @@ void PinThumbnailMode::exit() {
 void PinThumbnailMode::update_view() {
     auto *win = win_;
     if (!win->view || !scene_center_) return;
-    // fitInView keeps the rotation and mirroring it starts from, so the thumbnail is the same way up as the pin.
+    // The pin's rotation and mirroring, so the thumbnail is the same way up as the pin.
     QTransform orientation;
     if (const auto *transform = win->image_transform()) {
         orientation.scale(transform->flip_h() ? -1.0 : 1.0, transform->flip_v() ? -1.0 : 1.0);
         orientation.rotate(transform->rotation());
     }
     if (region_rect_) {
-        win->view->setTransform(orientation);
-        win->view->fitInView(*region_rect_, Qt::KeepAspectRatio);
+        fit_exactly(win->view, orientation, *region_rect_);
         return;
     }
+    // Shown 1:1, so it starts on a whole image pixel.
     const double half = size_ / 2.0;
-    double scene_left = scene_center_->x() - half;
-    double scene_top = scene_center_->y() - half;
+    double scene_left = std::round(scene_center_->x() - half);
+    double scene_top = std::round(scene_center_->y() - half);
     const double max_left = std::max(0, win->orig_size().width() - size_);
     const double max_top = std::max(0, win->orig_size().height() - size_);
     scene_left = std::max(0.0, std::min(scene_left, max_left));
     scene_top = std::max(0.0, std::min(scene_top, max_top));
     // The centre may have been clamped.
     scene_center_ = QPointF(scene_left + half, scene_top + half);
-    win->view->setTransform(orientation);
-    win->view->fitInView(QRectF(scene_left, scene_top, size_, size_), Qt::KeepAspectRatio);
+    fit_exactly(win->view, orientation, QRectF(scene_left, scene_top, size_, size_));
 }
 }

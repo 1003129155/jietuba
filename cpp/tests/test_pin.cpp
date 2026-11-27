@@ -87,6 +87,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <tuple>
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -1310,14 +1311,40 @@ private slots:
         QCOMPARE(pin->size(), QSize(400, 300));
     }
 
+    // A pin at its own size gives a thumbnail and a region view that show the image pixel for pixel.
+    void theThumbnailShowsTheImagePixelForPixel() {
+        QImage image(400, 300, QImage::Format_RGB32);
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x) image.setPixel(x, y, qRgb(x % 256, y % 256, (x * 7 + y * 13) % 256));
+        auto *pin = new PinWindow(image, QPoint(100, 100), config_);
+        pins_.append(pin);
+        auto *viewport = pin->view->viewport();
+        // Clear of the rounded corners and the border.
+        const auto inner = [](const QImage &shown, const QPoint &scene_origin) {
+            const QRect area = shown.rect().adjusted(10, 10, -10, -10);
+            return std::make_pair(shown.copy(area), QRect(area.topLeft() + scene_origin, area.size()));
+        };
+        QCursor::setPos(viewport->mapToGlobal(QPoint(200, 150)));
+        pin->toggle_thumbnail_mode();
+        QCOMPARE(viewport->size(), QSize(100, 100));
+        auto [shown, source] = inner(viewport->grab().toImage().convertToFormat(QImage::Format_RGB32), QPoint(150, 100));
+        QCOMPARE(shown, image.copy(source));
+        pin->toggle_thumbnail_mode();
+
+        drag(pin, QPoint(20, 20), QPoint(120, 80), Qt::RightButton);
+        QVERIFY(pin->thumbnail_mode());
+        std::tie(shown, source) = inner(viewport->grab().toImage().convertToFormat(QImage::Format_RGB32), QPoint(20, 20));
+        QCOMPARE(shown, image.copy(source));
+    }
+
     void rightDragShowsTheSelectedRegion() {
         auto *pin = make_pin(QSize(400, 300), QPoint(100, 100));
         const auto origin = pin->view->viewport()->mapToGlobal(QPoint(20, 20));
         drag(pin, QPoint(20, 20), QPoint(120, 80), Qt::RightButton);
         QVERIFY(pin->thumbnail_mode());
-        // Both corners are inclusive, so the window may be a pixel or two larger.
+        // Both corners are inclusive.
         QVERIFY((pin->pos() - origin).manhattanLength() <= 2);
-        QVERIFY(std::abs(pin->width() - 100) <= 2 && std::abs(pin->height() - 60) <= 2);
+        QCOMPARE(pin->size(), QSize(101, 61));
         pin->toggle_thumbnail_mode();
         QCOMPARE(pin->size(), QSize(400, 300));
 
