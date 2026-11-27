@@ -218,7 +218,7 @@ private:
     // A confirmed 200x150 selection at (50, 40).
     ScreenshotWindow *open_with_selection() {
         auto *window = open();
-        drag(window, QPoint(50, 40), QPoint(250, 190));
+        drag(window, QPoint(50, 40), QPoint(249, 189));
         return window;
     }
 
@@ -267,7 +267,7 @@ private slots:
         // Pins made while it is open go below it.
         QVERIFY(PinManager::instance()->capture_open());
 
-        drag(window, QPoint(50, 40), QPoint(250, 190));
+        drag(window, QPoint(50, 40), QPoint(249, 189));
         QVERIFY(window->scene->selection_model->is_confirmed());
         QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 200, 150));
         QVERIFY(window->toolbar->isVisible());
@@ -275,6 +275,17 @@ private slots:
         // The toolbar sits below the selection, or above it when there is no room.
         const auto bar = window->toolbar->geometry();
         QVERIFY2(bar.top() >= 190 || bar.bottom() <= 40, qPrintable(QString("%1,%2 %3x%4").arg(bar.x()).arg(bar.y()).arg(bar.width()).arg(bar.height())));
+    }
+
+    // The pixel pressed and the pixel pointed at on release are both captured, whichever way the drag goes.
+    void aDragSelectsThePressedAndThePointedPixel() {
+        auto *window = open();
+        drag(window, QPoint(249, 189), QPoint(50, 40));
+        QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 200, 150));
+        window->cleanup_and_close();
+        window = open();
+        drag(window, QPoint(50, 189), QPoint(249, 40));
+        QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 200, 150));
     }
 
     // The tray's recording entry: the selection opens the recording window over that region, with
@@ -289,7 +300,7 @@ private slots:
         QVERIFY(window->session_active());
         QVERIFY(active_gif_window().isNull());
 
-        drag(window, QPoint(50, 40), QPoint(250, 190));
+        drag(window, QPoint(50, 40), QPoint(249, 189));
         QVERIFY(!window->toolbar->isVisible());
         QTRY_VERIFY(!window->session_active());
         QPointer<GifRecordWindow> recording = active_gif_window();
@@ -484,7 +495,7 @@ private slots:
         click(window, Qt::RightButton);
         QCOMPARE(ended.count(), 0);
         QVERIFY(saved_files().isEmpty());
-        drag(window, QPoint(50, 40), QPoint(250, 190));
+        drag(window, QPoint(50, 40), QPoint(249, 189));
         click(window, Qt::RightButton, QPoint(100, 100));
         QCOMPARE(ended.count(), 1);
         QCOMPARE(saved_files().size(), 1);
@@ -869,7 +880,7 @@ private slots:
         window->pin_from_global_hotkey();
         QCOMPARE(PinManager::instance()->count(), 0);
         QVERIFY(window->session_active());
-        drag(window, QPoint(50, 40), QPoint(250, 190));
+        drag(window, QPoint(50, 40), QPoint(249, 189));
         window->pin_from_global_hotkey();
         QCOMPARE(PinManager::instance()->count(), 1);
         QVERIFY(!window->session_active());
@@ -878,7 +889,7 @@ private slots:
 
     void aSmallSelectionAsksBeforePinning() {
         auto *window = open();
-        drag(window, QPoint(50, 40), QPoint(250, 60));
+        drag(window, QPoint(50, 40), QPoint(249, 59));
         bool asked = false;
         QTimer::singleShot(0, this, [&asked] {
             if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
@@ -1174,7 +1185,7 @@ private slots:
         window_ = new ScreenshotWindow(config_, image, QRectF(0, 0, W, H));
         QApplication::processEvents();
         auto *window = window_.data();
-        drag(window, QPoint(50, 40), QPoint(250, 190));
+        drag(window, QPoint(50, 40), QPoint(249, 189));
         config_->update_settings("mosaic", {{"draw_mode", MosaicTool::MODE_RECT}, {"style", MosaicTool::STYLE_SMART_ERASE}});
         window->toolbar->select_tool("mosaic");
         QSignalSpy ended(window, &ScreenshotWindow::session_ended);
@@ -1521,7 +1532,7 @@ private slots:
             const auto at_cell = [&](const QImage &image, double column) { return image.pixelColor(static_cast<int>(column * cell), row_y); };
             QVERIFY(close_to(at_cell(magnifier->grab().toImage(), cells / 2 - 2.5), captured));
 
-            drag(window, QPoint(50, 40), QPoint(250, 190));
+            drag(window, QPoint(50, 40), QPoint(249, 189));
             const int left = static_cast<int>(window->scene->selection_model->rect().left());
             send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(left, 100), Qt::NoButton);
             QVERIFY(magnifier->should_render());

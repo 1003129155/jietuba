@@ -8,6 +8,7 @@
 #include "tools/cursor_manager.h"
 #include <QGraphicsTextItem>
 #include <QMouseEvent>
+#include <algorithm>
 #include <cmath>
 
 namespace jietuba {
@@ -28,7 +29,12 @@ void SelectionDrag::perform(const QPointF &scene_pos) {
     view_->update_magnifier_overlay(scene_pos);
     if (!dragging && (scene_pos - start_pos).manhattanLength() > DRAG_THRESHOLD) dragging = true;
     if (dragging) {
-        auto rect = QRectF(start_pos, scene_pos).normalized();
+        // Positions are pixel corners: span both the pressed and the pointed pixel,
+        // so the pixel under the crosshair at release is part of the capture.
+        const auto pixel = [](const QPointF &p) { return QPoint(int(std::floor(p.x())), int(std::floor(p.y()))); };
+        const QPoint a = pixel(start_pos), b = pixel(scene_pos);
+        // QRect's corner constructor is inclusive.
+        auto rect = QRectF(QRect(QPoint(std::min(a.x(), b.x()), std::min(a.y(), b.y())), QPoint(std::max(a.x(), b.x()), std::max(a.y(), b.y()))));
         view_->canvas_scene->selection_model->set_rect(rect);
     }
 }
