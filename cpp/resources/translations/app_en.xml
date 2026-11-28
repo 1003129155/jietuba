@@ -7194,6 +7194,14 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>Download models for other languages or speeds, or add your own.</translation>
     </message>
     <message>
+        <source>Release OCR Models When Idle</source>
+        <translation>Release OCR Models When Idle</translation>
+    </message>
+    <message>
+        <source>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</source>
+        <translation>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</translation>
+    </message>
+    <message>
         <source>Manage Models</source>
         <translation>Manage Models</translation>
     </message>

@@ -328,6 +328,7 @@ bool PreloadManager::apply_ocr_engine_setting() {
     ppocr_models::clean_staging();
     set_ppocr_model(config_->get_ppocr_model());
     set_ocr_engine(config_->get_ocr_engine());
+    set_ocr_release_when_idle(config_->get_ocr_release_when_idle() ? OCRManager::IDLE_RELEASE : std::chrono::minutes{0});
     return false;
 }
 

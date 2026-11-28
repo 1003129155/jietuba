@@ -761,7 +761,7 @@ void SettingsDialog::reset_quick_actions_page() {
 void SettingsDialog::reset_screenshot_settings_page() {
     const auto &defaults = config_manager->app_defaults();
     // Targets and the default are not reset: they hold keys that would be lost.
-    refresh_behavior_controls(true, {}, std::set<QString>{"recording_hide_toolbar_in_captures", "upload_link_format"});
+    refresh_behavior_controls(true, {}, std::set<QString>{"recording_hide_toolbar_in_captures", "upload_link_format", "ocr_release_when_idle"});
     if (auto *combo = attr<QComboBox>("capture_engine_combo")) combo->setCurrentIndex(CAPTURE_ENGINE_CHOICES.indexOf(defaults.value("capture_engine").toString()));
     if (auto *combo = attr<QComboBox>("smart_mode_combo"))
         combo->setCurrentIndex(SMART_SELECTION_MODES.indexOf(defaults.value("smart_selection").toBool() ? defaults.value("smart_selection_mode").toString() : QString("off")));
@@ -974,6 +974,8 @@ void SettingsDialog::save_changes(QSet<QString> changed) {
     }
     if (auto *combo = attr<QComboBox>("ocr_result_position_combo"); combo && has("ocr_result_position_combo"))
         config_manager->set_ocr_result_position(combo->currentData().toString());
+    // Written with the behaviour switches above.
+    if (has("ocr_release_when_idle")) set_ocr_release_when_idle(config_manager->get_ocr_release_when_idle() ? OCRManager::IDLE_RELEASE : std::chrono::minutes{0});
 
     // 5. Translation. Every provider's credentials and switches are saved from the registry's declarations.
     if (auto *combo = attr<QComboBox>("translation_provider_combo"); combo && has("translation_provider_combo"))

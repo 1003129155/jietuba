@@ -1,13 +1,18 @@
 #include "ocr/ocr_manager.h"
+#include "core/background_tasks.h"
 #include "core/logger.h"
+#include "core/platform_utils.h"
 #include "ocr/ocr_bands.h"
 #include "ocr/ocr_line_geometry.h"
 #include "ocr/ppocr_models.h"
 #include "settings/tool_settings.h"
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QPointer>
+#include <QTimer>
 #include <QTransform>
 #include <algorithm>
 #include <chrono>
@@ -29,6 +34,17 @@ void ocr_log(const LogMsg &message, const QString &level = "INFO") {
 
 using SnippingToolPackage = std::optional<std::pair<QString, QString>>;
 constexpr std::chrono::milliseconds SNIPPING_TOOL_RESCAN{std::chrono::seconds(30)};
+
+// How soon the idle timer looks again after finding a load or recognition under way.
+constexpr std::chrono::milliseconds IDLE_RETRY{std::chrono::seconds(1)};
+
+qint64 steady_ms() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void on_main_thread(std::function<void()> work) {
+    if (auto *app = QCoreApplication::instance()) QMetaObject::invokeMethod(app, std::move(work), Qt::QueuedConnection);
+}
 
 // The Snipping Tool OCR needs a Snipping Tool with OCR files (Windows 11). It can be installed,
 // removed or updated while running; an update moves the files to a new versioned directory.
@@ -336,9 +352,63 @@ bool OCRManager::initialize(const QString &engine_type) {
     else ensure_preference();
     // Called on the main thread when pinning; an already loaded engine never waits for the lock.
     const auto engine = get_current_engine();
-    if (engine == ENGINE_PP_RUST) return initialize_ppocr_rust();
-    if (engine == ENGINE_ONEOCR) return initialize_oneocr();
-    return false;
+    bool loaded = false;
+    if (engine == ENGINE_PP_RUST) loaded = initialize_ppocr_rust();
+    else if (engine == ENGINE_ONEOCR) loaded = initialize_oneocr();
+    if (loaded) note_use();
+    return loaded;
+}
+
+void OCRManager::note_use() { last_used_ms_ = steady_ms(); }
+
+void OCRManager::note_load() {
+    note_use();
+    if (const auto wait = release_when_idle(); wait.count() > 0) start_idle_timer(wait);
+}
+
+void OCRManager::start_idle_timer(std::chrono::milliseconds wait) {
+    on_main_thread([this, wait] {
+        if (!idle_timer_) {
+            idle_timer_ = new QTimer(QCoreApplication::instance());
+            idle_timer_->setSingleShot(true);
+            // Releasing the Snipping Tool OCR takes about 25 ms, too long for the main thread.
+            QObject::connect(idle_timer_, &QTimer::timeout, idle_timer_, [this] {
+                try {
+                    background_tasks::start_thread([this] { release_if_idle(); }, "OcrIdleRelease");
+                } catch (const std::exception &) {
+                    // Paused while an update is prepared.
+                    start_idle_timer(IDLE_RETRY);
+                }
+            });
+        }
+        idle_timer_->start(wait);
+    });
+}
+
+void OCRManager::set_release_when_idle(std::chrono::milliseconds wait) {
+    if (idle_wait_ms_.exchange(wait.count()) == wait.count()) return;
+    if (wait.count() > 0) start_idle_timer(wait);
+    else on_main_thread([this] { if (idle_timer_) idle_timer_->stop(); });
+}
+
+void OCRManager::release_if_idle() {
+    const auto wait = release_when_idle();
+    if (wait.count() == 0) return;
+    std::unique_lock lock(engine_lock_, std::try_to_lock);
+    if (!lock.owns_lock()) {
+        start_idle_timer(IDLE_RETRY);
+        return;
+    }
+    if (!pp_engine_ && !one_engine_) return;
+    const auto left = wait - std::chrono::milliseconds(steady_ms() - last_used_ms_);
+    if (left.count() > 0) {
+        start_idle_timer(left);
+        return;
+    }
+    const auto minutes = std::chrono::duration_cast<std::chrono::minutes>(wait).count();
+    release_engine();
+    ocr_log(T("OCR 引擎 {minutes} 分钟未使用，已释放", {{"minutes", minutes}}));
+    on_main_thread([] { request_trim_working_set(); });
 }
 
 bool OCRManager::initialize_ppocr_rust() {
@@ -379,6 +449,7 @@ bool OCRManager::initialize_ppocr_rust() {
             pp_files_ = files;
         }
         pp_loaded_ = true;
+        note_load();
         ocr_log(T("ppocr_rust 引擎初始化成功"), "DEBUG");
         return true;
     } catch (const std::exception &e) {
@@ -414,6 +485,7 @@ bool OCRManager::initialize_oneocr() {
             ocr_log(T("正在初始化截图工具 OCR..."), "DEBUG");
             one_engine_ = std::make_unique<SnippingToolOcr>(*package);
             one_loaded_ = true;
+            note_load();
             ocr_log(T("截图工具 OCR 初始化成功"), "DEBUG");
             return true;
         } catch (const std::exception &e) {
@@ -470,6 +542,7 @@ OcrResult OCRManager::recognize(const QImage &image, const std::atomic_bool *can
         if (broken_count() == broken) break;
     }
     close_stale_engines();
+    if (pp_engine_ || one_engine_) note_use();
     return result;
 }
 
@@ -586,6 +659,7 @@ bool is_ocr_available() { return current_recognizer() || OCRManager::instance().
 QStringList get_available_engines() { return OCRManager::instance().get_available_engines(); }
 bool set_ocr_engine(const QString &engine_type) { return OCRManager::instance().set_engine(engine_type); }
 void set_ppocr_model(const QString &model_id) { OCRManager::instance().set_ppocr_model(model_id); }
+void set_ocr_release_when_idle(std::chrono::milliseconds wait) { OCRManager::instance().set_release_when_idle(wait); }
 std::optional<QString> get_current_engine() { return OCRManager::instance().get_current_engine(); }
 bool initialize_ocr(const QString &engine_type) { return current_recognizer() || OCRManager::instance().initialize(engine_type); }
 OcrResult recognize_text(const QImage &image, const std::atomic_bool *cancelled) {

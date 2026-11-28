@@ -1171,7 +1171,42 @@ private slots:
         QCOMPARE(group_of(behavior_control("capture_fullscreen_crosshair")), group_of(markers[0]));
         QCOMPARE(group_of(dialog.attr_widget("ocr_copy_directly_toggle")), group_of(markers[5]));
         QCOMPARE(group_of(dialog.attr_widget("barcode_copy_single_toggle")), group_of(markers[5]));
+        QCOMPARE(group_of(behavior_control("ocr_release_when_idle")), group_of(markers[5]));
         dialog.hide();
+    }
+
+    // Releasing the OCR models when idle is off by default and imported with the settings; the switch
+    // takes effect once stored and comes back off with the page reset.
+    void releaseOcrModelsWhenIdleStoresAppliesAndResets() {
+        const auto restore = qScopeGuard([this] {
+            config_->set_ocr_release_when_idle(false);
+            set_ocr_release_when_idle(std::chrono::milliseconds(0));
+        });
+        QVERIFY(!config_->app_defaults().value("ocr_release_when_idle").toBool());
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/ocr_release_when_idle"));
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        SwitchSettingCard *card = nullptr;
+        for (const auto &[name, widget] : dialog.behavior_controls)
+            if (name == "ocr_release_when_idle") card = qobject_cast<SwitchSettingCard *>(widget);
+        QVERIFY(card);
+        QVERIFY(!card->isChecked());
+        card->setChecked(true);
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(config_->get_ocr_release_when_idle());
+        QVERIFY(OCRManager::instance().release_when_idle() == OCRManager::IDLE_RELEASE);
+        {
+            SettingsDialog again(config_, config_->get_hotkey());
+            again.build_all_pages();
+            for (const auto &[name, widget] : again.behavior_controls)
+                if (name == "ocr_release_when_idle") QVERIFY(qobject_cast<SwitchSettingCard *>(widget)->isChecked());
+        }
+        dialog.on_nav_changed(1, "capture");
+        reset_page(dialog);
+        QVERIFY(!card->isChecked());
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(!config_->get_ocr_release_when_idle());
+        QVERIFY(OCRManager::instance().release_when_idle() == std::chrono::milliseconds(0));
     }
 
     // The picker style is an appearance choice; the theme and mask colours open the picker it names.

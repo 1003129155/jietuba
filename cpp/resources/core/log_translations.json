@@ -30,6 +30,7 @@
 "JSON 解析失败: {e}": "Failed to parse JSON: {e}",
 "OCR 功能已禁用，跳过预加载": "OCR feature disabled, skipping preload",
 "OCR 完成，执行等待中的操作": "OCR complete, running pending actions",
+"OCR 引擎 {minutes} 分钟未使用，已释放": "Released the OCR engine, unused for {minutes} minutes",
 "OCR 引擎不可用: {engine}": "OCR engine unavailable: {engine}",
 "OCR 引擎初始化失败": "OCR engine initialization failed",
 "OCR 引擎已就绪（支持中日韩英混合识别）": "OCR engine ready (supports mixed CJK/English recognition)",

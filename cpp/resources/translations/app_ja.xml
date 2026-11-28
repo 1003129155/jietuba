@@ -7255,6 +7255,14 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>他の言語や速度向けのモデルをダウンロードするか、独自のモデルを追加します。</translation>
     </message>
     <message>
+        <source>Release OCR Models When Idle</source>
+        <translation>未使用時に OCR モデルを解放</translation>
+    </message>
+    <message>
+        <source>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</source>
+        <translation>文字認識を 30 分間使わないとモデルを解放し、メモリ使用量を減らします。次の認識は少し時間がかかります。</translation>
+    </message>
+    <message>
         <source>Manage Models</source>
         <translation>モデルの管理</translation>
     </message>

@@ -540,6 +540,61 @@ private slots:
         }
     }
 
+    // Off by default the engines stay. Turned on, engines left unused for the idle wait are released
+    // and load again on the next use; a use before the wait ends starts it again.
+    void unusedEnginesAreReleasedAfterTheIdleWait() {
+        if (!ppocr_) QSKIP("PP-OCR pack is not installed; set JIETUBA_PPOCR_MODELS.");
+        auto &ocr = OCRManager::instance();
+        const auto restore = qScopeGuard([] { set_ocr_release_when_idle(std::chrono::milliseconds(0)); });
+        QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
+        QTest::qWait(800);
+        QVERIFY(ocr.is_engine_loaded());
+        set_ocr_release_when_idle(std::chrono::milliseconds(500));
+        QTest::qWait(300);
+        QVERIFY(recognized_text(recognize_text(text_image("Keep"))).contains("Keep"));
+        QTest::qWait(300);
+        QVERIFY(ocr.is_engine_loaded());
+        QTRY_VERIFY_WITH_TIMEOUT(!ocr.is_engine_loaded(), 3000);
+        QVERIFY(recognized_text(recognize_text(text_image("Again"))).contains("Again"));
+        QVERIFY(ocr.is_engine_loaded());
+        QTRY_VERIFY_WITH_TIMEOUT(!ocr.is_engine_loaded(), 3000);
+    }
+
+    // A wait ending while another thread recognizes neither releases the engine under it nor holds
+    // up the main thread until the recognition ends; the release follows it.
+    void theIdleWaitEndingDuringARecognitionWaitsForIt() {
+        if (!ppocr_) QSKIP("PP-OCR pack is not installed; set JIETUBA_PPOCR_MODELS.");
+        auto &ocr = OCRManager::instance();
+        set_ocr_release_when_idle(std::chrono::milliseconds(10));
+        const auto restore = qScopeGuard([] { set_ocr_release_when_idle(std::chrono::milliseconds(0)); });
+        QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
+        const QSize size(1600, 800);
+        const QImage page = draw_page(size, 14, screen_lines(size, 14));
+        std::atomic_bool done = false;
+        OcrResult result;
+        std::thread worker([&] {
+            result = recognize_text(page);
+            done = true;
+        });
+        // A loaded engine answers without the lock.
+        Sleep(100);
+        QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
+        QElapsedTimer clock;
+        clock.start();
+        qint64 longest_gap = 0, last = 0;
+        while (!done && clock.elapsed() < 60000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+            longest_gap = std::max(longest_gap, clock.elapsed() - last);
+            last = clock.elapsed();
+        }
+        worker.join();
+        QCOMPARE(result.code, 100);
+        QVERIFY(!result.data.isEmpty());
+        QVERIFY2(clock.elapsed() > 200, "the recognition ended before the wait could");
+        QVERIFY2(longest_gap < 100, qPrintable(QString("main thread held for %1 ms").arg(longest_gap)));
+        QTRY_VERIFY_WITH_TIMEOUT(!ocr.is_engine_loaded(), 5000);
+    }
+
     // Lines crossing the edges between detection tiles, or lying in the strip two tiles share, read
     // back whole. A 4K screen is padded to 3840 x 2176, 8 pixels above, and cut into tiles 960 wide
     // overlapping by 192, with the last one in each direction taking the rest: the overlaps are

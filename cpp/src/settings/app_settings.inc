@@ -189,6 +189,7 @@ SETTING(gif_fps_options, "app/gif_fps_options", QVariantList, (QVariantList{5, 1
 SETTING(ocr_enabled, "app/ocr_enabled", bool, true, Import, Gen, Gen)
 SETTING(ocr_engine, "app/ocr_engine", QString, "auto", Import, Own, Own)
 SETTING(ppocr_model, "app/ppocr_model", QString, "", Import, Gen, Gen)
+SETTING(ocr_release_when_idle, "app/ocr_release_when_idle", bool, false, Import, Gen, Gen)
 SETTING(ocr_result_position, "app/ocr_result_position", QString, "region_screen", Import, Own, Own)
 SETTING(ocr_result_on_top, "app/ocr_result_on_top", bool, true, Internal, Gen, Gen)
 SETTING(ocr_layout_mode, "app/ocr_layout_mode", QString, "auto", Internal, Own, Own)
