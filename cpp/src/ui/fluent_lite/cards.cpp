@@ -369,7 +369,7 @@ void SettingCardGroup::addSettingCard(QWidget *card) {
             expander->addItem(sub);
             hosts_.insert(sub, expander);
             cards_.append(card);
-            adjustSize();
+            if (isVisible()) adjustSize();
             return;
         }
     }
@@ -378,7 +378,9 @@ void SettingCardGroup::addSettingCard(QWidget *card) {
     cardLayout->addWidget(card);
     cards_.append(card);
     last_top_ = card;
-    adjustSize();
+    // Unshown pages add many cards at once. The layout already has their size hints, and
+    // showEvent sets the height when needed. Sizing here would measure the same rows repeatedly.
+    if (isVisible()) adjustSize();
 }
 
 void SettingCardGroup::addSettingCards(const QList<QWidget *> &cards) {

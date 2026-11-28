@@ -70,10 +70,15 @@ SwitchSettingCard *add_switch_card(SettingsDialog *dialog, SettingsCardGroup *gr
     return card;
 }
 
-QScrollArea *page_scroll_area(SettingsDialog *dialog) {
+std::pair<QScrollArea *, QWidget *> page_scroll_area(SettingsDialog *dialog) {
     auto *area = new QScrollArea(dialog ? dialog->content_stack : nullptr);
+    // Keep the card width steady when switching pages. The dialog hides the disabled handle.
     area->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
-    return area;
+    area->setWidgetResizable(true);
+    area->setStyleSheet("QScrollArea { border: none; background: transparent; }");
+    auto *content = new QWidget(area->viewport());
+    set_own_style(content, "background: transparent;");
+    return {area, content};
 }
 
 void disable_wheel_on_value_controls(QWidget *root) {

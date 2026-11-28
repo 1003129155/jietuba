@@ -139,6 +139,12 @@ void FoldBox::setOpen(bool open, bool animated) {
         finish();
         return;
     }
+    if (!backdrop_) {
+        phase_ = Phase::Resizing;
+        show();
+        run(height_anim_, shown_, open_ ? natural_height() : 0, grow);
+        return;
+    }
     if (open_) {
         phase_ = Phase::Growing;
         // Hidden, it was closed: the content starts covered. Caught while closing, it carries on from where it is.
@@ -168,6 +174,7 @@ void FoldBox::next_phase() {
         phase_ = Phase::Shrinking;
         run(height_anim_, shown_, 0, motion::duration(motion::MID_MS));
         break;
+    case Phase::Resizing:
     case Phase::FadingIn:
     case Phase::Shrinking:
         finish();

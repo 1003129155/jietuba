@@ -282,7 +282,7 @@ public:
         held_ = false;
         request_sync();
     }
-    void sync() {
+    void sync(bool animate = true) {
         pending_ = false;
         if (held_) {
             update();
@@ -303,7 +303,7 @@ public:
         lit_ = lit;
         slide_.stop();
         progress_ = 1;
-        const int length = motion::duration(motion::MID_MS);
+        const int length = animate ? motion::duration(motion::MID_MS) : 0;
         if (lit_ && !from.isEmpty() && isVisible() && length > 0) {
             from_ = from;
             progress_ = 0;
@@ -365,15 +365,13 @@ private:
     QVariantAnimation slide_;
 };
 
-// The sub-items of one page, folded away as the setting cards' rows are.
+// The sub-items of one page appear as the list moves.
 class NavSubList : public FoldBox {
 public:
     explicit NavSubList(QWidget *parent) : FoldBox(parent), rows_(new QVBoxLayout(content())) {
         setObjectName("FluentLiteNavSubList");
         rows_->setContentsMargins(0, 0, 0, 0);
         rows_->setSpacing(dialog_scaled(2));
-        // The list lies on the window's own background.
-        setBackdrop([this] { return css_color(ui_tokens(this).page_background); });
     }
     std::vector<NavSubButton *> buttons;
 
@@ -501,6 +499,13 @@ void NavigationInterface::setCurrentItem(const QString &route_key) {
     button->setChecked(true);
     // Before the first show the viewport has no real size yet, so scrolling then would be wrong.
     if (scroll_->isVisible() && scroll_->isAncestorOf(button)) scroll_->ensureWidgetVisible(button, 0, 0);
+}
+
+void NavigationInterface::paintCurrentItem() {
+    setSubItemPending({});
+    setCurrentSubItem({}, -1);
+    indicator_->sync(false);
+    repaint();
 }
 
 void NavigationInterface::clearCurrentItem() {

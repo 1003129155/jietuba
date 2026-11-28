@@ -1331,11 +1331,7 @@ QWidget *create_translation_page(SettingsDialog *dialog) {
     page->providers = service->registry->available_providers();
     const QString current_provider = config->get_translation_provider();
 
-    auto *scroll = page_scroll_area(dialog);
-    scroll->setWidgetResizable(true);
-    scroll->setStyleSheet("QScrollArea { border: none; background: transparent; }");
-    auto *content = new QWidget;
-    set_own_style(content, "background: transparent;");
+    auto [scroll, content] = page_scroll_area(dialog);
     auto *layout = new QVBoxLayout(content);
     // The right inset keeps the cards off the scroll bar.
     layout->setContentsMargins(0, 0, dialog_scaled(10), page_bottom_margin());

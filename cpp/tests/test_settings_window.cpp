@@ -5913,6 +5913,32 @@ private slots:
         QTRY_VERIFY(nav->isExpanded("shortcuts"));
     }
 
+    void firstNavigationClickPaintsTheSelectionBeforeBuildingThePage() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.resize(1050, 900);
+        dialog.show();
+        auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
+        QTRY_VERIFY(nav->subItemCount("shortcuts") > 0);
+        auto *item = nav->widget("mouse");
+        struct PaintSpy : QObject {
+            std::function<void()> on_paint;
+            bool eventFilter(QObject *, QEvent *event) override {
+                if (event->type() == QEvent::Paint) on_paint();
+                return false;
+            }
+        } spy;
+        bool painted_selection = false;
+        spy.on_paint = [&] {
+            if (!item->isChecked() || dialog.content_stack->currentIndex() != 0) return;
+            const QRectF row(item->mapTo(nav->scrollArea()->widget(), QPoint()), item->size());
+            painted_selection |= row.contains(nav->indicatorRect().center());
+        };
+        item->installEventFilter(&spy);
+        QTest::mouseClick(item, Qt::LeftButton);
+        QVERIFY(painted_selection);
+        QCOMPARE(dialog.content_stack->currentIndex(), 10);
+    }
+
     void foldingMovesTheHeightOfTheListAndEndsAtItsNaturalSize() {
         SettingsDialog dialog(config_, config_->get_hotkey());
         dialog.resize(1050, 900);
@@ -5937,8 +5963,7 @@ private slots:
         bool between = false;
         for (int i = 0; i < 60 && nav->animating(); ++i) {
             between = between || (list->height() > 0 && list->height() < full);
-            // The rows are hidden before the list starts to shrink.
-            if (list->isVisible() && list->height() < full) QCOMPARE(box->cover(), 1.0);
+            QCOMPARE(box->cover(), 0.0);
             QTest::qWait(5);
         }
         QVERIFY(between);
@@ -5949,17 +5974,7 @@ private slots:
         bool grows = false;
         for (int i = 0; i < 60 && nav->animating(); ++i) {
             grows = grows || (list->height() > 0 && list->height() < full);
-            // Covered all the while it grows, in the very colour of the sidebar around it.
-            if (list->height() > 0 && list->height() < full) {
-                QCOMPARE(box->cover(), 1.0);
-                const QImage shot = dialog.grab().toImage();
-                const qreal ratio = shot.devicePixelRatio();
-                const auto pixel = [&](const QPoint &at) { return shot.pixelColor((QPointF(at) * ratio).toPoint()); };
-                const QPoint top = list->mapTo(&dialog, QPoint(0, 0));
-                const QColor beside = pixel(top + QPoint(-2, 1));
-                for (int x = dialog_scaled(20); x < dialog_scaled(120); x += dialog_scaled(3))
-                    for (int y = 0; y < list->height(); y += 3) QCOMPARE(pixel(top + QPoint(x, y)), beside);
-            }
+            QCOMPARE(box->cover(), 0.0);
             QTest::qWait(5);
         }
         QVERIFY(grows);

@@ -16,11 +16,9 @@ namespace jietuba {
 class ComboBox;
 class SettingsDialog;
 
-// The outermost scroll area of a settings page, created under the page stack at once:
-// content built in a detached scroll area and attached later would be styled twice.
-// The vertical scroll bar is always on, so cards keep their width when switching pages;
-// the dialog style sheet hides the handle when everything fits.
-QScrollArea *page_scroll_area(SettingsDialog *dialog);
+// Build under the final viewport so Qt styles the page's widgets along their final parent chain.
+// Once its layout is populated, install the returned content with QScrollArea::setWidget().
+std::pair<QScrollArea *, QWidget *> page_scroll_area(SettingsDialog *dialog);
 // Settings pages scroll with the pointer often over a combo or spin box; the wheel must not change their values.
 void disable_wheel_on_value_controls(QWidget *root);
 

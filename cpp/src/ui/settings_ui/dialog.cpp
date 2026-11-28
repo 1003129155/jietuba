@@ -378,7 +378,10 @@ NavigationInterface *SettingsDialog::create_navigation(QWidget *parent) {
         if (group_starts.contains(item.route_key)) nav->addSeparator();
         const int stack_index = item.stack_index;
         const QString route_key = item.route_key;
-        nav->addItem(route_key, item.icon, tr_text(item.text), [this, stack_index, route_key] { on_nav_changed(stack_index, route_key); }, item.position);
+        nav->addItem(route_key, item.icon, tr_text(item.text), [this, nav, stack_index, route_key] {
+            if (isVisible() && !built_pages_.count(stack_index)) nav->paintCurrentItem();
+            on_nav_changed(stack_index, route_key);
+        }, item.position);
         // Pages are built on first visit, so whether one has groups to list is learnt then.
         nav->setExpandable(route_key, item.position == NavigationItemPosition::TOP);
     }
