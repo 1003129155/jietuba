@@ -24,6 +24,7 @@
 #include <thread>
 #include <vector>
 #include <windows.h>
+#include <psapi.h>
 
 using namespace jietuba;
 
@@ -501,6 +502,42 @@ private slots:
         for (qsizetype i = 0; i < std::max(got.size(), expected.size()); ++i)
             if (got.value(i) != expected.value(i)) wrong << QString("line %1: %2").arg(i + 1).arg(got.value(i));
         QVERIFY2(wrong.isEmpty(), qPrintable(QString("%1 of %2 lines wrong; %3").arg(wrong.size()).arg(expected.size()).arg(wrong.mid(0, 5).join("; "))));
+    }
+
+    // A page of text leaves the process holding about what it held before, page after page, with the
+    // models still loaded; while it runs, detection and recognition share one pool sized to need.
+    void ppocrHandsItsWorkingMemoryBackAfterEachPage() {
+        if (!ppocr_) QSKIP("PP-OCR pack is not installed; set JIETUBA_PPOCR_MODELS.");
+        QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
+        const auto committed_mb = [] {
+            PROCESS_MEMORY_COUNTERS_EX counters{};
+            counters.cb = sizeof(counters);
+            GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&counters), sizeof(counters));
+            return counters.PrivateUsage / 1048576.0;
+        };
+        // What the first recognition sets up once belongs to the baseline.
+        QVERIFY(recognized_text(recognize_text(text_image("Warm up"))).contains("Warm"));
+        const double before = committed_mb();
+        const QSize size(1600, 800);
+        const QImage page = draw_page(size, 14, screen_lines(size, 14));
+        for (int attempt = 1; attempt <= 3; ++attempt) {
+            std::atomic_bool running = true;
+            double peak = before;
+            std::thread sampler([&] {
+                while (running) {
+                    peak = std::max(peak, committed_mb());
+                    Sleep(1);
+                }
+            });
+            const auto result = recognize_text(page);
+            running = false;
+            sampler.join();
+            QVERIFY(!result.data.isEmpty());
+            const double after = committed_mb();
+            const QString report = QString("page %1: %2 MB before, peak %3, after %4").arg(attempt).arg(before, 0, 'f', 0).arg(peak, 0, 'f', 0).arg(after, 0, 'f', 0);
+            QVERIFY2(after - before < 48, qPrintable(report));
+            QVERIFY2(peak - before < 240, qPrintable(report));
+        }
     }
 
     // Lines crossing the edges between detection tiles, or lying in the strip two tiles share, read
