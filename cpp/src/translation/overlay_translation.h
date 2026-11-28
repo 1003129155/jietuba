@@ -44,22 +44,6 @@ struct OverlayTextBlock {
 // are dropped, since nothing can be placed for them.
 QVector<OverlayTextBlock> group_overlay_blocks(const OcrResult &result);
 
-// A transparent layer as big as source holding each block's translation over a refill of the
-// block's sampled background. Text that is unchanged or cannot fit at a readable size is
-// skipped. Null when nothing was drawn. painted_blocks receives the drawn count.
-QImage render_translation_overlay(const QImage &source, const QVector<OverlayTextBlock> &blocks, const QString &target_lang, int *painted_blocks = nullptr);
-
-// The same drawing done straight onto a copy of source, without a separate layer; null when
-// nothing was drawn. unplaced receives the indices of translations that did not fit.
-// Safe off the GUI thread.
-QImage paint_translations(const QImage &source, const QVector<OverlayTextBlock> &blocks, const QString &target_lang,
-                          int *painted_blocks = nullptr, QVector<int> *unplaced = nullptr);
-QString format_unplaced_translations(const QVector<OverlayTextBlock> &blocks, const QVector<int> &unplaced);
-// The notice for the translations that did not fit, all of them, or nothing when they are all
-// short labels: one line of at most three words or six CJK characters. On a dense page a few
-// labels nearly always fail to fit; they stay as they are without a notice of their own.
-QString unplaced_notice(const QVector<OverlayTextBlock> &blocks, const QVector<int> &unplaced);
-
 // How one block is repainted: the cover that hides its original text, and the translation
 // set over it line by line.
 struct OverlayPaintedBlock {
@@ -78,13 +62,13 @@ struct OverlayPaintedBlock {
     Qt::Alignment alignment = Qt::AlignLeft;
 };
 
-// Where and how block index is repainted, sampled from source; nullopt for a blank
-// translation, unchanged text, a block outside the image or a translation that does not fit.
-// does_not_fit distinguishes the last case from a block that needs no result. placed is the ink
-// of the translations already placed, which this one keeps clear of: those of the blocks before
-// it, so that the page comes out the same whatever order the translations arrive in.
+// Where and how block index is repainted, sampled from source, set smaller than is easily read
+// when it fits no other way; nullopt for a blank translation, unchanged text, or a block outside
+// the image or with no room for its translation, which stays as it was. placed is the ink of the
+// translations already placed, which this one keeps clear of: those of the blocks before it, so
+// that the page comes out the same whatever order the translations arrive in.
 std::optional<OverlayPaintedBlock> plan_overlay_block(const QImage &source, const QVector<OverlayTextBlock> &blocks, int index, const QString &target_lang,
-                                                    bool *does_not_fit = nullptr, const QVector<QRectF> &placed = {});
+                                                    const QVector<QRectF> &placed = {});
 
 // The ink of each line of a planned translation, in image pixels.
 QVector<QRectF> overlay_text_ink(const OverlayPaintedBlock &entry);

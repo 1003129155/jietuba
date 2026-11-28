@@ -99,11 +99,10 @@ bool OverlayTranslationSession::adopt(const QRectF &selection, const QVector<Ove
     blocks_ = blocks;
     planned_.fill(std::nullopt, blocks_.size());
     dirty_.clear();
-    unplaced_.clear();
     QVector<QRectF> placed;
     for (int index = 0; index < blocks_.size(); ++index) {
         if (blocks_[index].translated.isEmpty()) continue;
-        planned_[index] = plan_overlay_block(source_, blocks_, index, target_lang_, nullptr, placed);
+        planned_[index] = plan_overlay_block(source_, blocks_, index, target_lang_, placed);
         if (planned_[index]) placed += overlay_text_ink(*planned_[index]);
     }
     original_shown_ = original_shown;
@@ -212,7 +211,6 @@ void OverlayTranslationSession::start_worker() {
     auto *worker = new OverlayTranslationWorker(source_, params, service_);
     if (!blocks_.isEmpty()) worker->set_blocks(blocks_);
     worker->set_known_translations(remembered_.value(remembered_scope_));
-    worker->set_paint_result(false);
     worker_ = worker;
     // A worker that was replaced is disconnected; a reply it queued before that is dropped
     // here too, so nothing of an earlier selection lands on this one.
@@ -275,7 +273,6 @@ void OverlayTranslationSession::clear_translations() {
     for (auto &block : blocks_) block.translated.clear();
     planned_.fill(std::nullopt, blocks_.size());
     dirty_.clear();
-    unplaced_.clear();
     apply_layer();
 }
 
@@ -292,10 +289,7 @@ void OverlayTranslationSession::flush() {
     QRegion changed;
     for (int index = std::max(0, first); index < planned_.size() && index < blocks_.size(); ++index) {
         std::optional<OverlayPaintedBlock> plan;
-        bool does_not_fit = false;
-        if (!blocks_[index].translated.isEmpty()) plan = plan_overlay_block(source_, blocks_, index, target_lang_, &does_not_fit, placed);
-        if (does_not_fit) unplaced_.insert(index);
-        else unplaced_.remove(index);
+        if (!blocks_[index].translated.isEmpty()) plan = plan_overlay_block(source_, blocks_, index, target_lang_, placed);
         if (plan) placed += overlay_text_ink(*plan);
         if (!drawn_alike(plan, planned_[index])) {
             if (planned_[index]) changed += planned_[index]->background_region;
@@ -381,12 +375,7 @@ void OverlayTranslationSession::on_finished(OverlayTranslationWorker *worker, bo
     const bool drawn = std::any_of(planned_.cbegin(), planned_.cend(), [](const std::optional<OverlayPaintedBlock> &entry) { return entry.has_value(); });
     log_info(T("覆盖翻译完成: {count} 个段落已替换", {{"count", static_cast<int>(std::count_if(planned_.cbegin(), planned_.cend(), [](const auto &entry) { return entry.has_value(); }))}}),
              "ScreenshotTranslate");
-    auto indices = unplaced_.values();
-    std::sort(indices.begin(), indices.end());
-    // With nothing drawn at all, even a short label that did not fit is told about.
-    const auto unplaced = drawn ? unplaced_notice(blocks_, indices) : format_unplaced_translations(blocks_, indices);
-    if (!unplaced.isEmpty()) emit translations_did_not_fit(unplaced, notice);
-    else if (!notice.isEmpty()) emit partly_failed(notice);
+    if (!notice.isEmpty()) emit partly_failed(notice);
     else if (!drawn) emit nothing_to_translate();
 }
 }

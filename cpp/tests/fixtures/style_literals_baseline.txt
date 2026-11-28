@@ -37,7 +37,7 @@
 1 text_recognition/original_image_view.cpp
 4 tools/cursor_manager.cpp
 1 tools/text.cpp
-5 translation/overlay_translation.cpp
+3 translation/overlay_translation.cpp
 2 translation/translation_dialog.cpp
 1 ui/arrow_settings_panel.cpp
 15 ui/base_settings_panel.cpp

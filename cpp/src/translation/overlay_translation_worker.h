@@ -27,8 +27,6 @@ public:
     // Before start(): translations already known, by source text. A paragraph found among them
     // takes its translation at once, with block_translated, instead of being asked for.
     void set_known_translations(const QHash<QString, QString> &known) { known_ = known; }
-    // Before start(): false leaves result() null, for a caller that draws the blocks itself.
-    void set_paint_result(bool paint) { paint_result_ = paint; }
     // Stops the OCR at its next band or tile and the requests in flight at once; no result
     // is emitted afterwards.
     void abort();
@@ -37,11 +35,6 @@ public:
     bool succeeded() const { return succeeded_; }
     QString error_text() const { return error_; }
     const QVector<OverlayTextBlock> &blocks() const { return blocks_; }
-    // The image with the translations painted on; null when no block changed.
-    QImage result() const { return result_; }
-    int painted_blocks() const { return painted_blocks_; }
-    // The notice for translations that did not fit (unplaced_notice), every one when none was drawn.
-    QString unplaced_translations() const { return painted_blocks_ > 0 ? unplaced_notice(blocks_, unplaced_) : format_unplaced_translations(blocks_, unplaced_); }
     // Paragraphs the service did not translate, left as they were.
     int failed_blocks() const { return failed_blocks_; }
     // What to tell the user about them, with the first one's reason; empty when there are none.
@@ -70,10 +63,6 @@ private:
     QVector<OverlayTextBlock> blocks_;
     QHash<QString, QString> known_;
     bool recognized_ = false;
-    bool paint_result_ = true;
-    QImage result_;
-    QVector<int> unplaced_;
-    int painted_blocks_ = 0;
     int failed_blocks_ = 0;
     QString failure_reason_;
     QString error_;
