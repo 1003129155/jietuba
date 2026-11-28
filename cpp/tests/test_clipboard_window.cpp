@@ -1,6 +1,7 @@
 #include "clipboard_test_support.h"
 #include "clipboard/controllers/clipboard_controller.h"
 #include "clipboard/ui/dialogs/manage_dialog.h"
+#include "clipboard/ui/panels/setting_panel.h"
 #include "clipboard/ui/theme/themes.h"
 #include "clipboard/ui/widgets/group_bar.h"
 #include "clipboard/ui/widgets/item_delegate.h"
@@ -126,13 +127,9 @@ class ClipboardWindowTests : public QObject {
         return handler.handle_key(&event);
     }
 
-    // Picks an entry of the gear menu; the menu ignores a click right after it closed.
-    bool gear_pick(const QString &entry) {
-        QTest::qWait(350);
-        MenuPicker picker(entry);
+    SettingPanel *open_gear_panel() {
         window_->menu_btn->click();
-        if (!QTest::qWaitFor([&picker] { return picker.shown; }, 2000)) return false;
-        return picker.picked;
+        return window_->settings_panel();
     }
 
     void right_click_pick(qint64 item_id, const QString &entry, MenuPicker **picker_out = nullptr) {
@@ -610,6 +607,35 @@ private slots:
         }
     }
 
+    void theGearPanelFitsEveryLanguage() {
+        // Text widths need real fonts, which the offscreen platform does not have.
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        auto *window = open_window();
+        const QString language = I18nManager::get_current_language();
+        const auto restore = qScopeGuard([language] {
+            get_ui_scale().set_percent(100);
+            I18nManager::load_language(language);
+        });
+        for (const int percent : {100, 150, 200}) {
+            get_ui_scale().set_percent(percent);
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+                QVERIFY(I18nManager::load_language(code));
+                auto *panel = open_gear_panel();
+                QVERIFY(panel);
+                panel->layout()->activate();
+                const QString where = QString("%1 at %2%").arg(code).arg(percent);
+                QList<QWidget *> texts(panel->labels.begin(), panel->labels.end());
+                for (QAbstractButton *segment : panel->image_group->buttons()) texts << segment;
+                for (QWidget *action : std::initializer_list<QWidget *>{panel->add_button, panel->clear_button, panel->settings_button}) texts << action;
+                for (QWidget *text : texts)
+                    QVERIFY2(text->width() >= text->sizeHint().width(), qPrintable(QString("%1: %2 is %3 wide, needs %4").arg(where, text->property("text").toString()).arg(text->width()).arg(text->sizeHint().width())));
+                // No wider than the window at its narrowest.
+                QVERIFY2(panel->width() <= window->minimumWidth(), qPrintable(QString("%1: the panel is %2 wide").arg(where).arg(panel->width())));
+                panel->close();
+            }
+        }
+    }
+
     void theSelectionBarPastesOrLeaves() {
         const auto ids = add_texts({"a", "b", "c"});
         auto *window = open_window();
@@ -1034,65 +1060,89 @@ private slots:
         QCOMPARE(window->search_input->text(), QString("banana"));
     }
 
-    void theGearMenuChangesTheWindow() {
+    void theGearPanelChangesTheWindow() {
+        const auto restore = qScopeGuard([] { get_theme_manager()->set_theme("light"); });
         const auto ids = add_texts({"a", "b"});
         auto *window = open_window();
-        auto pick = [this](const QString &entry) { return gear_pick(entry); };
-        const auto first = window->get_item_data(ids[0]);
-        QVERIFY(first);
-        QVERIFY(!window->item_delegate->meta_text(*first).isEmpty());
-        QVERIFY(pick("Show Time"));
-        QVERIFY(!env_.config->get_clipboard_show_metadata());
-        // The time goes from every row.
-        QVERIFY(window->item_delegate->meta_text(*first).isEmpty());
-        QVERIFY(pick("Close After Paste"));
+        auto *panel = open_gear_panel();
+        QVERIFY(panel && panel->isVisible());
+        // It shows what the window has now.
+        QCOMPARE(panel->font_value->text(), QString::number(env_.config->get_clipboard_font_size()));
+        QVERIFY(!panel->close_after_paste_switch->isChecked());
+        QVERIFY(panel->paste_html_switch->isChecked());
+
+        panel->close_after_paste_switch->click();
         QVERIFY(env_.config->get_clipboard_close_after_paste());
-        QVERIFY(pick("Auto Paste After Selection"));
-        QVERIFY(!env_.config->get_clipboard_auto_paste());
-        QVERIFY(pick("Move to Top After Paste"));
-        QVERIFY(!env_.config->get_clipboard_move_to_top_on_paste());
-        QVERIFY(pick("Preserve Search on Reopen"));
-        QVERIFY(env_.config->get_clipboard_preserve_search());
-        QVERIFY(pick("Paste with Format"));
+        panel->paste_html_switch->click();
         QVERIFY(!window->controller->paste_with_html);
-        QVERIFY(pick("Record Content"));
-        QVERIFY(env_.config->get_clipboard_multi_paste_keep_merged());
-        QVERIFY(pick("Last Selected First"));
-        QCOMPARE(env_.config->get_clipboard_multi_paste_order(), QString("newest_first"));
-        QVERIFY(pick("Comma"));
-        QCOMPARE(env_.config->get_clipboard_multi_paste_separator(), QString(", "));
 
         const auto opacity = env_.config->get_clipboard_window_opacity_options().toList();
         QVERIFY(opacity.size() > 1);
-        QVERIFY(pick(QString("%1%").arg(opacity[1].toInt())));
+        panel->opacity_slider->setValue(1);
         QCOMPARE(env_.config->get_clipboard_window_opacity(), qint64(opacity[1].toInt()));
-        QVERIFY(pick("Opaque"));
+        QCOMPARE(window->window_opacity, opacity[1].toInt());
+        panel->opacity_slider->setValue(0);
+        QCOMPARE(env_.config->get_clipboard_window_opacity(), qint64(opacity[0].toInt()));
+
         const auto fonts = env_.config->get_clipboard_font_size_options().toList();
-        QVERIFY(pick(QString("%1px").arg(fonts.first().toInt())));
+        while (panel->font_smaller->isEnabled()) panel->font_smaller->click();
         QCOMPARE(env_.config->get_clipboard_font_size(), qint64(fonts.first().toInt()));
-        QVERIFY(pick("Large"));
+        QCOMPARE(window->font_size, fonts.first().toInt());
+        panel->image_group->button(2)->click();
         QCOMPARE(env_.config->get_clipboard_image_size(), QString("large"));
+
+        // A theme picked in the panel recolours the window too.
+        for (ThemeChip *chip : panel->theme_chips)
+            if (chip->theme_name == "green") chip->click();
+        QCOMPARE(env_.config->get_clipboard_theme(), QString("green"));
+        QTRY_COMPARE(window->current_theme.name, QString("green"));
         QVERIFY(!window->grab().isNull());
 
-        for (const char *position : {"Left", "Top", "Right"}) {
-            QVERIFY(pick(position));
-            QVERIFY(!window->grab().isNull());
-        }
-        QCOMPARE(env_.config->get_clipboard_group_bar_position(), QString("right"));
-
-        QVERIFY(pick("Add Content"));
+        // An action closes the panel before it runs.
+        panel->add_button->click();
+        QTRY_VERIFY(!window->settings_panel());
         QVERIFY(get_existing_manage_dialog());
         QVERIFY(get_existing_manage_dialog()->isVisible());
+        QSignalSpy settings(window, &ClipboardWindow::settings_requested);
+        open_gear_panel()->settings_button->click();
+        QCOMPARE(settings.size(), 1);
 
-        // A second click on the button closes the open menu.
-        QTest::qWait(350);
+        // While the panel is open the gear holds a wash of the accent; a press on the gear closes the panel and is not replayed to it.
         window->menu_btn->click();
-        QTRY_VERIFY(QApplication::activePopupWidget());
-        window->menu_btn->click();
-        QTRY_VERIFY(!QApplication::activePopupWidget());
+        QTRY_VERIFY(window->settings_panel() && window->settings_panel()->isVisible());
+        const QPoint inside(2, window->menu_btn->height() / 2);
+        const auto gear_fill = [window, inside] { return window->menu_btn->grab().toImage().pixelColor(inside); };
+        const QColor open_fill = gear_fill();
+        SettingPanel *open_panel = window->settings_panel();
+        const QPoint on_gear = window->menu_btn->mapToGlobal(window->menu_btn->rect().center());
+        QMouseEvent press(QEvent::MouseButtonPress, open_panel->mapFromGlobal(on_gear), on_gear, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(open_panel, &press);
+        QVERIFY(open_panel->testAttribute(Qt::WA_NoMouseReplay));
+        QTRY_VERIFY(!window->settings_panel());
+        const QColor accent(window->current_theme.colors.accent_primary);
+        QVERIFY(color_distance(open_fill, accent) < color_distance(gear_fill(), accent));
     }
 
-    void theGearMenuClearsLooseItemsAfterAsking() {
+    // What left the gear for the settings window still reaches the open window.
+    void settingsSavedElsewhereReachTheWindow() {
+        const auto ids = add_texts({"a"});
+        auto *window = open_window();
+        const auto item = window->get_item_data(ids[0]);
+        QVERIFY(item);
+        QVERIFY(!window->item_delegate->meta_text(*item).isEmpty());
+        env_.config->set_clipboard_show_metadata(false);
+        window->apply_saved_settings({"clipboard_show_metadata"});
+        // The time goes from every row.
+        QVERIFY(window->item_delegate->meta_text(*item).isEmpty());
+        for (const char *position : {"left", "top", "right"}) {
+            env_.config->set_clipboard_group_bar_position(position);
+            window->apply_saved_settings({"clipboard_group_bar_position"});
+            QCOMPARE(window->group_bar_position, QString(position));
+            QVERIFY(!window->grab().isNull());
+        }
+    }
+
+    void theGearPanelClearsLooseItemsAfterAsking() {
         const auto group = manager().create_group("Work");
         const auto ids = add_texts({"loose", "grouped", "pinned"});
         QVERIFY(manager().move_to_group(ids[1], *group));
@@ -1101,13 +1151,13 @@ private slots:
         QCOMPARE(row_ids().size(), 3);
         {
             ModalAnswerer no(false);
-            QVERIFY(gear_pick("Clear History"));
+            open_gear_panel()->clear_button->click();
             QCOMPARE(no.answered(), 1);
         }
         QVERIFY(manager().get_item(ids[0]));
         {
             ModalAnswerer yes(true);
-            QVERIFY(gear_pick("Clear History"));
+            open_gear_panel()->clear_button->click();
             QCOMPARE(yes.answered(), 1);
         }
         QVERIFY(!manager().get_item(ids[0]));
@@ -1155,8 +1205,9 @@ private slots:
         // Wherever the bar is, left and right in the list step through the groups in the bar's order and wrap around;
         // up and down stay with the list.
         const auto group = [window] { return window->controller->current_group_id; };
-        for (const char *position : {"Left", "Top", "Right"}) {
-            QVERIFY(gear_pick(position));
+        for (const char *position : {"left", "top", "right"}) {
+            env_.config->set_clipboard_group_bar_position(position);
+            window->apply_saved_settings({"clipboard_group_bar_position"});
             QTRY_COMPARE(window->group_bar->group_buttons.size(), 2);
             window->group_bar->switch_to_group(std::nullopt);
             QTest::keyClick(window->list_widget, Qt::Key_Right);
@@ -1781,14 +1832,14 @@ private slots:
         QCOMPARE(window->pos(), cursor + QPoint(10, 10));
     }
 
-    void displayLineMenuUpdatesRowsAndSurvivesReopening() {
+    void displayLinesFromTheGearPanelUpdateRowsAndSurviveReopening() {
         const auto ids = add_texts({"one\ntwo\nthree\nfour"});
         auto *window = open_window();
         const auto height = [&] { return window_->list_widget->visualItemRect(window_->list_widget->item(row_of(ids[0]))).height(); };
         const int single_height = height();
         const auto font = env_.config->get_clipboard_font_size();
         const auto image = env_.config->get_clipboard_image_size();
-        QVERIFY(gear_pick(QCoreApplication::translate("ClipboardWindow", "%n line(s)", nullptr, 3)));
+        open_gear_panel()->lines_group->button(2)->click();
         QCOMPARE(env_.config->get_clipboard_display_lines(), 3);
         QTRY_VERIFY(height() > single_height);
         const int multiline_height = height();
@@ -1798,7 +1849,7 @@ private slots:
         window_.reset();
         open_window();
         QCOMPARE(height(), multiline_height);
-        QVERIFY(gear_pick(QCoreApplication::translate("ClipboardWindow", "%n line(s)", nullptr, 1)));
+        open_gear_panel()->lines_group->button(0)->click();
         QTRY_COMPARE(height(), single_height);
     }
 

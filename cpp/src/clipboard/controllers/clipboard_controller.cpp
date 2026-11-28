@@ -73,22 +73,9 @@ void ClipboardController::load_settings() {
     paste_with_html = config->get_clipboard_paste_with_html();
 }
 
-void ClipboardController::set_auto_paste(bool enabled) {
-    // Updated at once so the setting takes effect immediately.
-    auto_paste_enabled = enabled;
-    get_tool_settings_manager()->set_clipboard_auto_paste(enabled);
-}
-
 void ClipboardController::set_paste_with_html(bool enabled) {
     paste_with_html = enabled;
     get_tool_settings_manager()->set_clipboard_paste_with_html(enabled);
-}
-
-void ClipboardController::set_move_to_top_on_paste(bool enabled) { get_tool_settings_manager()->set_clipboard_move_to_top_on_paste(enabled); }
-
-void ClipboardController::set_hide_grouped_in_history(bool enabled) {
-    get_tool_settings_manager()->set_clipboard_hide_grouped_in_history(enabled);
-    if (!current_group_id) load_history();
 }
 
 // ==================== Loading ====================

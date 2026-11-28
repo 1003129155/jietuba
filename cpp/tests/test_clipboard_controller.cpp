@@ -43,12 +43,12 @@ private slots:
         ClipboardController controller(manager());
         QVERIFY(!controller.auto_paste_enabled);
         QVERIFY(!controller.paste_with_html);
-        controller.set_auto_paste(true);
+        // The settings window writes the store; the controller picks it up on a reload.
+        env_.config->set_clipboard_auto_paste(true);
+        controller.load_settings();
+        QVERIFY(controller.auto_paste_enabled);
         controller.set_paste_with_html(true);
-        controller.set_move_to_top_on_paste(false);
-        QVERIFY(env_.config->get_clipboard_auto_paste());
         QVERIFY(env_.config->get_app_setting("clipboard_paste_with_html").toBool());
-        QVERIFY(!env_.config->get_clipboard_move_to_top_on_paste());
     }
 
     void historyLoadsPageByPageWhileScrollingDown() {
@@ -512,8 +512,8 @@ private slots:
         controller.load_history();
         QCOMPARE(ids_of(controller.current_items), (QList<qint64>{ids[2], ids[1], ids[0]}));
 
-        controller.set_hide_grouped_in_history(true);
-        QVERIFY(env_.config->get_clipboard_hide_grouped_in_history());
+        env_.config->set_clipboard_hide_grouped_in_history(true);
+        controller.load_history();
         QCOMPARE(ids_of(controller.current_items), (QList<qint64>{ids[2], ids[1]}));
         controller.set_search_text("select");
         QCOMPARE(ids_of(controller.current_items), QList<qint64>{ids[2]});
@@ -549,7 +549,8 @@ private slots:
         QCOMPARE(inserted.size(), 1);
         QCOMPARE(ids_of(controller.current_items), (QList<qint64>{*fresh, ids[2]}));
 
-        controller.set_hide_grouped_in_history(false);
+        env_.config->set_clipboard_hide_grouped_in_history(false);
+        controller.load_history();
         QCOMPARE(ids_of(controller.current_items), (QList<qint64>{*fresh, ids[0], ids[2], ids[1]}));
     }
 

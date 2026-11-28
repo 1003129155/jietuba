@@ -2844,6 +2844,22 @@ Replace it?</translation>
 <context>
     <name>ClipboardWindow</name>
     <message>
+        <source>Transparency</source>
+        <translation>Transparency</translation>
+    </message>
+    <message>
+        <source>Lines</source>
+        <translation>Lines</translation>
+    </message>
+    <message>
+        <source>Smaller Text</source>
+        <translation>Smaller Text</translation>
+    </message>
+    <message>
+        <source>Larger Text</source>
+        <translation>Larger Text</translation>
+    </message>
+    <message>
         <source>Favorites</source>
         <translation>Favorites</translation>
     </message>

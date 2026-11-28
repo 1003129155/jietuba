@@ -23,7 +23,9 @@ void set_cloaked(QWidget *popup, bool cloaked) {
 #endif
 }
 
-bool fades(const QWidget *window) { return qobject_cast<const QMenu *>(window) || window->inherits("QComboBoxPrivateContainer"); }
+bool fades(const QWidget *window) {
+    return qobject_cast<const QMenu *>(window) || window->inherits("QComboBoxPrivateContainer") || window->property(POPUP_FADE_PROPERTY).toBool();
+}
 
 // A popup's window is shown before it is painted, so an empty frame of it can reach the screen.
 // From its show event until the next pass of the event queue, by when it has been painted, the popup

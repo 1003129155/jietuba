@@ -8,7 +8,6 @@
 #include "core/shortcut_manager.h"
 #include <QAction>
 #include <QDateEdit>
-#include <QElapsedTimer>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -37,6 +36,7 @@ class SelectionBar;
 class ClipboardWindow;
 class GroupBar;
 class ManageDialog;
+class SettingPanel;
 
 inline const QString QUICK_EDIT_SHORTCUT = "inapp_clipboard_quick_edit";
 inline const QString SEARCH_SHORTCUT = "inapp_clipboard_search";
@@ -61,7 +61,7 @@ private:
 // The direct pick character of a key: "1"-"9" or "a"-"z"; empty for other keys.
 QString pick_char(int key);
 
-// The clipboard history window: the list, search and filters, the group bar and the gear menu.
+// The clipboard history window: the list, search and filters, the group bar and the gear panel.
 class ClipboardWindow : public QWidget {
     Q_OBJECT
 public:
@@ -107,6 +107,8 @@ public:
     QPushButton *clear_search_btn = nullptr;
     SelectionBar *selection_bar = nullptr;
     QPushButton *menu_btn = nullptr;
+    // The panel the gear opens; null while closed.
+    SettingPanel *settings_panel() const;
     GroupBar *group_bar = nullptr;
     QuickEditPopup *quick_edit_popup = nullptr;
 
@@ -285,8 +287,7 @@ private:
     int saved_width_ = 450, saved_height_ = 600;
     QHBoxLayout *time_filter_layout_ = nullptr;
     QHBoxLayout *bottom_layout_ = nullptr;
-    QPointer<QMenu> settings_menu_;
-    std::optional<QElapsedTimer> menu_close_time_;
+    QPointer<SettingPanel> settings_panel_;
     QTimer *search_timer_ = nullptr;
     std::unique_ptr<ClipboardShortcutHandler> shortcut_handler_;
 };

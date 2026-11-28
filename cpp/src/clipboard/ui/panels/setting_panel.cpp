@@ -1,272 +1,540 @@
 #include "clipboard/ui/panels/setting_panel.h"
-#include "clipboard/ui/theme/themes.h"
+#include "core/resource_manager.h"
 #include "core/ui_scale.h"
-#include "ui/fluent_lite/inputs.h"
 #include "ui/fluent_lite/theme.h"
-#include "ui/submenu_position.h"
+#include "ui/motion.h"
+#include <QButtonGroup>
+#include <QGridLayout>
+#include <QGuiApplication>
 #include <QHBoxLayout>
-#include <QCoreApplication>
-#include <QMenu>
+#include <QLabel>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
-#include <QWidgetAction>
-#include <memory>
+#include <QScreen>
+#include <QSlider>
+#include <QVBoxLayout>
+#include <algorithm>
+#include <utility>
+#include <vector>
 
 namespace jietuba::clipboard {
-const std::vector<std::pair<const char *, QString>> &MULTI_PASTE_SEPARATORS() {
-    static const std::vector<std::pair<const char *, QString>> separators{
-        {"New Line", "\n"}, {"Blank Line", "\n\n"}, {"Space", " "}, {"Tab", "\t"}, {"Comma", ", "}, {"No Separator", ""},
-    };
-    return separators;
-}
-
-QString escape_separator(const QString &text) {
-    QString escaped = text;
-    escaped.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t");
-    return escaped;
-}
-
-QString unescape_separator(const QString &text) {
-    QString out;
-    qsizetype index = 0;
-    while (index < text.size()) {
-        const QString pair = text.mid(index, 2);
-        if (pair == "\\n" || pair == "\\t" || pair == "\\\\") {
-            out += pair == "\\n" ? "\n" : pair == "\\t" ? "\t" : "\\";
-            index += 2;
-        } else {
-            out += text[index];
-            index += 1;
-        }
-    }
-    return out;
-}
-
 namespace {
-void add_multi_paste_menu(QMenu *menu, const SettingMenuOptions &o) {
-    const auto &tr = o.tr;
-    QMenu *multi_menu = menu->addMenu(tr("Multi-Select Paste"));
-    multi_menu->setStyleSheet(o.menu_style);
+// The width of every control in the appearance rows; seven theme chips fill it.
+constexpr int CONTROL_WIDTH = 176;
+constexpr int CHIP_BOX = 25;
+constexpr int CHIP_DIAMETER = 17;
+// Win11 rounds popups to 8 logical pixels whatever the scale; a larger drawn radius leaves a dark seam.
+constexpr int PANEL_RADIUS = 8;
 
-    QMenu *separator_menu = multi_menu->addMenu(tr("Separator"));
-    separator_menu->setStyleSheet(o.menu_style);
-    bool is_preset = false;
-    for (const auto &[label, value] : MULTI_PASTE_SEPARATORS()) {
-        QAction *act = separator_menu->addAction(tr(label));
-        act->setCheckable(true);
-        act->setChecked(o.multi_paste_separator == value);
-        is_preset = is_preset || o.multi_paste_separator == value;
-        const auto on_set = o.on_set_multi_paste_separator;
-        QObject::connect(act, &QAction::triggered, separator_menu, [on_set, v = value] { on_set(v); });
-    }
+// The panel's colours, taken from the clipboard theme so all seven themes follow one rule.
+struct PanelColors {
+    QColor ground, border, label, text, faint, accent, picked_text;
+    // The segments and the font stepper sit in a well a shade off the panel; the picked segment is raised out of it.
+    QColor well, raised, slider_track, knob;
+};
 
-    // Custom: in the field \n is a line break and \t a tab; Enter applies.
-    auto *custom = new QWidget(separator_menu);
-    auto *layout = new QHBoxLayout(custom);
-    layout->setContentsMargins(scaled(8), scaled(4), scaled(8), scaled(4));
-    auto *custom_edit = new LineEdit(custom);
-    custom_edit->setPlaceholderText(tr("Custom, \\n for a new line"));
-    custom_edit->setMinimumWidth(scaled(150));
-    if (!is_preset) custom_edit->setText(escape_separator(o.multi_paste_separator));
-    const auto on_set = o.on_set_multi_paste_separator;
-    QObject::connect(custom_edit, &QLineEdit::returnPressed, menu, [on_set, custom_edit, menu] {
-        on_set(unescape_separator(custom_edit->text()));
-        menu->close();
-    });
-    layout->addWidget(custom_edit);
-    auto *custom_action = new QWidgetAction(separator_menu);
-    custom_action->setDefaultWidget(custom);
-    separator_menu->addAction(custom_action);
-
-    QMenu *order_menu = multi_menu->addMenu(tr("Order"));
-    order_menu->setStyleSheet(o.menu_style);
-    for (const auto &[key, label] : {std::make_pair(QString("oldest_first"), tr("First Selected First")), std::make_pair(QString("newest_first"), tr("Last Selected First"))}) {
-        QAction *act = order_menu->addAction(label);
-        act->setCheckable(true);
-        act->setChecked(o.multi_paste_order == key);
-        const auto on_order = o.on_set_multi_paste_order;
-        QObject::connect(act, &QAction::triggered, order_menu, [on_order, k = key] { on_order(k); });
-    }
-
-    QAction *keep_act = multi_menu->addAction(tr("Record Content"));
-    keep_act->setCheckable(true);
-    keep_act->setChecked(o.multi_paste_keep_merged);
-    QObject::connect(keep_act, &QAction::triggered, multi_menu, o.on_toggle_multi_paste_keep_merged);
-}
+PanelColors colors_of(const Theme &theme) {
+    const auto &c = theme.colors;
+    const bool dark = QColor(c.bg_primary).lightness() < 128;
+    PanelColors p;
+    p.ground = QColor(c.bg_primary);
+    p.border = QColor(c.border_primary);
+    p.label = QColor(c.text_secondary);
+    p.text = QColor(c.text_primary);
+    p.faint = QColor(c.text_tertiary);
+    p.accent = QColor(c.accent_primary);
+    p.picked_text = dark ? QColor(Qt::white) : QColor(c.text_accent);
+    p.well = dark ? p.ground.darker(125) : QColor(c.bg_tertiary);
+    p.raised = dark ? QColor(c.bg_hover) : QColor(Qt::white);
+    p.slider_track = dark ? QColor(c.bg_hover) : QColor(c.border_primary);
+    p.knob = dark ? QColor("#45454A") : QColor(Qt::white);
+    return p;
 }
 
-QMenu *show_setting_menu(QWidget *parent, const SettingMenuOptions &o) {
-    const auto &tr = o.tr;
-    auto *menu = new QMenu(parent);
-    // The reference keeps every closed menu as a child of the window; it is freed here once closed.
-    menu->setAttribute(Qt::WA_DeleteOnClose);
-    menu->setStyleSheet(o.menu_style);
+QString css(const QColor &color) { return color.name(QColor::HexArgb); }
+}
 
-    auto toggle_action = [&](const char *label, bool is_checked, const std::function<void(bool)> &callback) {
-        QAction *act = menu->addAction(tr(label));
-        act->setCheckable(true);
-        act->setChecked(is_checked);
-        QObject::connect(act, &QAction::triggered, menu, callback);
+ThemeChip::ThemeChip(QString name, QColor accent, QColor ground, QWidget *parent)
+    : QAbstractButton(parent), theme_name(std::move(name)), accent_(std::move(accent)), ground_(std::move(ground)) {
+    setCheckable(true);
+    setCursor(Qt::PointingHandCursor);
+    setFocusPolicy(Qt::TabFocus);
+    setAttribute(Qt::WA_Hover);
+    setAccessibleName(theme_name);
+}
+
+QSize ThemeChip::sizeHint() const { return {scaled(CHIP_BOX), scaled(CHIP_BOX)}; }
+
+void ThemeChip::set_ring_colors(const QColor &ring, const QColor &outline) {
+    ring_ = ring;
+    outline_ = outline;
+    update();
+}
+
+void ThemeChip::paintEvent(QPaintEvent *) {
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const double diameter = scaled_f(CHIP_DIAMETER);
+    const QPointF center = QRectF(rect()).center();
+    const QRectF circle(center.x() - diameter / 2, center.y() - diameter / 2, diameter, diameter);
+    QPainterPath disc;
+    disc.addEllipse(circle);
+    painter.fillPath(disc, ground_);
+    // The theme's accent fills the upper left half.
+    QPainterPath half;
+    half.moveTo(circle.bottomLeft());
+    half.lineTo(circle.topLeft());
+    half.lineTo(circle.topRight());
+    half.closeSubpath();
+    painter.fillPath(disc.intersected(half), accent_);
+    painter.setBrush(Qt::NoBrush);
+    painter.setPen(QPen(outline_, 1));
+    painter.drawEllipse(circle.adjusted(0.5, 0.5, -0.5, -0.5));
+    const bool hovered = underMouse() && !isChecked();
+    if (isChecked() || hovered || hasFocus()) {
+        const double ring = scaled_f(1.5);
+        const double gap = scaled_f(2) + ring / 2;
+        QColor color = ring_;
+        if (hovered && !hasFocus()) color.setAlphaF(0.45);
+        painter.setPen(QPen(color, ring));
+        painter.drawEllipse(circle.adjusted(-gap, -gap, gap, gap));
+    }
+}
+
+PanelSwitch::PanelSwitch(QWidget *parent) : QAbstractButton(parent) {
+    setCheckable(true);
+    setCursor(Qt::PointingHandCursor);
+    setFocusPolicy(Qt::TabFocus);
+}
+
+QSize PanelSwitch::sizeHint() const { return {scaled(32), scaled(16)}; }
+
+void PanelSwitch::set_colors(const QColor &on, const QColor &off) {
+    on_ = on;
+    off_ = off;
+    update();
+}
+
+void PanelSwitch::paintEvent(QPaintEvent *) {
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const double height = scaled_f(16);
+    const QRectF track(QRectF(rect()).center() - QPointF(scaled_f(16), height / 2), QSizeF(scaled_f(32), height));
+    const double radius = height / 2;
+    if (isChecked()) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(on_);
+        painter.drawRoundedRect(track, radius, radius);
+        const double knob = scaled_f(10);
+        painter.setBrush(Qt::white);
+        painter.drawEllipse(QPointF(track.right() - radius, track.center().y()), knob / 2, knob / 2);
+    } else {
+        painter.setPen(QPen(off_, 1));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRoundedRect(track.adjusted(0.5, 0.5, -0.5, -0.5), radius - 0.5, radius - 0.5);
+        const double knob = scaled_f(8);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(off_);
+        painter.drawEllipse(QPointF(track.left() + radius, track.center().y()), knob / 2, knob / 2);
+    }
+    if (hasFocus()) {
+        painter.setPen(QPen(on_, 1, Qt::DotLine));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+    }
+}
+
+PanelActionButton::PanelActionButton(const QString &text, bool chevron, QWidget *parent) : QAbstractButton(parent), chevron_(chevron) {
+    setText(text);
+    setCursor(Qt::PointingHandCursor);
+    setFocusPolicy(Qt::TabFocus);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
+
+QSize PanelActionButton::sizeHint() const {
+    const int chevron = chevron_ ? scaled(10) + scaled(12) : 0;
+    return {scaled(8) + scaled(16) + scaled(10) + fontMetrics().horizontalAdvance(text()) + chevron + scaled(8), scaled(32)};
+}
+
+void PanelActionButton::set_colors(const QColor &text, const QColor &icon, const QColor &hover, const QColor &chevron) {
+    text_ = text;
+    icon_color_ = icon;
+    hover_ = hover;
+    chevron_color_ = chevron;
+    update();
+}
+
+void PanelActionButton::set_icon_source(std::function<QIcon(const QColor &)> source) {
+    icon_source_ = std::move(source);
+    update();
+}
+
+void PanelActionButton::enterEvent(QEnterEvent *event) {
+    hovered_ = true;
+    update();
+    QAbstractButton::enterEvent(event);
+}
+
+void PanelActionButton::leaveEvent(QEvent *event) {
+    hovered_ = false;
+    update();
+    QAbstractButton::leaveEvent(event);
+}
+
+void PanelActionButton::paintEvent(QPaintEvent *) {
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    if (hovered_ || hasFocus() || isDown()) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(hover_);
+        painter.drawRoundedRect(QRectF(rect()), scaled_f(4), scaled_f(4));
+    }
+    const int icon = scaled(16);
+    int x = scaled(8);
+    if (icon_source_) icon_source_(icon_color_).paint(&painter, QRect(x, (height() - icon) / 2, icon, icon));
+    x += icon + scaled(10);
+    const int right = width() - scaled(8) - (chevron_ ? scaled(12) + scaled(10) : 0);
+    painter.setPen(text_);
+    painter.drawText(QRect(x, 0, right - x, height()), Qt::AlignVCenter | Qt::AlignLeft, text());
+    if (chevron_) {
+        const double arm = scaled_f(3.5);
+        const QPointF tip(width() - scaled_f(8) - scaled_f(12) / 2 + arm / 2, height() / 2.0);
+        painter.setPen(QPen(chevron_color_, scaled_f(1.4), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.drawPolyline(QList<QPointF>{tip + QPointF(-arm, -arm), tip, tip + QPointF(-arm, arm)});
+    }
+}
+
+SettingPanel::SettingPanel(QWidget *parent, SettingPanelOptions options, const Theme &theme)
+    : QFrame(parent, Qt::Popup | Qt::FramelessWindowHint), options_(std::move(options)), theme_(theme) {
+    setAttribute(Qt::WA_DeleteOnClose);
+    setObjectName("clipboardSettingPanel");
+    setProperty(motion::POPUP_FADE_PROPERTY, true);
+    QFont panel_font = font();
+    panel_font.setPixelSize(scaled(12));
+    setFont(panel_font);
+    const auto tr = [this](const char *text) { return options_.tr ? options_.tr(text) : QString::fromUtf8(text); };
+    const int control_width = scaled(CONTROL_WIDTH);
+
+    auto *root = new QVBoxLayout(this);
+    root->setContentsMargins(0, scaled(8), 0, scaled(6));
+    root->setSpacing(0);
+    auto add_separator = [this, root](int above, int below) {
+        root->addSpacing(scaled(above));
+        auto *line = new QFrame(this);
+        line->setObjectName("panelSeparator");
+        line->setFixedHeight(1);
+        separators_ << line;
+        root->addWidget(line);
+        root->addSpacing(scaled(below));
     };
-    toggle_action("Paste with Format", o.paste_with_html, o.on_toggle_paste_html);
-    toggle_action("Auto Paste After Selection", o.auto_paste, o.on_toggle_auto_paste);
-    toggle_action("Close After Paste", o.close_after_paste, o.on_toggle_close_after_paste);
-    toggle_action("Move to Top After Paste", o.move_to_top, o.on_toggle_move_to_top);
-    toggle_action("Show Time", o.show_metadata, o.on_toggle_show_metadata);
-    toggle_action("Hide Grouped Items from History", o.hide_grouped, o.on_toggle_hide_grouped);
-    toggle_action("Preserve Search on Reopen", o.preserve_search, o.on_toggle_preserve_search);
 
-    if (o.on_set_multi_paste_separator) add_multi_paste_menu(menu, o);
-    menu->addSeparator();
-
-    // ── Opacity submenu ──
-    QMenu *opacity_menu = menu->addMenu(tr("Window Opacity"));
-    opacity_menu->setStyleSheet(o.menu_style);
-    for (const auto &option : o.opacity_options) {
-        const int percent = option.toInt();
-        QAction *act = opacity_menu->addAction(percent == 0 ? tr("Opaque") : QString("%1%").arg(percent));
-        act->setCheckable(true);
-        act->setChecked(o.window_opacity == percent);
-        const auto on_set = o.on_set_opacity;
-        QObject::connect(act, &QAction::triggered, opacity_menu, [on_set, percent] { on_set(percent); });
-    }
-
-    // ── Font size submenu ──
-    QMenu *font_menu = menu->addMenu(tr("Font Size"));
-    font_menu->setStyleSheet(o.menu_style);
-    for (const auto &option : o.font_size_options) {
-        const int size = option.toInt();
-        QAction *act = font_menu->addAction(QString("%1px").arg(size));
-        act->setCheckable(true);
-        act->setChecked(o.current_font_size == size);
-        const auto on_set = o.on_set_font_size;
-        QObject::connect(act, &QAction::triggered, font_menu, [on_set, size] { on_set(size); });
-    }
-
-    if (o.on_set_display_lines) {
-        QMenu *lines_menu = menu->addMenu(tr("Max Display Lines"));
-        lines_menu->setStyleSheet(o.menu_style);
-        for (int lines = 1; lines <= 5; ++lines) {
-            QAction *act = lines_menu->addAction(QCoreApplication::translate("ClipboardWindow", "%n line(s)", nullptr, lines));
-            act->setCheckable(true);
-            act->setChecked(o.current_display_lines == lines);
-            const auto on_set = o.on_set_display_lines;
-            QObject::connect(act, &QAction::triggered, lines_menu, [on_set, lines] { on_set(lines); });
-        }
-    }
-
-    // ── Image size submenu ──
-    if (o.on_set_image_size) {
-        QMenu *image_menu = menu->addMenu(tr("Image Size"));
-        image_menu->setStyleSheet(o.menu_style);
-        for (const auto &[key, label] : {std::make_pair(QString("small"), tr("Small")), std::make_pair(QString("medium"), tr("Medium")), std::make_pair(QString("large"), tr("Large"))}) {
-            QAction *act = image_menu->addAction(label);
-            act->setCheckable(true);
-            act->setChecked(o.current_image_size == key);
-            const auto on_set = o.on_set_image_size;
-            QObject::connect(act, &QAction::triggered, image_menu, [on_set, k = key] { on_set(k); });
-        }
-    }
-
-    // ── Theme submenu ──
-    QMenu *theme_menu = menu->addMenu(tr("Theme"));
-    theme_menu->setStyleSheet(o.menu_style);
-    struct ThemeButton {
-        QString name;
-        QPushButton *button;
-        QString accent;
-        QString bg;
+    auto *grid = new QGridLayout;
+    grid->setContentsMargins(scaled(14), scaled(2), scaled(14), scaled(6));
+    grid->setHorizontalSpacing(scaled(12));
+    grid->setVerticalSpacing(0);
+    grid->setColumnMinimumWidth(0, scaled(72));
+    int row = 0;
+    auto add_row = [&](const char *label_text, QWidget *control) {
+        auto *label = new QLabel(tr(label_text), this);
+        labels << label;
+        grid->addWidget(label, row, 0, Qt::AlignVCenter | Qt::AlignLeft);
+        grid->addWidget(control, row, 1, Qt::AlignVCenter | Qt::AlignRight);
+        grid->setRowMinimumHeight(row, scaled(36));
+        ++row;
     };
-    auto theme_buttons = std::make_shared<std::vector<ThemeButton>>();
-    auto update_theme_btns = [theme_buttons](const QString &selected) {
-        for (const auto &[name, btn, accent, bg] : *theme_buttons) {
-            const bool is_sel = name == selected;
-            const QString text_color = name == "dark" ? "#FFFFFF" : "#333333";
-            // An SVG check: the ✓ character is not in the UI fonts, and the fallback differs between Windows versions.
-            btn->setIcon(is_sel ? tinted_icon(FluentIcon::Check, text_color) : QIcon());
-            btn->setIconSize(QSize(scaled(14), scaled(14)));
-            const int bw = is_sel ? scaled(2) : 1;
-            const QString bc = is_sel ? accent : "#CCCCCC";
-            btn->setStyleSheet(QString(R"(
-                QPushButton {
-                    background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
-                        stop:0 %1, stop:0.5 %1,
-                        stop:0.5 %2, stop:1 %2);
-                    border: %3px solid %4;
-                    border-radius: %5px;
-                    color: %6;
-                    font-size: %7px; font-weight: bold;
-                    text-align: left; padding-left: %8px;
-                }
-                QPushButton:hover { border: %9px solid %2; }
-            )")
-                                   .arg(bg, accent)
-                                   .arg(bw)
-                                   .arg(bc)
-                                   .arg(scaled(4))
-                                   .arg(text_color)
-                                   .arg(scaled(12))
-                                   .arg(scaled(6))
-                                   .arg(scaled(2)));
-        }
-    };
-    for (const auto &[theme_name, colors] : PRESET_THEME_SWATCHES()) {
-        auto *wa = new QWidgetAction(theme_menu);
-        auto *btn = new QPushButton;
-        btn->setFixedSize(scaled(120), scaled(28));
-        btn->setCursor(Qt::PointingHandCursor);
-        const auto on_set_theme = o.on_set_theme;
-        QObject::connect(btn, &QPushButton::clicked, theme_menu, [on_set_theme, update_theme_btns, theme_menu, name = theme_name] {
-            on_set_theme(name);
-            update_theme_btns(name);
-            theme_menu->close();
+
+    auto *chips = new QWidget(this);
+    chips->setFixedWidth(control_width);
+    auto *chip_layout = new QHBoxLayout(chips);
+    chip_layout->setContentsMargins(0, 0, 0, 0);
+    chip_layout->setSpacing(0);
+    auto *chip_group = new QButtonGroup(this);
+    chip_layout->addStretch();
+    for (const auto &[name, swatch] : PRESET_THEME_SWATCHES()) {
+        auto *chip = new ThemeChip(name, QColor(swatch.first), QColor(swatch.second), chips);
+        chip->setChecked(name == options_.theme_name);
+        chip_group->addButton(chip);
+        chip_layout->addWidget(chip);
+        theme_chips << chip;
+        connect(chip, &QAbstractButton::clicked, this, [this, name] {
+            if (options_.on_set_theme) options_.on_set_theme(name);
+            if (const Theme *picked = preset_theme(name)) apply_theme(*picked);
         });
-        wa->setDefaultWidget(btn);
-        theme_menu->addAction(wa);
-        theme_buttons->push_back({theme_name, btn, colors.first, colors.second});
     }
-    update_theme_btns(o.current_theme_name);
+    add_row("Theme", chips);
 
-    // ── Group bar position submenu ──
-    if (o.on_set_group_bar_position) {
-        QMenu *bar_pos_menu = menu->addMenu(tr("Group Bar Position"));
-        bar_pos_menu->setStyleSheet(o.menu_style);
-        for (const auto &[key, label] : {std::make_pair(QString("right"), tr("Right")), std::make_pair(QString("left"), tr("Left")), std::make_pair(QString("top"), tr("Top"))}) {
-            QAction *act = bar_pos_menu->addAction(label);
-            act->setCheckable(true);
-            act->setChecked(o.current_group_bar_position == key);
-            const auto on_set = o.on_set_group_bar_position;
-            QObject::connect(act, &QAction::triggered, bar_pos_menu, [on_set, k = key] { on_set(k); });
-        }
+    auto *stepper = new QFrame(this);
+    stepper->setObjectName("panelWell");
+    tracks_ << stepper;
+    stepper->setFixedSize(control_width, scaled(28));
+    auto *step_layout = new QHBoxLayout(stepper);
+    step_layout->setContentsMargins(scaled(2), scaled(2), scaled(2), scaled(2));
+    step_layout->setSpacing(0);
+    font_smaller = new QPushButton("A", stepper);
+    font_larger = new QPushButton("A", stepper);
+    font_value = new QLabel(QString::number(options_.font_size), stepper);
+    font_value->setObjectName("panelValue");
+    font_value->setAlignment(Qt::AlignCenter);
+    for (const auto &[button, pixels] : {std::pair{font_smaller, 11}, std::pair{font_larger, 16}}) {
+        button->setObjectName("panelStep");
+        button->setFixedSize(scaled(48), scaled(24));
+        button->setCursor(Qt::PointingHandCursor);
+        button->setFocusPolicy(Qt::TabFocus);
+        QFont glyph = font();
+        glyph.setPixelSize(scaled(pixels));
+        button->setFont(glyph);
     }
+    font_smaller->setToolTip(tr("Smaller Text"));
+    font_larger->setToolTip(tr("Larger Text"));
+    font_smaller->setAccessibleName(font_smaller->toolTip());
+    font_larger->setAccessibleName(font_larger->toolTip());
+    auto divider = [stepper] {
+        auto *line = new QFrame(stepper);
+        line->setObjectName("panelDivider");
+        line->setFixedSize(1, scaled(14));
+        return line;
+    };
+    step_layout->addWidget(font_smaller);
+    step_layout->addWidget(divider());
+    step_layout->addWidget(font_value, 1);
+    step_layout->addWidget(divider());
+    step_layout->addWidget(font_larger);
+    connect(font_smaller, &QPushButton::clicked, this, [this] { step_font(-1); });
+    connect(font_larger, &QPushButton::clicked, this, [this] { step_font(1); });
+    refresh_font_buttons();
+    add_row("Font Size", stepper);
 
-    if (o.on_set_open_position) {
-        QMenu *open_pos_menu = menu->addMenu(tr("Window Position"));
-        open_pos_menu->setStyleSheet(o.menu_style);
-        for (const auto &[key, label] : {std::make_pair(QString("cursor"), tr("Follow Mouse")), std::make_pair(QString("previous"), tr("Last Position"))}) {
-            QAction *act = open_pos_menu->addAction(label);
-            act->setCheckable(true);
-            act->setChecked(o.open_position == key);
-            const auto on_set = o.on_set_open_position;
-            QObject::connect(act, &QAction::triggered, open_pos_menu, [on_set, k = key] { on_set(k); });
-        }
-    }
+    auto *opacity_row = new QWidget(this);
+    opacity_row->setFixedWidth(control_width);
+    auto *opacity_layout = new QHBoxLayout(opacity_row);
+    opacity_layout->setContentsMargins(0, 0, 0, 0);
+    opacity_layout->setSpacing(scaled(10));
+    opacity_slider = new QSlider(Qt::Horizontal, opacity_row);
+    opacity_slider->setFixedHeight(scaled(18));
+    opacity_slider->setCursor(Qt::PointingHandCursor);
+    opacity_slider->setFocusPolicy(Qt::TabFocus);
+    opacity_slider->setRange(0, std::max(0, static_cast<int>(options_.opacity_options.size()) - 1));
+    opacity_slider->setPageStep(1);
+    // A value not in the list shows at the nearest stop.
+    int nearest = 0;
+    for (int index = 0; index < options_.opacity_options.size(); ++index)
+        if (std::abs(options_.opacity_options[index].toInt() - options_.window_opacity) < std::abs(options_.opacity_options[nearest].toInt() - options_.window_opacity))
+            nearest = index;
+    opacity_slider->setValue(nearest);
+    opacity_value = new QLabel(QString("%1%").arg(options_.window_opacity), opacity_row);
+    opacity_value->setObjectName("panelValue");
+    opacity_value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    opacity_value->setMinimumWidth(scaled(34));
+    opacity_layout->addWidget(opacity_slider, 1);
+    opacity_layout->addWidget(opacity_value);
+    connect(opacity_slider, &QSlider::valueChanged, this, [this](int index) {
+        if (index < 0 || index >= options_.opacity_options.size()) return;
+        options_.window_opacity = options_.opacity_options[index].toInt();
+        opacity_value->setText(QString("%1%").arg(options_.window_opacity));
+        if (options_.on_set_opacity) options_.on_set_opacity(options_.window_opacity);
+    });
+    // The setting is how see-through the window is: 0 is opaque.
+    add_row("Transparency", opacity_row);
 
-    menu->addSeparator();
-    QAction *add_act = menu->addAction(tr("Add Content"));
-    QObject::connect(add_act, &QAction::triggered, menu, o.on_add_item);
-    if (o.on_clear_history) {
-        QAction *clear_act = menu->addAction(tr("Clear History"));
-        QObject::connect(clear_act, &QAction::triggered, menu, o.on_clear_history);
-    }
-    if (o.on_open_settings) {
-        QAction *settings_act = menu->addAction(tr("More Settings"));
-        QObject::connect(settings_act, &QAction::triggered, menu, o.on_open_settings);
-    }
+    add_row("Lines", build_segments({"1", "2", "3", "4", "5"}, std::clamp(options_.display_lines, 1, 5) - 1, &lines_group));
+    connect(lines_group, &QButtonGroup::idClicked, this, [this](int id) {
+        if (options_.on_set_display_lines) options_.on_set_display_lines(id + 1);
+    });
 
-    // Pops up above the anchor (non-blocking; clicking again closes it).
-    const QPoint popup_pos(o.anchor_pos.x(), o.anchor_pos.y() - menu->sizeHint().height());
-    avoid_submenu_overlap(menu);
-    menu->popup(popup_pos);
-    return menu;
+    static const QStringList image_keys{"small", "medium", "large"};
+    add_row("Image Size", build_segments({tr("Small"), tr("Medium"), tr("Large")}, std::max(0, static_cast<int>(image_keys.indexOf(options_.image_size))), &image_group));
+    connect(image_group, &QButtonGroup::idClicked, this, [this](int id) {
+        if (options_.on_set_image_size) options_.on_set_image_size(image_keys.value(id));
+    });
+    root->addLayout(grid);
+
+    add_separator(2, 4);
+    auto *switches = new QVBoxLayout;
+    switches->setContentsMargins(scaled(14), 0, scaled(14), scaled(4));
+    switches->setSpacing(0);
+    auto add_switch = [&](const char *text, bool on, std::function<void(bool)> callback) {
+        auto *line = new QWidget(this);
+        line->setMinimumHeight(scaled(34));
+        auto *layout = new QHBoxLayout(line);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(scaled(12));
+        auto *label = new QLabel(tr(text), line);
+        label->setObjectName("panelSwitchLabel");
+        labels << label;
+        auto *toggle = new PanelSwitch(line);
+        toggle->setChecked(on);
+        toggle->setAccessibleName(label->text());
+        layout->addWidget(label, 1);
+        layout->addWidget(toggle);
+        switches->addWidget(line);
+        connect(toggle, &QAbstractButton::toggled, this, [callback = std::move(callback)](bool checked) {
+            if (callback) callback(checked);
+        });
+        return toggle;
+    };
+    close_after_paste_switch = add_switch("Close After Paste", options_.close_after_paste, options_.on_toggle_close_after_paste);
+    paste_html_switch = add_switch("Paste with Format", options_.paste_with_html, options_.on_toggle_paste_html);
+    root->addLayout(switches);
+
+    add_separator(0, 4);
+    auto *actions = new QVBoxLayout;
+    actions->setContentsMargins(scaled(6), 0, scaled(6), 0);
+    actions->setSpacing(0);
+    add_button = new PanelActionButton(tr("Add Content"), false, this);
+    add_button->set_icon_source([](const QColor &color) { return tinted_icon(ResourceManager::get_icon_path("add.svg"), color.name()); });
+    clear_button = new PanelActionButton(tr("Clear History"), false, this);
+    clear_button->set_icon_source([](const QColor &color) { return tinted_icon(FluentIcon::Delete, color.name()); });
+    settings_button = new PanelActionButton(tr("More Settings"), true, this);
+    settings_button->set_icon_source([](const QColor &color) { return tinted_icon(FluentIcon::Setting, color.name()); });
+    for (PanelActionButton *button : {add_button, clear_button, settings_button}) actions->addWidget(button);
+    connect(add_button, &QAbstractButton::clicked, this, [this] { run_action(options_.on_add_item); });
+    connect(clear_button, &QAbstractButton::clicked, this, [this] { run_action(options_.on_clear_history); });
+    connect(settings_button, &QAbstractButton::clicked, this, [this] { run_action(options_.on_open_settings); });
+    root->addLayout(actions);
+
+    apply_theme(theme_);
+}
+
+QWidget *SettingPanel::build_segments(const QStringList &texts, int checked, QButtonGroup **group) {
+    auto *well = new QFrame(this);
+    well->setObjectName("panelWell");
+    tracks_ << well;
+    well->setFixedSize(scaled(CONTROL_WIDTH), scaled(28));
+    auto *layout = new QHBoxLayout(well);
+    layout->setContentsMargins(scaled(2), scaled(2), scaled(2), scaled(2));
+    layout->setSpacing(scaled(2));
+    *group = new QButtonGroup(this);
+    for (int index = 0; index < texts.size(); ++index) {
+        auto *segment = new QPushButton(texts[index], well);
+        segment->setObjectName("panelSegment");
+        segment->setCheckable(true);
+        segment->setChecked(index == checked);
+        segment->setCursor(Qt::PointingHandCursor);
+        segment->setFocusPolicy(Qt::TabFocus);
+        segment->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        segment->setFixedHeight(scaled(24));
+        (*group)->addButton(segment, index);
+        layout->addWidget(segment);
+    }
+    return well;
+}
+
+void SettingPanel::step_font(int direction) {
+    QList<int> sizes;
+    for (const QVariant &size : options_.font_size_options) sizes << size.toInt();
+    std::sort(sizes.begin(), sizes.end());
+    if (direction < 0) std::reverse(sizes.begin(), sizes.end());
+    // From a size not in the list, the next listed one in that direction.
+    const auto next = std::find_if(sizes.begin(), sizes.end(), [this, direction](int size) { return direction > 0 ? size > options_.font_size : size < options_.font_size; });
+    if (next == sizes.end()) return;
+    options_.font_size = *next;
+    font_value->setText(QString::number(options_.font_size));
+    refresh_font_buttons();
+    if (options_.on_set_font_size) options_.on_set_font_size(options_.font_size);
+}
+
+void SettingPanel::refresh_font_buttons() {
+    bool smaller = false, larger = false;
+    for (const QVariant &size : options_.font_size_options) {
+        smaller = smaller || size.toInt() < options_.font_size;
+        larger = larger || size.toInt() > options_.font_size;
+    }
+    font_smaller->setEnabled(smaller);
+    font_larger->setEnabled(larger);
+}
+
+void SettingPanel::run_action(const std::function<void()> &action) {
+    // The panel is deleted later, so the copy outlives it.
+    const auto run = action;
+    close();
+    if (run) run();
+}
+
+void SettingPanel::apply_theme(const Theme &theme) {
+    theme_ = theme;
+    const PanelColors c = colors_of(theme);
+    // The window's own background fills the corners outside the drawn outline where Windows does not round them.
+    QString sheet = R"(
+        QFrame#clipboardSettingPanel { background: {ground}; }
+        QLabel { color: {label}; background: transparent; }
+        QLabel#panelSwitchLabel, QLabel#panelValue { color: {text}; }
+        QFrame#panelWell { background: {well}; border: none; border-radius: {r6}px; }
+        QFrame#panelSeparator, QFrame#panelDivider { background: {border}; border: none; }
+        QPushButton#panelStep { background: transparent; border: none; border-radius: {r4}px; color: {text}; padding: 0; }
+        QPushButton#panelStep:hover { background: {raised}; }
+        QPushButton#panelStep:disabled { color: {faint}; }
+        QPushButton#panelSegment { background: transparent; border: 1px solid transparent; border-radius: {r4}px; color: {label}; padding: 0; }
+        QPushButton#panelSegment:hover:!checked { color: {text}; }
+        QPushButton#panelSegment:checked { background: {raised}; border-color: {raised_edge}; color: {picked}; font-weight: 600; }
+        QPushButton#panelStep:focus, QPushButton#panelSegment:focus { border: 1px dotted {accent}; }
+        QSlider { background: transparent; }
+        QSlider::groove:horizontal { height: {groove}px; background: {slider_track}; border-radius: {groove_r}px; }
+        QSlider::sub-page:horizontal { background: {accent}; border-radius: {groove_r}px; }
+        QSlider::handle:horizontal { width: {knob}px; height: {knob}px; margin: -{knob_margin}px 0; border-radius: {knob_r}px; border: 1px solid {knob_edge};
+            background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, stop:0 {accent}, stop:0.42 {accent}, stop:0.52 {knob_fill}, stop:1 {knob_fill}); }
+    )";
+    QColor raised_edge = c.text;
+    raised_edge.setAlphaF(0.10);
+    QColor knob_edge = c.text;
+    knob_edge.setAlphaF(0.22);
+    const int groove = scaled(4), knob = scaled(16);
+    const std::vector<std::pair<QString, QString>> values{
+        {"{ground}", css(c.ground)},     {"{label}", css(c.label)},       {"{text}", css(c.text)},          {"{well}", css(c.well)},
+        {"{border}", css(c.border)},     {"{raised}", css(c.raised)},      {"{raised_edge}", css(raised_edge)},
+        {"{faint}", css(c.faint)},       {"{picked}", css(c.picked_text)}, {"{accent}", css(c.accent)},
+        {"{slider_track}", css(c.slider_track)}, {"{knob_fill}", css(c.knob)}, {"{knob_edge}", css(knob_edge)},
+        {"{r6}", QString::number(scaled(6))}, {"{r4}", QString::number(scaled(4))},
+        {"{groove}", QString::number(groove)}, {"{groove_r}", QString::number(groove / 2)},
+        {"{knob}", QString::number(knob)}, {"{knob_margin}", QString::number((knob - groove) / 2)}, {"{knob_r}", QString::number(knob / 2)},
+    };
+    for (const auto &[key, value] : values) sheet.replace(key, value);
+    setStyleSheet(sheet);
+    QColor outline = c.text;
+    outline.setAlphaF(0.18);
+    for (ThemeChip *chip : theme_chips) chip->set_ring_colors(c.accent, outline);
+    for (PanelSwitch *toggle : {close_after_paste_switch, paste_html_switch})
+        if (toggle) toggle->set_colors(c.accent, c.label);
+    QColor hover(theme.colors.bg_hover);
+    for (PanelActionButton *button : {add_button, clear_button, settings_button})
+        if (button) button->set_colors(c.text, c.label, hover, c.faint);
+    update();
+}
+
+void SettingPanel::popup_at(const QRect &anchor) {
+    anchor_ = anchor;
+    adjustSize();
+    QScreen *screen = QGuiApplication::screenAt(anchor.center());
+    if (!screen) screen = QGuiApplication::primaryScreen();
+    const QRect available = screen ? screen->availableGeometry() : QRect(anchor.center() - QPoint(4000, 4000), QSize(8000, 8000));
+    const int gap = scaled(6);
+    int x = anchor.right() + 1 - width();
+    int y = anchor.top() - gap - height();
+    if (y < available.top()) y = anchor.bottom() + 1 + gap;
+    x = std::clamp(x, available.left(), std::max(available.left(), available.right() + 1 - width()));
+    y = std::clamp(y, available.top(), std::max(available.top(), available.bottom() + 1 - height()));
+    move(x, y);
+    show();
+}
+
+void SettingPanel::hideEvent(QHideEvent *event) {
+    QFrame::hideEvent(event);
+    emit closed();
+}
+
+void SettingPanel::mousePressEvent(QMouseEvent *event) {
+    // Qt replays a press that closes a popup to the widget below; the anchor must not get this one.
+    if (anchor_.contains(event->globalPosition().toPoint())) setAttribute(Qt::WA_NoMouseReplay);
+    QFrame::mousePressEvent(event);
+}
+
+void SettingPanel::paintEvent(QPaintEvent *) {
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const PanelColors c = colors_of(theme_);
+    painter.setPen(QPen(c.border, 1));
+    painter.setBrush(c.ground);
+    painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), PANEL_RADIUS, PANEL_RADIUS);
 }
 }

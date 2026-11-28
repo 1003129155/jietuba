@@ -8,8 +8,8 @@
 2 canvas/items/text_item.h
 1 canvas/items/watermark_item.h
 4 clipboard/ui/forms/image_content_form.cpp
-3 clipboard/ui/panels/setting_panel.cpp
-10 clipboard/ui/theme/theme_styles.cpp
+1 clipboard/ui/panels/setting_panel.cpp
+11 clipboard/ui/theme/theme_styles.cpp
 3 clipboard/ui/widgets/item_delegate.cpp
 8 clipboard/ui/widgets/preview_popup.cpp
 5 clipboard/ui/widgets/selection_bar.cpp

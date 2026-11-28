@@ -29,6 +29,7 @@
 #include <QIcon>
 #include <QDesktopServices>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -619,64 +620,42 @@ void ClipboardWindow::setup_ui() {
 
 QString ClipboardWindow::menu_style() const { return ThemeStyleGenerator(current_theme).generate_menu_style(); }
 
-void ClipboardWindow::show_main_menu() {
-    if (settings_menu_ && settings_menu_->isVisible()) {
-        settings_menu_->close();
-        settings_menu_ = nullptr;
-        return;
-    }
-    // A click on the button that closed the menu already fired aboutToHide; it must not open the menu again.
-    if (menu_close_time_ && menu_close_time_->elapsed() < 300) return;
+SettingPanel *ClipboardWindow::settings_panel() const { return settings_panel_; }
 
-    SettingMenuOptions options;
-    options.menu_style = menu_style();
+void ClipboardWindow::show_main_menu() {
+    SettingPanelOptions options;
     options.tr = [](const char *text) { return tr_text(text); };
-    options.paste_with_html = controller->paste_with_html;
-    options.auto_paste = config->get_clipboard_auto_paste();
-    options.close_after_paste = config->get_clipboard_close_after_paste();
-    options.move_to_top = config->get_clipboard_move_to_top_on_paste();
-    options.hide_grouped = config->get_clipboard_hide_grouped_in_history();
-    options.show_metadata = config->get_clipboard_show_metadata();
-    options.preserve_search = config->get_clipboard_preserve_search();
-    options.window_opacity = window_opacity;
-    options.current_font_size = static_cast<int>(config->get_clipboard_font_size());
-    options.current_image_size = config->get_clipboard_image_size();
-    options.current_display_lines = config->get_clipboard_display_lines();
-    options.current_theme_name = get_theme_manager()->get_current_theme().name;
-    options.current_group_bar_position = group_bar_position;
-    options.opacity_options = config->get_clipboard_window_opacity_options().toList();
+    options.theme_name = get_theme_manager()->get_current_theme().name;
+    options.font_size = static_cast<int>(config->get_clipboard_font_size());
     options.font_size_options = config->get_clipboard_font_size_options().toList();
-    options.on_toggle_paste_html = [this](bool checked) { controller->set_paste_with_html(checked); };
-    options.on_toggle_auto_paste = [this](bool checked) { controller->set_auto_paste(checked); };
-    options.on_toggle_close_after_paste = [this](bool checked) { config->set_clipboard_close_after_paste(checked); };
-    options.on_toggle_move_to_top = [this](bool checked) { controller->set_move_to_top_on_paste(checked); };
-    options.on_toggle_hide_grouped = [this](bool checked) { controller->set_hide_grouped_in_history(checked); };
-    options.on_toggle_show_metadata = [this](bool checked) { set_show_metadata(checked); };
-    options.on_toggle_preserve_search = [this](bool checked) { config->set_clipboard_preserve_search(checked); };
-    options.on_set_opacity = [this](int percent) { set_window_opacity_percent(percent); };
-    options.on_set_font_size = [this](int size) { set_font_size(size); };
-    options.on_set_image_size = [this](const QString &size) { set_image_size(size); };
-    options.on_set_display_lines = [this](int lines) { set_display_lines(lines); };
+    options.window_opacity = window_opacity;
+    options.opacity_options = config->get_clipboard_window_opacity_options().toList();
+    options.display_lines = config->get_clipboard_display_lines();
+    options.image_size = config->get_clipboard_image_size();
+    options.close_after_paste = config->get_clipboard_close_after_paste();
+    options.paste_with_html = controller->paste_with_html;
     options.on_set_theme = [](const QString &name) { get_theme_manager()->set_theme(name); };
+    options.on_set_font_size = [this](int size) { set_font_size(size); };
+    options.on_set_opacity = [this](int percent) { set_window_opacity_percent(percent); };
+    options.on_set_display_lines = [this](int lines) { set_display_lines(lines); };
+    options.on_set_image_size = [this](const QString &size) { set_image_size(size); };
+    options.on_toggle_close_after_paste = [this](bool checked) { config->set_clipboard_close_after_paste(checked); };
+    options.on_toggle_paste_html = [this](bool checked) { controller->set_paste_with_html(checked); };
     options.on_add_item = [this] { on_add_item_clicked(); };
-    options.on_open_settings = [this] { emit settings_requested(); };
     options.on_clear_history = [this] { on_clear_clicked(); };
-    options.on_set_group_bar_position = [this](const QString &position) { set_group_bar_position(position); };
-    options.open_position = config->get_clipboard_open_position();
-    options.on_set_open_position = [this](const QString &position) { config->set_clipboard_open_position(position); };
-    options.multi_paste_separator = config->get_clipboard_multi_paste_separator();
-    options.multi_paste_order = config->get_clipboard_multi_paste_order();
-    options.multi_paste_keep_merged = config->get_clipboard_multi_paste_keep_merged();
-    options.on_set_multi_paste_separator = [this](const QString &value) { config->set_clipboard_multi_paste_separator(value); };
-    options.on_set_multi_paste_order = [this](const QString &value) { config->set_clipboard_multi_paste_order(value); };
-    options.on_toggle_multi_paste_keep_merged = [this](bool checked) { config->set_clipboard_multi_paste_keep_merged(checked); };
-    options.anchor_pos = menu_btn->mapToGlobal(QPoint(0, 0));
-    settings_menu_ = show_setting_menu(this, options);
-    connect(settings_menu_, &QMenu::aboutToHide, this, [this] {
-        menu_close_time_.emplace();
-        menu_close_time_->start();
-        settings_menu_ = nullptr;
+    options.on_open_settings = [this] { emit settings_requested(); };
+    settings_panel_ = new SettingPanel(this, std::move(options), current_theme);
+    const auto mark_gear = [this](bool open) {
+        menu_btn->setProperty("panelOpen", open);
+        menu_btn->style()->unpolish(menu_btn);
+        menu_btn->style()->polish(menu_btn);
+    };
+    connect(settings_panel_, &SettingPanel::closed, this, [this, mark_gear] {
+        settings_panel_ = nullptr;
+        mark_gear(false);
     });
+    mark_gear(true);
+    settings_panel_->popup_at(QRect(menu_btn->mapToGlobal(QPoint(0, 0)), menu_btn->size()));
 }
 
 void ClipboardWindow::toggle_time_filter_bar(bool checked) {

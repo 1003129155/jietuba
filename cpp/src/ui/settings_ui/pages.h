@@ -102,6 +102,9 @@ void apply_clip_theme_btn_style(QWidget *btn, const QString &name);
 QString clipboard_storage_size_text();
 // page_clipboard: settings the clipboard page saves through behavior_controls, restored by its reset.
 extern const std::set<QString> CLIPBOARD_BEHAVIOR_KEYS;
+// page_clipboard: a separator as shown in a line edit, newline and tab written as \n and \t, and back.
+QString escape_separator(const QString &text);
+QString unescape_separator(const QString &text);
 // page_clipboard: the multi-select paste separator the page shows, and showing one.
 QString clipboard_separator_value(const SettingsDialog *dialog);
 void select_clipboard_separator(SettingsDialog *dialog, const QString &separator);

@@ -2942,6 +2942,22 @@ Replace it?</source>
 <context>
     <name>ClipboardWindow</name>
     <message>
+        <source>Transparency</source>
+        <translation>透明度</translation>
+    </message>
+    <message>
+        <source>Lines</source>
+        <translation>顯示行數</translation>
+    </message>
+    <message>
+        <source>Smaller Text</source>
+        <translation>縮小字型</translation>
+    </message>
+    <message>
+        <source>Larger Text</source>
+        <translation>放大字型</translation>
+    </message>
+    <message>
         <source>Favorites</source>
         <translation>收藏</translation>
     </message>

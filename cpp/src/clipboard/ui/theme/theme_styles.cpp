@@ -417,6 +417,7 @@ QString ThemeStyleGenerator::generate_time_filter_type_btn_style() const {
 
 QString ThemeStyleGenerator::generate_menu_btn_style() const {
     const auto &c = theme_.colors;
+    // While its panel is open the gear holds the same accent wash as the open filter funnel.
     return QString(R"(
             QPushButton {
                 background: transparent;
@@ -426,7 +427,11 @@ QString ThemeStyleGenerator::generate_menu_btn_style() const {
                 background: %1;
                 border-radius: %2;
             }
+            QPushButton[panelOpen="true"] {
+                background: rgba(%3, 0.18);
+                border-radius: %2;
+            }
         )")
-        .arg(c.bg_hover, px(6));
+        .arg(c.bg_hover, px(6), hex_to_rgb(c.accent_primary));
 }
 }

@@ -34,10 +34,7 @@ public:
     bool paste_with_html = true;
 
     void load_settings();
-    void set_auto_paste(bool enabled);
     void set_paste_with_html(bool enabled);
-    void set_move_to_top_on_paste(bool enabled);
-    void set_hide_grouped_in_history(bool enabled);
 
     // Reloads from the first page.
     void load_history();
