@@ -596,12 +596,22 @@ pub unsafe extern "C" fn jb_clipboard_update_group(
     })
 }
 
-/// A null group id takes the item out of its group.
+/// Puts the items in the group as one block in the given order, first in the group when at_top, else last.
+/// A null group id takes them out of their group.
 #[no_mangle]
-pub unsafe extern "C" fn jb_clipboard_move_to_group(ptr: *const JbClipboard, item_id: i64, group_id: *const i64, error: *mut c_char, error_len: usize) -> bool {
+pub unsafe extern "C" fn jb_clipboard_move_items_to_group(
+    ptr: *const JbClipboard,
+    ids: *const i64,
+    count: usize,
+    group_id: *const i64,
+    at_top: bool,
+    error: *mut c_char,
+    error_len: usize,
+) -> bool {
     guard_error(false, error, error_len, || {
         let manager = manager_or_fail!(ptr, error, error_len);
-        finish(manager.move_to_group(item_id, opt_i64(group_id)), error, error_len, |_| {})
+        let ids: &[i64] = if count == 0 || ids.is_null() { &[] } else { std::slice::from_raw_parts(ids, count) };
+        finish(manager.move_items_to_group(ids, opt_i64(group_id), at_top), error, error_len, |_| {})
     })
 }
 

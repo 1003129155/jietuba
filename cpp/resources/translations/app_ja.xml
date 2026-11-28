@@ -4217,6 +4217,22 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>グループに入れた項目を「クリップボード履歴」に表示しません。フィルターグループには引き続き表示されます</translation>
     </message>
     <message>
+        <source>Placement in Groups</source>
+        <translation>グループに追加する位置</translation>
+    </message>
+    <message>
+        <source>Where an item goes when added to a group; pinned items stay on top</source>
+        <translation>グループに追加した項目を先頭と末尾のどちらに置くか。先頭に固定した項目は上に残ります</translation>
+    </message>
+    <message>
+        <source>At the Top</source>
+        <translation>先頭に追加</translation>
+    </message>
+    <message>
+        <source>At the Bottom</source>
+        <translation>末尾に追加</translation>
+    </message>
+    <message>
         <source>Close After Paste</source>
         <translation>貼り付け後にウィンドウを閉じる</translation>
     </message>

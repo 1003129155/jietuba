@@ -4218,6 +4218,22 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>加入分組的內容不再出現在「剪貼簿歷史」中，篩選分組照常顯示</translation>
     </message>
     <message>
+        <source>Placement in Groups</source>
+        <translation>加入分組的位置</translation>
+    </message>
+    <message>
+        <source>Where an item goes when added to a group; pinned items stay on top</source>
+        <translation>內容加入分組後排在組內最前還是最後，置頂的仍在最上面</translation>
+    </message>
+    <message>
+        <source>At the Top</source>
+        <translation>放在最前</translation>
+    </message>
+    <message>
+        <source>At the Bottom</source>
+        <translation>放在最後</translation>
+    </message>
+    <message>
         <source>Close After Paste</source>
         <translation>貼上後關閉視窗</translation>
     </message>

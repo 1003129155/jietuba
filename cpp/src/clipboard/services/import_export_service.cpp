@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QHash>
+#include <QMap>
 #include <QStringDecoder>
 #include <cerrno>
 #include <cstdio>
@@ -315,6 +316,7 @@ int import_text_rows(ClipboardManager &manager, const QList<ImportRow> &rows) {
     QHash<QString, qint64> import_group_name_to_target;
 
     int imported_count = 0;
+    QMap<qint64, QList<qint64>> imported_by_group;
     for (auto it = rows.crbegin(); it != rows.crend(); ++it) {
         const auto &[group_name, content, title] = *it;
         if (!import_group_name_to_target.contains(group_name)) {
@@ -330,10 +332,12 @@ int import_text_rows(ClipboardManager &manager, const QList<ImportRow> &rows) {
         const qint64 group_id = import_group_name_to_target.value(group_name);
         const auto item_id = manager.add_item(content, "text", title.isEmpty() ? std::nullopt : std::optional<QString>(title));
         if (item_id && *item_id) {
-            manager.move_to_group(*item_id, group_id);
+            // Rows are read last to first; each group gets its items in the file's order.
+            imported_by_group[group_id].prepend(*item_id);
             imported_count += 1;
         }
     }
+    for (auto it = imported_by_group.cbegin(); it != imported_by_group.cend(); ++it) manager.move_items_to_group(it.value(), it.key());
     return imported_count;
 }
 }

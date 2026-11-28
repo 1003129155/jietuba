@@ -1901,12 +1901,16 @@ private slots:
         auto *lines = qobject_cast<QComboBox *>(dialog.behavior_control("clipboard_display_lines"));
         auto *bar = qobject_cast<QComboBox *>(dialog.behavior_control("clipboard_group_bar_position"));
         auto *hide = qobject_cast<SwitchSettingCard *>(dialog.behavior_control("clipboard_hide_grouped_in_history"));
+        auto *group_add = qobject_cast<QComboBox *>(dialog.behavior_control("clipboard_group_add_position"));
         auto *auto_paste = qobject_cast<SwitchSettingCard *>(dialog.behavior_control("clipboard_auto_paste"));
         auto *record_private = qobject_cast<SwitchSettingCard *>(dialog.behavior_control("clipboard_record_private"));
         auto *separator = dialog.attr<QComboBox>("clipboard_separator_combo");
         auto *custom = dialog.attr<QLineEdit>("clipboard_separator_edit");
-        QVERIFY(lines && bar && hide && auto_paste && record_private && separator && custom);
+        QVERIFY(lines && bar && hide && group_add && auto_paste && record_private && separator && custom);
         QCOMPARE(lines->count(), 5);
+        // Beside the other group setting in List Display.
+        QVERIFY(hide->parentWidget()->isAncestorOf(group_add));
+        QCOMPARE(group_add->currentData().toString(), QString("bottom"));
         // In the first group beside the monitoring switch, where it is seen without scrolling.
         QCOMPARE(record_private->parentWidget(), dialog.attr_widget("clipboard_enabled_toggle")->parentWidget());
         // The history limit sits with the other data settings.
@@ -1916,9 +1920,11 @@ private slots:
         lines->setCurrentIndex(lines->findData(3));
         bar->setCurrentIndex(bar->findData(QString("left")));
         hide->setChecked(true);
+        group_add->setCurrentIndex(group_add->findData(QString("top")));
         auto_paste->setChecked(false);
         record_private->setChecked(true);
         QVERIFY(dialog.apply_settings());
+        QCOMPARE(config_->get_clipboard_group_add_position(), QString("top"));
         QCOMPARE(config_->get_clipboard_display_lines(), 3);
         QCOMPARE(config_->get_clipboard_group_bar_position(), QString("left"));
         QVERIFY(config_->get_clipboard_hide_grouped_in_history());
@@ -1952,6 +1958,7 @@ private slots:
         QCOMPARE(lines->currentData().toInt(), 1);
         QCOMPARE(bar->currentData().toString(), QString("top"));
         QVERIFY(!hide->isChecked());
+        QCOMPARE(group_add->currentData().toString(), QString("bottom"));
         QVERIFY(auto_paste->isChecked());
         QVERIFY(!record_private->isChecked());
         QCOMPARE(separator->currentData().toString(), QString("\n"));
@@ -1960,6 +1967,7 @@ private slots:
         QCOMPARE(config_->get_clipboard_image_size(), QString("small"));
         QCOMPARE(config_->get_clipboard_multi_paste_separator(), QString("\n"));
         QVERIFY(!config_->get_clipboard_hide_grouped_in_history());
+        QCOMPARE(config_->get_clipboard_group_add_position(), QString("bottom"));
         QVERIFY(!config_->get_clipboard_record_private());
         dialog.hide();
     }

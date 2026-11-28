@@ -4197,6 +4197,22 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>그룹에 넣은 항목은 '클립보드 기록'에 표시하지 않습니다. 필터 그룹에는 그대로 표시됩니다</translation>
     </message>
     <message>
+        <source>Placement in Groups</source>
+        <translation>그룹에 추가할 위치</translation>
+    </message>
+    <message>
+        <source>Where an item goes when added to a group; pinned items stay on top</source>
+        <translation>그룹에 추가한 항목을 맨 앞과 맨 뒤 중 어디에 둘지 정합니다. 상단에 고정한 항목은 위에 남습니다</translation>
+    </message>
+    <message>
+        <source>At the Top</source>
+        <translation>맨 앞에 추가</translation>
+    </message>
+    <message>
+        <source>At the Bottom</source>
+        <translation>맨 뒤에 추가</translation>
+    </message>
+    <message>
         <source>Close After Paste</source>
         <translation>붙여넣기 후 창 닫기</translation>
     </message>

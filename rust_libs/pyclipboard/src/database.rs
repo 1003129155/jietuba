@@ -18,8 +18,11 @@ const ITEM_COLUMNS: &str = "id, title, content, html_content, content_type, imag
 /// 历史的显示顺序，要和按类型取页的两个索引的排序列一致
 const HISTORY_ORDER: &str = "ORDER BY is_pinned DESC, item_order DESC";
 
-/// 分组内的显示顺序：新内容在下
-const GROUP_ORDER: &str = "ORDER BY is_pinned DESC, item_order ASC";
+/// 分组内的显示顺序。组内顺序单独一列，历史里的移到最前、重复复制不会挪动分组里的位置
+const GROUP_ORDER: &str = "ORDER BY is_pinned DESC, group_order ASC";
+
+/// 未分组的内容没有组内顺序，按复制先后
+const UNGROUPED_ORDER: &str = "ORDER BY is_pinned DESC, item_order ASC";
 
 /// 文本和文件子类型判定规则的版本，存在 PRAGMA user_version；text_kind 或 file_kind 的规则改了就加一，
 /// 打开库时重判全部文本和文件
@@ -202,7 +205,7 @@ fn add_column_if_missing(conn: &Connection, table: &str, column: &str, definitio
     Ok(())
 }
 
-/// 能拖拽排序的一组记录：某个分组里的内容，或全部分组；界面按 item_order 升序排列
+/// 能拖拽排序的一组记录：某个分组里的内容，或全部分组；界面按 column() 升序排列
 #[derive(Clone, Copy)]
 enum OrderScope {
     GroupItems(i64),
@@ -214,6 +217,23 @@ impl OrderScope {
         match self {
             Self::GroupItems(_) => "clipboard",
             Self::Groups => "groups",
+        }
+    }
+
+    fn column(self) -> &'static str {
+        match self {
+            Self::GroupItems(_) => "group_order",
+            Self::Groups => "item_order",
+        }
+    }
+
+    /// 排到这一组最前或最后用的序号：比现有的最小值小 1000，或比最大值大 1000
+    fn edge_expr(self, top: bool) -> String {
+        let column = self.column();
+        if top {
+            format!("COALESCE(MIN({column}), 1000) - 1000")
+        } else {
+            format!("COALESCE(MAX({column}), 0) + 1000")
         }
     }
 
@@ -262,6 +282,7 @@ impl Database {
                 source_app TEXT,
                 char_count INTEGER,
                 group_id INTEGER,
+                group_order INTEGER,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             )",
@@ -270,6 +291,8 @@ impl Database {
         add_column_if_missing(&conn, "clipboard", "title", "TEXT")?;
         // NULL 表示还没判；旧版本写进来的行也是 NULL，每次打开库补判
         add_column_if_missing(&conn, "clipboard", "sub_kind", "TEXT")?;
+        // 分组内的顺序，只对 group_id 非空的行有意义
+        add_column_if_missing(&conn, "clipboard", "group_order", "INTEGER")?;
 
         // 一次复制的每个剪贴板格式存一行原始数据，event_id 就是 clipboard.id
         conn.execute(
@@ -336,6 +359,7 @@ impl Database {
             db_path: db_path.to_string(),
         };
         db.upgrade_filter_groups()?;
+        db.fill_group_orders()?;
         db.fill_sub_kinds()?;
         Ok(db)
     }
@@ -380,6 +404,13 @@ impl Database {
             ).map_err(|e| format!("升级筛选分组失败: {}", e))?;
         }
         Ok(())
+    }
+
+    /// 没有组内顺序的分组内容按原来的显示顺序补上：有这一列之前的库，以及共用这个库的旧版本加进分组的
+    fn fill_group_orders(&self) -> Result<(), String> {
+        self.conn.execute("UPDATE clipboard SET group_order = item_order WHERE group_id IS NOT NULL AND group_order IS NULL", [])
+            .map(|_| ())
+            .map_err(|e| format!("补全分组顺序失败: {}", e))
     }
 
     /// 补判 sub_kind 为 NULL 的行；判定规则升过版本时先把文本和文件全部置回 NULL 重判。
@@ -731,7 +762,7 @@ impl Database {
         let tx = self.conn.unchecked_transaction()
             .map_err(|e| format!("删除分组失败: {}", e))?;
         tx.execute(
-            "UPDATE clipboard SET group_id = NULL WHERE group_id = ?",
+            "UPDATE clipboard SET group_id = NULL, group_order = NULL WHERE group_id = ?",
             params![id],
         ).map_err(|e| format!("更新项目失败: {}", e))?;
         tx.execute("DELETE FROM groups WHERE id = ?", params![id])
@@ -793,40 +824,65 @@ impl Database {
         Ok(())
     }
 
-    /// 将项目移动到分组；目标分组不接受这类内容时报错
-    pub fn move_to_group(&self, item_id: i64, group_id: Option<i64>) -> Result<(), String> {
-        if let Some(group_id) = group_id {
-            let group_type: Option<i64> = self.conn
-                .query_row("SELECT group_type FROM groups WHERE id = ?", params![group_id], |row| row.get(0))
-                .optional()
-                .map_err(|e| format!("移动到分组失败: {}", e))?;
-            let Some(group_type) = group_type else {
-                return Err("分组不存在".to_string());
-            };
-            let kinds: Option<(String, String)> = self.conn
+    /// 把几条记录按传入的先后整块加入分组，at_top 决定这一块排在组内最前还是最后（置顶的仍在上面）；
+    /// 已在这个分组里的不挪位置，不存在的跳过，group_id 为 None 时移出分组。
+    /// 目标分组不接受其中任何一条时一条也不动并报错
+    pub fn move_items_to_group(&self, ids: &[i64], group_id: Option<i64>, at_top: bool) -> Result<(), String> {
+        let failed = |e: rusqlite::Error| format!("移动到分组失败: {}", e);
+        let tx = self.conn.unchecked_transaction().map_err(failed)?;
+        let now = now();
+        let Some(group_id) = group_id else {
+            for id in ids {
+                tx.execute("UPDATE clipboard SET group_id = NULL, group_order = NULL, updated_at = ? WHERE id = ?", params![now, id])
+                    .map_err(failed)?;
+            }
+            return tx.commit().map_err(failed);
+        };
+        let group_type: Option<i64> = tx
+            .query_row("SELECT group_type FROM groups WHERE id = ?", params![group_id], |row| row.get(0))
+            .optional()
+            .map_err(failed)?;
+        let Some(group_type) = group_type else {
+            return Err("分组不存在".to_string());
+        };
+        let mut joining: Vec<i64> = Vec::with_capacity(ids.len());
+        for id in ids {
+            let item: Option<(String, String, bool)> = tx
                 .query_row(
-                    "SELECT content_type, COALESCE(sub_kind, '') FROM clipboard WHERE id = ?",
-                    params![item_id],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    "SELECT content_type, COALESCE(sub_kind, ''), group_id IS ?2 FROM clipboard WHERE id = ?1",
+                    params![id, group_id],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )
                 .optional()
-                .map_err(|e| format!("移动到分组失败: {}", e))?;
-            if kinds.is_some_and(|(content_type, sub_kind)| !group_kind::accepts(group_type, &content_type, &sub_kind)) {
+                .map_err(failed)?;
+            let Some((content_type, sub_kind, in_group)) = item else { continue };
+            if !group_kind::accepts(group_type, &content_type, &sub_kind) {
                 return Err("该分组不接受这类内容".to_string());
             }
+            if !in_group && !joining.contains(id) {
+                joining.push(*id);
+            }
         }
-        self.conn.execute(
-            "UPDATE clipboard SET group_id = ?, updated_at = ? WHERE id = ?",
-            params![group_id, now(), item_id],
-        ).map_err(|e| format!("移动到分组失败: {}", e))?;
-        Ok(())
+        // 边缘序号是块里离现有内容最近的一条：最前时块从它往上排，最后时从它往下排
+        let edge: i64 = tx
+            .query_row(&format!("SELECT {} FROM clipboard WHERE group_id = ?", OrderScope::GroupItems(group_id).edge_expr(at_top)), params![group_id], |row| row.get(0))
+            .map_err(failed)?;
+        for (index, id) in joining.iter().enumerate() {
+            let offset = if at_top { index as i64 + 1 - joining.len() as i64 } else { index as i64 };
+            tx.execute(
+                "UPDATE clipboard SET group_id = ?, group_order = ?, updated_at = ? WHERE id = ?",
+                params![group_id, edge + 1000 * offset, now, id],
+            ).map_err(failed)?;
+        }
+        tx.commit().map_err(failed)
     }
 
-    /// 按分组查询，group_id 为 None 时查未分组的；分组内按 item_order 升序（新内容在下）
+    /// 按分组查询，group_id 为 None 时查未分组的（按复制先后）
     pub fn query_by_group(&self, group_id: Option<i64>, offset: i64, limit: i64) -> Result<Vec<PyClipboardItem>, String> {
         // IS 对 NULL 也成立，有分组、未分组走同一条语句
+        let order = if group_id.is_some() { GROUP_ORDER } else { UNGROUPED_ORDER };
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT {ITEM_COLUMNS} FROM clipboard WHERE group_id IS ?1 {GROUP_ORDER} LIMIT ?2 OFFSET ?3"
+            "SELECT {ITEM_COLUMNS} FROM clipboard WHERE group_id IS ?1 {order} LIMIT ?2 OFFSET ?3"
         )).map_err(|e| format!("准备查询失败: {}", e))?;
         stmt.query_map(params![group_id, limit, offset], item_from_row)
             .and_then(|rows| rows.collect::<rusqlite::Result<Vec<_>>>())
@@ -900,17 +956,17 @@ impl Database {
         self.move_between(OrderScope::Groups, id, before_id, after_id)
     }
 
-    /// 取上下两个邻居 item_order 的中间值。邻居为 None 或已不存在时贴着这一组的顶端或末端放；
+    /// 取上下两个邻居序号的中间值。邻居为 None 或已不存在时贴着这一组的顶端或末端放；
     /// 间隔不够时整组重新编号再放一次
     fn move_between(&self, scope: OrderScope, id: i64, before_id: Option<i64>, after_id: Option<i64>) -> Result<(), String> {
         for attempt in 0..2 {
             let upper = match self.order_of(scope, before_id)? {
                 Some(order) => order,
-                None => self.edge_order(scope, "COALESCE(MIN(item_order), 1000) - 1000")?,
+                None => self.edge_order(scope, true)?,
             };
             let lower = match self.order_of(scope, after_id)? {
                 Some(order) => order,
-                None => self.edge_order(scope, "COALESCE(MAX(item_order), 0) + 1000")?,
+                None => self.edge_order(scope, false)?,
             };
             if lower.saturating_sub(upper) >= 10 {
                 return self.set_order(scope, id, upper + (lower - upper) / 2);
@@ -927,17 +983,16 @@ impl Database {
             return Ok(None);
         };
         self.conn.query_row(
-            &format!("SELECT item_order FROM {} WHERE id = ?", scope.table()),
+            &format!("SELECT {} FROM {} WHERE id = ?", scope.column(), scope.table()),
             params![id],
-            |row| row.get(0),
-        ).optional().map_err(|e| format!("读取排序失败: {}", e))
+            |row| row.get::<_, Option<i64>>(0),
+        ).optional().map(Option::flatten).map_err(|e| format!("读取排序失败: {}", e))
     }
 
-    /// 这一组 item_order 的聚合值，expr 只能传本文件里的常量
-    fn edge_order(&self, scope: OrderScope, expr: &str) -> Result<i64, String> {
+    fn edge_order(&self, scope: OrderScope, top: bool) -> Result<i64, String> {
         let (filter, args) = scope.filter();
         self.conn.query_row(
-            &format!("SELECT {expr} FROM {} WHERE {filter}", scope.table()),
+            &format!("SELECT {} FROM {} WHERE {filter}", scope.edge_expr(top), scope.table()),
             params_from_iter(args),
             |row| row.get(0),
         ).map_err(|e| format!("读取排序失败: {}", e))
@@ -946,7 +1001,7 @@ impl Database {
     fn set_order(&self, scope: OrderScope, id: i64, order: i64) -> Result<(), String> {
         match scope {
             OrderScope::GroupItems(_) => self.conn.execute(
-                "UPDATE clipboard SET item_order = ?, updated_at = ? WHERE id = ?",
+                "UPDATE clipboard SET group_order = ?, updated_at = ? WHERE id = ?",
                 params![order, now(), id],
             ),
             OrderScope::Groups => self.conn.execute(
@@ -962,13 +1017,13 @@ impl Database {
         let tx = self.conn.unchecked_transaction()
             .map_err(|e| format!("重新编号失败: {}", e))?;
         let ids: Vec<i64> = {
-            let mut stmt = tx.prepare(&format!("SELECT id FROM {} WHERE {filter} ORDER BY item_order ASC", scope.table()))
+            let mut stmt = tx.prepare(&format!("SELECT id FROM {} WHERE {filter} ORDER BY {} ASC", scope.table(), scope.column()))
                 .map_err(|e| format!("重新编号失败: {}", e))?;
             stmt.query_map(params_from_iter(args), |row| row.get(0))
                 .and_then(|rows| rows.collect::<rusqlite::Result<Vec<_>>>())
                 .map_err(|e| format!("重新编号失败: {}", e))?
         };
-        let update = format!("UPDATE {} SET item_order = ? WHERE id = ?", scope.table());
+        let update = format!("UPDATE {} SET {} = ? WHERE id = ?", scope.table(), scope.column());
         for (index, id) in ids.iter().enumerate() {
             tx.execute(&update, params![(index as i64 + 1) * 1000, id])
                 .map_err(|e| format!("重新编号失败: {}", e))?;
@@ -1365,8 +1420,8 @@ mod maintenance_tests {
             let both = with_image("置顶又分组", "both");
             db.toggle_pin(pinned).unwrap();
             db.toggle_pin(both).unwrap();
-            db.move_to_group(grouped, Some(group)).unwrap();
-            db.move_to_group(both, Some(group)).unwrap();
+            db.move_items_to_group(&[grouped], Some(group), false).unwrap();
+            db.move_items_to_group(&[both], Some(group), false).unwrap();
 
             db.clear_unpinned_ungrouped(vacuum).unwrap();
 
@@ -1442,7 +1497,7 @@ mod maintenance_tests {
         let db = Database::new(":memory:").unwrap();
         let group = db.create_group("收藏", None, None, 0, None).unwrap();
         let grouped = add(&db, "分组里的");
-        db.move_to_group(grouped, Some(group)).unwrap();
+        db.move_items_to_group(&[grouped], Some(group), false).unwrap();
         add(&db, "没分组的");
         assert_eq!(group_contents(&db, Some(group)), vec!["分组里的"]);
         assert_eq!(group_contents(&db, None), vec!["没分组的"]);
@@ -1453,7 +1508,7 @@ mod maintenance_tests {
         let db = Database::new(":memory:").unwrap();
         let group = db.create_group("收藏", None, None, 0, None).unwrap();
         let other = db.create_group("其他", None, None, 0, None).unwrap();
-        let in_group = |id: i64, group_id: i64| db.move_to_group(id, Some(group_id)).unwrap();
+        let in_group = |id: i64, group_id: i64| db.move_items_to_group(&[id], Some(group_id), false).unwrap();
         for index in 0..60 {
             in_group(add(&db, &format!("plain {index}")), group);
         }
@@ -1493,8 +1548,8 @@ mod maintenance_tests {
         let group = db.create_group("收藏", None, None, 0, None).unwrap();
         let grouped = add(&db, "select * from");
         let pinned_grouped = add(&db, "置顶又分组");
-        db.move_to_group(grouped, Some(group)).unwrap();
-        db.move_to_group(pinned_grouped, Some(group)).unwrap();
+        db.move_items_to_group(&[grouped], Some(group), false).unwrap();
+        db.move_items_to_group(&[pinned_grouped], Some(group), false).unwrap();
         db.toggle_pin(pinned_grouped).unwrap();
         add(&db, "select 1");
         let history = |ungrouped_only: bool, search: Option<&str>| -> Vec<String> {
@@ -1505,7 +1560,7 @@ mod maintenance_tests {
         assert_eq!(history(true, None), vec!["select 1"]);
         assert_eq!(history(true, Some("select")), vec!["select 1"]);
         // 移出分组后回到历史
-        db.move_to_group(grouped, None).unwrap();
+        db.move_items_to_group(&[grouped], None, false).unwrap();
         assert_eq!(history(true, None), vec!["select 1", "select * from"]);
     }
 
@@ -1515,7 +1570,7 @@ mod maintenance_tests {
         let group = db.create_group("收藏", None, None, 0, None).unwrap();
         let grouped = add(&db, "分组里的");
         let loose = add(&db, "没分组的");
-        db.move_to_group(grouped, Some(group)).unwrap();
+        db.move_items_to_group(&[grouped], Some(group), false).unwrap();
         assert_eq!(db.get_item_by_id(grouped).unwrap().unwrap().group_id, Some(group));
         assert_eq!(db.get_item_by_id(loose).unwrap().unwrap().group_id, None);
         // 再复制一次同样的内容，复用的仍是分组里那条
@@ -1533,8 +1588,8 @@ mod maintenance_tests {
         let group = db.create_group("启动", None, None, group_kind::FILE, None).unwrap();
         let text = add(&db, "文本");
         let file = add_file(&db, "C:/a.txt");
-        assert!(db.move_to_group(text, Some(group)).is_err());
-        db.move_to_group(file, Some(group)).unwrap();
+        assert!(db.move_items_to_group(&[text], Some(group), false).is_err());
+        db.move_items_to_group(&[file], Some(group), false).unwrap();
         assert_eq!(group_contents(&db, Some(group)), vec!["C:/a.txt"]);
         // 被拒绝的条目原样留着
         assert_eq!(group_contents(&db, None), vec!["文本"]);
@@ -1544,8 +1599,8 @@ mod maintenance_tests {
     fn a_filter_group_takes_nothing() {
         let db = Database::new(":memory:").unwrap();
         let group = db.create_group("只看图片", None, None, group_kind::FILTER, Some(&FilterRule::kind("image"))).unwrap();
-        assert!(db.move_to_group(add(&db, "文本"), Some(group)).is_err());
-        assert!(db.move_to_group(add_file(&db, "C:/a.txt"), Some(group)).is_err());
+        assert!(db.move_items_to_group(&[add(&db, "文本")], Some(group), false).is_err());
+        assert!(db.move_items_to_group(&[add_file(&db, "C:/a.txt")], Some(group), false).is_err());
         assert!(group_contents(&db, Some(group)).is_empty());
     }
 
@@ -1553,10 +1608,10 @@ mod maintenance_tests {
     fn moving_into_a_missing_group_is_an_error_but_leaving_a_group_is_not() {
         let db = Database::new(":memory:").unwrap();
         let item = add(&db, "x");
-        assert!(db.move_to_group(item, Some(999)).is_err());
+        assert!(db.move_items_to_group(&[item], Some(999), false).is_err());
         let group = db.create_group("收藏", None, None, group_kind::NORMAL, None).unwrap();
-        db.move_to_group(item, Some(group)).unwrap();
-        db.move_to_group(item, None).unwrap();
+        db.move_items_to_group(&[item], Some(group), false).unwrap();
+        db.move_items_to_group(&[item], None, false).unwrap();
         assert_eq!(group_contents(&db, None), vec!["x"]);
     }
 
@@ -1565,13 +1620,13 @@ mod maintenance_tests {
         let db = Database::new(":memory:").unwrap();
         let group = db.create_group("收藏", None, None, group_kind::NORMAL, None).unwrap();
         let item = add(&db, "x");
-        db.move_to_group(item, Some(group)).unwrap();
+        db.move_items_to_group(&[item], Some(group), false).unwrap();
         assert!(db.update_group(group, "收藏", None, None, group_kind::FILTER, Some(&FilterRule::kind("text"))).is_err());
         let kept = db.get_groups().unwrap().into_iter().find(|g| g.id == group).unwrap();
         assert_eq!(kept.group_type, group_kind::NORMAL);
 
         // 腾空后可以改；筛选分组改回别的类型不受限制
-        db.move_to_group(item, None).unwrap();
+        db.move_items_to_group(&[item], None, false).unwrap();
         db.update_group(group, "只看文本", None, None, group_kind::FILTER, Some(&FilterRule::kind("text"))).unwrap();
         db.update_group(group, "只看图片", None, None, group_kind::FILTER, Some(&FilterRule::kind("image"))).unwrap();
         db.update_group(group, "收藏", None, None, group_kind::FILE, None).unwrap();
@@ -1581,7 +1636,7 @@ mod maintenance_tests {
     fn a_group_with_text_can_still_become_quick_launch() {
         let db = Database::new(":memory:").unwrap();
         let group = db.create_group("收藏", None, None, group_kind::NORMAL, None).unwrap();
-        db.move_to_group(add(&db, "x"), Some(group)).unwrap();
+        db.move_items_to_group(&[add(&db, "x")], Some(group), false).unwrap();
         db.update_group(group, "收藏", None, None, group_kind::FILE, None).unwrap();
     }
 
@@ -1599,7 +1654,7 @@ mod maintenance_tests {
         let group = db.create_group("收藏", None, None, 0, None).unwrap();
         let ids: Vec<i64> = ["一", "二", "三"].iter().map(|text| {
             let id = add(&db, text);
-            db.move_to_group(id, Some(group)).unwrap();
+            db.move_items_to_group(&[id], Some(group), false).unwrap();
             id
         }).collect();
         db.reindex(OrderScope::GroupItems(group)).unwrap();
@@ -1611,6 +1666,108 @@ mod maintenance_tests {
         // 上方邻居已被删：放到最前
         db.move_item_between(ids[0], Some(ids[2]), Some(ids[1])).unwrap();
         assert_eq!(group_contents(&db, Some(group)), vec!["一", "二"]);
+    }
+
+    fn history_contents(db: &Database) -> Vec<String> {
+        db.query_items(0, 50, None, &FilterRule::default(), None, None, false)
+            .unwrap().into_iter().map(|item| item.content).collect()
+    }
+
+    #[test]
+    fn items_added_to_a_group_go_last_or_first_below_the_pinned() {
+        let db = Database::new(":memory:").unwrap();
+        let group = db.create_group("收藏", None, None, 0, None).unwrap();
+        let older = add(&db, "先复制的");
+        let newer = add(&db, "后复制的");
+        let pinned = add(&db, "置顶的");
+        db.toggle_pin(pinned).unwrap();
+
+        // 排在最后按加入的先后，不按复制的先后
+        db.move_items_to_group(&[newer], Some(group), false).unwrap();
+        db.move_items_to_group(&[older], Some(group), false).unwrap();
+        assert_eq!(group_contents(&db, Some(group)), vec!["后复制的", "先复制的"]);
+        // 置顶的总在上面，排在最前的紧挨着它
+        db.move_items_to_group(&[pinned], Some(group), false).unwrap();
+        let first = add(&db, "排在最前");
+        db.move_items_to_group(&[first], Some(group), true).unwrap();
+        assert_eq!(group_contents(&db, Some(group)), vec!["置顶的", "排在最前", "后复制的", "先复制的"]);
+
+        // 已在这个分组里的不挪
+        db.move_items_to_group(&[older], Some(group), true).unwrap();
+        assert_eq!(group_contents(&db, Some(group)).last().map(String::as_str), Some("先复制的"));
+        // 移出再加回来算新加入的
+        db.move_items_to_group(&[older], None, false).unwrap();
+        db.move_items_to_group(&[older], Some(group), true).unwrap();
+        assert_eq!(group_contents(&db, Some(group)), vec!["置顶的", "先复制的", "排在最前", "后复制的"]);
+    }
+
+    #[test]
+    fn several_items_join_a_group_as_one_block_in_the_given_order() {
+        let db = Database::new(":memory:").unwrap();
+        let group = db.create_group("收藏", None, None, 0, None).unwrap();
+        let kept = add(&db, "原有");
+        db.move_items_to_group(&[kept], Some(group), false).unwrap();
+        let ids: Vec<i64> = ["甲", "乙", "丙", "丁"].iter().map(|text| add(&db, text)).collect();
+
+        // 传入的先后就是组里的先后，不管复制的先后；整块排在最前
+        db.move_items_to_group(&[ids[2], ids[0]], Some(group), true).unwrap();
+        assert_eq!(group_contents(&db, Some(group)), vec!["丙", "甲", "原有"]);
+        // 整块排在最后；已在组里的那条不挪位置，也不进块
+        db.move_items_to_group(&[ids[3], ids[0], ids[1]], Some(group), false).unwrap();
+        assert_eq!(group_contents(&db, Some(group)), vec!["丙", "甲", "原有", "丁", "乙"]);
+        // 同一条重复传入只算一次，不存在的跳过
+        let fresh = add(&db, "戊");
+        db.move_items_to_group(&[fresh, 999, fresh], Some(group), false).unwrap();
+        assert_eq!(group_contents(&db, Some(group)).last().map(String::as_str), Some("戊"));
+        assert_eq!(group_contents(&db, Some(group)).len(), 6);
+    }
+
+    #[test]
+    fn a_block_with_one_refused_item_moves_nothing() {
+        let db = Database::new(":memory:").unwrap();
+        let group = db.create_group("启动", None, None, group_kind::FILE, None).unwrap();
+        let first = add_file(&db, "C:/a.txt");
+        let text = add(&db, "文本");
+        let second = add_file(&db, "C:/b.txt");
+        assert!(db.move_items_to_group(&[first, text, second], Some(group), false).is_err());
+        assert!(group_contents(&db, Some(group)).is_empty());
+        assert_eq!(db.get_item_by_id(first).unwrap().unwrap().group_id, None);
+        assert!(db.move_items_to_group(&[first, second], Some(999), false).is_err());
+        db.move_items_to_group(&[second, first], Some(group), false).unwrap();
+        assert_eq!(group_contents(&db, Some(group)), vec!["C:/b.txt", "C:/a.txt"]);
+    }
+
+    #[test]
+    fn several_items_leave_a_group_together() {
+        let db = Database::new(":memory:").unwrap();
+        let group = db.create_group("收藏", None, None, 0, None).unwrap();
+        let ids: Vec<i64> = ["甲", "乙", "丙"].iter().map(|text| add(&db, text)).collect();
+        db.move_items_to_group(&ids, Some(group), false).unwrap();
+        db.move_items_to_group(&[ids[0], ids[2]], None, false).unwrap();
+        assert_eq!(group_contents(&db, Some(group)), vec!["乙"]);
+        assert_eq!(group_contents(&db, None), vec!["甲", "丙"]);
+    }
+
+    #[test]
+    fn the_history_order_and_a_group_order_do_not_move_each_other() {
+        let db = Database::new(":memory:").unwrap();
+        let group = db.create_group("收藏", None, None, 0, None).unwrap();
+        let a = add(&db, "a");
+        let b = add(&db, "b");
+        db.move_items_to_group(&[a], Some(group), false).unwrap();
+        db.move_items_to_group(&[b], Some(group), false).unwrap();
+
+        // 历史里移到最前、再复制一次，分组里的位置不变
+        db.move_item_to_top(a).unwrap();
+        assert_eq!(history_contents(&db), vec!["a", "b"]);
+        add(&db, "b");
+        assert_eq!(history_contents(&db), vec!["b", "a"]);
+        assert_eq!(group_contents(&db, Some(group)), vec!["a", "b"]);
+
+        // 分组里拖动，历史的顺序不变
+        db.move_item_between(b, None, Some(a)).unwrap();
+        assert_eq!(group_contents(&db, Some(group)), vec!["b", "a"]);
+        assert_eq!(history_contents(&db), vec!["b", "a"]);
     }
 
     #[test]
@@ -1754,6 +1911,36 @@ mod maintenance_tests {
         }
         // 再开一次：列都在了，不再改表
         assert!(Database::new(path.to_str().unwrap()).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn grouped_items_keep_their_order_when_the_group_order_is_added() {
+        let dir = std::env::temp_dir().join(format!("pyclipboard_group_order_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("clipboard.db");
+        {
+            let old = rusqlite::Connection::open(&path).unwrap();
+            old.execute_batch(
+                "CREATE TABLE clipboard (id INTEGER PRIMARY KEY AUTOINCREMENT, content TEXT NOT NULL,
+                     html_content TEXT, content_type TEXT NOT NULL DEFAULT 'text', image_id TEXT, thumbnail TEXT,
+                     item_order INTEGER NOT NULL DEFAULT 0, is_pinned INTEGER NOT NULL DEFAULT 0,
+                     paste_count INTEGER NOT NULL DEFAULT 0, source_app TEXT, char_count INTEGER, group_id INTEGER,
+                     created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+                 CREATE TABLE groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, color TEXT,
+                     icon TEXT, item_order INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+                 INSERT INTO groups (id, name, item_order, created_at) VALUES (1, '收藏', 1000, 1);
+                 INSERT INTO clipboard (content, item_order, group_id, created_at, updated_at) VALUES
+                     ('三', 3000, 1, 1, 1), ('一', 1000, 1, 1, 1), ('二', 2000, 1, 1, 1), ('没分组', 4000, NULL, 1, 1);"
+            ).unwrap();
+        }
+        {
+            let db = Database::new(path.to_str().unwrap()).unwrap();
+            assert_eq!(group_contents(&db, Some(1)), vec!["一", "二", "三"]);
+            db.move_items_to_group(&[add(&db, "最后")], Some(1), false).unwrap();
+            db.move_items_to_group(&[add(&db, "最前")], Some(1), true).unwrap();
+            assert_eq!(group_contents(&db, Some(1)), vec!["最前", "一", "二", "三", "最后"]);
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1981,12 +2168,12 @@ mod sub_kind_tests {
     fn quick_launch_takes_paths_and_links_but_not_plain_text() {
         let db = Database::new(":memory:").unwrap();
         let group = db.create_group("启动", None, None, group_kind::FILE, None).unwrap();
-        assert!(db.move_to_group(add_from(&db, "一句话", None), Some(group)).is_err());
-        db.move_to_group(add_from(&db, r#""D:\工具\a.exe""#, None), Some(group)).unwrap();
+        assert!(db.move_items_to_group(&[add_from(&db, "一句话", None)], Some(group), false).is_err());
+        db.move_items_to_group(&[add_from(&db, r#""D:\工具\a.exe""#, None)], Some(group), false).unwrap();
         for link in ["https://example.com/page", "www.example.com", "ftp://example.com/file"] {
-            db.move_to_group(add_from(&db, link, None), Some(group)).unwrap();
+            db.move_items_to_group(&[add_from(&db, link, None)], Some(group), false).unwrap();
         }
-        assert!(db.move_to_group(add_from(&db, "#aabbcc", None), Some(group)).is_err());
+        assert!(db.move_items_to_group(&[add_from(&db, "#aabbcc", None)], Some(group), false).is_err());
     }
 
     #[test]

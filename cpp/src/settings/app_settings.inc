@@ -229,6 +229,8 @@ SETTING(clipboard_starter_groups_seeded, "clipboard/starter_groups_seeded", bool
 SETTING(clipboard_open_position, "clipboard/open_position", QString, "cursor", Import, Gen, Gen)
 SETTING(clipboard_move_to_top_on_paste, "clipboard/move_to_top_on_paste", bool, true, Import, Gen, Gen)
 SETTING(clipboard_hide_grouped_in_history, "clipboard/hide_grouped_in_history", bool, false, Import, Gen, Gen)
+// Where an item added to a group goes: "top" or "bottom" of the group.
+SETTING(clipboard_group_add_position, "clipboard/group_add_position", QString, "bottom", Import, Gen, Gen)
 SETTING(clipboard_record_private, "clipboard/record_private", bool, false, Import, Gen, Gen)
 SETTING(clipboard_db_path, "clipboard/db_path", QString, "", Local, Gen, Gen)
 SETTING(clipboard_multi_paste_separator, "clipboard/multi_paste_separator", QString, "\n", Import, Gen, Gen)

@@ -471,7 +471,7 @@ void build_separator_card(SettingsDialog *dialog, SettingsCardGroup *grp) {
 
 const std::set<QString> CLIPBOARD_BEHAVIOR_KEYS = {
     "clipboard_open_position", "clipboard_group_bar_position", "clipboard_preserve_search", "clipboard_show_metadata",
-    "clipboard_display_lines", "clipboard_image_size", "clipboard_hide_grouped_in_history", "clipboard_auto_paste",
+    "clipboard_display_lines", "clipboard_image_size", "clipboard_hide_grouped_in_history", "clipboard_group_add_position", "clipboard_auto_paste",
     "clipboard_close_after_paste", "clipboard_move_to_top_on_paste", "clipboard_paste_with_html", "clipboard_multi_paste_order",
     "clipboard_multi_paste_keep_merged", "clipboard_record_private",
 };
@@ -625,6 +625,11 @@ QWidget *create_clipboard_page(SettingsDialog *dialog) {
     grp_list->addSettingCard(image_card);
     add_switch_card(dialog, grp_list, FluentIcon::Hide, "Hide Grouped Items from History", "Items in a group no longer show in Clipboard History; filter groups still list them",
                     "clipboard_hide_grouped_in_history");
+    auto *group_add_card = new SettingCard(FluentIcon::Sync, dialog->tr_text("Placement in Groups"),
+                                           dialog->tr_text("Where an item goes when added to a group; pinned items stay on top"), grp_list);
+    choice_combo(dialog, group_add_card, "clipboard_group_add_position",
+                 {{dialog->tr_text("At the Top"), QString("top")}, {dialog->tr_text("At the Bottom"), QString("bottom")}});
+    grp_list->addSettingCard(group_add_card);
     layout->addWidget(grp_list);
 
     // ════ Paste ════

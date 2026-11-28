@@ -92,7 +92,8 @@ public:
     // Rewrites the body, keeps the title, refreshes the loaded row in place.
     bool update_item_content(qint64 item_id, const QString &content);
     int delete_items(const QList<qint64> &item_ids);
-    int move_items_to_group(const QList<qint64> &item_ids, std::optional<qint64> group_id);
+    // The group gets the items in the order of the loaded list; the Rust core refuses all of them when it takes none.
+    bool move_items_to_group(const QList<qint64> &item_ids, std::optional<qint64> group_id);
     std::optional<qint64> loaded_index(qint64 item_id) const;
     std::optional<ClipboardItem> loaded_item(qint64 item_id) const;
     std::pair<bool, bool> get_item_move_state(qint64 item_id, std::optional<qint64> group_id);

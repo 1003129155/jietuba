@@ -4123,6 +4123,22 @@ Items in the group will be moved back to clipboard history.</translation>
         <translation>Items in a group no longer show in Clipboard History; filter groups still list them</translation>
     </message>
     <message>
+        <source>Placement in Groups</source>
+        <translation>Placement in Groups</translation>
+    </message>
+    <message>
+        <source>Where an item goes when added to a group; pinned items stay on top</source>
+        <translation>Where an item goes when added to a group; pinned items stay on top</translation>
+    </message>
+    <message>
+        <source>At the Top</source>
+        <translation>At the Top</translation>
+    </message>
+    <message>
+        <source>At the Bottom</source>
+        <translation>At the Bottom</translation>
+    </message>
+    <message>
         <source>Close After Paste</source>
         <translation>Close After Paste</translation>
     </message>

@@ -524,15 +524,17 @@ bool ClipboardManager::update_group(qint64 group_id, const QString &name, const 
     return true;
 }
 
-bool ClipboardManager::move_to_group(qint64 item_id, std::optional<qint64> group_id) {
+bool ClipboardManager::move_to_group(qint64 item_id, std::optional<qint64> group_id) { return move_items_to_group({item_id}, group_id); }
+
+bool ClipboardManager::move_items_to_group(const QList<qint64> &item_ids, std::optional<qint64> group_id) {
     const auto backend = this->backend();
     if (!backend) return false;
     char error[ERROR_LEN] = {};
-    auto failed = [&error] {
+    const bool at_top = get_tool_settings_manager()->get_clipboard_group_add_position() == "top";
+    if (!jb_clipboard_move_items_to_group(backend.get(), item_ids.constData(), static_cast<size_t>(item_ids.size()), optional_id(group_id), at_top, error, ERROR_LEN)) {
         log_error(T("移动到分组失败: {e}", {{"e", QString::fromUtf8(error)}}), "Clipboard");
         return false;
-    };
-    if (!jb_clipboard_move_to_group(backend.get(), item_id, optional_id(group_id), error, ERROR_LEN)) return failed();
+    }
     return true;
 }
 

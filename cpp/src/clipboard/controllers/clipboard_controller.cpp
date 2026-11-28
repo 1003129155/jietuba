@@ -564,13 +564,7 @@ void ClipboardController::toggle_pin(qint64 item_id) {
     load_history();
 }
 
-bool ClipboardController::move_to_group(qint64 item_id, std::optional<qint64> group_id) {
-    if (!manager.move_to_group(item_id, group_id)) return false;
-    log_info(T("已移动到分组 {group_id}", {{"group_id", group_id ? QVariant(*group_id) : QVariant()}}), "Clipboard");
-    // A group view has lost the row; the history loses it only when it leaves grouped items out, filter groups never.
-    if (shows_history() ? group_id && hides_grouped() : group_id != current_group_id) remove_loaded_item(item_id);
-    return true;
-}
+bool ClipboardController::move_to_group(qint64 item_id, std::optional<qint64> group_id) { return move_items_to_group({item_id}, group_id); }
 
 bool ClipboardController::update_item_content(qint64 item_id, const QString &content) {
     const auto item = get_item(item_id);
@@ -591,10 +585,18 @@ int ClipboardController::delete_items(const QList<qint64> &item_ids) {
     return count;
 }
 
-int ClipboardController::move_items_to_group(const QList<qint64> &item_ids, std::optional<qint64> group_id) {
-    int count = 0;
-    for (qint64 item_id : item_ids) count += move_to_group(item_id, group_id) ? 1 : 0;
-    return count;
+bool ClipboardController::move_items_to_group(const QList<qint64> &item_ids, std::optional<qint64> group_id) {
+    // The group gets them in list order, whatever order they were selected in.
+    QList<qint64> ordered = item_ids;
+    std::stable_sort(ordered.begin(), ordered.end(), [this](qint64 a, qint64 b) {
+        return loaded_index(a).value_or(current_items.size()) < loaded_index(b).value_or(current_items.size());
+    });
+    if (!manager.move_items_to_group(ordered, group_id)) return false;
+    log_info(T("已移动到分组 {group_id}", {{"group_id", group_id ? QVariant(*group_id) : QVariant()}}), "Clipboard");
+    // A group view has lost the rows; the history loses them only when it leaves grouped items out, filter groups never.
+    if (shows_history() ? group_id && hides_grouped() : group_id != current_group_id)
+        for (qint64 item_id : ordered) remove_loaded_item(item_id);
+    return true;
 }
 
 std::optional<qint64> ClipboardController::loaded_index(qint64 item_id) const {
