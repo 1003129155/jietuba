@@ -184,7 +184,6 @@ ClipboardWindow::ClipboardWindow(QWidget *parent)
 
     controller->set_paste_target_exclusion([this](Hwnd hwnd) { return is_paste_picker_surface(hwnd); });
     PreviewPopup::instance()->set_manager(&manager);
-    warmup_offscreen_once();
 }
 
 ClipboardWindow::~ClipboardWindow() {
@@ -1440,31 +1439,7 @@ void ClipboardWindow::open_link(qint64 item_id) {
 
 void ClipboardWindow::notify_new_content(const std::optional<ClipboardItem> &item) { emit new_item_received(item); }
 
-void ClipboardWindow::warmup_offscreen_once() {
-    if (offscreen_warmup_done_) return;
-    offscreen_warmup_done_ = true;
-    QScreen *screen = QApplication::primaryScreen();
-    if (!screen) return;
-    offscreen_warmup_in_progress_ = true;
-    const QPoint old_pos = pos();
-    const double old_opacity = windowOpacity();
-    const QRect geo = screen->availableGeometry();
-    setWindowOpacity(0);
-    move(geo.right() + 20000, geo.bottom() + 20000);
-    show();
-    QApplication::processEvents();
-    hide();
-    log_debug(T("剪贴板窗口离屏预热完成"), "Clipboard");
-    move(old_pos);
-    setWindowOpacity(old_opacity);
-    offscreen_warmup_in_progress_ = false;
-}
-
 void ClipboardWindow::showEvent(QShowEvent *event) {
-    if (offscreen_warmup_in_progress_) {
-        QWidget::showEvent(event);
-        return;
-    }
     PreviewPopup::instance()->set_display_enabled(true);
     setWindowOpacity(0);
 
@@ -1535,10 +1510,6 @@ void ClipboardWindow::position_at_cursor() {
 }
 
 void ClipboardWindow::hideEvent(QHideEvent *event) {
-    if (offscreen_warmup_in_progress_) {
-        QWidget::hideEvent(event);
-        return;
-    }
     // The preview is disabled first: a failure below or late key and hover events in the queue must not bring it back after the window hides.
     PreviewPopup::instance()->set_display_enabled(false);
     if (quick_edit_popup) quick_edit_popup->close_for_focus_loss();

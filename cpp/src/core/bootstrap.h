@@ -64,8 +64,6 @@ private:
     bool register_entry_points();
     bool show_main_window_on_start();
     void init_clipboard_manager();
-    // Builds the clipboard window hidden when starting in the background.
-    void preload_clipboard_window();
 
     MainApp *app_;
     ToolSettingsManager *config_;

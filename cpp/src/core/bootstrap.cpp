@@ -381,10 +381,8 @@ bool PreloadManager::show_main_window_on_start() {
             app_->setup_pin_tray_updates();
             return false;
         }
-        if (config_->should_show_main_window_on_start())
-            app_->open_settings();
-        else
-            preload_clipboard_window();
+        // The clipboard window is built when first opened, in about 0.1 s; built ahead it would hold about 6 MB.
+        if (config_->should_show_main_window_on_start()) app_->open_settings();
     } catch (const std::exception &e) {
         log_exception(e, T("启动时显示主界面"));
     }
@@ -393,20 +391,6 @@ bool PreloadManager::show_main_window_on_start() {
 }
 
 void PreloadManager::init_clipboard_manager() { app_->set_clipboard_monitoring_enabled(config_->get_clipboard_enabled()); }
-
-void PreloadManager::preload_clipboard_window() {
-    if (!config_->get_clipboard_enabled()) {
-        log_debug(T("剪贴板功能已禁用，跳过剪贴板窗口预创建"), "Clipboard");
-        return;
-    }
-    try {
-        if (app_->clipboard_window) return;
-        app_->ensure_clipboard_window()->hide();
-        log_debug(T("剪贴板窗口预创建完成（未显示）"), "Clipboard");
-    } catch (const std::exception &e) {
-        log_warning(T("剪贴板窗口预创建失败: {e}", {{"e", QString::fromUtf8(e.what())}}), "Clipboard");
-    }
-}
 
 void PreloadManager::wait_for_threads(unsigned long timeout_ms) {
     if (ocr_preload_thread_ && ocr_preload_thread_->isRunning()) ocr_preload_thread_->wait(timeout_ms);

@@ -254,7 +254,6 @@ private:
     void open_file_item(qint64 item_id);
     void paste_item_to_clipboard(qint64 item_id);
     void open_file_location(qint64 item_id);
-    void warmup_offscreen_once();
     void reveal_window();
     void position_on_show();
     void position_at_cursor();
@@ -274,13 +273,11 @@ private:
     bool ignore_manage_refresh_when_hidden_ = true;
     int auto_fill_max_pages_ = 3;
     int auto_fill_remaining_ = 3;
-    bool offscreen_warmup_in_progress_ = false;
     bool dragging_ = false;
     // Where the mouse last was, to tell real movement from the list scrolling under a still mouse.
     std::optional<QPoint> pointer_pos_;
     // The row the mouse is over; -1 over blank space or outside the list.
     int pointer_row_ = -1;
-    inline static bool offscreen_warmup_done_ = false;
     FramelessMixin frameless_;
     std::unique_ptr<QSettings> qsettings_;
     std::optional<int> saved_x_, saved_y_;

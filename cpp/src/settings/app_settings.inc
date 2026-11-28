@@ -396,6 +396,7 @@ SETTING(long_stitch_ignore_top_pixels, "screenshot/long_stitch_ignore_top_pixels
 SETTING(preload_screenshot, "app/preload_screenshot", bool, true, Import, Gen, Gen)
 SETTING(preload_toolbar, "app/preload_toolbar", bool, true, Import, Gen, Gen)
 SETTING(preload_ocr, "app/preload_ocr", bool, true, Import, Gen, Gen)
-SETTING(preload_settings, "app/preload_settings", bool, true, Import, Gen, Gen)
+// Off by default: the window builds in a fraction of a second when first opened, and kept built it holds about 8 MB.
+SETTING(preload_settings, "app/preload_settings", bool, false, Import, Gen, Gen)
 SETTING(preload_clipboard, "app/preload_clipboard", bool, true, Import, Gen, Gen)
 SETTING(screenshot_info_hide_on_drag, "app/screenshot_info_hide_on_drag", bool, false, Import, Gen, Gen)
