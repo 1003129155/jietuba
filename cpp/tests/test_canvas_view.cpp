@@ -1513,6 +1513,60 @@ private slots:
         }
     }
 
+    void ctrlShowsTheMoveCursorOverItemsItWouldSelect() {
+        // A stroke, and with the host's permission another tool's item, are selected by Ctrl+click only.
+        for (const bool cross_tool : {false, true}) {
+            auto [scene, view] = canvas("rect", cross_tool);
+            QGraphicsItem *item = nullptr;
+            if (cross_tool) {
+                item = new ArrowItem(QPointF(40, 200), QPointF(240, 200), QPen(RED, 6));
+            } else {
+                item = new_stroke(6.0);
+                item->setPos(40, 200);
+            }
+            scene->addItem(item);
+            QApplication::processEvents();
+            const char *tag = cross_tool ? "arrow" : "stroke";
+            const QPointF on_item(65, 200);
+            send(view, QEvent::MouseMove, on_item, Qt::NoButton);
+            QVERIFY2(view->viewport()->cursor().shape() != Qt::SizeAllCursor, tag);
+            send(view, QEvent::MouseMove, on_item + QPointF(3, 0), Qt::NoButton, Qt::ControlModifier);
+            QVERIFY2(view->viewport()->cursor().shape() == Qt::SizeAllCursor, tag);
+            send(view, QEvent::MouseMove, on_item, Qt::NoButton);
+            QVERIFY2(view->viewport()->cursor().shape() != Qt::SizeAllCursor, tag);
+        }
+    }
+
+    void ctrlWithTheMouseAtRestUpdatesTheCursor() {
+        auto [scene, view] = canvas("rect");
+        auto *stroke = new_stroke(6.0);
+        stroke->setPos(40, 200);
+        scene->addItem(stroke);
+        QApplication::processEvents();
+        const QPointF on_stroke(65, 200);
+        QCursor::setPos(view->viewport()->mapToGlobal(view->mapFromScene(on_stroke)));
+        send(view, QEvent::MouseMove, on_stroke, Qt::NoButton);
+        const auto tool_shape = view->viewport()->cursor().shape();
+        QVERIFY(tool_shape != Qt::SizeAllCursor);
+        const auto key = [view](QEvent::Type type, Qt::KeyboardModifiers modifiers) {
+            QKeyEvent event(type, Qt::Key_Control, modifiers);
+            QApplication::sendEvent(view, &event);
+        };
+        key(QEvent::KeyPress, Qt::ControlModifier);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeAllCursor);
+        key(QEvent::KeyRelease, Qt::NoModifier);
+        QCOMPARE(view->viewport()->cursor().shape(), tool_shape);
+        // Once selected it drags without Ctrl, so releasing Ctrl keeps the move cursor.
+        key(QEvent::KeyPress, Qt::ControlModifier);
+        send(view, QEvent::MouseButtonPress, on_stroke, Qt::LeftButton, Qt::ControlModifier);
+        send(view, QEvent::MouseButtonRelease, on_stroke, Qt::NoButton, Qt::ControlModifier);
+        QCOMPARE(view->smart_edit_controller->selected_item(), stroke);
+        key(QEvent::KeyRelease, Qt::NoModifier);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeAllCursor);
+        send(view, QEvent::MouseMove, on_stroke + QPointF(3, 0), Qt::NoButton);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeAllCursor);
+    }
+
     // ---- Which items a click selects ----
 
     void ctrlSelectsAnyItemOnlyWhenTheHostAllowsIt() {
