@@ -3,6 +3,7 @@
 #include "ui/motion.h"
 #include <QDesktopServices>
 #include <QEvent>
+#include <QPointer>
 #include <QSignalBlocker>
 #include <QUrl>
 
@@ -172,7 +173,10 @@ QColor PushButton::shown_text(QStyle::State state) const {
 }
 
 bool PushButton::event(QEvent *event) {
+    // The base class deletes this on DeferredDelete; members are not touched after that.
+    const QPointer self(this);
     const bool result = QPushButton::event(event);
+    if (!self) return result;
     if (painted_ && (event->type() == QEvent::Polish || event->type() == QEvent::StyleChange) && !wants_painting()) use_style_sheet();
     switch (event->type()) {
     case QEvent::Enter:

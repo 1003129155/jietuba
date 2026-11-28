@@ -4,6 +4,7 @@
 #include "ui/fluent_lite/theme.h"
 #include <QContextMenuEvent>
 #include <QHBoxLayout>
+#include <QPointer>
 #include <QPolygonF>
 #include <QStyleOptionComboBox>
 #include <QStylePainter>
@@ -161,7 +162,10 @@ void ComboBox::showPopup() {
 }
 
 bool ComboBox::event(QEvent *event) {
+    // The base class deletes this on DeferredDelete; members are not touched after that.
+    const QPointer self(this);
     const bool result = QComboBox::event(event);
+    if (!self) return result;
     if (painted_ && (event->type() == QEvent::Polish || event->type() == QEvent::StyleChange) && !wants_painting()) use_style_sheet();
     return result;
 }
@@ -247,7 +251,10 @@ void LineEdit::use_style_sheet() {
 ControlBox LineEdit::control_box(QStyle::State state) const { return input_box(this, state, true); }
 
 bool LineEdit::event(QEvent *event) {
+    // The base class deletes this on DeferredDelete; members are not touched after that.
+    const QPointer self(this);
     const bool result = QLineEdit::event(event);
+    if (!self) return result;
     const auto type = event->type();
     if (painted_ && (type == QEvent::Polish || type == QEvent::StyleChange || type == QEvent::ActionAdded) && !wants_painting()) use_style_sheet();
     // The clear button's action is named only after it is added, so it is looked for afterwards.
