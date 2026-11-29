@@ -143,7 +143,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 ## 소스에서 빌드
 
-Visual Studio의 "C++를 사용한 데스크톱 개발"(CMake 포함), Rust MSVC 툴체인, Qt 6.11 MSVC SDK가 필요합니다. `cpp/` 디렉터리에서 PowerShell로 실행하세요:
+Visual Studio의 "C++를 사용한 데스크톱 개발"(CMake 포함), Rust MSVC 툴체인, Qt 6.12 MSVC SDK가 필요합니다. `cpp/` 디렉터리에서 PowerShell로 실행하세요:
 
 ```powershell
 python -m venv .tools
@@ -152,7 +152,7 @@ python -m venv .tools
 .\build.cmd                                         # 빌드, 테스트 후 dist/Release에 배포
 ```
 
-이미 Qt6 MSVC x64 SDK가 있다면 `.\scripts\build.ps1 -QtRoot C:\Qt\6.11.0\msvc2022_64`를 사용하세요. `-SkipTests`는 테스트를 건너뛰고, `-Configuration Debug`는 Debug를 빌드합니다. 빌드가 끝나면 `run.cmd`를 실행하면 됩니다.
+이미 Qt6 MSVC x64 SDK가 있다면 `.\scripts\build.ps1 -QtRoot C:\Qt\6.12.1\msvc2022_64`를 사용하세요. `-SkipTests`는 테스트를 건너뛰고, `-Configuration Debug`는 Debug를 빌드합니다. 빌드가 끝나면 `run.cmd`를 실행하면 됩니다.
 
 릴리스용 단일 파일 버전은 Qt와 MSVC 런타임을 정적으로 링크하므로 이 둘을 따로 설치할 필요가 없습니다. OCR에 필요한 모델과 ONNX Runtime은 위의 구성 요소 팩 설명을 참조하세요. 먼저 `.\scripts\build_static_qt.ps1`로 Qt 공식 소스에서 정적 SDK를 빌드한 뒤:
 
@@ -174,7 +174,7 @@ PP-OCR 모델은 저장소의 [models/](models/) 디렉터리에 있으며 `PP-O
 `.\build.cmd`는 빌드 후 모든 테스트를 실행합니다. 이름이 `_desktop`으로 끝나는 테스트는 실제 데스크톱에서 키보드·마우스를 주입하고 전역 단축키를 등록하며 화면을 캡처하므로, 실행 중에는 마우스와 키보드를 조작하지 마세요. 데스크톱이 필요 없는 테스트만 실행하려면:
 
 ```powershell
-$env:PATH = "$PWD\.sdk\6.11.0\msvc2022_64\bin;$env:PATH"
+$env:PATH = "$PWD\.sdk\6.12.1\msvc2022_64\bin;$env:PATH"
 ctest --test-dir build\msvc -C Release --output-on-failure -E "_desktop$|_windows_parity$"
 ```
 

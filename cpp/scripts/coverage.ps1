@@ -23,7 +23,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $env:VSLANG = '1033'
 $projectRoot = Split-Path $PSScriptRoot -Parent
-if (-not $QtRoot) { $QtRoot = Join-Path $projectRoot '.sdk\6.11.0\msvc2022_64' }
+if (-not $QtRoot) { $QtRoot = Join-Path $projectRoot '.sdk\6.12.1\msvc2022_64' }
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $vsRoot = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 Import-Module (Join-Path $vsRoot 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')

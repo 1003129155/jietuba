@@ -7,7 +7,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$qtBin = Join-Path $PWD '.sdk\6.11.0\msvc2022_64\bin'
+$qtBin = Join-Path $PWD '.sdk\6.12.1\msvc2022_64\bin'
 $env:PATH = "$qtBin;$env:PATH"
 $reportDir = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
 

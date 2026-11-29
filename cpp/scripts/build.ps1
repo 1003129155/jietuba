@@ -24,8 +24,8 @@ $Updates = ($Updates -or $Static) -and -not $NoUpdates
 $ErrorActionPreference = 'Stop'
 $env:VSLANG = '1033'
 $projectRoot = Split-Path $PSScriptRoot -Parent
-$hostQt = Join-Path $projectRoot '.sdk\6.11.0\msvc2022_64_static'
-if (-not $QtRoot) { $QtRoot = Join-Path $projectRoot $(if ($Arch -eq 'arm64') { '.sdk\6.11.0\msvc2022_arm64_static' } elseif ($Static) { '.sdk\6.11.0\msvc2022_64_static' } else { '.sdk\6.11.0\msvc2022_64' }) }
+$hostQt = Join-Path $projectRoot '.sdk\6.12.1\msvc2022_64_static'
+if (-not $QtRoot) { $QtRoot = Join-Path $projectRoot $(if ($Arch -eq 'arm64') { '.sdk\6.12.1\msvc2022_arm64_static' } elseif ($Static) { '.sdk\6.12.1\msvc2022_64_static' } else { '.sdk\6.12.1\msvc2022_64' }) }
 if (-not (Test-Path -LiteralPath (Join-Path $QtRoot 'lib\cmake\Qt6\Qt6Config.cmake'))) {
     if ($Static) { throw 'Static Qt SDK missing. Run scripts\build_static_qt.ps1 first.' }
     throw 'Qt6 C++ SDK missing. Pass -QtRoot with an MSVC x64 Qt6 SDK directory.'

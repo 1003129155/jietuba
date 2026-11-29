@@ -144,7 +144,7 @@ Capture, OCR, annotation, recording and clipboard history are processed and stor
 
 ## Build from Source
 
-You need Visual Studio's "Desktop development with C++" workload (including CMake), the Rust MSVC toolchain and the Qt 6.11 MSVC SDK. In PowerShell, from `cpp/`:
+You need Visual Studio's "Desktop development with C++" workload (including CMake), the Rust MSVC toolchain and the Qt 6.12 MSVC SDK. In PowerShell, from `cpp/`:
 
 ```powershell
 python -m venv .tools
@@ -153,7 +153,7 @@ python -m venv .tools
 .\build.cmd                                         # builds, tests and deploys to dist/Release
 ```
 
-If you already have a Qt 6 MSVC x64 SDK, use `.\scripts\build.ps1 -QtRoot C:\Qt\6.11.0\msvc2022_64`; `-SkipTests` skips the tests and `-Configuration Debug` builds Debug. Run `run.cmd` when the build finishes.
+If you already have a Qt 6 MSVC x64 SDK, use `.\scripts\build.ps1 -QtRoot C:\Qt\6.12.1\msvc2022_64`; `-SkipTests` skips the tests and `-Configuration Debug` builds Debug. Run `run.cmd` when the build finishes.
 
 The released single-file builds link Qt and the MSVC runtime statically, so neither needs a separate installation. OCR models and ONNX Runtime are described in the component-pack section above. Build a static Qt SDK from Qt's official sources with `.\scripts\build_static_qt.ps1`, then:
 
@@ -175,7 +175,7 @@ The PP-OCR models are in the repository's [models/](models/) directory: `PP-OCRv
 `.\build.cmd` builds and runs all the tests. Tests whose names end in `_desktop` inject real keyboard and mouse input, register global hotkeys and capture the screen, so leave the mouse and keyboard alone while they run. To run only the tests that need no desktop:
 
 ```powershell
-$env:PATH = "$PWD\.sdk\6.11.0\msvc2022_64\bin;$env:PATH"
+$env:PATH = "$PWD\.sdk\6.12.1\msvc2022_64\bin;$env:PATH"
 ctest --test-dir build\msvc -C Release --output-on-failure -E "_desktop$|_windows_parity$"
 ```
 

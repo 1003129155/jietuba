@@ -3,7 +3,7 @@
 From Qt 6.11 the online repository has one folder per compiler and the archives no
 longer contain the <version>/msvc2022_64 prefix; only that layout is handled here.
 On an existing SDK only the modules it lacks (no SBOM of theirs) are added.
-    .\\.tools\\Scripts\\python.exe scripts\\install_qt.py [--version 6.11.0]
+    .\\.tools\\Scripts\\python.exe scripts\\install_qt.py [--version 6.12.1]
 """
 import argparse
 import hashlib
@@ -27,7 +27,7 @@ def fetch(url):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--version", default="6.11.0")
+    parser.add_argument("--version", default="6.12.1")
     parser.add_argument("--sdk-dir", type=Path, default=Path(__file__).resolve().parents[1] / ".sdk")
     args = parser.parse_args()
     tag = args.version.replace(".", "")

@@ -1,9 +1,16 @@
 cmake_minimum_required(VERSION 3.24)
-project(JietubaCpp LANGUAGES CXX)
+# The version is the one line of the repository's VERSION file, which the release workflow's tag
+# check and signing request also read. The project carries it into the manifest Qt generates.
+file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../VERSION JIETUBA_APP_VERSION LIMIT_COUNT 1)
+string(STRIP "${JIETUBA_APP_VERSION}" JIETUBA_APP_VERSION)
+if(NOT JIETUBA_APP_VERSION MATCHES "^[0-9]+(\\.[0-9]+)*$")
+    message(FATAL_ERROR "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION must hold a dotted version such as 2.1.8, found \"${JIETUBA_APP_VERSION}\"")
+endif()
+project(JietubaCpp VERSION ${JIETUBA_APP_VERSION} LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
-find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Svg)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Widgets Svg)
 qt_standard_project_setup()
 set(CMAKE_AUTOUIC OFF)
 if(MSVC)
@@ -72,14 +79,7 @@ endif()
 # A Python bytes literal of printable characters reads the same as a C++ string literal.
 string(REGEX REPLACE "^MODEL_KEY = b(\".*\")\r?$" "\\1" JIETUBA_ONEOCR_MODEL_KEY "${JIETUBA_ONEOCR_KEY_LINE}")
 configure_file(src/ocr/oneocr_model_key.h.in ${CMAKE_BINARY_DIR}/generated/ocr/oneocr_model_key.h @ONLY)
-# The version is the one line of the repository's VERSION file, which the release workflow's tag
-# check and signing request also read.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${JIETUBA_REPO_ROOT}/VERSION)
-file(STRINGS ${JIETUBA_REPO_ROOT}/VERSION JIETUBA_APP_VERSION LIMIT_COUNT 1)
-string(STRIP "${JIETUBA_APP_VERSION}" JIETUBA_APP_VERSION)
-if(NOT JIETUBA_APP_VERSION MATCHES "^[0-9]+(\\.[0-9]+)*$")
-    message(FATAL_ERROR "${JIETUBA_REPO_ROOT}/VERSION must hold a dotted version such as 2.1.8, found \"${JIETUBA_APP_VERSION}\"")
-endif()
 # The version resource takes four numbers: the leading numeric part, padded with zeros.
 string(REGEX MATCH "^[0-9]+(\\.[0-9]+)*" JIETUBA_APP_VERSION_NUMBERS "${JIETUBA_APP_VERSION}")
 string(REPLACE "." ";" JIETUBA_APP_VERSION_NUMBERS "${JIETUBA_APP_VERSION_NUMBERS}")
@@ -187,7 +187,8 @@ set(JIETUBA_ICON_QRC ${CMAKE_BINARY_DIR}/generated/app_icon.qrc)
 file(CONFIGURE OUTPUT ${JIETUBA_ICON_QRC} CONTENT "<RCC><qresource prefix=\"/\"><file alias=\"app.ico\">app.ico</file></qresource></RCC>\n")
 configure_file(resources/app.rc.in ${CMAKE_BINARY_DIR}/generated/app.rc @ONLY)
 qt_add_executable(jietuba_cpp WIN32 src/main.cpp ${JIETUBA_ICON_QRC} ${CMAKE_BINARY_DIR}/generated/app.rc)
-set_target_properties(jietuba_cpp PROPERTIES AUTORCC ON OUTPUT_NAME ${JIETUBA_EXE_NAME})
+# The identity in the manifest Qt generates for the exe.
+set_target_properties(jietuba_cpp PROPERTIES AUTORCC ON OUTPUT_NAME ${JIETUBA_EXE_NAME} QT_WINDOWS_APP_PROJECT_IDENTIFIER jietuba)
 if(JIETUBA_FULL_EXE)
     set_source_files_properties(${CMAKE_BINARY_DIR}/generated/app.rc PROPERTIES OBJECT_DEPENDS "${JIETUBA_ORT_DLL}")
 endif()

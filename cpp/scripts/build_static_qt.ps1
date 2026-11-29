@@ -1,5 +1,5 @@
 param(
-    [string]$Version = '6.11.0',
+    [string]$Version = '6.12.1',
     [ValidateSet('x64', 'arm64')][string]$Arch = 'x64'
 )
 # Builds static qtbase, qtsvg and qtimageformats from the official sources into .sdk\<version>\msvc2022_64_static

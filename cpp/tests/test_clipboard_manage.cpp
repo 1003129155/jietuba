@@ -851,14 +851,14 @@ private slots:
         auto *dialog = open_dialog();
         // Qt hands a drop and a leave to the widget that accepted the enter; a leave ends the drag.
         auto send_drop = [](QWidget *zone, QMimeData *mime) {
-            QDragEnterEvent passing(QPoint(5, 5), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+            QDragEnterEvent passing(QPointF(5, 5), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
             QApplication::sendEvent(zone, &passing);
             QDragLeaveEvent leave;
             QApplication::sendEvent(zone, &leave);
-            QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+            QDragEnterEvent enter(QPointF(5, 5), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
             QApplication::sendEvent(zone, &enter);
             const bool accepted = enter.isAccepted();
-            QDragMoveEvent move(QPoint(6, 6), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+            QDragMoveEvent move(QPointF(6, 6), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
             QApplication::sendEvent(zone, &move);
             QDropEvent drop(QPointF(6, 6), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
             QApplication::sendEvent(zone, &drop);

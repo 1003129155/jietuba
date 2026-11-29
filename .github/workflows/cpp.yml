@@ -53,8 +53,8 @@ jobs:
         if: steps.scope.outputs.code == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: cpp/.sdk/6.11.0/msvc2022_64
-          key: qt-6.11.0-x64-${{ hashFiles('cpp/scripts/install_qt.py') }}
+          path: cpp/.sdk/6.12.1/msvc2022_64
+          key: qt-6.12.1-x64-${{ hashFiles('cpp/scripts/install_qt.py') }}
 
       - if: steps.scope.outputs.code == 'true' && steps.qt.outputs.cache-hit != 'true'
         run: |

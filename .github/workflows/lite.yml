@@ -74,8 +74,8 @@ jobs:
       - id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: cpp/.sdk/6.11.0/msvc2022_64_static
-          key: static-qt-6.11.0-x64-${{ hashFiles('cpp/scripts/build_static_qt.ps1') }}
+          path: cpp/.sdk/6.12.1/msvc2022_64_static
+          key: static-qt-6.12.1-x64-${{ hashFiles('cpp/scripts/build_static_qt.ps1') }}
       - if: steps.cache.outputs.cache-hit != 'true'
         run: .\scripts\build_static_qt.ps1 -Arch x64
 
@@ -91,15 +91,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: cpp/.sdk/6.11.0/msvc2022_64_static
-          key: static-qt-6.11.0-x64-${{ hashFiles('cpp/scripts/build_static_qt.ps1') }}
+          path: cpp/.sdk/6.12.1/msvc2022_64_static
+          key: static-qt-6.12.1-x64-${{ hashFiles('cpp/scripts/build_static_qt.ps1') }}
           fail-on-cache-miss: true
       - if: matrix.arch == 'arm64'
         id: arm64-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: cpp/.sdk/6.11.0/msvc2022_arm64_static
-          key: static-qt-6.11.0-arm64-${{ hashFiles('cpp/scripts/build_static_qt.ps1') }}
+          path: cpp/.sdk/6.12.1/msvc2022_arm64_static
+          key: static-qt-6.12.1-arm64-${{ hashFiles('cpp/scripts/build_static_qt.ps1') }}
       - if: matrix.arch == 'arm64' && steps.arm64-cache.outputs.cache-hit != 'true'
         run: .\scripts\build_static_qt.ps1 -Arch arm64
       - if: matrix.arch == 'arm64'

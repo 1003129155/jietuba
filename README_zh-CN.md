@@ -144,7 +144,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 ## 从源码构建
 
-需要 Visual Studio 的「使用 C++ 的桌面开发」（含 CMake）、Rust MSVC 工具链和 Qt 6.11 的 MSVC SDK。在 `cpp/` 目录下用 PowerShell 执行：
+需要 Visual Studio 的「使用 C++ 的桌面开发」（含 CMake）、Rust MSVC 工具链和 Qt 6.12 的 MSVC SDK。在 `cpp/` 目录下用 PowerShell 执行：
 
 ```powershell
 python -m venv .tools
@@ -153,7 +153,7 @@ python -m venv .tools
 .\build.cmd                                         # 编译、测试并部署到 dist/Release
 ```
 
-已有 Qt6 MSVC x64 SDK 时，用 `.\scripts\build.ps1 -QtRoot C:\Qt\6.11.0\msvc2022_64`；`-SkipTests` 跳过测试，`-Configuration Debug` 编 Debug，编完运行 `run.cmd` 即可。
+已有 Qt6 MSVC x64 SDK 时，用 `.\scripts\build.ps1 -QtRoot C:\Qt\6.12.1\msvc2022_64`；`-SkipTests` 跳过测试，`-Configuration Debug` 编 Debug，编完运行 `run.cmd` 即可。
 
 发布用的单文件版静态链接 Qt 和 MSVC 运行库，无需另行安装这两项；OCR 所需模型与 ONNX Runtime 见上方组件包说明。先用 `.\scripts\build_static_qt.ps1` 从 Qt 官方源码编一份静态 SDK，再构建：
 
@@ -175,7 +175,7 @@ PP-OCR 模型放在仓库的 [models/](models/) 目录中，包括 `PP-OCRv6_det
 `.\build.cmd` 会编译并运行全部测试，其中名字以 `_desktop` 结尾的测试会在真实桌面上注入键鼠、注册全局热键、截屏，运行期间不要操作鼠标和键盘。只跑不需要桌面的测试：
 
 ```powershell
-$env:PATH = "$PWD\.sdk\6.11.0\msvc2022_64\bin;$env:PATH"
+$env:PATH = "$PWD\.sdk\6.12.1\msvc2022_64\bin;$env:PATH"
 ctest --test-dir build\msvc -C Release --output-on-failure -E "_desktop$|_windows_parity$"
 ```
 
