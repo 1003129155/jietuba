@@ -71,8 +71,6 @@ QString get_existing_directory(QWidget *parent, const QString &caption, const QS
 StandardDialog::StandardDialog(QWidget *parent, const QString &title, const QString &message) : FrostedFramelessDialog(parent) {
     setWindowTitle(title);
     setObjectName("standardDialog");
-    // A dialog bound to its parent's modality, never globally on top.
-    setWindowModality(Qt::WindowModal);
     setResizeEnabled(false);
     scale_dialog_font(*this);
     if (windowIcon().isNull()) setWindowIcon(ResourceManager::get_icon_by_name(QString::fromUtf8("托盘.svg")));
@@ -260,7 +258,6 @@ void show_update_dialog(QWidget *parent, const QString &title, const QString &co
 
 QDialog *show_modeless_warning_dialog(QWidget *parent, const QString &title, const QString &message, bool single_line) {
     auto *dialog = new StandardDialog(parent, title, message);
-    dialog->setWindowModality(Qt::NonModal);
     dialog->setAttribute(Qt::WA_DeleteOnClose, true);
     dialog->setAttribute(Qt::WA_ShowWithoutActivating, true);
     auto *ok_button = dialog->button_box->addButton(dialog_tr("OK"), QDialogButtonBox::AcceptRole);

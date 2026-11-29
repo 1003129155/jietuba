@@ -463,6 +463,25 @@ private slots:
         }
     }
 
+    // The way a message dialog is shown decides whether it blocks: run, it is bound to its window;
+    // shown, it does not block at all.
+    void aStandardDialogIsModalOnlyWhileItRuns() {
+        QWidget owner;
+        owner.show();
+        StandardDialog dialog(&owner, "Title", "Message");
+        QCOMPARE(dialog.windowModality(), Qt::NonModal);
+        Qt::WindowModality while_running = Qt::NonModal;
+        on_next_modal([&](QWidget *modal) {
+            while_running = modal->windowModality();
+            static_cast<QDialog *>(modal)->reject();
+        });
+        exec_dialog(&dialog);
+        QCOMPARE(while_running, Qt::WindowModal);
+        QPointer<QDialog> modeless = show_modeless_warning_dialog(&owner, "Warning", "not blocking");
+        QCOMPARE(modeless->windowModality(), Qt::NonModal);
+        modeless->close();
+    }
+
     void execDialogLocksOnlyItsOwner() {
         QWidget owner, other;
         owner.show();
