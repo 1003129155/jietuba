@@ -14,6 +14,8 @@ The default build ships Qt 6.12.1 (Core, Gui, Widgets, Svg, the qtimageformats p
 
 Qt source: https://code.qt.io/cgit/qt/qtbase.git/tree/?h=v6.12.1
 
+The shipped Qt is built from that source with the changes in `scripts/qt_patches` applied (font fallback on Windows); those patch files are the source of the modifications.
+
 Qt licensing information: https://www.qt.io/licensing/open-source-lgpl-obligations
 
 Qt Core uses the ICU that ships with Windows (`icuuc.dll` in System32); the build does not redistribute it.

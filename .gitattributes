@@ -9,6 +9,9 @@
 # Shell 脚本保持 LF
 *.sh text eol=lf
 
+# Qt 补丁原样应用到 LF 的 Qt 源码，不能转成 CRLF
+*.patch text eol=lf
+
 # 二进制文件不做行尾转换
 *.whl binary
 *.png binary

@@ -1,0 +1,364 @@
+Windows: look fallback fonts up one character at a time instead of ranking every installed font
+
+The first time a font needs fallbacks (at once for a QFont with several families), the Windows font
+databases populate every installed family to rank them by writing system (QTBUG-150968): about 0.2 s
+with 400 fonts, seconds with thousands. Instead the fallbacks of a script start with the family the
+system font fallback (IDWriteFontFallback) picks for the script's sample text, and a character none
+of the fallbacks has gets the family the system picks for it, appended to the list.
+
+Applied by cpp/scripts/build_qt.ps1 to the official qtbase sources.
+
+diff --git a/src/gui/text/qfontengine.cpp b/src/gui/text/qfontengine.cpp
+index c8ec9b2..3cc2343 100644
+--- a/src/gui/text/qfontengine.cpp
++++ b/src/gui/text/qfontengine.cpp
+@@ -2106,6 +2106,14 @@ glyph_t QFontEngineMulti::glyphIndex(uint ucs4) const
+                 break;
+             }
+         }
++        if (glyph == 0) {
++            const int x = const_cast<QFontEngineMulti *>(this)->appendFallbackForCharacter(ucs4);
++            if (x > 0) {
++                glyph = m_engines.at(x)->glyphIndex(ucs4);
++                if (glyph != 0)
++                    glyph |= (x << 24);
++            }
++        }
+     }
+ 
+     return glyph;
+@@ -2268,6 +2276,22 @@ int QFontEngineMulti::stringToCMap(const QChar *str, int len,
+                 }
+             }
+ 
++            if (glyphs->glyphs[glyph_pos] == 0) {
++                const int x = const_cast<QFontEngineMulti *>(this)->appendFallbackForCharacter(ucs4);
++                if (x > 0) {
++                    QFontEngine *engine = m_engines.at(x);
++                    if (const glyph_t glyph = engine->glyphIndex(ucs4)) {
++                        glyphs->glyphs[glyph_pos] = glyph;
++                        if (!(flags & GlyphIndicesOnly)) {
++                            QGlyphLayout g = glyphs->mid(glyph_pos, 1);
++                            engine->recalcAdvances(&g, flags);
++                        }
++                        lastFallback = x;
++                        glyphs->glyphs[glyph_pos] |= (x << 24);
++                    }
++                }
++            }
++
+             // For variant-selectors, they are modifiers to the previous character. If we
+             // end up with different font selections for the selector and the character it
+             // modifies, we try applying the selector font to the preceding character as well
+@@ -2326,6 +2350,28 @@ bool QFontEngineMulti::shouldLoadFontEngineForCharacter(int at, uint ucs4) const
+     return true;
+ }
+ 
++extern QRecursiveMutex *qt_fontdatabase_mutex();
++
++// For a character none of the fallbacks has, the platform may name one more family, which is
++// appended to the list. Returns the index of its engine, or -1.
++int QFontEngineMulti::appendFallbackForCharacter(char32_t ucs4)
++{
++    if (m_engines.size() >= maximumEngineCount())
++        return -1;
++    QMutexLocker locker(qt_fontdatabase_mutex());
++    const QString family = QGuiApplicationPrivate::platformIntegration()->fontDatabase()
++            ->fallbackFamilyForCharacter(ucs4, fontDef, QFontDatabasePrivate::ExtendedScript(m_script));
++    if (family.isEmpty() || fontDef.families.contains(family, Qt::CaseInsensitive)
++        || m_fallbackFamilies.contains(family, Qt::CaseInsensitive)) {
++        return -1;
++    }
++    m_fallbackFamilies.append(family);
++    m_engines.append(nullptr);
++    const int at = int(m_engines.size()) - 1;
++    ensureEngineAt(at);
++    return m_engines.at(at)->type() == Box ? -1 : at;
++}
++
+ glyph_metrics_t QFontEngineMulti::boundingBox(const QGlyphLayout &glyphs)
+ {
+     if (glyphs.numGlyphs <= 0)
+diff --git a/src/gui/text/qfontengine_p.h b/src/gui/text/qfontengine_p.h
+index 4907e5c..47ba358 100644
+--- a/src/gui/text/qfontengine_p.h
++++ b/src/gui/text/qfontengine_p.h
+@@ -525,6 +525,8 @@ protected:
+     virtual QFontEngine *loadEngine(int at);
+ 
+ private:
++    int appendFallbackForCharacter(char32_t ucs4);
++
+     QList<QFontEngine *> m_engines;
+     QStringList m_fallbackFamilies;
+     const int m_script;
+diff --git a/src/gui/text/qplatformfontdatabase.cpp b/src/gui/text/qplatformfontdatabase.cpp
+index 85c7438..9088dff 100644
+--- a/src/gui/text/qplatformfontdatabase.cpp
++++ b/src/gui/text/qplatformfontdatabase.cpp
+@@ -670,6 +670,24 @@ bool QPlatformFontDatabase::supportsColrv0Fonts() const
+     return false;
+ }
+ 
++/*!
++    Returns a family to try for the character \a ucs4 when none of the fallback
++    families of the font described by \a fontDef in \a script has it, or an
++    empty string. The family is appended to the fallbacks of that font.
++
++    This lets a platform name fallbacks one character at a time instead of
++    listing every installed font in fallbacksForFamily(). The default
++    implementation returns an empty string.
++*/
++QString QPlatformFontDatabase::fallbackFamilyForCharacter(char32_t ucs4, const QFontDef &fontDef,
++                                                          QFontDatabasePrivate::ExtendedScript script) const
++{
++    Q_UNUSED(ucs4);
++    Q_UNUSED(fontDef);
++    Q_UNUSED(script);
++    return QString();
++}
++
+ /*!
+     \class QPlatformFontDatabase
+     \since 5.0
+diff --git a/src/gui/text/qplatformfontdatabase.h b/src/gui/text/qplatformfontdatabase.h
+index 3d871a4..ed88204 100644
+--- a/src/gui/text/qplatformfontdatabase.h
++++ b/src/gui/text/qplatformfontdatabase.h
+@@ -90,6 +90,8 @@ public:
+ 
+     virtual bool supportsVariableApplicationFonts() const;
+     virtual bool supportsColrv0Fonts() const;
++    virtual QString fallbackFamilyForCharacter(char32_t ucs4, const QFontDef &fontDef,
++                                               QFontDatabasePrivate::ExtendedScript script) const;
+ 
+     // helper
+     static QSupportedWritingSystems writingSystemsFromTrueTypeBits(quint32 unicodeRange[4], quint32 codePageRange[2]);
+diff --git a/src/gui/text/windows/qwindowsdirectwritefontdatabase.cpp b/src/gui/text/windows/qwindowsdirectwritefontdatabase.cpp
+index be80143..948042b 100644
+--- a/src/gui/text/windows/qwindowsdirectwritefontdatabase.cpp
++++ b/src/gui/text/windows/qwindowsdirectwritefontdatabase.cpp
+@@ -395,9 +395,10 @@ QStringList QWindowsDirectWriteFontDatabase::fallbacksForFamily(const QString &f
+ {
+     QStringList result;
+     result.append(QWindowsFontDatabaseBase::familiesForScript(script));
++    result.append(systemFallbacksForScript(script, family, style));
+     result.append(familyForStyleHint(styleHint));
+     result.append(extraTryFontsForFamily(family));
+-    result.append(QPlatformFontDatabase::fallbacksForFamily(family, style, styleHint, script));
++    // Characters none of these has are looked up one at a time (fallbackFamilyForCharacter).
+ 
+     qCDebug(lcQpaFonts) << __FUNCTION__ << family << style << styleHint
+         << script << result;
+diff --git a/src/gui/text/windows/qwindowsfontdatabase.cpp b/src/gui/text/windows/qwindowsfontdatabase.cpp
+index 389d3f6..c6f76d0 100644
+--- a/src/gui/text/windows/qwindowsfontdatabase.cpp
++++ b/src/gui/text/windows/qwindowsfontdatabase.cpp
+@@ -1174,10 +1174,11 @@ QStringList QWindowsFontDatabase::fallbacksForFamily(const QString &family,
+ {
+     QStringList result;
+     result.append(QWindowsFontDatabaseBase::familiesForScript(script));
++    result.append(systemFallbacksForScript(script, family, style));
+     result.append(familyForStyleHint(styleHint));
+     result.append(m_eudcFonts);
+     result.append(extraTryFontsForFamily(family));
+-    result.append(QPlatformFontDatabase::fallbacksForFamily(family, style, styleHint, script));
++    // Characters none of these has are looked up one at a time (fallbackFamilyForCharacter).
+ 
+     qCDebug(lcQpaFonts) << __FUNCTION__ << family << style << styleHint
+         << script << result;
+diff --git a/src/gui/text/windows/qwindowsfontdatabasebase.cpp b/src/gui/text/windows/qwindowsfontdatabasebase.cpp
+index dace379..52c4000 100644
+--- a/src/gui/text/windows/qwindowsfontdatabasebase.cpp
++++ b/src/gui/text/windows/qwindowsfontdatabasebase.cpp
+@@ -7,6 +7,8 @@
+ 
+ #include <QtCore/QThreadStorage>
+ #include <QtCore/QtEndian>
++#include <QtCore/QLocale>
++#include <QtCore/QVarLengthArray>
+ 
+ #if QT_CONFIG(directwrite)
+ #  if QT_CONFIG(directwrite3)
+@@ -16,6 +18,7 @@
+ #  endif
+ #  include <d2d1.h>
+ #  include "qwindowsfontenginedirectwrite_p.h"
++#  include <QtCore/private/qcomptr_p.h>
+ #endif
+ 
+ #include <utility> // for std::pair
+@@ -940,6 +943,151 @@ QFontEngine *QWindowsFontDatabaseBase::fontEngine(const QByteArray &fontData, qr
+     return fontEngine;
+ }
+ 
++Q_GUI_EXPORT QFontDatabase::WritingSystem qt_writing_system_for_script(int script);
++
++#if QT_CONFIG(directwrite) && QT_CONFIG(direct2d)
++namespace {
++
++// The text IDWriteFontFallback::MapCharacters looks a font up for; it lives on the stack.
++class FallbackText final : public IDWriteTextAnalysisSource
++{
++public:
++    FallbackText(const QString &text, const QString &locale) : m_text(text), m_locale(locale) {}
++
++    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void **object) override
++    {
++        if (iid == __uuidof(IUnknown) || iid == __uuidof(IDWriteTextAnalysisSource)) {
++            *object = static_cast<IDWriteTextAnalysisSource *>(this);
++            return S_OK;
++        }
++        *object = nullptr;
++        return E_NOINTERFACE;
++    }
++    ULONG STDMETHODCALLTYPE AddRef() override { return 1; }
++    ULONG STDMETHODCALLTYPE Release() override { return 1; }
++
++    HRESULT STDMETHODCALLTYPE GetTextAtPosition(UINT32 position, const WCHAR **text, UINT32 *length) override
++    {
++        const UINT32 size = UINT32(m_text.size());
++        *text = position < size ? reinterpret_cast<const WCHAR *>(m_text.utf16()) + position : nullptr;
++        *length = position < size ? size - position : 0;
++        return S_OK;
++    }
++    HRESULT STDMETHODCALLTYPE GetTextBeforePosition(UINT32 position, const WCHAR **text, UINT32 *length) override
++    {
++        const bool inside = position > 0 && position <= UINT32(m_text.size());
++        *text = inside ? reinterpret_cast<const WCHAR *>(m_text.utf16()) : nullptr;
++        *length = inside ? position : 0;
++        return S_OK;
++    }
++    DWRITE_READING_DIRECTION STDMETHODCALLTYPE GetParagraphReadingDirection() override
++    {
++        return DWRITE_READING_DIRECTION_LEFT_TO_RIGHT;
++    }
++    HRESULT STDMETHODCALLTYPE GetLocaleName(UINT32 position, UINT32 *length, const WCHAR **localeName) override
++    {
++        *localeName = reinterpret_cast<const WCHAR *>(m_locale.utf16());
++        *length = UINT32(m_text.size()) - qMin(position, UINT32(m_text.size()));
++        return S_OK;
++    }
++    HRESULT STDMETHODCALLTYPE GetNumberSubstitution(UINT32 position, UINT32 *length,
++                                                    IDWriteNumberSubstitution **substitution) override
++    {
++        *substitution = nullptr;
++        *length = UINT32(m_text.size()) - qMin(position, UINT32(m_text.size()));
++        return S_OK;
++    }
++
++private:
++    const QString m_text;
++    const QString m_locale;
++};
++
++// The family the system font fallback picks for the start of the text, as the font database
++// names it; empty when it picks none or one the database does not know.
++QString systemFallbackFamily(const QString &text, const QString &baseFamily, int weight, QFont::Style style)
++{
++    IDWriteFactory *factory = QWindowsFontDatabaseBase::data()->directWriteFactory;
++    ComPtr<IDWriteFactory2> factory2;
++    ComPtr<IDWriteFontFallback> fallback;
++    ComPtr<IDWriteFontCollection> collection;
++    if (!factory || FAILED(factory->QueryInterface(__uuidof(IDWriteFactory2), &factory2))
++        || FAILED(factory2->GetSystemFontFallback(&fallback))
++        || FAILED(factory2->GetSystemFontCollection(&collection))) {
++        return QString();
++    }
++    FallbackText source(text, QLocale().bcp47Name());
++    const QString base = baseFamily.isEmpty() ? u"Segoe UI"_s : baseFamily;
++    const DWRITE_FONT_STYLE dwriteStyle = style == QFont::StyleItalic ? DWRITE_FONT_STYLE_ITALIC
++            : style == QFont::StyleOblique ? DWRITE_FONT_STYLE_OBLIQUE : DWRITE_FONT_STYLE_NORMAL;
++    UINT32 mappedLength = 0;
++    ComPtr<IDWriteFont> font;
++    FLOAT scale = 1;
++    if (FAILED(fallback->MapCharacters(&source, 0, UINT32(text.size()), collection.Get(),
++                                       reinterpret_cast<const WCHAR *>(base.utf16()),
++                                       DWRITE_FONT_WEIGHT(qBound(1, weight, 999)), dwriteStyle,
++                                       DWRITE_FONT_STRETCH_NORMAL, &mappedLength, &font, &scale))
++        || !font) {
++        return QString();
++    }
++    ComPtr<IDWriteFontFamily> family;
++    ComPtr<IDWriteLocalizedStrings> names;
++    if (FAILED(font->GetFontFamily(&family)) || FAILED(family->GetFamilyNames(&names)))
++        return QString();
++    const QFontDatabasePrivate *db = QFontDatabasePrivate::instance();
++    for (UINT32 i = 0, count = names->GetCount(); i < count; ++i) {
++        UINT32 length = 0;
++        if (FAILED(names->GetStringLength(i, &length)))
++            continue;
++        QVarLengthArray<wchar_t, 64> buffer(length + 1);
++        if (FAILED(names->GetString(i, buffer.data(), length + 1)))
++            continue;
++        const QString name = QString::fromWCharArray(buffer.data(), length);
++        for (int j = 0; j < db->count; ++j) {
++            if (db->families[j]->matchesFamilyName(name))
++                return db->families[j]->name;
++        }
++    }
++    return QString();
++}
++
++} // namespace
++#endif // directwrite && direct2d
++
++QString QWindowsFontDatabaseBase::fallbackFamilyForCharacter(char32_t ucs4, const QFontDef &fontDef,
++                                                             QFontDatabasePrivate::ExtendedScript script) const
++{
++#if QT_CONFIG(directwrite) && QT_CONFIG(direct2d)
++    Q_UNUSED(script);
++    return systemFallbackFamily(QString::fromUcs4(&ucs4, 1), fontDef.families.value(0),
++                                fontDef.weight, QFont::Style(fontDef.style));
++#else
++    return QPlatformFontDatabase::fallbackFamilyForCharacter(ucs4, fontDef, script);
++#endif
++}
++
++// The family the system falls back to for the script's sample text. Asking the system replaces
++// ranking every installed font, which reads each one and takes long with many fonts installed.
++QStringList QWindowsFontDatabaseBase::systemFallbacksForScript(QFontDatabasePrivate::ExtendedScript script,
++                                                               const QString &family, QFont::Style style)
++{
++#if QT_CONFIG(directwrite) && QT_CONFIG(direct2d)
++    if (script <= QChar::Script_Latin || script >= QChar::ScriptCount)
++        return QStringList();
++    const QFontDatabase::WritingSystem writingSystem = qt_writing_system_for_script(script);
++    if (writingSystem == QFontDatabase::Any || writingSystem == QFontDatabase::Latin)
++        return QStringList();
++    const QString picked = systemFallbackFamily(QFontDatabase::writingSystemSample(writingSystem),
++                                                family, QFont::Normal, style);
++    return picked.isEmpty() ? QStringList() : QStringList(picked);
++#else
++    Q_UNUSED(script);
++    Q_UNUSED(family);
++    Q_UNUSED(style);
++    return QStringList();
++#endif
++}
++
+ QStringList QWindowsFontDatabaseBase::familiesForScript(QFontDatabasePrivate::ExtendedScript script)
+ {
+     if (script == QFontDatabasePrivate::Script_Emoji)
+diff --git a/src/gui/text/windows/qwindowsfontdatabasebase_p.h b/src/gui/text/windows/qwindowsfontdatabasebase_p.h
+index 2c5f8f6..e9e9603 100644
+--- a/src/gui/text/windows/qwindowsfontdatabasebase_p.h
++++ b/src/gui/text/windows/qwindowsfontdatabasebase_p.h
+@@ -61,6 +61,8 @@ public:
+     QFontEngine *fontEngine(const QByteArray &fontData, qreal pixelSize, QFont::HintingPreference hintingPreference) override;
+ 
+     void invalidate() override;
++    QString fallbackFamilyForCharacter(char32_t ucs4, const QFontDef &fontDef,
++                                       QFontDatabasePrivate::ExtendedScript script) const override;
+ 
+     static int defaultVerticalDPI();
+ 
+@@ -76,6 +78,8 @@ public:
+     static QString familyForStyleHint(QFont::StyleHint styleHint);
+     static QStringList extraTryFontsForFamily(const QString &family);
+     static QStringList familiesForScript(QFontDatabasePrivate::ExtendedScript script);
++    static QStringList systemFallbacksForScript(QFontDatabasePrivate::ExtendedScript script,
++                                                const QString &family, QFont::Style style);
+ 
+     class FontTable{};
+     class EmbeddedFont
