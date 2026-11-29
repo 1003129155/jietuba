@@ -465,7 +465,16 @@ bool ClipboardController::paste_transformed_text(qint64 item_id, const QString &
 
 bool ClipboardController::paste_text(const QString &text, const CloseCallback &on_close_callback, bool explicit_paste) {
     QString error;
-    if (!ClipboardManager::set_clipboard_text(text, &error)) {
+    return finish_text_paste(ClipboardManager::set_clipboard_text(text, &error), error, on_close_callback, explicit_paste);
+}
+
+bool ClipboardController::paste_text_unrecorded(const QString &text, const CloseCallback &on_close_callback, bool explicit_paste) {
+    QString error;
+    return finish_text_paste(ClipboardManager::set_clipboard_text_unrecorded(text, &error), error, on_close_callback, explicit_paste);
+}
+
+bool ClipboardController::finish_text_paste(bool written, const QString &error, const CloseCallback &on_close_callback, bool explicit_paste) {
+    if (!written) {
         log_exception(error, T("设置剪贴板文本失败"));
         return false;
     }

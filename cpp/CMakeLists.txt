@@ -370,6 +370,12 @@ if(BUILD_TESTING)
     target_link_libraries(jietuba_clipboard_ui_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME clipboard_ui COMMAND jietuba_clipboard_ui_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_ui.txt,txt)
     set_tests_properties(clipboard_ui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    if(WIN32)
+        # Drawing color emoji needs real fonts.
+        add_test(NAME clipboard_ui_desktop COMMAND jietuba_clipboard_ui_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_ui_desktop.txt,txt -platform windows
+                 squareEmojiAreDrawnWhole)
+        set_tests_properties(clipboard_ui_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
+    endif()
     qt_add_executable(jietuba_clipboard_controller_tests tests/test_clipboard_controller.cpp)
     target_link_libraries(jietuba_clipboard_controller_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME clipboard_controller COMMAND jietuba_clipboard_controller_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_controller.txt,txt)

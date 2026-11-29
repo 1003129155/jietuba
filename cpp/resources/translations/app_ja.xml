@@ -2939,6 +2939,22 @@ Replace it?</source>
 <context>
     <name>ClipboardWindow</name>
     <message>
+        <source>Show categories</source>
+        <translation>カテゴリを表示</translation>
+    </message>
+    <message>
+        <source>Hide categories</source>
+        <translation>カテゴリを隠す</translation>
+    </message>
+    <message>
+        <source>Emoji</source>
+        <translation>絵文字</translation>
+    </message>
+    <message>
+        <source>Search emoji</source>
+        <translation>絵文字を検索</translation>
+    </message>
+    <message>
         <source>Transparency</source>
         <translation>透明度</translation>
     </message>
@@ -8232,6 +8248,53 @@ Replace it?</source>
     <message>
         <source>Set by your organization's policy and cannot be changed here.</source>
         <translation>組織のポリシーで設定されているため、ここでは変更できません。</translation>
+    </message>
+</context>
+<context>
+    <name>EmojiPage</name>
+    <message>
+        <source>Recently Used</source>
+        <translation>最近使ったもの</translation>
+    </message>
+    <message>
+        <source>Smileys &amp; Emotion</source>
+        <translation>顔と感情</translation>
+    </message>
+    <message>
+        <source>People &amp; Body</source>
+        <translation>人と体</translation>
+    </message>
+    <message>
+        <source>Animals &amp; Nature</source>
+        <translation>動物と自然</translation>
+    </message>
+    <message>
+        <source>Food &amp; Drink</source>
+        <translation>食べ物と飲み物</translation>
+    </message>
+    <message>
+        <source>Travel &amp; Places</source>
+        <translation>旅行と場所</translation>
+    </message>
+    <message>
+        <source>Activities</source>
+        <translation>アクティビティ</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>物</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>記号</translation>
+    </message>
+    <message>
+        <source>Search Results</source>
+        <translation>検索結果</translation>
+    </message>
+    <message>
+        <source>No emoji found</source>
+        <translation>絵文字が見つかりません</translation>
     </message>
 </context>
 </TS>

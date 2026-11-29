@@ -2844,6 +2844,22 @@ Replace it?</translation>
 <context>
     <name>ClipboardWindow</name>
     <message>
+        <source>Show categories</source>
+        <translation>Show categories</translation>
+    </message>
+    <message>
+        <source>Hide categories</source>
+        <translation>Hide categories</translation>
+    </message>
+    <message>
+        <source>Emoji</source>
+        <translation>Emoji</translation>
+    </message>
+    <message>
+        <source>Search emoji</source>
+        <translation>Search emoji</translation>
+    </message>
+    <message>
         <source>Transparency</source>
         <translation>Transparency</translation>
     </message>
@@ -8171,6 +8187,53 @@ Replace it?</translation>
     <message>
         <source>Set by your organization's policy and cannot be changed here.</source>
         <translation>Set by your organization's policy and cannot be changed here.</translation>
+    </message>
+</context>
+<context>
+    <name>EmojiPage</name>
+    <message>
+        <source>Recently Used</source>
+        <translation>Recently Used</translation>
+    </message>
+    <message>
+        <source>Smileys &amp; Emotion</source>
+        <translation>Smileys &amp; Emotion</translation>
+    </message>
+    <message>
+        <source>People &amp; Body</source>
+        <translation>People &amp; Body</translation>
+    </message>
+    <message>
+        <source>Animals &amp; Nature</source>
+        <translation>Animals &amp; Nature</translation>
+    </message>
+    <message>
+        <source>Food &amp; Drink</source>
+        <translation>Food &amp; Drink</translation>
+    </message>
+    <message>
+        <source>Travel &amp; Places</source>
+        <translation>Travel &amp; Places</translation>
+    </message>
+    <message>
+        <source>Activities</source>
+        <translation>Activities</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>Objects</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>Symbols</translation>
+    </message>
+    <message>
+        <source>Search Results</source>
+        <translation>Search Results</translation>
+    </message>
+    <message>
+        <source>No emoji found</source>
+        <translation>No emoji found</translation>
     </message>
 </context>
 </TS>

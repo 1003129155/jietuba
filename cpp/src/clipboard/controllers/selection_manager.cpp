@@ -183,6 +183,7 @@ void SelectionManager::set_search_input(QWidget *search_input) {
 bool SelectionManager::eventFilter(QObject *obj, QEvent *event) {
     const bool from_search = search_input_ && obj == search_input_;
     if ((!from_search && obj != list_widget_) || event->type() != QEvent::KeyPress) return QObject::eventFilter(obj, event);
+    if (from_search && !search_keys_enabled_) return false;
     const auto *key_event = static_cast<QKeyEvent *>(event);
     const int key = key_event->key();
     const auto modifiers = key_event->modifiers();

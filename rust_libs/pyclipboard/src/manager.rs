@@ -221,6 +221,13 @@ pub fn set_clipboard_text(text: &str) -> Result<(), String> {
     }
 }
 
+/// 设置剪贴板文本，并让本程序的历史跳过这次写入（与多选粘贴不留底时同一机制）
+pub fn set_clipboard_text_unrecorded(text: &str) -> Result<(), String> {
+    set_clipboard_text(text)?;
+    mark_own_clipboard_write();
+    Ok(())
+}
+
 /// 获取剪贴板图片（返回 PNG 字节）
 pub fn get_clipboard_image() -> Result<Option<Vec<u8>>, String> {
     use clipboard_rs::{Clipboard, ClipboardContext, common::RustImage};

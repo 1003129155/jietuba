@@ -226,6 +226,10 @@ SETTING(clipboard_display_lines, "clipboard/display_lines", int, 1, Import, Own,
 SETTING(clipboard_theme, "clipboard/theme", QString, "light", Import, Gen, Gen)
 SETTING(clipboard_group_bar_position, "clipboard/group_bar_position", QString, "top", Import, Own, Own)
 SETTING(clipboard_preserve_search, "clipboard/preserve_search", bool, false, Import, Gen, Gen)
+// Whether the emoji page shows its category strip, the funnel's bar there.
+SETTING(clipboard_emoji_strip_open, "clipboard/emoji_strip_open", bool, true, Internal, Gen, Gen)
+// The emoji page's Recently Used, most recent first.
+SETTING(clipboard_emoji_recent, "clipboard/emoji_recent", QStringList, {}, Internal, Gen, Gen)
 SETTING(clipboard_starter_groups_seeded, "clipboard/starter_groups_seeded", bool, false, Internal, Gen, Gen)
 SETTING(clipboard_open_position, "clipboard/open_position", QString, "cursor", Import, Gen, Gen)
 SETTING(clipboard_move_to_top_on_paste, "clipboard/move_to_top_on_paste", bool, true, Import, Gen, Gen)

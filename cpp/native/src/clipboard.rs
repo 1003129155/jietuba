@@ -233,6 +233,17 @@ pub unsafe extern "C" fn jb_clipboard_set_text(text: *const c_char, error: *mut 
     })
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn jb_clipboard_set_text_unrecorded(text: *const c_char, error: *mut c_char, error_len: usize) -> bool {
+    guard_error(false, error, error_len, || {
+        let Some(text) = str_arg(text) else {
+            write_text("invalid argument", error, error_len);
+            return false;
+        };
+        finish(manager::set_clipboard_text_unrecorded(text), error, error_len, |_| {})
+    })
+}
+
 /// The database path; free with jb_clipboard_text_free.
 #[no_mangle]
 pub unsafe extern "C" fn jb_clipboard_db_path(ptr: *const JbClipboard) -> *mut c_char {

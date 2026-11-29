@@ -58,6 +58,8 @@ public:
     void row_removed(int row);
     // Arrow keys in the search box move through the list.
     void set_search_input(QWidget *search_input);
+    // Off while another page is in view in the list's place: the box's keys then leave the list alone.
+    void set_search_keys_enabled(bool enabled) { search_keys_enabled_ = enabled; }
 
 signals:
     void cursor_changed(std::optional<qint64> item_id);
@@ -89,5 +91,6 @@ private:
     std::optional<qint64> anchor_;
     QList<qint64> marked_;
     QWidget *search_input_ = nullptr;
+    bool search_keys_enabled_ = true;
 };
 }

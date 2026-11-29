@@ -3,6 +3,8 @@
 #include "clipboard/ui/dialogs/manage_dialog.h"
 #include "clipboard/ui/panels/setting_panel.h"
 #include "clipboard/ui/theme/themes.h"
+#include "clipboard/ui/widgets/emoji_images.h"
+#include "clipboard/ui/widgets/emoji_page.h"
 #include "clipboard/ui/widgets/group_bar.h"
 #include "clipboard/ui/widgets/item_delegate.h"
 #include "clipboard/ui/widgets/item_drag.h"
@@ -70,9 +72,12 @@ QColor icon_color(const QIcon &icon) {
 }
 
 // Read through Win32: under the offscreen platform QClipboard is a private one, not the system's.
+// Programs watching the clipboard open it for a moment after each change, so opening is retried.
 QString system_clipboard_text() {
     QString text;
-    if (!OpenClipboard(nullptr)) return text;
+    bool opened = false;
+    for (int attempt = 0; attempt < 100 && !(opened = OpenClipboard(nullptr)); ++attempt) Sleep(10);
+    if (!opened) return text;
     if (HANDLE data = GetClipboardData(CF_UNICODETEXT)) {
         if (const auto *chars = static_cast<const wchar_t *>(GlobalLock(data))) {
             text = QString::fromWCharArray(chars);
@@ -175,6 +180,8 @@ private slots:
         env_.config->set_clipboard_group_bar_position("right");
         env_.config->set_clipboard_open_position("cursor");
         env_.config->set_inapp_clipboard_pick_mode("both");
+        env_.config->set_clipboard_emoji_recent({});
+        env_.config->set_clipboard_emoji_strip_open(true);
         urls_.urls.clear();
     }
 
@@ -2049,6 +2056,226 @@ private slots:
         QTRY_VERIFY(preview->isVisible());
         QCOMPARE(window->item_delegate->cursor_id(), std::optional<qint64>(ids[1]));
     }
+    // The emoji toggle sits between the funnel and the gear and stays put when pressed.
+    void theEmojiToggleSitsAfterTheFunnel() {
+        auto *window = open_window();
+        auto *bottom = window->bottom_bar->layout();
+        QVERIFY(window->emoji_toggle_btn->isVisible());
+        QCOMPARE(bottom->indexOf(window->time_filter_toggle_btn), bottom->indexOf(window->search_box) + 1);
+        QCOMPARE(bottom->indexOf(window->emoji_toggle_btn), bottom->indexOf(window->time_filter_toggle_btn) + 1);
+        QCOMPARE(bottom->indexOf(window->menu_btn), bottom->indexOf(window->emoji_toggle_btn) + 1);
+        const QRect toggle = window->emoji_toggle_btn->geometry();
+        const QRect search = window->search_box->geometry();
+        window->emoji_toggle_btn->click();
+        QApplication::processEvents();
+        QVERIFY(window->time_filter_toggle_btn->isVisible());
+        QCOMPARE(window->emoji_toggle_btn->geometry(), toggle);
+        QCOMPARE(window->search_box->geometry(), search);
+    }
+
+    // A history search that has taken effect is gone when the list comes back from the emoji page.
+    void theListComesBackFromTheEmojiPageUnsearched() {
+        add_texts({"invoice", "receipt"});
+        auto *window = open_window();
+        QCOMPARE(window->list_widget->count(), 2);
+        window->search_input->setText("invoice");
+        QTRY_COMPARE(window->list_widget->count(), 1);
+        window->emoji_toggle_btn->click();
+        window->emoji_toggle_btn->click();
+        QVERIFY(!window->emoji_page_active());
+        QVERIFY(window->search_input->text().isEmpty());
+        QTRY_COMPARE(window->list_widget->count(), 2);
+    }
+
+    // The toggle shows the emoji page in the list's place with its own search; pressed again, or the current group
+    // clicked, it gives the list back with the funnel and the history search.
+    void theEmojiToggleSwapsTheListForTheEmojiPage() {
+        add_texts({"invoice"});
+        auto *window = open_window();
+        window->search_input->setText("invoice");
+        window->emoji_toggle_btn->click();
+        QVERIFY(window->emoji_page_active());
+        QVERIFY(window->emoji_toggle_btn->isChecked());
+        QVERIFY(window->emoji_page->isVisible());
+        QVERIFY(!window->list_widget->isVisible());
+        QVERIFY(window->search_input->text().isEmpty());
+        QCOMPARE(window->search_input->placeholderText(), ClipboardWindow::tr_text("Search emoji"));
+        // The group bar keeps showing the group the list belongs to.
+        QVERIFY(window->group_bar->clipboard_btn->isChecked());
+
+        window->search_input->setText("cat face");
+        QCOMPARE(window->emoji_page->query(), QString("cat face"));
+        QVERIFY(window->emoji_page->grid->sections().front().emojis.contains(QString::fromUtf8("🐱")));
+        // Digits and letters search instead of pasting rows.
+        QVERIFY(!key(Qt::Key_1));
+        QVERIFY(env_.pastes.isEmpty());
+
+        window->emoji_toggle_btn->click();
+        QVERIFY(!window->emoji_page_active());
+        QVERIFY(!window->emoji_toggle_btn->isChecked());
+        QVERIFY(!window->emoji_page->isVisible());
+        QVERIFY(window->list_widget->isVisible());
+        QVERIFY(window->search_input->text().isEmpty());
+        QCOMPARE(window->search_input->placeholderText(), ClipboardWindow::tr_text("Search"));
+        QTRY_COMPARE(window->list_widget->count(), 1);
+
+        window->emoji_toggle_btn->click();
+        window->group_bar->clipboard_btn->click();
+        QVERIFY(!window->emoji_page_active());
+        QVERIFY(window->list_widget->isVisible());
+        QVERIFY(!window->emoji_toggle_btn->isChecked());
+    }
+
+    // The search box's arrow keys belong to the emoji page while it shows: the hidden list keeps its cursor, marks
+    // and focus, and are the list's again once it is back.
+    void searchBoxArrowsLeaveTheHiddenListAloneOnTheEmojiPage() {
+        add_texts({"first", "second"});
+        auto *window = open_window();
+        QTRY_COMPARE(window->list_widget->count(), 2);
+        window->emoji_toggle_btn->click();
+        QCOMPARE(window->emoji_page->grid->cursor(), std::nullopt);
+        window->search_input->setFocus();
+        QTest::keyClick(window->search_input, Qt::Key_Up);
+        QTest::keyClick(window->search_input, Qt::Key_Up, Qt::ShiftModifier);
+        QCOMPARE(window->selection_manager->cursor_id(), std::nullopt);
+        QVERIFY(!window->selection_manager->has_marks());
+        QVERIFY(!window->list_widget->hasFocus());
+        QCOMPARE(window->emoji_page->grid->cursor(), std::nullopt);
+
+        window->emoji_toggle_btn->click();
+        QTest::keyClick(window->search_input, Qt::Key_Down);
+        QVERIFY(window->selection_manager->cursor_id().has_value());
+    }
+
+    // A clicked emoji is pasted as plain text and goes first in Recently Used, which the
+    // next window remembers; Enter pastes the keyboard cursor's. A reopened window shows the list.
+    void clickingAnEmojiPastesItWithoutRecordingIt() {
+        auto *window = open_window();
+        window->emoji_toggle_btn->click();
+        auto *grid = window->emoji_page->grid;
+        // The scroll bar showing up narrows the grid once more; the cells move with it.
+        QTRY_VERIFY(window->emoji_page->scroll->verticalScrollBar()->isVisible());
+        QApplication::processEvents();
+        QVERIFY(grid->count() > 3);
+        const QString emoji = grid->emoji_at(2);
+        QTest::mouseClick(grid, Qt::LeftButton, Qt::NoModifier, grid->cell_rect(2).center());
+        QTRY_COMPARE(env_.pastes.size(), 1);
+        QTRY_COMPARE(system_clipboard_text(), emoji);
+        QCOMPARE(env_.config->get_clipboard_emoji_recent(), QStringList{emoji});
+        QCOMPARE(grid->sections().front().key, QString("recent"));
+
+        window->emoji_page->handle_key(Qt::Key_Down);
+        window->emoji_page->handle_key(Qt::Key_Down);
+        const QString chosen = grid->emoji_at(*grid->cursor());
+        QVERIFY(key(Qt::Key_Return));
+        QTRY_COMPARE(env_.pastes.size(), 2);
+        QTRY_COMPARE(system_clipboard_text(), chosen);
+        QCOMPARE(env_.config->get_clipboard_emoji_recent().front(), chosen);
+
+        window->hide();
+        window->show();
+        QVERIFY(!window->emoji_page_active());
+        QVERIFY(window->list_widget->isVisible());
+        cleanup();
+        window = open_window();
+        window->emoji_toggle_btn->click();
+        QCOMPARE(window->emoji_page->recents(), env_.config->get_clipboard_emoji_recent());
+    }
+
+    // Left and right switch groups from the emoji page, back to the list, until Down enters its grid; Esc leaves
+    // the grid, then the emoji page, then closes.
+    void leftAndRightLeaveTheEmojiPageUntilItsGridIsEntered() {
+        const auto work = manager().create_group("Work");
+        QVERIFY(work);
+        auto *window = open_window();
+        QTRY_COMPARE(window->group_bar->group_buttons.size(), 1);
+        window->emoji_toggle_btn->click();
+        auto *grid = window->emoji_page->grid;
+        auto press = [](QWidget *target, int key) {
+            QKeyEvent event(QEvent::KeyPress, key, Qt::NoModifier);
+            QApplication::sendEvent(target, &event);
+        };
+        press(grid, Qt::Key_Right);
+        QVERIFY(!window->emoji_page_active());
+        QVERIFY(window->list_widget->isVisible());
+        QCOMPARE(window->controller->current_group_id, work);
+
+        window->emoji_toggle_btn->click();
+        QCOMPARE(grid->cursor(), std::nullopt);
+        press(grid, Qt::Key_Down);
+        QCOMPARE(grid->cursor(), std::optional<int>(0));
+        press(grid, Qt::Key_Right);
+        QCOMPARE(grid->cursor(), std::optional<int>(1));
+        QVERIFY(window->emoji_page_active());
+        QCOMPARE(window->controller->current_group_id, work);
+        QVERIFY(key(Qt::Key_Escape));
+        QCOMPARE(grid->cursor(), std::nullopt);
+        QVERIFY(window->emoji_page_active());
+        QVERIFY(key(Qt::Key_Escape));
+        QVERIFY(!window->emoji_page_active());
+        QVERIFY(window->isVisible());
+        QVERIFY(window->list_widget->isVisible());
+    }
+
+    // The drawn emoji stay while the window comes and goes and are dropped once it has stayed hidden.
+    void theDrawnEmojiAreDroppedAfterTheWindowStaysHidden() {
+        auto *window = open_window();
+        window->emoji_toggle_btn->click();
+        QTRY_VERIFY(window->emoji_page->images->count() > 0);
+        QVERIFY(window->emoji_page->images->wait_until_idle(60000));
+        QTimer *timer = window->emoji_release_timer();
+        QVERIFY(timer);
+        QCOMPARE(timer->interval(), 30 * 60 * 1000);
+        timer->setInterval(20);
+        window->hide();
+        QTRY_COMPARE(window->emoji_page->images->count(), 0);
+        window->show();
+        QVERIFY(!timer->isActive());
+    }
+
+    // With the emoji page on, the strip and Recently Used are drawn ahead while the history shows.
+    void theEmojiStripIsDrawnAheadWhileTheHistoryShows() {
+        env_.config->set_clipboard_emoji_recent({QString::fromUtf8("🦄")});
+        auto *window = open_window();
+        QTRY_VERIFY(window->emoji_page);
+        QVERIFY(!window->emoji_page->isVisible());
+        QVERIFY(window->list_widget->isVisible());
+        QTRY_VERIFY(!window->emoji_page->images->image(QString::fromUtf8("🦄")).isNull());
+    }
+
+    // On the emoji page the funnel opens and closes the category strip; the list's filter bar keeps its own state
+    // and filters behind it, and the strip's state is remembered for next time.
+    void theFunnelKeepsABarForEachPage() {
+        auto *window = open_window();
+        window->time_filter_toggle_btn->click();
+        QVERIFY(window->time_filter_bar->isVisible());
+
+        window->emoji_toggle_btn->click();
+        QVERIFY(!window->time_filter_bar->isVisible());
+        QVERIFY(window->emoji_page->strip->isVisible());
+        QVERIFY(window->time_filter_toggle_btn->isChecked());
+        QCOMPARE(window->time_filter_toggle_btn->toolTip(), ClipboardWindow::tr_text("Hide categories"));
+        window->time_filter_toggle_btn->click();
+        QVERIFY(!window->emoji_page->strip->isVisible());
+        QVERIFY(!window->time_filter_toggle_btn->isChecked());
+        QVERIFY(!env_.config->get_clipboard_emoji_strip_open());
+
+        window->emoji_toggle_btn->click();
+        QVERIFY(window->time_filter_bar->isVisible());
+        QVERIFY(window->time_filter_toggle_btn->isChecked());
+        QCOMPARE(window->time_filter_toggle_btn->toolTip(), ClipboardWindow::tr_text("Close filters"));
+        window->time_filter_toggle_btn->click();
+        QVERIFY(!window->time_filter_bar->isVisible());
+
+        window->emoji_toggle_btn->click();
+        QVERIFY(!window->emoji_page->strip->isVisible());
+        QVERIFY(!window->time_filter_toggle_btn->isChecked());
+        cleanup();
+        window = open_window();
+        window->emoji_toggle_btn->click();
+        QVERIFY(!window->emoji_page->strip->isVisible());
+    }
+
 };
 
 QTEST_MAIN(ClipboardWindowTests)

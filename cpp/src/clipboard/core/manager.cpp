@@ -595,4 +595,11 @@ bool ClipboardManager::set_clipboard_text(const QString &text, QString *error) {
     if (error) *error = QString::fromUtf8(message);
     return false;
 }
+
+bool ClipboardManager::set_clipboard_text_unrecorded(const QString &text, QString *error) {
+    char message[ERROR_LEN] = {};
+    if (jb_clipboard_set_text_unrecorded(utf8(text).constData(), message, ERROR_LEN)) return true;
+    if (error) *error = QString::fromUtf8(message);
+    return false;
+}
 }

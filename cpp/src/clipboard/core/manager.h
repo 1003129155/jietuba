@@ -97,6 +97,8 @@ public:
     static quint64 max_stitched_pixels();
     // pyclipboard.set_clipboard_text; false with *error on failure.
     static bool set_clipboard_text(const QString &text, QString *error = nullptr);
+    // The same; the program's own history skips this write.
+    static bool set_clipboard_text_unrecorded(const QString &text, QString *error = nullptr);
 
 private:
     ClipboardManager();

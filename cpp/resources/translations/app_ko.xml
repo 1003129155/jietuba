@@ -2918,6 +2918,22 @@ Replace it?</source>
 <context>
     <name>ClipboardWindow</name>
     <message>
+        <source>Show categories</source>
+        <translation>카테고리 표시</translation>
+    </message>
+    <message>
+        <source>Hide categories</source>
+        <translation>카테고리 숨기기</translation>
+    </message>
+    <message>
+        <source>Emoji</source>
+        <translation>이모지</translation>
+    </message>
+    <message>
+        <source>Search emoji</source>
+        <translation>이모지 검색</translation>
+    </message>
+    <message>
         <source>Transparency</source>
         <translation>투명도</translation>
     </message>
@@ -8221,6 +8237,53 @@ Replace it?</source>
     <message>
         <source>Set by your organization's policy and cannot be changed here.</source>
         <translation>조직의 정책으로 설정되어 여기서 변경할 수 없습니다.</translation>
+    </message>
+</context>
+<context>
+    <name>EmojiPage</name>
+    <message>
+        <source>Recently Used</source>
+        <translation>최근 사용</translation>
+    </message>
+    <message>
+        <source>Smileys &amp; Emotion</source>
+        <translation>표정과 감정</translation>
+    </message>
+    <message>
+        <source>People &amp; Body</source>
+        <translation>사람 및 신체</translation>
+    </message>
+    <message>
+        <source>Animals &amp; Nature</source>
+        <translation>동물 및 자연</translation>
+    </message>
+    <message>
+        <source>Food &amp; Drink</source>
+        <translation>음식 및 음료</translation>
+    </message>
+    <message>
+        <source>Travel &amp; Places</source>
+        <translation>여행 및 장소</translation>
+    </message>
+    <message>
+        <source>Activities</source>
+        <translation>활동</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>사물</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>기호</translation>
+    </message>
+    <message>
+        <source>Search Results</source>
+        <translation>검색 결과</translation>
+    </message>
+    <message>
+        <source>No emoji found</source>
+        <translation>이모지를 찾을 수 없습니다</translation>
     </message>
 </context>
 </TS>
