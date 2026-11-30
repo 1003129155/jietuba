@@ -89,6 +89,8 @@ function Invoke-Step([string]$What, [scriptblock]$Step) {
 
 # -static-runtime: no MSVC runtime DLLs next to the exe. -no-opengl: the app draws with the raster
 # engine only. C++20 as the app: MSVC refuses to link zxing-cpp's coroutine ABI with C++17 code.
+# -no-feature-timezone: the app needs only UTC, local time and fixed offsets; the zone backend brings
+# about 4 MB of localized zone names, which Windows cannot leave out on their own.
 function Test-Installed([string]$Module) { Test-Path -LiteralPath (Join-Path $prefix "sbom\$Module-$Version.spdx") }
 if (-not (Test-Installed 'qtbase')) {
     $qtbase = Join-Path $build 'qtbase'
@@ -97,7 +99,7 @@ if (-not (Test-Installed 'qtbase')) {
     $kind = @(if ($Static) { '-static', '-static-runtime', '-release' } elseif ($WithDebug) { '-debug-and-release' } else { '-release' })
     $cross = @()
     if ($Arch -eq 'arm64') { $cross = @('-platform', 'win32-arm64-msvc', '-qt-host-path', $hostQt, '--', '-DCMAKE_SYSTEM_NAME=Windows', '-DCMAKE_SYSTEM_PROCESSOR=ARM64') }
-    Invoke-Step 'qtbase configure' { & (Join-Path $sources "qtbase-everywhere-src-$Version\configure.bat") -prefix $prefix @kind -nomake examples -nomake tests -no-opengl -c++std c++20 @cross }
+    Invoke-Step 'qtbase configure' { & (Join-Path $sources "qtbase-everywhere-src-$Version\configure.bat") -prefix $prefix @kind -nomake examples -nomake tests -no-opengl -no-feature-timezone -c++std c++20 @cross }
     Invoke-Step 'qtbase build' { & cmake --build . --parallel }
     Invoke-Step 'qtbase install' { & cmake --install . }
     Pop-Location
