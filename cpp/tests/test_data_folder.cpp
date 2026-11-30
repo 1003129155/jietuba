@@ -1,5 +1,6 @@
 #include "core/constants.h"
 #include "core/data_location.h"
+#include "core/package_identity.h"
 #include "core/platform_utils.h"
 #include "settings/data_folder.h"
 #include "settings/tool_settings.h"
@@ -8,6 +9,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLockFile>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
@@ -362,6 +364,27 @@ private slots:
         QVERIFY(!config.get_run_as_admin());
         QCOMPARE(writes, (QList<bool>{true, false, true}));
         QCOMPARE(reads, (QList<bool>{false, false, false, true}));
+    }
+
+    // The Store build has no Run entry to keep in step: Windows keeps its startup task.
+    void theStoreBuildLeavesTheStartupEntriesAlone() {
+        QTemporaryDir dir;
+        QSettings qs(QDir(dir.path()).filePath("settings.ini"), QSettings::IniFormat);
+        ToolSettingsManager config(qs);
+        config.set_autostart_enabled(true);
+        config.set_run_as_admin(true);
+        set_packaged_for_test(true);
+        const auto restore = qScopeGuard([] { set_packaged_for_test(std::nullopt); });
+        bool touched = false;
+        data_folder::align_startup(
+            config, QDir(dir.path()).filePath("jietuba.exe"),
+            [&touched](bool) {
+                touched = true;
+                return StartupEntries{};
+            },
+            [&touched](bool) { touched = true; });
+        QVERIFY(!touched);
+        QVERIFY(config.get_run_as_admin());
     }
 };
 

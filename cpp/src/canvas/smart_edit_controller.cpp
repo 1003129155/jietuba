@@ -25,8 +25,7 @@ bool is_drawable(QGraphicsItem *item) {
         || dynamic_cast<MosaicItem *>(item);
 }
 
-std::optional<ItemType> expected_type(const QString &tool_id, bool include_paths) {
-    if (include_paths && (tool_id == "pen" || tool_id == "highlighter")) return ItemType::PATH;
+std::optional<ItemType> expected_type(const QString &tool_id) {
     if (tool_id == "rect" || tool_id == "ellipse") return ItemType::SHAPE;
     if (tool_id == "arrow") return ItemType::ARROW;
     if (tool_id == "text") return ItemType::TEXT;
@@ -107,23 +106,12 @@ bool SmartEditController::can_select_item(QGraphicsItem *item, Qt::KeyboardModif
         return mosaic && mosaic->fill_mode();
     }
     if (current_tool_id.isEmpty() || current_tool_id == "cursor") return false;
-    return expected_type(current_tool_id, true) == item_type;
+    return expected_type(current_tool_id) == item_type;
 }
 
 bool SmartEditController::can_show_hover_cursor(QGraphicsItem *item) const {
-    const auto item_type = get_item_type(item);
-    if (dynamic_cast<SpotlightItem *>(item)) return current_tool_id == "spotlight";
-    if (item_type == ItemType::PATH) return false;
-    if (current_tool_id.isEmpty() || current_tool_id == "cursor") return false;
-    if (current_tool_id == "highlighter" && item_type == ItemType::SHAPE) {
-        auto *rect = dynamic_cast<RectItem *>(item);
-        return rect && rect->is_highlighter_rect;
-    }
-    if (current_tool_id == "mosaic" && item_type == ItemType::SHAPE) {
-        auto *mosaic = dynamic_cast<MosaicItem *>(item);
-        return mosaic && mosaic->fill_mode();
-    }
-    return expected_type(current_tool_id, false) == item_type;
+    // Same rule as handle_press: the selected item drags without Ctrl.
+    return item && (item == selected_item() || can_select_item(item, hover_modifiers));
 }
 
 bool SmartEditController::handle_hover(const QPointF &, const QPointF &scene_pos) {

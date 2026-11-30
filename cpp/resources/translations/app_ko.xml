@@ -795,6 +795,10 @@ Replace it?</source>
         <translation>레지스트리를 통해 Windows 시작 프로그램에 등록합니다.</translation>
     </message>
     <message>
+        <source>Start automatically when you sign in to Windows.</source>
+        <translation>Windows에 로그인하면 자동으로 시작합니다.</translation>
+    </message>
+    <message>
         <source>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</source>
         <translation>작업 관리자의 '시작 앱'에서 사용 안 함으로 설정되어 로그인할 때 시작되지 않습니다. 그곳에서 다시 사용으로 바꾸세요.</translation>
     </message>
@@ -2914,6 +2918,38 @@ Replace it?</source>
 <context>
     <name>ClipboardWindow</name>
     <message>
+        <source>Show categories</source>
+        <translation>카테고리 표시</translation>
+    </message>
+    <message>
+        <source>Hide categories</source>
+        <translation>카테고리 숨기기</translation>
+    </message>
+    <message>
+        <source>Emoji</source>
+        <translation>이모지</translation>
+    </message>
+    <message>
+        <source>Search emoji</source>
+        <translation>이모지 검색</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>투명도</translation>
+    </message>
+    <message>
+        <source>Lines</source>
+        <translation>표시 줄 수</translation>
+    </message>
+    <message>
+        <source>Smaller Text</source>
+        <translation>글자 작게</translation>
+    </message>
+    <message>
+        <source>Larger Text</source>
+        <translation>글자 크게</translation>
+    </message>
+    <message>
         <source>Favorites</source>
         <translation>즐겨찾기</translation>
     </message>
@@ -4175,6 +4211,22 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>Items in a group no longer show in Clipboard History; filter groups still list them</source>
         <translation>그룹에 넣은 항목은 '클립보드 기록'에 표시하지 않습니다. 필터 그룹에는 그대로 표시됩니다</translation>
+    </message>
+    <message>
+        <source>Placement in Groups</source>
+        <translation>그룹에 추가할 위치</translation>
+    </message>
+    <message>
+        <source>Where an item goes when added to a group; pinned items stay on top</source>
+        <translation>그룹에 추가한 항목을 맨 앞과 맨 뒤 중 어디에 둘지 정합니다. 상단에 고정한 항목은 위에 남습니다</translation>
+    </message>
+    <message>
+        <source>At the Top</source>
+        <translation>맨 앞에 추가</translation>
+    </message>
+    <message>
+        <source>At the Bottom</source>
+        <translation>맨 뒤에 추가</translation>
     </message>
     <message>
         <source>Close After Paste</source>
@@ -7208,6 +7260,14 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <translation>다른 언어나 속도에 맞는 모델을 다운로드하거나 직접 모델을 추가합니다.</translation>
     </message>
     <message>
+        <source>Release OCR Models When Idle</source>
+        <translation>사용하지 않을 때 OCR 모델 해제</translation>
+    </message>
+    <message>
+        <source>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</source>
+        <translation>30분 동안 텍스트 인식을 사용하지 않으면 모델을 해제해 메모리 사용량을 줄입니다. 다음 인식은 조금 더 오래 걸립니다.</translation>
+    </message>
+    <message>
         <source>Manage Models</source>
         <translation>모델 관리</translation>
     </message>
@@ -7744,10 +7804,6 @@ Replace it?</source>
 <context>
     <name>OverlayTranslation</name>
     <message>
-        <source>Some translations do not fit. The original text is still shown in the image.</source>
-        <translation>일부 번역문이 공간에 맞지 않아 이미지에 해당 원문이 표시됩니다.</translation>
-    </message>
-    <message>
         <source>The translation service is not configured yet.</source>
         <translation>번역 서비스가 아직 설정되지 않았습니다.</translation>
     </message>
@@ -8170,6 +8226,64 @@ Replace it?</source>
     <message>
         <source>Upload</source>
         <translation>업로드</translation>
+    </message>
+</context>
+<context>
+    <name>StartupTask</name>
+    <message>
+        <source>Turned off in Windows' Startup apps, so it will not start at sign-in. Turn it back on in Settings &gt; Apps &gt; Startup.</source>
+        <translation>Windows의 '시작 앱'에서 사용 안 함으로 설정되어 로그인할 때 시작되지 않습니다. 설정 &gt; 앱 &gt; 시작 프로그램에서 다시 켜세요.</translation>
+    </message>
+    <message>
+        <source>Set by your organization's policy and cannot be changed here.</source>
+        <translation>조직의 정책으로 설정되어 여기서 변경할 수 없습니다.</translation>
+    </message>
+</context>
+<context>
+    <name>EmojiPage</name>
+    <message>
+        <source>Recently Used</source>
+        <translation>최근 사용</translation>
+    </message>
+    <message>
+        <source>Smileys &amp; Emotion</source>
+        <translation>표정과 감정</translation>
+    </message>
+    <message>
+        <source>People &amp; Body</source>
+        <translation>사람 및 신체</translation>
+    </message>
+    <message>
+        <source>Animals &amp; Nature</source>
+        <translation>동물 및 자연</translation>
+    </message>
+    <message>
+        <source>Food &amp; Drink</source>
+        <translation>음식 및 음료</translation>
+    </message>
+    <message>
+        <source>Travel &amp; Places</source>
+        <translation>여행 및 장소</translation>
+    </message>
+    <message>
+        <source>Activities</source>
+        <translation>활동</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>사물</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>기호</translation>
+    </message>
+    <message>
+        <source>Search Results</source>
+        <translation>검색 결과</translation>
+    </message>
+    <message>
+        <source>No emoji found</source>
+        <translation>이모지를 찾을 수 없습니다</translation>
     </message>
 </context>
 </TS>

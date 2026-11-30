@@ -401,6 +401,69 @@ fn preprocess_rec(img: &Img, target_h: usize) -> (Vec<f32>, usize) {
     (data, dst_w)
 }
 
+// ====================== 内存 ======================
+
+/// 检测和识别两个会话共用一个按需扩容的 CPU 内存池。
+///
+/// 各用各的池时，识别阶段检测那份还占着，两份峰值叠在一起；默认按 2 的倍数扩容也常多开一截。
+/// 池挂在 ort 的全局环境上，环境被替换池就没了，所以环境由这里一直持有。注册失败返回假，
+/// 会话退回各自的池，只是峰值高些。
+fn shared_arena() -> bool {
+    static ENV: std::sync::OnceLock<Option<std::sync::Arc<ort::environment::Environment>>> = std::sync::OnceLock::new();
+    ENV.get_or_init(|| register_shared_arena().ok()).is_some()
+}
+
+fn register_shared_arena() -> Result<std::sync::Arc<ort::environment::Environment>, String> {
+    use ort::AsPointer;
+    let env = ort::environment::current().map_err(|e| e.to_string())?;
+    let api = ort::api();
+    let check = |status: ort::sys::OrtStatusPtr| -> Result<(), String> {
+        if status.0.is_null() {
+            return Ok(());
+        }
+        // SAFETY: status 非空，由 ONNX Runtime 返回，取完消息即释放。
+        let message = unsafe { std::ffi::CStr::from_ptr((api.GetErrorMessage)(status.0)) }
+            .to_string_lossy()
+            .into_owned();
+        unsafe { (api.ReleaseStatus)(status.0) };
+        Err(message)
+    };
+    // arena_extend_strategy 1 = kSameAsRequested：缺多少扩多少。
+    let keys = [c"arena_extend_strategy".as_ptr()];
+    let values = [1usize];
+    let mut cfg = std::ptr::null_mut();
+    // SAFETY: 键值数组在调用期间有效，cfg 和 info 用完即释放；注册时环境由 env 持有。
+    check(unsafe { (api.CreateArenaCfgV2)(keys.as_ptr(), values.as_ptr(), keys.len(), &mut cfg) })?;
+    let mut info = std::ptr::null_mut();
+    let registered = check(unsafe {
+        (api.CreateCpuMemoryInfo)(ort::sys::OrtAllocatorType::OrtArenaAllocator, ort::sys::OrtMemType::OrtMemTypeDefault, &mut info)
+    })
+    .and_then(|()| check(unsafe { (api.CreateAndRegisterAllocator)(env.ptr().cast_mut(), info, cfg) }));
+    unsafe {
+        if !info.is_null() {
+            (api.ReleaseMemoryInfo)(info);
+        }
+        (api.ReleaseArenaCfg)(cfg);
+    }
+    registered.map(|()| env)
+}
+
+/// 输入尺寸每次都变（检测按块、识别按行宽），按尺寸缓存的预分配只会多占内存，关掉。
+fn open_session(path: &str, what: &str) -> Result<Session, String> {
+    let builder = Session::builder()
+        .map_err(|e| e.to_string())?
+        .with_memory_pattern(false)
+        .map_err(|e| e.to_string())?;
+    let mut builder = if shared_arena() {
+        builder.with_env_allocators().map_err(|e| e.to_string())?
+    } else {
+        builder
+    };
+    builder
+        .commit_from_file(path)
+        .map_err(|e| format!("加载 {what} 模型失败: {e}"))
+}
+
 // ====================== 引擎 ======================
 
 /// 一个字符在行内的位置，沿阅读方向，以整行长度为 1。
@@ -448,14 +511,8 @@ impl Engine {
         if !runtime_loaded() {
             return Err("ONNX Runtime 尚未加载".to_string());
         }
-        let det = Session::builder()
-            .map_err(|e| e.to_string())?
-            .commit_from_file(det_path)
-            .map_err(|e| format!("加载 det 模型失败: {e}"))?;
-        let mut rec = Session::builder()
-            .map_err(|e| e.to_string())?
-            .commit_from_file(rec_path)
-            .map_err(|e| format!("加载 rec 模型失败: {e}"))?;
+        let det = open_session(det_path, "det")?;
+        let mut rec = open_session(rec_path, "rec")?;
 
         let charset = match dict_path {
             Some(path) => std::fs::read_to_string(path).map_err(|e| format!("读取字典失败: {e}"))?,
@@ -507,6 +564,39 @@ impl Engine {
     /// 识别整张图，返回所有文本行（原图坐标）。长图要几秒，cancelled 在每个检测块和
     /// 每一行之前问一次，返回真就停下，结果为 None。
     pub fn recognize(
+        &mut self,
+        src_rgb: &[u8],
+        w: usize,
+        h: usize,
+        stride: usize,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Option<Vec<OcrLine>>, String> {
+        let result = self.recognize_page(src_rgb, w, h, stride, cancelled);
+        // 收缩失败只是内存晚些归还，这次的结果照用。
+        let _ = self.release_scratch();
+        result
+    }
+
+    /// 把内存池里空着的块还给系统，模型权重不动。ONNX Runtime 只在一次推理结束时收缩，
+    /// 所以两个会话各跑一次很小的输入；不共用池时两份各收各的。
+    fn release_scratch(&mut self) -> Result<(), String> {
+        let mut options = ort::session::RunOptions::new().map_err(|e| e.to_string())?;
+        options
+            .add_config_entry("memory.enable_memory_arena_shrinkage", "cpu:0")
+            .map_err(|e| e.to_string())?;
+        let det = Tensor::from_array(([1_i64, 3, 32, 32], vec![0f32; 3 * 32 * 32])).map_err(|e| e.to_string())?;
+        self.det
+            .run_with_options(ort::inputs![det], &options)
+            .map_err(|e| format!("det 收缩失败: {e}"))?;
+        let rec = Tensor::from_array(([1_i64, 3, self.rec_height as i64, 32], vec![0f32; 3 * self.rec_height * 32]))
+            .map_err(|e| e.to_string())?;
+        self.rec
+            .run_with_options(ort::inputs![rec], &options)
+            .map_err(|e| format!("rec 收缩失败: {e}"))?;
+        Ok(())
+    }
+
+    fn recognize_page(
         &mut self,
         src_rgb: &[u8],
         w: usize,

@@ -158,11 +158,7 @@ QLabel *centred_label(const QString &text, QWidget *parent) {
 // The information page has no title or groups: the application's mark, name and version sit in the
 // middle, with the update check and the links under them.
 QWidget *create_about_page(SettingsDialog *dialog) {
-    auto *scroll = page_scroll_area(dialog);
-    scroll->setWidgetResizable(true);
-    scroll->setStyleSheet("QScrollArea { border: none; background: transparent; }");
-    auto *view = new QWidget;
-    set_own_style(view, "background: transparent;");
+    auto [scroll, view] = page_scroll_area(dialog);
     auto *layout = new QVBoxLayout(view);
     layout->setContentsMargins(0, dialog_scaled(80), dialog_scaled(10), page_bottom_margin());
     layout->setSpacing(0);

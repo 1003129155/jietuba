@@ -16,8 +16,10 @@ int duration(int ms);
 // For what enters or moves: quick at first, long to settle.
 QEasingCurve decelerate();
 
-// Menus and combo box lists stay out of sight until their first frame is painted, then fade in.
-// Qt's own opening effects, which play in a stand-in window resized frame by frame, are turned off.
+// Menus, combo box lists and popups whose POPUP_FADE_PROPERTY is true stay out of sight until their
+// first frame is painted, then fade in. Qt's own opening effects, which play in a stand-in window
+// resized frame by frame, are turned off.
+inline constexpr const char *POPUP_FADE_PROPERTY = "motionPopupFade";
 void install_popup_fade(QApplication &application);
 
 // For tests: overrides the system setting; nullopt follows it again.

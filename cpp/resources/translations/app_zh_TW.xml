@@ -797,6 +797,10 @@ Replace it?</source>
         <translation>透過登錄檔註冊 Windows 開機啟動。</translation>
     </message>
     <message>
+        <source>Start automatically when you sign in to Windows.</source>
+        <translation>登入 Windows 時自動啟動。</translation>
+    </message>
+    <message>
         <source>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</source>
         <translation>已在工作管理員的「啟動應用程式」中被停用，登入時 Windows 不會啟動它。可到那裡重新啟用。</translation>
     </message>
@@ -2938,6 +2942,38 @@ Replace it?</source>
 <context>
     <name>ClipboardWindow</name>
     <message>
+        <source>Show categories</source>
+        <translation>顯示分類</translation>
+    </message>
+    <message>
+        <source>Hide categories</source>
+        <translation>收起分類</translation>
+    </message>
+    <message>
+        <source>Emoji</source>
+        <translation>表情符號</translation>
+    </message>
+    <message>
+        <source>Search emoji</source>
+        <translation>搜尋表情符號</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>透明度</translation>
+    </message>
+    <message>
+        <source>Lines</source>
+        <translation>顯示行數</translation>
+    </message>
+    <message>
+        <source>Smaller Text</source>
+        <translation>縮小字型</translation>
+    </message>
+    <message>
+        <source>Larger Text</source>
+        <translation>放大字型</translation>
+    </message>
+    <message>
         <source>Favorites</source>
         <translation>收藏</translation>
     </message>
@@ -4196,6 +4232,22 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>Items in a group no longer show in Clipboard History; filter groups still list them</source>
         <translation>加入分組的內容不再出現在「剪貼簿歷史」中，篩選分組照常顯示</translation>
+    </message>
+    <message>
+        <source>Placement in Groups</source>
+        <translation>加入分組的位置</translation>
+    </message>
+    <message>
+        <source>Where an item goes when added to a group; pinned items stay on top</source>
+        <translation>內容加入分組後排在組內最前還是最後，置頂的仍在最上面</translation>
+    </message>
+    <message>
+        <source>At the Top</source>
+        <translation>放在最前</translation>
+    </message>
+    <message>
+        <source>At the Bottom</source>
+        <translation>放在最後</translation>
     </message>
     <message>
         <source>Close After Paste</source>
@@ -7587,6 +7639,14 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>下載適合其他語言或速度的模型，或新增自己的模型。</translation>
     </message>
     <message>
+        <source>Release OCR Models When Idle</source>
+        <translation>閒置時釋放 OCR 模型</translation>
+    </message>
+    <message>
+        <source>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</source>
+        <translation>30 分鐘沒有辨識文字就釋放模型，減少記憶體佔用。之後第一次辨識會稍慢一些。</translation>
+    </message>
+    <message>
         <source>Manage Models</source>
         <translation>管理模型</translation>
     </message>
@@ -8121,10 +8181,6 @@ Replace it?</source>
 <context>
     <name>OverlayTranslation</name>
     <message>
-        <source>Some translations do not fit. The original text is still shown in the image.</source>
-        <translation>部分譯文放不下，圖片中保留了這些位置的原文。</translation>
-    </message>
-    <message>
         <source>The translation service is not configured yet.</source>
         <translation>翻譯服務尚未設定。</translation>
     </message>
@@ -8547,6 +8603,64 @@ Replace it?</source>
     <message>
         <source>Upload</source>
         <translation>上傳</translation>
+    </message>
+</context>
+<context>
+    <name>StartupTask</name>
+    <message>
+        <source>Turned off in Windows' Startup apps, so it will not start at sign-in. Turn it back on in Settings &gt; Apps &gt; Startup.</source>
+        <translation>已在 Windows 的「啟動應用程式」中關閉，登入時不會啟動。可到「設定 → 應用程式 → 啟動」重新開啟。</translation>
+    </message>
+    <message>
+        <source>Set by your organization's policy and cannot be changed here.</source>
+        <translation>由組織的原則設定，無法在這裡變更。</translation>
+    </message>
+</context>
+<context>
+    <name>EmojiPage</name>
+    <message>
+        <source>Recently Used</source>
+        <translation>最近使用</translation>
+    </message>
+    <message>
+        <source>Smileys &amp; Emotion</source>
+        <translation>笑臉與情緒</translation>
+    </message>
+    <message>
+        <source>People &amp; Body</source>
+        <translation>人物與身體</translation>
+    </message>
+    <message>
+        <source>Animals &amp; Nature</source>
+        <translation>動物與自然</translation>
+    </message>
+    <message>
+        <source>Food &amp; Drink</source>
+        <translation>食物與飲料</translation>
+    </message>
+    <message>
+        <source>Travel &amp; Places</source>
+        <translation>旅遊與地點</translation>
+    </message>
+    <message>
+        <source>Activities</source>
+        <translation>活動</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>物品</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>符號</translation>
+    </message>
+    <message>
+        <source>Search Results</source>
+        <translation>搜尋結果</translation>
+    </message>
+    <message>
+        <source>No emoji found</source>
+        <translation>找不到表情符號</translation>
     </message>
 </context>
 </TS>

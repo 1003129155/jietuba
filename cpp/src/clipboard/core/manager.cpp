@@ -524,15 +524,17 @@ bool ClipboardManager::update_group(qint64 group_id, const QString &name, const 
     return true;
 }
 
-bool ClipboardManager::move_to_group(qint64 item_id, std::optional<qint64> group_id) {
+bool ClipboardManager::move_to_group(qint64 item_id, std::optional<qint64> group_id) { return move_items_to_group({item_id}, group_id); }
+
+bool ClipboardManager::move_items_to_group(const QList<qint64> &item_ids, std::optional<qint64> group_id) {
     const auto backend = this->backend();
     if (!backend) return false;
     char error[ERROR_LEN] = {};
-    auto failed = [&error] {
+    const bool at_top = get_tool_settings_manager()->get_clipboard_group_add_position() == "top";
+    if (!jb_clipboard_move_items_to_group(backend.get(), item_ids.constData(), static_cast<size_t>(item_ids.size()), optional_id(group_id), at_top, error, ERROR_LEN)) {
         log_error(T("移动到分组失败: {e}", {{"e", QString::fromUtf8(error)}}), "Clipboard");
         return false;
-    };
-    if (!jb_clipboard_move_to_group(backend.get(), item_id, optional_id(group_id), error, ERROR_LEN)) return failed();
+    }
     return true;
 }
 
@@ -590,6 +592,13 @@ quint64 ClipboardManager::max_stitched_pixels() { return jb_clipboard_max_stitch
 bool ClipboardManager::set_clipboard_text(const QString &text, QString *error) {
     char message[ERROR_LEN] = {};
     if (jb_clipboard_set_text(utf8(text).constData(), message, ERROR_LEN)) return true;
+    if (error) *error = QString::fromUtf8(message);
+    return false;
+}
+
+bool ClipboardManager::set_clipboard_text_unrecorded(const QString &text, QString *error) {
+    char message[ERROR_LEN] = {};
+    if (jb_clipboard_set_text_unrecorded(utf8(text).constData(), message, ERROR_LEN)) return true;
     if (error) *error = QString::fromUtf8(message);
     return false;
 }

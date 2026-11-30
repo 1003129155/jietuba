@@ -121,11 +121,7 @@ void ensure_ocr_refresh(SettingsDialog *dialog) {
 
 QWidget *create_capture_page(SettingsDialog *dialog) {
     auto *config = dialog->config_manager;
-    auto *scroll = page_scroll_area(dialog);
-    scroll->setWidgetResizable(true);
-    scroll->setStyleSheet("QScrollArea { border: none; background: transparent; }");
-    auto *view = new QWidget;
-    set_own_style(view, "background: transparent;");
+    auto [scroll, view] = page_scroll_area(dialog);
     auto *layout = new QVBoxLayout(view);
     layout->setContentsMargins(0, 0, dialog_scaled(10), page_bottom_margin());
     layout->setSpacing(dialog_scaled(14));
@@ -327,6 +323,13 @@ QWidget *create_capture_page(SettingsDialog *dialog) {
     QObject::connect(manage_models_btn, &QPushButton::clicked, dialog, [dialog] { open_model_manager(dialog); });
     manage_card->addControl(manage_models_btn);
     grp_ocr->addSettingCard(manage_card);
+    auto *release_card = new SwitchSettingCard(FluentIcon::StopWatch, dialog->tr_text("Release OCR Models When Idle"),
+                                               dialog->tr_text("Frees the models after 30 minutes without text recognition to use less memory. "
+                                                               "The next recognition then takes a little longer."),
+                                               grp_ocr);
+    release_card->setChecked(config->get_ocr_release_when_idle());
+    dialog->behavior_controls.emplace_back("ocr_release_when_idle", release_card);
+    grp_ocr->addSettingCard(release_card);
 
     auto *ocr_position_card = new SettingCard(FluentIcon::Layout, dialog->tr_text("OCR Result Window Position"), dialog->tr_text("Where the text recognition result window appears."), grp_ocr);
     auto *position_combo = new ComboBox(ocr_position_card);

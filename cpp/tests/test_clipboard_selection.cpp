@@ -173,6 +173,23 @@ private slots:
         QCOMPARE(search.text(), QString(" abc"));
     }
 
+    void theSearchBoxLeavesTheListAloneWhileItsKeysAreOff() {
+        Rows rows;
+        QLineEdit search;
+        rows.selection->set_search_input(&search);
+        QSignalSpy activated(rows.selection.get(), &SelectionManager::item_activated);
+        rows.selection->set_search_keys_enabled(false);
+        QTest::keyClick(&search, Qt::Key_Down);
+        QTest::keyClick(&search, Qt::Key_Up, Qt::ShiftModifier);
+        QTest::keyClick(&search, Qt::Key_Return);
+        QCOMPARE(rows.cursor(), std::nullopt);
+        QVERIFY(!rows.selection->has_marks());
+        QCOMPARE(activated.size(), 0);
+        rows.selection->set_search_keys_enabled(true);
+        QTest::keyClick(&search, Qt::Key_Down);
+        QCOMPARE(rows.cursor(), std::optional<qint64>(10));
+    }
+
     void marksKeepTheirSelectionOrder() {
         Rows rows;
         QSignalSpy changes(rows.selection.get(), &SelectionManager::marks_changed);

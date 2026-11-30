@@ -143,25 +143,23 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 ## 從原始碼建置
 
-需要 Visual Studio 的「使用 C++ 的桌面開發」（含 CMake）、Rust MSVC 工具鏈和 Qt 6.11 的 MSVC SDK。在 `cpp/` 目錄下用 PowerShell 執行：
+需要 Visual Studio 的「使用 C++ 的桌面開發」（含 CMake）、Rust MSVC 工具鏈和 Qt 6.12 的 MSVC SDK。在 `cpp/` 目錄下用 PowerShell 執行：
 
 ```powershell
-python -m venv .tools
-.\.tools\Scripts\python.exe -m pip install py7zr==1.1.4
-.\.tools\Scripts\python.exe scripts\install_qt.py   # 下載 Qt SDK 到 .sdk/
+.\scripts\build_qt.ps1                              # 從 Qt 官方原始碼加上 scripts/qt_patches 的修改建置 SDK，放到 .sdk/
 .\build.cmd                                         # 編譯、測試並部署到 dist/Release
 ```
 
-已有 Qt6 MSVC x64 SDK 時，用 `.\scripts\build.ps1 -QtRoot C:\Qt\6.11.0\msvc2022_64`；`-SkipTests` 跳過測試，`-Configuration Debug` 建置 Debug 版，建置完執行 `run.cmd` 即可。
+使用自己的 Qt6 MSVC x64 SDK 時，用 `.\scripts\build.ps1 -QtRoot C:\Qt\6.12.1\msvc2022_64`（不含 scripts/qt_patches 的修改）；`-SkipTests` 跳過測試，`-Configuration Debug` 建置 Debug 版（SDK 需以 `build_qt.ps1 -WithDebug` 建置），建置完執行 `run.cmd` 即可。
 
-發行用的單一檔案版靜態連結 Qt 和 MSVC 執行階段程式庫，無需另行安裝這兩項；OCR 所需模型與 ONNX Runtime 見上方元件包說明。先用 `.\scripts\build_static_qt.ps1` 從 Qt 官方原始碼建置一份靜態 SDK，再建置：
+發行用的單一檔案版靜態連結 Qt 和 MSVC 執行階段程式庫，無需另行安裝這兩項；OCR 所需模型與 ONNX Runtime 見上方元件包說明。先用 `.\scripts\build_qt.ps1 -Static` 建置一份靜態 SDK，再建置：
 
 ```powershell
 .\build.cmd -Static          # 輕量版：dist/Release-static/jietuba_lite.exe
 .\build.cmd -Static -Full    # 完整版：dist/Release-static-full/jietuba_pp.exe，內嵌 ONNX Runtime，附預設 PP-OCR 模型
 ```
 
-ARM64 版在 x64 上交叉編譯：先建置好 x64 靜態 Qt，再執行 `.\scripts\build_static_qt.ps1 -Arch arm64` 和 `.\build.cmd -Static -Arch arm64`，需要 Visual Studio 的 MSVC ARM64 建置工具和 `rustup target add aarch64-pc-windows-msvc`。版本號取自存放庫根目錄的 `VERSION` 檔案。
+ARM64 版在 x64 上交叉編譯：先建置好 x64 靜態 Qt，再執行 `.\scripts\build_qt.ps1 -Static -Arch arm64` 和 `.\build.cmd -Static -Arch arm64`，需要 Visual Studio 的 MSVC ARM64 建置工具和 `rustup target add aarch64-pc-windows-msvc`。版本號取自存放庫根目錄的 `VERSION` 檔案。
 
 PP-OCR 模型放在存放庫的 [models/](models/) 目錄中，包括 `PP-OCRv6_det_small.onnx` 和 `PP-OCRv6_rec_small.onnx`。剪取工具 OCR 所需檔案取自本機的 Windows 11 剪取工具，首次使用時自動複製到 `%LOCALAPPDATA%\Jietuba\oneocr`，不需要另外下載。
 
@@ -174,7 +172,7 @@ PP-OCR 模型放在存放庫的 [models/](models/) 目錄中，包括 `PP-OCRv6_
 `.\build.cmd` 會編譯並執行全部測試，其中名稱以 `_desktop` 結尾的測試會在真實桌面上注入鍵鼠、註冊全域快速鍵、截圖，執行期間不要操作滑鼠和鍵盤。只執行不需要桌面的測試：
 
 ```powershell
-$env:PATH = "$PWD\.sdk\6.11.0\msvc2022_64\bin;$env:PATH"
+$env:PATH = "$PWD\.sdk\6.12.1\msvc2022_64\bin;$env:PATH"
 ctest --test-dir build\msvc -C Release --output-on-failure -E "_desktop$|_windows_parity$"
 ```
 

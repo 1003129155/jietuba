@@ -27,6 +27,8 @@ public:
     QPushButton *addItem(const QString &route_key, const IconSource &icon, const QString &text, std::function<void()> on_click,
                          NavigationItemPosition position = NavigationItemPosition::TOP, const QString &tooltip = {});
     void setCurrentItem(const QString &route_key);
+    // Shows the selected row before its page starts building on the UI thread.
+    void paintCurrentItem();
     void clearCurrentItem();
     void setExpandWidth(int width) { expand_width_ = width; }
     void setMinimumExpandWidth(int width) { minimum_expand_width_ = width; }

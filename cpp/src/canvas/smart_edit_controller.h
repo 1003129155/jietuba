@@ -17,7 +17,7 @@ enum class SelectionMode { NONE, HOVER, SELECTED, EDITING, DRAGGING_MOVE, DRAGGI
 enum class ItemType { PATH, SHAPE, ARROW, TEXT, NUMBER, OTHER };
 
 // Which items can be selected and edited with the current tool:
-// pen/highlighter strokes need Ctrl+click and show no hover cross; shapes,
+// pen/highlighter strokes need Ctrl+click; shapes,
 // arrows, text and numbers are selected by a plain click of the matching tool;
 // with no tool active, drawings are not selectable so the selection moves instead.
 class SmartEditController : public QObject {
@@ -33,6 +33,7 @@ public:
     // A host-enabled temporary edit of an item owned by another tool.
     bool is_cross_tool_selection() const;
     bool can_select_item(QGraphicsItem *item, Qt::KeyboardModifiers modifiers) const;
+    // Whether a press with hover_modifiers would take the item: the move cursor and hover frame.
     bool can_show_hover_cursor(QGraphicsItem *item) const;
 
     bool handle_hover(const QPointF &pos, const QPointF &scene_pos);
@@ -68,6 +69,8 @@ public:
     TrackedPointer hovered_item;
     QString current_tool_id;
     bool cross_tool_select_enabled = false;
+    // Modifiers of the latest mouse move or Ctrl press or release.
+    Qt::KeyboardModifiers hover_modifiers = Qt::NoModifier;
     std::optional<QPointF> drag_start_pos;
     double drag_threshold = 5.0;
     bool is_dragging = false;

@@ -24,6 +24,7 @@
 #include <thread>
 #include <vector>
 #include <windows.h>
+#include <psapi.h>
 
 using namespace jietuba;
 
@@ -501,6 +502,97 @@ private slots:
         for (qsizetype i = 0; i < std::max(got.size(), expected.size()); ++i)
             if (got.value(i) != expected.value(i)) wrong << QString("line %1: %2").arg(i + 1).arg(got.value(i));
         QVERIFY2(wrong.isEmpty(), qPrintable(QString("%1 of %2 lines wrong; %3").arg(wrong.size()).arg(expected.size()).arg(wrong.mid(0, 5).join("; "))));
+    }
+
+    // A page of text leaves the process holding about what it held before, page after page, with the
+    // models still loaded; while it runs, detection and recognition share one pool sized to need.
+    void ppocrHandsItsWorkingMemoryBackAfterEachPage() {
+        if (!ppocr_) QSKIP("PP-OCR pack is not installed; set JIETUBA_PPOCR_MODELS.");
+        QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
+        const auto committed_mb = [] {
+            PROCESS_MEMORY_COUNTERS_EX counters{};
+            counters.cb = sizeof(counters);
+            GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&counters), sizeof(counters));
+            return counters.PrivateUsage / 1048576.0;
+        };
+        // What the first recognition sets up once belongs to the baseline.
+        QVERIFY(recognized_text(recognize_text(text_image("Warm up"))).contains("Warm"));
+        const double before = committed_mb();
+        const QSize size(1600, 800);
+        const QImage page = draw_page(size, 14, screen_lines(size, 14));
+        for (int attempt = 1; attempt <= 3; ++attempt) {
+            std::atomic_bool running = true;
+            double peak = before;
+            std::thread sampler([&] {
+                while (running) {
+                    peak = std::max(peak, committed_mb());
+                    Sleep(1);
+                }
+            });
+            const auto result = recognize_text(page);
+            running = false;
+            sampler.join();
+            QVERIFY(!result.data.isEmpty());
+            const double after = committed_mb();
+            const QString report = QString("page %1: %2 MB before, peak %3, after %4").arg(attempt).arg(before, 0, 'f', 0).arg(peak, 0, 'f', 0).arg(after, 0, 'f', 0);
+            QVERIFY2(after - before < 48, qPrintable(report));
+            QVERIFY2(peak - before < 240, qPrintable(report));
+        }
+    }
+
+    // Off by default the engines stay. Turned on, engines left unused for the idle wait are released
+    // and load again on the next use; a use before the wait ends starts it again.
+    void unusedEnginesAreReleasedAfterTheIdleWait() {
+        if (!ppocr_) QSKIP("PP-OCR pack is not installed; set JIETUBA_PPOCR_MODELS.");
+        auto &ocr = OCRManager::instance();
+        const auto restore = qScopeGuard([] { set_ocr_release_when_idle(std::chrono::milliseconds(0)); });
+        QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
+        QTest::qWait(800);
+        QVERIFY(ocr.is_engine_loaded());
+        set_ocr_release_when_idle(std::chrono::milliseconds(500));
+        QTest::qWait(300);
+        QVERIFY(recognized_text(recognize_text(text_image("Keep"))).contains("Keep"));
+        QTest::qWait(300);
+        QVERIFY(ocr.is_engine_loaded());
+        QTRY_VERIFY_WITH_TIMEOUT(!ocr.is_engine_loaded(), 3000);
+        QVERIFY(recognized_text(recognize_text(text_image("Again"))).contains("Again"));
+        QVERIFY(ocr.is_engine_loaded());
+        QTRY_VERIFY_WITH_TIMEOUT(!ocr.is_engine_loaded(), 3000);
+    }
+
+    // A wait ending while another thread recognizes neither releases the engine under it nor holds
+    // up the main thread until the recognition ends; the release follows it.
+    void theIdleWaitEndingDuringARecognitionWaitsForIt() {
+        if (!ppocr_) QSKIP("PP-OCR pack is not installed; set JIETUBA_PPOCR_MODELS.");
+        auto &ocr = OCRManager::instance();
+        set_ocr_release_when_idle(std::chrono::milliseconds(10));
+        const auto restore = qScopeGuard([] { set_ocr_release_when_idle(std::chrono::milliseconds(0)); });
+        QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
+        const QSize size(1600, 800);
+        const QImage page = draw_page(size, 14, screen_lines(size, 14));
+        std::atomic_bool done = false;
+        OcrResult result;
+        std::thread worker([&] {
+            result = recognize_text(page);
+            done = true;
+        });
+        // A loaded engine answers without the lock.
+        Sleep(100);
+        QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
+        QElapsedTimer clock;
+        clock.start();
+        qint64 longest_gap = 0, last = 0;
+        while (!done && clock.elapsed() < 60000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+            longest_gap = std::max(longest_gap, clock.elapsed() - last);
+            last = clock.elapsed();
+        }
+        worker.join();
+        QCOMPARE(result.code, 100);
+        QVERIFY(!result.data.isEmpty());
+        QVERIFY2(clock.elapsed() > 200, "the recognition ended before the wait could");
+        QVERIFY2(longest_gap < 100, qPrintable(QString("main thread held for %1 ms").arg(longest_gap)));
+        QTRY_VERIFY_WITH_TIMEOUT(!ocr.is_engine_loaded(), 5000);
     }
 
     // Lines crossing the edges between detection tiles, or lying in the strip two tiles share, read

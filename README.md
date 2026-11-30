@@ -144,25 +144,23 @@ Capture, OCR, annotation, recording and clipboard history are processed and stor
 
 ## Build from Source
 
-You need Visual Studio's "Desktop development with C++" workload (including CMake), the Rust MSVC toolchain and the Qt 6.11 MSVC SDK. In PowerShell, from `cpp/`:
+You need Visual Studio's "Desktop development with C++" workload (including CMake), the Rust MSVC toolchain and the Qt 6.12 MSVC SDK. In PowerShell, from `cpp/`:
 
 ```powershell
-python -m venv .tools
-.\.tools\Scripts\python.exe -m pip install py7zr==1.1.4
-.\.tools\Scripts\python.exe scripts\install_qt.py   # downloads the Qt SDK into .sdk/
+.\scripts\build_qt.ps1                              # builds the Qt SDK into .sdk/ from Qt's sources with the patches in scripts/qt_patches
 .\build.cmd                                         # builds, tests and deploys to dist/Release
 ```
 
-If you already have a Qt 6 MSVC x64 SDK, use `.\scripts\build.ps1 -QtRoot C:\Qt\6.11.0\msvc2022_64`; `-SkipTests` skips the tests and `-Configuration Debug` builds Debug. Run `run.cmd` when the build finishes.
+To use a Qt 6 MSVC x64 SDK of your own, run `.\scripts\build.ps1 -QtRoot C:\Qt\6.12.1\msvc2022_64` (it lacks the changes in scripts/qt_patches); `-SkipTests` skips the tests and `-Configuration Debug` builds Debug, which needs the SDK built with `build_qt.ps1 -WithDebug`. Run `run.cmd` when the build finishes.
 
-The released single-file builds link Qt and the MSVC runtime statically, so neither needs a separate installation. OCR models and ONNX Runtime are described in the component-pack section above. Build a static Qt SDK from Qt's official sources with `.\scripts\build_static_qt.ps1`, then:
+The released single-file builds link Qt and the MSVC runtime statically, so neither needs a separate installation. OCR models and ONNX Runtime are described in the component-pack section above. Build the static Qt SDK with `.\scripts\build_qt.ps1 -Static`, then:
 
 ```powershell
 .\build.cmd -Static          # Lite: dist/Release-static/jietuba_lite.exe
 .\build.cmd -Static -Full    # Full: dist/Release-static-full/jietuba_pp.exe, embeds ONNX Runtime and ships the default PP-OCR models
 ```
 
-The ARM64 build is cross-compiled on x64: build the x64 static Qt first, then run `.\scripts\build_static_qt.ps1 -Arch arm64` and `.\build.cmd -Static -Arch arm64`. It needs Visual Studio's MSVC ARM64 build tools and `rustup target add aarch64-pc-windows-msvc`. The version number comes from the repository's `VERSION` file.
+The ARM64 build is cross-compiled on x64: build the x64 static Qt first, then run `.\scripts\build_qt.ps1 -Static -Arch arm64` and `.\build.cmd -Static -Arch arm64`. It needs Visual Studio's MSVC ARM64 build tools and `rustup target add aarch64-pc-windows-msvc`. The version number comes from the repository's `VERSION` file.
 
 The PP-OCR models are in the repository's [models/](models/) directory: `PP-OCRv6_det_small.onnx` and `PP-OCRv6_rec_small.onnx`. Snipping Tool OCR uses files from the local Windows 11 Snipping Tool, copied to `%LOCALAPPDATA%\Jietuba\oneocr` on first use; nothing else needs to be downloaded.
 
@@ -175,7 +173,7 @@ The PP-OCR models are in the repository's [models/](models/) directory: `PP-OCRv
 `.\build.cmd` builds and runs all the tests. Tests whose names end in `_desktop` inject real keyboard and mouse input, register global hotkeys and capture the screen, so leave the mouse and keyboard alone while they run. To run only the tests that need no desktop:
 
 ```powershell
-$env:PATH = "$PWD\.sdk\6.11.0\msvc2022_64\bin;$env:PATH"
+$env:PATH = "$PWD\.sdk\6.12.1\msvc2022_64\bin;$env:PATH"
 ctest --test-dir build\msvc -C Release --output-on-failure -E "_desktop$|_windows_parity$"
 ```
 

@@ -142,9 +142,11 @@ private slots:
         QApplication::processEvents();
     }
 
-    // Runs before any test opens the clipboard window, so the window is the one start-up preloaded.
-    void thePreloadedClipboardWindowOpensItsSettingsPage() {
-        QVERIFY(main_app_->clipboard_window);
+    // Runs before any test opens the clipboard window: start-up leaves it unbuilt, and the window built
+    // on first use opens the settings window on its clipboard page.
+    void theClipboardWindowIsBuiltOnFirstUseAndOpensItsSettingsPage() {
+        QVERIFY(!main_app_->clipboard_window);
+        main_app_->ensure_clipboard_window();
         emit main_app_->clipboard_window->settings_requested();
         QTRY_VERIFY(main_app_->settings_window && main_app_->settings_window->isVisible());
         QCOMPARE(main_app_->settings_window->view_state().route_key, QString("clipboard"));
@@ -1052,6 +1054,7 @@ int main(int argc, char **argv) {
     config->set_hotkey("ctrl+alt+shift+f9");
     config->set_global_hotkeys("clipboard", {"ctrl+alt+shift+f8", "", "", ""});
     MainApp main_app(argc, argv);
+    main_app.start_resident();
     if (QGuiApplication::platformName() != "windows") {
         qWarning("needs -platform windows: the tray and the capture use the real desktop");
         return 0;

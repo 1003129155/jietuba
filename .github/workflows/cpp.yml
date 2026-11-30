@@ -49,18 +49,24 @@ jobs:
         with:
           python-version: "3.11"
 
+      # The Qt version and the SDK's folder come from scripts/qt_sdk.ps1, as in the build scripts.
+      - id: qt-sdk
+        if: steps.scope.outputs.code == 'true'
+        run: |
+          . .\scripts\qt_sdk.ps1
+          "version=$QtVersion" | Add-Content $env:GITHUB_OUTPUT
+          "dir=$((Get-QtSdkRoot).Replace('\', '/'))" | Add-Content $env:GITHUB_OUTPUT
+
       - id: qt
         if: steps.scope.outputs.code == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: cpp/.sdk/6.11.0/msvc2022_64
-          key: qt-6.11.0-x64-${{ hashFiles('cpp/scripts/install_qt.py') }}
+          path: ${{ steps.qt-sdk.outputs.dir }}
+          key: qt-${{ steps.qt-sdk.outputs.version }}-x64-${{ hashFiles('cpp/scripts/build_qt.ps1', 'cpp/scripts/qt_sdk.ps1', 'cpp/scripts/qt_patches/**') }}
 
+      # Built from the official sources with scripts/qt_patches, as the released single file is.
       - if: steps.scope.outputs.code == 'true' && steps.qt.outputs.cache-hit != 'true'
-        run: |
-          python -m pip install py7zr
-          python scripts\install_qt.py
-          if ($LASTEXITCODE -ne 0) { throw "Qt SDK download failed" }
+        run: .\scripts\build_qt.ps1
 
       - if: steps.scope.outputs.code == 'true'
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2

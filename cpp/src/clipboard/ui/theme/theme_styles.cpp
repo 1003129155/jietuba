@@ -6,12 +6,13 @@
 namespace jietuba::clipboard {
 namespace {
 QString px(int base) { return QString::number(scaled(base)) + "px"; }
+// How strong the dividers are: the text color at this alpha.
+constexpr double DIVIDER_ALPHA = 0.22;
 }
 
-QString ThemeStyleGenerator::alpha_text(int opacity) {
-    const int alpha = 255 - static_cast<int>(opacity * 2.55);
-    return QString::number(alpha / 255.0);
-}
+int ThemeStyleGenerator::background_alpha(int opacity) { return 255 - static_cast<int>(opacity * 2.55); }
+
+QString ThemeStyleGenerator::alpha_text(int opacity) { return QString::number(background_alpha(opacity) / 255.0); }
 
 QString ThemeStyleGenerator::hex_to_rgb(const QString &hex_color) {
     QString hex = hex_color;
@@ -61,18 +62,26 @@ QString ThemeStyleGenerator::generate_list_widget_style(int opacity) const {
             QListWidget::item:hover {
                 background: transparent;
             }
+        )")
+               .arg(hex_to_rgb(c.bg_primary), alpha_text(opacity), c.text_primary, px(4)) +
+           scroll_bar_style();
+}
+
+QString ThemeStyleGenerator::scroll_bar_style() const {
+    const auto &c = theme_.colors;
+    return QString(R"(
             QScrollBar:vertical {
                 background: transparent;
-                width: %5;
-                margin: %4 0px;
+                width: %1;
+                margin: %2 0px;
             }
             QScrollBar::handle:vertical {
-                background: %6;
-                border-radius: %7;
-                min-height: %8;
+                background: %3;
+                border-radius: %4;
+                min-height: %5;
             }
             QScrollBar::handle:vertical:hover, QScrollBar::handle:vertical:pressed {
-                background: %3;
+                background: %6;
             }
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
                 height: 0px;
@@ -81,7 +90,24 @@ QString ThemeStyleGenerator::generate_list_widget_style(int opacity) const {
                 background: transparent;
             }
         )")
-        .arg(hex_to_rgb(c.bg_primary), alpha_text(opacity), c.text_primary, px(4), px(6), c.text_secondary, px(3), px(24));
+        .arg(px(6), px(4), c.text_secondary, px(3), px(24), c.text_primary);
+}
+
+QString ThemeStyleGenerator::generate_emoji_page_style() const {
+    // The grid paints the list's ground itself (emoji_page_ground), so the area and its viewport stay clear.
+    return QString(R"(
+            QScrollArea#emojiScroll, QScrollArea#emojiScroll > QWidget#qt_scrollarea_viewport {
+                background: transparent;
+                border: none;
+            }
+        )") +
+           scroll_bar_style();
+}
+
+QColor ThemeStyleGenerator::emoji_page_ground(int opacity) const {
+    QColor ground(theme_.colors.bg_primary);
+    ground.setAlpha(background_alpha(opacity));
+    return ground;
 }
 
 QString ThemeStyleGenerator::generate_search_bar_style(int opacity) const {
@@ -98,7 +124,13 @@ QString ThemeStyleGenerator::generate_search_bar_style(int opacity) const {
 
 QString ThemeStyleGenerator::divider_color() const {
     // The text color, faint: about as far from the ground on every theme, where the border colors nearly vanish on dark.
-    return QString("rgba(%1, 0.22)").arg(hex_to_rgb(theme_.colors.text_primary));
+    return QString("rgba(%1, %2)").arg(hex_to_rgb(theme_.colors.text_primary)).arg(DIVIDER_ALPHA);
+}
+
+QColor ThemeStyleGenerator::divider() const {
+    QColor color(theme_.colors.text_primary);
+    color.setAlphaF(DIVIDER_ALPHA);
+    return color;
 }
 
 QString ThemeStyleGenerator::generate_time_filter_bar_style(int opacity) const { return generate_search_bar_style(opacity); }
@@ -417,6 +449,7 @@ QString ThemeStyleGenerator::generate_time_filter_type_btn_style() const {
 
 QString ThemeStyleGenerator::generate_menu_btn_style() const {
     const auto &c = theme_.colors;
+    // While its panel is open the gear holds the same accent wash as the open filter funnel.
     return QString(R"(
             QPushButton {
                 background: transparent;
@@ -426,7 +459,11 @@ QString ThemeStyleGenerator::generate_menu_btn_style() const {
                 background: %1;
                 border-radius: %2;
             }
+            QPushButton[panelOpen="true"] {
+                background: rgba(%3, 0.18);
+                border-radius: %2;
+            }
         )")
-        .arg(c.bg_hover, px(6));
+        .arg(c.bg_hover, px(6), hex_to_rgb(c.accent_primary));
 }
 }

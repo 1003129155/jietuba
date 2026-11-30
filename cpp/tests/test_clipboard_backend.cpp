@@ -519,6 +519,25 @@ private slots:
         env_.config->set_clipboard_multi_paste_separator("\n");
     }
 
+    void unrecordedTextIsSkippedEvenWhenPrivateContentIsRecorded() {
+        const auto restore = qScopeGuard([this] {
+            env_.config->set_clipboard_record_private(false);
+            manager().apply_settings();
+        });
+        env_.config->set_clipboard_record_private(true);
+        manager().apply_settings();
+        start_watching();
+        ClipboardController controller(manager());
+        const auto recorded = [](const QString &text) {
+            return find_item("text", [&text](const ClipboardItem &item) { return item.content == text; }).has_value();
+        };
+        QVERIFY(controller.paste_text_unrecorded("not kept"));
+        QTest::qWait(600);
+        QVERIFY(ClipboardManager::set_clipboard_text("kept"));
+        QTRY_VERIFY_WITH_TIMEOUT(recorded("kept"), 10000);
+        QVERIFY(!recorded("not kept"));
+    }
+
     void anImageWhoseFileIsMissingIsRebuiltFromTheDatabase() {
         start_watching();
         const auto item = record_image(solid(QSize(40, 30), Qt::red));

@@ -237,6 +237,7 @@ bool CanvasView::viewportEvent(QEvent *event) {
 
 void CanvasView::cleanup() {
     if (is_closed_) return;
+    watch_modifier_keys(false);
     set_fullscreen_crosshair(false);
     item_drag->finish(true);
     is_closed_ = true;
@@ -919,6 +920,8 @@ bool CanvasView::consume_double_click_candidate(const QPointF &scene_pos, QMouse
 
 void CanvasView::mouseMoveEvent(QMouseEvent *event) {
     if (is_closed_) return;
+    smart_edit_controller->hover_modifiers = event->modifiers();
+    watch_modifier_keys(true);
     if (double_click_candidate_ && !double_click_candidate_->dragged) {
         const auto scene_pos = mapToScene(event->pos());
         if ((scene_pos - double_click_candidate_->scene_pos).manhattanLength() > QApplication::startDragDistance()) double_click_candidate_->dragged = true;
@@ -1006,17 +1009,55 @@ bool CanvasView::handle_selected_item_drag(QMouseEvent *event, const QPointF &sc
             QGraphicsView::mouseMoveEvent(event);
             return true;
         }
-        setCursor(QCursor(Qt::CrossCursor));
-        QGraphicsView::mouseMoveEvent(event);
+        if (forward_hover_move(event)) setCursor(QCursor(Qt::CrossCursor));
         return true;
     }
     return false;
 }
 
 void CanvasView::handle_edit_hover_detection(QMouseEvent *event, const QPointF &scene_pos) {
-    if (smart_edit_controller->handle_hover(event->pos(), scene_pos)) setCursor(QCursor(Qt::CrossCursor));
+    const bool hovering = smart_edit_controller->handle_hover(event->pos(), scene_pos);
+    if (!forward_hover_move(event)) return;
+    if (hovering) setCursor(QCursor(Qt::CrossCursor));
     else apply_tool_cursor();
+}
+
+// Once the move reaches the scene, Qt gives the viewport the cursor of the topmost item under the mouse
+// that has one. Returns true when no item has one and the view's own cursor applies; set before the
+// move instead, it would flash on every move.
+bool CanvasView::forward_hover_move(QMouseEvent *event) {
     QGraphicsView::mouseMoveEvent(event);
+    for (auto *item : items(event->pos()))
+        if (item->isEnabled() && item->hasCursor()) return false;
+    return true;
+}
+
+// Key events go to whichever widget has focus, often the host window, so the application is watched.
+void CanvasView::watch_modifier_keys(bool watch) {
+    if (watch == watching_modifier_keys_) return;
+    watching_modifier_keys_ = watch;
+    if (watch) qApp->installEventFilter(this);
+    else qApp->removeEventFilter(this);
+}
+
+bool CanvasView::eventFilter(QObject *watched, QEvent *event) {
+    const auto type = event->type();
+    if ((type == QEvent::KeyPress || type == QEvent::KeyRelease) && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Control) {
+        const auto modifiers = static_cast<QKeyEvent *>(event)->modifiers();
+        refresh_hover(type == QEvent::KeyPress ? modifiers | Qt::ControlModifier : modifiers & ~Qt::ControlModifier);
+    }
+    return QGraphicsView::eventFilter(watched, event);
+}
+
+// Replays a move where the mouse rests, so holding or releasing Ctrl updates the hover at once.
+void CanvasView::refresh_hover(Qt::KeyboardModifiers modifiers) {
+    if (is_closed_ || !canvas_scene || smart_edit_controller->hover_modifiers == modifiers) return;
+    if (!canvas_scene->selection_model->is_confirmed() || QGuiApplication::mouseButtons() != Qt::NoButton) return;
+    const auto global = QCursor::pos();
+    const auto pos = viewport()->mapFromGlobal(global);
+    if (!isVisible() || !viewport()->rect().contains(pos)) return;
+    QMouseEvent move(QEvent::MouseMove, QPointF(pos), QPointF(global), Qt::NoButton, Qt::NoButton, modifiers);
+    mouseMoveEvent(&move);
 }
 
 void CanvasView::handle_hover_preview(const QPointF &scene_pos) {
@@ -1044,6 +1085,7 @@ void CanvasView::apply_tool_cursor() {
 
 void CanvasView::leaveEvent(QEvent *event) {
     if (is_closed_) return;
+    watch_modifier_keys(false);
     clear_magnifier_overlay();
     QGraphicsView::leaveEvent(event);
 }

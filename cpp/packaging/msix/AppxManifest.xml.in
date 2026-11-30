@@ -32,9 +32,10 @@
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
       </uap:VisualElements>
       <Extensions>
-        <!-- Registry Run entries do not start a packaged app; the app turns this task on and off. -->
+        <!-- Registry Run entries do not start a packaged app. Enabled takes effect after the first launch;
+             a task the user turned off in Windows stays off. -->
         <desktop:Extension Category="windows.startupTask" Executable="@EXE@" EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="JietubaStartup" Enabled="false" DisplayName="@DISPLAY_NAME@" />
+          <desktop:StartupTask TaskId="JietubaStartup" Enabled="true" DisplayName="@DISPLAY_NAME@" />
         </desktop:Extension>
         <!-- The Explorer command: a COM server in the package's surrogate process, so "pin to screen" shows in
              the first level of the Windows 11 menu. It reads the user's choice from LocalState (see

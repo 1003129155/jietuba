@@ -115,4 +115,6 @@ inline constexpr wchar_t STARTUP_APPROVED_REG_KEY[] = L"SOFTWARE\\Microsoft\\Win
 bool startup_approved_disabled(const wchar_t *approved_key, const QString &name);
 // The Run entry exists but Windows will not start it.
 bool autostart_disabled_by_system();
+// Tests stand in for Task Manager's switch; nullopt goes back to reading it.
+void set_autostart_disabled_by_system_for_test(std::optional<bool> disabled);
 }

@@ -5,9 +5,10 @@
 #include <QScreen>
 
 namespace jietuba {
-ScreenshotCountdown::ScreenshotCountdown(QScreen *screen)
+ScreenshotCountdown::ScreenshotCountdown(QScreen *screen, int seconds)
     : QLabel(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowTransparentForInput |
-                       Qt::WindowDoesNotAcceptFocus | Qt::NoDropShadowWindowHint) {
+                       Qt::WindowDoesNotAcceptFocus | Qt::NoDropShadowWindowHint),
+      remaining_(seconds) {
     setObjectName("screenshotCountdown");
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_ShowWithoutActivating);

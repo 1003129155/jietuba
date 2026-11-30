@@ -1,4 +1,4 @@
-#include "core/pin_inbox.h"
+#include "core/instance_inbox.h"
 #include <QFileInfo>
 #include <iterator>
 #include <utility>
@@ -9,17 +9,20 @@
 
 namespace jietuba {
 namespace {
-constexpr wchar_t WINDOW_CLASS[] = L"jietuba.PinRequest";
-// Marks a WM_COPYDATA message as a pin request.
+// The class and the marker earlier builds use, so they and this one reach each other's inbox.
+constexpr wchar_t INBOX_CLASS[] = L"jietuba.PinRequest";
+// Marks a WM_COPYDATA message as a request.
 constexpr ULONG_PTR REQUEST_MAGIC = 0x4A544250;
-// Large enough for the longest request parse_pin_request takes.
+// Large enough for the longest request parse_request takes.
 constexpr DWORD MAX_PAYLOAD = 4 * 1024 * 1024;
+// A capture is waited for less than files to pin: past this the process captures by itself.
+const RouteOptions ONCE_ROUTE{3000, 1000, 50, {}};
 
 LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
     if (message == WM_NCCREATE) {
         SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW *>(lparam)->lpCreateParams));
     } else if (message == WM_COPYDATA) {
-        auto *inbox = reinterpret_cast<PinInbox *>(GetWindowLongPtrW(window, GWLP_USERDATA));
+        auto *inbox = reinterpret_cast<InstanceInbox *>(GetWindowLongPtrW(window, GWLP_USERDATA));
         const auto *data = reinterpret_cast<COPYDATASTRUCT *>(lparam);
         if (!inbox || !data || data->dwData != REQUEST_MAGIC || !data->lpData || data->cbData > MAX_PAYLOAD) return FALSE;
         return inbox->receive(QByteArray(static_cast<const char *>(data->lpData), static_cast<qsizetype>(data->cbData))) ? TRUE : FALSE;
@@ -36,49 +39,59 @@ QString own_instance_name() {
     return QFileInfo(QString::fromWCharArray(path, static_cast<int>(length))).fileName().toLower();
 }
 
-PinInbox::PinInbox(const QString &instance_name) {
+QString capture_once_inbox_name(const QString &instance_name) { return instance_name + QStringLiteral("#once"); }
+
+InstanceInbox::InstanceInbox(const QString &name) {
     WNDCLASSEXW window_class = {sizeof(window_class)};
     window_class.lpfnWndProc = window_proc;
     window_class.hInstance = GetModuleHandleW(nullptr);
-    window_class.lpszClassName = WINDOW_CLASS;
+    window_class.lpszClassName = INBOX_CLASS;
     // A second inbox in one process finds the class registered already.
     RegisterClassExW(&window_class);
-    const std::wstring name = instance_name.toStdWString();
-    HWND window = CreateWindowExW(0, WINDOW_CLASS, name.c_str(), 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, window_class.hInstance, this);
+    const std::wstring title = name.toStdWString();
+    HWND window = CreateWindowExW(0, INBOX_CLASS, title.c_str(), 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, window_class.hInstance, this);
     window_ = window;
     // An instance running as administrator still takes requests from the user's ordinary processes.
     if (window) ChangeWindowMessageFilterEx(window, WM_COPYDATA, MSGFLT_ALLOW, nullptr);
 }
 
-PinInbox::~PinInbox() {
+InstanceInbox::~InstanceInbox() {
     if (window_) DestroyWindow(static_cast<HWND>(window_));
 }
 
-void PinInbox::set_handler(std::function<void(const QStringList &)> handler) {
+namespace {
+bool asks_for_capture_or_clipboard(const InstanceRequest &request) { return !std::holds_alternative<PinFiles>(request.action); }
+}
+
+void InstanceInbox::set_handler(std::function<void(const InstanceRequest &)> handler) {
     handler_ = std::move(handler);
     auto pending = std::exchange(pending_, {});
     if (handler_)
-        for (const auto &files : pending) handler_(files);
+        for (const auto &request : pending) handler_(request);
 }
 
-bool PinInbox::receive(const QByteArray &payload) {
-    const auto request = parse_pin_request(payload);
+bool InstanceInbox::receive(const QByteArray &payload) {
+    const auto request = parse_request(payload);
     if (!request) return false;
     if (!seen_.remember(request->id)) return true;
-    if (handler_) handler_(request->files);
-    else pending_.append(request->files);
+    if (handler_) {
+        handler_(*request);
+        return true;
+    }
+    if (asks_for_capture_or_clipboard(*request)) std::erase_if(pending_, asks_for_capture_or_clipboard);
+    pending_.push_back(*request);
     return true;
 }
 
-SendResult send_pin_request(const QString &instance_name, const PinRequest &request, unsigned timeout_ms) {
-    const std::wstring name = instance_name.toStdWString();
-    HWND window = FindWindowExW(HWND_MESSAGE, nullptr, WINDOW_CLASS, name.c_str());
+SendResult send_request(const QString &inbox_name, const InstanceRequest &request, unsigned timeout_ms) {
+    const std::wstring name = inbox_name.toStdWString();
+    HWND window = FindWindowExW(HWND_MESSAGE, nullptr, INBOX_CLASS, name.c_str());
     if (!window) return SendResult::NoWindow;
     // So the instance may bring a window of its own forward in answer.
     DWORD process_id = 0;
     GetWindowThreadProcessId(window, &process_id);
     if (process_id) AllowSetForegroundWindow(process_id);
-    QByteArray payload = pack_pin_request(request);
+    QByteArray payload = pack_request(request);
     COPYDATASTRUCT data = {REQUEST_MAGIC, static_cast<DWORD>(payload.size()), payload.data()};
     DWORD_PTR answer = 0;
     if (!SendMessageTimeoutW(window, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&data), SMTO_ABORTIFHUNG, timeout_ms, &answer)) return SendResult::Failed;
@@ -108,22 +121,28 @@ void PrimaryInstance::release() {
     held_ = false;
 }
 
-PinRoute route_pin_request(PrimaryInstance &primary, const QStringList &files, const PinDelivery &delivery, const QString &instance_name) {
-    const PinRequest request{new_pin_request_id(), files};
-    const ULONGLONG deadline = GetTickCount64() + delivery.deadline_ms;
+RequestRoute route_request(PrimaryInstance &primary, const InstanceRequest &request, const RouteOptions &options, const QString &instance_name) {
+    const ULONGLONG deadline = GetTickCount64() + options.deadline_ms;
     bool elevated_started = false;
     while (GetTickCount64() < deadline) {
-        if (send_pin_request(instance_name, request, delivery.send_timeout_ms) == SendResult::Delivered) return PinRoute::Delivered;
+        if (send_request(instance_name, request, options.send_timeout_ms) == SendResult::Delivered) return RequestRoute::Delivered;
         if (primary.try_claim(0)) {
-            if (!delivery.start_elevated || elevated_started) return PinRoute::Primary;
+            if (!options.start_elevated || elevated_started) return RequestRoute::Primary;
             // The elevated instance claims the mutex itself, so it is let go first.
             elevated_started = true;
             primary.release();
-            if (delivery.start_elevated()) continue;
-            if (primary.try_claim(0)) return PinRoute::Primary;
+            if (options.start_elevated()) continue;
+            if (primary.try_claim(0)) return RequestRoute::Primary;
         }
-        Sleep(delivery.poll_ms);
+        Sleep(options.poll_ms);
     }
-    return PinRoute::TimedOut;
+    return RequestRoute::TimedOut;
+}
+
+bool hand_over_once_request(PrimaryInstance &primary, const InstanceRequest &request, const QString &instance_name) {
+    const bool delivered = route_request(primary, request, ONCE_ROUTE, instance_name) == RequestRoute::Delivered ||
+                           send_request(capture_once_inbox_name(instance_name), request, ONCE_ROUTE.send_timeout_ms) == SendResult::Delivered;
+    primary.release();
+    return delivered;
 }
 }

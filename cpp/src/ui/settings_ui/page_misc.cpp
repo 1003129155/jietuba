@@ -3,6 +3,7 @@
 #include "core/i18n.h"
 #include "core/package_identity.h"
 #include "core/platform_utils.h"
+#include "core/startup_task.h"
 #include "core/updater_process.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
@@ -44,6 +45,32 @@ void add_run_as_admin_card(SettingsDialog *dialog, SettingsCardGroup *group, Swi
     group->addSettingCard(card);
     QObject::connect(autostart_card, &SwitchSettingCard::checkedChanged, group, [group, card](bool checked) { group->setCardVisible(card, checked); });
     group->setCardVisible(card, autostart_card->isChecked());
+}
+
+// The Store build starts at sign-in through its startup task, whose state Windows keeps: the switch
+// shows it, read again whenever the window is shown, and is off until Windows answers.
+void attach_startup_task(SettingsDialog *dialog, SettingsCardGroup *group, SwitchSettingCard *card) {
+    auto *task = new StartupTaskSwitch(card);
+    dialog->startup_task = task;
+    card->setContent(dialog->tr_text("Start automatically when you sign in to Windows."));
+    QObject::connect(task, &StartupTaskSwitch::state_changed, card, [dialog, group, card](startup_task::State state) {
+        const bool on = startup_task::is_on(state);
+        {
+            const QSignalBlocker block(card);
+            card->setChecked(on);
+        }
+        // Shown, not a change to save.
+        dialog->update_snapshot("autostart_toggle", on);
+        card->setEnabled(!startup_task::is_locked(state));
+        const QString reason = startup_task::locked_reason(state);
+        card->setContent(reason.isEmpty() ? dialog->tr_text("Start automatically when you sign in to Windows.") : reason);
+        // The answer comes after the window is shown, and the group's height is fixed to its cards.
+        group->refreshHeight();
+    });
+    const QPointer<StartupTaskSwitch> guard(task);
+    dialog->add_external_refresh([guard] {
+        if (guard) guard->refresh();
+    });
 }
 
 void open_settings_folder(SettingsDialog *dialog) {
@@ -93,11 +120,7 @@ void import_settings_from_file(SettingsDialog *dialog) {
 
 QWidget *create_misc_page(SettingsDialog *dialog) {
     auto *config = dialog->config_manager;
-    auto *scroll = page_scroll_area(dialog);
-    scroll->setWidgetResizable(true);
-    scroll->setStyleSheet("QScrollArea { border: none; background: transparent; }");
-    auto *view = new QWidget;
-    set_own_style(view, "background: transparent;");
+    auto [scroll, view] = page_scroll_area(dialog);
     auto *layout = new QVBoxLayout(view);
     layout->setContentsMargins(0, 0, dialog_scaled(10), page_bottom_margin());
     layout->setSpacing(dialog_scaled(14));
@@ -105,18 +128,22 @@ QWidget *create_misc_page(SettingsDialog *dialog) {
     // ════ Startup ════
     auto *grp_startup = new SettingsCardGroup(dialog->tr_text("Startup"), view);
     auto *autostart_card = new SwitchSettingCard(FluentIcon::PowerButton, dialog->tr_text("Launch on Startup"), dialog->tr_text("Register in Windows startup via registry."), grp_startup);
-    autostart_card->setChecked(config->get_autostart_enabled());
     dialog->set_attr("autostart_toggle", autostart_card);
     grp_startup->addSettingCard(autostart_card);
-    // Task Manager's switch is the user's choice in Windows; the card tells about it rather than undoing it.
-    dialog->add_external_refresh([] { return autostart_disabled_by_system(); }, [dialog, autostart_card](bool disabled) {
-        autostart_card->setContent(disabled
-                                       ? dialog->tr_text("Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.")
-                                       : dialog->tr_text("Register in Windows startup via registry."));
-    });
+    if (is_packaged()) {
+        attach_startup_task(dialog, grp_startup, autostart_card);
+    } else {
+        autostart_card->setChecked(config->get_autostart_enabled());
+        // Task Manager's switch is the user's choice in Windows; the card tells about it rather than undoing it.
+        dialog->add_external_refresh([] { return autostart_disabled_by_system(); }, [dialog, grp_startup, autostart_card](bool disabled) {
+            autostart_card->setContent(disabled
+                                           ? dialog->tr_text("Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.")
+                                           : dialog->tr_text("Register in Windows startup via registry."));
+            // Answered after the window is shown, like the Store build's state.
+            grp_startup->refreshHeight();
+        });
+    }
     add_run_as_admin_card(dialog, grp_startup, autostart_card);
-    // The Store build starts at sign-in only through Windows' Startup apps page.
-    if (is_packaged()) grp_startup->setCardVisible(autostart_card, false);
     auto *show_card = new SwitchSettingCard(FluentIcon::Application, dialog->tr_text("Show Main Window on Startup"), dialog->tr_text("If off, starts in background."), grp_startup);
     show_card->setChecked(config->get_show_main_window());
     dialog->set_attr("show_main_window_toggle", show_card);

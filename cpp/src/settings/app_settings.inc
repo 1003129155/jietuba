@@ -189,6 +189,7 @@ SETTING(gif_fps_options, "app/gif_fps_options", QVariantList, (QVariantList{5, 1
 SETTING(ocr_enabled, "app/ocr_enabled", bool, true, Import, Gen, Gen)
 SETTING(ocr_engine, "app/ocr_engine", QString, "auto", Import, Own, Own)
 SETTING(ppocr_model, "app/ppocr_model", QString, "", Import, Gen, Gen)
+SETTING(ocr_release_when_idle, "app/ocr_release_when_idle", bool, false, Import, Gen, Gen)
 SETTING(ocr_result_position, "app/ocr_result_position", QString, "region_screen", Import, Own, Own)
 SETTING(ocr_result_on_top, "app/ocr_result_on_top", bool, true, Internal, Gen, Gen)
 SETTING(ocr_layout_mode, "app/ocr_layout_mode", QString, "auto", Internal, Own, Own)
@@ -225,10 +226,16 @@ SETTING(clipboard_display_lines, "clipboard/display_lines", int, 1, Import, Own,
 SETTING(clipboard_theme, "clipboard/theme", QString, "light", Import, Gen, Gen)
 SETTING(clipboard_group_bar_position, "clipboard/group_bar_position", QString, "top", Import, Own, Own)
 SETTING(clipboard_preserve_search, "clipboard/preserve_search", bool, false, Import, Gen, Gen)
+// Whether the emoji page shows its category strip, the funnel's bar there.
+SETTING(clipboard_emoji_strip_open, "clipboard/emoji_strip_open", bool, true, Internal, Gen, Gen)
+// The emoji page's Recently Used, most recent first.
+SETTING(clipboard_emoji_recent, "clipboard/emoji_recent", QStringList, {}, Internal, Gen, Gen)
 SETTING(clipboard_starter_groups_seeded, "clipboard/starter_groups_seeded", bool, false, Internal, Gen, Gen)
 SETTING(clipboard_open_position, "clipboard/open_position", QString, "cursor", Import, Gen, Gen)
 SETTING(clipboard_move_to_top_on_paste, "clipboard/move_to_top_on_paste", bool, true, Import, Gen, Gen)
 SETTING(clipboard_hide_grouped_in_history, "clipboard/hide_grouped_in_history", bool, false, Import, Gen, Gen)
+// Where an item added to a group goes: "top" or "bottom" of the group.
+SETTING(clipboard_group_add_position, "clipboard/group_add_position", QString, "bottom", Import, Gen, Gen)
 SETTING(clipboard_record_private, "clipboard/record_private", bool, false, Import, Gen, Gen)
 SETTING(clipboard_db_path, "clipboard/db_path", QString, "", Local, Gen, Gen)
 SETTING(clipboard_multi_paste_separator, "clipboard/multi_paste_separator", QString, "\n", Import, Gen, Gen)
@@ -394,6 +401,7 @@ SETTING(long_stitch_ignore_top_pixels, "screenshot/long_stitch_ignore_top_pixels
 SETTING(preload_screenshot, "app/preload_screenshot", bool, true, Import, Gen, Gen)
 SETTING(preload_toolbar, "app/preload_toolbar", bool, true, Import, Gen, Gen)
 SETTING(preload_ocr, "app/preload_ocr", bool, true, Import, Gen, Gen)
-SETTING(preload_settings, "app/preload_settings", bool, true, Import, Gen, Gen)
+// Off by default: the window builds in a fraction of a second when first opened, and kept built it holds about 8 MB.
+SETTING(preload_settings, "app/preload_settings", bool, false, Import, Gen, Gen)
 SETTING(preload_clipboard, "app/preload_clipboard", bool, true, Import, Gen, Gen)
 SETTING(screenshot_info_hide_on_drag, "app/screenshot_info_hide_on_drag", bool, false, Import, Gen, Gen)

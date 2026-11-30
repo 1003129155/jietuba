@@ -221,6 +221,13 @@ pub fn set_clipboard_text(text: &str) -> Result<(), String> {
     }
 }
 
+/// 设置剪贴板文本，并让本程序的历史跳过这次写入（与多选粘贴不留底时同一机制）
+pub fn set_clipboard_text_unrecorded(text: &str) -> Result<(), String> {
+    set_clipboard_text(text)?;
+    mark_own_clipboard_write();
+    Ok(())
+}
+
 /// 获取剪贴板图片（返回 PNG 字节）
 pub fn get_clipboard_image() -> Result<Option<Vec<u8>>, String> {
     use clipboard_rs::{Clipboard, ClipboardContext, common::RustImage};
@@ -1176,14 +1183,17 @@ impl ClipboardManager {
         db.update_group(id, &name, color.as_deref(), icon.as_deref(), group_type, filter_rule.as_ref())
     }
 
-    /// 将项目移动到分组
-    /// 
+    /// 把几条记录按传入的先后整块加入分组
+    ///
     /// Args:
-    ///     item_id: 剪贴板项 ID
+    ///     ids: 剪贴板项 ID，不存在的跳过
     ///     group_id: 目标分组 ID（None 表示移出分组）
-    pub fn move_to_group(&self, item_id: i64, group_id: Option<i64>) -> Result<(), String> {
+    ///     at_top: 这一块排在组内最前（置顶的仍在上面），否则排在最后；已在这个分组里的不挪位置
+    ///
+    /// 分组不接受其中任何一条时一条也不动并报错
+    pub fn move_items_to_group(&self, ids: &[i64], group_id: Option<i64>, at_top: bool) -> Result<(), String> {
         let db = self.db.lock();
-        db.move_to_group(item_id, group_id)
+        db.move_items_to_group(ids, group_id, at_top)
     }
 
     /// 移动分组到指定位置（拖拽排序）

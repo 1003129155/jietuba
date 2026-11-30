@@ -9,11 +9,11 @@
 #include "clipboard/ui/group_kind_style.h"
 #include "clipboard/ui/image_item_actions.h"
 #include "clipboard/ui/layout_scale.h"
-#include "clipboard/ui/panels/setting_panel.h"
 #include "core/text_utils.h"
 #include "core/ui_scale.h"
 #include "settings/special_paste.h"
 #include "settings/tool_settings.h"
+#include "ui/settings_ui/pages.h"
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>

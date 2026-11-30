@@ -1,5 +1,4 @@
 #include "clipboard/core/manager.h"
-#include "clipboard/ui/panels/setting_panel.h"
 #include "clipboard/ui/windows/clipboard_window.h"
 #include "core/logger.h"
 #include "core/ui_scale.h"
@@ -452,7 +451,10 @@ void build_separator_card(SettingsDialog *dialog, SettingsCardGroup *grp) {
     edit->setPlaceholderText(window_tr("Custom, \\n for a new line"));
     edit->setMinimumWidth(dialog_scaled(150));
     auto *combo = new ComboBox(card);
-    for (const auto &[label, value] : clipboard::MULTI_PASTE_SEPARATORS()) combo->addItem(window_tr(label), value);
+    const std::vector<std::pair<const char *, QString>> presets{
+        {"New Line", "\n"}, {"Blank Line", "\n\n"}, {"Space", " "}, {"Tab", "\t"}, {"Comma", ", "}, {"No Separator", ""},
+    };
+    for (const auto &[label, value] : presets) combo->addItem(window_tr(label), value);
     combo->addItem(dialog->tr_text("Custom"));
     dialog->set_attr("clipboard_separator_combo", combo);
     dialog->set_attr("clipboard_separator_edit", edit);
@@ -469,16 +471,38 @@ void build_separator_card(SettingsDialog *dialog, SettingsCardGroup *grp) {
 
 const std::set<QString> CLIPBOARD_BEHAVIOR_KEYS = {
     "clipboard_open_position", "clipboard_group_bar_position", "clipboard_preserve_search", "clipboard_show_metadata",
-    "clipboard_display_lines", "clipboard_image_size", "clipboard_hide_grouped_in_history", "clipboard_auto_paste",
+    "clipboard_display_lines", "clipboard_image_size", "clipboard_hide_grouped_in_history", "clipboard_group_add_position", "clipboard_auto_paste",
     "clipboard_close_after_paste", "clipboard_move_to_top_on_paste", "clipboard_paste_with_html", "clipboard_multi_paste_order",
     "clipboard_multi_paste_keep_merged", "clipboard_record_private",
 };
+
+QString escape_separator(const QString &text) {
+    QString escaped = text;
+    escaped.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t");
+    return escaped;
+}
+
+QString unescape_separator(const QString &text) {
+    QString out;
+    qsizetype index = 0;
+    while (index < text.size()) {
+        const QString pair = text.mid(index, 2);
+        if (pair == "\\n" || pair == "\\t" || pair == "\\\\") {
+            out += pair == "\\n" ? "\n" : pair == "\\t" ? "\t" : "\\";
+            index += 2;
+        } else {
+            out += text[index];
+            index += 1;
+        }
+    }
+    return out;
+}
 
 QString clipboard_separator_value(const SettingsDialog *dialog) {
     auto *combo = dialog->attr<QComboBox>("clipboard_separator_combo");
     auto *edit = dialog->attr<QLineEdit>("clipboard_separator_edit");
     if (!combo || !edit) return dialog->config_manager->get_clipboard_multi_paste_separator();
-    return combo->currentData().isValid() ? combo->currentData().toString() : clipboard::unescape_separator(edit->text());
+    return combo->currentData().isValid() ? combo->currentData().toString() : unescape_separator(edit->text());
 }
 
 void select_clipboard_separator(SettingsDialog *dialog, const QString &separator) {
@@ -486,18 +510,13 @@ void select_clipboard_separator(SettingsDialog *dialog, const QString &separator
     auto *edit = dialog->attr<QLineEdit>("clipboard_separator_edit");
     if (!combo || !edit) return;
     const int preset = combo->findData(separator);
-    edit->setText(preset >= 0 ? QString() : clipboard::escape_separator(separator));
+    edit->setText(preset >= 0 ? QString() : escape_separator(separator));
     combo->setCurrentIndex(preset >= 0 ? preset : combo->count() - 1);
     edit->setVisible(preset < 0);
 }
 
 QWidget *create_clipboard_page(SettingsDialog *dialog) {
-    auto *scroll = page_scroll_area(dialog);
-    scroll->setWidgetResizable(true);
-    scroll->setStyleSheet("QScrollArea { border: none; background: transparent; }");
-
-    auto *view = new QWidget;
-    set_own_style(view, "background: transparent;");
+    auto [scroll, view] = page_scroll_area(dialog);
     auto *layout = new QVBoxLayout(view);
     layout->setContentsMargins(0, 0, dialog_scaled(10), page_bottom_margin());
     layout->setSpacing(dialog_scaled(14));
@@ -601,6 +620,11 @@ QWidget *create_clipboard_page(SettingsDialog *dialog) {
     grp_list->addSettingCard(image_card);
     add_switch_card(dialog, grp_list, FluentIcon::Hide, "Hide Grouped Items from History", "Items in a group no longer show in Clipboard History; filter groups still list them",
                     "clipboard_hide_grouped_in_history");
+    auto *group_add_card = new SettingCard(FluentIcon::Sync, dialog->tr_text("Placement in Groups"),
+                                           dialog->tr_text("Where an item goes when added to a group; pinned items stay on top"), grp_list);
+    choice_combo(dialog, group_add_card, "clipboard_group_add_position",
+                 {{dialog->tr_text("At the Top"), QString("top")}, {dialog->tr_text("At the Bottom"), QString("bottom")}});
+    grp_list->addSettingCard(group_add_card);
     layout->addWidget(grp_list);
 
     // ════ Paste ════

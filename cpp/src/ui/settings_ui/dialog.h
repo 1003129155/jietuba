@@ -36,6 +36,7 @@ class ProviderRegistry;
 class SettingsCardGroup;
 class SettingsSearchBox;
 struct SettingsSearchEntry;
+class StartupTaskSwitch;
 class ToolSettingsManager;
 
 QString settings_tr(const char *text);
@@ -127,6 +128,11 @@ public:
         refresh();
         return refresh;
     }
+    // A refresh that runs its own query, called now and with the others.
+    void add_external_refresh(std::function<void()> refresh) {
+        external_refreshes_.push_back(refresh);
+        refresh();
+    }
     // Queues the registered queries; repeated requests are coalesced by each job.
     Q_INVOKABLE void refresh_external_state();
     // Prepares controls added after their page was built: scaling, the wheel guard and autosave.
@@ -147,6 +153,9 @@ public:
     QPointer<QThread> clipboard_move_thread;
     std::function<void()> clipboard_size_refresh;
     std::function<void()> ocr_refresh;
+    // The Store build's autostart switch, which shows and changes the task Windows keeps; null elsewhere.
+    QPointer<StartupTaskSwitch> startup_task;
+    bool uses_startup_task() const { return !startup_task.isNull(); }
     QVariantMap ocr_install_state;
     // Translation page state.
     std::shared_ptr<ProviderRegistry> translation_registry;
@@ -221,7 +230,8 @@ private:
     void save_changes(QSet<QString> changed);
     // Mouse bindings among changed that now collide are put back and dropped from changed.
     void reject_mouse_conflicts(QSet<QString> &changed);
-    // Autostart through the Run entry or, in admin mode, the scheduled task.
+    // Autostart through the Run entry or, in admin mode, the scheduled task; the Store build's
+    // through its startup task.
     void apply_startup();
     void save_magnifier_color_formats();
     void save_special_paste_entries();

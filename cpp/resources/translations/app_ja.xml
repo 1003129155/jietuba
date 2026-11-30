@@ -797,6 +797,10 @@ Replace it?</source>
         <translation>レジストリに登録して、Windows 起動時に自動で起動します。</translation>
     </message>
     <message>
+        <source>Start automatically when you sign in to Windows.</source>
+        <translation>Windows にサインインしたときに自動で起動します。</translation>
+    </message>
+    <message>
         <source>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</source>
         <translation>タスク マネージャーの「スタートアップ アプリ」で無効になっているため、サインイン時に起動しません。そこで有効に戻してください。</translation>
     </message>
@@ -2935,6 +2939,38 @@ Replace it?</source>
 <context>
     <name>ClipboardWindow</name>
     <message>
+        <source>Show categories</source>
+        <translation>カテゴリを表示</translation>
+    </message>
+    <message>
+        <source>Hide categories</source>
+        <translation>カテゴリを隠す</translation>
+    </message>
+    <message>
+        <source>Emoji</source>
+        <translation>絵文字</translation>
+    </message>
+    <message>
+        <source>Search emoji</source>
+        <translation>絵文字を検索</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>透明度</translation>
+    </message>
+    <message>
+        <source>Lines</source>
+        <translation>表示行数</translation>
+    </message>
+    <message>
+        <source>Smaller Text</source>
+        <translation>文字を小さく</translation>
+    </message>
+    <message>
+        <source>Larger Text</source>
+        <translation>文字を大きく</translation>
+    </message>
+    <message>
         <source>Favorites</source>
         <translation>お気に入り</translation>
     </message>
@@ -4195,6 +4231,22 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>Items in a group no longer show in Clipboard History; filter groups still list them</source>
         <translation>グループに入れた項目を「クリップボード履歴」に表示しません。フィルターグループには引き続き表示されます</translation>
+    </message>
+    <message>
+        <source>Placement in Groups</source>
+        <translation>グループに追加する位置</translation>
+    </message>
+    <message>
+        <source>Where an item goes when added to a group; pinned items stay on top</source>
+        <translation>グループに追加した項目を先頭と末尾のどちらに置くか。先頭に固定した項目は上に残ります</translation>
+    </message>
+    <message>
+        <source>At the Top</source>
+        <translation>先頭に追加</translation>
+    </message>
+    <message>
+        <source>At the Bottom</source>
+        <translation>末尾に追加</translation>
     </message>
     <message>
         <source>Close After Paste</source>
@@ -7219,6 +7271,14 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>他の言語や速度向けのモデルをダウンロードするか、独自のモデルを追加します。</translation>
     </message>
     <message>
+        <source>Release OCR Models When Idle</source>
+        <translation>未使用時に OCR モデルを解放</translation>
+    </message>
+    <message>
+        <source>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</source>
+        <translation>文字認識を 30 分間使わないとモデルを解放し、メモリ使用量を減らします。次の認識は少し時間がかかります。</translation>
+    </message>
+    <message>
         <source>Manage Models</source>
         <translation>モデルの管理</translation>
     </message>
@@ -7755,10 +7815,6 @@ Replace it?</source>
 <context>
     <name>OverlayTranslation</name>
     <message>
-        <source>Some translations do not fit. The original text is still shown in the image.</source>
-        <translation>一部の訳文が収まらなかったため、画像にはその箇所の原文を表示しています。</translation>
-    </message>
-    <message>
         <source>The translation service is not configured yet.</source>
         <translation>翻訳サービスがまだ設定されていません。</translation>
     </message>
@@ -8181,6 +8237,64 @@ Replace it?</source>
     <message>
         <source>Upload</source>
         <translation>アップロード</translation>
+    </message>
+</context>
+<context>
+    <name>StartupTask</name>
+    <message>
+        <source>Turned off in Windows' Startup apps, so it will not start at sign-in. Turn it back on in Settings &gt; Apps &gt; Startup.</source>
+        <translation>Windows の「スタートアップ アプリ」で無効になっているため、サインイン時に起動しません。「設定 &gt; アプリ &gt; スタートアップ」で有効に戻してください。</translation>
+    </message>
+    <message>
+        <source>Set by your organization's policy and cannot be changed here.</source>
+        <translation>組織のポリシーで設定されているため、ここでは変更できません。</translation>
+    </message>
+</context>
+<context>
+    <name>EmojiPage</name>
+    <message>
+        <source>Recently Used</source>
+        <translation>最近使ったもの</translation>
+    </message>
+    <message>
+        <source>Smileys &amp; Emotion</source>
+        <translation>顔と感情</translation>
+    </message>
+    <message>
+        <source>People &amp; Body</source>
+        <translation>人と体</translation>
+    </message>
+    <message>
+        <source>Animals &amp; Nature</source>
+        <translation>動物と自然</translation>
+    </message>
+    <message>
+        <source>Food &amp; Drink</source>
+        <translation>食べ物と飲み物</translation>
+    </message>
+    <message>
+        <source>Travel &amp; Places</source>
+        <translation>旅行と場所</translation>
+    </message>
+    <message>
+        <source>Activities</source>
+        <translation>アクティビティ</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>物</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>記号</translation>
+    </message>
+    <message>
+        <source>Search Results</source>
+        <translation>検索結果</translation>
+    </message>
+    <message>
+        <source>No emoji found</source>
+        <translation>絵文字が見つかりません</translation>
     </message>
 </context>
 </TS>

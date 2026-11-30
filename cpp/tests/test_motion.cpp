@@ -40,6 +40,7 @@ struct Stage {
     // The height the box asked for and its cover, each time that height changed.
     QList<QPair<int, qreal>> steps;
     explicit Stage(int rows) : box(new FoldBox(&host)) {
+        box->setBackdrop([this] { return host.palette().color(QPalette::Window); });
         auto *layout = new QVBoxLayout(&host);
         layout->setContentsMargins(0, 0, 0, 0);
         add_rows(box, rows);

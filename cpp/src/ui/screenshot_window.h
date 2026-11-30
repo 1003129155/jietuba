@@ -79,8 +79,9 @@ public:
     std::optional<QString> matching_capture_mouse_action(QInputEvent *event, const QString &gesture) const;
     void start_gif_record_mode();
     void start_long_screenshot_mode();
-    // A confirmed selection goes straight to the recording window instead of the toolbar.
-    void set_record_after_selection(bool record) { record_after_selection_ = record; }
+    // A confirmed selection runs one of capture_request_actions() in place of the toolbar; empty or "edit"
+    // shows the toolbar. The overlay translation stays on the capture, so it comes with the toolbar.
+    void set_action_after_selection(const QString &action) { action_after_selection_ = action; }
 
     // CanvasHost
     Toolbar *canvas_toolbar() const override { return toolbar; }
@@ -142,6 +143,7 @@ private:
     void safe_activate_and_focus();
     void on_selection_dragging_changed(bool is_dragging);
     void on_selection_confirmed();
+    void run_action_after_selection(const QString &action);
     void init_smart_selection_at_cursor();
     void init_magnifier_at_cursor();
     void on_tool_changed(const QString &tool_id);
@@ -173,7 +175,7 @@ private:
     // Set by hand_over; deleted with the scene.
     QObject *handover_ = nullptr;
     bool fullscreen_crosshair_ = false;
-    bool record_after_selection_ = false;
+    QString action_after_selection_;
     InitialSelectionGate *initial_selection_gate_ = nullptr;
     std::shared_ptr<SystemCursor> capture_cursor_;
     std::unique_ptr<ScreenshotShortcutHandler> shortcut_handler_;

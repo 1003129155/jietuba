@@ -81,7 +81,9 @@ public:
     bool rename_group(qint64 group_id, const QString &name);
     bool update_group(qint64 group_id, const QString &name, const std::optional<QString> &color = std::nullopt, const std::optional<QString> &icon = std::nullopt,
                       int group_type = 0, const std::optional<FilterRule> &filter_rule = std::nullopt);
-    // The Rust core refuses items the group does not take (see group_accepts).
+    // The Rust core refuses items the group does not take (see group_accepts), and then moves none of them. The items
+    // new to the group go in as one block in the given order, first or last by the clipboard_group_add_position setting.
+    bool move_items_to_group(const QList<qint64> &item_ids, std::optional<qint64> group_id);
     bool move_to_group(qint64 item_id, std::optional<qint64> group_id = std::nullopt);
     bool move_group_between(qint64 group_id, std::optional<qint64> before_id = std::nullopt, std::optional<qint64> after_id = std::nullopt);
     bool move_item_between(qint64 item_id, std::optional<qint64> before_id = std::nullopt, std::optional<qint64> after_id = std::nullopt);
@@ -95,6 +97,8 @@ public:
     static quint64 max_stitched_pixels();
     // pyclipboard.set_clipboard_text; false with *error on failure.
     static bool set_clipboard_text(const QString &text, QString *error = nullptr);
+    // The same; the program's own history skips this write.
+    static bool set_clipboard_text_unrecorded(const QString &text, QString *error = nullptr);
 
 private:
     ClipboardManager();

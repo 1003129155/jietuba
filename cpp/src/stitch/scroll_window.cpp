@@ -28,6 +28,7 @@
 #include <QApplication>
 #include <QCursor>
 #include <QDateTime>
+#include <QEventLoopLocker>
 #include <QGuiApplication>
 #include <QFileInfo>
 #include <QLinearGradient>
@@ -1436,8 +1437,9 @@ void ScrollCaptureWindow::on_save() {
     ToolSettingsManager *config = config_manager ? config_manager : get_tool_settings_manager();
     cleanup();
     hide();
-    // The save window runs once this click has returned, owning nothing of the closing window.
-    QTimer::singleShot(0, qApp, [image, base_name, config] {
+    // The save window runs once this click has returned, owning nothing of the closing window; the
+    // application is held meanwhile.
+    QTimer::singleShot(0, qApp, [hold = std::make_shared<QEventLoopLocker>(), image, base_name, config] {
         ActionTools::save_image_interactively(nullptr, image, base_name, config, std::make_shared<SaveService>(*config));
     });
     emit finished();

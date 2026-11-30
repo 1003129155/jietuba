@@ -8,7 +8,6 @@
 #include "core/shortcut_manager.h"
 #include <QAction>
 #include <QDateEdit>
-#include <QElapsedTimer>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -18,6 +17,7 @@
 #include <QPushButton>
 #include <QSet>
 #include <QSettings>
+#include <QStackedWidget>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -33,10 +33,12 @@ class ToolSettingsManager;
 namespace jietuba::clipboard {
 class ClipboardItemDelegate;
 class ClipboardMouseController;
+class EmojiPage;
 class SelectionBar;
 class ClipboardWindow;
 class GroupBar;
 class ManageDialog;
+class SettingPanel;
 
 inline const QString QUICK_EDIT_SHORTCUT = "inapp_clipboard_quick_edit";
 inline const QString SEARCH_SHORTCUT = "inapp_clipboard_search";
@@ -61,7 +63,7 @@ private:
 // The direct pick character of a key: "1"-"9" or "a"-"z"; empty for other keys.
 QString pick_char(int key);
 
-// The clipboard history window: the list, search and filters, the group bar and the gear menu.
+// The clipboard history window: the list, search and filters, the group bar and the gear panel.
 class ClipboardWindow : public QWidget {
     Q_OBJECT
 public:
@@ -83,6 +85,8 @@ public:
     QHBoxLayout *content_layout = nullptr;
     QWidget *left_widget = nullptr;
     QVBoxLayout *left_layout = nullptr;
+    // The list and the emoji page; the current page is which one is in view.
+    QStackedWidget *page_stack = nullptr;
     QListWidget *list_widget = nullptr;
     ClipboardItemDelegate *item_delegate = nullptr;
     SelectionManager *selection_manager = nullptr;
@@ -107,8 +111,20 @@ public:
     QPushButton *clear_search_btn = nullptr;
     SelectionBar *selection_bar = nullptr;
     QPushButton *menu_btn = nullptr;
+    QToolButton *emoji_toggle_btn = nullptr;
+    // The panel the gear opens; null while closed.
+    SettingPanel *settings_panel() const;
     GroupBar *group_bar = nullptr;
     QuickEditPopup *quick_edit_popup = nullptr;
+    // Built the first time it is shown.
+    EmojiPage *emoji_page = nullptr;
+    bool emoji_page_active() const;
+    // Drops the emoji page's drawn emoji once the window has been hidden this long.
+    QTimer *emoji_release_timer() const { return emoji_release_timer_; }
+    // In place of the list, while the emoji toggle beside the search box is on.
+    void show_emoji_page();
+    // Back to the list of the current group.
+    void leave_emoji_page();
 
     // Re-reads the settings the window keeps (after the settings window is accepted).
     void load_settings();
@@ -220,6 +236,13 @@ private:
     void show_type_filter_menu();
     void set_type_filter(int index);
     void on_group_switched(std::optional<qint64> group_id);
+    void ensure_emoji_page();
+    void set_emoji_strip_open(bool open);
+    // Everything that follows the page in view: the search box's hint and keys, the funnel's check, tooltip and
+    // icon (time filters or emoji categories), the time filter bar and the emoji button.
+    void sync_page_controls();
+    // By value: Recently Used rebuilds the grid whose cell the emoji came from.
+    void paste_emoji(QString emoji);
     void on_add_group_clicked();
     void on_add_item_clicked();
     void on_clear_clicked();
@@ -252,7 +275,6 @@ private:
     void open_file_item(qint64 item_id);
     void paste_item_to_clipboard(qint64 item_id);
     void open_file_location(qint64 item_id);
-    void warmup_offscreen_once();
     void reveal_window();
     void position_on_show();
     void position_at_cursor();
@@ -268,25 +290,24 @@ private:
     void apply_list_item_data(QListWidgetItem *list_item, const ClipboardItem &item) const;
 
     bool is_loading_ = false;
+    bool time_filter_open_ = false;
+    QTimer *emoji_release_timer_ = nullptr;
     // Refresh requests from the manage window while hidden are skipped; the next show reloads the list.
     bool ignore_manage_refresh_when_hidden_ = true;
     int auto_fill_max_pages_ = 3;
     int auto_fill_remaining_ = 3;
-    bool offscreen_warmup_in_progress_ = false;
     bool dragging_ = false;
     // Where the mouse last was, to tell real movement from the list scrolling under a still mouse.
     std::optional<QPoint> pointer_pos_;
     // The row the mouse is over; -1 over blank space or outside the list.
     int pointer_row_ = -1;
-    inline static bool offscreen_warmup_done_ = false;
     FramelessMixin frameless_;
     std::unique_ptr<QSettings> qsettings_;
     std::optional<int> saved_x_, saved_y_;
     int saved_width_ = 450, saved_height_ = 600;
     QHBoxLayout *time_filter_layout_ = nullptr;
     QHBoxLayout *bottom_layout_ = nullptr;
-    QPointer<QMenu> settings_menu_;
-    std::optional<QElapsedTimer> menu_close_time_;
+    QPointer<SettingPanel> settings_panel_;
     QTimer *search_timer_ = nullptr;
     std::unique_ptr<ClipboardShortcutHandler> shortcut_handler_;
 };

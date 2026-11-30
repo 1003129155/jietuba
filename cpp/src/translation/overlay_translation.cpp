@@ -1,4 +1,6 @@
 #include "translation/overlay_translation.h"
+#include "core/i18n.h"
+#include "core/logger.h"
 #include "ocr/ocr_line_geometry.h"
 #include "translation/line_grouping.h"
 #include <QFont>
@@ -18,8 +20,8 @@
 
 namespace jietuba {
 namespace {
-// A translation is set no smaller than this, nor than its source when that is smaller still;
-// one that does not fit even so leaves the original on the image and is shown as text.
+// Every way of placing a translation is tried at no smaller than this, or than its source when
+// that is smaller still, before any is tried smaller: below it text is hard to read.
 constexpr int MIN_OVERLAY_FONT = 8;
 constexpr int MAX_OVERLAY_FONT = 96;
 // The size texts are measured at before being scaled to their boxes.
@@ -43,10 +45,6 @@ constexpr int SAME_RUN_COLOR = 14;
 constexpr int PLAIN_TOLERANCE = 24;
 // A pixel this close per channel to a blend of the page and the ink colour is ink.
 constexpr int INK_BLEND_TOLERANCE = 40;
-// Room taken beside a block ends where the page steps by more than this from one pixel to the
-// next: a gradient changes a little at a time, the edge of a button or a bubble all at once, even
-// one within PLAIN_TOLERANCE of the page.
-constexpr int EDGE_STEP = 8;
 
 int channel_distance(QRgb a, QRgb b) {
     return std::max({std::abs(qRed(a) - qRed(b)), std::abs(qGreen(a) - qGreen(b)), std::abs(qBlue(a) - qBlue(b))});
@@ -330,57 +328,34 @@ Qt::Alignment paragraph_alignment(const OverlayTextBlock &block) {
     return Qt::AlignLeft;
 }
 
-// How far a one-line block may run on to its right (or left), up to wanted pixels: over the
-// plain page only, and stopping short of the next text. A label is often a word or two, and its
-// translation rarely is; shrunk into the label's own width it could not be read.
-int room_beside(const QImage &source, const QRect &block, const QColor &background, const QVector<QRect> &other_text, int wanted, bool right) {
-    int limit = std::min(wanted, right ? source.width() - 1 - block.right() : block.left());
+// How far a one-line block may run on to its right (or left), up to wanted pixels, stopping short
+// of the next text and the edge of the image; whatever else lies there is painted over. A label is
+// often a word or two, and its translation rarely is; shrunk into the label's own width it could
+// not be read.
+int room_beside(const QSize &image, const QRect &block, const QVector<QRect> &other_text, int wanted, bool right) {
+    int limit = std::min(wanted, right ? image.width() - 1 - block.right() : block.left());
     const int gap = std::max(4, block.height() / 2);
     for (const auto &other : other_text) {
         if (other.top() > block.bottom() || other.bottom() < block.top()) continue;
         if (right && other.right() > block.right()) limit = std::min(limit, other.left() - block.right() - gap);
         if (!right && other.left() < block.left()) limit = std::min(limit, block.left() - other.right() - gap);
     }
-    const QRgb page = background.rgb();
-    int room = 0;
-    for (; room < limit; ++room) {
-        const int x = right ? block.right() + 1 + room : block.left() - 1 - room;
-        const int previous = right ? x - 1 : x + 1;
-        bool plain = true;
-        for (int y = block.top(); y <= block.bottom() && plain; y += 2) {
-            const QRgb pixel = source.pixel(x, y);
-            plain = channel_distance(pixel, page) <= PLAIN_TOLERANCE && (room == 0 || channel_distance(pixel, source.pixel(previous, y)) <= EDGE_STEP);
-        }
-        if (!plain) break;
-    }
-    // Not right up against whatever stopped it.
-    return room < limit ? std::max(0, room - gap) : std::max(0, room);
+    return std::max(0, limit);
 }
 
-// How far a block may run on below (or above) it, up to wanted pixels: over the plain page only,
-// and stopping gap short of whatever lies there. Text within beside pixels to either side stops it
-// too: a line continued next to another paragraph would read as part of it.
-int room_vertical(const QImage &source, const QRect &block, const QColor &background, const QVector<QRect> &other_text, int wanted, int gap, bool down, int beside) {
+// How far a block may run on below (or above) it, up to wanted pixels, stopping gap short of the
+// next text and at the edge of the image; text reaching over the block's edge leaves no room on
+// that side. Text within beside pixels to either side stops it too: a line continued next to
+// another paragraph would read as part of it.
+int room_vertical(const QSize &image, const QRect &block, const QVector<QRect> &other_text, int wanted, int gap, bool down, int beside) {
     if (wanted <= 0) return 0;
-    int limit = std::min(wanted, down ? source.height() - 1 - block.bottom() : block.top());
+    int limit = std::min(wanted, down ? image.height() - 1 - block.bottom() : block.top());
     for (const auto &other : other_text) {
         if (other.right() < block.left() - beside || other.left() > block.right() + beside) continue;
-        if (down && other.top() > block.bottom()) limit = std::min(limit, other.top() - block.bottom() - 1 - gap);
-        if (!down && other.bottom() < block.top()) limit = std::min(limit, block.top() - other.bottom() - 1 - gap);
+        if (down && other.bottom() > block.bottom()) limit = std::min(limit, other.top() - block.bottom() - 1 - gap);
+        if (!down && other.top() < block.top()) limit = std::min(limit, block.top() - other.bottom() - 1 - gap);
     }
-    const QRgb page = background.rgb();
-    int room = 0;
-    for (; room < limit; ++room) {
-        const int y = down ? block.bottom() + 1 + room : block.top() - 1 - room;
-        const int previous = down ? y - 1 : y + 1;
-        bool plain = true;
-        for (int x = block.left(); x <= block.right() && plain; x += 2) {
-            const QRgb pixel = source.pixel(x, y);
-            plain = channel_distance(pixel, page) <= PLAIN_TOLERANCE && (room == 0 || channel_distance(pixel, source.pixel(x, previous)) <= EDGE_STEP);
-        }
-        if (!plain) break;
-    }
-    return room < limit ? std::max(0, room - gap) : std::max(0, room);
+    return std::max(0, limit);
 }
 
 // The stretch of row free of other text, the one the line itself stands in most: another
@@ -419,13 +394,30 @@ qreal text_width(const QFontMetricsF &metrics, const QString &text, const QRectF
     return std::max(metrics.horizontalAdvance(text), ink.right()) - std::min(0.0, ink.left());
 }
 
-bool is_short_label(const OverlayTextBlock &block);
+bool has_line_break(const QString &text) { return text.contains('\n') || text.contains('\r') || text.contains(QChar::LineSeparator); }
 
-// below and above give how much plain page there is under and over the block, up to the wanted
-// pixels; without them the translation stays on the block's own rows.
+// One line of at most three words or six CJK characters.
+bool is_short_label(const OverlayTextBlock &block) {
+    if (block.lines > 1 || block.line_rects.size() > 1) return false;
+    int words = 0, cjk = 0;
+    bool in_word = false;
+    for (const QChar c : block.source) {
+        const bool letter = c.isLetterOrNumber() && !is_cjk(c);
+        if (letter && !in_word) ++words;
+        in_word = letter;
+        if (is_cjk(c) && c.isLetterOrNumber()) ++cjk;
+    }
+    return words <= 3 && cjk <= 6;
+}
+
+// Whether text set in font, each line drawn from its origin, stays clear of what it must not cover.
+using InkClear = std::function<bool(const QFont &font, const QStringList &lines, const QVector<QPointF> &origins)>;
+
+// below and above give how much room there is under and over the block, up to the wanted pixels;
+// without them the translation stays on the block's own rows.
 bool lay_out(OverlayPaintedBlock &entry, const OverlayTextBlock &block, const QString &family, const QVector<QRect> &other_text,
              const std::function<int(int wanted, bool right)> &room, const std::function<int(int wanted)> &below = {},
-             const std::function<int(int wanted)> &above = {}) {
+             const std::function<int(int wanted)> &above = {}, const InkClear &clear = {}) {
     const int cap = std::min(static_cast<int>(std::floor(source_font_size(block))), MAX_OVERLAY_FONT);
     if (cap < 1) return false;
     const bool one_line = block.line_rects.size() == 1;
@@ -433,7 +425,6 @@ bool lay_out(OverlayPaintedBlock &entry, const OverlayTextBlock &block, const QS
     // centred on it when it also runs on to the right.
     std::optional<Qt::Alignment> one_line_alignment;
     if (one_line) {
-        if (entry.text.contains('\n') || entry.text.contains('\r') || entry.text.contains(QChar::LineSeparator)) return false;
         const QFontMetricsF metrics(sized(family, cap));
         const int missing = static_cast<int>(std::ceil(text_width(metrics, entry.text, metrics.tightBoundingRect(entry.text)) - entry.area.width()));
         if (missing > 0) {
@@ -471,6 +462,8 @@ bool lay_out(OverlayPaintedBlock &entry, const OverlayTextBlock &block, const QS
     bool wrap_one_line = false;
     const auto place =[&](int size, const QVector<QRectF> &at) -> std::optional<Fit> {
         if (at.isEmpty()) return std::nullopt;
+        // A label's translation breaks into rows only where wrapping is allowed.
+        if (one_line && !wrap_one_line && has_line_break(entry.text)) return std::nullopt;
         QVector<double> row_widths;
         for (const auto &row : at) row_widths.append(row.width());
         const auto font = sized(family, size);
@@ -493,11 +486,13 @@ bool lay_out(OverlayPaintedBlock &entry, const OverlayTextBlock &block, const QS
             previous_bottom = placed_ink.bottom();
             origins.append(origin);
         }
+        if (clear && !clear(font, lines, origins)) return std::nullopt;
         return Fit{font, lines, at.mid(0, lines.size()), std::move(origins)};
     };
+    int smallest = MIN_OVERLAY_FONT;
     const auto search =[&](const std::function<QVector<QRectF>(int)> &rows_at) {
         std::optional<Fit> best;
-        for (int low = std::min(MIN_OVERLAY_FONT, cap), high = cap; low <= high;) {
+        for (int low = std::min(smallest, cap), high = cap; low <= high;) {
             const int size = (low + high) / 2;
             if (auto fit = place(size, rows_at(size))) {
                 best = std::move(fit);
@@ -511,8 +506,6 @@ bool lay_out(OverlayPaintedBlock &entry, const OverlayTextBlock &block, const QS
     const auto better = [](const std::optional<Fit> &candidate, const std::optional<Fit> &current) {
         return candidate && (!current || candidate->font.pixelSize() > current->font.pixelSize());
     };
-    auto best = search([&](int) { return rows; });
-
     const double row_height = std::max(1.0, block.line_height);
     const double pitch = block.line_rects.size() >= 2
         ? std::max(row_height, (block.line_rects.last().top() - block.line_rects.first().top()) / (block.line_rects.size() - 1))
@@ -527,67 +520,97 @@ bool lay_out(OverlayPaintedBlock &entry, const OverlayTextBlock &block, const QS
         }
         return at;
     };
-    // Set smaller, a paragraph holds more lines than it had.
-    if (!one_line && (!best || best->font.pixelSize() < cap)) {
-        auto reflowed = search([&](int size) { return repitched(entry.area, size); });
-        if (better(reflowed, best)) best = std::move(reflowed);
-    }
-    // Still smaller than the original: more rows over the plain page below it and then above it.
-    // Above, only as much as the size reached needs. A label stays one line, and a single line only
-    // runs on downwards: above it is usually the text it follows.
-    if (below && (!one_line || !is_short_label(block)) && (!best || best->font.pixelSize() < cap)) {
-        wrap_one_line = one_line;
-        const auto kept_alignment = entry.alignment;
-        if (one_line) entry.alignment = Qt::AlignLeft;
-        const int wanted = std::max(static_cast<int>(std::ceil(2 * pitch)), static_cast<int>(std::ceil(entry.area.height())));
-        const int down = below(wanted);
-        const int up_room = above && !one_line ? above(wanted - down) : 0;
-        const auto row_at = [&](double top, const QRectF &grown) {
-            const QRectF row(grown.left(), top, grown.width(), row_height);
-            return free_stretch(row, row, protected_text);
-        };
-        const auto attempt = [&](int up) {
-            const QRectF grown = entry.area.adjusted(0, -up, 0, down);
-            QVector<QRectF> continued;
-            for (double top = block.line_rects.first().top() - pitch; top >= grown.top() - 0.5; top -= pitch) continued.prepend(row_at(top, grown));
-            continued += rows;
-            for (double top = block.line_rects.last().top() + pitch; top + row_height <= grown.bottom() + 0.5; top += pitch) continued.append(row_at(top, grown));
-            std::optional<Fit> fit;
-            if (continued.size() > rows.size()) fit = search([&](int) { return continued; });
-            auto reflowed = search([&](int size) { return repitched(grown, size); });
-            if (better(reflowed, fit)) fit = std::move(reflowed);
-            return fit;
-        };
-        if (down > 0 || up_room > 0) {
-            auto borrowed = attempt(up_room);
-            if (borrowed && up_room > 0) {
-                const int size = borrowed->font.pixelSize();
-                int low = 0, high = up_room;
-                while (low < high) {
-                    const int middle = (low + high) / 2;
-                    const auto fit = attempt(middle);
-                    if (fit && fit->font.pixelSize() >= size) high = middle;
-                    else low = middle + 1;
-                }
-                if (low < up_room) borrowed = attempt(low);
-            }
-            // A line is only broken onto more rows for a clearly larger size.
-            const bool worth = !one_line || !best || (borrowed && borrowed->font.pixelSize() * 5 >= best->font.pixelSize() * 6);
-            if (worth && better(borrowed, best)) {
-                best = std::move(borrowed);
-                const double first = best->rects.first().top(), last = best->rects.last().bottom();
-                if (last > entry.area.bottom()) {
-                    entry.area.setBottom(last);
-                    entry.cover.setBottom(std::max(entry.cover.bottom(), static_cast<int>(std::ceil(last)) + 1));
-                }
-                if (first < entry.area.top()) {
-                    entry.area.setTop(first);
-                    entry.cover.setTop(std::min(entry.cover.top(), static_cast<int>(std::floor(first)) - 1));
-                }
-                entry.background_region = QRegion(entry.cover).subtracted(protected_text);
-            }
+    // Rows as tall as the font's own lines, stacked in the middle of area. Rows scaled from the
+    // original's are too short for small text, whose glyphs round up to whole pixels.
+    const auto stacked = [&](const QRectF &area, int size) {
+        const double height = std::max(1.0, QFontMetricsF(sized(family, size)).height());
+        const int count = static_cast<int>(std::floor((area.height() + 0.5) / height));
+        QVector<QRectF> at;
+        for (int row = 0; row < count; ++row) {
+            const QRectF line(area.left(), area.top() + (area.height() - count * height) / 2 + row * height, area.width(), height);
+            at.append(free_stretch(line, line, protected_text));
         }
-        if (one_line && (!best || best->lines.size() <= 1)) entry.alignment = kept_alignment;
+        return at;
+    };
+    // The largest size any of the ways of setting it reaches, each no smaller than smallest.
+    const auto arrange = [&] {
+        wrap_one_line = false;
+        auto best = search([&](int) { return rows; });
+        // Set smaller, a paragraph holds more lines than it had.
+        if (!one_line && (!best || best->font.pixelSize() < cap)) {
+            auto reflowed = search([&](int size) { return repitched(entry.area, size); });
+            if (better(reflowed, best)) best = std::move(reflowed);
+        }
+        // Still smaller than the original: more rows below it and then above it.
+        // Above, only as much as the size reached needs. A label stays one line, and a single line only
+        // runs on downwards: above it is usually the text it follows.
+        if (below && (!one_line || !is_short_label(block)) && (!best || best->font.pixelSize() < cap)) {
+            wrap_one_line = one_line;
+            const auto kept_alignment = entry.alignment;
+            if (one_line) entry.alignment = Qt::AlignLeft;
+            const int wanted = std::max(static_cast<int>(std::ceil(2 * pitch)), static_cast<int>(std::ceil(entry.area.height())));
+            const int down = below(wanted);
+            const int up_room = above && !one_line ? above(wanted - down) : 0;
+            const auto row_at = [&](double top, const QRectF &grown) {
+                const QRectF row(grown.left(), top, grown.width(), row_height);
+                return free_stretch(row, row, protected_text);
+            };
+            const auto attempt = [&](int up) {
+                const QRectF grown = entry.area.adjusted(0, -up, 0, down);
+                QVector<QRectF> continued;
+                for (double top = block.line_rects.first().top() - pitch; top >= grown.top() - 0.5; top -= pitch) continued.prepend(row_at(top, grown));
+                continued += rows;
+                for (double top = block.line_rects.last().top() + pitch; top + row_height <= grown.bottom() + 0.5; top += pitch) continued.append(row_at(top, grown));
+                std::optional<Fit> fit;
+                if (continued.size() > rows.size()) fit = search([&](int) { return continued; });
+                auto reflowed = search([&](int size) { return repitched(grown, size); });
+                if (better(reflowed, fit)) fit = std::move(reflowed);
+                return fit;
+            };
+            if (down > 0 || up_room > 0) {
+                auto borrowed = attempt(up_room);
+                if (borrowed && up_room > 0) {
+                    const int size = borrowed->font.pixelSize();
+                    int low = 0, high = up_room;
+                    while (low < high) {
+                        const int middle = (low + high) / 2;
+                        const auto fit = attempt(middle);
+                        if (fit && fit->font.pixelSize() >= size) high = middle;
+                        else low = middle + 1;
+                    }
+                    if (low < up_room) borrowed = attempt(low);
+                }
+                // A line is only broken onto more rows for a clearly larger size.
+                const bool worth = !one_line || !best || (borrowed && borrowed->font.pixelSize() * 5 >= best->font.pixelSize() * 6);
+                if (worth && better(borrowed, best)) {
+                    best = std::move(borrowed);
+                    const double first = best->rects.first().top(), last = best->rects.last().bottom();
+                    if (last > entry.area.bottom()) {
+                        entry.area.setBottom(last);
+                        entry.cover.setBottom(std::max(entry.cover.bottom(), static_cast<int>(std::ceil(last)) + 1));
+                    }
+                    if (first < entry.area.top()) {
+                        entry.area.setTop(first);
+                        entry.cover.setTop(std::min(entry.cover.top(), static_cast<int>(std::floor(first)) - 1));
+                    }
+                    entry.background_region = QRegion(entry.cover).subtracted(protected_text);
+                }
+            }
+            if (one_line && (!best || best->lines.size() <= 1)) entry.alignment = kept_alignment;
+        }
+        return best;
+    };
+    auto best = arrange();
+    // Nothing fits at a readable size: the translation is set as small as it has to be rather than
+    // left out, and a single line may then also break between words onto rows of its own box.
+    if (!best) {
+        smallest = 1;
+        best = arrange();
+        if (one_line) {
+            wrap_one_line = true;
+            auto broken = search([&](int size) { return stacked(entry.area, size); });
+            if (better(broken, best)) best = std::move(broken);
+        }
     }
     if (!best) return false;
     entry.font = best->font;
@@ -617,6 +640,10 @@ std::optional<OverlayOrientedLine> oriented_line(const OcrLine &line) {
     }
     const auto frame = line_frame(box, false);
     if (!frame.valid() || (!line.vertical && frame.along == QPointF(1, 0) && frame.across == QPointF(0, 1))) return std::nullopt;
+    // A line rising or falling by no more than a third of its thickness is laid out flat: its
+    // bounding box still hugs it, and a flat line can run on into the room beside it. A short label
+    // boxed with a pixel of lean leans by degrees.
+    if (!line.vertical && frame.along.x() > 0 && frame.across.y() > 0 && std::abs(frame.along.y()) * frame.length <= frame.thickness / 3) return std::nullopt;
     const QPolygonF local({{0, 0}, {frame.length, 0}, {frame.length, frame.thickness}, {0, frame.thickness}});
     OverlayOrientedLine result{QPolygonF(box), QSizeF(frame.length, frame.thickness), {}, line.vertical};
     if (!QTransform::quadToQuad(local, result.quad, result.to_image)) return std::nullopt;
@@ -635,13 +662,13 @@ QStringList graphemes(const QString &text) {
     return result;
 }
 
-bool lay_out_vertical(OverlayPaintedBlock &entry, const QString &source, const QString &family) {
+bool lay_out_vertical(OverlayPaintedBlock &entry, const QString &source, const QString &family, const InkClear &clear) {
     const auto clusters = graphemes(entry.text);
-    if (clusters.isEmpty() || entry.text.contains('\n') || entry.text.contains('\r') || entry.text.contains(QChar::LineSeparator)) return false;
+    if (clusters.isEmpty()) return false;
     const auto cells = std::max(clusters.size(), graphemes(source).size());
     const qreal pitch = entry.area.height() / cells;
     const int cap = std::min(MAX_OVERLAY_FONT, static_cast<int>(std::floor(std::min(entry.area.width(), pitch) * SIZE_PER_BOX_HEIGHT)));
-    for (int size = cap; size >= std::min(MIN_OVERLAY_FONT, cap) && size >= 1; --size) {
+    for (int size = cap; size >= 1; --size) {
         const auto font = sized(family, size);
         const QFontMetricsF metrics(font);
         QVector<QPointF> origins;
@@ -650,7 +677,7 @@ bool lay_out_vertical(OverlayPaintedBlock &entry, const QString &source, const Q
             if (ink.width() > entry.area.width() || ink.height() > pitch) break;
             origins.append(QPointF(entry.area.center().x(), pitch * (index + 0.5)) - ink.center());
         }
-        if (origins.size() != clusters.size()) continue;
+        if (origins.size() != clusters.size() || !clear(font, clusters, origins)) continue;
         entry.font = font;
         entry.lines = clusters;
         entry.line_origins = std::move(origins);
@@ -663,22 +690,6 @@ std::optional<OverlayPaintedBlock> plan_oriented_block(const QImage &source, con
                                                       const QString &text, const QString &family) {
     const auto &block = blocks[index];
     const auto &line = *block.oriented_line;
-    OverlayPaintedBlock entry;
-    entry.text = text;
-    entry.area = QRectF(QPointF(0, 0), line.size);
-    entry.cover = entry.area.toAlignedRect();
-    if (line.vertical) {
-        if (!lay_out_vertical(entry, block.source, family)) return std::nullopt;
-    } else {
-        OverlayTextBlock local;
-        local.source = block.source;
-        local.line_texts = {local.source};
-        local.rect = entry.area;
-        local.line_rects = {entry.area};
-        local.line_height = entry.area.height();
-        if (!lay_out(entry, local, family, {}, [](int, bool) { return 0; })) return std::nullopt;
-    }
-
     QRegion cover(line.quad.toPolygon());
     // Keep the antialiased edges of old glyphs inside the cover, including on skewed quads.
     for (int step = 0; step < 2; ++step) {
@@ -693,15 +704,34 @@ std::optional<OverlayPaintedBlock> plan_oriented_block(const QImage &source, con
         const auto &nearby = blocks[other];
         neighbours += nearby.oriented_line ? QRegion(nearby.oriented_line->quad.toPolygon()) : QRegion(nearby.rect.toAlignedRect());
     }
-    entry.background_region = cover.subtracted(neighbours);
-    if (entry.background_region.isEmpty()) return std::nullopt;
-    const QFontMetricsF metrics(entry.font);
-    for (qsizetype row = 0; row < entry.lines.size(); ++row) {
-        const auto ink = metrics.tightBoundingRect(entry.lines[row]).translated(entry.line_origins[row]);
-        const QRegion mapped(line.to_image.map(QPolygonF(ink)).toPolygon());
-        if (!mapped.subtracted(entry.background_region).isEmpty()) return std::nullopt;
+    const QRegion region = cover.subtracted(neighbours);
+    if (region.isEmpty()) return std::nullopt;
+    // A neighbouring box can reach into the quad: the text is set small enough to stay clear of it.
+    const InkClear clear = [&](const QFont &font, const QStringList &lines, const QVector<QPointF> &origins) {
+        const QFontMetricsF metrics(font);
+        for (qsizetype row = 0; row < lines.size(); ++row) {
+            const auto ink = metrics.tightBoundingRect(lines[row]).translated(origins[row]);
+            if (!QRegion(line.to_image.map(QPolygonF(ink)).toPolygon()).subtracted(region).isEmpty()) return false;
+        }
+        return true;
+    };
+    OverlayPaintedBlock entry;
+    entry.text = text;
+    entry.area = QRectF(QPointF(0, 0), line.size);
+    entry.cover = entry.area.toAlignedRect();
+    if (line.vertical) {
+        if (!lay_out_vertical(entry, block.source, family, clear)) return std::nullopt;
+    } else {
+        OverlayTextBlock local;
+        local.source = block.source;
+        local.line_texts = {local.source};
+        local.rect = entry.area;
+        local.line_rects = {entry.area};
+        local.line_height = entry.area.height();
+        if (!lay_out(entry, local, family, {}, [](int, bool) { return 0; }, {}, {}, clear)) return std::nullopt;
     }
-    entry.cover = entry.background_region.boundingRect();
+    entry.background_region = region;
+    entry.cover = region.boundingRect();
     entry.text_to_image = line.to_image;
     const PixelSource pixels{source, line.to_image, neighbours};
     const auto cells = entry.area.toAlignedRect();
@@ -875,24 +905,26 @@ QVector<OverlayTextBlock> group_overlay_blocks(const OcrResult &result) {
     return blocks;
 }
 
+namespace {
+std::optional<OverlayPaintedBlock> skipped(int index) {
+    log_debug(T("覆盖翻译: 第 {index} 个段落没有放译文的位置，保持原样", {{"index", index}}), "OverlayTranslation");
+    return std::nullopt;
+}
+}
+
 std::optional<OverlayPaintedBlock> plan_overlay_block(const QImage &source, const QVector<OverlayTextBlock> &blocks, int index, const QString &target_lang,
-                                                    bool *does_not_fit, const QVector<QRectF> &placed) {
-    if (does_not_fit) *does_not_fit = false;
+                                                    const QVector<QRectF> &placed) {
     if (source.isNull() || index < 0 || index >= blocks.size()) return std::nullopt;
     const QRect bounds(QPoint(0, 0), source.size());
     auto block = blocks[index];
     const auto text = block.translated.trimmed();
     if (text.isEmpty() || text == block.source.trimmed()) return std::nullopt;
     const auto area = block.rect.intersected(bounds);
-    if (area.width() < 2 || area.height() < 2) {
-        if (does_not_fit) *does_not_fit = true;
-        return std::nullopt;
-    }
+    if (area.width() < 2 || area.height() < 2) return skipped(index);
     const auto family = overlay_font_family(target_lang);
     if (block.oriented_line) {
         auto entry = plan_oriented_block(source, blocks, index, text, family);
-        if (does_not_fit) *does_not_fit = !entry;
-        return entry;
+        return entry ? entry : skipped(index);
     }
     // A block built by hand has no line boxes: its lines share its height evenly.
     if (block.line_rects.isEmpty()) {
@@ -925,12 +957,10 @@ std::optional<OverlayPaintedBlock> plan_overlay_block(const QImage &source, cons
     // A single line continued below must not end up next to other text.
     const int beside = block.line_rects.size() <= 1 ? static_cast<int>(std::lround(2 * line_height)) : 0;
     if (!lay_out(entry, block, family, obstacles,
-                 [&](int wanted, bool right) { return room_beside(source, block_rect, entry.background, obstacles, wanted, right); },
-                 [&](int wanted) { return room_vertical(source, entry.cover, entry.background, obstacles, wanted, gap, true, beside); },
-                 [&](int wanted) { return room_vertical(source, entry.cover, entry.background, obstacles, wanted, gap, false, 0); })) {
-        if (does_not_fit) *does_not_fit = true;
-        return std::nullopt;
-    }
+                 [&](int wanted, bool right) { return room_beside(source.size(), block_rect, obstacles, wanted, right); },
+                 [&](int wanted) { return room_vertical(source.size(), entry.cover, obstacles, wanted, gap, true, beside); },
+                 [&](int wanted) { return room_vertical(source.size(), entry.cover, obstacles, wanted, gap, false, 0); }))
+        return skipped(index);
     return entry;
 }
 
@@ -940,26 +970,6 @@ QVector<QRectF> overlay_text_ink(const OverlayPaintedBlock &entry) {
     for (qsizetype line = 0; line < entry.lines.size() && line < entry.line_origins.size(); ++line)
         ink.append(entry.text_to_image.mapRect(metrics.tightBoundingRect(entry.lines[line]).translated(entry.line_origins[line])));
     return ink;
-}
-
-namespace {
-// Every block that changed, sampled from source before anything is drawn.
-QVector<OverlayPaintedBlock> plan_blocks(const QImage &source, const QVector<OverlayTextBlock> &blocks, const QString &target_lang, QVector<int> *unplaced = nullptr) {
-    QVector<OverlayPaintedBlock> painted;
-    painted.reserve(blocks.size());
-    if (unplaced) unplaced->clear();
-    QVector<QRectF> placed;
-    for (int index = 0; index < blocks.size(); ++index) {
-        bool does_not_fit = false;
-        if (const auto entry = plan_overlay_block(source, blocks, index, target_lang, &does_not_fit, placed)) {
-            painted.append(*entry);
-            placed += overlay_text_ink(*entry);
-        } else if (unplaced && does_not_fit) {
-            unplaced->append(index);
-        }
-    }
-    return painted;
-}
 }
 
 void paint_overlay_blocks(QImage &target, const QVector<OverlayPaintedBlock> &painted, const QRegion &clip) {
@@ -980,57 +990,6 @@ void paint_overlay_blocks(QImage &target, const QVector<OverlayPaintedBlock> &pa
             painter.drawText(entry.line_origins[line], entry.lines[line]);
         painter.restore();
     }
-}
-
-QImage render_translation_overlay(const QImage &source, const QVector<OverlayTextBlock> &blocks, const QString &target_lang, int *painted_blocks) {
-    if (painted_blocks) *painted_blocks = 0;
-    const auto painted = plan_blocks(source, blocks, target_lang);
-    if (painted.isEmpty()) return {};
-    QImage layer(source.size(), QImage::Format_ARGB32_Premultiplied);
-    layer.fill(Qt::transparent);
-    paint_overlay_blocks(layer, painted);
-    if (painted_blocks) *painted_blocks = painted.size();
-    return layer;
-}
-
-QImage paint_translations(const QImage &source, const QVector<OverlayTextBlock> &blocks, const QString &target_lang, int *painted_blocks, QVector<int> *unplaced) {
-    if (painted_blocks) *painted_blocks = 0;
-    const auto painted = plan_blocks(source, blocks, target_lang, unplaced);
-    if (painted.isEmpty()) return {};
-    // Painting detaches the copy: the result is the only new buffer, as large as the source. An
-    // opaque source becomes RGB32, which a pin's pixmap shares instead of copying.
-    QImage result = source;
-    if (result.format() != QImage::Format_RGB32 && result.format() != QImage::Format_ARGB32_Premultiplied)
-        result = result.convertToFormat(result.hasAlphaChannel() ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32);
-    paint_overlay_blocks(result, painted);
-    if (painted_blocks) *painted_blocks = painted.size();
-    return result;
-}
-
-namespace {
-bool is_short_label(const OverlayTextBlock &block) {
-    if (block.lines > 1 || block.line_rects.size() > 1) return false;
-    int words = 0, cjk = 0;
-    bool in_word = false;
-    for (const QChar c : block.source) {
-        const bool letter = c.isLetterOrNumber() && !is_cjk(c);
-        if (letter && !in_word) ++words;
-        in_word = letter;
-        if (is_cjk(c) && c.isLetterOrNumber()) ++cjk;
-    }
-    return words <= 3 && cjk <= 6;
-}
-}
-
-QString unplaced_notice(const QVector<OverlayTextBlock> &blocks, const QVector<int> &unplaced) {
-    const bool longer = std::any_of(unplaced.cbegin(), unplaced.cend(), [&](int index) { return !is_short_label(blocks[index]); });
-    return longer ? format_unplaced_translations(blocks, unplaced) : QString();
-}
-
-QString format_unplaced_translations(const QVector<OverlayTextBlock> &blocks, const QVector<int> &unplaced) {
-    QStringList text;
-    for (const int index : unplaced) text.append(blocks[index].source + u'\n' + blocks[index].translated);
-    return text.join(QStringLiteral("\n\n"));
 }
 
 bool mostly_dark(const QImage &image, const QRect &rect) {

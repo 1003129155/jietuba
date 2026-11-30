@@ -13,7 +13,6 @@ QString tr_dialog(const char *text) { return QCoreApplication::translate("Update
 }
 
 UpdateDialog::UpdateDialog(const ReleaseInfo &release) : StandardDialog(nullptr, "", "") {
-    setWindowModality(Qt::NonModal);
     setWindowTitle(tr_dialog("Update Available"));
     setWindowIcon(ResourceManager::get_icon_by_name(QString::fromUtf8("托盘.svg")));
     resize(dialog_scaled(660), dialog_scaled(480));

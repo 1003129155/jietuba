@@ -5,6 +5,7 @@
 #include "core/logger.h"
 #include "core/package_identity.h"
 #include "core/platform_utils.h"
+#include "core/startup_task.h"
 #include "core/updater_process.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
@@ -221,12 +222,18 @@ IllustrationArea *FinishPage::create_illustration() { return new FinishIllus(thi
 void FinishPage::build_controls(QVBoxLayout *layout) {
     // Launch at sign-in.
     autostart_switch_ = new WelcomeToggleSwitch;
-    autostart_switch_->setChecked(config_->get_autostart_enabled());
     QWidget *row = nullptr;
     if (updater_bundled()) row = make_startup_update_card();
     else std::tie(row, autostart_lbl_, autostart_desc_) = make_setting_row_with_refs(welcome_tr("开机自启"), autostart_switch_, welcome_tr("开机后在后台静默启动。"));
     layout->addWidget(row);
-    row->setVisible(!is_packaged());
+    if (is_packaged()) {
+        // The Store build's switch shows the startup task Windows keeps; off until Windows answers.
+        startup_task_ = new StartupTaskSwitch(this);
+        connect(startup_task_, &StartupTaskSwitch::state_changed, this, &FinishPage::show_startup_task);
+        startup_task_->refresh();
+    } else {
+        autostart_switch_->setChecked(config_->get_autostart_enabled());
+    }
     // Show the main window at start.
     show_main_switch_ = new WelcomeToggleSwitch;
     show_main_switch_->setChecked(config_->get_show_main_window());
@@ -280,6 +287,18 @@ QWidget *FinishPage::make_startup_update_card() {
     return card;
 }
 
+void FinishPage::show_startup_task(startup_task::State state) {
+    autostart_switch_->setChecked(startup_task::is_on(state));
+    autostart_switch_->setEnabled(!startup_task::is_locked(state));
+    if (autostart_desc_) autostart_desc_->setText(autostart_description());
+}
+
+QString FinishPage::autostart_description() const {
+    const auto state = startup_task_ ? startup_task_->state() : std::nullopt;
+    const QString reason = state ? startup_task::locked_reason(*state) : QString();
+    return reason.isEmpty() ? welcome_tr("开机后在后台静默启动。") : reason;
+}
+
 void FinishPage::retranslate_startup_tooltips() {
     if (!auto_update_switch_) return;
     for (QWidget *widget : std::initializer_list<QWidget *>{autostart_lbl_, autostart_switch_}) widget->setToolTip(welcome_tr("开机后在后台静默启动。"));
@@ -315,7 +334,7 @@ void FinishPage::retranslate() {
     subtitle_label->setText(page_subtitle());
     if (startup_title_) startup_title_->setText(welcome_tr("开机自启和更新"));
     autostart_lbl_->setText(welcome_tr("开机自启"));
-    if (autostart_desc_) autostart_desc_->setText(welcome_tr("开机后在后台静默启动。"));
+    if (autostart_desc_) autostart_desc_->setText(autostart_description());
     if (auto_update_lbl_) auto_update_lbl_->setText(welcome_tr("自动更新"));
     retranslate_startup_tooltips();
     show_main_lbl_->setText(welcome_tr("启动时显示主界面"));
@@ -339,7 +358,12 @@ void FinishPage::save_preferences() {
 
 void FinishPage::save() {
     save_preferences();
-    const bool desktop_on = desktop_switch_->isChecked() && !is_packaged();
+    if (startup_task_) {
+        // The change finishes on its worker thread after the wizard has closed.
+        startup_task_->request(autostart_switch_->isChecked());
+        return;
+    }
+    const bool desktop_on = desktop_switch_->isChecked();
     const bool run_as_admin = config_->get_run_as_admin();
     // Without elevation the wizard cannot remove the administrator task, which keeps starting the
     // program at sign-in, so autostart stays on instead of being stored as off.

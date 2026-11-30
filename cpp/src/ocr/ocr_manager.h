@@ -2,6 +2,7 @@
 #include "ocr/snipping_tool_ocr.h"
 #include <QImage>
 #include <QJsonObject>
+#include <QPointer>
 #include <QSet>
 #include <QStringList>
 #include <atomic>
@@ -10,6 +11,8 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+
+class QTimer;
 
 namespace jietuba {
 // A recognition result in the reference's dict form: code 100 on success, -1 on error.
@@ -55,6 +58,8 @@ public:
     static inline const QString ENGINE_ONEOCR = "oneocr";
     static inline const QString ENGINE_PP_RUST = "ppocr_rust";
     static inline const QStringList ENGINE_PREFERENCES = {ENGINE_AUTO, ENGINE_ONEOCR, ENGINE_PP_RUST};
+    // The idle wait the settings turn release when idle on with.
+    static constexpr std::chrono::minutes IDLE_RELEASE{30};
     static OCRManager &instance();
     bool is_available() const;
     QStringList get_available_engines() const;
@@ -73,6 +78,10 @@ public:
     void close() { release_engine(); }
     // Releases loaded engines (tens to hundreds of MB); the next recognition reloads per setting.
     void release_engine();
+    // Engines left unused for the wait are released; each load or recognition starts it again. Zero, the
+    // default, keeps the engines loaded until the engine is switched or the app quits.
+    void set_release_when_idle(std::chrono::milliseconds wait);
+    std::chrono::milliseconds release_when_idle() const { return std::chrono::milliseconds(idle_wait_ms_.load()); }
     bool is_engine_loaded() const;
     QString get_memory_status() const;
     // The PP-OCR model to use; nullopt when there is none. Auto picks from the installed models
@@ -86,6 +95,16 @@ public:
 private:
     OCRManager();
     void ensure_preference();
+    // Records a use for the idle timer to find when it runs out; any thread.
+    void note_use();
+    // A freshly loaded engine counts as used and, with release when idle on, starts the idle timer.
+    void note_load();
+    // Runs the idle timer out after wait; any thread.
+    void start_idle_timer(std::chrono::milliseconds wait);
+    // When the idle timer runs out, on a worker thread: releases the engines if none was used for the
+    // whole wait, else the timer starts again for what is left, or for a short while when a load or
+    // recognition holds the lock. Nothing loaded leaves it stopped for the next load to start.
+    void release_if_idle();
     bool ppocr_ready() const;
     // The engine setting in force: the applied preference, else the stored setting.
     QString configured() const;
@@ -128,6 +147,9 @@ private:
     // Whether each engine is loaded, readable without engine_lock_.
     std::atomic_bool pp_loaded_ = false;
     std::atomic_bool one_loaded_ = false;
+    std::atomic<qint64> idle_wait_ms_ = 0;
+    std::atomic<qint64> last_used_ms_ = 0;  // steady clock
+    QPointer<QTimer> idle_timer_;           // main thread only
     std::recursive_mutex engine_lock_;
 };
 
@@ -150,6 +172,7 @@ QStringList get_available_engines();
 bool set_ocr_engine(const QString &engine_type);
 // A subfolder name under models/, empty for the default model.
 void set_ppocr_model(const QString &model_id);
+void set_ocr_release_when_idle(std::chrono::milliseconds wait);
 std::optional<QString> get_current_engine();
 bool initialize_ocr(const QString &engine_type = {});
 OcrResult recognize_text(const QImage &image, const std::atomic_bool *cancelled = nullptr);

@@ -19,7 +19,6 @@
 #include <QImage>
 #include <QPainter>
 #include <QPixmap>
-#include <QPlainTextEdit>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -96,6 +95,25 @@ QImage page(const QSize &size, const QColor &background, const QColor &ink, cons
         painter.drawText(text.second, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, text.first);
     }
     return image;
+}
+
+// Every block planned the way the session does, each keeping clear of the translations before it,
+// drawn on a transparent layer as large as source. Null when nothing was drawn; painted gets the count.
+QImage layer_of(const QImage &source, const QVector<OverlayTextBlock> &blocks, const QString &target_lang, int *painted = nullptr) {
+    QVector<OverlayPaintedBlock> planned;
+    QVector<QRectF> ink;
+    for (int index = 0; index < blocks.size(); ++index) {
+        if (const auto entry = plan_overlay_block(source, blocks, index, target_lang, ink)) {
+            planned.append(*entry);
+            ink += overlay_text_ink(*entry);
+        }
+    }
+    if (painted) *painted = planned.size();
+    if (planned.isEmpty()) return {};
+    QImage layer(source.size(), QImage::Format_ARGB32_Premultiplied);
+    layer.fill(Qt::transparent);
+    paint_overlay_blocks(layer, planned);
+    return layer;
 }
 
 // The layer laid over the source the way applying it does, for comparing against the source.
@@ -195,15 +213,14 @@ private slots:
         const auto forward = plan->text_to_image.map(QPointF(1, 0)) - plan->text_to_image.map(QPointF(0, 0));
         QVERIFY(std::abs(qRadiansToDegrees(std::atan2(forward.y(), forward.x())) - 30) < 0.1);
         QVERIFY(!plan->background_region.intersects(icon));
-        const auto layer = render_translation_overlay(source, blocks, "FR");
+        const auto layer = layer_of(source, blocks, "FR");
         QVERIFY(!layer.isNull());
         const auto rendered = composited(source, layer);
         QCOMPARE(differing_pixels(rendered, source, icon), 0);
         QVERIFY(differing_pixels(rendered, source, blocks[0].rect.toAlignedRect()) > 50);
-        QCOMPARE(paint_translations(source, blocks, "FR"), rendered);
     }
 
-    void skewedTextMapsToItsCornersAndKeepsTheOverflowFallback() {
+    void skewedTextMapsToItsCornersAndShrinksToStayInside() {
         const QVector<QPointF> quad{{30, 30}, {156, 49}, {145, 76}, {28, 52}};
         auto skewed = line("Open", {});
         skewed.box = quad;
@@ -220,9 +237,32 @@ private slots:
             QVERIFY(QLineF(corners.at(index), quad.at(index)).length() < 0.1);
 
         blocks[0].translated = QString("Open the file in another application ").repeated(12);
-        QVector<int> unplaced;
-        QVERIFY(paint_translations(source, blocks, "FR", nullptr, &unplaced).isNull());
-        QCOMPARE(unplaced, QVector<int>{0});
+        const auto longer = plan_overlay_block(source, blocks, 0, "FR");
+        QVERIFY(longer.has_value());
+        QVERIFY2(longer->font.pixelSize() < plan->font.pixelSize(), qPrintable(QString::number(longer->font.pixelSize())));
+        for (const auto &ink : overlay_text_ink(*longer)) QVERIFY(longer->cover.adjusted(-1, -1, 1, 1).contains(ink.toAlignedRect()));
+        int painted = 0;
+        QVERIFY(!layer_of(source, blocks, "FR", &painted).isNull());
+        QCOMPARE(painted, 1);
+    }
+
+    // A short label boxed with a pixel of lean leans by degrees, yet is laid out flat: its
+    // translation runs on beside it like any other label's.
+    void aLabelBoxedWithALittleLeanIsLaidOutFlat() {
+        auto leaning = line("Esc", {});
+        leaning.box = {{20, 40}, {50, 41}, {50, 57}, {20, 56}};
+        auto blocks = group_overlay_blocks(result_of({leaning}));
+        QCOMPARE(blocks.size(), 1);
+        QVERIFY(!blocks[0].oriented_line);
+        blocks[0].translated = "Touche d'echappement";
+        QImage source(300, 100, QImage::Format_ARGB32_Premultiplied);
+        source.fill(Qt::white);
+        const auto planned = plan_overlay_block(source, blocks, 0, "FR");
+        QVERIFY(planned.has_value());
+        QVERIFY(planned->text_to_image.isIdentity());
+        QCOMPARE(planned->lines.size(), 1);
+        QVERIFY2(planned->font.pixelSize() >= 12, qPrintable(QString::number(planned->font.pixelSize())));
+        QVERIFY(planned->line_rects.first().right() > 90);
     }
 
     void verticalTextKeepsGraphemesUprightAndMovesDownTheColumn() {
@@ -243,7 +283,7 @@ private slots:
         const auto second = metrics.tightBoundingRect(plan->lines[1]).translated(plan->line_origins[1]).center();
         QCOMPARE(first.x(), second.x());
         QCOMPARE(second.y() - first.y(), 33.0);
-        const auto layer = render_translation_overlay(source, blocks, "EN");
+        const auto layer = layer_of(source, blocks, "EN");
         QVERIFY(!layer.isNull());
         QVERIFY(differing_pixels(source, composited(source, layer), blocks[0].rect.toAlignedRect()) > 50);
     }
@@ -446,7 +486,7 @@ private slots:
         const QColor background(255, 255, 255);
         const auto source = page(QSize(320, 120), background, QColor(20, 20, 20), {{"Hello world", QRectF(10, 10, 260, 18)}});
         int painted = 0;
-        const auto layer = render_translation_overlay(source, {block_of("Hello world", "Bonjour le monde", QRectF(10, 10, 260, 18), 18)}, "FR", &painted);
+        const auto layer = layer_of(source, {block_of("Hello world", "Bonjour le monde", QRectF(10, 10, 260, 18), 18)}, "FR", &painted);
         QCOMPARE(painted, 1);
         QCOMPARE(layer.size(), source.size());
         // Nothing outside the block is touched, so the rest of the capture stays as captured.
@@ -459,52 +499,17 @@ private slots:
         QVERIFY(differing_pixels(composited(source, layer), source, QRect(8, 6, 264, 26)) > 20);
     }
 
-    void paintsStraightOntoACopyOfTheSource() {
-        const auto source = page(QSize(320, 120), Qt::white, QColor(20, 20, 20), {{"Hello world", QRectF(10, 10, 260, 18)}});
-        const auto before = source.copy();
-        int painted = 0;
-        const auto translated = paint_translations(source, {block_of("Hello world", "Bonjour le monde", QRectF(10, 10, 260, 18), 18)}, "FR", &painted);
-        QCOMPARE(painted, 1);
-        QCOMPARE(translated.size(), source.size());
-        QCOMPARE(source, before);
-        // The block is rewritten on the page's colour; everything below it is the source as it was.
-        QVERIFY(differing_pixels(translated, source, QRect(8, 6, 264, 26)) > 20);
-        QVERIFY(near(QColor(translated.pixel(9, 8)), Qt::white));
-        QCOMPARE(translated.copy(QRect(0, 60, 320, 60)), source.copy(QRect(0, 60, 320, 60)));
-        // Nothing changed, nothing to show.
-        QVERIFY(paint_translations(source, {block_of("Hello world", "Hello world", QRectF(10, 10, 260, 18), 18)}, "FR", &painted).isNull());
-        QCOMPARE(painted, 0);
-    }
-
-    // A long screenshot arrives as RGB888 and is pinned: the pixmap made of the result must not
-    // need a second copy of it.
-    void anOpaqueSourceIsPaintedAsRgb32AndAPixmapSharesIt() {
-        const auto page_image = page(QSize(320, 120), Qt::white, QColor(20, 20, 20), {{"Hello world", QRectF(10, 10, 260, 18)}});
-        const QVector<OverlayTextBlock> blocks{block_of("Hello world", "Bonjour le monde", QRectF(10, 10, 260, 18), 18)};
-        const auto translated = paint_translations(page_image.convertToFormat(QImage::Format_RGB888), blocks, "FR");
-        QCOMPARE(translated.format(), QImage::Format_RGB32);
-        QCOMPARE(translated, paint_translations(page_image, blocks, "FR").convertToFormat(QImage::Format_RGB32));
-        QCOMPARE(QPixmap::fromImage(translated).toImage().constBits(), translated.constBits());
-
-        // Transparency stays.
-        auto clear = page_image.convertToFormat(QImage::Format_ARGB32);
-        clear.setPixelColor(300, 110, Qt::transparent);
-        const auto kept = paint_translations(clear, blocks, "FR");
-        QCOMPARE(kept.format(), QImage::Format_ARGB32_Premultiplied);
-        QCOMPARE(qAlpha(kept.pixel(300, 110)), 0);
-    }
-
     void leavesUnchangedTextAlone() {
         const auto source = page(QSize(200, 60), Qt::white, QColor(20, 20, 20), {{"Name", QRectF(10, 10, 120, 16)}});
         int painted = -1;
         // A translation that came back the same (a name, a number) keeps the original pixels.
-        QVERIFY(render_translation_overlay(source, {block_of("Name", "Name", QRectF(10, 10, 120, 16), 16)}, "FR", &painted).isNull());
+        QVERIFY(layer_of(source, {block_of("Name", "Name", QRectF(10, 10, 120, 16), 16)}, "FR", &painted).isNull());
         QCOMPARE(painted, 0);
         // So does one with nothing in it.
-        QVERIFY(render_translation_overlay(source, {block_of("Name", "   ", QRectF(10, 10, 120, 16), 16)}, "FR", &painted).isNull());
+        QVERIFY(layer_of(source, {block_of("Name", "   ", QRectF(10, 10, 120, 16), 16)}, "FR", &painted).isNull());
         QCOMPARE(painted, 0);
-        QVERIFY(render_translation_overlay(source, {}, "FR", &painted).isNull());
-        QVERIFY(render_translation_overlay(QImage(), {block_of("Name", "Nom", QRectF(10, 10, 120, 16), 16)}, "FR", &painted).isNull());
+        QVERIFY(layer_of(source, {}, "FR", &painted).isNull());
+        QVERIFY(layer_of(QImage(), {block_of("Name", "Nom", QRectF(10, 10, 120, 16), 16)}, "FR", &painted).isNull());
     }
 
     void keepsDarkPagesDark() {
@@ -512,7 +517,7 @@ private slots:
         const QColor background(24, 28, 34);
         const auto source = page(QSize(300, 80), background, QColor(230, 230, 230), {{"// a comment", QRectF(10, 10, 240, 16)}});
         int painted = 0;
-        const auto layer = render_translation_overlay(source, {block_of("// a comment", "// un commentaire", QRectF(10, 10, 240, 16), 16)}, "FR", &painted);
+        const auto layer = layer_of(source, {block_of("// a comment", "// un commentaire", QRectF(10, 10, 240, 16), 16)}, "FR", &painted);
         QCOMPARE(painted, 1);
         // The padded cover around the text kept the page's colour.
         QVERIFY(near(QColor(layer.pixel(9, 9)), background));
@@ -555,33 +560,44 @@ private slots:
         // Within its row, which may have taken blank page beside the block but stays on the image.
         QVERIFY(QFontMetricsF(longer->font).horizontalAdvance(longer->text) <= longer->line_rects.first().width() + 0.5);
         QVERIFY(longer->line_rects.first().right() <= 320.0);
-
-        const QString far_too_long = QString("This note is much longer than the single word it replaces. ").repeated(6);
-        int painted = 0;
-        QVector<int> unplaced;
-        const QVector<OverlayTextBlock> blocks{block_of("Note", far_too_long, QRectF(10, 10, 260, 18), 18)};
-        QVERIFY(paint_translations(source, blocks, "FR", &painted, &unplaced).isNull());
-        QCOMPARE(painted, 0);
-        QCOMPARE(unplaced, QVector<int>{0});
-        QCOMPARE(format_unplaced_translations(blocks, unplaced), QString("Note\n") + far_too_long);
     }
 
-    void aNeighbouringTranslationCannotEraseTheUnplacedParagraph() {
-        auto paragraph = block_of("First row and second row", QString("A long translation with nowhere to go. ").repeated(8), QRectF(14, 32, 160, 31), 15, 2);
+    // Too long for any room at a readable size: set as small as it has to be, broken between words
+    // over rows of the label's own box, rather than left out.
+    void aLabelFarTooLongIsSetSmallOverRowsOfItsOwnBox() {
+        const auto source = page(QSize(320, 200), Qt::white, QColor(20, 20, 20), {{"Note", QRectF(10, 10, 260, 18)}});
+        const QString far_too_long = QString("This note is much longer than the single word it replaces. ").repeated(6);
+        const QVector<OverlayTextBlock> blocks{block_of("Note", far_too_long, QRectF(10, 10, 260, 18), 18)};
+        const auto planned = plan_overlay_block(source, blocks, 0, "FR");
+        QVERIFY(planned.has_value());
+        // Below the 8 px every layout is first tried at.
+        QVERIFY2(planned->font.pixelSize() < 8, qPrintable(QString::number(planned->font.pixelSize())));
+        QVERIFY(planned->lines.size() > 1);
+        QCOMPARE(planned->lines.join(' '), far_too_long.simplified());
+        for (const auto &ink : overlay_text_ink(*planned)) {
+            QVERIFY(planned->cover.adjusted(-1, -1, 1, 1).contains(ink.toAlignedRect()));
+            QVERIFY(ink.right() < 320);
+        }
+        int painted = 0;
+        QVERIFY(!layer_of(source, blocks, "FR", &painted).isNull());
+        QCOMPARE(painted, 1);
+    }
+
+    // A paragraph the translator returned unchanged keeps its pixels under a neighbour's cover.
+    void aNeighbouringTranslationCannotEraseAParagraphLeftAsItIs() {
+        auto paragraph = block_of("First row and second row", "First row and second row", QRectF(14, 32, 160, 31), 15, 2);
         paragraph.line_rects = {QRectF(14, 32, 160, 15), QRectF(14, 48, 140, 15)};
         auto label = block_of("Save", "Save now", QRectF(14, 15, 130, 16), 16);
         const auto source = page(QSize(250, 100), Qt::white, Qt::black, {{label.source, label.rect}, {"First row", paragraph.line_rects[0]}, {"and second row", paragraph.line_rects[1]}});
         int painted = 0;
-        QVector<int> unplaced;
-        const auto result = paint_translations(source, {label, paragraph}, "EN", &painted, &unplaced);
+        const auto result = composited(source, layer_of(source, {label, paragraph}, "EN", &painted));
         QCOMPARE(painted, 1);
-        QCOMPARE(unplaced, QVector<int>{1});
         QVERIFY(differing_pixels(result, source, label.rect.toAlignedRect()) > 0);
         QCOMPARE(differing_pixels(result, source, paragraph.rect.toAlignedRect().adjusted(0, 0, 1, 1)), 0);
     }
 
-    // A label of a word or two, a translation that is not: it keeps its size and runs on
-    // over the blank page beside it, as far as the next text or anything that is not page.
+    // A label of a word or two, a translation that is not: it keeps its size and runs on beside
+    // it, as far as the next text.
     void aShortLabelRunsOnIntoTheBlankRoomBesideIt() {
         QFont font(page_family());
         font.setPixelSize(16);
@@ -603,18 +619,23 @@ private slots:
         QVERIFY(free->line_rects.first().right() < far_text.left());
         QVERIFY(free->cover.right() >= static_cast<int>(free->line_rects.first().right()) - 1);
 
-        // Text right beside it leaves no room even at the minimum size.
+        // Text right beside it leaves no room: the translation is set smaller, short of that text.
         const QRect near_text(box.right() + 8, box.top(), 60, box.height());
-        bool does_not_fit = false;
-        QVERIFY(!plan_overlay_block(source, {label(box, "Esc"), label(near_text, "Cancel")}, 0, "FR", &does_not_fit));
-        QVERIFY(does_not_fit);
-        // So does a picture: the room ends where the page does.
+        const auto hemmed = plan_overlay_block(source, {label(box, "Esc"), label(near_text, "Cancel")}, 0, "FR");
+        QVERIFY(hemmed.has_value());
+        QVERIFY(hemmed->font.pixelSize() < free->font.pixelSize());
+        for (const auto &ink : overlay_text_ink(*hemmed)) QVERIFY(ink.right() < near_text.left());
+        // A picture beside it is no text: the translation runs on over it as over blank page.
+        const QRect picture(box.right() + 10, box.top() - 4, 30, box.height() + 8);
         {
             QPainter painter(&source);
-            painter.fillRect(QRect(box.right() + 10, box.top() - 4, 30, box.height() + 8), QColor(200, 40, 40));
+            painter.fillRect(picture, QColor(200, 40, 40));
         }
-        QVERIFY(!plan_overlay_block(source, {label(box, "Esc"), label(far_text, "Cancel")}, 0, "FR", &does_not_fit));
-        QVERIFY(does_not_fit);
+        const auto over_picture = plan_overlay_block(source, {label(box, "Esc"), label(far_text, "Cancel")}, 0, "FR");
+        QVERIFY(over_picture.has_value());
+        QCOMPARE(over_picture->font.pixelSize(), free->font.pixelSize());
+        QVERIFY(over_picture->line_rects.first().right() > picture.right());
+        QVERIFY(over_picture->cover.right() > picture.right());
     }
 
     void keepsAParagraphsLinesWhereTheOriginalsStood() {
@@ -722,8 +743,8 @@ private slots:
         QVERIFY(!planned->background_region.contains(QPoint(120, 35)));
     }
 
-    // Recognition, the requests and the painting together: a paragraph the service refuses
-    // keeps its original pixels, and the others are still translated.
+    // Recognition and the requests together: a paragraph the service refuses stays untranslated,
+    // and the others are still translated.
     void theWorkerKeepsWhatTranslatedWhenOneParagraphFails() {
         const QVector<QPair<QString, QRectF>> texts{{"Settings", QRectF(20, 20, 220, 24)}, {"Cancel", QRectF(20, 90, 220, 24)}, {"Apply", QRectF(20, 160, 220, 24)}};
         const auto source = page(QSize(320, 220), Qt::white, Qt::black, texts);
@@ -750,13 +771,11 @@ private slots:
         QCOMPARE(worker.failed_blocks(), 1);
         QVERIFY2(worker.failure_notice().startsWith("1 "), qPrintable(worker.failure_notice()));
         QVERIFY(worker.failure_notice().endsWith("\ntext refused"));
-        QCOMPARE(worker.painted_blocks(), 2);
         QCOMPARE(worker.translated_chars(), qint64(8 + 5));
-        // The refused paragraph is untouched, the translated ones are repainted.
-        const auto painted = worker.result().convertToFormat(source.format());
-        QCOMPARE(differing_pixels(source, painted, texts[1].second.toAlignedRect()), 0);
-        QVERIFY(differing_pixels(source, painted, texts[0].second.toAlignedRect()) > 0);
-        QVERIFY(differing_pixels(source, painted, texts[2].second.toAlignedRect()) > 0);
+        // The refused paragraph has nothing to repaint, the translated ones do.
+        QVERIFY(plan_overlay_block(source, worker.blocks(), 0, "zh-Hans").has_value());
+        QVERIFY(!plan_overlay_block(source, worker.blocks(), 1, "zh-Hans").has_value());
+        QVERIFY(plan_overlay_block(source, worker.blocks(), 2, "zh-Hans").has_value());
         // The progress counts every paragraph, the failed one included.
         QCOMPARE(progress.last().at(0).toInt(), 3);
         QCOMPARE(progress.last().at(1).toInt(), 3);
@@ -771,7 +790,7 @@ private slots:
             OverlayTranslationWorker worker(source, {{"target_lang", "zh-Hans"}}, scripted_service(script));
             QSignalSpy finished(&worker, &OverlayTranslationWorker::finished_signal);
             worker.start();
-            const bool reported = finished.wait(10000) && worker.wait(5000) && !finished.first().first().toBool() && worker.result().isNull();
+            const bool reported = finished.wait(10000) && worker.wait(5000) && !finished.first().first().toBool();
             return reported ? worker.error_text() : QString("no failure reported");
         };
         QCOMPARE(run([](const QString &) { return TranslationResult::failure(TranslationErrorCode::AUTH_FAILED, "invalid key"); }), QString("invalid key"));
@@ -779,34 +798,30 @@ private slots:
         QCOMPARE(run([](const QString &) { return translated_as(QString()); }), QString("The translation service returned no text."));
     }
 
-    // A translation that does not fit leaves its original and comes back as text, unless it is
-    // only a short label among translations that were drawn.
-    void theWorkerReturnsTheImageAndTheTextThatWouldNotFit() {
+    // A block with less than two pixels of the image to paint in is left as it was, and the others
+    // are still translated.
+    void aBlockWithNoRoomAtAllIsLeftAsItWas() {
         const QRectF wide(12, 58, 150, 16);
-        const QString full = QStringLiteral("Réinitialiser toute la configuration réseau et les profils enregistrés sur cet appareil, puis redémarrer");
-        const auto run = [&](const QString &label, const QString &unplaced) {
-            QFont font(page_family());
-            font.setPixelSize(13);
-            const QRectF narrow = QFontMetricsF(font).tightBoundingRect(label).translated(12, 24);
-            const auto source = page(QSize(260, 100), Qt::white, Qt::black, {{label, narrow}, {"Cancel", wide}});
-            const auto service = scripted_service([&](const QString &text) { return translated_as(text == label ? full : QString("Annuler")); });
-            OverlayTranslationWorker worker(source, {{"target_lang", "FR"}}, service);
-            auto block = block_of(label, {}, narrow, narrow.height());
-            block.line_rects = {narrow};
-            worker.set_blocks({block, block_of("Cancel", {}, wide, 16)});
-            QSignalSpy finished(&worker, &OverlayTranslationWorker::finished_signal);
-            worker.start();
-            QVERIFY(finished.wait(10000));
-            QVERIFY(worker.wait(5000));
-            QVERIFY(worker.succeeded());
-            QCOMPARE(worker.painted_blocks(), 1);
-            QCOMPARE(worker.failed_blocks(), 0);
-            QCOMPARE(worker.unplaced_translations(), unplaced);
-            QCOMPARE(differing_pixels(source, worker.result(), narrow.toAlignedRect()), 0);
-            QVERIFY(differing_pixels(source, worker.result(), wide.toAlignedRect()) > 0);
-        };
-        run("Reset all saved network profiles", QString("Reset all saved network profiles\n") + full);
-        run("Reset", QString());
+        // Running off the image, the box leaves one pixel of it.
+        const QRectF edge(259, 24, 40, 14);
+        const auto source = page(QSize(260, 100), Qt::white, Qt::black, {{"Reset", edge}, {"Cancel", wide}});
+        const QVector<OverlayTextBlock> blocks{line_block("Reset", "Réinitialiser", edge), line_block("Cancel", "Annuler", wide)};
+        QVERIFY(!plan_overlay_block(source, blocks, 0, "FR").has_value());
+        QVERIFY(plan_overlay_block(source, blocks, 1, "FR").has_value());
+        int painted = 0;
+        const auto layer = layer_of(source, blocks, "FR", &painted);
+        QCOMPARE(painted, 1);
+        QCOMPARE(differing_pixels(source, composited(source, layer), edge.toAlignedRect().intersected(source.rect())), 0);
+    }
+
+    // A label is one row, yet a translation with line breaks is set on rows of its own box.
+    void aLabelWhoseTranslationHasLineBreaksIsWrappedNotLeftOut() {
+        const auto source = page(QSize(320, 100), Qt::white, QColor(20, 20, 20), {{"Note", QRectF(10, 10, 120, 18)}});
+        const QVector<OverlayTextBlock> blocks{line_block("Note", "First part of the note\nSecond part of the note", QRectF(10, 10, 120, 18))};
+        const auto planned = plan_overlay_block(source, blocks, 0, "FR");
+        QVERIFY(planned.has_value());
+        QVERIFY(planned->lines.size() >= 2);
+        QCOMPARE(planned->lines.join(' '), QString("First part of the note Second part of the note"));
     }
 
     // Small print is translated at its own size rather than not at all.
@@ -900,22 +915,24 @@ private slots:
         for (const auto &ink : overlay_text_ink(*open_above)) QVERIFY(!ink.intersects(under.rect));
     }
 
-    // A light grey button on a white page is close enough in colour to pass for the page, but the
-    // step at its edge ends the room a label's translation runs on into.
-    void theRoomBesideALabelEndsAtTheEdgeOfAButton() {
-        const QRect box(160, 40, 30, 16);
-        const QRect button(box.right() + 24, box.top() - 6, 120, box.height() + 12);
-        QImage source(400, 80, QImage::Format_ARGB32_Premultiplied);
+    // A heading whose box reaches over the top of the paragraph below it leaves that paragraph no
+    // rows above, though the paragraph has none below either.
+    void aParagraphTakesNoRowsOverTextReachingIntoIt() {
+        auto paragraph = block_of("x", "This translation of the paragraph is a good deal longer than the original text was, and it goes on for a while after that",
+                                  QRectF(20, 60, 300, 38), 16, 2);
+        paragraph.line_texts = {"The first line of a paragraph that runs", "and its second line"};
+        paragraph.line_rects = {QRectF(20, 60, 300, 16), QRectF(20, 82, 200, 16)};
+        const auto heading = line_block("Title", "Le titre", QRectF(20, 34, 200, 26));
+        const auto under = line_block("Below", "Dessous", QRectF(20, 106, 300, 16));
+        QImage source(360, 160, QImage::Format_ARGB32_Premultiplied);
         source.fill(Qt::white);
-        {
-            QPainter painter(&source);
-            painter.fillRect(button, QColor(238, 238, 238));
-        }
-        const auto planned = plan_overlay_block(source, {line_block("Esc", "Touche d'echappement", QRectF(box))}, 0, "FR");
+        const auto planned = plan_overlay_block(source, {heading, paragraph, under}, 1, "EN");
         QVERIFY(planned.has_value());
-        QVERIFY2(planned->cover.right() < button.left(), qPrintable(QString::number(planned->cover.right())));
-        QVERIFY(planned->line_rects.first().right() < button.left());
-        QVERIFY(planned->line_rects.first().left() < box.left());
+        QCOMPARE(planned->area.top(), 60.0);
+        for (const auto &ink : overlay_text_ink(*planned)) {
+            QVERIFY(!ink.intersects(heading.rect));
+            QVERIFY(!ink.intersects(under.rect));
+        }
     }
 
     // A sentence on one line goes on onto a blank row below for a clearly larger size; a label of
@@ -974,16 +991,17 @@ private slots:
         source.fill(Qt::white);
         const auto first = plan_overlay_block(source, blocks, 0, "FR");
         const auto alone = plan_overlay_block(source, blocks, 1, "FR");
-        const auto second = plan_overlay_block(source, blocks, 1, "FR", nullptr, overlay_text_ink(*first));
+        const auto second = plan_overlay_block(source, blocks, 1, "FR", overlay_text_ink(*first));
         QVERIFY(first && alone && second);
         QVERIFY(inks_meet(*first, *alone));
         QVERIFY(!inks_meet(*first, *second));
         QVERIFY(second->font.pixelSize() < alone->font.pixelSize());
 
         int painted = 0;
-        const auto whole = paint_translations(source, blocks, "FR", &painted);
+        const auto whole = layer_of(source, blocks, "FR", &painted);
         QCOMPARE(painted, 2);
-        QImage expected = source.convertToFormat(whole.format());
+        QImage expected(source.size(), QImage::Format_ARGB32_Premultiplied);
+        expected.fill(Qt::transparent);
         paint_overlay_blocks(expected, {*first, *second});
         QCOMPARE(whole, expected);
     }
@@ -1495,34 +1513,33 @@ private slots:
         QCOMPARE(failed.count(), 1);
     }
 
-    void theCaptureShowsTheCompleteUnplacedTranslationAsPlainText() {
+    // A paragraph with no room for its translation keeps its original text without a word of notice,
+    // and the others are still replaced.
+    void aParagraphWithNoRoomIsLeftAsItIsAndTheOthersAreReplaced() {
         const QRectF selection(0, 0, 160, 80);
-        const QRectF box(10, 16, 36, 14);
-        const auto source = page(selection.size().toSize(), Qt::white, Qt::black, {{"Reset", box}});
+        // Running off the selection, the box leaves nowhere to paint.
+        const QRectF edge(159, 16, 36, 14);
+        const QRectF label(10, 50, 100, 16);
+        const auto source = page(selection.size().toSize(), Qt::white, Qt::black, {{"Reset", edge}, {"Cancel", label}});
         CanvasScene scene(source, selection);
-        QWidget capture;
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         QSettings settings(dir.filePath("settings.ini"), QSettings::IniFormat);
         ToolSettingsManager config(settings);
-        set_recognizer_for_test([box](const QImage &) { return result_of({line("Reset", box)}); });
+        set_recognizer_for_test([&](const QImage &) { return result_of({line("Reset", edge), line("Cancel", label)}); });
         const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
-        ActionTools actions(&scene, &config, &capture);
-        auto *session = actions.overlay_translation();
-        const QString full = "Reset all settings to their default values, including <custom> profiles and shortcuts.";
-        session->make_service = [&] { return scripted_service([&](const QString &) { return translated_as(full); }); };
-        QSignalSpy overflow(session, &OverlayTranslationSession::translations_did_not_fit);
-        QSignalSpy nothing(session, &OverlayTranslationSession::nothing_to_translate);
-        capture.show();
-        QVERIFY(session->show(selection));
-        QTRY_COMPARE(overflow.count(), 1);
-        QCOMPARE(nothing.count(), 0);
-        QVERIFY(!scene.background->overlay_visible());
-        auto *details = capture.findChild<QPlainTextEdit *>();
-        QVERIFY(details);
-        QVERIFY(details->isVisible());
-        QVERIFY(details->isReadOnly());
-        QCOMPARE(details->toPlainText(), QString("Reset\n") + full);
+        OverlayTranslationSession session(&scene, &config);
+        session.make_service = [&] { return scripted_service([](const QString &text) { return translated_as(text == "Reset" ? QString("Réinitialiser tous les paramètres") : QString("Annuler")); }); };
+        QSignalSpy failed(&session, &OverlayTranslationSession::failed);
+        QSignalSpy partly(&session, &OverlayTranslationSession::partly_failed);
+        QSignalSpy nothing(&session, &OverlayTranslationSession::nothing_to_translate);
+        QVERIFY(session.show(selection));
+        QTRY_VERIFY(!session.busy());
+        QCOMPARE(session.planned().size(), 2);
+        QVERIFY(!session.planned()[0].has_value());
+        QVERIFY(session.planned()[1].has_value());
+        QVERIFY(scene.background->overlay_visible());
+        QCOMPARE(failed.count() + partly.count() + nothing.count(), 0);
     }
 
     // A zoomed pin shows its picture resampled under a compensating transform; the layer stays in
@@ -1636,7 +1653,7 @@ private slots:
         QVector<QRectF> placed;
         QVector<OverlayPaintedBlock> painted;
         for (int index = 0; index < session.blocks().size(); ++index) {
-            const auto expected = plan_overlay_block(scene.background->image(), session.blocks(), index, "ZH", nullptr, placed);
+            const auto expected = plan_overlay_block(scene.background->image(), session.blocks(), index, "ZH", placed);
             QCOMPARE(session.planned()[index].has_value(), expected.has_value());
             if (!expected) continue;
             QCOMPARE(session.planned()[index]->font.pixelSize(), expected->font.pixelSize());

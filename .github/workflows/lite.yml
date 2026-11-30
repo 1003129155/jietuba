@@ -71,13 +71,19 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The Qt version and the SDKs' folders come from scripts/qt_sdk.ps1, as in the build scripts.
+      - id: sdk
+        run: |
+          . .\scripts\qt_sdk.ps1
+          "version=$QtVersion" | Add-Content $env:GITHUB_OUTPUT
+          "x64=$((Get-QtSdkRoot -Static).Replace('\', '/'))" | Add-Content $env:GITHUB_OUTPUT
       - id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: cpp/.sdk/6.11.0/msvc2022_64_static
-          key: static-qt-6.11.0-x64-${{ hashFiles('cpp/scripts/build_static_qt.ps1') }}
+          path: ${{ steps.sdk.outputs.x64 }}
+          key: static-qt-${{ steps.sdk.outputs.version }}-x64-${{ hashFiles('cpp/scripts/build_qt.ps1', 'cpp/scripts/qt_sdk.ps1', 'cpp/scripts/qt_patches/**') }}
       - if: steps.cache.outputs.cache-hit != 'true'
-        run: .\scripts\build_static_qt.ps1 -Arch x64
+        run: .\scripts\build_qt.ps1 -Static -Arch x64
 
   build:
     needs: [qt-x64, plan]
@@ -89,19 +95,25 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: sdk
+        run: |
+          . .\scripts\qt_sdk.ps1
+          "version=$QtVersion" | Add-Content $env:GITHUB_OUTPUT
+          "x64=$((Get-QtSdkRoot -Static).Replace('\', '/'))" | Add-Content $env:GITHUB_OUTPUT
+          "arm64=$((Get-QtSdkRoot -Static -Arch arm64).Replace('\', '/'))" | Add-Content $env:GITHUB_OUTPUT
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: cpp/.sdk/6.11.0/msvc2022_64_static
-          key: static-qt-6.11.0-x64-${{ hashFiles('cpp/scripts/build_static_qt.ps1') }}
+          path: ${{ steps.sdk.outputs.x64 }}
+          key: static-qt-${{ steps.sdk.outputs.version }}-x64-${{ hashFiles('cpp/scripts/build_qt.ps1', 'cpp/scripts/qt_sdk.ps1', 'cpp/scripts/qt_patches/**') }}
           fail-on-cache-miss: true
       - if: matrix.arch == 'arm64'
         id: arm64-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: cpp/.sdk/6.11.0/msvc2022_arm64_static
-          key: static-qt-6.11.0-arm64-${{ hashFiles('cpp/scripts/build_static_qt.ps1') }}
+          path: ${{ steps.sdk.outputs.arm64 }}
+          key: static-qt-${{ steps.sdk.outputs.version }}-arm64-${{ hashFiles('cpp/scripts/build_qt.ps1', 'cpp/scripts/qt_sdk.ps1', 'cpp/scripts/qt_patches/**') }}
       - if: matrix.arch == 'arm64' && steps.arm64-cache.outputs.cache-hit != 'true'
-        run: .\scripts\build_static_qt.ps1 -Arch arm64
+        run: .\scripts\build_qt.ps1 -Static -Arch arm64
       - if: matrix.arch == 'arm64'
         run: rustup target add aarch64-pc-windows-msvc
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2

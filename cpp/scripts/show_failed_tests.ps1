@@ -7,7 +7,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$qtBin = Join-Path $PWD '.sdk\6.11.0\msvc2022_64\bin'
+. (Join-Path $PSScriptRoot 'qt_sdk.ps1')
+$qtBin = Join-Path (Get-QtSdkRoot) 'bin'
 $env:PATH = "$qtBin;$env:PATH"
 $reportDir = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
 

@@ -796,6 +796,10 @@ Replace it?</translation>
         <translation>Register in Windows startup via registry.</translation>
     </message>
     <message>
+        <source>Start automatically when you sign in to Windows.</source>
+        <translation>Start automatically when you sign in to Windows.</translation>
+    </message>
+    <message>
         <source>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</source>
         <translation>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</translation>
     </message>
@@ -2840,6 +2844,38 @@ Replace it?</translation>
 <context>
     <name>ClipboardWindow</name>
     <message>
+        <source>Show categories</source>
+        <translation>Show categories</translation>
+    </message>
+    <message>
+        <source>Hide categories</source>
+        <translation>Hide categories</translation>
+    </message>
+    <message>
+        <source>Emoji</source>
+        <translation>Emoji</translation>
+    </message>
+    <message>
+        <source>Search emoji</source>
+        <translation>Search emoji</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>Transparency</translation>
+    </message>
+    <message>
+        <source>Lines</source>
+        <translation>Lines</translation>
+    </message>
+    <message>
+        <source>Smaller Text</source>
+        <translation>Smaller Text</translation>
+    </message>
+    <message>
+        <source>Larger Text</source>
+        <translation>Larger Text</translation>
+    </message>
+    <message>
         <source>Favorites</source>
         <translation>Favorites</translation>
     </message>
@@ -4101,6 +4137,22 @@ Items in the group will be moved back to clipboard history.</translation>
     <message>
         <source>Items in a group no longer show in Clipboard History; filter groups still list them</source>
         <translation>Items in a group no longer show in Clipboard History; filter groups still list them</translation>
+    </message>
+    <message>
+        <source>Placement in Groups</source>
+        <translation>Placement in Groups</translation>
+    </message>
+    <message>
+        <source>Where an item goes when added to a group; pinned items stay on top</source>
+        <translation>Where an item goes when added to a group; pinned items stay on top</translation>
+    </message>
+    <message>
+        <source>At the Top</source>
+        <translation>At the Top</translation>
+    </message>
+    <message>
+        <source>At the Bottom</source>
+        <translation>At the Bottom</translation>
     </message>
     <message>
         <source>Close After Paste</source>
@@ -7158,6 +7210,14 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>Download models for other languages or speeds, or add your own.</translation>
     </message>
     <message>
+        <source>Release OCR Models When Idle</source>
+        <translation>Release OCR Models When Idle</translation>
+    </message>
+    <message>
+        <source>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</source>
+        <translation>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</translation>
+    </message>
+    <message>
         <source>Manage Models</source>
         <translation>Manage Models</translation>
     </message>
@@ -7694,10 +7754,6 @@ Replace it?</translation>
 <context>
     <name>OverlayTranslation</name>
     <message>
-        <source>Some translations do not fit. The original text is still shown in the image.</source>
-        <translation>Some translations do not fit. The original text is still shown in the image.</translation>
-    </message>
-    <message>
         <source>The translation service is not configured yet.</source>
         <translation>The translation service is not configured yet.</translation>
     </message>
@@ -8120,6 +8176,64 @@ Replace it?</translation>
     <message>
         <source>Upload</source>
         <translation>Upload</translation>
+    </message>
+</context>
+<context>
+    <name>StartupTask</name>
+    <message>
+        <source>Turned off in Windows' Startup apps, so it will not start at sign-in. Turn it back on in Settings &gt; Apps &gt; Startup.</source>
+        <translation>Turned off in Windows' Startup apps, so it will not start at sign-in. Turn it back on in Settings &gt; Apps &gt; Startup.</translation>
+    </message>
+    <message>
+        <source>Set by your organization's policy and cannot be changed here.</source>
+        <translation>Set by your organization's policy and cannot be changed here.</translation>
+    </message>
+</context>
+<context>
+    <name>EmojiPage</name>
+    <message>
+        <source>Recently Used</source>
+        <translation>Recently Used</translation>
+    </message>
+    <message>
+        <source>Smileys &amp; Emotion</source>
+        <translation>Smileys &amp; Emotion</translation>
+    </message>
+    <message>
+        <source>People &amp; Body</source>
+        <translation>People &amp; Body</translation>
+    </message>
+    <message>
+        <source>Animals &amp; Nature</source>
+        <translation>Animals &amp; Nature</translation>
+    </message>
+    <message>
+        <source>Food &amp; Drink</source>
+        <translation>Food &amp; Drink</translation>
+    </message>
+    <message>
+        <source>Travel &amp; Places</source>
+        <translation>Travel &amp; Places</translation>
+    </message>
+    <message>
+        <source>Activities</source>
+        <translation>Activities</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>Objects</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>Symbols</translation>
+    </message>
+    <message>
+        <source>Search Results</source>
+        <translation>Search Results</translation>
+    </message>
+    <message>
+        <source>No emoji found</source>
+        <translation>No emoji found</translation>
     </message>
 </context>
 </TS>

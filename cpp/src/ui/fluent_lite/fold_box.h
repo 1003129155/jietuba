@@ -4,9 +4,8 @@
 #include <functional>
 
 namespace jietuba {
-// Folds the widget it holds away in two steps, so that widget is never seen cut off. Opening, the box
-// grows to the widget's height and the widget then fades in; closing, the widget fades out and the box
-// then shrinks. The widget keeps its place and its full size inside the box all the while.
+// Resizes around a widget that keeps its place and full size. With a backdrop, the box covers the
+// widget while it resizes and fades it in or out. Without a backdrop, rows are revealed as the box grows.
 //
 // Closed, the box is hidden. It opens and closes at once while it is not on screen or animations are off,
 // and when asked to: something about to be scrolled to must have its final place already.
@@ -35,7 +34,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
 private:
-    enum class Phase { Idle, Growing, FadingIn, FadingOut, Shrinking };
+    enum class Phase { Idle, Resizing, Growing, FadingIn, FadingOut, Shrinking };
     class Veil;
     int natural_height() const;
     // True when the height changed, which resized() has then reported.

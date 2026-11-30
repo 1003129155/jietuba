@@ -1,3 +1,4 @@
+#include "core/constants.h"
 #include "core/data_location.h"
 #include "core/file_names.h"
 #include "core/save.h"
@@ -6,7 +7,9 @@
 #include "core/elevation.h"
 #include "core/i18n.h"
 #include "core/package_identity.h"
+#include "core/platform_utils.h"
 #include "core/resource_manager.h"
+#include "core/startup_task.h"
 #include "ocr/ocr_manager.h"
 #include "ocr/ppocr_models.h"
 #include "settings/settings_transfer.h"
@@ -78,6 +81,7 @@
 #include <QTest>
 #include <algorithm>
 #include <atomic>
+#include <optional>
 
 using namespace jietuba;
 
@@ -231,6 +235,38 @@ SettingCardGroup *group_titled(QWidget &dialog, const QString &title) {
         if (group->titleLabel->text() == title) return group;
     return nullptr;
 }
+
+// A startup task as Windows keeps it: the program turns Disabled and Enabled into each other, and
+// the user's and a policy's states stay. The Store build is assumed while it lives.
+struct FakeStartupTask {
+    using State = startup_task::State;
+    std::atomic<State> state;
+    std::atomic<int> enables{0}, disables{0};
+    explicit FakeStartupTask(State initial) : state(initial) {
+        set_packaged_for_test(true);
+        startup_task::set_backend_for_test(startup_task::Backend{[this] { return state.load(); },
+                                                                 [this] {
+                                                                     ++enables;
+                                                                     State from = State::Disabled;
+                                                                     state.compare_exchange_strong(from, State::Enabled);
+                                                                     return state.load();
+                                                                 },
+                                                                 [this] {
+                                                                     ++disables;
+                                                                     State from = State::Enabled;
+                                                                     state.compare_exchange_strong(from, State::Disabled);
+                                                                     return state.load();
+                                                                 }});
+    }
+    ~FakeStartupTask() {
+        startup_task::set_backend_for_test(std::nullopt);
+        set_packaged_for_test(std::nullopt);
+    }
+    int changes() const { return enables + disables; }
+};
+
+// The Store build's autostart switch on the finish page: the first one.
+WelcomeToggleSwitch *finish_autostart_switch(FinishPage &page) { return page.findChildren<WelcomeToggleSwitch *>().value(0); }
 
 class UrlCatcher : public QObject {
     Q_OBJECT
@@ -637,6 +673,145 @@ private slots:
         }
     }
 
+    // The Store build's autostart card shows the startup task Windows keeps, whatever the settings
+    // say, and why it cannot be changed when the user or a policy decides.
+    void storeAutostartCardShowsTheStartupTask() {
+        using State = startup_task::State;
+        const auto restore = qScopeGuard([this] { config_->set_autostart_enabled(true); });
+        const QString plain = settings_tr("Start automatically when you sign in to Windows.");
+        struct Case {
+            State state;
+            bool on, enabled;
+            QString content;
+        };
+        const Case cases[] = {{State::Disabled, false, true, plain},
+                              {State::Enabled, true, true, plain},
+                              {State::DisabledByUser, false, false, startup_task::locked_reason(State::DisabledByUser)},
+                              {State::DisabledByPolicy, false, false, startup_task::locked_reason(State::DisabledByPolicy)},
+                              {State::EnabledByPolicy, true, false, startup_task::locked_reason(State::EnabledByPolicy)},
+                              {State::Unavailable, false, false, plain}};
+        for (const auto &c : cases) {
+            FakeStartupTask fake(c.state);
+            config_->set_autostart_enabled(!c.on);
+            SettingsDialog dialog(config_, config_->get_hotkey());
+            dialog.build_all_pages();
+            auto *card = dialog.attr<SwitchSettingCard>("autostart_toggle");
+            QVERIFY(card);
+            QVERIFY(!card->isHidden());
+            QVERIFY(dialog.startup_task);
+            QTRY_VERIFY(dialog.startup_task->state());
+            const QByteArray where = QByteArray::number(static_cast<int>(c.state));
+            QVERIFY2(card->isChecked() == c.on, where.constData());
+            QVERIFY2(card->isEnabled() == c.enabled, where.constData());
+            QCOMPARE(card->contentLabel->text(), c.content);
+            // Shown, not edited: nothing is saved and Windows is not asked to change anything.
+            QVERIFY(dialog.apply_settings());
+            QVERIFY(dialog.saved_keys().isEmpty());
+            QCOMPARE(fake.changes(), 0);
+            QCOMPARE(config_->get_autostart_enabled(), !c.on);
+        }
+    }
+
+    // Turning the Store build's switch on and off changes the startup task, not the settings file;
+    // Reset This Page turns the task on like the other defaults.
+    void storeAutostartCardChangesTheStartupTask() {
+        using State = startup_task::State;
+        const bool show_main = config_->get_show_main_window();
+        const auto restore = qScopeGuard([this, show_main] {
+            config_->set_autostart_enabled(true);
+            config_->set_show_main_window(show_main);
+        });
+        config_->set_autostart_enabled(false);
+        FakeStartupTask fake(State::Disabled);
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        dialog.on_nav_changed(6, "other");
+        auto *card = dialog.attr<SwitchSettingCard>("autostart_toggle");
+        QTRY_VERIFY(dialog.startup_task->state());
+        card->setChecked(true);
+        QVERIFY(dialog.apply_settings());
+        QTRY_COMPARE(dialog.startup_task->state(), std::optional(State::Enabled));
+        QCOMPARE(fake.enables.load(), 1);
+        QVERIFY(card->isChecked());
+        card->setChecked(false);
+        QVERIFY(dialog.apply_settings());
+        QTRY_COMPARE(dialog.startup_task->state(), std::optional(State::Disabled));
+        QCOMPARE(fake.disables.load(), 1);
+        QVERIFY(!card->isChecked());
+        QVERIFY(!config_->get_autostart_enabled());
+        reset_page(dialog);
+        QTRY_COMPARE(dialog.startup_task->state(), std::optional(State::Enabled));
+        QVERIFY(card->isChecked());
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(fake.changes(), 3);
+    }
+
+    // Turned off in Windows while the window was away: shown off and locked with where to turn it
+    // back on, which Reset This Page leaves to the user; turned back on there, it can be used again.
+    void storeAutostartCardFollowsWhatTheUserChoseInWindows() {
+        using State = startup_task::State;
+        const bool show_main = config_->get_show_main_window();
+        const auto restore = qScopeGuard([this, show_main] { config_->set_show_main_window(show_main); });
+        FakeStartupTask fake(State::Enabled);
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        dialog.on_nav_changed(6, "other");
+        auto *card = dialog.attr<SwitchSettingCard>("autostart_toggle");
+        QTRY_VERIFY(card->isChecked());
+        fake.state = State::DisabledByUser;
+        dialog.refresh_external_state();
+        QTRY_VERIFY(!card->isChecked());
+        QVERIFY(!card->isEnabled());
+        QCOMPARE(card->contentLabel->text(), startup_task::locked_reason(State::DisabledByUser));
+        reset_page(dialog);
+        QVERIFY(!card->isChecked());
+        QVERIFY(dialog.apply_settings());
+        QTest::qWait(50);
+        QCOMPARE(fake.changes(), 0);
+        fake.state = State::Enabled;
+        dialog.refresh_external_state();
+        QTRY_VERIFY(card->isChecked());
+        QVERIFY(card->isEnabled());
+        QCOMPARE(card->contentLabel->text(), settings_tr("Start automatically when you sign in to Windows."));
+        QCOMPARE(fake.changes(), 0);
+    }
+
+    // Other builds keep the Run entry and its stored switch, and never ask for the startup task.
+    void portableAutostartCardKeepsTheRunEntry() {
+        FakeStartupTask fake(startup_task::State::Enabled);
+        set_packaged_for_test(false);
+        config_->set_autostart_enabled(false);
+        const auto restore = qScopeGuard([this] { config_->set_autostart_enabled(true); });
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        QVERIFY(!dialog.startup_task);
+        auto *card = dialog.attr<SwitchSettingCard>("autostart_toggle");
+        QVERIFY(!card->isChecked());
+        QVERIFY(card->isEnabled());
+        QVERIFY(!dialog.findChild<StartupTaskSwitch *>());
+    }
+
+    // Task Manager's switch shows on the other builds' card, read again when the window comes back.
+    void portableAutostartCardTellsWhenTaskManagerTurnedItOff() {
+        set_packaged_for_test(false);
+        set_autostart_disabled_by_system_for_test(true);
+        const auto restore = qScopeGuard([] {
+            set_autostart_disabled_by_system_for_test(std::nullopt);
+            set_packaged_for_test(std::nullopt);
+        });
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        auto *card = dialog.attr<SwitchSettingCard>("autostart_toggle");
+        QVERIFY(card);
+        const QString off = dialog.tr_text("Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.");
+        const QString usual = dialog.tr_text("Register in Windows startup via registry.");
+        QTRY_COMPARE(card->contentLabel->text(), off);
+        QVERIFY(card->isEnabled());
+        set_autostart_disabled_by_system_for_test(false);
+        dialog.refresh_external_state();
+        QTRY_COMPARE(card->contentLabel->text(), usual);
+    }
+
     // The OCR list holds what can be chosen: Auto, the installed models in catalog order with ones
     // added by hand last, then the download entry. A chosen model that is gone stays listed,
     // disabled; engine and model are saved together.
@@ -996,7 +1171,42 @@ private slots:
         QCOMPARE(group_of(behavior_control("capture_fullscreen_crosshair")), group_of(markers[0]));
         QCOMPARE(group_of(dialog.attr_widget("ocr_copy_directly_toggle")), group_of(markers[5]));
         QCOMPARE(group_of(dialog.attr_widget("barcode_copy_single_toggle")), group_of(markers[5]));
+        QCOMPARE(group_of(behavior_control("ocr_release_when_idle")), group_of(markers[5]));
         dialog.hide();
+    }
+
+    // Releasing the OCR models when idle is off by default and imported with the settings; the switch
+    // takes effect once stored and comes back off with the page reset.
+    void releaseOcrModelsWhenIdleStoresAppliesAndResets() {
+        const auto restore = qScopeGuard([this] {
+            config_->set_ocr_release_when_idle(false);
+            set_ocr_release_when_idle(std::chrono::milliseconds(0));
+        });
+        QVERIFY(!config_->app_defaults().value("ocr_release_when_idle").toBool());
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/ocr_release_when_idle"));
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        SwitchSettingCard *card = nullptr;
+        for (const auto &[name, widget] : dialog.behavior_controls)
+            if (name == "ocr_release_when_idle") card = qobject_cast<SwitchSettingCard *>(widget);
+        QVERIFY(card);
+        QVERIFY(!card->isChecked());
+        card->setChecked(true);
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(config_->get_ocr_release_when_idle());
+        QVERIFY(OCRManager::instance().release_when_idle() == OCRManager::IDLE_RELEASE);
+        {
+            SettingsDialog again(config_, config_->get_hotkey());
+            again.build_all_pages();
+            for (const auto &[name, widget] : again.behavior_controls)
+                if (name == "ocr_release_when_idle") QVERIFY(qobject_cast<SwitchSettingCard *>(widget)->isChecked());
+        }
+        dialog.on_nav_changed(1, "capture");
+        reset_page(dialog);
+        QVERIFY(!card->isChecked());
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(!config_->get_ocr_release_when_idle());
+        QVERIFY(OCRManager::instance().release_when_idle() == std::chrono::milliseconds(0));
     }
 
     // The picker style is an appearance choice; the theme and mask colours open the picker it names.
@@ -1726,12 +1936,16 @@ private slots:
         auto *lines = qobject_cast<QComboBox *>(dialog.behavior_control("clipboard_display_lines"));
         auto *bar = qobject_cast<QComboBox *>(dialog.behavior_control("clipboard_group_bar_position"));
         auto *hide = qobject_cast<SwitchSettingCard *>(dialog.behavior_control("clipboard_hide_grouped_in_history"));
+        auto *group_add = qobject_cast<QComboBox *>(dialog.behavior_control("clipboard_group_add_position"));
         auto *auto_paste = qobject_cast<SwitchSettingCard *>(dialog.behavior_control("clipboard_auto_paste"));
         auto *record_private = qobject_cast<SwitchSettingCard *>(dialog.behavior_control("clipboard_record_private"));
         auto *separator = dialog.attr<QComboBox>("clipboard_separator_combo");
         auto *custom = dialog.attr<QLineEdit>("clipboard_separator_edit");
-        QVERIFY(lines && bar && hide && auto_paste && record_private && separator && custom);
+        QVERIFY(lines && bar && hide && group_add && auto_paste && record_private && separator && custom);
         QCOMPARE(lines->count(), 5);
+        // Beside the other group setting in List Display.
+        QVERIFY(hide->parentWidget()->isAncestorOf(group_add));
+        QCOMPARE(group_add->currentData().toString(), QString("bottom"));
         // In the first group beside the monitoring switch, where it is seen without scrolling.
         QCOMPARE(record_private->parentWidget(), dialog.attr_widget("clipboard_enabled_toggle")->parentWidget());
         // The history limit sits with the other data settings.
@@ -1741,9 +1955,11 @@ private slots:
         lines->setCurrentIndex(lines->findData(3));
         bar->setCurrentIndex(bar->findData(QString("left")));
         hide->setChecked(true);
+        group_add->setCurrentIndex(group_add->findData(QString("top")));
         auto_paste->setChecked(false);
         record_private->setChecked(true);
         QVERIFY(dialog.apply_settings());
+        QCOMPARE(config_->get_clipboard_group_add_position(), QString("top"));
         QCOMPARE(config_->get_clipboard_display_lines(), 3);
         QCOMPARE(config_->get_clipboard_group_bar_position(), QString("left"));
         QVERIFY(config_->get_clipboard_hide_grouped_in_history());
@@ -1777,6 +1993,7 @@ private slots:
         QCOMPARE(lines->currentData().toInt(), 1);
         QCOMPARE(bar->currentData().toString(), QString("top"));
         QVERIFY(!hide->isChecked());
+        QCOMPARE(group_add->currentData().toString(), QString("bottom"));
         QVERIFY(auto_paste->isChecked());
         QVERIFY(!record_private->isChecked());
         QCOMPARE(separator->currentData().toString(), QString("\n"));
@@ -1785,6 +2002,7 @@ private slots:
         QCOMPARE(config_->get_clipboard_image_size(), QString("small"));
         QCOMPARE(config_->get_clipboard_multi_paste_separator(), QString("\n"));
         QVERIFY(!config_->get_clipboard_hide_grouped_in_history());
+        QCOMPARE(config_->get_clipboard_group_add_position(), QString("bottom"));
         QVERIFY(!config_->get_clipboard_record_private());
         dialog.hide();
     }
@@ -2694,6 +2912,66 @@ private slots:
         QVERIFY(!again.findChild<WelcomeToggleSwitch *>("autoUpdateSwitch")->isChecked());
     }
 
+    // The Store build's finish page shows the startup task instead of hiding its switch, whatever the
+    // settings say; locked by the user or a policy, the switch says why.
+    void wizardFinishPageShowsTheStoreStartupTask() {
+        using State = startup_task::State;
+        const auto restore = qScopeGuard([this] { config_->set_autostart_enabled(true); });
+        const QString plain = welcome_tr("开机后在后台静默启动。");
+        for (const State state : {State::Disabled, State::Enabled, State::DisabledByUser, State::DisabledByPolicy, State::Unavailable}) {
+            FakeStartupTask fake(state);
+            config_->set_autostart_enabled(!startup_task::is_on(state));
+            FinishPage page(config_);
+            auto *task = page.findChild<StartupTaskSwitch *>();
+            QVERIFY(task);
+            QTRY_VERIFY(task->state());
+            auto *autostart = finish_autostart_switch(page);
+            QVERIFY(autostart->parentWidget()->isVisibleTo(&page));
+            const QByteArray where = QByteArray::number(static_cast<int>(state));
+            QVERIFY2(autostart->isChecked() == startup_task::is_on(state), where.constData());
+            QVERIFY2(autostart->isEnabled() == !startup_task::is_locked(state), where.constData());
+            const QString reason = startup_task::locked_reason(state);
+            const QString description = reason.isEmpty() ? plain : reason;
+            const auto labels = autostart->parentWidget()->findChildren<QLabel *>();
+            QVERIFY2(std::any_of(labels.begin(), labels.end(), [&description](QLabel *label) { return label->text() == description; }), where.constData());
+            page.retranslate();
+            QVERIFY(std::any_of(labels.begin(), labels.end(), [&description](QLabel *label) { return label->text() == description; }));
+        }
+    }
+
+    // Finishing passes on only a change made on the page, through the startup task: never the stored
+    // switch, a locked task or a desktop shortcut to the package's program.
+    void wizardFinishPageChangesOnlyWhatWasChanged() {
+        using State = startup_task::State;
+        const QString wizard_done = config_->get_welcome_wizard_done();
+        const auto restore = qScopeGuard([this, wizard_done] { config_->set_welcome_wizard_done(wizard_done); });
+        const bool stored = config_->get_autostart_enabled();
+        FakeStartupTask fake(State::Enabled);
+        const auto finish = [this](std::optional<bool> on) {
+            FinishPage page(config_);
+            QTRY_VERIFY(page.findChild<StartupTaskSwitch *>()->state());
+            if (on) finish_autostart_switch(page)->setChecked(*on);
+            page.save();
+        };
+        finish(std::nullopt);
+        QTest::qWait(50);
+        QCOMPARE(fake.changes(), 0);
+        // The change finishes after the page has gone.
+        finish(false);
+        QTRY_COMPARE(fake.state.load(), State::Disabled);
+        QCOMPARE(fake.disables.load(), 1);
+        finish(true);
+        QTRY_COMPARE(fake.state.load(), State::Enabled);
+        QCOMPARE(fake.enables.load(), 1);
+        fake.state = State::DisabledByUser;
+        finish(true);
+        QTest::qWait(50);
+        QCOMPARE(fake.changes(), 2);
+        QCOMPARE(fake.state.load(), State::DisabledByUser);
+        QCOMPARE(config_->get_autostart_enabled(), stored);
+        QVERIFY(QDir(QDir(test_sandbox_dir()).filePath("Desktop")).entryList(QDir::Files).isEmpty());
+    }
+
     // The settings window has the same switch on the misc page.
     void settingsAutoUpdateSwitchNeedsTheUpdaterHelper() {
         const auto restore = qScopeGuard([this] {
@@ -2716,8 +2994,8 @@ private slots:
         QVERIFY(!config_->get_auto_update());
     }
 
-    // The finish page with the update switch: every card fits its panel and every text keeps its
-    // full size in every language.
+    // The finish page with the update switch, and the Store build's with the longest startup task
+    // text: every card fits its panel and every text keeps its full size in every language.
     void wizardFinishPageFitsEveryLanguage() {
         if (QGuiApplication::platformName() != "windows") QSKIP("Needs desktop fonts.");
         const QString language = I18nManager::get_current_language();
@@ -2731,10 +3009,13 @@ private slots:
             I18nManager::load_language(language);
         });
         QStringList problems;
+        for (const bool store : {false, true})
         for (int percent : {100, 150, 200}) {
             get_dialog_scale().set_percent(percent);
             for (const QString &lang : {QString("zh"), QString("zh_TW"), QString("en"), QString("ja"), QString("ko")}) {
                 config_->set_language(lang);
+                std::optional<FakeStartupTask> fake;
+                if (store) fake.emplace(startup_task::State::DisabledByUser);
                 WelcomeWizard wizard(config_);
                 wizard.setAttribute(Qt::WA_DontShowOnScreen);
                 wizard.show();
@@ -2742,10 +3023,15 @@ private slots:
                 QTest::qWait(80);
                 auto *page = wizard.findChild<FinishPage *>();
                 QVERIFY(page);
-                QVERIFY(page->findChild<WelcomeToggleSwitch *>("autoUpdateSwitch")->isVisible());
-                const QString where = QString("%1 %2%").arg(lang).arg(percent);
+                if (store) {
+                    QTRY_VERIFY(page->findChild<StartupTaskSwitch *>()->state());
+                    QApplication::processEvents();
+                } else {
+                    QVERIFY(page->findChild<WelcomeToggleSwitch *>("autoUpdateSwitch")->isVisible());
+                }
+                const QString where = QString("%1 %2%%3").arg(lang).arg(percent).arg(store ? ", Store" : "");
                 const QString out = qEnvironmentVariable("JIETUBA_SETTINGS_SHOTS");
-                if (!out.isEmpty() && percent == 100) QVERIFY(wizard.grab().save(QDir(out).filePath(QString("finish_%1.png").arg(lang))));
+                if (!out.isEmpty() && percent == 100) QVERIFY(wizard.grab().save(QDir(out).filePath(QString("finish_%1%2.png").arg(lang, store ? "_store" : ""))));
                 // A layout given less than it needs squeezes its cards and cuts their texts.
                 auto *panel = page->findChild<QFrame *>("ContentPanel");
                 QVERIFY(panel);
@@ -3415,6 +3701,76 @@ private slots:
                     // A description that wraps keeps every line.
                     auto *label = card->contentLabel;
                     if (label->wordWrap() && label->height() < label->heightForWidth(label->width())) problems << where + ": the description loses lines";
+                    if (dialog.width() != dialog.minimumWidth()) problems << where + ": the window grew";
+                }
+            }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    // The autostart card with each of its texts, the Store build's and the others', in every language,
+    // at every window scale and the minimum width: the title and description keep their lines and
+    // the card fits. The texts arrive after the window is shown.
+    void autostartCardFitsEveryLanguage() {
+        // Text widths need real fonts, which the offscreen platform does not have.
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        auto &scale = get_dialog_scale();
+        const int percent_before = scale.percent();
+        const QString language = I18nManager::get_current_language();
+        const auto restore = qScopeGuard([&scale, percent_before, language] {
+            set_autostart_disabled_by_system_for_test(std::nullopt);
+            elevation::set_environment_for_test(std::nullopt, std::nullopt, std::nullopt);
+            set_packaged_for_test(std::nullopt);
+            scale.set_percent(percent_before);
+            I18nManager::load_language(language);
+        });
+        using State = startup_task::State;
+        // An account that can elevate gets the administrator row, which folds the card into an expander.
+        struct Case {
+            const char *name;
+            std::optional<State> store;
+            bool off_in_task_manager = false;
+            QString account = elevation::STANDARD;
+        };
+        const Case cases[] = {{"Store, on", State::Enabled},
+                              {"Store, off in Windows", State::DisabledByUser},
+                              {"Store, by policy", State::DisabledByPolicy},
+                              {"Run entry", std::nullopt},
+                              {"Run entry, off in Task Manager", std::nullopt, true},
+                              {"Run entry with the administrator row, off in Task Manager", std::nullopt, true, elevation::CAN_ELEVATE}};
+        QStringList problems;
+        for (const auto &c : cases)
+            for (const int percent : {100, 150, 200}) {
+                scale.set_percent(percent);
+                for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+                    QVERIFY(I18nManager::load_language(code));
+                    std::optional<FakeStartupTask> fake;
+                    if (c.store) {
+                        fake.emplace(*c.store);
+                    } else {
+                        set_packaged_for_test(false);
+                        set_autostart_disabled_by_system_for_test(c.off_in_task_manager);
+                        elevation::set_environment_for_test(std::nullopt, c.account, std::nullopt);
+                    }
+                    SettingsDialog dialog(config_, config_->get_hotkey());
+                    dialog.fit_to_available({4000, dialog.height()});
+                    dialog.build_all_pages();
+                    dialog.resize(0, dialog.height());
+                    dialog.show();
+                    dialog.on_nav_changed(6, "other");
+                    auto *card = dialog.attr<SwitchSettingCard>("autostart_toggle");
+                    QVERIFY(card && card->isVisible());
+                    if (c.store) {
+                        QTRY_VERIFY(dialog.startup_task->state());
+                    } else if (c.off_in_task_manager) {
+                        QTRY_COMPARE(card->contentLabel->text(), dialog.tr_text("Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there."));
+                    }
+                    QApplication::processEvents();
+                    const QString where = QString("%1 at %2%, %3").arg(code).arg(percent).arg(c.name);
+                    if (card->titleLabel->width() < card->titleLabel->sizeHint().width()) problems << where + ": the title is cut";
+                    if (card->layout()->totalMinimumSize().width() > card->width()) problems << where + ": the card needs more width than it has";
+                    auto *label = card->contentLabel;
+                    if (label->wordWrap() ? label->height() < label->heightForWidth(label->width()) : label->width() < label->sizeHint().width())
+                        problems << where + ": the description is cut";
                     if (dialog.width() != dialog.minimumWidth()) problems << where + ": the window grew";
                 }
             }
@@ -5557,6 +5913,32 @@ private slots:
         QTRY_VERIFY(nav->isExpanded("shortcuts"));
     }
 
+    void firstNavigationClickPaintsTheSelectionBeforeBuildingThePage() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.resize(1050, 900);
+        dialog.show();
+        auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
+        QTRY_VERIFY(nav->subItemCount("shortcuts") > 0);
+        auto *item = nav->widget("mouse");
+        struct PaintSpy : QObject {
+            std::function<void()> on_paint;
+            bool eventFilter(QObject *, QEvent *event) override {
+                if (event->type() == QEvent::Paint) on_paint();
+                return false;
+            }
+        } spy;
+        bool painted_selection = false;
+        spy.on_paint = [&] {
+            if (!item->isChecked() || dialog.content_stack->currentIndex() != 0) return;
+            const QRectF row(item->mapTo(nav->scrollArea()->widget(), QPoint()), item->size());
+            painted_selection |= row.contains(nav->indicatorRect().center());
+        };
+        item->installEventFilter(&spy);
+        QTest::mouseClick(item, Qt::LeftButton);
+        QVERIFY(painted_selection);
+        QCOMPARE(dialog.content_stack->currentIndex(), 10);
+    }
+
     void foldingMovesTheHeightOfTheListAndEndsAtItsNaturalSize() {
         SettingsDialog dialog(config_, config_->get_hotkey());
         dialog.resize(1050, 900);
@@ -5581,8 +5963,7 @@ private slots:
         bool between = false;
         for (int i = 0; i < 60 && nav->animating(); ++i) {
             between = between || (list->height() > 0 && list->height() < full);
-            // The rows are hidden before the list starts to shrink.
-            if (list->isVisible() && list->height() < full) QCOMPARE(box->cover(), 1.0);
+            QCOMPARE(box->cover(), 0.0);
             QTest::qWait(5);
         }
         QVERIFY(between);
@@ -5593,17 +5974,7 @@ private slots:
         bool grows = false;
         for (int i = 0; i < 60 && nav->animating(); ++i) {
             grows = grows || (list->height() > 0 && list->height() < full);
-            // Covered all the while it grows, in the very colour of the sidebar around it.
-            if (list->height() > 0 && list->height() < full) {
-                QCOMPARE(box->cover(), 1.0);
-                const QImage shot = dialog.grab().toImage();
-                const qreal ratio = shot.devicePixelRatio();
-                const auto pixel = [&](const QPoint &at) { return shot.pixelColor((QPointF(at) * ratio).toPoint()); };
-                const QPoint top = list->mapTo(&dialog, QPoint(0, 0));
-                const QColor beside = pixel(top + QPoint(-2, 1));
-                for (int x = dialog_scaled(20); x < dialog_scaled(120); x += dialog_scaled(3))
-                    for (int y = 0; y < list->height(); y += 3) QCOMPARE(pixel(top + QPoint(x, y)), beside);
-            }
+            QCOMPARE(box->cover(), 0.0);
             QTest::qWait(5);
         }
         QVERIFY(grows);

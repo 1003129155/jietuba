@@ -31,6 +31,8 @@ QRectF rectangle(const QJsonValue &v) {
 // Defaults C++ changed in 2.2.2: Ctrl+1 to Ctrl+5 in the hotkey page's order.
 const QHash<QString, const char *> HOTKEY_DEFAULTS_SINCE_222 = {
     {"clipboard_hotkey", "ctrl+3"}, {"pin_clipboard_hotkey", "ctrl+2"}, {"translation_hotkey", "ctrl+4"}};
+// Defaults C++ changed in 2.2.5: the settings window is built when first opened.
+const QHash<QString, bool> SWITCH_DEFAULTS_SINCE_225 = {{"preload_settings", false}};
 }
 class ParityTests : public QObject {
     Q_OBJECT
@@ -181,6 +183,8 @@ private slots:
                 QCOMPARE(config.get_app_setting(it.key()).toString(), QDir::toNativeSeparators(QDir::homePath() + "/Pictures/jietuba_photos"));
             } else if (const auto changed = HOTKEY_DEFAULTS_SINCE_222.find(it.key()); changed != HOTKEY_DEFAULTS_SINCE_222.end()) {
                 QCOMPARE(config.get_app_setting(it.key()).toString(), QString(changed.value()));
+            } else if (const auto changed_switch = SWITCH_DEFAULTS_SINCE_225.find(it.key()); changed_switch != SWITCH_DEFAULTS_SINCE_225.end()) {
+                QCOMPARE(config.get_app_setting(it.key()).toBool(), changed_switch.value());
             } else if (it.key() == "log_dir") {
                 // The fixture holds a placeholder: the folder depends on the machine.
                 QCOMPARE(config.get_app_setting(it.key()).toString(), QDir::toNativeSeparators(get_log_dir()));

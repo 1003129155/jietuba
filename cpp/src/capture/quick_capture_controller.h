@@ -1,5 +1,6 @@
 #pragma once
 #include "barcode/reader.h"
+#include <QEventLoopLocker>
 #include <QImage>
 #include <QObject>
 #include <QPoint>
@@ -41,6 +42,9 @@ signals:
     void failed(const QString &message);
 protected:
     void run() override;
+private:
+    // The application lives until the capture is delivered; the worker is deleted on the GUI thread after that.
+    QEventLoopLocker hold_;
 };
 
 // Holds the input hook, one transparent overlay and at most one capture thread.
@@ -59,6 +63,10 @@ public:
     void sync_input_availability();
     void cancel();
     void close();
+    // A capture of region with nothing dragged (the command line's --full and --region). Takes the actions of
+    // capture_request_actions(): quick save writes the file only, and recording opens the capture over region
+    // to record it; ignored while busy or blocked.
+    void capture_area(const QRect &region, const QString &action);
     MainApp *main_app;
     QuickCaptureInput *input;
     QuickCaptureOverlay *overlay = nullptr;
@@ -72,7 +80,10 @@ private:
     void schedule_working_set_trim();
     void capture(const QRect &region);
     void deliver(const QImage &image, const QRectF &bounds);
-    void open_normal_capture(const QImage &image, const QRectF &bounds, std::shared_ptr<SystemCursor> cursor, const QRect &region);
+    void open_normal_capture(const QImage &image, const QRectF &bounds, std::shared_ptr<SystemCursor> cursor, const QRect &region,
+                             const QString &action_after_selection = {});
+    // Into the save folder without asking, as the toolbar's quick save.
+    void quick_save(const QImage &image);
     void worker_finished(QuickCaptureWorker *worker);
     void on_failure(const QString &message);
 

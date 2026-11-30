@@ -34,10 +34,7 @@ public:
     bool paste_with_html = true;
 
     void load_settings();
-    void set_auto_paste(bool enabled);
     void set_paste_with_html(bool enabled);
-    void set_move_to_top_on_paste(bool enabled);
-    void set_hide_grouped_in_history(bool enabled);
 
     // Reloads from the first page.
     void load_history();
@@ -82,6 +79,8 @@ public:
     bool paste_transformed_text(qint64 item_id, const QString &transform_key, const CloseCallback &on_close_callback = {}, bool explicit_paste = false);
     // Pastes text that is not an item as plain text; no item changes.
     bool paste_text(const QString &text, const CloseCallback &on_close_callback = {}, bool explicit_paste = false);
+    // The same, but the program's own history skips the write, so the text does not come back as a new item.
+    bool paste_text_unrecorded(const QString &text, const CloseCallback &on_close_callback = {}, bool explicit_paste = false);
     bool paste_file_text(qint64 item_id, const QString &transform_key, const CloseCallback &on_close_callback = {}, bool explicit_paste = false);
     // Pastes the files a path item names, as if they were copied in Explorer.
     bool paste_as_files(qint64 item_id, const CloseCallback &on_close_callback = {}, bool explicit_paste = false);
@@ -95,7 +94,8 @@ public:
     // Rewrites the body, keeps the title, refreshes the loaded row in place.
     bool update_item_content(qint64 item_id, const QString &content);
     int delete_items(const QList<qint64> &item_ids);
-    int move_items_to_group(const QList<qint64> &item_ids, std::optional<qint64> group_id);
+    // The group gets the items in the order of the loaded list; the Rust core refuses all of them when it takes none.
+    bool move_items_to_group(const QList<qint64> &item_ids, std::optional<qint64> group_id);
     std::optional<qint64> loaded_index(qint64 item_id) const;
     std::optional<ClipboardItem> loaded_item(qint64 item_id) const;
     std::pair<bool, bool> get_item_move_state(qint64 item_id, std::optional<qint64> group_id);
@@ -138,6 +138,7 @@ private:
     int page_size() const;
     QList<ClipboardItem> fetch_items_page(int limit, qint64 offset);
     void send_paste_keystroke(bool explicit_paste);
+    bool finish_text_paste(bool written, const QString &error, const CloseCallback &on_close_callback, bool explicit_paste);
     void on_multi_paste_finished(const QList<qint64> &used, bool move_to_top, bool explicit_paste);
     void move_items_to_top(const QList<qint64> &item_ids);
     void remove_loaded_item(qint64 item_id);

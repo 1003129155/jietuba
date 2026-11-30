@@ -1,8 +1,10 @@
 param(
     [string]$QtRoot = '',
+    # Where build_qt.ps1 put the SDKs, when not at its default.
+    [string]$SdkDir = '',
     [ValidateSet('Release', 'Debug')][string]$Configuration = 'Release',
     [switch]$SkipTests,
-    # Single-file lite build against the SDK from build_static_qt.ps1: no PP-OCR, no tests
+    # Single-file lite build against the SDK from build_qt.ps1 -Static: no PP-OCR, no tests
     # (the same sources are tested by the normal build), deployed to dist\<Configuration>-static.
     [switch]$Static,
     # ARM64 is cross-compiled, for -Static only; it needs the x64 static SDK for its tools.
@@ -24,11 +26,12 @@ $Updates = ($Updates -or $Static) -and -not $NoUpdates
 $ErrorActionPreference = 'Stop'
 $env:VSLANG = '1033'
 $projectRoot = Split-Path $PSScriptRoot -Parent
-$hostQt = Join-Path $projectRoot '.sdk\6.11.0\msvc2022_64_static'
-if (-not $QtRoot) { $QtRoot = Join-Path $projectRoot $(if ($Arch -eq 'arm64') { '.sdk\6.11.0\msvc2022_arm64_static' } elseif ($Static) { '.sdk\6.11.0\msvc2022_64_static' } else { '.sdk\6.11.0\msvc2022_64' }) }
+. (Join-Path $PSScriptRoot 'qt_sdk.ps1')
+$hostQt = Get-QtSdkRoot -Static -SdkDir $SdkDir
+if (-not $QtRoot) { $QtRoot = Get-QtSdkRoot -Static:$Static -Arch $Arch -SdkDir $SdkDir }
 if (-not (Test-Path -LiteralPath (Join-Path $QtRoot 'lib\cmake\Qt6\Qt6Config.cmake'))) {
-    if ($Static) { throw 'Static Qt SDK missing. Run scripts\build_static_qt.ps1 first.' }
-    throw 'Qt6 C++ SDK missing. Pass -QtRoot with an MSVC x64 Qt6 SDK directory.'
+    if ($Static) { throw 'Static Qt SDK missing. Run scripts\build_qt.ps1 -Static first.' }
+    throw 'Qt6 C++ SDK missing. Run scripts\build_qt.ps1, or pass -QtRoot with an MSVC x64 Qt6 SDK directory.'
 }
 $QtRoot = (Resolve-Path -LiteralPath $QtRoot).Path
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'

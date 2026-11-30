@@ -133,6 +133,10 @@ public:
     // Reads and writes the settings file at path from now on (data_folder::move_settings_file).
     void use_settings_file(const QString &path);
     static bool is_absolute_save_path(const QString &value);
+    // A folder for this process's captures in place of the setting (the command line's --save), with auto-save
+    // on for every capture; held in memory only, never stored.
+    void set_save_folder_override(const QString &folder) { save_folder_override_ = folder; }
+    bool save_folder_overridden() const { return !save_folder_override_.isEmpty(); }
     QSettings &settings() { return qsettings.settings(); }
 
     // The accessors of app_settings.inc. A generated getter converts the stored value to the
@@ -169,7 +173,7 @@ public:
 #undef JIETUBA_SETTER_None
 
     // The Own accessors of the table.
-    // Repaired to the default when not an absolute path.
+    // Repaired to the default when not an absolute path; the override instead while one is set.
     QString get_screenshot_save_path() const;
     void set_screenshot_save_path(const QString &value);
     QString get_screenshot_watermark_time_format() const;
@@ -259,6 +263,7 @@ private:
     QVariantMap app_defaults_, tool_defaults_;
     QStringList tool_order_;
     QMap<QString, ToolSettings> tools_;
+    QString save_folder_override_;
 };
 
 // Global hotkeys: function, the default-table name of slot 1 and its QSettings key. Slot n

@@ -361,6 +361,7 @@ bool ToolSettingsManager::is_absolute_save_path(const QString &value) {
 #endif
 }
 QString ToolSettingsManager::get_screenshot_save_path() const {
+    if (!save_folder_override_.isEmpty()) return save_folder_override_;
     auto path = stored_screenshot_save_path().toString();
     if (path.isEmpty() || !is_absolute_save_path(path)) {
         path = default_screenshot_save_path().toString();

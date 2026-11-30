@@ -69,9 +69,6 @@ PinOverlayTranslation::PinOverlayTranslation(PinWindow *pin, ToolSettingsManager
         report(message);
     });
     connect(session_, &OverlayTranslationSession::partly_failed, this, &PinOverlayTranslation::report);
-    connect(session_, &OverlayTranslationSession::translations_did_not_fit, this, [this](const QString &text, const QString &notice) {
-        show_unplaced_overlay_translations(pin_, capture_tr("Translation"), text, notice);
-    });
     connect(session_, &OverlayTranslationSession::nothing_to_translate, this, [this] {
         session_->hide();
         show_toast(capture_tr("Nothing to translate: the text is already in the target language."));

@@ -18,6 +18,7 @@
 #include "ui/settings_ui/special_paste_dialog.h"
 #include <QBuffer>
 #include <QDesktopServices>
+#include <QGuiApplication>
 #include <QListWidget>
 #include <QPainter>
 #include <QScopeGuard>
@@ -834,113 +835,156 @@ private slots:
         QCOMPARE(finished.size(), count);
     }
 
-    void theGearMenuReportsEveryChoice() {
+    void theGearPanelReportsEveryChoice() {
         QWidget parent;
         QStringList calls;
-        SettingMenuOptions options;
+        QPointer<SettingPanel> panel;
+        SettingPanelOptions options;
         options.tr = [](const char *text) { return QString::fromUtf8(text); };
-        options.paste_with_html = true;
-        options.auto_paste = false;
+        options.theme_name = "blue";
+        // Not one of the listed sizes: the buttons step to its neighbours.
+        options.font_size = 16;
+        options.font_size_options = {15, 17, 20};
         options.window_opacity = 20;
-        options.current_font_size = 15;
-        options.current_display_lines = 2;
-        options.current_image_size = "medium";
-        options.current_theme_name = "light";
-        options.current_group_bar_position = "left";
-        options.opacity_options = {0, 20};
-        options.font_size_options = {15, 17};
-        options.on_toggle_paste_html = [&calls](bool checked) { calls << QString("html %1").arg(checked); };
-        options.on_toggle_auto_paste = [&calls](bool checked) { calls << QString("auto %1").arg(checked); };
-        options.on_toggle_close_after_paste = [&calls](bool) { calls << "close"; };
-        options.on_toggle_move_to_top = [&calls](bool) { calls << "top"; };
-        options.hide_grouped = true;
-        options.on_toggle_hide_grouped = [&calls](bool checked) { calls << QString("hide grouped %1").arg(checked); };
-        options.on_toggle_show_metadata = [&calls](bool) { calls << "meta"; };
-        options.on_toggle_preserve_search = [&calls](bool) { calls << "search"; };
-        options.on_set_opacity = [&calls](int value) { calls << QString("opacity %1").arg(value); };
+        options.opacity_options = {0, 20, 40};
+        options.display_lines = 2;
+        options.image_size = "medium";
+        options.close_after_paste = true;
+        options.paste_with_html = false;
+        options.on_set_theme = [&calls](const QString &value) { calls << "theme " + value; };
         options.on_set_font_size = [&calls](int value) { calls << QString("font %1").arg(value); };
+        options.on_set_opacity = [&calls](int value) { calls << QString("opacity %1").arg(value); };
         options.on_set_display_lines = [&calls](int value) { calls << QString("lines %1").arg(value); };
         options.on_set_image_size = [&calls](const QString &value) { calls << "image " + value; };
-        options.on_set_theme = [&calls](const QString &value) { calls << "theme " + value; };
+        options.on_toggle_close_after_paste = [&calls](bool checked) { calls << QString("close %1").arg(checked); };
+        options.on_toggle_paste_html = [&calls](bool checked) { calls << QString("html %1").arg(checked); };
         options.on_add_item = [&calls] { calls << "add"; };
-        options.on_open_settings = [&calls] { calls << "settings"; };
         options.on_clear_history = [&calls] { calls << "clear"; };
-        options.on_set_group_bar_position = [&calls](const QString &value) { calls << "bar " + value; };
-        options.open_position = "previous";
-        options.on_set_open_position = [&calls](const QString &value) { calls << "position " + value; };
-        options.multi_paste_separator = " | ";
-        options.multi_paste_order = "newest_first";
-        options.multi_paste_keep_merged = true;
-        options.on_set_multi_paste_separator = [&calls](const QString &value) { calls << "separator " + escape_separator(value); };
-        options.on_set_multi_paste_order = [&calls](const QString &value) { calls << "order " + value; };
-        options.on_toggle_multi_paste_keep_merged = [&calls](bool checked) { calls << QString("keep %1").arg(checked); };
-        QPointer<QMenu> menu = show_setting_menu(&parent, options);
-        QVERIFY(menu->isVisible());
-        QHash<QString, QAction *> actions;
-        for (auto *action : menu->findChildren<QAction *>()) actions.insert(action->text(), action);
-        // Current values are checked.
-        QVERIFY(actions["Paste with Format"]->isChecked());
-        QVERIFY(!actions["Auto Paste After Selection"]->isChecked());
-        QVERIFY(actions["Hide Grouped Items from History"]->isChecked());
-        QVERIFY(actions["20%"]->isChecked());
-        QVERIFY(actions["15px"]->isChecked());
-        QVERIFY(actions["Medium"]->isChecked());
-        QAction *three_lines = nullptr;
-        for (auto *submenu : menu->findChildren<QMenu *>()) {
-            if (submenu->title() != "Max Display Lines") continue;
-            QCOMPARE(submenu->actions().size(), 5);
-            QVERIFY(submenu->actions()[1]->isChecked());
-            three_lines = submenu->actions()[2];
-        }
-        QVERIFY(three_lines);
-        three_lines->trigger();
-        QVERIFY(calls.contains("lines 3"));
-        QVERIFY(actions["Left"]->isChecked());
-        QVERIFY(actions["Last Position"]->isChecked());
-        QVERIFY(!actions["Follow Mouse"]->isChecked());
-        QVERIFY(actions["Last Selected First"]->isChecked());
-        QVERIFY(actions["Record Content"]->isChecked());
-        // A custom separator shows in the field; no preset is checked.
-        auto *custom = menu->findChild<LineEdit *>();
-        QVERIFY(custom);
-        QCOMPARE(custom->text(), QString(" | "));
-        for (const char *label : {"New Line", "Comma", "No Separator"}) QVERIFY(!actions[label]->isChecked());
-        for (const char *label : {"Paste with Format", "Auto Paste After Selection", "Close After Paste", "Move to Top After Paste", "Hide Grouped Items from History", "Show Time",
-                                  "Preserve Search on Reopen", "Opaque", "17px", "Large", "First Selected First", "Record Content", "Comma", "Add Content",
-                                  "Clear History", "More Settings", "Follow Mouse"})
-            actions[label]->trigger();
-        actions["Top"]->trigger();
-        QVERIFY(calls.contains("html 0"));
-        QVERIFY(calls.contains("auto 1"));
-        QVERIFY(calls.contains("hide grouped 0"));
-        QVERIFY(calls.contains("opacity 0"));
-        QVERIFY(calls.contains("font 17"));
-        QVERIFY(calls.contains("image large"));
-        QVERIFY(calls.contains("order oldest_first"));
-        QVERIFY(calls.contains("keep 0"));
-        QVERIFY(calls.contains("separator , "));
-        QVERIFY(calls.contains("add"));
-        QVERIFY(calls.contains("clear"));
-        QVERIFY(calls.contains("settings"));
-        QVERIFY(calls.contains("bar top"));
-        QVERIFY(calls.contains("position cursor"));
-        // Theme swatches are buttons inside the menu; the current one is marked by an icon, not a ✓ character.
-        QPushButton *swatch = nullptr;
-        int marked = 0;
-        for (auto *button : menu->findChildren<QPushButton *>()) {
-            swatch = button;
-            QVERIFY(button->text().isEmpty());
-            if (!button->icon().isNull()) ++marked;
-        }
-        QVERIFY(swatch);
-        QCOMPARE(marked, 1);
-        swatch->click();
-        QVERIFY(calls.last().startsWith("theme "));
-        // The custom separator understands escapes and closes the menu.
-        custom->setText("\\n--\\n");
-        emit custom->returnPressed();
-        QVERIFY(calls.contains("separator \\n--\\n"));
-        QTRY_VERIFY(!menu);
+        // An action runs once the panel is out of the way.
+        options.on_open_settings = [&calls, &panel] { calls << QString("settings, panel shown %1").arg(panel && panel->isVisible()); };
+        panel = new SettingPanel(&parent, options, THEME_LIGHT());
+        const QRect gear(400, 500, 32, 32);
+        panel->popup_at(gear);
+        QVERIFY(panel->isVisible());
+        // Above the gear, right edges aligned.
+        QCOMPARE(panel->geometry().right(), gear.right());
+        QVERIFY(panel->geometry().bottom() < gear.top());
+        QVERIFY(!panel->grab().isNull());
+
+        // The current values show.
+        QCOMPARE(panel->theme_chips.size(), static_cast<qsizetype>(PRESET_THEMES().size()));
+        QStringList checked_chips;
+        for (ThemeChip *chip : panel->theme_chips)
+            if (chip->isChecked()) checked_chips << chip->theme_name;
+        QCOMPARE(checked_chips, QStringList{"blue"});
+        QCOMPARE(panel->font_value->text(), QString("16"));
+        QCOMPARE(panel->opacity_slider->value(), 1);
+        QCOMPARE(panel->opacity_value->text(), QString("20%"));
+        QCOMPARE(panel->lines_group->checkedId(), 1);
+        QCOMPARE(panel->image_group->checkedId(), 1);
+        QVERIFY(panel->close_after_paste_switch->isChecked());
+        QVERIFY(!panel->paste_html_switch->isChecked());
+
+        // The font steps through the listed sizes and stops at either end.
+        panel->font_larger->click();
+        QCOMPARE(calls.last(), QString("font 17"));
+        panel->font_larger->click();
+        QCOMPARE(calls.last(), QString("font 20"));
+        QCOMPARE(panel->font_value->text(), QString("20"));
+        QVERIFY(!panel->font_larger->isEnabled());
+        panel->font_smaller->click();
+        panel->font_smaller->click();
+        QCOMPARE(calls.last(), QString("font 15"));
+        QVERIFY(!panel->font_smaller->isEnabled());
+        QVERIFY(panel->font_larger->isEnabled());
+
+        panel->opacity_slider->setValue(2);
+        QCOMPARE(calls.last(), QString("opacity 40"));
+        QCOMPARE(panel->opacity_value->text(), QString("40%"));
+        panel->opacity_slider->setValue(0);
+        QCOMPARE(calls.last(), QString("opacity 0"));
+        panel->lines_group->button(4)->click();
+        QCOMPARE(calls.last(), QString("lines 5"));
+        panel->image_group->button(2)->click();
+        QCOMPARE(calls.last(), QString("image large"));
+        panel->close_after_paste_switch->click();
+        QCOMPARE(calls.last(), QString("close 0"));
+        panel->paste_html_switch->click();
+        QCOMPARE(calls.last(), QString("html 1"));
+
+        // A theme picked here recolours the panel itself as well.
+        for (ThemeChip *chip : panel->theme_chips)
+            if (chip->theme_name == "dark") chip->click();
+        QCOMPARE(calls.last(), QString("theme dark"));
+        QCOMPARE(panel->palette().color(QPalette::Window), QColor(preset_theme("dark")->colors.bg_primary));
+        QVERIFY(panel->styleSheet().contains(QColor(preset_theme("dark")->colors.accent_primary).name(QColor::HexArgb)));
+        QVERIFY(!panel->grab().isNull());
+
+        QSignalSpy closed(panel.data(), &SettingPanel::closed);
+        panel->settings_button->click();
+        QCOMPARE(calls.last(), QString("settings, panel shown 0"));
+        QCOMPARE(closed.size(), 1);
+        QTRY_VERIFY(!panel);
+    }
+
+    void theGearPanelOpensBelowTheGearWhenThereIsNoRoomAbove() {
+        QWidget parent;
+        SettingPanelOptions options;
+        options.font_size_options = {17};
+        options.font_size = 17;
+        auto *panel = new SettingPanel(&parent, options, THEME_LIGHT());
+        const QRect available = QGuiApplication::primaryScreen()->availableGeometry();
+        const QRect gear(available.left() + 4, available.top() + 4, 32, 32);
+        panel->popup_at(gear);
+        // Below the gear, and pushed right to stay on the screen.
+        QVERIFY(panel->geometry().top() > gear.bottom());
+        QCOMPARE(panel->geometry().left(), available.left());
+        panel->close();
+    }
+
+    // Qt replays a press that closes a popup to the widget below it; the one on the gear must not be, or the gear reopens the panel.
+    void aPressOnTheGearClosesThePanelWithoutBeingReplayed() {
+        QWidget parent;
+        SettingPanelOptions options;
+        options.font_size_options = {17};
+        options.font_size = 17;
+        const QRect gear(400, 500, 32, 32);
+        const auto press_at = [&](const QPoint &global, bool *replayed) {
+            auto *panel = new SettingPanel(&parent, options, THEME_LIGHT());
+            panel->popup_at(gear);
+            QSignalSpy closed(panel, &SettingPanel::closed);
+            QMouseEvent event(QEvent::MouseButtonPress, panel->mapFromGlobal(global), global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(panel, &event);
+            *replayed = !panel->testAttribute(Qt::WA_NoMouseReplay);
+            return closed.size();
+        };
+        bool replayed = true;
+        QCOMPARE(press_at(gear.center(), &replayed), 1);
+        QVERIFY(!replayed);
+        // Anywhere else outside still reaches what is below.
+        QCOMPARE(press_at(QPoint(100, 100), &replayed), 1);
+        QVERIFY(replayed);
+    }
+
+    void theGearPanelFollowsThePanelScaleNotTheWindowScale() {
+        const auto restore = qScopeGuard([] {
+            get_ui_scale().set_percent(100);
+            get_dialog_scale().set_percent(100);
+        });
+        QWidget parent;
+        auto width_now = [&parent] {
+            SettingPanelOptions options;
+            options.tr = [](const char *text) { return QString::fromUtf8(text); };
+            SettingPanel panel(&parent, options, THEME_LIGHT());
+            panel.setAttribute(Qt::WA_DeleteOnClose, false);
+            panel.adjustSize();
+            return panel.width();
+        };
+        const int base = width_now();
+        get_dialog_scale().set_percent(150);
+        QCOMPARE(width_now(), base);
+        get_ui_scale().set_percent(150);
+        QVERIFY2(std::abs(width_now() - base * 1.5) <= base * 0.08, qPrintable(QString("%1 at 100%, %2 at 150%").arg(base).arg(width_now())));
     }
 
     void themesAndTheirStyles() {

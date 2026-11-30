@@ -8,8 +8,8 @@
 2 canvas/items/text_item.h
 1 canvas/items/watermark_item.h
 4 clipboard/ui/forms/image_content_form.cpp
-3 clipboard/ui/panels/setting_panel.cpp
-10 clipboard/ui/theme/theme_styles.cpp
+1 clipboard/ui/panels/setting_panel.cpp
+11 clipboard/ui/theme/theme_styles.cpp
 3 clipboard/ui/widgets/item_delegate.cpp
 8 clipboard/ui/widgets/preview_popup.cpp
 5 clipboard/ui/widgets/selection_bar.cpp
@@ -37,7 +37,7 @@
 1 text_recognition/original_image_view.cpp
 4 tools/cursor_manager.cpp
 1 tools/text.cpp
-5 translation/overlay_translation.cpp
+3 translation/overlay_translation.cpp
 2 translation/translation_dialog.cpp
 1 ui/arrow_settings_panel.cpp
 15 ui/base_settings_panel.cpp

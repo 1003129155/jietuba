@@ -779,7 +779,8 @@ private slots:
         const auto groups = manager().get_groups();
         QCOMPARE(groups.size(), 1);
         QCOMPARE(groups.first().name, QString("Notes"));
-        QCOMPARE(manager().get_by_group(groups.first().id).size(), 3);
+        // In the group's order, however new items are placed.
+        QCOMPARE(contents_of(manager().get_by_group(groups.first().id)), (QStringList{"alpha", "beta, with comma", "gamma\nlines"}));
 
         // A file without rows is refused.
         const QString empty = QDir::toNativeSeparators(env_.dir.filePath("empty.csv"));
@@ -794,6 +795,21 @@ private slots:
             QCOMPARE(ok.answered(), 1);
             QVERIFY(ok.texts.first().contains("No valid data"));
         }
+    }
+
+    // Rows of an existing group join it as one block in the file's order, placed by the setting.
+    void importedRowsJoinAnExistingGroupWhereTheSettingSays() {
+        const auto first = manager().create_group("First");
+        const auto last = manager().create_group("Last");
+        QVERIFY(first && last);
+        QVERIFY(manager().move_to_group(add_texts({"old first"}).first(), *first));
+        QVERIFY(manager().move_to_group(add_texts({"old last"}).first(), *last));
+        env_.config->set_clipboard_group_add_position("top");
+        QCOMPARE(import_text_rows(manager(), QList<ImportRow>{ImportRow{"First", "f1", ""}, ImportRow{"Other", "x", ""}, ImportRow{"First", "f2", ""}}), 3);
+        QCOMPARE(contents_of(manager().get_by_group(*first)), (QStringList{"f1", "f2", "old first"}));
+        env_.config->set_clipboard_group_add_position("bottom");
+        QCOMPARE(import_text_rows(manager(), QList<ImportRow>{ImportRow{"Last", "l1", ""}, ImportRow{"Other", "y", ""}, ImportRow{"Last", "l2", "T"}}), 3);
+        QCOMPARE(contents_of(manager().get_by_group(*last)), (QStringList{"old last", "l1", "l2"}));
     }
 
     void hidingReleasesTheListsAndShowingReloadsThem() {
@@ -835,14 +851,14 @@ private slots:
         auto *dialog = open_dialog();
         // Qt hands a drop and a leave to the widget that accepted the enter; a leave ends the drag.
         auto send_drop = [](QWidget *zone, QMimeData *mime) {
-            QDragEnterEvent passing(QPoint(5, 5), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+            QDragEnterEvent passing(QPointF(5, 5), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
             QApplication::sendEvent(zone, &passing);
             QDragLeaveEvent leave;
             QApplication::sendEvent(zone, &leave);
-            QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+            QDragEnterEvent enter(QPointF(5, 5), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
             QApplication::sendEvent(zone, &enter);
             const bool accepted = enter.isAccepted();
-            QDragMoveEvent move(QPoint(6, 6), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+            QDragMoveEvent move(QPointF(6, 6), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
             QApplication::sendEvent(zone, &move);
             QDropEvent drop(QPointF(6, 6), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
             QApplication::sendEvent(zone, &drop);

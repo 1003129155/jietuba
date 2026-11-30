@@ -4,11 +4,13 @@
 #include "capture/capture_service.h"
 #include "capture/system_cursor.h"
 #include "core/clipboard_utils.h"
+#include "core/i18n.h"
 #include "core/last_capture_region.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
 #include "core/qt_utils.h"
 #include "core/quick_capture_input.h"
+#include "core/save.h"
 #include "core/shortcut_manager.h"
 #include "main_app.h"
 #include "pin/pin_manager.h"
@@ -17,9 +19,12 @@
 #include "text_recognition/result_window.h"
 #include "tools/watermark.h"
 #include "translation/translation_manager.h"
+#include "ui/dialogs.h"
 #include "ui/quick_capture_overlay.h"
 #include "ui/screenshot_window.h"
+#include "ui/toast.h"
 #include <QApplication>
+#include <QFileInfo>
 #include <QPixmap>
 #include <QScreen>
 #include <algorithm>
@@ -41,6 +46,11 @@ std::optional<std::pair<bool, bool>> capture_action(const QString &action) {
 }
 
 bool is_text_action(const QString &action) { return action == "translate" || action == "ocr"; }
+
+// The capture window opens over the whole desktop, so the selection can still change.
+bool opens_capture_window(const QString &action) { return action == "edit" || action == "record"; }
+
+QString action_tr(const char *text) { return i18n_tr(text, "ActionTools"); }
 
 QStringList sorted(QStringList list) {
     std::sort(list.begin(), list.end());
@@ -64,8 +74,7 @@ void QuickCaptureWorker::run() {
         CaptureService service;
         QImage image;
         QRectF bounds;
-        if (action == "edit") {
-            // A normal capture needs the whole desktop as its base, so the selection can still change.
+        if (opens_capture_window(action)) {
             std::tie(image, bounds) = service.capture_all_screens(cursor);
         } else {
             image = service.capture_region(region, cursor);
@@ -193,6 +202,15 @@ void QuickCaptureController::cancel() {
     if (worker_) worker_->requestInterruption();
 }
 
+void QuickCaptureController::capture_area(const QRect &region, const QString &action) {
+    if (busy() || blocked()) {
+        log_debug("Area capture ignored: busy, or a capture/modal window is active", "QuickCapture");
+        return;
+    }
+    active_action_ = action;
+    capture(region);
+}
+
 void QuickCaptureController::capture(const QRect &region) {
     if (active_action_ == "long_screenshot") {
         // The long screenshot window takes its own first frame; no still capture runs.
@@ -219,10 +237,12 @@ void QuickCaptureController::deliver(const QImage &captured_image, const QRectF 
     const auto action = worker->action;
     auto *config = main_app->config_manager;
     try {
-        if (action == "edit") {
+        if (opens_capture_window(action)) {
             region = region.intersected(bounds.toAlignedRect());
             if (region.isEmpty()) return;
-            open_normal_capture(captured_image, bounds, worker->cursor, region);
+            open_normal_capture(captured_image, bounds, worker->cursor, region, action == "record" ? action : QString());
+        } else if (action == "quick_save") {
+            quick_save(WatermarkTool::apply_to_image(captured_image, config));
         } else if (action == "translate") {
             TranslationManager::instance()->translate_from_image(QPixmap::fromImage(captured_image), config->get_translation_request_params());
         } else if (action == "ocr") {
@@ -250,10 +270,21 @@ void QuickCaptureController::deliver(const QImage &captured_image, const QRectF 
     }
 }
 
-void QuickCaptureController::open_normal_capture(const QImage &image, const QRectF &bounds, std::shared_ptr<SystemCursor> cursor, const QRect &region) {
+void QuickCaptureController::open_normal_capture(const QImage &image, const QRectF &bounds, std::shared_ptr<SystemCursor> cursor, const QRect &region,
+                                                 const QString &action_after_selection) {
     main_app->on_capture_ready(image, bounds, std::move(cursor));
     auto *window = main_app->screenshot_window.data();
-    if (window && window->session_active()) window->scene->preset_selection(QRectF(region));
+    if (!window || !window->session_active()) return;
+    window->set_action_after_selection(action_after_selection);
+    window->scene->preset_selection(QRectF(region));
+}
+
+void QuickCaptureController::quick_save(const QImage &image) {
+    auto *config = main_app->config_manager;
+    SaveService service(*config);
+    const auto [success, path] = service.save_qimage(image, config->get_screenshot_save_path(), "", "", config->get_screenshot_format(), service.options());
+    if (success) show_toast(action_tr("Saved: %1").replace("%1", QFileInfo(path.value_or(QString())).fileName()));
+    else show_warning_dialog(nullptr, action_tr("Save Failed"), path ? *path : action_tr("Cannot create the save folder or reserve a file name."));
 }
 
 void QuickCaptureController::worker_finished(QuickCaptureWorker *worker) {

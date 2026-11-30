@@ -8,6 +8,7 @@
 #include "core/platform_utils.h"
 #include "core/resource_manager.h"
 #include "core/shortcut_manager.h"
+#include "core/startup_task.h"
 #include "core/theme.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
@@ -377,7 +378,10 @@ NavigationInterface *SettingsDialog::create_navigation(QWidget *parent) {
         if (group_starts.contains(item.route_key)) nav->addSeparator();
         const int stack_index = item.stack_index;
         const QString route_key = item.route_key;
-        nav->addItem(route_key, item.icon, tr_text(item.text), [this, stack_index, route_key] { on_nav_changed(stack_index, route_key); }, item.position);
+        nav->addItem(route_key, item.icon, tr_text(item.text), [this, nav, stack_index, route_key] {
+            if (isVisible() && !built_pages_.count(stack_index)) nav->paintCurrentItem();
+            on_nav_changed(stack_index, route_key);
+        }, item.position);
         // Pages are built on first visit, so whether one has groups to list is learnt then.
         nav->setExpandable(route_key, item.position == NavigationItemPosition::TOP);
     }
@@ -533,6 +537,11 @@ void SettingsDialog::schedule_save() {
 void SettingsDialog::apply_startup() {
     auto *autostart_toggle = attr_widget("autostart_toggle");
     const bool autostart = checked_of(autostart_toggle);
+    if (uses_startup_task()) {
+        // Reset This Page can set the switch to what Windows does not allow; the task reports it back.
+        startup_task->request(autostart);
+        return;
+    }
     const bool was_admin = config_manager->get_run_as_admin();
     auto *admin_toggle = attr_widget("run_as_admin_toggle");
     config_manager->set_autostart_enabled(autostart);
@@ -755,7 +764,7 @@ void SettingsDialog::reset_quick_actions_page() {
 void SettingsDialog::reset_screenshot_settings_page() {
     const auto &defaults = config_manager->app_defaults();
     // Targets and the default are not reset: they hold keys that would be lost.
-    refresh_behavior_controls(true, {}, std::set<QString>{"recording_hide_toolbar_in_captures", "upload_link_format"});
+    refresh_behavior_controls(true, {}, std::set<QString>{"recording_hide_toolbar_in_captures", "upload_link_format", "ocr_release_when_idle"});
     if (auto *combo = attr<QComboBox>("capture_engine_combo")) combo->setCurrentIndex(CAPTURE_ENGINE_CHOICES.indexOf(defaults.value("capture_engine").toString()));
     if (auto *combo = attr<QComboBox>("smart_mode_combo"))
         combo->setCurrentIndex(SMART_SELECTION_MODES.indexOf(defaults.value("smart_selection").toBool() ? defaults.value("smart_selection_mode").toString() : QString("off")));
@@ -968,6 +977,8 @@ void SettingsDialog::save_changes(QSet<QString> changed) {
     }
     if (auto *combo = attr<QComboBox>("ocr_result_position_combo"); combo && has("ocr_result_position_combo"))
         config_manager->set_ocr_result_position(combo->currentData().toString());
+    // Written with the behaviour switches above.
+    if (has("ocr_release_when_idle")) set_ocr_release_when_idle(config_manager->get_ocr_release_when_idle() ? OCRManager::IDLE_RELEASE : std::chrono::minutes{0});
 
     // 5. Translation. Every provider's credentials and switches are saved from the registry's declarations.
     if (auto *combo = attr<QComboBox>("translation_provider_combo"); combo && has("translation_provider_combo"))
@@ -1471,7 +1482,8 @@ void SettingsDialog::refresh_settings() {
     select_clipboard_separator(this, config_manager->get_clipboard_multi_paste_separator());
     if (clipboard_special_paste_entries) clipboard_special_paste_entries = special_paste::load(config_manager);
 
-    if (auto *toggle = attr_widget("autostart_toggle")) set_checked(toggle, config_manager->get_autostart_enabled());
+    // The Store build's switch follows Windows, not the settings.
+    if (auto *toggle = attr_widget("autostart_toggle"); toggle && !uses_startup_task()) set_checked(toggle, config_manager->get_autostart_enabled());
     if (auto *toggle = attr_widget("run_as_admin_toggle")) set_checked(toggle, config_manager->get_run_as_admin());
     if (auto *toggle = attr_widget("show_main_window_toggle")) set_checked(toggle, config_manager->get_show_main_window());
     if (auto *toggle = attr_widget("auto_update_toggle")) set_checked(toggle, config_manager->get_auto_update());

@@ -144,25 +144,23 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 ## ソースからビルド
 
-Visual Studio の「C++ によるデスクトップ開発」（CMake を含む）、Rust MSVC ツールチェーン、Qt 6.11 の MSVC SDK が必要です。`cpp/` で PowerShell から実行します。
+Visual Studio の「C++ によるデスクトップ開発」（CMake を含む）、Rust MSVC ツールチェーン、Qt 6.12 の MSVC SDK が必要です。`cpp/` で PowerShell から実行します。
 
 ```powershell
-python -m venv .tools
-.\.tools\Scripts\python.exe -m pip install py7zr==1.1.4
-.\.tools\Scripts\python.exe scripts\install_qt.py   # Qt SDK を .sdk/ にダウンロード
+.\scripts\build_qt.ps1                              # Qt の公式ソースに scripts/qt_patches の修正を当てて .sdk/ に SDK をビルド
 .\build.cmd                                         # ビルド・テストし dist/Release に配置
 ```
 
-Qt 6 の MSVC x64 SDK を持っている場合は `.\scripts\build.ps1 -QtRoot C:\Qt\6.11.0\msvc2022_64` を使います。`-SkipTests` でテストを省略、`-Configuration Debug` で Debug ビルドです。ビルド後は `run.cmd` で起動できます。
+手持ちの Qt 6 MSVC x64 SDK を使う場合は `.\scripts\build.ps1 -QtRoot C:\Qt\6.12.1\msvc2022_64` を使います（scripts/qt_patches の修正は入りません）。`-SkipTests` でテストを省略、`-Configuration Debug` で Debug ビルドです（SDK は `build_qt.ps1 -WithDebug` でビルドしたものが必要です）。ビルド後は `run.cmd` で起動できます。
 
-リリース用の単一ファイル版は Qt と MSVC ランタイムを静的リンクするため、この 2 つを別途インストールする必要はありません。OCR のモデルと ONNX Runtime は上記のコンポーネント説明をご参照ください。まず `.\scripts\build_static_qt.ps1` で Qt の公式ソースから静的 SDK をビルドし、続けて次を実行します。
+リリース用の単一ファイル版は Qt と MSVC ランタイムを静的リンクするため、この 2 つを別途インストールする必要はありません。OCR のモデルと ONNX Runtime は上記のコンポーネント説明をご参照ください。まず `.\scripts\build_qt.ps1 -Static` で静的 SDK をビルドし、続けて次を実行します。
 
 ```powershell
 .\build.cmd -Static          # 軽量版：dist/Release-static/jietuba_lite.exe
 .\build.cmd -Static -Full    # フル版：dist/Release-static-full/jietuba_pp.exe（ONNX Runtime を内蔵し、既定の PP-OCR モデルを同梱）
 ```
 
-ARM64 版は x64 上でクロスコンパイルします。先に x64 の静的 Qt をビルドし、`.\scripts\build_static_qt.ps1 -Arch arm64` と `.\build.cmd -Static -Arch arm64` を実行します。Visual Studio の MSVC ARM64 ビルドツールと `rustup target add aarch64-pc-windows-msvc` が必要です。バージョン番号はリポジトリ直下の `VERSION` ファイルから取得します。
+ARM64 版は x64 上でクロスコンパイルします。先に x64 の静的 Qt をビルドし、`.\scripts\build_qt.ps1 -Static -Arch arm64` と `.\build.cmd -Static -Arch arm64` を実行します。Visual Studio の MSVC ARM64 ビルドツールと `rustup target add aarch64-pc-windows-msvc` が必要です。バージョン番号はリポジトリ直下の `VERSION` ファイルから取得します。
 
 PP-OCR モデルはリポジトリの [models/](models/) にあります（`PP-OCRv6_det_small.onnx` と `PP-OCRv6_rec_small.onnx`）。Snipping Tool OCR はローカルの Windows 11 Snipping Tool のファイルを使い、初回使用時に `%LOCALAPPDATA%\Jietuba\oneocr` へ自動コピーするため、追加のダウンロードは不要です。
 
@@ -175,7 +173,7 @@ PP-OCR モデルはリポジトリの [models/](models/) にあります（`PP-O
 `.\build.cmd` はビルドしてすべてのテストを実行します。名前が `_desktop` で終わるテストは実際のデスクトップでキーボードとマウスの入力を注入し、グローバルホットキーを登録し、画面をキャプチャするため、実行中はマウスとキーボードに触れないでください。デスクトップを必要としないテストだけを実行するには次のようにします。
 
 ```powershell
-$env:PATH = "$PWD\.sdk\6.11.0\msvc2022_64\bin;$env:PATH"
+$env:PATH = "$PWD\.sdk\6.12.1\msvc2022_64\bin;$env:PATH"
 ctest --test-dir build\msvc -C Release --output-on-failure -E "_desktop$|_windows_parity$"
 ```
 

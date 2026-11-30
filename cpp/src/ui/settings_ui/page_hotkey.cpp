@@ -391,12 +391,7 @@ QString inapp_label(SettingsDialog *dialog, const QString &cfg_key) {
 }
 
 QWidget *create_hotkey_page(SettingsDialog *dialog) {
-    auto *scroll = page_scroll_area(dialog);
-    scroll->setWidgetResizable(true);
-    scroll->setStyleSheet("QScrollArea { border: none; background: transparent; }");
-
-    auto *view = new QWidget;
-    set_own_style(view, "background: transparent;");
+    auto [scroll, view] = page_scroll_area(dialog);
     auto *layout = new QVBoxLayout(view);
     layout->setContentsMargins(0, 0, dialog_scaled(10), page_bottom_margin());
     layout->setSpacing(dialog_scaled(14));
@@ -432,7 +427,7 @@ QWidget *create_hotkey_page(SettingsDialog *dialog) {
     dialog->inapp_edits.clear();
     dialog->inapp_groups.clear();
 
-    const auto build_group = [dialog, view](const QString &title, const std::vector<InAppKey> &keys_list, const QString &group_name,
+    const auto build_group = [dialog, view = view](const QString &title, const std::vector<InAppKey> &keys_list, const QString &group_name,
                                                           const std::vector<std::function<QWidget *(QWidget *)>> &extra_rows = {}, bool allow_mouse = true,
                                                           const QSet<QString> &text_input_keys = {}) {
         auto *group = new SettingsCardGroup(title, view);

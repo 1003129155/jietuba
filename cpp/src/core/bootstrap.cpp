@@ -9,9 +9,9 @@
 #include "core/crash_handler.h"
 #include "core/drag_out.h"
 #include "core/elevation.h"
+#include "core/instance_inbox.h"
+#include "core/instance_request.h"
 #include "core/logger.h"
-#include "core/pin_arguments.h"
-#include "core/pin_inbox.h"
 #include "core/platform_utils.h"
 #include "main_app.h"
 #include "ocr/bundled_runtime.h"
@@ -188,13 +188,17 @@ bool hand_off_to_admin_task(int poll_ms, int timeout_ms, const QString &pid_file
 
 PreloadManager::PreloadManager(MainApp *app) : app_(app), config_(app->config_manager) {}
 
-void PreloadManager::build_and_start() {
+void PreloadManager::prepare() {
+    unfinished_.emplace();
+    if (config_->get_preload_screenshot() && config_->get_smart_selection_mode() == "element") prepare_point_detection();
+}
+
+void PreloadManager::start_resident() {
     auto *cfg = config_;
+    prepare();
     // Before anything else, a release downloaded in the last run replaces the program; start-up
     // goes on only when that install does not happen.
     steps_.push_back([this] { return app_->auto_updater->install_pending([this] { QTimer::singleShot(0, app_, [this] { run_next(); }); }); });
-    if (cfg->get_preload_screenshot() && cfg->get_smart_selection_mode() == "element")
-        prepare_point_detection();
     // Entry points come first and preloading follows: a capture during preloading costs
     // nothing extra here. The reference registers hotkeys last, because there preloading
     // and a capture compete for the interpreter. Its module-import warm-ups (the GDI grab
@@ -246,8 +250,24 @@ void PreloadManager::build_and_start() {
     QTimer::singleShot(50, app_, [this] { run_next(); });
 }
 
+void PreloadManager::start_once(const InstanceRequest &request) {
+    // No update install, hotkeys, tray, clipboard watcher, wizard or warm-ups: the process ends
+    // with the capture. The first run's wizard waits for a normal start.
+    prepare();
+    steps_.push_back([this, request] {
+        app_->run_request(request);
+        return false;
+    });
+    if (!bundled_runtime::data().isEmpty()) steps_.push_back([this] { return seed_bundled_runtime(); });
+    steps_.push_back([this] { return apply_ocr_engine_setting(); });
+    QTimer::singleShot(0, app_, [this] { run_next(); });
+}
+
 void PreloadManager::run_next() {
-    if (steps_.empty()) return;
+    if (steps_.empty()) {
+        unfinished_.reset();
+        return;
+    }
     auto step = std::move(steps_.front());
     steps_.pop_front();
     bool is_async = false;
@@ -308,6 +328,7 @@ bool PreloadManager::apply_ocr_engine_setting() {
     ppocr_models::clean_staging();
     set_ppocr_model(config_->get_ppocr_model());
     set_ocr_engine(config_->get_ocr_engine());
+    set_ocr_release_when_idle(config_->get_ocr_release_when_idle() ? OCRManager::IDLE_RELEASE : std::chrono::minutes{0});
     return false;
 }
 
@@ -361,10 +382,8 @@ bool PreloadManager::show_main_window_on_start() {
             app_->setup_pin_tray_updates();
             return false;
         }
-        if (config_->should_show_main_window_on_start())
-            app_->open_settings();
-        else
-            preload_clipboard_window();
+        // The clipboard window is built when first opened, in about 0.1 s; built ahead it would hold about 6 MB.
+        if (config_->should_show_main_window_on_start()) app_->open_settings();
     } catch (const std::exception &e) {
         log_exception(e, T("启动时显示主界面"));
     }
@@ -373,20 +392,6 @@ bool PreloadManager::show_main_window_on_start() {
 }
 
 void PreloadManager::init_clipboard_manager() { app_->set_clipboard_monitoring_enabled(config_->get_clipboard_enabled()); }
-
-void PreloadManager::preload_clipboard_window() {
-    if (!config_->get_clipboard_enabled()) {
-        log_debug(T("剪贴板功能已禁用，跳过剪贴板窗口预创建"), "Clipboard");
-        return;
-    }
-    try {
-        if (app_->clipboard_window) return;
-        app_->ensure_clipboard_window()->hide();
-        log_debug(T("剪贴板窗口预创建完成（未显示）"), "Clipboard");
-    } catch (const std::exception &e) {
-        log_warning(T("剪贴板窗口预创建失败: {e}", {{"e", QString::fromUtf8(e.what())}}), "Clipboard");
-    }
-}
 
 void PreloadManager::wait_for_threads(unsigned long timeout_ms) {
     if (ocr_preload_thread_ && ocr_preload_thread_->isRunning()) ocr_preload_thread_->wait(timeout_ms);
@@ -403,32 +408,55 @@ int run(int argc, char **argv) {
     // 5. On the first start with a data folder, what older versions stored elsewhere, before anything reads it.
     data_folder::migrate(data_location(), data_folder::default_sources(data_location()));
     const bool admin = open_local_settings()->value("app/run_as_admin", false).toBool();
-    const auto pin = parse_pin_arguments(command_line_arguments());
+    const auto args = command_line_arguments();
+    const auto pin = parse_pin_arguments(args);
+    const auto capture = parse_capture_arguments(args);
+    const bool pin_clipboard = pin_clipboard_requested(args);
     PrimaryInstance primary;
+    std::optional<InstanceRequest> once;
+    bool own_folder = false;
     if (pin.requested) {
         // 6./7. A start with files to pin gives them to the instance that is running; only without one
         // does this process take over, and then it pins them itself once it is up.
-        PinDelivery delivery;
-        if (admin) delivery.start_elevated = [] { return hand_off_to_admin_task(); };
-        switch (route_pin_request(primary, pin.files, delivery)) {
-        case PinRoute::Delivered: return 0;
-        case PinRoute::Primary: ensure_single_instance(); break;
-        case PinRoute::TimedOut:
+        RouteOptions options;
+        if (admin) options.start_elevated = [] { return hand_off_to_admin_task(); };
+        switch (route_request(primary, {new_request_id(), PinFiles{pin.files}}, options)) {
+        case RequestRoute::Delivered: return 0;
+        case RequestRoute::Primary: ensure_single_instance(); break;
+        case RequestRoute::TimedOut:
             log_warning(T("正在运行的实例没有响应钉图请求，由本进程接管"), "SingleInstance");
             claim_single_instance(primary);
             break;
         }
+    } else if (capture.requested || pin_clipboard) {
+        // A malformed option is not guessed at: nothing happens.
+        if (!capture.valid || (capture.requested && pin_clipboard)) return 2;
+        const InstanceRequest request{new_request_id(), pin_clipboard ? InstanceAction(PinClipboard{}) : InstanceAction(capture.request)};
+        // 6./7. The resident instance does it, or a capture-once process that is still running. Without either
+        // this process does it once and ends, unelevated and holding neither the mutex nor the instance record:
+        // a normal start meanwhile is not held up by it and does not end it. A capture saving to a folder of its
+        // own always runs here, where the folder is this process's alone and never reaches the instance's settings.
+        own_folder = !capture.request.save_folder.isEmpty();
+        if (!own_folder && hand_over_once_request(primary, request)) return 0;
+        once = request;
     } else {
         // 6. In admin mode the elevated instance started by the scheduled task runs instead.
         if (admin && hand_off_to_admin_task()) return 0;
         // 7. Single instance.
         claim_single_instance(primary);
     }
-    // The window that takes pin requests from later processes exists before Qt does.
-    PinInbox inbox;
+    // The inbox for later processes exists before Qt does. A capture-once process has one of its own, so
+    // pressing the key again during its capture does not start a second process; one saving to its own
+    // folder has none: the captures others ask for would be saved there as well.
+    std::optional<InstanceInbox> inbox;
+    if (!once) inbox.emplace(own_instance_name());
+    else if (!own_folder) inbox.emplace(capture_once_inbox_name());
     // 8. The application.
     MainApp main(argc, argv);
-    main.accept_pin_requests(inbox, pin.files);
+    if (once) main.start_once(*once);
+    else main.start_resident();
+    if (inbox) main.accept_requests(*inbox);
+    if (pin.requested) main.run_request({new_request_id(), PinFiles{pin.files}});
     return main.run();
 }
 }

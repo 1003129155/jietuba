@@ -218,7 +218,7 @@ private:
     // A confirmed 200x150 selection at (50, 40).
     ScreenshotWindow *open_with_selection() {
         auto *window = open();
-        drag(window, QPoint(50, 40), QPoint(250, 190));
+        drag(window, QPoint(50, 40), QPoint(249, 189));
         return window;
     }
 
@@ -267,7 +267,7 @@ private slots:
         // Pins made while it is open go below it.
         QVERIFY(PinManager::instance()->capture_open());
 
-        drag(window, QPoint(50, 40), QPoint(250, 190));
+        drag(window, QPoint(50, 40), QPoint(249, 189));
         QVERIFY(window->scene->selection_model->is_confirmed());
         QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 200, 150));
         QVERIFY(window->toolbar->isVisible());
@@ -277,19 +277,54 @@ private slots:
         QVERIFY2(bar.top() >= 190 || bar.bottom() <= 40, qPrintable(QString("%1,%2 %3x%4").arg(bar.x()).arg(bar.y()).arg(bar.width()).arg(bar.height())));
     }
 
+    // The pixel pressed and the pixel pointed at on release are both captured, whichever way the drag goes.
+    void aDragSelectsThePressedAndThePointedPixel() {
+        auto *window = open();
+        drag(window, QPoint(249, 189), QPoint(50, 40));
+        QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 200, 150));
+        window->cleanup_and_close();
+        window = open();
+        drag(window, QPoint(50, 189), QPoint(249, 40));
+        QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 200, 150));
+    }
+
+    // The command line's --capture=<action>: the selection runs it with no toolbar in between.
+    void anActionAfterSelectionRunsInPlaceOfTheToolbar() {
+        auto *window = open();
+        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
+        window->set_action_after_selection("quick_save");
+        drag(window, QPoint(50, 40), QPoint(249, 189));
+        QVERIFY(!window->toolbar->isVisible());
+        QTRY_COMPARE(ended.count(), 1);
+        QCOMPARE(saved_files().size(), 1);
+        QCOMPARE(QImage(QDir(dir_.filePath("captures")).filePath(saved_files().first())).size(), QSize(200, 150));
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (qobject_cast<Toast *>(widget)) widget->close();
+    }
+
+    void editAfterSelectionKeepsTheToolbar() {
+        auto *window = open();
+        window->set_action_after_selection("edit");
+        drag(window, QPoint(50, 40), QPoint(249, 189));
+        QApplication::processEvents();
+        QVERIFY(window->toolbar->isVisible());
+        QVERIFY(window->session_active());
+        QVERIFY(saved_files().isEmpty());
+    }
+
     // The tray's recording entry: the selection opens the recording window over that region, with
     // no capture toolbar in between. A click that selects nothing keeps the capture open.
     void aRecordingCaptureOpensTheRecordingWindowOnceSelected() {
         config_->set_recording_format("mp4");
         auto *window = open();
-        window->set_record_after_selection(true);
+        window->set_action_after_selection("record");
         click(window, Qt::LeftButton, QPoint(80, 80));
         QApplication::processEvents();
         QVERIFY(!window->scene->selection_model->is_confirmed());
         QVERIFY(window->session_active());
         QVERIFY(active_gif_window().isNull());
 
-        drag(window, QPoint(50, 40), QPoint(250, 190));
+        drag(window, QPoint(50, 40), QPoint(249, 189));
         QVERIFY(!window->toolbar->isVisible());
         QTRY_VERIFY(!window->session_active());
         QPointer<GifRecordWindow> recording = active_gif_window();
@@ -300,6 +335,25 @@ private slots:
         auto *overlay = visible_window<CaptureOverlay>();
         QVERIFY(overlay);
         QCOMPARE(overlay->capture_rect(), QRect(50, 40, 200, 150));
+        // The border is 3 whole pixels from the area's outermost one outward; the recorder starts a pixel in.
+        const auto frame = overlay->grab().toImage();
+        const QPoint origin = overlay->capture_rect().topLeft() - overlay->geometry().topLeft();
+        const int right = origin.x() + 199, bottom = origin.y() + 149;
+        const auto alpha = [&frame](int x, int y) { return qAlpha(frame.pixel(x, y)); };
+        for (const int y : {origin.y() + 75, origin.y() - 2, bottom + 2}) {
+            QCOMPARE(alpha(origin.x() - 3, y), 0);
+            for (int x = origin.x() - 2; x <= origin.x(); ++x) QCOMPARE(alpha(x, y), 255);
+            for (int x = right; x <= right + 2; ++x) QCOMPARE(alpha(x, y), 255);
+            QCOMPARE(alpha(right + 3, y), 0);
+        }
+        for (const int x : {origin.x() + 100, origin.x() - 2, right + 2}) {
+            QCOMPARE(alpha(x, origin.y() - 3), 0);
+            for (int y = origin.y() - 2; y <= origin.y(); ++y) QCOMPARE(alpha(x, y), 255);
+            for (int y = bottom; y <= bottom + 2; ++y) QCOMPARE(alpha(x, y), 255);
+            QCOMPARE(alpha(x, bottom + 3), 0);
+        }
+        for (const QPoint &inside : {QPoint(origin.x() + 1, origin.y() + 75), QPoint(right - 1, origin.y() + 75), QPoint(origin.x() + 100, origin.y() + 1), QPoint(origin.x() + 100, bottom - 1)})
+            QCOMPARE(alpha(inside.x(), inside.y()), 0);
         QVERIFY(visible_window<RecordToolbar>());
         recording->close_all();
         QTRY_VERIFY(!recording);
@@ -484,7 +538,7 @@ private slots:
         click(window, Qt::RightButton);
         QCOMPARE(ended.count(), 0);
         QVERIFY(saved_files().isEmpty());
-        drag(window, QPoint(50, 40), QPoint(250, 190));
+        drag(window, QPoint(50, 40), QPoint(249, 189));
         click(window, Qt::RightButton, QPoint(100, 100));
         QCOMPARE(ended.count(), 1);
         QCOMPARE(saved_files().size(), 1);
@@ -869,7 +923,7 @@ private slots:
         window->pin_from_global_hotkey();
         QCOMPARE(PinManager::instance()->count(), 0);
         QVERIFY(window->session_active());
-        drag(window, QPoint(50, 40), QPoint(250, 190));
+        drag(window, QPoint(50, 40), QPoint(249, 189));
         window->pin_from_global_hotkey();
         QCOMPARE(PinManager::instance()->count(), 1);
         QVERIFY(!window->session_active());
@@ -878,7 +932,7 @@ private slots:
 
     void aSmallSelectionAsksBeforePinning() {
         auto *window = open();
-        drag(window, QPoint(50, 40), QPoint(250, 60));
+        drag(window, QPoint(50, 40), QPoint(249, 59));
         bool asked = false;
         QTimer::singleShot(0, this, [&asked] {
             if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
@@ -1054,6 +1108,42 @@ private slots:
         QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 280, 240));
     }
 
+    // Sizes the ratio does not divide still end on whole pixels, so the export is the capture itself.
+    void aLockedRatioKeepsTheSelectionOnWholePixels() {
+        QImage image(W, H, QImage::Format_ARGB32);
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) image.setPixel(x, y, qRgb(x % 256, y % 256, (x * 7 + y * 13) % 256));
+        if (window_) window_->cleanup_and_close();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        window_ = new ScreenshotWindow(config_, image, QRectF(0, 0, W, H));
+        QApplication::processEvents();
+        auto *window = window_.data();
+        drag(window, QPoint(50, 40), QPoint(249, 189));
+        window->info_panel->btn_lock->click();
+        const auto resize = [window](const QPoint &from, const QPoint &to) {
+            send_mouse(window, QEvent::MouseButtonPress, Qt::LeftButton, from, Qt::LeftButton);
+            send_mouse(window, QEvent::MouseMove, Qt::NoButton, to, Qt::LeftButton);
+            send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, to, Qt::NoButton);
+        };
+        const auto exported_matches = [window, &image] {
+            const auto rect = window->scene->selection_model->rect();
+            const auto out = window->action_handler->export_service.export_image(rect).convertToFormat(QImage::Format_RGB32);
+            return out == image.copy(rect.toRect()).convertToFormat(QImage::Format_RGB32);
+        };
+        // 213 wide: 159.75 high, around the middle.
+        resize(QPoint(250, 115), QPoint(263, 115));
+        QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 35, 213, 160));
+        QVERIFY(exported_matches());
+        // 221 wide from the corner: 165.75 high, from the top.
+        resize(QPoint(263, 195), QPoint(271, 195));
+        QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 35, 221, 166));
+        QVERIFY(exported_matches());
+        // 170 high from the top edge: 226.67 wide, around the middle.
+        resize(QPoint(160, 35), QPoint(160, 31));
+        QCOMPARE(window->scene->selection_model->rect(), QRectF(47, 31, 227, 170));
+        QVERIFY(exported_matches());
+    }
+
     // Holding the refresh button recaptures the screens behind the selection.
     void refreshReplacesTheBackground() {
         auto *window = open_with_selection();
@@ -1174,7 +1264,7 @@ private slots:
         window_ = new ScreenshotWindow(config_, image, QRectF(0, 0, W, H));
         QApplication::processEvents();
         auto *window = window_.data();
-        drag(window, QPoint(50, 40), QPoint(250, 190));
+        drag(window, QPoint(50, 40), QPoint(249, 189));
         config_->update_settings("mosaic", {{"draw_mode", MosaicTool::MODE_RECT}, {"style", MosaicTool::STYLE_SMART_ERASE}});
         window->toolbar->select_tool("mosaic");
         QSignalSpy ended(window, &ScreenshotWindow::session_ended);
@@ -1497,6 +1587,36 @@ private slots:
         QVERIFY(copied->hasFormat(QString("application/x-qt-windows-mime;value=\"%1\"").arg(QLatin1String(jb_clipboard_color_marker_format()))));
     }
 
+    // Each zoom step changes the sample size; a level reads as the largest zoom showing it.
+    void magnifierZoomStepsAlwaysChangeThePicture() {
+        QCOMPARE(config_->get_magnifier_zoom_min(), 2.0);
+        QCOMPARE(config_->get_magnifier_zoom_max(), 10.0);
+        const QList<QPair<double, int>> levels = {{2.0, 25}, {2.25, 21}, {2.5, 19}, {3.0, 17}, {3.25, 15},
+                                                  {4.0, 13}, {4.75, 11}, {6.0, 9}, {8.0, 7}, {10.0, 5}};
+        // A zoom saved by an older version opens on its level.
+        config_->set_magnifier_zoom(3.5);
+        auto *window = open();
+        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(120, 100), Qt::NoButton);
+        auto *magnifier = window->magnifier_overlay;
+        QCOMPARE(magnifier->get_zoom_factor(), 4.0);
+        while (magnifier->get_zoom_factor() > 2.0) magnifier->adjust_zoom(-1);
+        for (int i = 0; i < levels.size(); ++i) {
+            if (i > 0) magnifier->adjust_zoom(1);
+            QCOMPARE(magnifier->get_zoom_factor(), levels[i].first);
+            QCOMPARE(magnifier->sample_size(), levels[i].second);
+            QCOMPARE(config_->get_magnifier_zoom(), levels[i].first);
+        }
+        magnifier->adjust_zoom(1);
+        QCOMPARE(magnifier->get_zoom_factor(), 10.0);
+        for (int i = levels.size() - 2; i >= 0; --i) {
+            magnifier->adjust_zoom(-1);
+            QCOMPARE(magnifier->get_zoom_factor(), levels[i].first);
+        }
+        magnifier->adjust_zoom(-1);
+        QCOMPARE(magnifier->get_zoom_factor(), 2.0);
+        window->cleanup_and_close();
+    }
+
     // With the pointer on the selection's left edge, the cells left of the centre pixel are dimmed
     // and the border lies on the boundary between them; off, the magnified pixels stay as captured.
     void magnifierShowsTheSelectionEdge() {
@@ -1521,7 +1641,7 @@ private slots:
             const auto at_cell = [&](const QImage &image, double column) { return image.pixelColor(static_cast<int>(column * cell), row_y); };
             QVERIFY(close_to(at_cell(magnifier->grab().toImage(), cells / 2 - 2.5), captured));
 
-            drag(window, QPoint(50, 40), QPoint(250, 190));
+            drag(window, QPoint(50, 40), QPoint(249, 189));
             const int left = static_cast<int>(window->scene->selection_model->rect().left());
             send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(left, 100), Qt::NoButton);
             QVERIFY(magnifier->should_render());
@@ -1534,6 +1654,50 @@ private slots:
             QVERIFY(close_to(image.pixelColor(boundary - 1, row_y), shown ? dimmed : captured));
             window->cleanup_and_close();
         }
+    }
+
+    // At every zoom and toolbar scale, with or without the grid and right up to the capture's
+    // corners, both crosshair lines run through the middle of the pointed pixel's square cell.
+    void magnifierCrosshairCrossesTheMiddleOfThePointedPixel() {
+        QImage unique(W, H, QImage::Format_RGB32);
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) unique.setPixel(x, y, qRgb(x & 0xFF, y & 0xFF, ((x >> 8) << 4) | (y >> 8)));
+        const auto restore = qScopeGuard([] { get_ui_scale().set_percent(100); });
+        QStringList off;
+        for (const int percent : {100, 125, 150}) {
+            get_ui_scale().set_percent(percent);
+            const QRect mag(0, 0, scaled(MagnifierOverlay::BASE_MAG_WIDTH), scaled(MagnifierOverlay::BASE_MAG_HEIGHT));
+            // A 2 px line drawn on a whole pixel covers the pixels either side of that edge.
+            const QPointF line(mag.width() / 2, mag.height() / 2);
+            for (const bool grid : {false, true}) {
+                config_->set_app_setting("magnifier_grid", grid);
+                const double zoom_min = config_->get_magnifier_zoom_min(), zoom_max = config_->get_magnifier_zoom_max();
+                for (double zoom = zoom_min; zoom <= zoom_max + 1e-9; zoom += 0.25) {
+                    config_->set_magnifier_zoom(zoom);
+                    auto *window = open();
+                    auto *magnifier = window->magnifier_overlay;
+                    for (const QPoint pointer : {QPoint(120, 100), QPoint(0, 0), QPoint(W - 1, H - 1)}) {
+                        send_mouse(window, QEvent::MouseMove, Qt::NoButton, pointer, Qt::NoButton);
+                        QVERIFY(magnifier->should_render());
+                        magnifier->set_sample_image(unique, QRectF(0, 0, W, H));
+                        const auto image = magnifier->grab().toImage();
+                        // The cell's extent from the pixels the crosshair and grid leave visible.
+                        const QRgb pointed = unique.pixel(pointer);
+                        QRect cell;
+                        for (int y = mag.top(); y <= mag.bottom(); ++y)
+                            for (int x = mag.left(); x <= mag.right(); ++x)
+                                if (image.pixel(x, y) == pointed) cell |= QRect(x, y, 1, 1);
+                        const QPointF middle(cell.left() + cell.width() / 2.0, cell.top() + cell.height() / 2.0);
+                        const double dx = (line.x() - middle.x()) / cell.width(), dy = (line.y() - middle.y()) / cell.height();
+                        if (cell.isEmpty() || std::abs(dx) > 0.1 || std::abs(dy) > 0.1 || std::abs(cell.width() - cell.height()) > 1)
+                            off.append(QString("%1% %2x grid=%3 at (%4, %5): cell %6x%7, off by %8 / %9 of a cell")
+                                           .arg(percent).arg(zoom).arg(grid).arg(pointer.x()).arg(pointer.y())
+                                           .arg(cell.width()).arg(cell.height()).arg(dx, 0, 'f', 2).arg(dy, 0, 'f', 2));
+                    }
+                }
+            }
+        }
+        QVERIFY2(off.isEmpty(), qPrintable("\n" + off.join('\n')));
     }
 
     // Confirm, translate and recognize keys act only on a confirmed selection.

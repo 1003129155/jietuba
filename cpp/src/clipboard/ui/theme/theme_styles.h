@@ -1,5 +1,6 @@
 #pragma once
 #include "clipboard/ui/theme/themes.h"
+#include <QColor>
 #include <QString>
 
 namespace jietuba::clipboard {
@@ -14,6 +15,10 @@ public:
     // opacity 0-100, 0 opaque.
     QString generate_window_style(int opacity = 0) const;
     QString generate_list_widget_style(int opacity = 0) const;
+    // The emoji page's scroll area: the list's scroll bar on a clear ground.
+    QString generate_emoji_page_style() const;
+    // The list's ground, which the emoji grid paints.
+    QColor emoji_page_ground(int opacity = 0) const;
     QString generate_search_bar_style(int opacity = 0) const;
     QString generate_time_filter_bar_style(int opacity = 0) const;
     QString generate_quick_edit_style() const;
@@ -30,12 +35,18 @@ public:
     QString generate_menu_btn_style() const;
     // The lines between the list and the bars around it.
     QString divider_color() const;
+    // The same, for painting.
+    QColor divider() const;
     // "#RRGGBB" or "#RGB" -> "r, g, b".
     static QString hex_to_rgb(const QString &hex_color);
 
 private:
-    // The background alpha as Python prints alpha / 255.
+    // The background alpha, 0-255, for an opacity of 0-100 where 0 is opaque.
+    static int background_alpha(int opacity);
+    // The same as alpha / 255 in text, for style sheets.
     static QString alpha_text(int opacity);
+    // The slim vertical scroll bar the list and the emoji page share.
+    QString scroll_bar_style() const;
     Theme theme_;
 };
 }

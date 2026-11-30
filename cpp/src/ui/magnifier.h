@@ -26,6 +26,7 @@ public:
     static constexpr int BASE_INFO_PADDING_V = 10;  // top and bottom together
     // Sampled source pixels are content and do not scale with the UI.
     static constexpr int SAMPLE_SIZE = 48;
+    static constexpr double ZOOM_STEP = 0.25;
     static constexpr int BASE_EDGE_MARGIN = 16;
     static constexpr int SWATCH_SIZE = 16;
     static constexpr int INFO_FONT_PT = 13;  // upper bound; shrinks to fit
@@ -49,10 +50,12 @@ public:
     // The format currently shown, i.e. the one Shift cycled to.
     QString get_color_info_text() const;
     bool copy_color_info();
+    // Moves by `delta` sample sizes, not zoom steps, so every step changes the picture.
     void adjust_zoom(int delta);
     double get_zoom_factor() const { return zoom_factor_; }
     // Odd side for the current zoom, so the centre pixel sits under the crosshair.
     int sample_size() const;
+    static int sample_size_for(double zoom);
     bool should_render() const;
 
     CanvasScene *scene = nullptr;
@@ -69,14 +72,20 @@ private:
     // Display switches, read once.
     void refresh_display_options();
     QStringList hint_texts() const;
+    // The largest zoom step with the same sample size labels that size, so the default and the maximum stay reachable.
+    double level_zoom(double zoom) const;
     static QFont fitted_font(QPainter &painter, const QString &text, int max_width, int base_size = 11, int min_size = 7);
     static QString widest(QPainter &painter, const QStringList &texts);
     // Sized once from the longest possible texts (largest virtual desktop coordinates).
     void ensure_fixed_fonts(QPainter &painter, int text_width, int value_width);
-    // Grid cells follow the source rect actually drawn, not the nominal zoom.
-    void draw_pixel_grid(QPainter &painter, const QRect &mag_rect, const QRect &src) const;
+    // Where the cached sample is drawn: square cells, the pointed pixel's cell centred on the crosshair.
+    QRectF sample_target(const QRect &mag_rect) const;
+    // A whole pixel, so the 2 px crosshair lines cover whole pixels.
+    static QPoint crosshair_center(const QRect &mag_rect);
+    // Grid lines on the cell boundaries of the drawn sample.
+    void draw_pixel_grid(QPainter &painter, const QRectF &target) const;
     // Mask outside the selection and its border on the pixel boundaries, mapped like the grid.
-    void draw_selection(QPainter &painter, const QRect &mag_rect, const QRect &src) const;
+    void draw_selection(QPainter &painter, const QRect &mag_rect, const QRectF &target) const;
     void draw_combined_magnifier(QPainter &painter, const QRect &rect, const QColor &color);
     void draw_info_lines(QPainter &painter, const QRect &info_rect, const QColor &color);
     QImage background_image() const;
@@ -97,8 +106,8 @@ private:
     std::optional<QRectF> sample_rect_;
     QFont font_, info_font_;
     double zoom_factor_ = 2.0, zoom_min_ = 1.0, zoom_max_ = 8.0;
+    // Background image pixel under the pointer, the centre of the cached sample.
     std::optional<QPoint> last_sample_pt_;
-    std::optional<QRect> cached_source_rect_;
     // Background image pixel the cached sample starts at.
     QPoint cached_sample_origin_;
     QImage cached_sample_image_;

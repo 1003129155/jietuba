@@ -129,6 +129,8 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
     void inputMethodEvent(QInputMethodEvent *event) override;
     void leaveEvent(QEvent *event) override;
+    // Watches Ctrl while the mouse is over the view.
+    bool eventFilter(QObject *watched, QEvent *event) override;
     // A drawing just made is selected, so it can be adjusted at once.
     virtual void on_item_auto_select_requested(QGraphicsItem *item);
     bool is_closed_ = false;
@@ -171,6 +173,9 @@ private:
     bool handle_edit_handle_hover(QMouseEvent *event, const QPointF &scene_pos);
     bool handle_selected_item_drag(QMouseEvent *event, const QPointF &scene_pos);
     void handle_edit_hover_detection(QMouseEvent *event, const QPointF &scene_pos);
+    bool forward_hover_move(QMouseEvent *event);
+    void watch_modifier_keys(bool watch);
+    void refresh_hover(Qt::KeyboardModifiers modifiers);
     void handle_hover_preview(const QPointF &scene_pos);
     QGraphicsItem *text_switch_target(const QPointF &scene_pos, QGraphicsItem *editing_item, Qt::KeyboardModifiers modifiers);
     bool scale_item_size(QGraphicsItem *item, double scale);
@@ -185,6 +190,7 @@ private:
     void finalize_text_edit_state(QGraphicsTextItem *text_item);
 
     std::optional<DoubleClickCandidate> double_click_candidate_;
+    bool watching_modifier_keys_ = false;
     int smart_selection_level_ = 0;
     std::optional<SmartRect> smart_selection_level_anchor_;
     std::optional<QPoint> initial_selection_point_;

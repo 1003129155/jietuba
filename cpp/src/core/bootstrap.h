@@ -1,8 +1,10 @@
 #pragma once
+#include <QEventLoopLocker>
 #include <QPointer>
 #include <QThread>
-#include <functional>
 #include <deque>
+#include <functional>
+#include <optional>
 
 // Start-up in two phases. Before Qt: environment, DPI awareness, crash hooks, single
 // instance. After Qt: PreloadManager registers hotkeys and the tray, then warms capture,
@@ -10,6 +12,7 @@
 namespace jietuba {
 class MainApp;
 class PrimaryInstance;
+struct InstanceRequest;
 class ToolSettingsManager;
 
 // Environment variables and DPI awareness; before QApplication exists.
@@ -35,7 +38,9 @@ class PreloadManager {
 public:
     explicit PreloadManager(MainApp *app);
     // Builds the steps from the settings and starts them.
-    void build_and_start();
+    void start_resident();
+    // A process started for one request: the request, then only what it may use.
+    void start_once(const InstanceRequest &request);
     // Waits for the preload threads, at most timeout_ms each.
     void wait_for_threads(unsigned long timeout_ms);
     // Whether a preload thread still runs (blocks updates).
@@ -44,6 +49,9 @@ public:
     bool finished() const { return steps_.empty() && !threads_running(); }
     void preload_settings();
 private:
+    // Before either start's steps: holds the application until they have run, and readies element
+    // detection for the first capture when it uses it.
+    void prepare();
     // Takes the head of the queue and runs it; a step returning true continues itself
     // when its thread finishes.
     void run_next();
@@ -56,12 +64,11 @@ private:
     bool register_entry_points();
     bool show_main_window_on_start();
     void init_clipboard_manager();
-    // Builds the clipboard window hidden when starting in the background.
-    void preload_clipboard_window();
 
     MainApp *app_;
     ToolSettingsManager *config_;
     std::deque<std::function<bool()>> steps_;
+    std::optional<QEventLoopLocker> unfinished_;
     QPointer<QThread> ocr_preload_thread_;
 };
 

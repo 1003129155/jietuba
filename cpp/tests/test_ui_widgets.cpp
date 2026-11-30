@@ -17,6 +17,7 @@
 #include "ui/fluent_lite/inputs.h"
 #include "ui/fluent_lite/labels.h"
 #include "ui/fluent_lite/switch.h"
+#include "ui/fluent_lite/theme.h"
 #include "ui/hotkey_edit.h"
 #include "ui/mosaic_settings_panel.h"
 #include "ui/arrow_settings_panel.h"
@@ -51,6 +52,9 @@
 #include <QComboBox>
 #include <QFrame>
 #include <QFontDatabase>
+#include <QGlyphRun>
+#include <QRawFont>
+#include <QTextLayout>
 #include <QDialogButtonBox>
 #include <QJsonArray>
 #include <QKeyEvent>
@@ -457,6 +461,25 @@ private slots:
             QCOMPARE(frame->childAt(bar->closeBtn->mapTo(frame, bar->closeBtn->rect().center())), bar->closeBtn);
             QCOMPARE(frame->childAt(QPoint(frame->width() / 3, bar->height() / 2)), static_cast<QWidget *>(bar));
         }
+    }
+
+    // The way a message dialog is shown decides whether it blocks: run, it is bound to its window;
+    // shown, it does not block at all.
+    void aStandardDialogIsModalOnlyWhileItRuns() {
+        QWidget owner;
+        owner.show();
+        StandardDialog dialog(&owner, "Title", "Message");
+        QCOMPARE(dialog.windowModality(), Qt::NonModal);
+        Qt::WindowModality while_running = Qt::NonModal;
+        on_next_modal([&](QWidget *modal) {
+            while_running = modal->windowModality();
+            static_cast<QDialog *>(modal)->reject();
+        });
+        exec_dialog(&dialog);
+        QCOMPARE(while_running, Qt::WindowModal);
+        QPointer<QDialog> modeless = show_modeless_warning_dialog(&owner, "Warning", "not blocking");
+        QCOMPARE(modeless->windowModality(), Qt::NonModal);
+        modeless->close();
     }
 
     void execDialogLocksOnlyItsOwner() {
@@ -2738,6 +2761,22 @@ private slots:
         QCOMPARE(dialog.currentColor(), QColor(0, 128, 0));
         QCOMPARE(top_at(over), reinterpret_cast<HWND>(target.winId()));
 #endif
+    }
+
+    // A script none of the UI fonts covers takes the font Windows picks for it: Qt does so only with
+    // scripts/qt_patches applied, and otherwise ranks every installed font first (Tahoma for Thai).
+    void uiFontFallsBackToTheFontWindowsPicks() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        QFont font;
+        font.setFamilies(FONT_FAMILIES());
+        font.setPixelSize(16);
+        QTextLayout layout(QStringLiteral("\u0e20\u0e32\u0e29\u0e32\u0e44\u0e17\u0e22"), font);
+        layout.beginLayout();
+        layout.createLine();
+        layout.endLayout();
+        const auto runs = layout.glyphRuns();
+        QVERIFY(!runs.isEmpty());
+        QCOMPARE(runs.first().rawFont().familyName(), QString("Leelawadee UI"));
     }
 };
 

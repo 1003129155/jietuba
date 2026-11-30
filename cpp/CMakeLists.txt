@@ -1,9 +1,16 @@
 cmake_minimum_required(VERSION 3.24)
-project(JietubaCpp LANGUAGES CXX)
+# The version is the one line of the repository's VERSION file, which the release workflow's tag
+# check and signing request also read. The project carries it into the manifest Qt generates.
+file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../VERSION JIETUBA_APP_VERSION LIMIT_COUNT 1)
+string(STRIP "${JIETUBA_APP_VERSION}" JIETUBA_APP_VERSION)
+if(NOT JIETUBA_APP_VERSION MATCHES "^[0-9]+(\\.[0-9]+)*$")
+    message(FATAL_ERROR "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION must hold a dotted version such as 2.1.8, found \"${JIETUBA_APP_VERSION}\"")
+endif()
+project(JietubaCpp VERSION ${JIETUBA_APP_VERSION} LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
-find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Svg)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Widgets Svg)
 qt_standard_project_setup()
 set(CMAKE_AUTOUIC OFF)
 if(MSVC)
@@ -35,6 +42,8 @@ target_compile_definitions(jietuba_lib PUBLIC NOMINMAX)
 target_link_libraries(jietuba_lib PUBLIC Qt6::Widgets Qt6::Svg)
 if(WIN32)
     target_link_libraries(jietuba_lib PUBLIC user32 gdi32 shell32 shcore dwmapi ole32 oleaut32 oleacc winhttp version secur32)
+    # The Windows Runtime activation the C++/WinRT headers in the Windows SDK call (core/startup_task).
+    target_link_libraries(jietuba_lib PUBLIC runtimeobject)
 endif()
 # Barcode decoding: the same zxing-cpp release the reference's Python wheel is built from.
 include(FetchContent)
@@ -70,14 +79,7 @@ endif()
 # A Python bytes literal of printable characters reads the same as a C++ string literal.
 string(REGEX REPLACE "^MODEL_KEY = b(\".*\")\r?$" "\\1" JIETUBA_ONEOCR_MODEL_KEY "${JIETUBA_ONEOCR_KEY_LINE}")
 configure_file(src/ocr/oneocr_model_key.h.in ${CMAKE_BINARY_DIR}/generated/ocr/oneocr_model_key.h @ONLY)
-# The version is the one line of the repository's VERSION file, which the release workflow's tag
-# check and signing request also read.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${JIETUBA_REPO_ROOT}/VERSION)
-file(STRINGS ${JIETUBA_REPO_ROOT}/VERSION JIETUBA_APP_VERSION LIMIT_COUNT 1)
-string(STRIP "${JIETUBA_APP_VERSION}" JIETUBA_APP_VERSION)
-if(NOT JIETUBA_APP_VERSION MATCHES "^[0-9]+(\\.[0-9]+)*$")
-    message(FATAL_ERROR "${JIETUBA_REPO_ROOT}/VERSION must hold a dotted version such as 2.1.8, found \"${JIETUBA_APP_VERSION}\"")
-endif()
 # The version resource takes four numbers: the leading numeric part, padded with zeros.
 string(REGEX MATCH "^[0-9]+(\\.[0-9]+)*" JIETUBA_APP_VERSION_NUMBERS "${JIETUBA_APP_VERSION}")
 string(REPLACE "." ";" JIETUBA_APP_VERSION_NUMBERS "${JIETUBA_APP_VERSION_NUMBERS}")
@@ -185,7 +187,8 @@ set(JIETUBA_ICON_QRC ${CMAKE_BINARY_DIR}/generated/app_icon.qrc)
 file(CONFIGURE OUTPUT ${JIETUBA_ICON_QRC} CONTENT "<RCC><qresource prefix=\"/\"><file alias=\"app.ico\">app.ico</file></qresource></RCC>\n")
 configure_file(resources/app.rc.in ${CMAKE_BINARY_DIR}/generated/app.rc @ONLY)
 qt_add_executable(jietuba_cpp WIN32 src/main.cpp ${JIETUBA_ICON_QRC} ${CMAKE_BINARY_DIR}/generated/app.rc)
-set_target_properties(jietuba_cpp PROPERTIES AUTORCC ON OUTPUT_NAME ${JIETUBA_EXE_NAME})
+# The identity in the manifest Qt generates for the exe.
+set_target_properties(jietuba_cpp PROPERTIES AUTORCC ON OUTPUT_NAME ${JIETUBA_EXE_NAME} QT_WINDOWS_APP_PROJECT_IDENTIFIER jietuba)
 if(JIETUBA_FULL_EXE)
     set_source_files_properties(${CMAKE_BINARY_DIR}/generated/app.rc PROPERTIES OBJECT_DEPENDS "${JIETUBA_ORT_DLL}")
 endif()
@@ -321,6 +324,12 @@ if(BUILD_TESTING)
         target_compile_definitions(jietuba_main_app_tests PRIVATE JIETUBA_BARCODE_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
         add_test(NAME main_app_desktop COMMAND jietuba_main_app_tests -o ${JIETUBA_TEST_REPORTS}/main_app_desktop.txt,txt -platform windows)
         set_tests_properties(main_app_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
+        # The application object started for one capture; it reads the real screen but shows nothing on it.
+        qt_add_executable(jietuba_capture_once_tests tests/test_capture_once.cpp ${JIETUBA_ICON_QRC})
+        set_target_properties(jietuba_capture_once_tests PROPERTIES AUTORCC ON)
+        target_link_libraries(jietuba_capture_once_tests PRIVATE jietuba_lib Qt6::Test)
+        add_test(NAME capture_once COMMAND jietuba_capture_once_tests -o ${JIETUBA_TEST_REPORTS}/capture_once.txt,txt)
+        set_tests_properties(capture_once PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
         # Long screenshots of a page window on the real screen.
         qt_add_executable(jietuba_scroll_capture_tests tests/test_scroll_capture.cpp)
         target_link_libraries(jietuba_scroll_capture_tests PRIVATE jietuba_lib Qt6::Test)
@@ -361,6 +370,12 @@ if(BUILD_TESTING)
     target_link_libraries(jietuba_clipboard_ui_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME clipboard_ui COMMAND jietuba_clipboard_ui_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_ui.txt,txt)
     set_tests_properties(clipboard_ui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    if(WIN32)
+        # Drawing color emoji needs real fonts.
+        add_test(NAME clipboard_ui_desktop COMMAND jietuba_clipboard_ui_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_ui_desktop.txt,txt -platform windows
+                 squareEmojiAreDrawnWhole)
+        set_tests_properties(clipboard_ui_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
+    endif()
     qt_add_executable(jietuba_clipboard_controller_tests tests/test_clipboard_controller.cpp)
     target_link_libraries(jietuba_clipboard_controller_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME clipboard_controller COMMAND jietuba_clipboard_controller_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_controller.txt,txt)
@@ -374,9 +389,9 @@ if(BUILD_TESTING)
     add_test(NAME clipboard_window COMMAND jietuba_clipboard_window_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_window.txt,txt)
     set_tests_properties(clipboard_window PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     if(WIN32)
-        # Whether the selection bar's and the quick edit box's texts fit needs real fonts.
+        # Whether the selection bar's, the quick edit box's and the gear panel's texts fit needs real fonts.
         add_test(NAME clipboard_window_desktop COMMAND jietuba_clipboard_window_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_window_desktop.txt,txt -platform windows
-                 theSelectionBarFitsEveryLanguageInTheNarrowestWindow theQuickEditButtonsFitEveryLanguage)
+                 theSelectionBarFitsEveryLanguageInTheNarrowestWindow theQuickEditButtonsFitEveryLanguage theGearPanelFitsEveryLanguage)
         set_tests_properties(clipboard_window_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
     endif()
     qt_add_executable(jietuba_clipboard_manage_tests tests/test_clipboard_manage.cpp)
@@ -422,7 +437,7 @@ if(BUILD_TESTING)
                  wizardMouseGridFitsEveryLanguage wizardFinishPageFitsEveryLanguage
                  longScreenshotMousePageFitsEveryLanguage fileNameDialogFitsEveryLanguageAndFollowsWindowScale fileNameDialogDoesNotMoveWhileTyping
                  fileNameDialogErrorsStayVisibleAndKeepPastedText saveOptionCardsFitEveryLanguage explorerMenuCardFitsEveryLanguageAtEveryScale
-                 settingsStyleDialogsFitEveryLanguage)
+                 settingsStyleDialogsFitEveryLanguage autostartCardFitsEveryLanguage)
         set_tests_properties(settings_window_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
         add_test(NAME settings_nav_desktop COMMAND jietuba_settings_window_tests -o ${JIETUBA_TEST_REPORTS}/settings_nav_desktop.txt,txt -platform windows
                  navigationFitsEveryLanguageAtEveryScale)
@@ -484,7 +499,8 @@ if(BUILD_TESTING)
     set_tests_properties(ui_widgets PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     if(WIN32)
         # The eyedropper's click catcher needs real windows and a real pointer.
-        add_test(NAME ui_widgets_desktop COMMAND jietuba_ui_widgets_tests -o ${JIETUBA_TEST_REPORTS}/ui_widgets_desktop.txt,txt -platform windows eyedropperCatcherTakesTheClickOnTheDesktop)
+        add_test(NAME ui_widgets_desktop COMMAND jietuba_ui_widgets_tests -o ${JIETUBA_TEST_REPORTS}/ui_widgets_desktop.txt,txt -platform windows eyedropperCatcherTakesTheClickOnTheDesktop
+                 uiFontFallsBackToTheFontWindowsPicks)
         set_tests_properties(ui_widgets_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
         # Verify the kind buttons with the desktop's icons and fonts.
         add_test(NAME mosaic_panel_desktop COMMAND jietuba_ui_widgets_tests -o ${JIETUBA_TEST_REPORTS}/mosaic_panel_desktop.txt,txt -platform windows mosaicPanelKindsAreIconsNamedByTooltips)

@@ -4,6 +4,7 @@
 #include "clipboard/ui/menus/action_menu.h"
 #include "clipboard/ui/panels/setting_panel.h"
 #include "clipboard/ui/theme/theme_styles.h"
+#include "clipboard/ui/widgets/emoji_page.h"
 #include "clipboard/ui/widgets/group_bar.h"
 #include "clipboard/ui/widgets/item_delegate.h"
 #include "clipboard/ui/widgets/item_drag.h"
@@ -29,6 +30,7 @@
 #include <QIcon>
 #include <QDesktopServices>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -87,6 +89,21 @@ bool ClipboardShortcutHandler::handle_key(QInputEvent *event) {
 
     // The quick edit popup shares activation with this window; pass-through keys like Esc and Tab belong to the editor.
     if (w->quick_edit_popup && w->quick_edit_popup->is_open()) return false;
+
+    if (w->emoji_page_active()) {
+        if (match_inapp_binding(event, SEARCH_SHORTCUT, bindings_)) {
+            w->toggle_search();
+            return true;
+        }
+        // Esc leaves the grid first, so left and right switch groups again, then the emoji page.
+        if (key == Qt::Key_Escape) {
+            if (!w->emoji_page->leave_grid()) w->leave_emoji_page();
+            return true;
+        }
+        if (key == Qt::Key_Return || key == Qt::Key_Enter) return w->emoji_page->handle_key(key);
+        // Letters and digits search instead of picking rows.
+        return false;
+    }
 
     // Configured keys come before the fixed Enter and direct pick letters below.
     if (match_inapp_binding(event, QUICK_EDIT_SHORTCUT, bindings_) && w->edit_selected()) return true;
@@ -183,7 +200,6 @@ ClipboardWindow::ClipboardWindow(QWidget *parent)
 
     controller->set_paste_target_exclusion([this](Hwnd hwnd) { return is_paste_picker_surface(hwnd); });
     PreviewPopup::instance()->set_manager(&manager);
-    warmup_offscreen_once();
 }
 
 ClipboardWindow::~ClipboardWindow() {
@@ -270,6 +286,7 @@ void ClipboardWindow::apply_scale() {
     // Fixed sizes reset, then styles and the list redone at the new scale.
     apply_scale_metrics();
     group_bar->apply_scale();
+    if (emoji_page) emoji_page->apply_scale();
     PreviewPopup::instance()->apply_scale();
     apply_theme();
 }
@@ -288,7 +305,7 @@ void ClipboardWindow::apply_scale_metrics() {
     static_cast<QHBoxLayout *>(search_box->layout())->setSpacing(scaled(8));
     const std::tuple<QWidget *, int, int> sizes[] = {
         {start_date_edit, 108, 26}, {end_date_edit, 108, 26},         {apply_time_filter_btn, 36, 26}, {type_filter_btn, 80, 26},
-        {clear_time_filter_btn, 26, 26}, {time_filter_toggle_btn, 32, 32}, {clear_search_btn, 20, 20},  {menu_btn, 32, 32},
+        {clear_time_filter_btn, 26, 26}, {time_filter_toggle_btn, 32, 32}, {emoji_toggle_btn, 32, 32}, {clear_search_btn, 20, 20},  {menu_btn, 32, 32},
         {search_icon, 16, 16},
     };
     for (const auto &[widget, width, height] : sizes) widget->setFixedSize(scaled(width), scaled(height));
@@ -353,9 +370,10 @@ void ClipboardWindow::retranslate_ui() {
     apply_time_filter_btn->setToolTip(tr_text("Apply time filter"));
     type_filter_btn->setToolTip(tr_text("Filter Type"));
     clear_time_filter_btn->setToolTip(tr_text("Close filters"));
-    search_input->setPlaceholderText(tr_text("Search"));
     clear_search_btn->setToolTip(tr_text("Clear search"));
-    time_filter_toggle_btn->setToolTip(tr_text(time_filter_toggle_btn->isChecked() ? "Close filters" : "Open filters"));
+    emoji_toggle_btn->setToolTip(tr_text("Emoji"));
+    if (emoji_page) emoji_page->retranslate();
+    sync_page_controls();
     selection_bar->retranslate();
 
     type_filter_labels = type_filter_label_texts();
@@ -370,6 +388,7 @@ void ClipboardWindow::apply_opacity() {
     if (list_widget) list_widget->setStyleSheet(generator.generate_list_widget_style(window_opacity));
     if (bottom_bar) bottom_bar->setStyleSheet(generator.generate_search_bar_style(window_opacity));
     if (time_filter_bar) time_filter_bar->setStyleSheet(generator.generate_time_filter_bar_style(window_opacity));
+    if (emoji_page) emoji_page->set_theme(current_theme, window_opacity);
     if (group_bar && group_bar->bar_widget) {
         const QString border = group_bar_position == "left" ? "border-right:" : group_bar_position == "top" ? "border-bottom:" : "border-left:";
         group_bar->bar_widget->setStyleSheet(generator.generate_search_bar_style(window_opacity).replace("border-top:", border));
@@ -482,7 +501,10 @@ void ClipboardWindow::setup_ui() {
     QScrollBar *scrollbar = list_widget->verticalScrollBar();
     connect(scrollbar, &QScrollBar::valueChanged, this, [this](int value) { on_scroll(value); });
     connect(scrollbar, &QScrollBar::rangeChanged, this, [this] { list_widget->viewport()->update(); });
-    left_layout->addWidget(list_widget, 1);
+    // The list and the emoji page take turns here; the stack's current page is the only record of which one shows.
+    page_stack = new QStackedWidget;
+    page_stack->addWidget(list_widget);
+    left_layout->addWidget(page_stack, 1);
 
     time_filter_bar = new QWidget;
     time_filter_bar->setObjectName(BAR_OBJECT_NAME);
@@ -588,8 +610,24 @@ void ClipboardWindow::setup_ui() {
     time_filter_toggle_btn->setCursor(Qt::PointingHandCursor);
     time_filter_toggle_btn->setFocusPolicy(Qt::NoFocus);
     time_filter_toggle_btn->setToolTip(tr_text("Open filters"));
-    connect(time_filter_toggle_btn, &QToolButton::clicked, this, [this](bool checked) { toggle_time_filter_bar(checked); });
+    // On the emoji page the funnel opens its category strip instead; each page remembers its own bar.
+    connect(time_filter_toggle_btn, &QToolButton::clicked, this, [this](bool checked) {
+        if (emoji_page_active()) set_emoji_strip_open(checked);
+        else toggle_time_filter_bar(checked);
+    });
     bottom_layout_->addWidget(time_filter_toggle_btn);
+
+    // The emoji page shows in the list's place while this is on; the search box then searches emoji.
+    emoji_toggle_btn = new QToolButton;
+    emoji_toggle_btn->setCheckable(true);
+    emoji_toggle_btn->setCursor(Qt::PointingHandCursor);
+    emoji_toggle_btn->setFocusPolicy(Qt::NoFocus);
+    emoji_toggle_btn->setToolTip(tr_text("Emoji"));
+    connect(emoji_toggle_btn, &QToolButton::clicked, this, [this](bool checked) {
+        if (checked) show_emoji_page();
+        else leave_emoji_page();
+    });
+    bottom_layout_->addWidget(emoji_toggle_btn);
 
     menu_btn = new QPushButton;
     menu_btn->setCursor(Qt::PointingHandCursor);
@@ -619,71 +657,48 @@ void ClipboardWindow::setup_ui() {
 
 QString ClipboardWindow::menu_style() const { return ThemeStyleGenerator(current_theme).generate_menu_style(); }
 
-void ClipboardWindow::show_main_menu() {
-    if (settings_menu_ && settings_menu_->isVisible()) {
-        settings_menu_->close();
-        settings_menu_ = nullptr;
-        return;
-    }
-    // A click on the button that closed the menu already fired aboutToHide; it must not open the menu again.
-    if (menu_close_time_ && menu_close_time_->elapsed() < 300) return;
+SettingPanel *ClipboardWindow::settings_panel() const { return settings_panel_; }
 
-    SettingMenuOptions options;
-    options.menu_style = menu_style();
+void ClipboardWindow::show_main_menu() {
+    SettingPanelOptions options;
     options.tr = [](const char *text) { return tr_text(text); };
-    options.paste_with_html = controller->paste_with_html;
-    options.auto_paste = config->get_clipboard_auto_paste();
-    options.close_after_paste = config->get_clipboard_close_after_paste();
-    options.move_to_top = config->get_clipboard_move_to_top_on_paste();
-    options.hide_grouped = config->get_clipboard_hide_grouped_in_history();
-    options.show_metadata = config->get_clipboard_show_metadata();
-    options.preserve_search = config->get_clipboard_preserve_search();
-    options.window_opacity = window_opacity;
-    options.current_font_size = static_cast<int>(config->get_clipboard_font_size());
-    options.current_image_size = config->get_clipboard_image_size();
-    options.current_display_lines = config->get_clipboard_display_lines();
-    options.current_theme_name = get_theme_manager()->get_current_theme().name;
-    options.current_group_bar_position = group_bar_position;
-    options.opacity_options = config->get_clipboard_window_opacity_options().toList();
+    options.theme_name = get_theme_manager()->get_current_theme().name;
+    options.font_size = static_cast<int>(config->get_clipboard_font_size());
     options.font_size_options = config->get_clipboard_font_size_options().toList();
-    options.on_toggle_paste_html = [this](bool checked) { controller->set_paste_with_html(checked); };
-    options.on_toggle_auto_paste = [this](bool checked) { controller->set_auto_paste(checked); };
-    options.on_toggle_close_after_paste = [this](bool checked) { config->set_clipboard_close_after_paste(checked); };
-    options.on_toggle_move_to_top = [this](bool checked) { controller->set_move_to_top_on_paste(checked); };
-    options.on_toggle_hide_grouped = [this](bool checked) { controller->set_hide_grouped_in_history(checked); };
-    options.on_toggle_show_metadata = [this](bool checked) { set_show_metadata(checked); };
-    options.on_toggle_preserve_search = [this](bool checked) { config->set_clipboard_preserve_search(checked); };
-    options.on_set_opacity = [this](int percent) { set_window_opacity_percent(percent); };
-    options.on_set_font_size = [this](int size) { set_font_size(size); };
-    options.on_set_image_size = [this](const QString &size) { set_image_size(size); };
-    options.on_set_display_lines = [this](int lines) { set_display_lines(lines); };
+    options.window_opacity = window_opacity;
+    options.opacity_options = config->get_clipboard_window_opacity_options().toList();
+    options.display_lines = config->get_clipboard_display_lines();
+    options.image_size = config->get_clipboard_image_size();
+    options.close_after_paste = config->get_clipboard_close_after_paste();
+    options.paste_with_html = controller->paste_with_html;
     options.on_set_theme = [](const QString &name) { get_theme_manager()->set_theme(name); };
+    options.on_set_font_size = [this](int size) { set_font_size(size); };
+    options.on_set_opacity = [this](int percent) { set_window_opacity_percent(percent); };
+    options.on_set_display_lines = [this](int lines) { set_display_lines(lines); };
+    options.on_set_image_size = [this](const QString &size) { set_image_size(size); };
+    options.on_toggle_close_after_paste = [this](bool checked) { config->set_clipboard_close_after_paste(checked); };
+    options.on_toggle_paste_html = [this](bool checked) { controller->set_paste_with_html(checked); };
     options.on_add_item = [this] { on_add_item_clicked(); };
-    options.on_open_settings = [this] { emit settings_requested(); };
     options.on_clear_history = [this] { on_clear_clicked(); };
-    options.on_set_group_bar_position = [this](const QString &position) { set_group_bar_position(position); };
-    options.open_position = config->get_clipboard_open_position();
-    options.on_set_open_position = [this](const QString &position) { config->set_clipboard_open_position(position); };
-    options.multi_paste_separator = config->get_clipboard_multi_paste_separator();
-    options.multi_paste_order = config->get_clipboard_multi_paste_order();
-    options.multi_paste_keep_merged = config->get_clipboard_multi_paste_keep_merged();
-    options.on_set_multi_paste_separator = [this](const QString &value) { config->set_clipboard_multi_paste_separator(value); };
-    options.on_set_multi_paste_order = [this](const QString &value) { config->set_clipboard_multi_paste_order(value); };
-    options.on_toggle_multi_paste_keep_merged = [this](bool checked) { config->set_clipboard_multi_paste_keep_merged(checked); };
-    options.anchor_pos = menu_btn->mapToGlobal(QPoint(0, 0));
-    settings_menu_ = show_setting_menu(this, options);
-    connect(settings_menu_, &QMenu::aboutToHide, this, [this] {
-        menu_close_time_.emplace();
-        menu_close_time_->start();
-        settings_menu_ = nullptr;
+    options.on_open_settings = [this] { emit settings_requested(); };
+    settings_panel_ = new SettingPanel(this, std::move(options), current_theme);
+    const auto mark_gear = [this](bool open) {
+        menu_btn->setProperty("panelOpen", open);
+        menu_btn->style()->unpolish(menu_btn);
+        menu_btn->style()->polish(menu_btn);
+    };
+    connect(settings_panel_, &SettingPanel::closed, this, [this, mark_gear] {
+        settings_panel_ = nullptr;
+        mark_gear(false);
     });
+    mark_gear(true);
+    settings_panel_->popup_at(QRect(menu_btn->mapToGlobal(QPoint(0, 0)), menu_btn->size()));
 }
 
 void ClipboardWindow::toggle_time_filter_bar(bool checked) {
     if (!checked) clear_time_and_type_filters();
-    time_filter_bar->setVisible(checked);
-    time_filter_toggle_btn->setToolTip(tr_text(checked ? "Close filters" : "Open filters"));
-    apply_time_filter_styles();
+    time_filter_open_ = checked;
+    sync_page_controls();
 }
 
 void ClipboardWindow::apply_time_range_filter() {
@@ -698,7 +713,6 @@ void ClipboardWindow::apply_time_range_filter() {
 }
 
 void ClipboardWindow::close_time_filter_bar() {
-    time_filter_toggle_btn->setChecked(false);
     toggle_time_filter_bar(false);
 }
 
@@ -816,6 +830,11 @@ void ClipboardWindow::append_items(const QList<ClipboardItem> &items) {
 void ClipboardWindow::on_scroll(int value) { controller->check_scroll_load(value, list_widget->verticalScrollBar()->maximum()); }
 
 void ClipboardWindow::on_search_changed() {
+    // The emoji page searches its own names right away; the history search waits for typing to pause.
+    if (emoji_page_active()) {
+        emoji_page->set_query(search_input->text());
+        return;
+    }
     if (search_timer_) {
         search_timer_->stop();
     } else {
@@ -894,6 +913,12 @@ void ClipboardWindow::apply_time_filter_styles() {
         time_filter_toggle_btn->setIcon(tinted_icon(FluentIcon::Filter, time_filter_toggle_btn->isChecked() ? colors.text_accent : colors.text_secondary));
         time_filter_toggle_btn->setIconSize(QSize(scaled(16), scaled(16)));
     }
+    if (emoji_toggle_btn) {
+        emoji_toggle_btn->setStyleSheet(generator.generate_filter_toggle_btn_style());
+        const auto &colors = current_theme.colors;
+        emoji_toggle_btn->setIcon(tinted_icon(FluentIcon::Emoji, emoji_toggle_btn->isChecked() ? colors.text_accent : colors.text_secondary));
+        emoji_toggle_btn->setIconSize(QSize(scaled(16), scaled(16)));
+    }
     if (start_date_edit) {
         const QString date_style = generator.generate_time_filter_date_edit_style();
         const QString calendar_style = generator.generate_time_filter_calendar_style();
@@ -945,9 +970,89 @@ void ClipboardWindow::set_type_filter(int index) {
 }
 
 void ClipboardWindow::on_group_switched(std::optional<qint64> group_id) {
+    leave_emoji_page();
     group_bar->switch_to_group(group_id);
     refresh_type_filter_button();
     list_widget->viewport()->update();
+}
+
+void ClipboardWindow::ensure_emoji_page() {
+    if (!emoji_page) {
+        emoji_page = new EmojiPage(current_theme, page_stack);
+        emoji_page->set_recents(config->get_clipboard_emoji_recent());
+        emoji_page->set_theme(current_theme, window_opacity);
+        emoji_page->set_search_input(search_input);
+        emoji_page->set_strip_open(config->get_clipboard_emoji_strip_open());
+        connect(emoji_page, &EmojiPage::emoji_activated, this, [this](const QString &emoji) { paste_emoji(emoji); });
+        connect(emoji_page, &EmojiPage::clear_search_requested, this, [this] { search_input->clear(); });
+        connect(emoji_page, &EmojiPage::text_typed, this, [this](const QString &text) {
+            search_input->setFocus();
+            search_input->insert(text);
+        });
+        connect(emoji_page, &EmojiPage::switch_group_requested, this, [this](int delta) { group_bar->switch_adjacent_group(delta); });
+        emoji_release_timer_ = new QTimer(this);
+        emoji_release_timer_->setSingleShot(true);
+        // Like the OCR engine: kept while the window comes and goes, dropped after half an hour unused.
+        emoji_release_timer_->setInterval(30 * 60 * 1000);
+        connect(emoji_release_timer_, &QTimer::timeout, emoji_page, &EmojiPage::release_images);
+        page_stack->addWidget(emoji_page);
+        frameless_.setup_mouse_tracking_recursive(emoji_page);
+    }
+}
+
+bool ClipboardWindow::emoji_page_active() const { return emoji_page && page_stack->currentWidget() == emoji_page; }
+
+void ClipboardWindow::show_emoji_page() {
+    ensure_emoji_page();
+    if (!emoji_page_active()) {
+        selection_manager->clear_marks();
+        PreviewPopup::instance()->hide_preview();
+        // A history search means nothing among emoji, and the other way round. The list's own search goes too:
+        // the box is empty when the list comes back, so clearing it then changes nothing.
+        if (search_timer_) search_timer_->stop();
+        controller->set_search_text({});
+        // Entered without a cursor, so left and right carry on to the next group.
+        emoji_page->leave_grid();
+        page_stack->setCurrentWidget(emoji_page);
+        search_input->clear();
+        sync_page_controls();
+    }
+    emoji_page->focus_grid();
+}
+
+void ClipboardWindow::leave_emoji_page() {
+    if (!emoji_page_active()) return;
+    page_stack->setCurrentWidget(list_widget);
+    search_input->clear();
+    sync_page_controls();
+    list_widget->setFocus();
+}
+
+void ClipboardWindow::set_emoji_strip_open(bool open) {
+    config->set_clipboard_emoji_strip_open(open);
+    if (emoji_page) emoji_page->set_strip_open(open);
+    sync_page_controls();
+}
+
+void ClipboardWindow::sync_page_controls() {
+    const bool emoji = emoji_page_active();
+    // Out of sight, not closed: the time filters still apply when the list comes back.
+    time_filter_bar->setVisible(!emoji && time_filter_open_);
+    search_input->setPlaceholderText(emoji ? tr_text("Search emoji") : tr_text("Search"));
+    selection_manager->set_search_keys_enabled(!emoji);
+    emoji_toggle_btn->setChecked(emoji);
+    const bool open = emoji ? config->get_clipboard_emoji_strip_open() : time_filter_open_;
+    time_filter_toggle_btn->setChecked(open);
+    if (emoji) time_filter_toggle_btn->setToolTip(open ? tr_text("Hide categories") : tr_text("Show categories"));
+    else time_filter_toggle_btn->setToolTip(open ? tr_text("Close filters") : tr_text("Open filters"));
+    apply_time_filter_styles();
+}
+
+void ClipboardWindow::paste_emoji(QString emoji) {
+    emoji_page->add_recent(emoji);
+    config->set_clipboard_emoji_recent(emoji_page->recents());
+    // Recently Used keeps emoji at hand, so they stay out of the history instead of piling up there.
+    controller->paste_text_unrecorded(emoji, paste_close_callback());
 }
 
 void ClipboardWindow::on_add_group_clicked() {
@@ -1200,6 +1305,10 @@ void ClipboardWindow::edit_item(qint64 item_id) {
 void ClipboardWindow::toggle_search() {
     if (QApplication::focusWidget() != search_input) {
         search_input->setFocus();
+        return;
+    }
+    if (emoji_page_active()) {
+        emoji_page->focus_grid();
         return;
     }
     list_widget->setFocus();
@@ -1461,31 +1570,7 @@ void ClipboardWindow::open_link(qint64 item_id) {
 
 void ClipboardWindow::notify_new_content(const std::optional<ClipboardItem> &item) { emit new_item_received(item); }
 
-void ClipboardWindow::warmup_offscreen_once() {
-    if (offscreen_warmup_done_) return;
-    offscreen_warmup_done_ = true;
-    QScreen *screen = QApplication::primaryScreen();
-    if (!screen) return;
-    offscreen_warmup_in_progress_ = true;
-    const QPoint old_pos = pos();
-    const double old_opacity = windowOpacity();
-    const QRect geo = screen->availableGeometry();
-    setWindowOpacity(0);
-    move(geo.right() + 20000, geo.bottom() + 20000);
-    show();
-    QApplication::processEvents();
-    hide();
-    log_debug(T("剪贴板窗口离屏预热完成"), "Clipboard");
-    move(old_pos);
-    setWindowOpacity(old_opacity);
-    offscreen_warmup_in_progress_ = false;
-}
-
 void ClipboardWindow::showEvent(QShowEvent *event) {
-    if (offscreen_warmup_in_progress_) {
-        QWidget::showEvent(event);
-        return;
-    }
     PreviewPopup::instance()->set_display_enabled(true);
     setWindowOpacity(0);
 
@@ -1500,7 +1585,17 @@ void ClipboardWindow::showEvent(QShowEvent *event) {
     QElapsedTimer timer;
     timer.start();
     QWidget::showEvent(event);
+    if (emoji_release_timer_) emoji_release_timer_->stop();
     list_widget->setFocus();
+    // The first emoji take the font's load as well; begun while the history shows, the emoji page then opens filled.
+    // Only for someone who has used it, and not right away: the window's own first paint must not wait on the font database.
+    if (!config->get_clipboard_emoji_recent().isEmpty()) {
+        QTimer::singleShot(400, this, [this] {
+            if (!isVisible() || emoji_page_active()) return;
+            ensure_emoji_page();
+            emoji_page->warm_up();
+        });
+    }
     position_on_show();
     QTimer::singleShot(0, group_bar, [this] { group_bar->refresh_buttons(); });
     QTimer::singleShot(0, this, [this] { reveal_window(); });
@@ -1556,10 +1651,6 @@ void ClipboardWindow::position_at_cursor() {
 }
 
 void ClipboardWindow::hideEvent(QHideEvent *event) {
-    if (offscreen_warmup_in_progress_) {
-        QWidget::hideEvent(event);
-        return;
-    }
     // The preview is disabled first: a failure below or late key and hover events in the queue must not bring it back after the window hides.
     PreviewPopup::instance()->set_display_enabled(false);
     if (quick_edit_popup) quick_edit_popup->close_for_focus_loss();
@@ -1568,6 +1659,9 @@ void ClipboardWindow::hideEvent(QHideEvent *event) {
     // The window stays resident; showing it again reloads the list and decodes only the rows in view.
     ClipboardItemDelegate::clear_thumb_cache();
     if (!config->get_clipboard_preserve_search() && !search_input->text().isEmpty()) search_input->clear();
+    if (emoji_release_timer_) emoji_release_timer_->start();
+    // The emoji page is a moment's errand: the window opens on the list again.
+    leave_emoji_page();
     QWidget::hideEvent(event);
     save_window_geometry();
     if (QWidget *active_popup = QApplication::activePopupWidget()) active_popup->close();
@@ -1655,7 +1749,7 @@ void ClipboardWindow::leaveEvent(QEvent *event) {
 
 void ClipboardWindow::keyPressEvent(QKeyEvent *event) {
     const int key = event->key();
-    if (key == Qt::Key_Up || key == Qt::Key_Down) {
+    if (!emoji_page_active() && (key == Qt::Key_Up || key == Qt::Key_Down)) {
         QWidget *focus_widget = QApplication::focusWidget();
         if (!focus_widget || focus_widget == search_input || !(focus_widget == list_widget || list_widget->isAncestorOf(focus_widget))) {
             list_widget->setFocus();

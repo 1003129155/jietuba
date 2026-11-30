@@ -10,6 +10,7 @@
 #include <QGuiApplication>
 #include <QOperatingSystemVersion>
 #include <QTimer>
+#include <atomic>
 #include <cmath>
 #include <thread>
 #ifdef Q_OS_WIN
@@ -508,7 +509,20 @@ bool startup_approved_disabled(const wchar_t *approved_key, const QString &name)
     return status == ERROR_SUCCESS && size > 0 && (data[0] & 1) != 0;
 }
 
-bool autostart_disabled_by_system() { return get_autostart_program() && startup_approved_disabled(STARTUP_APPROVED_REG_KEY, AUTOSTART_APP_NAME); }
+namespace {
+// Read on the settings window's query thread.
+std::atomic<int> &disabled_by_system_override() {
+    static std::atomic<int> value{-1};
+    return value;
+}
+}
+
+bool autostart_disabled_by_system() {
+    if (const int value = disabled_by_system_override(); value >= 0) return value != 0;
+    return get_autostart_program() && startup_approved_disabled(STARTUP_APPROVED_REG_KEY, AUTOSTART_APP_NAME);
+}
+
+void set_autostart_disabled_by_system_for_test(std::optional<bool> disabled) { disabled_by_system_override() = disabled ? int(*disabled) : -1; }
 
 void set_autostart(bool enabled) {
     // The Run entry is shared with the Python version; tests never write it. A packaged app's

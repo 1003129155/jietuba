@@ -1,4 +1,5 @@
 #include "core/save.h"
+#include "core/background_tasks.h"
 #include "core/file_names.h"
 #include "core/logger.h"
 #include "settings/tool_settings.h"
@@ -12,9 +13,7 @@
 #include <QPainter>
 #include <QPageLayout>
 #include <QPdfWriter>
-#include <QThreadPool>
 #include <QDebug>
-#include <QRunnable>
 #include <stdexcept>
 #include <filesystem>
 #include <system_error>
@@ -301,15 +300,23 @@ std::optional<QString> SaveService::save_qimage_async(const QImage &image, QStri
     // or config pointer crosses the boundary; cancellation/lifecycle remains explicit.
     // The pixels are shared, not copied: the worker only reads them, and a change on this side detaches.
     // So the image must own its pixels, not wrap a buffer that is freed while the worker runs.
-    QThreadPool::globalInstance()->start(QRunnable::create([image, path, format, options, callback = std::move(callback)] {
-        try {
-            const auto success = save_qimage_to_path(image, path, format, options);
-            if (callback) callback(success, path);
-        } catch (...) {
-            // Python's background-task wrapper captures worker exceptions.
-            qWarning() << "Screenshot save worker/callback failed";
-        }
-    }));
+    // A background task, so an update and the end of the process wait for it.
+    try {
+        background_tasks::start_thread([image, path, format, options, callback = std::move(callback)] {
+            try {
+                const auto success = save_qimage_to_path(image, path, format, options);
+                if (callback) callback(success, path);
+            } catch (...) {
+                // Python's background-task wrapper captures worker exceptions.
+                qWarning() << "Screenshot save worker/callback failed";
+            }
+        }, "SaveImage");
+    } catch (const std::runtime_error &error) {
+        // No new task starts while an update is being prepared.
+        log_warning(T("保存失败 {target_path}: {exc}", {{"target_path", path}, {"exc", QString::fromUtf8(error.what())}}), "Save");
+        cleanup_failed_placeholder(path);
+        return std::nullopt;
+    }
     return path;
 }
 std::optional<QString> SaveService::save_beside(const QImage &image, const QString &saved, const QString &tag, const SaveOptions &options) {

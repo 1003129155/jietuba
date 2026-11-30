@@ -231,6 +231,7 @@ const char *jb_clipboard_color_marker_format();
 char *jb_clipboard_text_paths(const char *text);
 char *jb_clipboard_filter_kinds();
 bool jb_clipboard_set_text(const char *text, char *error, size_t error_len);
+bool jb_clipboard_set_text_unrecorded(const char *text, char *error, size_t error_len);
 char *jb_clipboard_db_path(const JbClipboard *clipboard);
 char *jb_clipboard_images_dir(const JbClipboard *clipboard);
 void jb_clipboard_set_history_limit(const JbClipboard *clipboard, int64_t limit);
@@ -264,7 +265,7 @@ bool jb_clipboard_delete_group(const JbClipboard *clipboard, int64_t id, char *e
 bool jb_clipboard_rename_group(const JbClipboard *clipboard, int64_t id, const char *name, char *error, size_t error_len);
 bool jb_clipboard_update_group(const JbClipboard *clipboard, int64_t id, const char *name, const char *color, const char *icon, int64_t group_type,
                                const char *filter_rule, char *error, size_t error_len);
-bool jb_clipboard_move_to_group(const JbClipboard *clipboard, int64_t item_id, const int64_t *group_id, char *error, size_t error_len);
+bool jb_clipboard_move_items_to_group(const JbClipboard *clipboard, const int64_t *ids, size_t count, const int64_t *group_id, bool at_top, char *error, size_t error_len);
 bool jb_clipboard_move_group_between(const JbClipboard *clipboard, int64_t id, const int64_t *before_id, const int64_t *after_id, char *error, size_t error_len);
 bool jb_clipboard_get_by_group(const JbClipboard *clipboard, const int64_t *group_id, int64_t offset, int64_t limit, char **out_json, char *error,
                                size_t error_len);

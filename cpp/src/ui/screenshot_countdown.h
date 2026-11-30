@@ -10,7 +10,8 @@ namespace jietuba {
 class ScreenshotCountdown : public QLabel {
     Q_OBJECT
 public:
-    explicit ScreenshotCountdown(QScreen *screen);
+    static constexpr int DEFAULT_SECONDS = 3;
+    explicit ScreenshotCountdown(QScreen *screen, int seconds = DEFAULT_SECONDS);
 
 signals:
     void finished();
@@ -21,6 +22,6 @@ protected:
 
 private:
     QTimer timer_;
-    int remaining_ = 3;
+    int remaining_;
 };
 }

@@ -11,7 +11,6 @@
 #include <QCheckBox>
 #include <QDesktopServices>
 #include <QFileDialog>
-#include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
 #include <QScreen>
@@ -72,8 +71,6 @@ QString get_existing_directory(QWidget *parent, const QString &caption, const QS
 StandardDialog::StandardDialog(QWidget *parent, const QString &title, const QString &message) : FrostedFramelessDialog(parent) {
     setWindowTitle(title);
     setObjectName("standardDialog");
-    // A dialog bound to its parent's modality, never globally on top.
-    setWindowModality(Qt::WindowModal);
     setResizeEnabled(false);
     scale_dialog_font(*this);
     if (windowIcon().isNull()) setWindowIcon(ResourceManager::get_icon_by_name(QString::fromUtf8("托盘.svg")));
@@ -261,7 +258,6 @@ void show_update_dialog(QWidget *parent, const QString &title, const QString &co
 
 QDialog *show_modeless_warning_dialog(QWidget *parent, const QString &title, const QString &message, bool single_line) {
     auto *dialog = new StandardDialog(parent, title, message);
-    dialog->setWindowModality(Qt::NonModal);
     dialog->setAttribute(Qt::WA_DeleteOnClose, true);
     dialog->setAttribute(Qt::WA_ShowWithoutActivating, true);
     auto *ok_button = dialog->button_box->addButton(dialog_tr("OK"), QDialogButtonBox::AcceptRole);
@@ -284,27 +280,6 @@ QDialog *show_modeless_warning_dialog(QWidget *parent, const QString &title, con
         dialog->resize(width, dialog->sizeHint().height());
         ok_button->setFocus();
     }
-    track_modeless_dialog(dialog);
-    dialog->show();
-    return dialog;
-}
-
-QDialog *show_unplaced_overlay_translations(QWidget *parent, const QString &title, const QString &text, const QString &notice) {
-    auto message = i18n_tr("Some translations do not fit. The original text is still shown in the image.", "OverlayTranslation");
-    if (!notice.isEmpty()) message += QStringLiteral("\n\n") + notice;
-    auto *dialog = new StandardDialog(parent, title, message);
-    dialog->label->setTextFormat(Qt::PlainText);
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setAttribute(Qt::WA_ShowWithoutActivating);
-    auto *details = new QPlainTextEdit(dialog);
-    details->setPlainText(text);
-    details->setReadOnly(true);
-    details->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-    dialog->content_layout()->addWidget(details, 1);
-    auto *ok = dialog->button_box->addButton(dialog_tr("OK"), QDialogButtonBox::AcceptRole);
-    QObject::connect(ok, &QPushButton::clicked, dialog, &QDialog::accept);
-    dialog->setResizeEnabled(true);
-    dialog->resize(dialog_scaled(560), dialog_scaled(360));
     track_modeless_dialog(dialog);
     dialog->show();
     return dialog;
