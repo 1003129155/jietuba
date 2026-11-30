@@ -91,19 +91,31 @@ void PageOutline::toggle(const QString &route_key) {
         navigation_->setExpanded(route_key, false);
         return;
     }
-    if (route_key == route_) {
-        refresh();
-    } else {
-        // Its groups are read from the page, which is built for this first.
-        QScrollArea *scroll = page_of ? page_of(route_key) : nullptr;
-        QStringList titles;
-        if (scroll)
-            for (const auto &group : groups_of(scroll)) titles << group.title;
-        navigation_->setExpandable(route_key, !titles.isEmpty());
-        navigation_->setSubItems(route_key, titles);
+    const auto show = [this, route_key] {
+        if (route_key == route_) refresh();
+        else list_groups(route_key);
+        if (navigation_->subItemCount(route_key) > 0) unfold(route_key);
+    };
+    if (!with_page || route_key == route_) {
+        show();
+        return;
     }
-    if (navigation_->subItemCount(route_key) == 0) return;
-    unfold(route_key);
+    // Pressed again while its page is still being built, the arrow takes the press back.
+    if (pending_unfolds_.remove(route_key)) return;
+    pending_unfolds_.insert(route_key);
+    // The groups are read from the page, which is built for this first.
+    with_page(route_key, [this, route_key, show] {
+        if (pending_unfolds_.remove(route_key)) show();
+    });
+}
+
+void PageOutline::list_groups(const QString &route_key) {
+    QScrollArea *scroll = page_of ? page_of(route_key) : nullptr;
+    QStringList titles;
+    if (scroll)
+        for (const auto &group : groups_of(scroll)) titles << group.title;
+    navigation_->setExpandable(route_key, !titles.isEmpty());
+    navigation_->setSubItems(route_key, titles);
 }
 
 void PageOutline::sub_item_clicked(const QString &route_key, int index) {

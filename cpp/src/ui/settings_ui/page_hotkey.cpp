@@ -390,7 +390,7 @@ QString inapp_label(SettingsDialog *dialog, const QString &cfg_key) {
     return cfg_key;
 }
 
-QWidget *create_hotkey_page(SettingsDialog *dialog) {
+PageBuild create_hotkey_page(SettingsDialog *dialog) {
     auto [scroll, view] = page_scroll_area(dialog);
     auto *layout = new QVBoxLayout(view);
     layout->setContentsMargins(0, 0, dialog_scaled(10), page_bottom_margin());
@@ -493,6 +493,6 @@ QWidget *create_hotkey_page(SettingsDialog *dialog) {
 
     layout->addStretch();
     scroll->setWidget(view);
-    return scroll;
+    co_return scroll;
 }
 }

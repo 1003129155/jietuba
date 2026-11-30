@@ -450,7 +450,7 @@ void build_separator_card(SettingsDialog *dialog, SettingsCardGroup *grp) {
     auto *edit = new LineEdit(card);
     edit->setPlaceholderText(window_tr("Custom, \\n for a new line"));
     edit->setMinimumWidth(dialog_scaled(150));
-    auto *combo = new ComboBox(card);
+    auto *combo = new ComboBox(card->controlContainer);
     const std::vector<std::pair<const char *, QString>> presets{
         {"New Line", "\n"}, {"Blank Line", "\n\n"}, {"Space", " "}, {"Tab", "\t"}, {"Comma", ", "}, {"No Separator", ""},
     };
@@ -515,7 +515,7 @@ void select_clipboard_separator(SettingsDialog *dialog, const QString &separator
     edit->setVisible(preset < 0);
 }
 
-QWidget *create_clipboard_page(SettingsDialog *dialog) {
+PageBuild create_clipboard_page(SettingsDialog *dialog) {
     auto [scroll, view] = page_scroll_area(dialog);
     auto *layout = new QVBoxLayout(view);
     layout->setContentsMargins(0, 0, dialog_scaled(10), page_bottom_margin());
@@ -533,7 +533,7 @@ QWidget *create_clipboard_page(SettingsDialog *dialog) {
                     "clipboard_record_private");
 
     auto *position_card = new SettingCard(FluentIcon::Layout, dialog->tr_text("Window Position"), dialog->tr_text("Where the clipboard window appears when it opens"), grp_basic);
-    auto *position_combo = new ComboBox(position_card);
+    auto *position_combo = new ComboBox(position_card->controlContainer);
     position_combo->addItem(dialog->tr_text("Follow Mouse"), QString("cursor"));
     position_combo->addItem(dialog->tr_text("Last Position"), QString("previous"));
     const int position_index = position_combo->findData(dialog->config_manager->get_clipboard_open_position());
@@ -549,12 +549,13 @@ QWidget *create_clipboard_page(SettingsDialog *dialog) {
     add_switch_card(dialog, grp_basic, FluentIcon::Search, "Preserve Search on Reopen", "Keep the search text when the clipboard window opens again",
                     "clipboard_preserve_search");
     layout->addWidget(grp_basic);
+    co_await next_piece;
 
     // ════ Data ════
     auto *grp_data = new SettingsCardGroup(dialog->tr_text("History"), view, "clipboard");
     auto *storage_card = new SettingCard(FluentIcon::Folder, dialog->tr_text("Data Storage Location"), get_clipboard_db_path(dialog), grp_data);
     dialog->set_attr("_clipboard_storage_card", storage_card);
-    auto *change_folder_btn = new PushButton(dialog->tr_text("Change"), storage_card);
+    auto *change_folder_btn = new PushButton(dialog->tr_text("Change"), storage_card->controlContainer);
     QObject::connect(change_folder_btn, &QPushButton::clicked, dialog, [dialog] {
         QPointer<SettingsDialog> guard(dialog);
         dialog->clipboard_move_thread = change_clipboard_data_location(dialog, [guard](const QString &new_db_path) {
@@ -564,7 +565,7 @@ QWidget *create_clipboard_page(SettingsDialog *dialog) {
             guard->refresh_clipboard_size();
         });
     });
-    auto *open_folder_btn = new PushButton(dialog->tr_text("Open"), storage_card);
+    auto *open_folder_btn = new PushButton(dialog->tr_text("Open"), storage_card->controlContainer);
     QObject::connect(open_folder_btn, &QPushButton::clicked, dialog, [dialog] { open_clipboard_data_folder(dialog, get_clipboard_db_path(dialog)); });
     storage_card->addControl(change_folder_btn);
     storage_card->addControl(open_folder_btn);
@@ -581,7 +582,7 @@ QWidget *create_clipboard_page(SettingsDialog *dialog) {
     grp_data->addSettingCard(single_file_card);
 
     auto *limit_card = new SettingCard(FluentIcon::History, dialog->tr_text("History Limit"), dialog->tr_text("Maximum number of items to keep (0 = unlimited)"), grp_data);
-    auto *limit_spin = new SpinBox(limit_card);
+    auto *limit_spin = new SpinBox(limit_card->controlContainer);
     limit_spin->setRange(0, 10000);
     limit_spin->setValue(static_cast<int>(dialog->config_manager->get_clipboard_history_limit()));
     dialog->set_attr("clipboard_history_limit_spin", limit_spin);
@@ -600,11 +601,12 @@ QWidget *create_clipboard_page(SettingsDialog *dialog) {
         size_label->setText(size.isEmpty() ? QString::fromUtf8("—") : size);
     });
     cleanup_card->hBoxLayout->insertWidget(cleanup_card->hBoxLayout->count() - 1, size_label);
-    auto *clear_btn = new PrimaryPushButton(dialog->tr_text("Clear History"), cleanup_card);
+    auto *clear_btn = new PrimaryPushButton(dialog->tr_text("Clear History"), cleanup_card->controlContainer);
     QObject::connect(clear_btn, &QPushButton::clicked, dialog, [dialog] { clear_clipboard_history(dialog); });
     cleanup_card->addControl(clear_btn);
     grp_data->addSettingCard(cleanup_card);
     layout->addWidget(grp_data);
+    co_await next_piece;
 
     // ════ List ════
     auto *grp_list = new SettingsCardGroup(dialog->tr_text("List Display"), view, "clipboard");
@@ -626,6 +628,7 @@ QWidget *create_clipboard_page(SettingsDialog *dialog) {
                  {{dialog->tr_text("At the Top"), QString("top")}, {dialog->tr_text("At the Bottom"), QString("bottom")}});
     grp_list->addSettingCard(group_add_card);
     layout->addWidget(grp_list);
+    co_await next_piece;
 
     // ════ Paste ════
     auto *grp_paste = new SettingsCardGroup(dialog->tr_text("Paste"), view, "clipboard");
@@ -634,6 +637,7 @@ QWidget *create_clipboard_page(SettingsDialog *dialog) {
     add_switch_card(dialog, grp_paste, FluentIcon::History, "Move to Top After Paste", "A pasted item moves to the top of the history", "clipboard_move_to_top_on_paste");
     add_switch_card(dialog, grp_paste, FluentIcon::Font, "Paste with Format", "Keep fonts, colors and links when pasting formatted text", "clipboard_paste_with_html");
     layout->addWidget(grp_paste);
+    co_await next_piece;
 
     // ════ Multi-select paste ════
     auto *grp_multi = new SettingsCardGroup(dialog->tr_text("Multi-Select Paste"), view, "clipboard");
@@ -645,24 +649,26 @@ QWidget *create_clipboard_page(SettingsDialog *dialog) {
     add_switch_card(dialog, grp_multi, FluentIcon::Save, "Record Merged Content", "Add the combined content to the history as a new item",
                     "clipboard_multi_paste_keep_merged");
     layout->addWidget(grp_multi);
+    co_await next_piece;
 
     auto *grp_special_paste = new SettingsCardGroup(dialog->tr_text("Special Paste"), view, "clipboard");
     auto *special_paste_card = new SettingCard(FluentIcon::Paste, dialog->tr_text("Special Paste Menu"),
                                                dialog->tr_text("Choose which paste options appear and arrange their order."), grp_special_paste);
     dialog->clipboard_special_paste_entries = special_paste::load(dialog->config_manager);
-    auto *manage_btn = new PushButton(dialog->tr_text("Manage"), special_paste_card);
+    auto *manage_btn = new PushButton(dialog->tr_text("Manage"), special_paste_card->controlContainer);
     dialog->set_attr("special_paste_manage_btn", manage_btn);
     QObject::connect(manage_btn, &QPushButton::clicked, dialog, [dialog] { manage_special_paste(dialog); });
     special_paste_card->addControl(manage_btn);
     grp_special_paste->addSettingCard(special_paste_card);
     layout->addWidget(grp_special_paste);
+    co_await next_piece;
 
     layout->addWidget(page_hint(view, dialog->tr_text("💡 Hint: Set clipboard hotkey in Shortcuts settings.")));
     layout->addWidget(page_hint(view, dialog->tr_text("💡 The clipboard window's theme, font size and opacity are on the Appearance page.")));
 
     layout->addStretch();
     scroll->setWidget(view);
-    return scroll;
+    co_return scroll;
 }
 
 QString clipboard_storage_size_text() { return calc_clipboard_storage_size(); }

@@ -105,27 +105,22 @@ QString title_case(const QString &text) {
     return result;
 }
 
-// A group with a row card per action: icon, title and the binding editor.
-SettingsCardGroup *build_mouse_group(SettingsDialog *dialog, QWidget *parent, const QString &title, const std::vector<MouseAction> &actions,
-                                    const QString &key_prefix, IconSource (*action_icons)(const QString &),
-                                    QString (*binding_getter)(const ToolSettingsManager *, const QString &)) {
-    auto *group = new SettingsCardGroup(title, parent);
-    for (const auto &action : actions) {
-        auto *card = new WhiteCard(group);
-        auto *row = card_row_layout(card);
-        const auto icon = action_icons(action.key);
-        row->addWidget(new IconBadge(std::holds_alternative<std::monostate>(icon) ? icon : icon_ref(icon), QString(), card, 20, 20, false));
-        auto *label = row_label(card, dialog->tr_text(action.label));
-        label->setWordWrap(true);
-        row->addWidget(label, 1);
-        auto *editor = new MouseBindingEditor(action.kind, card);
-        editor->setFixedWidth(dialog_scaled(320));
-        editor->setBinding(binding_getter(dialog->config_manager, action.key));
-        dialog->behavior_controls.emplace_back(key_prefix + action.key, editor);
-        row->addWidget(editor);
-        group->addSettingCard(card);
-    }
-    return group;
+// The row card of an action: icon, title and the binding editor.
+void add_mouse_row(SettingsDialog *dialog, SettingsCardGroup *group, const MouseAction &action, const QString &key_prefix,
+                   IconSource (*action_icons)(const QString &), QString (*binding_getter)(const ToolSettingsManager *, const QString &)) {
+    auto *card = new WhiteCard(group);
+    auto *row = card_row_layout(card);
+    const auto icon = action_icons(action.key);
+    row->addWidget(new IconBadge(std::holds_alternative<std::monostate>(icon) ? icon : icon_ref(icon), QString(), card, 20, 20, false));
+    auto *label = row_label(card, dialog->tr_text(action.label));
+    label->setWordWrap(true);
+    row->addWidget(label, 1);
+    auto *editor = new MouseBindingEditor(action.kind, card);
+    editor->setFixedWidth(dialog_scaled(320));
+    editor->setBinding(binding_getter(dialog->config_manager, action.key));
+    dialog->behavior_controls.emplace_back(key_prefix + action.key, editor);
+    row->addWidget(editor);
+    group->addSettingCard(card);
 }
 
 
@@ -202,14 +197,11 @@ void MouseBindingEditor::setBinding(const QString &binding) {
     gesture->setCurrentIndex(gesture_index);
 }
 
-QWidget *create_mouse_page(SettingsDialog *dialog) {
+PageBuild create_mouse_page(SettingsDialog *dialog) {
     auto [scroll, view] = page_scroll_area(dialog);
     auto *layout = new QVBoxLayout(view);
     layout->setContentsMargins(0, 0, dialog_scaled(10), page_bottom_margin());
     layout->setSpacing(dialog_scaled(14));
-    // Its own entry, not the tray's: the group title is also a navigation item, which needs a shorter Japanese name.
-    layout->addWidget(build_mouse_group(dialog, view, i18n_tr("Global Mouse Shortcuts", "ShortcutTabs"), QUICK_CAPTURE_ACTIONS(),
-                                        "quick_capture_", quick_capture_icon, get_quick_capture_binding));
     struct Window {
         const char *title;
         const std::vector<MouseAction> &actions;
@@ -219,20 +211,27 @@ QWidget *create_mouse_page(SettingsDialog *dialog) {
         bool pin;
     };
     const std::vector<Window> windows{
+        // Its own entry, not the tray's: the group title is also a navigation item, which needs a shorter Japanese name.
+        {"Global Mouse Shortcuts", QUICK_CAPTURE_ACTIONS(), "quick_capture_", quick_capture_icon, get_quick_capture_binding, false},
         {"Screenshot Window", CAPTURE_MOUSE_ACTIONS(), "mouse_capture_", capture_mouse_icon, get_capture_mouse_binding, false},
         {"Long Screenshot Window", LONG_SCREENSHOT_MOUSE_ACTIONS(), "mouse_long_", capture_mouse_icon, get_long_screenshot_mouse_binding, false},
         {"Pinned Window", PIN_MOUSE_ACTIONS(), "mouse_pin_", pin_mouse_icon, get_pin_mouse_binding, true},
         {"Clipboard Window", CLIPBOARD_MOUSE_ACTIONS(), "mouse_clipboard_", clipboard_mouse_icon, get_clipboard_mouse_binding, false},
     };
     for (const auto &window : windows) {
-        auto *group = build_mouse_group(dialog, view, i18n_tr(window.title, "ShortcutTabs"), window.actions, window.prefix, window.icons, window.getter);
+        auto *group = new SettingsCardGroup(i18n_tr(window.title, "ShortcutTabs"), view);
+        for (const auto &action : window.actions) {
+            add_mouse_row(dialog, group, action, window.prefix, window.icons, window.getter);
+            co_await next_piece;
+        }
         // The pin page's "Edit" button scrolls to this group.
         if (window.pin) dialog->set_attr("mouse_pin_group", group);
         layout->addWidget(group);
+        co_await next_piece;
     }
     layout->addStretch();
     scroll->setWidget(view);
-    return scroll;
+    co_return scroll;
 }
 
 std::vector<std::tuple<QString, QString, QStringList>> mouse_binding_conflicts(SettingsDialog *dialog) {

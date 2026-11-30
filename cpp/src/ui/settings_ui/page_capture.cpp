@@ -119,7 +119,7 @@ void ensure_ocr_refresh(SettingsDialog *dialog) {
     QObject::connect(model_downloads(), &ModelDownloads::models_changed, dialog, dialog->ocr_refresh);
 }
 
-QWidget *create_capture_page(SettingsDialog *dialog) {
+PageBuild create_capture_page(SettingsDialog *dialog) {
     auto *config = dialog->config_manager;
     auto [scroll, view] = page_scroll_area(dialog);
     auto *layout = new QVBoxLayout(view);
@@ -130,7 +130,7 @@ QWidget *create_capture_page(SettingsDialog *dialog) {
     auto *grp_engine = new SettingsCardGroup(dialog->tr_text("General"), view, "capture");
     auto *engine_card = new SettingCard(FluentIcon::Camera, dialog->tr_text("Capture Engine"),
                                         dialog->tr_text("Auto uses the HDR engine when a display has HDR turned on."), grp_engine);
-    auto *capture_engine_combo = new ComboBox(engine_card);
+    auto *capture_engine_combo = new ComboBox(engine_card->controlContainer);
     // HDR is the engine's name and is not translated.
     for (const auto &[label, engine] : {std::make_pair(dialog->tr_text("Auto (Recommended)"), "auto"), std::make_pair(dialog->tr_text("Standard"), "mss"),
                                         std::make_pair(QString("HDR"), "hdr")})
@@ -150,6 +150,7 @@ QWidget *create_capture_page(SettingsDialog *dialog) {
     behavior_switch(FluentIcon::Layout, "Fullscreen Crosshair", "Show horizontal and vertical guide lines across the screen while capturing.",
                     config->get_capture_fullscreen_crosshair(), "capture_fullscreen_crosshair");
     layout->addWidget(grp_engine);
+    co_await next_piece;
 
     // ── Saving ──
     auto *grp_save = new SettingsCardGroup(dialog->tr_text("Saving"), view, "capture");
@@ -173,16 +174,16 @@ QWidget *create_capture_page(SettingsDialog *dialog) {
     // The save folder: the path is the card description, the buttons go in the control column.
     auto *path_card = new SettingCard(FluentIcon::Folder, dialog->tr_text("Save Folder"), config->get_screenshot_save_path(), grp_save);
     dialog->set_attr("save_path_lbl", path_card->contentLabel);
-    auto *btn_change = new PushButton(dialog->tr_text("Change"), path_card);
+    auto *btn_change = new PushButton(dialog->tr_text("Change"), path_card->controlContainer);
     QObject::connect(btn_change, &QPushButton::clicked, dialog, &SettingsDialog::change_save_dir);
-    auto *btn_open = new PushButton(dialog->tr_text("Open"), path_card);
+    auto *btn_open = new PushButton(dialog->tr_text("Open"), path_card->controlContainer);
     QObject::connect(btn_open, &QPushButton::clicked, dialog, &SettingsDialog::open_save_dir);
     path_card->addControl(btn_change);
     path_card->addControl(btn_open);
     grp_save->addSettingCard(path_card);
     // Save format.
     auto *fmt_card = new SettingCard(FluentIcon::Document, dialog->tr_text("Save Format"), dialog->tr_text("File format for auto-saved screenshots."), grp_save);
-    auto *format_combo = new ComboBox(fmt_card);
+    auto *format_combo = new ComboBox(fmt_card->controlContainer);
     for (const auto &[label, value] : {std::make_pair("PNG", "PNG"), std::make_pair("JPG", "JPG"), std::make_pair("BMP", "BMP"), std::make_pair("WebP", "WEBP"), std::make_pair("PDF", "PDF")})
         format_combo->addItem(label, QString(value));
     format_combo->setCurrentIndex(std::max<int>(0, QStringList{"PNG", "JPG", "BMP", "WEBP", "PDF"}.indexOf(config->get_screenshot_format().toUpper())));
@@ -192,7 +193,7 @@ QWidget *create_capture_page(SettingsDialog *dialog) {
     // The save dialog keeps a quality of its own, so this is the quality of every other way of saving.
     auto *quality_card = new SettingCard(FluentIcon::Filter, dialog->tr_text("Image Quality"),
                                          dialog->tr_text("Only affects JPG and WebP, in saves that do not open the save dialog."), grp_save);
-    auto *quality_slider = new ValueSlider(quality_card);
+    auto *quality_slider = new ValueSlider(quality_card->controlContainer);
     quality_slider->setRange(1, 100);
     quality_slider->setValue(std::clamp(config->get_screenshot_quality(), 1, 100));
     dialog->set_attr("screenshot_quality_slider", quality_slider);
@@ -201,7 +202,7 @@ QWidget *create_capture_page(SettingsDialog *dialog) {
     // PNG and PDF options act on every save, the save dialog's too, so they do not follow the auto-save format.
     auto *png_card = new SettingCard(FluentIcon::StopWatch, dialog->tr_text("PNG Compression"),
                                      dialog->tr_text("A higher level makes smaller PNG files and saves more slowly."), grp_save);
-    auto *png_combo = new ComboBox(png_card);
+    auto *png_combo = new ComboBox(png_card->controlContainer);
     for (const auto &[label, value] : {std::make_pair("Low (Faster)", "low"), std::make_pair("Medium", "medium"), std::make_pair("High (Smaller)", "high")})
         png_combo->addItem(dialog->tr_text(label), QString(value));
     png_combo->setCurrentIndex(std::max<int>(0, PNG_COMPRESSIONS.indexOf(config->get_png_compression())));
@@ -210,17 +211,18 @@ QWidget *create_capture_page(SettingsDialog *dialog) {
     grp_save->addSettingCard(png_card);
     auto *pdf_card = new SettingCard(FluentIcon::Document, dialog->tr_text("PDF Page Size"),
                                      dialog->tr_text("A4 shrinks a wide image to fit and splits a long screenshot over several pages."), grp_save);
-    auto *pdf_combo = new ComboBox(pdf_card);
+    auto *pdf_combo = new ComboBox(pdf_card->controlContainer);
     for (const auto &[label, value] : {std::make_pair("Image Size", "image"), std::make_pair("A4 Portrait", "a4_portrait"), std::make_pair("A4 Landscape", "a4_landscape")})
         pdf_combo->addItem(dialog->tr_text(label), QString(value));
     pdf_combo->setCurrentIndex(std::max<int>(0, PDF_PAGE_SIZES.indexOf(config->get_pdf_page_size())));
     dialog->set_attr("pdf_page_size_combo", pdf_combo);
     pdf_card->addControl(pdf_combo);
     grp_save->addSettingCard(pdf_card);
+    co_await next_piece;
     dialog->save_filename_patterns = file_names::load(*config);
     auto *names_card = new SettingCard(FluentIcon::Document, dialog->tr_text("File Name Settings"),
                                       dialog->tr_text("Set file names for screenshots, long screenshots, GIFs and videos."), grp_save);
-    auto *names_button = new PushButton(dialog->tr_text("Configure"), names_card);
+    auto *names_button = new PushButton(dialog->tr_text("Configure"), names_card->controlContainer);
     dialog->set_attr("filename_settings_button", names_button);
     QObject::connect(names_button, &QPushButton::clicked, dialog, [dialog] {
         FileNameDialog editor(*dialog->save_filename_patterns, dialog, dialog->attr<QComboBox>("screenshot_format_combo")->currentData().toString());
@@ -243,7 +245,7 @@ QWidget *create_capture_page(SettingsDialog *dialog) {
     // The window behind Save in the capture toolbar, the pin menu and the clipboard.
     auto *style_card = new SettingCard(FluentIcon::Save, dialog->tr_text("Save Dialog"),
                                        dialog->tr_text("Used when saving a screenshot, a pin or a clipboard image."), grp_save);
-    auto *style_combo = new ComboBox(style_card);
+    auto *style_combo = new ComboBox(style_card->controlContainer);
     style_combo->addItem(dialog->tr_text("Modern (with preview)"), QString("modern"));
     style_combo->addItem(dialog->tr_text("Classic (system dialog)"), QString("classic"));
     style_combo->setCurrentIndex(std::max(0, style_combo->findData(config->get_save_dialog_style())));
@@ -251,12 +253,15 @@ QWidget *create_capture_page(SettingsDialog *dialog) {
     style_card->addControl(style_combo);
     grp_save->addSettingCard(style_card);
     layout->addWidget(grp_save);
+    co_await next_piece;
 
     layout->addWidget(page_hint(view, dialog->tr_text("💡 Hint: Even with auto-save off, it will be copied to clipboard.")));
 
     add_upload_group(dialog, view, layout);
+    co_await next_piece;
 
     add_quick_actions_group(dialog, view, layout);
+    co_await next_piece;
 
     // ── Smart selection ──
     auto *grp_smart = new SettingsCardGroup(dialog->tr_text("Smart Selection"), view, "capture");
@@ -267,7 +272,7 @@ QWidget *create_capture_page(SettingsDialog *dialog) {
                                       dialog->tr_text("Snap the selection to the window or control under the cursor. "
                                                       "Control detection reads the accessibility tree and takes longer on large windows."),
                                       grp_smart);
-    auto *smart_mode_combo = new ComboBox(mode_card);
+    auto *smart_mode_combo = new ComboBox(mode_card->controlContainer);
     for (const auto &[label, mode] : {std::make_pair("Off", "off"), std::make_pair("Window", "window"), std::make_pair("Control", "element")})
         smart_mode_combo->addItem(dialog->tr_text(label), QString(mode));
     smart_mode_combo->setCurrentIndex(SMART_SELECTION_MODES.indexOf(config->get_smart_selection_mode()));
@@ -277,6 +282,7 @@ QWidget *create_capture_page(SettingsDialog *dialog) {
     switch_card(dialog, grp_smart, FluentIcon::Sync, "Selection Switch Animation", "Slide the selection when it moves from one window or control to another.",
                 config->get_smart_selection_animation(), "smart_animation_toggle");
     layout->addWidget(grp_smart);
+    co_await next_piece;
 
     // ── Magnifier ──
     auto *grp_magnifier = new SettingsCardGroup(dialog->tr_text("Magnifier"), view, "capture");
@@ -296,18 +302,19 @@ QWidget *create_capture_page(SettingsDialog *dialog) {
     auto *formats_card = new SettingCard(FluentIcon::Palette, dialog->tr_text("Color Formats"),
                                          dialog->tr_text("Which formats Shift cycles through on the magnifier, for C to copy."), grp_magnifier);
     dialog->magnifier_color_formats = color_formats::load(config);
-    auto *manage_btn = new PushButton(dialog->tr_text("Manage Color Formats"), formats_card);
+    auto *manage_btn = new PushButton(dialog->tr_text("Manage Color Formats"), formats_card->controlContainer);
     QObject::connect(manage_btn, &QPushButton::clicked, dialog, [dialog] { manage_color_formats(dialog); });
     dialog->set_attr("magnifier_color_formats_btn", manage_btn);
     formats_card->addControl(manage_btn);
     grp_magnifier->addSettingCard(formats_card);
     layout->addWidget(grp_magnifier);
+    co_await next_piece;
 
     // ── OCR ──
     auto *grp_ocr = new SettingsCardGroup(dialog->tr_text("Text Recognition"), view, "capture");
     dialog->set_attr("ocr_settings_group", grp_ocr);
     auto *ocr_engine_card = new SettingCard(FluentIcon::Font, dialog->tr_text("OCR Engine"), dialog->tr_text("Switch OCR engines here."), grp_ocr);
-    auto *ocr_engine_combo = new ComboBox(ocr_engine_card);
+    auto *ocr_engine_combo = new ComboBox(ocr_engine_card->controlContainer);
     dialog->set_attr("ocr_engine_combo", ocr_engine_combo);
     fill_ocr_engines(dialog, config->get_ocr_engine(), config->get_ppocr_model());
     QObject::connect(ocr_engine_combo, &QComboBox::activated, dialog, [dialog] { on_ocr_engine_activated(dialog); });
@@ -319,7 +326,7 @@ QWidget *create_capture_page(SettingsDialog *dialog) {
     // "Download more models..." at the end of the combo opens the same window.
     auto *manage_card = new SettingCard(FluentIcon::Download, dialog->tr_text("Manage PP-OCR Models"),
                                         dialog->tr_text("Download models for other languages or speeds, or add your own."), grp_ocr);
-    auto *manage_models_btn = new PushButton(dialog->tr_text("Manage Models"), manage_card);
+    auto *manage_models_btn = new PushButton(dialog->tr_text("Manage Models"), manage_card->controlContainer);
     QObject::connect(manage_models_btn, &QPushButton::clicked, dialog, [dialog] { open_model_manager(dialog); });
     manage_card->addControl(manage_models_btn);
     grp_ocr->addSettingCard(manage_card);
@@ -332,7 +339,7 @@ QWidget *create_capture_page(SettingsDialog *dialog) {
     grp_ocr->addSettingCard(release_card);
 
     auto *ocr_position_card = new SettingCard(FluentIcon::Layout, dialog->tr_text("OCR Result Window Position"), dialog->tr_text("Where the text recognition result window appears."), grp_ocr);
-    auto *position_combo = new ComboBox(ocr_position_card);
+    auto *position_combo = new ComboBox(ocr_position_card->controlContainer);
     // The labels follow OCR_RESULT_POSITIONS.
     const char *position_labels[] = {"Capture display center", "Primary display center", "Beside capture area", "Near cursor", "Last position"};
     for (int i = 0; i < OCR_RESULT_POSITIONS.size(); ++i) position_combo->addItem(dialog->tr_text(position_labels[i]), OCR_RESULT_POSITIONS[i]);
@@ -354,6 +361,7 @@ QWidget *create_capture_page(SettingsDialog *dialog) {
     grp_ocr->setCardVisible(unavailable_card, false);
     ensure_ocr_refresh(dialog);
     layout->addWidget(grp_ocr);
+    co_await next_piece;
 
     // ── Recording ──
     auto *grp_record = new SettingsCardGroup(dialog->tr_text("Screen Recording"), view, "capture");
@@ -364,6 +372,7 @@ QWidget *create_capture_page(SettingsDialog *dialog) {
     dialog->behavior_controls.emplace_back("recording_hide_toolbar_in_captures", record_hide_card);
     grp_record->addSettingCard(record_hide_card);
     layout->addWidget(grp_record);
+    co_await next_piece;
 
     // ── Watermark ── (text and style are edited in the capture toolbar's watermark panel)
     auto *grp_watermark = new SettingsCardGroup(dialog->tr_text("Watermark"), view, "capture");
@@ -372,9 +381,10 @@ QWidget *create_capture_page(SettingsDialog *dialog) {
                 "with the time updated; otherwise none is added. Screenshots taken with mouse shortcuts follow the same rule.",
                 config->get_screenshot_watermark_auto(), "watermark_auto_toggle");
     layout->addWidget(grp_watermark);
+    co_await next_piece;
     layout->addStretch();
     scroll->setWidget(view);
-    return scroll;
+    co_return scroll;
 }
 
 QString ocr_selection(const QComboBox *combo) {

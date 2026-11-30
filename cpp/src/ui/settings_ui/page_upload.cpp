@@ -118,7 +118,7 @@ SettingsCardGroup *build_group(SettingsDialog *dialog, QWidget *view) {
 
     auto *list_card = new SettingCard(upload_icon(), dialog->tr_text("Upload Targets"),
                                       dialog->tr_text("S3-compatible storage such as AWS S3, Cloudflare R2, Alibaba Cloud OSS, Tencent Cloud COS or MinIO."), group);
-    auto *add_button = new PushButton(dialog->tr_text("Add"), list_card);
+    auto *add_button = new PushButton(dialog->tr_text("Add"), list_card->controlContainer);
     add_button->setObjectName("upload_add_button");
     adjust_button_width(add_button, 60);
     QObject::connect(add_button, &QPushButton::clicked, dialog, [dialog] { edit_target(dialog, {}); });
@@ -130,9 +130,9 @@ SettingsCardGroup *build_group(SettingsDialog *dialog, QWidget *view) {
         auto *card = new SettingCard(upload_icon(), target.name, where, group);
         card->setObjectName("upload_target_" + target.id);
         const QString id = target.id;
-        auto *edit = new PushButton(dialog->tr_text("Edit"), card);
+        auto *edit = new PushButton(dialog->tr_text("Edit"), card->controlContainer);
         edit->setObjectName("upload_edit_" + id);
-        auto *remove = new PushButton(dialog->tr_text("Delete"), card);
+        auto *remove = new PushButton(dialog->tr_text("Delete"), card->controlContainer);
         remove->setObjectName("upload_delete_" + id);
         for (auto *button : {edit, remove}) adjust_button_width(button, 60);
         QObject::connect(edit, &QPushButton::clicked, dialog, [dialog, id] { edit_target(dialog, id); });

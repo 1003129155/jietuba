@@ -9,7 +9,7 @@
 #include "ui/settings_ui/pages.h"
 
 namespace jietuba {
-QWidget *create_developer_page(SettingsDialog *dialog) {
+PageBuild create_developer_page(SettingsDialog *dialog) {
     auto *config = dialog->config_manager;
     auto [scroll, view] = page_scroll_area(dialog);
     auto *layout = new QVBoxLayout(view);
@@ -19,7 +19,7 @@ QWidget *create_developer_page(SettingsDialog *dialog) {
     // ════ Long screenshot ════
     auto *grp_stitch = new SettingsCardGroup(dialog->tr_text("Long Screenshot"), view);
     auto *engine_card = new SettingCard(FluentIcon::Setting, dialog->tr_text("Stitching Engine"), {}, grp_stitch);
-    auto *engine_combo = new ComboBox(engine_card);
+    auto *engine_combo = new ComboBox(engine_card->controlContainer);
     engine_combo->addItem("Rust Hash", "hash_rust");
     engine_combo->setCurrentIndex(0);
     dialog->set_attr("engine_combo", engine_combo);
@@ -28,7 +28,7 @@ QWidget *create_developer_page(SettingsDialog *dialog) {
     // Top pixels skipped while matching later captures.
     auto *ignore_top_card = new SettingCard(FluentIcon::Filter, dialog->tr_text("Ignore Top Pixels"),
                                             dialog->tr_text("Skip this many top pixels on subsequent captures during matching"), grp_stitch);
-    auto *ignore_spin = new SpinBox(ignore_top_card);
+    auto *ignore_spin = new SpinBox(ignore_top_card->controlContainer);
     ignore_spin->setRange(0, 300);
     ignore_spin->setSingleStep(1);
     ignore_spin->setValue(static_cast<int>(config->get_long_stitch_ignore_top_pixels()));
@@ -36,15 +36,17 @@ QWidget *create_developer_page(SettingsDialog *dialog) {
     ignore_top_card->addControl(ignore_spin);
     grp_stitch->addSettingCard(ignore_top_card);
     layout->addWidget(grp_stitch);
+    co_await next_piece;
 
     // ════ Tools ════
     auto *grp_tools = new SettingsCardGroup(dialog->tr_text("Tools"), view);
     auto *wizard_card = new SettingCard(FluentIcon::Setting, dialog->tr_text("Setup Wizard"), dialog->tr_text("Re-run the initial setup guide."), grp_tools);
-    auto *btn_wizard = new PrimaryPushButton(dialog->tr_text("Open Wizard"), wizard_card);
+    auto *btn_wizard = new PrimaryPushButton(dialog->tr_text("Open Wizard"), wizard_card->controlContainer);
     QObject::connect(btn_wizard, &QPushButton::clicked, dialog, &SettingsDialog::open_welcome_wizard);
     wizard_card->addControl(btn_wizard);
     grp_tools->addSettingCard(wizard_card);
     layout->addWidget(grp_tools);
+    co_await next_piece;
 
     // ════ Startup preload ════
     auto *grp_preload = new SettingsCardGroup(dialog->tr_text("Startup Preload"), view);
@@ -67,6 +69,7 @@ QWidget *create_developer_page(SettingsDialog *dialog) {
         grp_preload->addSettingCard(card);
     }
     layout->addWidget(grp_preload);
+    co_await next_piece;
     layout->addWidget(page_hint(view, dialog->tr_text("Control which modules are preloaded at startup. Disable to speed up launch. Changes take effect after restart.")));
 
     // ════ Selection info panel ════
@@ -76,9 +79,10 @@ QWidget *create_developer_page(SettingsDialog *dialog) {
     dialog->set_attr("info_hide_on_drag_toggle", hide_card);
     grp_panel->addSettingCard(hide_card);
     layout->addWidget(grp_panel);
+    co_await next_piece;
 
     layout->addStretch();
     scroll->setWidget(view);
-    return scroll;
+    co_return scroll;
 }
 }

@@ -62,6 +62,7 @@ public:
         setFocusPolicy(Qt::TabFocus);
         setCursor(Qt::PointingHandCursor);
     }
+    std::function<void(bool over)> on_hover;
     bool lit() const { return current(); }
     // The bar of the current row, in the row's coordinates.
     QRectF bar_rect() const {
@@ -71,6 +72,14 @@ public:
     // A row whose bar the list's indicator draws does not draw it itself.
     void set_bar_drawn_elsewhere(bool elsewhere) { bar_elsewhere_ = elsewhere; }
 protected:
+    void enterEvent(QEnterEvent *event) override {
+        QPushButton::enterEvent(event);
+        if (on_hover) on_hover(true);
+    }
+    void leaveEvent(QEvent *event) override {
+        QPushButton::leaveEvent(event);
+        if (on_hover) on_hover(false);
+    }
     virtual bool current() const = 0;
     void paint_row(QPainter &painter) {
         const auto &tokens = ui_tokens(this);
@@ -153,6 +162,8 @@ protected:
         if (expandable_ && event->button() == Qt::LeftButton && arrow_rect().contains(event->position().toPoint())) {
             arrow_pressed_ = true;
             event->accept();
+            // Only the arrow reacts: the page is not opened.
+            if (on_arrow) on_arrow();
             return;
         }
         QPushButton::mousePressEvent(event);
@@ -161,8 +172,6 @@ protected:
         if (arrow_pressed_) {
             arrow_pressed_ = false;
             event->accept();
-            // Only the arrow reacts: the page is not opened.
-            if (arrow_rect().contains(event->position().toPoint()) && on_arrow) on_arrow();
             return;
         }
         QPushButton::mouseReleaseEvent(event);
@@ -249,7 +258,7 @@ public:
         slide_.setEasingCurve(motion::decelerate());
         connect(&slide_, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
             progress_ = value.toDouble();
-            update();
+            refresh();
         });
     }
     // Items are added before their sub-items: where both are lit, the item carries the bar.
@@ -282,10 +291,10 @@ public:
         held_ = false;
         request_sync();
     }
-    void sync(bool animate = true) {
+    void sync() {
         pending_ = false;
         if (held_) {
-            update();
+            refresh();
             return;
         }
         rows_.removeAll(QPointer<NavRowButton>());
@@ -294,7 +303,7 @@ public:
             if (!lit && row->lit() && row->isVisibleTo(parentWidget())) lit = row;
         if (lit == lit_) {
             held_from_ = {};
-            update();
+            refresh();
             return;
         }
         QRectF from = bar();
@@ -303,7 +312,7 @@ public:
         lit_ = lit;
         slide_.stop();
         progress_ = 1;
-        const int length = animate ? motion::duration(motion::MID_MS) : 0;
+        const int length = motion::duration(motion::MID_MS);
         if (lit_ && !from.isEmpty() && isVisible() && length > 0) {
             from_ = from;
             progress_ = 0;
@@ -316,7 +325,7 @@ public:
             }
             slide_.start();
         }
-        update();
+        refresh();
     }
     QRectF bar() const {
         if (!lit_) return {};
@@ -334,12 +343,12 @@ protected:
         switch (event->type()) {
         case QEvent::Resize:
             if (watched == parentWidget()) setGeometry(parentWidget()->rect());
-            update();
+            refresh();
             break;
         case QEvent::Move:
         case QEvent::Show:
         case QEvent::Hide:
-            update();
+            refresh();
             break;
         default: break;
         }
@@ -347,6 +356,7 @@ protected:
     }
     void paintEvent(QPaintEvent *) override {
         const QRectF rect = bar();
+        painted_ = rect;
         if (rect.isEmpty()) return;
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
@@ -355,6 +365,12 @@ protected:
         painter.drawRoundedRect(rect, rect.width() / 2, rect.width() / 2);
     }
 private:
+    // Repaints where the bar was painted last and where it is now, not the whole list under it.
+    void refresh() {
+        for (const auto &rect : {painted_, bar()})
+            if (!rect.isEmpty()) update(rect.toAlignedRect().adjusted(-1, -1, 1, 1));
+    }
+    QRectF painted_;
     QList<QPointer<NavRowButton>> rows_;
     QPointer<NavRowButton> lit_;
     QRectF from_;
@@ -363,6 +379,16 @@ private:
     bool pending_ = false;
     bool held_ = false;
     QVariantAnimation slide_;
+};
+
+// What the list scrolls; opaque once it has a backdrop.
+class NavContent : public QWidget {
+public:
+    std::function<QColor()> backdrop;
+protected:
+    void paintEvent(QPaintEvent *event) override {
+        if (backdrop) QPainter(this).fillRect(event->rect(), backdrop());
+    }
 };
 
 // The sub-items of one page appear as the list moves.
@@ -385,7 +411,7 @@ public:
         for (int i = 0; i < titles.size(); ++i) {
             auto *button = new NavSubButton(titles[i], content());
             button->setObjectName("FluentLiteNavSubItem");
-            connect(button, &QPushButton::clicked, this, [on_click, i] { on_click(i); });
+            connect(button, &QPushButton::pressed, this, [on_click, i] { on_click(i); });
             rows_->addWidget(button);
             buttons.push_back(button);
             button->show();
@@ -409,9 +435,9 @@ NavigationInterface::NavigationInterface(QWidget *parent) : QWidget(parent), gro
     scroll_->setFrameShape(QFrame::NoFrame);
     scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     set_own_style(scroll_, "background: transparent;");
-    auto *top_view = new QWidget;
+    content_ = new NavContent;
+    auto *top_view = content_;
     top_view->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    set_own_style(top_view, "background: transparent;");
     auto *top_view_layout = new QVBoxLayout(top_view);
     top_view_layout->setContentsMargins(dialog_scaled(4), 0, dialog_scaled(4), 0);
     top_ = new QVBoxLayout;
@@ -429,6 +455,12 @@ NavigationInterface::NavigationInterface(QWidget *parent) : QWidget(parent), gro
     connect(get_ui_theme(), &UIThemeManager::theme_changed, this, [this] { _apply_theme(); });
 }
 
+void NavigationInterface::setBackdrop(std::function<QColor()> color) {
+    content_->backdrop = std::move(color);
+    content_->setAttribute(Qt::WA_OpaquePaintEvent, bool(content_->backdrop));
+    content_->update();
+}
+
 void NavigationInterface::addSeparator() { top_->addWidget(new NavSeparator(this)); }
 
 QPushButton *NavigationInterface::addItem(const QString &route_key, const IconSource &icon, const QString &text, std::function<void()> on_click,
@@ -440,25 +472,28 @@ QPushButton *NavigationInterface::addItem(const QString &route_key, const IconSo
     // Labels are visible already; a tooltip only when it adds context.
     if (!tooltip.isEmpty()) button->setToolTip(tooltip);
     button->on_arrow = [this, route_key] { emit arrowClicked(route_key); };
-    connect(button, &QPushButton::clicked, this, [this, route_key, button, on_click] {
+    // The press opens the page, not the release that follows some 100 ms later.
+    connect(button, &QPushButton::pressed, this, [this, route_key, button, on_click] {
         // An unfolded row folds like its arrow, and the open page's row unfolds again; the page shown stays.
         if (button->expandable() && (current_ == route_key || isExpanded(route_key))) {
-            if (current_ != route_key) {
-                // The click checked this row: the page shown takes the check back.
-                if (auto *current = items_.value(current_)) {
-                    current->setChecked(true);
-                } else {
-                    group_->setExclusive(false);
-                    button->setChecked(false);
-                    group_->setExclusive(true);
-                }
-            }
             emit arrowClicked(route_key);
             return;
         }
         setCurrentItem(route_key);
         if (on_click) on_click();
     });
+    connect(button, &QPushButton::clicked, this, [this, route_key, button] {
+        if (current_ == route_key) return;
+        // The release checked a row that does not stand for the page shown, which takes the check back.
+        if (auto *current = items_.value(current_)) {
+            current->setChecked(true);
+        } else {
+            group_->setExclusive(false);
+            button->setChecked(false);
+            group_->setExclusive(true);
+        }
+    });
+    button->on_hover = [this, route_key](bool over) { emit itemHovered(over ? route_key : QString()); };
     group_->addButton(button);
     items_[route_key] = button;
     icons_[route_key] = icon;
@@ -490,6 +525,7 @@ void NavigationInterface::_apply_theme() {
     }
     for (auto *list : lists_)
         for (auto *button : list->buttons) button->update();
+    content_->update();
 }
 
 void NavigationInterface::setCurrentItem(const QString &route_key) {
@@ -501,11 +537,9 @@ void NavigationInterface::setCurrentItem(const QString &route_key) {
     if (scroll_->isVisible() && scroll_->isAncestorOf(button)) scroll_->ensureWidgetVisible(button, 0, 0);
 }
 
-void NavigationInterface::paintCurrentItem() {
+void NavigationInterface::markCurrentItem() {
     setSubItemPending({});
     setCurrentSubItem({}, -1);
-    indicator_->sync(false);
-    repaint();
 }
 
 void NavigationInterface::clearCurrentItem() {

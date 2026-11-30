@@ -18,7 +18,7 @@ namespace {
 ComboBox *add_combo_card(SettingsDialog *dialog, SettingsCardGroup *grp, FluentIcon icon, const char *title, const char *content, const QString &attr,
                          const std::vector<std::pair<QString, QVariant>> &items, const QVariant &current) {
     auto *card = new SettingCard(icon, dialog->tr_text(title), content ? dialog->tr_text(content) : QString(), grp);
-    auto *combo = new ComboBox(card);
+    auto *combo = new ComboBox(card->controlContainer);
     for (const auto &[label, value] : items) combo->addItem(label, value);
     combo->setCurrentIndex(std::max(0, combo->findData(current)));
     dialog->set_attr(attr, combo);
@@ -173,7 +173,7 @@ void update_color_btn(QWidget *btn, const QColor &color) {
     if (auto *swatch = qobject_cast<ColorSwatchButton *>(btn)) swatch->setFill(QString("rgb(%1, %2, %3)").arg(color.red()).arg(color.green()).arg(color.blue()));
 }
 
-QWidget *create_appearance_page(SettingsDialog *dialog) {
+PageBuild create_appearance_page(SettingsDialog *dialog) {
     auto [scroll, view] = page_scroll_area(dialog);
     auto *layout = new QVBoxLayout(view);
     layout->setContentsMargins(0, 0, dialog_scaled(10), page_bottom_margin());
@@ -182,18 +182,21 @@ QWidget *create_appearance_page(SettingsDialog *dialog) {
     auto *grp_app = new SettingsCardGroup(dialog->tr_text("Application"), view);
     build_application_section(dialog, grp_app);
     layout->addWidget(grp_app);
+    co_await next_piece;
 
     auto *grp_ss = new SettingsCardGroup(dialog->tr_text("Screenshot"), view, "capture");
     build_screenshot_section(dialog, grp_ss);
     layout->addWidget(grp_ss);
+    co_await next_piece;
 
     auto *grp_clip = new SettingsCardGroup(dialog->tr_text("Clipboard"), view, "clipboard");
     build_clipboard_section(dialog, grp_clip);
     layout->addWidget(grp_clip);
+    co_await next_piece;
 
     layout->addWidget(page_hint(view, dialog->tr_text("💡 Hint: Color changes take effect on the next screenshot.")));
     layout->addStretch();
     scroll->setWidget(view);
-    return scroll;
+    co_return scroll;
 }
 }

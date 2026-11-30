@@ -72,6 +72,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QPaintEvent>
 #include <QSet>
 #include <QSettings>
 #include <QSemaphore>
@@ -86,6 +87,15 @@
 using namespace jietuba;
 
 namespace {
+// Calls on_paint for each paint of the widgets it filters.
+struct PaintSpy : QObject {
+    std::function<void(QPaintEvent *)> on_paint;
+    bool eventFilter(QObject *, QEvent *event) override {
+        if (event->type() == QEvent::Paint && on_paint) on_paint(static_cast<QPaintEvent *>(event));
+        return false;
+    }
+};
+
 // Answers the next modal question: yes clicks its Yes / OK button, no rejects it. Gives up
 // after two seconds, so a question that never comes cannot catch a later one.
 void answer_next(bool yes) {
@@ -2325,9 +2335,9 @@ private slots:
             const Frame frame{fold->isHidden() ? -gap : fold->height(), below()};
             if (frames.isEmpty() || frames.last().fold_height != frame.fold_height || frames.last().below != frame.below) frames << frame;
         };
-        area->viewport()->installEventFilter(&spy);
+        area->widget()->installEventFilter(&spy);
         // A paint can come as soon as a fold ends, before anything queued is handled.
-        QObject::connect(fold, &FoldBox::finished, area->viewport(), [area] { area->viewport()->repaint(); });
+        QObject::connect(fold, &FoldBox::finished, area->viewport(), [area] { area->widget()->repaint(); });
         SteppedAnimationClock clock;
         for (const bool unfold : {true, false}) {
             frames.clear();
@@ -2386,9 +2396,9 @@ private slots:
             const QPair<int, int> frame(fold->isHidden() ? 0 : fold->height(), slack());
             if (frames.isEmpty() || frames.last() != frame) frames << frame;
         };
-        area->viewport()->installEventFilter(&spy);
+        area->widget()->installEventFilter(&spy);
         // A paint can come as soon as a fold ends, before anything queued is handled.
-        QObject::connect(fold, &FoldBox::finished, area->viewport(), [area] { area->viewport()->repaint(); });
+        QObject::connect(fold, &FoldBox::finished, area->viewport(), [area] { area->widget()->repaint(); });
         SteppedAnimationClock clock;
         for (const bool unfold : {true, false}) {
             frames.clear();
@@ -5751,7 +5761,7 @@ private slots:
         // An arrow unfolds a page that was never opened, building it; the window stays on its page.
         const int before = dialog.content_stack->currentIndex();
         emit nav->arrowClicked("clipboard");
-        QCOMPARE(unfolded(), (QStringList{"shortcuts", "capture", "clipboard"}));
+        QTRY_COMPARE(unfolded(), (QStringList{"shortcuts", "capture", "clipboard"}));
         QCOMPARE(dialog.content_stack->currentIndex(), before);
         QVERIFY(nav->subItemCount("clipboard") > 1);
         QTRY_VERIFY(!nav->animating());
@@ -5792,7 +5802,7 @@ private slots:
             const int width = item->width();
 
             QTest::mouseClick(item, Qt::LeftButton, Qt::NoModifier, QPoint(width - dialog_scaled(12), item->height() / 2));
-            QVERIFY2(nav->isExpanded("capture"), qPrintable(where));
+            QTRY_VERIFY2(nav->isExpanded("capture"), qPrintable(where));
             QVERIFY2(dialog.content_stack->currentIndex() == 0, qPrintable(where));
             QVERIFY2(nav->isExpanded("shortcuts"), qPrintable(where));
             QTest::mouseClick(item, Qt::LeftButton, Qt::NoModifier, QPoint(width - dialog_scaled(12), item->height() / 2));
@@ -5832,8 +5842,8 @@ private slots:
         auto *item = nav->widget("capture");
         const QPoint on_text(dialog_scaled(60), item->height() / 2);
         QTest::mouseClick(item, Qt::LeftButton, Qt::NoModifier, on_text);
-        QCOMPARE(dialog.content_stack->currentIndex(), 1);
         QVERIFY(item->isChecked() && !nav->widget("shortcuts")->isChecked());
+        QTRY_COMPARE(dialog.content_stack->currentIndex(), 1);
         QTRY_VERIFY(nav->subItemCount("capture") > 1);
         QVERIFY(nav->isExpanded("capture"));
         QTRY_VERIFY(!nav->animating());
@@ -5877,7 +5887,7 @@ private slots:
         QTRY_VERIFY(nav->isExpanded("shortcuts"));
 
         QTest::mouseClick(nav->widget("pin"), Qt::LeftButton, Qt::NoModifier, on_text);
-        QCOMPARE(dialog.content_stack->currentIndex(), 11);
+        QTRY_COMPARE(dialog.content_stack->currentIndex(), 11);
         QTRY_VERIFY(nav->isExpanded("pin"));
     }
 
@@ -5913,30 +5923,232 @@ private slots:
         QTRY_VERIFY(nav->isExpanded("shortcuts"));
     }
 
-    void firstNavigationClickPaintsTheSelectionBeforeBuildingThePage() {
+    // A page opened for the first time is built between the frames: meanwhile its row is marked and the bar travels.
+    void firstNavigationClickPaintsWhileThePageIsBuilt() {
         SettingsDialog dialog(config_, config_->get_hotkey());
         dialog.resize(1050, 900);
         dialog.show();
         auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
         QTRY_VERIFY(nav->subItemCount("shortcuts") > 0);
+        QTRY_VERIFY(!nav->animating());
         auto *item = nav->widget("mouse");
-        struct PaintSpy : QObject {
-            std::function<void()> on_paint;
-            bool eventFilter(QObject *, QEvent *event) override {
-                if (event->type() == QEvent::Paint) on_paint();
-                return false;
-            }
-        } spy;
-        bool painted_selection = false;
-        spy.on_paint = [&] {
+        PaintSpy spy;
+        int paints = 0;
+        QSet<qreal> bars;
+        spy.on_paint = [&](QPaintEvent *) {
             if (!item->isChecked() || dialog.content_stack->currentIndex() != 0) return;
-            const QRectF row(item->mapTo(nav->scrollArea()->widget(), QPoint()), item->size());
-            painted_selection |= row.contains(nav->indicatorRect().center());
+            ++paints;
+            bars.insert(nav->indicatorRect().top());
         };
         item->installEventFilter(&spy);
-        QTest::mouseClick(item, Qt::LeftButton);
-        QVERIFY(painted_selection);
+        nav->scrollArea()->widget()->installEventFilter(&spy);
+        // Steps often enough that several fall into the time the page takes.
+        QAnimationDriver clock;
+        clock.install();
+        QTimer ticks;
+        ticks.setTimerType(Qt::PreciseTimer);
+        connect(&ticks, &QTimer::timeout, &clock, [&] { clock.advance(); });
+        ticks.start(2);
+        QTest::mousePress(item, Qt::LeftButton);
+        QCOMPARE(dialog.content_stack->currentIndex(), 0);
+        QVERIFY(item->isChecked());
+        QTRY_COMPARE(dialog.content_stack->currentIndex(), 10);
+        ticks.stop();
+        clock.uninstall();
+        QVERIFY2(paints > 2, qPrintable(QString::number(paints)));
+        QVERIFY(bars.size() > 1);
+        QTest::mouseRelease(item, Qt::LeftButton);
+        QVERIFY(item->isChecked());
         QCOMPARE(dialog.content_stack->currentIndex(), 10);
+    }
+
+    // A paint waits for the layouts of what is on show, not for those of a page that is still hidden.
+    void paintsDoNotWaitForHiddenWidgetsLayouts() {
+        FrostedFramelessDialog window;
+        auto *layout = new QVBoxLayout(&window);
+        auto *shown = new QLabel("shown", &window);
+        layout->addWidget(shown);
+        auto *hidden = new QWidget(&window);
+        hidden->hide();
+        window.resize(300, 200);
+        window.show();
+        QTest::qWait(50);
+        PaintSpy spy;
+        int paints = 0;
+        spy.on_paint = [&](QPaintEvent *) { ++paints; };
+        shown->installEventFilter(&spy);
+        for (auto *widget : {hidden, static_cast<QWidget *>(shown)}) {
+            paints = 0;
+            shown->update();
+            QCoreApplication::postEvent(widget, new QEvent(QEvent::LayoutRequest));
+            QCoreApplication::sendPostedEvents();
+            QCOMPARE(paints, widget == hidden ? 1 : 0);
+            QTRY_COMPARE(paints, 1);
+        }
+    }
+
+    // A row acts when it is pressed; the release adds nothing, wherever it happens.
+    void navigationRowsActOnThePress() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.resize(1050, 900);
+        dialog.build_all_pages();
+        dialog.show();
+        auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
+        QTRY_VERIFY(nav->subItemCount("shortcuts") > 0);
+        QTRY_VERIFY(!nav->animating());
+        auto *item = nav->widget("pin");
+        const QPoint on_text(dialog_scaled(60), item->height() / 2), outside(on_text.x(), -200);
+        QTest::mousePress(item, Qt::LeftButton, Qt::NoModifier, on_text);
+        QCOMPARE(dialog.content_stack->currentIndex(), 11);
+        QVERIFY(nav->isExpanded("pin"));
+        QTest::mouseRelease(item, Qt::LeftButton, Qt::NoModifier, outside);
+        QCOMPARE(dialog.content_stack->currentIndex(), 11);
+        QVERIFY(item->isChecked() && nav->isExpanded("pin"));
+        QTRY_VERIFY(nav->subItemCount("pin") > 3 && !nav->animating());
+
+        // Another page's row, unfolded, folds at the press and does not keep the check the release gives it.
+        auto *other = nav->widget("shortcuts");
+        QTest::mousePress(other, Qt::LeftButton, Qt::NoModifier, on_text);
+        QVERIFY(!nav->isExpanded("shortcuts"));
+        QTest::mouseRelease(other, Qt::LeftButton, Qt::NoModifier, on_text);
+        QVERIFY(item->isChecked() && !other->isChecked());
+        QCOMPARE(dialog.content_stack->currentIndex(), 11);
+        QTRY_VERIFY(!nav->animating());
+
+        // The arrow and a group as well.
+        QTest::mousePress(item, Qt::LeftButton, Qt::NoModifier, QPoint(item->width() - dialog_scaled(12), item->height() / 2));
+        QVERIFY(!nav->isExpanded("pin"));
+        QTest::mouseRelease(item, Qt::LeftButton, Qt::NoModifier, QPoint(item->width() - dialog_scaled(12), item->height() / 2));
+        QVERIFY(!nav->isExpanded("pin"));
+        QTRY_VERIFY(!nav->animating());
+        QTest::mouseClick(item, Qt::LeftButton, Qt::NoModifier, QPoint(item->width() - dialog_scaled(12), item->height() / 2));
+        QTRY_VERIFY(nav->isExpanded("pin") && !nav->animating());
+        QTest::mousePress(nav->subItem("pin", 2), Qt::LeftButton);
+        QCOMPARE(nav->currentSubItem(), 2);
+        QTest::mouseRelease(nav->subItem("pin", 2), Qt::LeftButton);
+        QCOMPARE(nav->currentSubItem(), 2);
+    }
+
+    // Resting on a row builds its page and lists its groups, and nothing else changes; leaving at once does not.
+    void restingOnARowBuildsItsPage() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.resize(1050, 900);
+        dialog.show();
+        auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
+        QTRY_VERIFY(nav->subItemCount("shortcuts") > 0);
+        const auto hover = [](QWidget *widget, bool over) {
+            if (over) {
+                QEnterEvent event(QPointF(5, 5), QPointF(5, 5), QPointF(widget->mapToGlobal(QPoint(5, 5))));
+                QApplication::sendEvent(widget, &event);
+            } else {
+                QEvent event(QEvent::Leave);
+                QApplication::sendEvent(widget, &event);
+            }
+        };
+        hover(nav->widget("log"), true);
+        hover(nav->widget("log"), false);
+        hover(nav->widget("pin"), true);
+        QTRY_VERIFY(nav->subItemCount("pin") > 3);
+        QVERIFY(dialog.behavior_control("pin_zoom_step"));
+        QCOMPARE(nav->subItemCount("log"), 0);
+        QVERIFY(!dialog.has_attr("log_toggle"));
+        QCOMPARE(dialog.content_stack->currentIndex(), 0);
+        QVERIFY(!nav->isExpanded("pin"));
+        QVERIFY(nav->widget("shortcuts")->isChecked());
+        QVERIFY(!dialog.has_unsaved_changes());
+        QTest::qWait(60);
+        QTest::mousePress(nav->widget("pin"), Qt::LeftButton);
+        QCOMPARE(dialog.content_stack->currentIndex(), 11);
+        QVERIFY(nav->animating());
+    }
+
+    // While a page is half built its controls are neither unsaved changes nor saved.
+    void aHalfBuiltPageIsNotAnEdit() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.resize(1050, 900);
+        dialog.show();
+        auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
+        QTRY_VERIFY(nav->subItemCount("shortcuts") > 0);
+        QTest::mousePress(nav->widget("translation"), Qt::LeftButton);
+        QTRY_VERIFY(dialog.has_attr("translation_provider_combo") || dialog.content_stack->currentIndex() == 4);
+        QVERIFY(!dialog.has_unsaved_changes());
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(dialog.saved_keys().isEmpty());
+        // A page wanted at once is completed there and then.
+        dialog.build_all_pages();
+        QVERIFY(dialog.has_attr("translation_provider_combo") && dialog.has_attr("log_toggle"));
+        QTRY_COMPARE(dialog.content_stack->currentIndex(), 4);
+        QVERIFY(!dialog.has_unsaved_changes());
+    }
+
+    // Of two pages clicked before the first one is built, the second is opened.
+    void aLaterClickOvertakesAPageStillBeingBuilt() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.resize(1050, 900);
+        dialog.show();
+        auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
+        QTRY_VERIFY(nav->subItemCount("shortcuts") > 0);
+        QList<int> opened;
+        connect(dialog.content_stack, &QStackedWidget::currentChanged, &dialog, [&](int index) { opened << index; });
+        QTest::mouseClick(nav->widget("capture"), Qt::LeftButton);
+        QTest::mouseClick(nav->widget("log"), Qt::LeftButton);
+        QTRY_COMPARE(dialog.content_stack->currentIndex(), 5);
+        QTest::qWait(150);
+        QCOMPARE(dialog.content_stack->currentIndex(), 5);
+        QVERIFY(!opened.contains(1));
+        QVERIFY(nav->widget("log")->isChecked());
+        // An arrow pressed twice before its page is built leaves it folded.
+        emit nav->arrowClicked("translation");
+        emit nav->arrowClicked("translation");
+        QTRY_VERIFY(dialog.has_attr("translation_provider_combo"));
+        QTest::qWait(50);
+        QVERIFY(!nav->isExpanded("translation"));
+    }
+
+    // Scrolling moves the pixels painted already and paints only what comes into view.
+    void scrollingAPagePaintsOnlyWhatComesIntoView() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.resize(1050, 700);
+        dialog.show();
+        dialog.on_nav_changed(1, "capture");
+        auto *scroll = qobject_cast<QScrollArea *>(dialog.content_stack->currentWidget());
+        QVERIFY(scroll && scroll->verticalScrollBar()->maximum() > 200);
+        QTest::qWait(100);
+        PaintSpy spy;
+        int painted = 0;
+        spy.on_paint = [&](QPaintEvent *event) { painted += event->region().boundingRect().height(); };
+        scroll->widget()->installEventFilter(&spy);
+        for (const int step : {10, 40, -25}) {
+            painted = 0;
+            scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->value() + step);
+            QTRY_VERIFY(painted > 0);
+            QTest::qWait(20);
+            QVERIFY2( painted <= std::abs(step) + 2, qPrintable(QString("%1 px for a step of %2").arg(painted).arg(step)));
+        }
+    }
+
+    // The page and the list paint the colour around them, in either theme.
+    void opaquePageAndListBlendIntoTheWindow() {
+        const auto mode = get_ui_theme()->mode();
+        const auto restore = qScopeGuard([&] { get_ui_theme()->set_mode(ui_theme_mode_value(mode), false); });
+        for (const QString theme : {"light", "dark"}) {
+            get_ui_theme()->set_mode(theme, false);
+            SettingsDialog dialog(config_, config_->get_hotkey());
+            dialog.resize(1050, 700);
+            dialog.show();
+            QTest::qWait(60);
+            const QImage shot = dialog.grab().toImage();
+            const auto pixel = [&](const QPoint &at) { return shot.pixelColor((QPointF(at) * shot.devicePixelRatio()).toPoint()); };
+            auto *scroll = qobject_cast<QScrollArea *>(dialog.content_stack->currentWidget());
+            const QRect page(scroll->viewport()->mapTo(&dialog, QPoint(0, 0)), scroll->viewport()->size());
+            // Left of the page, and the bare strip between its cards and the scroll bar.
+            QCOMPARE(pixel(QPoint(page.right() - 2, page.center().y())), pixel(QPoint(page.left() - 4, page.center().y())));
+            // The window's bottom edge line runs on under the page.
+            QCOMPARE(pixel(QPoint(page.center().x(), dialog.height() - 1)), pixel(QPoint(page.left() - 8, dialog.height() - 1)));
+            auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
+            const QPoint list = nav->scrollArea()->viewport()->mapTo(&dialog, QPoint(0, 0));
+            QCOMPARE(pixel(list + QPoint(1, 4)), pixel(list + QPoint(-6, 4)));
+        }
     }
 
     void foldingMovesTheHeightOfTheListAndEndsAtItsNaturalSize() {
@@ -6047,7 +6259,7 @@ private slots:
         auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
         QTRY_VERIFY(nav->subItemCount("shortcuts") > 0);
         emit nav->arrowClicked("pin");
-        QVERIFY(nav->subItemCount("pin") > 3);
+        QTRY_VERIFY(nav->subItemCount("pin") > 3);
         // Only the page shown has a highlight.
         QCOMPARE(nav->currentSubRoute(), QString("shortcuts"));
         QTRY_VERIFY(!nav->animating());

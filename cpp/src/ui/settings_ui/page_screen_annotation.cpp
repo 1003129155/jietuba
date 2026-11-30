@@ -16,7 +16,7 @@ void add_choice_card(SettingsDialog *dialog, SettingsCardGroup *grp, const IconS
                      const std::vector<std::pair<const char *, const char *>> &items) {
     auto *config = dialog->config_manager;
     auto *card = new SettingCard(icon, dialog->tr_text(title), dialog->tr_text(desc), grp);
-    auto *combo = new ComboBox(card);
+    auto *combo = new ComboBox(card->controlContainer);
     for (const auto &[label, value] : items) combo->addItem(dialog->tr_text(label), QString(value));
     int index = combo->findData(config->get_app_setting(key));
     if (index < 0) index = combo->findData(config->app_defaults().value(key));
@@ -34,7 +34,7 @@ void build_start_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
                     "Ending the screen annotation keeps its drawings; they come back the next time it starts.", "screen_annotation_keep_drawings");
     // The hotkey is recorded and checked for conflicts on the shortcut page; this is an entry to it.
     auto *hotkey_card = new SettingCard(ResourceManager::get_icon_path(QString::fromUtf8("热键.svg")), dialog->tr_text("Global Hotkey"), QString(), grp);
-    auto *button = new PushButton(dialog->tr_text("Edit"), hotkey_card);
+    auto *button = new PushButton(dialog->tr_text("Edit"), hotkey_card->controlContainer);
     QObject::connect(button, &QPushButton::clicked, dialog, [dialog] { dialog->show_hotkey_row("screen_annotation_hotkey_edit"); });
     hotkey_card->addControl(button);
     dialog->set_attr("screen_annotation_hotkey_card", hotkey_card);
@@ -50,7 +50,7 @@ void build_toolbar_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
                     "screen_annotation_hide_toolbar_in_captures");
     auto *buttons_card = new SettingCard(FluentIcon::Setting, dialog->tr_text("Toolbar Buttons"),
                                          dialog->tr_text("Choose and order the buttons of the screen annotation toolbar. Saved at once."), grp);
-    auto *button = new PushButton(dialog->tr_text("Adjust"), buttons_card);
+    auto *button = new PushButton(dialog->tr_text("Adjust"), buttons_card->controlContainer);
     QObject::connect(button, &QPushButton::clicked, dialog, [dialog] { AnnotationToolbar::edit_layout(dialog); });
     buttons_card->addControl(button);
     grp->addSettingCard(buttons_card);
@@ -74,7 +74,7 @@ const std::set<QString> SCREEN_ANNOTATION_BEHAVIOR_KEYS = {
 };
 
 // Screen annotation: how a session starts and ends, its toolbar, the cursor highlight.
-QWidget *create_screen_annotation_page(SettingsDialog *dialog) {
+PageBuild create_screen_annotation_page(SettingsDialog *dialog) {
     auto [scroll, view] = page_scroll_area(dialog);
     auto *layout = new QVBoxLayout(view);
     layout->setContentsMargins(0, 0, dialog_scaled(10), page_bottom_margin());
@@ -88,9 +88,10 @@ QWidget *create_screen_annotation_page(SettingsDialog *dialog) {
         auto *group = new SettingsCardGroup(dialog->tr_text(title), view, "capture");
         build(dialog, group);
         layout->addWidget(group);
+        co_await next_piece;
     }
     layout->addStretch();
     scroll->setWidget(view);
-    return scroll;
+    co_return scroll;
 }
 }
