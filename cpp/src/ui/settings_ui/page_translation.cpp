@@ -1338,13 +1338,13 @@ PageBuild create_translation_page(SettingsDialog *dialog) {
     // The right inset keeps the cards off the scroll bar.
     layout->setContentsMargins(0, 0, dialog_scaled(10), page_bottom_margin());
     layout->setSpacing(dialog_scaled(14));
-    layout->addWidget(build_options_group(page, content, current_provider));
-    co_await next_piece;
-    layout->addWidget(build_speech_group(dialog, content, {}));
-    co_await next_piece;
     auto api_group = build_api_group(page, content, current_provider);
     while (api_group.step()) co_await next_piece;
     layout->addWidget(api_group.finish());
+    co_await next_piece;
+    layout->addWidget(build_options_group(page, content, current_provider));
+    co_await next_piece;
+    layout->addWidget(build_speech_group(dialog, content, {}));
     co_await next_piece;
     layout->addStretch();
 

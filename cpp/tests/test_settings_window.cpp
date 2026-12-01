@@ -2285,7 +2285,7 @@ private slots:
         QTRY_VERIFY(label->text().contains("1,500 / "));
     }
 
-    // One page: the options, read aloud and the API services under each other, listed in the outline.
+    // One page: the API services, the options and read aloud under each other, listed in the outline.
     // The services have a chip per provider, with the chosen one's cards below and the provider's own
     // switches and the general options only it uses.
     void translationPageListsItsGroupsAndHasNoTabs() {
@@ -2298,19 +2298,19 @@ private slots:
         QVERIFY(nav && scroll);
         QVERIFY(!dialog.attr_widget("translation_tabs"));
         QTRY_COMPARE(nav->currentSubRoute(), QString("translation"));
-        const QStringList titles{settings_tr("General"), settings_tr("Read Aloud"), settings_tr("API Services")};
+        const QStringList titles{settings_tr("API Services"), settings_tr("General"), settings_tr("Read Aloud")};
         QTRY_COMPARE(nav->subItemTitles("translation"), titles);
         const auto groups = page_groups(scroll);
         QCOMPARE(groups.size(), size_t(3));
-        QCOMPARE(groups[0], dialog.attr_widget("translation_options_group"));
-        QCOMPARE(groups[1], dialog.attr_widget("speech_group"));
-        QCOMPARE(groups[2], dialog.attr_widget("translation_api_group"));
+        QCOMPARE(groups[0], dialog.attr_widget("translation_api_group"));
+        QCOMPARE(groups[1], dialog.attr_widget("translation_options_group"));
+        QCOMPARE(groups[2], dialog.attr_widget("speech_group"));
 
         auto *combo = dialog.attr<QComboBox>("translation_provider_combo");
         auto *picker = dialog.attr_widget("translation_provider_picker");
         QVERIFY(combo->isVisible() && picker->isVisible());
-        QVERIFY(groups[2]->isAncestorOf(picker));
-        QVERIFY(groups[0]->isAncestorOf(combo));
+        QVERIFY(groups[0]->isAncestorOf(picker));
+        QVERIFY(groups[1]->isAncestorOf(combo));
         QVERIFY(dialog.attr_widget("translation_auto_close_toggle")->isVisible());
         // The last group is reached by scrolling, and the outline follows.
         auto *bar = scroll->verticalScrollBar();
@@ -2342,7 +2342,7 @@ private slots:
             QVERIFY2(toggle && dialog.provider_sections.value("deepl")->isAncestorOf(toggle), attr);
         }
         int rows = 0;
-        for (auto *label : groups[2]->findChildren<QLabel *>()) rows += label->text() == settings_tr("Ignore Line Breaks");
+        for (auto *label : groups[0]->findChildren<QLabel *>()) rows += label->text() == settings_tr("Ignore Line Breaks");
         QCOMPARE(rows, 1);
     }
 
@@ -4532,22 +4532,24 @@ private slots:
         auto *bar = scroll->verticalScrollBar();
         provider_chip(dialog, "deepl")->click();
         QCOMPARE(bar->value(), 0);
-        QVERIFY(group_top_of(scroll, group) > bar->value() + scroll->viewport()->height() / 2);
+        QTRY_VERIFY(bar->maximum() > 0);
+        bar->setValue(bar->maximum());
+        QTRY_COMPARE(nav->currentSubItem(), 2);
+        QVERIFY(group_top_of(scroll, group) < bar->value());
 
         dialog.attr<QPushButton>("translation_configure_button")->click();
         QVERIFY(provider_chip(dialog, "deepseek")->isChecked());
         QVERIFY(dialog.provider_sections.value("deepseek")->isVisible());
         QVERIFY(!dialog.provider_sections.value("deepl")->isVisible());
-        // A smooth scroll that ends with the group at the top, or at the end of the page.
+        // A smooth scroll that ends with the group at the top.
         const auto expected = [&] { return std::clamp(group_top_of(scroll, group) - dialog_scaled(PageOutline::TOP_MARGIN), 0, bar->maximum()); };
-        QTRY_VERIFY(bar->value() > 0);
         QTRY_COMPARE(bar->value(), expected());
-        QTRY_COMPARE(nav->currentSubItem(), 2);
+        QTRY_COMPARE(nav->currentSubItem(), 0);
         QVERIFY(provider_chip(dialog, "deepseek")->isVisible());
 
-        // Again from the top, through the helper the other pages use.
-        bar->setValue(0);
-        QTRY_COMPARE(nav->currentSubItem(), 0);
+        // Again from the end, through the helper the other pages use.
+        bar->setValue(bar->maximum());
+        QTRY_COMPARE(nav->currentSubItem(), 2);
         show_translation_provider(&dialog, "baidu");
         QTRY_COMPARE(bar->value(), expected());
         QVERIFY(provider_chip(dialog, "baidu")->isChecked());
@@ -4579,7 +4581,7 @@ private slots:
             return top >= 0 && top + field->height() <= scroll->viewport()->height();
         };
         QTRY_VERIFY(in_view());
-        QCOMPARE(nav->currentSubItem(), 2);
+        QCOMPARE(nav->currentSubItem(), 0);
     }
 
     void searchKeysStayInTheField() {
