@@ -253,8 +253,7 @@ private slots:
         QCOMPARE(config_->get_clipboard_open_position(), QString("previous"));
         QCOMPARE(special_paste::load(config_), entries);
 
-        // The appearance page's clipboard section notifies the theme manager.
-        dialog.on_nav_changed(3, "appearance");
+        // The appearance group notifies the theme manager.
         auto *font_combo = dialog.attr<QComboBox>("_clip_font_combo");
         QVERIFY(font_combo && font_combo->count() > 1);
         QSignalSpy font_changed(get_theme_manager(), &ThemeManager::font_size_changed);
@@ -264,12 +263,13 @@ private slots:
         QCOMPARE(config_->get_clipboard_font_size(), font_combo->currentData().toLongLong());
 
         // Reset restores and saves the clipboard page's defaults.
-        dialog.on_nav_changed(2, "clipboard");
         reset_page(dialog);
         QCOMPARE(enabled->isChecked(), config_->app_defaults().value("clipboard_enabled").toBool());
         QCOMPARE(limit->value(), config_->app_defaults().value("clipboard_history_limit").toInt());
         QCOMPARE(position->currentData().toString(), QString("cursor"));
         QCOMPARE(config_->get_clipboard_open_position(), QString("cursor"));
+        QCOMPARE(font_changed.size(), 2);
+        QCOMPARE(config_->get_clipboard_font_size(), config_->app_defaults().value("clipboard_font_size").toLongLong());
         QCOMPARE(*dialog.clipboard_special_paste_entries, special_paste::default_entries());
         QCOMPARE(special_paste::load(config_), special_paste::default_entries());
         QCOMPARE(config_->get_clipboard_history_limit(), config_->app_defaults().value("clipboard_history_limit").toLongLong());

@@ -191,7 +191,7 @@ void build_shortcuts_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
     };
     for (const auto &[icon, title, desc, mouse] : entries) {
         auto *card = new SettingCard(icon, dialog->tr_text(title), dialog->tr_text(desc), grp);
-        auto *button = new PushButton(dialog->tr_text("Edit"), card);
+        auto *button = new PushButton(dialog->tr_text("Edit"), card->controlContainer);
         const bool is_mouse = mouse;
         QObject::connect(button, &QPushButton::clicked, dialog, [dialog, is_mouse] { dialog->show_pin_shortcuts(is_mouse); });
         card->addControl(button);
@@ -208,7 +208,7 @@ const std::set<QString> PIN_BEHAVIOR_KEYS = {
 };
 
 // Pin settings: behaviour, zoom and size, appearance, click-through, lock, the pin hotkey; shortcuts jump to the shortcut pages' pin tab.
-QWidget *create_pin_page(SettingsDialog *dialog) {
+PageBuild create_pin_page(SettingsDialog *dialog) {
     auto [scroll, view] = page_scroll_area(dialog);
     auto *layout = new QVBoxLayout(view);
     layout->setContentsMargins(0, 0, dialog_scaled(10), page_bottom_margin());
@@ -227,9 +227,10 @@ QWidget *create_pin_page(SettingsDialog *dialog) {
         auto *group = new SettingsCardGroup(dialog->tr_text(title), view, "pin");
         build(dialog, group);
         layout->addWidget(group);
+        co_await next_piece;
     }
     layout->addStretch();
     scroll->setWidget(view);
-    return scroll;
+    co_return scroll;
 }
 }

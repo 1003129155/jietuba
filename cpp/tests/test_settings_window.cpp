@@ -15,6 +15,7 @@
 #include "settings/settings_transfer.h"
 #include "settings/tool_settings.h"
 #include "translation/speech_service.h"
+#include "core/theme.h"
 #include "core/ui_scale.h"
 #include "core/updater_process.h"
 #include "ui/color_picker_dialog.h"
@@ -72,6 +73,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QPaintEvent>
 #include <QSet>
 #include <QSettings>
 #include <QSemaphore>
@@ -86,6 +88,15 @@
 using namespace jietuba;
 
 namespace {
+// Calls on_paint for each paint of the widgets it filters.
+struct PaintSpy : QObject {
+    std::function<void(QPaintEvent *)> on_paint;
+    bool eventFilter(QObject *, QEvent *event) override {
+        if (event->type() == QEvent::Paint && on_paint) on_paint(static_cast<QPaintEvent *>(event));
+        return false;
+    }
+};
+
 // Answers the next modal question: yes clicks its Yes / OK button, no rejects it. Gives up
 // after two seconds, so a question that never comes cannot catch a later one.
 void answer_next(bool yes) {
@@ -1216,6 +1227,7 @@ private slots:
         SettingsDialog dialog(config_, config_->get_hotkey());
         QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/color_picker_style"));
         dialog.show();
+        dialog.on_nav_changed(1, "capture");
         dialog.on_nav_changed(3, "appearance");
         auto *combo = dialog.attr<QComboBox>("_color_picker_style_combo");
         QVERIFY(combo);
@@ -1258,6 +1270,86 @@ private slots:
         combo->setCurrentIndex(combo->findData(QString("system")));
         reset_page(dialog);
         QCOMPARE(combo->currentData().toString(), QString("modern"));
+        dialog.hide();
+    }
+
+    // Each page holds the appearance of its own feature and resets only that; what spans features stays on the appearance page.
+    void appearanceSettingsBelongToTheirPages() {
+        auto &theme = get_theme();
+        const auto &defaults = config_->app_defaults();
+        const QColor default_mask(defaults.value("mask_color_r").toInt(), defaults.value("mask_color_g").toInt(), defaults.value("mask_color_b").toInt());
+        const auto restore = qScopeGuard([this, &theme, color = theme.theme_color(), mask = theme.mask_color(), width = theme.selection_border_width(),
+                                          style = theme.selection_handle_style(), size = theme.selection_handle_size(), clip_theme = config_->get_clipboard_theme(),
+                                          font = config_->get_clipboard_font_size(), opacity = config_->get_clipboard_window_opacity(),
+                                          language = config_->get_language()] {
+            config_->set_language(language);
+            theme.set_theme_color(color);
+            theme.set_mask_color(mask);
+            theme.set_selection_border_width(width);
+            theme.set_selection_handle_style(style);
+            theme.set_selection_handle_size(size);
+            config_->set_clipboard_theme(clip_theme);
+            config_->set_clipboard_font_size(font);
+            config_->set_clipboard_window_opacity(opacity);
+        });
+        theme.set_theme_color(QColor("#102030"));
+        theme.set_mask_color(QColor(1, 2, 3));
+        theme.set_selection_border_width(3);
+        theme.set_selection_handle_style(ThemeManager::HANDLES_NONE);
+        theme.set_selection_handle_size(ThemeManager::HANDLE_SIZE_LARGE);
+        config_->set_language("ko");
+        config_->set_clipboard_theme("dark");
+        config_->set_clipboard_font_size(24);
+        config_->set_clipboard_window_opacity(60);
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.show();
+        const auto on_page = [&dialog](const QString &attr, int page) {
+            const auto *widget = dialog.attr_widget(attr);
+            return widget && dialog.content_stack->widget(page)->isAncestorOf(widget);
+        };
+
+        dialog.on_nav_changed(1, "capture");
+        for (const char *name : {"_mask_color_btn", "_selection_border_combo", "_selection_handle_combo", "_selection_handle_size_combo"})
+            QVERIFY2(on_page(name, 1), name);
+        // Showing the window again reads the settings and leaves what an unbuilt page holds alone.
+        theme.set_mask_color(QColor(4, 5, 6));
+        dialog.hide();
+        dialog.show();
+        QCOMPARE(*dialog.appearance_mask_color, QColor(4, 5, 6));
+        QVERIFY(!dialog.appearance_theme_color);
+        QVERIFY(!dialog.has_unsaved_changes());
+
+        dialog.on_nav_changed(2, "clipboard");
+        for (const char *name : {"_clip_theme_btn", "_clip_font_combo", "_clip_opacity_combo"}) QVERIFY2(on_page(name, 2), name);
+        dialog.on_nav_changed(3, "appearance");
+        for (const char *name : {"language_combo", "_ui_theme_combo", "_theme_color_btn", "_ui_scale_combo", "_dialog_scale_combo", "_color_picker_style_combo"})
+            QVERIFY2(on_page(name, 3), name);
+
+        reset_page(dialog);
+        QCOMPARE(dialog.attr<QComboBox>("language_combo")->currentData().toString(), QString("ko"));
+        QCOMPARE(config_->get_language(), QString("ko"));
+        QCOMPARE(theme.theme_color(), QColor(defaults.value("theme_color").toString()));
+        QCOMPARE(theme.selection_border_width(), 3);
+        QCOMPARE(config_->get_clipboard_theme(), QString("dark"));
+
+        theme.set_theme_color(QColor("#102030"));
+        dialog.hide();
+        dialog.show();
+        dialog.on_nav_changed(1, "capture");
+        reset_page(dialog);
+        const QColor mask = theme.mask_color();
+        QCOMPARE(QColor(mask.red(), mask.green(), mask.blue()), default_mask);
+        QCOMPARE(theme.selection_border_width(), defaults.value("selection_border_width").toInt());
+        QCOMPARE(theme.selection_handle_style(), defaults.value("selection_handle_style").toString());
+        QCOMPARE(theme.selection_handle_size(), defaults.value("selection_handle_size").toString());
+        QCOMPARE(theme.theme_color(), QColor("#102030"));
+        QCOMPARE(config_->get_clipboard_font_size(), qint64(24));
+
+        dialog.on_nav_changed(2, "clipboard");
+        reset_page(dialog);
+        QCOMPARE(config_->get_clipboard_theme(), defaults.value("clipboard_theme").toString());
+        QCOMPARE(config_->get_clipboard_font_size(), defaults.value("clipboard_font_size").toLongLong());
+        QCOMPARE(config_->get_clipboard_window_opacity(), defaults.value("clipboard_window_opacity").toLongLong());
         dialog.hide();
     }
 
@@ -2193,7 +2285,7 @@ private slots:
         QTRY_VERIFY(label->text().contains("1,500 / "));
     }
 
-    // One page: the options, read aloud and the API services under each other, listed in the outline.
+    // One page: the API services, the options and read aloud under each other, listed in the outline.
     // The services have a chip per provider, with the chosen one's cards below and the provider's own
     // switches and the general options only it uses.
     void translationPageListsItsGroupsAndHasNoTabs() {
@@ -2206,19 +2298,19 @@ private slots:
         QVERIFY(nav && scroll);
         QVERIFY(!dialog.attr_widget("translation_tabs"));
         QTRY_COMPARE(nav->currentSubRoute(), QString("translation"));
-        const QStringList titles{settings_tr("General"), settings_tr("Read Aloud"), settings_tr("API Services")};
+        const QStringList titles{settings_tr("API Services"), settings_tr("General"), settings_tr("Read Aloud")};
         QTRY_COMPARE(nav->subItemTitles("translation"), titles);
         const auto groups = page_groups(scroll);
         QCOMPARE(groups.size(), size_t(3));
-        QCOMPARE(groups[0], dialog.attr_widget("translation_options_group"));
-        QCOMPARE(groups[1], dialog.attr_widget("speech_group"));
-        QCOMPARE(groups[2], dialog.attr_widget("translation_api_group"));
+        QCOMPARE(groups[0], dialog.attr_widget("translation_api_group"));
+        QCOMPARE(groups[1], dialog.attr_widget("translation_options_group"));
+        QCOMPARE(groups[2], dialog.attr_widget("speech_group"));
 
         auto *combo = dialog.attr<QComboBox>("translation_provider_combo");
         auto *picker = dialog.attr_widget("translation_provider_picker");
         QVERIFY(combo->isVisible() && picker->isVisible());
-        QVERIFY(groups[2]->isAncestorOf(picker));
-        QVERIFY(groups[0]->isAncestorOf(combo));
+        QVERIFY(groups[0]->isAncestorOf(picker));
+        QVERIFY(groups[1]->isAncestorOf(combo));
         QVERIFY(dialog.attr_widget("translation_auto_close_toggle")->isVisible());
         // The last group is reached by scrolling, and the outline follows.
         auto *bar = scroll->verticalScrollBar();
@@ -2250,8 +2342,29 @@ private slots:
             QVERIFY2(toggle && dialog.provider_sections.value("deepl")->isAncestorOf(toggle), attr);
         }
         int rows = 0;
-        for (auto *label : groups[2]->findChildren<QLabel *>()) rows += label->text() == settings_tr("Ignore Line Breaks");
+        for (auto *label : groups[0]->findChildren<QLabel *>()) rows += label->text() == settings_tr("Ignore Line Breaks");
         QCOMPARE(rows, 1);
+    }
+
+    // Baidu's machine translation switch is on its card, off by default, and what it shows,
+    // saved or not, is what the provider is built with.
+    void baiduMachineTranslationSwitchReachesTheProvider() {
+        const auto restore = qScopeGuard([this] { config_->set_accessor_value("baidu_translate_machine", false); });
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.show();
+        dialog.on_nav_changed(4, "translation");
+        show_translation_provider(&dialog, "baidu");
+        auto *toggle = qobject_cast<SwitchButton *>(dialog.provider_field_widgets->value("baidu_translate_machine").data());
+        QVERIFY(toggle && toggle->isVisible() && !toggle->isChecked());
+        QVERIFY(!config_->get_translation_provider_config("baidu").value("machine").toBool());
+
+        toggle->setChecked(true);
+        const auto fields = provider_fields::provider_fields(*dialog.translation_registry, "baidu");
+        const auto pending = provider_fields::pending_config(config_, fields, *dialog.provider_field_widgets);
+        QVERIFY(pending->get_translation_provider_config("baidu").value("machine").toBool());
+
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(config_->get_translation_provider_config("baidu").value("machine").toBool());
     }
 
     // Rarely changed settings are folded under Advanced; the settings needed to work are not.
@@ -2325,9 +2438,9 @@ private slots:
             const Frame frame{fold->isHidden() ? -gap : fold->height(), below()};
             if (frames.isEmpty() || frames.last().fold_height != frame.fold_height || frames.last().below != frame.below) frames << frame;
         };
-        area->viewport()->installEventFilter(&spy);
+        area->widget()->installEventFilter(&spy);
         // A paint can come as soon as a fold ends, before anything queued is handled.
-        QObject::connect(fold, &FoldBox::finished, area->viewport(), [area] { area->viewport()->repaint(); });
+        QObject::connect(fold, &FoldBox::finished, area->viewport(), [area] { area->widget()->repaint(); });
         SteppedAnimationClock clock;
         for (const bool unfold : {true, false}) {
             frames.clear();
@@ -2386,9 +2499,9 @@ private slots:
             const QPair<int, int> frame(fold->isHidden() ? 0 : fold->height(), slack());
             if (frames.isEmpty() || frames.last() != frame) frames << frame;
         };
-        area->viewport()->installEventFilter(&spy);
+        area->widget()->installEventFilter(&spy);
         // A paint can come as soon as a fold ends, before anything queued is handled.
-        QObject::connect(fold, &FoldBox::finished, area->viewport(), [area] { area->viewport()->repaint(); });
+        QObject::connect(fold, &FoldBox::finished, area->viewport(), [area] { area->widget()->repaint(); });
         SteppedAnimationClock clock;
         for (const bool unfold : {true, false}) {
             frames.clear();
@@ -4419,22 +4532,24 @@ private slots:
         auto *bar = scroll->verticalScrollBar();
         provider_chip(dialog, "deepl")->click();
         QCOMPARE(bar->value(), 0);
-        QVERIFY(group_top_of(scroll, group) > bar->value() + scroll->viewport()->height() / 2);
+        QTRY_VERIFY(bar->maximum() > 0);
+        bar->setValue(bar->maximum());
+        QTRY_COMPARE(nav->currentSubItem(), 2);
+        QVERIFY(group_top_of(scroll, group) < bar->value());
 
         dialog.attr<QPushButton>("translation_configure_button")->click();
         QVERIFY(provider_chip(dialog, "deepseek")->isChecked());
         QVERIFY(dialog.provider_sections.value("deepseek")->isVisible());
         QVERIFY(!dialog.provider_sections.value("deepl")->isVisible());
-        // A smooth scroll that ends with the group at the top, or at the end of the page.
+        // A smooth scroll that ends with the group at the top.
         const auto expected = [&] { return std::clamp(group_top_of(scroll, group) - dialog_scaled(PageOutline::TOP_MARGIN), 0, bar->maximum()); };
-        QTRY_VERIFY(bar->value() > 0);
         QTRY_COMPARE(bar->value(), expected());
-        QTRY_COMPARE(nav->currentSubItem(), 2);
+        QTRY_COMPARE(nav->currentSubItem(), 0);
         QVERIFY(provider_chip(dialog, "deepseek")->isVisible());
 
-        // Again from the top, through the helper the other pages use.
-        bar->setValue(0);
-        QTRY_COMPARE(nav->currentSubItem(), 0);
+        // Again from the end, through the helper the other pages use.
+        bar->setValue(bar->maximum());
+        QTRY_COMPARE(nav->currentSubItem(), 2);
         show_translation_provider(&dialog, "baidu");
         QTRY_COMPARE(bar->value(), expected());
         QVERIFY(provider_chip(dialog, "baidu")->isChecked());
@@ -4466,7 +4581,7 @@ private slots:
             return top >= 0 && top + field->height() <= scroll->viewport()->height();
         };
         QTRY_VERIFY(in_view());
-        QCOMPARE(nav->currentSubItem(), 2);
+        QCOMPARE(nav->currentSubItem(), 0);
     }
 
     void searchKeysStayInTheField() {
@@ -5596,7 +5711,7 @@ private slots:
         QStringList titles;
         for (auto *group : groups) titles << group_title_of(group);
         QCOMPARE(nav->subItemTitles("capture"), titles);
-        QCOMPARE(titles.size(), 9);
+        QCOMPARE(titles.size(), 10);
 
         // A hidden group is not listed, and comes back when shown.
         groups[1]->hide();
@@ -5751,7 +5866,7 @@ private slots:
         // An arrow unfolds a page that was never opened, building it; the window stays on its page.
         const int before = dialog.content_stack->currentIndex();
         emit nav->arrowClicked("clipboard");
-        QCOMPARE(unfolded(), (QStringList{"shortcuts", "capture", "clipboard"}));
+        QTRY_COMPARE(unfolded(), (QStringList{"shortcuts", "capture", "clipboard"}));
         QCOMPARE(dialog.content_stack->currentIndex(), before);
         QVERIFY(nav->subItemCount("clipboard") > 1);
         QTRY_VERIFY(!nav->animating());
@@ -5792,7 +5907,7 @@ private slots:
             const int width = item->width();
 
             QTest::mouseClick(item, Qt::LeftButton, Qt::NoModifier, QPoint(width - dialog_scaled(12), item->height() / 2));
-            QVERIFY2(nav->isExpanded("capture"), qPrintable(where));
+            QTRY_VERIFY2(nav->isExpanded("capture"), qPrintable(where));
             QVERIFY2(dialog.content_stack->currentIndex() == 0, qPrintable(where));
             QVERIFY2(nav->isExpanded("shortcuts"), qPrintable(where));
             QTest::mouseClick(item, Qt::LeftButton, Qt::NoModifier, QPoint(width - dialog_scaled(12), item->height() / 2));
@@ -5832,8 +5947,8 @@ private slots:
         auto *item = nav->widget("capture");
         const QPoint on_text(dialog_scaled(60), item->height() / 2);
         QTest::mouseClick(item, Qt::LeftButton, Qt::NoModifier, on_text);
-        QCOMPARE(dialog.content_stack->currentIndex(), 1);
         QVERIFY(item->isChecked() && !nav->widget("shortcuts")->isChecked());
+        QTRY_COMPARE(dialog.content_stack->currentIndex(), 1);
         QTRY_VERIFY(nav->subItemCount("capture") > 1);
         QVERIFY(nav->isExpanded("capture"));
         QTRY_VERIFY(!nav->animating());
@@ -5877,7 +5992,7 @@ private slots:
         QTRY_VERIFY(nav->isExpanded("shortcuts"));
 
         QTest::mouseClick(nav->widget("pin"), Qt::LeftButton, Qt::NoModifier, on_text);
-        QCOMPARE(dialog.content_stack->currentIndex(), 11);
+        QTRY_COMPARE(dialog.content_stack->currentIndex(), 11);
         QTRY_VERIFY(nav->isExpanded("pin"));
     }
 
@@ -5913,30 +6028,232 @@ private slots:
         QTRY_VERIFY(nav->isExpanded("shortcuts"));
     }
 
-    void firstNavigationClickPaintsTheSelectionBeforeBuildingThePage() {
+    // A page opened for the first time is built between the frames: meanwhile its row is marked and the bar travels.
+    void firstNavigationClickPaintsWhileThePageIsBuilt() {
         SettingsDialog dialog(config_, config_->get_hotkey());
         dialog.resize(1050, 900);
         dialog.show();
         auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
         QTRY_VERIFY(nav->subItemCount("shortcuts") > 0);
+        QTRY_VERIFY(!nav->animating());
         auto *item = nav->widget("mouse");
-        struct PaintSpy : QObject {
-            std::function<void()> on_paint;
-            bool eventFilter(QObject *, QEvent *event) override {
-                if (event->type() == QEvent::Paint) on_paint();
-                return false;
-            }
-        } spy;
-        bool painted_selection = false;
-        spy.on_paint = [&] {
+        PaintSpy spy;
+        int paints = 0;
+        QSet<qreal> bars;
+        spy.on_paint = [&](QPaintEvent *) {
             if (!item->isChecked() || dialog.content_stack->currentIndex() != 0) return;
-            const QRectF row(item->mapTo(nav->scrollArea()->widget(), QPoint()), item->size());
-            painted_selection |= row.contains(nav->indicatorRect().center());
+            ++paints;
+            bars.insert(nav->indicatorRect().top());
         };
         item->installEventFilter(&spy);
-        QTest::mouseClick(item, Qt::LeftButton);
-        QVERIFY(painted_selection);
+        nav->scrollArea()->widget()->installEventFilter(&spy);
+        // Steps often enough that several fall into the time the page takes.
+        QAnimationDriver clock;
+        clock.install();
+        QTimer ticks;
+        ticks.setTimerType(Qt::PreciseTimer);
+        connect(&ticks, &QTimer::timeout, &clock, [&] { clock.advance(); });
+        ticks.start(2);
+        QTest::mousePress(item, Qt::LeftButton);
+        QCOMPARE(dialog.content_stack->currentIndex(), 0);
+        QVERIFY(item->isChecked());
+        QTRY_COMPARE(dialog.content_stack->currentIndex(), 10);
+        ticks.stop();
+        clock.uninstall();
+        QVERIFY2(paints > 2, qPrintable(QString::number(paints)));
+        QVERIFY(bars.size() > 1);
+        QTest::mouseRelease(item, Qt::LeftButton);
+        QVERIFY(item->isChecked());
         QCOMPARE(dialog.content_stack->currentIndex(), 10);
+    }
+
+    // A paint waits for the layouts of what is on show, not for those of a page that is still hidden.
+    void paintsDoNotWaitForHiddenWidgetsLayouts() {
+        FrostedFramelessDialog window;
+        auto *layout = new QVBoxLayout(&window);
+        auto *shown = new QLabel("shown", &window);
+        layout->addWidget(shown);
+        auto *hidden = new QWidget(&window);
+        hidden->hide();
+        window.resize(300, 200);
+        window.show();
+        QTest::qWait(50);
+        PaintSpy spy;
+        int paints = 0;
+        spy.on_paint = [&](QPaintEvent *) { ++paints; };
+        shown->installEventFilter(&spy);
+        for (auto *widget : {hidden, static_cast<QWidget *>(shown)}) {
+            paints = 0;
+            shown->update();
+            QCoreApplication::postEvent(widget, new QEvent(QEvent::LayoutRequest));
+            QCoreApplication::sendPostedEvents();
+            QCOMPARE(paints, widget == hidden ? 1 : 0);
+            QTRY_COMPARE(paints, 1);
+        }
+    }
+
+    // A row acts when it is pressed; the release adds nothing, wherever it happens.
+    void navigationRowsActOnThePress() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.resize(1050, 900);
+        dialog.build_all_pages();
+        dialog.show();
+        auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
+        QTRY_VERIFY(nav->subItemCount("shortcuts") > 0);
+        QTRY_VERIFY(!nav->animating());
+        auto *item = nav->widget("pin");
+        const QPoint on_text(dialog_scaled(60), item->height() / 2), outside(on_text.x(), -200);
+        QTest::mousePress(item, Qt::LeftButton, Qt::NoModifier, on_text);
+        QCOMPARE(dialog.content_stack->currentIndex(), 11);
+        QVERIFY(nav->isExpanded("pin"));
+        QTest::mouseRelease(item, Qt::LeftButton, Qt::NoModifier, outside);
+        QCOMPARE(dialog.content_stack->currentIndex(), 11);
+        QVERIFY(item->isChecked() && nav->isExpanded("pin"));
+        QTRY_VERIFY(nav->subItemCount("pin") > 3 && !nav->animating());
+
+        // Another page's row, unfolded, folds at the press and does not keep the check the release gives it.
+        auto *other = nav->widget("shortcuts");
+        QTest::mousePress(other, Qt::LeftButton, Qt::NoModifier, on_text);
+        QVERIFY(!nav->isExpanded("shortcuts"));
+        QTest::mouseRelease(other, Qt::LeftButton, Qt::NoModifier, on_text);
+        QVERIFY(item->isChecked() && !other->isChecked());
+        QCOMPARE(dialog.content_stack->currentIndex(), 11);
+        QTRY_VERIFY(!nav->animating());
+
+        // The arrow and a group as well.
+        QTest::mousePress(item, Qt::LeftButton, Qt::NoModifier, QPoint(item->width() - dialog_scaled(12), item->height() / 2));
+        QVERIFY(!nav->isExpanded("pin"));
+        QTest::mouseRelease(item, Qt::LeftButton, Qt::NoModifier, QPoint(item->width() - dialog_scaled(12), item->height() / 2));
+        QVERIFY(!nav->isExpanded("pin"));
+        QTRY_VERIFY(!nav->animating());
+        QTest::mouseClick(item, Qt::LeftButton, Qt::NoModifier, QPoint(item->width() - dialog_scaled(12), item->height() / 2));
+        QTRY_VERIFY(nav->isExpanded("pin") && !nav->animating());
+        QTest::mousePress(nav->subItem("pin", 2), Qt::LeftButton);
+        QCOMPARE(nav->currentSubItem(), 2);
+        QTest::mouseRelease(nav->subItem("pin", 2), Qt::LeftButton);
+        QCOMPARE(nav->currentSubItem(), 2);
+    }
+
+    // Resting on a row builds its page and lists its groups, and nothing else changes; leaving at once does not.
+    void restingOnARowBuildsItsPage() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.resize(1050, 900);
+        dialog.show();
+        auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
+        QTRY_VERIFY(nav->subItemCount("shortcuts") > 0);
+        const auto hover = [](QWidget *widget, bool over) {
+            if (over) {
+                QEnterEvent event(QPointF(5, 5), QPointF(5, 5), QPointF(widget->mapToGlobal(QPoint(5, 5))));
+                QApplication::sendEvent(widget, &event);
+            } else {
+                QEvent event(QEvent::Leave);
+                QApplication::sendEvent(widget, &event);
+            }
+        };
+        hover(nav->widget("log"), true);
+        hover(nav->widget("log"), false);
+        hover(nav->widget("pin"), true);
+        QTRY_VERIFY(nav->subItemCount("pin") > 3);
+        QVERIFY(dialog.behavior_control("pin_zoom_step"));
+        QCOMPARE(nav->subItemCount("log"), 0);
+        QVERIFY(!dialog.has_attr("log_toggle"));
+        QCOMPARE(dialog.content_stack->currentIndex(), 0);
+        QVERIFY(!nav->isExpanded("pin"));
+        QVERIFY(nav->widget("shortcuts")->isChecked());
+        QVERIFY(!dialog.has_unsaved_changes());
+        QTest::qWait(60);
+        QTest::mousePress(nav->widget("pin"), Qt::LeftButton);
+        QCOMPARE(dialog.content_stack->currentIndex(), 11);
+        QVERIFY(nav->animating());
+    }
+
+    // While a page is half built its controls are neither unsaved changes nor saved.
+    void aHalfBuiltPageIsNotAnEdit() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.resize(1050, 900);
+        dialog.show();
+        auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
+        QTRY_VERIFY(nav->subItemCount("shortcuts") > 0);
+        QTest::mousePress(nav->widget("translation"), Qt::LeftButton);
+        QTRY_VERIFY(dialog.has_attr("translation_provider_combo") || dialog.content_stack->currentIndex() == 4);
+        QVERIFY(!dialog.has_unsaved_changes());
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(dialog.saved_keys().isEmpty());
+        // A page wanted at once is completed there and then.
+        dialog.build_all_pages();
+        QVERIFY(dialog.has_attr("translation_provider_combo") && dialog.has_attr("log_toggle"));
+        QTRY_COMPARE(dialog.content_stack->currentIndex(), 4);
+        QVERIFY(!dialog.has_unsaved_changes());
+    }
+
+    // Of two pages clicked before the first one is built, the second is opened.
+    void aLaterClickOvertakesAPageStillBeingBuilt() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.resize(1050, 900);
+        dialog.show();
+        auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
+        QTRY_VERIFY(nav->subItemCount("shortcuts") > 0);
+        QList<int> opened;
+        connect(dialog.content_stack, &QStackedWidget::currentChanged, &dialog, [&](int index) { opened << index; });
+        QTest::mouseClick(nav->widget("capture"), Qt::LeftButton);
+        QTest::mouseClick(nav->widget("log"), Qt::LeftButton);
+        QTRY_COMPARE(dialog.content_stack->currentIndex(), 5);
+        QTest::qWait(150);
+        QCOMPARE(dialog.content_stack->currentIndex(), 5);
+        QVERIFY(!opened.contains(1));
+        QVERIFY(nav->widget("log")->isChecked());
+        // An arrow pressed twice before its page is built leaves it folded.
+        emit nav->arrowClicked("translation");
+        emit nav->arrowClicked("translation");
+        QTRY_VERIFY(dialog.has_attr("translation_provider_combo"));
+        QTest::qWait(50);
+        QVERIFY(!nav->isExpanded("translation"));
+    }
+
+    // Scrolling moves the pixels painted already and paints only what comes into view.
+    void scrollingAPagePaintsOnlyWhatComesIntoView() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.resize(1050, 700);
+        dialog.show();
+        dialog.on_nav_changed(1, "capture");
+        auto *scroll = qobject_cast<QScrollArea *>(dialog.content_stack->currentWidget());
+        QVERIFY(scroll && scroll->verticalScrollBar()->maximum() > 200);
+        QTest::qWait(100);
+        PaintSpy spy;
+        int painted = 0;
+        spy.on_paint = [&](QPaintEvent *event) { painted += event->region().boundingRect().height(); };
+        scroll->widget()->installEventFilter(&spy);
+        for (const int step : {10, 40, -25}) {
+            painted = 0;
+            scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->value() + step);
+            QTRY_VERIFY(painted > 0);
+            QTest::qWait(20);
+            QVERIFY2( painted <= std::abs(step) + 2, qPrintable(QString("%1 px for a step of %2").arg(painted).arg(step)));
+        }
+    }
+
+    // The page and the list paint the colour around them, in either theme.
+    void opaquePageAndListBlendIntoTheWindow() {
+        const auto mode = get_ui_theme()->mode();
+        const auto restore = qScopeGuard([&] { get_ui_theme()->set_mode(ui_theme_mode_value(mode), false); });
+        for (const QString theme : {"light", "dark"}) {
+            get_ui_theme()->set_mode(theme, false);
+            SettingsDialog dialog(config_, config_->get_hotkey());
+            dialog.resize(1050, 700);
+            dialog.show();
+            QTest::qWait(60);
+            const QImage shot = dialog.grab().toImage();
+            const auto pixel = [&](const QPoint &at) { return shot.pixelColor((QPointF(at) * shot.devicePixelRatio()).toPoint()); };
+            auto *scroll = qobject_cast<QScrollArea *>(dialog.content_stack->currentWidget());
+            const QRect page(scroll->viewport()->mapTo(&dialog, QPoint(0, 0)), scroll->viewport()->size());
+            // Left of the page, and the bare strip between its cards and the scroll bar.
+            QCOMPARE(pixel(QPoint(page.right() - 2, page.center().y())), pixel(QPoint(page.left() - 4, page.center().y())));
+            // The window's bottom edge line runs on under the page.
+            QCOMPARE(pixel(QPoint(page.center().x(), dialog.height() - 1)), pixel(QPoint(page.left() - 8, dialog.height() - 1)));
+            auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
+            const QPoint list = nav->scrollArea()->viewport()->mapTo(&dialog, QPoint(0, 0));
+            QCOMPARE(pixel(list + QPoint(1, 4)), pixel(list + QPoint(-6, 4)));
+        }
     }
 
     void foldingMovesTheHeightOfTheListAndEndsAtItsNaturalSize() {
@@ -6047,7 +6364,7 @@ private slots:
         auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
         QTRY_VERIFY(nav->subItemCount("shortcuts") > 0);
         emit nav->arrowClicked("pin");
-        QVERIFY(nav->subItemCount("pin") > 3);
+        QTRY_VERIFY(nav->subItemCount("pin") > 3);
         // Only the page shown has a highlight.
         QCOMPARE(nav->currentSubRoute(), QString("shortcuts"));
         QTRY_VERIFY(!nav->animating());

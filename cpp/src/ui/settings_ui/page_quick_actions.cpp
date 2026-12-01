@@ -81,7 +81,7 @@ void add_quick_actions_group(SettingsDialog *dialog, QWidget *view, QVBoxLayout 
                                             dialog->tr_text("Hold Shift while drawing with the pen or highlighter to draw a straight line from that point. "
                                                             "Release Shift to keep drawing freely."),
                                             grp_capture);
-    auto *shift_line_combo = new ComboBox(shift_line_card);
+    auto *shift_line_combo = new ComboBox(shift_line_card->controlContainer);
     // The labels follow SHIFT_LINE_ANGLES.
     const char *angle_labels[] = {"Horizontal or Vertical", "Every 45°", "Every 30°", "Every 15°", "Any Angle"};
     for (int i = 0; i < SHIFT_LINE_ANGLES.size(); ++i) shift_line_combo->addItem(dialog->tr_text(angle_labels[i]), SHIFT_LINE_ANGLES[i]);

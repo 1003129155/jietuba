@@ -82,6 +82,10 @@
         <translation>外観</translation>
     </message>
     <message>
+        <source>Interface</source>
+        <translation>表示</translation>
+    </message>
+    <message>
         <source>Translation</source>
         <translation>翻訳</translation>
     </message>
@@ -845,10 +849,6 @@ Replace it?</source>
         <translation>オフ：右クリックメニューのツールバーボタンから表示します。</translation>
     </message>
     <message>
-        <source>Language</source>
-        <translation>言語</translation>
-    </message>
-    <message>
         <source>Display Language</source>
         <translation>表示言語</translation>
     </message>
@@ -933,6 +933,14 @@ Replace it?</source>
     <message>
         <source>Enable if you have a paid DeepL subscription</source>
         <translation>DeepL有料プランをお持ちの場合に有効にしてください</translation>
+    </message>
+    <message>
+        <source>Use Machine Translation</source>
+        <translation>機械翻訳を使う</translation>
+    </message>
+    <message>
+        <source>Has a free quota every month; off uses the large model</source>
+        <translation>毎月の無料枠があります。オフでは大規模言語モデルで翻訳します</translation>
     </message>
     <message>
         <source>Amazon Translate</source>
@@ -4313,10 +4321,6 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>まとめた内容を新しい項目として履歴に追加します</translation>
     </message>
     <message>
-        <source>💡 The clipboard window's theme, font size and opacity are on the Appearance page.</source>
-        <translation>💡 クリップボードウィンドウのテーマ・文字サイズ・不透明度は「外観」ページで設定します。</translation>
-    </message>
-    <message>
         <source>History Limit</source>
         <translation>履歴の上限</translation>
     </message>
@@ -5485,7 +5489,6 @@ This action cannot be undone.</source>
     <message><source>Mask Color</source><translation>マスク色</translation></message>
     <message><source>The overlay color for unselected area. Supports transparency.</source><translation>未選択領域のオーバーレイ色。透明度に対応。</translation></message>
     <message><source>Reset to Defaults</source><translation>デフォルトに戻す</translation></message>
-    <message><source>💡 Hint: Color changes take effect on the next screenshot.</source><translation>💡 ヒント：色の変更は次のスクリーンショットから反映されます。</translation></message>
     <!-- Clipboard Appearance -->
     <message><source>Theme</source><translation>テーマ</translation></message>
     <message><source>Font Size</source><translation>文字サイズ</translation></message>
@@ -5695,10 +5698,6 @@ Replace: move the current data there; the data already in that folder will be de
 <!-- ========== Application UI Theme ========== -->
 <context>
     <name>SettingsDialog</name>
-    <message>
-        <source>Application</source>
-        <translation>アプリケーション</translation>
-    </message>
     <message>
         <source>Interface Theme</source>
         <translation>外観テーマ</translation>

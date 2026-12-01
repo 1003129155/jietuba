@@ -125,6 +125,8 @@ SettingCard::SettingCard(const IconSource &icon, const QString &title, const QSt
     : QFrame(parent), own_tone_(tone) {
     setObjectName("FluentLiteSettingCard");
     setMinimumHeight(dialog_scaled(CARD_MIN_HEIGHT));
+    // Before there are children: a sheet set on a parent styles all of them again.
+    _apply_theme();
     hBoxLayout = new QHBoxLayout(this);
     hBoxLayout->setContentsMargins(dialog_scaled(CARD_LEFT), dialog_scaled(12), card_right_margin(), dialog_scaled(12));
     hBoxLayout->setSpacing(dialog_scaled(CARD_GAP));
@@ -146,7 +148,6 @@ SettingCard::SettingCard(const IconSource &icon, const QString &title, const QSt
     controlLayout->setContentsMargins(0, 0, 0, 0);
     controlLayout->setSpacing(dialog_scaled(8));
     hBoxLayout->addWidget(controlContainer);
-    _apply_theme();
     connect(get_ui_theme(), &UIThemeManager::theme_changed, this, [this] { _apply_theme(); });
 }
 
@@ -196,6 +197,8 @@ int SettingCard::controlColumnHint() const {
 
 void SettingCard::setControlColumnWidth(int width) {
     controlContainer->setFixedWidth(std::min(width, dialog_scaled(CONTROL_COLUMN_MAX)));
+    // A card not shown yet is laid out when it is.
+    if (!isVisible()) return;
     // The group unifies widths in showEvent after a first layout pass; relayout now
     // so right-aligned switches do not wait for the next resize.
     hBoxLayout->activate();
@@ -216,7 +219,7 @@ QSize SettingCard::minimumSizeHint() const {
 
 SwitchSettingCard::SwitchSettingCard(const IconSource &icon, const QString &title, const QString &content, QWidget *parent, const QString &tone)
     : SettingCard(icon, title, content, parent, tone) {
-    switchButton = new SwitchButton(this);
+    switchButton = new SwitchButton(controlContainer);
     connect(switchButton, &SwitchButton::checkedChanged, this, &SwitchSettingCard::checkedChanged);
     addControl(switchButton, Qt::AlignRight);
 }
@@ -334,12 +337,12 @@ SettingCardGroup::SettingCardGroup(const QString &title, QWidget *parent, const 
     vBoxLayout->setSpacing(dialog_scaled(8));
     titleLabel = new QLabel(title, this);
     vBoxLayout->addWidget(titleLabel);
-    card_container_ = new QWidget(this);
-    card_container_->setObjectName("FluentLiteGroupBody");
-    cardLayout = new ExpandLayout(card_container_);
+    // A layout, not a widget of its own: cards are made as the group's children, and moving one to another
+    // parent would style it a second time.
+    cardLayout = new ExpandLayout;
     cardLayout->setContentsMargins(0, 0, 0, 0);
     cardLayout->setSpacing(dialog_scaled(4));
-    vBoxLayout->addWidget(card_container_);
+    vBoxLayout->addLayout(cardLayout);
     _apply_theme();
     connect(get_ui_theme(), &UIThemeManager::theme_changed, this, [this] { _apply_theme(); });
 }
@@ -360,7 +363,7 @@ void SettingCardGroup::addSettingCard(QWidget *card) {
             if (!expander) {
                 const int index = cardLayout->indexOf(header);
                 cardLayout->removeWidget(header);
-                expander = new SettingExpander(header, card_container_);
+                expander = new SettingExpander(header, this);
                 cardLayout->insertWidget(index, expander);
                 expanders_.insert(header, expander);
                 connect(expander, &SettingExpander::resized, this, [this] { refreshHeight(); });
@@ -373,7 +376,7 @@ void SettingCardGroup::addSettingCard(QWidget *card) {
             return;
         }
     }
-    card->setParent(card_container_);
+    if (card->parentWidget() != this) card->setParent(this);
     if (auto *surface = qobject_cast<CardSurface *>(card)) surface->setChrome(true);
     cardLayout->addWidget(card);
     cards_.append(card);

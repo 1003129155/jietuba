@@ -72,7 +72,7 @@ public:
     QList<qint64> multi_paste_order(const QList<qint64> &item_ids);
     // Whether the stitched image stays within the size limit; unknown sizes pass.
     bool stitched_image_fits(const QList<qint64> &item_ids, const QString &layout = "vertical");
-    // Merged paste; stitching runs in the background, so true means started.
+    // Merged paste; only images, or images among texts, run in the background, so true means started.
     bool paste_items(const QList<qint64> &item_ids, const CloseCallback &on_close_callback = {}, bool explicit_paste = false, bool plain_text = false,
                      const QString &layout = "vertical");
     void move_item_to_top(qint64 item_id);

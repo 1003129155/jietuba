@@ -2,6 +2,7 @@
 #include "translation/provider.h"
 #include "translation/service.h"
 #include "translation/speech_service.h"
+#include "ui/settings_ui/page_build.h"
 #include "ui/fluent_lite/theme.h"
 #include <QColor>
 #include <QMap>
@@ -28,24 +29,24 @@ class SettingsCardGroup;
 class SettingsDialog;
 class ToolSettingsManager;
 
-QWidget *create_hotkey_page(SettingsDialog *dialog);
-QWidget *create_capture_page(SettingsDialog *dialog);
-QWidget *create_clipboard_page(SettingsDialog *dialog);
-QWidget *create_appearance_page(SettingsDialog *dialog);
-QWidget *create_translation_page(SettingsDialog *dialog);
-QWidget *create_log_page(SettingsDialog *dialog);
-QWidget *create_misc_page(SettingsDialog *dialog);
-QWidget *create_developer_page(SettingsDialog *dialog);
-QWidget *create_about_page(SettingsDialog *dialog);
+PageBuild create_hotkey_page(SettingsDialog *dialog);
+PageBuild create_capture_page(SettingsDialog *dialog);
+PageBuild create_clipboard_page(SettingsDialog *dialog);
+PageBuild create_appearance_page(SettingsDialog *dialog);
+PageBuild create_translation_page(SettingsDialog *dialog);
+PageBuild create_log_page(SettingsDialog *dialog);
+PageBuild create_misc_page(SettingsDialog *dialog);
+PageBuild create_developer_page(SettingsDialog *dialog);
+PageBuild create_about_page(SettingsDialog *dialog);
 // The quick actions group, laid out on the screenshot page.
 void add_quick_actions_group(SettingsDialog *dialog, QWidget *view, QVBoxLayout *layout);
 // The upload group (page_upload), laid out on the screenshot page: the default target, the targets and the link format.
 void add_upload_group(SettingsDialog *dialog, QWidget *view, QVBoxLayout *layout);
 // Builds the group again from the settings, after they were read from somewhere else (a refresh or an import).
 void refresh_upload_group(SettingsDialog *dialog);
-QWidget *create_mouse_page(SettingsDialog *dialog);
-QWidget *create_pin_page(SettingsDialog *dialog);
-QWidget *create_screen_annotation_page(SettingsDialog *dialog);
+PageBuild create_mouse_page(SettingsDialog *dialog);
+PageBuild create_pin_page(SettingsDialog *dialog);
+PageBuild create_screen_annotation_page(SettingsDialog *dialog);
 
 // page_clipboard: asks for a folder and moves the clipboard data there, or opens the data already
 // in it; on_changed gets the new database path once it is open. Also used by the welcome wizard.
@@ -95,7 +96,10 @@ extern const std::set<QString> SCREEN_ANNOTATION_BEHAVIOR_KEYS;
 
 // page_appearance: fills a swatch button with a colour.
 void update_color_btn(QWidget *btn, const QColor &color);
-// page_appearance: fills a swatch button with a clipboard theme's two colours.
+// page_appearance: a card picking an opaque colour into one of the dialog's appearance colours, its swatch under attr.
+void add_color_card(SettingsDialog *dialog, SettingsCardGroup *grp, FluentIcon icon, const char *title, const char *picker_title, std::optional<QColor> &color,
+                    const QString &attr, const QColor &initial);
+// page_clipboard: fills a swatch button with a clipboard theme's two colours.
 void apply_clip_theme_btn_style(QWidget *btn, const QString &name);
 
 // page_clipboard: the database and images size as text, empty when unavailable. Scans the disk.

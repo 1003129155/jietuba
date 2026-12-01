@@ -81,6 +81,10 @@
         <translation>外观</translation>
     </message>
     <message>
+        <source>Interface</source>
+        <translation>界面</translation>
+    </message>
+    <message>
         <source>Translation</source>
         <translation>翻译</translation>
     </message>
@@ -843,10 +847,6 @@ Replace it?</source>
         <translation>关: 通过右键菜单工具栏按钮显示。</translation>
     </message>
     <message>
-        <source>Language</source>
-        <translation>语言</translation>
-    </message>
-    <message>
         <source>Display Language</source>
         <translation>界面语言</translation>
     </message>
@@ -931,6 +931,14 @@ Replace it?</source>
     <message>
         <source>Enable if you have a paid DeepL subscription</source>
         <translation>付费订阅用户请启用</translation>
+    </message>
+    <message>
+        <source>Use Machine Translation</source>
+        <translation>使用机器翻译</translation>
+    </message>
+    <message>
+        <source>Has a free quota every month; off uses the large model</source>
+        <translation>每月发放免费额度；关闭时用大模型翻译</translation>
     </message>
     <message>
         <source>Amazon Translate</source>
@@ -4285,10 +4293,6 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>把合并后的内容作为新的一条存入历史</translation>
     </message>
     <message>
-        <source>💡 The clipboard window's theme, font size and opacity are on the Appearance page.</source>
-        <translation>💡 剪贴板窗口的主题、字体大小和透明度在「外观」页设置。</translation>
-    </message>
-    <message>
         <source>History Limit</source>
         <translation>历史记录限制</translation>
     </message>
@@ -5465,7 +5469,6 @@ This action cannot be undone.</source>
     <message><source>Mask Color</source><translation>遮罩颜色</translation></message>
     <message><source>The overlay color for unselected area. Supports transparency.</source><translation>未选中区域的覆盖颜色，支持透明度。</translation></message>
     <message><source>Reset to Defaults</source><translation>恢复默认</translation></message>
-    <message><source>💡 Hint: Color changes take effect on the next screenshot.</source><translation>💡 提示：颜色修改在下次截图时生效。</translation></message>
     <!-- Clipboard Appearance -->
     <!-- Clipboard Appearance -->
     <message><source>Theme</source><translation>主题</translation></message>
@@ -5685,10 +5688,6 @@ Replace: move the current data there; the data already in that folder will be de
 <!-- ========== Application UI Theme ========== -->
 <context>
     <name>SettingsDialog</name>
-    <message>
-        <source>Application</source>
-        <translation>应用程序</translation>
-    </message>
     <message>
         <source>Interface Theme</source>
         <translation>界面主题</translation>

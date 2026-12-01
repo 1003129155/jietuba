@@ -50,6 +50,10 @@ ComboBox *choice_combo(SettingsDialog *dialog, SettingCard *card, const QString 
 // A switch card for the app setting key, saved, reset and reloaded with the other behaviour controls.
 SwitchSettingCard *add_switch_card(SettingsDialog *dialog, SettingsCardGroup *grp, const IconSource &icon, const char *title, const char *desc, const QString &key);
 
+// A card whose combo the dialog saves itself, under attr; content may be null.
+ComboBox *add_combo_card(SettingsDialog *dialog, SettingsCardGroup *grp, FluentIcon icon, const char *title, const char *content, const QString &attr,
+                         const std::vector<std::pair<QString, QVariant>> &items, const QVariant &current);
+
 // Sizes a button for its current text and icon.
 void adjust_button_width(QPushButton *button, int min_width = 0, int horizontal_padding = 28);
 

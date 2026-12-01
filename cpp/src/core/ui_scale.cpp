@@ -119,7 +119,12 @@ void scale_dialog_font(QWidget &widget) {
     widget.setFont(font);
 }
 void configure_dialog_control(QWidget &widget) {
-    widget.setProperty("dialog_scale_factor", get_dialog_scale().factor());
+    const double factor = get_dialog_scale().factor();
+    // A control drawn at this factor already keeps its look; applying it again would restyle it.
+    const auto property = widget.property("dialog_scale_factor");
+    const bool same = property.isValid() ? property.toDouble() == factor : factor == 1;
+    widget.setProperty("dialog_scale_factor", factor);
+    if (same) return;
     if (widget.metaObject()->indexOfMethod("_apply_theme()") >= 0) QMetaObject::invokeMethod(&widget, "_apply_theme", Qt::DirectConnection);
 }
 void configure_dialog_controls(QWidget &root) {

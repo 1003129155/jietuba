@@ -40,7 +40,7 @@ void refresh_latest_log_label(SettingsDialog *dialog) {
     label->show();
 }
 
-QWidget *create_log_page(SettingsDialog *dialog) {
+PageBuild create_log_page(SettingsDialog *dialog) {
     auto *config = dialog->config_manager;
     auto [scroll, view] = page_scroll_area(dialog);
     auto *layout = new QVBoxLayout(view);
@@ -55,7 +55,7 @@ QWidget *create_log_page(SettingsDialog *dialog) {
     grp_log->addSettingCard(log_card);
 
     auto *level_card = new SettingCard(FluentIcon::Filter, dialog->tr_text("Log Level"), dialog->tr_text("Minimum log level to record"), grp_log);
-    auto *level_combo = new ComboBox(level_card);
+    auto *level_combo = new ComboBox(level_card->controlContainer);
     const QStringList levels{"DEBUG", "INFO", "WARNING", "ERROR"};
     for (const auto &level : levels) level_combo->addItem(level, level);
     const int level_idx = levels.indexOf(config->get_log_level());
@@ -65,7 +65,7 @@ QWidget *create_log_page(SettingsDialog *dialog) {
     grp_log->addSettingCard(level_card);
 
     auto *retention_card = new SettingCard(FluentIcon::DateTime, dialog->tr_text("Retention Period"), dialog->tr_text("Auto-delete old logs after the selected period"), grp_log);
-    auto *retention_combo = new ComboBox(retention_card);
+    auto *retention_combo = new ComboBox(retention_card->controlContainer);
     for (int days : {3, 7, 14, 28, 48}) retention_combo->addItem(QString("%1 %2").arg(days).arg(dialog->tr_text("days")), days);
     int retention_idx = retention_combo->findData(config->get_log_retention_days());
     if (retention_idx < 0) retention_idx = retention_combo->findData(7);
@@ -74,14 +74,15 @@ QWidget *create_log_page(SettingsDialog *dialog) {
     retention_card->addControl(retention_combo);
     grp_log->addSettingCard(retention_card);
     layout->addWidget(grp_log);
+    co_await next_piece;
 
     // ════ Storage ════
     auto *grp_path = new SettingsCardGroup(dialog->tr_text("Storage"), view);
     auto *path_card = new SettingCard(FluentIcon::Folder, dialog->tr_text("Log Folder"), config->get_log_dir(), grp_path);
     dialog->set_attr("path_lbl", path_card->contentLabel);
-    auto *btn_change = new PushButton(dialog->tr_text("Change"), path_card);
+    auto *btn_change = new PushButton(dialog->tr_text("Change"), path_card->controlContainer);
     QObject::connect(btn_change, &QPushButton::clicked, dialog, &SettingsDialog::change_log_dir);
-    auto *btn_open = new PushButton(dialog->tr_text("Open"), path_card);
+    auto *btn_open = new PushButton(dialog->tr_text("Open"), path_card->controlContainer);
     QObject::connect(btn_open, &QPushButton::clicked, dialog, &SettingsDialog::open_log_dir);
     path_card->addControl(btn_change);
     path_card->addControl(btn_open);
@@ -90,14 +91,15 @@ QWidget *create_log_page(SettingsDialog *dialog) {
     auto *latest_card = new SettingCard(FluentIcon::History, dialog->tr_text("Latest Log"), {}, grp_path);
     dialog->set_attr("latest_log_lbl", latest_card->contentLabel);
     refresh_latest_log_label(dialog);
-    auto *btn_latest = new PushButton(dialog->tr_text("Open"), latest_card);
+    auto *btn_latest = new PushButton(dialog->tr_text("Open"), latest_card->controlContainer);
     QObject::connect(btn_latest, &QPushButton::clicked, dialog, [dialog] { open_latest_log_file(dialog); });
     latest_card->addControl(btn_latest);
     grp_path->addSettingCard(latest_card);
     layout->addWidget(grp_path);
+    co_await next_piece;
 
     layout->addStretch();
     scroll->setWidget(view);
-    return scroll;
+    co_return scroll;
 }
 }

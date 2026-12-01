@@ -180,7 +180,6 @@ protected:
     int header_height() const;
 private:
     QString tone_;
-    QWidget *card_container_;
     QList<QWidget *> cards_;
     // The last card added on its own: the header a following switch row folds under.
     QWidget *last_top_ = nullptr;

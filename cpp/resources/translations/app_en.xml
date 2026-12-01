@@ -81,6 +81,10 @@
         <translation>Appearance</translation>
     </message>
     <message>
+        <source>Interface</source>
+        <translation>Interface</translation>
+    </message>
+    <message>
         <source>Translation</source>
         <translation>Translation</translation>
     </message>
@@ -844,10 +848,6 @@ Replace it?</translation>
         <translation>Off: Show via right-click toolbar button.</translation>
     </message>
     <message>
-        <source>Language</source>
-        <translation>Language</translation>
-    </message>
-    <message>
         <source>Display Language</source>
         <translation>Display Language</translation>
     </message>
@@ -932,6 +932,14 @@ Replace it?</translation>
     <message>
         <source>Enable if you have a paid DeepL subscription</source>
         <translation>Enable if you have a paid DeepL subscription</translation>
+    </message>
+    <message>
+        <source>Use Machine Translation</source>
+        <translation>Use Machine Translation</translation>
+    </message>
+    <message>
+        <source>Has a free quota every month; off uses the large model</source>
+        <translation>Has a free quota every month; off uses the large model</translation>
     </message>
     <message>
         <source>Amazon Translate</source>
@@ -4219,10 +4227,6 @@ Items in the group will be moved back to clipboard history.</translation>
         <translation>Add the combined content to the history as a new item</translation>
     </message>
     <message>
-        <source>💡 The clipboard window's theme, font size and opacity are on the Appearance page.</source>
-        <translation>💡 The clipboard window's theme, font size and opacity are on the Appearance page.</translation>
-    </message>
-    <message>
         <source>History Limit</source>
         <translation>History Limit</translation>
     </message>
@@ -5399,7 +5403,6 @@ You can tweak more options in Settings anytime.</translation>
     <message><source>Mask Color</source><translation>Mask Color</translation></message>
     <message><source>The overlay color for unselected area. Supports transparency.</source><translation>The overlay color for unselected area. Supports transparency.</translation></message>
     <message><source>Reset to Defaults</source><translation>Reset to Defaults</translation></message>
-    <message><source>💡 Hint: Color changes take effect on the next screenshot.</source><translation>💡 Hint: Color changes take effect on the next screenshot.</translation></message>
     <!-- Clipboard Appearance -->
     <message><source>Theme</source><translation>Theme</translation></message>
     <message><source>Font Size</source><translation>Font Size</translation></message>
@@ -5614,10 +5617,6 @@ Replace: move the current data there; the data already in that folder will be de
 <!-- ========== Application UI Theme ========== -->
 <context>
     <name>SettingsDialog</name>
-    <message>
-        <source>Application</source>
-        <translation>Application</translation>
-    </message>
     <message>
         <source>Interface Theme</source>
         <translation>Interface Theme</translation>

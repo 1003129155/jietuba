@@ -1,15 +1,17 @@
 #pragma once
 #include "translation/provider.h"
+#include <QJsonObject>
 
 class QJsonValue;
 
 namespace jietuba {
 struct HttpResponse;
 
-// Baidu large-model text translation (aiTextTranslate), authenticated with the
-// APPID + secret key MD5 signature. The endpoint also takes a Bearer token, but that
-// needs a separately issued key; with the standard credentials it fails with a
-// generic 54001, so only the signature path is offered.
+// Baidu text translation (aiTextTranslate), authenticated with the APPID + secret key
+// MD5 signature. The endpoint serves the large model and machine translation, each with
+// its own free quota. It also takes a Bearer token, but that needs a separately issued
+// key; with the standard credentials it fails with a generic 54001, so only the
+// signature path is offered.
 class BaiduTranslateProvider : public TranslationProvider {
 public:
     static inline const QString API_URL = "https://fanyi-api.baidu.com/ait/api/aiTextTranslate";
@@ -33,6 +35,8 @@ public:
     // MD5(appid + q + salt + key), lowercase hex. The signature uses salt's decimal
     // text while the JSON body must carry the number itself.
     QString sign(const QString &text, int salt) const;
+    // The JSON sent for q.
+    QJsonObject request_body(const QString &q, const TranslationRequest &request, int salt) const;
 private:
     // One exchange for q.
     TranslationResult exchange(const QString &q, const TranslationRequest &request, QStringList *entries) const;
@@ -42,5 +46,6 @@ private:
     static TranslationErrorCode map_api_error_code(const QString &error_code);
     QString appid_;
     QString secret_key_;
+    bool machine_ = false;
 };
 }

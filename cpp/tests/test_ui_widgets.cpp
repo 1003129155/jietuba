@@ -1482,7 +1482,7 @@ private slots:
         QCOMPARE(items.back().second, QString::fromUtf8("繁體中文"));
         const auto previous = I18nManager::get_current_language();
         QVERIFY(I18nManager::load_language("zh_TW"));
-        QCOMPARE(QCoreApplication::translate("SettingsDialog", "Language"), QString::fromUtf8("語言"));
+        QCOMPARE(QCoreApplication::translate("SettingsDialog", "Display Language"), QString::fromUtf8("介面語言"));
         QCOMPARE(QCoreApplication::translate("SaveImageDialog", "Save Image"), QString::fromUtf8("儲存圖片"));
         I18nManager::load_language(previous);
     }

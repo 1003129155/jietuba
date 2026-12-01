@@ -14,6 +14,7 @@ namespace jietuba {
 enum class NavigationItemPosition { TOP = 0, BOTTOM = 1 };
 
 class NavSubList;
+class NavContent;
 class NavIndicator;
 
 // Route-based sidebar navigation. An item of the top list may unfold a second level of entries
@@ -27,13 +28,15 @@ public:
     QPushButton *addItem(const QString &route_key, const IconSource &icon, const QString &text, std::function<void()> on_click,
                          NavigationItemPosition position = NavigationItemPosition::TOP, const QString &tooltip = {});
     void setCurrentItem(const QString &route_key);
-    // Shows the selected row before its page starts building on the UI thread.
-    void paintCurrentItem();
+    // The selected row takes the highlight while its page is still being built.
+    void markCurrentItem();
     void clearCurrentItem();
     void setExpandWidth(int width) { expand_width_ = width; }
     void setMinimumExpandWidth(int width) { minimum_expand_width_ = width; }
     void expand() { if (expand_width_) setMinimumWidth(expand_width_); }
     QPushButton *widget(const QString &route_key) const { return items_.value(route_key); }
+    // The opaque colour the list lies on; with one, repainting a row does not repaint what is behind the list.
+    void setBackdrop(std::function<QColor()> color);
     // The scroll area holding the top list.
     QScrollArea *scrollArea() const { return scroll_; }
     Q_INVOKABLE void _apply_theme();
@@ -69,6 +72,8 @@ signals:
     // decides what to unfold.
     void arrowClicked(const QString &route_key);
     void subItemClicked(const QString &route_key, int index);
+    // The pointer is over the item's row, or over none of them.
+    void itemHovered(const QString &route_key);
 private:
     void apply_icon(const QString &route_key);
     // Brings the widget into view once no list is moving, as their heights change meanwhile.
@@ -89,6 +94,7 @@ private:
     QPointer<QWidget> pending_visible_;
     QButtonGroup *group_;
     QScrollArea *scroll_;
+    NavContent *content_;
     NavIndicator *indicator_ = nullptr;
     QVBoxLayout *layout_, *top_, *bottom_;
     int expand_width_ = 0, minimum_expand_width_ = 0;

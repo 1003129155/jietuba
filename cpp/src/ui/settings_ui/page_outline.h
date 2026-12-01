@@ -1,6 +1,7 @@
 #pragma once
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 #include <QVariantAnimation>
 #include <functional>
@@ -27,9 +28,13 @@ public:
     // page as a click on its navigation item does.
     std::function<QScrollArea *(const QString &route)> page_of;
     std::function<void(const QString &route)> open_page;
+    // Runs an action once the page of a route is built.
+    std::function<void(const QString &route, std::function<void()> action)> with_page;
 
     // Follows the page now shown; a page without a scroll area has no outline.
     void set_page(QScrollArea *scroll, const QString &route_key);
+    // Lists the groups of a page that is not the one shown.
+    void list_groups(const QString &route_key);
     // Reads the groups again at once; also runs, coalesced, whenever the page's layout changes.
     void refresh();
     // Scrolls to the group with a short animation; the highlight stays on it meanwhile.
@@ -82,6 +87,8 @@ private:
     bool scrolling_by_outline_ = false;
     // The group clicked under another page, scrolled to once that page is shown.
     QString pending_title_;
+    // Pages to be unfolded once they are built.
+    QSet<QString> pending_unfolds_;
     int animation_from_ = 0;
     int animation_group_ = -1;
     QTimer *refresh_timer_;

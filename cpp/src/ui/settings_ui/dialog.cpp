@@ -40,6 +40,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QDoubleSpinBox>
+#include <QElapsedTimer>
 #include <QApplication>
 #include <QGuiApplication>
 #include <QKeyEvent>
@@ -64,7 +65,7 @@
 namespace jietuba {
 namespace {
 // By content stack index.
-QWidget *(*const PAGE_BUILDERS[])(SettingsDialog *) = {
+PageBuild (*const PAGE_BUILDERS[])(SettingsDialog *) = {
     create_hotkey_page,         // 0
     create_capture_page,        // 1
     create_clipboard_page,      // 2
@@ -80,6 +81,18 @@ QWidget *(*const PAGE_BUILDERS[])(SettingsDialog *) = {
     create_screen_annotation_page,  // 12
 };
 constexpr int PAGE_COUNT = static_cast<int>(std::size(PAGE_BUILDERS));
+
+// How long the pointer rests on a navigation row before its page is built: rows it only crosses are left alone.
+constexpr int EXPECT_AFTER_MS = 40;
+// How long building may hold up the window at a time, so that it goes on painting at 60 frames a second:
+// for a page that was clicked, and for one that may be.
+constexpr int AWAITED_SLICE_MS = 6, EXPECTED_SLICE_MS = 4;
+
+// Queued with a priority below that of paint requests.
+QEvent::Type BUILD_EVENT() {
+    static const auto type = static_cast<QEvent::Type>(QEvent::registerEventType());
+    return type;
+}
 
 // Value-change signals that schedule a save. Buttons opening a picker or editor may update
 // state only after their child closes, without a value signal, so clicked counts too.
@@ -177,7 +190,7 @@ std::vector<NavItem> nav_items() {
         {"screen_annotation", ResourceManager::get_icon_path(QString::fromUtf8("画笔.svg")), "Screen Annotation", 12, NavigationItemPosition::TOP},
         {"clipboard", FluentIcon::Paste, "Clipboard", 2, NavigationItemPosition::TOP},
         {"translation", FluentIcon::Language, "Translation", 4, NavigationItemPosition::TOP},
-        {"appearance", FluentIcon::Brush, "Appearance", 3, NavigationItemPosition::TOP},
+        {"appearance", FluentIcon::Brush, "Interface", 3, NavigationItemPosition::TOP},
         {"log", FluentIcon::History, "Log", 5, NavigationItemPosition::TOP},
         {"other", FluentIcon::Application, "Other", 6, NavigationItemPosition::TOP},
         {"about", FluentIcon::Info, "About", 8, NavigationItemPosition::BOTTOM},
@@ -329,6 +342,10 @@ void SettingsDialog::setup_ui() {
         }
         return nullptr;
     };
+    outline_->with_page = [this](const QString &route, std::function<void()> action) {
+        for (const auto &item : nav_items())
+            if (item.route_key == route) when_built(item.stack_index, false, std::move(action));
+    };
     outline_->open_page = [this](const QString &route) {
         for (const auto &item : nav_items())
             if (item.route_key == route) on_nav_changed(item.stack_index, route);
@@ -339,7 +356,8 @@ void SettingsDialog::setup_ui() {
     right_area_ = new QWidget;
     right_area_->setObjectName("SettingsRightArea");
     auto *right_layout = new QVBoxLayout(right_area_);
-    right_layout->setContentsMargins(dialog_scaled(24), dialog_scaled(14), dialog_scaled(4), 0);
+    // The page is opaque, so it stops short of the window's bottom edge line.
+    right_layout->setContentsMargins(dialog_scaled(24), dialog_scaled(14), dialog_scaled(4), 1);
     right_layout->setSpacing(dialog_scaled(2));
     content_title_ = new QLabel(tr_text("Shortcuts"));
     content_title_->setObjectName("SettingsPageTitle");
@@ -366,6 +384,7 @@ void SettingsDialog::setup_ui() {
 NavigationInterface *SettingsDialog::create_navigation(QWidget *parent) {
     auto *nav = new NavigationInterface(parent);
     nav->setObjectName("SettingsNavigation");
+    nav->setBackdrop([] { return css_color(get_ui_theme()->tokens().page_background); });
     nav->setExpandWidth(dialog_scaled(222));
     nav->setMinimumExpandWidth(0);
     nav->expand();
@@ -379,12 +398,25 @@ NavigationInterface *SettingsDialog::create_navigation(QWidget *parent) {
         const int stack_index = item.stack_index;
         const QString route_key = item.route_key;
         nav->addItem(route_key, item.icon, tr_text(item.text), [this, nav, stack_index, route_key] {
-            if (isVisible() && !built_pages_.count(stack_index)) nav->paintCurrentItem();
-            on_nav_changed(stack_index, route_key);
+            if (isVisible() && !built_pages_.count(stack_index)) nav->markCurrentItem();
+            when_built(stack_index, true, [this, stack_index, route_key] { on_nav_changed(stack_index, route_key); });
         }, item.position);
         // Pages are built on first visit, so whether one has groups to list is learnt then.
         nav->setExpandable(route_key, item.position == NavigationItemPosition::TOP);
     }
+    auto *rest = new QTimer(nav);
+    rest->setSingleShot(true);
+    rest->setInterval(EXPECT_AFTER_MS);
+    connect(nav, &NavigationInterface::itemHovered, rest, [this, rest](const QString &route_key) {
+        rest->stop();
+        expect_page(-1);
+        rest->setProperty("route", route_key);
+        if (!route_key.isEmpty()) rest->start();
+    });
+    connect(rest, &QTimer::timeout, this, [this, rest] {
+        for (const auto &item : nav_items())
+            if (item.route_key == rest->property("route").toString()) expect_page(item.stack_index);
+    });
     return nav;
 }
 
@@ -394,8 +426,28 @@ void SettingsDialog::set_current_nav(const QString &route_key) {
 
 void SettingsDialog::ensure_page(int index) {
     if (built_pages_.count(index) || !PAGE_BUILDERS[index]) return;
+    auto it = builds_.find(index);
+    if (it == builds_.end()) it = builds_.emplace(index, PAGE_BUILDERS[index](this)).first;
+    auto build = std::move(it->second);
+    builds_.erase(it);
     built_pages_.insert(index);
-    QWidget *page = PAGE_BUILDERS[index](this);
+    install_page(index, build.finish());
+}
+
+bool SettingsDialog::build_piece(int index) {
+    if (built_pages_.count(index) || !PAGE_BUILDERS[index]) return true;
+    auto it = builds_.find(index);
+    if (it == builds_.end()) it = builds_.emplace(index, PAGE_BUILDERS[index](this)).first;
+    // Taking the page into the window is a piece of its own.
+    if (it->second.done()) {
+        ensure_page(index);
+        return true;
+    }
+    it->second.step();
+    return false;
+}
+
+void SettingsDialog::install_page(int index, QWidget *page) {
     // Removing the current page makes the next placeholder current, and an inserted page does
     // not take its place, so the index is restored by hand.
     const bool was_current = content_stack->currentIndex() == index;
@@ -407,11 +459,97 @@ void SettingsDialog::ensure_page(int index) {
     configure_dialog_controls(*page);
     disable_wheel_on_value_controls(page);
     connect_save_tracking(page);
-    if (settings_snapshot_) {
-        const auto current = snapshot_settings();
-        for (auto it = current.begin(); it != current.end(); ++it)
-            if (!settings_snapshot_->contains(it.key())) settings_snapshot_->insert(it.key(), it.value());
+    extend_snapshot();
+}
+
+void SettingsDialog::extend_snapshot() {
+    if (!settings_snapshot_) return;
+    const auto current = snapshot_settings();
+    for (auto it = current.begin(); it != current.end(); ++it)
+        if (!settings_snapshot_->contains(it.key())) settings_snapshot_->insert(it.key(), it.value());
+}
+
+void SettingsDialog::when_built(int index, bool opens, std::function<void()> action) {
+    if (opens) drop_waiting_opens();
+    if (!isVisible() || built_pages_.count(index) || !PAGE_BUILDERS[index]) {
+        action();
+        return;
     }
+    waiting_.push_back({index, opens, std::move(action)});
+    queue_work();
+}
+
+void SettingsDialog::drop_waiting_opens() {
+    std::erase_if(waiting_, [](const Waiting &waiting) { return waiting.opens; });
+}
+
+void SettingsDialog::expect_page(int index) {
+    expected_page_ = index;
+    if (index >= 0) queue_work();
+}
+
+bool SettingsDialog::warm_text() {
+    if (cold_texts_.empty()) {
+        warm_canvas_ = {};
+        return false;
+    }
+    const QPointer<QLabel> label = cold_texts_.back();
+    cold_texts_.pop_back();
+    if (!label || label->text().isEmpty()) return true;
+    // In the format of the window's backing store, for which glyphs are kept apart.
+    if (warm_canvas_.isNull()) warm_canvas_ = QImage(dialog_scaled(512), dialog_scaled(64), QImage::Format_ARGB32_Premultiplied);
+    QPainter painter(&warm_canvas_);
+    painter.setFont(label->font());
+    painter.drawText(warm_canvas_.rect(), Qt::TextWordWrap, label->text());
+    return true;
+}
+
+void SettingsDialog::queue_work() {
+    if (work_turns_) return;
+    // A few turns of the event queue first: what an animation moves is laid out in the turn after it and
+    // painted in the one after that.
+    work_turns_ = 4;
+    QCoreApplication::postEvent(this, new QEvent(BUILD_EVENT()), Qt::LowEventPriority - 1);
+}
+
+void SettingsDialog::work_on_pages() {
+    const bool awaited = !waiting_.empty();
+    const int index = awaited ? waiting_.front().page : expected_page_;
+    if (!awaited && !isVisible()) return;
+    QElapsedTimer spent;
+    spent.start();
+    if (index < 0) {
+        while (spent.elapsed() < EXPECTED_SLICE_MS)
+            if (!warm_text()) return;
+        queue_work();
+        return;
+    }
+    if (built_pages_.count(index)) {
+        if (!awaited) {
+            expected_page_ = -1;
+            queue_work();
+            return;
+        }
+        const auto action = std::move(waiting_.front().action);
+        waiting_.erase(waiting_.begin());
+        if (!waiting_.empty()) queue_work();
+        action();
+        return;
+    }
+    bool complete = false;
+    while (!complete && spent.elapsed() < (awaited ? AWAITED_SLICE_MS : EXPECTED_SLICE_MS)) complete = build_piece(index);
+    // A page just completed is shown by the next turn's work, after a frame.
+    queue_work();
+    if (!complete) {
+        extend_snapshot();
+        return;
+    }
+    if (awaited) return;
+    // Listed now, the groups unfold with the click.
+    for (const auto &item : nav_items())
+        if (item.stack_index == index && item.position == NavigationItemPosition::TOP) outline_->list_groups(item.route_key);
+    cold_texts_.clear();
+    for (auto *label : content_stack->widget(index)->findChildren<QLabel *>()) cold_texts_.emplace_back(label);
 }
 
 void SettingsDialog::build_all_pages() {
@@ -424,6 +562,8 @@ void SettingsDialog::on_nav_changed(int stack_index, const QString &route_key) {
     const auto items = nav_items();
     const auto item = std::find_if(items.begin(), items.end(), [stack_index](const NavItem &entry) { return entry.stack_index == stack_index; });
     if (item == items.end()) return;
+    // A page still waited for has been overtaken.
+    drop_waiting_opens();
     ensure_page(stack_index);
     // The hotkey may have been edited on the shortcut page since.
     if (stack_index == 12) refresh_screen_annotation_hotkey();
@@ -456,6 +596,7 @@ void SettingsDialog::show_logo_context_menu(const QPoint &pos) {
 }
 
 void SettingsDialog::open_developer_page() {
+    drop_waiting_opens();
     ensure_page(7);
     content_stack->setCurrentIndex(7);
     content_title_->setText(tr_text("Developer Options"));
@@ -468,10 +609,7 @@ void SettingsDialog::refresh_after_page_change() {
     // The information page has nothing to reset, and it shows the application's name in place of a title.
     if (page_reset_btn_) page_reset_btn_->setVisible(content_stack->currentIndex() != 8);
     content_title_->setVisible(content_stack->currentIndex() != 8);
-    update();
     right_area_->update();
-    content_stack->update();
-    if (auto *current = content_stack->currentWidget()) current->update();
 }
 
 // ── Files and folders ──
@@ -731,6 +869,7 @@ void SettingsDialog::reset_long_screenshot_page() {
     if (auto *toggle = attr_widget("info_hide_on_drag_toggle")) set_checked(toggle, defaults.value("screenshot_info_hide_on_drag").toBool());
 }
 
+// The language stays: a reset must not leave the user in front of a language they cannot read.
 void SettingsDialog::reset_appearance_page() {
     const auto &defaults = config_manager->app_defaults();
     select_data(attr<QComboBox>("_ui_theme_combo"), defaults.value("ui_theme_mode", "system"));
@@ -740,13 +879,6 @@ void SettingsDialog::reset_appearance_page() {
         appearance_theme_color = QColor(defaults.value("theme_color").toString());
         update_color_btn(attr_widget("_theme_color_btn"), *appearance_theme_color);
     }
-    if (appearance_mask_color) {
-        appearance_mask_color = QColor(defaults.value("mask_color_r").toInt(), defaults.value("mask_color_g").toInt(), defaults.value("mask_color_b").toInt());
-        update_color_btn(attr_widget("_mask_color_btn"), *appearance_mask_color);
-    }
-    select_data(attr<QComboBox>("_selection_border_combo"), defaults.value("selection_border_width"));
-    select_data(attr<QComboBox>("_selection_handle_combo"), defaults.value("selection_handle_style"));
-    select_data(attr<QComboBox>("_selection_handle_size_combo"), defaults.value("selection_handle_size"));
     select_data(attr<QComboBox>("_color_picker_style_combo"), defaults.value("color_picker_style"));
 }
 
@@ -776,6 +908,13 @@ void SettingsDialog::reset_screenshot_settings_page() {
                                          std::make_pair("magnifier_grid_toggle", "magnifier_grid"), std::make_pair("magnifier_selection_toggle", "magnifier_selection"),
                                          std::make_pair("magnifier_hint_toggle", "magnifier_hint")})
         if (auto *toggle = attr_widget(attr_name)) set_checked(toggle, defaults.value(key).toBool());
+    if (appearance_mask_color) {
+        appearance_mask_color = QColor(defaults.value("mask_color_r").toInt(), defaults.value("mask_color_g").toInt(), defaults.value("mask_color_b").toInt());
+        update_color_btn(attr_widget("_mask_color_btn"), *appearance_mask_color);
+    }
+    select_data(attr<QComboBox>("_selection_border_combo"), defaults.value("selection_border_width"));
+    select_data(attr<QComboBox>("_selection_handle_combo"), defaults.value("selection_handle_style"));
+    select_data(attr<QComboBox>("_selection_handle_size_combo"), defaults.value("selection_handle_size"));
     if (auto *label = attr_widget("save_path_lbl")) set_text(label, defaults.value("screenshot_save_path").toString());
     if (auto *combo = attr<QComboBox>("screenshot_format_combo"))
         combo->setCurrentIndex(std::max<int>(0, QStringList{"PNG", "JPG", "BMP", "WEBP", "PDF"}.indexOf(defaults.value("screenshot_format").toString().toUpper())));
@@ -830,6 +969,12 @@ void SettingsDialog::reset_clipboard_page() {
     refresh_behavior_controls(true, {}, CLIPBOARD_BEHAVIOR_KEYS);
     select_clipboard_separator(this, defaults.value("clipboard_multi_paste_separator").toString());
     if (clipboard_special_paste_entries) clipboard_special_paste_entries = special_paste::default_entries();
+    if (clip_theme_name) {
+        clip_theme_name = defaults.value("clipboard_theme").toString();
+        apply_clip_theme_btn_style(attr_widget("_clip_theme_btn"), *clip_theme_name);
+    }
+    select_data(attr<QComboBox>("_clip_font_combo"), defaults.value("clipboard_font_size"));
+    select_data(attr<QComboBox>("_clip_opacity_combo"), defaults.value("clipboard_window_opacity"));
 }
 
 /// ── Saving ──
@@ -1224,6 +1369,11 @@ void SettingsDialog::showEvent(QShowEvent *event) {
 }
 
 bool SettingsDialog::event(QEvent *event) {
+    if (event->type() == BUILD_EVENT()) {
+        if (--work_turns_) QCoreApplication::postEvent(this, new QEvent(BUILD_EVENT()), Qt::LowEventPriority - 1);
+        else work_on_pages();
+        return true;
+    }
     // Taken before the key press: a focused combo box would use it to search its items.
     if (event->type() == QEvent::ShortcutOverride && search_box_ && static_cast<QKeyEvent *>(event)->matches(QKeySequence::Find) &&
         !qobject_cast<KeyChipLineEdit *>(QApplication::focusWidget())) {
@@ -1545,9 +1695,11 @@ void SettingsDialog::refresh_appearance_controls(const std::function<QVariant(co
         select_data(attr<QComboBox>(attr_name), value_of(key));
     if (has_attr("_theme_color_btn")) {
         appearance_theme_color = value_of("theme_color").value<QColor>();
+        update_color_btn(attr_widget("_theme_color_btn"), *appearance_theme_color);
+    }
+    if (has_attr("_mask_color_btn")) {
         const QColor mc = value_of("mask_color").value<QColor>();
         appearance_mask_color = QColor(mc.red(), mc.green(), mc.blue());
-        update_color_btn(attr_widget("_theme_color_btn"), *appearance_theme_color);
         update_color_btn(attr_widget("_mask_color_btn"), *appearance_mask_color);
     }
 }

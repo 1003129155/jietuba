@@ -1,6 +1,5 @@
 #include "core/data_location.h"
 #include "core/elevation.h"
-#include "core/i18n.h"
 #include "core/package_identity.h"
 #include "core/platform_utils.h"
 #include "core/startup_task.h"
@@ -118,7 +117,7 @@ void import_settings_from_file(SettingsDialog *dialog) {
 }
 }
 
-QWidget *create_misc_page(SettingsDialog *dialog) {
+PageBuild create_misc_page(SettingsDialog *dialog) {
     auto *config = dialog->config_manager;
     auto [scroll, view] = page_scroll_area(dialog);
     auto *layout = new QVBoxLayout(view);
@@ -149,6 +148,7 @@ QWidget *create_misc_page(SettingsDialog *dialog) {
     dialog->set_attr("show_main_window_toggle", show_card);
     grp_startup->addSettingCard(show_card);
     layout->addWidget(grp_startup);
+    co_await next_piece;
 
     // ════ Updates ════ Builds that cannot replace their own program (the Store's, those without the
     // helper) have none.
@@ -160,18 +160,8 @@ QWidget *create_misc_page(SettingsDialog *dialog) {
         dialog->set_attr("auto_update_toggle", update_card);
         grp_update->addSettingCard(update_card);
         layout->addWidget(grp_update);
+        co_await next_piece;
     }
-
-    // ════ Operation ════
-    auto *grp_ops = new SettingsCardGroup(dialog->tr_text("Language"), view);
-    auto *lang_card = new SettingCard(FluentIcon::Language, dialog->tr_text("Display Language"), dialog->tr_text("Select display language. Restart required after change."), grp_ops);
-    auto *language_combo = new ComboBox(lang_card);
-    for (const auto &[code, name] : I18nManager::language_items()) language_combo->addItem(name, code);
-    if (const int index = language_combo->findData(config->get_language("ja")); index >= 0) language_combo->setCurrentIndex(index);
-    dialog->set_attr("language_combo", language_combo);
-    lang_card->addControl(language_combo);
-    grp_ops->addSettingCard(lang_card);
-    layout->addWidget(grp_ops);
 
     // ════ Settings backup ════
     auto *grp_backup = new SettingsCardGroup(dialog->tr_text("Backup"), view);
@@ -183,7 +173,7 @@ QWidget *create_misc_page(SettingsDialog *dialog) {
     auto *file_card = new SettingCard(FluentIcon::Folder, dialog->tr_text("Settings File"), file_text(), grp_backup);
     auto *green_card = add_green_mode_card(dialog, grp_backup, [file_card, file_text] { file_card->setContent(file_text()); });
     dialog->set_attr("green_mode_toggle", green_card);
-    auto *open_button = new PushButton(dialog->tr_text("Open"), file_card);
+    auto *open_button = new PushButton(dialog->tr_text("Open"), file_card->controlContainer);
     QObject::connect(open_button, &QPushButton::clicked, dialog, [dialog] { open_settings_folder(dialog); });
     dialog->set_attr("open_settings_folder_button", open_button);
     file_card->addControl(open_button);
@@ -191,16 +181,17 @@ QWidget *create_misc_page(SettingsDialog *dialog) {
     auto *import_card = new SettingCard(FluentIcon::Download, dialog->tr_text("Import Settings"),
                                         dialog->tr_text("Load settings from another settings.ini or a file exported by an earlier version. Folder locations stay unchanged."),
                                         grp_backup);
-    auto *import_button = new PushButton(dialog->tr_text("Import"), import_card);
+    auto *import_button = new PushButton(dialog->tr_text("Import"), import_card->controlContainer);
     QObject::connect(import_button, &QPushButton::clicked, dialog, [dialog] { import_settings_from_file(dialog); });
     dialog->set_attr("import_settings_button", import_button);
     import_card->addControl(import_button);
     grp_backup->addSettingCard(import_card);
     layout->addWidget(grp_backup);
+    co_await next_piece;
 
     layout->addWidget(page_hint(view, dialog->tr_text("💡 Hint: Even with background startup, you can operate from system tray.")));
     layout->addStretch();
     scroll->setWidget(view);
-    return scroll;
+    co_return scroll;
 }
 }

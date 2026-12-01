@@ -14,7 +14,8 @@ constexpr RequestPacing PACING{4, 50};
 }
 
 BaiduTranslateProvider::BaiduTranslateProvider(const ProviderConfig &config)
-    : appid_(config.value("appid").toString().trimmed()), secret_key_(config.value("secret_key").toString().trimmed()) {
+    : appid_(config.value("appid").toString().trimmed()), secret_key_(config.value("secret_key").toString().trimmed()),
+      machine_(config.value("machine", false).toBool()) {
     apply_pacing(PACING, config);
 }
 
@@ -28,6 +29,8 @@ ProviderMetadata BaiduTranslateProvider::class_metadata() {
         // different credential that fails with the same generic 54001.
         ProviderField::text("baidu_translate_secret_key", "Baidu Secret Key", "Paired with APPID in the Baidu console", true),
     };
+    metadata.options = {ProviderField::toggle("baidu_translate_machine", "Use Machine Translation",
+                                              "Has a free quota every month; off uses the large model")};
     metadata.pacing = pacing_fields("baidu_translate", PACING);
     metadata.help_label = "Baidu Translate Open Platform · Developer Info";
     metadata.help_url = "https://fanyi-api.baidu.com/manage/developer";
@@ -80,11 +83,10 @@ std::optional<QStringList> BaiduTranslateProvider::batch_translations(const QStr
     return translations;
 }
 
-TranslationResult BaiduTranslateProvider::exchange(const QString &q, const TranslationRequest &request, QStringList *entries) const {
+QJsonObject BaiduTranslateProvider::request_body(const QString &q, const TranslationRequest &request, int salt) const {
     // salt must be a JSON number and appid a JSON string; either the other way
     // round fails with 53001.
-    const int salt = QRandomGenerator::global()->bounded(100000, 1000000);
-    const QJsonObject body{
+    QJsonObject body{
         {"appid", appid_},
         {"from", request.source_lang ? to_baidu_code(*request.source_lang) : QString("auto")},
         {"to", to_baidu_code(request.target_lang)},
@@ -92,6 +94,14 @@ TranslationResult BaiduTranslateProvider::exchange(const QString &q, const Trans
         {"salt", salt},
         {"sign", sign(q, salt)},
     };
+    // Without model_type the service uses the large model.
+    if (machine_) body.insert("model_type", "nmt");
+    return body;
+}
+
+TranslationResult BaiduTranslateProvider::exchange(const QString &q, const TranslationRequest &request, QStringList *entries) const {
+    const int salt = QRandomGenerator::global()->bounded(100000, 1000000);
+    const auto body = request_body(q, request, salt);
     const auto response = http_request("POST", API_URL, {{"Content-Type", "application/json"}}, compact_json(body), request.timeout);
     if (response.kind == HttpResponse::HttpError) return http_error(response);
     if (response.kind == HttpResponse::Timeout) {

@@ -671,7 +671,8 @@ QVariantMap ToolSettingsManager::provider_own_config(const QString &provider_id)
     if (provider_id == "google") return {{"api_key", get_google_translate_api_key()}};
     if (provider_id == "azure")
         return {{"api_key", get_azure_translate_api_key()}, {"region", get_azure_translate_region()}, {"endpoint", get_azure_translate_endpoint()}};
-    if (provider_id == "baidu") return {{"appid", get_baidu_translate_appid()}, {"secret_key", get_baidu_translate_secret_key()}};
+    if (provider_id == "baidu")
+        return {{"appid", get_baidu_translate_appid()}, {"secret_key", get_baidu_translate_secret_key()}, {"machine", get_baidu_translate_machine()}};
     if (provider_id == "volcengine")
         return {{"access_key_id", get_volcengine_translate_access_key()}, {"secret_access_key", get_volcengine_translate_secret_key()}};
     if (provider_id == "tencent") return {{"secret_id", get_tencent_translate_secret_id()}, {"secret_key", get_tencent_translate_secret_key()}};

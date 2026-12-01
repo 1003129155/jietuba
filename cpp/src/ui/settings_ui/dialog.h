@@ -3,7 +3,9 @@
 #include "settings/special_paste.h"
 #include "ui/fluent_lite/frameless.h"
 #include "ui/settings_ui/external_refresh.h"
+#include "ui/settings_ui/page_build.h"
 #include <QColor>
+#include <QImage>
 #include <QMap>
 #include <QPoint>
 #include <QPointer>
@@ -11,6 +13,7 @@
 #include <QThread>
 #include <QVariantMap>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -218,6 +221,23 @@ private:
     void set_current_nav(const QString &route_key);
     // Builds the page at index if needed and adds its current values to the unsaved-changes baseline.
     void ensure_page(int index);
+    // Builds the next piece of the page; true once the page is complete.
+    bool build_piece(int index);
+    // Puts a finished page in the place of its placeholder.
+    void install_page(int index, QWidget *page);
+    // Adds the values of controls built since to the unsaved-changes baseline.
+    void extend_snapshot();
+    // Runs action once the page is built: now, or after building the rest of it between the frames. An action
+    // that opens a page takes the place of one that still waits to.
+    void when_built(int index, bool opens, std::function<void()> action);
+    void drop_waiting_opens();
+    // The pointer rests on a page's navigation row: the page is built ahead of the click, if there is one.
+    void expect_page(int index);
+    // Builds for the length of a slice and queues the next one, behind the input and the painting due by then.
+    void work_on_pages();
+    void queue_work();
+    // Draws a text of a page not shown yet, so that the first painting of the page finds its glyphs. False when none is left.
+    bool warm_text();
     void show_logo_context_menu(const QPoint &pos);
     void open_developer_page();
     // Clears the translucent backing store before painting a new page.
@@ -264,6 +284,21 @@ private:
     QMap<QString, QPointer<QWidget>> attrs_;
     std::vector<std::function<void()>> external_refreshes_;
     std::set<int> built_pages_;
+    // Pages under construction, by content stack index.
+    std::map<int, PageBuild> builds_;
+    // What follows once a page is there, in the order asked for.
+    struct Waiting {
+        int page;
+        bool opens;
+        std::function<void()> action;
+    };
+    std::vector<Waiting> waiting_;
+    int expected_page_ = -1;
+    // Texts of the page built last whose glyphs are not drawn yet.
+    std::vector<QPointer<QLabel>> cold_texts_;
+    QImage warm_canvas_;
+    // Turns left before the queued work is done.
+    int work_turns_ = 0;
     // The size last set for a screen; a different current size means the user resized the dialog.
     std::optional<QSize> fitted_size_;
     // The control values last saved (or loaded); a save writes what differs from it.

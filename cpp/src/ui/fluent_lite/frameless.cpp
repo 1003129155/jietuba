@@ -43,7 +43,10 @@ public:
     }
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override {
-        if (event->type() == QEvent::LayoutRequest && watched->isWidgetType() && static_cast<QWidget *>(watched)->window() == window_) relaid_ = true;
+        if (event->type() != QEvent::LayoutRequest || !watched->isWidgetType()) return false;
+        // Widgets not on show, as on a page being built, change nothing that is painted.
+        const auto *widget = static_cast<QWidget *>(watched);
+        if (widget->window() == window_ && widget->isVisible()) relaid_ = true;
         return false;
     }
 private:

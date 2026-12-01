@@ -11,8 +11,10 @@
 #include <QAbstractSpinBox>
 #include <QApplication>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QPainter>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QStackedWidget>
 #include <QWheelEvent>
 
@@ -46,13 +48,31 @@ protected:
     void paintEvent(QPaintEvent *) override { QPainter(this).fillRect(rect(), css_color(get_ui_theme()->tokens().divider)); }
 };
 
+// The content of a page paints the colour it lies on itself: opaque, it can be scrolled by moving the pixels
+// already painted, and nothing behind it is painted with it.
+class PageContent : public QWidget {
+public:
+    explicit PageContent(QWidget *parent) : QWidget(parent) {
+        setAttribute(Qt::WA_OpaquePaintEvent);
+        connect(get_ui_theme(), &UIThemeManager::theme_changed, this, [this] { update(); });
+    }
+protected:
+    // Blended like the window's own layer: the colours mixed beforehand can come out one step off.
+    void paintEvent(QPaintEvent *event) override {
+        const auto &tokens = ui_tokens(this);
+        QPainter painter(this);
+        painter.fillRect(event->rect(), css_color(tokens.page_background));
+        painter.fillRect(event->rect(), css_color(tokens.layer));
+    }
+};
+
 QString suffix_of(const QString &extra) { return extra.trimmed().isEmpty() ? QString() : " " + extra.trimmed(); }
 }
 
 ComboBox *choice_combo(SettingsDialog *dialog, SettingCard *card, const QString &key, const std::vector<std::pair<QString, QVariant>> &items,
                        const std::optional<QVariant> &current) {
     auto *config = dialog->config_manager;
-    auto *combo = new ComboBox(card);
+    auto *combo = new ComboBox(card->controlContainer);
     for (const auto &[label, value] : items) combo->addItem(label, value);
     int index = combo->findData(current ? *current : config->get_app_setting(key));
     if (index < 0) index = combo->findData(config->app_defaults().value(key));
@@ -70,14 +90,32 @@ SwitchSettingCard *add_switch_card(SettingsDialog *dialog, SettingsCardGroup *gr
     return card;
 }
 
+ComboBox *add_combo_card(SettingsDialog *dialog, SettingsCardGroup *grp, FluentIcon icon, const char *title, const char *content, const QString &attr,
+                         const std::vector<std::pair<QString, QVariant>> &items, const QVariant &current) {
+    auto *card = new SettingCard(icon, dialog->tr_text(title), content ? dialog->tr_text(content) : QString(), grp);
+    auto *combo = new ComboBox(card->controlContainer);
+    for (const auto &[label, value] : items) combo->addItem(label, value);
+    combo->setCurrentIndex(std::max(0, combo->findData(current)));
+    dialog->set_attr(attr, combo);
+    card->addControl(combo);
+    grp->addSettingCard(card);
+    return combo;
+}
+
 std::pair<QScrollArea *, QWidget *> page_scroll_area(SettingsDialog *dialog) {
     auto *area = new QScrollArea(dialog ? dialog->content_stack : nullptr);
     // Keep the card width steady when switching pages. The dialog hides the disabled handle.
     area->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
     area->setWidgetResizable(true);
     area->setStyleSheet("QScrollArea { border: none; background: transparent; }");
-    auto *content = new QWidget(area->viewport());
-    set_own_style(content, "background: transparent;");
+    auto *content = new PageContent(area->viewport());
+    // Laid out at the width the page is shown at, so that the line breaks found then hold.
+    if (dialog && dialog->content_stack) {
+        area->resize(dialog->content_stack->size());
+        QResizeEvent resized(area->size(), QSize());
+        QCoreApplication::sendEvent(area, &resized);
+        content->resize(area->viewport()->size());
+    }
     return {area, content};
 }
 
