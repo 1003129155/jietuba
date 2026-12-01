@@ -1,6 +1,5 @@
 #include "core/data_location.h"
 #include "core/elevation.h"
-#include "core/i18n.h"
 #include "core/package_identity.h"
 #include "core/platform_utils.h"
 #include "core/startup_task.h"
@@ -163,18 +162,6 @@ PageBuild create_misc_page(SettingsDialog *dialog) {
         layout->addWidget(grp_update);
         co_await next_piece;
     }
-
-    // ════ Operation ════
-    auto *grp_ops = new SettingsCardGroup(dialog->tr_text("Language"), view);
-    auto *lang_card = new SettingCard(FluentIcon::Language, dialog->tr_text("Display Language"), dialog->tr_text("Select display language. Restart required after change."), grp_ops);
-    auto *language_combo = new ComboBox(lang_card->controlContainer);
-    for (const auto &[code, name] : I18nManager::language_items()) language_combo->addItem(name, code);
-    if (const int index = language_combo->findData(config->get_language("ja")); index >= 0) language_combo->setCurrentIndex(index);
-    dialog->set_attr("language_combo", language_combo);
-    lang_card->addControl(language_combo);
-    grp_ops->addSettingCard(lang_card);
-    layout->addWidget(grp_ops);
-    co_await next_piece;
 
     // ════ Settings backup ════
     auto *grp_backup = new SettingsCardGroup(dialog->tr_text("Backup"), view);

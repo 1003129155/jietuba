@@ -1,4 +1,5 @@
 #include "clipboard/core/manager.h"
+#include "clipboard/ui/theme/themes.h"
 #include "clipboard/ui/windows/clipboard_window.h"
 #include "core/logger.h"
 #include "core/ui_scale.h"
@@ -20,11 +21,13 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QMenu>
 #include <QPointer>
 #include <QProgressDialog>
 #include <QThread>
 #include <QTimer>
 #include <QUrl>
+#include <QWidgetAction>
 #include <memory>
 
 namespace jietuba {
@@ -444,6 +447,64 @@ void clear_clipboard_history(SettingsDialog *dialog) {
     }
 }
 
+// Theme, font size and opacity of the clipboard window.
+void build_appearance_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
+    auto *config = dialog->config_manager;
+
+    auto *theme_card = new SettingCard(FluentIcon::Brush, dialog->tr_text("Theme"), {}, grp);
+    auto *theme_btn = new ColorSwatchButton(theme_card);
+    dialog->set_attr("_clip_theme_btn", theme_btn);
+    dialog->clip_theme_name = config->get_clipboard_theme();
+    apply_clip_theme_btn_style(theme_btn, *dialog->clip_theme_name);
+    QObject::connect(theme_btn, &QPushButton::clicked, dialog, [dialog, theme_btn] {
+        auto *menu = new QMenu(dialog);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        menu->setStyleSheet(theme_menu_style() + QString(" QMenu { padding: %1px; }").arg(dialog_scaled(4)));
+        auto buttons = std::make_shared<std::vector<std::pair<QString, ColorSwatchButton *>>>();
+        auto update_btns = [buttons](const QString &selected) {
+            for (const auto &[name, btn] : *buttons) {
+                // The check is drawn on the swatch's own background, so its shade follows the swatch, not the UI theme.
+                // An SVG rather than ✓, which is not in the UI fonts and falls back differently on each Windows version.
+                btn->setIcon(name == selected ? tinted_icon(FluentIcon::Check, name == "dark" ? "#FFFFFF" : "#333333") : QIcon());
+                btn->setSelected(name == selected);
+            }
+        };
+        for (const auto &[tname, swatch] : clipboard::PRESET_THEME_SWATCHES()) {
+            auto *action = new QWidgetAction(menu);
+            auto *btn = new ColorSwatchButton(menu);
+            btn->setFixedWidth(theme_btn->width());
+            btn->setBaseIconSize(14);
+            apply_clip_theme_btn_style(btn, tname);
+            QObject::connect(btn, &QPushButton::clicked, menu, [dialog, theme_btn, menu, update_btns, name = tname] {
+                dialog->clip_theme_name = name;
+                apply_clip_theme_btn_style(theme_btn, name);
+                update_btns(name);
+                menu->close();
+                // The theme is held on the dialog; no control signal schedules the save.
+                dialog->schedule_save();
+            });
+            action->setDefaultWidget(btn);
+            menu->addAction(action);
+            buttons->emplace_back(tname, btn);
+        }
+        // Built on click, outside the page build's configure_dialog_controls pass.
+        configure_dialog_controls(*menu);
+        update_btns(dialog->clip_theme_name.value_or(QString()));
+        menu->popup(theme_btn->mapToGlobal(theme_btn->rect().bottomLeft()));
+    });
+    theme_card->addControl(theme_btn);
+    grp->addSettingCard(theme_card);
+
+    std::vector<std::pair<QString, QVariant>> font_sizes;
+    for (const QVariant &size : config->get_clipboard_font_size_options().toList()) font_sizes.emplace_back(QString("%1px").arg(size.toLongLong()), size);
+    add_combo_card(dialog, grp, FluentIcon::FontSize, "Font Size", nullptr, "_clip_font_combo", font_sizes, config->get_clipboard_font_size());
+
+    std::vector<std::pair<QString, QVariant>> opacities;
+    for (const QVariant &percent : config->get_clipboard_window_opacity_options().toList())
+        opacities.emplace_back(percent.toLongLong() == 0 ? dialog->tr_text("Opaque") : QString("%1%").arg(percent.toLongLong()), percent);
+    add_combo_card(dialog, grp, FluentIcon::Transparent, "Opacity", nullptr, "_clip_opacity_combo", opacities, config->get_clipboard_window_opacity());
+}
+
 // The preset separators and Custom, whose text is typed into the field beside it with \n and \t escapes.
 void build_separator_card(SettingsDialog *dialog, SettingsCardGroup *grp) {
     auto *card = new SettingCard(FluentIcon::Alignment, dialog->tr_text("Separator"), dialog->tr_text("Placed between the items pasted together"), grp);
@@ -513,6 +574,17 @@ void select_clipboard_separator(SettingsDialog *dialog, const QString &separator
     edit->setText(preset >= 0 ? QString() : escape_separator(separator));
     combo->setCurrentIndex(preset >= 0 ? preset : combo->count() - 1);
     edit->setVisible(preset < 0);
+}
+
+void apply_clip_theme_btn_style(QWidget *btn, const QString &name) {
+    auto *swatch_btn = qobject_cast<ColorSwatchButton *>(btn);
+    if (!swatch_btn) return;
+    for (const auto &[theme_name, swatch] : clipboard::PRESET_THEME_SWATCHES()) {
+        if (theme_name != name) continue;
+        const auto &[accent, bg] = swatch;
+        swatch_btn->setFill(QString("qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 %1, stop:0.5 %1, stop:0.5 %2, stop:1 %2)").arg(bg, accent));
+        return;
+    }
 }
 
 PageBuild create_clipboard_page(SettingsDialog *dialog) {
@@ -608,6 +680,12 @@ PageBuild create_clipboard_page(SettingsDialog *dialog) {
     layout->addWidget(grp_data);
     co_await next_piece;
 
+    // ════ Appearance ════
+    auto *grp_appearance = new SettingsCardGroup(dialog->tr_text("Appearance"), view, "clipboard");
+    build_appearance_section(dialog, grp_appearance);
+    layout->addWidget(grp_appearance);
+    co_await next_piece;
+
     // ════ List ════
     auto *grp_list = new SettingsCardGroup(dialog->tr_text("List Display"), view, "clipboard");
     add_switch_card(dialog, grp_list, FluentIcon::DateTime, "Show Time", "Show when each item was copied", "clipboard_show_metadata");
@@ -664,7 +742,6 @@ PageBuild create_clipboard_page(SettingsDialog *dialog) {
     co_await next_piece;
 
     layout->addWidget(page_hint(view, dialog->tr_text("💡 Hint: Set clipboard hotkey in Shortcuts settings.")));
-    layout->addWidget(page_hint(view, dialog->tr_text("💡 The clipboard window's theme, font size and opacity are on the Appearance page.")));
 
     layout->addStretch();
     scroll->setWidget(view);

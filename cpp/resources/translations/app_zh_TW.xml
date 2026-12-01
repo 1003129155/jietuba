@@ -77,6 +77,10 @@
         <translation>外觀</translation>
     </message>
     <message>
+        <source>Interface</source>
+        <translation>介面</translation>
+    </message>
+    <message>
         <source>Translation</source>
         <translation>翻譯</translation>
     </message>
@@ -843,10 +847,6 @@ Replace it?</source>
     <message>
         <source>Off: Show via right-click toolbar button.</source>
         <translation>關：透過右鍵選單工具列按鈕顯示。</translation>
-    </message>
-    <message>
-        <source>Language</source>
-        <translation>語言</translation>
     </message>
     <message>
         <source>Display Language</source>
@@ -4322,10 +4322,6 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>把合併後的內容作為新的一筆存入歷史</translation>
     </message>
     <message>
-        <source>💡 The clipboard window's theme, font size and opacity are on the Appearance page.</source>
-        <translation>💡 剪貼簿視窗的主題、字型大小和透明度在「外觀」頁設定。</translation>
-    </message>
-    <message>
         <source>History Limit</source>
         <translation>歷史記錄限制</translation>
     </message>
@@ -5640,10 +5636,6 @@ This action cannot be undone.</source>
         <translation>恢復預設</translation>
     </message>
     <message>
-        <source>💡 Hint: Color changes take effect on the next screenshot.</source>
-        <translation>💡 提示：顏色修改在下次截圖時生效。</translation>
-    </message>
-    <message>
         <source>Theme</source>
         <translation>主題</translation>
     </message>
@@ -6040,10 +6032,6 @@ Replace: move the current data there; the data already in that folder will be de
 </context>
 <context>
     <name>SettingsDialog</name>
-    <message>
-        <source>Application</source>
-        <translation>應用程式</translation>
-    </message>
     <message>
         <source>Interface Theme</source>
         <translation>介面主題</translation>

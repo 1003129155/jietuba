@@ -190,7 +190,7 @@ std::vector<NavItem> nav_items() {
         {"screen_annotation", ResourceManager::get_icon_path(QString::fromUtf8("画笔.svg")), "Screen Annotation", 12, NavigationItemPosition::TOP},
         {"clipboard", FluentIcon::Paste, "Clipboard", 2, NavigationItemPosition::TOP},
         {"translation", FluentIcon::Language, "Translation", 4, NavigationItemPosition::TOP},
-        {"appearance", FluentIcon::Brush, "Appearance", 3, NavigationItemPosition::TOP},
+        {"appearance", FluentIcon::Brush, "Interface", 3, NavigationItemPosition::TOP},
         {"log", FluentIcon::History, "Log", 5, NavigationItemPosition::TOP},
         {"other", FluentIcon::Application, "Other", 6, NavigationItemPosition::TOP},
         {"about", FluentIcon::Info, "About", 8, NavigationItemPosition::BOTTOM},
@@ -869,6 +869,7 @@ void SettingsDialog::reset_long_screenshot_page() {
     if (auto *toggle = attr_widget("info_hide_on_drag_toggle")) set_checked(toggle, defaults.value("screenshot_info_hide_on_drag").toBool());
 }
 
+// The language stays: a reset must not leave the user in front of a language they cannot read.
 void SettingsDialog::reset_appearance_page() {
     const auto &defaults = config_manager->app_defaults();
     select_data(attr<QComboBox>("_ui_theme_combo"), defaults.value("ui_theme_mode", "system"));
@@ -878,13 +879,6 @@ void SettingsDialog::reset_appearance_page() {
         appearance_theme_color = QColor(defaults.value("theme_color").toString());
         update_color_btn(attr_widget("_theme_color_btn"), *appearance_theme_color);
     }
-    if (appearance_mask_color) {
-        appearance_mask_color = QColor(defaults.value("mask_color_r").toInt(), defaults.value("mask_color_g").toInt(), defaults.value("mask_color_b").toInt());
-        update_color_btn(attr_widget("_mask_color_btn"), *appearance_mask_color);
-    }
-    select_data(attr<QComboBox>("_selection_border_combo"), defaults.value("selection_border_width"));
-    select_data(attr<QComboBox>("_selection_handle_combo"), defaults.value("selection_handle_style"));
-    select_data(attr<QComboBox>("_selection_handle_size_combo"), defaults.value("selection_handle_size"));
     select_data(attr<QComboBox>("_color_picker_style_combo"), defaults.value("color_picker_style"));
 }
 
@@ -914,6 +908,13 @@ void SettingsDialog::reset_screenshot_settings_page() {
                                          std::make_pair("magnifier_grid_toggle", "magnifier_grid"), std::make_pair("magnifier_selection_toggle", "magnifier_selection"),
                                          std::make_pair("magnifier_hint_toggle", "magnifier_hint")})
         if (auto *toggle = attr_widget(attr_name)) set_checked(toggle, defaults.value(key).toBool());
+    if (appearance_mask_color) {
+        appearance_mask_color = QColor(defaults.value("mask_color_r").toInt(), defaults.value("mask_color_g").toInt(), defaults.value("mask_color_b").toInt());
+        update_color_btn(attr_widget("_mask_color_btn"), *appearance_mask_color);
+    }
+    select_data(attr<QComboBox>("_selection_border_combo"), defaults.value("selection_border_width"));
+    select_data(attr<QComboBox>("_selection_handle_combo"), defaults.value("selection_handle_style"));
+    select_data(attr<QComboBox>("_selection_handle_size_combo"), defaults.value("selection_handle_size"));
     if (auto *label = attr_widget("save_path_lbl")) set_text(label, defaults.value("screenshot_save_path").toString());
     if (auto *combo = attr<QComboBox>("screenshot_format_combo"))
         combo->setCurrentIndex(std::max<int>(0, QStringList{"PNG", "JPG", "BMP", "WEBP", "PDF"}.indexOf(defaults.value("screenshot_format").toString().toUpper())));
@@ -968,6 +969,12 @@ void SettingsDialog::reset_clipboard_page() {
     refresh_behavior_controls(true, {}, CLIPBOARD_BEHAVIOR_KEYS);
     select_clipboard_separator(this, defaults.value("clipboard_multi_paste_separator").toString());
     if (clipboard_special_paste_entries) clipboard_special_paste_entries = special_paste::default_entries();
+    if (clip_theme_name) {
+        clip_theme_name = defaults.value("clipboard_theme").toString();
+        apply_clip_theme_btn_style(attr_widget("_clip_theme_btn"), *clip_theme_name);
+    }
+    select_data(attr<QComboBox>("_clip_font_combo"), defaults.value("clipboard_font_size"));
+    select_data(attr<QComboBox>("_clip_opacity_combo"), defaults.value("clipboard_window_opacity"));
 }
 
 /// ── Saving ──
@@ -1688,9 +1695,11 @@ void SettingsDialog::refresh_appearance_controls(const std::function<QVariant(co
         select_data(attr<QComboBox>(attr_name), value_of(key));
     if (has_attr("_theme_color_btn")) {
         appearance_theme_color = value_of("theme_color").value<QColor>();
+        update_color_btn(attr_widget("_theme_color_btn"), *appearance_theme_color);
+    }
+    if (has_attr("_mask_color_btn")) {
         const QColor mc = value_of("mask_color").value<QColor>();
         appearance_mask_color = QColor(mc.red(), mc.green(), mc.blue());
-        update_color_btn(attr_widget("_theme_color_btn"), *appearance_theme_color);
         update_color_btn(attr_widget("_mask_color_btn"), *appearance_mask_color);
     }
 }

@@ -78,6 +78,13 @@ bool send_ctrl_v() {
     return true;
 }
 
+int paste_delay_ms() {
+    static const UINT html = RegisterClipboardFormatW(L"HTML Format"), rtf = RegisterClipboardFormatW(L"Rich Text Format");
+    const bool formatted_text =
+        IsClipboardFormatAvailable(CF_UNICODETEXT) && (IsClipboardFormatAvailable(html) || IsClipboardFormatAvailable(rtf));
+    return formatted_text ? 150 : 50;
+}
+
 void paste_to_target(Hwnd hwnd) {
     if (test_handler()) {
         test_handler()(hwnd);

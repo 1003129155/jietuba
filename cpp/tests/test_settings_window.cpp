@@ -15,6 +15,7 @@
 #include "settings/settings_transfer.h"
 #include "settings/tool_settings.h"
 #include "translation/speech_service.h"
+#include "core/theme.h"
 #include "core/ui_scale.h"
 #include "core/updater_process.h"
 #include "ui/color_picker_dialog.h"
@@ -1226,6 +1227,7 @@ private slots:
         SettingsDialog dialog(config_, config_->get_hotkey());
         QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/color_picker_style"));
         dialog.show();
+        dialog.on_nav_changed(1, "capture");
         dialog.on_nav_changed(3, "appearance");
         auto *combo = dialog.attr<QComboBox>("_color_picker_style_combo");
         QVERIFY(combo);
@@ -1268,6 +1270,86 @@ private slots:
         combo->setCurrentIndex(combo->findData(QString("system")));
         reset_page(dialog);
         QCOMPARE(combo->currentData().toString(), QString("modern"));
+        dialog.hide();
+    }
+
+    // Each page holds the appearance of its own feature and resets only that; what spans features stays on the appearance page.
+    void appearanceSettingsBelongToTheirPages() {
+        auto &theme = get_theme();
+        const auto &defaults = config_->app_defaults();
+        const QColor default_mask(defaults.value("mask_color_r").toInt(), defaults.value("mask_color_g").toInt(), defaults.value("mask_color_b").toInt());
+        const auto restore = qScopeGuard([this, &theme, color = theme.theme_color(), mask = theme.mask_color(), width = theme.selection_border_width(),
+                                          style = theme.selection_handle_style(), size = theme.selection_handle_size(), clip_theme = config_->get_clipboard_theme(),
+                                          font = config_->get_clipboard_font_size(), opacity = config_->get_clipboard_window_opacity(),
+                                          language = config_->get_language()] {
+            config_->set_language(language);
+            theme.set_theme_color(color);
+            theme.set_mask_color(mask);
+            theme.set_selection_border_width(width);
+            theme.set_selection_handle_style(style);
+            theme.set_selection_handle_size(size);
+            config_->set_clipboard_theme(clip_theme);
+            config_->set_clipboard_font_size(font);
+            config_->set_clipboard_window_opacity(opacity);
+        });
+        theme.set_theme_color(QColor("#102030"));
+        theme.set_mask_color(QColor(1, 2, 3));
+        theme.set_selection_border_width(3);
+        theme.set_selection_handle_style(ThemeManager::HANDLES_NONE);
+        theme.set_selection_handle_size(ThemeManager::HANDLE_SIZE_LARGE);
+        config_->set_language("ko");
+        config_->set_clipboard_theme("dark");
+        config_->set_clipboard_font_size(24);
+        config_->set_clipboard_window_opacity(60);
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.show();
+        const auto on_page = [&dialog](const QString &attr, int page) {
+            const auto *widget = dialog.attr_widget(attr);
+            return widget && dialog.content_stack->widget(page)->isAncestorOf(widget);
+        };
+
+        dialog.on_nav_changed(1, "capture");
+        for (const char *name : {"_mask_color_btn", "_selection_border_combo", "_selection_handle_combo", "_selection_handle_size_combo"})
+            QVERIFY2(on_page(name, 1), name);
+        // Showing the window again reads the settings and leaves what an unbuilt page holds alone.
+        theme.set_mask_color(QColor(4, 5, 6));
+        dialog.hide();
+        dialog.show();
+        QCOMPARE(*dialog.appearance_mask_color, QColor(4, 5, 6));
+        QVERIFY(!dialog.appearance_theme_color);
+        QVERIFY(!dialog.has_unsaved_changes());
+
+        dialog.on_nav_changed(2, "clipboard");
+        for (const char *name : {"_clip_theme_btn", "_clip_font_combo", "_clip_opacity_combo"}) QVERIFY2(on_page(name, 2), name);
+        dialog.on_nav_changed(3, "appearance");
+        for (const char *name : {"language_combo", "_ui_theme_combo", "_theme_color_btn", "_ui_scale_combo", "_dialog_scale_combo", "_color_picker_style_combo"})
+            QVERIFY2(on_page(name, 3), name);
+
+        reset_page(dialog);
+        QCOMPARE(dialog.attr<QComboBox>("language_combo")->currentData().toString(), QString("ko"));
+        QCOMPARE(config_->get_language(), QString("ko"));
+        QCOMPARE(theme.theme_color(), QColor(defaults.value("theme_color").toString()));
+        QCOMPARE(theme.selection_border_width(), 3);
+        QCOMPARE(config_->get_clipboard_theme(), QString("dark"));
+
+        theme.set_theme_color(QColor("#102030"));
+        dialog.hide();
+        dialog.show();
+        dialog.on_nav_changed(1, "capture");
+        reset_page(dialog);
+        const QColor mask = theme.mask_color();
+        QCOMPARE(QColor(mask.red(), mask.green(), mask.blue()), default_mask);
+        QCOMPARE(theme.selection_border_width(), defaults.value("selection_border_width").toInt());
+        QCOMPARE(theme.selection_handle_style(), defaults.value("selection_handle_style").toString());
+        QCOMPARE(theme.selection_handle_size(), defaults.value("selection_handle_size").toString());
+        QCOMPARE(theme.theme_color(), QColor("#102030"));
+        QCOMPARE(config_->get_clipboard_font_size(), qint64(24));
+
+        dialog.on_nav_changed(2, "clipboard");
+        reset_page(dialog);
+        QCOMPARE(config_->get_clipboard_theme(), defaults.value("clipboard_theme").toString());
+        QCOMPARE(config_->get_clipboard_font_size(), defaults.value("clipboard_font_size").toLongLong());
+        QCOMPARE(config_->get_clipboard_window_opacity(), defaults.value("clipboard_window_opacity").toLongLong());
         dialog.hide();
     }
 
@@ -5627,7 +5709,7 @@ private slots:
         QStringList titles;
         for (auto *group : groups) titles << group_title_of(group);
         QCOMPARE(nav->subItemTitles("capture"), titles);
-        QCOMPARE(titles.size(), 9);
+        QCOMPARE(titles.size(), 10);
 
         // A hidden group is not listed, and comes back when shown.
         groups[1]->hide();

@@ -1,5 +1,6 @@
 #include "core/ui_scale.h"
 #include "core/file_names.h"
+#include "core/theme.h"
 #include "ui/settings_ui/file_name_dialog.h"
 #include "core/ui_theme.h"
 #include "ocr/ocr_manager.h"
@@ -49,6 +50,32 @@ void on_model_removed(SettingsDialog *dialog, PpocrModelDialog *window, const QS
         combo->setProperty("selected", OCRManager::ENGINE_AUTO);
         window->show_status(dialog->tr_text("The deleted model was selected for OCR, so OCR now uses Auto."));
     }
+}
+
+// Mask colour, selection border and handles.
+void build_appearance_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
+    auto &theme = get_theme();
+    const QColor mask = theme.mask_color();
+    add_color_card(dialog, grp, FluentIcon::Brush, "Mask Color", "Select Mask Color", dialog->appearance_mask_color, "_mask_color_btn",
+                   QColor(mask.red(), mask.green(), mask.blue()));
+
+    // Border width steps come from the theme manager rather than a list of their own here.
+    std::vector<std::pair<QString, QVariant>> widths;
+    for (int width : ThemeManager::BORDER_WIDTH_OPTIONS) widths.emplace_back(QString("%1px").arg(width), width);
+    add_combo_card(dialog, grp, FluentIcon::Edit, "Selection Border Width", "Thickness of the selection outline.", "_selection_border_combo", widths,
+                   theme.selection_border_width());
+    // Hidden handles are only not drawn; all eight directions still drag.
+    add_combo_card(dialog, grp, FluentIcon::Alignment, "Selection Handles", "Hidden handles can still be dragged to resize.", "_selection_handle_combo",
+                   {{dialog->tr_text("8 handles"), ThemeManager::HANDLES_ALL},
+                    {dialog->tr_text("4 corners"), ThemeManager::HANDLES_CORNERS},
+                    {dialog->tr_text("None"), ThemeManager::HANDLES_NONE}},
+                   theme.selection_handle_style());
+    // Diameter and ring width read as one, so only small / medium / large rather than two pixel settings.
+    add_combo_card(dialog, grp, FluentIcon::Edit, "Selection Handle Size", "Size of the selection handles.", "_selection_handle_size_combo",
+                   {{dialog->tr_text("Small"), ThemeManager::HANDLE_SIZE_SMALL},
+                    {dialog->tr_text("Medium"), ThemeManager::HANDLE_SIZE_MEDIUM},
+                    {dialog->tr_text("Large"), ThemeManager::HANDLE_SIZE_LARGE}},
+                   theme.selection_handle_size());
 }
 
 // Opens the model manager; file changes take effect at once, and the OCR list is refilled
@@ -282,6 +309,12 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     switch_card(dialog, grp_smart, FluentIcon::Sync, "Selection Switch Animation", "Slide the selection when it moves from one window or control to another.",
                 config->get_smart_selection_animation(), "smart_animation_toggle");
     layout->addWidget(grp_smart);
+    co_await next_piece;
+
+    // ── Appearance ──
+    auto *grp_appearance = new SettingsCardGroup(dialog->tr_text("Appearance"), view, "capture");
+    build_appearance_section(dialog, grp_appearance);
+    layout->addWidget(grp_appearance);
     co_await next_piece;
 
     // ── Magnifier ──

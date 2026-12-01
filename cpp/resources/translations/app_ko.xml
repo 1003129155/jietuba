@@ -80,6 +80,10 @@
         <translation>모양</translation>
     </message>
     <message>
+        <source>Interface</source>
+        <translation>화면</translation>
+    </message>
+    <message>
         <source>Translation</source>
         <translation>번역</translation>
     </message>
@@ -841,10 +845,6 @@ Replace it?</source>
     <message>
         <source>Off: Show via right-click toolbar button.</source>
         <translation>끔: 오른쪽 클릭 메뉴의 도구 모음 버튼으로 표시합니다.</translation>
-    </message>
-    <message>
-        <source>Language</source>
-        <translation>언어</translation>
     </message>
     <message>
         <source>Display Language</source>
@@ -4301,10 +4301,6 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>합친 내용을 새 항목으로 기록에 추가합니다</translation>
     </message>
     <message>
-        <source>💡 The clipboard window's theme, font size and opacity are on the Appearance page.</source>
-        <translation>💡 클립보드 창의 테마, 글꼴 크기, 불투명도는 '모양' 페이지에서 설정합니다.</translation>
-    </message>
-    <message>
         <source>History Limit</source>
         <translation>기록 한도</translation>
     </message>
@@ -5481,7 +5477,6 @@ This action cannot be undone.</source>
     <message><source>Mask Color</source><translation>마스크 색상</translation></message>
     <message><source>The overlay color for unselected area. Supports transparency.</source><translation>선택되지 않은 영역의 오버레이 색상입니다. 투명도를 지원합니다.</translation></message>
     <message><source>Reset to Defaults</source><translation>기본값으로 재설정</translation></message>
-    <message><source>💡 Hint: Color changes take effect on the next screenshot.</source><translation>💡 팁: 색상 변경은 다음 스크린샷부터 적용됩니다.</translation></message>
     <!-- Clipboard Appearance -->
     <message><source>Theme</source><translation>테마</translation></message>
     <message><source>Font Size</source><translation>글꼴 크기</translation></message>
@@ -5696,10 +5691,6 @@ Replace: move the current data there; the data already in that folder will be de
 <!-- ========== Application UI Theme ========== -->
 <context>
     <name>SettingsDialog</name>
-    <message>
-        <source>Application</source>
-        <translation>애플리케이션</translation>
-    </message>
     <message>
         <source>Interface Theme</source>
         <translation>화면 테마</translation>

@@ -1337,7 +1337,7 @@ impl ClipboardManager {
     /// 把几条记录合成一份内容写进剪贴板（多选粘贴）
     ///
     /// 文本按分隔符拼接，HTML、RTF 各合成一份，文件取并集；选中的全是图片时拼成
-    /// 一张，否则图片不参与。
+    /// 一张，只有文本和图片时图片按顺序放进 HTML，其余情况图片不参与。
     ///
     /// Returns:
     ///     list[int]: 实际用上的记录 ID；什么都没写进剪贴板时为空
@@ -1407,7 +1407,7 @@ fn paste_items_impl(db: &Mutex<Database>, ids: &[i64], options: &MultiPasteOptio
     let (formats, used) = if all_images {
         stitched_image_formats(db, &items, &images_dir, options.vertical)?
     } else {
-        merged_formats(db, &items, options)
+        merged_formats(db, &items, &images_dir, options)
     };
     if formats.is_empty() || !win_clipboard::write(&formats) {
         return Ok(Vec::new());
@@ -1434,11 +1434,32 @@ fn stored_format<'a>(formats: &'a [(u32, String, Vec<u8>)], name: &str) -> Optio
         .map(|(_, _, data)| data.as_slice())
 }
 
-/// 文本、文件记录合并成的格式，以及用上的记录 ID
+/// 图片记录在合并 HTML 里的片段。图片文件在时只引用它，不读图
+#[cfg(target_os = "windows")]
+fn image_html(db: &Mutex<Database>, item: &PyClipboardItem, images_dir: &std::path::Path) -> Option<multi_paste::HtmlPart> {
+    let file = item.image_id.as_deref()
+        .map(|id| image_file(images_dir, id))
+        .filter(|path| path.is_file());
+    let src = if let Some(path) = file {
+        multi_paste::file_url(&path.to_string_lossy())
+    } else {
+        let formats = db.lock().get_formats(item.id).unwrap_or_default();
+        let png = match stored_format(&formats, "PNG") {
+            Some(png) => png.to_vec(),
+            None => fast_png(&win_clipboard::decode_image(
+                None, stored_format(&formats, "CF_DIBV5"), stored_format(&formats, "CF_DIB"))?).ok()?,
+        };
+        multi_paste::png_data_url(&png)
+    };
+    Some(multi_paste::HtmlPart::from_image(&src))
+}
+
+/// 文本、文件记录合并成的格式，以及用上的记录 ID；只有文本和图片时，图片也放进 HTML
 #[cfg(target_os = "windows")]
 fn merged_formats(
     db: &Mutex<Database>,
     items: &[PyClipboardItem],
+    images_dir: &std::path::Path,
     options: &MultiPasteOptions,
 ) -> (Vec<(u32, Vec<u8>)>, Vec<i64>) {
     use multi_paste::{HtmlPart, RtfSource};
@@ -1451,10 +1472,23 @@ fn merged_formats(
     }
 
     let rich = options.with_html && !options.plain_text;
+    // 有文件时不放图片：多出来的 HTML 会让先认 HTML 的程序贴不出文件
+    let with_images = rich
+        && items.iter().any(|item| item.content_type == "text")
+        && items.iter().all(|item| matches!(item.content_type.as_str(), "text" | "image"));
     let mut texts = Vec::new();
+    // (排在第几条文本前面, 片段)
+    let mut images = Vec::new();
     let mut file_lists = Vec::new();
     let mut used = Vec::new();
     for item in items {
+        if with_images && item.content_type == "image" {
+            if let Some(html) = image_html(db, item, images_dir) {
+                images.push((texts.len(), html));
+                used.push(item.id);
+            }
+            continue;
+        }
         if !matches!(item.content_type.as_str(), "text" | "file") {
             continue;
         }
@@ -1496,10 +1530,13 @@ fn merged_formats(
         let text = multi_paste::join_text(&plain, &options.separator);
         formats.push((CF_UNICODETEXT, win_clipboard::encode_unicode(&text)));
         // 有一条带富文本就生成整份，其余条目按纯文本转进去，免得贴进 Word 时只剩带格式的那几条
-        if texts.iter().any(|piece| piece.html.is_some()) {
-            let parts: Vec<HtmlPart> = texts.iter()
+        if !images.is_empty() || texts.iter().any(|piece| piece.html.is_some()) {
+            let mut parts: Vec<HtmlPart> = texts.iter()
                 .map(|piece| piece.html.clone().unwrap_or_else(|| HtmlPart::from_text(&piece.text)))
                 .collect();
+            for (index, html) in images.into_iter().rev() {
+                parts.insert(index, html);
+            }
             let html = cf_html::encode(&multi_paste::merge_html(&parts, &options.separator));
             formats.push((win_clipboard::register_format(cf_html::FORMAT_NAME), html));
         }
@@ -1519,6 +1556,18 @@ fn merged_formats(
         formats.push((CF_HDROP, win_clipboard::build_hdrop(&multi_paste::union_files(&file_lists))));
     }
     (formats, used)
+}
+
+/// 快速压缩：图可能很大，用户在等这一步
+#[cfg(target_os = "windows")]
+fn fast_png(image: &image::RgbaImage) -> image::ImageResult<Vec<u8>> {
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+    use image::ImageEncoder;
+
+    let mut png = Vec::new();
+    PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Adaptive)
+        .write_image(image.as_raw(), image.width(), image.height(), image::ExtendedColorType::Rgba8)?;
+    Ok(png)
 }
 
 /// 全是图片时拼成一张，写 PNG 和 CF_DIBV5
@@ -1569,15 +1618,7 @@ fn stitched_image_formats(
         offset += if vertical { source_height } else { source_width };
     }
 
-    // 快速压缩：图可能很大，用户在等这一步
-    let mut png = Vec::new();
-    {
-        use image::codecs::png::{CompressionType, FilterType, PngEncoder};
-        use image::ImageEncoder;
-        PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Adaptive)
-            .write_image(canvas.as_raw(), width, height, image::ExtendedColorType::Rgba8)
-            .map_err(|e| format!("编码拼接图片失败: {e}"))?;
-    }
+    let png = fast_png(&canvas).map_err(|e| format!("编码拼接图片失败: {e}"))?;
     let dibv5 = win_clipboard::rgba_to_dibv5(&canvas);
     drop(canvas);
     Ok((vec![(win_clipboard::register_format("PNG"), png), (win_clipboard::CF_DIBV5, dibv5)], used))

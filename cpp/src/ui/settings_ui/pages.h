@@ -96,7 +96,10 @@ extern const std::set<QString> SCREEN_ANNOTATION_BEHAVIOR_KEYS;
 
 // page_appearance: fills a swatch button with a colour.
 void update_color_btn(QWidget *btn, const QColor &color);
-// page_appearance: fills a swatch button with a clipboard theme's two colours.
+// page_appearance: a card picking an opaque colour into one of the dialog's appearance colours, its swatch under attr.
+void add_color_card(SettingsDialog *dialog, SettingsCardGroup *grp, FluentIcon icon, const char *title, const char *picker_title, std::optional<QColor> &color,
+                    const QString &attr, const QColor &initial);
+// page_clipboard: fills a swatch button with a clipboard theme's two colours.
 void apply_clip_theme_btn_style(QWidget *btn, const QString &name);
 
 // page_clipboard: the database and images size as text, empty when unavailable. Scans the disk.

@@ -68,7 +68,8 @@
 2 ui/selection_info/rounded_corners.cpp
 1 ui/settings_ui/color_format_dialog.cpp
 8 ui/settings_ui/page_about.cpp
-3 ui/settings_ui/page_appearance.cpp
+1 ui/settings_ui/page_appearance.cpp
+2 ui/settings_ui/page_clipboard.cpp
 3 ui/settings_ui/page_translation.cpp
 2 ui/settings_ui/search.cpp
 15 ui/text_settings_panel.cpp

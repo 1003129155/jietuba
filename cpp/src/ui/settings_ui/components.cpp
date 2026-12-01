@@ -90,6 +90,18 @@ SwitchSettingCard *add_switch_card(SettingsDialog *dialog, SettingsCardGroup *gr
     return card;
 }
 
+ComboBox *add_combo_card(SettingsDialog *dialog, SettingsCardGroup *grp, FluentIcon icon, const char *title, const char *content, const QString &attr,
+                         const std::vector<std::pair<QString, QVariant>> &items, const QVariant &current) {
+    auto *card = new SettingCard(icon, dialog->tr_text(title), content ? dialog->tr_text(content) : QString(), grp);
+    auto *combo = new ComboBox(card->controlContainer);
+    for (const auto &[label, value] : items) combo->addItem(label, value);
+    combo->setCurrentIndex(std::max(0, combo->findData(current)));
+    dialog->set_attr(attr, combo);
+    card->addControl(combo);
+    grp->addSettingCard(card);
+    return combo;
+}
+
 std::pair<QScrollArea *, QWidget *> page_scroll_area(SettingsDialog *dialog) {
     auto *area = new QScrollArea(dialog ? dialog->content_stack : nullptr);
     // Keep the card width steady when switching pages. The dialog hides the disabled handle.

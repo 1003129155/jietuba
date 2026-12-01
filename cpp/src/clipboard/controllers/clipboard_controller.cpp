@@ -283,7 +283,7 @@ void ClipboardController::send_paste_keystroke(bool explicit_paste) {
     if (!explicit_paste && !auto_paste_enabled) return;
     const Hwnd target_hwnd = foreground_tracker_.target_hwnd();
     // Delayed so the clipboard window is closed or hidden and cannot take the focus back.
-    QTimer::singleShot(50, [target_hwnd] { paste_to_target(target_hwnd); });
+    QTimer::singleShot(paste_delay_ms(), [target_hwnd] { paste_to_target(target_hwnd); });
 }
 
 bool ClipboardController::paste_item(qint64 item_id, const CloseCallback &on_close_callback, bool explicit_paste) {
@@ -339,13 +339,17 @@ bool ClipboardController::paste_items(const QList<qint64> &item_ids, const Close
     const bool move_to_top = config->get_clipboard_move_to_top_on_paste() && shows_history();
     const QString separator = config->get_clipboard_multi_paste_separator();
     const bool keep_in_history = config->get_clipboard_multi_paste_keep_merged();
-    bool stitching = !plain_text && !ordered.isEmpty();
+    bool in_background = !plain_text && !ordered.isEmpty(), has_images = false, has_texts = false;
     for (qint64 item_id : ordered) {
         const auto item = loaded_item(item_id);
-        if (!item || item->content_type != "image") stitching = false;
+        if (item && item->content_type == "image") has_images = true;
+        else if (item && item->content_type == "text") has_texts = true;
+        else in_background = false;
     }
-    if (stitching) {
-        // Stitching decodes and re-encodes whole images, so it runs in the background and the window closes first.
+    if (has_texts && !(has_images && paste_with_html)) in_background = false;
+    if (in_background) {
+        // Only images, or images among texts: whole images may be decoded and re-encoded, so this runs in the background
+        // and the window closes first.
         if (on_close_callback) on_close_callback();
         QPointer<ClipboardController> guard(this);
         const bool with_html = paste_with_html;
@@ -377,7 +381,7 @@ void ClipboardController::on_multi_paste_finished(const QList<qint64> &used, boo
         return;
     }
     log_info(T("已合并粘贴 {count} 项", {{"count", static_cast<int>(used.size())}}), "Clipboard");
-    // A group may be on show by the time stitching ends; the history order must not reorder a group.
+    // A group may be on show by the time the merge ends; the history order must not reorder a group.
     if (move_to_top && shows_history()) move_items_to_top(used);
     send_paste_keystroke(explicit_paste);
 }

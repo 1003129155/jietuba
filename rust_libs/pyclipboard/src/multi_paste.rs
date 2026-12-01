@@ -1,7 +1,8 @@
 //! 多选粘贴：几条记录合成一份剪贴板内容。
 //!
 //! 文本按分隔符拼接；HTML、RTF 各合成一份完整文档，本来没有这种格式的条目按纯文本
-//! 转进去，贴到只认富文本的地方也一条不少；文件取并集；全是图片时拼成一张。
+//! 转进去，贴到只认富文本的地方也一条不少；文件取并集；全是图片时拼成一张，只和文本
+//! 一起选中时放进 HTML。
 
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
@@ -51,6 +52,12 @@ pub struct HtmlPart {
 impl HtmlPart {
     pub fn from_text(text: &str) -> Self {
         Self { fragment: text_to_html(text), ..Self::default() }
+    }
+
+    /// 一张图片；src 用 file_url 或 png_data_url 生成
+    pub fn from_image(src: &str) -> Self {
+        let src = src.replace('&', "&amp;").replace('"', "&quot;");
+        Self { fragment: format!("<img src=\"{src}\">"), ..Self::default() }
     }
 
     /// CF_HTML 原始数据；头部给的片段范围不可用时按注释标记和 <body> 找
@@ -182,6 +189,21 @@ pub fn text_to_html(text: &str) -> String {
         }
     }
     html
+}
+
+/// 本地文件的 file: 地址。只转义会改变含义的字符：有的程序不解码，直接拿去当路径用
+pub fn file_url(path: &str) -> String {
+    let path = path.replace('\\', "/").replace('%', "%25").replace('#', "%23");
+    match path.strip_prefix("//") {
+        Some(share) => format!("file://{share}"),
+        None => format!("file:///{path}"),
+    }
+}
+
+/// 没有文件可引用的图片，内容直接写进地址
+pub fn png_data_url(png: &[u8]) -> String {
+    use base64::Engine;
+    format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png))
 }
 
 /// 不区分 ASCII 大小写查找；needle 以 ASCII 开头，找到的位置必是字符边界
@@ -1215,6 +1237,20 @@ mod tests {
         let merged = String::from_utf8(merged).unwrap();
         assert!(merged.contains(r"{\plain \uc1 \{\u20013?\}\\\tab z}{\plain \uc1 --\par }{x}"), "{merged}");
         assert!(merge_rtf(&[RtfSource::Text("a"), RtfSource::Rtf(b"not rtf", "b")], "").is_none());
+    }
+
+    #[test]
+    fn file_urls_escape_only_what_changes_the_meaning() {
+        assert_eq!(file_url(r"C:\我的 图\a#1%20.png"), "file:///C:/我的 图/a%231%2520.png");
+        assert_eq!(file_url(r"\\nas\share\a.png"), "file://nas/share/a.png");
+    }
+
+    #[test]
+    fn images_take_their_place_between_texts() {
+        let image = HtmlPart::from_image("file:///C:/a&b.png");
+        let merged = merge_html(&[HtmlPart::from_text("<1>"), image, HtmlPart::from_text("2")], "\n");
+        assert!(merged.contains(r#"<!--StartFragment-->&lt;1&gt;<br><img src="file:///C:/a&amp;b.png"><br>2<!--EndFragment-->"#), "{merged}");
+        assert_eq!(png_data_url(b"abc"), "data:image/png;base64,YWJj");
     }
 
     #[test]
