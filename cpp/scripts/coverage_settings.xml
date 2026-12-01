@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The collector fails on compiler-generated coroutine functions and drops the whole program's data. -->
+<Configuration>
+  <CodeCoverage>
+    <Functions>
+      <Exclude>
+        <Function>.*\$_(Destroy|Resume)Coro\$.*</Function>
+      </Exclude>
+    </Functions>
+  </CodeCoverage>
+</Configuration>
