@@ -933,6 +933,14 @@ Replace it?</source>
         <translation>付費訂閱使用者請啟用</translation>
     </message>
     <message>
+        <source>Use Machine Translation</source>
+        <translation>使用機器翻譯</translation>
+    </message>
+    <message>
+        <source>Has a free quota every month; off uses the large model</source>
+        <translation>每月提供免費額度；關閉時使用大型語言模型翻譯</translation>
+    </message>
+    <message>
         <source>Amazon Translate</source>
         <translation>Amazon Translate</translation>
     </message>

@@ -265,6 +265,7 @@ SETTING(azure_translate_region, "translation/providers/azure/region", QString, "
 SETTING(azure_translate_endpoint, "translation/providers/azure/endpoint", QString, "", Import, Gen, Trim)
 SETTING(baidu_translate_appid, "translation/providers/baidu/appid", QString, "", Import, Gen, Trim)
 SETTING(baidu_translate_secret_key, "translation/providers/baidu/secret_key", QString, "", Import, Gen, Trim)
+SETTING(baidu_translate_machine, "translation/providers/baidu/machine_translation", bool, false, Import, Gen, Gen)
 SETTING(volcengine_translate_access_key, "translation/providers/volcengine/access_key_id", QString, "", Import, Gen, Trim)
 SETTING(volcengine_translate_secret_key, "translation/providers/volcengine/secret_access_key", QString, "", Import, Gen, Trim)
 SETTING(volcengine_translate_quota_enabled, "translation/providers/volcengine/quota_enabled", bool, true, Import, Gen, Gen)

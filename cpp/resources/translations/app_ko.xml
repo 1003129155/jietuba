@@ -933,6 +933,14 @@ Replace it?</source>
         <translation>DeepL 유료 구독이 있는 경우 활성화하세요</translation>
     </message>
     <message>
+        <source>Use Machine Translation</source>
+        <translation>기계 번역 사용</translation>
+    </message>
+    <message>
+        <source>Has a free quota every month; off uses the large model</source>
+        <translation>매달 무료 한도가 있습니다. 끄면 대형 언어 모델로 번역합니다</translation>
+    </message>
+    <message>
         <source>Amazon Translate</source>
         <translation>Amazon Translate</translation>
     </message>

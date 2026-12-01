@@ -397,6 +397,18 @@ private slots:
                  std::optional(TranslationErrorCode::NOT_CONFIGURED));
     }
 
+    // The same endpoint serves both: only machine translation names a model.
+    void baiduAsksForMachineTranslationByModelType() {
+        const TranslationRequest request("Save", "ja");
+        const BaiduTranslateProvider large({{"appid", "id"}, {"secret_key", "key"}});
+        QVERIFY(!large.request_body("Save", request, 123456).contains("model_type"));
+        const BaiduTranslateProvider machine({{"appid", "id"}, {"secret_key", "key"}, {"machine", true}});
+        const auto body = machine.request_body("Save", request, 123456);
+        QCOMPARE(body.value("model_type").toString(), QString("nmt"));
+        QCOMPARE(body.value("to").toString(), QString("jp"));
+        QCOMPARE(body.value("sign").toString(), machine.sign("Save", 123456));
+    }
+
     void anOpenAiCompatibleServiceTranslatesAndListsModels() {
         CustomLLMProvider llm({{"api_key", "k"}, {"base_url", server_->url("/v1/")}, {"model", "local-model"}});
         QVERIFY(llm.is_configured());

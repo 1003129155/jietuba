@@ -2264,6 +2264,27 @@ private slots:
         QCOMPARE(rows, 1);
     }
 
+    // Baidu's machine translation switch is on its card, off by default, and what it shows,
+    // saved or not, is what the provider is built with.
+    void baiduMachineTranslationSwitchReachesTheProvider() {
+        const auto restore = qScopeGuard([this] { config_->set_accessor_value("baidu_translate_machine", false); });
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.show();
+        dialog.on_nav_changed(4, "translation");
+        show_translation_provider(&dialog, "baidu");
+        auto *toggle = qobject_cast<SwitchButton *>(dialog.provider_field_widgets->value("baidu_translate_machine").data());
+        QVERIFY(toggle && toggle->isVisible() && !toggle->isChecked());
+        QVERIFY(!config_->get_translation_provider_config("baidu").value("machine").toBool());
+
+        toggle->setChecked(true);
+        const auto fields = provider_fields::provider_fields(*dialog.translation_registry, "baidu");
+        const auto pending = provider_fields::pending_config(config_, fields, *dialog.provider_field_widgets);
+        QVERIFY(pending->get_translation_provider_config("baidu").value("machine").toBool());
+
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(config_->get_translation_provider_config("baidu").value("machine").toBool());
+    }
+
     // Rarely changed settings are folded under Advanced; the settings needed to work are not.
     void advancedFoldsTheRarelyChangedSettings() {
         SettingsDialog dialog(config_, config_->get_hotkey());

@@ -935,6 +935,14 @@ Replace it?</source>
         <translation>DeepL有料プランをお持ちの場合に有効にしてください</translation>
     </message>
     <message>
+        <source>Use Machine Translation</source>
+        <translation>機械翻訳を使う</translation>
+    </message>
+    <message>
+        <source>Has a free quota every month; off uses the large model</source>
+        <translation>毎月の無料枠があります。オフでは大規模言語モデルで翻訳します</translation>
+    </message>
+    <message>
         <source>Amazon Translate</source>
         <translation>Amazon Translate</translation>
     </message>

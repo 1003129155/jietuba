@@ -934,6 +934,14 @@ Replace it?</translation>
         <translation>Enable if you have a paid DeepL subscription</translation>
     </message>
     <message>
+        <source>Use Machine Translation</source>
+        <translation>Use Machine Translation</translation>
+    </message>
+    <message>
+        <source>Has a free quota every month; off uses the large model</source>
+        <translation>Has a free quota every month; off uses the large model</translation>
+    </message>
+    <message>
         <source>Amazon Translate</source>
         <translation>Amazon Translate</translation>
     </message>
