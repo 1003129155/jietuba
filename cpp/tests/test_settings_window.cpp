@@ -1505,6 +1505,25 @@ private slots:
         }
     }
 
+    void theClickOutsideSwitchStartsFromTheOldPasteSwitch() {
+        const auto split = [&](const std::function<void(QSettings &)> &before) {
+            QFile::remove(dir_.filePath("split.ini"));
+            QSettings settings(dir_.filePath("split.ini"), QSettings::IniFormat);
+            before(settings);
+            ToolSettingsManager config(settings);
+            config.split_clipboard_close_switch();
+            return std::pair{config.get_clipboard_close_on_click_outside(), settings.contains("clipboard/close_on_click_outside")};
+        };
+        QCOMPARE(split([](QSettings &s) { s.setValue("clipboard/close_after_paste", false); }), std::pair(false, true));
+        QCOMPARE(split([](QSettings &s) { s.setValue("clipboard/close_after_paste", true); }), std::pair(true, true));
+        QCOMPARE(split([](QSettings &) {}), std::pair(true, false));
+        QCOMPARE(split([](QSettings &s) {
+                     s.setValue("clipboard/close_after_paste", false);
+                     s.setValue("clipboard/close_on_click_outside", true);
+                 }),
+                 std::pair(true, true));
+    }
+
     // New settings take Ctrl+1 to Ctrl+5; settings from earlier versions keep the hotkeys they had.
     void olderSettingsKeepTheirHotkeyDefaults() {
         const auto open = [&](const QString &name, const std::function<void(QSettings &)> &before) {

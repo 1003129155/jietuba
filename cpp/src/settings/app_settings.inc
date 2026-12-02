@@ -209,6 +209,7 @@ SETTING(ocr_upscale_factor, "app/ocr_upscale_factor", double, 2.0, Internal, Gen
 SETTING(clipboard_enabled, "clipboard/enabled", bool, true, Import, Gen, Gen)
 SETTING(clipboard_auto_paste, "clipboard/auto_paste", bool, true, Import, Gen, Gen)
 SETTING(clipboard_close_after_paste, "clipboard/close_after_paste", bool, true, Import, Gen, Gen)
+SETTING(clipboard_close_on_click_outside, "clipboard/close_on_click_outside", bool, true, Import, Gen, Gen)
 SETTING(clipboard_history_limit, "clipboard/history_limit", int, 1000, Import, Gen, Own)
 SETTING(clipboard_auto_cleanup, "clipboard/auto_cleanup", bool, true, Internal, Gen, Gen)
 SETTING(clipboard_special_paste, "app/clipboard_special_paste", QString, "", Import, Gen, Gen)

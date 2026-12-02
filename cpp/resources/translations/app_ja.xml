@@ -3079,6 +3079,10 @@ Replace it?</source>
         <translation>貼り付け後にウィンドウを閉じる</translation>
     </message>
     <message>
+        <source>Close When Clicking Outside</source>
+        <translation>外側をクリックしたら閉じる</translation>
+    </message>
+    <message>
         <source>Move to Top After Paste</source>
         <translation>貼り付け後に先頭へ移動</translation>
     </message>
@@ -4263,6 +4267,10 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>Turn off to paste several items in a row</source>
         <translation>オフにすると続けて何件も貼り付けられます</translation>
+    </message>
+    <message>
+        <source>Turn off to keep it open while you use other windows</source>
+        <translation>オフにすると他のウィンドウを使っている間も開いたままになります</translation>
     </message>
     <message>
         <source>Move to Top After Paste</source>

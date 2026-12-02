@@ -83,8 +83,9 @@ private slots:
         // Saving checks global hotkeys against the system; the default may be taken here.
         config_->set_hotkey("");
         config_->set_clipboard_hotkey("");
-        // Kept open after deactivation, which offscreen windows never get.
+        // Kept open after pasting and after deactivation.
         config_->set_clipboard_close_after_paste(false);
+        config_->set_clipboard_close_on_click_outside(false);
         QVERIFY(ClipboardManager::instance().is_available());
     }
 

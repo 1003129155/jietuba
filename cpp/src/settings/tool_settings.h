@@ -130,6 +130,9 @@ public:
     // Settings from before the Ctrl+1 to Ctrl+5 defaults store the older defaults of the
     // hotkeys they never set, so an update moves nobody's hotkeys. Once per settings file.
     void keep_older_hotkey_defaults();
+    // Close After Paste used to close the window on a click elsewhere as well; a settings file
+    // from then gives that switch the same value.
+    void split_clipboard_close_switch();
     // Reads and writes the settings file at path from now on (data_folder::move_settings_file).
     void use_settings_file(const QString &path);
     static bool is_absolute_save_path(const QString &value);

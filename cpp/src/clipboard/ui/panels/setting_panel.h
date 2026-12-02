@@ -25,6 +25,7 @@ struct SettingPanelOptions {
     int display_lines = 1;
     QString image_size = "small";
     bool close_after_paste = true;
+    bool close_on_click_outside = true;
     bool paste_with_html = true;
     std::function<void(const QString &)> on_set_theme;
     std::function<void(int)> on_set_font_size;
@@ -32,6 +33,7 @@ struct SettingPanelOptions {
     std::function<void(int)> on_set_display_lines;
     std::function<void(const QString &)> on_set_image_size;
     std::function<void(bool)> on_toggle_close_after_paste;
+    std::function<void(bool)> on_toggle_close_on_click_outside;
     std::function<void(bool)> on_toggle_paste_html;
     // The three actions close the panel first.
     std::function<void()> on_add_item;
@@ -112,6 +114,7 @@ public:
     QButtonGroup *lines_group = nullptr;
     QButtonGroup *image_group = nullptr;
     PanelSwitch *close_after_paste_switch = nullptr;
+    PanelSwitch *close_on_click_outside_switch = nullptr;
     PanelSwitch *paste_html_switch = nullptr;
     PanelActionButton *add_button = nullptr;
     PanelActionButton *clear_button = nullptr;

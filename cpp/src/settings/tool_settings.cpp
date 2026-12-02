@@ -338,6 +338,10 @@ void ToolSettingsManager::keep_older_hotkey_defaults() {
     }
     set_hotkey_defaults_version(CURRENT);
 }
+void ToolSettingsManager::split_clipboard_close_switch() {
+    if (qsettings.contains("clipboard/close_on_click_outside") || !qsettings.contains("clipboard/close_after_paste")) return;
+    set_clipboard_close_on_click_outside(get_clipboard_close_after_paste());
+}
 
 void ToolSettingsManager::use_settings_file(const QString &path) {
     qsettings.sync();

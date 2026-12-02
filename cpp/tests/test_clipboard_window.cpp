@@ -17,6 +17,7 @@
 #include "pin/pin_manager.h"
 #include "pin/pin_text_content.h"
 #include "pin/pin_window.h"
+#include "stub_input_hub.h"
 #include "ui/fluent_lite/inputs.h"
 #include <QBuffer>
 #include <QCursor>
@@ -170,6 +171,7 @@ private slots:
     void init() {
         QVERIFY(env_.fresh_database());
         env_.config->set_clipboard_close_after_paste(false);
+        env_.config->set_clipboard_close_on_click_outside(false);
         env_.config->set_clipboard_auto_paste(true);
         env_.config->set_clipboard_move_to_top_on_paste(true);
         env_.config->set_clipboard_show_metadata(true);
@@ -276,6 +278,80 @@ private slots:
         env_.config->set_clipboard_close_after_paste(true);
         click(ids[1]);
         QVERIFY(!window->isVisible());
+    }
+
+    void anotherWindowTakingTheFocusClosesItOnlyWithItsSwitch() {
+        add_texts({"a"});
+        QWidget other;
+        other.setGeometry(1200, 600, 100, 100);
+        other.show();
+        auto *window = open_window();
+        const auto switch_to = [](QWidget *target) {
+            target->activateWindow();
+            QTRY_VERIFY(target->isActiveWindow());
+        };
+        // Closing after paste alone does not close it on leaving.
+        env_.config->set_clipboard_close_after_paste(true);
+        switch_to(window);
+        switch_to(&other);
+        QTest::qWait(200);
+        QVERIFY(window->isVisible());
+
+        env_.config->set_clipboard_close_after_paste(false);
+        env_.config->set_clipboard_close_on_click_outside(true);
+        switch_to(window);
+        switch_to(&other);
+        QTRY_VERIFY(!window->isVisible());
+    }
+
+    void afterAPasteThatKeepsItOpenAClickOutsideClosesIt() {
+        const auto ids = add_texts({"older", "newer"});
+        env_.config->set_clipboard_close_on_click_outside(true);
+        StubHub stub(ClipboardWindow::CLICK_WATCHER);
+        window_ = std::make_unique<ClipboardWindow>();
+        window_->set_input_hub(stub.hub.get());
+        window_->show();
+        auto *window = window_.get();
+        QTRY_VERIFY(window->isActiveWindow());
+        QVERIFY(stub.native->mouse_watchers.isEmpty());
+
+        click(ids[0]);
+        QTRY_COMPARE(env_.pastes.size(), 1);
+        QCOMPARE(stub.native->mouse_watchers, QStringList{ClipboardWindow::CLICK_WATCHER});
+        // The paste target taking the focus is not a click outside.
+        QWidget target;
+        target.setGeometry(1200, 600, 100, 100);
+        target.show();
+        target.activateWindow();
+        QTRY_VERIFY(target.isActiveWindow());
+        QTest::qWait(200);
+        QVERIFY(window->isVisible());
+
+        // A press on it, a release outside and another watcher's press keep it.
+        const auto outside = [window] { return window->frameGeometry().bottomRight() + QPoint(30, 30); };
+        stub.button(0, true, window->frameGeometry().center());
+        stub.button(0, false, outside());
+        stub.button(0, true, outside(), "someone else");
+        QCoreApplication::processEvents();
+        QVERIFY(window->isVisible());
+
+        stub.button(2, true, outside());
+        QTRY_VERIFY(!window->isVisible());
+        QVERIFY(stub.native->mouse_watchers.isEmpty());
+
+        // Back in the window after a paste, leaving it is a click elsewhere again.
+        window->show();
+        window->activateWindow();
+        QTRY_VERIFY(window->isActiveWindow());
+        click(ids[0]);
+        QTRY_COMPARE(stub.native->mouse_watchers, QStringList{ClipboardWindow::CLICK_WATCHER});
+        target.activateWindow();
+        QTRY_VERIFY(target.isActiveWindow());
+        window->activateWindow();
+        QTRY_VERIFY(window->isActiveWindow());
+        QVERIFY(stub.native->mouse_watchers.isEmpty());
+        target.activateWindow();
+        QTRY_VERIFY(!window->isVisible());
     }
 
     void textDragExportsUtf8FileWithoutChangingHistory() {
@@ -1076,10 +1152,14 @@ private slots:
         // It shows what the window has now.
         QCOMPARE(panel->font_value->text(), QString::number(env_.config->get_clipboard_font_size()));
         QVERIFY(!panel->close_after_paste_switch->isChecked());
+        QVERIFY(!panel->close_on_click_outside_switch->isChecked());
         QVERIFY(panel->paste_html_switch->isChecked());
 
         panel->close_after_paste_switch->click();
         QVERIFY(env_.config->get_clipboard_close_after_paste());
+        QVERIFY(!env_.config->get_clipboard_close_on_click_outside());
+        panel->close_on_click_outside_switch->click();
+        QVERIFY(env_.config->get_clipboard_close_on_click_outside());
         panel->paste_html_switch->click();
         QVERIFY(!window->controller->paste_with_html);
 
@@ -1297,26 +1377,9 @@ private slots:
         QVERIFY(!window->grab().isNull());
     }
 
-    void losingFocusHidesOnlyWhenClosingAfterPaste() {
+    void arrowKeysReachTheListFromTheSearchBox() {
         add_texts({"a"});
-        env_.config->set_clipboard_close_after_paste(false);
         auto *window = open_window();
-        window->activateWindow();
-        QTRY_VERIFY(window->isActiveWindow());
-        QWidget other;
-        other.show();
-        other.activateWindow();
-        QTRY_VERIFY(!window->isActiveWindow());
-        QTest::qWait(250);
-        QVERIFY(window->isVisible());
-
-        env_.config->set_clipboard_close_after_paste(true);
-        window->activateWindow();
-        QTRY_VERIFY(window->isActiveWindow());
-        other.activateWindow();
-        QTRY_VERIFY(!window->isVisible());
-        // Arrow keys reach the list even when the search box has focus.
-        window->show();
         window->search_input->setFocus();
         QKeyEvent down(QEvent::KeyPress, Qt::Key_Down, Qt::NoModifier);
         QApplication::sendEvent(window, &down);

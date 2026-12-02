@@ -147,6 +147,7 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     // Before anything else writes to the settings, which would make a new install look old.
     config_manager->keep_older_hotkey_defaults();
     data_folder::align_startup(*config_manager, QCoreApplication::applicationFilePath());
+    config_manager->split_clipboard_close_switch();
 
     // The UI theme must exist before any window; the capture accent colour is managed
     // separately by core/theme.

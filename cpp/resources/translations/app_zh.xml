@@ -3051,6 +3051,10 @@ Replace it?</source>
         <translation>粘贴后关闭窗口</translation>
     </message>
     <message>
+        <source>Close When Clicking Outside</source>
+        <translation>点击窗口外时关闭</translation>
+    </message>
+    <message>
         <source>Move to Top After Paste</source>
         <translation>粘贴后移到最前</translation>
     </message>
@@ -4235,6 +4239,10 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>Turn off to paste several items in a row</source>
         <translation>关闭后可连续粘贴多条</translation>
+    </message>
+    <message>
+        <source>Turn off to keep it open while you use other windows</source>
+        <translation>关闭后切到其他窗口时也保持打开</translation>
     </message>
     <message>
         <source>Move to Top After Paste</source>

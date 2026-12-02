@@ -2984,6 +2984,10 @@ Replace it?</translation>
         <translation>Close After Paste</translation>
     </message>
     <message>
+        <source>Close When Clicking Outside</source>
+        <translation>Close When Clicking Outside</translation>
+    </message>
+    <message>
         <source>Move to Top After Paste</source>
         <translation>Move to Top After Paste</translation>
     </message>
@@ -4169,6 +4173,10 @@ Items in the group will be moved back to clipboard history.</translation>
     <message>
         <source>Turn off to paste several items in a row</source>
         <translation>Turn off to paste several items in a row</translation>
+    </message>
+    <message>
+        <source>Turn off to keep it open while you use other windows</source>
+        <translation>Turn off to keep it open while you use other windows</translation>
     </message>
     <message>
         <source>Move to Top After Paste</source>

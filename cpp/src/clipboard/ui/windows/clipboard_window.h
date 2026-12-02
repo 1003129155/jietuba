@@ -26,6 +26,7 @@
 #include <optional>
 
 namespace jietuba {
+class InputHub;
 class LineEdit;
 class ToolSettingsManager;
 }
@@ -164,6 +165,9 @@ public:
     // A screen area the window must not cover when it next shows, such as the text being typed in a
     // capture; empty for none.
     void set_area_to_keep_clear(const QRect &area) { area_to_keep_clear_ = area; }
+    static constexpr const char *CLICK_WATCHER = "clipboard_window";
+    // The hub watching for clicks outside; the shared one when not set.
+    void set_input_hub(InputHub *hub) { hub_ = hub; }
 
 signals:
     void item_pasted(qint64 item_id);
@@ -282,6 +286,10 @@ private:
     // Moves the window above or below area_to_keep_clear_ when it covers it.
     void keep_area_clear();
     void check_and_hide();
+    // After a paste that keeps the window open the target window has the focus, so leaving it is no
+    // longer a click elsewhere; a global mouse press outside decides instead.
+    void watch_outside_clicks(bool on);
+    void on_global_press(const QPoint &global);
     QRect area_to_keep_clear_;
     // The row as it looks, at most 240 wide, with the number of dragged rows when there are several.
     QPixmap drag_pixmap(qint64 item_id, int count, QPoint *hot_spot) const;
@@ -297,6 +305,9 @@ private:
     int auto_fill_max_pages_ = 3;
     int auto_fill_remaining_ = 3;
     bool dragging_ = false;
+    InputHub *hub_ = nullptr;
+    QMetaObject::Connection press_connection_;
+    bool watching_clicks_ = false;
     // Where the mouse last was, to tell real movement from the list scrolling under a still mouse.
     std::optional<QPoint> pointer_pos_;
     // The row the mouse is over; -1 over blank space or outside the list.
