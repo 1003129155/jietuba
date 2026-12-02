@@ -48,12 +48,12 @@ protected:
     void paintEvent(QPaintEvent *) override { QPainter(this).fillRect(rect(), css_color(get_ui_theme()->tokens().divider)); }
 };
 
-// The content of a page paints the colour it lies on itself: opaque, it can be scrolled by moving the pixels
-// already painted, and nothing behind it is painted with it.
+// The content of a page paints the colour it lies on itself. Not opaque, for the reason given at NavContent.
 class PageContent : public QWidget {
 public:
     explicit PageContent(QWidget *parent) : QWidget(parent) {
-        setAttribute(Qt::WA_OpaquePaintEvent);
+        // The dialog's style sheet would otherwise give it an opaque background.
+        set_own_style(this, "background: transparent;");
         connect(get_ui_theme(), &UIThemeManager::theme_changed, this, [this] { update(); });
     }
 protected:

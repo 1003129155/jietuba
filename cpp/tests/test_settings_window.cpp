@@ -6210,8 +6210,8 @@ private slots:
         QVERIFY(!nav->isExpanded("translation"));
     }
 
-    // Scrolling moves the pixels painted already and paints only what comes into view.
-    void scrollingAPagePaintsOnlyWhatComesIntoView() {
+    // Scrolling repaints the whole page and list rather than moving pixels already painted.
+    void scrolledContentIsNotOpaque() {
         SettingsDialog dialog(config_, config_->get_hotkey());
         dialog.resize(1050, 700);
         dialog.show();
@@ -6228,12 +6228,16 @@ private slots:
             scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->value() + step);
             QTRY_VERIFY(painted > 0);
             QTest::qWait(20);
-            QVERIFY2( painted <= std::abs(step) + 2, qPrintable(QString("%1 px for a step of %2").arg(painted).arg(step)));
+            QVERIFY2(painted >= scroll->viewport()->height() - 2, qPrintable(QString("%1 px for a step of %2").arg(painted).arg(step)));
         }
+        QVERIFY(!scroll->widget()->testAttribute(Qt::WA_OpaquePaintEvent));
+        auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
+        QVERIFY(!nav->scrollArea()->widget()->testAttribute(Qt::WA_OpaquePaintEvent));
+        QVERIFY(!nav->scrollArea()->widget()->autoFillBackground());
     }
 
     // The page and the list paint the colour around them, in either theme.
-    void opaquePageAndListBlendIntoTheWindow() {
+    void pageAndListBlendIntoTheWindow() {
         const auto mode = get_ui_theme()->mode();
         const auto restore = qScopeGuard([&] { get_ui_theme()->set_mode(ui_theme_mode_value(mode), false); });
         for (const QString theme : {"light", "dark"}) {

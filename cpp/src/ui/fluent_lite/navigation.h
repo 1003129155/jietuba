@@ -35,7 +35,7 @@ public:
     void setMinimumExpandWidth(int width) { minimum_expand_width_ = width; }
     void expand() { if (expand_width_) setMinimumWidth(expand_width_); }
     QPushButton *widget(const QString &route_key) const { return items_.value(route_key); }
-    // The opaque colour the list lies on; with one, repainting a row does not repaint what is behind the list.
+    // The colour the list lies on, painted under its rows.
     void setBackdrop(std::function<QColor()> color);
     // The scroll area holding the top list.
     QScrollArea *scrollArea() const { return scroll_; }
