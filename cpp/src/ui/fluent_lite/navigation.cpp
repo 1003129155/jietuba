@@ -381,7 +381,8 @@ private:
     QVariantAnimation slide_;
 };
 
-// What the list scrolls; opaque once it has a backdrop.
+// What the list scrolls. Not opaque: an opaque scrolled widget is scrolled by moving its painted pixels, and in the
+// settings window that intermittently left the moved area unrepainted.
 class NavContent : public QWidget {
 public:
     std::function<QColor()> backdrop;
@@ -437,6 +438,8 @@ NavigationInterface::NavigationInterface(QWidget *parent) : QWidget(parent), gro
     set_own_style(scroll_, "background: transparent;");
     content_ = new NavContent;
     auto *top_view = content_;
+    // A style sheet background would make it opaque again.
+    set_own_style(top_view, "background: transparent;");
     top_view->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     auto *top_view_layout = new QVBoxLayout(top_view);
     top_view_layout->setContentsMargins(dialog_scaled(4), 0, dialog_scaled(4), 0);
@@ -457,7 +460,6 @@ NavigationInterface::NavigationInterface(QWidget *parent) : QWidget(parent), gro
 
 void NavigationInterface::setBackdrop(std::function<QColor()> color) {
     content_->backdrop = std::move(color);
-    content_->setAttribute(Qt::WA_OpaquePaintEvent, bool(content_->backdrop));
     content_->update();
 }
 
