@@ -1,6 +1,7 @@
 #include "clipboard/controllers/paste_keystroke.h"
 #include "core/logger.h"
 #include <QTimer>
+#include <utility>
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -12,10 +13,32 @@ namespace {
 // is not going to accept it; paste into the current focus instead of waiting longer.
 constexpr int ACTIVATE_RETRY_MS = 20;
 constexpr int ACTIVATE_MAX_ATTEMPTS = 10;
+// Counted from when the target is in front: it may still be restoring its focus, and other programs are still
+// reading the clipboard just written. A target that opens the clipboard while they hold it pastes nothing.
+constexpr int SETTLE_MS = 150;
+// Events sent in one burst can reach the target before it has seen Ctrl go down, and it types a bare v.
+constexpr int KEY_GAP_MS = 10;
 constexpr BYTE MODIFIER_KEYS[] = {VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN};
+constexpr std::pair<BYTE, bool> CTRL_V_EVENTS[] = {{VK_CONTROL, false}, {'V', false}, {'V', true}, {VK_CONTROL, true}};
+
 std::function<void(Hwnd)> &test_handler() {
     static std::function<void(Hwnd)> handler;
     return handler;
+}
+
+std::function<void(unsigned char, bool)> &key_sender() {
+    static std::function<void(unsigned char, bool)> sender;
+    return sender;
+}
+
+void send_key(BYTE vk, bool up) {
+    if (key_sender()) key_sender()(vk, up);
+    else keybd_event(vk, 0, up ? KEYEVENTF_KEYUP : 0, 0);
+}
+
+void send_ctrl_v_from(size_t index) {
+    send_key(CTRL_V_EVENTS[index].first, CTRL_V_EVENTS[index].second);
+    if (index + 1 < std::size(CTRL_V_EVENTS)) QTimer::singleShot(KEY_GAP_MS, [index] { send_ctrl_v_from(index + 1); });
 }
 
 bool foreground_is_own_process() {
@@ -24,14 +47,9 @@ bool foreground_is_own_process() {
     return get_window_pid(hwnd) == get_current_pid();
 }
 
-void send_paste() {
-    release_modifiers();
-    send_ctrl_v();
-}
-
 void activate_then_paste(Hwnd hwnd, int attempt) {
     if (get_foreground_hwnd() == hwnd) {
-        send_paste();
+        press_paste_keys();
         return;
     }
     if (attempt >= ACTIVATE_MAX_ATTEMPTS) {
@@ -41,7 +59,7 @@ void activate_then_paste(Hwnd hwnd, int attempt) {
             return;
         }
         log_debug(T("目标窗口 {hwnd} 未切到前台，按当前焦点粘贴", {{"hwnd", static_cast<qulonglong>(hwnd)}}), "Clipboard");
-        send_paste();
+        press_paste_keys();
         return;
     }
     set_foreground_window(hwnd);
@@ -67,22 +85,16 @@ bool set_foreground_window(Hwnd target) {
 
 void release_modifiers() {
     for (BYTE vk : MODIFIER_KEYS)
-        if (GetAsyncKeyState(vk) & 0x8000) keybd_event(vk, 0, KEYEVENTF_KEYUP, 0);
+        if (GetAsyncKeyState(vk) & 0x8000) send_key(vk, true);
 }
 
-bool send_ctrl_v() {
-    keybd_event(VK_CONTROL, 0, 0, 0);
-    keybd_event('V', 0, 0, 0);
-    keybd_event('V', 0, KEYEVENTF_KEYUP, 0);
-    keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0);
-    return true;
-}
+void send_ctrl_v() { send_ctrl_v_from(0); }
 
-int paste_delay_ms() {
-    static const UINT html = RegisterClipboardFormatW(L"HTML Format"), rtf = RegisterClipboardFormatW(L"Rich Text Format");
-    const bool formatted_text =
-        IsClipboardFormatAvailable(CF_UNICODETEXT) && (IsClipboardFormatAvailable(html) || IsClipboardFormatAvailable(rtf));
-    return formatted_text ? 150 : 50;
+void press_paste_keys() {
+    QTimer::singleShot(SETTLE_MS, [] {
+        release_modifiers();
+        send_ctrl_v();
+    });
 }
 
 void paste_to_target(Hwnd hwnd) {
@@ -91,11 +103,13 @@ void paste_to_target(Hwnd hwnd) {
         return;
     }
     if (!hwnd) {
-        if (!foreground_is_own_process()) send_paste();
+        if (!foreground_is_own_process()) press_paste_keys();
         return;
     }
     activate_then_paste(hwnd, 0);
 }
 
 void set_paste_to_target_for_test(std::function<void(Hwnd)> handler) { test_handler() = std::move(handler); }
+
+void set_key_sender_for_test(std::function<void(unsigned char, bool)> sender) { key_sender() = std::move(sender); }
 }

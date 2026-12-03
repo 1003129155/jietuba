@@ -720,36 +720,25 @@ private slots:
         QVERIFY(merged_item()->html_content.value_or(QString()).isEmpty());
         QVERIFY(manager().delete_item(merged_item()->id));
         QTRY_COMPARE(env_.pastes.size(), 1);
-        QCOMPARE(paste_delay_ms(), 50);
 
         int closed = 0;
-        QElapsedTimer since_paste;
-        since_paste.start();
         QVERIFY(controller.paste_items(ids, [&closed] { ++closed; }));
         QCOMPARE(closed, 1);
         QTRY_COMPARE_WITH_TIMEOUT(env_.pastes.size(), 2, 10000);
-        // The keys wait longer than for other pastes: too early, the target falls back to the text.
-        QVERIFY2(since_paste.elapsed() >= 145, qPrintable(QString::number(since_paste.elapsed())));
         QTRY_VERIFY_WITH_TIMEOUT(merged_item(), 10000);
         const QString html = merged_item()->html_content.value_or(QString());
         const auto before = html.indexOf("https://example.com/a"), picture = html.indexOf("<img src=\"file:///"), after = html.indexOf("after");
         QVERIFY2(before >= 0 && picture > before && after > picture, qPrintable(html));
         QVERIFY2(html.contains(*image->image_id + ".png"), qPrintable(html));
 
-        // One formatted text waits as long, without its formatting it does not; neither does an image.
+        // Formatted text, the same text without its formatting and an image each press the keys.
         const qint64 formatted = merged_item()->id;
         controller.load_history();
-        since_paste.restart();
         QVERIFY(controller.paste_item(formatted));
-        QCOMPARE(paste_delay_ms(), 150);
-        QTRY_COMPARE(env_.pastes.size(), 3);
-        QVERIFY2(since_paste.elapsed() >= 145, qPrintable(QString::number(since_paste.elapsed())));
         controller.paste_with_html = false;
         QVERIFY(controller.paste_item(formatted));
-        QCOMPARE(paste_delay_ms(), 50);
         controller.paste_with_html = true;
         QVERIFY(controller.paste_item(image->id));
-        QCOMPARE(paste_delay_ms(), 50);
         QTRY_COMPARE(env_.pastes.size(), 5);
         QVERIFY(manager().delete_item(formatted));
 
@@ -759,6 +748,28 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(merged_item(), 10000);
         QVERIFY(merged_item()->html_content.value_or(QString()).contains("<img src=\"data:image/png;base64,"));
         QTRY_COMPARE(env_.pastes.size(), 6);
+    }
+
+    void theKeysWaitForTheTargetThenComeApart() {
+        struct Event {
+            unsigned char vk;
+            bool up;
+            qint64 at;
+        };
+        QList<Event> events;
+        QElapsedTimer since;
+        set_key_sender_for_test([&](unsigned char vk, bool up) { events.append({vk, up, since.elapsed()}); });
+        const auto restore = qScopeGuard([] { set_key_sender_for_test({}); });
+        since.start();
+        press_paste_keys();
+        QTRY_COMPARE(events.size(), 4);
+        // Too early, the target is still taking the focus and other programs still hold the clipboard just written.
+        QVERIFY2(events[0].at >= 145, qPrintable(QString::number(events[0].at)));
+        const QList<std::pair<unsigned char, bool>> order{{VK_CONTROL, false}, {'V', false}, {'V', true}, {VK_CONTROL, true}};
+        for (qsizetype i = 0; i < events.size(); ++i) {
+            QCOMPARE(std::make_pair(events[i].vk, events[i].up), order[i]);
+            if (i > 0) QVERIFY2(events[i].at - events[i - 1].at >= 9, qPrintable(QString::number(events[i].at - events[i - 1].at)));
+        }
     }
 
     void imagesStayOutOfOtherMixedPastes() {
