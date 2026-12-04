@@ -26,8 +26,8 @@ public:
 private:
     // One form, or a plural message's forms in the catalog's order.
     QHash<QString, QHash<QString, QStringList>> translations_;
-    // Whether the catalog's language tells one from many; Chinese, Japanese and Korean do not.
-    bool counts_plural_ = true;
+    enum class PluralRule { Single, OneOther, Russian };
+    PluralRule plural_rule_ = PluralRule::OneOther;
 };
 
 class I18nManager {
@@ -44,7 +44,7 @@ public:
     // (code, name) in the reference's listing order; the map above is sorted by code.
     static std::vector<std::pair<QString, QString>> language_items() {
         std::vector<std::pair<QString, QString>> items;
-        for (const char *code : {"ja", "en", "ko", "zh", "zh_TW"}) items.emplace_back(code, LANGUAGES().value(code));
+        for (const char *code : {"ja", "en", "ko", "zh", "zh_TW", "ru"}) items.emplace_back(code, LANGUAGES().value(code));
         return items;
     }
     static QString get_system_language();

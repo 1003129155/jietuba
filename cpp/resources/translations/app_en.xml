@@ -5694,6 +5694,10 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>Medium</translation>
     </message>
     <message>
+        <source>Medium size</source>
+        <translation>Medium</translation>
+    </message>
+    <message>
         <source>Large</source>
         <translation>Large</translation>
     </message>

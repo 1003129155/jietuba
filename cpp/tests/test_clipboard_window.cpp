@@ -668,7 +668,7 @@ private slots:
         });
         for (const int percent : {100, 150, 200}) {
             get_ui_scale().set_percent(percent);
-            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 // A scale change reloads the rows and drops the marks.
                 if (!window->selection_manager->has_marks()) {
@@ -701,7 +701,7 @@ private slots:
         });
         for (const int percent : {100, 150, 200}) {
             get_ui_scale().set_percent(percent);
-            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 auto *panel = open_gear_panel();
                 QVERIFY(panel);
@@ -860,7 +860,7 @@ private slots:
         });
         for (const int percent : {100, 150, 200}) {
             get_ui_scale().set_percent(percent);
-            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 popup.open_for(item, QPoint(200, 200), QRect(), window->current_theme);
                 QApplication::processEvents();

@@ -1,6 +1,6 @@
 """Generates svg/emoji_names/<language>.json, the emoji names and search keywords of the clipboard emoji page.
 
-Reads the emoji of svg/emoji_groups.json and the CLDR annotations of the five interface languages.
+Reads the emoji of svg/emoji_groups.json and the CLDR annotations of the interface languages.
 Pass CLDR's common/ folder (from cldr-common-<version>.zip at https://unicode.org/Public/cldr/):
     python scripts/generate_emoji_names.py <cldr>/common 49
 """
@@ -13,7 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 GROUPS = ROOT / "svg" / "emoji_groups.json"
 TARGET_DIR = ROOT / "svg" / "emoji_names"
 # Interface language code -> CLDR locale.
-LOCALES = {"zh": "zh", "zh_TW": "zh_Hant", "en": "en", "ja": "ja", "ko": "ko"}
+LOCALES = {"zh": "zh", "zh_TW": "zh_Hant", "en": "en", "ja": "ja", "ko": "ko", "ru": "ru"}
 # CLDR keys leave out the emoji presentation selector that emoji_groups.json keeps.
 VS16 = chr(0xFE0F)
 

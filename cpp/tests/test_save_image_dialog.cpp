@@ -440,7 +440,7 @@ private slots:
         config_->set_save_dialog_format("JPG");
         for (const int percent : {100, 150, 200}) {
             get_dialog_scale().set_percent(percent);
-            for (const char *language : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const char *language : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 XmlTranslator translator;
                 QVERIFY(translator.load_from_xml(QString(":/translations/app_%1.xml").arg(language)));
                 QCoreApplication::installTranslator(&translator);

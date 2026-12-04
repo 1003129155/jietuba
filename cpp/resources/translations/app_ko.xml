@@ -5764,6 +5764,10 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>보통</translation>
     </message>
     <message>
+        <source>Medium size</source>
+        <translation>보통</translation>
+    </message>
+    <message>
         <source>Large</source>
         <translation>크게</translation>
     </message>

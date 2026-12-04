@@ -910,7 +910,7 @@ private slots:
         });
         for (const int percent : {100, 150, 200}) {
             get_ui_scale().set_percent(percent);
-            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 TranslationPanel panel;
                 panel.show();
@@ -1477,9 +1477,9 @@ private slots:
 
     void traditionalChineseIsAListedLanguage() {
         const auto items = I18nManager::language_items();
-        QCOMPARE(items.size(), size_t(5));
-        QCOMPARE(items.back().first, QString("zh_TW"));
-        QCOMPARE(items.back().second, QString::fromUtf8("繁體中文"));
+        QCOMPARE(items.size(), size_t(6));
+        QCOMPARE(items.at(4).first, QString("zh_TW"));
+        QCOMPARE(items.at(4).second, QString::fromUtf8("繁體中文"));
         const auto previous = I18nManager::get_current_language();
         QVERIFY(I18nManager::load_language("zh_TW"));
         QCOMPARE(QCoreApplication::translate("SettingsDialog", "Display Language"), QString::fromUtf8("介面語言"));
@@ -1491,7 +1491,8 @@ private slots:
     void everyEmbeddedCatalogLoadsWithItsPlurals() {
         const std::vector<std::tuple<QString, QString, QString>> languages = {
             {"en", "1 line", "3 lines"}, {"zh", QString::fromUtf8("1行"), QString::fromUtf8("3行")}, {"zh_TW", QString::fromUtf8("1行"), QString::fromUtf8("3行")},
-            {"ja", QString::fromUtf8("1行"), QString::fromUtf8("3行")}, {"ko", QString::fromUtf8("1줄"), QString::fromUtf8("3줄")}};
+            {"ja", QString::fromUtf8("1行"), QString::fromUtf8("3行")}, {"ko", QString::fromUtf8("1줄"), QString::fromUtf8("3줄")},
+            {"ru", QString::fromUtf8("1 строка"), QString::fromUtf8("3 строки")}};
         for (const auto &[language, one, three] : languages) {
             XmlTranslator translator;
             QVERIFY2(translator.load_from_xml(QString(":/translations/app_%1.xml").arg(language)), qPrintable(language));
@@ -1502,11 +1503,29 @@ private slots:
         }
     }
 
+    void russianLanguageAndPluralForms() {
+        const auto items = I18nManager::language_items();
+        QCOMPARE(items.back().first, QString("ru"));
+        QCOMPARE(items.back().second, QString::fromUtf8("Русский"));
+        const auto previous = I18nManager::get_current_language();
+        const auto restore = qScopeGuard([&previous] { I18nManager::load_language(previous); });
+        QVERIFY(I18nManager::load_language("ru"));
+        QCOMPARE(QCoreApplication::translate("SettingsDialog", "Display Language"), QString::fromUtf8("Язык интерфейса"));
+        QCOMPARE(QCoreApplication::translate("Toolbar", "Pin image"), QString::fromUtf8("Закрепить"));
+        for (const auto &[count, form] : std::initializer_list<std::pair<int, const char *>>{
+                 {0, "строк"}, {5, "строк"}, {11, "строк"}, {12, "строк"}, {14, "строк"},
+                 {21, "строка"}, {22, "строки"}, {104, "строки"}, {111, "строк"}}) {
+            QCOMPARE(QCoreApplication::translate("ClipboardWindow", "%n line(s)", nullptr, count),
+                     QString::number(count) + ' ' + QString::fromUtf8(form));
+        }
+        QCOMPARE(QCoreApplication::translate("SettingsDialog", "%n Off", nullptr, 22), QString::fromUtf8("22 выкл."));
+    }
+
     // Every catalog carries the same sources, so a switch never drops a line back to English.
     void catalogsCoverTheSameSources() {
         const QDir dir(QStringLiteral(JIETUBA_TRANSLATIONS_DIR));
         const auto names = dir.entryList({"app_*.xml"}, QDir::Files, QDir::Name);
-        QCOMPARE(names.size(), 5);
+        QCOMPARE(names.size(), 6);
         QHash<QString, QSet<QString>> sources;
         for (const auto &name : names) {
             QFile file(dir.filePath(name));

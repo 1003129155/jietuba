@@ -283,7 +283,7 @@ private slots:
         qsizetype total = 0;
         for (const auto &group : order) total += groups.value(group).size();
         QCOMPARE(total, 1531);
-        for (const char *language : {"zh", "zh_TW", "en", "ja", "ko"}) {
+        for (const char *language : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
             const auto &names = emoji_names(language);
             for (const auto &group : order)
                 for (const auto &emoji : groups.value(group)) QVERIFY2(!emoji_name(names, emoji).isEmpty(), qPrintable(QString("%1 %2").arg(language, emoji)));

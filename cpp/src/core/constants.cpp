@@ -22,7 +22,7 @@ QString test_sandbox_dir() { return qEnvironmentVariable("JIETUBA_TEST_SANDBOX")
 QString get_default_text_font_for_language(const QString *language_code) {
     static const QHash<QString, QString> by_language = {
         {"zh", "Microsoft YaHei UI"}, {"zh_CN", "Microsoft YaHei UI"}, {"zh_TW", "Microsoft JhengHei UI"},
-        {"en", "Segoe UI"}, {"ja", "Yu Gothic UI"},
+        {"en", "Segoe UI"}, {"ja", "Yu Gothic UI"}, {"ru", "Segoe UI"},
     };
     const QString code = language_code ? *language_code : I18nManager::get_current_language();
     const auto found = by_language.constFind(code);

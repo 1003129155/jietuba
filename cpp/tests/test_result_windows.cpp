@@ -1373,7 +1373,7 @@ private slots:
         const QVector<OcrTextLine> long_text = {{QString(1234, 'a'), 0, 100, 0, 20}};
         for (const int percent : {100, 150, 200}) {
             get_dialog_scale().set_percent(percent);
-            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 auto *window = new TextRecognitionWindow(blank_image());
                 QTRY_VERIFY_WITH_TIMEOUT(window->status_label->text() != i18n_tr("Recognizing...", "TextRecognitionWindow"), 30000);

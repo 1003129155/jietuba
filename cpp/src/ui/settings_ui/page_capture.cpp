@@ -73,7 +73,7 @@ void build_appearance_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
     // Diameter and ring width read as one, so only small / medium / large rather than two pixel settings.
     add_combo_card(dialog, grp, FluentIcon::Edit, "Selection Handle Size", "Size of the selection handles.", "_selection_handle_size_combo",
                    {{dialog->tr_text("Small"), ThemeManager::HANDLE_SIZE_SMALL},
-                    {dialog->tr_text("Medium"), ThemeManager::HANDLE_SIZE_MEDIUM},
+                    {dialog->tr_text("Medium size"), ThemeManager::HANDLE_SIZE_MEDIUM},
                     {dialog->tr_text("Large"), ThemeManager::HANDLE_SIZE_LARGE}},
                    theme.selection_handle_size());
 }

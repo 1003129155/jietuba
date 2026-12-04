@@ -6109,6 +6109,10 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>中</translation>
     </message>
     <message>
+        <source>Medium size</source>
+        <translation>中</translation>
+    </message>
+    <message>
         <source>Large</source>
         <translation>大</translation>
     </message>

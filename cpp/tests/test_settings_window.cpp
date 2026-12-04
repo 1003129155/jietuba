@@ -1722,7 +1722,7 @@ private slots:
         const auto restore = qScopeGuard([&] { get_dialog_scale().set_percent(scale); I18nManager::load_language(language); });
         for (int percent : {100, 150, 200}) {
             get_dialog_scale().set_percent(percent);
-            for (const auto *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const auto *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 SettingsDialog dialog(config_, config_->get_hotkey());
                 dialog.fit_to_available({4000, dialog.height()});
@@ -1775,7 +1775,7 @@ private slots:
         const auto restore = qScopeGuard([&] { get_dialog_scale().set_percent(scale); I18nManager::load_language(language); });
         for (const int percent : {100, 150, 200}) {
             get_dialog_scale().set_percent(percent);
-            for (const auto *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const auto *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 SettingsDialog dialog(config_, config_->get_hotkey());
                 dialog.fit_to_available({4000, dialog.height()});
@@ -2850,7 +2850,7 @@ private slots:
         });
         for (int percent : {100, 150, 200}) {
             get_dialog_scale().set_percent(percent);
-            for (const QString &lang : {QString("zh"), QString("zh_TW"), QString("en"), QString("ja"), QString("ko")}) {
+            for (const QString &lang : {QString("zh"), QString("zh_TW"), QString("en"), QString("ja"), QString("ko"), QString("ru")}) {
                 config_->set_language(lang);
                 WelcomeWizard wizard(config_);
                 wizard.setAttribute(Qt::WA_DontShowOnScreen);
@@ -3144,7 +3144,7 @@ private slots:
         for (const bool store : {false, true})
         for (int percent : {100, 150, 200}) {
             get_dialog_scale().set_percent(percent);
-            for (const QString &lang : {QString("zh"), QString("zh_TW"), QString("en"), QString("ja"), QString("ko")}) {
+            for (const QString &lang : {QString("zh"), QString("zh_TW"), QString("en"), QString("ja"), QString("ko"), QString("ru")}) {
                 config_->set_language(lang);
                 std::optional<FakeStartupTask> fake;
                 if (store) fake.emplace(startup_task::State::DisabledByUser);
@@ -3743,7 +3743,7 @@ private slots:
         QStringList problems;
         for (const int percent : {100, 150, 200}) {
             scale.set_percent(percent);
-            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 SettingsDialog dialog(config_, config_->get_hotkey());
                 // Wider than any screen, so the minimum is not capped at this one's width.
@@ -3809,7 +3809,7 @@ private slots:
             for (const int percent : {100, 150, 200}) {
                 scale.set_percent(percent);
                 set_packaged_for_test(packaged);
-                for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+                for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                     QVERIFY(I18nManager::load_language(code));
                     SettingsDialog dialog(config_, config_->get_hotkey());
                     dialog.fit_to_available({4000, dialog.height()});
@@ -3938,7 +3938,7 @@ private slots:
         };
         for (const int percent : {100, 150, 200}) {
             scale.set_percent(percent);
-            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 SettingsDialog dialog(config_, config_->get_hotkey());
                 // Wider than any screen, so the minimum is not capped at this one's width.
@@ -5660,7 +5660,7 @@ private slots:
         QStringList problems;
         for (const int percent : {100, 150, 200}) {
             scale.set_percent(percent);
-            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 const QString where = QString("%1 at %2%").arg(code).arg(percent);
                 {
@@ -5691,7 +5691,11 @@ private slots:
                             problems << where + ": button " + button->text() + " is cut";
                         if (!widget->layout()) continue;
                         const int needs = widget->layout()->totalMinimumSize().width();
-                        if (needs > widget->width()) problems << QString("%1: %2 needs %3, has %4").arg(where, widget->metaObject()->className()).arg(needs).arg(widget->width());
+                        if (needs > widget->width()) {
+                            const auto *card = qobject_cast<SettingCard *>(widget->parentWidget());
+                            const QString name = card ? card->titleLabel->text() : QString::fromLatin1(widget->metaObject()->className());
+                            problems << QString("%1: %2 needs %3, has %4").arg(where, name).arg(needs).arg(widget->width());
+                        }
                     }
                     auto *scroll = qobject_cast<QScrollArea *>(dialog.content_stack->currentWidget());
                     if (scroll->horizontalScrollBar()->maximum() > 0) problems << where + ": the page scrolls sideways";
@@ -6492,7 +6496,7 @@ private slots:
         const auto restore = qScopeGuard([&] { get_dialog_scale().set_percent(scale); I18nManager::load_language(language); });
         for (int percent : {100, 150, 200}) {
             get_dialog_scale().set_percent(percent);
-            for (const auto *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const auto *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 SettingsDialog dialog(config_, config_->get_hotkey());
                 dialog.fit_to_available({4000, 2400});

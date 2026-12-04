@@ -134,7 +134,8 @@ SettingsCardGroup *build_group(SettingsDialog *dialog, QWidget *view) {
         edit->setObjectName("upload_edit_" + id);
         auto *remove = new PushButton(dialog->tr_text("Delete"), card->controlContainer);
         remove->setObjectName("upload_delete_" + id);
-        for (auto *button : {edit, remove}) adjust_button_width(button, 60);
+        // Both buttons share one control column. Their size hints already include padding.
+        for (auto *button : {edit, remove}) adjust_button_width(button, 60, 0);
         QObject::connect(edit, &QPushButton::clicked, dialog, [dialog, id] { edit_target(dialog, id); });
         QObject::connect(remove, &QPushButton::clicked, dialog, [dialog, id] { delete_target(dialog, id); });
         card->addControl(edit);
