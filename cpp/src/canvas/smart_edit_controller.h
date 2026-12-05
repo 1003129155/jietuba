@@ -14,10 +14,11 @@ class QGraphicsScene;
 
 namespace jietuba {
 enum class SelectionMode { NONE, HOVER, SELECTED, EDITING, DRAGGING_MOVE, DRAGGING_HANDLE, CLICKING_HANDLE };
-enum class ItemType { PATH, SHAPE, ARROW, TEXT, NUMBER, OTHER };
+enum class ItemType { PATH, LINE, SHAPE, ARROW, TEXT, NUMBER, OTHER };
 
 // Which items can be selected and edited with the current tool:
-// pen/highlighter strokes need Ctrl+click; shapes,
+// pen/highlighter/mosaic strokes need Ctrl+click; their lines and boxes are shapes,
+// picked by a plain click while their tool draws lines or boxes; other shapes,
 // arrows, text and numbers are selected by a plain click of the matching tool;
 // with no tool active, drawings are not selectable so the selection moves instead.
 class SmartEditController : public QObject {
@@ -48,6 +49,8 @@ public:
     void delete_selected(bool suppress_block = false, bool renumber_numbers = false);
     bool handle_edit_press(const QPointF &scene_pos, const QPointF &view_pos, Qt::MouseButton button, Qt::KeyboardModifiers modifiers);
     bool handle_edit_move(const QPointF &scene_pos);
+    // Shift went down or up between mouse moves: a line end being dragged snaps or lets go at once.
+    void handle_shift_changed(bool held);
     bool handle_edit_release(const QPointF &scene_pos, Qt::MouseButton button);
     QGraphicsItem *get_selected_item() const { return selected_item(); }
     std::optional<QVariantMap> capture_layer_state(QGraphicsItem *item) const;
@@ -80,6 +83,7 @@ public:
     // Set after a manual deselection so that click does not also start drawing.
     bool just_cleared_selection = false;
     bool keep_ratio = false;
+    QPointF handle_drag_pos;  // where the handle drag is now
 signals:
     void selection_changed(QGraphicsItem *item);
     void hover_changed(QGraphicsItem *item);
@@ -92,6 +96,8 @@ private:
     void capture_press_state();
     void repaint_handles();
     void on_undo_index_changed();
+    // A new draw mode of the current tool drops a selection it no longer picks.
+    void on_tool_settings_changed(const QString &tool_id, const QVariantMap &settings);
     void sync_arrow_panel_state(QGraphicsItem *arrow_item);
     // Unfolds the number panel's label and pointer part while the selected number has either, or is being labelled.
     void sync_number_panel_state();
@@ -102,5 +108,8 @@ private:
     std::optional<EditHandle> active_click_handle_;
     TrackedPointer selected_item_;
     QMetaObject::Connection undo_connection_;
+    QMetaObject::Connection settings_connection_;
+    // The current tool's draw mode as last seen, to tell a mode change from other setting changes.
+    QString draw_mode_;
 };
 }

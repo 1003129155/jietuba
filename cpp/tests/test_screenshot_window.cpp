@@ -1380,8 +1380,13 @@ private slots:
         QCOMPARE(mosaic_style.size(), 1);
         emit toolbar->mosaic_panel->block_size_changed(14);
         QCOMPARE(setting("mosaic", "block_size").toInt(), 14);
-        emit toolbar->paint_panel->highlighter_mode_changed("rect");
+        toolbar->highlighter_btn->click();
+        emit toolbar->paint_panel->draw_mode_changed("rect");
         QCOMPARE(setting("highlighter", "draw_mode").toString(), QString("rect"));
+        toolbar->pen_btn->click();
+        emit toolbar->paint_panel->draw_mode_changed("line");
+        QCOMPARE(setting("pen", "draw_mode").toString(), QString("line"));
+        emit toolbar->paint_panel->draw_mode_changed("freehand");
         QSignalSpy next(toolbar, &Toolbar::number_next_changed);
         emit toolbar->number_panel->next_number_changed(5);
         QCOMPARE(next.size(), 1);

@@ -50,6 +50,8 @@ public:
     virtual bool on_press(const QPointF &pos, Qt::MouseButton button, ToolContext &ctx);
     virtual void on_move(const QPointF &pos, ToolContext &ctx);
     virtual void on_release(const QPointF &pos, ToolContext &ctx);
+    // Shift went down or up between mouse moves.
+    virtual void on_shift_changed(bool held, ToolContext &ctx);
     // Loads settings first, then the view's cursor follows the tool.
     virtual void on_activate(ToolContext &ctx);
     virtual void on_deactivate(ToolContext &ctx);

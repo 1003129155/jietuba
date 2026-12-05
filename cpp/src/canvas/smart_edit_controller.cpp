@@ -1,6 +1,7 @@
 #include "canvas/smart_edit_controller.h"
 #include "canvas/canvas_host.h"
 #include "canvas/items/arrow_item.h"
+#include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
 #include "canvas/items/spotlight_item.h"
 #include "canvas/items/stroke_item.h"
@@ -32,18 +33,37 @@ std::optional<ItemType> expected_type(const QString &tool_id) {
     if (tool_id == "number") return ItemType::NUMBER;
     return std::nullopt;
 }
+
+QString draw_mode_of(const QString &tool_id) {
+    auto *manager = get_tool_settings_manager();
+    auto *settings = manager ? manager->get_tool_settings(tool_id) : nullptr;
+    return settings ? settings->get("draw_mode").toString() : QString();
+}
+
+// The pen draws lines, the highlighter lines and rects, the mosaic boxes. A tool's lines and
+// boxes pick one another; in freehand mode a press on them starts a stroke instead.
+bool draws_shapes(const QString &tool_id) {
+    const auto mode = draw_mode_of(tool_id);
+    if (tool_id == "pen") return mode == "line";
+    if (tool_id == "highlighter") return mode == "line" || mode == "rect";
+    if (tool_id == "mosaic") return mode == "rect";
+    return false;
+}
 }
 
 SmartEditController::SmartEditController(QGraphicsScene *s) : scene(s), layer_editor(std::make_unique<LayerEditor>()) {
     // Undo/redo resyncs handles with the restored geometry.
     if (auto *canvas = dynamic_cast<CanvasScene *>(scene))
         undo_connection_ = connect(canvas->undo_stack, &QUndoStack::indexChanged, this, [this](int) { on_undo_index_changed(); });
+    if (auto *manager = get_tool_settings_manager())
+        settings_connection_ = connect(manager, &ToolSettingsManager::settings_changed, this, &SmartEditController::on_tool_settings_changed);
     // Typing in a number's label ends on focus change; the panel folds if nothing was typed.
     if (scene) connect(scene, &QGraphicsScene::focusItemChanged, this, [this] { if (scene) sync_number_panel_state(); });
 }
 
 void SmartEditController::cleanup() {
     QObject::disconnect(undo_connection_);
+    QObject::disconnect(settings_connection_);
     set_selected_item(nullptr);
     hovered_item.reset();
     active_click_handle_.reset();
@@ -55,12 +75,22 @@ void SmartEditController::cleanup() {
 
 void SmartEditController::set_tool(const QString &tool_id) {
     current_tool_id = tool_id;
+    draw_mode_ = draw_mode_of(tool_id);
     // A tool switch must not block the next drawing.
     if (selected_item()) clear_selection(true);
 }
 
+void SmartEditController::on_tool_settings_changed(const QString &tool_id, const QVariantMap &settings) {
+    if (!scene || tool_id != current_tool_id) return;
+    const auto draw_mode = settings.value("draw_mode").toString();
+    if (draw_mode == draw_mode_) return;
+    draw_mode_ = draw_mode;
+    if (auto *item = selected_item(); item && !can_select_item(item, Qt::NoModifier)) clear_selection(true);
+}
+
 ItemType SmartEditController::get_item_type(QGraphicsItem *item) const {
     if (!item) return ItemType::OTHER;
+    if (dynamic_cast<LineItem *>(item)) return ItemType::LINE;
     if (dynamic_cast<StrokeItem *>(item)) return ItemType::PATH;
     if (dynamic_cast<RectItem *>(item) || dynamic_cast<EllipseItem *>(item)) return ItemType::SHAPE;
     if (dynamic_cast<ArrowItem *>(item)) return ItemType::ARROW;
@@ -97,13 +127,18 @@ bool SmartEditController::can_select_item(QGraphicsItem *item, Qt::KeyboardModif
     // Spotlight holes are RectItems but belong only to the spotlight tool.
     if (dynamic_cast<SpotlightItem *>(item)) return current_tool_id == "spotlight";
     if (item_type == ItemType::PATH) return ctrl;
+    if (item_type == ItemType::LINE) {
+        if (ctrl) return true;
+        const auto owner = get_item_tool_id(item);
+        return owner && *owner == current_tool_id && draws_shapes(*owner);
+    }
     if (current_tool_id == "highlighter" && item_type == ItemType::SHAPE) {
         auto *rect = dynamic_cast<RectItem *>(item);
-        return rect && rect->is_highlighter_rect;
+        return rect && rect->is_highlighter_rect && (ctrl || draws_shapes(current_tool_id));
     }
     if (current_tool_id == "mosaic" && item_type == ItemType::SHAPE) {
         auto *mosaic = dynamic_cast<MosaicItem *>(item);
-        return mosaic && mosaic->fill_mode();
+        return mosaic && mosaic->fill_mode() && (ctrl || draws_shapes(current_tool_id));
     }
     if (current_tool_id.isEmpty() || current_tool_id == "cursor") return false;
     return expected_type(current_tool_id) == item_type;
@@ -321,6 +356,7 @@ bool SmartEditController::handle_edit_press(const QPointF &scene_pos, const QPoi
     const bool keep = modifiers & Qt::ShiftModifier;
     layer_editor->start_drag(*hit, scene_pos);
     keep_ratio = keep;
+    handle_drag_pos = scene_pos;
     return true;
 }
 
@@ -332,12 +368,21 @@ bool SmartEditController::handle_edit_move(const QPointF &scene_pos) {
     if (mode != SelectionMode::DRAGGING_HANDLE || !layer_editor) return false;
     // Only the item's own swept area is invalidated; handles belong to the overlay.
     const auto old_rect = layer_editor->get_scene_rect(selected_item());
-    layer_editor->drag_to(scene_pos, keep_ratio);
+    handle_drag_pos = scene_pos;
+    // A box keeps the choice made at the press; a line end follows Shift as it is now.
+    const bool constrain = dynamic_cast<LineItem *>(selected_item()) ? hover_modifiers.testFlag(Qt::ShiftModifier) : keep_ratio;
+    layer_editor->drag_to(scene_pos, constrain);
     const auto new_rect = layer_editor->get_scene_rect(selected_item());
     if (old_rect && new_rect) scene->update(old_rect->united(*new_rect));
     else scene->update();
     repaint_handles();
     return true;
+}
+
+void SmartEditController::handle_shift_changed(bool held) {
+    if (hover_modifiers.testFlag(Qt::ShiftModifier) == held) return;
+    hover_modifiers.setFlag(Qt::ShiftModifier, held);
+    if (mode == SelectionMode::DRAGGING_HANDLE && dynamic_cast<LineItem *>(selected_item())) handle_edit_move(handle_drag_pos);
 }
 
 bool SmartEditController::handle_edit_release(const QPointF &scene_pos, Qt::MouseButton button) {

@@ -4417,6 +4417,18 @@ This action cannot be undone.</translation>
         <translation>Rect Highlight</translation>
     </message>
     <message>
+        <source>Freehand Line</source>
+        <translation>Freehand Line</translation>
+    </message>
+    <message>
+        <source>Straight Line</source>
+        <translation>Straight Line</translation>
+    </message>
+    <message>
+        <source>Straight Highlight</source>
+        <translation>Straight Highlight</translation>
+    </message>
+    <message>
         <source>Number Style</source>
         <translation>Number Style</translation>
     </message>
@@ -6814,12 +6826,12 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>If the last screenshot ended with a watermark, the next one gets the same watermark with the time updated; otherwise none is added. Screenshots taken with mouse shortcuts follow the same rule.</translation>
     </message>
     <message>
-        <source>Straight Lines with Shift</source>
-        <translation>Straight Lines with Shift</translation>
+        <source>Line Snap Angle with Shift</source>
+        <translation>Line Snap Angle with Shift</translation>
     </message>
     <message>
-        <source>Hold Shift while drawing with the pen or highlighter to draw a straight line from that point. Release Shift to keep drawing freely.</source>
-        <translation>Hold Shift while drawing with the pen or highlighter to draw a straight line from that point. Release Shift to keep drawing freely.</translation>
+        <source>Hold Shift while drawing a pen or highlighter line, or dragging its end, to snap its direction to this angle.</source>
+        <translation>Hold Shift while drawing a pen or highlighter line, or dragging its end, to snap its direction to this angle.</translation>
     </message>
     <message>
         <source>Horizontal or Vertical</source>

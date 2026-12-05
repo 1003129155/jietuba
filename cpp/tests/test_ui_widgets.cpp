@@ -991,7 +991,7 @@ private slots:
         toolbar.select_tool("highlighter");
         QCOMPARE(toolbar.paint_panel, paint);
         QSignalSpy mode(&toolbar, &Toolbar::highlighter_mode_changed);
-        emit paint->highlighter_mode_changed("rect");
+        emit paint->draw_mode_changed("rect");
         QCOMPARE(mode.count(), 1);
         toolbar.select_tool("number");
         QCOMPARE(toolbar.number_panel, number);
@@ -1000,6 +1000,48 @@ private slots:
         QVERIFY(toolbar.arrow_panel);
         QVERIFY(!paint->mode_widget->isEnabled());
         QVERIFY(!number->next_up_btn->isEnabled());
+    }
+
+    // The pen offers freehand and line, the highlighter also rect; each tool keeps its own mode.
+    void penAndHighlighterKeepTheirOwnDrawMode() {
+        config_->update_settings("pen", {{"draw_mode", "freehand"}});
+        config_->update_settings("highlighter", {{"draw_mode", "freehand"}});
+        Toolbar toolbar;
+        toolbar.show();
+        const auto mode = [this](const char *tool) { return config_->get_tool_settings(tool)->get("draw_mode").toString(); };
+        toolbar.select_tool("pen");
+        auto *paint = toolbar.paint_panel;
+        QVERIFY(paint->mode_widget->isVisibleTo(paint));
+        QVERIFY(paint->line_btn->isVisibleTo(paint));
+        QVERIFY(!paint->rect_btn->isVisibleTo(paint));
+        QVERIFY(paint->freehand_btn->isChecked());
+        QSignalSpy highlighter_mode(&toolbar, &Toolbar::highlighter_mode_changed);
+        paint->line_btn->click();
+        QCOMPARE(mode("pen"), QString("line"));
+        QCOMPARE(mode("highlighter"), QString("freehand"));
+        QCOMPARE(highlighter_mode.count(), 0);
+        const int pen_modes_width = paint->mode_widget->sizeHint().width();
+
+        toolbar.select_tool("highlighter");
+        QVERIFY(paint->rect_btn->isVisibleTo(paint));
+        QVERIFY(paint->freehand_btn->isChecked());
+        QVERIFY(paint->mode_widget->sizeHint().width() > pen_modes_width);
+        paint->rect_btn->click();
+        QCOMPARE(mode("highlighter"), QString("rect"));
+        QCOMPARE(highlighter_mode.count(), 1);
+
+        // A rect mode left on the panel does not carry over to the pen.
+        toolbar.select_tool("pen");
+        QVERIFY(paint->line_btn->isChecked());
+        config_->update_settings("pen", {{"draw_mode", "rect"}});
+        toolbar.select_tool("highlighter");
+        toolbar.select_tool("pen");
+        QVERIFY(paint->freehand_btn->isChecked());
+        QCOMPARE(paint->current_draw_mode, QString("freehand"));
+        toolbar.select_tool("spotlight");
+        QVERIFY(!paint->mode_widget->isVisibleTo(paint));
+        config_->update_settings("pen", {{"draw_mode", "freehand"}});
+        config_->update_settings("highlighter", {{"draw_mode", "freehand"}});
     }
 
     void toolbarPlacementFollowsTheSelectionAndScreen() {

@@ -122,6 +122,7 @@ public:
     bool run_number_action(const EditHandle &handle, QUndoStack *undo_stack);
 
     void start_drag(const EditHandle &handle, const QPointF &pos);
+    // keep_ratio holds the proportions of a box; on a line's end it snaps the angle instead.
     void drag_to(const QPointF &pos, bool keep_ratio = false);
     // Pushes an EditItemCommand when the state changed; returns (old, new).
     std::pair<std::optional<QVariantMap>, std::optional<QVariantMap>> end_drag(QUndoStack *undo_stack = nullptr);

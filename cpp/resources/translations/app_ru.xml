@@ -4567,6 +4567,18 @@ This action cannot be undone.</source>
             <translation>Подсветка рамкой</translation>
         </message>
         <message>
+            <source>Freehand Line</source>
+            <translation>Линия от руки</translation>
+        </message>
+        <message>
+            <source>Straight Line</source>
+            <translation>Прямая</translation>
+        </message>
+        <message>
+            <source>Straight Highlight</source>
+            <translation>Подсветка прямой</translation>
+        </message>
+        <message>
             <source>Number Style</source>
             <translation>Стиль номера</translation>
         </message>
@@ -7344,16 +7356,16 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Повторяет водяной знак с прошлого снимка, обновляя время. Если знака не было, новый снимок тоже будет без него. Это действует и для действий мыши.</translation>
         </message>
         <message>
-            <source>Straight Lines with Shift</source>
-            <translation>Прямые линии с Shift</translation>
+            <source>Line Snap Angle with Shift</source>
+            <translation>Привязка угла прямых с Shift</translation>
         </message>
         <message>
-            <source>Hold Shift while drawing with the pen or highlighter to draw a straight line from that point. Release Shift to keep drawing freely.</source>
-            <translation>Зажмите Shift при рисовании пером или маркером, чтобы провести прямую от текущей точки. Отпустите Shift, чтобы снова рисовать свободно.</translation>
+            <source>Hold Shift while drawing a pen or highlighter line, or dragging its end, to snap its direction to this angle.</source>
+            <translation>Если зажать Shift, рисуя прямую пером или маркером или перетаскивая её конец, направление выравнивается по этому углу.</translation>
         </message>
         <message>
             <source>Horizontal or Vertical</source>
-            <translation>Горизонталь или вертикаль</translation>
+            <translation>Каждые 90°</translation>
         </message>
         <message>
             <source>Every 45°</source>

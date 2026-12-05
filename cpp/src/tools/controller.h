@@ -27,6 +27,7 @@ public:
     bool on_press(const QPointF &pos, Qt::MouseButton button);
     void on_move(const QPointF &pos);
     void on_release(const QPointF &pos);
+    void on_shift_changed(bool held);
     void update_style(const std::optional<QColor> &color = std::nullopt, const std::optional<double> &width = std::nullopt,
                       const std::optional<double> &opacity = std::nullopt);
 private:

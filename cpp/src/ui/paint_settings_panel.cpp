@@ -42,7 +42,7 @@ QString PaintSettingsPanel::build_stylesheet() const {
 void PaintSettingsPanel::apply_scale_sizes() {
     BaseSettingsPanel::apply_scale_sizes();
     const int mode_btn = scaled(BASE_MODE_BTN), mode_icon = scaled(BASE_MODE_ICON);
-    for (auto *btn : {freehand_btn, rect_btn}) {
+    for (auto *btn : {freehand_btn, line_btn, rect_btn}) {
         btn->setFixedSize(mode_btn, mode_btn);
         btn->setIconSize(QSize(mode_icon, mode_icon));
     }
@@ -54,26 +54,24 @@ void PaintSettingsPanel::apply_scale_sizes() {
 void PaintSettingsPanel::init_ui() {
     current_size = size_default();
     auto *layout = new QHBoxLayout(this);
-    // Highlighter mode switch.
+    // Draw mode switch; tooltips and which buttons show follow the tool.
     mode_widget = new QWidget;
     auto *mode_layout = new QHBoxLayout(mode_widget);
     mode_layout->setContentsMargins(0, 0, 0, 0);
-    freehand_btn = new QPushButton;
-    freehand_btn->setCheckable(true);
-    freehand_btn->setToolTip(tr_panel("Freehand Highlight"));
-    freehand_btn->setIcon(cached_icon(QString::fromUtf8("画笔.svg")));
-    freehand_btn->setStyleSheet("QPushButton { padding: 0px; }");
-    rect_btn = new QPushButton;
-    rect_btn->setCheckable(true);
-    rect_btn->setToolTip(tr_panel("Rect Highlight"));
-    rect_btn->setIcon(cached_icon(QString::fromUtf8("方框.svg")));
-    rect_btn->setStyleSheet("QPushButton { padding: 0px; }");
     mode_group = new QButtonGroup(this);
     mode_group->setExclusive(true);
-    mode_group->addButton(freehand_btn);
-    mode_group->addButton(rect_btn);
-    mode_layout->addWidget(freehand_btn);
-    mode_layout->addWidget(rect_btn);
+    const auto make_mode_button = [&](const char *svg) {
+        auto *btn = new QPushButton;
+        btn->setCheckable(true);
+        btn->setIcon(cached_icon(QString::fromUtf8(svg)));
+        btn->setStyleSheet("QPushButton { padding: 0px; }");
+        mode_group->addButton(btn);
+        mode_layout->addWidget(btn);
+        return btn;
+    };
+    freehand_btn = make_mode_button("自由线.svg");
+    line_btn = make_mode_button("直线.svg");
+    rect_btn = make_mode_button("方框.svg");
     layout->addWidget(mode_widget);
     // Line style.
     line_style_combo = new PillComboBox;
@@ -91,14 +89,14 @@ void PaintSettingsPanel::init_ui() {
     color_layout_->addWidget(make_separator());
     color_layout_->addWidget(build_color_row());
     layout->addStretch();
-    connect(mode_group, &QButtonGroup::buttonClicked, this, [this](QAbstractButton *) { on_highlighter_mode_clicked(); });
+    connect(mode_group, &QButtonGroup::buttonClicked, this, [this](QAbstractButton *) { on_draw_mode_clicked(); });
     connect(line_style_combo, &QComboBox::currentIndexChanged, this, [this](int) { on_line_style_changed(); });
     connect(size_spin, &StepperWidget::valueChanged, this, &PaintSettingsPanel::on_size_changed);
     connect(opacity_spin, &StepperWidget::valueChanged, this, &PaintSettingsPanel::on_opacity_changed);
     connect(color_picker_btn, &ColorPickerButton::color_changed, this, &PaintSettingsPanel::on_color_picked);
     build_extra_controls(layout);
     apply_scale();
-    set_highlighter_mode(current_highlighter_mode);
+    set_draw_mode_tool("pen");
 }
 
 void PaintSettingsPanel::on_line_style_changed() {
@@ -150,24 +148,35 @@ void PaintSettingsPanel::set_control_visible(QWidget *widget, bool visible) {
 void PaintSettingsPanel::set_line_style_visible(bool visible) { set_control_visible(line_style_combo, visible); }
 void PaintSettingsPanel::set_size_visible(bool visible) { set_control_visible(size_spin, visible); }
 void PaintSettingsPanel::set_color_visible(bool visible) { set_control_visible(color_widget, visible); }
-void PaintSettingsPanel::set_highlighter_mode_visible(bool visible) { set_control_visible(mode_widget, visible); }
+void PaintSettingsPanel::set_draw_mode_tool(const QString &tool_id) {
+    const bool pen = tool_id == "pen", highlighter = tool_id == "highlighter";
+    freehand_btn->setToolTip(tr_panel(highlighter ? "Freehand Highlight" : "Freehand Line"));
+    line_btn->setToolTip(tr_panel(highlighter ? "Straight Highlight" : "Straight Line"));
+    rect_btn->setToolTip(tr_panel("Rect Highlight"));
+    rect_allowed_ = highlighter;
+    if (rect_btn->isHidden() == highlighter) {
+        rect_btn->setVisible(highlighter);
+        adjustSize();
+    }
+    set_control_visible(mode_widget, pen || highlighter);
+    // The pen has no rect mode.
+    set_draw_mode(current_draw_mode);
+}
 
-void PaintSettingsPanel::set_highlighter_mode(const QString &requested) {
-    const QString mode = requested == "freehand" || requested == "rect" ? requested : QString("freehand");
-    current_highlighter_mode = mode;
-    if (freehand_btn && rect_btn) {
-        freehand_btn->blockSignals(true);
-        rect_btn->blockSignals(true);
-        freehand_btn->setChecked(mode == "freehand");
-        rect_btn->setChecked(mode == "rect");
-        freehand_btn->blockSignals(false);
-        rect_btn->blockSignals(false);
+void PaintSettingsPanel::set_draw_mode(const QString &requested) {
+    QPushButton *const buttons[] = {freehand_btn, line_btn, rect_btn};
+    const char *const modes[] = {"freehand", "line", "rect"};
+    const bool known = requested == "line" || (requested == "rect" && rect_allowed_);
+    const QString mode = known ? requested : QString("freehand");
+    current_draw_mode = mode;
+    for (int i = 0; i < 3; ++i) {
+        QSignalBlocker blocker(buttons[i]);
+        buttons[i]->setChecked(mode == modes[i]);
     }
 }
 
-void PaintSettingsPanel::on_highlighter_mode_clicked() {
-    const QString mode = freehand_btn->isChecked() ? "freehand" : "rect";
-    current_highlighter_mode = mode;
-    emit highlighter_mode_changed(mode);
+void PaintSettingsPanel::on_draw_mode_clicked() {
+    current_draw_mode = line_btn->isChecked() ? "line" : rect_btn->isChecked() ? "rect" : "freehand";
+    emit draw_mode_changed(current_draw_mode);
 }
 }

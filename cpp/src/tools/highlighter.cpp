@@ -40,10 +40,14 @@ bool HighlighterTool::on_press(const QPointF &pos, Qt::MouseButton button, ToolC
         return true;
     }
     drawing = true;
-    stroke.emplace(pos, shift_line_angle(ctx), true);
     QPen pen(color_with_opacity(ctx.color, ctx.opacity), ctx.stroke_width * 3);
     pen.setCapStyle(Qt::RoundCap);
     pen.setJoinStyle(Qt::RoundJoin);
+    if (draw_mode == MODE_LINE) {
+        line.begin(pos, pen, true, ctx);
+        return true;
+    }
+    stroke.emplace(pos, shift_line_angle(ctx), true);
     current_item = new StrokeItem(stroke->path, pen, true);
     ctx.scene->addItem(current_item);
     return true;
@@ -57,9 +61,12 @@ void HighlighterTool::on_move(const QPointF &pos, ToolContext &) {
         }
         return;
     }
+    line.move(pos, shift_held());
     if (!(drawing && current_item && stroke)) return;
     if (stroke->extend(pos, shift_held())) current_item->extend_path(stroke->path, stroke->take_dirty_from());
 }
+
+void HighlighterTool::on_shift_changed(bool held, ToolContext &) { line.set_snap(held); }
 
 void HighlighterTool::on_release(const QPointF &pos, ToolContext &ctx) {
     if (draw_mode == MODE_RECT) {
@@ -94,6 +101,8 @@ void HighlighterTool::on_deactivate(ToolContext &ctx) {
 }
 
 void HighlighterTool::finish_freehand(ToolContext &ctx) {
+    if (line.active()) drawing = false;
+    line.finish(ctx);
     if (!current_item || !stroke) return;
     auto *item = std::exchange(current_item, nullptr);
     auto finished = std::exchange(stroke, std::nullopt);

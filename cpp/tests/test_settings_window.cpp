@@ -1766,9 +1766,9 @@ private slots:
         }
     }
 
-    // The image quality, PNG compression and PDF page size cards in every language at the window's narrowest and largest scale:
-    // titles and captions keep their whole text, a combo shows its longest choice and the slider keeps its value.
-    void saveOptionCardsFitEveryLanguage() {
+    // The image quality, PNG compression, PDF page size and Shift line angle cards in every language at the window's narrowest
+    // and largest scale: titles and captions keep their whole text, a combo shows its longest choice and the slider keeps its value.
+    void choiceCardsFitEveryLanguage() {
         if (QGuiApplication::platformName() != "windows") QSKIP("needs desktop fonts");
         const auto language = I18nManager::get_current_language();
         const int scale = get_dialog_scale().percent();
@@ -1784,7 +1784,7 @@ private slots:
                 dialog.show();
                 dialog.on_nav_changed(1, "capture");
                 QApplication::processEvents();
-                for (const char *title : {"Image Quality", "PNG Compression", "PDF Page Size"}) {
+                for (const char *title : {"Image Quality", "PNG Compression", "PDF Page Size", "Line Snap Angle with Shift"}) {
                     const QString where = QString("%1 at %2%%, %3").arg(code).arg(percent).arg(settings_tr(title));
                     SettingCard *card = nullptr;
                     for (auto *candidate : dialog.findChildren<SettingCard *>())

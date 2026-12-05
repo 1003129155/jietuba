@@ -4,6 +4,7 @@
       "color": "#FF0000",
       "stroke_width": 12,
       "opacity": 1.0,
+      "draw_mode": "freehand",
       "line_style": "solid"
     },
     "highlighter": {
@@ -104,6 +105,7 @@
       "color": "str",
       "stroke_width": "int",
       "opacity": "float",
+      "draw_mode": "str",
       "line_style": "str"
     },
     "highlighter": {

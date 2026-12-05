@@ -158,7 +158,7 @@ private:
     void on_edit_cursor_change(const QString &cursor_type);
     void on_cross_tool_switch_requested(const QString &tool_id);
     void on_edit_selection_changed(QGraphicsItem *item);
-    void sync_highlighter_panel_mode();
+    void sync_paint_panel_mode();
     Toolbar *get_active_toolbar() const;
     void sync_selection_style_to_toolbar(QGraphicsItem *item);
     void show_panel_for_selection(QGraphicsItem *item, Toolbar *toolbar);
@@ -176,6 +176,7 @@ private:
     bool forward_hover_move(QMouseEvent *event);
     void watch_modifier_keys(bool watch);
     void refresh_hover(Qt::KeyboardModifiers modifiers);
+    void apply_shift_change(bool held);
     void handle_hover_preview(const QPointF &scene_pos);
     QGraphicsItem *text_switch_target(const QPointF &scene_pos, QGraphicsItem *editing_item, Qt::KeyboardModifiers modifiers);
     bool scale_item_size(QGraphicsItem *item, double scale);

@@ -77,9 +77,9 @@ void add_quick_actions_group(SettingsDialog *dialog, QWidget *view, QVBoxLayout 
     dialog->set_attr("cross_tool_selection_toggle", add(FluentIcon::Edit, "Enable Ctrl Cross-Tool Selection",
                                                         "Hold Ctrl and click any editable annotation to adjust it without switching tools.",
                                                         config->get_cross_tool_selection_enabled()));
-    auto *shift_line_card = new SettingCard(FluentIcon::Edit, dialog->tr_text("Straight Lines with Shift"),
-                                            dialog->tr_text("Hold Shift while drawing with the pen or highlighter to draw a straight line from that point. "
-                                                            "Release Shift to keep drawing freely."),
+    auto *shift_line_card = new SettingCard(FluentIcon::Edit, dialog->tr_text("Line Snap Angle with Shift"),
+                                            dialog->tr_text("Hold Shift while drawing a pen or highlighter line, or dragging its end, to "
+                                                            "snap its direction to this angle."),
                                             grp_capture);
     auto *shift_line_combo = new ComboBox(shift_line_card->controlContainer);
     // The labels follow SHIFT_LINE_ANGLES.

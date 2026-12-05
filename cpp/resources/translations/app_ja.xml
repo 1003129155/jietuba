@@ -4503,6 +4503,18 @@ This action cannot be undone.</source>
         <translation>矩形蛍光</translation>
     </message>
     <message>
+        <source>Freehand Line</source>
+        <translation>フリーハンド線</translation>
+    </message>
+    <message>
+        <source>Straight Line</source>
+        <translation>直線</translation>
+    </message>
+    <message>
+        <source>Straight Highlight</source>
+        <translation>直線蛍光</translation>
+    </message>
+    <message>
         <source>Number Style</source>
         <translation>番号スタイル</translation>
     </message>
@@ -6895,12 +6907,12 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>前回のスクリーンショットが透かし付きで終わっていれば、今回も同じ透かしを付け、時刻は今回のものに更新します。前回付けていなければ、今回も付けません。マウスショートカットで撮ったものも同様です。</translation>
     </message>
     <message>
-        <source>Straight Lines with Shift</source>
-        <translation>Shift で直線を引く</translation>
+        <source>Line Snap Angle with Shift</source>
+        <translation>Shift で直線をそろえる角度</translation>
     </message>
     <message>
-        <source>Hold Shift while drawing with the pen or highlighter to draw a straight line from that point. Release Shift to keep drawing freely.</source>
-        <translation>ペンや蛍光ペンで描いている途中に Shift を押すと、その位置から直線を引けます。Shift を離すと自由に描く状態に戻ります。</translation>
+        <source>Hold Shift while drawing a pen or highlighter line, or dragging its end, to snap its direction to this angle.</source>
+        <translation>ペンや蛍光ペンで Shift を押しながら直線を引くか端点をドラッグすると、向きがこの角度単位にそろいます。</translation>
     </message>
     <message>
         <source>Horizontal or Vertical</source>

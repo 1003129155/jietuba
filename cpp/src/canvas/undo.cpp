@@ -1,6 +1,7 @@
 #include "canvas/undo.h"
 #include "core/logger.h"
 #include "canvas/items/arrow_item.h"
+#include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/items/text_item.h"
@@ -199,6 +200,10 @@ void EditItemCommand::apply_state(const QVariantMap &state) {
             else arrow->_bend_points.reset();
         }
         const auto style = state.value("arrow_style"); if (style.isValid() && !style.isNull()) arrow->_arrow_style = style.toString();
+    }
+    if (auto *line = dynamic_cast<LineItem *>(item)) {
+        const auto start = state.value("start"), end = state.value("end");
+        if (start.metaType().id() == QMetaType::QPointF && end.metaType().id() == QMetaType::QPointF) line->set_positions(start.toPointF(), end.toPointF());
     }
     const auto pen_state = state.value("pen_state");
     if (pen_state.isValid() && !pen_state.isNull()) {
