@@ -389,9 +389,10 @@ if(BUILD_TESTING)
     add_test(NAME clipboard_window COMMAND jietuba_clipboard_window_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_window.txt,txt)
     set_tests_properties(clipboard_window PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     if(WIN32)
-        # Whether the selection bar's, the quick edit box's and the gear panel's texts fit needs real fonts.
+        # Text fit needs real fonts, and confirmation stacking needs native windows.
         add_test(NAME clipboard_window_desktop COMMAND jietuba_clipboard_window_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_window_desktop.txt,txt -platform windows
-                 theSelectionBarFitsEveryLanguageInTheNarrowestWindow theQuickEditButtonsFitEveryLanguage theGearPanelFitsEveryLanguage)
+                 theSelectionBarFitsEveryLanguageInTheNarrowestWindow theQuickEditButtonsFitEveryLanguage theGearPanelFitsEveryLanguage
+                 theClearConfirmationStaysAboveTheClipboardWindow)
         set_tests_properties(clipboard_window_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
     endif()
     qt_add_executable(jietuba_clipboard_manage_tests tests/test_clipboard_manage.cpp)
@@ -500,7 +501,7 @@ if(BUILD_TESTING)
     if(WIN32)
         # The eyedropper's click catcher needs real windows and a real pointer.
         add_test(NAME ui_widgets_desktop COMMAND jietuba_ui_widgets_tests -o ${JIETUBA_TEST_REPORTS}/ui_widgets_desktop.txt,txt -platform windows eyedropperCatcherTakesTheClickOnTheDesktop
-                 uiFontFallsBackToTheFontWindowsPicks)
+                 uiFontFallsBackToTheFontWindowsPicks aModelessWarningStaysAboveItsToolWindow)
         set_tests_properties(ui_widgets_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
         # Verify the kind buttons with the desktop's icons and fonts.
         add_test(NAME mosaic_panel_desktop COMMAND jietuba_ui_widgets_tests -o ${JIETUBA_TEST_REPORTS}/mosaic_panel_desktop.txt,txt -platform windows mosaicPanelKindsAreIconsNamedByTooltips)

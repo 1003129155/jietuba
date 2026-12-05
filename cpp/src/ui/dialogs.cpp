@@ -1,5 +1,6 @@
 #include "ui/dialogs.h"
 #include "core/i18n.h"
+#include "core/platform_utils.h"
 #include "core/resource_manager.h"
 #include "core/qt_utils.h"
 #include "core/ui_scale.h"
@@ -36,17 +37,32 @@ std::pair<QString, QString> run_file_dialog(QFileDialog *raw_dialog) {
     delete dialog.data();
     return result;
 }
+
+void prepare_dialog_owner(QDialog *dialog, QWidget *owner = nullptr) {
+    QWidget *parent = dialog->parentWidget();
+    if (parent) owner = parent;
+    // Qt skips tool windows when inferring the transient parent.
+    if (owner && (!parent || owner->window()->windowType() == Qt::Tool)) {
+        if (auto *owner_handle = owner->window()->windowHandle()) {
+            // Create the dialog handle without making its sibling widgets native.
+            dialog->createWinId();
+            dialog->windowHandle()->setTransientParent(owner_handle);
+            // Assigning the owner after creation leaves the dialog in its original z-order band on Windows.
+            if (owner_handle->flags().testFlag(Qt::WindowStaysOnTopHint)) set_window_topmost(static_cast<quintptr>(dialog->internalWinId()), true);
+        }
+    }
+}
 }
 
 int exec_dialog(QDialog *dialog, QWidget *owner) {
     if (dialog->windowModality() == Qt::NonModal) dialog->setWindowModality(Qt::WindowModal);
-    if (owner && !dialog->parentWidget()) {
-        if (auto *owner_handle = owner->window()->windowHandle()) {
-            dialog->winId();
-            dialog->windowHandle()->setTransientParent(owner_handle);
-        }
-    }
+    prepare_dialog_owner(dialog, owner);
     return dialog->exec();
+}
+
+void open_dialog(QDialog *dialog) {
+    prepare_dialog_owner(dialog);
+    dialog->open();
 }
 
 std::pair<QString, QString> get_open_file_name(QWidget *parent, const QString &caption, const QString &directory, const QString &name_filter) {
@@ -281,6 +297,7 @@ QDialog *show_modeless_warning_dialog(QWidget *parent, const QString &title, con
         ok_button->setFocus();
     }
     track_modeless_dialog(dialog);
+    prepare_dialog_owner(dialog);
     dialog->show();
     return dialog;
 }

@@ -13,6 +13,8 @@ namespace jietuba {
 // other top-levels stay usable. exec() would otherwise default to application
 // modality. owner gives a parentless dialog a window to belong to.
 int exec_dialog(QDialog *dialog, QWidget *owner = nullptr);
+// Opens a window-modal dialog and returns immediately.
+void open_dialog(QDialog *dialog);
 
 // (path, selected filter); the path is empty when cancelled.
 std::pair<QString, QString> get_open_file_name(QWidget *parent, const QString &caption = {}, const QString &directory = {}, const QString &name_filter = {});

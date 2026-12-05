@@ -9,6 +9,7 @@
 #include "tools/controller.h"
 #include "ui/arrow_settings_panel.h"
 #include "ui/base_settings_panel.h"
+#include "ui/dialogs.h"
 #include "ui/paint_settings_panel.h"
 #include "ui/shape_settings_panel.h"
 #include "ui/text_settings_panel.h"
@@ -795,7 +796,7 @@ void RecordToolbar::show_video_settings() {
         dialog->deleteLater();
     });
     track_capture_exclusion(dialog);
-    dialog->open();
+    open_dialog(dialog);
 }
 
 // ── Recording ──
@@ -935,7 +936,7 @@ void RecordToolbar::on_fps_selected(const QVariant &value) {
             // The menu's "custom" entry is not a real frame rate; cancelling keeps the current one.
             refresh_recording_options();
             track_capture_exclusion(dialog);
-            dialog->open();
+            open_dialog(dialog);
             return;
         }
         video_options_.fps = value.toInt();

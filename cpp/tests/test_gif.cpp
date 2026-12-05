@@ -1049,9 +1049,18 @@ private slots:
         RecordToolbar toolbar;
         toolbar.show();
         QSignalSpy fps_changed(&toolbar, &RecordToolbar::fps_changed);
+        const auto verify_stacking = [&toolbar](QDialog *dialog) {
+            const auto owner = reinterpret_cast<HWND>(toolbar.winId());
+            const auto child = reinterpret_cast<HWND>(dialog->winId());
+            QCOMPARE(GetWindow(child, GW_OWNER), owner);
+            auto above = GetWindow(owner, GW_HWNDPREV);
+            while (above && above != child) above = GetWindow(above, GW_HWNDPREV);
+            QCOMPARE(above, child);
+        };
         button_with_tooltip(&toolbar, "视频设置")->click();
         auto *dialog = visible_child<QDialog>(&toolbar);
         QVERIFY(dialog);
+        verify_stacking(dialog);
         // A second click raises the same dialog.
         button_with_tooltip(&toolbar, "视频设置")->click();
         QCOMPARE(toolbar.findChildren<QDialog *>().size(), 1);
@@ -1088,6 +1097,7 @@ private slots:
         QVERIFY(pick_from_menu(fps, QString::fromUtf8("自定义帧率…")));
         auto *input = visible_child<QInputDialog>(&toolbar);
         QVERIFY(input);
+        verify_stacking(input);
         QCOMPARE(input->intValue(), 60);
         input->setIntValue(37);
         input->accept();

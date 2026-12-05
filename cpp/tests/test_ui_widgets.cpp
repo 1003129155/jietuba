@@ -498,6 +498,27 @@ private slots:
         QVERIFY(!other_blocked);
     }
 
+    void aModelessWarningStaysAboveItsToolWindow() {
+#ifdef Q_OS_WIN
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        QWidget owner(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+        owner.show();
+        auto *warning = show_modeless_warning_dialog(&owner, "Warning", "Invalid selection");
+        QCOMPARE(warning->windowModality(), Qt::NonModal);
+        QVERIFY(warning->testAttribute(Qt::WA_ShowWithoutActivating));
+        const auto tool = reinterpret_cast<HWND>(owner.winId());
+        const auto dialog = reinterpret_cast<HWND>(warning->winId());
+        QVERIFY(IsWindowVisible(dialog));
+        QCOMPARE(GetWindow(dialog, GW_OWNER), tool);
+        auto above = GetWindow(tool, GW_HWNDPREV);
+        while (above && above != dialog) above = GetWindow(above, GW_HWNDPREV);
+        QCOMPARE(above, dialog);
+        warning->close();
+#else
+        QSKIP("needs -platform windows");
+#endif
+    }
+
     // ---- Toolbar layout ----
 
     void layoutsNormalizeAndRoundTrip() {

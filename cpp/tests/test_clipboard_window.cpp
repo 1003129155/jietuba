@@ -1251,6 +1251,29 @@ private slots:
         QCOMPARE(row_ids(), (QList<qint64>{ids[2], ids[1]}));
     }
 
+    void theClearConfirmationStaysAboveTheClipboardWindow() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        auto *window = open_window();
+        auto *panel = open_gear_panel();
+        QVERIFY(panel && panel->isVisible());
+        bool shown = false;
+        QObject check;
+        QTimer::singleShot(0, &check, [window, &shown] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            const auto close_dialog = qScopeGuard([dialog] { dialog->reject(); });
+            const auto owner = reinterpret_cast<HWND>(window->winId());
+            const auto confirmation = reinterpret_cast<HWND>(dialog->winId());
+            shown = IsWindowVisible(confirmation);
+            QCOMPARE(GetWindow(confirmation, GW_OWNER), owner);
+            auto above = GetWindow(owner, GW_HWNDPREV);
+            while (above && above != confirmation) above = GetWindow(above, GW_HWNDPREV);
+            QCOMPARE(above, confirmation);
+        });
+        panel->clear_button->click();
+        QVERIFY(shown);
+    }
+
     void theSearchKeyGoesIntoTheSearchBoxAndBackOut() {
         const auto restore = qScopeGuard([this] { env_.config->set_inapp_shortcut(SEARCH_SHORTCUT, "ctrl+f"); });
         add_texts({"older", "newer"});
