@@ -175,7 +175,7 @@ SETTING(screenshot_watermark_text, "app/screenshot_watermark_text", QString, "",
 SETTING(screenshot_watermark_auto, "app/screenshot_watermark_auto", bool, false, Import, Gen, Gen)
 SETTING(screenshot_watermark_last_on, "app/screenshot_watermark_last_on", bool, false, Internal, Gen, Gen)
 SETTING(screenshot_watermark_time_format, "app/screenshot_watermark_time_format", QString, "yyyy-MM-dd HH:mm:ss", Internal, Own, Gen)
-SETTING(shift_line_angle, "app/shift_line_angle", int, 45, Import, Own, Own)
+SETTING(shift_line_angle, "app/shift_line_angle", int, 15, Import, Own, Own)
 SETTING(gif_fps, "gif/fps", int, 10, Internal, Gen, Gen)
 SETTING(recording_format, "app/recording_format", QString, "gif", Internal, Gen, Gen)
 SETTING(recording_delay, "app/recording_delay", int, 0, Internal, Gen, Gen)

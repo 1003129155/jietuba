@@ -279,7 +279,9 @@ private slots:
         QTemporaryDir dir;
         QSettings settings(dir.filePath("settings.ini"), QSettings::IniFormat);
         ToolSettingsManager manager(settings);
-        QCOMPARE(DEFAULT_SHIFT_LINE_ANGLE, fixtures_["default_shift_line_angle"].toInt());
+        // The default differs from the reference's on purpose; the choices match it.
+        QCOMPARE(fixtures_["default_shift_line_angle"].toInt(), 45);
+        QCOMPARE(DEFAULT_SHIFT_LINE_ANGLE, 15);
         QCOMPARE(manager.get_shift_line_angle(), DEFAULT_SHIFT_LINE_ANGLE);
         QList<int> angles;
         for (const auto &value : fixtures_["shift_line_angles"].toArray()) angles.append(value.toInt());
@@ -288,7 +290,7 @@ private slots:
             manager.set_shift_line_angle(angle);
             QCOMPARE(manager.get_shift_line_angle(), angle);
         }
-        manager.set_shift_line_angle(15);
+        manager.set_shift_line_angle(30);
         manager.set_shift_line_angle(60);
         QCOMPARE(manager.get_shift_line_angle(), DEFAULT_SHIFT_LINE_ANGLE);
         for (const char *stored : {"", "abc", "60", "-45", "1.5"}) {
@@ -297,9 +299,9 @@ private slots:
         }
         ToolContext ctx;
         QCOMPARE(shift_line_angle(ctx), DEFAULT_SHIFT_LINE_ANGLE);
-        manager.set_shift_line_angle(15);
+        manager.set_shift_line_angle(30);
         ctx.settings_manager = &manager;
-        QCOMPARE(shift_line_angle(ctx), 15);
+        QCOMPARE(shift_line_angle(ctx), 30);
     }
 
     void drawingItBitByBitLooksExactlyLikeBuildingItInOneGo_data() {

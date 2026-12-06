@@ -335,7 +335,7 @@ inline const QStringList OCR_PUNCTUATION_MODES = {"keep", "halfwidth", "fullwidt
 // order; 0 is any angle.
 inline const QList<int> SHIFT_LINE_ANGLES = {90, 45, 30, 15, 0};
 // The registry default, for tools that run without a settings manager.
-inline constexpr int DEFAULT_SHIFT_LINE_ANGLE = 45;
+inline constexpr int DEFAULT_SHIFT_LINE_ANGLE = 15;
 // Tools whose new annotation can be left unselected, in toolbar order, with their settings-page
 // labels; each has the setting auto_select_<tool id>. Text is always selected, since that is where typing goes.
 struct AutoSelectTool {
