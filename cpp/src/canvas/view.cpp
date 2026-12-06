@@ -1,12 +1,11 @@
 #include "canvas/view.h"
 #include "canvas/canvas_host.h"
 #include "canvas/handle_overlay.h"
+#include "canvas/items/annotation_kind.h"
 #include "canvas/items/arrow_item.h"
-#include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
 #include "tools/mosaic.h"
 #include "canvas/items/selection_item.h"
-#include "canvas/items/spotlight_item.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/items/text_item.h"
 #include "canvas/scene.h"
@@ -46,16 +45,8 @@ namespace {
 long long rect_area(const SmartRect &r) { return static_cast<long long>(r[2] - r[0]) * (r[3] - r[1]); }
 
 QString item_type_name(QGraphicsItem *item) {
-    if (dynamic_cast<SpotlightItem *>(item)) return "SpotlightItem";
-    if (dynamic_cast<LineItem *>(item)) return "LineItem";
-    if (dynamic_cast<StrokeItem *>(item)) return "StrokeItem";
-    if (dynamic_cast<RectItem *>(item)) return "RectItem";
-    if (dynamic_cast<EllipseItem *>(item)) return "EllipseItem";
-    if (dynamic_cast<ArrowItem *>(item)) return "ArrowItem";
-    if (dynamic_cast<TextItem *>(item)) return "TextItem";
-    if (dynamic_cast<NumberItem *>(item)) return "NumberItem";
-    if (dynamic_cast<MosaicItem *>(item)) return "MosaicItem";
-    return "QGraphicsItem";
+    const auto *info = annotation_info(item);
+    return info ? QString(info->name) : QString("QGraphicsItem");
 }
 
 DrawingItemMixin *drawing_mixin(QGraphicsItem *item) { return dynamic_cast<DrawingItemMixin *>(item); }
@@ -614,6 +605,9 @@ void CanvasView::show_panel_for_selection(QGraphicsItem *item, Toolbar *toolbar)
     else if (smart_edit_controller) tool_id = smart_edit_controller->get_item_tool_id(item);
     if (!tool_id) return;
     toolbar->show_panel_for_tool(*tool_id);
+    // The draw mode that makes this item, shown while it is selected.
+    const auto *info = annotation_info(item);
+    const QString draw_mode = info && info->draw_mode ? QString(info->draw_mode) : QString();
     if (*tool_id == "text") {
         if (toolbar->text_panel) toolbar->text_panel->set_state_from_item(dynamic_cast<QGraphicsTextItem *>(item));
     } else if (*tool_id == "arrow") {
@@ -624,8 +618,7 @@ void CanvasView::show_panel_for_selection(QGraphicsItem *item, Toolbar *toolbar)
     } else if (*tool_id == "pen" || *tool_id == "highlighter") {
         if (toolbar->paint_panel) {
             toolbar->paint_panel->set_state_from_item(item);
-            if (dynamic_cast<RectItem *>(item)) toolbar->paint_panel->set_draw_mode("rect");
-            else if (dynamic_cast<LineItem *>(item)) toolbar->paint_panel->set_draw_mode("line");
+            if (!draw_mode.isEmpty()) toolbar->paint_panel->set_draw_mode(draw_mode);
         }
     } else if (*tool_id == "rect" || *tool_id == "ellipse") {
         if (toolbar->shape_panel) toolbar->shape_panel->set_state_from_item(item);
@@ -633,7 +626,7 @@ void CanvasView::show_panel_for_selection(QGraphicsItem *item, Toolbar *toolbar)
         if (auto *number = dynamic_cast<NumberItem *>(item); number && toolbar->number_panel) toolbar->number_panel->set_style(number->style);
     } else if (*tool_id == "mosaic") {
         if (auto *mosaic = dynamic_cast<MosaicItem *>(item); mosaic && toolbar->mosaic_panel) {
-            toolbar->mosaic_panel->set_draw_mode(mosaic->fill_mode() ? "rect" : "freehand");
+            toolbar->mosaic_panel->set_draw_mode(draw_mode);
             toolbar->mosaic_panel->set_style(MosaicTool::style_of(mosaic->kind()));
             // The panel ignores a click on its highlighted level, so it must show this item's level.
             toolbar->mosaic_panel->set_block_size(mosaic->block_size());

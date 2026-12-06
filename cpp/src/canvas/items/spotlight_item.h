@@ -25,6 +25,7 @@ public:
 class SpotlightItem : public RectItem {
 public:
     explicit SpotlightItem(const QRectF &rect, qreal corner_radius = 0);
+    AnnotationKind annotation_kind() const override { return AnnotationKind::Spotlight; }
     QPainterPath shape() const override;
     // The hole in scene coordinates, following rotation or scaling.
     QPainterPath hole_path() const;

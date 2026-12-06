@@ -20,6 +20,7 @@ public:
                const QRectF &background_rect, bool fill_mode = false, MosaicKind kind = MosaicKind::Pixelate);
     ~MosaicItem() override;
     bool fill_mode() const { return fill_mode_; }
+    AnnotationKind annotation_kind() const override { return fill_mode_ ? AnnotationKind::MosaicBox : AnnotationKind::MosaicStroke; }
     // Box mode is framed; freehand strokes are not, like pen strokes.
     bool shows_selection_frame() const override { return fill_mode_; }
     MosaicKind kind() const { return kind_; }

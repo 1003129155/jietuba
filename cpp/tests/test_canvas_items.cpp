@@ -1,6 +1,9 @@
 #include "pool_block.h"
 #include "canvas/handle_editor.h"
+#include "canvas/items/annotation_kind.h"
+#include "canvas/items/arrow_item.h"
 #include "canvas/items/drawing_items.h"
+#include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
 #include "canvas/items/selection_item.h"
 #include "canvas/items/smart_erase_fill.h"
@@ -779,6 +782,76 @@ private slots:
         QVERIFY(std::abs(curtain->opacity() - 0.25) < 1e-6);
         draw(canvas, "spotlight", QPointF(44, 44), QPointF(60, 60));
         QVERIFY(std::abs(curtain->opacity() - 0.8) < 1e-6);
+    }
+
+    // Every annotation names the tool that drew it and its form.
+    void everyAnnotationReportsItsKindAndTool() {
+        const QPen pen(QColor(255, 0, 0), 3);
+        QPainterPath path(QPointF(0, 0));
+        path.lineTo(20, 10);
+        QPainterPath box;
+        box.addRect(QRectF(0, 0, 20, 10));
+        auto *marker = new RectItem(QRectF(0, 0, 20, 10), pen);
+        marker->is_highlighter_rect = true;
+        const std::vector<std::tuple<QGraphicsItem *, AnnotationKind, QString>> cases = {
+            {new StrokeItem(path, pen), AnnotationKind::PenStroke, "pen"},
+            {new StrokeItem(path, pen, true), AnnotationKind::HighlighterStroke, "highlighter"},
+            {new LineItem(QPointF(0, 0), QPointF(20, 10), pen), AnnotationKind::PenLine, "pen"},
+            {new LineItem(QPointF(0, 0), QPointF(20, 10), pen, true), AnnotationKind::HighlighterLine, "highlighter"},
+            {marker, AnnotationKind::HighlighterRect, "highlighter"},
+            {new RectItem(QRectF(0, 0, 20, 10), pen), AnnotationKind::Rect, "rect"},
+            {new EllipseItem(QRectF(0, 0, 20, 10), pen), AnnotationKind::Ellipse, "ellipse"},
+            {new ArrowItem(QPointF(0, 0), QPointF(20, 10), pen), AnnotationKind::Arrow, "arrow"},
+            {new TextItem("a", QPointF(), QFont(), Qt::red), AnnotationKind::Text, "text"},
+            {new NumberItem(1, QPointF(), 10, Qt::red), AnnotationKind::Number, "number"},
+            {new MosaicItem(path, 8, 8, gradient(4, 4), QRectF(0, 0, 64, 64), false), AnnotationKind::MosaicStroke, "mosaic"},
+            {new MosaicItem(box, 8, 8, gradient(4, 4), QRectF(0, 0, 64, 64), true), AnnotationKind::MosaicBox, "mosaic"},
+            {new SpotlightItem(QRectF(0, 0, 20, 10)), AnnotationKind::Spotlight, "spotlight"},
+        };
+        QGraphicsScene scene;
+        SmartEditController controller(&scene);
+        for (const auto &[item, kind, tool] : cases) {
+            scene.addItem(item);
+            const auto *info = annotation_info(item);
+            QVERIFY2(info && info->kind == kind, qPrintable(tool));
+            QCOMPARE(controller.get_item_tool_id(item).value_or(QString()), tool);
+        }
+        QGraphicsRectItem plain(QRectF(0, 0, 20, 10));
+        QVERIFY(!annotation_info(&plain));
+    }
+
+    // A plain click of a tool picks what that tool draws: the rectangle and ellipse tools each
+    // other's shapes, but not highlighter rects, mosaic boxes or spotlight holes.
+    void aToolPicksOnlyTheAnnotationsItDraws() {
+        QVERIFY(draws_freehand("pen", "freehand"));
+        QVERIFY(!draws_freehand("pen", "line"));
+        QVERIFY(draws_freehand("pen", "rect"));
+        QVERIFY(!draws_freehand("highlighter", "rect"));
+        QVERIFY(!draws_freehand("mosaic", "rect"));
+        QVERIFY(!draws_freehand("rect", QString()));
+        QVERIFY(!draws_freehand("arrow", "freehand"));
+
+        const QPen pen(QColor(255, 0, 0), 3);
+        QGraphicsScene scene;
+        SmartEditController controller(&scene);
+        auto *rect = new RectItem(QRectF(0, 0, 20, 10), pen);
+        auto *ellipse = new EllipseItem(QRectF(0, 0, 20, 10), pen);
+        auto *marker = new RectItem(QRectF(0, 0, 20, 10), pen);
+        marker->is_highlighter_rect = true;
+        QPainterPath box;
+        box.addRect(QRectF(0, 0, 20, 10));
+        auto *mosaic = new MosaicItem(box, 8, 8, gradient(4, 4), QRectF(0, 0, 64, 64), true);
+        auto *hole = new SpotlightItem(QRectF(0, 0, 20, 10));
+        for (QGraphicsItem *item : std::initializer_list<QGraphicsItem *>{rect, ellipse, marker, mosaic, hole}) scene.addItem(item);
+        for (const char *tool : {"rect", "ellipse"}) {
+            controller.set_tool(tool);
+            QVERIFY2(controller.can_select_item(rect, Qt::NoModifier), tool);
+            QVERIFY2(controller.can_select_item(ellipse, Qt::NoModifier), tool);
+            for (QGraphicsItem *other : std::initializer_list<QGraphicsItem *>{marker, mosaic, hole}) {
+                QVERIFY2(!controller.can_select_item(other, Qt::NoModifier), tool);
+                QVERIFY2(!controller.can_select_item(other, Qt::ControlModifier), tool);
+            }
+        }
     }
 
     void spotlightSelectionAndRoundedHoles() {

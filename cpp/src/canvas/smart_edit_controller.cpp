@@ -1,10 +1,9 @@
 #include "canvas/smart_edit_controller.h"
 #include "canvas/canvas_host.h"
+#include "canvas/items/annotation_kind.h"
 #include "canvas/items/arrow_item.h"
 #include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
-#include "canvas/items/spotlight_item.h"
-#include "canvas/items/stroke_item.h"
 #include "canvas/items/text_item.h"
 #include "canvas/scene.h"
 #include "canvas/undo.h"
@@ -20,34 +19,10 @@
 
 namespace jietuba {
 namespace {
-bool is_drawable(QGraphicsItem *item) {
-    return dynamic_cast<StrokeItem *>(item) || dynamic_cast<RectItem *>(item) || dynamic_cast<EllipseItem *>(item)
-        || dynamic_cast<ArrowItem *>(item) || dynamic_cast<TextItem *>(item) || dynamic_cast<NumberItem *>(item)
-        || dynamic_cast<MosaicItem *>(item);
-}
-
-std::optional<ItemType> expected_type(const QString &tool_id) {
-    if (tool_id == "rect" || tool_id == "ellipse") return ItemType::SHAPE;
-    if (tool_id == "arrow") return ItemType::ARROW;
-    if (tool_id == "text") return ItemType::TEXT;
-    if (tool_id == "number") return ItemType::NUMBER;
-    return std::nullopt;
-}
-
 QString draw_mode_of(const QString &tool_id) {
     auto *manager = get_tool_settings_manager();
     auto *settings = manager ? manager->get_tool_settings(tool_id) : nullptr;
     return settings ? settings->get("draw_mode").toString() : QString();
-}
-
-// The pen draws lines, the highlighter lines and rects, the mosaic boxes. A tool's lines and
-// boxes pick one another; in freehand mode a press on them starts a stroke instead.
-bool draws_shapes(const QString &tool_id) {
-    const auto mode = draw_mode_of(tool_id);
-    if (tool_id == "pen") return mode == "line";
-    if (tool_id == "highlighter") return mode == "line" || mode == "rect";
-    if (tool_id == "mosaic") return mode == "rect";
-    return false;
 }
 }
 
@@ -88,28 +63,8 @@ void SmartEditController::on_tool_settings_changed(const QString &tool_id, const
     if (auto *item = selected_item(); item && !can_select_item(item, Qt::NoModifier)) clear_selection(true);
 }
 
-ItemType SmartEditController::get_item_type(QGraphicsItem *item) const {
-    if (!item) return ItemType::OTHER;
-    if (dynamic_cast<LineItem *>(item)) return ItemType::LINE;
-    if (dynamic_cast<StrokeItem *>(item)) return ItemType::PATH;
-    if (dynamic_cast<RectItem *>(item) || dynamic_cast<EllipseItem *>(item)) return ItemType::SHAPE;
-    if (dynamic_cast<ArrowItem *>(item)) return ItemType::ARROW;
-    if (dynamic_cast<TextItem *>(item)) return ItemType::TEXT;
-    if (dynamic_cast<NumberItem *>(item)) return ItemType::NUMBER;
-    // Box mosaics behave like highlighter rectangles (SHAPE); freehand ones like strokes (PATH).
-    if (auto *mosaic = dynamic_cast<MosaicItem *>(item)) return mosaic->fill_mode() ? ItemType::SHAPE : ItemType::PATH;
-    return ItemType::OTHER;
-}
-
 std::optional<QString> SmartEditController::get_item_tool_id(QGraphicsItem *item) const {
-    if (auto *stroke = dynamic_cast<StrokeItem *>(item)) return stroke->is_highlighter ? QString("highlighter") : QString("pen");
-    if (dynamic_cast<SpotlightItem *>(item)) return QString("spotlight");
-    if (auto *rect = dynamic_cast<RectItem *>(item)) return rect->is_highlighter_rect ? QString("highlighter") : QString("rect");
-    if (dynamic_cast<EllipseItem *>(item)) return QString("ellipse");
-    if (dynamic_cast<ArrowItem *>(item)) return QString("arrow");
-    if (dynamic_cast<TextItem *>(item)) return QString("text");
-    if (dynamic_cast<NumberItem *>(item)) return QString("number");
-    if (dynamic_cast<MosaicItem *>(item)) return QString("mosaic");
+    if (const auto *info = annotation_info(item)) return QString(info->tool);
     return std::nullopt;
 }
 
@@ -120,28 +75,16 @@ bool SmartEditController::is_cross_tool_selection() const {
 }
 
 bool SmartEditController::can_select_item(QGraphicsItem *item, Qt::KeyboardModifiers modifiers) const {
-    const auto item_type = get_item_type(item);
+    const auto *info = annotation_info(item);
+    if (!info) return false;
     const bool ctrl = modifiers & Qt::ControlModifier;
-    // With the host's permission, Ctrl+click temporarily selects any known editable item.
-    if (cross_tool_select_enabled && ctrl && item_type != ItemType::OTHER) return true;
-    // Spotlight holes are RectItems but belong only to the spotlight tool.
-    if (dynamic_cast<SpotlightItem *>(item)) return current_tool_id == "spotlight";
-    if (item_type == ItemType::PATH) return ctrl;
-    if (item_type == ItemType::LINE) {
-        if (ctrl) return true;
-        const auto owner = get_item_tool_id(item);
-        return owner && *owner == current_tool_id && draws_shapes(*owner);
-    }
-    if (current_tool_id == "highlighter" && item_type == ItemType::SHAPE) {
-        auto *rect = dynamic_cast<RectItem *>(item);
-        return rect && rect->is_highlighter_rect && (ctrl || draws_shapes(current_tool_id));
-    }
-    if (current_tool_id == "mosaic" && item_type == ItemType::SHAPE) {
-        auto *mosaic = dynamic_cast<MosaicItem *>(item);
-        return mosaic && mosaic->fill_mode() && (ctrl || draws_shapes(current_tool_id));
-    }
-    if (current_tool_id.isEmpty() || current_tool_id == "cursor") return false;
-    return expected_type(current_tool_id) == item_type;
+    // With the host's permission, Ctrl+click temporarily selects any annotation.
+    if (ctrl && cross_tool_select_enabled) return true;
+    // A press draws over a freehand stroke; Ctrl picks one with any tool.
+    if (info->freehand) return ctrl;
+    // Other annotations belong to the tools that draw them. While such a tool draws freehand,
+    // a press on them starts a stroke and Ctrl picks them.
+    return info->picked_by(current_tool_id) && (ctrl || !draws_freehand(current_tool_id, draw_mode_of(current_tool_id)));
 }
 
 bool SmartEditController::can_show_hover_cursor(QGraphicsItem *item) const {
@@ -153,7 +96,7 @@ bool SmartEditController::handle_hover(const QPointF &, const QPointF &scene_pos
     if (!scene) return false;
     QGraphicsItem *first = nullptr;
     for (auto *item : scene->items(scene_pos))
-        if (auto *target = annotation_owner(item); is_drawable(target)) { first = target; break; }
+        if (auto *target = annotation_owner(item); annotation_info(target)) { first = target; break; }
     if (first) {
         if (can_show_hover_cursor(first)) {
             if (hovered_item.get() != first) {
@@ -182,7 +125,7 @@ bool SmartEditController::handle_press(const QPointF &, const QPointF &scene_pos
     is_dragging = false;
     QList<QGraphicsItem *> drawable_items;
     for (auto *item : scene->items(scene_pos))
-        if (auto *target = annotation_owner(item); is_drawable(target) && !drawable_items.contains(target)) drawable_items.append(target);
+        if (auto *target = annotation_owner(item); annotation_info(target) && !drawable_items.contains(target)) drawable_items.append(target);
     if (!drawable_items.isEmpty()) {
         // Ctrl hits the first editable item; a plain click keeps looking down for
         // one the current tool accepts, so top text does not hide shapes below.

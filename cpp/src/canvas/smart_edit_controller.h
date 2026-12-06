@@ -14,13 +14,8 @@ class QGraphicsScene;
 
 namespace jietuba {
 enum class SelectionMode { NONE, HOVER, SELECTED, EDITING, DRAGGING_MOVE, DRAGGING_HANDLE, CLICKING_HANDLE };
-enum class ItemType { PATH, LINE, SHAPE, ARROW, TEXT, NUMBER, OTHER };
 
-// Which items can be selected and edited with the current tool:
-// pen/highlighter/mosaic strokes need Ctrl+click; their lines and boxes are shapes,
-// picked by a plain click while their tool draws lines or boxes; other shapes,
-// arrows, text and numbers are selected by a plain click of the matching tool;
-// with no tool active, drawings are not selectable so the selection moves instead.
+// Which annotations the current tool selects and edits (see can_select_item and AnnotationInfo).
 class SmartEditController : public QObject {
     Q_OBJECT
 public:
@@ -28,11 +23,12 @@ public:
     // Releases session references so a stale controller ignores late signals.
     void cleanup();
     void set_tool(const QString &tool_id);
-    ItemType get_item_type(QGraphicsItem *item) const;
     // The tool whose defaults the item was created with.
     std::optional<QString> get_item_tool_id(QGraphicsItem *item) const;
     // A host-enabled temporary edit of an item owned by another tool.
     bool is_cross_tool_selection() const;
+    // Ctrl, where the host allows it, picks any annotation. Freehand strokes are picked only with
+    // Ctrl; anything else by a plain click of the tool that draws it, unless that tool draws freehand.
     bool can_select_item(QGraphicsItem *item, Qt::KeyboardModifiers modifiers) const;
     // Whether a press with hover_modifiers would take the item: the move cursor and hover frame.
     bool can_show_hover_cursor(QGraphicsItem *item) const;

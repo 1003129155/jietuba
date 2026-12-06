@@ -1,4 +1,5 @@
 #pragma once
+#include "canvas/items/annotation_kind.h"
 #include "canvas/items/item_reference.h"
 #include <QGraphicsPathItem>
 #include <QGraphicsRectItem>
@@ -26,6 +27,7 @@ QGraphicsItem *annotation_owner(QGraphicsItem *item);
 class DrawingItemMixin : public TrackedItem {
 public:
     explicit DrawingItemMixin(QGraphicsItem *item);
+    virtual AnnotationKind annotation_kind() const = 0;
     virtual bool shows_selection_frame() const { return true; }
     virtual bool is_edit_target() const;
     std::optional<Qt::PenStyle> selection_frame_style() const;
@@ -68,6 +70,7 @@ public:
     static constexpr qreal CLICK_MARGIN = 4;
     RectItem(const QRectF &, const QPen &, qreal corner_radius = 0);
     bool is_highlighter = false, is_highlighter_rect = false;
+    AnnotationKind annotation_kind() const override { return is_highlighter_rect ? AnnotationKind::HighlighterRect : AnnotationKind::Rect; }
     void setPen(const QPen &);
     void setRect(const QRectF &);
     qreal get_corner_radius() const { return corner_radius_; }
@@ -86,6 +89,7 @@ class EllipseItem : public QGraphicsEllipseItem, public DrawingItemMixin {
 public:
     static constexpr qreal CLICK_MARGIN = 4;
     EllipseItem(const QRectF &, const QPen &);
+    AnnotationKind annotation_kind() const override { return AnnotationKind::Ellipse; }
     void setPen(const QPen &);
     void setRect(const QRectF &);
     QPainterPath shape() const override;
@@ -125,6 +129,7 @@ public:
     static inline const QString STYLE_NO_CIRCLE = "no_circle";    // digits only
     static inline const QString DEFAULT_STYLE = STYLE_SOLID;
     NumberItem(int number, const QPointF &, qreal radius, const QColor &, const QString &style = {});
+    AnnotationKind annotation_kind() const override { return AnnotationKind::Number; }
     int number;
     std::optional<int> number_order;
     qreal radius;

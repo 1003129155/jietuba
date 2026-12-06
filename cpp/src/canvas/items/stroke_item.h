@@ -29,6 +29,7 @@ public:
 
     StrokeItem(const QPainterPath &path, const QPen &pen, bool is_highlighter = false);
     bool is_highlighter;
+    AnnotationKind annotation_kind() const override { return is_highlighter ? AnnotationKind::HighlighterStroke : AnnotationKind::PenStroke; }
     bool shows_selection_frame() const override { return false; }
 
     QPainterPath path() const { return path_; }
