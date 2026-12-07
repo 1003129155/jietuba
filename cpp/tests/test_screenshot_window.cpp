@@ -82,6 +82,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QWindow>
 #include <atomic>
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -180,6 +181,25 @@ void answer_file_dialog(const QString &path, const QString &filter = {}, QString
         static_cast<QDialog *>(dialog)->accept();
     });
     timer->start(50);
+}
+
+// Runs action on the next modal dialog once it shows. One left open is declined after ten seconds,
+// so a test never waits for a person.
+void on_next_question(const std::function<void(QDialog *)> &action) {
+    auto *timer = new QTimer;
+    auto started = std::make_shared<QElapsedTimer>();
+    started->start();
+    QObject::connect(timer, &QTimer::timeout, [timer, action, started] {
+        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        const bool give_up = started->elapsed() > 10000;
+        if ((!dialog || !dialog->isVisible()) && !give_up) return;
+        timer->stop();
+        timer->deleteLater();
+        if (!dialog) return;
+        if (give_up) dialog->reject();
+        else action(dialog);
+    });
+    timer->start(10);
 }
 
 template <typename T>
@@ -956,6 +976,42 @@ private slots:
         QCOMPARE(PinManager::instance()->count(), 1);
         QCOMPARE(PinManager::instance()->get_all_pins().first()->orig_size(), QSize(200, 20));
         QVERIFY(wait_for_clipboard_writes(10.0));
+    }
+
+    // The capture is a topmost tool window. The question belongs to it, so it shows above it and holds
+    // its keys: Esc pressed on the question declines the pin instead of ending the capture under it.
+    void theSmallPinQuestionShowsAboveTheCaptureAndTakesEsc() {
+        auto *window = open();
+        drag(window, QPoint(50, 40), QPoint(249, 59));
+        QString asked;
+        bool owned = false;
+        on_next_question([window, &asked, &owned](QDialog *dialog) {
+            asked = dialog->windowTitle();
+            owned = dialog->windowHandle() && dialog->windowHandle()->transientParent() == window->windowHandle();
+            QTest::keyClick(dialog, Qt::Key_Escape);
+        });
+        window->toolbar->pin_btn->click();
+        QCOMPARE(asked, i18n_tr("Pin Too Small", "PinWindow"));
+        QVERIFY(owned);
+        QVERIFY(window_);
+        QVERIFY(window->session_active());
+        QVERIFY(window->scene->selection_model->is_confirmed());
+        QCOMPARE(PinManager::instance()->count(), 0);
+    }
+
+    // A capture that ends anyway while the question is open takes the question with it: nothing is pinned.
+    void aCaptureEndingUnderTheSmallPinQuestionPinsNothing() {
+        auto *window = open();
+        drag(window, QPoint(50, 40), QPoint(249, 59));
+        QPointer<QDialog> question;
+        on_next_question([window, &question](QDialog *dialog) {
+            question = dialog;
+            window->cleanup_and_close();
+        });
+        window->toolbar->pin_btn->click();
+        QVERIFY(!window_);
+        QVERIFY(question.isNull());
+        QCOMPARE(PinManager::instance()->count(), 0);
     }
 
     // ---- The selection info panel ----

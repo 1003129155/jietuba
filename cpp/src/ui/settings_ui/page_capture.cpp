@@ -26,8 +26,8 @@ namespace jietuba {
 namespace {
 // Opens the colour format manager; the result is kept on the dialog and saved when it closes.
 void manage_color_formats(SettingsDialog *dialog) {
-    ColorFormatDialog editor(*dialog->magnifier_color_formats, dialog);
-    if (exec_dialog(&editor)) dialog->magnifier_color_formats = editor.entries();
+    GuardedDialog<ColorFormatDialog> editor(*dialog->magnifier_color_formats, dialog);
+    if (exec_dialog(editor.get())) dialog->magnifier_color_formats = editor->entries();
 }
 
 // The OCR combo's item for a PP-OCR model is this prefix and the model id.
@@ -82,10 +82,12 @@ void build_appearance_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
 // afterwards with the item that was selected before.
 void open_model_manager(SettingsDialog *dialog) {
     auto *combo = dialog->attr<QComboBox>("ocr_engine_combo");
-    PpocrModelDialog window(dialog);
-    QObject::connect(&window, &PpocrModelDialog::model_removed, dialog, [dialog, &window](const QString &model_id) { on_model_removed(dialog, &window, model_id); });
-    QObject::connect(&window, &PpocrModelDialog::models_changed, dialog, dialog->ocr_refresh);
-    exec_dialog(&window);
+    GuardedDialog<PpocrModelDialog> guarded(dialog);
+    auto *window = guarded.get();
+    QObject::connect(window, &PpocrModelDialog::model_removed, dialog, [dialog, window](const QString &model_id) { on_model_removed(dialog, window, model_id); });
+    QObject::connect(window, &PpocrModelDialog::models_changed, dialog, dialog->ocr_refresh);
+    exec_dialog(window);
+    if (!guarded) return;
     const auto [engine, model_id] = ocr_choice(combo->property("selected").toString());
     fill_ocr_engines(dialog, engine, model_id.value_or(dialog->config_manager->get_ppocr_model()));
     dialog->ocr_refresh();
@@ -252,9 +254,9 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     auto *names_button = new PushButton(dialog->tr_text("Configure"), names_card->controlContainer);
     dialog->set_attr("filename_settings_button", names_button);
     QObject::connect(names_button, &QPushButton::clicked, dialog, [dialog] {
-        FileNameDialog editor(*dialog->save_filename_patterns, dialog, dialog->attr<QComboBox>("screenshot_format_combo")->currentData().toString());
-        if (exec_dialog(&editor)) {
-            dialog->save_filename_patterns = editor.patterns();
+        GuardedDialog<FileNameDialog> editor(*dialog->save_filename_patterns, dialog, dialog->attr<QComboBox>("screenshot_format_combo")->currentData().toString());
+        if (exec_dialog(editor.get())) {
+            dialog->save_filename_patterns = editor->patterns();
             dialog->schedule_save();
         }
     });

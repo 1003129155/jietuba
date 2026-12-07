@@ -402,14 +402,14 @@ void Toolbar::open_layout_dialog() {
     auto *host = host_window();
     QMap<QString, QIcon> icons;
     for (const auto &key : button_order_) icons[key] = buttons_[key]->icon();
-    ToolbarLayoutDialog dialog(toolbar_layout::load_layout(*get_tool_settings_manager(), layout_profile), icons, host, layout_profile);
+    GuardedDialog<ToolbarLayoutDialog> dialog(toolbar_layout::load_layout(*get_tool_settings_manager(), layout_profile), icons, host, layout_profile);
     // The capture window spans the virtual desktop, so its centre may be on another
     // screen; centre on the toolbar's screen instead.
     auto *screen = QApplication::screenAt(mapToGlobal(QPoint(0, 0)));
     if (!screen) screen = QApplication::primaryScreen();
-    dialog.move(screen->availableGeometry().center() - dialog.rect().center());
-    if (!exec_dialog(&dialog)) return;
-    toolbar_layout::save_layout(*get_tool_settings_manager(), dialog.entries(), layout_profile);
+    dialog->move(screen->availableGeometry().center() - dialog->rect().center());
+    if (!exec_dialog(dialog.get())) return;
+    toolbar_layout::save_layout(*get_tool_settings_manager(), dialog->entries(), layout_profile);
     reload_layout();
     // The width changed; re-anchor (positions moved by hand stay).
     reposition_self();

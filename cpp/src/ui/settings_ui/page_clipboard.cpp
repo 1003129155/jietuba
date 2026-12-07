@@ -79,9 +79,9 @@ QString get_clipboard_db_path(SettingsDialog *dialog) {
 }
 
 void manage_special_paste(SettingsDialog *dialog) {
-    SpecialPasteDialog editor(dialog->clipboard_special_paste_entries.value_or(special_paste::load(dialog->config_manager)), dialog);
-    if (exec_dialog(&editor) == QDialog::Accepted) {
-        dialog->clipboard_special_paste_entries = editor.entries();
+    GuardedDialog<SpecialPasteDialog> editor(dialog->clipboard_special_paste_entries.value_or(special_paste::load(dialog->config_manager)), dialog);
+    if (exec_dialog(editor.get()) == QDialog::Accepted) {
+        dialog->clipboard_special_paste_entries = editor->entries();
         dialog->schedule_save();
     }
 }

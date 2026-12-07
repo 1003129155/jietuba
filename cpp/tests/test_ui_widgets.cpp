@@ -482,6 +482,37 @@ private slots:
         modeless->close();
     }
 
+    // A window closed while its dialog runs, as a capture closed with Esc under a confirmation,
+    // deletes the dialog with it; the caller gets the declined answer.
+    void aDialogWhoseWindowClosesWhileItRunsGivesTheDeclinedAnswer() {
+        const auto close_owner_while_running = [](const std::function<void(QWidget *)> &run) {
+            auto *owner = new QWidget;
+            owner->show();
+            QPointer<QWidget> owner_alive(owner), dialog_alive;
+            on_next_modal([owner, &dialog_alive](QWidget *modal) {
+                dialog_alive = modal;
+                owner->deleteLater();
+            });
+            run(owner);
+            QVERIFY(owner_alive.isNull());
+            QVERIFY(dialog_alive.isNull());
+        };
+        bool confirmed = true;
+        close_owner_while_running([&](QWidget *owner) { confirmed = show_confirm_dialog(owner, "Pin Too Small", "Pin it anyway?"); });
+        QVERIFY(!confirmed);
+        QVariant chosen;
+        close_owner_while_running([&](QWidget *owner) {
+            chosen = show_custom_confirm_dialog(owner, "Title", "Message",
+                                                {{"save", "Save", QDialogButtonBox::AcceptRole}, {"cancel", "Cancel", QDialogButtonBox::RejectRole}});
+        });
+        QCOMPARE(chosen, QVariant("cancel"));
+        std::pair<bool, bool> answer{true, false};
+        close_owner_while_running([&](QWidget *owner) { answer = show_confirm_checkbox_dialog(owner, "Title", "Message", "Remember", true); });
+        QCOMPARE(answer, std::make_pair(false, true));
+        close_owner_while_running([](QWidget *owner) { show_text_dialog(owner, "Title", "Content"); });
+        close_owner_while_running([](QWidget *owner) { show_update_dialog(owner, "Title", "Notes", "Download", "https://example.invalid", "Get"); });
+    }
+
     void execDialogLocksOnlyItsOwner() {
         QWidget owner, other;
         owner.show();

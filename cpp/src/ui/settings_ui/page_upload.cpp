@@ -72,9 +72,9 @@ void edit_target(SettingsDialog *dialog, const QString &id) {
     std::vector<upload::Target> others;
     for (const auto &target : targets)
         if (target.id != initial.id) others.push_back(target);
-    UploadTargetDialog editor(initial, others, is_new, dialog);
-    if (exec_dialog(&editor, dialog) != QDialog::Accepted) return;
-    const auto edited = editor.target();
+    GuardedDialog<UploadTargetDialog> editor(initial, others, is_new, dialog);
+    if (exec_dialog(editor.get(), dialog) != QDialog::Accepted) return;
+    const auto edited = editor->target();
     QString default_id = config->get_upload_default_target();
     if (is_new) {
         if (targets.empty()) default_id = edited.id;
