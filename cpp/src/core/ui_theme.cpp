@@ -249,6 +249,8 @@ QPalette UIThemeManager::build_palette(const UIThemeTokens &t) {
 
 QString UIThemeManager::build_global_stylesheet(const UIThemeTokens &t) {
     // Kept small; feature windows with their own theme override it locally.
+    // Menu widths reserve nothing for the submenu arrow. A sized one stays within the item's right padding; an
+    // unsized one moves in as the row grows and runs into the text.
     return QString(R"(
             QToolTip {
                 color: %1;
@@ -281,6 +283,10 @@ QString UIThemeManager::build_global_stylesheet(const UIThemeTokens &t) {
                 height: 1px;
                 background: %7;
                 margin: 4px 7px;
+            }
+            QMenu::right-arrow {
+                width: 13px;
+                height: 13px;
             }
         )").arg(t.fg, t.popup_background, t.control_border_bottom, t.control_border_bottom, t.popup_hover, t.fg_disabled, t.divider);
 }
