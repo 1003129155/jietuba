@@ -1524,6 +1524,12 @@ private slots:
                  std::pair(true, true));
     }
 
+    void theTranslationTargetFollowsTheSystemLanguage() {
+        const std::pair<const char *, const char *> cases[] = {{"zh", "ZH"}, {"zh_TW", "ZH-HANT"}, {"ja", "JA"}, {"ko", "KO"},
+                                                               {"ru", "RU"}, {"en", "EN"}, {"de", "EN"}};
+        for (const auto &[system, target] : cases) QCOMPARE(ToolSettingsManager::default_translation_target_lang(system), QString(target));
+    }
+
     // New settings take Ctrl+1 to Ctrl+5; settings from earlier versions keep the hotkeys they had.
     void olderSettingsKeepTheirHotkeyDefaults() {
         const auto open = [&](const QString &name, const std::function<void(QSettings &)> &before) {

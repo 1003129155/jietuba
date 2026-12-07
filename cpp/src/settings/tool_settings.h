@@ -214,6 +214,8 @@ public:
     QString get_tencent_translate_quota_limit() const { return stored_tencent_translate_quota_limit().toString().trimmed(); }
     // The saved target language, else the system language's.
     QString get_translation_target_lang() const;
+    // For a system language as I18nManager::get_system_language names it.
+    static QString default_translation_target_lang(const QString &system_language);
     // The saved target language; empty for the automatic choice.
     QString get_saved_translation_target_lang() const { return stored_translation_target_lang().toString(); }
     void set_clipboard_history_limit(int value) { store_clipboard_history_limit(std::max(0, value)); }
