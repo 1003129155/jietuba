@@ -1078,6 +1078,25 @@ private slots:
         config_->update_settings("highlighter", {{"draw_mode", "freehand"}});
     }
 
+    // The pen, highlighter and spotlight share one panel; each shows it at its own width.
+    void sharedPaintPanelFitsEveryToolItServes() {
+        QWidget host;
+        host.resize(1200, 400);
+        Toolbar toolbar(&host);
+        host.show();
+        toolbar.show();
+        // Every ordered pair of the three tools, from a freshly built panel on.
+        for (const auto &tool : {"pen", "highlighter", "pen", "spotlight", "highlighter", "spotlight", "pen"}) {
+            toolbar.select_tool(tool);
+            auto *paint = toolbar.paint_panel;
+            // Read before the event loop runs: the toolbar positions the panel by this width.
+            const int shown_width = paint->width();
+            QApplication::processEvents();
+            QVERIFY2(shown_width == paint->sizeHint().width(),
+                     qPrintable(QString("%1: %2, needs %3").arg(tool).arg(shown_width).arg(paint->sizeHint().width())));
+        }
+    }
+
     void toolbarPlacementFollowsTheSelectionAndScreen() {
         // The default capture toolbar is about as wide as the 800 px offscreen screen; fold a few so it has room to line up.
         tl::save_layout(*config_, layout_with({}, {{"quick_save", tl::MORE}, {"upload", tl::MORE}, {"scan_code", tl::MORE}, {"spotlight", tl::MORE},
@@ -2670,6 +2689,29 @@ private slots:
             QCOMPARE(image.pixelColor(0, 0).alpha(), 0);
             QCOMPARE(image.pixelColor(299, 199).alpha(), 0);
         }
+    }
+
+    // A menu with its own sheet takes the submenu arrow's size from the application's: the arrow stays at the
+    // row's right edge however tall the row is, clear of the entry's text.
+    void submenuArrowsStayAtTheRightEdge() {
+        const auto sheet = qApp->styleSheet();
+        const auto restore = qScopeGuard([sheet] { qApp->setStyleSheet(sheet); });
+        qApp->setStyleSheet(UIThemeManager::build_global_stylesheet(LIGHT_TOKENS()));
+        QMenu menu;
+        menu.setStyleSheet("QMenu { background: white; } QMenu::item { padding: 24px 20px; color: black; }");
+        auto *submenu = menu.addMenu(" ");
+        submenu->addAction("x");
+        menu.setFixedWidth(160);
+        menu.resize(160, menu.sizeHint().height());
+        const QImage image = menu.grab().toImage();
+        const QRect row = menu.actionGeometry(submenu->menuAction());
+        // Only the right half: the offscreen platform has no fonts and draws a box for the title.
+        int arrow_left = -1;
+        for (int x = row.center().x(); x <= row.right() && arrow_left < 0; ++x)
+            for (int y = row.top(); y <= row.bottom(); ++y)
+                if (qGray(image.pixel(x, y)) < 128) arrow_left = x;
+        QVERIFY(arrow_left >= 0);
+        QVERIFY2(row.right() - arrow_left < 13, qPrintable(QString("arrow starts %1 px from the right edge").arg(row.right() - arrow_left)));
     }
 
     // Combo lists open on an opaque ground in both themes.

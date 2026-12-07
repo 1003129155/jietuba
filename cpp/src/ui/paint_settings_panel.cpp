@@ -156,6 +156,8 @@ void PaintSettingsPanel::set_draw_mode_tool(const QString &tool_id) {
     rect_allowed_ = highlighter;
     if (rect_btn->isHidden() == highlighter) {
         rect_btn->setVisible(highlighter);
+        // The nested row's new width otherwise reaches the panel layout after adjustSize().
+        mode_widget->updateGeometry();
         adjustSize();
     }
     set_control_visible(mode_widget, pen || highlighter);
