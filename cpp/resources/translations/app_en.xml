@@ -7777,6 +7777,22 @@ Replace it?</translation>
 <context>
     <name>OverlayTranslation</name>
     <message>
+        <source>Translation</source>
+        <translation>Translation</translation>
+    </message>
+    <message>
+        <source>The translation engine is not set up yet. Set it up in Settings, then translate again.</source>
+        <translation>The translation engine is not set up yet. Set it up in Settings, then translate again.</translation>
+    </message>
+    <message>
+        <source>Open Settings</source>
+        <translation>Open Settings</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
         <source>The translation service is not configured yet.</source>
         <translation>The translation service is not configured yet.</translation>
     </message>

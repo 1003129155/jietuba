@@ -7827,6 +7827,22 @@ Replace it?</source>
 <context>
     <name>OverlayTranslation</name>
     <message>
+        <source>Translation</source>
+        <translation>번역</translation>
+    </message>
+    <message>
+        <source>The translation engine is not set up yet. Set it up in Settings, then translate again.</source>
+        <translation>번역 엔진이 아직 설정되지 않았습니다. 설정 화면에서 설정한 뒤 다시 번역해 주세요.</translation>
+    </message>
+    <message>
+        <source>Open Settings</source>
+        <translation>설정 열기</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
         <source>The translation service is not configured yet.</source>
         <translation>번역 서비스가 아직 설정되지 않았습니다.</translation>
     </message>

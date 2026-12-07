@@ -21,6 +21,7 @@
 #include "translation/overlay_translation.h"
 #include "translation/overlay_translation_session.h"
 #include "translation/service.h"
+#include "translation/setup_prompt.h"
 #include "translation/translation_manager.h"
 #include "upload/upload_service.h"
 #include "ui/dialogs.h"
@@ -271,6 +272,15 @@ void ActionTools::handle_screenshot_translate_overlay() { show_overlay_translati
 bool ActionTools::show_overlay_translation() {
     if (!scene || !scene->selection_model->is_confirmed() || scene->selection_model->rect().isEmpty()) {
         show_modeless_warning_dialog(parent_window, action_tr("Warning"), action_tr("Please select a valid capture area first."));
+        return false;
+    }
+    if (!overlay_translation()->configured()) {
+        // The settings window cannot show over the capture, so going there ends it.
+        const QPointer<QWidget> window = parent_window;
+        ask_to_set_up_translation(parent_window, [window] {
+            if (auto *host = dynamic_cast<ActionHost *>(window.data())) host->cleanup_and_close();
+            else if (window) window->close();
+        });
         return false;
     }
     // Selection frames and handles must not end up in the recognized pixels.

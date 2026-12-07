@@ -77,6 +77,8 @@ public:
     QRect region_of(const QRectF &selection) const;
     // The services to choose from, as (id, name): the configured ones and the current one.
     QList<QPair<QString, QString>> providers() const;
+    // Whether the engine chosen in the settings can translate; without one a run only fails.
+    bool configured() const;
     const QVector<OverlayTextBlock> &blocks() const { return blocks_; }
     // How each block is drawn, once its translation is in.
     const QVector<std::optional<OverlayPaintedBlock>> &planned() const { return planned_; }

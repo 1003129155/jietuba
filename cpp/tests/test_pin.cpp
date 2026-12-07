@@ -16,6 +16,7 @@
 #include "tools/number.h"
 #include "translation/overlay_translation.h"
 #include "translation/overlay_translation_session.h"
+#include "translation/setup_prompt.h"
 #include "translation/translation_dialog.h"
 #include "translation/translation_manager.h"
 #include "pin/pin_overlay_translation.h"
@@ -4304,6 +4305,34 @@ private slots:
         QVERIFY(!translation->busy());
         QVERIFY(same_pixels(pin->get_current_image(), original));
         QVERIFY(pin_menu(pin).contains("Translate (Text Recognition)"));
+    }
+
+    // An engine not set up is said before anything is recognized; Open Settings leaves the pin open.
+    void aPinTranslationWithAnEngineNotSetUpOffersItsSettings() {
+        config_->set_screenshot_translate_mode("overlay");
+        std::atomic_int recognized = 0;
+        StandInEngine engine([&recognized](const QImage &) {
+            ++recognized;
+            return ocr_result({});
+        });
+        int opened = 0;
+        set_translation_settings_opener([&opened] { ++opened; });
+        const auto restore = qScopeGuard([] { set_translation_settings_opener({}); });
+        const QPointer<PinWindow> pin(make_pin());
+        pin->show();
+        auto *translation = pin->ensure_overlay_translation();
+        translation->session()->make_service = [] { return unconfigured_service(); };
+        QVERIFY(pin->start_overlay_translation());
+        StandardDialog *prompt = nullptr;
+        QTRY_VERIFY((prompt = qobject_cast<StandardDialog *>(QApplication::activeModalWidget())));
+        QCOMPARE(prompt->parentWidget(), pin.data());
+        QVERIFY(!translation->shown() && !translation->busy());
+        for (auto *button : prompt->findChildren<QPushButton *>())
+            if (button->text() == i18n_tr("Open Settings", "OverlayTranslation")) button->click();
+        QTRY_COMPARE(opened, 1);
+        QVERIFY(pin && !pin->is_closed());
+        QCOMPARE(recognized.load(), 0);
+        pin->close_window();
     }
 
     // A translation made on the capture goes on with the pin, as it was shown there, without

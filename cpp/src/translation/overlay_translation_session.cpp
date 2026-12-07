@@ -42,6 +42,11 @@ QRect OverlayTranslationSession::region_of(const QRectF &selection) const {
     return wanted.intersected(QRect(QPoint(0, 0), scene_->background->image_size()));
 }
 
+bool OverlayTranslationSession::configured() const {
+    const auto service = make_service();
+    return service && service->is_configured();
+}
+
 QList<QPair<QString, QString>> OverlayTranslationSession::providers() const {
     QList<QPair<QString, QString>> result;
     const auto service = make_service();

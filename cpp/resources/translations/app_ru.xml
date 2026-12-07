@@ -8324,6 +8324,22 @@ Replace it?</source>
     <context>
         <name>OverlayTranslation</name>
         <message>
+            <source>Translation</source>
+            <translation>Перевод</translation>
+        </message>
+        <message>
+            <source>The translation engine is not set up yet. Set it up in Settings, then translate again.</source>
+            <translation>Сервис перевода ещё не настроен. Откройте настройки, настройте его и переведите снова.</translation>
+        </message>
+        <message>
+            <source>Open Settings</source>
+            <translation>Открыть настройки</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Отмена</translation>
+        </message>
+        <message>
             <source>The translation service is not configured yet.</source>
             <translation>Сервис перевода ещё не настроен.</translation>
         </message>

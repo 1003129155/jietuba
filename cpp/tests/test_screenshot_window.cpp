@@ -56,6 +56,7 @@
 #include "text_recognition/recognizer.h"
 #include "text_recognition/result_window.h"
 #include "translation/overlay_translation_session.h"
+#include "translation/setup_prompt.h"
 #include "translation/translation_manager.h"
 #include "upload/s3_target.h"
 #include <QClipboard>
@@ -855,6 +856,48 @@ private slots:
         QVERIFY(wait_for_clipboard_writes(10.0));
         QCOMPARE(clipboard_bitmap_size(), QSize(200, 150));
         QCOMPARE(get_last_region(), std::optional<QRect>(QRect(50, 40, 200, 150)));
+    }
+
+    // An engine not set up is said before anything is recognized. Cancel leaves the capture as it was; Open
+    // Settings ends it, since the settings window cannot show over it.
+    void anEngineNotSetUpOffersItsSettingsBeforeRecognizing() {
+        config_->set_screenshot_translate_mode("overlay");
+        std::atomic_int recognized = 0;
+        set_recognizer_for_test([&recognized](const QImage &) {
+            ++recognized;
+            return OcrResult{};
+        });
+        int opened = 0;
+        set_translation_settings_opener([&opened] { ++opened; });
+        const auto restore = qScopeGuard([] {
+            set_recognizer_for_test({});
+            set_translation_settings_opener({});
+        });
+        const auto prompt = [] { return qobject_cast<StandardDialog *>(QApplication::activeModalWidget()); };
+        const auto press = [&prompt](const char *text) {
+            for (auto *button : prompt()->findChildren<QPushButton *>())
+                if (button->text() == i18n_tr(text, "OverlayTranslation")) return button->click();
+            QFAIL(text);
+        };
+        const QPointer<ScreenshotWindow> window = open_with_selection();
+        auto *session = window->action_handler->overlay_translation();
+        session->make_service = [] { return unconfigured_service(); };
+        window->toolbar->screenshot_translate_btn->click();
+        QTRY_VERIFY(prompt());
+        QCOMPARE(prompt()->parentWidget(), window.data());
+        QVERIFY(!session->shown() && !session->busy());
+        press("Cancel");
+        QTRY_VERIFY(!prompt());
+        QVERIFY(window && window->session_active());
+        QVERIFY(window->scene->selection_model->is_confirmed());
+        QCOMPARE(opened, 0);
+
+        window->toolbar->screenshot_translate_btn->click();
+        QTRY_VERIFY(prompt());
+        press("Open Settings");
+        QTRY_COMPARE(opened, 1);
+        QVERIFY(!window || !window->session_active());
+        QCOMPARE(recognized.load(), 0);
     }
 
     // A translation laid over the selection goes on with its pin as a layer of its own: the pin's picture is

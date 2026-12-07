@@ -31,4 +31,17 @@ inline std::shared_ptr<jietuba::TranslationService> scripted_service(const Trans
     return std::make_shared<jietuba::TranslationService>(registry, std::make_shared<ScriptedConfig>());
 }
 
+// An engine chosen but not set up, as before its key is filled in.
+class UnsetProvider : public ScriptedProvider {
+public:
+    UnsetProvider() : ScriptedProvider([](const QString &) { return jietuba::TranslationResult{false, {}, {}, std::nullopt, {}}; }) {}
+    bool is_configured() const override { return false; }
+};
+
+inline std::shared_ptr<jietuba::TranslationService> unconfigured_service() {
+    auto registry = std::make_shared<jietuba::ProviderRegistry>();
+    registry->register_provider("scripted", [](const jietuba::ProviderConfig &) { return std::make_unique<UnsetProvider>(); }, std::nullopt, "Scripted");
+    return std::make_shared<jietuba::TranslationService>(registry, std::make_shared<ScriptedConfig>());
+}
+
 inline jietuba::TranslationResult translated_as(const QString &text) { return jietuba::TranslationResult{true, text, {}, std::nullopt, {}}; }

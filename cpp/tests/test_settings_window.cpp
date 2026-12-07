@@ -5479,6 +5479,12 @@ private slots:
                 choice->button_box->addButton(settings_tr("Replace"), QDialogButtonBox::DestructiveRole);
                 choice->button_box->addButton(settings_tr("Cancel"), QDialogButtonBox::RejectRole);
                 dialogs.push_back(std::move(choice));
+                const auto overlay = [](const char *text) { return i18n_tr(text, "OverlayTranslation"); };
+                auto setup = std::make_unique<StandardDialog>(nullptr, overlay("Translation"),
+                                                              overlay("The translation engine is not set up yet. Set it up in Settings, then translate again."));
+                setup->button_box->addButton(overlay("Open Settings"), QDialogButtonBox::AcceptRole);
+                setup->button_box->addButton(overlay("Cancel"), QDialogButtonBox::RejectRole);
+                dialogs.push_back(std::move(setup));
                 for (auto &dialog : dialogs) {
                     dialog->setAttribute(Qt::WA_DontShowOnScreen);
                     dialog->show();
