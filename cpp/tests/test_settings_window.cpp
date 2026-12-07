@@ -2013,6 +2013,24 @@ private slots:
         QVERIFY_THROWS_EXCEPTION(settings_transfer::SettingsFileError, settings_transfer::read_settings_file(unrelated.fileName()));
     }
 
+    void anEarlierExportKeepsTheClipboardWindowOpenAsItDid() {
+        const auto restore = qScopeGuard([this] {
+            config_->set_clipboard_close_after_paste(true);
+            config_->set_clipboard_close_on_click_outside(true);
+        });
+        config_->set_clipboard_close_after_paste(true);
+        config_->set_clipboard_close_on_click_outside(true);
+        const QString path = dir_.filePath("before_split.ini");
+        {
+            QSettings earlier(path, QSettings::IniFormat);
+            earlier.setValue("clipboard/close_after_paste", false);
+        }
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.load_imported_settings(settings_transfer::read_settings_file(path));
+        QVERIFY(!config_->get_clipboard_close_after_paste());
+        QVERIFY(!config_->get_clipboard_close_on_click_outside());
+    }
+
     // The page names the settings file in use instead of offering an export.
     void miscPageShowsTheSettingsFile() {
         SettingsDialog dialog(config_, config_->get_hotkey());
