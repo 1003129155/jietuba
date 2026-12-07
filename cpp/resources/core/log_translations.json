@@ -202,6 +202,7 @@
 "保存目标语言失败: {e}": "Failed to save target language: {e}",
 "保存箭头样式": "Saving arrow style",
 "保存粘贴后移到最前设置": "Saving move-to-top-after-paste setting",
+"保存画法": "Saving drawing mode",
 "保存线条样式": "Saving line style",
 "保存自动粘贴设置": "Saving auto-paste setting",
 "保存荧光笔模式失败: {exc}": "Failed to save highlighter mode: {exc}",

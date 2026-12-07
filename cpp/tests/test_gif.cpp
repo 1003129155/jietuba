@@ -1,5 +1,6 @@
 ﻿#include "capture/capture_service.h"
 #include "canvas/items/drawing_items.h"
+#include "canvas/items/line_item.h"
 #include "canvas/scene.h"
 #include "gif/drawing_view.h"
 #include "gif/_widgets.h"
@@ -1037,6 +1038,47 @@ private slots:
         toolbar->set_opacity(200);
         toolbar->apply_scale();
         QVERIFY(toolbar->isVisible());
+        window->close_all();
+        QTRY_VERIFY(active_gif_window().isNull());
+    }
+
+    // The pen draws straight lines or freehand as the capture toolbar left it; the recording
+    // panel shows that mode and switches it.
+    void thePenDrawModeIsSharedWithTheCaptureToolbar() {
+        auto *config = get_tool_settings_manager();
+        config->set_app_setting("recording_format", "gif");
+        const auto restore = qScopeGuard([config] { config->update_settings("pen", {{"draw_mode", "freehand"}}); });
+        config->update_settings("pen", {{"draw_mode", "line"}});
+        auto *window = new GifRecordWindow(centred_rect(QSize(320, 200)));
+        active_gif_window() = window;
+        RecordToolbar *toolbar = nullptr;
+        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
+        auto *view = drawing_view();
+        QVERIFY(view);
+        button_with_tooltip(toolbar, "画笔")->click();
+        QVERIFY(toolbar->paint_panel->isVisible());
+        QVERIFY(toolbar->paint_panel->line_btn->isChecked());
+        auto *viewport = view->viewport();
+        const auto draw = [&](int y) {
+            const auto at = [&](int x) { return viewport->mapToGlobal(QPoint(x, y)); };
+            send_mouse(viewport, QEvent::MouseButtonPress, at(40), Qt::LeftButton);
+            send_mouse(viewport, QEvent::MouseMove, at(100), Qt::LeftButton);
+            send_mouse(viewport, QEvent::MouseMove, at(160), Qt::LeftButton);
+            send_mouse(viewport, QEvent::MouseButtonRelease, at(160), Qt::NoButton);
+        };
+        const auto count = [view](bool lines) {
+            int found = 0;
+            for (auto *item : view->canvas_scene->items())
+                if (dynamic_cast<StrokeItem *>(item) && (dynamic_cast<LineItem *>(item) != nullptr) == lines) ++found;
+            return found;
+        };
+        draw(40);
+        QCOMPARE(count(true), 1);
+        toolbar->paint_panel->freehand_btn->click();
+        QCOMPARE(config->get_tool_settings("pen")->get("draw_mode").toString(), QString("freehand"));
+        draw(120);
+        QCOMPARE(count(false), 1);
+        QCOMPARE(count(true), 1);
         window->close_all();
         QTRY_VERIFY(active_gif_window().isNull());
     }

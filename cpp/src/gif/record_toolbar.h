@@ -137,6 +137,7 @@ private:
     void load_saved_settings();
     void on_arrow_style_changed(const QString &style);
     void on_line_style_changed(const QString &style);
+    void on_draw_mode_changed(const QString &mode);
     void on_text_font_changed(const QFont &font);
     void on_text_background_changed(bool enabled, const QColor &color, int opacity);
     void on_text_outline_changed(bool enabled, const QColor &color, double width);
