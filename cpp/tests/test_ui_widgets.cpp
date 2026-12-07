@@ -1078,6 +1078,25 @@ private slots:
         config_->update_settings("highlighter", {{"draw_mode", "freehand"}});
     }
 
+    // The pen, highlighter and spotlight share one panel; each shows it at its own width.
+    void sharedPaintPanelFitsEveryToolItServes() {
+        QWidget host;
+        host.resize(1200, 400);
+        Toolbar toolbar(&host);
+        host.show();
+        toolbar.show();
+        // Every ordered pair of the three tools, from a freshly built panel on.
+        for (const auto &tool : {"pen", "highlighter", "pen", "spotlight", "highlighter", "spotlight", "pen"}) {
+            toolbar.select_tool(tool);
+            auto *paint = toolbar.paint_panel;
+            // Read before the event loop runs: the toolbar positions the panel by this width.
+            const int shown_width = paint->width();
+            QApplication::processEvents();
+            QVERIFY2(shown_width == paint->sizeHint().width(),
+                     qPrintable(QString("%1: %2, needs %3").arg(tool).arg(shown_width).arg(paint->sizeHint().width())));
+        }
+    }
+
     void toolbarPlacementFollowsTheSelectionAndScreen() {
         // The default capture toolbar is about as wide as the 800 px offscreen screen; fold a few so it has room to line up.
         tl::save_layout(*config_, layout_with({}, {{"quick_save", tl::MORE}, {"upload", tl::MORE}, {"scan_code", tl::MORE}, {"spotlight", tl::MORE},
