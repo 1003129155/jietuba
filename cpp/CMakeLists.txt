@@ -438,7 +438,7 @@ if(BUILD_TESTING)
                  wizardMouseGridFitsEveryLanguage wizardFinishPageFitsEveryLanguage
                  longScreenshotMousePageFitsEveryLanguage fileNameDialogFitsEveryLanguageAndFollowsWindowScale fileNameDialogDoesNotMoveWhileTyping
                  fileNameDialogErrorsStayVisibleAndKeepPastedText choiceCardsFitEveryLanguage explorerMenuCardFitsEveryLanguageAtEveryScale
-                 settingsStyleDialogsFitEveryLanguage autostartCardFitsEveryLanguage)
+                 settingsStyleDialogsFitEveryLanguage autostartCardFitsEveryLanguage theEngineStatusDotIsCentredOnItsText)
         set_tests_properties(settings_window_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
         add_test(NAME settings_nav_desktop COMMAND jietuba_settings_window_tests -o ${JIETUBA_TEST_REPORTS}/settings_nav_desktop.txt,txt -platform windows
                  navigationFitsEveryLanguageAtEveryScale)

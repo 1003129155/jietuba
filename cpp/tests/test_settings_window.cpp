@@ -2637,6 +2637,52 @@ private slots:
     }
 
     // The engine row says whether the engine can translate, from what the form holds now, and its
+    void theEngineStatusDotIsCentredOnItsText() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs desktop fonts");
+        const QString provider = config_->get_translation_provider();
+        const auto language = I18nManager::get_current_language();
+        const int scale = get_dialog_scale().percent();
+        const auto restore = qScopeGuard([&] {
+            config_->set_translation_provider(provider);
+            config_->set_accessor_value("deepl_api_key", "");
+            get_dialog_scale().set_percent(scale);
+            I18nManager::load_language(language);
+        });
+        config_->set_accessor_value("deepl_api_key", "key:fx");
+        config_->set_translation_provider("deepl");
+        for (int percent : {100, 150}) {
+            get_dialog_scale().set_percent(percent);
+            // Scripts without descenders, so the ink's middle is the line's.
+            for (const auto *code : {"zh", "ja", "ko"}) {
+                QVERIFY(I18nManager::load_language(code));
+                SettingsDialog dialog(config_, config_->get_hotkey());
+                dialog.show();
+                dialog.on_nav_changed(4, "translation");
+                QApplication::processEvents();
+                const QImage image = dialog.attr<SettingCard>("translation_engine_card")->contentLabel->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+                const QRgb background = image.pixel(image.width() - 1, 0);
+                QRect dot;
+                QList<QPoint> ink;
+                for (int y = 0; y < image.height(); ++y)
+                    for (int x = 0; x < image.width(); ++x) {
+                        const QRgb pixel = image.pixel(x, y);
+                        const int from_background = qAbs(qRed(pixel) - qRed(background)) + qAbs(qGreen(pixel) - qGreen(background))
+                            + qAbs(qBlue(pixel) - qBlue(background)) + qAbs(qAlpha(pixel) - qAlpha(background));
+                        // Faint antialiasing is left out: only the ink decides where the text is.
+                        if (qAlpha(pixel) < 40 || from_background < 60) continue;
+                        if (qGreen(pixel) > qRed(pixel) + 40 && qGreen(pixel) > qBlue(pixel) + 10) dot |= QRect(x, y, 1, 1);
+                        else ink.append({x, y});
+                    }
+                QRect text;
+                for (const QPoint &point : ink)
+                    if (point.x() > dot.right() + 1) text |= QRect(point, QSize(1, 1));
+                QVERIFY2(!dot.isNull() && !text.isNull(), code);
+                const double offset = (dot.top() + dot.bottom()) / 2.0 - (text.top() + text.bottom()) / 2.0;
+                QVERIFY2(qAbs(offset) <= 1.5, qPrintable(QString("%1 at %2%: %3 px").arg(code).arg(percent).arg(offset)));
+            }
+        }
+    }
+
     // button opens the engine's card; Use This on another configured provider makes it the engine.
     void theEngineStatusFollowsTheFormAndLeadsToTheCard() {
         const QString provider = config_->get_translation_provider();
