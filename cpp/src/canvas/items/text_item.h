@@ -57,6 +57,8 @@ public:
     QPainterPath glyph_path() const;
     void paint(QPainter *, const QStyleOptionGraphicsItem *, QWidget * = nullptr) override;
     bool is_editing() const;
+    // While editing, the text keeps the cursor it sets for itself (apply_edit_cursor).
+    void refresh_hover() override;
     bool is_edit_target() const override;
     void set_background(bool, std::optional<QColor> color = {}, std::optional<qreal> opacity = {});
     bool is_on_edge(const QPointF &) const;

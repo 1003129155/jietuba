@@ -166,6 +166,7 @@ bool TextItem::is_on_edge(const QPointF &point) const {
     return !inner.contains(point);
 }
 void TextItem::apply_edit_cursor(const QPointF &point) { setCursor(is_on_edge(point) ? Qt::SizeAllCursor : Qt::IBeamCursor); }
+void TextItem::refresh_hover() { if (!is_editing()) DrawingItemMixin::refresh_hover(); }
 void TextItem::hoverEnterEvent(QGraphicsSceneHoverEvent *event) { if (is_editing()) { apply_edit_cursor(event->pos()); event->accept(); return; } hover_enter(event); }
 void TextItem::hoverMoveEvent(QGraphicsSceneHoverEvent *event) { if (is_editing()) { apply_edit_cursor(event->pos()); event->accept(); return; } hover_move(event); }
 bool TextItem::scale_stroke_width(qreal scale) { auto f = font(); auto size = f.pointSizeF(); if (size <= 0) size = f.pointSize() ? f.pointSize() : 12; f.setPointSizeF(std::max(6., size * scale)); setFont(f); update(); return true; }

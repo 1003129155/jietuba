@@ -1863,6 +1863,59 @@ private slots:
         QCOMPARE(scene->undo_stack->count() - before, 1);
     }
 
+    void theHoverGoesWhereAPressWould() {
+        auto [scene, view] = canvas("rect");
+        auto *rect = put_rect(scene);
+        auto *text = new TextItem("cover", QPointF(55, 95), text_font(), QColor("black"));
+        scene->addItem(text);
+        QApplication::processEvents();
+        const QPointF on_rect(130, 60), overlap(60, 105), on_text(80, 105);
+        QVERIFY(text->sceneBoundingRect().contains(overlap) && text->sceneBoundingRect().contains(on_text));
+        QVERIFY(!rect->contains(on_text) && !text->sceneBoundingRect().contains(on_rect));
+        send(view, QEvent::MouseMove, QPointF(20, 20), Qt::NoButton);
+        const auto tool_shape = view->viewport()->cursor().shape();
+        // Past the text the rect tool does not take, to the rect below it.
+        for (const auto &point : {on_rect, overlap}) {
+            send(view, QEvent::MouseMove, point, Qt::NoButton);
+            QCOMPARE(rect->selection_frame_style(), std::optional<Qt::PenStyle>(Qt::DashLine));
+            QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeAllCursor);
+        }
+        QCOMPARE(text->selection_frame_style(), std::optional<Qt::PenStyle>());
+        send(view, QEvent::MouseMove, on_text, Qt::NoButton);
+        QCOMPARE(rect->selection_frame_style(), std::optional<Qt::PenStyle>());
+        QCOMPARE(view->viewport()->cursor().shape(), tool_shape);
+        // Of two rects only the top one shows it.
+        auto *top = new RectItem(QRectF(40, 80, 60, 60), QPen(RED, 4));
+        scene->addItem(top);
+        QApplication::processEvents();
+        send(view, QEvent::MouseMove, QPointF(60, 80), Qt::NoButton);
+        QCOMPARE(top->selection_frame_style(), std::optional<Qt::PenStyle>(Qt::DashLine));
+        QCOMPARE(rect->selection_frame_style(), std::optional<Qt::PenStyle>());
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(view, &leave);
+        QCOMPARE(top->selection_frame_style(), std::optional<Qt::PenStyle>());
+    }
+
+    void switchingToolsWithTheMouseAtRestMovesTheHover() {
+        auto [scene, view] = canvas("rect");
+        auto *rect = put_rect(scene);
+        auto *arrow = new ArrowItem(QPointF(130, 30), QPointF(130, 90), QPen(RED, 6));
+        scene->addItem(arrow);
+        QApplication::processEvents();
+        const QPointF crossing(130, 60);
+        QCursor::setPos(view->viewport()->mapToGlobal(view->mapFromScene(crossing)));
+        send(view, QEvent::MouseMove, crossing, Qt::NoButton);
+        QCOMPARE(rect->selection_frame_style(), std::optional<Qt::PenStyle>(Qt::DashLine));
+        scene->tool_controller->activate("arrow");
+        QCOMPARE(arrow->selection_frame_style(), std::optional<Qt::PenStyle>(Qt::DashLine));
+        QCOMPARE(rect->selection_frame_style(), std::optional<Qt::PenStyle>());
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeAllCursor);
+        // The pen draws over both.
+        scene->tool_controller->activate("pen");
+        QCOMPARE(arrow->selection_frame_style(), std::optional<Qt::PenStyle>());
+        QVERIFY(view->viewport()->cursor().shape() != Qt::SizeAllCursor);
+    }
+
     void crossToolStyleIsTristateAndKeepsAlpha() {
         auto [scene, view] = canvas("rect", true);
         auto *highlighter = new_stroke(15, true);

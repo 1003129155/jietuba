@@ -491,6 +491,7 @@ void CanvasView::on_tool_changed_for_edit(const QString &tool_id) {
     smart_edit_controller->set_tool(tool_id);
     cursor_manager->set_tool_cursor(tool_id);
     if (cursor_manager->current_cursor) setCursor(*cursor_manager->current_cursor);
+    refresh_hover_at_rest();
 }
 
 void CanvasView::on_edit_cursor_change(const QString &cursor_type) {
@@ -1002,6 +1003,7 @@ bool CanvasView::handle_selected_item_drag(QMouseEvent *event, const QPointF &sc
         return true;
     }
     if (is_on_selected_item) {
+        smart_edit_controller->handle_hover(event->pos(), scene_pos);
         // Text being edited sets its own cursor in hoverMoveEvent.
         if (is_text_editing() && dynamic_cast<QGraphicsTextItem *>(selected)) {
             QGraphicsView::mouseMoveEvent(event);
@@ -1050,9 +1052,18 @@ bool CanvasView::eventFilter(QObject *watched, QEvent *event) {
     return QGraphicsView::eventFilter(watched, event);
 }
 
-// Replays a move where the mouse rests, so holding or releasing Ctrl updates the hover at once.
+// Holding or releasing Ctrl updates the hover at once.
 void CanvasView::refresh_hover(Qt::KeyboardModifiers modifiers) {
     if (is_closed_ || !canvas_scene || smart_edit_controller->hover_modifiers == modifiers) return;
+    replay_hover(modifiers);
+}
+
+void CanvasView::refresh_hover_at_rest() {
+    if (watching_modifier_keys_) replay_hover(smart_edit_controller->hover_modifiers);
+}
+
+void CanvasView::replay_hover(Qt::KeyboardModifiers modifiers) {
+    if (is_closed_ || !canvas_scene) return;
     if (!canvas_scene->selection_model->is_confirmed() || QGuiApplication::mouseButtons() != Qt::NoButton) return;
     const auto global = QCursor::pos();
     const auto pos = viewport()->mapFromGlobal(global);
@@ -1095,6 +1106,7 @@ void CanvasView::leaveEvent(QEvent *event) {
     if (is_closed_) return;
     watch_modifier_keys(false);
     clear_magnifier_overlay();
+    if (smart_edit_controller) smart_edit_controller->clear_hover();
     QGraphicsView::leaveEvent(event);
 }
 

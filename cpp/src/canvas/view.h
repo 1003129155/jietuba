@@ -94,6 +94,9 @@ public:
     void update_magnifier_overlay(const QPointF &scene_pos);
     void clear_magnifier_overlay();
     void apply_tool_cursor();
+    // The view changed under a resting mouse: the hover follows. Qt replays the mouse after
+    // setTransform without mouseMoveEvent, so whoever sets the transform calls this.
+    void refresh_hover_at_rest();
     void update_edit_handles();
     void enter_text_edit_mode(TextItem *item);
     // Ends editing: focus-out lets the item settle its content (commit, discard
@@ -176,6 +179,8 @@ private:
     bool forward_hover_move(QMouseEvent *event);
     void watch_modifier_keys(bool watch);
     void refresh_hover(Qt::KeyboardModifiers modifiers);
+    // Replays a move where the mouse rests.
+    void replay_hover(Qt::KeyboardModifiers modifiers);
     void apply_shift_change(bool held);
     void handle_hover_preview(const QPointF &scene_pos);
     QGraphicsItem *text_switch_target(const QPointF &scene_pos, QGraphicsItem *editing_item, Qt::KeyboardModifiers modifiers);
@@ -191,6 +196,7 @@ private:
     void finalize_text_edit_state(QGraphicsTextItem *text_item);
 
     std::optional<DoubleClickCandidate> double_click_candidate_;
+    // While the mouse is over the view: a move turns it on, leaving turns it off.
     bool watching_modifier_keys_ = false;
     int smart_selection_level_ = 0;
     std::optional<SmartRect> smart_selection_level_anchor_;

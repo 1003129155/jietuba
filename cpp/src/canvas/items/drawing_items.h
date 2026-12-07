@@ -37,8 +37,9 @@ public:
     virtual bool set_visual_opacity(qreal) { return false; }
     virtual std::optional<qreal> get_stroke_width() const { return {}; }
     virtual std::optional<qreal> get_visual_opacity() const;
-    void set_hovered(bool);
-    void update_hover_cursor(QGraphicsSceneHoverEvent *event = nullptr);
+    // Shows the hover frame and move cursor while the edit context says so. Qt's hover events reach
+    // only the topmost item, so the context also calls this for an item below.
+    virtual void refresh_hover();
     void hover_enter(QGraphicsSceneHoverEvent *);
     void hover_move(QGraphicsSceneHoverEvent *);
     void hover_leave(QGraphicsSceneHoverEvent *);

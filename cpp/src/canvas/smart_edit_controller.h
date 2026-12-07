@@ -30,10 +30,13 @@ public:
     // Ctrl, where the host allows it, picks any annotation. Freehand strokes are picked only with
     // Ctrl; anything else by a plain click of the tool that draws it, unless that tool draws freehand.
     bool can_select_item(QGraphicsItem *item, Qt::KeyboardModifiers modifiers) const;
-    // Whether a press with hover_modifiers would take the item: the move cursor and hover frame.
+    // Whether the item shows the move cursor and hover frame: a press with hover_modifiers where the
+    // mouse rests would take it.
     bool can_show_hover_cursor(QGraphicsItem *item) const;
 
+    // Moves the hover to the item a press here would take, even one below other items. True when there is one.
     bool handle_hover(const QPointF &pos, const QPointF &scene_pos);
+    void clear_hover();
     // true intercepts drawing.
     bool handle_press(const QPointF &pos, const QPointF &scene_pos, Qt::MouseButton button, Qt::KeyboardModifiers modifiers);
     bool handle_move(const QPointF &pos, const QPointF &scene_pos);
@@ -88,6 +91,10 @@ signals:
     // (like a toolbar click). Handled before select_item(), since switching tools clears the selection.
     void tool_switch_requested(const QString &tool_id);
 private:
+    // The item a press would take among the annotations at a point, topmost first: the selected item
+    // or the first the current tool picks. The index is how many annotations lie above it.
+    std::pair<QGraphicsItem *, qsizetype> pick(const QList<QGraphicsItem *> &annotations, Qt::KeyboardModifiers modifiers) const;
+    void set_hovered_item(QGraphicsItem *item);
     // The selected item's state as a press finds it, for the move it may start.
     void capture_press_state();
     void repaint_handles();

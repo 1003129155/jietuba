@@ -71,20 +71,16 @@ bool DrawingItemMixin::is_edit_target() const {
     auto *controller = edit_controller();
     return controller && controller->selected_drawing_item() == drawing_item_;
 }
-void DrawingItemMixin::set_hovered(bool hovered) {
-    hovered = hovered && can_show_hover();
+void DrawingItemMixin::refresh_hover() {
+    const bool hovered = can_show_hover();
+    if (hovered) drawing_item_->setCursor(Qt::SizeAllCursor); else drawing_item_->unsetCursor();
     if (hovered == hovered_) return;
     hovered_ = hovered; drawing_item_->update();
 }
-void DrawingItemMixin::update_hover_cursor(QGraphicsSceneHoverEvent *event) {
-    if (can_show_hover()) drawing_item_->setCursor(Qt::SizeAllCursor); else drawing_item_->unsetCursor();
-    if (event) event->accept();
-}
-void DrawingItemMixin::hover_enter(QGraphicsSceneHoverEvent *event) { set_hovered(true); update_hover_cursor(event); }
-void DrawingItemMixin::hover_move(QGraphicsSceneHoverEvent *event) { set_hovered(true); update_hover_cursor(event); }
-void DrawingItemMixin::hover_leave(QGraphicsSceneHoverEvent *event) {
-    set_hovered(false); drawing_item_->unsetCursor(); if (event) event->accept();
-}
+void DrawingItemMixin::hover_enter(QGraphicsSceneHoverEvent *event) { refresh_hover(); if (event) event->accept(); }
+void DrawingItemMixin::hover_move(QGraphicsSceneHoverEvent *event) { refresh_hover(); if (event) event->accept(); }
+// An item covered by another still shows the hover while a press would take it.
+void DrawingItemMixin::hover_leave(QGraphicsSceneHoverEvent *event) { refresh_hover(); if (event) event->accept(); }
 std::optional<Qt::PenStyle> DrawingItemMixin::selection_frame_style() const {
     if (!shows_selection_frame()) return {};
     if (is_edit_target()) return Qt::SolidLine;
@@ -543,12 +539,12 @@ void NumberLabel::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event) {
     event->accept();
 }
 void NumberLabel::hoverEnterEvent(QGraphicsSceneHoverEvent *) {
-    number_->set_hovered(true);
+    number_->refresh_hover();
     update_cursor();
 }
 void NumberLabel::hoverMoveEvent(QGraphicsSceneHoverEvent *) {
-    number_->set_hovered(true);
+    number_->refresh_hover();
     update_cursor();
 }
-void NumberLabel::hoverLeaveEvent(QGraphicsSceneHoverEvent *) { number_->set_hovered(false); }
+void NumberLabel::hoverLeaveEvent(QGraphicsSceneHoverEvent *) { number_->refresh_hover(); }
 }

@@ -2239,6 +2239,29 @@ private slots:
         QVERIFY(!other->is_closed() && !focused->is_closed());
     }
 
+    // Flipped, turned or zoomed under a resting mouse, the hover follows the annotation now under it.
+    void theHoverFollowsTheViewChangingUnderARestingMouse() {
+        auto *pin = make_pin();
+        QVERIFY(pin->canvas->activate_tool("rect"));
+        auto *scene = pin->canvas->scene;
+        auto *left = new RectItem(QRectF(30, 30, 50, 60), QPen(Qt::red, 4));
+        auto *right = new RectItem(QRectF(120, 30, 50, 60), QPen(Qt::red, 4));
+        scene->addItem(left);
+        scene->addItem(right);
+        auto *viewport = pin->view->viewport();
+        const auto rest = pin->view->mapFromScene(QPointF(50, 30));
+        QCursor::setPos(viewport->mapToGlobal(rest));
+        QMouseEvent move(QEvent::MouseMove, QPointF(rest), QPointF(viewport->mapToGlobal(rest)), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(viewport, &move);
+        QCOMPARE(left->selection_frame_style(), std::optional<Qt::PenStyle>(Qt::DashLine));
+        pin->flip_image_horizontal();
+        const auto under = scene->items(pin->view->mapToScene(rest));
+        QVERIFY2(under.contains(right) && !under.contains(left), "the flip puts the right rect under the mouse");
+        QCOMPARE(left->selection_frame_style(), std::optional<Qt::PenStyle>());
+        QCOMPARE(right->selection_frame_style(), std::optional<Qt::PenStyle>(Qt::DashLine));
+        QCOMPARE(viewport->cursor().shape(), Qt::SizeAllCursor);
+    }
+
     void editModeKeysLeaveTheToolBeforeClosing() {
         auto *pin = make_pin();
         QCursor::setPos(pin->mapToGlobal(QPoint(150, 100)));
