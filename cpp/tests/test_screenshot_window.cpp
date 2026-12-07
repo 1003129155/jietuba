@@ -1057,6 +1057,35 @@ private slots:
         QCOMPARE(PinManager::instance()->count(), 0);
     }
 
+    // On Windows a native child takes the mouse over its whole area, even one transparent for it: once a
+    // question or a notice over the capture had made its overlays native, the selection could not be dragged.
+    void questionsAndNoticesOverTheCaptureLeaveItsWidgetsNonNative() {
+        config_->set_screenshot_translate_mode("overlay");
+        set_recognizer_for_test([](const QImage &) { return OcrResult{}; });
+        const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
+        auto *window = open();
+        const auto native_widgets = [window] {
+            int count = 0;
+            for (auto *child : window->findChildren<QWidget *>()) count += child->window() == window && child->testAttribute(Qt::WA_NativeWindow);
+            return count;
+        };
+        drag(window, QPoint(50, 40), QPoint(249, 59));
+        on_next_question([](QDialog *dialog) { dialog->reject(); });
+        window->toolbar->pin_btn->click();
+        QCOMPARE(PinManager::instance()->count(), 0);
+        QCOMPARE(native_widgets(), 0);
+
+        auto *session = window->action_handler->overlay_translation();
+        session->make_service = [] { return scripted_service([](const QString &text) { return translated_as(text); }); };
+        window->toolbar->screenshot_translate_btn->click();
+        QPointer<StandardDialog> notice;
+        QTRY_VERIFY((notice = window->findChild<StandardDialog *>()) && notice->isVisible());
+        notice->button_box->buttons().first()->click();
+        QTRY_VERIFY(!notice);
+        QVERIFY(window->session_active());
+        QCOMPARE(native_widgets(), 0);
+    }
+
     // ---- The selection info panel ----
 
     // Rounded corners: the slider popup follows the button, the export loses its corners,

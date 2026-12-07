@@ -59,7 +59,10 @@ void FramelessHelper::install() {
     paint_gate_ = new PaintGate(window_);
     window_->setWindowFlags(window_->windowFlags() | Qt::FramelessWindowHint);
 #ifdef Q_OS_WIN
-    HWND hwnd = reinterpret_cast<HWND>(window_->winId());
+    // Not winId(): it marks a dialog native, and Qt then makes every other child of the dialog's parent a
+    // native window too. A native overlay takes the mouse over its whole area, so the parent stops answering.
+    window_->createWinId();
+    HWND hwnd = reinterpret_cast<HWND>(window_->internalWinId());
     LONG style = GetWindowLongW(hwnd, GWL_STYLE);
     SetWindowLongW(hwnd, GWL_STYLE, style | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_CAPTION | WS_THICKFRAME);
     // A one-pixel extended frame keeps the DWM shadow.
