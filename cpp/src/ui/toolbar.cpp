@@ -523,7 +523,10 @@ WatermarkSettingsPanel *Toolbar::ensure_watermark_panel() {
 void Toolbar::edit_watermark_text() {
     // Cancelling changes nothing.
     auto *panel = ensure_watermark_panel();
-    if (const auto template_text = jietuba::edit_watermark_text(panel->text_field, get_tool_settings_manager())) set_watermark_text(*template_text);
+    // The dialog has no parent: on a pin the pin stays usable and may be closed meanwhile, taking this toolbar along.
+    const QPointer<Toolbar> self(this);
+    const auto template_text = jietuba::edit_watermark_text(panel->text_field, get_tool_settings_manager());
+    if (self && template_text) set_watermark_text(*template_text);
 }
 
 void Toolbar::set_watermark_text(const QString &template_text) {

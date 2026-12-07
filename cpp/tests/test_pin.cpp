@@ -51,6 +51,7 @@
 #include "ui/paint_settings_panel.h"
 #include "ui/shape_settings_panel.h"
 #include "ui/text_settings_panel.h"
+#include "ui/watermark_input_dialog.h"
 #include "ui/watermark_settings_panel.h"
 #include <QApplication>
 #include <QClipboard>
@@ -3774,6 +3775,41 @@ private slots:
         QCOMPARE(toolbar->watermark_panel->text_field->text(), QString("PIN"));
         scene->undo_stack->undo();
         QVERIFY(!WatermarkItem::find(scene));
+    }
+
+    // The watermark text dialog leaves the pin usable, so the pin can be closed while it is open,
+    // taking its toolbar along. Confirming the text afterwards then has nothing to change.
+    void aPinClosedUnderTheWatermarkTextDialogTakesNothingDown() {
+        config_->set_screenshot_watermark_text("");
+        const QPointer<PinWindow> pin(make_pin(QSize(200, 150)));
+        pin->toggle_toolbar();
+        const QPointer<PinToolbar> toolbar(pin->toolbar);
+        bool asked = false, gone_before_ok = false;
+        QElapsedTimer waited;
+        QTimer poll;
+        poll.setInterval(10);
+        connect(&poll, &QTimer::timeout, this, [&] {
+            auto *dialog = qobject_cast<WatermarkInputDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            if (!asked) {
+                asked = true;
+                dialog->edit->setPlainText("LATE");
+                // As the tray's "close all pins" and the pin's own menu do.
+                pin->close_window();
+                waited.start();
+                return;
+            }
+            gone_before_ok = toolbar.isNull();
+            if (!gone_before_ok && waited.elapsed() < 5000) return;
+            poll.stop();
+            dialog->accept();
+        });
+        poll.start();
+        toolbar->more_btn->click();
+        toolbar->watermark_btn->click();
+        QVERIFY(asked);
+        QVERIFY(gone_before_ok);
+        QVERIFY(!pin || pin->is_closed());
     }
 
     // The panels and the "..." popup are top-level windows without a parent and do not go with the toolbar;
