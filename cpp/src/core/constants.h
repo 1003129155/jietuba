@@ -19,14 +19,14 @@ inline const QString CSS_FONT_FAMILY = R"("Microsoft YaHei", "SimSun", Arial, sa
 inline const QString CSS_FONT_FAMILY_UI = R"("Microsoft YaHei UI", "Segoe UI", sans-serif)";
 inline const QString DEFAULT_FONT_FAMILY = "Microsoft YaHei";
 
-// Fonts offered by the text tool; kept short so startup never enumerates the font database.
+// Listed first in the font menus, ahead of every installed family.
 inline const QStringList COMMON_TEXT_FONTS = {
     "Microsoft YaHei UI", "SimSun", "Segoe UI", "Arial", "Yu Gothic UI", "Meiryo", "Microsoft JhengHei UI", "PMingLiU",
 };
 
 QString get_default_text_font_for_language(const QString *language_code = nullptr);
 QString get_system_default_text_font_family();
-QStringList get_available_text_fonts();
+QStringList get_common_text_fonts();
 QString normalize_text_font_family(const QString &font_family, const QString *language_code = nullptr);
 
 inline const QString PROJECT_GITHUB_URL = "https://github.com/1003129155/jietuba";

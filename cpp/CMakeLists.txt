@@ -41,7 +41,7 @@ target_include_directories(jietuba_lib PUBLIC src)
 target_compile_definitions(jietuba_lib PUBLIC NOMINMAX)
 target_link_libraries(jietuba_lib PUBLIC Qt6::Widgets Qt6::Svg)
 if(WIN32)
-    target_link_libraries(jietuba_lib PUBLIC user32 gdi32 shell32 shcore dwmapi ole32 oleaut32 oleacc winhttp version secur32)
+    target_link_libraries(jietuba_lib PUBLIC user32 gdi32 shell32 shcore dwmapi dwrite ole32 oleaut32 oleacc winhttp version secur32)
     # The Windows Runtime activation the C++/WinRT headers in the Windows SDK call (core/startup_task).
     target_link_libraries(jietuba_lib PUBLIC runtimeobject)
 endif()
@@ -501,7 +501,7 @@ if(BUILD_TESTING)
     if(WIN32)
         # The eyedropper's click catcher needs real windows and a real pointer.
         add_test(NAME ui_widgets_desktop COMMAND jietuba_ui_widgets_tests -o ${JIETUBA_TEST_REPORTS}/ui_widgets_desktop.txt,txt -platform windows eyedropperCatcherTakesTheClickOnTheDesktop
-                 uiFontFallsBackToTheFontWindowsPicks aModelessWarningStaysAboveItsToolWindow)
+                 uiFontFallsBackToTheFontWindowsPicks aModelessWarningStaysAboveItsToolWindow fontMenusListEveryInstalledFamily)
         set_tests_properties(ui_widgets_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
         # Verify the kind buttons with the desktop's icons and fonts.
         add_test(NAME mosaic_panel_desktop COMMAND jietuba_ui_widgets_tests -o ${JIETUBA_TEST_REPORTS}/mosaic_panel_desktop.txt,txt -platform windows mosaicPanelKindsAreIconsNamedByTooltips)

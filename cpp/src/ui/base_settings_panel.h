@@ -112,6 +112,15 @@ private:
     Qt::Alignment text_alignment_;
 };
 
+// Font menus: the common fonts that are installed, a separator, then every installed family.
+// An item shows the family's name in the user's language and keeps the stored name as data.
+// The list is wide enough for long family names such as "Segoe UI Variable Display Semibold".
+constexpr int BASE_FONT_MENU_WIDTH = 260;
+void add_font_families(QComboBox *combo);
+QString font_family_at(const QComboBox *combo, int index);
+// A family missing from the menu, such as one since uninstalled, is added at the end.
+void select_font_family(QComboBox *combo, const QString &family);
+
 // The same pill background behind a group of controls (number panel's next value).
 class PillFrame : public QWidget {
     Q_OBJECT

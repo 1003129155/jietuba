@@ -1,7 +1,10 @@
 #include "annotation/annotation_toolbar.h"
+#include "canvas/items/drawing_items.h"
 #include "canvas/items/watermark_item.h"
 #include "core/qt_utils.h"
+#include "core/constants.h"
 #include "core/i18n.h"
+#include "core/installed_fonts.h"
 #include "core/shortcut_manager.h"
 #include "core/ui_scale.h"
 #include "core/updater_process.h"
@@ -1729,6 +1732,90 @@ private slots:
         QApplication::processEvents();
         QVERIFY(!panel.arrow_style_combo->view()->grab().isNull());
         panel.arrow_style_combo->hidePopup();
+    }
+
+    // Each font menu: installed common fonts, a separator, then every installed family once.
+    static void verify_font_menu(const QComboBox *combo, int first) {
+        const auto installed = get_installed_font_families();
+        QVERIFY(installed.size() > COMMON_TEXT_FONTS.size());
+        // Only what Qt can draw: a font installed after startup would show its name but draw another.
+        const auto known = QFontDatabase::families();
+        for (const auto &font : installed) {
+            QVERIFY2(known.contains(font.family, Qt::CaseInsensitive), qPrintable(font.family));
+            QVERIFY2(known.contains(font.display, Qt::CaseInsensitive), qPrintable(font.display));
+        }
+        int separator = -1;
+        for (int i = first; i < combo->count(); ++i)
+            if (combo->itemData(i, Qt::AccessibleDescriptionRole).toString() == "separator") separator = i;
+        QVERIFY(separator > first);
+        for (int i = first; i < separator; ++i) {
+            const auto family = font_family_at(combo, i);
+            QVERIFY2(get_common_text_fonts().contains(family), qPrintable(family));
+            QVERIFY2(std::any_of(installed.begin(), installed.end(), [&](const FontFamilyName &f) { return f.family == family; }), qPrintable(family));
+        }
+        QCOMPARE(combo->count() - separator - 1, installed.size());
+        QSet<QString> families;
+        for (int i = separator + 1; i < combo->count(); ++i) {
+            QCOMPARE(combo->itemText(i), installed[i - separator - 1].display);
+            families.insert(font_family_at(combo, i).toLower());
+            if (i > separator + 1) QVERIFY(combo->itemText(i - 1).compare(combo->itemText(i), Qt::CaseInsensitive) <= 0);
+        }
+        QCOMPARE(families.size(), installed.size());
+        QVERIFY(families.contains("arial"));
+    }
+
+    static QString uncommon_family(const QComboBox *combo) {
+        for (int i = combo->count() - 1; i >= 0; --i)
+            if (const auto family = font_family_at(combo, i); !get_common_text_fonts().contains(family)) return family;
+        return {};
+    }
+
+    void fontMenusListEveryInstalledFamily() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        TextSettingsPanel text;
+        verify_font_menu(text.font_combo, 0);
+        QSignalSpy fonts(&text, &TextSettingsPanel::font_changed);
+        const auto family = uncommon_family(text.font_combo);
+        text.font_combo->setCurrentIndex(text.font_combo->findData(family));
+        QCOMPARE(fonts.last().first().value<QFont>().family(), family);
+        QCOMPARE(text.font_combo->currentText(), text.font_combo->itemText(text.font_combo->findData(family)));
+
+        NumberSettingsPanel number;
+        verify_font_menu(number.label_font_combo, 0);
+        QSignalSpy labels(&number, &NumberSettingsPanel::label_font_changed);
+        number.label_font_combo->setCurrentIndex(number.label_font_combo->findData(family));
+        QCOMPARE(labels.last().first().toString(), family);
+        // Restoring a label matches names case-insensitively and keeps a family no longer installed.
+        number.set_label_state(family.toUpper(), 0, false, false, NumberItem::ARROW_STYLES.front());
+        QCOMPARE(font_family_at(number.label_font_combo, number.label_font_combo->currentIndex()), family);
+        const int count = number.label_font_combo->count();
+        number.set_label_state("No Such Font Family", 0, false, false, NumberItem::ARROW_STYLES.front());
+        QCOMPARE(number.label_font_combo->count(), count + 1);
+        QCOMPARE(number.label_font_combo->currentText(), QString("No Such Font Family"));
+        QCOMPARE(labels.size(), 1);
+
+        WatermarkSettingsPanel watermark;
+        QCOMPARE(font_family_at(watermark.font_combo, 0), QString());
+        verify_font_menu(watermark.font_combo, 1);
+        QStringList changes;
+        connect(&watermark, &WatermarkSettingsPanel::style_changed, this,
+                [&](const QString &key, const QVariant &value) { changes << key + "=" + value.toString(); });
+        watermark.font_combo->setCurrentIndex(watermark.font_combo->findData(family));
+        QCOMPARE(changes.last(), "font_family=" + family);
+    }
+
+    // A family the menu offers is kept; one that is not installed falls back to the default.
+    void installedFontsPassTheTextFontCheck() {
+        const int font_id = QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + "/Fonts/consola.ttf");
+        QVERIFY(font_id >= 0);
+        const auto family = QFontDatabase::applicationFontFamilies(font_id).value(0);
+        QVERIFY(!get_common_text_fonts().contains(family));
+        const QString zh("zh");
+        QCOMPARE(normalize_text_font_family(family, &zh), family);
+        QCOMPARE(normalize_text_font_family(family.toLower(), &zh), family.toLower());
+        QCOMPARE(normalize_text_font_family("No Such Font Family", &zh), get_default_text_font_for_language(&zh));
+        QCOMPARE(normalize_text_font_family(QString(), &zh), get_default_text_font_for_language(&zh));
+        QCOMPARE(normalize_text_font_family("SimSun", &zh), QString("SimSun"));
     }
 
     // The panels' stylesheet makes every widget transparent; a combo list left to it opens as a

@@ -34,7 +34,7 @@ class NumberSettingsPanel : public BaseSettingsPanel {
 public:
     static constexpr int BASE_NEXT_PREVIEW = 22;
     static constexpr int BASE_NEXT_BTN_WIDTH = 13;
-    static constexpr int BASE_LABEL_BTN = 28, BASE_LABEL_ICON = 18, BASE_FONT_VIEW_WIDTH = 200;
+    static constexpr int BASE_LABEL_BTN = 28, BASE_LABEL_ICON = 18;
     static constexpr int BASE_FONT_COMBO_WIDTH = 120, BASE_ARROW_PREVIEW_WIDTH = 40;
     explicit NumberSettingsPanel(QWidget *parent = nullptr);
     void set_next_number(int value);

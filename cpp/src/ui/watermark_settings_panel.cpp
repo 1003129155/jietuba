@@ -4,6 +4,7 @@
 #include "core/resource_manager.h"
 #include "core/ui_scale.h"
 #include "ui/color_picker_button.h"
+#include <QAbstractItemView>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QMouseEvent>
@@ -316,6 +317,7 @@ void WatermarkSettingsPanel::apply_scale() {
     text_field->apply_scale();
     fit_layout_combo();
     font_combo->setFixedWidth(scaled(BASE_FONT_COMBO_WIDTH));
+    font_combo->view()->setMinimumWidth(scaled(BASE_FONT_MENU_WIDTH));
     const int side = scaled(BASE_BTN);
     style_button->setFixedSize(side, side);
     style_button->setIconSize(QSize(scaled(BASE_ICON), scaled(BASE_ICON)));
@@ -343,7 +345,7 @@ void WatermarkSettingsPanel::fill_fonts() {
     font_combo->clear();
     font_combo->addItem(wm_tr("Default Font"), QString());
     font_combo->setItemData(0, get_default_text_font_for_language(), Qt::ToolTipRole);
-    for (const auto &family : get_available_text_fonts()) font_combo->addItem(family, family);
+    add_font_families(font_combo);
     font_combo->blockSignals(false);
 }
 

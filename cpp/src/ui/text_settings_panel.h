@@ -34,7 +34,6 @@ public:
     static constexpr int BASE_SIZE_SPIN_WIDTH = 54;
     static constexpr int BASE_BTN = 28;
     static constexpr int BASE_EFFECT_ICON = 18;
-    static constexpr int BASE_FONT_VIEW_WIDTH = 200;
     static constexpr int BASE_OPACITY_LABEL_WIDTH = 36;
     static constexpr int BASE_OUTLINE_SLIDER_WIDTH = 108;
     explicit TextSettingsPanel(QWidget *parent = nullptr);
@@ -103,7 +102,6 @@ private:
     void emit_outline_changed();
     void emit_shadow_changed();
     void on_font_changed();
-    QStringList cached_fonts_;
     QMap<QPushButton *, HoverPopup *> effect_popups_;
     std::vector<std::pair<QPushButton *, QString>> font_style_buttons_;
     ColorRow *color_row_ = nullptr;
