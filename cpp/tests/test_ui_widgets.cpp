@@ -1,7 +1,10 @@
 #include "annotation/annotation_toolbar.h"
+#include "canvas/items/drawing_items.h"
 #include "canvas/items/watermark_item.h"
 #include "core/qt_utils.h"
+#include "core/constants.h"
 #include "core/i18n.h"
+#include "core/installed_fonts.h"
 #include "core/shortcut_manager.h"
 #include "core/ui_scale.h"
 #include "core/updater_process.h"
@@ -482,6 +485,37 @@ private slots:
         modeless->close();
     }
 
+    // A window closed while its dialog runs, as a capture closed with Esc under a confirmation,
+    // deletes the dialog with it; the caller gets the declined answer.
+    void aDialogWhoseWindowClosesWhileItRunsGivesTheDeclinedAnswer() {
+        const auto close_owner_while_running = [](const std::function<void(QWidget *)> &run) {
+            auto *owner = new QWidget;
+            owner->show();
+            QPointer<QWidget> owner_alive(owner), dialog_alive;
+            on_next_modal([owner, &dialog_alive](QWidget *modal) {
+                dialog_alive = modal;
+                owner->deleteLater();
+            });
+            run(owner);
+            QVERIFY(owner_alive.isNull());
+            QVERIFY(dialog_alive.isNull());
+        };
+        bool confirmed = true;
+        close_owner_while_running([&](QWidget *owner) { confirmed = show_confirm_dialog(owner, "Pin Too Small", "Pin it anyway?"); });
+        QVERIFY(!confirmed);
+        QVariant chosen;
+        close_owner_while_running([&](QWidget *owner) {
+            chosen = show_custom_confirm_dialog(owner, "Title", "Message",
+                                                {{"save", "Save", QDialogButtonBox::AcceptRole}, {"cancel", "Cancel", QDialogButtonBox::RejectRole}});
+        });
+        QCOMPARE(chosen, QVariant("cancel"));
+        std::pair<bool, bool> answer{true, false};
+        close_owner_while_running([&](QWidget *owner) { answer = show_confirm_checkbox_dialog(owner, "Title", "Message", "Remember", true); });
+        QCOMPARE(answer, std::make_pair(false, true));
+        close_owner_while_running([](QWidget *owner) { show_text_dialog(owner, "Title", "Content"); });
+        close_owner_while_running([](QWidget *owner) { show_update_dialog(owner, "Title", "Notes", "Download", "https://example.invalid", "Get"); });
+    }
+
     void execDialogLocksOnlyItsOwner() {
         QWidget owner, other;
         owner.show();
@@ -496,6 +530,27 @@ private slots:
         QCOMPARE(exec_dialog(&dialog, &owner), int(QDialog::Rejected));
         QVERIFY(owner_blocked);
         QVERIFY(!other_blocked);
+    }
+
+    void aModelessWarningStaysAboveItsToolWindow() {
+#ifdef Q_OS_WIN
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        QWidget owner(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+        owner.show();
+        auto *warning = show_modeless_warning_dialog(&owner, "Warning", "Invalid selection");
+        QCOMPARE(warning->windowModality(), Qt::NonModal);
+        QVERIFY(warning->testAttribute(Qt::WA_ShowWithoutActivating));
+        const auto tool = reinterpret_cast<HWND>(owner.winId());
+        const auto dialog = reinterpret_cast<HWND>(warning->winId());
+        QVERIFY(IsWindowVisible(dialog));
+        QCOMPARE(GetWindow(dialog, GW_OWNER), tool);
+        auto above = GetWindow(tool, GW_HWNDPREV);
+        while (above && above != dialog) above = GetWindow(above, GW_HWNDPREV);
+        QCOMPARE(above, dialog);
+        warning->close();
+#else
+        QSKIP("needs -platform windows");
+#endif
     }
 
     // ---- Toolbar layout ----
@@ -910,7 +965,7 @@ private slots:
         });
         for (const int percent : {100, 150, 200}) {
             get_ui_scale().set_percent(percent);
-            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 TranslationPanel panel;
                 panel.show();
@@ -970,7 +1025,7 @@ private slots:
         toolbar.select_tool("highlighter");
         QCOMPARE(toolbar.paint_panel, paint);
         QSignalSpy mode(&toolbar, &Toolbar::highlighter_mode_changed);
-        emit paint->highlighter_mode_changed("rect");
+        emit paint->draw_mode_changed("rect");
         QCOMPARE(mode.count(), 1);
         toolbar.select_tool("number");
         QCOMPARE(toolbar.number_panel, number);
@@ -979,6 +1034,48 @@ private slots:
         QVERIFY(toolbar.arrow_panel);
         QVERIFY(!paint->mode_widget->isEnabled());
         QVERIFY(!number->next_up_btn->isEnabled());
+    }
+
+    // The pen offers freehand and line, the highlighter also rect; each tool keeps its own mode.
+    void penAndHighlighterKeepTheirOwnDrawMode() {
+        config_->update_settings("pen", {{"draw_mode", "freehand"}});
+        config_->update_settings("highlighter", {{"draw_mode", "freehand"}});
+        Toolbar toolbar;
+        toolbar.show();
+        const auto mode = [this](const char *tool) { return config_->get_tool_settings(tool)->get("draw_mode").toString(); };
+        toolbar.select_tool("pen");
+        auto *paint = toolbar.paint_panel;
+        QVERIFY(paint->mode_widget->isVisibleTo(paint));
+        QVERIFY(paint->line_btn->isVisibleTo(paint));
+        QVERIFY(!paint->rect_btn->isVisibleTo(paint));
+        QVERIFY(paint->freehand_btn->isChecked());
+        QSignalSpy highlighter_mode(&toolbar, &Toolbar::highlighter_mode_changed);
+        paint->line_btn->click();
+        QCOMPARE(mode("pen"), QString("line"));
+        QCOMPARE(mode("highlighter"), QString("freehand"));
+        QCOMPARE(highlighter_mode.count(), 0);
+        const int pen_modes_width = paint->mode_widget->sizeHint().width();
+
+        toolbar.select_tool("highlighter");
+        QVERIFY(paint->rect_btn->isVisibleTo(paint));
+        QVERIFY(paint->freehand_btn->isChecked());
+        QVERIFY(paint->mode_widget->sizeHint().width() > pen_modes_width);
+        paint->rect_btn->click();
+        QCOMPARE(mode("highlighter"), QString("rect"));
+        QCOMPARE(highlighter_mode.count(), 1);
+
+        // A rect mode left on the panel does not carry over to the pen.
+        toolbar.select_tool("pen");
+        QVERIFY(paint->line_btn->isChecked());
+        config_->update_settings("pen", {{"draw_mode", "rect"}});
+        toolbar.select_tool("highlighter");
+        toolbar.select_tool("pen");
+        QVERIFY(paint->freehand_btn->isChecked());
+        QCOMPARE(paint->current_draw_mode, QString("freehand"));
+        toolbar.select_tool("spotlight");
+        QVERIFY(!paint->mode_widget->isVisibleTo(paint));
+        config_->update_settings("pen", {{"draw_mode", "freehand"}});
+        config_->update_settings("highlighter", {{"draw_mode", "freehand"}});
     }
 
     void toolbarPlacementFollowsTheSelectionAndScreen() {
@@ -1477,9 +1574,9 @@ private slots:
 
     void traditionalChineseIsAListedLanguage() {
         const auto items = I18nManager::language_items();
-        QCOMPARE(items.size(), size_t(5));
-        QCOMPARE(items.back().first, QString("zh_TW"));
-        QCOMPARE(items.back().second, QString::fromUtf8("繁體中文"));
+        QCOMPARE(items.size(), size_t(6));
+        QCOMPARE(items.at(4).first, QString("zh_TW"));
+        QCOMPARE(items.at(4).second, QString::fromUtf8("繁體中文"));
         const auto previous = I18nManager::get_current_language();
         QVERIFY(I18nManager::load_language("zh_TW"));
         QCOMPARE(QCoreApplication::translate("SettingsDialog", "Display Language"), QString::fromUtf8("介面語言"));
@@ -1491,7 +1588,8 @@ private slots:
     void everyEmbeddedCatalogLoadsWithItsPlurals() {
         const std::vector<std::tuple<QString, QString, QString>> languages = {
             {"en", "1 line", "3 lines"}, {"zh", QString::fromUtf8("1行"), QString::fromUtf8("3行")}, {"zh_TW", QString::fromUtf8("1行"), QString::fromUtf8("3行")},
-            {"ja", QString::fromUtf8("1行"), QString::fromUtf8("3行")}, {"ko", QString::fromUtf8("1줄"), QString::fromUtf8("3줄")}};
+            {"ja", QString::fromUtf8("1行"), QString::fromUtf8("3行")}, {"ko", QString::fromUtf8("1줄"), QString::fromUtf8("3줄")},
+            {"ru", QString::fromUtf8("1 строка"), QString::fromUtf8("3 строки")}};
         for (const auto &[language, one, three] : languages) {
             XmlTranslator translator;
             QVERIFY2(translator.load_from_xml(QString(":/translations/app_%1.xml").arg(language)), qPrintable(language));
@@ -1502,11 +1600,29 @@ private slots:
         }
     }
 
+    void russianLanguageAndPluralForms() {
+        const auto items = I18nManager::language_items();
+        QCOMPARE(items.back().first, QString("ru"));
+        QCOMPARE(items.back().second, QString::fromUtf8("Русский"));
+        const auto previous = I18nManager::get_current_language();
+        const auto restore = qScopeGuard([&previous] { I18nManager::load_language(previous); });
+        QVERIFY(I18nManager::load_language("ru"));
+        QCOMPARE(QCoreApplication::translate("SettingsDialog", "Display Language"), QString::fromUtf8("Язык интерфейса"));
+        QCOMPARE(QCoreApplication::translate("Toolbar", "Pin image"), QString::fromUtf8("Закрепить"));
+        for (const auto &[count, form] : std::initializer_list<std::pair<int, const char *>>{
+                 {0, "строк"}, {5, "строк"}, {11, "строк"}, {12, "строк"}, {14, "строк"},
+                 {21, "строка"}, {22, "строки"}, {104, "строки"}, {111, "строк"}}) {
+            QCOMPARE(QCoreApplication::translate("ClipboardWindow", "%n line(s)", nullptr, count),
+                     QString::number(count) + ' ' + QString::fromUtf8(form));
+        }
+        QCOMPARE(QCoreApplication::translate("SettingsDialog", "%n Off", nullptr, 22), QString::fromUtf8("22 выкл."));
+    }
+
     // Every catalog carries the same sources, so a switch never drops a line back to English.
     void catalogsCoverTheSameSources() {
         const QDir dir(QStringLiteral(JIETUBA_TRANSLATIONS_DIR));
         const auto names = dir.entryList({"app_*.xml"}, QDir::Files, QDir::Name);
-        QCOMPARE(names.size(), 5);
+        QCOMPARE(names.size(), 6);
         QHash<QString, QSet<QString>> sources;
         for (const auto &name : names) {
             QFile file(dir.filePath(name));
@@ -1616,6 +1732,90 @@ private slots:
         QApplication::processEvents();
         QVERIFY(!panel.arrow_style_combo->view()->grab().isNull());
         panel.arrow_style_combo->hidePopup();
+    }
+
+    // Each font menu: installed common fonts, a separator, then every installed family once.
+    static void verify_font_menu(const QComboBox *combo, int first) {
+        const auto installed = get_installed_font_families();
+        QVERIFY(installed.size() > COMMON_TEXT_FONTS.size());
+        // Only what Qt can draw: a font installed after startup would show its name but draw another.
+        const auto known = QFontDatabase::families();
+        for (const auto &font : installed) {
+            QVERIFY2(known.contains(font.family, Qt::CaseInsensitive), qPrintable(font.family));
+            QVERIFY2(known.contains(font.display, Qt::CaseInsensitive), qPrintable(font.display));
+        }
+        int separator = -1;
+        for (int i = first; i < combo->count(); ++i)
+            if (combo->itemData(i, Qt::AccessibleDescriptionRole).toString() == "separator") separator = i;
+        QVERIFY(separator > first);
+        for (int i = first; i < separator; ++i) {
+            const auto family = font_family_at(combo, i);
+            QVERIFY2(get_common_text_fonts().contains(family), qPrintable(family));
+            QVERIFY2(std::any_of(installed.begin(), installed.end(), [&](const FontFamilyName &f) { return f.family == family; }), qPrintable(family));
+        }
+        QCOMPARE(combo->count() - separator - 1, installed.size());
+        QSet<QString> families;
+        for (int i = separator + 1; i < combo->count(); ++i) {
+            QCOMPARE(combo->itemText(i), installed[i - separator - 1].display);
+            families.insert(font_family_at(combo, i).toLower());
+            if (i > separator + 1) QVERIFY(combo->itemText(i - 1).compare(combo->itemText(i), Qt::CaseInsensitive) <= 0);
+        }
+        QCOMPARE(families.size(), installed.size());
+        QVERIFY(families.contains("arial"));
+    }
+
+    static QString uncommon_family(const QComboBox *combo) {
+        for (int i = combo->count() - 1; i >= 0; --i)
+            if (const auto family = font_family_at(combo, i); !get_common_text_fonts().contains(family)) return family;
+        return {};
+    }
+
+    void fontMenusListEveryInstalledFamily() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        TextSettingsPanel text;
+        verify_font_menu(text.font_combo, 0);
+        QSignalSpy fonts(&text, &TextSettingsPanel::font_changed);
+        const auto family = uncommon_family(text.font_combo);
+        text.font_combo->setCurrentIndex(text.font_combo->findData(family));
+        QCOMPARE(fonts.last().first().value<QFont>().family(), family);
+        QCOMPARE(text.font_combo->currentText(), text.font_combo->itemText(text.font_combo->findData(family)));
+
+        NumberSettingsPanel number;
+        verify_font_menu(number.label_font_combo, 0);
+        QSignalSpy labels(&number, &NumberSettingsPanel::label_font_changed);
+        number.label_font_combo->setCurrentIndex(number.label_font_combo->findData(family));
+        QCOMPARE(labels.last().first().toString(), family);
+        // Restoring a label matches names case-insensitively and keeps a family no longer installed.
+        number.set_label_state(family.toUpper(), 0, false, false, NumberItem::ARROW_STYLES.front());
+        QCOMPARE(font_family_at(number.label_font_combo, number.label_font_combo->currentIndex()), family);
+        const int count = number.label_font_combo->count();
+        number.set_label_state("No Such Font Family", 0, false, false, NumberItem::ARROW_STYLES.front());
+        QCOMPARE(number.label_font_combo->count(), count + 1);
+        QCOMPARE(number.label_font_combo->currentText(), QString("No Such Font Family"));
+        QCOMPARE(labels.size(), 1);
+
+        WatermarkSettingsPanel watermark;
+        QCOMPARE(font_family_at(watermark.font_combo, 0), QString());
+        verify_font_menu(watermark.font_combo, 1);
+        QStringList changes;
+        connect(&watermark, &WatermarkSettingsPanel::style_changed, this,
+                [&](const QString &key, const QVariant &value) { changes << key + "=" + value.toString(); });
+        watermark.font_combo->setCurrentIndex(watermark.font_combo->findData(family));
+        QCOMPARE(changes.last(), "font_family=" + family);
+    }
+
+    // A family the menu offers is kept; one that is not installed falls back to the default.
+    void installedFontsPassTheTextFontCheck() {
+        const int font_id = QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + "/Fonts/consola.ttf");
+        QVERIFY(font_id >= 0);
+        const auto family = QFontDatabase::applicationFontFamilies(font_id).value(0);
+        QVERIFY(!get_common_text_fonts().contains(family));
+        const QString zh("zh");
+        QCOMPARE(normalize_text_font_family(family, &zh), family);
+        QCOMPARE(normalize_text_font_family(family.toLower(), &zh), family.toLower());
+        QCOMPARE(normalize_text_font_family("No Such Font Family", &zh), get_default_text_font_for_language(&zh));
+        QCOMPARE(normalize_text_font_family(QString(), &zh), get_default_text_font_for_language(&zh));
+        QCOMPARE(normalize_text_font_family("SimSun", &zh), QString("SimSun"));
     }
 
     // The panels' stylesheet makes every widget transparent; a combo list left to it opens as a

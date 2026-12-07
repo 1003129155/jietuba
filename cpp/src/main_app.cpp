@@ -40,6 +40,7 @@
 #include "settings/data_folder.h"
 #include "settings/tool_settings.h"
 #include "text_recognition/recognizer.h"
+#include "translation/setup_prompt.h"
 #include "translation/smart_translation_controller.h"
 #include "translation/translation_manager.h"
 #include "ui/dialogs.h"
@@ -147,6 +148,7 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     // Before anything else writes to the settings, which would make a new install look old.
     config_manager->keep_older_hotkey_defaults();
     data_folder::align_startup(*config_manager, QCoreApplication::applicationFilePath());
+    config_manager->split_clipboard_close_switch();
 
     // The UI theme must exist before any window; the capture accent colour is managed
     // separately by core/theme.
@@ -157,6 +159,7 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     setup_logger(config_manager);
     data_folder::write_deferred_log();
     connect(app.get(), &QCoreApplication::aboutToQuit, this, &MainApp::on_about_to_quit);
+    set_translation_settings_opener([this] { open_settings_page(4, "translation"); });
 
     // Windows without an icon of their own use it in the title bar and on the taskbar. Without it
     // Qt looks for an icon named IDI_ICON1 in the exe, which only has icon 1, and shows the
@@ -245,6 +248,7 @@ void MainApp::start_once(const InstanceRequest &request) {
 bool MainApp::starting_up() const { return preloader_ && !preloader_->finished(); }
 
 MainApp::~MainApp() {
+    set_translation_settings_opener({});
     delete screenshot_countdown_.data();
     // The watcher calls back into this object; stopping joins its thread.
     if (clipboard_manager && clipboard_manager->is_available()) {

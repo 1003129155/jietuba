@@ -130,6 +130,9 @@ public:
     // Settings from before the Ctrl+1 to Ctrl+5 defaults store the older defaults of the
     // hotkeys they never set, so an update moves nobody's hotkeys. Once per settings file.
     void keep_older_hotkey_defaults();
+    // Close After Paste used to close the window on a click elsewhere as well; a settings file
+    // from then gives that switch the same value.
+    void split_clipboard_close_switch();
     // Reads and writes the settings file at path from now on (data_folder::move_settings_file).
     void use_settings_file(const QString &path);
     static bool is_absolute_save_path(const QString &value);
@@ -211,6 +214,8 @@ public:
     QString get_tencent_translate_quota_limit() const { return stored_tencent_translate_quota_limit().toString().trimmed(); }
     // The saved target language, else the system language's.
     QString get_translation_target_lang() const;
+    // For a system language as I18nManager::get_system_language names it.
+    static QString default_translation_target_lang(const QString &system_language);
     // The saved target language; empty for the automatic choice.
     QString get_saved_translation_target_lang() const { return stored_translation_target_lang().toString(); }
     void set_clipboard_history_limit(int value) { store_clipboard_history_limit(std::max(0, value)); }
@@ -332,7 +337,7 @@ inline const QStringList OCR_PUNCTUATION_MODES = {"keep", "halfwidth", "fullwidt
 // order; 0 is any angle.
 inline const QList<int> SHIFT_LINE_ANGLES = {90, 45, 30, 15, 0};
 // The registry default, for tools that run without a settings manager.
-inline constexpr int DEFAULT_SHIFT_LINE_ANGLE = 45;
+inline constexpr int DEFAULT_SHIFT_LINE_ANGLE = 15;
 // Tools whose new annotation can be left unselected, in toolbar order, with their settings-page
 // labels; each has the setting auto_select_<tool id>. Text is always selected, since that is where typing goes.
 struct AutoSelectTool {

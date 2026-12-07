@@ -496,6 +496,7 @@ void PinWindow::update_view_transform() {
     // Widths are stored in image pixels, so the cursor follows the visual scale to preview
     // real strokes. The determinant, not scale_x: 90/270 rotation swaps the axes.
     if (view->cursor_manager) view->cursor_manager->update_view_scale(std::sqrt(std::abs(view->transform().determinant())));
+    view->refresh_hover_at_rest();
 }
 
 void PinWindow::refresh_background_for_scale() {

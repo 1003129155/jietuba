@@ -1005,7 +1005,7 @@ private slots:
         });
         for (const int percent : {100, 150, 200}) {
             get_dialog_scale().set_percent(percent);
-            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 // The footer's texts are set when the window is built.
                 if (auto *old = get_existing_manage_dialog()) {

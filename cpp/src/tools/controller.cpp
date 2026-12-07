@@ -64,6 +64,10 @@ void ToolController::on_release(const QPointF &pos) {
     if (current_tool) current_tool->on_release(pos, ctx);
 }
 
+void ToolController::on_shift_changed(bool held) {
+    if (current_tool) current_tool->on_shift_changed(held, ctx);
+}
+
 void ToolController::update_style(const std::optional<QColor> &color, const std::optional<double> &width, const std::optional<double> &opacity) {
     if (color) ctx.color = *color;
     // The only clamping point: the current tool decides what width is valid.

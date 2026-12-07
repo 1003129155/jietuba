@@ -1,9 +1,9 @@
 #include "canvas/smart_edit_controller.h"
 #include "canvas/canvas_host.h"
+#include "canvas/items/annotation_kind.h"
 #include "canvas/items/arrow_item.h"
+#include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
-#include "canvas/items/spotlight_item.h"
-#include "canvas/items/stroke_item.h"
 #include "canvas/items/text_item.h"
 #include "canvas/scene.h"
 #include "canvas/undo.h"
@@ -19,18 +19,18 @@
 
 namespace jietuba {
 namespace {
-bool is_drawable(QGraphicsItem *item) {
-    return dynamic_cast<StrokeItem *>(item) || dynamic_cast<RectItem *>(item) || dynamic_cast<EllipseItem *>(item)
-        || dynamic_cast<ArrowItem *>(item) || dynamic_cast<TextItem *>(item) || dynamic_cast<NumberItem *>(item)
-        || dynamic_cast<MosaicItem *>(item);
+QString draw_mode_of(const QString &tool_id) {
+    auto *manager = get_tool_settings_manager();
+    auto *settings = manager ? manager->get_tool_settings(tool_id) : nullptr;
+    return settings ? settings->get("draw_mode").toString() : QString();
 }
 
-std::optional<ItemType> expected_type(const QString &tool_id) {
-    if (tool_id == "rect" || tool_id == "ellipse") return ItemType::SHAPE;
-    if (tool_id == "arrow") return ItemType::ARROW;
-    if (tool_id == "text") return ItemType::TEXT;
-    if (tool_id == "number") return ItemType::NUMBER;
-    return std::nullopt;
+// The annotations at a point, topmost first; a part of one (a number's label) counts as its owner.
+QList<QGraphicsItem *> annotations_at(QGraphicsScene *scene, const QPointF &scene_pos) {
+    QList<QGraphicsItem *> annotations;
+    for (auto *item : scene->items(scene_pos))
+        if (auto *target = annotation_owner(item); annotation_info(target) && !annotations.contains(target)) annotations.append(target);
+    return annotations;
 }
 }
 
@@ -38,12 +38,15 @@ SmartEditController::SmartEditController(QGraphicsScene *s) : scene(s), layer_ed
     // Undo/redo resyncs handles with the restored geometry.
     if (auto *canvas = dynamic_cast<CanvasScene *>(scene))
         undo_connection_ = connect(canvas->undo_stack, &QUndoStack::indexChanged, this, [this](int) { on_undo_index_changed(); });
+    if (auto *manager = get_tool_settings_manager())
+        settings_connection_ = connect(manager, &ToolSettingsManager::settings_changed, this, &SmartEditController::on_tool_settings_changed);
     // Typing in a number's label ends on focus change; the panel folds if nothing was typed.
     if (scene) connect(scene, &QGraphicsScene::focusItemChanged, this, [this] { if (scene) sync_number_panel_state(); });
 }
 
 void SmartEditController::cleanup() {
     QObject::disconnect(undo_connection_);
+    QObject::disconnect(settings_connection_);
     set_selected_item(nullptr);
     hovered_item.reset();
     active_click_handle_.reset();
@@ -55,31 +58,21 @@ void SmartEditController::cleanup() {
 
 void SmartEditController::set_tool(const QString &tool_id) {
     current_tool_id = tool_id;
+    draw_mode_ = draw_mode_of(tool_id);
     // A tool switch must not block the next drawing.
     if (selected_item()) clear_selection(true);
 }
 
-ItemType SmartEditController::get_item_type(QGraphicsItem *item) const {
-    if (!item) return ItemType::OTHER;
-    if (dynamic_cast<StrokeItem *>(item)) return ItemType::PATH;
-    if (dynamic_cast<RectItem *>(item) || dynamic_cast<EllipseItem *>(item)) return ItemType::SHAPE;
-    if (dynamic_cast<ArrowItem *>(item)) return ItemType::ARROW;
-    if (dynamic_cast<TextItem *>(item)) return ItemType::TEXT;
-    if (dynamic_cast<NumberItem *>(item)) return ItemType::NUMBER;
-    // Box mosaics behave like highlighter rectangles (SHAPE); freehand ones like strokes (PATH).
-    if (auto *mosaic = dynamic_cast<MosaicItem *>(item)) return mosaic->fill_mode() ? ItemType::SHAPE : ItemType::PATH;
-    return ItemType::OTHER;
+void SmartEditController::on_tool_settings_changed(const QString &tool_id, const QVariantMap &settings) {
+    if (!scene || tool_id != current_tool_id) return;
+    const auto draw_mode = settings.value("draw_mode").toString();
+    if (draw_mode == draw_mode_) return;
+    draw_mode_ = draw_mode;
+    if (auto *item = selected_item(); item && !can_select_item(item, Qt::NoModifier)) clear_selection(true);
 }
 
 std::optional<QString> SmartEditController::get_item_tool_id(QGraphicsItem *item) const {
-    if (auto *stroke = dynamic_cast<StrokeItem *>(item)) return stroke->is_highlighter ? QString("highlighter") : QString("pen");
-    if (dynamic_cast<SpotlightItem *>(item)) return QString("spotlight");
-    if (auto *rect = dynamic_cast<RectItem *>(item)) return rect->is_highlighter_rect ? QString("highlighter") : QString("rect");
-    if (dynamic_cast<EllipseItem *>(item)) return QString("ellipse");
-    if (dynamic_cast<ArrowItem *>(item)) return QString("arrow");
-    if (dynamic_cast<TextItem *>(item)) return QString("text");
-    if (dynamic_cast<NumberItem *>(item)) return QString("number");
-    if (dynamic_cast<MosaicItem *>(item)) return QString("mosaic");
+    if (const auto *info = annotation_info(item)) return QString(info->tool);
     return std::nullopt;
 }
 
@@ -90,54 +83,47 @@ bool SmartEditController::is_cross_tool_selection() const {
 }
 
 bool SmartEditController::can_select_item(QGraphicsItem *item, Qt::KeyboardModifiers modifiers) const {
-    const auto item_type = get_item_type(item);
+    const auto *info = annotation_info(item);
+    if (!info) return false;
     const bool ctrl = modifiers & Qt::ControlModifier;
-    // With the host's permission, Ctrl+click temporarily selects any known editable item.
-    if (cross_tool_select_enabled && ctrl && item_type != ItemType::OTHER) return true;
-    // Spotlight holes are RectItems but belong only to the spotlight tool.
-    if (dynamic_cast<SpotlightItem *>(item)) return current_tool_id == "spotlight";
-    if (item_type == ItemType::PATH) return ctrl;
-    if (current_tool_id == "highlighter" && item_type == ItemType::SHAPE) {
-        auto *rect = dynamic_cast<RectItem *>(item);
-        return rect && rect->is_highlighter_rect;
-    }
-    if (current_tool_id == "mosaic" && item_type == ItemType::SHAPE) {
-        auto *mosaic = dynamic_cast<MosaicItem *>(item);
-        return mosaic && mosaic->fill_mode();
-    }
-    if (current_tool_id.isEmpty() || current_tool_id == "cursor") return false;
-    return expected_type(current_tool_id) == item_type;
+    // With the host's permission, Ctrl+click temporarily selects any annotation.
+    if (ctrl && cross_tool_select_enabled) return true;
+    // A press draws over a freehand stroke; Ctrl picks one with any tool.
+    if (info->freehand) return ctrl;
+    // Other annotations belong to the tools that draw them. While such a tool draws freehand,
+    // a press on them starts a stroke and Ctrl picks them.
+    return info->picked_by(current_tool_id) && (ctrl || !draws_freehand(current_tool_id, draw_mode_of(current_tool_id)));
 }
 
 bool SmartEditController::can_show_hover_cursor(QGraphicsItem *item) const {
-    // Same rule as handle_press: the selected item drags without Ctrl.
-    return item && (item == selected_item() || can_select_item(item, hover_modifiers));
+    // What a press where the mouse rests would take, while it still would.
+    return item && item == hovered_item.get() && (item == selected_item() || can_select_item(item, hover_modifiers));
+}
+
+std::pair<QGraphicsItem *, qsizetype> SmartEditController::pick(const QList<QGraphicsItem *> &annotations, Qt::KeyboardModifiers modifiers) const {
+    // Looks down past items the tool does not take, so top text does not hide shapes below.
+    for (qsizetype index = 0; index < annotations.size(); ++index)
+        if (auto *item = annotations[index]; item == selected_item() || can_select_item(item, modifiers)) return {item, index};
+    return {nullptr, 0};
 }
 
 bool SmartEditController::handle_hover(const QPointF &, const QPointF &scene_pos) {
     if (!scene) return false;
-    QGraphicsItem *first = nullptr;
-    for (auto *item : scene->items(scene_pos))
-        if (auto *target = annotation_owner(item); is_drawable(target)) { first = target; break; }
-    if (first) {
-        if (can_show_hover_cursor(first)) {
-            if (hovered_item.get() != first) {
-                hovered_item.reset(first);
-                emit hover_changed(first);
-            }
-            return true;
-        }
-        if (hovered_item) {
-            hovered_item.reset();
-            emit hover_changed(nullptr);
-        }
-        return false;
-    }
-    if (hovered_item) {
-        hovered_item.reset();
-        emit hover_changed(nullptr);
-    }
-    return false;
+    auto *item = pick(annotations_at(scene, scene_pos), hover_modifiers).first;
+    set_hovered_item(item);
+    return item;
+}
+
+void SmartEditController::clear_hover() { set_hovered_item(nullptr); }
+
+void SmartEditController::set_hovered_item(QGraphicsItem *item) {
+    auto *previous = hovered_item.get();
+    if (previous == item) return;
+    hovered_item.reset(item);
+    // Qt sends hover events to the topmost item only, which may not be either of these.
+    for (auto *changed : {previous, item})
+        if (auto *drawing = dynamic_cast<DrawingItemMixin *>(changed)) drawing->refresh_hover();
+    emit hover_changed(item);
 }
 
 bool SmartEditController::handle_press(const QPointF &, const QPointF &scene_pos, Qt::MouseButton button, Qt::KeyboardModifiers modifiers) {
@@ -145,34 +131,24 @@ bool SmartEditController::handle_press(const QPointF &, const QPointF &scene_pos
     press_requires_manual_dispatch = false;
     drag_start_pos = scene_pos;
     is_dragging = false;
-    QList<QGraphicsItem *> drawable_items;
-    for (auto *item : scene->items(scene_pos))
-        if (auto *target = annotation_owner(item); is_drawable(target) && !drawable_items.contains(target)) drawable_items.append(target);
-    if (!drawable_items.isEmpty()) {
-        // Ctrl hits the first editable item; a plain click keeps looking down for
-        // one the current tool accepts, so top text does not hide shapes below.
-        for (qsizetype index = 0; index < drawable_items.size(); ++index) {
-            auto *item = drawable_items[index];
-            if (selected_item() == item) {
-                press_requires_manual_dispatch = index > 0;
-                capture_press_state();
-                return true;
-            }
-            if (can_select_item(item, modifiers)) {
-                const auto owner = get_item_tool_id(item);
-                // Switch tools first: switching clears the selection.
-                if (cross_tool_select_enabled && (modifiers & Qt::ControlModifier) && owner && *owner != current_tool_id)
-                    emit tool_switch_requested(*owner);
-                select_item(item);
-                press_requires_manual_dispatch = index > 0;
-                capture_press_state();
-                return true;
-            }
-        }
-    } else if (selected_item()) {
-        clear_selection();
+    const auto annotations = annotations_at(scene, scene_pos);
+    if (annotations.isEmpty()) {
+        if (selected_item()) clear_selection();
+        return false;
     }
-    return false;
+    const auto [item, depth] = pick(annotations, modifiers);
+    if (!item) return false;
+    if (item != selected_item()) {
+        const auto owner = get_item_tool_id(item);
+        // Switch tools first: switching clears the selection.
+        if (cross_tool_select_enabled && (modifiers & Qt::ControlModifier) && owner && *owner != current_tool_id)
+            emit tool_switch_requested(*owner);
+        select_item(item);
+    }
+    // Qt would give the gesture to the topmost item.
+    press_requires_manual_dispatch = depth > 0;
+    capture_press_state();
+    return true;
 }
 
 void SmartEditController::capture_press_state() {
@@ -321,6 +297,7 @@ bool SmartEditController::handle_edit_press(const QPointF &scene_pos, const QPoi
     const bool keep = modifiers & Qt::ShiftModifier;
     layer_editor->start_drag(*hit, scene_pos);
     keep_ratio = keep;
+    handle_drag_pos = scene_pos;
     return true;
 }
 
@@ -332,12 +309,21 @@ bool SmartEditController::handle_edit_move(const QPointF &scene_pos) {
     if (mode != SelectionMode::DRAGGING_HANDLE || !layer_editor) return false;
     // Only the item's own swept area is invalidated; handles belong to the overlay.
     const auto old_rect = layer_editor->get_scene_rect(selected_item());
-    layer_editor->drag_to(scene_pos, keep_ratio);
+    handle_drag_pos = scene_pos;
+    // A box keeps the choice made at the press; a line end follows Shift as it is now.
+    const bool constrain = dynamic_cast<LineItem *>(selected_item()) ? hover_modifiers.testFlag(Qt::ShiftModifier) : keep_ratio;
+    layer_editor->drag_to(scene_pos, constrain);
     const auto new_rect = layer_editor->get_scene_rect(selected_item());
     if (old_rect && new_rect) scene->update(old_rect->united(*new_rect));
     else scene->update();
     repaint_handles();
     return true;
+}
+
+void SmartEditController::handle_shift_changed(bool held) {
+    if (hover_modifiers.testFlag(Qt::ShiftModifier) == held) return;
+    hover_modifiers.setFlag(Qt::ShiftModifier, held);
+    if (mode == SelectionMode::DRAGGING_HANDLE && dynamic_cast<LineItem *>(selected_item())) handle_edit_move(handle_drag_pos);
 }
 
 bool SmartEditController::handle_edit_release(const QPointF &scene_pos, Qt::MouseButton button) {

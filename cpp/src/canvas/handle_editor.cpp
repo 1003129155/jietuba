@@ -1,5 +1,6 @@
 #include "canvas/handle_editor.h"
 #include "canvas/items/arrow_item.h"
+#include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/items/text_item.h"
@@ -7,6 +8,7 @@
 #include "core/logger.h"
 #include "core/resource_manager.h"
 #include "core/theme.h"
+#include "settings/tool_settings.h"
 #include "tools/number.h"
 #include <QFile>
 #include <QGraphicsScene>
@@ -191,6 +193,12 @@ std::vector<EditHandle> LayerEditor::generate_handles(QGraphicsItem *layer) {
     if (is_arrow_item(layer)) {
         auto arrow_handles = generate_arrow_handles(layer);
         if (!arrow_handles.empty()) return arrow_handles;
+    }
+    // A line has only its two end points, shared with the arrow's.
+    if (auto *line = dynamic_cast<LineItem *>(layer)) {
+        const int size = HANDLE_SIZE + 2;
+        return {{100, HandleType::ARROW_START, line->mapToScene(line->start_pos), QCursor(Qt::CrossCursor), size, 12, {}},
+                {101, HandleType::ARROW_END, line->mapToScene(line->end_pos), QCursor(Qt::CrossCursor), size, 12, {}}};
     }
     if (auto *number = dynamic_cast<NumberItem *>(layer); number && number_item_mode_) return generate_number_handles(number);
     const auto rect = get_scene_rect(layer);
@@ -440,6 +448,12 @@ void LayerEditor::start_drag(const EditHandle &handle, const QPointF &pos) {
         layer->setTransformOriginPoint(*rotation_origin_local_);
     }
     if (is_arrow_item(layer)) capture_arrow_base_geometry(layer);
+    if (auto *line = dynamic_cast<LineItem *>(layer)) {
+        arrow_base_start_local_ = line->start_pos;
+        arrow_base_start_scene_ = line->mapToScene(line->start_pos);
+        arrow_base_end_local_ = line->end_pos;
+        arrow_base_end_scene_ = line->mapToScene(line->end_pos);
+    }
     base_corner_radius_.reset();
     if (auto *rect_item = corner_radius_item(layer)) base_corner_radius_ = rect_item->get_corner_radius();
     base_arrow_tip_scene_.reset();
@@ -488,6 +502,17 @@ void LayerEditor::apply_handle_drag(QGraphicsItem *layer, const EditHandle &hand
     if (handle.handle_type == HandleType::CORNER_RADIUS) { apply_corner_radius_drag(layer, handle, delta_scene); return; }
     if (handle.handle_type == HandleType::NUMBER_ARROW_TIP) {
         if (auto *number = dynamic_cast<NumberItem *>(layer); number && base_arrow_tip_scene_) number->set_arrow_tip(number->mapFromScene(*base_arrow_tip_scene_ + delta_scene));
+        return;
+    }
+    if (auto *line = dynamic_cast<LineItem *>(layer)) {
+        if (!arrow_base_start_scene_ || !arrow_base_end_scene_) return;
+        const bool start = handle.handle_type == HandleType::ARROW_START;
+        QPointF moved_scene = *(start ? arrow_base_start_scene_ : arrow_base_end_scene_) + delta_scene;
+        // For a line, keep_ratio snaps the dragged end around the other one.
+        if (keep_ratio)
+            moved_scene = snap_line_end(*(start ? arrow_base_end_scene_ : arrow_base_start_scene_), moved_scene, get_tool_settings_manager()->get_shift_line_angle());
+        const QPointF moved = line->mapFromScene(moved_scene);
+        line->set_positions(start ? moved : *arrow_base_start_local_, start ? *arrow_base_end_local_ : moved);
         return;
     }
     // Paths and freehand mosaic have no rectangle; corners scale the transform.
@@ -812,6 +837,10 @@ std::optional<QVariantMap> LayerEditor::copy_layer_state(QGraphicsItem *layer) c
     } else {
         state["control"] = QVariant();
     }
+    if (auto *line = dynamic_cast<LineItem *>(layer)) {
+        state["start"] = line->start_pos;
+        state["end"] = line->end_pos;
+    }
     if (auto *rect_item = corner_radius_item(layer)) state["corner_radius"] = rect_item->get_corner_radius();
     if (auto *number = dynamic_cast<NumberItem *>(layer)) {
         state["number"] = std::max(1, number->number);
@@ -833,6 +862,8 @@ void LayerEditor::restore_base_state(QGraphicsItem *layer) {
         if (arrow_base_control_local_) arrow->_control_pos = *arrow_base_control_local_;
         arrow->_bend_points = arrow_base_bend_points_;
     }
+    if (auto *line = dynamic_cast<LineItem *>(layer); line && arrow_base_start_local_ && arrow_base_end_local_)
+        line->set_positions(*arrow_base_start_local_, *arrow_base_end_local_);
     if (base_corner_radius_)
         if (auto *rect_item = corner_radius_item(layer)) rect_item->set_corner_radius(*base_corner_radius_);
 }

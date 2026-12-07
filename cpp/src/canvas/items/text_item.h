@@ -20,6 +20,7 @@ public:
 };
 class TextItem : public QGraphicsTextItem, public DrawingItemMixin {
 public:
+    AnnotationKind annotation_kind() const override { return AnnotationKind::Text; }
     static constexpr qreal TEXT_PADDING = 3, MIN_POINT_SIZE = 6, MAX_POINT_SIZE = 400, CLICK_MARGIN = 2;
     static constexpr int HANDLE_ROTATE = 210, HANDLE_DELETE = 211, HANDLE_SCALE = 212, SCALE_HANDLE_SIZE = 10;
     static constexpr qreal NORMAL_ANNOTATION_Z_VALUE = 20, ANNOTATION_Z_VALUE = 30, BACKGROUND_RADIUS = 6;
@@ -56,6 +57,8 @@ public:
     QPainterPath glyph_path() const;
     void paint(QPainter *, const QStyleOptionGraphicsItem *, QWidget * = nullptr) override;
     bool is_editing() const;
+    // While editing, the text keeps the cursor it sets for itself (apply_edit_cursor).
+    void refresh_hover() override;
     bool is_edit_target() const override;
     void set_background(bool, std::optional<QColor> color = {}, std::optional<qreal> opacity = {});
     bool is_on_edge(const QPointF &) const;

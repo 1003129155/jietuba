@@ -1505,6 +1505,31 @@ private slots:
         }
     }
 
+    void theClickOutsideSwitchStartsFromTheOldPasteSwitch() {
+        const auto split = [&](const std::function<void(QSettings &)> &before) {
+            QFile::remove(dir_.filePath("split.ini"));
+            QSettings settings(dir_.filePath("split.ini"), QSettings::IniFormat);
+            before(settings);
+            ToolSettingsManager config(settings);
+            config.split_clipboard_close_switch();
+            return std::pair{config.get_clipboard_close_on_click_outside(), settings.contains("clipboard/close_on_click_outside")};
+        };
+        QCOMPARE(split([](QSettings &s) { s.setValue("clipboard/close_after_paste", false); }), std::pair(false, true));
+        QCOMPARE(split([](QSettings &s) { s.setValue("clipboard/close_after_paste", true); }), std::pair(true, true));
+        QCOMPARE(split([](QSettings &) {}), std::pair(true, false));
+        QCOMPARE(split([](QSettings &s) {
+                     s.setValue("clipboard/close_after_paste", false);
+                     s.setValue("clipboard/close_on_click_outside", true);
+                 }),
+                 std::pair(true, true));
+    }
+
+    void theTranslationTargetFollowsTheSystemLanguage() {
+        const std::pair<const char *, const char *> cases[] = {{"zh", "ZH"}, {"zh_TW", "ZH-HANT"}, {"ja", "JA"}, {"ko", "KO"},
+                                                               {"ru", "RU"}, {"en", "EN"}, {"de", "EN"}};
+        for (const auto &[system, target] : cases) QCOMPARE(ToolSettingsManager::default_translation_target_lang(system), QString(target));
+    }
+
     // New settings take Ctrl+1 to Ctrl+5; settings from earlier versions keep the hotkeys they had.
     void olderSettingsKeepTheirHotkeyDefaults() {
         const auto open = [&](const QString &name, const std::function<void(QSettings &)> &before) {
@@ -1703,7 +1728,7 @@ private slots:
         const auto restore = qScopeGuard([&] { get_dialog_scale().set_percent(scale); I18nManager::load_language(language); });
         for (int percent : {100, 150, 200}) {
             get_dialog_scale().set_percent(percent);
-            for (const auto *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const auto *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 SettingsDialog dialog(config_, config_->get_hotkey());
                 dialog.fit_to_available({4000, dialog.height()});
@@ -1747,16 +1772,16 @@ private slots:
         }
     }
 
-    // The image quality, PNG compression and PDF page size cards in every language at the window's narrowest and largest scale:
-    // titles and captions keep their whole text, a combo shows its longest choice and the slider keeps its value.
-    void saveOptionCardsFitEveryLanguage() {
+    // The image quality, PNG compression, PDF page size and Shift line angle cards in every language at the window's narrowest
+    // and largest scale: titles and captions keep their whole text, a combo shows its longest choice and the slider keeps its value.
+    void choiceCardsFitEveryLanguage() {
         if (QGuiApplication::platformName() != "windows") QSKIP("needs desktop fonts");
         const auto language = I18nManager::get_current_language();
         const int scale = get_dialog_scale().percent();
         const auto restore = qScopeGuard([&] { get_dialog_scale().set_percent(scale); I18nManager::load_language(language); });
         for (const int percent : {100, 150, 200}) {
             get_dialog_scale().set_percent(percent);
-            for (const auto *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const auto *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 SettingsDialog dialog(config_, config_->get_hotkey());
                 dialog.fit_to_available({4000, dialog.height()});
@@ -1765,7 +1790,7 @@ private slots:
                 dialog.show();
                 dialog.on_nav_changed(1, "capture");
                 QApplication::processEvents();
-                for (const char *title : {"Image Quality", "PNG Compression", "PDF Page Size"}) {
+                for (const char *title : {"Image Quality", "PNG Compression", "PDF Page Size", "Line Snap Angle with Shift"}) {
                     const QString where = QString("%1 at %2%%, %3").arg(code).arg(percent).arg(settings_tr(title));
                     SettingCard *card = nullptr;
                     for (auto *candidate : dialog.findChildren<SettingCard *>())
@@ -1986,6 +2011,24 @@ private slots:
         unrelated.write("[general]\nname=value\n");
         unrelated.close();
         QVERIFY_THROWS_EXCEPTION(settings_transfer::SettingsFileError, settings_transfer::read_settings_file(unrelated.fileName()));
+    }
+
+    void anEarlierExportKeepsTheClipboardWindowOpenAsItDid() {
+        const auto restore = qScopeGuard([this] {
+            config_->set_clipboard_close_after_paste(true);
+            config_->set_clipboard_close_on_click_outside(true);
+        });
+        config_->set_clipboard_close_after_paste(true);
+        config_->set_clipboard_close_on_click_outside(true);
+        const QString path = dir_.filePath("before_split.ini");
+        {
+            QSettings earlier(path, QSettings::IniFormat);
+            earlier.setValue("clipboard/close_after_paste", false);
+        }
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.load_imported_settings(settings_transfer::read_settings_file(path));
+        QVERIFY(!config_->get_clipboard_close_after_paste());
+        QVERIFY(!config_->get_clipboard_close_on_click_outside());
     }
 
     // The page names the settings file in use instead of offering an export.
@@ -2594,6 +2637,52 @@ private slots:
     }
 
     // The engine row says whether the engine can translate, from what the form holds now, and its
+    void theEngineStatusDotIsCentredOnItsText() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs desktop fonts");
+        const QString provider = config_->get_translation_provider();
+        const auto language = I18nManager::get_current_language();
+        const int scale = get_dialog_scale().percent();
+        const auto restore = qScopeGuard([&] {
+            config_->set_translation_provider(provider);
+            config_->set_accessor_value("deepl_api_key", "");
+            get_dialog_scale().set_percent(scale);
+            I18nManager::load_language(language);
+        });
+        config_->set_accessor_value("deepl_api_key", "key:fx");
+        config_->set_translation_provider("deepl");
+        for (int percent : {100, 150}) {
+            get_dialog_scale().set_percent(percent);
+            // Scripts without descenders, so the ink's middle is the line's.
+            for (const auto *code : {"zh", "ja", "ko"}) {
+                QVERIFY(I18nManager::load_language(code));
+                SettingsDialog dialog(config_, config_->get_hotkey());
+                dialog.show();
+                dialog.on_nav_changed(4, "translation");
+                QApplication::processEvents();
+                const QImage image = dialog.attr<SettingCard>("translation_engine_card")->contentLabel->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+                const QRgb background = image.pixel(image.width() - 1, 0);
+                QRect dot;
+                QList<QPoint> ink;
+                for (int y = 0; y < image.height(); ++y)
+                    for (int x = 0; x < image.width(); ++x) {
+                        const QRgb pixel = image.pixel(x, y);
+                        const int from_background = qAbs(qRed(pixel) - qRed(background)) + qAbs(qGreen(pixel) - qGreen(background))
+                            + qAbs(qBlue(pixel) - qBlue(background)) + qAbs(qAlpha(pixel) - qAlpha(background));
+                        // Faint antialiasing is left out: only the ink decides where the text is.
+                        if (qAlpha(pixel) < 40 || from_background < 60) continue;
+                        if (qGreen(pixel) > qRed(pixel) + 40 && qGreen(pixel) > qBlue(pixel) + 10) dot |= QRect(x, y, 1, 1);
+                        else ink.append({x, y});
+                    }
+                QRect text;
+                for (const QPoint &point : ink)
+                    if (point.x() > dot.right() + 1) text |= QRect(point, QSize(1, 1));
+                QVERIFY2(!dot.isNull() && !text.isNull(), code);
+                const double offset = (dot.top() + dot.bottom()) / 2.0 - (text.top() + text.bottom()) / 2.0;
+                QVERIFY2(qAbs(offset) <= 1.5, qPrintable(QString("%1 at %2%: %3 px").arg(code).arg(percent).arg(offset)));
+            }
+        }
+    }
+
     // button opens the engine's card; Use This on another configured provider makes it the engine.
     void theEngineStatusFollowsTheFormAndLeadsToTheCard() {
         const QString provider = config_->get_translation_provider();
@@ -2831,7 +2920,7 @@ private slots:
         });
         for (int percent : {100, 150, 200}) {
             get_dialog_scale().set_percent(percent);
-            for (const QString &lang : {QString("zh"), QString("zh_TW"), QString("en"), QString("ja"), QString("ko")}) {
+            for (const QString &lang : {QString("zh"), QString("zh_TW"), QString("en"), QString("ja"), QString("ko"), QString("ru")}) {
                 config_->set_language(lang);
                 WelcomeWizard wizard(config_);
                 wizard.setAttribute(Qt::WA_DontShowOnScreen);
@@ -3125,7 +3214,7 @@ private slots:
         for (const bool store : {false, true})
         for (int percent : {100, 150, 200}) {
             get_dialog_scale().set_percent(percent);
-            for (const QString &lang : {QString("zh"), QString("zh_TW"), QString("en"), QString("ja"), QString("ko")}) {
+            for (const QString &lang : {QString("zh"), QString("zh_TW"), QString("en"), QString("ja"), QString("ko"), QString("ru")}) {
                 config_->set_language(lang);
                 std::optional<FakeStartupTask> fake;
                 if (store) fake.emplace(startup_task::State::DisabledByUser);
@@ -3724,7 +3813,7 @@ private slots:
         QStringList problems;
         for (const int percent : {100, 150, 200}) {
             scale.set_percent(percent);
-            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 SettingsDialog dialog(config_, config_->get_hotkey());
                 // Wider than any screen, so the minimum is not capped at this one's width.
@@ -3790,7 +3879,7 @@ private slots:
             for (const int percent : {100, 150, 200}) {
                 scale.set_percent(percent);
                 set_packaged_for_test(packaged);
-                for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+                for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                     QVERIFY(I18nManager::load_language(code));
                     SettingsDialog dialog(config_, config_->get_hotkey());
                     dialog.fit_to_available({4000, dialog.height()});
@@ -3919,7 +4008,7 @@ private slots:
         };
         for (const int percent : {100, 150, 200}) {
             scale.set_percent(percent);
-            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 SettingsDialog dialog(config_, config_->get_hotkey());
                 // Wider than any screen, so the minimum is not capped at this one's width.
@@ -5390,6 +5479,12 @@ private slots:
                 choice->button_box->addButton(settings_tr("Replace"), QDialogButtonBox::DestructiveRole);
                 choice->button_box->addButton(settings_tr("Cancel"), QDialogButtonBox::RejectRole);
                 dialogs.push_back(std::move(choice));
+                const auto overlay = [](const char *text) { return i18n_tr(text, "OverlayTranslation"); };
+                auto setup = std::make_unique<StandardDialog>(nullptr, overlay("Translation"),
+                                                              overlay("The translation engine is not set up yet. Set it up in Settings, then translate again."));
+                setup->button_box->addButton(overlay("Open Settings"), QDialogButtonBox::AcceptRole);
+                setup->button_box->addButton(overlay("Cancel"), QDialogButtonBox::RejectRole);
+                dialogs.push_back(std::move(setup));
                 for (auto &dialog : dialogs) {
                     dialog->setAttribute(Qt::WA_DontShowOnScreen);
                     dialog->show();
@@ -5641,7 +5736,7 @@ private slots:
         QStringList problems;
         for (const int percent : {100, 150, 200}) {
             scale.set_percent(percent);
-            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 const QString where = QString("%1 at %2%").arg(code).arg(percent);
                 {
@@ -5672,7 +5767,11 @@ private slots:
                             problems << where + ": button " + button->text() + " is cut";
                         if (!widget->layout()) continue;
                         const int needs = widget->layout()->totalMinimumSize().width();
-                        if (needs > widget->width()) problems << QString("%1: %2 needs %3, has %4").arg(where, widget->metaObject()->className()).arg(needs).arg(widget->width());
+                        if (needs > widget->width()) {
+                            const auto *card = qobject_cast<SettingCard *>(widget->parentWidget());
+                            const QString name = card ? card->titleLabel->text() : QString::fromLatin1(widget->metaObject()->className());
+                            problems << QString("%1: %2 needs %3, has %4").arg(where, name).arg(needs).arg(widget->width());
+                        }
                     }
                     auto *scroll = qobject_cast<QScrollArea *>(dialog.content_stack->currentWidget());
                     if (scroll->horizontalScrollBar()->maximum() > 0) problems << where + ": the page scrolls sideways";
@@ -6473,7 +6572,7 @@ private slots:
         const auto restore = qScopeGuard([&] { get_dialog_scale().set_percent(scale); I18nManager::load_language(language); });
         for (int percent : {100, 150, 200}) {
             get_dialog_scale().set_percent(percent);
-            for (const auto *code : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const auto *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 SettingsDialog dialog(config_, config_->get_hotkey());
                 dialog.fit_to_available({4000, 2400});

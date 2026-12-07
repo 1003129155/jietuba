@@ -7,6 +7,7 @@
 namespace jietuba {
 class ArrowItem : public QGraphicsPathItem, public DrawingItemMixin {
 public:
+    AnnotationKind annotation_kind() const override { return AnnotationKind::Arrow; }
     static constexpr qreal CLICK_MARGIN = 4;
     static constexpr qreal SWEPT_NECK_LEN_RATIO = 1.62, SWEPT_BARB_DEPTH_RATIO = 1.96, SWEPT_NECK_HALF_RATIO = .4;
     static inline const QString STYLE_SINGLE = "single";

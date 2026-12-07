@@ -1,6 +1,7 @@
 #include "pin/pin_canvas.h"
 #include "canvas/items/arrow_item.h"
 #include "canvas/items/drawing_items.h"
+#include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
 #include "canvas/items/spotlight_item.h"
 #include "canvas/items/stroke_item.h"
@@ -96,6 +97,7 @@ QGraphicsItem *PinCanvas::clone_graphics_item(QGraphicsItem *item) {
         // No range to move: in the pin scene it follows that scene's selection (the whole image).
         return new WatermarkItem(watermark->template_text(), watermark->style(), watermark->created_at());
     }
+    if (auto *line = dynamic_cast<LineItem *>(item)) return new LineItem(line->start_pos, line->end_pos, QPen(line->pen()), line->is_highlighter);
     if (auto *stroke = dynamic_cast<StrokeItem *>(item)) return new StrokeItem(stroke->path(), QPen(stroke->pen()), stroke->is_highlighter);
     if (auto *mosaic = dynamic_cast<MosaicItem *>(item))
         return new MosaicItem(mosaic->path(), mosaic->brush_width(), mosaic->block_size(), mosaic->reduced_image(), mosaic->background_rect(), mosaic->fill_mode(),

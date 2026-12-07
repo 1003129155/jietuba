@@ -76,7 +76,7 @@ Also:
 
 - **Code scanning**: reads several QR codes and barcodes in a selection at once.
 - **Global mouse shortcuts**: hold modifiers and drag to capture, pin, recognize text, translate or scan QR codes / barcodes straight away.
-- **And more**: PDF export, watermarks, delayed capture, five interface languages (Simplified and Traditional Chinese, English, Japanese, Korean).
+- **And more**: PDF export, watermarks, delayed capture, six interface languages (Simplified and Traditional Chinese, English, Japanese, Korean, Russian).
 
 
 ---

@@ -13,6 +13,7 @@
 #include "clipboard/ui/windows/pin_window.h"
 #include "core/constants.h"
 #include "core/data_location.h"
+#include "core/input_hub.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
 #include "core/resource_manager.h"
@@ -203,6 +204,7 @@ ClipboardWindow::ClipboardWindow(QWidget *parent)
 }
 
 ClipboardWindow::~ClipboardWindow() {
+    watch_outside_clicks(false);
     ShortcutManager::instance()->unregister_handler(shortcut_handler_.get());
     PreviewPopup::instance()->set_display_enabled(false);
 }
@@ -348,6 +350,7 @@ QLocale ClipboardWindow::current_date_locale() const {
     const QString lang_code = I18nManager::get_current_language();
     if (lang_code == "ja") return QLocale(QLocale::Japanese, QLocale::Japan);
     if (lang_code == "ko") return QLocale(QLocale::Korean, QLocale::SouthKorea);
+    if (lang_code == "ru") return QLocale(QLocale::Russian, QLocale::Russia);
     if (lang_code == "en") return QLocale(QLocale::English, QLocale::UnitedStates);
     if (lang_code == "zh_TW") return QLocale(QLocale::Chinese, QLocale::Taiwan);
     return QLocale(QLocale::Chinese, QLocale::China);
@@ -670,6 +673,7 @@ void ClipboardWindow::show_main_menu() {
     options.display_lines = config->get_clipboard_display_lines();
     options.image_size = config->get_clipboard_image_size();
     options.close_after_paste = config->get_clipboard_close_after_paste();
+    options.close_on_click_outside = config->get_clipboard_close_on_click_outside();
     options.paste_with_html = controller->paste_with_html;
     options.on_set_theme = [](const QString &name) { get_theme_manager()->set_theme(name); };
     options.on_set_font_size = [this](int size) { set_font_size(size); };
@@ -677,6 +681,7 @@ void ClipboardWindow::show_main_menu() {
     options.on_set_display_lines = [this](int lines) { set_display_lines(lines); };
     options.on_set_image_size = [this](const QString &size) { set_image_size(size); };
     options.on_toggle_close_after_paste = [this](bool checked) { config->set_clipboard_close_after_paste(checked); };
+    options.on_toggle_close_on_click_outside = [this](bool checked) { config->set_clipboard_close_on_click_outside(checked); };
     options.on_toggle_paste_html = [this](bool checked) { controller->set_paste_with_html(checked); };
     options.on_add_item = [this] { on_add_item_clicked(); };
     options.on_clear_history = [this] { on_clear_clicked(); };
@@ -1090,9 +1095,9 @@ bool ClipboardWindow::is_paste_picker_surface(Hwnd hwnd) const {
 }
 
 ClipboardController::CloseCallback ClipboardWindow::paste_close_callback() {
-    // With the switch off the window stays open for pasting several times.
-    if (!config->get_clipboard_close_after_paste()) return {};
-    return [this] { close(); };
+    if (config->get_clipboard_close_after_paste()) return [this] { close(); };
+    if (!config->get_clipboard_close_on_click_outside()) return {};
+    return [this] { watch_outside_clicks(true); };
 }
 
 std::optional<ClipboardItem> ClipboardWindow::get_item_data(qint64 item_id) const { return controller->loaded_item(item_id); }
@@ -1656,6 +1661,7 @@ void ClipboardWindow::hideEvent(QHideEvent *event) {
     if (quick_edit_popup) quick_edit_popup->close_for_focus_loss();
     frameless_.reset();
     controller->on_window_hide();
+    watch_outside_clicks(false);
     // The window stays resident; showing it again reloads the list and decodes only the rows in view.
     ClipboardItemDelegate::clear_thumb_cache();
     if (!config->get_clipboard_preserve_search() && !search_input->text().isEmpty()) search_input->clear();
@@ -1679,7 +1685,9 @@ void ClipboardWindow::closeEvent(QCloseEvent *event) {
 
 void ClipboardWindow::changeEvent(QEvent *event) {
     QWidget::changeEvent(event);
-    if (event->type() == QEvent::ActivationChange && !isActiveWindow()) QTimer::singleShot(100, this, [this] { check_and_hide(); });
+    if (event->type() != QEvent::ActivationChange) return;
+    if (isActiveWindow()) watch_outside_clicks(false);
+    else QTimer::singleShot(100, this, [this] { check_and_hide(); });
 }
 
 bool ClipboardWindow::owns_window(const QWidget *window) const {
@@ -1691,11 +1699,34 @@ bool ClipboardWindow::owns_window(const QWidget *window) const {
 void ClipboardWindow::check_and_hide() {
     if (dragging_) return;
     if (isActiveWindow()) return;
-    // In resident mode the user closes it; pasting itself hands focus to the target window.
-    if (!config->get_clipboard_close_after_paste()) return;
+    if (!config->get_clipboard_close_on_click_outside() || watching_clicks_) return;
     // Confirmations and menus activate their own top-level windows, which still belong to the clipboard window.
     for (const QWidget *surface : {QApplication::activeWindow(), QApplication::activeModalWidget(), QApplication::activePopupWidget()})
         if (owns_window(surface)) return;
+    hide();
+}
+
+void ClipboardWindow::watch_outside_clicks(bool on) {
+    if (on == watching_clicks_) return;
+    auto *source = hub_ ? hub_ : on ? input_hub() : existing_input_hub();
+    watching_clicks_ = on;
+    if (!source) return;
+    if (!on) {
+        disconnect(press_connection_);
+        source->native->unwatch_mouse(CLICK_WATCHER);
+        return;
+    }
+    // Queued: the events come from the hub's event thread.
+    press_connection_ = connect(source, &InputHub::mouse_button, this, [this](const QString &watcher, const QString &, bool pressed, int x, int y) {
+        if (watcher == CLICK_WATCHER && pressed) on_global_press(QPoint(x, y));
+    }, Qt::QueuedConnection);
+    source->native->watch_mouse(CLICK_WATCHER);
+}
+
+void ClipboardWindow::on_global_press(const QPoint &global) {
+    if (!watching_clicks_ || !isVisible()) return;
+    for (const QWidget *window : QApplication::topLevelWidgets())
+        if (window->isVisible() && window->frameGeometry().contains(global) && owns_window(window)) return;
     hide();
 }
 

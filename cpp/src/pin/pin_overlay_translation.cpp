@@ -9,6 +9,7 @@
 #include "settings/tool_settings.h"
 #include "tools/controller.h"
 #include "translation/overlay_translation_session.h"
+#include "translation/setup_prompt.h"
 #include "ui/dialogs.h"
 #include "ui/toast.h"
 #include "ui/translation_panel.h"
@@ -97,6 +98,10 @@ void PinOverlayTranslation::translate() {
         const bool missing = std::any_of(session_->blocks().cbegin(), session_->blocks().cend(), [](const OverlayTextBlock &block) { return block.translated.isEmpty(); });
         if (!session_->busy() && missing) session_->show(whole());
         else if (toolbar_) toolbar_->toggle_translation_panel();
+        return;
+    }
+    if (!session_->configured()) {
+        ask_to_set_up_translation(pin_);
         return;
     }
     if (!session_->show(whole())) return;

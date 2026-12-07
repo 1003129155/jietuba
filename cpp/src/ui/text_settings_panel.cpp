@@ -125,7 +125,6 @@ QString TextSettingsPanel::popup_controls_qss() {
 
 TextSettingsPanel::TextSettingsPanel(QWidget *parent) : QWidget(parent) {
     setAttribute(Qt::WA_TranslucentBackground);
-    cached_fonts_ = get_available_text_fonts();
     current_font = QFont(get_default_text_font_for_language(), 16);
     outline_color = QColor(TextItem::DEFAULT_OUTLINE_COLOR);
     outline_width = TextItem::DEFAULT_OUTLINE_WIDTH;
@@ -155,7 +154,7 @@ void TextSettingsPanel::apply_scale() {
     const int mh = scaled(BASE_MARGIN_H), mv = scaled(BASE_MARGIN_V);
     layout()->setContentsMargins(mh, mv, mh, mv);
     layout()->setSpacing(scaled(BASE_SPACING));
-    font_combo->view()->setMinimumWidth(scaled(BASE_FONT_VIEW_WIDTH));
+    font_combo->view()->setMinimumWidth(scaled(BASE_FONT_MENU_WIDTH));
     size_spin->setFixedWidth(scaled(BASE_SIZE_SPIN_WIDTH));
     const int btn_sz = scaled(BASE_BTN);
     for (const auto &[button, decoration] : font_style_buttons_) {
@@ -211,15 +210,12 @@ void TextSettingsPanel::apply_popup_scale() {
 
 void TextSettingsPanel::init_ui() {
     auto *layout = new QHBoxLayout(this);
-    // A short whitelist instead of scanning the system font database.
     font_combo = new PillComboBox;
-    font_combo->addItems(cached_fonts_);
-    const auto default_font_family = get_default_text_font_for_language();
-    if (cached_fonts_.contains(default_font_family)) font_combo->setCurrentText(default_font_family);
-    else if (!cached_fonts_.isEmpty()) font_combo->setCurrentIndex(0);
+    add_font_families(font_combo);
+    select_font_family(font_combo, get_default_text_font_for_language());
     font_combo->setToolTip(tr_text("Font"));
     font_combo->setMaxVisibleItems(15);
-    font_combo->view()->setMinimumWidth(scaled(BASE_FONT_VIEW_WIDTH));
+    font_combo->view()->setMinimumWidth(scaled(BASE_FONT_MENU_WIDTH));
     layout->addWidget(font_combo);
     size_spin = new StepperWidget(16, 8, 144);
     size_spin->setToolTip(tr_text("Font Size"));
@@ -388,7 +384,7 @@ FourStepSlider *TextSettingsPanel::add_outline_width_slider(HoverPopup *popup) {
 }
 
 void TextSettingsPanel::connect_signals() {
-    connect(font_combo, &QComboBox::currentTextChanged, this, [this](const QString &) { on_font_changed(); });
+    connect(font_combo, &QComboBox::currentIndexChanged, this, [this](int) { on_font_changed(); });
     connect(size_spin, &StepperWidget::valueChanged, this, [this](int) { on_font_changed(); });
     for (auto *button : {bold_btn, italic_btn, underline_btn}) connect(button, &QPushButton::toggled, this, [this](bool) { on_font_changed(); });
     connect(color_btn, &ColorPickerButton::color_changed, this, [this](const QColor &color) {
@@ -532,7 +528,7 @@ void TextSettingsPanel::set_shadow_settings(bool enabled, const QColor &color) {
 }
 
 void TextSettingsPanel::on_font_changed() {
-    QFont font(font_combo->currentText());
+    QFont font(font_family_at(font_combo, font_combo->currentIndex()));
     font.setPointSize(std::max(1, size_spin->value()));
     font.setBold(bold_btn->isChecked());
     font.setItalic(italic_btn->isChecked());
@@ -546,7 +542,7 @@ void TextSettingsPanel::set_state_from_item(QGraphicsTextItem *item) {
     // Blocked so the updates do not loop back.
     blockSignals(true);
     const auto font = item->font();
-    font_combo->setCurrentText(font.family());
+    select_font_family(font_combo, font.family());
     int point_size = font.pointSize();
     if (point_size <= 0) point_size = font.pointSizeF() > 0 ? static_cast<int>(python_round(font.pointSizeF())) : 16;
     size_spin->setValue(std::max(1, point_size));
@@ -599,7 +595,7 @@ void TextSettingsPanel::load_from_config() {
     font.setItalic(text_settings->get("font_italic", false).toBool());
     font.setUnderline(text_settings->get("font_underline", false).toBool());
     const QColor color(text_settings->get("color", "#FF0000").toString());
-    font_combo->setCurrentText(font.family());
+    select_font_family(font_combo, font.family());
     int point_size = font.pointSize();
     if (point_size <= 0) point_size = font.pointSizeF() > 0 ? static_cast<int>(python_round(font.pointSizeF())) : 16;
     size_spin->setValue(std::max(1, point_size));

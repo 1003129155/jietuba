@@ -961,8 +961,8 @@ private slots:
         bool replayed = true;
         QCOMPARE(press_at(gear.center(), &replayed), 1);
         QVERIFY(!replayed);
-        // Anywhere else outside still reaches what is below.
-        QCOMPARE(press_at(QPoint(100, 100), &replayed), 1);
+        // Anywhere else outside still reaches what is below; the panel never reaches right of the gear.
+        QCOMPARE(press_at(gear.bottomRight() + QPoint(100, 100), &replayed), 1);
         QVERIFY(replayed);
     }
 

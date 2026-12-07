@@ -3079,6 +3079,10 @@ Replace it?</source>
         <translation>貼り付け後にウィンドウを閉じる</translation>
     </message>
     <message>
+        <source>Close When Clicking Outside</source>
+        <translation>外側をクリックしたら閉じる</translation>
+    </message>
+    <message>
         <source>Move to Top After Paste</source>
         <translation>貼り付け後に先頭へ移動</translation>
     </message>
@@ -4265,6 +4269,10 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>オフにすると続けて何件も貼り付けられます</translation>
     </message>
     <message>
+        <source>Turn off to keep it open while you use other windows</source>
+        <translation>オフにすると他のウィンドウを使っている間も開いたままになります</translation>
+    </message>
+    <message>
         <source>Move to Top After Paste</source>
         <translation>貼り付け後に先頭へ移動</translation>
     </message>
@@ -4493,6 +4501,18 @@ This action cannot be undone.</source>
     <message>
         <source>Rect Highlight</source>
         <translation>矩形蛍光</translation>
+    </message>
+    <message>
+        <source>Freehand Line</source>
+        <translation>フリーハンド線</translation>
+    </message>
+    <message>
+        <source>Straight Line</source>
+        <translation>直線</translation>
+    </message>
+    <message>
+        <source>Straight Highlight</source>
+        <translation>直線蛍光</translation>
     </message>
     <message>
         <source>Number Style</source>
@@ -5767,6 +5787,10 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>中</translation>
     </message>
     <message>
+        <source>Medium size</source>
+        <translation>中</translation>
+    </message>
+    <message>
         <source>Large</source>
         <translation>大</translation>
     </message>
@@ -6883,12 +6907,12 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>前回のスクリーンショットが透かし付きで終わっていれば、今回も同じ透かしを付け、時刻は今回のものに更新します。前回付けていなければ、今回も付けません。マウスショートカットで撮ったものも同様です。</translation>
     </message>
     <message>
-        <source>Straight Lines with Shift</source>
-        <translation>Shift で直線を引く</translation>
+        <source>Line Snap Angle with Shift</source>
+        <translation>Shift で直線をそろえる角度</translation>
     </message>
     <message>
-        <source>Hold Shift while drawing with the pen or highlighter to draw a straight line from that point. Release Shift to keep drawing freely.</source>
-        <translation>ペンや蛍光ペンで描いている途中に Shift を押すと、その位置から直線を引けます。Shift を離すと自由に描く状態に戻ります。</translation>
+        <source>Hold Shift while drawing a pen or highlighter line, or dragging its end, to snap its direction to this angle.</source>
+        <translation>ペンや蛍光ペンで Shift を押しながら直線を引くか端点をドラッグすると、向きがこの角度単位にそろいます。</translation>
     </message>
     <message>
         <source>Horizontal or Vertical</source>
@@ -7813,6 +7837,22 @@ Replace it?</source>
 </context>
 <context>
     <name>OverlayTranslation</name>
+    <message>
+        <source>Translation</source>
+        <translation>翻訳</translation>
+    </message>
+    <message>
+        <source>The translation engine is not set up yet. Set it up in Settings, then translate again.</source>
+        <translation>翻訳エンジンがまだ設定されていません。設定画面で設定してから、もう一度翻訳してください。</translation>
+    </message>
+    <message>
+        <source>Open Settings</source>
+        <translation>設定を開く</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
     <message>
         <source>The translation service is not configured yet.</source>
         <translation>翻訳サービスがまだ設定されていません。</translation>

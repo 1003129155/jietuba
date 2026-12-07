@@ -2984,6 +2984,10 @@ Replace it?</translation>
         <translation>Close After Paste</translation>
     </message>
     <message>
+        <source>Close When Clicking Outside</source>
+        <translation>Close When Clicking Outside</translation>
+    </message>
+    <message>
         <source>Move to Top After Paste</source>
         <translation>Move to Top After Paste</translation>
     </message>
@@ -4171,6 +4175,10 @@ Items in the group will be moved back to clipboard history.</translation>
         <translation>Turn off to paste several items in a row</translation>
     </message>
     <message>
+        <source>Turn off to keep it open while you use other windows</source>
+        <translation>Turn off to keep it open while you use other windows</translation>
+    </message>
+    <message>
         <source>Move to Top After Paste</source>
         <translation>Move to Top After Paste</translation>
     </message>
@@ -4407,6 +4415,18 @@ This action cannot be undone.</translation>
     <message>
         <source>Rect Highlight</source>
         <translation>Rect Highlight</translation>
+    </message>
+    <message>
+        <source>Freehand Line</source>
+        <translation>Freehand Line</translation>
+    </message>
+    <message>
+        <source>Straight Line</source>
+        <translation>Straight Line</translation>
+    </message>
+    <message>
+        <source>Straight Highlight</source>
+        <translation>Straight Highlight</translation>
     </message>
     <message>
         <source>Number Style</source>
@@ -5686,6 +5706,10 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>Medium</translation>
     </message>
     <message>
+        <source>Medium size</source>
+        <translation>Medium</translation>
+    </message>
+    <message>
         <source>Large</source>
         <translation>Large</translation>
     </message>
@@ -6802,12 +6826,12 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>If the last screenshot ended with a watermark, the next one gets the same watermark with the time updated; otherwise none is added. Screenshots taken with mouse shortcuts follow the same rule.</translation>
     </message>
     <message>
-        <source>Straight Lines with Shift</source>
-        <translation>Straight Lines with Shift</translation>
+        <source>Line Snap Angle with Shift</source>
+        <translation>Line Snap Angle with Shift</translation>
     </message>
     <message>
-        <source>Hold Shift while drawing with the pen or highlighter to draw a straight line from that point. Release Shift to keep drawing freely.</source>
-        <translation>Hold Shift while drawing with the pen or highlighter to draw a straight line from that point. Release Shift to keep drawing freely.</translation>
+        <source>Hold Shift while drawing a pen or highlighter line, or dragging its end, to snap its direction to this angle.</source>
+        <translation>Hold Shift while drawing a pen or highlighter line, or dragging its end, to snap its direction to this angle.</translation>
     </message>
     <message>
         <source>Horizontal or Vertical</source>
@@ -7752,6 +7776,22 @@ Replace it?</translation>
 </context>
 <context>
     <name>OverlayTranslation</name>
+    <message>
+        <source>Translation</source>
+        <translation>Translation</translation>
+    </message>
+    <message>
+        <source>The translation engine is not set up yet. Set it up in Settings, then translate again.</source>
+        <translation>The translation engine is not set up yet. Set it up in Settings, then translate again.</translation>
+    </message>
+    <message>
+        <source>Open Settings</source>
+        <translation>Open Settings</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
     <message>
         <source>The translation service is not configured yet.</source>
         <translation>The translation service is not configured yet.</translation>

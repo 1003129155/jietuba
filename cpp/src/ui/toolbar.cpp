@@ -402,14 +402,14 @@ void Toolbar::open_layout_dialog() {
     auto *host = host_window();
     QMap<QString, QIcon> icons;
     for (const auto &key : button_order_) icons[key] = buttons_[key]->icon();
-    ToolbarLayoutDialog dialog(toolbar_layout::load_layout(*get_tool_settings_manager(), layout_profile), icons, host, layout_profile);
+    GuardedDialog<ToolbarLayoutDialog> dialog(toolbar_layout::load_layout(*get_tool_settings_manager(), layout_profile), icons, host, layout_profile);
     // The capture window spans the virtual desktop, so its centre may be on another
     // screen; centre on the toolbar's screen instead.
     auto *screen = QApplication::screenAt(mapToGlobal(QPoint(0, 0)));
     if (!screen) screen = QApplication::primaryScreen();
-    dialog.move(screen->availableGeometry().center() - dialog.rect().center());
-    if (!exec_dialog(&dialog)) return;
-    toolbar_layout::save_layout(*get_tool_settings_manager(), dialog.entries(), layout_profile);
+    dialog->move(screen->availableGeometry().center() - dialog->rect().center());
+    if (!exec_dialog(dialog.get())) return;
+    toolbar_layout::save_layout(*get_tool_settings_manager(), dialog->entries(), layout_profile);
     reload_layout();
     // The width changed; re-anchor (positions moved by hand stay).
     reposition_self();
@@ -430,7 +430,7 @@ QWidget *Toolbar::ensure_panel_for_tool(const QString &tool_id) {
         connect(paint_panel, &BaseSettingsPanel::size_changed, this, &Toolbar::stroke_width_changed);
         connect(paint_panel, &BaseSettingsPanel::opacity_changed, this, &Toolbar::opacity_changed);
         connect(paint_panel, &PaintSettingsPanel::line_style_changed, this, &Toolbar::on_line_style_changed);
-        connect(paint_panel, &PaintSettingsPanel::highlighter_mode_changed, this, &Toolbar::on_highlighter_mode_changed);
+        connect(paint_panel, &PaintSettingsPanel::draw_mode_changed, this, &Toolbar::on_draw_mode_changed);
         // Start with the last pen line style.
         if (auto *pen_settings = get_tool_settings_manager()->get_tool_settings("pen")) paint_panel->set_line_style(pen_settings->get("line_style", "solid").toString());
         paint_panel->hide();
@@ -523,7 +523,10 @@ WatermarkSettingsPanel *Toolbar::ensure_watermark_panel() {
 void Toolbar::edit_watermark_text() {
     // Cancelling changes nothing.
     auto *panel = ensure_watermark_panel();
-    if (const auto template_text = jietuba::edit_watermark_text(panel->text_field, get_tool_settings_manager())) set_watermark_text(*template_text);
+    // The dialog has no parent: on a pin the pin stays usable and may be closed meanwhile, taking this toolbar along.
+    const QPointer<Toolbar> self(this);
+    const auto template_text = jietuba::edit_watermark_text(panel->text_field, get_tool_settings_manager());
+    if (self && template_text) set_watermark_text(*template_text);
 }
 
 void Toolbar::set_watermark_text(const QString &template_text) {
@@ -550,7 +553,7 @@ void Toolbar::sync_panel_from_settings(const QString &tool_id) {
         text_panel->load_from_config();
     } else if (tool_id == "pen" || tool_id == "highlighter") {
         paint_panel->set_line_style(settings->get("line_style").toString());
-        if (tool_id == "highlighter") paint_panel->set_highlighter_mode(settings->get("draw_mode").toString());
+        paint_panel->set_draw_mode(settings->get("draw_mode").toString());
     } else if (tool_id == "rect" || tool_id == "ellipse") {
         shape_panel->set_line_style(settings->get("line_style").toString());
     } else if (tool_id == "arrow") {
@@ -728,7 +731,7 @@ void Toolbar::show_panel_for_tool(const QString &tool_id) {
     // Which controls show follows the tool, independent of saved settings.
     if ((tool_id == "pen" || tool_id == "highlighter" || tool_id == "spotlight") && paint_panel) {
         paint_panel->set_line_style_visible(tool_id == "pen");
-        paint_panel->set_highlighter_mode_visible(tool_id == "highlighter");
+        paint_panel->set_draw_mode_tool(tool_id);
         // The spotlight borrows this panel: opacity is the curtain's darkness; the
         // curtain is always black and the hole has no width.
         paint_panel->set_size_visible(tool_id != "spotlight");
@@ -756,12 +759,15 @@ CursorManager *Toolbar::host_cursor_manager() const {
     return view ? view->cursor_manager.get() : nullptr;
 }
 
-void Toolbar::on_highlighter_mode_changed(const QString &mode) {
-    emit highlighter_mode_changed(mode);
+void Toolbar::on_draw_mode_changed(const QString &mode) {
+    const QString tool_id = current_tool.value_or(QString());
+    if (tool_id != "pen" && tool_id != "highlighter") return;
+    if (tool_id == "highlighter") emit highlighter_mode_changed(mode);
     if (temporary_edit_active) return;
-    get_tool_settings_manager()->update_settings("highlighter", {{"draw_mode", mode}});
+    get_tool_settings_manager()->update_settings(tool_id, {{"draw_mode", mode}});
     // Rect mode uses the crosshair cursor.
-    if (auto *cursor_manager = host_cursor_manager()) cursor_manager->set_tool_cursor("highlighter", true);
+    if (tool_id == "highlighter")
+        if (auto *cursor_manager = host_cursor_manager()) cursor_manager->set_tool_cursor("highlighter", true);
 }
 
 void Toolbar::on_text_font_changed(const QFont &font) {

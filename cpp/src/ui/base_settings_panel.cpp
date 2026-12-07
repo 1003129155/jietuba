@@ -1,6 +1,7 @@
 #include "ui/base_settings_panel.h"
 #include "core/constants.h"
 #include "core/i18n.h"
+#include "core/installed_fonts.h"
 #include "core/platform_utils.h"
 #include "core/theme.h"
 #include "core/ui_scale.h"
@@ -8,6 +9,7 @@
 #include "ui/color_picker_button.h"
 #include <QApplication>
 #include <QEnterEvent>
+#include <QHash>
 #include <QIcon>
 #include <QLinearGradient>
 #include <QPainter>
@@ -212,6 +214,9 @@ void paint_line_style_preview(QPainter *painter, const QRectF &rect, const QVari
 
 QString combo_popup_qss() {
     const auto accent = accent_color();
+    QColor handle = CONTROL_SUB, handle_hover = CONTROL_SUB;
+    handle.setAlpha(110);
+    handle_hover.setAlpha(170);
     const auto accent_soft = QString("rgba(%1, %2, %3, 0.3)").arg(accent.red()).arg(accent.green()).arg(accent.blue());
     return QString(R"(
         QComboBox QAbstractItemView {
@@ -239,7 +244,13 @@ QString combo_popup_qss() {
             color: %3;
         }
     )").arg(rgba(DIVIDER_COLOR), accent_soft, CONTROL_INK.name(), CSS_FONT_FAMILY).arg(scaled(12)).arg(scaled(2)).arg(scaled(3)).arg(scaled(6)).arg(scaled(18))
-        .arg(rgba(CONTROL_FILL));
+        .arg(rgba(CONTROL_FILL)) + QString(R"(
+        QComboBox QAbstractItemView QScrollBar:vertical { background: transparent; width: %1px; margin: %2px 0; }
+        QComboBox QAbstractItemView QScrollBar::handle:vertical { background: %3; border-radius: %4px; min-height: %5px; }
+        QComboBox QAbstractItemView QScrollBar::handle:vertical:hover { background: %6; }
+        QComboBox QAbstractItemView QScrollBar::add-line:vertical, QComboBox QAbstractItemView QScrollBar::sub-line:vertical { height: 0; }
+        QComboBox QAbstractItemView QScrollBar::add-page:vertical, QComboBox QAbstractItemView QScrollBar::sub-page:vertical { background: transparent; }
+    )").arg(scaled(6)).arg(scaled(2)).arg(handle.name(QColor::HexArgb)).arg(scaled(3)).arg(scaled(24)).arg(handle_hover.name(QColor::HexArgb));
 }
 
 QString panel_menu_qss() {
@@ -509,6 +520,37 @@ void PillComboBox::enterEvent(QEnterEvent *event) {
 void PillComboBox::leaveEvent(QEvent *event) {
     update();
     QComboBox::leaveEvent(event);
+}
+
+void add_font_families(QComboBox *combo) {
+    const auto installed = get_installed_font_families();
+    QHash<QString, QString> display_of;
+    for (const auto &font : installed) display_of.insert(font.family.toLower(), font.display);
+    bool any_common = false;
+    for (const auto &family : get_common_text_fonts()) {
+        const auto display = installed.isEmpty() ? family : display_of.value(family.toLower());
+        if (display.isEmpty()) continue;
+        combo->addItem(display, family);
+        any_common = true;
+    }
+    if (any_common && !installed.isEmpty()) combo->insertSeparator(combo->count());
+    for (const auto &font : installed) combo->addItem(font.display, font.family);
+}
+
+QString font_family_at(const QComboBox *combo, int index) {
+    const auto data = combo->itemData(index);
+    return data.isValid() ? data.toString() : combo->itemText(index);
+}
+
+void select_font_family(QComboBox *combo, const QString &family) {
+    // Case-insensitive like Qt's font matching; the text matches a local name stored before.
+    int index = combo->findData(family, Qt::UserRole, Qt::MatchFixedString);
+    if (index < 0) index = combo->findText(family, Qt::MatchFixedString);
+    if (index < 0) {
+        combo->addItem(family, family);
+        index = combo->count() - 1;
+    }
+    combo->setCurrentIndex(index);
 }
 
 PillFrame::PillFrame(QWidget *parent) : QWidget(parent) {

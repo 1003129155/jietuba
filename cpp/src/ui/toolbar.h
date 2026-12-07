@@ -197,6 +197,7 @@ signals:
     void mosaic_style_changed(const QString &style);
     void mosaic_block_size_changed(int block_size);
     void line_style_changed(const QString &style);
+    // Only for the highlighter, whose rect mode changes the cursor.
     void highlighter_mode_changed(const QString &mode);
     // Applying the watermark (reusing an existing layer); style changes are
     // (WatermarkStyle field, value); text is a template with time placeholders.
@@ -266,7 +267,7 @@ private:
     void on_watermark_clicked();
     CursorManager *host_cursor_manager() const;
     void on_panel_color_changed(const QColor &color);
-    void on_highlighter_mode_changed(const QString &mode);
+    void on_draw_mode_changed(const QString &mode);
     void on_text_font_changed(const QFont &font);
     void on_text_color_changed(const QColor &color);
     void on_text_background_changed(bool enabled, const QColor &color, int opacity);

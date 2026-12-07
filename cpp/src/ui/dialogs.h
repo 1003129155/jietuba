@@ -3,6 +3,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QLabel>
+#include <QPointer>
 #include <QString>
 #include <QVariant>
 #include <utility>
@@ -13,6 +14,27 @@ namespace jietuba {
 // other top-levels stay usable. exec() would otherwise default to application
 // modality. owner gives a parentless dialog a window to belong to.
 int exec_dialog(QDialog *dialog, QWidget *owner = nullptr);
+// Opens a window-modal dialog and returns immediately.
+void open_dialog(QDialog *dialog);
+
+// Holds a dialog run with a parent. A window that closes while its dialog runs (a capture,
+// a pin) deletes the dialog with its other children, so the dialog cannot live on the stack
+// and is read only while it still exists.
+template <class Dialog>
+class GuardedDialog {
+public:
+    template <class... Args>
+    explicit GuardedDialog(Args &&...args) : dialog_(new Dialog(std::forward<Args>(args)...)) {}
+    ~GuardedDialog() { delete dialog_.data(); }
+    GuardedDialog(const GuardedDialog &) = delete;
+    GuardedDialog &operator=(const GuardedDialog &) = delete;
+    Dialog *get() const { return dialog_.data(); }
+    Dialog *operator->() const { return dialog_.data(); }
+    // False once the parent has deleted the dialog.
+    explicit operator bool() const { return !dialog_.isNull(); }
+private:
+    QPointer<Dialog> dialog_;
+};
 
 // (path, selected filter); the path is empty when cancelled.
 std::pair<QString, QString> get_open_file_name(QWidget *parent, const QString &caption = {}, const QString &directory = {}, const QString &name_filter = {});

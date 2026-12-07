@@ -1,6 +1,7 @@
 #include "canvas/handle_editor.h"
 #include "canvas/items/arrow_item.h"
 #include "canvas/items/drawing_items.h"
+#include "canvas/items/line_item.h"
 #include <QInputMethodEvent>
 #include <QTextCursor>
 #include "canvas/items/watermark_item.h"
@@ -707,6 +708,30 @@ private slots:
         QCOMPARE(item->rect(), resized);
     }
 
+    // A mosaic box is picked by a click in box mode; freehand mode drops its handles, smears
+    // over it on a press and picks it only with Ctrl.
+    void aMosaicBoxIsPickedOnlyInBoxMode() {
+        config_->update_settings("mosaic", {{"draw_mode", MosaicTool::MODE_RECT}});
+        const auto restore = qScopeGuard([this] { config_->reset_tool("mosaic"); });
+        auto [scene, view] = canvas("mosaic");
+        auto *controller = view->smart_edit_controller.get();
+        gesture(view, QPointF(60, 60), QPointF(200, 150), 4);
+        QCOMPARE(items_of<MosaicItem>(scene).size(), 1);
+        auto *box = items_of<MosaicItem>(scene).first();
+        controller->clear_selection(true);
+        gesture(view, QPointF(130, 105), QPointF(130, 105), 1);
+        QCOMPARE(controller->selected_item(), box);
+
+        config_->update_settings("mosaic", {{"draw_mode", MosaicTool::MODE_FREEHAND}});
+        QVERIFY(!controller->selected_item());
+        QVERIFY(!controller->can_select_item(box, Qt::NoModifier));
+        QVERIFY(controller->can_select_item(box, Qt::ControlModifier));
+        const auto drawn = box->rect();
+        gesture(view, QPointF(130, 105), QPointF(260, 120), 5);
+        QCOMPARE(items_of<MosaicItem>(scene).size(), 2);
+        QCOMPARE(box->rect(), drawn);
+    }
+
     void theTextDeleteButtonRemovesItUndoably() {
         auto [scene, view] = canvas("text");
         auto *item = write_text(scene, view, "remove me");
@@ -815,6 +840,215 @@ private slots:
         QVERIFY(!arrow->is_curved());
         scene->undo_stack->undo();
         QCOMPARE(arrow->mapToScene(arrow->end_pos), QPointF(300, 100));
+    }
+
+    // A line drawn in line mode is selected at once and shows only its two end points, which
+    // drag and undo like an arrow's. Freehand mode drops its handles, and a press on it starts a
+    // new stroke.
+    void aDrawnLineIsEditedByItsEndPoints_data() {
+        QTest::addColumn<QString>("kind");
+        QTest::newRow("pen") << QString("pen");
+        QTest::newRow("highlighter") << QString("highlighter");
+    }
+    void aDrawnLineIsEditedByItsEndPoints() {
+        QFETCH(QString, kind);
+        const auto restore = qScopeGuard([this, kind] { config_->reset_tool(kind); });
+        config_->update_settings(kind, {{"draw_mode", "line"}});
+        auto [scene, view] = canvas(kind);
+        gesture(view, QPointF(100, 100), QPointF(300, 180), 5);
+        QCOMPARE(items_of<LineItem>(scene).size(), 1);
+        auto *line = items_of<LineItem>(scene).first();
+        QCOMPARE(line->mapToScene(line->start_pos), QPointF(100, 100));
+        QCOMPARE(line->mapToScene(line->end_pos), QPointF(300, 180));
+        auto *controller = view->smart_edit_controller.get();
+        QCOMPARE(controller->selected_item(), line);
+        auto *editor = controller->layer_editor.get();
+        QCOMPARE(editor->handles.size(), size_t(2));
+
+        const auto end = *handle_of(*editor, HandleType::ARROW_END);
+        QCOMPARE(end.position, QPointF(300, 180));
+        gesture(view, handle_point(view, end), QPointF(320, 240), 3);
+        QCOMPARE(line->mapToScene(line->end_pos), QPointF(320, 240));
+        QCOMPARE(line->mapToScene(line->start_pos), QPointF(100, 100));
+        const auto start = *handle_of(*editor, HandleType::ARROW_START);
+        gesture(view, handle_point(view, start), QPointF(60, 140), 3);
+        QCOMPARE(line->mapToScene(line->start_pos), QPointF(60, 140));
+        QCOMPARE(line->mapToScene(line->end_pos), QPointF(320, 240));
+        scene->undo_stack->undo();
+        QCOMPARE(line->mapToScene(line->start_pos), QPointF(100, 100));
+        scene->undo_stack->undo();
+        QCOMPARE(line->mapToScene(line->end_pos), QPointF(300, 180));
+
+        // Clicked again with its own tool in line mode, it is picked rather than drawn over.
+        controller->clear_selection(true);
+        gesture(view, QPointF(200, 140), QPointF(200, 140), 1);
+        QCOMPARE(controller->selected_item(), line);
+        QCOMPARE(items_of<StrokeItem>(scene).size(), 1);
+
+        config_->update_settings(kind, {{"draw_mode", "freehand"}});
+        QVERIFY(!controller->selected_item());
+        gesture(view, QPointF(200, 140), QPointF(260, 60), 5);
+        QCOMPARE(items_of<LineItem>(scene).size(), 1);
+        QCOMPARE(items_of<StrokeItem>(scene).size(), 2);
+        QCOMPARE(line->mapToScene(line->end_pos), QPointF(300, 180));
+    }
+
+    // The highlighter's lines and boxes pick one another in either of those modes, and a
+    // selection stays across the switch between them; freehand mode needs Ctrl for both.
+    void highlighterLinesAndBoxesPickEachOther() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("highlighter"); });
+        config_->update_settings("highlighter", {{"draw_mode", "rect"}});
+        auto [scene, view] = canvas("highlighter");
+        auto *controller = view->smart_edit_controller.get();
+        gesture(view, QPointF(40, 40), QPointF(140, 90), 4);
+        QCOMPARE(items_of<RectItem>(scene).size(), 1);
+        auto *box = items_of<RectItem>(scene).first();
+        controller->clear_selection(true);
+        config_->update_settings("highlighter", {{"draw_mode", "line"}});
+        gesture(view, QPointF(200, 200), QPointF(360, 260), 5);
+        auto *line = items_of<LineItem>(scene).first();
+        QCOMPARE(controller->selected_item(), line);
+
+        config_->update_settings("highlighter", {{"draw_mode", "rect"}});
+        QCOMPARE(controller->selected_item(), line);
+        gesture(view, QPointF(90, 65), QPointF(90, 65), 1);
+        QCOMPARE(controller->selected_item(), box);
+        gesture(view, QPointF(280, 230), QPointF(280, 230), 1);
+        QCOMPARE(controller->selected_item(), line);
+        config_->update_settings("highlighter", {{"draw_mode", "line"}});
+        QCOMPARE(controller->selected_item(), line);
+        gesture(view, QPointF(90, 65), QPointF(90, 65), 1);
+        QCOMPARE(controller->selected_item(), box);
+        QCOMPARE(items_of<RectItem>(scene).size(), 1);
+        QCOMPARE(items_of<StrokeItem>(scene).size(), 1);
+
+        config_->update_settings("highlighter", {{"draw_mode", "freehand"}});
+        QVERIFY(!controller->selected_item());
+        for (QGraphicsItem *item : std::initializer_list<QGraphicsItem *>{box, line}) {
+            QVERIFY(!controller->can_select_item(item, Qt::NoModifier));
+            QVERIFY(controller->can_select_item(item, Qt::ControlModifier));
+        }
+        gesture(view, QPointF(90, 65), QPointF(130, 80), 5);
+        QCOMPARE(items_of<StrokeItem>(scene).size(), 2);
+        QCOMPARE(box->rect(), QRectF(40, 40, 100, 50));
+    }
+
+    // Shift snaps the end being drawn or dragged around the other end, also when it goes down or
+    // up while the mouse rests.
+    void shiftSnapsALineAndItsEndPoints() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("pen"); });
+        config_->update_settings("pen", {{"draw_mode", "line"}});
+        config_->set_shift_line_angle(45);
+        auto [scene, view] = canvas("pen");
+        const auto shift = [view = view](bool down) {
+            QKeyEvent event(down ? QEvent::KeyPress : QEvent::KeyRelease, Qt::Key_Shift, down ? Qt::ShiftModifier : Qt::NoModifier);
+            QApplication::sendEvent(view, &event);
+        };
+        send(view, QEvent::MouseButtonPress, QPointF(100, 100));
+        send(view, QEvent::MouseMove, QPointF(300, 180));
+        QCOMPARE(items_of<LineItem>(scene).size(), 1);
+        auto *line = items_of<LineItem>(scene).first();
+        QCOMPARE(line->end_pos, QPointF(300, 180));
+        shift(true);
+        QCOMPARE(line->end_pos, QPointF(300, 100));
+        shift(false);
+        QCOMPARE(line->end_pos, QPointF(300, 180));
+        shift(true);
+        send(view, QEvent::MouseButtonRelease, QPointF(300, 180), Qt::NoButton);
+        shift(false);
+        QCOMPARE(line->end_pos, QPointF(300, 100));
+        auto *controller = view->smart_edit_controller.get();
+        QCOMPARE(controller->selected_item(), line);
+        auto *editor = controller->layer_editor.get();
+        const auto near = [](const QPointF &a, const QPointF &b) { return QLineF(a, b).length() < 1e-6; };
+
+        // (260, 250) is 43 degrees from the start: the end lands on the diagonal.
+        gesture(view, handle_point(view, *handle_of(*editor, HandleType::ARROW_END)), QPointF(260, 250), 3, Qt::ShiftModifier);
+        QVERIFY(near(line->mapToScene(line->end_pos), QPointF(255, 255)));
+        QCOMPARE(line->mapToScene(line->start_pos), QPointF(100, 100));
+        scene->undo_stack->undo();
+        QCOMPARE(line->end_pos, QPointF(300, 100));
+
+        // The start snaps around the end: (120, 290) is 47 degrees from (300, 100).
+        gesture(view, handle_point(view, *handle_of(*editor, HandleType::ARROW_START)), QPointF(120, 290), 3, Qt::ShiftModifier);
+        QVERIFY(near(line->mapToScene(line->start_pos), QPointF(115, 285)));
+        QCOMPARE(line->mapToScene(line->end_pos), QPointF(300, 100));
+        scene->undo_stack->undo();
+
+        const QPointF grab = handle_point(view, *handle_of(*editor, HandleType::ARROW_END));
+        send(view, QEvent::MouseButtonPress, grab);
+        send(view, QEvent::MouseMove, QPointF(260, 250));
+        QCOMPARE(line->mapToScene(line->end_pos), QPointF(260, 250));
+        shift(true);
+        QVERIFY(near(line->mapToScene(line->end_pos), QPointF(255, 255)));
+        QCOMPARE(editor->handles.size(), size_t(2));
+        QVERIFY(near(handle_of(*editor, HandleType::ARROW_END)->position, QPointF(255, 255)));
+        shift(false);
+        QCOMPARE(line->mapToScene(line->end_pos), QPointF(260, 250));
+        send(view, QEvent::MouseButtonRelease, QPointF(260, 250), Qt::NoButton);
+        QCOMPARE(line->mapToScene(line->end_pos), QPointF(260, 250));
+        // Shift outside a drag leaves the line alone.
+        shift(true);
+        shift(false);
+        QCOMPARE(line->mapToScene(line->end_pos), QPointF(260, 250));
+
+        // At "any angle" Shift snaps nothing.
+        config_->set_shift_line_angle(0);
+        gesture(view, handle_point(view, *handle_of(*editor, HandleType::ARROW_END)), QPointF(280, 230), 3, Qt::ShiftModifier);
+        QCOMPARE(line->mapToScene(line->end_pos), QPointF(280, 230));
+    }
+
+    // Under the mouse, while a click would pick it, a line shows one dashed line along its axis.
+    void aLineShowsADashedAxisWhenHovered() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("pen"); });
+        config_->update_settings("pen", {{"draw_mode", "line"}});
+        auto [scene, view] = canvas("pen");
+        gesture(view, QPointF(100, 100), QPointF(300, 180), 5);
+        auto *line = items_of<LineItem>(scene).first();
+        auto *controller = view->smart_edit_controller.get();
+        QCOMPARE(controller->selected_item(), line);
+        // Mark-coloured pixels along the middle of the line, clear of the handles at its ends,
+        // and how far the farthest one lies from the axis.
+        const QColor mark_color(0, 180, 255);
+        const QLineF axis(QPointF(100, 100), QPointF(300, 180));
+        const auto mark_pixels = [&] {
+            const QImage image = view->grab().toImage();
+            int count = 0;
+            double farthest = 0;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x) {
+                    const QColor c = image.pixelColor(x, y);
+                    if (std::abs(c.red() - mark_color.red()) >= 40 || std::abs(c.green() - mark_color.green()) >= 40
+                        || std::abs(c.blue() - mark_color.blue()) >= 40)
+                        continue;
+                    const QPointF p = view->mapToScene(QPoint(x, y)) + QPointF(.5, .5) - axis.p1();
+                    const QPointF u(axis.dx() / axis.length(), axis.dy() / axis.length());
+                    const double along = p.x() * u.x() + p.y() * u.y();
+                    if (along < 30 || along > axis.length() - 30) continue;
+                    ++count;
+                    farthest = std::max(farthest, std::abs(p.x() * u.y() - p.y() * u.x()));
+                }
+            return std::pair(count, farthest);
+        };
+        // Selected, the handles mark it.
+        QCOMPARE(mark_pixels().first, 0);
+
+        controller->clear_selection(true);
+        send(view, QEvent::MouseMove, QPointF(350, 300), Qt::NoButton);
+        QCOMPARE(mark_pixels().first, 0);
+        send(view, QEvent::MouseMove, QPointF(200, 140), Qt::NoButton);
+        QCOMPARE(line->selection_frame_style(), std::optional<Qt::PenStyle>(Qt::DashLine));
+        const auto [dashed, farthest] = mark_pixels();
+        // A solid 2 px line over the middle 155 px would be about 310 pixels; dashes leave gaps.
+        QVERIFY2(dashed > 100 && dashed < 280, qPrintable(QString::number(dashed)));
+        QVERIFY2(farthest < 2, qPrintable(QString::number(farthest)));
+
+        // A press in freehand mode draws over the line, so it shows no frame there.
+        config_->update_settings("pen", {{"draw_mode", "freehand"}});
+        send(view, QEvent::MouseMove, QPointF(350, 300), Qt::NoButton);
+        send(view, QEvent::MouseMove, QPointF(200, 140), Qt::NoButton);
+        QCOMPARE(line->selection_frame_style(), std::optional<Qt::PenStyle>());
+        QCOMPARE(mark_pixels().first, 0);
     }
 
     void storingABendsPointsKeepsItsShape_data() {
@@ -1627,6 +1861,59 @@ private slots:
         QCOMPARE(rect->scenePos(), QPointF(40, 30));
         QCOMPARE(text->pos(), QPointF(55, 95));
         QCOMPARE(scene->undo_stack->count() - before, 1);
+    }
+
+    void theHoverGoesWhereAPressWould() {
+        auto [scene, view] = canvas("rect");
+        auto *rect = put_rect(scene);
+        auto *text = new TextItem("cover", QPointF(55, 95), text_font(), QColor("black"));
+        scene->addItem(text);
+        QApplication::processEvents();
+        const QPointF on_rect(130, 60), overlap(60, 105), on_text(80, 105);
+        QVERIFY(text->sceneBoundingRect().contains(overlap) && text->sceneBoundingRect().contains(on_text));
+        QVERIFY(!rect->contains(on_text) && !text->sceneBoundingRect().contains(on_rect));
+        send(view, QEvent::MouseMove, QPointF(20, 20), Qt::NoButton);
+        const auto tool_shape = view->viewport()->cursor().shape();
+        // Past the text the rect tool does not take, to the rect below it.
+        for (const auto &point : {on_rect, overlap}) {
+            send(view, QEvent::MouseMove, point, Qt::NoButton);
+            QCOMPARE(rect->selection_frame_style(), std::optional<Qt::PenStyle>(Qt::DashLine));
+            QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeAllCursor);
+        }
+        QCOMPARE(text->selection_frame_style(), std::optional<Qt::PenStyle>());
+        send(view, QEvent::MouseMove, on_text, Qt::NoButton);
+        QCOMPARE(rect->selection_frame_style(), std::optional<Qt::PenStyle>());
+        QCOMPARE(view->viewport()->cursor().shape(), tool_shape);
+        // Of two rects only the top one shows it.
+        auto *top = new RectItem(QRectF(40, 80, 60, 60), QPen(RED, 4));
+        scene->addItem(top);
+        QApplication::processEvents();
+        send(view, QEvent::MouseMove, QPointF(60, 80), Qt::NoButton);
+        QCOMPARE(top->selection_frame_style(), std::optional<Qt::PenStyle>(Qt::DashLine));
+        QCOMPARE(rect->selection_frame_style(), std::optional<Qt::PenStyle>());
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(view, &leave);
+        QCOMPARE(top->selection_frame_style(), std::optional<Qt::PenStyle>());
+    }
+
+    void switchingToolsWithTheMouseAtRestMovesTheHover() {
+        auto [scene, view] = canvas("rect");
+        auto *rect = put_rect(scene);
+        auto *arrow = new ArrowItem(QPointF(130, 30), QPointF(130, 90), QPen(RED, 6));
+        scene->addItem(arrow);
+        QApplication::processEvents();
+        const QPointF crossing(130, 60);
+        QCursor::setPos(view->viewport()->mapToGlobal(view->mapFromScene(crossing)));
+        send(view, QEvent::MouseMove, crossing, Qt::NoButton);
+        QCOMPARE(rect->selection_frame_style(), std::optional<Qt::PenStyle>(Qt::DashLine));
+        scene->tool_controller->activate("arrow");
+        QCOMPARE(arrow->selection_frame_style(), std::optional<Qt::PenStyle>(Qt::DashLine));
+        QCOMPARE(rect->selection_frame_style(), std::optional<Qt::PenStyle>());
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeAllCursor);
+        // The pen draws over both.
+        scene->tool_controller->activate("pen");
+        QCOMPARE(arrow->selection_frame_style(), std::optional<Qt::PenStyle>());
+        QVERIFY(view->viewport()->cursor().shape() != Qt::SizeAllCursor);
     }
 
     void crossToolStyleIsTristateAndKeepsAlpha() {

@@ -1,5 +1,6 @@
 #include "ui/dialogs.h"
 #include "core/i18n.h"
+#include "core/platform_utils.h"
 #include "core/resource_manager.h"
 #include "core/qt_utils.h"
 #include "core/ui_scale.h"
@@ -36,17 +37,32 @@ std::pair<QString, QString> run_file_dialog(QFileDialog *raw_dialog) {
     delete dialog.data();
     return result;
 }
+
+void prepare_dialog_owner(QDialog *dialog, QWidget *owner = nullptr) {
+    QWidget *parent = dialog->parentWidget();
+    if (parent) owner = parent;
+    // Qt skips tool windows when inferring the transient parent.
+    if (owner && (!parent || owner->window()->windowType() == Qt::Tool)) {
+        if (auto *owner_handle = owner->window()->windowHandle()) {
+            // Create the dialog handle without making its sibling widgets native.
+            dialog->createWinId();
+            dialog->windowHandle()->setTransientParent(owner_handle);
+            // Assigning the owner after creation leaves the dialog in its original z-order band on Windows.
+            if (owner_handle->flags().testFlag(Qt::WindowStaysOnTopHint)) set_window_topmost(static_cast<quintptr>(dialog->internalWinId()), true);
+        }
+    }
+}
 }
 
 int exec_dialog(QDialog *dialog, QWidget *owner) {
     if (dialog->windowModality() == Qt::NonModal) dialog->setWindowModality(Qt::WindowModal);
-    if (owner && !dialog->parentWidget()) {
-        if (auto *owner_handle = owner->window()->windowHandle()) {
-            dialog->winId();
-            dialog->windowHandle()->setTransientParent(owner_handle);
-        }
-    }
+    prepare_dialog_owner(dialog, owner);
     return dialog->exec();
+}
+
+void open_dialog(QDialog *dialog) {
+    prepare_dialog_owner(dialog);
+    dialog->open();
 }
 
 std::pair<QString, QString> get_open_file_name(QWidget *parent, const QString &caption, const QString &directory, const QString &name_filter) {
@@ -133,24 +149,27 @@ QDialog *track_modeless_dialog(QDialog *dialog) {
 }
 
 QVariant show_custom_confirm_dialog(QWidget *parent, const QString &title, const QString &message, const std::vector<DialogButton> &buttons_config) {
-    StandardDialog dialog(parent, title, message);
+    GuardedDialog<StandardDialog> guarded(parent, title, message);
+    auto *dialog = guarded.get();
+    QVariant rejected;
     for (const auto &cfg : buttons_config)
         if (cfg.role == QDialogButtonBox::RejectRole || cfg.role == QDialogButtonBox::NoRole) {
-            dialog.result_action = cfg.id;
+            rejected = cfg.id;
             break;
         }
+    dialog->result_action = rejected;
     for (const auto &cfg : buttons_config) {
-        auto *button = dialog.button_box->addButton(cfg.text, cfg.role);
+        auto *button = dialog->button_box->addButton(cfg.text, cfg.role);
         const auto id = cfg.id;
-        QObject::connect(button, &QPushButton::clicked, &dialog, [&dialog, id] { dialog.result_action = id; });
+        QObject::connect(button, &QPushButton::clicked, dialog, [dialog, id] { dialog->result_action = id; });
         if (cfg.role == QDialogButtonBox::RejectRole || cfg.role == QDialogButtonBox::NoRole)
-            QObject::connect(button, &QPushButton::clicked, &dialog, &QDialog::reject);
+            QObject::connect(button, &QPushButton::clicked, dialog, &QDialog::reject);
         else
             // Accept, yes, destructive and action roles all close the dialog.
-            QObject::connect(button, &QPushButton::clicked, &dialog, &QDialog::accept);
+            QObject::connect(button, &QPushButton::clicked, dialog, &QDialog::accept);
     }
-    exec_dialog(&dialog);
-    return dialog.result_action;
+    exec_dialog(dialog);
+    return guarded ? guarded->result_action : rejected;
 }
 
 bool show_confirm_dialog(QWidget *parent, const QString &title, const QString &message) {
@@ -163,15 +182,17 @@ bool show_confirm_dialog(QWidget *parent, const QString &title, const QString &m
 }
 
 std::pair<bool, bool> show_confirm_checkbox_dialog(QWidget *parent, const QString &title, const QString &message, const QString &checkbox_text, bool checkbox_checked) {
-    StandardDialog dialog(parent, title, message);
-    auto *checkbox = new QCheckBox(checkbox_text, &dialog);
+    GuardedDialog<StandardDialog> guarded(parent, title, message);
+    auto *dialog = guarded.get();
+    auto *checkbox = new QCheckBox(checkbox_text, dialog);
     checkbox->setChecked(checkbox_checked);
-    dialog.content_layout()->addWidget(checkbox);
-    auto *yes_button = dialog.button_box->addButton(dialog_tr("Yes"), QDialogButtonBox::YesRole);
-    auto *no_button = dialog.button_box->addButton(dialog_tr("No"), QDialogButtonBox::NoRole);
-    QObject::connect(yes_button, &QPushButton::clicked, &dialog, &QDialog::accept);
-    QObject::connect(no_button, &QPushButton::clicked, &dialog, &QDialog::reject);
-    const bool confirmed = exec_dialog(&dialog) == QDialog::Accepted;
+    dialog->content_layout()->addWidget(checkbox);
+    auto *yes_button = dialog->button_box->addButton(dialog_tr("Yes"), QDialogButtonBox::YesRole);
+    auto *no_button = dialog->button_box->addButton(dialog_tr("No"), QDialogButtonBox::NoRole);
+    QObject::connect(yes_button, &QPushButton::clicked, dialog, &QDialog::accept);
+    QObject::connect(no_button, &QPushButton::clicked, dialog, &QDialog::reject);
+    const bool confirmed = exec_dialog(dialog) == QDialog::Accepted;
+    if (!guarded) return {false, checkbox_checked};
     return {confirmed, checkbox->isChecked()};
 }
 
@@ -205,30 +226,32 @@ QLabel *body_text(const QString &text, QWidget *parent) {
 }
 
 void show_text_dialog(QWidget *parent, const QString &title, const QString &content) {
-    StandardDialog dialog(parent, title, "");
-    dialog.resize(dialog_scaled(620), dialog_scaled(430));
-    dialog.setResizeEnabled(true);
-    dialog.label->hide();
-    auto *scroll = make_scroll(&dialog);
+    GuardedDialog<StandardDialog> guarded(parent, title, "");
+    auto *dialog = guarded.get();
+    dialog->resize(dialog_scaled(620), dialog_scaled(430));
+    dialog->setResizeEnabled(true);
+    dialog->label->hide();
+    auto *scroll = make_scroll(dialog);
     auto *content_widget = new QWidget(scroll);
     auto *content_layout = new QVBoxLayout(content_widget);
     content_layout->setContentsMargins(0, 0, 0, 0);
     content_layout->addWidget(body_text(content, content_widget));
     content_layout->addStretch(1);
     scroll->setWidget(content_widget);
-    dialog.content_layout()->addWidget(scroll, 1);
-    auto *ok_button = dialog.button_box->addButton(dialog_tr("OK"), QDialogButtonBox::AcceptRole);
-    QObject::connect(ok_button, &QPushButton::clicked, &dialog, &QDialog::accept);
-    exec_dialog(&dialog);
+    dialog->content_layout()->addWidget(scroll, 1);
+    auto *ok_button = dialog->button_box->addButton(dialog_tr("OK"), QDialogButtonBox::AcceptRole);
+    QObject::connect(ok_button, &QPushButton::clicked, dialog, &QDialog::accept);
+    exec_dialog(dialog);
 }
 
 void show_update_dialog(QWidget *parent, const QString &title, const QString &content, const QString &download_caption,
                         const QString &download_url, const QString &download_button_text) {
-    StandardDialog dialog(parent, title, "");
-    dialog.resize(dialog_scaled(660), dialog_scaled(480));
-    dialog.setResizeEnabled(true);
-    dialog.label->hide();
-    auto *scroll = make_scroll(&dialog);
+    GuardedDialog<StandardDialog> guarded(parent, title, "");
+    auto *dialog = guarded.get();
+    dialog->resize(dialog_scaled(660), dialog_scaled(480));
+    dialog->setResizeEnabled(true);
+    dialog->label->hide();
+    auto *scroll = make_scroll(dialog);
     auto *content_widget = new QWidget(scroll);
     auto *content_layout = new QVBoxLayout(content_widget);
     content_layout->setContentsMargins(0, 0, 0, 0);
@@ -237,7 +260,7 @@ void show_update_dialog(QWidget *parent, const QString &title, const QString &co
     content_label->setTextFormat(Qt::PlainText);
     content_layout->addWidget(content_label);
     auto *download_label = new QLabel(download_caption, content_widget);
-    set_own_style(download_label, QString("color: %1; font: 600 %2px %3; background: transparent;").arg(ui_tokens(&dialog).fg).arg(dialog_scaled(14)).arg(FONT_FAMILY));
+    set_own_style(download_label, QString("color: %1; font: 600 %2px %3; background: transparent;").arg(ui_tokens(dialog).fg).arg(dialog_scaled(14)).arg(FONT_FAMILY));
     content_layout->addWidget(download_label);
     const auto escaped_url = download_url.toHtmlEscaped().replace('\'', "&#x27;");
     auto *link_label = new QLabel(QString("<a href=\"%1\">%1</a>").arg(escaped_url), content_widget);
@@ -247,13 +270,13 @@ void show_update_dialog(QWidget *parent, const QString &title, const QString &co
     content_layout->addWidget(link_label);
     content_layout->addStretch(1);
     scroll->setWidget(content_widget);
-    dialog.content_layout()->addWidget(scroll, 1);
-    auto *download_button = dialog.button_box->addButton(download_button_text, QDialogButtonBox::AcceptRole);
-    QObject::connect(download_button, &QPushButton::clicked, &dialog, [download_url] { QDesktopServices::openUrl(QUrl(download_url)); });
-    QObject::connect(download_button, &QPushButton::clicked, &dialog, &QDialog::accept);
-    auto *ok_button = dialog.button_box->addButton(dialog_tr("OK"), QDialogButtonBox::RejectRole);
-    QObject::connect(ok_button, &QPushButton::clicked, &dialog, &QDialog::accept);
-    exec_dialog(&dialog);
+    dialog->content_layout()->addWidget(scroll, 1);
+    auto *download_button = dialog->button_box->addButton(download_button_text, QDialogButtonBox::AcceptRole);
+    QObject::connect(download_button, &QPushButton::clicked, dialog, [download_url] { QDesktopServices::openUrl(QUrl(download_url)); });
+    QObject::connect(download_button, &QPushButton::clicked, dialog, &QDialog::accept);
+    auto *ok_button = dialog->button_box->addButton(dialog_tr("OK"), QDialogButtonBox::RejectRole);
+    QObject::connect(ok_button, &QPushButton::clicked, dialog, &QDialog::accept);
+    exec_dialog(dialog);
 }
 
 QDialog *show_modeless_warning_dialog(QWidget *parent, const QString &title, const QString &message, bool single_line) {
@@ -281,6 +304,7 @@ QDialog *show_modeless_warning_dialog(QWidget *parent, const QString &title, con
         ok_button->setFocus();
     }
     track_modeless_dialog(dialog);
+    prepare_dialog_owner(dialog);
     dialog->show();
     return dialog;
 }

@@ -1,11 +1,11 @@
 #include "canvas/view.h"
 #include "canvas/canvas_host.h"
 #include "canvas/handle_overlay.h"
+#include "canvas/items/annotation_kind.h"
 #include "canvas/items/arrow_item.h"
 #include "canvas/items/mosaic_item.h"
 #include "tools/mosaic.h"
 #include "canvas/items/selection_item.h"
-#include "canvas/items/spotlight_item.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/items/text_item.h"
 #include "canvas/scene.h"
@@ -45,15 +45,8 @@ namespace {
 long long rect_area(const SmartRect &r) { return static_cast<long long>(r[2] - r[0]) * (r[3] - r[1]); }
 
 QString item_type_name(QGraphicsItem *item) {
-    if (dynamic_cast<SpotlightItem *>(item)) return "SpotlightItem";
-    if (dynamic_cast<StrokeItem *>(item)) return "StrokeItem";
-    if (dynamic_cast<RectItem *>(item)) return "RectItem";
-    if (dynamic_cast<EllipseItem *>(item)) return "EllipseItem";
-    if (dynamic_cast<ArrowItem *>(item)) return "ArrowItem";
-    if (dynamic_cast<TextItem *>(item)) return "TextItem";
-    if (dynamic_cast<NumberItem *>(item)) return "NumberItem";
-    if (dynamic_cast<MosaicItem *>(item)) return "MosaicItem";
-    return "QGraphicsItem";
+    const auto *info = annotation_info(item);
+    return info ? QString(info->name) : QString("QGraphicsItem");
 }
 
 DrawingItemMixin *drawing_mixin(QGraphicsItem *item) { return dynamic_cast<DrawingItemMixin *>(item); }
@@ -498,6 +491,7 @@ void CanvasView::on_tool_changed_for_edit(const QString &tool_id) {
     smart_edit_controller->set_tool(tool_id);
     cursor_manager->set_tool_cursor(tool_id);
     if (cursor_manager->current_cursor) setCursor(*cursor_manager->current_cursor);
+    refresh_hover_at_rest();
 }
 
 void CanvasView::on_edit_cursor_change(const QString &cursor_type) {
@@ -532,19 +526,21 @@ void CanvasView::on_edit_selection_changed(QGraphicsItem *item) {
     } else {
         item_drag->finish(false);
         log_debug(T("取消选择"), "SmartEdit");
-        sync_highlighter_panel_mode();
+        sync_paint_panel_mode();
     }
     sync_selection_style_to_toolbar(item);
 }
 
-void CanvasView::sync_highlighter_panel_mode() {
+void CanvasView::sync_paint_panel_mode() {
     auto *toolbar = get_active_toolbar();
     auto *controller = tool_controller();
     if (!toolbar || !controller) return;
-    if (!controller->current_tool || controller->current_tool->id() != "highlighter") return;
+    if (!controller->current_tool) return;
+    const QString tool_id = controller->current_tool->id();
+    if (tool_id != "pen" && tool_id != "highlighter") return;
     auto *manager = get_tool_settings_manager();
-    const auto mode = manager ? manager->get_tool_settings("highlighter")->get("draw_mode", "freehand").toString() : QString("freehand");
-    if (toolbar->paint_panel) toolbar->paint_panel->set_highlighter_mode(mode);
+    const auto mode = manager ? manager->get_tool_settings(tool_id)->get("draw_mode", "freehand").toString() : QString("freehand");
+    if (toolbar->paint_panel) toolbar->paint_panel->set_draw_mode(mode);
 }
 
 void CanvasView::refresh_number_toolbar(int next_number) {
@@ -610,6 +606,9 @@ void CanvasView::show_panel_for_selection(QGraphicsItem *item, Toolbar *toolbar)
     else if (smart_edit_controller) tool_id = smart_edit_controller->get_item_tool_id(item);
     if (!tool_id) return;
     toolbar->show_panel_for_tool(*tool_id);
+    // The draw mode that makes this item, shown while it is selected.
+    const auto *info = annotation_info(item);
+    const QString draw_mode = info && info->draw_mode ? QString(info->draw_mode) : QString();
     if (*tool_id == "text") {
         if (toolbar->text_panel) toolbar->text_panel->set_state_from_item(dynamic_cast<QGraphicsTextItem *>(item));
     } else if (*tool_id == "arrow") {
@@ -620,7 +619,7 @@ void CanvasView::show_panel_for_selection(QGraphicsItem *item, Toolbar *toolbar)
     } else if (*tool_id == "pen" || *tool_id == "highlighter") {
         if (toolbar->paint_panel) {
             toolbar->paint_panel->set_state_from_item(item);
-            if (dynamic_cast<RectItem *>(item)) toolbar->paint_panel->set_highlighter_mode("rect");
+            if (!draw_mode.isEmpty()) toolbar->paint_panel->set_draw_mode(draw_mode);
         }
     } else if (*tool_id == "rect" || *tool_id == "ellipse") {
         if (toolbar->shape_panel) toolbar->shape_panel->set_state_from_item(item);
@@ -628,7 +627,7 @@ void CanvasView::show_panel_for_selection(QGraphicsItem *item, Toolbar *toolbar)
         if (auto *number = dynamic_cast<NumberItem *>(item); number && toolbar->number_panel) toolbar->number_panel->set_style(number->style);
     } else if (*tool_id == "mosaic") {
         if (auto *mosaic = dynamic_cast<MosaicItem *>(item); mosaic && toolbar->mosaic_panel) {
-            toolbar->mosaic_panel->set_draw_mode(mosaic->fill_mode() ? "rect" : "freehand");
+            toolbar->mosaic_panel->set_draw_mode(draw_mode);
             toolbar->mosaic_panel->set_style(MosaicTool::style_of(mosaic->kind()));
             // The panel ignores a click on its highlighted level, so it must show this item's level.
             toolbar->mosaic_panel->set_block_size(mosaic->block_size());
@@ -1004,6 +1003,7 @@ bool CanvasView::handle_selected_item_drag(QMouseEvent *event, const QPointF &sc
         return true;
     }
     if (is_on_selected_item) {
+        smart_edit_controller->handle_hover(event->pos(), scene_pos);
         // Text being edited sets its own cursor in hoverMoveEvent.
         if (is_text_editing() && dynamic_cast<QGraphicsTextItem *>(selected)) {
             QGraphicsView::mouseMoveEvent(event);
@@ -1046,18 +1046,37 @@ bool CanvasView::eventFilter(QObject *watched, QEvent *event) {
         const auto modifiers = static_cast<QKeyEvent *>(event)->modifiers();
         refresh_hover(type == QEvent::KeyPress ? modifiers | Qt::ControlModifier : modifiers & ~Qt::ControlModifier);
     }
+    if ((type == QEvent::KeyPress || type == QEvent::KeyRelease) && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Shift
+        && !static_cast<QKeyEvent *>(event)->isAutoRepeat())
+        apply_shift_change(type == QEvent::KeyPress);
     return QGraphicsView::eventFilter(watched, event);
 }
 
-// Replays a move where the mouse rests, so holding or releasing Ctrl updates the hover at once.
+// Holding or releasing Ctrl updates the hover at once.
 void CanvasView::refresh_hover(Qt::KeyboardModifiers modifiers) {
     if (is_closed_ || !canvas_scene || smart_edit_controller->hover_modifiers == modifiers) return;
+    replay_hover(modifiers);
+}
+
+void CanvasView::refresh_hover_at_rest() {
+    if (watching_modifier_keys_) replay_hover(smart_edit_controller->hover_modifiers);
+}
+
+void CanvasView::replay_hover(Qt::KeyboardModifiers modifiers) {
+    if (is_closed_ || !canvas_scene) return;
     if (!canvas_scene->selection_model->is_confirmed() || QGuiApplication::mouseButtons() != Qt::NoButton) return;
     const auto global = QCursor::pos();
     const auto pos = viewport()->mapFromGlobal(global);
     if (!isVisible() || !viewport()->rect().contains(pos)) return;
     QMouseEvent move(QEvent::MouseMove, QPointF(pos), QPointF(global), Qt::NoButton, Qt::NoButton, modifiers);
     mouseMoveEvent(&move);
+}
+
+// A line being drawn or reshaped answers to Shift while the mouse rests.
+void CanvasView::apply_shift_change(bool held) {
+    if (is_closed_ || !canvas_scene) return;
+    if (drawing->active) canvas_scene->tool_controller->on_shift_changed(held);
+    else smart_edit_controller->handle_shift_changed(held);
 }
 
 void CanvasView::handle_hover_preview(const QPointF &scene_pos) {
@@ -1087,6 +1106,7 @@ void CanvasView::leaveEvent(QEvent *event) {
     if (is_closed_) return;
     watch_modifier_keys(false);
     clear_magnifier_overlay();
+    if (smart_edit_controller) smart_edit_controller->clear_hover();
     QGraphicsView::leaveEvent(event);
 }
 

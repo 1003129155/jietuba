@@ -20,11 +20,13 @@
 #include "ui/settings_ui/pages.h"
 #include "ui/settings_ui/search.h"
 #include <QAbstractButton>
+#include <QBuffer>
 #include <QButtonGroup>
 #include <QDate>
 #include <QDesktopServices>
 #include <QEvent>
 #include <QFrame>
+#include <QImage>
 #include <QLocale>
 #include <QMenu>
 #include <QPainter>
@@ -719,6 +721,25 @@ QString model_name(SettingsDialog *dialog, const ProviderMetadata &metadata) {
     return {};
 }
 
+// A glyph sits on the baseline and reads low beside the text; an inline image is centred on it.
+QString status_dot_html(const QColor &color, int diameter) {
+    QImage dot(diameter, diameter, QImage::Format_ARGB32_Premultiplied);
+    dot.fill(Qt::transparent);
+    QPainter painter(&dot);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(color);
+    painter.drawEllipse(QRectF(0, 0, diameter, diameter));
+    painter.end();
+    QByteArray png;
+    QBuffer buffer(&png);
+    buffer.open(QIODevice::WriteOnly);
+    dot.save(&buffer, "PNG");
+    return QString("<img src=\"data:image/png;base64,%1\" width=\"%2\" height=\"%2\" style=\"vertical-align: middle\">")
+        .arg(QString::fromLatin1(png.toBase64()))
+        .arg(diameter);
+}
+
 // Whether the engine in use is ready, under its name in the options; a link to its card.
 void apply_engine_status(TranslationPage &page) {
     if (!page.engine_card) return;
@@ -745,11 +766,8 @@ void apply_engine_status(TranslationPage &page) {
     }
     const QString dot_color = view.configured ? t.success : t.danger;
     page.engine_card->setContent(text.isEmpty() ? QString()
-                                                : QString("<a href=\"configure\" style=\"color: %1; text-decoration: none;\"><span style=\"color: %2; font-size: %3px;\">"
-                                                          "&#9679;</span>&nbsp;%4</a>")
-                                                      .arg(color, dot_color)
-                                                      .arg(dialog_scaled(9))
-                                                      .arg(text.toHtmlEscaped()));
+                                                : QString("<a href=\"configure\" style=\"color: %1; text-decoration: none;\">%2&nbsp;%3</a>")
+                                                      .arg(color, status_dot_html(QColor(dot_color), dialog_scaled(6)), text.toHtmlEscaped()));
     if (page.options_group) page.options_group->refreshHeight();
 }
 

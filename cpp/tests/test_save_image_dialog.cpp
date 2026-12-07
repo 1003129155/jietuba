@@ -87,6 +87,15 @@ void answer_name_dialog(const QString &name) {
     });
 }
 
+// Calls action on the next save dialog once it runs.
+void on_save_dialog(const std::function<void(SaveImageDialog *)> &action) {
+    QTimer::singleShot(0, [action] {
+        auto *dialog = qobject_cast<SaveImageDialog *>(QApplication::activeModalWidget());
+        if (!dialog || !dialog->isVisible()) return on_save_dialog(action);
+        action(dialog);
+    });
+}
+
 // Saves the next tag name dialog as offered, reporting the selected suggestion.
 void accept_name_dialog(QString *offered) {
     QTimer::singleShot(0, [offered] {
@@ -199,6 +208,21 @@ private slots:
         VERIFY_STANDARD_CAPTION(dialog);
         PathTagNameDialog tag_name("name");
         VERIFY_STANDARD_CAPTION(tag_name);
+    }
+
+    // The window the dialog belongs to can close under it, as a capture closed with Esc: the
+    // save is cancelled like a dismissed dialog.
+    void aSaveWhoseWindowClosesIsCancelled() {
+        QWidget kept;
+        kept.show();
+        on_save_dialog([](SaveImageDialog *dialog) { dialog->reject(); });
+        QCOMPARE(SaveImageDialog::run(&kept, noisy_image(), "shot", config_).first, SaveImageDialog::Outcome::CANCELLED);
+        auto *owner = new QWidget;
+        owner->show();
+        QPointer<QWidget> owner_alive(owner);
+        on_save_dialog([owner](SaveImageDialog *) { owner->deleteLater(); });
+        QCOMPARE(SaveImageDialog::run(owner, noisy_image(), "shot", config_).first, SaveImageDialog::Outcome::CANCELLED);
+        QVERIFY(owner_alive.isNull());
     }
 
     // The dialog keeps its own quality: it opens on the screenshot quality until it has stored one,
@@ -440,7 +464,7 @@ private slots:
         config_->set_save_dialog_format("JPG");
         for (const int percent : {100, 150, 200}) {
             get_dialog_scale().set_percent(percent);
-            for (const char *language : {"zh", "zh_TW", "en", "ja", "ko"}) {
+            for (const char *language : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 XmlTranslator translator;
                 QVERIFY(translator.load_from_xml(QString(":/translations/app_%1.xml").arg(language)));
                 QCoreApplication::installTranslator(&translator);

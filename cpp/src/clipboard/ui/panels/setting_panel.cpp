@@ -375,6 +375,7 @@ SettingPanel::SettingPanel(QWidget *parent, SettingPanelOptions options, const T
         return toggle;
     };
     close_after_paste_switch = add_switch("Close After Paste", options_.close_after_paste, options_.on_toggle_close_after_paste);
+    close_on_click_outside_switch = add_switch("Close When Clicking Outside", options_.close_on_click_outside, options_.on_toggle_close_on_click_outside);
     paste_html_switch = add_switch("Paste with Format", options_.paste_with_html, options_.on_toggle_paste_html);
     root->addLayout(switches);
 
@@ -494,7 +495,7 @@ void SettingPanel::apply_theme(const Theme &theme) {
     QColor outline = c.text;
     outline.setAlphaF(0.18);
     for (ThemeChip *chip : theme_chips) chip->set_ring_colors(c.accent, outline);
-    for (PanelSwitch *toggle : {close_after_paste_switch, paste_html_switch})
+    for (PanelSwitch *toggle : {close_after_paste_switch, close_on_click_outside_switch, paste_html_switch})
         if (toggle) toggle->set_colors(c.accent, c.label);
     QColor hover(theme.colors.bg_hover);
     for (PanelActionButton *button : {add_button, clear_button, settings_button})

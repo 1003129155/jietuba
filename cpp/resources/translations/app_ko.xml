@@ -3058,6 +3058,10 @@ Replace it?</source>
         <translation>붙여넣기 후 창 닫기</translation>
     </message>
     <message>
+        <source>Close When Clicking Outside</source>
+        <translation>바깥 클릭 시 닫기</translation>
+    </message>
+    <message>
         <source>Move to Top After Paste</source>
         <translation>붙여넣기 후 맨 위로 이동</translation>
     </message>
@@ -4245,6 +4249,10 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>끄면 여러 항목을 연달아 붙여넣을 수 있습니다</translation>
     </message>
     <message>
+        <source>Turn off to keep it open while you use other windows</source>
+        <translation>끄면 다른 창을 사용하는 동안에도 열려 있습니다</translation>
+    </message>
+    <message>
         <source>Move to Top After Paste</source>
         <translation>붙여넣기 후 맨 위로 이동</translation>
     </message>
@@ -4481,6 +4489,18 @@ This action cannot be undone.</source>
     <message>
         <source>Rect Highlight</source>
         <translation>사각형 형광펜</translation>
+    </message>
+    <message>
+        <source>Freehand Line</source>
+        <translation>자유선</translation>
+    </message>
+    <message>
+        <source>Straight Line</source>
+        <translation>직선</translation>
+    </message>
+    <message>
+        <source>Straight Highlight</source>
+        <translation>직선 형광펜</translation>
     </message>
     <message>
         <source>Number Style</source>
@@ -5756,6 +5776,10 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>보통</translation>
     </message>
     <message>
+        <source>Medium size</source>
+        <translation>보통</translation>
+    </message>
+    <message>
         <source>Large</source>
         <translation>크게</translation>
     </message>
@@ -6872,12 +6896,12 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <translation>지난번 스크린샷이 워터마크가 있는 채로 끝났다면 이번에도 같은 워터마크를 넣고 시간은 이번 캡처 시각으로 바꿉니다. 없었다면 넣지 않습니다. 마우스 단축키로 찍은 스크린샷도 마찬가지입니다.</translation>
     </message>
     <message>
-        <source>Straight Lines with Shift</source>
-        <translation>Shift로 직선 그리기</translation>
+        <source>Line Snap Angle with Shift</source>
+        <translation>Shift 직선 맞춤 각도</translation>
     </message>
     <message>
-        <source>Hold Shift while drawing with the pen or highlighter to draw a straight line from that point. Release Shift to keep drawing freely.</source>
-        <translation>펜이나 형광펜으로 그리는 중에 Shift를 누르면 그 위치에서 직선을 그립니다. Shift를 놓으면 다시 자유롭게 그립니다.</translation>
+        <source>Hold Shift while drawing a pen or highlighter line, or dragging its end, to snap its direction to this angle.</source>
+        <translation>펜이나 형광펜으로 Shift를 누른 채 직선을 그리거나 끝점을 드래그하면 방향이 이 각도 단위로 맞춰집니다.</translation>
     </message>
     <message>
         <source>Horizontal or Vertical</source>
@@ -7802,6 +7826,22 @@ Replace it?</source>
 </context>
 <context>
     <name>OverlayTranslation</name>
+    <message>
+        <source>Translation</source>
+        <translation>번역</translation>
+    </message>
+    <message>
+        <source>The translation engine is not set up yet. Set it up in Settings, then translate again.</source>
+        <translation>번역 엔진이 아직 설정되지 않았습니다. 설정 화면에서 설정한 뒤 다시 번역해 주세요.</translation>
+    </message>
+    <message>
+        <source>Open Settings</source>
+        <translation>설정 열기</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
     <message>
         <source>The translation service is not configured yet.</source>
         <translation>번역 서비스가 아직 설정되지 않았습니다.</translation>

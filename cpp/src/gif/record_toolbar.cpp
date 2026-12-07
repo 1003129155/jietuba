@@ -9,6 +9,7 @@
 #include "tools/controller.h"
 #include "ui/arrow_settings_panel.h"
 #include "ui/base_settings_panel.h"
+#include "ui/dialogs.h"
 #include "ui/paint_settings_panel.h"
 #include "ui/shape_settings_panel.h"
 #include "ui/text_settings_panel.h"
@@ -339,6 +340,7 @@ void RecordToolbar::init_settings_panels() {
     connect(paint_panel, &BaseSettingsPanel::size_changed, this, &RecordToolbar::width_changed);
     connect(paint_panel, &BaseSettingsPanel::opacity_changed, this, &RecordToolbar::opacity_changed);
     connect(paint_panel, &PaintSettingsPanel::line_style_changed, this, &RecordToolbar::on_line_style_changed);
+    connect(paint_panel, &PaintSettingsPanel::draw_mode_changed, this, &RecordToolbar::on_draw_mode_changed);
     paint_panel->hide();
 
     // Rectangle and ellipse.
@@ -381,8 +383,10 @@ void RecordToolbar::init_settings_panels() {
 
 void RecordToolbar::load_saved_settings() {
     try {
-        if (auto *pen_settings = config_->get_tool_settings("pen"))
+        if (auto *pen_settings = config_->get_tool_settings("pen")) {
             paint_panel->set_line_style(pen_settings->get("line_style", "solid").toString());
+            paint_panel->set_draw_mode(pen_settings->get("draw_mode", "freehand").toString());
+        }
         if (auto *arrow_settings = config_->get_tool_settings("arrow"))
             arrow_panel->set_arrow_style(arrow_settings->get("arrow_style", "single").toString());
         text_panel->load_from_config();
@@ -398,6 +402,15 @@ void RecordToolbar::on_arrow_style_changed(const QString &style) {
         log_exception(e, T("保存箭头样式"));
     }
     emit arrow_style_changed(style);
+}
+
+// The recording layer's pen reads the same setting as the capture's.
+void RecordToolbar::on_draw_mode_changed(const QString &mode) {
+    try {
+        config_->update_settings("pen", {{"draw_mode", mode}});
+    } catch (const std::exception &e) {
+        log_exception(e, T("保存画法"));
+    }
 }
 
 void RecordToolbar::on_line_style_changed(const QString &style) {
@@ -795,7 +808,7 @@ void RecordToolbar::show_video_settings() {
         dialog->deleteLater();
     });
     track_capture_exclusion(dialog);
-    dialog->open();
+    open_dialog(dialog);
 }
 
 // ── Recording ──
@@ -935,7 +948,7 @@ void RecordToolbar::on_fps_selected(const QVariant &value) {
             // The menu's "custom" entry is not a real frame rate; cancelling keeps the current one.
             refresh_recording_options();
             track_capture_exclusion(dialog);
-            dialog->open();
+            open_dialog(dialog);
             return;
         }
         video_options_.fps = value.toInt();

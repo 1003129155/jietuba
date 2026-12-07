@@ -1,4 +1,5 @@
 #include "canvas/items/drawing_items.h"
+#include "canvas/items/line_item.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/scene.h"
 #include "canvas/undo.h"
@@ -278,7 +279,9 @@ private slots:
         QTemporaryDir dir;
         QSettings settings(dir.filePath("settings.ini"), QSettings::IniFormat);
         ToolSettingsManager manager(settings);
-        QCOMPARE(DEFAULT_SHIFT_LINE_ANGLE, fixtures_["default_shift_line_angle"].toInt());
+        // The default differs from the reference's on purpose; the choices match it.
+        QCOMPARE(fixtures_["default_shift_line_angle"].toInt(), 45);
+        QCOMPARE(DEFAULT_SHIFT_LINE_ANGLE, 15);
         QCOMPARE(manager.get_shift_line_angle(), DEFAULT_SHIFT_LINE_ANGLE);
         QList<int> angles;
         for (const auto &value : fixtures_["shift_line_angles"].toArray()) angles.append(value.toInt());
@@ -287,7 +290,7 @@ private slots:
             manager.set_shift_line_angle(angle);
             QCOMPARE(manager.get_shift_line_angle(), angle);
         }
-        manager.set_shift_line_angle(15);
+        manager.set_shift_line_angle(30);
         manager.set_shift_line_angle(60);
         QCOMPARE(manager.get_shift_line_angle(), DEFAULT_SHIFT_LINE_ANGLE);
         for (const char *stored : {"", "abc", "60", "-45", "1.5"}) {
@@ -296,9 +299,9 @@ private slots:
         }
         ToolContext ctx;
         QCOMPARE(shift_line_angle(ctx), DEFAULT_SHIFT_LINE_ANGLE);
-        manager.set_shift_line_angle(15);
+        manager.set_shift_line_angle(30);
         ctx.settings_manager = &manager;
-        QCOMPARE(shift_line_angle(ctx), 15);
+        QCOMPARE(shift_line_angle(ctx), 30);
     }
 
     void drawingItBitByBitLooksExactlyLikeBuildingItInOneGo_data() {
@@ -637,6 +640,108 @@ private slots:
         scene.undo_stack->undo();
         QCOMPARE(count_items<StrokeItem>(scene), 0);
         QCOMPARE(screen.stale_pixels(), 0);
+    }
+
+    // Line mode draws a two-point line whatever path the pointer takes; one shorter than the
+    // minimum length leaves nothing, and switching tools mid-drag keeps it as releasing would.
+    void lineModeDrawsATwoPointLine_data() { switchingToolsMidStrokeKeepsTheStroke_data(); }
+    void lineModeDrawsATwoPointLine() {
+        QFETCH(QString, kind);
+        QTemporaryDir dir;
+        QSettings settings(dir.filePath("settings.ini"), QSettings::IniFormat);
+        ToolSettingsManager manager(settings);
+        manager.update_settings(kind, {{"draw_mode", "line"}});
+        CanvasScene scene(gradient_image(), QRectF(0, 0, W, H), false);
+        auto ctx = canvas_context(scene);
+        ctx.settings_manager = &manager;
+        std::unique_ptr<Tool> tool = kind == "pen" ? std::unique_ptr<Tool>(new PenTool) : std::unique_ptr<Tool>(new HighlighterTool);
+        const auto lines = [&] {
+            QList<LineItem *> found;
+            for (auto *item : scene.items())
+                if (auto *line = dynamic_cast<LineItem *>(item)) found.append(line);
+            return found;
+        };
+        QSignalSpy selected(&scene, &CanvasScene::item_auto_select_requested);
+        const int before = scene.undo_stack->count();
+
+        tool->on_press(QPointF(40, 60), Qt::LeftButton, ctx);
+        for (int i = 1; i <= 40; ++i) tool->on_move(QPointF(40 + i * 3, 60 + i * 3 + 25 * std::sin(i * 0.4)), ctx);
+        tool->on_move(QPointF(160, 182), ctx);
+        tool->on_release(QPointF(160, 182), ctx);
+        QCOMPARE(lines().size(), 1);
+        QCOMPARE(count_items<StrokeItem>(scene), 1);
+        auto *line = lines().first();
+        QCOMPARE(line->start_pos, QPointF(40, 60));
+        QCOMPARE(line->end_pos, QPointF(160, 182));
+        QCOMPARE(line->path().elementCount(), 2);
+        QCOMPARE(line->is_highlighter, kind == "highlighter");
+        QCOMPARE(line->pen().widthF(), kind == "highlighter" ? 12.0 : 4.0);
+        QCOMPARE(scene.undo_stack->count(), before + 1);
+        QCOMPARE(selected.count(), 1);
+
+        tool->on_press(QPointF(300, 100), Qt::LeftButton, ctx);
+        tool->on_move(QPointF(305, 103), ctx);
+        tool->on_release(QPointF(305, 103), ctx);
+        QCOMPARE(lines().size(), 1);
+        QCOMPARE(scene.undo_stack->count(), before + 1);
+
+        tool->on_press(QPointF(300, 100), Qt::LeftButton, ctx);
+        tool->on_move(QPointF(360, 140), ctx);
+        tool->on_deactivate(ctx);
+        QCOMPARE(lines().size(), 2);
+        QCOMPARE(scene.undo_stack->count(), before + 2);
+        scene.undo_stack->undo();
+        scene.undo_stack->undo();
+        QCOMPARE(lines().size(), 0);
+    }
+
+    // Shift keeps a line being drawn to steps of the straight-line angle; at "any angle" (0) it
+    // leaves the line as drawn.
+    void shiftSnapsALineBeingDrawn_data() {
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<int>("angle");
+        QTest::addColumn<QPointF>("snapped");
+        // From (100, 100) toward (200, 180), 38.7 degrees.
+        QTest::newRow("pen 90") << QString("pen") << 90 << QPointF(200, 100);
+        QTest::newRow("pen 45") << QString("pen") << 45 << QPointF(190, 190);
+        QTest::newRow("pen 30") << QString("pen") << 30 << QPointF(175 + 20 * std::sqrt(3.0), 120 + 25 * std::sqrt(3.0));
+        QTest::newRow("pen 15") << QString("pen") << 15 << QPointF(190, 190);
+        QTest::newRow("pen any angle") << QString("pen") << 0 << QPointF(200, 180);
+        QTest::newRow("highlighter 45") << QString("highlighter") << 45 << QPointF(190, 190);
+    }
+    void shiftSnapsALineBeingDrawn() {
+        QFETCH(QString, kind);
+        QFETCH(int, angle);
+        QFETCH(QPointF, snapped);
+        QTemporaryDir dir;
+        QSettings settings(dir.filePath("settings.ini"), QSettings::IniFormat);
+        ToolSettingsManager manager(settings);
+        manager.update_settings(kind, {{"draw_mode", "line"}});
+        manager.set_shift_line_angle(angle);
+        CanvasScene scene(gradient_image(), QRectF(0, 0, W, H), false);
+        auto ctx = canvas_context(scene);
+        ctx.settings_manager = &manager;
+        std::unique_ptr<Tool> tool = kind == "pen" ? std::unique_ptr<Tool>(new PenTool) : std::unique_ptr<Tool>(new HighlighterTool);
+        const auto close = [](const QPointF &a, const QPointF &b) { return QLineF(a, b).length() < 1e-9; };
+
+        // Outside a drag there is nothing to snap.
+        tool->on_shift_changed(true, ctx);
+        tool->on_press(QPointF(100, 100), Qt::LeftButton, ctx);
+        tool->on_move(QPointF(200, 180), ctx);
+        LineItem *line = nullptr;
+        for (auto *item : scene.items())
+            if (auto *found = dynamic_cast<LineItem *>(item)) line = found;
+        QVERIFY(line);
+        QCOMPARE(line->end_pos, QPointF(200, 180));
+        tool->on_shift_changed(true, ctx);
+        QVERIFY2(close(line->end_pos, snapped), qPrintable(QString("%1, %2").arg(line->end_pos.x()).arg(line->end_pos.y())));
+        QCOMPARE(line->start_pos, QPointF(100, 100));
+        tool->on_shift_changed(false, ctx);
+        QCOMPARE(line->end_pos, QPointF(200, 180));
+        tool->on_shift_changed(true, ctx);
+        tool->on_release(QPointF(200, 180), ctx);
+        QVERIFY(close(line->end_pos, snapped));
+        QCOMPARE(line->path().elementCount(), 2);
     }
 
     // Focus stolen while the button was down: the release never arrives. The next press keeps the

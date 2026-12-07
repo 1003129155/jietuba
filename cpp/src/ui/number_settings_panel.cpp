@@ -209,8 +209,8 @@ void NumberSettingsPanel::build_label_section(QHBoxLayout *layout) {
     set_own_style(label_icon_, "background: transparent;");
     add(label_icon_);
     label_font_combo = new PillComboBox;
-    label_font_combo->addItems(get_available_text_fonts());
-    label_font_combo->setCurrentText(get_default_text_font_for_language());
+    add_font_families(label_font_combo);
+    select_font_family(label_font_combo, get_default_text_font_for_language());
     label_font_combo->setToolTip(TextSettingsPanel::tr_text("Font"));
     label_font_combo->setMaxVisibleItems(15);
     add(label_font_combo);
@@ -233,7 +233,7 @@ void NumberSettingsPanel::build_label_section(QHBoxLayout *layout) {
     label_arrow_combo->setItemDelegate(new StylePreviewDelegate(label_arrow_combo));
     label_arrow_combo->setToolTip(i18n_tr("Arrow Style", "ArrowSettingsPanel"));
     add(label_arrow_combo);
-    connect(label_font_combo, &QComboBox::currentTextChanged, this, &NumberSettingsPanel::label_font_changed);
+    connect(label_font_combo, &QComboBox::currentIndexChanged, this, [this](int index) { emit label_font_changed(font_family_at(label_font_combo, index)); });
     connect(label_size_combo, &QComboBox::currentIndexChanged, this, &NumberSettingsPanel::label_size_changed);
     connect(label_outline_btn, &QPushButton::toggled, this, &NumberSettingsPanel::label_outline_changed);
     connect(label_guide_btn, &QPushButton::toggled, this, &NumberSettingsPanel::label_guide_changed);
@@ -247,7 +247,7 @@ void NumberSettingsPanel::apply_label_section_scale() {
     label_icon_->setFixedSize(icon, button);
     label_icon_->setPixmap(render_label_section_icon(icon, ratio));
     label_font_combo->setFixedWidth(scaled(BASE_FONT_COMBO_WIDTH));
-    label_font_combo->view()->setMinimumWidth(scaled(BASE_FONT_VIEW_WIDTH));
+    label_font_combo->view()->setMinimumWidth(scaled(BASE_FONT_MENU_WIDTH));
     label_outline_btn->setIcon(QIcon(render_label_outline_icon(icon, ratio)));
     label_guide_btn->setIcon(QIcon(render_label_guide_icon(icon, ratio)));
     for (auto *b : {label_outline_btn, label_guide_btn}) {
@@ -276,8 +276,7 @@ void NumberSettingsPanel::set_label_state(const QString &font_family, int size_l
     const QSignalBlocker font_block(label_font_combo), size_block(label_size_combo), outline_block(label_outline_btn), guide_block(label_guide_btn),
         arrow_block(label_arrow_combo);
     if (const int index = label_arrow_combo->findData(arrow_style); index >= 0) label_arrow_combo->setCurrentIndex(index);
-    if (label_font_combo->findText(font_family) < 0) label_font_combo->addItem(font_family);
-    label_font_combo->setCurrentText(font_family);
+    select_font_family(label_font_combo, font_family);
     label_size_combo->setCurrentIndex(std::clamp(size_level, 0, label_size_combo->count() - 1));
     label_outline_btn->setChecked(outline);
     label_guide_btn->setChecked(guide);

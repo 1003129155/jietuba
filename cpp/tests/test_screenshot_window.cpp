@@ -56,6 +56,7 @@
 #include "text_recognition/recognizer.h"
 #include "text_recognition/result_window.h"
 #include "translation/overlay_translation_session.h"
+#include "translation/setup_prompt.h"
 #include "translation/translation_manager.h"
 #include "upload/s3_target.h"
 #include <QClipboard>
@@ -82,6 +83,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QWindow>
 #include <atomic>
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -180,6 +182,25 @@ void answer_file_dialog(const QString &path, const QString &filter = {}, QString
         static_cast<QDialog *>(dialog)->accept();
     });
     timer->start(50);
+}
+
+// Runs action on the next modal dialog once it shows. One left open is declined after ten seconds,
+// so a test never waits for a person.
+void on_next_question(const std::function<void(QDialog *)> &action) {
+    auto *timer = new QTimer;
+    auto started = std::make_shared<QElapsedTimer>();
+    started->start();
+    QObject::connect(timer, &QTimer::timeout, [timer, action, started] {
+        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        const bool give_up = started->elapsed() > 10000;
+        if ((!dialog || !dialog->isVisible()) && !give_up) return;
+        timer->stop();
+        timer->deleteLater();
+        if (!dialog) return;
+        if (give_up) dialog->reject();
+        else action(dialog);
+    });
+    timer->start(10);
 }
 
 template <typename T>
@@ -837,6 +858,48 @@ private slots:
         QCOMPARE(get_last_region(), std::optional<QRect>(QRect(50, 40, 200, 150)));
     }
 
+    // An engine not set up is said before anything is recognized. Cancel leaves the capture as it was; Open
+    // Settings ends it, since the settings window cannot show over it.
+    void anEngineNotSetUpOffersItsSettingsBeforeRecognizing() {
+        config_->set_screenshot_translate_mode("overlay");
+        std::atomic_int recognized = 0;
+        set_recognizer_for_test([&recognized](const QImage &) {
+            ++recognized;
+            return OcrResult{};
+        });
+        int opened = 0;
+        set_translation_settings_opener([&opened] { ++opened; });
+        const auto restore = qScopeGuard([] {
+            set_recognizer_for_test({});
+            set_translation_settings_opener({});
+        });
+        const auto prompt = [] { return qobject_cast<StandardDialog *>(QApplication::activeModalWidget()); };
+        const auto press = [&prompt](const char *text) {
+            for (auto *button : prompt()->findChildren<QPushButton *>())
+                if (button->text() == i18n_tr(text, "OverlayTranslation")) return button->click();
+            QFAIL(text);
+        };
+        const QPointer<ScreenshotWindow> window = open_with_selection();
+        auto *session = window->action_handler->overlay_translation();
+        session->make_service = [] { return unconfigured_service(); };
+        window->toolbar->screenshot_translate_btn->click();
+        QTRY_VERIFY(prompt());
+        QCOMPARE(prompt()->parentWidget(), window.data());
+        QVERIFY(!session->shown() && !session->busy());
+        press("Cancel");
+        QTRY_VERIFY(!prompt());
+        QVERIFY(window && window->session_active());
+        QVERIFY(window->scene->selection_model->is_confirmed());
+        QCOMPARE(opened, 0);
+
+        window->toolbar->screenshot_translate_btn->click();
+        QTRY_VERIFY(prompt());
+        press("Open Settings");
+        QTRY_COMPARE(opened, 1);
+        QVERIFY(!window || !window->session_active());
+        QCOMPARE(recognized.load(), 0);
+    }
+
     // A translation laid over the selection goes on with its pin as a layer of its own: the pin's picture is
     // the capture as it was, the translation shows over it and switches off, and nothing is asked for again.
     void aTranslationOnTheCaptureGoesOnWithItsPin() {
@@ -956,6 +1019,71 @@ private slots:
         QCOMPARE(PinManager::instance()->count(), 1);
         QCOMPARE(PinManager::instance()->get_all_pins().first()->orig_size(), QSize(200, 20));
         QVERIFY(wait_for_clipboard_writes(10.0));
+    }
+
+    // The capture is a topmost tool window. The question belongs to it, so it shows above it and holds
+    // its keys: Esc pressed on the question declines the pin instead of ending the capture under it.
+    void theSmallPinQuestionShowsAboveTheCaptureAndTakesEsc() {
+        auto *window = open();
+        drag(window, QPoint(50, 40), QPoint(249, 59));
+        QString asked;
+        bool owned = false;
+        on_next_question([window, &asked, &owned](QDialog *dialog) {
+            asked = dialog->windowTitle();
+            owned = dialog->windowHandle() && dialog->windowHandle()->transientParent() == window->windowHandle();
+            QTest::keyClick(dialog, Qt::Key_Escape);
+        });
+        window->toolbar->pin_btn->click();
+        QCOMPARE(asked, i18n_tr("Pin Too Small", "PinWindow"));
+        QVERIFY(owned);
+        QVERIFY(window_);
+        QVERIFY(window->session_active());
+        QVERIFY(window->scene->selection_model->is_confirmed());
+        QCOMPARE(PinManager::instance()->count(), 0);
+    }
+
+    // A capture that ends anyway while the question is open takes the question with it: nothing is pinned.
+    void aCaptureEndingUnderTheSmallPinQuestionPinsNothing() {
+        auto *window = open();
+        drag(window, QPoint(50, 40), QPoint(249, 59));
+        QPointer<QDialog> question;
+        on_next_question([window, &question](QDialog *dialog) {
+            question = dialog;
+            window->cleanup_and_close();
+        });
+        window->toolbar->pin_btn->click();
+        QVERIFY(!window_);
+        QVERIFY(question.isNull());
+        QCOMPARE(PinManager::instance()->count(), 0);
+    }
+
+    // On Windows a native child takes the mouse over its whole area, even one transparent for it: once a
+    // question or a notice over the capture had made its overlays native, the selection could not be dragged.
+    void questionsAndNoticesOverTheCaptureLeaveItsWidgetsNonNative() {
+        config_->set_screenshot_translate_mode("overlay");
+        set_recognizer_for_test([](const QImage &) { return OcrResult{}; });
+        const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
+        auto *window = open();
+        const auto native_widgets = [window] {
+            int count = 0;
+            for (auto *child : window->findChildren<QWidget *>()) count += child->window() == window && child->testAttribute(Qt::WA_NativeWindow);
+            return count;
+        };
+        drag(window, QPoint(50, 40), QPoint(249, 59));
+        on_next_question([](QDialog *dialog) { dialog->reject(); });
+        window->toolbar->pin_btn->click();
+        QCOMPARE(PinManager::instance()->count(), 0);
+        QCOMPARE(native_widgets(), 0);
+
+        auto *session = window->action_handler->overlay_translation();
+        session->make_service = [] { return scripted_service([](const QString &text) { return translated_as(text); }); };
+        window->toolbar->screenshot_translate_btn->click();
+        QPointer<StandardDialog> notice;
+        QTRY_VERIFY((notice = window->findChild<StandardDialog *>()) && notice->isVisible());
+        notice->button_box->buttons().first()->click();
+        QTRY_VERIFY(!notice);
+        QVERIFY(window->session_active());
+        QCOMPARE(native_widgets(), 0);
     }
 
     // ---- The selection info panel ----
@@ -1380,8 +1508,13 @@ private slots:
         QCOMPARE(mosaic_style.size(), 1);
         emit toolbar->mosaic_panel->block_size_changed(14);
         QCOMPARE(setting("mosaic", "block_size").toInt(), 14);
-        emit toolbar->paint_panel->highlighter_mode_changed("rect");
+        toolbar->highlighter_btn->click();
+        emit toolbar->paint_panel->draw_mode_changed("rect");
         QCOMPARE(setting("highlighter", "draw_mode").toString(), QString("rect"));
+        toolbar->pen_btn->click();
+        emit toolbar->paint_panel->draw_mode_changed("line");
+        QCOMPARE(setting("pen", "draw_mode").toString(), QString("line"));
+        emit toolbar->paint_panel->draw_mode_changed("freehand");
         QSignalSpy next(toolbar, &Toolbar::number_next_changed);
         emit toolbar->number_panel->next_number_changed(5);
         QCOMPARE(next.size(), 1);

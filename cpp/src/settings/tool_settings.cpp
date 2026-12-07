@@ -338,6 +338,10 @@ void ToolSettingsManager::keep_older_hotkey_defaults() {
     }
     set_hotkey_defaults_version(CURRENT);
 }
+void ToolSettingsManager::split_clipboard_close_switch() {
+    if (qsettings.contains("clipboard/close_on_click_outside") || !qsettings.contains("clipboard/close_after_paste")) return;
+    set_clipboard_close_on_click_outside(get_clipboard_close_after_paste());
+}
 
 void ToolSettingsManager::use_settings_file(const QString &path) {
     qsettings.sync();
@@ -727,8 +731,12 @@ void ToolSettingsManager::add_translation_usage_chars(const QString &provider_id
 QString ToolSettingsManager::get_translation_target_lang() const {
     const auto saved = stored_translation_target_lang().toString();
     if (!saved.isEmpty()) return saved;
-    static const QMap<QString, QString> lang_map = {{"zh", "ZH"}, {"zh_TW", "ZH-HANT"}, {"ja", "JA"}, {"en", "EN"}};
-    return lang_map.value(I18nManager::get_system_language(), "EN");
+    return default_translation_target_lang(I18nManager::get_system_language());
+}
+
+QString ToolSettingsManager::default_translation_target_lang(const QString &system_language) {
+    static const QMap<QString, QString> lang_map = {{"zh", "ZH"}, {"zh_TW", "ZH-HANT"}, {"ja", "JA"}, {"ko", "KO"}, {"ru", "RU"}, {"en", "EN"}};
+    return lang_map.value(system_language, "EN");
 }
 
 QVariantMap ToolSettingsManager::get_translation_params() const {

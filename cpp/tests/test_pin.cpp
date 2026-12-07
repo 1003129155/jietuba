@@ -16,6 +16,7 @@
 #include "tools/number.h"
 #include "translation/overlay_translation.h"
 #include "translation/overlay_translation_session.h"
+#include "translation/setup_prompt.h"
 #include "translation/translation_dialog.h"
 #include "translation/translation_manager.h"
 #include "pin/pin_overlay_translation.h"
@@ -51,6 +52,7 @@
 #include "ui/paint_settings_panel.h"
 #include "ui/shape_settings_panel.h"
 #include "ui/text_settings_panel.h"
+#include "ui/watermark_input_dialog.h"
 #include "ui/watermark_settings_panel.h"
 #include <QApplication>
 #include <QClipboard>
@@ -2239,6 +2241,29 @@ private slots:
         QVERIFY(!other->is_closed() && !focused->is_closed());
     }
 
+    // Flipped, turned or zoomed under a resting mouse, the hover follows the annotation now under it.
+    void theHoverFollowsTheViewChangingUnderARestingMouse() {
+        auto *pin = make_pin();
+        QVERIFY(pin->canvas->activate_tool("rect"));
+        auto *scene = pin->canvas->scene;
+        auto *left = new RectItem(QRectF(30, 30, 50, 60), QPen(Qt::red, 4));
+        auto *right = new RectItem(QRectF(120, 30, 50, 60), QPen(Qt::red, 4));
+        scene->addItem(left);
+        scene->addItem(right);
+        auto *viewport = pin->view->viewport();
+        const auto rest = pin->view->mapFromScene(QPointF(50, 30));
+        QCursor::setPos(viewport->mapToGlobal(rest));
+        QMouseEvent move(QEvent::MouseMove, QPointF(rest), QPointF(viewport->mapToGlobal(rest)), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(viewport, &move);
+        QCOMPARE(left->selection_frame_style(), std::optional<Qt::PenStyle>(Qt::DashLine));
+        pin->flip_image_horizontal();
+        const auto under = scene->items(pin->view->mapToScene(rest));
+        QVERIFY2(under.contains(right) && !under.contains(left), "the flip puts the right rect under the mouse");
+        QCOMPARE(left->selection_frame_style(), std::optional<Qt::PenStyle>());
+        QCOMPARE(right->selection_frame_style(), std::optional<Qt::PenStyle>(Qt::DashLine));
+        QCOMPARE(viewport->cursor().shape(), Qt::SizeAllCursor);
+    }
+
     void editModeKeysLeaveTheToolBeforeClosing() {
         auto *pin = make_pin();
         QCursor::setPos(pin->mapToGlobal(QPoint(150, 100)));
@@ -3753,6 +3778,41 @@ private slots:
         QVERIFY(!WatermarkItem::find(scene));
     }
 
+    // The watermark text dialog leaves the pin usable, so the pin can be closed while it is open,
+    // taking its toolbar along. Confirming the text afterwards then has nothing to change.
+    void aPinClosedUnderTheWatermarkTextDialogTakesNothingDown() {
+        config_->set_screenshot_watermark_text("");
+        const QPointer<PinWindow> pin(make_pin(QSize(200, 150)));
+        pin->toggle_toolbar();
+        const QPointer<PinToolbar> toolbar(pin->toolbar);
+        bool asked = false, gone_before_ok = false;
+        QElapsedTimer waited;
+        QTimer poll;
+        poll.setInterval(10);
+        connect(&poll, &QTimer::timeout, this, [&] {
+            auto *dialog = qobject_cast<WatermarkInputDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            if (!asked) {
+                asked = true;
+                dialog->edit->setPlainText("LATE");
+                // As the tray's "close all pins" and the pin's own menu do.
+                pin->close_window();
+                waited.start();
+                return;
+            }
+            gone_before_ok = toolbar.isNull();
+            if (!gone_before_ok && waited.elapsed() < 5000) return;
+            poll.stop();
+            dialog->accept();
+        });
+        poll.start();
+        toolbar->more_btn->click();
+        toolbar->watermark_btn->click();
+        QVERIFY(asked);
+        QVERIFY(gone_before_ok);
+        QVERIFY(!pin || pin->is_closed());
+    }
+
     // The panels and the "..." popup are top-level windows without a parent and do not go with the toolbar;
     // closing the pin deletes each of them.
     void closingThePinDeletesTheToolbarSideWindows() {
@@ -4245,6 +4305,34 @@ private slots:
         QVERIFY(!translation->busy());
         QVERIFY(same_pixels(pin->get_current_image(), original));
         QVERIFY(pin_menu(pin).contains("Translate (Text Recognition)"));
+    }
+
+    // An engine not set up is said before anything is recognized; Open Settings leaves the pin open.
+    void aPinTranslationWithAnEngineNotSetUpOffersItsSettings() {
+        config_->set_screenshot_translate_mode("overlay");
+        std::atomic_int recognized = 0;
+        StandInEngine engine([&recognized](const QImage &) {
+            ++recognized;
+            return ocr_result({});
+        });
+        int opened = 0;
+        set_translation_settings_opener([&opened] { ++opened; });
+        const auto restore = qScopeGuard([] { set_translation_settings_opener({}); });
+        const QPointer<PinWindow> pin(make_pin());
+        pin->show();
+        auto *translation = pin->ensure_overlay_translation();
+        translation->session()->make_service = [] { return unconfigured_service(); };
+        QVERIFY(pin->start_overlay_translation());
+        StandardDialog *prompt = nullptr;
+        QTRY_VERIFY((prompt = qobject_cast<StandardDialog *>(QApplication::activeModalWidget())));
+        QCOMPARE(prompt->parentWidget(), pin.data());
+        QVERIFY(!translation->shown() && !translation->busy());
+        for (auto *button : prompt->findChildren<QPushButton *>())
+            if (button->text() == i18n_tr("Open Settings", "OverlayTranslation")) button->click();
+        QTRY_COMPARE(opened, 1);
+        QVERIFY(pin && !pin->is_closed());
+        QCOMPARE(recognized.load(), 0);
+        pin->close_window();
     }
 
     // A translation made on the capture goes on with the pin, as it was shown there, without

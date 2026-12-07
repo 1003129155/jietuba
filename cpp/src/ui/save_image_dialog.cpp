@@ -211,10 +211,10 @@ PathTagNameDialog::PathTagNameDialog(const QString &initial, QWidget *parent) : 
 }
 
 std::optional<QString> PathTagNameDialog::ask(QWidget *parent, const QString &initial) {
-    PathTagNameDialog dialog(initial, parent);
-    if (parent) dialog.move(parent->window()->geometry().center() - dialog.rect().center());
-    if (exec_dialog(&dialog, parent) != QDialog::Accepted) return std::nullopt;
-    return dialog.name_edit->text().trimmed();
+    GuardedDialog<PathTagNameDialog> dialog(initial, parent);
+    if (parent) dialog->move(parent->window()->geometry().center() - dialog->rect().center());
+    if (exec_dialog(dialog.get(), parent) != QDialog::Accepted) return std::nullopt;
+    return dialog->name_edit->text().trimmed();
 }
 
 PathTagChip::PathTagChip(const PathTag &tag, QWidget *parent) : QFrame(parent), tag(tag) {
@@ -966,14 +966,17 @@ std::pair<SaveImageDialog::Outcome, QString> SaveImageDialog::run(QWidget *paren
         show_warning_dialog(parent, tr_text("Save Failed"), tr_text("There is no image to save."));
         return {Outcome::CANCELLED, {}};
     }
-    SaveImageDialog dialog(image, base_name, config, parent);
+    GuardedDialog<SaveImageDialog> guarded(image, base_name, config, parent);
+    auto *dialog = guarded.get();
     // With no window to belong to it would open behind whatever the user is looking at.
-    if (!parent) QTimer::singleShot(0, &dialog, [&dialog] {
-            dialog.raise();
-            dialog.activateWindow();
+    if (!parent) QTimer::singleShot(0, dialog, [dialog] {
+            dialog->raise();
+            dialog->activateWindow();
         });
-    if (exec_dialog(&dialog, parent) == QDialog::Accepted) return {Outcome::SAVED, dialog.saved_path()};
-    return {dialog.switched_to_classic() ? Outcome::CLASSIC : Outcome::CANCELLED, {}};
+    const bool accepted = exec_dialog(dialog, parent) == QDialog::Accepted;
+    if (!guarded) return {Outcome::CANCELLED, {}};
+    if (accepted) return {Outcome::SAVED, dialog->saved_path()};
+    return {dialog->switched_to_classic() ? Outcome::CLASSIC : Outcome::CANCELLED, {}};
 }
 
 QString SaveImageDialog::file_name_problem(const QString &name) {

@@ -83,8 +83,9 @@ private slots:
         // Saving checks global hotkeys against the system; the default may be taken here.
         config_->set_hotkey("");
         config_->set_clipboard_hotkey("");
-        // Kept open after deactivation, which offscreen windows never get.
+        // Kept open after pasting and after deactivation.
         config_->set_clipboard_close_after_paste(false);
+        config_->set_clipboard_close_on_click_outside(false);
         QVERIFY(ClipboardManager::instance().is_available());
     }
 
@@ -282,7 +283,7 @@ private slots:
         qsizetype total = 0;
         for (const auto &group : order) total += groups.value(group).size();
         QCOMPARE(total, 1531);
-        for (const char *language : {"zh", "zh_TW", "en", "ja", "ko"}) {
+        for (const char *language : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
             const auto &names = emoji_names(language);
             for (const auto &group : order)
                 for (const auto &emoji : groups.value(group)) QVERIFY2(!emoji_name(names, emoji).isEmpty(), qPrintable(QString("%1 %2").arg(language, emoji)));

@@ -3082,6 +3082,10 @@ Replace it?</source>
         <translation>貼上後關閉視窗</translation>
     </message>
     <message>
+        <source>Close When Clicking Outside</source>
+        <translation>點擊視窗外時關閉</translation>
+    </message>
+    <message>
         <source>Move to Top After Paste</source>
         <translation>貼上後移到最前</translation>
     </message>
@@ -4266,6 +4270,10 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>關閉後可連續貼上多筆</translation>
     </message>
     <message>
+        <source>Turn off to keep it open while you use other windows</source>
+        <translation>關閉後切到其他視窗時也保持開啟</translation>
+    </message>
+    <message>
         <source>Move to Top After Paste</source>
         <translation>貼上後移到最前</translation>
     </message>
@@ -4501,6 +4509,18 @@ This action cannot be undone.</source>
     <message>
         <source>Rect Highlight</source>
         <translation>矩形螢光</translation>
+    </message>
+    <message>
+        <source>Freehand Line</source>
+        <translation>自由線</translation>
+    </message>
+    <message>
+        <source>Straight Line</source>
+        <translation>直線</translation>
+    </message>
+    <message>
+        <source>Straight Highlight</source>
+        <translation>直線螢光</translation>
     </message>
     <message>
         <source>Number Style</source>
@@ -6101,6 +6121,10 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>中</translation>
     </message>
     <message>
+        <source>Medium size</source>
+        <translation>中</translation>
+    </message>
+    <message>
         <source>Large</source>
         <translation>大</translation>
     </message>
@@ -7248,12 +7272,12 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>上次截圖結束時帶有浮水印，這次就加上同樣的浮水印，時間更新為這次的時間；上次沒有就不加。用滑鼠快速鍵擷取的截圖也一樣。</translation>
     </message>
     <message>
-        <source>Straight Lines with Shift</source>
-        <translation>按住 Shift 畫直線</translation>
+        <source>Line Snap Angle with Shift</source>
+        <translation>Shift 直線對齊角度</translation>
     </message>
     <message>
-        <source>Hold Shift while drawing with the pen or highlighter to draw a straight line from that point. Release Shift to keep drawing freely.</source>
-        <translation>用畫筆或螢光筆畫的過程中按住 Shift，從目前位置拉出直線；鬆開 Shift 後接著自由畫。</translation>
+        <source>Hold Shift while drawing a pen or highlighter line, or dragging its end, to snap its direction to this angle.</source>
+        <translation>畫筆和螢光筆按住 Shift 畫直線或拖曳端點時，方向按這個角度對齊。</translation>
     </message>
     <message>
         <source>Horizontal or Vertical</source>
@@ -8176,6 +8200,22 @@ Replace it?</source>
 </context>
 <context>
     <name>OverlayTranslation</name>
+    <message>
+        <source>Translation</source>
+        <translation>翻譯</translation>
+    </message>
+    <message>
+        <source>The translation engine is not set up yet. Set it up in Settings, then translate again.</source>
+        <translation>翻譯引擎尚未設定。請先在設定中完成設定，再重新翻譯。</translation>
+    </message>
+    <message>
+        <source>Open Settings</source>
+        <translation>開啟設定</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
     <message>
         <source>The translation service is not configured yet.</source>
         <translation>翻譯服務尚未設定。</translation>

@@ -282,9 +282,9 @@ void PpocrModelDialog::on_progress() {
 }
 
 void PpocrModelDialog::add_local() {
-    PpocrImportForm form(this);
-    if (exec_dialog(&form) != QDialog::Accepted) return;
-    const QString name = form.name(), det = form.det(), rec = form.rec(), dict = form.dict();
+    GuardedDialog<PpocrImportForm> form(this);
+    if (exec_dialog(form.get()) != QDialog::Accepted) return;
+    const QString name = form->name(), det = form->det(), rec = form->rec(), dict = form->dict();
     importing_ = true;
     status_->setText(tr_text("Checking %1...").replace("%1", name));
     fill();

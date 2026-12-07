@@ -71,6 +71,8 @@ PreviewConfig preview_config(ToolSettingsManager *config, const QVariantMap &val
         if (config->qsettings.contains(key)) preview.settings->setValue(key, config->qsettings.value(key));
     for (auto it = values.begin(); it != values.end(); ++it) preview.settings->setValue(it.key(), it.value());
     preview.config = std::make_unique<ToolSettingsManager>(*preview.settings);
+    // A file from an earlier version is read as an upgrade reads it.
+    preview.config->split_clipboard_close_switch();
     return preview;
 }
 }

@@ -79,9 +79,9 @@ QString get_clipboard_db_path(SettingsDialog *dialog) {
 }
 
 void manage_special_paste(SettingsDialog *dialog) {
-    SpecialPasteDialog editor(dialog->clipboard_special_paste_entries.value_or(special_paste::load(dialog->config_manager)), dialog);
-    if (exec_dialog(&editor) == QDialog::Accepted) {
-        dialog->clipboard_special_paste_entries = editor.entries();
+    GuardedDialog<SpecialPasteDialog> editor(dialog->clipboard_special_paste_entries.value_or(special_paste::load(dialog->config_manager)), dialog);
+    if (exec_dialog(editor.get()) == QDialog::Accepted) {
+        dialog->clipboard_special_paste_entries = editor->entries();
         dialog->schedule_save();
     }
 }
@@ -533,7 +533,7 @@ void build_separator_card(SettingsDialog *dialog, SettingsCardGroup *grp) {
 const std::set<QString> CLIPBOARD_BEHAVIOR_KEYS = {
     "clipboard_open_position", "clipboard_group_bar_position", "clipboard_preserve_search", "clipboard_show_metadata",
     "clipboard_display_lines", "clipboard_image_size", "clipboard_hide_grouped_in_history", "clipboard_group_add_position", "clipboard_auto_paste",
-    "clipboard_close_after_paste", "clipboard_move_to_top_on_paste", "clipboard_paste_with_html", "clipboard_multi_paste_order",
+    "clipboard_close_after_paste", "clipboard_close_on_click_outside", "clipboard_move_to_top_on_paste", "clipboard_paste_with_html", "clipboard_multi_paste_order",
     "clipboard_multi_paste_keep_merged", "clipboard_record_private",
 };
 
@@ -712,6 +712,7 @@ PageBuild create_clipboard_page(SettingsDialog *dialog) {
     auto *grp_paste = new SettingsCardGroup(dialog->tr_text("Paste"), view, "clipboard");
     add_switch_card(dialog, grp_paste, FluentIcon::Paste, "Auto Paste After Selection", "Automatically send Ctrl+V after selecting an item", "clipboard_auto_paste");
     add_switch_card(dialog, grp_paste, FluentIcon::Close, "Close After Paste", "Turn off to paste several items in a row", "clipboard_close_after_paste");
+    add_switch_card(dialog, grp_paste, FluentIcon::Hide, "Close When Clicking Outside", "Turn off to keep it open while you use other windows", "clipboard_close_on_click_outside");
     add_switch_card(dialog, grp_paste, FluentIcon::History, "Move to Top After Paste", "A pasted item moves to the top of the history", "clipboard_move_to_top_on_paste");
     add_switch_card(dialog, grp_paste, FluentIcon::Font, "Paste with Format", "Keep fonts, colors and links when pasting formatted text", "clipboard_paste_with_html");
     layout->addWidget(grp_paste);

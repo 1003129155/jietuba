@@ -14,12 +14,8 @@ class QGraphicsScene;
 
 namespace jietuba {
 enum class SelectionMode { NONE, HOVER, SELECTED, EDITING, DRAGGING_MOVE, DRAGGING_HANDLE, CLICKING_HANDLE };
-enum class ItemType { PATH, SHAPE, ARROW, TEXT, NUMBER, OTHER };
 
-// Which items can be selected and edited with the current tool:
-// pen/highlighter strokes need Ctrl+click; shapes,
-// arrows, text and numbers are selected by a plain click of the matching tool;
-// with no tool active, drawings are not selectable so the selection moves instead.
+// Which annotations the current tool selects and edits (see can_select_item and AnnotationInfo).
 class SmartEditController : public QObject {
     Q_OBJECT
 public:
@@ -27,16 +23,20 @@ public:
     // Releases session references so a stale controller ignores late signals.
     void cleanup();
     void set_tool(const QString &tool_id);
-    ItemType get_item_type(QGraphicsItem *item) const;
     // The tool whose defaults the item was created with.
     std::optional<QString> get_item_tool_id(QGraphicsItem *item) const;
     // A host-enabled temporary edit of an item owned by another tool.
     bool is_cross_tool_selection() const;
+    // Ctrl, where the host allows it, picks any annotation. Freehand strokes are picked only with
+    // Ctrl; anything else by a plain click of the tool that draws it, unless that tool draws freehand.
     bool can_select_item(QGraphicsItem *item, Qt::KeyboardModifiers modifiers) const;
-    // Whether a press with hover_modifiers would take the item: the move cursor and hover frame.
+    // Whether the item shows the move cursor and hover frame: a press with hover_modifiers where the
+    // mouse rests would take it.
     bool can_show_hover_cursor(QGraphicsItem *item) const;
 
+    // Moves the hover to the item a press here would take, even one below other items. True when there is one.
     bool handle_hover(const QPointF &pos, const QPointF &scene_pos);
+    void clear_hover();
     // true intercepts drawing.
     bool handle_press(const QPointF &pos, const QPointF &scene_pos, Qt::MouseButton button, Qt::KeyboardModifiers modifiers);
     bool handle_move(const QPointF &pos, const QPointF &scene_pos);
@@ -48,6 +48,8 @@ public:
     void delete_selected(bool suppress_block = false, bool renumber_numbers = false);
     bool handle_edit_press(const QPointF &scene_pos, const QPointF &view_pos, Qt::MouseButton button, Qt::KeyboardModifiers modifiers);
     bool handle_edit_move(const QPointF &scene_pos);
+    // Shift went down or up between mouse moves: a line end being dragged snaps or lets go at once.
+    void handle_shift_changed(bool held);
     bool handle_edit_release(const QPointF &scene_pos, Qt::MouseButton button);
     QGraphicsItem *get_selected_item() const { return selected_item(); }
     std::optional<QVariantMap> capture_layer_state(QGraphicsItem *item) const;
@@ -80,6 +82,7 @@ public:
     // Set after a manual deselection so that click does not also start drawing.
     bool just_cleared_selection = false;
     bool keep_ratio = false;
+    QPointF handle_drag_pos;  // where the handle drag is now
 signals:
     void selection_changed(QGraphicsItem *item);
     void hover_changed(QGraphicsItem *item);
@@ -88,10 +91,16 @@ signals:
     // (like a toolbar click). Handled before select_item(), since switching tools clears the selection.
     void tool_switch_requested(const QString &tool_id);
 private:
+    // The item a press would take among the annotations at a point, topmost first: the selected item
+    // or the first the current tool picks. The index is how many annotations lie above it.
+    std::pair<QGraphicsItem *, qsizetype> pick(const QList<QGraphicsItem *> &annotations, Qt::KeyboardModifiers modifiers) const;
+    void set_hovered_item(QGraphicsItem *item);
     // The selected item's state as a press finds it, for the move it may start.
     void capture_press_state();
     void repaint_handles();
     void on_undo_index_changed();
+    // A new draw mode of the current tool drops a selection it no longer picks.
+    void on_tool_settings_changed(const QString &tool_id, const QVariantMap &settings);
     void sync_arrow_panel_state(QGraphicsItem *arrow_item);
     // Unfolds the number panel's label and pointer part while the selected number has either, or is being labelled.
     void sync_number_panel_state();
@@ -102,5 +111,8 @@ private:
     std::optional<EditHandle> active_click_handle_;
     TrackedPointer selected_item_;
     QMetaObject::Connection undo_connection_;
+    QMetaObject::Connection settings_connection_;
+    // The current tool's draw mode as last seen, to tell a mode change from other setting changes.
+    QString draw_mode_;
 };
 }

@@ -33,6 +33,8 @@ const QHash<QString, const char *> HOTKEY_DEFAULTS_SINCE_222 = {
     {"clipboard_hotkey", "ctrl+3"}, {"pin_clipboard_hotkey", "ctrl+2"}, {"translation_hotkey", "ctrl+4"}};
 // Defaults C++ changed in 2.2.5: the settings window is built when first opened.
 const QHash<QString, bool> SWITCH_DEFAULTS_SINCE_225 = {{"preload_settings", false}};
+// Defaults C++ changed in 2.2.6: Shift lines snap every 15 degrees.
+const QHash<QString, int> NUMBER_DEFAULTS_SINCE_226 = {{"shift_line_angle", 15}};
 }
 class ParityTests : public QObject {
     Q_OBJECT
@@ -185,6 +187,8 @@ private slots:
                 QCOMPARE(config.get_app_setting(it.key()).toString(), QString(changed.value()));
             } else if (const auto changed_switch = SWITCH_DEFAULTS_SINCE_225.find(it.key()); changed_switch != SWITCH_DEFAULTS_SINCE_225.end()) {
                 QCOMPARE(config.get_app_setting(it.key()).toBool(), changed_switch.value());
+            } else if (const auto changed_number = NUMBER_DEFAULTS_SINCE_226.find(it.key()); changed_number != NUMBER_DEFAULTS_SINCE_226.end()) {
+                QCOMPARE(config.get_app_setting(it.key()).toInt(), changed_number.value());
             } else if (it.key() == "log_dir") {
                 // The fixture holds a placeholder: the folder depends on the machine.
                 QCOMPARE(config.get_app_setting(it.key()).toString(), QDir::toNativeSeparators(get_log_dir()));
