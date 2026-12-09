@@ -14,6 +14,7 @@
 #include "core/shortcut_manager.h"
 #include "main_app.h"
 #include "pin/pin_manager.h"
+#include "pin/pin_window.h"
 #include "settings/tool_settings.h"
 #include "stitch/scroll_window.h"
 #include "text_recognition/result_window.h"
@@ -65,6 +66,14 @@ QRect desktop_bounds() {
 }
 
 void flush_desktop() { DwmFlush(); }
+
+void translate_quick_capture(const QImage &image, const QPoint &position, ToolSettingsManager *config) {
+    if (config->get_screenshot_translate_mode() == "compare") {
+        TranslationManager::instance()->translate_from_image(QPixmap::fromImage(image), config->get_translation_request_params());
+    } else if (auto *pin = PinManager::instance()->create_pin(image, position, config)) {
+        pin->start_overlay_translation();
+    }
+}
 
 void QuickCaptureWorker::run() {
     try {
@@ -244,7 +253,7 @@ void QuickCaptureController::deliver(const QImage &captured_image, const QRectF 
         } else if (action == "quick_save") {
             quick_save(WatermarkTool::apply_to_image(captured_image, config));
         } else if (action == "translate") {
-            TranslationManager::instance()->translate_from_image(QPixmap::fromImage(captured_image), config->get_translation_request_params());
+            translate_quick_capture(captured_image, region.topLeft(), config);
         } else if (action == "ocr") {
             // As the toolbar's text recognition: a result window or a direct copy per settings.
             if (config->get_ocr_copy_directly_enabled()) copy_text_recognition(captured_image);

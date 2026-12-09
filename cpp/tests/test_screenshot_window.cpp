@@ -13,6 +13,7 @@
 #include "canvas/smart_edit_controller.h"
 #include "canvas/view.h"
 #include "capture/msaa_element_finder.h"
+#include "capture/quick_capture_controller.h"
 #include "capture/window_finder.h"
 #include "core/clipboard_utils.h"
 #include "ocr/ocr_manager.h"
@@ -933,6 +934,48 @@ private slots:
         QTRY_COMPARE(opened, 1);
         QVERIFY(!window || !window->session_active());
         QCOMPARE(recognized.load(), 0);
+    }
+
+    void quickTranslationUsesTheComparisonDialogByDefault() {
+        set_recognizer_for_test([](const QImage &) { return OcrResult{}; });
+        const auto restore = qScopeGuard([] {
+            TranslationManager::cleanup();
+            set_recognizer_for_test({});
+        });
+        translate_quick_capture(capture_image(), QPoint(50, 40), config_);
+        QVERIFY(TranslationManager::instance()->is_dialog_open());
+        QCOMPARE(PinManager::instance()->count(), 0);
+    }
+
+    void quickTranslationOverlaysThePinAtTheSelection() {
+        config_->set_screenshot_translate_mode("overlay");
+        set_recognizer_for_test([](const QImage &) {
+            OcrResult result;
+            result.data = {OcrLine{{QPointF(20, 20), QPointF(170, 20), QPointF(170, 44), QPointF(20, 44)}, "Settings"}};
+            return result;
+        });
+        auto *pins = PinManager::instance();
+        const auto connection = connect(pins, &PinManager::pin_created, this, [](PinWindow *pin) {
+            pin->ensure_overlay_translation()->session()->make_service = [] {
+                return scripted_service([](const QString &) { return translated_as("Options"); });
+            };
+        });
+        const auto restore = qScopeGuard([&] {
+            disconnect(connection);
+            set_recognizer_for_test({});
+        });
+        const auto image = capture_image();
+        const QPoint position(50, 40);
+        translate_quick_capture(image, position, config_);
+        QCOMPARE(pins->count(), 1);
+        auto *pin = pins->get_all_pins().first();
+        QCOMPARE(pin->geometry(), QRect(position, image.size()));
+        auto *overlay = pin->overlay_translation();
+        QVERIFY(overlay);
+        QTRY_VERIFY(!overlay->busy());
+        QVERIFY(overlay->shown());
+        QCOMPARE(overlay->session()->blocks().size(), 1);
+        QCOMPARE(overlay->session()->blocks().first().translated, QString("Options"));
     }
 
     // A translation laid over the selection goes on with its pin as a layer of its own: the pin's picture is
