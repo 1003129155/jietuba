@@ -6028,6 +6028,18 @@ Replace: move the current data there; the data already in that folder will be de
 <context>
     <name>TextRecognitionWindow</name>
     <message>
+        <source>Translate again</source>
+        <translation>再翻訳</translation>
+    </message>
+    <message>
+        <source>%1 cells could not be translated and kept their original text.</source>
+        <translation>%1 個のセルを翻訳できなかったため、元のテキストを残しました。</translation>
+    </message>
+    <message>
+        <source>Hide translation</source>
+        <translation>訳文を隠す</translation>
+    </message>
+    <message>
         <source>Text recognition</source>
         <translation>文字認識</translation>
     </message>

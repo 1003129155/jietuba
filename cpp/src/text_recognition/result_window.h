@@ -8,16 +8,18 @@
 #include <QPointer>
 #include <QRect>
 #include <map>
+#include <memory>
 #include <optional>
 
+class QBoxLayout;
 class QFrame;
 class QMenu;
 class QSplitter;
 class QStackedWidget;
-class QTimer;
 
 namespace jietuba {
 class CaptionLabel;
+class ComboBox;
 class LabeledSwitch;
 class OriginalImageView;
 class RecognitionStatusIcon;
@@ -27,6 +29,8 @@ class ResultZoom;
 class SegmentedWidget;
 class TextEdit;
 class TitleBarPinButton;
+class TranslationService;
+class TranslationWorker;
 
 class RecognitionCommandButton : public TransparentPushButton {
     Q_OBJECT
@@ -77,6 +81,10 @@ public:
     TextEdit *text_edit;
     RecognitionCommandButton *layout_button;
     RecognitionCommandButton *copy_button;
+    RecognitionCommandButton *translate_button;
+    TextEdit *translation_edit = nullptr;
+    RecognizedTableView *translation_table = nullptr;
+    std::shared_ptr<TranslationService> translation_service;
     LabeledSwitch *copy_directly_switch;
     // When enabled, Copy also closes the window.
     LabeledSwitch *close_after_copy_switch;
@@ -99,7 +107,7 @@ private:
     void apply_theme();
     void apply_text_theme();
     // Places by the configured position, shrinking on small screens.
-    void place();
+    void place(QBoxLayout *tools);
     void on_toggle_pin(bool checked);
     void update_pin_tooltip();
     void show_layout_menu();
@@ -128,7 +136,20 @@ private:
     void record_text_state();
     // Widens the window once so the table fits, up to most of the screen.
     void fit_table_width();
-    void copy();
+    void copy(bool translation);
+    void create_translation_panel();
+    void toggle_translation();
+    void translate_result();
+    void clear_translation();
+    void show_translated_table(const text_table::Table &table, int failed, const QString &error);
+    CaptionLabel *translation_notice_ = nullptr;
+
+    QSplitter *translation_splitter_ = nullptr;
+    ComboBox *target_language_ = nullptr;
+    RecognitionCommandButton *retry_translation_ = nullptr;
+    RecognitionCommandButton *copy_translation_ = nullptr;
+    QPointer<TranslationWorker> translation_worker_;
+    QRect before_translation_, expanded_geometry_;
 
     std::optional<QRect> anchor_;
     QVector<OcrTextLine> lines_;
@@ -147,11 +168,10 @@ private:
     QStackedWidget *pages_ = nullptr;
     QFrame *table_card_ = nullptr;
     RecognitionStatusIcon *status_icon_ = nullptr;
-    QTimer *copy_feedback_timer_ = nullptr;
     ResultZoom *text_zoom_ = nullptr;
     bool table_fitted_ = false;
     // Closing from Copy: the clipboard already holds the result.
-    bool closing_after_copy_ = false;
+    bool skip_copy_on_close_ = false;
 };
 
 // Shows "Recognizing..." while recognizing, then copies the result and shows the

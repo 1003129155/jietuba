@@ -6017,6 +6017,18 @@ Replace: move the current data there; the data already in that folder will be de
 <context>
     <name>TextRecognitionWindow</name>
     <message>
+        <source>Translate again</source>
+        <translation>다시 번역</translation>
+    </message>
+    <message>
+        <source>%1 cells could not be translated and kept their original text.</source>
+        <translation>셀 %1개를 번역하지 못해 원문을 유지했습니다.</translation>
+    </message>
+    <message>
+        <source>Hide translation</source>
+        <translation>번역문 숨기기</translation>
+    </message>
+    <message>
         <source>Text recognition</source>
         <translation>텍스트 인식</translation>
     </message>
