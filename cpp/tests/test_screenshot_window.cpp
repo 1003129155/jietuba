@@ -12,6 +12,8 @@
 #include "canvas/selection_model.h"
 #include "canvas/smart_edit_controller.h"
 #include "canvas/view.h"
+#include "capture/msaa_element_finder.h"
+#include "capture/window_finder.h"
 #include "core/clipboard_utils.h"
 #include "ocr/ocr_manager.h"
 #include "core/last_capture_region.h"
@@ -585,6 +587,39 @@ private slots:
         send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, QPoint(120, 100), Qt::LeftButton);
         QCOMPARE(ended.count(), 1);
         QCOMPARE(saved_files().size(), 1);
+    }
+
+    void aDoubleClickCanConfirmSmartSelectionAndRunItsBinding() {
+        config_->set_app_setting("mouse_capture_copy", "");
+        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
+        auto *window = open();
+        window->view->smart_selection_enabled = window->view->smart_selection_drills_to_elements = true;
+        window->view->window_finder = std::make_unique<WindowFinder>();
+        window->view->window_finder->windows = {{100, {0, 0, W, H}, "fixture"}};
+        window->view->use_element_finder(std::make_unique<MSAAElementFinder>(window->view, [](quintptr, int, int, bool) {
+            return std::vector<MSAAElementSnapshot>{{{50, 40, 250, 190}, 0}};
+        }));
+        const QPoint point(120, 100);
+        QTRY_COMPARE(window->view->get_smart_selection_rect(point), QRectF(50, 40, 200, 150));
+        click(window, point);
+        QVERIFY(window->scene->selection_model->is_confirmed());
+        QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 200, 150));
+        QVERIFY(saved_files().isEmpty());
+        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, point, Qt::LeftButton);
+        QCOMPARE(saved_files().size(), 1);
+        QCOMPARE(QImage(QDir(dir_.filePath("captures")).filePath(saved_files().first())).size(), QSize(200, 150));
+    }
+
+    void aSelectionDragDoesNotArmDoubleClick() {
+        config_->set_app_setting("mouse_capture_copy", "");
+        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
+        auto *window = open();
+        window->view->smart_selection_enabled = true;
+        const QPoint start(50, 40);
+        drag(window, start, QPoint(249, 189));
+        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, start, Qt::LeftButton);
+        QVERIFY(window->session_active());
+        QVERIFY(saved_files().isEmpty());
     }
 
     void aDoubleClickOnANumbersLabelSelectsItsText() {
