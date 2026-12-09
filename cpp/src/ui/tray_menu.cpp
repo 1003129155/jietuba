@@ -126,6 +126,25 @@ void CustomTrayMenu::mouseReleaseEvent(QMouseEvent *event) {
     QMenu::mouseReleaseEvent(event);
 }
 
+void CustomTrayMenu::add_direct_copy_actions(ToolSettingsManager *config) {
+    // 直接复制会跳过结果窗口。仅在开启时提供关闭入口，沿用设置页的名称。
+    const auto add = [this, config](const char *title, bool enabled, auto changed, auto setter) {
+        auto *action = addAction(i18n_tr(title, "SettingsDialog"));
+        action->setCheckable(true);
+        const auto refresh = [action](bool on) {
+            action->setChecked(on);
+            action->setVisible(on);
+        };
+        refresh(enabled);
+        connect(config, changed, action, refresh);
+        connect(action, &QAction::triggered, config, setter);
+    };
+    add("Copy Recognized Text Directly", config->get_ocr_copy_directly_enabled(),
+        &ToolSettingsManager::ocr_copy_directly_enabled_changed, &ToolSettingsManager::set_ocr_copy_directly_enabled);
+    add("Copy a Single Code Directly", config->get_barcode_copy_single_enabled(),
+        &ToolSettingsManager::barcode_copy_single_enabled_changed, &ToolSettingsManager::set_barcode_copy_single_enabled);
+}
+
 QMenu *create_tray_menu(MainApp *app) {
     auto *menu = new CustomTrayMenu();
     menu->setStyleSheet(menu_style());
@@ -176,6 +195,7 @@ QMenu *create_tray_menu(MainApp *app) {
     action_clipboard_monitor->setChecked(app->config_manager->get_clipboard_enabled());
     QObject::connect(action_clipboard_monitor, &QAction::triggered, app, &MainApp::set_clipboard_enabled);
     menu->addAction(action_clipboard_monitor);
+    menu->add_direct_copy_actions(app->config_manager);
 
     menu->addSeparator();
     add_pin_actions(menu);

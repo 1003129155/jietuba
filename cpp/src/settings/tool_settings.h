@@ -155,6 +155,18 @@ private: \
 public:
 #define JIETUBA_SETTER_Gen(accessor, path, Type) \
     void set_##accessor(const Type &value) { qsettings.setValue(QStringLiteral(path), QVariant::fromValue(value)); }
+    // 按名写入保留原值。窗口同步开关时会再次调用类型化 setter，同值时避免回写。
+#define JIETUBA_SETTER_Notify(accessor, path, Type) \
+private: \
+    void store_##accessor(const QVariant &value, bool by_name) { \
+        const auto before = get_##accessor(); \
+        const auto after = setting_detail::cast<Type>(value); \
+        if (!by_name && before == after && qsettings.contains(QStringLiteral(path))) return; \
+        qsettings.setValue(QStringLiteral(path), value); \
+        if (before != after) emit accessor##_changed(after); \
+    } \
+public: \
+    void set_##accessor(const Type &value) { store_##accessor(QVariant::fromValue(value), false); }
 #define JIETUBA_SETTER_Trim(accessor, path, Type) \
     void set_##accessor(const QString &value) { qsettings.setValue(QStringLiteral(path), value.trimmed()); }
 #define JIETUBA_SETTER_Own(accessor, path, Type) \
@@ -171,6 +183,7 @@ public:
 #undef JIETUBA_GETTER_Gen
 #undef JIETUBA_GETTER_Own
 #undef JIETUBA_SETTER_Gen
+#undef JIETUBA_SETTER_Notify
 #undef JIETUBA_SETTER_Trim
 #undef JIETUBA_SETTER_Own
 #undef JIETUBA_SETTER_None
@@ -255,6 +268,8 @@ public:
     inline static const QStringList CLIPBOARD_IMAGE_SIZES = {"small", "medium", "large"};
     inline static const QStringList CLIPBOARD_MULTI_PASTE_ORDERS = {"oldest_first", "newest_first"};
 signals:
+    void ocr_copy_directly_enabled_changed(bool enabled);
+    void barcode_copy_single_enabled_changed(bool enabled);
     void settings_changed(QString tool, QVariantMap settings);
 private:
     void _load_tool_settings(ToolSettings &tool);

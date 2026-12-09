@@ -101,11 +101,18 @@ void on_ocr_engine_activated(SettingsDialog *dialog) {
     else combo->setProperty("selected", data);
 }
 
-SwitchSettingCard *switch_card(SettingsDialog *dialog, SettingsCardGroup *group, FluentIcon icon, const char *title, const char *content, bool checked, const QString &attr) {
+SwitchSettingCard *switch_card(SettingsDialog *dialog, SettingsCardGroup *group, FluentIcon icon, const char *title, const char *content, bool checked,
+                               const QString &attr, void (ToolSettingsManager::*changed)(bool) = nullptr) {
     auto *card = new SwitchSettingCard(icon, dialog->tr_text(title), dialog->tr_text(content), group);
     card->setChecked(checked);
     dialog->set_attr(attr, card);
     group->addSettingCard(card);
+    // 外部修改只同步这一项，避免延迟保存覆盖托盘操作或丢失其他编辑。
+    if (changed) QObject::connect(dialog->config_manager, changed, card, [dialog, card, attr](bool on) {
+        const QSignalBlocker blocker(card);
+        card->setChecked(on);
+        dialog->update_snapshot(attr, on);
+    });
     return card;
 }
 
@@ -382,14 +389,12 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     dialog->set_attr("ocr_result_position_combo", position_combo);
     ocr_position_card->addControl(position_combo);
     grp_ocr->addSettingCard(ocr_position_card);
-    // The result windows' check boxes write the same keys: once checked there the window stops
-    // appearing and only this page turns it back, so each description says what happens while it is on.
     switch_card(dialog, grp_ocr, FluentIcon::Document, "Copy Recognized Text Directly",
                 "Copy the recognized text straight to the clipboard instead of opening the result window.",
-                config->get_ocr_copy_directly_enabled(), "ocr_copy_directly_toggle");
+                config->get_ocr_copy_directly_enabled(), "ocr_copy_directly_toggle", &ToolSettingsManager::ocr_copy_directly_enabled_changed);
     switch_card(dialog, grp_ocr, FluentIcon::Search, "Copy a Single Code Directly",
                 "When only one QR code or barcode is found, copy its content instead of opening the result window. Multiple codes still open it.",
-                config->get_barcode_copy_single_enabled(), "barcode_copy_single_toggle");
+                config->get_barcode_copy_single_enabled(), "barcode_copy_single_toggle", &ToolSettingsManager::barcode_copy_single_enabled_changed);
     auto *unavailable_card = new SettingCard(FluentIcon::Info, dialog->tr_text("OCR unavailable: install the Snipping Tool from the Microsoft Store, or download the full version"), {}, grp_ocr);
     dialog->set_attr("ocr_unavailable_card", unavailable_card);
     grp_ocr->addSettingCard(unavailable_card);
