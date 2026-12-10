@@ -373,6 +373,18 @@ private slots:
         QVERIFY(!config_->get_ocr_copy_directly_enabled());
     }
 
+    void aClickedSwitchTakesNoFocus() {
+        auto *window = new TextRecognitionWindow(blank_image());
+        window->setAttribute(Qt::WA_DeleteOnClose);
+        window->show();
+        QApplication::processEvents();
+        auto *switch_ = window->close_after_copy_switch;
+        QTest::mouseClick(switch_, Qt::LeftButton, Qt::NoModifier, QPoint(8, switch_->height() / 2));
+        QVERIFY(switch_->isChecked());
+        QVERIFY(window->focusWidget() != switch_);
+        QVERIFY(switch_->focusPolicy() & Qt::TabFocus);
+    }
+
     void theToastCopiesWithoutAWindow() {
         if (!is_ocr_available()) QSKIP("no OCR engine on this machine");
         QApplication::clipboard()->setText("before");
