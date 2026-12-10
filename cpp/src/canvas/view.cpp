@@ -1127,8 +1127,8 @@ void CanvasView::mouseReleaseEvent(QMouseEvent *event) {
     const auto scene_pos = mapToScene(event->pos());
     if (text_drag->active) { text_drag->end(); return; }
     if (selection_drag->active) {
-        // A click accepting a smart selection can start a double click. Snapshot after confirmation
-        // so an automatic watermark is not mistaken for a stroke made by the first click.
+        // A click accepting a smart selection can start a double click. Its press returned before
+        // building a candidate, so the release builds one once the selection is confirmed.
         const bool smart_click = smart_selection_enabled && !selection_drag->dragging;
         selection_drag->end();
         if (smart_click && !is_closed_ && canvas_scene->selection_model->is_confirmed())

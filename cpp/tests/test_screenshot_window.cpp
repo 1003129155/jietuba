@@ -623,6 +623,41 @@ private slots:
         QVERIFY(saved_files().isEmpty());
     }
 
+    // --capture=translate laying the translation over the capture: double-clicking a smart selection
+    // translates it, the second click does not run the double-click binding and end the capture.
+    void aDoubleClickThatRunsAnActionAfterSelectionDoesNotAlsoRunItsBinding() {
+        config_->set_app_setting("mouse_capture_copy", "");
+        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
+        config_->set_screenshot_translate_mode("overlay");
+        set_recognizer_for_test([](const QImage &) {
+            OcrResult result;
+            result.data = {OcrLine{{QPointF(20, 20), QPointF(170, 20), QPointF(170, 44), QPointF(20, 44)}, "Settings"}};
+            return result;
+        });
+        const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
+        auto *window = open();
+        window->action_handler->overlay_translation()->make_service = [] {
+            return scripted_service([](const QString &text) { return translated_as(QString::fromUtf8("译") + text); });
+        };
+        window->set_action_after_selection("translate");
+        window->view->smart_selection_enabled = window->view->smart_selection_drills_to_elements = true;
+        window->view->window_finder = std::make_unique<WindowFinder>();
+        window->view->window_finder->windows = {{100, {0, 0, W, H}, "fixture"}};
+        window->view->use_element_finder(std::make_unique<MSAAElementFinder>(window->view, [](quintptr, int, int, bool) {
+            return std::vector<MSAAElementSnapshot>{{{50, 40, 250, 190}, 0}};
+        }));
+        const QPoint point(120, 100);
+        QTRY_COMPARE(window->view->get_smart_selection_rect(point), QRectF(50, 40, 200, 150));
+        click(window, point);
+        auto *session = window->action_handler->overlay_translation();
+        QTRY_VERIFY(session->shown());
+        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, point, Qt::LeftButton);
+        QTRY_VERIFY(!session->busy());
+        QVERIFY(window->session_active());
+        QVERIFY(session->shown());
+        QVERIFY(saved_files().isEmpty());
+    }
+
     void aDoubleClickOnANumbersLabelSelectsItsText() {
         config_->set_app_setting("mouse_capture_copy", "");
         config_->set_app_setting("mouse_capture_quick_save", "doubleleft");

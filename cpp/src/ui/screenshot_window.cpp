@@ -601,7 +601,10 @@ void ScreenshotWindow::on_selection_confirmed() {
         action_after_selection_.clear();
         // Queued: leaving the capture releases the scene that is still emitting this signal.
         QTimer::singleShot(0, this, [this, action] {
-            if (!is_closing) run_action_after_selection(action);
+            if (is_closing) return;
+            // The click that confirmed the selection ran the action; a second click is not its double click.
+            view->invalidate_double_click_candidate();
+            run_action_after_selection(action);
         });
     }
     const bool overlay_translation = action == "translate" && config_manager && config_manager->get_screenshot_translate_mode() != "compare";
