@@ -1306,6 +1306,35 @@ private slots:
         window->close();
     }
 
+    // Copy with the pane focused and half of it translated copies the result, not translations mixed with greyed sources.
+    void copyBeforeTheTranslationArrivesTakesTheResult() {
+        config_->set_ocr_result_view("table");
+        const auto hold = std::make_shared<std::atomic_bool>(true);
+        const auto release = qScopeGuard([hold] { *hold = false; });
+        auto *window = translatable_window([hold] {
+            return scripted_service([hold](const QString &text) {
+                while (*hold && text == "b") QThread::msleep(5);
+                return translated_as("T:" + text);
+            });
+        }, text_table::Table{1, 2, {{0, 0, 1, 1, "a"}, {0, 1, 1, 1, "b"}}});
+        QVERIFY(window);
+        window->translate_switch->setChecked(true);
+        auto *cells = window->translation->table_view;
+        QTRY_COMPARE(cells->item(0, 0)->text(), QString("T:a"));
+        window->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        cells->setFocus();
+        QTRY_VERIFY(cells->hasFocus());
+        QVERIFY(window->translation->busy());
+        window->copy_button->click();
+        QCOMPARE(QApplication::clipboard()->text(), QString("a\tb"));
+        *hold = false;
+        QTRY_VERIFY(!window->translation->busy());
+        window->copy_button->click();
+        QCOMPARE(QApplication::clipboard()->text(), QString("T:a\tT:b"));
+        window->close();
+    }
+
     void theSourceShowsGreyedUntilItsTranslationArrives() {
         const auto hold = std::make_shared<std::atomic_bool>(true);
         const auto release = qScopeGuard([hold] { *hold = false; });

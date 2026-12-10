@@ -992,7 +992,8 @@ void TextRecognitionWindow::copy() {
     translation_copied_ = false;
     if (const QString image = original_view ? original_view->selected_text() : QString(); !image.isEmpty()) {
         QApplication::clipboard()->setText(image);
-    } else if (translation_shown() && (translation->has_selection() || translation_focused_)) {
+    } else if (translation_shown() && (translation->has_selection() || (translation_focused_ && translation->translated(translation->showing_table())))) {
+        // Focused alone counts once translated: until then the pane shows the source greyed and the result goes.
         put_translation_on_clipboard();
     } else if (showing_table()) {
         // One selected cell is mostly where a click landed; the table goes whole then.
