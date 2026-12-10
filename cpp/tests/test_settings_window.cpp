@@ -1200,7 +1200,17 @@ private slots:
         auto *ocr = menu.actions().first();
         auto *code = menu.actions().last();
         QCOMPARE(ocr->text(), settings_tr("Copy Recognized Text Directly"));
-        QCOMPARE(code->text(), settings_tr("Copy a Single Code Directly"));
+        QCOMPARE(code->text(), QString("Copy Scanned Code Directly"));
+        {
+            // Out of the settings page the code switch has a text of its own that names scanning.
+            XmlTranslator translator;
+            QVERIFY(translator.load_from_xml(":/translations/app_ja.xml"));
+            QCoreApplication::installTranslator(&translator);
+            const auto uninstall = qScopeGuard([&translator] { QCoreApplication::removeTranslator(&translator); });
+            CustomTrayMenu translated;
+            translated.add_direct_copy_actions(config_);
+            QCOMPARE(translated.actions().last()->text(), QString::fromUtf8("スキャンしたコードを直接コピー"));
+        }
         QVERIFY(!ocr->isVisible() && code->isVisible() && code->isChecked());
         code->trigger();
         QVERIFY(!ocr->isVisible() && !code->isVisible());
@@ -1224,7 +1234,7 @@ private slots:
         QVERIFY(!config_->get_ocr_copy_directly_enabled());
         QVERIFY(config_->get_barcode_copy_single_enabled());
 
-        // 托盘关闭扫码时，设置页尚未保存的 OCR 改动也要保留。
+        // Turning the code switch off in the tray keeps the page's unsaved change to the text switch.
         ocr_card->setChecked(true);
         code->trigger();
         QVERIFY(!code->isVisible() && !code->isChecked() && !code_card->isChecked());
@@ -1233,7 +1243,7 @@ private slots:
         QVERIFY(ocr->isVisible() && ocr->isChecked());
         QVERIFY(!config_->get_barcode_copy_single_enabled());
 
-        // 外部关闭后立即从设置页重新开启，不能被旧的保存快照当作没有变化。
+        // Turned off elsewhere and on again on the page: the saved state moved too, so this still counts as a change.
         ocr->trigger();
         ocr_card->setChecked(true);
         QVERIFY(dialog.apply_settings());

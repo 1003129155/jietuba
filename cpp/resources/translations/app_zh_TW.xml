@@ -2434,6 +2434,10 @@ Replace it?</source>
         <translation>記錄剪貼簿</translation>
     </message>
     <message>
+        <source>Copy Scanned Code Directly</source>
+        <translation>掃碼直接複製</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>設定</translation>
     </message>

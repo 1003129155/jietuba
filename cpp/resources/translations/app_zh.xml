@@ -2438,6 +2438,10 @@ Replace it?</source>
         <translation>记录剪贴板</translation>
     </message>
     <message>
+        <source>Copy Scanned Code Directly</source>
+        <translation>扫码直接复制</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>设置</translation>
     </message>

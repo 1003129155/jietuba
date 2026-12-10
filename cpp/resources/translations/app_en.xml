@@ -2418,6 +2418,10 @@ Replace it?</translation>
         <translation>Record Clipboard</translation>
     </message>
     <message>
+        <source>Copy Scanned Code Directly</source>
+        <translation>Copy Scanned Code Directly</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>Settings</translation>
     </message>

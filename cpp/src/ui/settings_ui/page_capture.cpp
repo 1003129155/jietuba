@@ -107,7 +107,7 @@ SwitchSettingCard *switch_card(SettingsDialog *dialog, SettingsCardGroup *group,
     card->setChecked(checked);
     dialog->set_attr(attr, card);
     group->addSettingCard(card);
-    // 外部修改只同步这一项，避免延迟保存覆盖托盘操作或丢失其他编辑。
+    // A change made elsewhere moves this card and its saved state only: a pending save neither undoes it nor drops other edits.
     if (changed) QObject::connect(dialog->config_manager, changed, card, [dialog, card, attr](bool on) {
         const QSignalBlocker blocker(card);
         card->setChecked(on);
@@ -389,6 +389,7 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     dialog->set_attr("ocr_result_position_combo", position_combo);
     ocr_position_card->addControl(position_combo);
     grp_ocr->addSettingCard(ocr_position_card);
+    // The result windows turn these on as well, and from then on stay away, so each description says what happens while it is on.
     switch_card(dialog, grp_ocr, FluentIcon::Document, "Copy Recognized Text Directly",
                 "Copy the recognized text straight to the clipboard instead of opening the result window.",
                 config->get_ocr_copy_directly_enabled(), "ocr_copy_directly_toggle", &ToolSettingsManager::ocr_copy_directly_enabled_changed);

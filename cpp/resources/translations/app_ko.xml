@@ -2477,6 +2477,10 @@ Replace it?</source>
         <translation>클립보드 내용 기록</translation>
     </message>
     <message>
+        <source>Copy Scanned Code Directly</source>
+        <translation>스캔한 코드 바로 복사</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>설정</translation>
     </message>

@@ -2505,6 +2505,10 @@ Replace it?</source>
         <translation>クリップボードを記録</translation>
     </message>
     <message>
+        <source>Copy Scanned Code Directly</source>
+        <translation>スキャンしたコードを直接コピー</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>設定</translation>
     </message>

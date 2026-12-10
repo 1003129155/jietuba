@@ -2437,6 +2437,10 @@ Replace it?</source>
             <translation>Записывать историю буфера</translation>
         </message>
         <message>
+            <source>Copy Scanned Code Directly</source>
+            <translation>Сразу копировать отсканированный код</translation>
+        </message>
+        <message>
             <source>Settings</source>
             <translation>Настройки</translation>
         </message>

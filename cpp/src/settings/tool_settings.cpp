@@ -231,7 +231,7 @@ std::optional<QVariant> ToolSettingsManager::accessor_value(const QString &name)
 
 bool ToolSettingsManager::set_accessor_value(const QString &name, const QVariant &value) {
 #define JIETUBA_SET_BY_NAME_Gen(accessor, path, Type) qsettings.setValue(QStringLiteral(path), value); return true;
-#define JIETUBA_SET_BY_NAME_Notify(accessor, path, Type) store_##accessor(value, true); return true;
+#define JIETUBA_SET_BY_NAME_Notify(accessor, path, Type) store_##accessor(value); return true;
 #define JIETUBA_SET_BY_NAME_Trim(accessor, path, Type) set_##accessor(value.toString()); return true;
 #define JIETUBA_SET_BY_NAME_Own(accessor, path, Type) set_##accessor(setting_detail::cast<Type>(value)); return true;
 #define JIETUBA_SET_BY_NAME_None(accessor, path, Type) return false;
