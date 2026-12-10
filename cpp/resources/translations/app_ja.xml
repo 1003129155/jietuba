@@ -6342,6 +6342,14 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>再翻訳</translation>
     </message>
     <message>
+        <source>Translation below</source>
+        <translation>訳文を下に表示</translation>
+    </message>
+    <message>
+        <source>Translation on the right</source>
+        <translation>訳文を右に表示</translation>
+    </message>
+    <message>
         <source>Zoom in</source>
         <translation>拡大</translation>
     </message>

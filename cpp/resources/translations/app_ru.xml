@@ -6782,6 +6782,14 @@ Replace: move the current data there; the data already in that folder will be de
             <translation>Перевести заново</translation>
         </message>
         <message>
+            <source>Translation below</source>
+            <translation>Перевод снизу</translation>
+        </message>
+        <message>
+            <source>Translation on the right</source>
+            <translation>Перевод справа</translation>
+        </message>
+        <message>
             <source>Zoom in</source>
             <translation>Приблизить</translation>
         </message>

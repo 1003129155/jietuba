@@ -6254,6 +6254,14 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>Translate again</translation>
     </message>
     <message>
+        <source>Translation below</source>
+        <translation>Translation below</translation>
+    </message>
+    <message>
+        <source>Translation on the right</source>
+        <translation>Translation on the right</translation>
+    </message>
+    <message>
         <source>Zoom in</source>
         <translation>Zoom in</translation>
     </message>

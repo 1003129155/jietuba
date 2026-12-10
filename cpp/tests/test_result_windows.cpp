@@ -1534,6 +1534,75 @@ private slots:
         QVERIFY(std::abs(halved[0] - halved[1]) <= 1);
     }
 
+    void besideWidensTheWindowOnlyAsFarAsItsControlsNeedAndKeepsItOnScreen() {
+        config_->set_ocr_show_original(false);
+        auto *window = translatable_window(prefixing(std::make_shared<std::atomic_int>(0)));
+        QVERIFY(window);
+        window->translate_switch->setChecked(true);
+        QApplication::processEvents();
+        const int width = window->width();
+        // Controls 30 wider than the window holds side by side, with the window against the screen's right edge.
+        auto *result_column = window->result_splitter->widget(0);
+        window->translation->setMinimumWidth(width - result_column->minimumSizeHint().width() - window->result_splitter->handleWidth() - 2 + 30);
+        const QRect available = window->screen()->availableGeometry();
+        window->move(available.right() + 1 - window->frameGeometry().width(), window->y());
+        QApplication::processEvents();
+        window->translation->beside_button->click();
+        QApplication::processEvents();
+        QCOMPARE(window->width(), width + 30);
+        QVERIFY(window->geometry().right() <= available.right());
+        // Below again, it keeps that width.
+        window->translation->below_button->click();
+        QApplication::processEvents();
+        QCOMPARE(window->width(), width + 30);
+    }
+
+    void theTranslationMovesBesideTheResultAndBack() {
+        const auto asked = std::make_shared<std::atomic_int>(0);
+        auto *window = translatable_window(prefixing(asked));
+        QVERIFY(window);
+        window->translate_switch->setChecked(true);
+        QApplication::processEvents();
+        auto *splitter = window->result_splitter;
+        QCOMPARE(splitter->orientation(), Qt::Vertical);
+        const QSize size = window->size();
+        const auto bottom = [](QWidget *in, const char *name) {
+            auto *row = in->findChild<QFrame *>(name);
+            return row->mapTo(in, QPoint(0, row->height())).y();
+        };
+        const auto share = [splitter] {
+            const auto sizes = splitter->sizes();
+            return 100.0 * sizes[0] / (sizes[0] + sizes[1]);
+        };
+        window->translation->beside_button->click();
+        QApplication::processEvents();
+        QVERIFY(config_->get_ocr_translation_beside());
+        QCOMPARE(splitter->orientation(), Qt::Horizontal);
+        QCOMPARE(window->size(), size);
+        // Side by side at the remembered share; the translation's header ends with the toolbar.
+        QVERIFY(std::abs(share() - 50) <= 1);
+        QCOMPARE(bottom(window, "translationHeader"), bottom(window, "recognitionToolbar"));
+        QCOMPARE(window->translation->text_edit->mapTo(window, QPoint()).y(), window->text_edit->mapTo(window, QPoint()).y());
+        // Picking the place it already has changes nothing.
+        window->translation->beside_button->click();
+        QCOMPARE(splitter->orientation(), Qt::Horizontal);
+        // The next window opens with it beside.
+        auto *next = translatable_window(prefixing(asked));
+        QVERIFY(next);
+        QCOMPARE(next->result_splitter->orientation(), Qt::Horizontal);
+        QVERIFY(next->translation->beside());
+        next->translate_switch->setChecked(true);
+        QApplication::processEvents();
+        QCOMPARE(bottom(next, "translationHeader"), bottom(next, "recognitionToolbar"));
+        next->translation->below_button->click();
+        QApplication::processEvents();
+        QVERIFY(!config_->get_ocr_translation_beside());
+        QCOMPARE(next->result_splitter->orientation(), Qt::Vertical);
+        QVERIFY(!next->translation->beside());
+        const auto sizes = next->result_splitter->sizes();
+        QVERIFY(std::abs(100.0 * sizes[0] / (sizes[0] + sizes[1]) - 50) <= 1);
+    }
+
     void theOriginalImageSplitsTheWindowWithoutResizingIt() {
         for (const int percent : {100, 150}) {
             get_dialog_scale().set_percent(percent);
@@ -1872,28 +1941,47 @@ private slots:
                 const auto context = [&](const QString &what, QWidget *part) {
                     return qPrintable(QString("%1 at %2%: %3 is %4 wide, needs %5").arg(code).arg(percent).arg(what).arg(part->width()).arg(needs(part)));
                 };
-                for (const char *view : {"table", "text"}) {
-                    // The text view's status is the character count.
-                    window->view_switch->setCurrentItem(view);
-                    if (window->showing_table()) {
-                        window->table_view->selectAll();
-                        window->table_view->set_zoom_percent(RecognizedTableView::MAX_ZOOM);
-                        QVERIFY(window->status_label->text().contains("14,814,814.68") && window->status_label->text().endsWith("300%"));
+                // Below with the image, as the window opens; beside, at the width it opens with, with and without the image.
+                struct Arrangement {
+                    bool beside, image;
+                    int width;
+                };
+                const int plain = dialog_scaled(TextRecognitionWindow::WIDTH);
+                const int with_image = dialog_scaled(OriginalImageView::WIDTH) + window->splitter->handleWidth() + dialog_scaled(TextRecognitionWindow::RESULT_WIDTH_BESIDE_IMAGE);
+                for (const auto &[beside, image, width] : {Arrangement{false, true, plain}, Arrangement{true, false, plain}, Arrangement{true, true, with_image}}) {
+                    (beside ? window->translation->beside_button : window->translation->below_button)->click();
+                    window->resize(width, dialog_scaled(TextRecognitionWindow::HEIGHT));
+                    QResizeEvent arranged(window->size(), QSize());
+                    QApplication::sendEvent(window, &arranged);
+                    window->original_switch->setChecked(image);
+                    const QString arrangement = QString(beside ? "beside" : "below") + (image ? " with the image" : "");
+                    for (const char *view : {"table", "text"}) {
+                        // The text view's status is the character count.
+                        window->view_switch->setCurrentItem(view);
+                        if (window->showing_table()) {
+                            window->table_view->selectAll();
+                            window->table_view->set_zoom_percent(RecognizedTableView::MAX_ZOOM);
+                            QVERIFY(window->status_label->text().contains("14,814,814.68") && window->status_label->text().endsWith("300%"));
+                        }
+                        // The table view widens the window once; a hidden window lays out only on its resize event.
+                        QResizeEvent widened(window->size(), QSize());
+                        QApplication::sendEvent(window, &widened);
+                        window->layout()->activate();
+                        window->findChild<QFrame *>("recognitionToolbar")->layout()->activate();
+                        window->findChild<QFrame *>("recognitionFooter")->layout()->activate();
+                        window->findChild<QFrame *>("translationHeader")->layout()->activate();
+                        // Nothing holds the window wider than it opens, but for the widening once beside the result without the image.
+                        QVERIFY2(window->layout()->minimumSize().width() <= (beside && !image ? width * 5 / 4 : width),
+                                 qPrintable(QString("%1 at %2%, %3, in the %4 view: needs %5 of %6")
+                                                .arg(code).arg(percent).arg(arrangement, view).arg(window->layout()->minimumSize().width()).arg(width)));
+                        for (const auto &[what, part] : std::initializer_list<std::pair<QString, QWidget *>>{
+                                 {"the view switch", window->view_switch}, {"the title", bar->titleLabel}, {"the status", window->status_label},
+                                 {"the copy-directly switch", window->copy_directly_switch}, {"the close-after-copy switch", window->close_after_copy_switch},
+                                 {"the layout button", window->layout_button}, {"the copy button", window->copy_button},
+                                 {"the original image switch", window->original_switch}, {"the translation switch", window->translate_switch},
+                                 {"the target language", window->translation->language_button}, {"the translation's copy button", window->translation->copy_button}})
+                            QVERIFY2(part->width() >= needs(part), context(arrangement + ": " + what, part));
                     }
-                    window->layout()->activate();
-                    window->findChild<QFrame *>("recognitionToolbar")->layout()->activate();
-                    window->findChild<QFrame *>("recognitionFooter")->layout()->activate();
-                    // The footer does not hold the window wider than its default.
-                    QVERIFY2(window->layout()->minimumSize().width() <= dialog_scaled(TextRecognitionWindow::WIDTH),
-                             qPrintable(QString("%1 at %2% in the %3 view: the footer needs %4")
-                                            .arg(code).arg(percent).arg(view).arg(window->layout()->minimumSize().width())));
-                    for (const auto &[what, part] : std::initializer_list<std::pair<QString, QWidget *>>{
-                             {"the view switch", window->view_switch}, {"the title", bar->titleLabel}, {"the status", window->status_label},
-                             {"the copy-directly switch", window->copy_directly_switch}, {"the close-after-copy switch", window->close_after_copy_switch},
-                             {"the copy button", window->copy_button}, {"the original image switch", window->original_switch},
-                             {"the translation switch", window->translate_switch}, {"the target language", window->translation->language_button},
-                             {"the translation's copy button", window->translation->copy_button}})
-                        QVERIFY2(part->width() >= needs(part), context(what, part));
                 }
                 delete window;
             }

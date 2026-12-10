@@ -25,7 +25,7 @@ class TransparentToolButton;
 class WaitBar;
 struct TranslationResult;
 
-// The recognition window's translation, under the result: the text in one request, as the
+// The recognition window's translation, under the result or beside it: the text in one request, as the
 // translation window sends it, or the table cell by cell, each sent as a paragraph is in an
 // overlay translation. What has no translation yet shows its source greyed until it arrives.
 //
@@ -44,6 +44,8 @@ public:
     TransparentToolButton *retranslate_button;
     // Copies the translation; the window answers it. Usable once the view showing is translated.
     RecognitionCopyButton *copy_button;
+    // Put the translation below the result or beside it; the current one is shown selected.
+    TransparentToolButton *below_button, *beside_button;
     TextEdit *text_edit;
     ResultZoom *text_zoom;
     QFrame *table_card;
@@ -71,6 +73,9 @@ public:
     }
     void show_view(bool table);
     bool showing_table() const;
+    // Beside the result its header lines up with the result's toolbar.
+    void set_beside(bool beside);
+    bool beside() const { return beside_; }
     bool has_selection() const;
     void clear_selection();
     // The text as shown, translated where it is.
@@ -80,6 +85,8 @@ signals:
     void selection_changed();
     // The user picked another target language.
     void language_chosen();
+    // The user picked the other place for the translation.
+    void layout_chosen(bool beside);
     // A run ended, with or without a translation.
     void finished();
 protected:
@@ -102,8 +109,11 @@ private:
     void show_language_menu();
     void place_wait_bar();
     void update_copy_button();
+    void update_layout_buttons();
 
+    QFrame *header_ = nullptr;
     QStackedWidget *pages_ = nullptr;
+    bool beside_ = false;
     std::shared_ptr<TranslationService> service_;
     // The table's run and the text's; one at a time.
     QPointer<OverlayTranslationWorker> worker_;

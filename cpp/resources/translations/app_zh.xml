@@ -6332,6 +6332,14 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>重新翻译</translation>
     </message>
     <message>
+        <source>Translation below</source>
+        <translation>译文在下方</translation>
+    </message>
+    <message>
+        <source>Translation on the right</source>
+        <translation>译文在右侧</translation>
+    </message>
+    <message>
         <source>Zoom in</source>
         <translation>放大</translation>
     </message>

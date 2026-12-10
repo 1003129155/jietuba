@@ -201,8 +201,10 @@ SETTING(ocr_close_after_copy, "app/ocr_close_after_copy", bool, false, Internal,
 SETTING(ocr_result_view, "app/ocr_result_view", QString, "text", Internal, Gen, Gen)
 // Whether the result window shows the original image beside the result.
 SETTING(ocr_show_original, "app/ocr_show_original", bool, true, Internal, Gen, Gen)
-// The result's share of the height, in percent, while the translation shows below it.
+// The result's share, in percent, of the height with the translation below it or of the width beside it.
 SETTING(ocr_translation_split, "app/ocr_translation_split", int, 50, Internal, Gen, Gen)
+// Whether the result window's translation shows beside the result rather than below it.
+SETTING(ocr_translation_beside, "app/ocr_translation_beside", bool, false, Internal, Gen, Gen)
 // Whether the result window's table shows lettered columns and numbered rows.
 SETTING(ocr_table_headers, "app/ocr_table_headers", bool, true, Internal, Gen, Gen)
 SETTING_AS(ocr_grayscale_enabled, ocr_grayscale, "app/ocr_grayscale", bool, false, Internal, Gen, Gen)

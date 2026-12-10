@@ -20,6 +20,7 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QMenu>
+#include <QPainter>
 #include <QRegularExpression>
 #include <QStackedWidget>
 #include <QTextCursor>
@@ -37,6 +38,30 @@ constexpr int WAIT_BAR_DELAY_MS = 200;
 
 bool blank(const QString &text) { return text.trimmed().isEmpty(); }
 
+// A place for the translation; the current one sits on the accent's soft fill, as a selected tab does.
+class PlaceButton : public TransparentToolButton {
+public:
+    using TransparentToolButton::TransparentToolButton;
+    void set_current(bool current) {
+        current_ = current;
+        update();
+    }
+protected:
+    void paintEvent(QPaintEvent *event) override {
+        if (current_) {
+            QPainter painter(this);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(css_color(ui_tokens(this).accent_soft));
+            const int radius = widget_scaled(this, INPUT_RADIUS);
+            painter.drawRoundedRect(rect(), radius, radius);
+        }
+        TransparentToolButton::paintEvent(event);
+    }
+private:
+    bool current_ = false;
+};
+
 // Numbers, dates, amounts, links and addresses read the same in every language: they stay as
 // they are and are not sent. Text with words around them is still sent.
 bool translatable(const QString &text) {
@@ -52,10 +77,9 @@ bool translatable(const QString &text) {
 RecognitionTranslationView::RecognitionTranslationView(QWidget *parent) : QWidget(parent) {
     make_service = [] { return create_default_translation_service(); };
 
-    auto *header = new QFrame(this);
+    auto *header = header_ = new QFrame(this);
     header->setObjectName("translationHeader");
     auto *header_layout = new QHBoxLayout(header);
-    header_layout->setContentsMargins(dialog_scaled(12), dialog_scaled(5), dialog_scaled(12), 0);
     language_button = new RecognitionCommandButton(QString(), FluentIcon::Language, true, header);
     configure_dialog_control(*language_button);
     language_button->setToolTip(i18n_tr("Target language", "TranslationPanel"));
@@ -68,6 +92,20 @@ RecognitionTranslationView::RecognitionTranslationView(QWidget *parent) : QWidge
     header_layout->addSpacing(dialog_scaled(2));
     header_layout->addWidget(retranslate_button);
     header_layout->addStretch();
+    const auto layout_button = [this, header, header_layout](FluentIcon icon, const char *tip, bool beside) {
+        auto *button = new PlaceButton(icon, header);
+        configure_dialog_control(*button);
+        button->setBaseMetrics(28, 16);
+        button->setToolTip(i18n_tr(tip, "TextRecognitionWindow"));
+        connect(button, &QAbstractButton::clicked, this, [this, beside] {
+            if (beside != beside_) emit layout_chosen(beside);
+        });
+        header_layout->addWidget(button);
+        return button;
+    };
+    below_button = layout_button(FluentIcon::DockBottom, "Translation below", false);
+    beside_button = layout_button(FluentIcon::DockRight, "Translation on the right", true);
+    header_layout->addSpacing(dialog_scaled(6));
     copy_button = new RecognitionCopyButton(header);
     configure_dialog_control(*copy_button);
     copy_button->fix_width();
@@ -115,6 +153,25 @@ RecognitionTranslationView::RecognitionTranslationView(QWidget *parent) : QWidge
     flush_timer_.setInterval(FLUSH_INTERVAL_MS);
     connect(&flush_timer_, &QTimer::timeout, this, &RecognitionTranslationView::flush);
     update_language_button();
+    set_beside(false);
+}
+
+void RecognitionTranslationView::set_beside(bool beside) {
+    beside_ = beside;
+    // Beside the result, the toolbar's margins and divider, so both rows end on one line.
+    header_->layout()->setContentsMargins(dialog_scaled(12), dialog_scaled(5), dialog_scaled(12), beside ? dialog_scaled(5) : 0);
+    header_->setStyleSheet(beside ? QString("#translationHeader { background: transparent; border-bottom: 1px solid %1; }").arg(ui_tokens(this).divider)
+                                  : QString("#translationHeader { background: transparent; }"));
+    update_layout_buttons();
+}
+
+void RecognitionTranslationView::update_layout_buttons() {
+    const auto &t = ui_tokens(this);
+    for (auto *button : {below_button, beside_button}) {
+        const bool current = (button == beside_button) == beside_;
+        static_cast<PlaceButton *>(button)->set_current(current);
+        button->setIcon(tinted_icon(button == beside_button ? FluentIcon::DockRight : FluentIcon::DockBottom, current ? t.accent_text : t.fg));
+    }
 }
 
 RecognitionTranslationView::~RecognitionTranslationView() { stop(); }
@@ -363,7 +420,7 @@ void RecognitionTranslationView::set_notice(const QString &text) {
 }
 
 void RecognitionTranslationView::apply_theme() {
-    findChild<QFrame *>("translationHeader")->setStyleSheet("#translationHeader { background: transparent; }");
+    set_beside(beside_);
     // The greyed sources follow the theme.
     if (!text_source_.isEmpty()) {
         const int position = text_edit->textCursor().position();

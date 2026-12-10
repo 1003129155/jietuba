@@ -6331,6 +6331,14 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>다시 번역</translation>
     </message>
     <message>
+        <source>Translation below</source>
+        <translation>번역을 아래에 표시</translation>
+    </message>
+    <message>
+        <source>Translation on the right</source>
+        <translation>번역을 오른쪽에 표시</translation>
+    </message>
+    <message>
         <source>Zoom in</source>
         <translation>확대</translation>
     </message>

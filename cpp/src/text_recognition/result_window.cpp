@@ -343,6 +343,8 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
 
     layout_button = new RecognitionCommandButton(tr_text("Layout"), FluentIcon::Font, true, this);
     configure_dialog_control(*layout_button);
+    // Whole even in the narrower column beside the translation.
+    layout_button->setMinimumWidth(layout_button->sizeHint().width());
     layout_button->setEnabled(false);
     connect(layout_button, &QPushButton::clicked, this, &TextRecognitionWindow::show_layout_menu);
 
@@ -436,14 +438,24 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
             translation_focused_ = false;
     });
 
-    result_splitter = new DividerSplitter(Qt::Vertical, [this] {
+    // The toolbar heads the result's column: below, the translation sits under both; beside,
+    // the translation's header lines up with it.
+    auto *result_column = new QWidget(this);
+    auto *result_layout = new QVBoxLayout(result_column);
+    result_layout->setContentsMargins(0, 0, 0, 0);
+    result_layout->setSpacing(0);
+    result_layout->addWidget(toolbar);
+    result_layout->addWidget(pages_, 1);
+    const bool beside = manager->get_ocr_translation_beside();
+    result_splitter = new DividerSplitter(beside ? Qt::Horizontal : Qt::Vertical, [this] {
         get_tool_settings_manager()->set_ocr_translation_split(50);
         apply_translation_split();
     }, this);
     result_splitter->setChildrenCollapsible(false);
     pages_->setMinimumHeight(dialog_scaled(80));
     translation->setMinimumHeight(dialog_scaled(110));
-    result_splitter->addWidget(pages_);
+    translation->set_beside(beside);
+    result_splitter->addWidget(result_column);
     result_splitter->addWidget(translation);
     result_splitter->setStretchFactor(0, 1);
     result_splitter->setStretchFactor(1, 1);
@@ -452,13 +464,8 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
         if (sizes.size() == 2 && sizes[0] + sizes[1] > 0)
             get_tool_settings_manager()->set_ocr_translation_split(static_cast<int>(std::lround(100.0 * sizes[0] / (sizes[0] + sizes[1]))));
     });
+    connect(translation, &RecognitionTranslationView::layout_chosen, this, &TextRecognitionWindow::set_translation_beside);
 
-    auto *result_side = new QWidget(this);
-    auto *result_layout = new QVBoxLayout(result_side);
-    result_layout->setContentsMargins(0, 0, 0, 0);
-    result_layout->setSpacing(0);
-    result_layout->addWidget(toolbar);
-    result_layout->addWidget(result_splitter, 1);
     splitter = new QSplitter(Qt::Horizontal, this);
     splitter->setObjectName("recognitionSplitter");
     splitter->setChildrenCollapsible(false);
@@ -468,8 +475,8 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
         connect(original_view, &OriginalImageView::text_selection_changed, this, &TextRecognitionWindow::on_image_selection_changed);
         splitter->addWidget(original_view);
     }
-    splitter->addWidget(result_side);
-    splitter->setStretchFactor(splitter->indexOf(result_side), 1);
+    splitter->addWidget(result_splitter);
+    splitter->setStretchFactor(splitter->indexOf(result_splitter), 1);
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(1, title_bar->height(), 1, 1);
@@ -504,8 +511,9 @@ void TextRecognitionWindow::apply_text_theme() {
                scrollbar_qss(this);
     };
     text_edit->setStyleSheet(sheet(18));
-    // The translation's header already leaves room above it.
-    translation->text_edit->setStyleSheet(sheet(8));
+    // Below the result, the translation's header already leaves room above it; beside, both
+    // first lines start at one height.
+    translation->text_edit->setStyleSheet(sheet(translation->beside() ? 18 : 8));
 }
 
 void TextRecognitionWindow::apply_theme() {
@@ -563,6 +571,7 @@ void TextRecognitionWindow::set_original_visible(bool visible) {
     const int room = splitter->width() - splitter->handleWidth();
     const int image_width = std::min(dialog_scaled(OriginalImageView::WIDTH), room - splitter->widget(1)->minimumSizeHint().width());
     splitter->setSizes({std::max(1, image_width), std::max(1, room - image_width)});
+    stay_on_screen();
     update_highlight();
 }
 
@@ -591,13 +600,35 @@ void TextRecognitionWindow::set_translation_visible(bool visible) {
         connect(this, &QObject::destroyed, [] { request_trim_working_set(); });
     }
     apply_translation_split();
+    stay_on_screen();
     translate_view(false);
+}
+
+void TextRecognitionWindow::set_translation_beside(bool beside) {
+    get_tool_settings_manager()->set_ocr_translation_beside(beside);
+    translation->set_beside(beside);
+    result_splitter->setOrientation(beside ? Qt::Horizontal : Qt::Vertical);
+    apply_text_theme();
+    apply_translation_split();
+    stay_on_screen();
+}
+
+// Where both columns' controls need more room, the layout widens the window once, to the right.
+void TextRecognitionWindow::stay_on_screen() {
+    if (isMaximized() || isFullScreen()) return;
+    layout()->activate();
+    const QRect available = screen()->availableGeometry();
+    QRect frame = geometry();
+    if (frame.right() > available.right()) frame.moveRight(available.right());
+    if (frame.left() < available.left()) frame.moveLeft(available.left());
+    if (frame != geometry()) setGeometry(frame);
 }
 
 void TextRecognitionWindow::apply_translation_split() {
     if (!translation_shown()) return;
     layout()->activate();
-    const int total = result_splitter->height() - result_splitter->handleWidth();
+    const int length = result_splitter->orientation() == Qt::Horizontal ? result_splitter->width() : result_splitter->height();
+    const int total = length - result_splitter->handleWidth();
     const int upper = static_cast<int>(std::lround(total * std::clamp(get_tool_settings_manager()->get_ocr_translation_split(), 10, 90) / 100.0));
     result_splitter->setSizes({upper, std::max(1, total - upper)});
 }

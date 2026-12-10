@@ -109,7 +109,7 @@ public:
     QSplitter *splitter;
     LabeledSwitch *translate_switch;
     RecognitionTranslationView *translation;
-    // The result over the translation.
+    // The result's column, then the translation below it or beside it.
     QSplitter *result_splitter;
     bool showing_table() const;
     // Shows a recognition result: what the recognition thread reports. reason is empty on
@@ -145,8 +145,12 @@ private:
     void translate_view(bool again);
     bool translation_shown() const;
     void on_translation_selection_changed();
-    // The result's share of the height as last dragged.
+    // The result's share as last dragged.
     void apply_translation_split();
+    // The share stays as it was; the window widens only where the controls need it.
+    void set_translation_beside(bool beside);
+    // After the window grew to its minimum.
+    void stay_on_screen();
     // Shades on the image what the text or table selection came from.
     void update_highlight();
     bool result_has_selection() const;

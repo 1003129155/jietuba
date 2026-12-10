@@ -9,6 +9,7 @@ enum class FluentIcon {
     CommandPrompt, Camera, Paste, Brush, Language, History, Application, Info, Delete, Close, Cancel, Check,
     Sparkle, Save, Filter, DateTime, Send, Folder, Edit, Download, Palette, FontSize, Transparent, Certificate,
     Alignment, Document, PowerButton, Pin, Setting, StopWatch, Font, Layout, Search, Sync, Hide, People, GitHub, Emoji,
+    DockBottom, DockRight,
 };
 
 QString fluent_icon_value(FluentIcon icon);

@@ -42,6 +42,8 @@ QString fluent_icon_value(FluentIcon icon) {
     case FluentIcon::People: return "People";
     case FluentIcon::GitHub: return "GitHub";
     case FluentIcon::Emoji: return "Emoji";
+    case FluentIcon::DockBottom: return "DockBottom";
+    case FluentIcon::DockRight: return "DockRight";
     }
     return {};
 }
