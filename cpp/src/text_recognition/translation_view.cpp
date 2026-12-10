@@ -63,10 +63,11 @@ private:
 };
 
 // Numbers, dates, amounts, links and addresses read the same in every language: they stay as
-// they are and are not sent. Text with words around them is still sent.
+// they are and are not sent. Text with words around them is still sent; links and addresses are
+// ASCII only, since Chinese and Japanese put words right against them without a space.
 bool translatable(const QString &text) {
     static const QRegularExpression literal(
-        R"(^(?:(?:https?://|www\.)\S+|[^\s@]+@[^\s@]+|\d{2,4}年\d{1,2}月(?:\d{1,2}日)?|(?:USD|CNY|RMB|EUR|JPY|GBP)\s*[-+\d.,]+)$)",
+        R"(^(?:(?:https?://|www\.)[!-~]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+|\d{2,4}年\d{1,2}月(?:\d{1,2}日)?|(?:USD|CNY|RMB|EUR|JPY|GBP)\s*[-+\d.,]+)$)",
         QRegularExpression::CaseInsensitiveOption);
     const auto points = text.toUcs4();
     return std::any_of(points.cbegin(), points.cend(), [](char32_t point) { return QChar::isLetter(point); }) &&

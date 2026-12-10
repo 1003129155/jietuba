@@ -1416,6 +1416,26 @@ private slots:
         QVERIFY(window->translation->wait_bar->isHidden());
     }
 
+    // Chinese and Japanese write words right against a link or an address: those are sent.
+    void wordsAgainstALinkOrAnAddressAreStillSent() {
+        config_->set_ocr_result_view("table");
+        const QStringList sent = {QString::fromUtf8("请发送简历至hr@abc.com"), QString::fromUtf8("感谢@小明的分享"),
+                                  QString::fromUtf8("www.example.com是官网"), QString::fromUtf8("詳細はhttps://example.jpへ")};
+        text_table::Table table{1, 5, {}};
+        for (int column = 0; column < sent.size(); ++column) table.cells.push_back({0, column, 1, 1, sent[column]});
+        table.cells.push_back({0, 4, 1, 1, "hr@abc.com"});
+        const auto asked = std::make_shared<std::atomic_int>(0);
+        auto *window = translatable_window(prefixing(asked), table);
+        QVERIFY(window);
+        QSignalSpy finished(window->translation, &RecognitionTranslationView::finished);
+        window->translate_switch->setChecked(true);
+        QTRY_COMPARE(finished.count(), 1);
+        QCOMPARE(asked->load(), sent.size());
+        auto *cells = window->translation->table_view;
+        for (int column = 0; column < sent.size(); ++column) QCOMPARE(cells->item(0, column)->text(), "T:" + sent[column]);
+        QCOMPARE(cells->item(0, 4)->text(), QString("hr@abc.com"));
+    }
+
     void theTranslatedTableKeepsItsShapeAndCopiesWhole() {
         config_->set_ocr_result_view("table");
         const text_table::Table source{4, 2, {{0, 0, 1, 2, "Title"}, {1, 0, 1, 1, "Pear"}, {1, 1, 1, 1, "USD 12.50"},
