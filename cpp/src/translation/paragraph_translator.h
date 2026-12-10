@@ -5,6 +5,12 @@
 #include <vector>
 
 namespace jietuba {
+// Whether a paragraph is worth sending. Numbers, dates, amounts, links and addresses read the
+// same in every language, so a paragraph that is only one of them stays as it is. Text with
+// words around them is still sent; links and addresses are ASCII only, since Chinese and
+// Japanese put words right against them without a space.
+bool is_translatable(const QString &text);
+
 struct ParagraphTranslations {
     // Same size and order as the texts; empty where a text has no translation.
     QStringList translations;

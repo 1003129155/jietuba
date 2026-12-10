@@ -77,6 +77,12 @@ void OverlayTranslationWorker::run() {
         QStringList texts;
         for (int index = 0; index < blocks_.size(); ++index) {
             if (!blocks_[index].translated.isEmpty()) continue;
+            // Kept as it reads; the translation equal to the source leaves the block unpainted.
+            if (!is_translatable(blocks_[index].source)) {
+                blocks_[index].translated = blocks_[index].source;
+                emit block_translated(index, blocks_[index].source);
+                continue;
+            }
             if (const auto known = known_.find(blocks_[index].source); known != known_.end()) {
                 blocks_[index].translated = known.value();
                 emit block_translated(index, known.value());

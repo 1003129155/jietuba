@@ -1,6 +1,7 @@
 #include "translation/paragraph_translator.h"
 #include "core/logger.h"
 #include <QHash>
+#include <QRegularExpression>
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
@@ -263,6 +264,15 @@ private:
     bool cancelled_ = false;
     QString error_;
 };
+}
+
+bool is_translatable(const QString &text) {
+    static const QRegularExpression literal(
+        R"(^(?:(?:https?://|www\.)[!-~]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+|\d{2,4}年\d{1,2}月(?:\d{1,2}日)?|(?:USD|CNY|RMB|EUR|JPY|GBP)\s*[-+\d.,]+)$)",
+        QRegularExpression::CaseInsensitiveOption);
+    const auto points = text.toUcs4();
+    return std::any_of(points.cbegin(), points.cend(), [](char32_t point) { return QChar::isLetter(point); }) &&
+           !literal.match(text.trimmed()).hasMatch();
 }
 
 ParagraphTranslations translate_paragraphs(const QStringList &texts, const std::vector<TranslationProvider *> &providers, const TranslationRequest &prototype,

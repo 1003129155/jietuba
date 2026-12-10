@@ -9,6 +9,7 @@
 #include "text_recognition/table_view.h"
 #include "translation/languages.h"
 #include "translation/overlay_translation_worker.h"
+#include "translation/paragraph_translator.h"
 #include "translation/service.h"
 #include "translation/translation_manager.h"
 #include "translation/worker.h"
@@ -24,7 +25,6 @@
 #include <QKeyEvent>
 #include <QMenu>
 #include <QPainter>
-#include <QRegularExpression>
 #include <QStackedWidget>
 #include <QTextCursor>
 #include <QVBoxLayout>
@@ -65,17 +65,6 @@ private:
     bool current_ = false;
 };
 
-// Numbers, dates, amounts, links and addresses read the same in every language: they stay as
-// they are and are not sent. Text with words around them is still sent; links and addresses are
-// ASCII only, since Chinese and Japanese put words right against them without a space.
-bool translatable(const QString &text) {
-    static const QRegularExpression literal(
-        R"(^(?:(?:https?://|www\.)[!-~]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+|\d{2,4}年\d{1,2}月(?:\d{1,2}日)?|(?:USD|CNY|RMB|EUR|JPY|GBP)\s*[-+\d.,]+)$)",
-        QRegularExpression::CaseInsensitiveOption);
-    const auto points = text.toUcs4();
-    return std::any_of(points.cbegin(), points.cend(), [](char32_t point) { return QChar::isLetter(point); }) &&
-           !literal.match(text.trimmed()).hasMatch();
-}
 }
 
 RecognitionTranslationView::RecognitionTranslationView(QWidget *parent) : QWidget(parent) {
@@ -213,7 +202,7 @@ void RecognitionTranslationView::translate_text(const QString &text) {
     running_scope_ = scope();
     set_notice(Kind::Text, {});
     text_source_ = text;
-    text_translation_ = translatable(text) ? remembered_[running_scope_].value(text) : text;
+    text_translation_ = is_translatable(text) ? remembered_[running_scope_].value(text) : text;
     render_text();
     show_view(false);
     if (!text_translation_.isEmpty() || blank(text)) {
@@ -260,7 +249,7 @@ void RecognitionTranslationView::translate_table(const text_table::Table &table)
     QVector<int> units;
     for (int i = 0; i < table_.cells.size(); ++i) {
         const auto &text = table_.cells[i].text;
-        cell_translations_ << (translatable(text) ? known.value(text) : text);
+        cell_translations_ << (is_translatable(text) ? known.value(text) : text);
         if (!blank(text) && cell_translations_.back().isEmpty()) units << i;
     }
     render_table();
@@ -337,11 +326,11 @@ void RecognitionTranslationView::conclude(Kind kind, const QString &failure_noti
         const auto differs = [](const QString &source, const QString &translation) { return translation.trimmed() != source.trimmed(); };
         bool changed = false, any = false;
         if (kind == Kind::Text) {
-            any = translatable(text_source_);
+            any = is_translatable(text_source_);
             changed = differs(text_source_, text_translation_);
         }
         for (int i = 0; kind == Kind::Table && i < table_.cells.size() && !changed; ++i) {
-            if (!translatable(table_.cells[i].text)) continue;
+            if (!is_translatable(table_.cells[i].text)) continue;
             any = true;
             changed = differs(table_.cells[i].text, cell_translations_[i]);
         }
