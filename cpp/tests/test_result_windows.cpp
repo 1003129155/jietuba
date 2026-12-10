@@ -363,6 +363,12 @@ private slots:
         QVERIFY(config_->get_ocr_copy_directly_enabled());
         QTest::keyClick(window->copy_directly_switch, Qt::Key_Space);
         QVERIFY(!config_->get_ocr_copy_directly_enabled());
+        // 外部同步只更新开关，不应再写一次设置，把按名称存入的原值改成布尔值。
+        QVERIFY(config_->set_accessor_value("ocr_copy_directly_enabled", QString("1")));
+        QVERIFY(window->copy_directly_switch->isChecked());
+        QCOMPARE(config_->settings().value("app/ocr_copy_directly").toString(), QString("1"));
+        config_->set_ocr_copy_directly_enabled(false);
+        QVERIFY(!window->copy_directly_switch->isChecked());
         window->copy_directly_switch->setEnabled(false);
         QTest::mouseClick(window->copy_directly_switch, Qt::LeftButton);
         QVERIFY(!config_->get_ocr_copy_directly_enabled());
@@ -1908,6 +1914,9 @@ private slots:
         QCOMPARE(window->cards[1]->copy_button->text(), QString("Copied"));
         window->copy_single_check->setChecked(true);
         QVERIFY(config_->get_barcode_copy_single_enabled());
+        QVERIFY(config_->set_accessor_value("barcode_copy_single_enabled", QString("0")));
+        QVERIFY(!window->copy_single_check->isChecked());
+        QCOMPARE(config_->settings().value("app/barcode_copy_single").toString(), QString("0"));
     }
 
     void pointingAtACodeHighlightsBothSides() {

@@ -8,7 +8,7 @@
 //           registry rather than the settings file (SettingsStore) and never imported;
 //           Internal: no settings page shows it, so imports leave it out
 //   getter  Gen: generated; Own: written by hand in ToolSettingsManager
-//   setter  Gen: generated; Trim: generated, stores the text trimmed; Own: by hand; None: read-only
+//   setter  Gen: generated; Notify: also signals changes; Trim: stores the text trimmed; Own: by hand; None: read-only
 // Ctrl+1 to Ctrl+5 in the order the hotkey page lists them. Settings from before 2.2.2 keep
 // the older defaults (see keep_older_hotkey_defaults).
 SETTING(hotkey, "app/hotkey", QString, "ctrl+1", Import, Gen, Gen)
@@ -130,8 +130,8 @@ SETTING(screen_annotation_highlight_size, "app/screen_annotation_highlight_size"
 SETTING(screen_annotation_click_ripples, "app/screen_annotation_click_ripples", bool, true, Import, Gen, Gen)
 SETTING(screen_annotation_hide_toolbar_in_captures, "app/screen_annotation_hide_toolbar_in_captures", bool, true, Import, Gen, Gen)
 SETTING(screen_annotation_cursor_highlight, "app/screen_annotation_cursor_highlight", bool, false, Import, Gen, Gen)
-SETTING_AS(ocr_copy_directly_enabled, ocr_copy_directly, "app/ocr_copy_directly", bool, false, Import, Gen, Gen)
-SETTING_AS(barcode_copy_single_enabled, barcode_copy_single, "app/barcode_copy_single", bool, false, Import, Gen, Gen)
+SETTING_AS(ocr_copy_directly_enabled, ocr_copy_directly, "app/ocr_copy_directly", bool, false, Import, Gen, Notify)
+SETTING_AS(barcode_copy_single_enabled, barcode_copy_single, "app/barcode_copy_single", bool, false, Import, Gen, Notify)
 SETTING(clipboard_take_over_win_v, "app/clipboard_take_over_win_v", bool, true, Import, Gen, Gen)
 SETTING(smart_selection, "app/smart_selection", bool, true, Import, Gen, Gen)
 SETTING(smart_selection_mode, "app/smart_selection_mode", QString, "window", Import, Own, Own)

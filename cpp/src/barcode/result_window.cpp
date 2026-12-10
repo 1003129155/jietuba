@@ -263,12 +263,13 @@ BarcodeResultWindow::BarcodeResultWindow(const QImage &image, const std::vector<
     auto *panel_layout = new QVBoxLayout(panel_);
     panel_layout->setContentsMargins(0, 0, 0, 0);
     panel_layout->setSpacing(dialog_scaled(8));
-    // Takes effect at once: from the next scan a single code skips the window;
-    // turned off again on the settings' shortcut behaviour page.
+    // Takes effect at once: from the next scan a single code skips the window.
     copy_single_check = new CheckBox(tr_text("Copy directly if only one code"), panel_);
     configure_dialog_control(*copy_single_check);
-    copy_single_check->setChecked(get_tool_settings_manager()->get_barcode_copy_single_enabled());
-    connect(copy_single_check, &QCheckBox::toggled, this, [](bool checked) { get_tool_settings_manager()->set_barcode_copy_single_enabled(checked); });
+    auto *config = get_tool_settings_manager();
+    copy_single_check->setChecked(config->get_barcode_copy_single_enabled());
+    connect(copy_single_check, &QCheckBox::toggled, config, &ToolSettingsManager::set_barcode_copy_single_enabled);
+    connect(config, &ToolSettingsManager::barcode_copy_single_enabled_changed, copy_single_check, &QCheckBox::setChecked);
 
     panel_layout->addWidget(summary_label);
     panel_layout->addWidget(scroll_, 1);

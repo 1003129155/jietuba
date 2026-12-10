@@ -352,12 +352,12 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     copy_button->setEnabled(false);
     connect(copy_button, &QPushButton::clicked, this, &TextRecognitionWindow::copy);
 
-    // Takes effect at once: this window works as usual, later recognitions skip it;
-    // turned off again on the settings' shortcut behaviour page.
+    // Takes effect at once: this window works as usual, later recognitions skip it.
     copy_directly_switch = new LabeledSwitch(tr_text("Copy directly next time"), this);
     configure_dialog_control(*copy_directly_switch);
     copy_directly_switch->setChecked(manager->get_ocr_copy_directly_enabled());
-    connect(copy_directly_switch, &QAbstractButton::toggled, this, [](bool checked) { get_tool_settings_manager()->set_ocr_copy_directly_enabled(checked); });
+    connect(copy_directly_switch, &QAbstractButton::toggled, manager, &ToolSettingsManager::set_ocr_copy_directly_enabled);
+    connect(manager, &ToolSettingsManager::ocr_copy_directly_enabled_changed, copy_directly_switch, &QAbstractButton::setChecked);
 
     close_after_copy_switch = new LabeledSwitch(tr_text("Close after copying"), this);
     configure_dialog_control(*close_after_copy_switch);

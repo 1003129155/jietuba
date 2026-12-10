@@ -41,6 +41,7 @@
 #include "ui/settings_ui/special_paste_dialog.h"
 #include "ui/settings_ui/upload_target_dialog.h"
 #include "ui/toolbar_layout_dialog.h"
+#include "ui/tray_menu.h"
 #include "upload/s3_target.h"
 #include "ui/toolbar_layout.h"
 #include "ui/welcome/demo_paint.h"
@@ -1184,6 +1185,60 @@ private slots:
         QCOMPARE(group_of(dialog.attr_widget("barcode_copy_single_toggle")), group_of(markers[5]));
         QCOMPARE(group_of(behavior_control("ocr_release_when_idle")), group_of(markers[5]));
         dialog.hide();
+    }
+
+    void trayDirectCopyActionsFollowTheOpenSettingsPage() {
+        const auto restore = qScopeGuard([this, ocr = config_->get_ocr_copy_directly_enabled(), code = config_->get_barcode_copy_single_enabled()] {
+            config_->set_ocr_copy_directly_enabled(ocr);
+            config_->set_barcode_copy_single_enabled(code);
+        });
+        config_->set_ocr_copy_directly_enabled(false);
+        config_->set_barcode_copy_single_enabled(true);
+        CustomTrayMenu menu;
+        menu.add_direct_copy_actions(config_);
+        QCOMPARE(menu.actions().size(), 2);
+        auto *ocr = menu.actions().first();
+        auto *code = menu.actions().last();
+        QCOMPARE(ocr->text(), settings_tr("Copy Recognized Text Directly"));
+        QCOMPARE(code->text(), settings_tr("Copy a Single Code Directly"));
+        QVERIFY(!ocr->isVisible() && code->isVisible() && code->isChecked());
+        code->trigger();
+        QVERIFY(!ocr->isVisible() && !code->isVisible());
+
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.on_nav_changed(1, "capture");
+        auto *ocr_card = dialog.attr<SwitchSettingCard>("ocr_copy_directly_toggle");
+        auto *code_card = dialog.attr<SwitchSettingCard>("barcode_copy_single_toggle");
+        QVERIFY(ocr_card && code_card);
+        config_->set_ocr_copy_directly_enabled(true);
+        config_->set_barcode_copy_single_enabled(true);
+        QVERIFY(ocr->isVisible() && ocr->isChecked() && ocr_card->isChecked());
+        QVERIFY(code->isVisible() && code->isChecked() && code_card->isChecked());
+        menu.setAttribute(Qt::WA_DontShowOnScreen);
+        menu.popup(QPoint(10, 10));
+        QVERIFY(menu.actionGeometry(ocr).isValid());
+        QTest::mouseClick(&menu, Qt::LeftButton, Qt::NoModifier, menu.actionGeometry(ocr).center());
+        QVERIFY(!ocr->isVisible() && !ocr->isChecked() && !ocr_card->isChecked());
+        QVERIFY(code->isVisible() && code->isChecked() && code_card->isChecked());
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(!config_->get_ocr_copy_directly_enabled());
+        QVERIFY(config_->get_barcode_copy_single_enabled());
+
+        // 托盘关闭扫码时，设置页尚未保存的 OCR 改动也要保留。
+        ocr_card->setChecked(true);
+        code->trigger();
+        QVERIFY(!code->isVisible() && !code->isChecked() && !code_card->isChecked());
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(config_->get_ocr_copy_directly_enabled());
+        QVERIFY(ocr->isVisible() && ocr->isChecked());
+        QVERIFY(!config_->get_barcode_copy_single_enabled());
+
+        // 外部关闭后立即从设置页重新开启，不能被旧的保存快照当作没有变化。
+        ocr->trigger();
+        ocr_card->setChecked(true);
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(config_->get_ocr_copy_directly_enabled());
+        QVERIFY(ocr->isVisible() && ocr->isChecked());
     }
 
     // Releasing the OCR models when idle is off by default and imported with the settings; the switch
