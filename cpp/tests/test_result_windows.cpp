@@ -1270,6 +1270,42 @@ private slots:
         QCOMPARE(QApplication::clipboard()->text(), QString("T:b"));
     }
 
+    // While the table translates, the text's pane says nothing of it: no bar, its own copy button, no notice.
+    void theOtherViewsTranslationStaysInItsView() {
+        const auto hold = std::make_shared<std::atomic_bool>(true);
+        const auto release = qScopeGuard([hold] { *hold = false; });
+        const text_table::Table table{1, 2, {{0, 0, 1, 1, "a"}, {0, 1, 1, 1, "b"}}};
+        auto *window = translatable_window([hold] {
+            return scripted_service([hold](const QString &text) {
+                if (text != "b") return translated_as("T:" + text);
+                while (*hold) QThread::msleep(5);
+                return TranslationResult::failure(TranslationErrorCode::UNKNOWN, "no reply");
+            });
+        }, table);
+        QVERIFY(window);
+        auto *view = window->translation;
+        QSignalSpy finished(view, &RecognitionTranslationView::finished);
+        window->translate_switch->setChecked(true);
+        QTRY_COMPARE(finished.count(), 1);
+        window->view_switch->setCurrentItem("table");
+        QTRY_VERIFY(view->wait_bar->isVisible());
+        QVERIFY(!view->copy_button->isEnabled());
+        window->view_switch->setCurrentItem("text");
+        QVERIFY(view->busy_with(true));
+        QVERIFY(view->wait_bar->isHidden());
+        QVERIFY(view->copy_button->isEnabled());
+        *hold = false;
+        QTRY_COMPARE(finished.count(), 2);
+        QVERIFY(view->notice_label->isHidden());
+        QVERIFY(view->copy_button->isEnabled());
+        window->view_switch->setCurrentItem("table");
+        QVERIFY(!view->notice_label->isHidden());
+        QVERIFY(view->notice_label->text().contains("could not be translated"));
+        window->view_switch->setCurrentItem("text");
+        QVERIFY(view->notice_label->isHidden());
+        window->close();
+    }
+
     void theSourceShowsGreyedUntilItsTranslationArrives() {
         const auto hold = std::make_shared<std::atomic_bool>(true);
         const auto release = qScopeGuard([hold] { *hold = false; });

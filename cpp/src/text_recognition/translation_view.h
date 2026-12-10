@@ -105,7 +105,9 @@ private:
     void render_text();
     void render_table();
     void show_wait_bar();
-    void set_notice(const QString &text);
+    // Each view has its own; the one showing is told.
+    void set_notice(Kind kind, const QString &text);
+    void show_notice();
     QString scope() const;
     QString target_lang() const;
     void update_language_button();
@@ -136,5 +138,6 @@ private:
     QHash<QString, QHash<QString, QString>> remembered_;
     // The scope each view was last translated in to the end; empty until then.
     QString text_scope_, table_scope_;
+    QString text_notice_, table_notice_;
 };
 }

@@ -211,7 +211,7 @@ void RecognitionTranslationView::translate_text(const QString &text) {
     update_language_button();
     text_scope_.clear();
     running_scope_ = scope();
-    set_notice({});
+    set_notice(Kind::Text, {});
     text_source_ = text;
     text_translation_ = translatable(text) ? remembered_[running_scope_].value(text) : text;
     render_text();
@@ -237,7 +237,7 @@ void RecognitionTranslationView::on_text_translated(TranslationWorker *worker, c
     text_worker_ = nullptr;
     wait_bar->dismiss();
     if (!result.success || result.translated_text.isEmpty()) {
-        set_notice(result.error_message.isEmpty() ? i18n_tr("Translation failed", "TranslationDialog") : result.error_message);
+        set_notice(Kind::Text, result.error_message.isEmpty() ? i18n_tr("Translation failed", "TranslationDialog") : result.error_message);
         update_copy_button();
         emit finished();
         return;
@@ -253,7 +253,7 @@ void RecognitionTranslationView::translate_table(const text_table::Table &table)
     update_language_button();
     table_scope_.clear();
     running_scope_ = scope();
-    set_notice({});
+    set_notice(Kind::Table, {});
     table_ = table;
     const auto &known = remembered_[running_scope_];
     cell_translations_.clear();
@@ -315,7 +315,7 @@ void RecognitionTranslationView::on_finished(OverlayTranslationWorker *worker, b
     flush();
     wait_bar->dismiss();
     if (!success) {
-        set_notice(worker->error_text());
+        set_notice(Kind::Table, worker->error_text());
         update_copy_button();
         emit finished();
         return;
@@ -331,7 +331,7 @@ void RecognitionTranslationView::on_finished(OverlayTranslationWorker *worker, b
 void RecognitionTranslationView::conclude(Kind kind, const QString &failure_notice) {
     (kind == Kind::Text ? text_scope_ : table_scope_) = running_scope_;
     if (!failure_notice.isEmpty()) {
-        set_notice(failure_notice);
+        set_notice(kind, failure_notice);
     } else {
         // Nothing differs from its source: the text is already in the target language.
         const auto differs = [](const QString &source, const QString &translation) { return translation.trimmed() != source.trimmed(); };
@@ -345,7 +345,7 @@ void RecognitionTranslationView::conclude(Kind kind, const QString &failure_noti
             any = true;
             changed = differs(table_.cells[i].text, cell_translations_[i]);
         }
-        if (any && !changed) set_notice(i18n_tr("Nothing to translate: the text is already in the target language.", "ActionTools"));
+        if (any && !changed) set_notice(kind, i18n_tr("Nothing to translate: the text is already in the target language.", "ActionTools"));
     }
     update_copy_button();
     emit finished();
@@ -368,7 +368,7 @@ void RecognitionTranslationView::stop() {
     update_copy_button();
 }
 
-void RecognitionTranslationView::update_copy_button() { copy_button->setEnabled(!busy() && translated(showing_table())); }
+void RecognitionTranslationView::update_copy_button() { copy_button->setEnabled(!busy_with(showing_table()) && translated(showing_table())); }
 
 void RecognitionTranslationView::flush() {
     flush_timer_.stop();
@@ -402,6 +402,14 @@ void RecognitionTranslationView::render_table() {
 
 void RecognitionTranslationView::show_view(bool table) {
     pages_->setCurrentWidget(table ? static_cast<QWidget *>(table_card) : text_edit);
+    // The other view's run goes on unseen; coming back to it, its wait has already been long.
+    if (busy_with(table)) {
+        place_wait_bar();
+        wait_bar->show();
+    } else {
+        wait_bar->dismiss();
+    }
+    show_notice();
     update_copy_button();
 }
 
@@ -422,7 +430,13 @@ void RecognitionTranslationView::clear_selection() {
 
 QString RecognitionTranslationView::text() const { return text_edit->toPlainText(); }
 
-void RecognitionTranslationView::set_notice(const QString &text) {
+void RecognitionTranslationView::set_notice(Kind kind, const QString &text) {
+    (kind == Kind::Text ? text_notice_ : table_notice_) = text;
+    show_notice();
+}
+
+void RecognitionTranslationView::show_notice() {
+    const auto &text = showing_table() ? table_notice_ : text_notice_;
     notice_label->setText(text);
     notice_label->setVisible(!text.isEmpty());
 }
