@@ -12,6 +12,9 @@
 #include "canvas/selection_model.h"
 #include "canvas/smart_edit_controller.h"
 #include "canvas/view.h"
+#include "capture/msaa_element_finder.h"
+#include "capture/quick_capture_controller.h"
+#include "capture/window_finder.h"
 #include "core/clipboard_utils.h"
 #include "ocr/ocr_manager.h"
 #include "core/last_capture_region.h"
@@ -587,6 +590,39 @@ private slots:
         QCOMPARE(saved_files().size(), 1);
     }
 
+    void aDoubleClickCanConfirmSmartSelectionAndRunItsBinding() {
+        config_->set_app_setting("mouse_capture_copy", "");
+        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
+        auto *window = open();
+        window->view->smart_selection_enabled = window->view->smart_selection_drills_to_elements = true;
+        window->view->window_finder = std::make_unique<WindowFinder>();
+        window->view->window_finder->windows = {{100, {0, 0, W, H}, "fixture"}};
+        window->view->use_element_finder(std::make_unique<MSAAElementFinder>(window->view, [](quintptr, int, int, bool) {
+            return std::vector<MSAAElementSnapshot>{{{50, 40, 250, 190}, 0}};
+        }));
+        const QPoint point(120, 100);
+        QTRY_COMPARE(window->view->get_smart_selection_rect(point), QRectF(50, 40, 200, 150));
+        click(window, point);
+        QVERIFY(window->scene->selection_model->is_confirmed());
+        QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 200, 150));
+        QVERIFY(saved_files().isEmpty());
+        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, point, Qt::LeftButton);
+        QCOMPARE(saved_files().size(), 1);
+        QCOMPARE(QImage(QDir(dir_.filePath("captures")).filePath(saved_files().first())).size(), QSize(200, 150));
+    }
+
+    void aSelectionDragDoesNotArmDoubleClick() {
+        config_->set_app_setting("mouse_capture_copy", "");
+        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
+        auto *window = open();
+        window->view->smart_selection_enabled = true;
+        const QPoint start(50, 40);
+        drag(window, start, QPoint(249, 189));
+        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, start, Qt::LeftButton);
+        QVERIFY(window->session_active());
+        QVERIFY(saved_files().isEmpty());
+    }
+
     void aDoubleClickOnANumbersLabelSelectsItsText() {
         config_->set_app_setting("mouse_capture_copy", "");
         config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
@@ -898,6 +934,48 @@ private slots:
         QTRY_COMPARE(opened, 1);
         QVERIFY(!window || !window->session_active());
         QCOMPARE(recognized.load(), 0);
+    }
+
+    void quickTranslationUsesTheComparisonDialogByDefault() {
+        set_recognizer_for_test([](const QImage &) { return OcrResult{}; });
+        const auto restore = qScopeGuard([] {
+            TranslationManager::cleanup();
+            set_recognizer_for_test({});
+        });
+        translate_quick_capture(capture_image(), QPoint(50, 40), config_);
+        QVERIFY(TranslationManager::instance()->is_dialog_open());
+        QCOMPARE(PinManager::instance()->count(), 0);
+    }
+
+    void quickTranslationOverlaysThePinAtTheSelection() {
+        config_->set_screenshot_translate_mode("overlay");
+        set_recognizer_for_test([](const QImage &) {
+            OcrResult result;
+            result.data = {OcrLine{{QPointF(20, 20), QPointF(170, 20), QPointF(170, 44), QPointF(20, 44)}, "Settings"}};
+            return result;
+        });
+        auto *pins = PinManager::instance();
+        const auto connection = connect(pins, &PinManager::pin_created, this, [](PinWindow *pin) {
+            pin->ensure_overlay_translation()->session()->make_service = [] {
+                return scripted_service([](const QString &) { return translated_as("Options"); });
+            };
+        });
+        const auto restore = qScopeGuard([&] {
+            disconnect(connection);
+            set_recognizer_for_test({});
+        });
+        const auto image = capture_image();
+        const QPoint position(50, 40);
+        translate_quick_capture(image, position, config_);
+        QCOMPARE(pins->count(), 1);
+        auto *pin = pins->get_all_pins().first();
+        QCOMPARE(pin->geometry(), QRect(position, image.size()));
+        auto *overlay = pin->overlay_translation();
+        QVERIFY(overlay);
+        QTRY_VERIFY(!overlay->busy());
+        QVERIFY(overlay->shown());
+        QCOMPARE(overlay->session()->blocks().size(), 1);
+        QCOMPARE(overlay->session()->blocks().first().translated, QString("Options"));
     }
 
     // A translation laid over the selection goes on with its pin as a layer of its own: the pin's picture is

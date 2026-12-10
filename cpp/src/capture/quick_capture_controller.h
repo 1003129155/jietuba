@@ -20,6 +20,10 @@ class MainApp;
 class QuickCaptureInput;
 class QuickCaptureOverlay;
 class SystemCursor;
+class ToolSettingsManager;
+
+// Quick capture has no canvas of its own to display an overlay.
+void translate_quick_capture(const QImage &image, const QPoint &position, ToolSettingsManager *config);
 
 // The physical-pixel desktop: Qt scaling is off, so capture coordinates are physical.
 QRect desktop_bounds();
