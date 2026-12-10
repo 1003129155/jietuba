@@ -71,6 +71,8 @@ void translate_quick_capture(const QImage &image, const QPoint &position, ToolSe
     if (config->get_screenshot_translate_mode() == "compare") {
         TranslationManager::instance()->translate_from_image(QPixmap::fromImage(image), config->get_translation_request_params());
     } else if (auto *pin = PinManager::instance()->create_pin(image, position, config)) {
+        // Ends in a pin, as the long screenshot's overlay translation: saved by the pin auto-save switch, not copied.
+        deliver_screenshot(image, config, false, "pin");
         pin->start_overlay_translation();
     }
 }

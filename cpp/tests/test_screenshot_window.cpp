@@ -942,9 +942,11 @@ private slots:
             TranslationManager::cleanup();
             set_recognizer_for_test({});
         });
+        config_->set_screenshot_pin_save_enabled(true);
         translate_quick_capture(capture_image(), QPoint(50, 40), config_);
         QVERIFY(TranslationManager::instance()->is_dialog_open());
         QCOMPARE(PinManager::instance()->count(), 0);
+        QVERIFY(saved_files().isEmpty());
     }
 
     void quickTranslationOverlaysThePinAtTheSelection() {
@@ -964,12 +966,16 @@ private slots:
             disconnect(connection);
             set_recognizer_for_test({});
         });
+        config_->set_screenshot_pin_save_enabled(true);
         const auto image = capture_image();
         const QPoint position(50, 40);
         translate_quick_capture(image, position, config_);
         QCOMPARE(pins->count(), 1);
         auto *pin = pins->get_all_pins().first();
         QCOMPARE(pin->geometry(), QRect(position, image.size()));
+        QVERIFY(wait_for_clipboard_writes(10.0));
+        QTRY_COMPARE_WITH_TIMEOUT(saved_files().size(), 1, 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(QImage(QDir(dir_.filePath("captures")).filePath(saved_files().first())).size(), image.size(), 10000);
         auto *overlay = pin->overlay_translation();
         QVERIFY(overlay);
         QTRY_VERIFY(!overlay->busy());
