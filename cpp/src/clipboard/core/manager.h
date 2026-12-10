@@ -24,6 +24,10 @@ public:
     bool is_available() const { return backend() != nullptr; }
     // Reopens the backend on db_path (empty: the saved path) and resumes monitoring.
     bool reset_storage(const QString &db_path = {});
+    // The path the database is opened from, or would be while it is unavailable: the saved one, else the default.
+    QString configured_db_path() const;
+    // Runs once, on the thread that calls reset_storage, when the database opens after it was unavailable.
+    void set_recovered_handler(std::function<void()> handler);
     // Stops monitoring and closes the database before its files are moved.
     bool release_storage();
     std::optional<QString> get_db_path() const;
@@ -116,6 +120,7 @@ private:
     mutable std::mutex backend_lock_;
     std::shared_ptr<JbClipboard> backend_;
     Callback callback_;
+    std::function<void()> recovered_handler_;
     bool resume_monitoring_after_reset_ = false;
 };
 }

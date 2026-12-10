@@ -70,9 +70,10 @@ ClipboardManager &ClipboardManager::instance() {
 
 ClipboardManager::ClipboardManager() {
     char error[ERROR_LEN] = {};
-    auto backend = open_backend(resolve_db_path({}), error);
+    const QString db_path = resolve_db_path({});
+    auto backend = open_backend(db_path, error);
     if (!backend) {
-        log_error(T("初始化失败: {e}", {{"e", QString::fromUtf8(error)}}), "Clipboard");
+        log_error(T("初始化失败（{path}）: {e}", {{"path", db_path}, {"e", QString::fromUtf8(error)}}), "Clipboard");
         return;
     }
     set_backend(std::move(backend));
@@ -114,7 +115,15 @@ QString ClipboardManager::resolve_db_path(const QString &db_path) const {
     return saved.isEmpty() ? default_db_path() : saved;
 }
 
+QString ClipboardManager::configured_db_path() const { return resolve_db_path({}); }
+
+void ClipboardManager::set_recovered_handler(std::function<void()> handler) {
+    std::lock_guard guard(callback_lock);
+    recovered_handler_ = std::move(handler);
+}
+
 bool ClipboardManager::reset_storage(const QString &db_path) {
+    const bool was_available = is_available();
     const bool was_monitoring = is_monitoring() || resume_monitoring_after_reset_;
     resume_monitoring_after_reset_ = false;
     drop_backend();
@@ -133,6 +142,14 @@ bool ClipboardManager::reset_storage(const QString &db_path) {
             callback = callback_;
         }
         start_monitoring(callback);
+    }
+    if (!was_available) {
+        std::function<void()> recovered;
+        {
+            std::lock_guard guard(callback_lock);
+            recovered.swap(recovered_handler_);
+        }
+        if (recovered) recovered();
     }
     return true;
 }

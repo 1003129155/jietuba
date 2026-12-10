@@ -5705,6 +5705,7 @@ Replace: move the current data there; the data already in that folder will be de
     <message><source>Use That Data</source><translation>そのデータを使用</translation></message>
     <message><source>Replace</source><translation>置換</translation></message>
     <message><source>Cannot open the clipboard data in the selected folder. The current data is still in use.</source><translation>選択したフォルダーのクリップボードデータを開けません。現在のデータを引き続き使用します。</translation></message>
+    <message><source>Cannot open the clipboard data in the selected folder.</source><translation>選択したフォルダーのクリップボードデータを開けません。</translation></message>
     <message><source>Failed to close the current clipboard database.</source><translation>現在のクリップボードデータベースを閉じられませんでした。</translation></message>
     <message><source>Preparing migration...</source><translation>移行を準備しています…</translation></message>
     <message><source>Moving Clipboard Data</source><translation>クリップボードデータを移動中</translation></message>

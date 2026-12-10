@@ -69,13 +69,18 @@ QString calc_clipboard_storage_size() {
     return format_size(total);
 }
 
-QString get_clipboard_db_path(SettingsDialog *dialog) {
+// The open database's path; while it is unavailable, the path it fails to open.
+QString clipboard_db_path() {
     auto &cm = ClipboardManager::instance();
-    if (cm.is_available()) {
-        const QString path = cm.get_db_path().value_or(QString());
+    return cm.get_db_path().value_or(cm.configured_db_path());
+}
+
+QString get_clipboard_db_path(SettingsDialog *dialog) {
+    if (ClipboardManager::instance().is_available()) {
+        const QString path = clipboard_db_path();
         return path.isEmpty() ? dialog->tr_text("Unknown") : path;
     }
-    return dialog->tr_text("Clipboard module not available");
+    return QString("%1 (%2)").arg(clipboard_db_path(), dialog->tr_text("Clipboard module not available"));
 }
 
 void manage_special_paste(SettingsDialog *dialog) {
@@ -315,12 +320,17 @@ void on_clipboard_move_failed(QWidget *parent, QProgressDialog *progress, const 
     if (parent) show_warning_dialog(parent, settings_tr("Error"), message);
 }
 
-// Opens the database already in the target folder; nothing is copied or deleted on either side.
+// Opens the database already in the target folder (a new one when it holds none); nothing is copied or deleted
+// on either side. An empty current_db_path means no database was open, so there is nothing to restore.
 void switch_clipboard_data_location(QWidget *parent, const QString &current_db_path, const QString &target_dir,
                                     const std::function<void(const QString &)> &on_changed) {
     auto &cm = ClipboardManager::instance();
     const QString new_db_path = path_join(absolute_path(target_dir), "clipboard.db");
     if (!cm.reset_storage(new_db_path)) {
+        if (current_db_path.isEmpty()) {
+            show_warning_dialog(parent, settings_tr("Error"), settings_tr("Cannot open the clipboard data in the selected folder."));
+            return;
+        }
         cm.reset_storage(current_db_path);
         show_warning_dialog(parent, settings_tr("Error"), settings_tr("Cannot open the clipboard data in the selected folder. The current data is still in use."));
         return;
@@ -334,7 +344,9 @@ void switch_clipboard_data_location(QWidget *parent, const QString &current_db_p
 QThread *change_clipboard_data_location(QWidget *parent, std::function<void(const QString &)> on_changed) {
     auto &cm = ClipboardManager::instance();
     if (!cm.is_available()) {
-        show_warning_dialog(parent, settings_tr("Error"), settings_tr("Clipboard module not available"));
+        // The database failed to open: there is no data to move, so the chosen folder is simply opened.
+        const QString target_dir = get_existing_directory(parent, settings_tr("Choose Clipboard Data Folder"), parent_dir(cm.configured_db_path()));
+        if (!target_dir.isEmpty()) switch_clipboard_data_location(parent, {}, target_dir, on_changed);
         return nullptr;
     }
     const QString current_db_path = cm.get_db_path().value_or(QString());
@@ -638,7 +650,7 @@ PageBuild create_clipboard_page(SettingsDialog *dialog) {
         });
     });
     auto *open_folder_btn = new PushButton(dialog->tr_text("Open"), storage_card->controlContainer);
-    QObject::connect(open_folder_btn, &QPushButton::clicked, dialog, [dialog] { open_clipboard_data_folder(dialog, get_clipboard_db_path(dialog)); });
+    QObject::connect(open_folder_btn, &QPushButton::clicked, dialog, [dialog] { open_clipboard_data_folder(dialog, clipboard_db_path()); });
     storage_card->addControl(change_folder_btn);
     storage_card->addControl(open_folder_btn);
     grp_data->addSettingCard(storage_card);

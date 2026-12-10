@@ -6012,6 +6012,10 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>無法開啟所選資料夾中的剪貼簿資料，仍在使用目前資料。</translation>
     </message>
     <message>
+        <source>Cannot open the clipboard data in the selected folder.</source>
+        <translation>無法開啟所選資料夾中的剪貼簿資料。</translation>
+    </message>
+    <message>
         <source>Failed to close the current clipboard database.</source>
         <translation>關閉目前剪貼簿資料庫失敗。</translation>
     </message>

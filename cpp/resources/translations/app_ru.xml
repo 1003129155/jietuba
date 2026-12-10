@@ -6091,6 +6091,10 @@ Replace: move the current data there; the data already in that folder will be de
             <translation>Невозможно открыть данные буфера обмена в выбранной папке. Текущие данные всё ещё используются.</translation>
         </message>
         <message>
+            <source>Cannot open the clipboard data in the selected folder.</source>
+            <translation>Невозможно открыть данные буфера обмена в выбранной папке.</translation>
+        </message>
+        <message>
             <source>Failed to close the current clipboard database.</source>
             <translation>Не удалось закрыть текущую базу данных буфера обмена.</translation>
         </message>

@@ -5624,6 +5624,7 @@ Replace: move the current data there; the data already in that folder will be de
     <message><source>Use That Data</source><translation>Use That Data</translation></message>
     <message><source>Replace</source><translation>Replace</translation></message>
     <message><source>Cannot open the clipboard data in the selected folder. The current data is still in use.</source><translation>Cannot open the clipboard data in the selected folder. The current data is still in use.</translation></message>
+    <message><source>Cannot open the clipboard data in the selected folder.</source><translation>Cannot open the clipboard data in the selected folder.</translation></message>
     <message><source>Failed to close the current clipboard database.</source><translation>Failed to close the current clipboard database.</translation></message>
     <message><source>Preparing migration...</source><translation>Preparing migration...</translation></message>
     <message><source>Moving Clipboard Data</source><translation>Moving Clipboard Data</translation></message>

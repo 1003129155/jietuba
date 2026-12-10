@@ -763,7 +763,9 @@ bool MainApp::set_clipboard_monitoring_enabled(bool enabled) {
             clipboard_manager = manager;
         }
         if (!manager->is_available()) {
-            log_warning(T("剪贴板管理器不可用（pyclipboard 未安装）"), "Clipboard");
+            log_warning(T("剪贴板管理器不可用（数据库未能打开）"), "Clipboard");
+            // Settings can reopen the database later; monitoring starts then.
+            manager->set_recovered_handler([this] { set_clipboard_monitoring_enabled(config_manager->get_clipboard_enabled()); });
             return false;
         }
         clipboard::seed_starter_groups(*manager, get_tool_settings_manager(), [](const char *text) { return i18n_tr(text, "ClipboardWindow"); });

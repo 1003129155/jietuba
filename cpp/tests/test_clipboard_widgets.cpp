@@ -1236,6 +1236,81 @@ private slots:
         }
         dialog.hide();
     }
+
+    // A database that failed to open leaves nothing to move: the page names the path that fails, Change opens the
+    // chosen folder instead, and a folder that cannot be opened either leaves things as they were.
+    void theSettingsPageReopensTheDataWhenTheDatabaseCouldNotOpen() {
+        auto &cm = ClipboardManager::instance();
+        const auto write_garbage = [this](const char *folder) {
+            const QString db = QDir::toNativeSeparators(env_.dir.filePath(QString("%1/clipboard.db").arg(folder)));
+            QDir().mkpath(QFileInfo(db).absolutePath());
+            QFile file(db);
+            if (file.open(QIODevice::WriteOnly)) file.write(QByteArray(4096, 'x'));
+            return db;
+        };
+        const QString failing_db = write_garbage("failing");
+        QCOMPARE(QFileInfo(failing_db).size(), 4096);
+        env_.config->set_clipboard_db_path(failing_db);
+        QVERIFY(!cm.reset_storage(failing_db));
+        QVERIFY(!cm.is_available());
+        QCOMPARE(cm.configured_db_path(), failing_db);
+
+        int recovered = 0;
+        const auto clear_handler = qScopeGuard([&cm] { cm.set_recovered_handler({}); });
+        cm.set_recovered_handler([&recovered] { ++recovered; });
+        SettingsDialog dialog(env_.config, "");
+        dialog.show();
+        dialog.on_nav_changed(2, "clipboard");
+        auto button = [&dialog](const char *text) -> QPushButton * {
+            for (auto *candidate : dialog.findChildren<QPushButton *>())
+                if (candidate->text() == settings_tr(text) && candidate->isVisible()) return candidate;
+            return nullptr;
+        };
+        auto *card = dialog.attr<SettingCard>("_clipboard_storage_card");
+        QVERIFY(card && button("Change") && button("Open"));
+        QCOMPARE(card->contentLabel->text(), QString("%1 (%2)").arg(failing_db, settings_tr("Clipboard module not available")));
+        QVERIFY(!dialog.attr<SwitchSettingCard>("_clipboard_single_file_toggle")->isEnabled());
+
+        button("Open")->click();
+        QTRY_COMPARE(urls_.urls.size(), 1);
+        QCOMPARE(QDir::cleanPath(urls_.urls.first().toLocalFile()), QDir::cleanPath(QFileInfo(failing_db).absolutePath()));
+
+        const QString other_failing_db = write_garbage("also_failing");
+        QCOMPARE(QFileInfo(other_failing_db).size(), 4096);
+        {
+            FileDialogAnswerer pick(QFileInfo(other_failing_db).absolutePath());
+            ModalAnswerer ok(true);
+            button("Change")->click();
+            QCOMPARE(ok.answered(), 1);
+            QVERIFY(ok.texts.first().contains(settings_tr("Cannot open the clipboard data in the selected folder.")));
+            QVERIFY(!ok.texts.first().contains(settings_tr("The current data is still in use.")));
+        }
+        QVERIFY(!cm.is_available());
+        QCOMPARE(env_.config->get_clipboard_db_path(), failing_db);
+        QCOMPARE(recovered, 0);
+
+        const QString target = QDir::toNativeSeparators(env_.dir.filePath("reopened"));
+        QVERIFY(QDir(target).removeRecursively());
+        QDir().mkpath(target);
+        {
+            FileDialogAnswerer pick(target);
+            button("Change")->click();
+            QVERIFY(pick.answered);
+        }
+        const QString new_db = QDir::toNativeSeparators(QDir(target).filePath("clipboard.db"));
+        QVERIFY(cm.is_available());
+        QCOMPARE(cm.get_db_path().value_or(QString()), new_db);
+        QCOMPARE(env_.config->get_clipboard_db_path(), new_db);
+        QCOMPARE(card->contentLabel->text(), new_db);
+        QVERIFY(dialog.attr<SwitchSettingCard>("_clipboard_single_file_toggle")->isEnabled());
+        QCOMPARE(recovered, 1);
+
+        // Once: reopening a database that was available does not run it again.
+        cm.set_recovered_handler([&recovered] { ++recovered; });
+        QVERIFY(cm.reset_storage(new_db));
+        QCOMPARE(recovered, 1);
+        dialog.hide();
+    }
 };
 
 QTEST_MAIN(ClipboardWidgetTests)
