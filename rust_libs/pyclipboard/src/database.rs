@@ -252,20 +252,30 @@ pub struct Database {
     db_path: String,
 }
 
+/// 带上 SQLite 的扩展错误码：同是 disk I/O error，共享内存映射、加锁、读写的码不同，排查要靠它
+fn open_failed(error: &rusqlite::Error) -> String {
+    match error {
+        rusqlite::Error::SqliteFailure(failure, _) => format!("打开数据库失败: {error}（SQLite 错误码 {}）", failure.extended_code),
+        _ => format!("打开数据库失败: {error}"),
+    }
+}
+
+/// 读写库文件本身出的错（I/O 错误、打不开文件）；损坏、被占用这类不在内
+fn is_file_access_error(error: &rusqlite::Error) -> bool {
+    matches!(error, rusqlite::Error::SqliteFailure(failure, _)
+        if matches!(failure.code, rusqlite::ErrorCode::SystemIoFailure | rusqlite::ErrorCode::CannotOpen))
+}
+
 impl Database {
     /// 创建或打开数据库
     pub fn new(db_path: &str) -> Result<Self, String> {
-        let conn = Connection::open(db_path)
-            .map_err(|e| format!("打开数据库失败: {}", e))?;
-        // 搜索按 Unicode 忽略大小写，SQLite 自带的 LIKE 和 lower() 只认 ASCII；第二个参数由调用方用 fold_needle 转好
-        conn.create_scalar_function("contains_folded", 2, FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC, |ctx| {
-            // 借用 SQLite 里的字节，不把每行正文复制成 String
-            let ValueRef::Text(text) = ctx.get_raw(0) else { return Ok(false) };
-            let needle: String = ctx.get(1)?;
-            Ok(contains_folded(text, &needle))
-        }).map_err(|e| format!("打开数据库失败: {}", e))?;
-        let is_new: bool = conn.query_row("SELECT COUNT(*) = 0 FROM sqlite_master", [], |row| row.get(0))
-            .map_err(|e| format!("打开数据库失败: {}", e))?;
+        let (conn, is_new) = match Self::open_connection(db_path, false) {
+            Ok(opened) => opened,
+            // WAL 的共享内存文件（-shm）建不起来或映射失败时（网络盘、同步盘、被安全软件占着），库本身常常是好的
+            Err(first) if is_file_access_error(&first) => Self::open_as_single_file(db_path)
+                .map_err(|second| format!("{}；不用共享内存重试也失败: {second}", open_failed(&first)))?,
+            Err(first) => return Err(open_failed(&first)),
+        };
 
         conn.execute(
             "CREATE TABLE IF NOT EXISTS clipboard (
@@ -362,6 +372,41 @@ impl Database {
         db.fill_group_orders()?;
         db.fill_sub_kinds()?;
         Ok(db)
+    }
+
+    /// 打开连接并读一次库。WAL 库的共享内存索引在这第一次读时建立，打不开的错误也在这里出。
+    /// exclusive 为真时先设独占锁模式：此时 WAL 的索引放在内存里，不创建也不映射 -shm
+    fn open_connection(db_path: &str, exclusive: bool) -> rusqlite::Result<(Connection, bool)> {
+        let conn = Connection::open(db_path)?;
+        if exclusive {
+            conn.execute_batch("PRAGMA locking_mode = EXCLUSIVE")?;
+        }
+        // 搜索按 Unicode 忽略大小写，SQLite 自带的 LIKE 和 lower() 只认 ASCII；第二个参数由调用方用 fold_needle 转好
+        conn.create_scalar_function("contains_folded", 2, FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC, |ctx| {
+            // 借用 SQLite 里的字节，不把每行正文复制成 String
+            let ValueRef::Text(text) = ctx.get_raw(0) else { return Ok(false) };
+            let needle: String = ctx.get(1)?;
+            Ok(contains_folded(text, &needle))
+        })?;
+        let is_new: bool = conn.query_row("SELECT COUNT(*) = 0 FROM sqlite_master", [], |row| row.get(0))?;
+        Ok((conn, is_new))
+    }
+
+    /// 不用共享内存打开，并把库转成单文件（DELETE）：-wal 里还没合并的记录写回库文件，-wal 随即删掉。
+    /// 转换写在库文件里，之后无论共享内存是否恢复都保持单文件
+    fn open_as_single_file(db_path: &str) -> Result<(Connection, bool), String> {
+        let fail = |e: rusqlite::Error| e.to_string();
+        let (conn, _) = Self::open_connection(db_path, true).map_err(fail)?;
+        let mode: String = conn.query_row("PRAGMA journal_mode = DELETE", [], |row| row.get(0)).map_err(fail)?;
+        if !mode.eq_ignore_ascii_case("delete") {
+            return Err(format!("日志模式仍是 {mode}"));
+        }
+        // 放掉独占锁：改回普通模式后，下一次读完成时释放
+        conn.execute_batch("PRAGMA locking_mode = NORMAL").map_err(fail)?;
+        conn.query_row("SELECT COUNT(*) FROM sqlite_master", [], |_| Ok(())).map_err(fail)?;
+        // 单文件模式不再用 -shm；留着的多半是同步盘带来的旧文件，删不掉也不影响
+        let _ = std::fs::remove_file(format!("{db_path}-shm"));
+        Ok((conn, false))
     }
 
     /// 用这张图片、并且存了原始格式的记录，最新的一条
@@ -1837,6 +1882,56 @@ mod maintenance_tests {
             db.set_single_file(true).unwrap();
             assert!(db.single_file());
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 复制一份「连接还开着」的库：-wal 里有还没写回库文件的记录，和进程异常结束后留下的一样
+    fn copy_of_open_wal_database(name: &str, text: &str) -> std::path::PathBuf {
+        let dir = journal_dir(name);
+        let original = journal_dir(&format!("{name}_original"));
+        let db = Database::new(original.join("clipboard.db").to_str().unwrap()).unwrap();
+        db.store_capture(&PyClipboardItem::new(0, text.to_string(), "text".to_string()), &text_formats(text), 0).unwrap();
+        for file in ["clipboard.db", "clipboard.db-wal"] {
+            std::fs::copy(original.join(file), dir.join(file)).unwrap();
+        }
+        drop(db);
+        let _ = std::fs::remove_dir_all(&original);
+        dir
+    }
+
+    #[test]
+    fn an_unusable_shm_file_falls_back_to_a_single_file_database_keeping_every_record() {
+        let dir = copy_of_open_wal_database("shm_blocked", "没合并的记录");
+        // -shm 的位置被一个文件夹占了：WAL 要的共享内存文件建不起来
+        std::fs::create_dir(dir.join("clipboard.db-shm")).unwrap();
+        let path = dir.join("clipboard.db");
+        {
+            let db = Database::new(path.to_str().unwrap()).unwrap();
+            assert!(db.single_file());
+            assert_eq!(search(&db, "没合并的记录"), vec!["没合并的记录"]);
+            assert!(!dir.join("clipboard.db-wal").exists());
+            // 写入照常，且独占锁已放掉：别的连接能读
+            db.store_capture(&PyClipboardItem::new(0, "之后的记录".to_string(), "text".to_string()), &text_formats("之后的记录"), 0).unwrap();
+            let other = rusqlite::Connection::open(&path).unwrap();
+            assert_eq!(other.query_row("SELECT COUNT(*) FROM clipboard", [], |row| row.get::<_, i64>(0)).unwrap(), 2);
+        }
+        // 转成单文件是写进库文件的，之后即使共享内存恢复正常也保持单文件
+        std::fs::remove_dir(dir.join("clipboard.db-shm")).unwrap();
+        let db = Database::new(path.to_str().unwrap()).unwrap();
+        assert!(db.single_file());
+        assert_eq!(count(&db), 2);
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_database_that_is_not_a_database_still_fails_to_open_after_the_fallback() {
+        let dir = journal_dir("not_a_database");
+        let path = dir.join("clipboard.db");
+        std::fs::write(&path, vec![b'x'; 4096]).unwrap();
+        let error = Database::new(path.to_str().unwrap()).err().unwrap();
+        assert!(error.starts_with("打开数据库失败"), "{error}");
+        assert_eq!(std::fs::read(&path).unwrap(), vec![b'x'; 4096]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
