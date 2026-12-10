@@ -29,7 +29,7 @@ public:
     const text_table::Table &table() const { return table_; }
     // The selected cells' bounding rectangle, merged cells cut to it; the current cell
     // without a selection.
-    text_table::Table selected_table() const;
+    text_table::Table selected_table(bool blank_unselected = false) const;
     // Width of all columns as fitted to their text, for fitting the window to the table.
     int content_width() const;
     // Where the selected cells' text sits in the image; edited cells have none. Only an actual

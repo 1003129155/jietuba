@@ -6460,6 +6460,18 @@ Replace: move the current data there; the data already in that folder will be de
     <context>
         <name>TextRecognitionWindow</name>
         <message>
+            <source>Translate again</source>
+            <translation>Перевести снова</translation>
+        </message>
+        <message>
+            <source>%1 cells could not be translated and kept their original text.</source>
+            <translation>Не удалось перевести ячейки (%1). В них сохранён исходный текст.</translation>
+        </message>
+        <message>
+            <source>Hide translation</source>
+            <translation>Скрыть перевод</translation>
+        </message>
+        <message>
             <source>Text recognition</source>
             <translation>Распознавание текста</translation>
         </message>

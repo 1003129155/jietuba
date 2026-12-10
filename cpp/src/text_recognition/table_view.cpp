@@ -298,10 +298,20 @@ RecognizedTableView::Bounds RecognizedTableView::selection_bounds() const {
     return b;
 }
 
-text_table::Table RecognizedTableView::selected_table() const {
+text_table::Table RecognizedTableView::selected_table(bool blank_unselected) const {
     const auto b = selection_bounds();
     if (!b.valid()) return {};
-    return text_table::part(table_, b.row0, b.column0, b.row1, b.column1);
+    auto part = text_table::part(table_, b.row0, b.column0, b.row1, b.column1);
+    // 不连续选区保留相对位置，避免把间隔中的未选内容发送给翻译服务。
+    if (blank_unselected) {
+        for (auto &cell : part.cells) {
+            const auto *entry = item(b.row0 + cell.row, b.column0 + cell.column);
+            if (entry && entry->isSelected()) continue;
+            cell.text.clear();
+            cell.boxes.clear();
+        }
+    }
+    return part;
 }
 
 QVector<QRectF> RecognizedTableView::selected_boxes() const {

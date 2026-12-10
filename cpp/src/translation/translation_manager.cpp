@@ -325,10 +325,14 @@ void TranslationManager::start_translation(const QString &text, const QString &t
     const TranslationRequest request(text, target_lang, source_lang, preserve_formatting_, 10, {{"split_sentences", split_sentences_}});
     auto *thread = new TranslationWorker(*translation_service_, request, {}, provider_overrides());
     thread_ = thread;
-    threads_.insert(thread);
     connect(thread, &TranslationWorker::finished_signal, this, [this, thread, token](const TranslationResult &result) {
         on_thread_result(thread, token, result.success, result.translated_text, result.error_message, result.detected_source_lang);
     });
+    start_worker(thread);
+}
+
+void TranslationManager::start_worker(TranslationWorker *thread) {
+    threads_.insert(thread);
     connect(thread, &QThread::finished, this, [this, thread] { release_thread(thread); });
     thread->start();
 }
