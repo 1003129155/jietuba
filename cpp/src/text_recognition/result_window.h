@@ -8,29 +8,26 @@
 #include <QPointer>
 #include <QRect>
 #include <map>
-#include <memory>
 #include <optional>
 
-class QBoxLayout;
 class QFrame;
 class QMenu;
 class QSplitter;
 class QStackedWidget;
+class QTimer;
 
 namespace jietuba {
 class CaptionLabel;
-class ComboBox;
 class LabeledSwitch;
 class OriginalImageView;
 class RecognitionStatusIcon;
+class RecognitionTranslationView;
 class RecognizeThread;
 class RecognizedTableView;
 class ResultZoom;
 class SegmentedWidget;
 class TextEdit;
 class TitleBarPinButton;
-class TranslationService;
-class TranslationWorker;
 
 class RecognitionCommandButton : public TransparentPushButton {
     Q_OBJECT
@@ -42,6 +39,19 @@ protected:
     void paintEvent(QPaintEvent *event) override;
 private:
     bool menu_;
+};
+
+// Copy, which shows "Copied" for a moment after a copy; as wide as the longer of the two.
+class RecognitionCopyButton : public RecognitionCommandButton {
+    Q_OBJECT
+public:
+    explicit RecognitionCopyButton(QWidget *parent = nullptr);
+    QSize sizeHint() const override;
+    // Never narrower than both words, once the window's scale is applied.
+    void fix_width() { setMinimumWidth(sizeHint().width()); }
+    void show_copied();
+private:
+    QTimer *restore_timer_;
 };
 
 // Text recognition result: the recognized text in an editable box with a copy button.
@@ -62,6 +72,12 @@ private:
 // selection and the other way round. Copy and the status take whichever selection there is,
 // and everything without one.
 //
+// The Translate switch puts the translation under the result, splitting the result side's
+// height. It starts off in every window, so nothing is sent unasked; while it is on, a view
+// shown for the first time is translated, and edits are translated again only from the button
+// beside the target language. Selecting translated text shades nothing on the image, since it comes from
+// no place there; a translated cell shades its source cell.
+//
 // When the lines form a table, a Text | Table switch appears in the title bar. The table
 // view keeps its own edits and undo stack; Copy and copy-on-close take whichever view is
 // showing. The view last chosen opens next time a table is found.
@@ -80,11 +96,7 @@ public:
     CaptionLabel *status_label;
     TextEdit *text_edit;
     RecognitionCommandButton *layout_button;
-    RecognitionCommandButton *copy_button;
-    RecognitionCommandButton *translate_button;
-    TextEdit *translation_edit = nullptr;
-    RecognizedTableView *translation_table = nullptr;
-    std::shared_ptr<TranslationService> translation_service;
+    RecognitionCopyButton *copy_button;
     LabeledSwitch *copy_directly_switch;
     // When enabled, Copy also closes the window.
     LabeledSwitch *close_after_copy_switch;
@@ -95,6 +107,10 @@ public:
     LabeledSwitch *original_switch = nullptr;
     OriginalImageView *original_view = nullptr;
     QSplitter *splitter;
+    LabeledSwitch *translate_switch;
+    RecognitionTranslationView *translation;
+    // The result over the translation.
+    QSplitter *result_splitter;
     bool showing_table() const;
     // Shows a recognition result: what the recognition thread reports. reason is empty on
     // success; table is empty unless the lines form one; result places the text on the image.
@@ -107,7 +123,7 @@ private:
     void apply_theme();
     void apply_text_theme();
     // Places by the configured position, shrinking on small screens.
-    void place(QBoxLayout *tools);
+    void place();
     void on_toggle_pin(bool checked);
     void update_pin_tooltip();
     void show_layout_menu();
@@ -124,6 +140,13 @@ private:
     void set_view(const QString &view, bool chosen);
     void update_status();
     void set_original_visible(bool visible);
+    void set_translation_visible(bool visible);
+    // Translates the view showing, unless it is already translated and again is false.
+    void translate_view(bool again);
+    bool translation_shown() const;
+    void on_translation_selection_changed();
+    // The result's share of the height as last dragged.
+    void apply_translation_split();
     // Shades on the image what the text or table selection came from.
     void update_highlight();
     bool result_has_selection() const;
@@ -136,20 +159,12 @@ private:
     void record_text_state();
     // Widens the window once so the table fits, up to most of the screen.
     void fit_table_width();
-    void copy(bool translation);
-    void create_translation_panel();
-    void toggle_translation();
-    void translate_result();
-    void clear_translation();
-    void show_translated_table(const text_table::Table &table, int failed, const QString &error);
-    CaptionLabel *translation_notice_ = nullptr;
-
-    QSplitter *translation_splitter_ = nullptr;
-    ComboBox *target_language_ = nullptr;
-    RecognitionCommandButton *retry_translation_ = nullptr;
-    RecognitionCommandButton *copy_translation_ = nullptr;
-    QPointer<TranslationWorker> translation_worker_;
-    QRect before_translation_, expanded_geometry_;
+    void copy();
+    // The translation's own Copy: its selection, or all of it.
+    void copy_translation();
+    void put_translation_on_clipboard();
+    // Closes after a copy when so set, otherwise says Copied on the button.
+    void after_copy(RecognitionCopyButton *button);
 
     std::optional<QRect> anchor_;
     QVector<OcrTextLine> lines_;
@@ -171,7 +186,14 @@ private:
     ResultZoom *text_zoom_ = nullptr;
     bool table_fitted_ = false;
     // Closing from Copy: the clipboard already holds the result.
-    bool skip_copy_on_close_ = false;
+    bool closing_after_copy_ = false;
+    // The last copy took the translation, which copy-on-close leaves on the clipboard.
+    bool translation_copied_ = false;
+    // A translation was shown: its threads' memory is given back once the window is gone.
+    bool trim_on_destroy_ = false;
+    // The translation had the focus last, so Copy without a selection takes it.
+    bool translation_focused_ = false;
+    bool syncing_scroll_ = false;
 };
 
 // Shows "Recognizing..." while recognizing, then copies the result and shows the

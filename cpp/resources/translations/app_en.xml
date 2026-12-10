@@ -5947,18 +5947,6 @@ Replace: move the current data there; the data already in that folder will be de
 <context>
     <name>TextRecognitionWindow</name>
     <message>
-        <source>Translate again</source>
-        <translation>Translate again</translation>
-    </message>
-    <message>
-        <source>%1 cells could not be translated and kept their original text.</source>
-        <translation>%1 cells could not be translated and kept their original text.</translation>
-    </message>
-    <message>
-        <source>Hide translation</source>
-        <translation>Hide translation</translation>
-    </message>
-    <message>
         <source>Text recognition</source>
         <translation>Text recognition</translation>
     </message>
@@ -6252,6 +6240,14 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Original image</source>
         <translation>Original image</translation>
+    </message>
+    <message>
+        <source>Translation</source>
+        <translation>Translation</translation>
+    </message>
+    <message>
+        <source>Translate again</source>
+        <translation>Translate again</translation>
     </message>
     <message>
         <source>Zoom in</source>

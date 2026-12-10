@@ -87,7 +87,7 @@ RecognizedTableView::RecognizedTableView(QWidget *parent) : QTableWidget(parent)
     }
     setWordWrap(true);
     setSelectionMode(QAbstractItemView::ExtendedSelection);
-    setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed | QAbstractItemView::AnyKeyPressed);
+    set_read_only(false);
     setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     connect(this, &QTableWidget::itemChanged, this, &RecognizedTableView::on_item_changed);
@@ -137,6 +137,17 @@ void RecognizedTableView::set_table(const text_table::Table &table, bool undoabl
     undo_.clear();
     manual_widths_.clear();
     show_table(table);
+}
+
+void RecognizedTableView::set_read_only(bool read_only) {
+    read_only_ = read_only;
+    setEditTriggers(read_only ? QAbstractItemView::NoEditTriggers
+                              : QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed | QAbstractItemView::AnyKeyPressed);
+}
+
+void RecognizedTableView::update_table(const text_table::Table &table) {
+    show_table(table);
+    fit_columns();
 }
 
 void RecognizedTableView::push(const text_table::Table &table) {
@@ -261,7 +272,8 @@ void RecognizedTableView::paintEvent(QPaintEvent *event) {
 }
 
 void RecognizedTableView::on_item_changed(QTableWidgetItem *item) {
-    if (showing_ || !item) return;
+    // A read-only table changes items only to show them, as when a cell is shaded.
+    if (showing_ || read_only_ || !item) return;
     const auto edited = text_table::with_text(table_, item->row(), item->column(), item->text());
     // After the editor closes: the change re-shows items, which must not happen inside their own signal.
     QMetaObject::invokeMethod(this, [this, edited] { push(edited); }, Qt::QueuedConnection);
@@ -298,20 +310,10 @@ RecognizedTableView::Bounds RecognizedTableView::selection_bounds() const {
     return b;
 }
 
-text_table::Table RecognizedTableView::selected_table(bool blank_unselected) const {
+text_table::Table RecognizedTableView::selected_table() const {
     const auto b = selection_bounds();
     if (!b.valid()) return {};
-    auto part = text_table::part(table_, b.row0, b.column0, b.row1, b.column1);
-    // 不连续选区保留相对位置，避免把间隔中的未选内容发送给翻译服务。
-    if (blank_unselected) {
-        for (auto &cell : part.cells) {
-            const auto *entry = item(b.row0 + cell.row, b.column0 + cell.column);
-            if (entry && entry->isSelected()) continue;
-            cell.text.clear();
-            cell.boxes.clear();
-        }
-    }
-    return part;
+    return text_table::part(table_, b.row0, b.column0, b.row1, b.column1);
 }
 
 QVector<QRectF> RecognizedTableView::selected_boxes() const {
@@ -412,21 +414,23 @@ void RecognizedTableView::show_menu(const QPoint &global_pos) {
         action->setShortcut(shortcut);
     };
     add("Copy selected cells", [this] { copy_selection(); }, any, QKeySequence::Copy);
-    add("Cut", [this] { cut_selection(); }, any, QKeySequence::Cut);
-    add("Paste", [this] { paste(); }, any && !QApplication::clipboard()->text().isEmpty(), QKeySequence::Paste);
-    menu.addSeparator();
-    add("Insert row above", [this] { insert_row(false); }, any);
-    add("Insert row below", [this] { insert_row(true); }, any);
-    add("Insert column left", [this] { insert_column(false); }, any);
-    add("Insert column right", [this] { insert_column(true); }, any);
-    add("Delete row", [this] { delete_selected_rows(); }, any && b.row1 - b.row0 + 1 < table_.rows);
-    add("Delete column", [this] { delete_selected_columns(); }, any && b.column1 - b.column0 + 1 < table_.columns);
-    menu.addSeparator();
-    add("Merge cells", [this] { merge_selection(); }, any && text_table::can_merge(table_, b.row0, b.column0, b.row1, b.column1));
-    add("Split cells", [this] { split_selection(); }, any && !(text_table::split(table_, b.row0, b.column0, b.row1, b.column1) == table_));
-    menu.addSeparator();
-    add("Undo", [this] { undo_.undo(); }, undo_.canUndo(), QKeySequence::Undo);
-    add("Redo", [this] { undo_.redo(); }, undo_.canRedo(), QKeySequence::Redo);
+    if (!read_only_) {
+        add("Cut", [this] { cut_selection(); }, any, QKeySequence::Cut);
+        add("Paste", [this] { paste(); }, any && !QApplication::clipboard()->text().isEmpty(), QKeySequence::Paste);
+        menu.addSeparator();
+        add("Insert row above", [this] { insert_row(false); }, any);
+        add("Insert row below", [this] { insert_row(true); }, any);
+        add("Insert column left", [this] { insert_column(false); }, any);
+        add("Insert column right", [this] { insert_column(true); }, any);
+        add("Delete row", [this] { delete_selected_rows(); }, any && b.row1 - b.row0 + 1 < table_.rows);
+        add("Delete column", [this] { delete_selected_columns(); }, any && b.column1 - b.column0 + 1 < table_.columns);
+        menu.addSeparator();
+        add("Merge cells", [this] { merge_selection(); }, any && text_table::can_merge(table_, b.row0, b.column0, b.row1, b.column1));
+        add("Split cells", [this] { split_selection(); }, any && !(text_table::split(table_, b.row0, b.column0, b.row1, b.column1) == table_));
+        menu.addSeparator();
+        add("Undo", [this] { undo_.undo(); }, undo_.canUndo(), QKeySequence::Undo);
+        add("Redo", [this] { undo_.redo(); }, undo_.canRedo(), QKeySequence::Redo);
+    }
     menu.addSeparator();
     auto *headers = menu.addAction(tr_text("Show row and column headers"));
     headers->setCheckable(true);
@@ -490,7 +494,11 @@ QString RecognizedTableView::selection_summary() const {
 }
 
 void RecognizedTableView::keyPressEvent(QKeyEvent *event) {
-    if (state() != QAbstractItemView::EditingState) {
+    if (read_only_ && event->matches(QKeySequence::Copy)) {
+        copy_selection();
+        return;
+    }
+    if (!read_only_ && state() != QAbstractItemView::EditingState) {
         if (event->matches(QKeySequence::Copy)) {
             copy_selection();
             return;

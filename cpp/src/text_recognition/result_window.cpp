@@ -12,9 +12,8 @@
 #include "text_recognition/recognizer.h"
 #include "text_recognition/result_zoom.h"
 #include "text_recognition/table_view.h"
-#include "translation/languages.h"
-#include "translation/translation_manager.h"
-#include "translation/worker.h"
+#include "text_recognition/translation_view.h"
+#include "translation/setup_prompt.h"
 #include "ui/dialogs.h"
 #include "ui/fluent_lite/fluent_lite.h"
 #include "ui/fluent_lite/inputs.h"
@@ -33,11 +32,11 @@
 #include <QHBoxLayout>
 #include <QMenu>
 #include <QPainter>
-#include <QRegularExpression>
 #include <QScreen>
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QSplitter>
+#include <QSplitterHandle>
 #include <QStackedWidget>
 #include <QStyleOptionButton>
 #include <QTextCursor>
@@ -45,53 +44,11 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <cmath>
+#include <utility>
 
 namespace jietuba {
 namespace {
 QString tr_text(const char *text) { return i18n_tr(text, "TextRecognitionWindow"); }
-QString tr_translation(const char *text) { return i18n_tr(text, "TranslationDialog"); }
-
-QString toolbar_style(QWidget *window) {
-    return QString("#recognitionToolbar { background: transparent; border-bottom: 1px solid %1; }").arg(ui_tokens(window).divider);
-}
-
-bool needs_translation(const QString &text) {
-    // 跳过无文字的数值、金额和标点，以及常见日期、网址和邮箱。混合文字仍交给翻译服务。
-    static const QRegularExpression letters(R"(\p{L})");
-    static const QRegularExpression literal(
-        R"(^(?:(?:https?://|www\.)\S+|[^\s@]+@[^\s@]+|\d{2,4}年\d{1,2}月(?:\d{1,2}日)?|(?:USD|CNY|RMB|EUR|JPY|GBP)\s*[-+\d.,]+)$)",
-        QRegularExpression::CaseInsensitiveOption);
-    return text.contains(letters) && !literal.match(text).hasMatch();
-}
-
-QString selected_or_all(TextEdit *edit) {
-    const auto cursor = edit->textCursor();
-    return cursor.hasSelection() ? cursor.selection().toPlainText() : edit->toPlainText();
-}
-
-text_table::Table selected_or_all(RecognizedTableView *view) {
-    return view->selectionModel()->hasSelection() ? view->selected_table(true) : view->table();
-}
-
-RecognitionCommandButton *make_copy_button(QWidget *parent) {
-    auto *button = new RecognitionCommandButton(tr_text("Copy"), ResourceManager::get_icon_path("copy.svg"), false, parent);
-    configure_dialog_control(*button);
-    const auto metrics = button->fontMetrics();
-    button->setMinimumWidth(button->sizeHint().width() + std::max(0, metrics.horizontalAdvance(tr_text("Copied")) - metrics.horizontalAdvance(tr_text("Copy"))));
-    button->setEnabled(false);
-    auto *timer = new QTimer(button);
-    timer->setSingleShot(true);
-    QObject::connect(button, &QPushButton::clicked, button, [button, timer] {
-        button->setText(tr_text("Copied"));
-        button->setIcon(fluent_icon_path(FluentIcon::Check));
-        timer->start(1500);
-    });
-    QObject::connect(timer, &QTimer::timeout, button, [button] {
-        button->setText(tr_text("Copy"));
-        button->setIcon(ResourceManager::get_icon_path("copy.svg"));
-    });
-    return button;
-}
 
 const QString VIEW_TEXT = "text";
 const QString VIEW_TABLE = "table";
@@ -148,6 +105,54 @@ text_table::Table styled_table(const text_table::Table &table) {
 QString table_size_text(const char *format, const text_table::Table &table) {
     return tr_text(format).replace("%1", QString::number(table.rows)).replace("%2", QString::number(table.columns));
 }
+
+// A one-pixel line in a wider handle, so the divider is easy to catch without looking heavier.
+class DividerHandle : public QSplitterHandle {
+public:
+    DividerHandle(Qt::Orientation orientation, QSplitter *parent, std::function<void()> double_clicked)
+        : QSplitterHandle(orientation, parent), double_clicked_(std::move(double_clicked)) {}
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter painter(this);
+        painter.setPen(css_color(ui_tokens(this).divider));
+        if (orientation() == Qt::Vertical)
+            painter.drawLine(0, height() / 2, width(), height() / 2);
+        else
+            painter.drawLine(width() / 2, 0, width() / 2, height());
+    }
+    void mouseDoubleClickEvent(QMouseEvent *) override {
+        if (double_clicked_) double_clicked_();
+    }
+private:
+    std::function<void()> double_clicked_;
+};
+
+class DividerSplitter : public QSplitter {
+public:
+    DividerSplitter(Qt::Orientation orientation, std::function<void()> double_clicked, QWidget *parent)
+        : QSplitter(orientation, parent), double_clicked_(std::move(double_clicked)) {
+        setHandleWidth(std::max(5, dialog_scaled(5) | 1));
+    }
+protected:
+    QSplitterHandle *createHandle() override { return new DividerHandle(orientation(), this, double_clicked_); }
+private:
+    std::function<void()> double_clicked_;
+};
+
+// Keeps two views at the same share of their scrolling while the reader scrolls one of them.
+void follow_scrolling(QAbstractScrollArea *from, QAbstractScrollArea *to, bool *syncing) {
+    const auto follow = [from, syncing](QScrollBar *source, QScrollBar *target) {
+        QObject::connect(source, &QScrollBar::valueChanged, target, [from, source, target, syncing] {
+            // Only the reader's own scrolling: a view filling in moves nothing else.
+            if (*syncing || source->maximum() <= 0 || !(from->underMouse() || from->hasFocus())) return;
+            *syncing = true;
+            target->setValue(static_cast<int>(std::lround(double(source->value()) / source->maximum() * target->maximum())));
+            *syncing = false;
+        });
+    };
+    follow(from->verticalScrollBar(), to->verticalScrollBar());
+    follow(from->horizontalScrollBar(), to->horizontalScrollBar());
+}
 }
 
 RecognitionCommandButton::RecognitionCommandButton(const QString &text, const IconSource &icon, bool menu, QWidget *parent)
@@ -203,6 +208,31 @@ void RecognitionCommandButton::paintEvent(QPaintEvent *event) {
     painter.setPen(pen);
     const QPointF points[] = {QPointF(x - arm, y - arm / 2.0), QPointF(x, y + arm / 2.0), QPointF(x + arm, y - arm / 2.0)};
     painter.drawPolyline(points, 3);
+}
+
+RecognitionCopyButton::RecognitionCopyButton(QWidget *parent)
+    : RecognitionCommandButton(tr_text("Copy"), ResourceManager::get_icon_path("copy.svg"), false, parent), restore_timer_(new QTimer(this)) {
+    restore_timer_->setSingleShot(true);
+    restore_timer_->setInterval(1500);
+    connect(restore_timer_, &QTimer::timeout, this, [this] {
+        setText(tr_text("Copy"));
+        setIcon(ResourceManager::get_icon_path("copy.svg"));
+    });
+}
+
+// The same width either way, so the buttons beside it stay put.
+QSize RecognitionCopyButton::sizeHint() const {
+    auto hint = RecognitionCommandButton::sizeHint();
+    const auto metrics = fontMetrics();
+    hint.rwidth() += std::max(metrics.horizontalAdvance(tr_text("Copy")), metrics.horizontalAdvance(tr_text("Copied"))) - metrics.horizontalAdvance(text());
+    return hint;
+}
+
+void RecognitionCopyButton::show_copied() {
+    setText(tr_text("Copied"));
+    // A path follows the text colour; the white icon variant preserves white ink.
+    setIcon(fluent_icon_path(FluentIcon::Check));
+    restore_timer_->start();
 }
 
 class RecognitionStatusIcon : public QWidget {
@@ -316,16 +346,11 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     layout_button->setEnabled(false);
     connect(layout_button, &QPushButton::clicked, this, &TextRecognitionWindow::show_layout_menu);
 
-    translate_button = new RecognitionCommandButton(tr_translation("Translate"), FluentIcon::Language, false, this);
-    configure_dialog_control(*translate_button);
-    const auto metrics = translate_button->fontMetrics();
-    translate_button->setMinimumWidth(translate_button->sizeHint().width() +
-        std::max(0, metrics.horizontalAdvance(tr_text("Hide translation")) - metrics.horizontalAdvance(translate_button->text())));
-    translate_button->setEnabled(false);
-    connect(translate_button, &QPushButton::clicked, this, &TextRecognitionWindow::toggle_translation);
-
-    copy_button = make_copy_button(this);
-    connect(copy_button, &QPushButton::clicked, this, [this] { copy(false); });
+    copy_button = new RecognitionCopyButton(this);
+    configure_dialog_control(*copy_button);
+    copy_button->fix_width();
+    copy_button->setEnabled(false);
+    connect(copy_button, &QPushButton::clicked, this, &TextRecognitionWindow::copy);
 
     // Takes effect at once: this window works as usual, later recognitions skip it;
     // turned off again on the settings' shortcut behaviour page.
@@ -343,8 +368,7 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     toolbar->setObjectName("recognitionToolbar");
     auto *tools = new QHBoxLayout(toolbar);
     tools->setContentsMargins(dialog_scaled(12), dialog_scaled(5), dialog_scaled(12), dialog_scaled(5));
-    auto *options = new QHBoxLayout;
-    options->addWidget(layout_button);
+    tools->addWidget(layout_button);
     if (!image.isNull()) {
         // Beside the result's own controls: it opens and closes the image to the left of them.
         original_switch = new LabeledSwitch(tr_text("Original image"), toolbar);
@@ -354,18 +378,20 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
             get_tool_settings_manager()->set_ocr_show_original(checked);
             set_original_visible(checked);
         });
-        options->addSpacing(dialog_scaled(10));
-        options->addWidget(original_switch);
+        tools->addSpacing(dialog_scaled(10));
+        tools->addWidget(original_switch);
         // Its label stays whole: beside the image the splitter narrows the image instead.
         original_switch->setMinimumWidth(original_switch->sizeHint().width());
     }
-    options->addStretch();
-    tools->addLayout(options);
-    auto *actions = new QHBoxLayout;
-    actions->addStretch();
-    actions->addWidget(translate_button);
-    actions->addWidget(copy_button);
-    tools->addLayout(actions);
+    // Off in every new window: a translation costs the service's quota, so it is asked for each time.
+    translate_switch = new LabeledSwitch(tr_text("Translation"), toolbar);
+    configure_dialog_control(*translate_switch);
+    translate_switch->setMinimumWidth(translate_switch->sizeHint().width());
+    connect(translate_switch, &QAbstractButton::toggled, this, &TextRecognitionWindow::set_translation_visible);
+    tools->addSpacing(dialog_scaled(10));
+    tools->addWidget(translate_switch);
+    tools->addStretch();
+    tools->addWidget(copy_button);
 
     auto *footer_frame = new QFrame(this);
     footer_frame->setObjectName("recognitionFooter");
@@ -382,12 +408,57 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     footer->addWidget(separator);
     footer->addWidget(close_after_copy_switch);
 
+    translation = new RecognitionTranslationView(this);
+    translation->hide();
+    translation->table_view->set_headers_visible(table_view->headers_visible());
+    connect(translation->table_view, &RecognizedTableView::headers_visibility_chosen, this, [this](bool visible) {
+        get_tool_settings_manager()->set_ocr_table_headers(visible);
+        table_view->set_headers_visible(visible);
+    });
+    connect(table_view, &RecognizedTableView::headers_visibility_chosen, translation->table_view, &RecognizedTableView::set_headers_visible);
+    connect(translation, &RecognitionTranslationView::selection_changed, this, &TextRecognitionWindow::on_translation_selection_changed);
+    connect(translation, &RecognitionTranslationView::language_chosen, this, [this] { translate_view(true); });
+    connect(translation->retranslate_button, &QAbstractButton::clicked, this, [this] { translate_view(true); });
+    connect(translation->copy_button, &QAbstractButton::clicked, this, &TextRecognitionWindow::copy_translation);
+    // Both sides read at one size.
+    connect(text_zoom_, &ResultZoom::changed, translation->text_zoom, [this] { translation->text_zoom->set_percent(text_zoom_->percent()); });
+    connect(translation->text_zoom, &ResultZoom::changed, text_zoom_, [this] { text_zoom_->set_percent(translation->text_zoom->percent()); });
+    connect(table_view, &RecognizedTableView::zoom_changed, translation->table_view, [this] { translation->table_view->set_zoom_percent(table_view->zoom_percent()); });
+    connect(translation->table_view, &RecognizedTableView::zoom_changed, table_view, [this] { table_view->set_zoom_percent(translation->table_view->zoom_percent()); });
+    follow_scrolling(table_view, translation->table_view, &syncing_scroll_);
+    follow_scrolling(translation->table_view, table_view, &syncing_scroll_);
+    // Copy without a selection takes the side the reader was last in.
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) {
+        if (!now) return;
+        if (translation->isAncestorOf(now))
+            translation_focused_ = true;
+        else if (pages_->isAncestorOf(now))
+            translation_focused_ = false;
+    });
+
+    result_splitter = new DividerSplitter(Qt::Vertical, [this] {
+        get_tool_settings_manager()->set_ocr_translation_split(50);
+        apply_translation_split();
+    }, this);
+    result_splitter->setChildrenCollapsible(false);
+    pages_->setMinimumHeight(dialog_scaled(80));
+    translation->setMinimumHeight(dialog_scaled(110));
+    result_splitter->addWidget(pages_);
+    result_splitter->addWidget(translation);
+    result_splitter->setStretchFactor(0, 1);
+    result_splitter->setStretchFactor(1, 1);
+    connect(result_splitter, &QSplitter::splitterMoved, this, [this] {
+        const auto sizes = result_splitter->sizes();
+        if (sizes.size() == 2 && sizes[0] + sizes[1] > 0)
+            get_tool_settings_manager()->set_ocr_translation_split(static_cast<int>(std::lround(100.0 * sizes[0] / (sizes[0] + sizes[1]))));
+    });
+
     auto *result_side = new QWidget(this);
     auto *result_layout = new QVBoxLayout(result_side);
     result_layout->setContentsMargins(0, 0, 0, 0);
     result_layout->setSpacing(0);
     result_layout->addWidget(toolbar);
-    result_layout->addWidget(pages_, 1);
+    result_layout->addWidget(result_splitter, 1);
     splitter = new QSplitter(Qt::Horizontal, this);
     splitter->setObjectName("recognitionSplitter");
     splitter->setChildrenCollapsible(false);
@@ -410,7 +481,7 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     apply_theme();
     update_pin_tooltip();
     connect(get_ui_theme(), &UIThemeManager::theme_changed, this, [this] { apply_theme(); });
-    place(tools);
+    place();
 
     // A cancelled recognition never reports, but finished always arrives; the
     // QPointer clears itself once the thread is deleted.
@@ -421,27 +492,35 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
 
 void TextRecognitionWindow::apply_text_theme() {
     const auto &t = ui_tokens(this);
-    text_edit->setStyleSheet(QString("QTextEdit { background: %1; color: %2; border: none; padding: %3px %4px; "
-                                     "font: %5px %6; selection-background-color: %7; selection-color: %8; }")
-                                 .arg("transparent", t.fg)
-                                 .arg(dialog_scaled(18))
-                                 .arg(dialog_scaled(20))
-                                 .arg(std::max(1, int(std::lround(dialog_scaled(15) * text_zoom_->factor()))))
-                                 .arg(FONT_FAMILY, t.accent, t.selected_text) +
-                             scrollbar_qss(this));
-    if (translation_edit) translation_edit->setStyleSheet(text_edit->styleSheet());
+    const auto sheet = [&](int top) {
+        return QString("QTextEdit { background: %1; color: %2; border: none; padding: %3px %4px %5px %4px; "
+                       "font: %6px %7; selection-background-color: %8; selection-color: %9; }")
+                   .arg("transparent", t.fg)
+                   .arg(dialog_scaled(top))
+                   .arg(dialog_scaled(20))
+                   .arg(dialog_scaled(18))
+                   .arg(std::max(1, int(std::lround(dialog_scaled(15) * text_zoom_->factor()))))
+                   .arg(FONT_FAMILY, t.accent, t.selected_text) +
+               scrollbar_qss(this);
+    };
+    text_edit->setStyleSheet(sheet(18));
+    // The translation's header already leaves room above it.
+    translation->text_edit->setStyleSheet(sheet(8));
 }
 
 void TextRecognitionWindow::apply_theme() {
     apply_text_theme();
     const auto &t = ui_tokens(this);
-    for (auto *toolbar : findChildren<QFrame *>("recognitionToolbar")) toolbar->setStyleSheet(toolbar_style(this));
+    findChild<QFrame *>("recognitionToolbar")->setStyleSheet(QString("#recognitionToolbar { background: transparent; border-bottom: 1px solid %1; }").arg(t.divider));
     findChild<QFrame *>("recognitionFooter")->setStyleSheet(
         QString("#recognitionFooter { background: transparent; border-top: 1px solid %1; } #recognitionOptionDivider { background: %1; }").arg(t.divider));
-    table_card_->setStyleSheet(QString("#tableCard { background: %1; border: 1px solid %2; border-radius: %3px; }").arg(t.card, t.card_border).arg(dialog_scaled(4)));
+    const QString card = QString("#tableCard { background: %1; border: 1px solid %2; border-radius: %3px; }").arg(t.card, t.card_border).arg(dialog_scaled(4));
+    table_card_->setStyleSheet(card);
+    translation->table_card->setStyleSheet(card);
     splitter->setStyleSheet(QString("#recognitionSplitter::handle { background: %1; }").arg(t.divider));
     table_view->apply_theme();
-    if (translation_table) translation_table->apply_theme();
+    translation->apply_theme();
+    result_splitter->update();
 }
 
 // The caption on the window background and the body on the settings window's content layer.
@@ -450,7 +529,7 @@ void TextRecognitionWindow::paintEvent(QPaintEvent *) {
     paint_dialog_frame(this, frosted_corner_radius_, QRect(0, caption, width(), height() - caption), ui_tokens(this).layer);
 }
 
-void TextRecognitionWindow::place(QBoxLayout *tools) {
+void TextRecognitionWindow::place() {
     auto *manager = get_tool_settings_manager();
     const auto position = manager->get_ocr_result_position();
     const auto last_center = manager->get_ocr_result_last_center();
@@ -461,14 +540,6 @@ void TextRecognitionWindow::place(QBoxLayout *tools) {
     const text_placement::ScreenArea primary{primary_screen->geometry(), primary_screen->availableGeometry()};
     const auto screen = text_placement::pick_screen(position, anchor_, cursor, last_center, screens, primary);
     const auto &available = screen.available;
-    // 长标签或高缩放下分两行，避免按钮把原图和识别窗口撑出屏幕。
-    layout()->activate();
-    if (original_view && minimumSizeHint().width() > std::min(dialog_scaled(WIDTH), available.width())) {
-        tools->setDirection(QBoxLayout::TopToBottom);
-        tools->activate();
-        splitter->refresh();
-        layout()->activate();
-    }
     const bool beside = original_view && original_switch->isChecked();
     const int image_width = dialog_scaled(OriginalImageView::WIDTH);
     const int width = beside ? image_width + splitter->handleWidth() + dialog_scaled(RESULT_WIDTH_BESIDE_IMAGE) : dialog_scaled(WIDTH);
@@ -482,17 +553,85 @@ void TextRecognitionWindow::set_original_visible(bool visible) {
     original_view->setVisible(visible);
     if (!visible) {
         original_view->clear_text_selection();
-        // 收起原图后立即释放它占用的最小宽度，表格仍可按内容调整窗口。
+        // Its minimum width goes at once, so the table can still widen the window to fit.
         splitter->refresh();
         layout()->activate();
         return;
     }
-    // Within the window's width, as the window's layout gives the splitter.
+    // Within the window's width, as the window's layout gives the splitter; the result keeps its minimum.
     layout()->activate();
     const int room = splitter->width() - splitter->handleWidth();
     const int image_width = std::min(dialog_scaled(OriginalImageView::WIDTH), room - splitter->widget(1)->minimumSizeHint().width());
     splitter->setSizes({std::max(1, image_width), std::max(1, room - image_width)});
     update_highlight();
+}
+
+bool TextRecognitionWindow::translation_shown() const { return !translation->isHidden(); }
+
+void TextRecognitionWindow::set_translation_visible(bool visible) {
+    if (visible && !translation->configured()) {
+        {
+            const QSignalBlocker blocker(translate_switch);
+            translate_switch->setChecked(false);
+        }
+        ask_to_set_up_translation(this);
+        return;
+    }
+    translation->setVisible(visible);
+    if (!visible) {
+        translation->stop();
+        translation->clear_selection();
+        translation_focused_ = false;
+        update_highlight();
+        update_status();
+        return;
+    }
+    if (!std::exchange(trim_on_destroy_, true)) {
+        // The trim after recognition may have run already.
+        connect(this, &QObject::destroyed, [] { request_trim_working_set(); });
+    }
+    apply_translation_split();
+    translate_view(false);
+}
+
+void TextRecognitionWindow::apply_translation_split() {
+    if (!translation_shown()) return;
+    layout()->activate();
+    const int total = result_splitter->height() - result_splitter->handleWidth();
+    const int upper = static_cast<int>(std::lround(total * std::clamp(get_tool_settings_manager()->get_ocr_translation_split(), 10, 90) / 100.0));
+    result_splitter->setSizes({upper, std::max(1, total - upper)});
+}
+
+void TextRecognitionWindow::translate_view(bool again) {
+    // Before a result there is nothing to send; the result starts it.
+    if (!recognized_ || !translation_shown()) return;
+    if (again && !translation->configured()) {
+        ask_to_set_up_translation(this);
+        return;
+    }
+    const bool table = showing_table();
+    translation->show_view(table);
+    if (!again && (translation->translated(table) || translation->busy_with(table))) return;
+    if (table)
+        translation->translate_table(table_view->table());
+    else
+        translation->translate_text(text_edit->toPlainText());
+    update_highlight();
+    update_status();
+}
+
+void TextRecognitionWindow::on_translation_selection_changed() {
+    if (translation->has_selection()) {
+        auto cursor = text_edit->textCursor();
+        if (cursor.hasSelection()) {
+            cursor.clearSelection();
+            text_edit->setTextCursor(cursor);
+        }
+        if (!table_view->selectedRanges().isEmpty()) table_view->clearSelection();
+        if (original_view) original_view->clear_text_selection();
+    }
+    update_highlight();
+    update_status();
 }
 
 void TextRecognitionWindow::showEvent(QShowEvent *event) {
@@ -623,6 +762,13 @@ void TextRecognitionWindow::record_text_state() {
 void TextRecognitionWindow::update_highlight() {
     if (!original_view || !original_view->isVisible()) return;
     QVector<QPolygonF> areas;
+    if (translation_shown() && translation->has_selection()) {
+        // A translated cell stands for its source cell; translated text for no place in the image.
+        if (translation->showing_table())
+            for (const auto &box : translation->table_view->selected_boxes()) areas.append(QPolygonF(box));
+        original_view->set_highlight(areas);
+        return;
+    }
     if (showing_table()) {
         for (const auto &box : table_view->selected_boxes()) areas.append(QPolygonF(box));
         original_view->set_highlight(areas);
@@ -664,14 +810,15 @@ bool TextRecognitionWindow::result_has_selection() const {
 }
 
 void TextRecognitionWindow::on_result_selection_changed() {
-    if (translation_worker_) clear_translation();
-    if (original_view && result_has_selection()) original_view->clear_text_selection();
+    if (result_has_selection()) {
+        if (original_view) original_view->clear_text_selection();
+        translation->clear_selection();
+    }
     update_highlight();
     update_status();
 }
 
 void TextRecognitionWindow::on_image_selection_changed() {
-    if (translation_worker_) clear_translation();
     if (!original_view->selected_text().isEmpty()) {
         // Both views, so switching views brings back no older selection.
         auto cursor = text_edit->textCursor();
@@ -680,6 +827,7 @@ void TextRecognitionWindow::on_image_selection_changed() {
             text_edit->setTextCursor(cursor);
         }
         table_view->clearSelection();
+        translation->clear_selection();
     }
     update_status();
 }
@@ -690,6 +838,14 @@ void TextRecognitionWindow::update_status() {
     const auto selected = [](const QString &text) { return tr_text("Selected %1 characters").replace("%1", QString::number(char_count(text))); };
     if (const QString image = original_view ? original_view->selected_text() : QString(); !image.isEmpty()) {
         status_label->setText(selected(image));
+    } else if (translation_shown() && translation->has_selection()) {
+        if (translation->showing_table()) {
+            QString text = translation->table_view->selection_summary();
+            if (text.isEmpty()) text = table_size_text("%1 rows × %2 columns", translation->table_view->table());
+            status_label->setText(text);
+        } else {
+            status_label->setText(selected(translation->text_edit->textCursor().selection().toPlainText()));
+        }
     } else if (showing_table()) {
         QString text = table_view->selection_summary();
         if (text.isEmpty()) text = table_size_text("%1 rows × %2 columns", table_view->table());
@@ -706,7 +862,6 @@ void TextRecognitionWindow::update_status() {
 }
 
 void TextRecognitionWindow::set_view(const QString &view, bool chosen) {
-    clear_translation();
     const bool table = view == VIEW_TABLE && !table_.cells.isEmpty();
     if (chosen) get_tool_settings_manager()->set_ocr_result_view(table ? VIEW_TABLE : VIEW_TEXT);
     {
@@ -715,6 +870,8 @@ void TextRecognitionWindow::set_view(const QString &view, bool chosen) {
     }
     pages_->setCurrentWidget(table ? static_cast<QWidget *>(table_card_) : text_edit);
     if (table) fit_table_width();
+    translation->clear_selection();
+    translate_view(false);
     update_status();
     update_highlight();
     if (table)
@@ -749,6 +906,7 @@ void TextRecognitionWindow::on_recognized(const QVector<OcrTextLine> &lines, con
     }
     lines_ = lines;
     recognized_ = true;
+    translation->invalidate();
     if (original_view) original_view->set_text(OcrTextLayout(result));
     status_icon_->set_state(RecognitionStatusIcon::Complete);
     text_edit->setReadOnly(false);
@@ -759,7 +917,6 @@ void TextRecognitionWindow::on_recognized(const QVector<OcrTextLine> &lines, con
     record_text_state();
     log_info(T("文字识别完成: {count} 个字符", {{"count", char_count(text_edit->toPlainText())}}), "OCR");
     copy_button->setEnabled(true);
-    translate_button->setEnabled(true);
     layout_button->setEnabled(true);
     text_edit->setFocus();
     table_ = table;
@@ -769,209 +926,42 @@ void TextRecognitionWindow::on_recognized(const QVector<OcrTextLine> &lines, con
         log_info(T("文字识别发现表格: {rows} 行 {columns} 列", {{"rows", table.rows}, {"columns", table.columns}}), "OCR");
         set_view(get_tool_settings_manager()->get_ocr_result_view(), false);
     }
+    translate_view(false);
 }
 
-void TextRecognitionWindow::create_translation_panel() {
-    // 打开翻译时，识别结束后的工作集收缩可能已经执行。窗口销毁后再请求一次，交给现有空闲定时器合并。
-    connect(this, &QObject::destroyed, [] { request_trim_working_set(); });
-
-    // 首次翻译才创建面板。保留原图和识别结果之间的分隔条，窄屏时译文可以放在下方。
-    translation_splitter_ = new QSplitter(Qt::Horizontal);
-    translation_splitter_->setChildrenCollapsible(false);
-    translation_splitter_->setHandleWidth(1);
-    delete layout()->replaceWidget(splitter, translation_splitter_);
-    translation_splitter_->addWidget(splitter);
-    splitter->show();
-
-    auto *panel = new QWidget;
-    auto *column = new QVBoxLayout(panel);
-    column->setContentsMargins(0, 0, 0, 0);
-    column->setSpacing(0);
-    auto *toolbar = new QFrame(panel);
-    toolbar->setObjectName("recognitionToolbar");
-    auto *tools = new QHBoxLayout(toolbar);
-    tools->setContentsMargins(dialog_scaled(12), dialog_scaled(3), dialog_scaled(12), dialog_scaled(3));
-    target_language_ = new ComboBox(panel);
-    target_language_->setObjectName("recognitionTargetLanguage");
-    target_language_->setAccessibleName(i18n_tr("Target language", "TranslationPanel"));
-    for (const auto &[code, name] : translation_languages()) target_language_->addItem(name, code);
-    target_language_->setCurrentIndex(std::max(0, target_language_->findData(get_tool_settings_manager()->get_translation_target_lang())));
-    retry_translation_ = new RecognitionCommandButton(tr_text("Translate again"), FluentIcon::Sync, false, panel);
-    retry_translation_->setObjectName("recognitionRetranslate");
-    copy_translation_ = make_copy_button(panel);
-    copy_translation_->setObjectName("recognitionCopyTranslation");
-    copy_translation_->setToolTip(tr_translation("Copy Translation"));
-    tools->addWidget(target_language_);
-    tools->addWidget(retry_translation_);
-    tools->addStretch();
-    tools->addWidget(copy_translation_);
-    column->addWidget(toolbar);
-    translation_notice_ = new CaptionLabel({}, panel);
-    translation_notice_->hide();
-    column->addWidget(translation_notice_);
-    translation_edit = new TextEdit(panel);
-    translation_edit->setReadOnly(true);
-    column->addWidget(translation_edit, 1);
-    configure_dialog_controls(*panel);
-    translation_splitter_->addWidget(panel);
-    // 仅初始化新控件，避免重新测量原表的所有单元格。
-    toolbar->setStyleSheet(toolbar_style(this));
-    toolbar->setMinimumWidth(tools->sizeHint().width());
-    translation_edit->setStyleSheet(text_edit->styleSheet());
-
-    connect(target_language_, &QComboBox::currentIndexChanged, this, &TextRecognitionWindow::translate_result);
-    connect(retry_translation_, &QPushButton::clicked, this, &TextRecognitionWindow::translate_result);
-    connect(copy_translation_, &QPushButton::clicked, this, [this] { copy(true); });
-    // 编辑只使旧结果失效，避免每次按键都向翻译服务发送文本。
-    const auto edited = [this] {
-        skip_copy_on_close_ = false;
-        if (translation_worker_ || copy_translation_->isEnabled()) clear_translation();
-    };
-    connect(text_edit, &QTextEdit::textChanged, this, edited);
-    connect(table_view, &RecognizedTableView::table_changed, this, edited);
-}
-
-void TextRecognitionWindow::toggle_translation() {
-    if (translation_splitter_ && !translation_splitter_->widget(1)->isHidden()) {
-        clear_translation();
-        translation_splitter_->widget(1)->hide();
-        translate_button->setText(tr_translation("Translate"));
-        if (!isMaximized() && geometry() == expanded_geometry_) setGeometry(before_translation_);
-        return;
-    }
-    before_translation_ = geometry();
-    if (!translation_splitter_) create_translation_panel();
-    auto *panel = translation_splitter_->widget(1);
-    translate_button->setText(tr_text("Hide translation"));
-    const QRect available = screen()->availableGeometry();
-    const int extra = std::max(dialog_scaled(380), panel->minimumSizeHint().width());
-    const int width_limit = isMaximized() ? width() : available.width();
-    const bool beside = splitter->minimumSizeHint().width() + extra + 3 <= width_limit;
-    translation_splitter_->setOrientation(beside ? Qt::Horizontal : Qt::Vertical);
-    panel->show();
-    translation_splitter_->show();
-    if (beside && !isMaximized()) {
-        QRect frame = before_translation_;
-        frame.setWidth(std::min(width_limit, frame.width() + extra));
-        if (frame.right() > available.right()) frame.moveRight(available.right());
-        setGeometry(frame);
-    }
-    translation_splitter_->setSizes(beside ? QList<int>{std::max(1, width() - extra), extra} : QList<int>{height(), height()});
-    expanded_geometry_ = geometry();
-    translate_result();
-}
-
-void TextRecognitionWindow::clear_translation() {
-    if (!translation_edit) return;
-    if (translation_worker_) translation_worker_->abort();
-    translation_worker_ = nullptr;
-    if (translation_table) {
-        translation_table->hide();
-        translation_table->deleteLater();
-        translation_table = nullptr;
-    }
-    translation_notice_->hide();
-    translation_edit->show();
-    translation_edit->clear();
-    translation_edit->setPlaceholderText(tr_translation("Translation will appear here..."));
-    copy_translation_->setEnabled(false);
-    retry_translation_->setEnabled(true);
-}
-
-void TextRecognitionWindow::show_translated_table(const text_table::Table &table, int failed, const QString &error) {
-    auto *panel = translation_edit->parentWidget();
-    translation_edit->hide();
-    translation_table = new RecognizedTableView(panel);
-    panel->layout()->addWidget(translation_table);
-    translation_table->set_headers_visible(table_view->headers_visible());
-    translation_table->set_table(table, false);
-    if (failed) {
-        translation_notice_->setText(tr_text("%1 cells could not be translated and kept their original text.").arg(failed));
-        translation_notice_->setToolTip(error);
-        translation_notice_->show();
-    }
-    copy_translation_->setEnabled(true);
-}
-
-void TextRecognitionWindow::translate_result() {
-    clear_translation();
-    QString text = original_view ? original_view->selected_text() : QString();
-    text_table::Table table;
-    QStringList texts;
-    QVector<int> indices;
-    if (text.isEmpty() && showing_table()) {
-        // 保留原表的行列和合并信息，按单元格索引回填，不依赖服务保留换行或制表符。
-        table = selected_or_all(table_view);
-        for (int i = 0; i < table.cells.size(); ++i) {
-            const auto value = table.cells.at(i).text.trimmed();
-            if (!needs_translation(value)) continue;
-            indices.append(i);
-            texts.append(value);
-        }
-        if (texts.isEmpty()) return show_translated_table(table, 0, {});
-    } else if (text.isEmpty()) {
-        text = selected_or_all(text_edit);
-    }
-    if (texts.isEmpty() && text.trimmed().isEmpty()) {
-        translation_edit->setPlaceholderText(tr_translation("Please enter text to translate"));
-        return;
-    }
-    const auto params = get_tool_settings_manager()->get_translation_request_params();
-    const TranslationRequest request(text, target_language_->currentData().toString(), std::nullopt, params.value("preserve_formatting").toBool(), 10,
-                                     {{"split_sentences", params.value("split_sentences")}});
-    auto *manager = TranslationManager::instance();
-    auto *worker = new TranslationWorker(translation_service ? *translation_service : manager->service(), request);
-    translation_worker_ = worker;
-    retry_translation_->setEnabled(false);
-    translation_edit->setPlaceholderText(tr_translation("Translating..."));
-    if (!texts.isEmpty()) {
-        worker->set_paragraphs(texts);
-        connect(worker, &TranslationWorker::paragraphs_finished, this, [this, worker, table, indices](const QStringList &translations, const QString &error) mutable {
-            if (translation_worker_ != worker) return;
-            translation_worker_ = nullptr;
-            retry_translation_->setEnabled(true);
-            int failed = 0;
-            for (int i = 0; i < indices.size(); ++i) {
-                const auto translated = translations.value(i);
-                if (translated.trimmed().isEmpty()) {
-                    ++failed;
-                    continue;
-                }
-                auto &cell = table.cells[indices[i]];
-                cell.text = translated;
-                cell.boxes.clear();
-            }
-            show_translated_table(table, failed, error);
-        });
-    }
-    connect(worker, &TranslationWorker::finished_signal, this, [this, worker](const TranslationResult &result) {
-        // 取消请求时，旧回复可能已进入界面线程的事件队列。
-        if (translation_worker_ != worker) return;
-        translation_worker_ = nullptr;
-        retry_translation_->setEnabled(true);
-        if (result.success && !result.translated_text.isEmpty()) {
-            translation_edit->setPlainText(result.translated_text);
-            copy_translation_->setEnabled(true);
-        } else if (result.error_code == TranslationErrorCode::NOT_CONFIGURED) {
-            translation_edit->setPlaceholderText(
-                i18n_tr("The translation engine is not set up yet. Set it up in Settings, then translate again.", "OverlayTranslation"));
-        } else {
-            translation_edit->setPlaceholderText(result.error_message.isEmpty() ? tr_translation("Translation failed") : result.error_message);
-        }
-    });
-    // 关闭窗口只取消请求，不在界面线程等待网络。
-    connect(this, &QObject::destroyed, worker, &TranslationWorker::abort);
-    manager->start_worker(worker);
-}
-
-void TextRecognitionWindow::copy(bool translation) {
-    if (translation) {
-        if (translation_table)
-            copy_table(selected_or_all(translation_table));
+void TextRecognitionWindow::put_translation_on_clipboard() {
+    if (translation->showing_table()) {
+        if (translation->table_view->selectedItems().size() > 1)
+            translation->table_view->copy_selection();
         else
-            QApplication::clipboard()->setText(selected_or_all(translation_edit));
-    } else if (const QString image = original_view ? original_view->selected_text() : QString(); !image.isEmpty()) {
+            copy_table(translation->table_view->table());
+    } else {
+        const auto cursor = translation->text_edit->textCursor();
+        QApplication::clipboard()->setText(cursor.hasSelection() ? cursor.selection().toPlainText() : translation->text());
+    }
+    translation_copied_ = true;
+}
+
+void TextRecognitionWindow::copy_translation() {
+    put_translation_on_clipboard();
+    after_copy(translation->copy_button);
+}
+
+void TextRecognitionWindow::after_copy(RecognitionCopyButton *button) {
+    if (close_after_copy_switch->isChecked()) {
+        closing_after_copy_ = true;
+        close();
+        return;
+    }
+    button->show_copied();
+}
+
+void TextRecognitionWindow::copy() {
+    translation_copied_ = false;
+    if (const QString image = original_view ? original_view->selected_text() : QString(); !image.isEmpty()) {
         QApplication::clipboard()->setText(image);
+    } else if (translation_shown() && (translation->has_selection() || translation_focused_)) {
+        put_translation_on_clipboard();
     } else if (showing_table()) {
         // One selected cell is mostly where a click landed; the table goes whole then.
         if (table_view->selectedItems().size() > 1)
@@ -979,15 +969,13 @@ void TextRecognitionWindow::copy(bool translation) {
         else
             copy_table(table_view->table());
     } else {
-        QApplication::clipboard()->setText(selected_or_all(text_edit));
+        const auto cursor = text_edit->textCursor();
+        QApplication::clipboard()->setText(cursor.hasSelection() ? cursor.selection().toPlainText() : text_edit->toPlainText());
     }
-    // 手动复制译文后，关闭窗口时不要用原文覆盖。再次编辑原文会恢复原有行为。
-    skip_copy_on_close_ = translation || close_after_copy_switch->isChecked();
-    if (close_after_copy_switch->isChecked()) close();
+    after_copy(copy_button);
 }
 
 void TextRecognitionWindow::closeEvent(QCloseEvent *event) {
-    clear_translation();
     if (thread_) {
         // The result is no longer wanted; the thread finishes and is collected on its own.
         thread_->cancel();
@@ -995,7 +983,7 @@ void TextRecognitionWindow::closeEvent(QCloseEvent *event) {
     }
     auto *manager = get_tool_settings_manager();
     const auto text = text_edit->toPlainText();
-    const bool copy_on_close = manager->get_ocr_copy_on_close() && !skip_copy_on_close_;
+    const bool copy_on_close = manager->get_ocr_copy_on_close() && !closing_after_copy_ && !translation_copied_;
     if (copy_on_close && showing_table())
         copy_table(table_view->table());
     else if (copy_on_close && !text.isEmpty())

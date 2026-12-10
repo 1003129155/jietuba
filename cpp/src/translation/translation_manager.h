@@ -51,9 +51,7 @@ public:
     static bool has_instance();
     // Clears the singleton on exit.
     static void cleanup();
-
-    // 内嵌面板共用翻译服务和退出时的线程回收，各自处理结果，不切换独立翻译窗口。
-    const TranslationService &service() const { return *translation_service_; }
+    // Runs a worker whose result another window takes: collected, and stopped on exit, like the dialog's own.
     void start_worker(TranslationWorker *worker);
 
     // Configures the DeepL service for legacy callers. split_sentences: "0" none,

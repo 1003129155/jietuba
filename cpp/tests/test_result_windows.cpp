@@ -1,7 +1,6 @@
 #include "barcode/reader.h"
 #include "barcode/result_window.h"
 #include "core/i18n.h"
-#include "core/platform_utils.h"
 #include "core/ui_scale.h"
 #include "ocr/ocr_manager.h"
 #include "ocr/ppocr_models.h"
@@ -16,10 +15,16 @@
 #include "ui/fluent_lite/labels.h"
 #include "caption_check.h"
 #include "scripted_translation.h"
+#include "text_recognition/translation_view.h"
+#include "translation/setup_prompt.h"
+#include "ui/dialogs.h"
+#include "ui/fluent_lite/theme.h"
+#include "ui/wait_bar.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QContextMenuEvent>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFontDatabase>
 #include <QFrame>
@@ -33,18 +38,20 @@
 #include <QScreen>
 #include <QScopeGuard>
 #include <QScrollBar>
-#include <QSemaphore>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSplitter>
+#include <QSplitterHandle>
+#include <QTextBlock>
+#include <QThread>
 #include <QTemporaryDir>
 #include <QTest>
-#include <QThread>
 #include <QTimer>
 #include <QTranslator>
 #include <QWheelEvent>
 #include <atomic>
 #include <functional>
+#include <memory>
 
 using namespace jietuba;
 
@@ -122,6 +129,32 @@ QRectF area_bounds(const QVector<QPolygonF> &areas) {
     return bounds;
 }
 
+using ServiceFactory = std::function<std::shared_ptr<TranslationService>()>;
+
+// Translates every text to "T:" and the text, counting the texts asked for.
+ServiceFactory prefixing(std::shared_ptr<std::atomic_int> asked) {
+    return [asked] {
+        return scripted_service([asked](const QString &text) {
+            ++*asked;
+            return translated_as("T:" + text);
+        });
+    };
+}
+
+// The translation's paragraph as shown, and whether it is greyed as not translated yet.
+std::pair<QString, bool> shown_paragraph(RecognitionTranslationView *view, int number) {
+    const auto block = view->text_edit->document()->findBlockByNumber(number);
+    const auto format = block.begin().fragment().charFormat();
+    return {block.text(), format.hasProperty(QTextFormat::ForegroundBrush) && format.foreground().color() == css_color(ui_tokens(view).fg_disabled)};
+}
+
+void select_in(QTextEdit *edit, int from, int to) {
+    auto cursor = edit->textCursor();
+    cursor.setPosition(from);
+    cursor.setPosition(to, QTextCursor::KeepAnchor);
+    edit->setTextCursor(cursor);
+}
+
 // Runs check on the next popup menu, then closes it.
 void inspect_next_menu(std::function<void(QMenu *)> check) {
     QTimer::singleShot(0, qApp, [check] {
@@ -151,6 +184,19 @@ private:
     QSettings *settings_ = nullptr;
     ToolSettingsManager *config_ = nullptr;
     QImage codes_image_;
+
+    // A window with two recognized lines, multiline, on the given service; its own blank result is in first.
+    TextRecognitionWindow *translatable_window(const ServiceFactory &service, const text_table::Table &table = {}) {
+        config_->set_ocr_layout_mode("multiline");
+        auto *window = new TextRecognitionWindow(plain_image());
+        window->setAttribute(Qt::WA_DeleteOnClose);
+        window->translation->make_service = service;
+        window->show();
+        if (!QTest::qWaitFor([window] { return !window->status_label->text().startsWith("Recognizing"); }, 30000)) return nullptr;
+        const auto result = two_line_result();
+        window->on_recognized(group_ocr_lines(result), {}, table, result);
+        return window;
+    }
 
 private slots:
     void initTestCase() {
@@ -198,189 +244,6 @@ private slots:
         window->close();
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QVERIFY(!alive);
-    }
-
-    void inlineTranslationUsesTheEditedSelectionAndRetranslates() {
-        set_recognizer_for_test([](const QImage &) { return two_line_result(); });
-        const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
-        auto *window = new TextRecognitionWindow(plain_image());
-        window->translation_service = scripted_service([](const QString &text) { return translated_as("result: " + text); });
-        window->show();
-        QTRY_VERIFY(window->translate_button->isEnabled());
-        QVERIFY(!window->translation_edit);
-        window->text_edit->setPlainText("edited text");
-        auto cursor = window->text_edit->textCursor();
-        cursor.setPosition(0);
-        cursor.setPosition(6, QTextCursor::KeepAnchor);
-        window->text_edit->setTextCursor(cursor);
-        const auto before = window->geometry();
-        window->translate_button->click();
-        auto *output = window->translation_edit;
-        QVERIFY(output && output->isVisible() && output->isReadOnly());
-        QTRY_COMPARE(output->toPlainText(), QString("result: edited"));
-        QCOMPARE(window->text_edit->toPlainText(), QString("edited text"));
-        auto *copy = window->findChild<QAbstractButton *>("recognitionCopyTranslation");
-        QVERIFY(copy && copy->isEnabled());
-        copy->click();
-        QCOMPARE(QApplication::clipboard()->text(), QString("result: edited"));
-
-        window->text_edit->setPlainText("new text");
-        QVERIFY(!copy->isEnabled());
-        auto *retry = window->findChild<QAbstractButton *>("recognitionRetranslate");
-        QVERIFY(retry);
-        retry->click();
-        QTRY_COMPARE(output->toPlainText(), QString("result: new text"));
-        auto *language = window->findChild<QComboBox *>("recognitionTargetLanguage");
-        QVERIFY(language && language->count() > 1);
-        window->text_edit->setPlainText("another language");
-        language->setCurrentIndex(language->currentIndex() == 0 ? 1 : 0);
-        QTRY_COMPARE(output->toPlainText(), QString("result: another language"));
-        config_->set_ocr_copy_on_close(true);
-        copy->click();
-        window->translate_button->click();
-        QVERIFY(!output->isVisible());
-        QVERIFY(output->toPlainText().isEmpty());
-        QCOMPARE(window->geometry(), before);
-        window->close();
-        QCOMPARE(QApplication::clipboard()->text(), QString("result: another language"));
-    }
-
-    void inlineTranslationCanRetryAfterFailure() {
-        set_recognizer_for_test([](const QImage &) { return two_line_result(); });
-        const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
-        auto *window = new TextRecognitionWindow(plain_image());
-        window->translation_service = scripted_service([](const QString &) {
-            return TranslationResult::failure(TranslationErrorCode::NETWORK_ERROR, "offline");
-        });
-        window->show();
-        QTRY_VERIFY(window->translate_button->isEnabled());
-        window->translate_button->click();
-        QTRY_COMPARE(window->translation_edit->placeholderText(), QString("offline"));
-        QVERIFY(window->translation_edit->toPlainText().isEmpty());
-        window->translation_service = scripted_service(translated_as);
-        window->findChild<QAbstractButton *>("recognitionRetranslate")->click();
-        QTRY_COMPARE(window->translation_edit->toPlainText(), window->text_edit->toPlainText());
-    }
-
-    void foldingTranslationDiscardsAnAlreadyQueuedReply() {
-        set_recognizer_for_test([](const QImage &) { return two_line_result(); });
-        const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
-        auto *window = new TextRecognitionWindow(plain_image());
-        auto finished = std::make_shared<QSemaphore>();
-        window->translation_service = scripted_service([finished](const QString &) {
-            auto *worker = QThread::currentThread();
-            QObject::connect(worker, &QThread::finished, worker, [finished] { finished->release(); }, Qt::DirectConnection);
-            return translated_as("stale");
-        });
-        window->show();
-        QTRY_VERIFY(window->translate_button->isEnabled());
-        window->translate_button->click();
-        QVERIFY(window->translation_edit);
-        // 让译文先进入 GUI 队列，再收起面板。仅中止网络请求无法撤回已排队的结果。
-        QVERIFY(finished->tryAcquire(1, 5000));
-        window->translate_button->click();
-        QApplication::processEvents();
-        QVERIFY(window->translation_edit->toPlainText().isEmpty());
-    }
-
-    void inlineTranslationUsesEvenASingleSelectedCell() {
-        set_recognizer_for_test([](const QImage &) { return two_line_result(); });
-        const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
-        config_->set_ocr_result_view("table");
-        auto *window = new TextRecognitionWindow(plain_image());
-        window->translation_service = scripted_service([](const QString &text) { return translated_as("translated " + text); });
-        window->show();
-        QTRY_VERIFY(window->translate_button->isEnabled());
-        window->on_recognized(SMALL_LINES, {}, small_table());
-        QVERIFY(window->showing_table());
-        window->table_view->clearSelection();
-        window->table_view->setRangeSelected(QTableWidgetSelectionRange(1, 0, 1, 0), true);
-        window->translate_button->click();
-        QTRY_VERIFY(window->translation_table && window->translation_table->isVisible());
-        QCOMPARE(text_table::table_tsv(window->translation_table->table()), QString("translated Pear"));
-        window->view_switch->setCurrentItem("text");
-        QVERIFY(!window->translation_table || !window->translation_table->isVisible());
-    }
-
-    void changingTableSelectionDiscardsQueuedTranslationAndSkipsNumbers() {
-        set_recognizer_for_test([](const QImage &) { return two_line_result(); });
-        const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
-        config_->set_ocr_result_view("table");
-        auto *window = new TextRecognitionWindow(plain_image());
-        auto finished = std::make_shared<QSemaphore>();
-        auto calls = std::make_shared<std::atomic_int>(0);
-        window->translation_service = scripted_service([finished, calls](const QString &text) {
-            ++*calls;
-            auto *worker = QThread::currentThread();
-            QObject::connect(worker, &QThread::finished, worker, [finished] { finished->release(); }, Qt::DirectConnection);
-            return translated_as(text);
-        });
-        window->show();
-        QTRY_VERIFY(window->translate_button->isEnabled());
-        window->on_recognized(SMALL_LINES, {}, small_table());
-        auto *view = window->table_view;
-        view->clearSelection();
-        view->item(0, 0)->setSelected(true);
-        view->item(1, 1)->setSelected(true);
-        window->translate_button->click();
-        QVERIFY(finished->tryAcquire(1, 5000));
-        // 只剩数字时直接显示，不等待服务。前一次不连续选区的回复不能覆盖它。
-        view->item(0, 0)->setSelected(false);
-        auto *retry = window->findChild<QAbstractButton *>("recognitionRetranslate");
-        QVERIFY(retry && retry->isEnabled());
-        retry->click();
-        QApplication::processEvents();
-        QVERIFY(window->translation_table);
-        QCOMPARE(text_table::table_tsv(window->translation_table->table()), QString("7"));
-        QCOMPARE(calls->load(), 1);
-    }
-
-    void inlineTableTranslationPreservesStructureAndUntranslatedCells() {
-        set_recognizer_for_test([](const QImage &) { return two_line_result(); });
-        const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
-        config_->set_ocr_result_view("table");
-        auto *window = new TextRecognitionWindow(plain_image());
-        auto calls = std::make_shared<std::atomic_int>(0);
-        window->translation_service = scripted_service([calls](const QString &text) {
-            ++*calls;
-            if (text == "Title") return TranslationResult::failure(TranslationErrorCode::UNKNOWN, "failed");
-            return translated_as("translated " + text);
-        });
-        window->show();
-        QTRY_VERIFY(window->translate_button->isEnabled());
-        const text_table::Table source{4, 2, {{0, 0, 1, 2, "Title"}, {1, 0, 1, 1, "Pear"}, {1, 1, 1, 1, "7"},
-                                              {2, 0, 1, 1, "Pear"}, {2, 1, 1, 1, "$12.50"}, {3, 0, 1, 1, "2026-12-09"},
-                                              {3, 1, 1, 1, "https://example.org"}}};
-        window->on_recognized(SMALL_LINES, {}, source);
-        window->table_view->clearSelection();
-        QVERIFY(!window->translation_table);
-        window->translate_button->click();
-        QTRY_VERIFY(window->translation_table && window->translation_table->isVisible());
-        // 只请求表头和去重后的商品名。表头失败时保留原文，源表不变。
-        QCOMPARE(calls->load(), 2);
-        QCOMPARE(window->translation_table->columnSpan(0, 0), 2);
-        const QString expected = "Title\t\ntranslated Pear\t7\ntranslated Pear\t$12.50\n2026-12-09\thttps://example.org";
-        QCOMPARE(text_table::table_tsv(window->translation_table->table()), expected);
-        QCOMPARE(text_table::table_tsv(window->table_view->table()), text_table::table_tsv(source));
-        auto *copy = window->findChild<QAbstractButton *>("recognitionCopyTranslation");
-        QVERIFY(copy && copy->isEnabled());
-        // 先消化识别结束时的收缩请求，确保关窗后的请求独立生效。
-        auto trims = std::make_shared<QSemaphore>();
-        set_trim_for_test([trims] { trims->release(); });
-        const auto reset_trim = qScopeGuard([] { set_trim_for_test({}); });
-        request_trim_working_set(0);
-        QTRY_VERIFY(trims->available() > 0);
-        trims->acquire();
-        QPointer<RecognizedTableView> translated = window->translation_table;
-        config_->set_ocr_copy_on_close(true);
-        window->close_after_copy_switch->setChecked(true);
-        copy->click();
-        QVERIFY(!window->isVisible());
-        const auto *mime = QApplication::clipboard()->mimeData();
-        QCOMPARE(mime->text(), expected);
-        QVERIFY(mime->html().contains("colspan=\"2\""));
-        QTRY_VERIFY(translated.isNull());
-        QTRY_VERIFY(trims->available() > 0);
     }
 
     void aBlankImageSaysWhyAndLeavesCopyDisabled() {
@@ -1104,10 +967,6 @@ private slots:
         QVERIFY(!window->text_edit->textCursor().hasSelection());
         QVERIFY(image->highlight().isEmpty());
         QCOMPARE(window->status_label->text(), QString("Selected 15 characters"));
-        window->translation_service = scripted_service(translated_as);
-        window->translate_button->click();
-        QTRY_COMPARE(window->translation_edit->toPlainText(), QString::fromUtf8("Hello world\n第二行"));
-        window->translate_button->click();
         window->copy_button->click();
         QCOMPARE(QApplication::clipboard()->text(), QString::fromUtf8("Hello world\n第二行"));
         // And the other way round.
@@ -1260,6 +1119,416 @@ private slots:
         QVERIFY(window->original_view->highlight().isEmpty());
     }
 
+    // ---- Translation ----
+
+    void theTranslationStartsOffAndTranslatesOnlyWhenAsked() {
+        config_->set_translation_target_lang("ZH");
+        const auto asked = std::make_shared<std::atomic_int>(0);
+        auto *window = translatable_window(prefixing(asked));
+        QVERIFY(window);
+        QVERIFY(!window->translate_switch->isChecked());
+        QVERIFY(window->translation->isHidden());
+        QTest::qWait(50);
+        QCOMPARE(asked->load(), 0);
+        const QSize size = window->size();
+        QSignalSpy finished(window->translation, &RecognitionTranslationView::finished);
+        window->translate_switch->setChecked(true);
+        QVERIFY(!window->translation->isHidden());
+        QVERIFY(window->translation->retranslate_button->isVisible());
+        QTRY_COMPARE(finished.count(), 1);
+        // One request for the whole text, as the translation window sends it.
+        QCOMPARE(window->translation->text(), QString::fromUtf8("T:Hello world\n第二行"));
+        QCOMPARE(asked->load(), 1);
+        // The result side is split; the window keeps its size.
+        QCOMPARE(window->size(), size);
+        QVERIFY(window->translation->notice_label->isHidden());
+
+        // Unchanged, the button sends nothing.
+        window->translation->retranslate_button->click();
+        QTRY_COMPARE(finished.count(), 2);
+        QCOMPARE(asked->load(), 1);
+
+        // An edit is not sent by itself; the button sends the text again.
+        auto cursor = window->text_edit->textCursor();
+        cursor.setPosition(12);
+        cursor.insertText("Hi ");
+        QTest::qWait(100);
+        QCOMPARE(asked->load(), 1);
+        QCOMPARE(window->translation->text(), QString::fromUtf8("T:Hello world\n第二行"));
+        window->translation->retranslate_button->click();
+        QTRY_COMPARE(finished.count(), 3);
+        QCOMPARE(asked->load(), 2);
+        QCOMPARE(window->translation->text(), QString::fromUtf8("T:Hello world\nHi 第二行"));
+
+        // Off and on again shows what is there without asking.
+        window->translate_switch->setChecked(false);
+        QVERIFY(window->translation->isHidden());
+        window->translate_switch->setChecked(true);
+        QTest::qWait(100);
+        QCOMPARE(asked->load(), 2);
+        QCOMPARE(window->translation->text(), QString::fromUtf8("T:Hello world\nHi 第二行"));
+
+        // Another target language translates it all again.
+        config_->set_translation_target_lang("ZH");
+        choose_from_next_menu("English");
+        window->translation->language_button->click();
+        QCOMPARE(config_->get_translation_target_lang(), QString("EN"));
+        QCOMPARE(window->translation->language_button->text(), QString("English"));
+        QTRY_COMPARE(finished.count(), 4);
+        QCOMPARE(asked->load(), 3);
+
+        // The switch is not remembered: the next window starts off.
+        TextRecognitionWindow next(plain_image());
+        QVERIFY(!next.translate_switch->isChecked());
+        QVERIFY(next.translation->isHidden());
+    }
+
+    void theTranslationsCopyButtonCopiesItAndClosingLeavesItThere() {
+        config_->set_ocr_copy_on_close(true);
+        auto *window = translatable_window(prefixing(std::make_shared<std::atomic_int>(0)));
+        QVERIFY(window);
+        auto *copy = window->translation->copy_button;
+        QSignalSpy finished(window->translation, &RecognitionTranslationView::finished);
+        window->translate_switch->setChecked(true);
+        QTRY_COMPARE(finished.count(), 1);
+        // A selection in the result does not change what it copies.
+        select_in(window->text_edit, 0, 5);
+        copy->click();
+        QCOMPARE(QApplication::clipboard()->text(), QString::fromUtf8("T:Hello world\n第二行"));
+        QCOMPARE(copy->text(), QString("Copied"));
+        QCOMPARE(window->copy_button->text(), QString("Copy"));
+        select_in(window->translation->text_edit, 0, 7);
+        copy->click();
+        QCOMPARE(QApplication::clipboard()->text(), QString("T:Hello"));
+        // Closing does not put the source over the translation just copied.
+        const QPointer<TextRecognitionWindow> alive = window;
+        window->close();
+        QCOMPARE(QApplication::clipboard()->text(), QString("T:Hello"));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!alive);
+
+        // After copying the source again it is copied on close as before.
+        window = translatable_window(prefixing(std::make_shared<std::atomic_int>(0)));
+        QVERIFY(window);
+        QSignalSpy again(window->translation, &RecognitionTranslationView::finished);
+        window->translate_switch->setChecked(true);
+        QTRY_COMPARE(again.count(), 1);
+        window->translation->copy_button->click();
+        window->text_edit->setFocus();
+        select_in(window->text_edit, 0, 5);
+        window->copy_button->click();
+        QCOMPARE(QApplication::clipboard()->text(), QString("Hello"));
+        window->close();
+        QCOMPARE(QApplication::clipboard()->text(), QString::fromUtf8("Hello world\n第二行"));
+    }
+
+    void theSourceShowsGreyedUntilItsTranslationArrives() {
+        const auto hold = std::make_shared<std::atomic_bool>(true);
+        const auto release = qScopeGuard([hold] { *hold = false; });
+        const text_table::Table table{1, 2, {{0, 0, 1, 1, "a"}, {0, 1, 1, 1, "b"}}};
+        auto *window = translatable_window([hold] {
+            return scripted_service([hold](const QString &text) {
+                while (*hold && (text.contains(QString::fromUtf8("第二行")) || text == "b")) QThread::msleep(5);
+                return translated_as("T:" + text);
+            });
+        }, table);
+        QVERIFY(window);
+        auto *view = window->translation;
+        window->translate_switch->setChecked(true);
+        // The whole text waits greyed, with the bar running back and forth; the window keeps answering.
+        QCOMPARE(shown_paragraph(view, 0), std::make_pair(QString("Hello world"), true));
+        QCOMPARE(shown_paragraph(view, 1), std::make_pair(QString::fromUtf8("第二行"), true));
+        QVERIFY(view->busy());
+        QCOMPARE(view->wait_bar->maximum(), 0);
+        QTRY_VERIFY(view->wait_bar->isVisible());
+        QVERIFY(view->rect().contains(view->wait_bar->geometry()));
+        // Nothing is offered for copying before it arrives.
+        QVERIFY(!view->copy_button->isEnabled());
+        *hold = false;
+        QTRY_VERIFY(!view->busy());
+        QCOMPARE(shown_paragraph(view, 0), std::make_pair(QString("T:Hello world"), false));
+        QCOMPARE(shown_paragraph(view, 1), std::make_pair(QString::fromUtf8("第二行"), false));
+        QVERIFY(view->wait_bar->isHidden());
+        QVERIFY(view->copy_button->isEnabled());
+
+        // The table fills in cell by cell, the bar counting the cells.
+        *hold = true;
+        window->view_switch->setCurrentItem("table");
+        auto *cells = view->table_view;
+        QTRY_COMPARE(cells->item(0, 0)->text(), QString("T:a"));
+        QVERIFY(!cells->item(0, 0)->data(Qt::ForegroundRole).isValid());
+        QCOMPARE(cells->item(0, 1)->text(), QString("b"));
+        QVERIFY(cells->item(0, 1)->data(Qt::ForegroundRole).isValid());
+        QTRY_COMPARE(view->wait_bar->value(), 50);
+        QVERIFY(!view->copy_button->isEnabled());
+        *hold = false;
+        QTRY_VERIFY(!view->busy());
+        QCOMPARE(cells->item(0, 1)->text(), QString("T:b"));
+        window->view_switch->setCurrentItem("text");
+
+        // Closing while a paragraph is still out neither waits for it nor takes its reply.
+        *hold = true;
+        auto cursor = window->text_edit->textCursor();
+        cursor.movePosition(QTextCursor::End);
+        cursor.insertText("!");
+        window->translation->retranslate_button->click();
+        QVERIFY(view->busy());
+        const QPointer<TextRecognitionWindow> alive = window;
+        QElapsedTimer clock;
+        clock.start();
+        window->close();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!alive);
+        QVERIFY(clock.elapsed() < 1000);
+        *hold = false;
+        QTest::qWait(100);
+    }
+
+    void translatedTextShadesNothingAndKeepsOneSelection() {
+        const auto asked = std::make_shared<std::atomic_int>(0);
+        auto *window = translatable_window(prefixing(asked));
+        QVERIFY(window);
+        QSignalSpy finished(window->translation, &RecognitionTranslationView::finished);
+        window->translate_switch->setChecked(true);
+        QTRY_COMPARE(finished.count(), 1);
+        auto *image = window->original_view;
+        auto *translated = window->translation->text_edit;
+        // The translation comes from no place in the image.
+        select_in(translated, 0, 7);
+        QVERIFY(image->highlight().isEmpty());
+        QCOMPARE(window->status_label->text(), QString("Selected 7 characters"));
+        window->copy_button->click();
+        QCOMPARE(QApplication::clipboard()->text(), QString("T:Hello"));
+        // Selecting the result clears the translation's selection, and the other way round.
+        select_in(window->text_edit, 0, 5);
+        QVERIFY(!translated->textCursor().hasSelection());
+        QVERIFY(!image->highlight().isEmpty());
+        select_in(translated, 0, 7);
+        QVERIFY(!window->text_edit->textCursor().hasSelection());
+        QVERIFY(image->highlight().isEmpty());
+        image->view()->setFocus();
+        QTest::keyClick(image->view()->viewport(), Qt::Key_A, Qt::ControlModifier);
+        QVERIFY(image->text_selection()->has_selection());
+        QVERIFY(!translated->textCursor().hasSelection());
+        select_in(translated, 2, 4);
+        QVERIFY(!image->text_selection()->has_selection());
+
+        // Without a selection, Copy takes the side the reader was in last.
+        window->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        select_in(translated, 0, 0);
+        translated->setFocus();
+        QTRY_VERIFY(translated->hasFocus());
+        window->copy_button->click();
+        QCOMPARE(QApplication::clipboard()->text(), QString::fromUtf8("T:Hello world\n第二行"));
+        window->text_edit->setFocus();
+        QTRY_VERIFY(window->text_edit->hasFocus());
+        window->copy_button->click();
+        QCOMPARE(QApplication::clipboard()->text(), QString::fromUtf8("Hello world\n第二行"));
+
+        // Both sides read at one size.
+        window->translation->text_zoom->set_percent(130);
+        QVERIFY(window->status_label->text().endsWith("130%"));
+        QTest::keyClick(window->text_edit, Qt::Key_0, Qt::ControlModifier);
+        QCOMPARE(window->translation->text_zoom->percent(), 100);
+    }
+
+    void translatedCellsShadeTheirSourceCells() {
+        config_->set_ocr_result_view("table");
+        const QRectF a(10, 10, 40, 20), b(100, 10, 40, 20);
+        const text_table::Table table{2, 2, {{0, 0, 1, 1, "a", {a}}, {0, 1, 1, 1, "b", {b}}, {1, 0, 1, 1, "c", {}}, {1, 1, 1, 1, "", {}}}};
+        const auto asked = std::make_shared<std::atomic_int>(0);
+        auto *window = translatable_window(prefixing(asked), table);
+        QVERIFY(window);
+        QVERIFY(window->showing_table());
+        QSignalSpy finished(window->translation, &RecognitionTranslationView::finished);
+        window->translate_switch->setChecked(true);
+        QTRY_COMPARE(finished.count(), 1);
+        auto *view = window->translation;
+        QVERIFY(view->showing_table());
+        auto *cells = view->table_view;
+        QCOMPARE(cells->item(0, 0)->text(), QString("T:a"));
+        QCOMPARE(cells->item(1, 0)->text(), QString("T:c"));
+        // An empty cell is not sent.
+        QCOMPARE(asked->load(), 3);
+        QCOMPARE(cells->editTriggers(), QAbstractItemView::NoEditTriggers);
+        // A translated cell shades its source cell, and only one side keeps a selection.
+        window->table_view->setCurrentCell(0, 0);
+        cells->setCurrentCell(0, 1);
+        QCOMPARE(window->original_view->highlight(), QVector<QPolygonF>({QPolygonF(b)}));
+        QVERIFY(window->table_view->selectedRanges().isEmpty());
+        cells->setRangeSelected(QTableWidgetSelectionRange(0, 0, 0, 1), true);
+        QCOMPARE(window->original_view->highlight().size(), 2);
+        QCOMPARE(window->status_label->text(), QString("Count: 2"));
+        window->copy_button->click();
+        QCOMPARE(QApplication::clipboard()->text(), QString("T:a\tT:b"));
+        window->table_view->setCurrentCell(0, 0);
+        QVERIFY(cells->selectedRanges().isEmpty());
+        QCOMPARE(window->original_view->highlight(), QVector<QPolygonF>({QPolygonF(a)}));
+        // One zoom for both tables.
+        window->table_view->set_zoom_percent(150);
+        QCOMPARE(cells->zoom_percent(), 150);
+        // The text view is translated the first time it shows.
+        window->view_switch->setCurrentItem("text");
+        QTRY_COMPARE(finished.count(), 2);
+        QVERIFY(!view->showing_table());
+        QCOMPARE(view->text(), QString::fromUtf8("T:Hello world\n第二行"));
+        // Back on the table nothing is sent again.
+        window->view_switch->setCurrentItem("table");
+        QTest::qWait(100);
+        QCOMPARE(asked->load(), 4);
+        QVERIFY(view->showing_table());
+    }
+
+    void numbersAreShownAsTheyAreWithoutBeingSent() {
+        config_->set_ocr_result_view("table");
+        const text_table::Table table{1, 4, {{0, 0, 1, 1, "Apple"}, {0, 1, 1, 1, "3.50"}, {0, 2, 1, 1, "2024-12-09"}, {0, 3, 1, 1, "-12%"}}};
+        const auto asked = std::make_shared<std::atomic_int>(0);
+        auto *window = translatable_window(prefixing(asked), table);
+        QVERIFY(window);
+        QSignalSpy finished(window->translation, &RecognitionTranslationView::finished);
+        window->translate_switch->setChecked(true);
+        QTRY_COMPARE(finished.count(), 1);
+        QCOMPARE(asked->load(), 1);
+        auto *cells = window->translation->table_view;
+        QCOMPARE(cells->item(0, 0)->text(), QString("T:Apple"));
+        const QStringList kept = {"3.50", "2024-12-09", "-12%"};
+        for (int column = 1; column <= kept.size(); ++column) {
+            QCOMPARE(cells->item(0, column)->text(), kept[column - 1]);
+            QVERIFY(!cells->item(0, column)->data(Qt::ForegroundRole).isValid());
+        }
+        window->close();
+
+        // Numbers alone: nothing is sent, and the pane does not call them already translated.
+        const text_table::Table numbers{1, 2, {{0, 0, 1, 1, "12"}, {0, 1, 1, 1, "7.5"}}};
+        window = translatable_window(prefixing(asked), numbers);
+        QVERIFY(window);
+        QSignalSpy done(window->translation, &RecognitionTranslationView::finished);
+        window->translate_switch->setChecked(true);
+        QTRY_COMPARE(done.count(), 1);
+        QCOMPARE(asked->load(), 1);
+        QVERIFY(window->translation->notice_label->isHidden());
+        QVERIFY(window->translation->wait_bar->isHidden());
+    }
+
+    void theTranslatedTableKeepsItsShapeAndCopiesWhole() {
+        config_->set_ocr_result_view("table");
+        const text_table::Table source{4, 2, {{0, 0, 1, 2, "Title"}, {1, 0, 1, 1, "Pear"}, {1, 1, 1, 1, "USD 12.50"},
+                                              {2, 0, 1, 1, "Pear"}, {2, 1, 1, 1, "mail@example.org"},
+                                              {3, 0, 1, 1, QString::fromUtf8("2026年12月9日")}, {3, 1, 1, 1, "https://example.org"}}};
+        const auto asked = std::make_shared<std::atomic_int>(0);
+        auto *window = translatable_window(prefixing(asked), source);
+        QVERIFY(window);
+        QSignalSpy finished(window->translation, &RecognitionTranslationView::finished);
+        window->translate_switch->setChecked(true);
+        QTRY_COMPARE(finished.count(), 1);
+        // The title, and the pear once; the amount, address, date and link read alike in every language.
+        QCOMPARE(asked->load(), 2);
+        auto *cells = window->translation->table_view;
+        QCOMPARE(cells->columnSpan(0, 0), 2);
+        const QString expected = QString::fromUtf8("T:Title\t\nT:Pear\tUSD 12.50\nT:Pear\tmail@example.org\n2026年12月9日\thttps://example.org");
+        QCOMPARE(text_table::table_tsv(cells->table()), expected);
+        QCOMPARE(text_table::table_tsv(window->table_view->table()), text_table::table_tsv(source));
+        // One selected cell copies the whole table, merged cells and all; Close after copying closes it.
+        cells->setCurrentCell(1, 0);
+        window->close_after_copy_switch->setChecked(true);
+        window->translation->copy_button->click();
+        QVERIFY(!window->isVisible());
+        const auto *mime = QApplication::clipboard()->mimeData();
+        QCOMPARE(mime->text(), expected);
+        QVERIFY(mime->html().contains("colspan=\"2\""));
+    }
+
+    void theTranslationSaysWhatItCouldNotDo() {
+        // One cell fails: it stays greyed and the pane says why.
+        config_->set_ocr_result_view("table");
+        auto *window = translatable_window([] {
+            return scripted_service([](const QString &text) {
+                if (text == "a") return TranslationResult::failure(TranslationErrorCode::UNKNOWN, "no reply");
+                return translated_as("T:" + text);
+            });
+        }, text_table::Table{1, 2, {{0, 0, 1, 1, "a"}, {0, 1, 1, 1, "b"}}});
+        QVERIFY(window);
+        QSignalSpy finished(window->translation, &RecognitionTranslationView::finished);
+        window->translate_switch->setChecked(true);
+        QTRY_COMPARE(finished.count(), 1);
+        auto *cells = window->translation->table_view;
+        QCOMPARE(cells->item(0, 0)->text(), QString("a"));
+        QVERIFY(cells->item(0, 0)->data(Qt::ForegroundRole).isValid());
+        QCOMPARE(cells->item(0, 1)->text(), QString("T:b"));
+        QVERIFY(!window->translation->notice_label->isHidden());
+        QVERIFY(window->translation->notice_label->text().contains("could not be translated"));
+        window->close();
+        config_->set_ocr_result_view("text");
+
+        // Nothing came back at all.
+        window = translatable_window([] { return scripted_service([](const QString &) { return TranslationResult::failure(TranslationErrorCode::AUTH_FAILED, "bad key"); }); });
+        QVERIFY(window);
+        QSignalSpy failed(window->translation, &RecognitionTranslationView::finished);
+        window->translate_switch->setChecked(true);
+        QTRY_COMPARE(failed.count(), 1);
+        QVERIFY(window->translation->notice_label->text().contains("bad key"));
+        QCOMPARE(shown_paragraph(window->translation, 0), std::make_pair(QString("Hello world"), true));
+        QVERIFY(!window->translation->copy_button->isEnabled());
+        window->close();
+
+        // Already in the target language.
+        window = translatable_window([] { return scripted_service([](const QString &text) { return translated_as(text); }); });
+        QVERIFY(window);
+        QSignalSpy same(window->translation, &RecognitionTranslationView::finished);
+        window->translate_switch->setChecked(true);
+        QTRY_COMPARE(same.count(), 1);
+        QVERIFY(window->translation->notice_label->text().startsWith("Nothing to translate"));
+    }
+
+    void anEngineNotSetUpIsOfferedInsteadOfTurningOn() {
+        auto *window = translatable_window([] { return unconfigured_service(); });
+        QVERIFY(window);
+        window->translate_switch->setChecked(true);
+        QVERIFY(!window->translate_switch->isChecked());
+        QVERIFY(window->translation->isHidden());
+        StandardDialog *prompt = nullptr;
+        QTRY_VERIFY((prompt = qobject_cast<StandardDialog *>(QApplication::activeModalWidget())));
+        QCOMPARE(prompt->parentWidget(), window);
+        prompt->close();
+    }
+
+    void theDividerDragsAndIsRemembered() {
+        const auto asked = std::make_shared<std::atomic_int>(0);
+        auto *window = translatable_window(prefixing(asked));
+        QVERIFY(window);
+        window->translate_switch->setChecked(true);
+        QApplication::processEvents();
+        auto *splitter = window->result_splitter;
+        const auto share = [splitter] {
+            const auto sizes = splitter->sizes();
+            return 100.0 * sizes[0] / (sizes[0] + sizes[1]);
+        };
+        QVERIFY(std::abs(share() - 50) <= 1);
+        // A thin line in a handle wide enough to catch.
+        auto *handle = splitter->handle(1);
+        QVERIFY(handle->height() >= 5);
+        const QPoint middle = handle->rect().center();
+        QTest::mousePress(handle, Qt::LeftButton, Qt::NoModifier, middle);
+        QTest::mouseMove(handle, middle + QPoint(0, 60));
+        QTest::mouseRelease(handle, Qt::LeftButton, Qt::NoModifier, middle + QPoint(0, 60));
+        const int dragged = config_->get_ocr_translation_split();
+        QVERIFY2(dragged > 55, qPrintable(QString::number(dragged)));
+        QVERIFY(std::abs(share() - dragged) <= 1);
+        // The next window opens at that share.
+        auto *next = translatable_window(prefixing(asked));
+        QVERIFY(next);
+        next->translate_switch->setChecked(true);
+        QApplication::processEvents();
+        const auto sizes = next->result_splitter->sizes();
+        QVERIFY(std::abs(100.0 * sizes[0] / (sizes[0] + sizes[1]) - dragged) <= 1);
+        // A double-click halves it again.
+        QTest::mouseDClick(next->result_splitter->handle(1), Qt::LeftButton, Qt::NoModifier, next->result_splitter->handle(1)->rect().center());
+        QCOMPARE(config_->get_ocr_translation_split(), 50);
+        const auto halved = next->result_splitter->sizes();
+        QVERIFY(std::abs(halved[0] - halved[1]) <= 1);
+    }
+
     void theOriginalImageSplitsTheWindowWithoutResizingIt() {
         for (const int percent : {100, 150}) {
             get_dialog_scale().set_percent(percent);
@@ -1267,9 +1536,9 @@ private slots:
             config_->set_ocr_show_original(true);
             auto *window = new TextRecognitionWindow(plain_image());
             const int available = window->screen()->availableGeometry().width();
-            // Opens wide enough for both sides.
+            // Opens wide enough for both sides; a screen narrower than the window's minimum gets the minimum.
             const int wide = dialog_scaled(OriginalImageView::WIDTH) + window->splitter->handleWidth() + dialog_scaled(TextRecognitionWindow::RESULT_WIDTH_BESIDE_IMAGE);
-            QCOMPARE(window->width(), std::min(wide, available));
+            QCOMPARE(window->width(), std::max(std::min(wide, available), window->minimumSizeHint().width()));
             window->resize(std::min(available, dialog_scaled(1100)), window->height());
             window->show();
             QApplication::processEvents();
@@ -1558,6 +1827,8 @@ private slots:
             I18nManager::load_language(language);
         });
         config_->set_ocr_result_view("table");
+        // The longest language name, on the translation's language button.
+        config_->set_translation_target_lang("UK");
         text_table::Table table{12, 2, {}};
         // Long numbers, for the longest selection summary.
         for (int r = 0; r < 12; ++r) table.cells << text_table::Cell{r, 0, 1, 1, "a"} << text_table::Cell{r, 1, 1, 1, "1,234,567.89"};
@@ -1570,6 +1841,9 @@ private slots:
                 auto *window = new TextRecognitionWindow(blank_image());
                 QTRY_VERIFY_WITH_TIMEOUT(window->status_label->text() != i18n_tr("Recognizing...", "TextRecognitionWindow"), 30000);
                 window->on_recognized(long_text, {}, table);
+                // On, so the translation's language button is measured too.
+                window->translation->make_service = [] { return scripted_service([](const QString &text) { return translated_as(text); }); };
+                window->translate_switch->setChecked(true);
                 window->resize(dialog_scaled(TextRecognitionWindow::WIDTH), dialog_scaled(TextRecognitionWindow::HEIGHT));
                 // The title bar follows the window in its resize event, which a hidden window only gets when shown.
                 QResizeEvent resized(window->size(), QSize());
@@ -1611,25 +1885,11 @@ private slots:
                     for (const auto &[what, part] : std::initializer_list<std::pair<QString, QWidget *>>{
                              {"the view switch", window->view_switch}, {"the title", bar->titleLabel}, {"the status", window->status_label},
                              {"the copy-directly switch", window->copy_directly_switch}, {"the close-after-copy switch", window->close_after_copy_switch},
-                             {"the translate button", window->translate_button}, {"the copy button", window->copy_button},
-                             {"the original image switch", window->original_switch}})
+                             {"the copy button", window->copy_button}, {"the original image switch", window->original_switch},
+                             {"the translation switch", window->translate_switch}, {"the target language", window->translation->language_button},
+                             {"the translation's copy button", window->translation->copy_button}})
                         QVERIFY2(part->width() >= needs(part), context(what, part));
                 }
-                // 只选数字，检查展开后的布局，无需访问翻译服务。
-                window->view_switch->setCurrentItem("table");
-                window->table_view->clearSelection();
-                window->table_view->item(0, 1)->setSelected(true);
-                window->setAttribute(Qt::WA_DontShowOnScreen);
-                window->show();
-                window->translate_button->click();
-                QVERIFY(window->translation_table);
-                QApplication::processEvents();
-                for (const auto *name : {"recognitionTargetLanguage", "recognitionRetranslate", "recognitionCopyTranslation"}) {
-                    auto *part = window->findChild<QWidget *>(name);
-                    QVERIFY(part && part->isVisible());
-                    QVERIFY2(part->width() >= needs(part), context(name, part));
-                }
-                window->view_switch->setCurrentItem("text");
                 delete window;
             }
         }

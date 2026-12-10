@@ -14,7 +14,8 @@
 namespace jietuba {
 // Recognizes the capture and translates its paragraphs off the GUI thread: both the OCR
 // engine and the providers block, and the capture window has to stay responsive while the
-// progress bar runs. The image is a value, so nothing here touches a widget.
+// progress bar runs. The image is a value, so nothing here touches a widget. Given the blocks
+// with set_blocks it only translates, which the recognition window does for its text and cells.
 class OverlayTranslationWorker : public QThread {
     Q_OBJECT
 public:

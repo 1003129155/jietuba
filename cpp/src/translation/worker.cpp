@@ -1,5 +1,4 @@
 #include "translation/worker.h"
-#include "translation/paragraph_translator.h"
 #include "core/logger.h"
 #include <stdexcept>
 
@@ -31,13 +30,7 @@ void TranslationWorker::run() {
         if (!provider_) result = TranslationResult::failure(TranslationErrorCode::NOT_CONFIGURED, configuration_error_);
         else if (!provider_->is_configured()) result = TranslationResult::failure(TranslationErrorCode::NOT_CONFIGURED, provider_->display_name() + " is not configured");
         else if (quota_error_) result = *quota_error_;
-        else if (!paragraphs_.isEmpty()) {
-            // 复用段落去重、分批和限速。一个服务实例串行处理各批，不为单元格另开线程。
-            const auto batch = translate_paragraphs(paragraphs_, {provider_.get()}, request_, &cancellation_);
-            if (batch.translated_chars) emit usage_signal(batch.translated_chars);
-            if (!batch.cancelled && !isInterruptionRequested()) emit paragraphs_finished(batch.translations, batch.error);
-            return;
-        } else {
+        else {
             result = provider_->translate(request_);
             if (result.success) emit usage_signal(request_.text.toUcs4().size());
         }

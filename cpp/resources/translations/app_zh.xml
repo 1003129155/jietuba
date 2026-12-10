@@ -6018,18 +6018,6 @@ Replace: move the current data there; the data already in that folder will be de
 <context>
     <name>TextRecognitionWindow</name>
     <message>
-        <source>Translate again</source>
-        <translation>重新翻译</translation>
-    </message>
-    <message>
-        <source>%1 cells could not be translated and kept their original text.</source>
-        <translation>有 %1 个单元格翻译失败，已保留原文。</translation>
-    </message>
-    <message>
-        <source>Hide translation</source>
-        <translation>收起译文</translation>
-    </message>
-    <message>
         <source>Text recognition</source>
         <translation>文字识别</translation>
     </message>
@@ -6330,6 +6318,14 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Original image</source>
         <translation>原图</translation>
+    </message>
+    <message>
+        <source>Translation</source>
+        <translation>翻译</translation>
+    </message>
+    <message>
+        <source>Translate again</source>
+        <translation>重新翻译</translation>
     </message>
     <message>
         <source>Zoom in</source>
