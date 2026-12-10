@@ -17,6 +17,7 @@
 #include "ui/dialogs.h"
 #include "ui/fluent_lite/buttons.h"
 #include "ui/fluent_lite/cards.h"
+#include "ui/fluent_lite/fluent_lite.h"
 #include "ui/fluent_lite/inputs.h"
 #include "ui/fluent_lite/labels.h"
 #include "ui/fluent_lite/switch.h"
@@ -393,12 +394,17 @@ private slots:
         on_next_modal([](QWidget *modal) { button_with_text(modal, "Save")->click(); });
         QCOMPARE(show_custom_confirm_dialog(&parent, "Save", "Save changes?", buttons), QVariant("save"));
 
-        on_next_modal([](QWidget *modal) {
-            modal->findChild<QCheckBox *>()->setChecked(true);
+        bool fluent_box = false;
+        on_next_modal([&fluent_box](QWidget *modal) {
+            auto *box = modal->findChild<QCheckBox *>();
+            fluent_box = qobject_cast<CheckBox *>(box);
+            box->setChecked(true);
             button_with_text(modal, "Yes")->click();
         });
         const auto [confirmed, checked] = show_confirm_checkbox_dialog(&parent, "Quit", "Quit now?", "Don't ask again");
         QVERIFY(confirmed && checked);
+        // The system style draws its tick off-centre.
+        QVERIFY(fluent_box);
     }
 
     void messageDialogsShowTheirTextAndClose() {

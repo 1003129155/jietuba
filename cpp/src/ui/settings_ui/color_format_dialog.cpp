@@ -1,12 +1,9 @@
 #include "ui/settings_ui/color_format_dialog.h"
 #include "core/i18n.h"
 #include "core/ui_scale.h"
-#include "ui/fluent_lite/buttons.h"
-#include "ui/fluent_lite/labels.h"
-#include "ui/fluent_lite/theme.h"
+#include "ui/fluent_lite/fluent_lite.h"
 #include "ui/reorderable_rows.h"
 #include <QApplication>
-#include <QCheckBox>
 #include <QHBoxLayout>
 #include <QScreen>
 #include <QVBoxLayout>
@@ -22,7 +19,7 @@ const QColor SAMPLE_COLOR(230, 153, 60);
 class FormatRow : public DraggableRow {
 public:
     explicit FormatRow(const color_formats::ColorFormat &fmt, QWidget *parent = nullptr) : DraggableRow(parent), format(fmt) {
-        check = new QCheckBox(this);
+        check = new CheckBox({}, this);
         check->setChecked(fmt.enabled);
         auto *name_label = new BodyLabel(fmt.name, this);
         auto *sample_label = new CaptionLabel(this);
@@ -42,7 +39,7 @@ public:
     }
     color_formats::ColorFormat entry() const { return {format.name, format.template_string, check->isChecked()}; }
     color_formats::ColorFormat format;
-    QCheckBox *check;
+    CheckBox *check;
 };
 }
 

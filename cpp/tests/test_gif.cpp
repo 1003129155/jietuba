@@ -21,6 +21,7 @@
 #include "ui/arrow_settings_panel.h"
 #include "ui/paint_settings_panel.h"
 #include "ui/shape_settings_panel.h"
+#include "ui/fluent_lite/fluent_lite.h"
 #include "ui/text_settings_panel.h"
 #include "video/worker.h"
 #include <QApplication>
@@ -1113,7 +1114,11 @@ private slots:
         // A typed bitrate selects the custom entry.
         dialog->findChild<QDoubleSpinBox *>()->setValue(6.5);
         QVERIFY(!presets->currentData().isValid());
-        for (auto *box : dialog->findChildren<QCheckBox *>()) box->setChecked(box->text() == QString::fromUtf8("录制系统声音"));
+        for (auto *box : dialog->findChildren<QCheckBox *>()) {
+            // The system style draws its tick off-centre.
+            QVERIFY(qobject_cast<CheckBox *>(box));
+            box->setChecked(box->text() == QString::fromUtf8("录制系统声音"));
+        }
         dialog->accept();
         QCOMPARE(config->get_app_setting("video_record_fps").toInt(), 25);
         QCOMPARE(config->get_app_setting("video_record_bitrate").toInt(), 6500000);

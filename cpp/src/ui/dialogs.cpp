@@ -5,11 +5,8 @@
 #include "core/qt_utils.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
-#include "ui/fluent_lite/inputs.h"
-#include "ui/fluent_lite/theme.h"
-#include "ui/fluent_lite/titlebar.h"
+#include "ui/fluent_lite/fluent_lite.h"
 #include <QApplication>
-#include <QCheckBox>
 #include <QDesktopServices>
 #include <QFileDialog>
 #include <QPointer>
@@ -184,8 +181,9 @@ bool show_confirm_dialog(QWidget *parent, const QString &title, const QString &m
 std::pair<bool, bool> show_confirm_checkbox_dialog(QWidget *parent, const QString &title, const QString &message, const QString &checkbox_text, bool checkbox_checked) {
     GuardedDialog<StandardDialog> guarded(parent, title, message);
     auto *dialog = guarded.get();
-    auto *checkbox = new QCheckBox(checkbox_text, dialog);
+    auto *checkbox = new CheckBox(checkbox_text, dialog);
     checkbox->setChecked(checkbox_checked);
+    configure_dialog_control(*checkbox);
     dialog->content_layout()->addWidget(checkbox);
     auto *yes_button = dialog->button_box->addButton(dialog_tr("Yes"), QDialogButtonBox::YesRole);
     auto *no_button = dialog->button_box->addButton(dialog_tr("No"), QDialogButtonBox::NoRole);

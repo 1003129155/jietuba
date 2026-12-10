@@ -28,6 +28,7 @@
 #include "ui/fluent_lite/navigation.h"
 #include "ui/fluent_lite/segmented.h"
 #include "ui/fluent_lite/titlebar.h"
+#include "ui/fluent_lite/fluent_lite.h"
 #include "ui/hotkey_edit.h"
 #include "ui/inapp_key_edit.h"
 #include "ui/settings_ui/dialog.h"
@@ -79,6 +80,7 @@
 #include <QSettings>
 #include <QSemaphore>
 #include <QStackedWidget>
+#include <QStyleOptionButton>
 #include <QTemporaryDir>
 #include <QToolButton>
 #include <QTest>
@@ -5516,6 +5518,43 @@ private slots:
             get_ui_scale().set_percent(100);
             get_dialog_scale().set_percent(150);
             QVERIFY2(width_of(make()) >= width * 1.49, name);
+        }
+    }
+
+    // The system style draws its tick off-centre, so these dialogs use the fluent check box, sized by the window scale
+    // also on the rows that Restore defaults builds again.
+    void settingsStyleDialogCheckBoxesDrawTheirOwnTick() {
+        const auto restore = qScopeGuard([] { get_dialog_scale().set_percent(100); });
+        const std::vector<std::pair<const char *, std::function<std::unique_ptr<QDialog>()>>> dialogs = {
+            {"ColorFormatDialog", [] { return std::make_unique<ColorFormatDialog>(color_formats::default_formats()); }},
+            {"SpecialPasteDialog", [] { return std::make_unique<SpecialPasteDialog>(special_paste::default_entries()); }},
+        };
+        const auto indicator_width = [](QCheckBox *box) {
+            box->ensurePolished();
+            QStyleOptionButton option;
+            option.initFrom(box);
+            return box->style()->subElementRect(QStyle::SE_CheckBoxIndicator, &option, box).width();
+        };
+        for (const auto &[name, make] : dialogs) {
+            get_dialog_scale().set_percent(100);
+            const auto small = make();
+            const auto first = small->findChildren<QCheckBox *>();
+            QVERIFY2(!first.isEmpty(), name);
+            const int width = indicator_width(first.first());
+            get_dialog_scale().set_percent(150);
+            const auto large = make();
+            QPushButton *reset = nullptr;
+            for (auto *button : large->findChildren<QPushButton *>())
+                if (button->text() == i18n_tr("Restore defaults", name)) reset = button;
+            QVERIFY2(reset, name);
+            reset->click();
+            QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            const auto boxes = large->findChildren<QCheckBox *>();
+            QCOMPARE(boxes.size(), first.size());
+            for (auto *box : boxes) {
+                QVERIFY2(qobject_cast<CheckBox *>(box), name);
+                QVERIFY2(indicator_width(box) >= width * 1.49, qPrintable(QString("%1: %2 -> %3").arg(name).arg(width).arg(indicator_width(box))));
+            }
         }
     }
 

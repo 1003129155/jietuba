@@ -10,11 +10,11 @@
 #include "ui/arrow_settings_panel.h"
 #include "ui/base_settings_panel.h"
 #include "ui/dialogs.h"
+#include "ui/fluent_lite/fluent_lite.h"
 #include "ui/paint_settings_panel.h"
 #include "ui/shape_settings_panel.h"
 #include "ui/text_settings_panel.h"
 #include <QApplication>
-#include <QCheckBox>
 #include <QComboBox>
 #include <QCursor>
 #include <QDialog>
@@ -776,11 +776,11 @@ void RecordToolbar::show_video_settings() {
     row->addWidget(presets);
     row->addWidget(bitrate);
     form->addRow(tr_text("视频码率"), row);
-    auto *audio = new QCheckBox(tr_text("录制系统声音"), dialog);
+    auto *audio = new CheckBox(tr_text("录制系统声音"), dialog);
     audio->setChecked(video_options_.system_audio);
-    auto *hardware = new QCheckBox(tr_text("优先使用硬件编码（不可用时使用系统软件编码）"), dialog);
+    auto *hardware = new CheckBox(tr_text("优先使用硬件编码（不可用时使用系统软件编码）"), dialog);
     hardware->setChecked(video_options_.hardware);
-    auto *cursor = new QCheckBox(tr_text("录制鼠标指针"), dialog);
+    auto *cursor = new CheckBox(tr_text("录制鼠标指针"), dialog);
     cursor->setChecked(video_options_.cursor);
     for (auto *widget : {audio, hardware, cursor}) form->addRow(widget);
     auto *hint = new QLabel(tr_text("码率是目标值，实际大小随画面变化。较低码率减少文件大小和细节。系统声音不包含麦克风。"), dialog);
