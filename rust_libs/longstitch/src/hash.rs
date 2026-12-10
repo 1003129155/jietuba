@@ -46,12 +46,7 @@ pub fn compute_row_hashes_from_rgba_range(
     let height = rgba_img.height();
     let y_start = y_start.min(height);
     let y_end = y_end.min(height).max(y_start);
-
-    let effective_width = if ignore_right_pixels > 0 && width > ignore_right_pixels {
-        width - ignore_right_pixels
-    } else {
-        width
-    };
+    let effective_width = effective_width(width, ignore_right_pixels);
 
     let raw = rgba_img.as_raw();
     let stride = (width * 4) as usize;
@@ -91,6 +86,15 @@ pub fn compute_row_hashes_from_rgba_range(
     row_hashes
 }
 
+/// 去掉右侧忽略区后的宽度；忽略区不比行窄时整行都算。
+pub(crate) fn effective_width(width: u32, ignore_right_pixels: u32) -> u32 {
+    if ignore_right_pixels > 0 && width > ignore_right_pixels {
+        width - ignore_right_pixels
+    } else {
+        width
+    }
+}
+
 /// 直接在 RGBA 像素缓冲区上逐行计算哈希，`raw` 的行宽为 `width` 像素。
 pub fn compute_row_hashes_raw(
     raw: &[u8],
@@ -99,16 +103,24 @@ pub fn compute_row_hashes_raw(
     y_end: u32,
     ignore_right_pixels: u32,
 ) -> Vec<u64> {
+    compute_row_hashes_cols(raw, width, y_start, y_end, 0, effective_width(width, ignore_right_pixels))
+}
+
+/// 同 `compute_row_hashes_raw`，只看每行的第 [x_start, x_end) 列。
+pub fn compute_row_hashes_cols(
+    raw: &[u8],
+    width: u32,
+    y_start: u32,
+    y_end: u32,
+    x_start: u32,
+    x_end: u32,
+) -> Vec<u64> {
     let stride = (width * 4) as usize;
     let height = if stride == 0 { 0 } else { (raw.len() / stride) as u32 };
     let y_start = y_start.min(height);
     let y_end = y_end.min(height).max(y_start);
-
-    let effective_width = if ignore_right_pixels > 0 && width > ignore_right_pixels {
-        width - ignore_right_pixels
-    } else {
-        width
-    };
+    let x_end = x_end.min(width);
+    let x_start = x_start.min(x_end);
 
     (y_start..y_end)
         .into_par_iter()
@@ -116,10 +128,10 @@ pub fn compute_row_hashes_raw(
             let mut r_sum: u64 = 0;
             let mut g_sum: u64 = 0;
             let mut b_sum: u64 = 0;
-            let pixel_count = effective_width as u64;
+            let pixel_count = (x_end - x_start) as u64;
 
             let row_start = y as usize * stride;
-            let row_data = &raw[row_start..row_start + (effective_width as usize) * 4];
+            let row_data = &raw[row_start + x_start as usize * 4..row_start + x_end as usize * 4];
             for chunk in row_data.chunks_exact(4) {
                 r_sum += chunk[0] as u64;
                 g_sum += chunk[1] as u64;
@@ -150,22 +162,31 @@ pub fn compute_row_fingerprints_raw(
     y_end: u32,
     ignore_right_pixels: u32,
 ) -> Vec<u64> {
+    compute_row_fingerprints_cols(raw, width, y_start, y_end, 0, effective_width(width, ignore_right_pixels))
+}
+
+/// 同 `compute_row_fingerprints_raw`，只看每行的第 [x_start, x_end) 列。
+pub fn compute_row_fingerprints_cols(
+    raw: &[u8],
+    width: u32,
+    y_start: u32,
+    y_end: u32,
+    x_start: u32,
+    x_end: u32,
+) -> Vec<u64> {
     const K: u64 = 0x517c_c1b7_2722_0a95;
     let stride = (width * 4) as usize;
     let height = if stride == 0 { 0 } else { (raw.len() / stride) as u32 };
     let y_start = y_start.min(height);
     let y_end = y_end.min(height).max(y_start);
-    let effective_width = if ignore_right_pixels > 0 && width > ignore_right_pixels {
-        width - ignore_right_pixels
-    } else {
-        width
-    };
+    let x_end = x_end.min(width);
+    let x_start = x_start.min(x_end);
 
     (y_start..y_end)
         .into_par_iter()
         .map(|y| {
             let row_start = y as usize * stride;
-            let row = &raw[row_start..row_start + effective_width as usize * 4];
+            let row = &raw[row_start + x_start as usize * 4..row_start + x_end as usize * 4];
             // 每步都是可逆变换，只差一个字的两行不会撞上
             let mut words = row.chunks_exact(8);
             let mut h = 0u64;
@@ -235,5 +256,19 @@ mod tests {
         assert_eq!(coarse[0], coarse[1]);
         assert_ne!(exact[0], exact[1]);
         assert_eq!(exact[0], exact[2]);
+    }
+
+    #[test]
+    fn a_column_range_hashes_like_the_same_columns_cut_out() {
+        let img = RgbaImage::from_fn(64, 40, |x, y| {
+            Rgba([((x * 7 + y * 3) % 251) as u8, ((x * 5 + y * 11) % 241) as u8, ((x ^ y) * 13 % 239) as u8, 255])
+        });
+        let cut = image::imageops::crop_imm(&img, 10, 0, 40, 40).to_image();
+        assert_eq!(compute_row_hashes_cols(img.as_raw(), 64, 5, 30, 10, 50), compute_row_hashes_raw(cut.as_raw(), 40, 5, 30, 0));
+        assert_eq!(
+            compute_row_fingerprints_cols(img.as_raw(), 64, 5, 30, 10, 50),
+            compute_row_fingerprints_raw(cut.as_raw(), 40, 5, 30, 0)
+        );
+        assert_eq!(compute_row_fingerprints_cols(img.as_raw(), 64, 0, 40, 0, 56), compute_row_fingerprints_raw(img.as_raw(), 64, 0, 40, 8));
     }
 }

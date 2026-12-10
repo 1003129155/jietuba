@@ -8,6 +8,7 @@
 //! 每行算两种哈希，先按逐像素指纹找位置，找不到再按平均色哈希找（见 `RowHashes`）；
 //! 位置要有能单独定位的行支撑，只零星对上一小段时视为不重叠，不硬接。
 //! 都找不到、或找到的位置整帧一比对不上时，在上一帧附近按像素相近再找（见 `locate_similar`）。
+//! 帧里一侧有不跟着滚的侧栏时，只按跟着滚的列找（见 `moving_columns`）。
 //! 输入输出用 BGRA（Windows 截屏的原生布局），内部按 RGBA 存放以复用行哈希。
 
 use std::collections::HashMap;
@@ -15,7 +16,7 @@ use std::collections::HashMap;
 use rayon::prelude::*;
 
 use crate::error::StitchError;
-use crate::hash::{compute_row_fingerprints_raw, compute_row_hashes_raw};
+use crate::hash::{compute_row_fingerprints_cols, compute_row_hashes_cols, effective_width};
 use crate::stitch::{overlap_candidates, search_range};
 
 /// 这一帧之前的滚动方向（往下即结果行号增大），用来在几个候选之间取舍。
@@ -44,12 +45,22 @@ pub struct PushOutcome {
 #[derive(Clone, Copy)]
 struct Query<'a> {
     frame: &'a [u8],
+    /// 帧在 `cols` 列上的行哈希。
     frame_rows: &'a RowHashes,
+    /// 结果从第 `result_start` 行起在 `cols` 列上的行哈希；不是整个结果时只在这一段里找。
+    result: &'a RowHashes,
+    result_start: usize,
+    /// 参与定位和按像素比较的列 [start, end)。
+    cols: (usize, usize),
     /// 这一帧顶部、底部固定栏的行数，不参与定位。
     bars: (usize, usize),
     /// 与上一帧同一位置完全相同的顶部、底部行数，按像素比较时不看：大片空白里的固定栏会被 `bars` 漏掉，
     /// 而整帧一比，没动的固定栏总是在「没滚动」的位置最像。
     unchanged: (usize, usize),
+    /// 至少一半的行与上一帧同一位置完全相同。
+    mostly_unchanged: bool,
+    /// 只接受至少有 `CREDIBLE_UNIQUE_ROWS` 行能单独定位的位置，不随帧放宽，也不按长段凑合。
+    strict: bool,
     heading: Option<Heading>,
     ignore_img1_top_ratio: f32,
     ignore_img1_bottom_ratio: f32,
@@ -198,16 +209,23 @@ fn row_median(profile: &[u32]) -> u32 {
 }
 
 /// 帧里参与比较的行 [start, end) 的亮度分段（按行号减 `start` 存放），以及其中均匀取样、不是空白的行号。
+/// 分段从第 `left` 列起。
 struct SampledFrame {
     profiles: Vec<Vec<u32>>,
     medians: Vec<u32>,
     rows: Vec<usize>,
     bins: usize,
+    left: usize,
     start: usize,
     end: usize,
 }
 
 impl SampledFrame {
+    /// 一行整行像素按这一帧的分法求亮度分段。
+    fn profile(&self, row: &[u8]) -> Vec<u32> {
+        brightness_profile(&row[self.left * 4..], self.bins)
+    }
+
     /// 逐行比较：局部的差别（悬停高亮、随滚动错位的元素）只让那几行对不上，不拖垮整帧。
     fn tally<'a>(&self, pairs: impl Iterator<Item = (&'a Vec<u32>, &'a Vec<u32>)>) -> Similarity {
         let per_row = (self.bins * SIMILAR_BIN * 3) as f32;
@@ -370,6 +388,9 @@ impl RowHashes {
     }
 }
 
+/// 找到的位置、所用的行哈希和固定栏行数。
+type Found = ((Placement, HashKind), (usize, usize));
+
 pub struct StitchSession {
     width: u32,
     frame_height: u32,
@@ -388,6 +409,8 @@ pub struct StitchSession {
     last_frame: Vec<u64>,
     /// 最近接上的一帧（第 0 行在 `position`）的像素，按分段比较时用来认出这一帧里原地没变的部分。
     placed_frame: Vec<u8>,
+    /// 上一次推入的帧没接上时它的像素，接上了就是 `placed_frame`，这里为空。
+    unplaced_frame: Vec<u8>,
     /// 最近一次真正挪了位置的帧所用的固定栏行数；还没挪过时为 `None`。
     settled_bars: Option<(usize, usize)>,
 }
@@ -417,6 +440,7 @@ impl StitchSession {
             last_move: None,
             last_frame: Vec::new(),
             placed_frame: Vec::new(),
+            unplaced_frame: Vec::new(),
             settled_bars: None,
         })
     }
@@ -451,10 +475,12 @@ impl StitchSession {
         debug: bool,
     ) -> Result<PushOutcome, StitchError> {
         let frame = self.bgra_to_rgba(bgra)?;
-        let frame_rows = self.row_hashes(&frame);
+        let full = self.full_cols();
+        let frame_rows = self.row_hashes(&frame, full);
 
         if self.rows.len() == 0 {
             self.placed_frame = frame.clone();
+            self.unplaced_frame = Vec::new();
             self.segments = vec![frame];
             self.last_frame = frame_rows.exact.clone();
             self.rows = frame_rows;
@@ -466,20 +492,72 @@ impl StitchSession {
         let query = Query {
             frame: &frame,
             frame_rows: &frame_rows,
+            result: &self.rows,
+            result_start: 0,
+            cols: full,
             bars: self.fixed_bars(&frame_rows.exact),
             unchanged: self.unchanged_edges(&frame_rows.exact),
+            mostly_unchanged: self.mostly_unchanged(&frame_rows.exact),
             heading: heading.or(self.last_move),
             ignore_img1_top_ratio,
             ignore_img1_bottom_ratio,
+            strict: false,
             debug,
         };
-        let mut located = self.locate(&query).map(|found| (found, query.bars));
+        let mut located = self.find(&query);
+        if let Some(cols) = self.moving_columns(&frame) {
+            // 按整行比，不动的侧栏在「没滚动」的位置、以及之前某一帧接上的位置都对得上一截，真位置反倒对不上：
+            // 再只按跟着滚的列找，找到就用它，找不到仍用按整行找到的。
+            // 原地变了一块（悬停高亮）时两侧也不动，剩下的列可能大半空白，所以只认有足够多能单独定位的行支撑的位置
+            let (lo, hi) = window_around(self.position, self.frame_height as usize, self.frame_height as usize, self.height());
+            let (moving_rows, result) = (self.row_hashes(&frame, cols), self.result_hashes(lo, hi, cols));
+            if debug {
+                println!("  🔍 两侧有不动的侧栏，只看第 [{}:{}) 列再找", cols.0, cols.1);
+            }
+            let narrowed = Query { frame_rows: &moving_rows, result: &result, result_start: lo, cols, strict: true, ..query };
+            // 附近找不到时在整个结果里找（跳回开头、末尾），这几列的行哈希这时才算
+            let found = self.find(&narrowed).or_else(|_| {
+                let whole = self.result_hashes(0, self.height(), cols);
+                self.find(&Query { result: &whole, result_start: 0, ..narrowed })
+            });
+            if let Ok(found) = found {
+                // 按整行找到的是挪了的位置、跟着滚的列在那里也对得上时仍用它：这几列再找时可能靠固定栏接到了结果开头
+                let ((moved, _), _) = &found;
+                let keep = located.as_ref().is_ok_and(|((placement, _), bars)| {
+                    let at = placement.top();
+                    at == moved.top() || at != self.position as isize && self.looks_alike(&Query { bars: *bars, ..narrowed }, at)
+                });
+                if !keep {
+                    located = Ok(found);
+                }
+            }
+        }
+        self.last_frame = frame_rows.exact.clone();
+        let ((placement, kind), bars) = match located {
+            Ok(found) => found,
+            Err(e) => {
+                self.unplaced_frame = frame;
+                return Err(e);
+            }
+        };
+        if placement.top() != self.position as isize {
+            self.settled_bars = Some(bars);
+        }
+        let outcome = self.commit(placement, kind, &frame, &frame_rows);
+        self.placed_frame = frame;
+        self.unplaced_frame = Vec::new();
+        Ok(outcome)
+    }
+
+    /// 找出这一帧的位置和所用的固定栏：先按行哈希找；没找到，或找到的位置整帧一比对不上时，按像素相近再找。
+    fn find(&self, query: &Query) -> Result<Found, StitchError> {
+        let mut located = self.locate(query).map(|found| (found, query.bars));
         if let (Err(_), Some(settled)) = (&located, self.settled_bars) {
             // 没滚动、只是一部分原地变了（停下后才加载出来）时，没变的那截也像固定栏；
             // 比之前滚动时认出的高，就按之前的再找一次
             let bars = (query.bars.0.min(settled.0), query.bars.1.min(settled.1));
             if bars != query.bars {
-                located = self.locate(&Query { bars, ..query }).map(|found| (found, bars));
+                located = self.locate(&Query { bars, ..*query }).map(|found| (found, bars));
             }
         }
         // 行哈希没找到，或找到的位置整帧一比对不上：按像素相近再找，找到可信的才用。
@@ -487,27 +565,20 @@ impl StitchSession {
         // 大半行都变了却说没滚动，多半是画面里有一块不跟着滚（侧栏、输入框）在原地对上了，要复核
         let alike = match &located {
             Ok(((placement, _), bars)) => {
-                placement.top() == self.position as isize && self.mostly_unchanged(&frame_rows.exact)
-                    || self.looks_alike(&Query { bars: *bars, ..query }, placement.top())
+                placement.top() == self.position as isize && query.mostly_unchanged
+                    || self.looks_alike(&Query { bars: *bars, ..*query }, placement.top())
             }
             Err(_) => false,
         };
         if !alike {
             let hash_top = located.as_ref().ok().map(|((found, _), _)| found.top());
-            if let Some(placement) = self.locate_similar(&query, hash_top) {
+            if let Some(placement) = self.locate_similar(query, hash_top) {
                 if located.as_ref().map_or(true, |((found, _), _)| found.top() != placement.top()) {
                     located = Ok(((placement, HashKind::Similar), query.bars));
                 }
             }
         }
-        self.last_frame = frame_rows.exact.clone();
-        let ((placement, kind), bars) = located?;
-        if placement.top() != self.position as isize {
-            self.settled_bars = Some(bars);
-        }
-        let outcome = self.commit(placement, kind, &frame, &frame_rows);
-        self.placed_frame = frame;
-        Ok(outcome)
+        located
     }
 
     /// 至少一半的行与上一帧同一位置完全相同。
@@ -591,6 +662,7 @@ impl StitchSession {
         self.last_move = None;
         self.last_frame = Vec::new();
         self.placed_frame = Vec::new();
+        self.unplaced_frame = Vec::new();
         self.settled_bars = None;
     }
 
@@ -605,12 +677,71 @@ impl StitchSession {
         (start, (self.frame_height as usize - bars.1).max(start))
     }
 
-    fn row_hashes(&self, frame: &[u8]) -> RowHashes {
-        let ignore = self.ignored_right();
+    /// 参与定位的列：去掉右侧忽略区。
+    fn full_cols(&self) -> (usize, usize) {
+        (0, effective_width(self.width, self.ignored_right()) as usize)
+    }
+
+    /// 帧在 `cols` 列上的行哈希。
+    fn row_hashes(&self, frame: &[u8], cols: (usize, usize)) -> RowHashes {
+        let (left, right) = (cols.0 as u32, cols.1 as u32);
         RowHashes {
-            exact: compute_row_fingerprints_raw(frame, self.width, 0, self.frame_height, ignore),
-            coarse: compute_row_hashes_raw(frame, self.width, 0, self.frame_height, ignore),
+            exact: compute_row_fingerprints_cols(frame, self.width, 0, self.frame_height, left, right),
+            coarse: compute_row_hashes_cols(frame, self.width, 0, self.frame_height, left, right),
         }
+    }
+
+    /// 结果第 [lo, hi) 行在 `cols` 列上的行哈希。
+    fn result_hashes(&self, lo: usize, hi: usize, cols: (usize, usize)) -> RowHashes {
+        let (left, right) = (cols.0 as u32, cols.1 as u32);
+        let mut hashes = RowHashes::default();
+        let mut first = 0;
+        for segment in &self.segments {
+            let rows = segment.len() / self.stride();
+            let (from, to) = (lo.max(first), hi.min(first + rows));
+            if from < to {
+                let (from, to) = ((from - first) as u32, (to - first) as u32);
+                hashes.exact.extend(compute_row_fingerprints_cols(segment, self.width, from, to, left, right));
+                hashes.coarse.extend(compute_row_hashes_cols(segment, self.width, from, to, left, right));
+            }
+            first += rows;
+        }
+        hashes
+    }
+
+    /// 帧里两侧有不跟着滚的侧栏时，去掉侧栏后参与比较的列；没有时为 None。
+    /// 侧栏是两侧与上一次推入的帧完全相同、中间却变了的列，只去掉其中上下有起伏的：一色的列错开多少行都一样，留着无妨。
+    /// 剩下的列不到三分之一时不算，那是原地变了一小块（闪烁的光标、播放的视频）。
+    fn moving_columns(&self, frame: &[u8]) -> Option<(usize, usize)> {
+        let last = if self.unplaced_frame.is_empty() { &self.placed_frame } else { &self.unplaced_frame };
+        let (stride, end) = (self.stride(), self.full_cols().1);
+        if last.len() != frame.len() {
+            return None;
+        }
+        // 每行从左、从右数第一个变了的列
+        let (left, right) = frame
+            .par_chunks_exact(stride)
+            .zip(last.par_chunks_exact(stride))
+            .filter_map(|(a, b)| {
+                let differs = |x: &usize| a[x * 4..x * 4 + 4] != b[x * 4..x * 4 + 4];
+                let left = (0..end).find(differs)?;
+                let right = (left..end).rev().find(differs).unwrap_or(left);
+                Some((left, right + 1))
+            })
+            .reduce(|| (end, 0), |a, b| (a.0.min(b.0), a.1.max(b.1)));
+        if left >= right {
+            return None;
+        }
+        let varies = |x: usize| {
+            let first = &frame[x * 4..x * 4 + 4];
+            frame.chunks_exact(stride).any(|row| &row[x * 4..x * 4 + 4] != first)
+        };
+        let start = (0..left).rev().find(|&x| varies(x)).map_or(0, |x| x + 1);
+        let stop = (right..end).find(|&x| varies(x)).unwrap_or(end);
+        if start == 0 && stop == end || (stop - start) * 3 < end {
+            return None;
+        }
+        Some((start, stop))
     }
 
     /// 截图的 alpha 无意义，统一置为不透明，与经 PIL 转 RGB 再编码的旧路径一致。
@@ -653,10 +784,10 @@ impl StitchSession {
     /// 只零星对上一小段，多半是这一帧和已拼内容根本不重叠。平均色哈希分不清几乎一样的行，不这样凑合。
     fn locate_by(&self, kind: HashKind, query: &Query) -> Option<Placement> {
         let exact = kind == HashKind::Exact;
-        let result = self.rows.of(kind);
+        let (result, offset) = (query.result.of(kind), query.result_start);
         let (hash_start, hash_end) = self.frame_range(query.bars);
         let img2_hashes = &query.frame_rows.of(kind)[hash_start..hash_end];
-        let img1_len = result.len();
+        let img1_len = self.height();
         let frame_counts = occurrences(img2_hashes);
         // 帧本身能定位的行就少（大片空白）、或重叠本来就短时，门槛随之降低
         let unique_in_frame = frame_counts.values().filter(|&&c| c == 1).count();
@@ -670,8 +801,14 @@ impl StitchSession {
                 query.ignore_img1_top_ratio,
                 query.ignore_img1_bottom_ratio,
             );
+            // 只有结果里的一段行哈希时在这一段里找
+            let (start, end) = (start.max(offset), end.min(offset + result.len()));
+            if start >= end {
+                return None;
+            }
+            let local = &result[start - offset..end - offset];
             let candidates: Vec<Placement> = overlap_candidates(
-                &result[start..end],
+                local,
                 start,
                 img2_hashes,
                 hash_start,
@@ -681,17 +818,17 @@ impl StitchSession {
             .into_iter()
             .map(|(start_i, start_j, len)| Placement { start_i, start_j, len })
             .collect();
-            let range_counts = occurrences(&result[start..end]);
+            let range_counts = occurrences(local);
             let acceptable = |p: &Placement| {
                 let unique = (0..p.len)
                     .filter(|&k| {
-                        range_counts[&result[p.start_i + k]] == 1
+                        range_counts[&result[p.start_i - offset + k]] == 1
                             && frame_counts[&img2_hashes[p.start_j - hash_start + k]] == 1
                     })
                     .count();
-                // 平均色哈希撞得多，碰巧只出现一次的几行说明不了位置，门槛不随帧和段长放宽
-                let enough = if exact { needed.min((p.len / 2).max(1)) } else { CREDIBLE_UNIQUE_ROWS };
-                unique >= enough || exact && {
+                // 平均色哈希撞得多，碰巧只出现一次的几行说明不了位置，门槛不随帧和段长放宽；只严格接受时也不放宽
+                let enough = if exact && !query.strict { needed.min((p.len / 2).max(1)) } else { CREDIBLE_UNIQUE_ROWS };
+                unique >= enough || exact && !query.strict && {
                     // 这一帧参与定位的行里落在结果之内的那部分
                     let top = p.top();
                     let first = (hash_start as isize).max(-top);
@@ -706,7 +843,8 @@ impl StitchSession {
             }
             chosen
         };
-        search(near).or_else(|| if near == (0, img1_len) { None } else { search((0, img1_len)) })
+        let whole = offset == 0 && result.len() == img1_len;
+        search(near).or_else(|| if !whole || near == (0, img1_len) { None } else { search((0, img1_len)) })
     }
 
     /// 候选的取舍顺序：先按长度排位置挪向滚动方向那一边、且不比最长候选短五倍以上的，再按长度排其余的；
@@ -731,14 +869,15 @@ impl StitchSession {
 
     /// 帧里参与按像素比较的行：参与定位的行再去掉与上一帧相同的两头；没有可比的行时为 None。
     fn sample_frame(&self, query: &Query) -> Option<SampledFrame> {
-        let bins = (self.width - self.ignored_right().min(self.width)) as usize / SIMILAR_BIN;
+        let (left, right) = query.cols;
+        let bins = (right - left) / SIMILAR_BIN;
         let (start, end) = self.frame_range((query.bars.0.max(query.unchanged.0), query.bars.1.max(query.unchanged.1)));
         if bins == 0 || start == end {
             return None;
         }
         let stride = self.stride();
         let profiles: Vec<Vec<u32>> =
-            (start..end).into_par_iter().map(|j| brightness_profile(&query.frame[j * stride..(j + 1) * stride], bins)).collect();
+            (start..end).into_par_iter().map(|j| brightness_profile(&query.frame[j * stride + left * 4..(j + 1) * stride], bins)).collect();
         let medians = profiles.iter().map(|p| row_median(p)).collect();
         let flat = SIMILAR_FLAT * SIMILAR_BIN as u32 * 3;
         let rows = (start..end)
@@ -748,12 +887,12 @@ impl StitchSession {
                 profile.iter().max().unwrap_or(&0) - profile.iter().min().unwrap_or(&0) > flat
             })
             .collect();
-        Some(SampledFrame { profiles, medians, rows, bins, start, end })
+        Some(SampledFrame { profiles, medians, rows, bins, left, start, end })
     }
 
-    /// 结果第 [start, end) 行的亮度分段。
-    fn result_profiles(&self, start: usize, end: usize, bins: usize) -> Vec<Vec<u32>> {
-        self.result_rows(start, end).par_iter().map(|row| brightness_profile(row, bins)).collect()
+    /// 结果第 [start, end) 行按 `frame` 的分法求的亮度分段。
+    fn result_profiles(&self, start: usize, end: usize, frame: &SampledFrame) -> Vec<Vec<u32>> {
+        self.result_rows(start, end).par_iter().map(|row| frame.profile(row)).collect()
     }
 
     /// 帧放在 `top` 时，重叠部分大都对得上：行哈希凑出的位置可能只靠一小段对上（随滚动错位的元素、大片空白），
@@ -764,7 +903,7 @@ impl StitchSession {
         };
         let lo = (top + frame.start as isize).clamp(0, self.height() as isize);
         let hi = (top + frame.end as isize).clamp(lo, self.height() as isize);
-        let result = self.result_profiles(lo as usize, hi as usize, frame.bins);
+        let result = self.result_profiles(lo as usize, hi as usize, &frame);
         let similarity = frame.similarity(&result, lo, hi, top, 1);
         if query.debug {
             println!("  🔍 top={top} 与整个重叠部分比较 {similarity:?}");
@@ -783,7 +922,7 @@ impl StitchSession {
         // 搜索窗口与行哈希的相同
         let (hash_start, hash_end) = self.frame_range(query.bars);
         let (lo, hi) = window_around(self.position, self.frame_height as usize, hash_end - hash_start, len);
-        let result = self.result_profiles(lo, hi, frame.bins);
+        let result = self.result_profiles(lo, hi, &frame);
         let (lo, hi) = (lo as isize, hi as isize);
         let (first_top, last_top) = (lo - frame.end as isize + min_overlap, hi - frame.start as isize - min_overlap);
         // 贴着搜索范围边上的，真正的位置可能就在范围外（重叠太少没比），这里只是范围内最接近的
@@ -805,7 +944,7 @@ impl StitchSession {
             let medians: Vec<u32> = result.iter().map(|p| row_median(p)).collect();
             // 取样的行里每段和最近接上的那一帧同一位置相比是否变了
             let placed: Vec<Vec<u32>> =
-                self.placed_frame.par_chunks_exact(self.stride()).map(|row| brightness_profile(row, frame.bins)).collect();
+                self.placed_frame.par_chunks_exact(self.stride()).map(|row| frame.profile(row)).collect();
             let diff = (FIT_DIFF * (SIMILAR_BIN * 3) as f32) as u32;
             let mut changed = vec![Vec::new(); frame.end - frame.start];
             for &j in &frame.rows {
@@ -1230,7 +1369,7 @@ mod tests {
         let shot = |thumb| {
             let mut f = image::imageops::crop_imm(&p, 0, 200, LW, H).to_image();
             scrollbar(&mut f, thumb);
-            s.row_hashes(f.as_raw())
+            s.row_hashes(f.as_raw(), s.full_cols())
         };
         let (a, b) = (shot(0), shot(50));
         assert_eq!(a.exact, b.exact);
@@ -1552,6 +1691,90 @@ mod tests {
         assert!(!has_rival(&[(120, best), (116, sim(55, 240, 9.0))], 120, &best, None));
     }
 
+    /// 和 `page` 一样的文字段落，宽高自定，`seed` 不同内容就不同。
+    fn text_page(width: u32, height: u32, seed: u32) -> RgbaImage {
+        RgbaImage::from_fn(width, height, |x, y| {
+            let line = y / 6 + seed;
+            let ink = line % 7 < 5 && mix(line, 1) % 4 != 0 && y % 6 < 4 && mix(line * 8 + y % 6, x / 3) % 3 == 0;
+            if ink { Rgba([20, 40, 60, 255]) } else { Rgba([250, 250, 250, 255]) }
+        })
+    }
+
+    const PANEL_W: u32 = 400;
+    const PANEL_H: u32 = 240;
+
+    /// 选区里 `panel` 这几列是不跟着滚的侧栏（上面有字），其余是滚到 `top` 的正文。
+    fn with_panel(text: &RgbaImage, panel: &std::ops::Range<u32>, top: u32) -> RgbaImage {
+        let side = text_page(PANEL_W, PANEL_H, 500);
+        RgbaImage::from_fn(PANEL_W, PANEL_H, |x, y| if panel.contains(&x) { *side.get_pixel(x, y) } else { *text.get_pixel(x, top + y) })
+    }
+
+    #[test]
+    fn a_side_panel_that_stays_put_is_left_out_at_every_step() {
+        // 选区一侧有一栏带字的侧栏不跟着滚：按整行比，侧栏在「没滚动」的位置总对得上，正文空白的行又多，
+        // 滚半屏时会当成没滚动，滚得再多就接不上。只按侧栏之外的列找，每一帧都接在原位，正文一行不缺
+        let text = text_page(PANEL_W, 2200, 0);
+        for panel in [0..120, 240..PANEL_W] {
+            for step in [60, 120, 180] {
+                let mut s = StitchSession::new(PANEL_W, PANEL_H, 20, 0, 0.01).unwrap();
+                s.push_bgra(&to_bgra(&with_panel(&text, &panel, 0)), None, 0.0, 0.0, false).unwrap();
+                for k in 1..=10 {
+                    let top = s.push_bgra(&to_bgra(&with_panel(&text, &panel, k * step)), None, 0.0, 0.0, false).map(|o| o.top);
+                    assert_eq!(top, Ok((k * step) as usize), "panel {panel:?}, step {step}, frame {k}");
+                }
+                let out = exported(&s);
+                assert_eq!(out.height(), 10 * step + PANEL_H);
+                let lost = (0..out.height()).find(|&y| (0..PANEL_W).any(|x| !panel.contains(&x) && out.get_pixel(x, y) != text.get_pixel(x, y)));
+                assert_eq!(lost, None, "panel {panel:?}, step {step}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_side_panel_does_not_turn_a_change_in_place_into_a_scroll() {
+        // 侧栏不动，正文没滚动、只是一大块原地变了（停下后才加载出来的图片）：只看两侧之外的列，仍在原处
+        let text = text_page(PANEL_W, 1000, 0);
+        let panel = 0..120;
+        let mut loaded = with_panel(&text, &panel, 120);
+        for (x, y, px) in loaded.enumerate_pixels_mut() {
+            if (140..340).contains(&x) && (60..140).contains(&y) {
+                *px = Rgba([200, 120, 40, 255]);
+            }
+        }
+        let mut s = StitchSession::new(PANEL_W, PANEL_H, 20, 0, 0.01).unwrap();
+        s.push_bgra(&to_bgra(&with_panel(&text, &panel, 0)), None, 0.0, 0.0, false).unwrap();
+        assert_eq!(s.push_bgra(&to_bgra(&with_panel(&text, &panel, 120)), None, 0.0, 0.0, false).map(|o| o.top), Ok(120));
+        assert_eq!(s.moving_columns(&s.bgra_to_rgba(&to_bgra(&loaded)).unwrap()), Some((140, 340)));
+        assert_eq!(s.push_bgra(&to_bgra(&loaded), None, 0.0, 0.0, false).map(|o| o.top), Ok(120));
+    }
+
+    #[test]
+    fn a_small_change_in_place_is_not_a_side_panel() {
+        // 原地变了窄窄一条（闪烁的光标、小动图），两侧都没动，但剩下的列太少，不当作侧栏
+        let text = text_page(PANEL_W, 600, 0);
+        let mut s = StitchSession::new(PANEL_W, PANEL_H, 20, 0, 0.01).unwrap();
+        s.push_bgra(&to_bgra(&image::imageops::crop_imm(&text, 0, 0, PANEL_W, PANEL_H).to_image()), None, 0.0, 0.0, false).unwrap();
+        let mut blink = image::imageops::crop_imm(&text, 0, 0, PANEL_W, PANEL_H).to_image();
+        for y in 100..118 {
+            blink.put_pixel(200, y, Rgba([0, 0, 0, 255]));
+        }
+        assert_eq!(s.moving_columns(&s.bgra_to_rgba(&to_bgra(&blink)).unwrap()), None);
+        assert_eq!(s.push_bgra(&to_bgra(&blink), None, 0.0, 0.0, false).map(|o| o.top), Ok(0));
+    }
+
+    #[test]
+    fn a_side_panel_does_not_stop_a_jump_back_to_the_start() {
+        // 侧栏不动，正文从末尾一下跳回开头（Home）：超出上一帧附近，只看侧栏之外的列找不到；
+        // 按整行在全图里找，开头那一帧的侧栏也对得上
+        let text = text_page(PANEL_W, 2000, 0);
+        let panel = 0..120;
+        let mut s = StitchSession::new(PANEL_W, PANEL_H, 20, 0, 0.01).unwrap();
+        for k in 0..=8 {
+            s.push_bgra(&to_bgra(&with_panel(&text, &panel, k * 120)), None, 0.0, 0.0, false).unwrap();
+        }
+        assert_eq!(s.push_bgra(&to_bgra(&with_panel(&text, &panel, 0)), None, 0.0, 0.0, false).map(|o| o.top), Ok(0));
+    }
+
     #[test]
     fn a_part_that_does_not_scroll_does_not_hold_the_frame_in_place() {
         // 选区左边一块不跟着滚（侧栏、输入框），右边的内容滚了 30 行：右边空白的那些行连同左边一起和上一帧相同，
@@ -1690,7 +1913,7 @@ mod tests {
         let mut line = vec![blank; 12];
         line[3] = ink;
         line[8] = ink;
-        let frame = SampledFrame { profiles: vec![line; 40], medians: vec![blank; 40], rows: (0..40).collect(), bins: 12, start: 0, end: 40 };
+        let frame = SampledFrame { profiles: vec![line; 40], medians: vec![blank; 40], rows: (0..40).collect(), bins: 12, left: 0, start: 0, end: 40 };
         let fit = frame.fit(&vec![vec![blank; 12]; 40], &[blank; 40], &vec![vec![true; 12]; 40], 0, 40, 0, 1).unwrap();
         assert_eq!((fit.mismatched, fit.informative), (80, 80));
     }
