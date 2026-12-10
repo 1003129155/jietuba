@@ -23,7 +23,7 @@ pub fn extract_exe(
         .filter(|&i| {
             archive
                 .by_index(i)
-                .is_ok_and(|entry| entry.name().eq_ignore_ascii_case(&filename))
+                .is_ok_and(|entry| entry.name().is_ok_and(|name| name.eq_ignore_ascii_case(&filename)))
         })
         .collect();
     if matches.len() != 1 {
