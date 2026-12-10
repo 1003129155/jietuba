@@ -18,7 +18,10 @@
 #include "ui/fluent_lite/theme.h"
 #include "ui/wait_bar.h"
 #include <QFrame>
+#include <QAction>
+#include <QContextMenuEvent>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QMenu>
 #include <QPainter>
 #include <QRegularExpression>
@@ -120,6 +123,9 @@ RecognitionTranslationView::RecognitionTranslationView(QWidget *parent) : QWidge
     text_edit->document()->setUndoRedoEnabled(false);
     text_zoom = new ResultZoom(text_edit);
     connect(text_edit, &QTextEdit::selectionChanged, this, &RecognitionTranslationView::selection_changed);
+    // The mouse's menu goes to the viewport, the keyboard's and Ctrl+C to the editor.
+    text_edit->installEventFilter(this);
+    text_edit->viewport()->installEventFilter(this);
 
     table_card = new QFrame(this);
     table_card->setObjectName("tableCard");
@@ -129,6 +135,7 @@ RecognitionTranslationView::RecognitionTranslationView(QWidget *parent) : QWidge
     card_layout->setContentsMargins(0, 0, 0, 0);
     card_layout->addWidget(table_view);
     connect(table_view, &QTableWidget::itemSelectionChanged, this, &RecognitionTranslationView::selection_changed);
+    connect(table_view, &RecognizedTableView::copied, this, &RecognitionTranslationView::copied);
 
     pages_ = new QStackedWidget(this);
     pages_->addWidget(text_edit);
@@ -418,6 +425,22 @@ QString RecognitionTranslationView::text() const { return text_edit->toPlainText
 void RecognitionTranslationView::set_notice(const QString &text) {
     notice_label->setText(text);
     notice_label->setVisible(!text.isEmpty());
+}
+
+bool RecognitionTranslationView::eventFilter(QObject *watched, QEvent *event) {
+    if (watched != text_edit && watched != text_edit->viewport()) return QWidget::eventFilter(watched, event);
+    if (event->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(event)->matches(QKeySequence::Copy) && text_edit->textCursor().hasSelection()) {
+        emit copied();
+    } else if (event->type() == QEvent::ContextMenu) {
+        // The editor's own menu, its Copy told as Ctrl+C is.
+        auto *menu = create_text_context_menu(text_edit);
+        for (auto *action : menu->actions())
+            if (action->objectName() == "edit-copy") connect(action, &QAction::triggered, this, &RecognitionTranslationView::copied);
+        menu->exec(static_cast<QContextMenuEvent *>(event)->globalPos());
+        menu->deleteLater();
+        return true;
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void RecognitionTranslationView::apply_theme() {

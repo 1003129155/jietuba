@@ -1227,6 +1227,49 @@ private slots:
         QCOMPARE(QApplication::clipboard()->text(), QString::fromUtf8("Hello world\n第二行"));
     }
 
+    // Copied with Ctrl+C or the pane's own menu, the translation stays on the clipboard too.
+    void aTranslationCopiedInThePaneIsNotReplacedOnClose() {
+        config_->set_ocr_copy_on_close(true);
+        const text_table::Table table{1, 2, {{0, 0, 1, 1, "a"}, {0, 1, 1, 1, "b"}}};
+        const auto open_translated = [this, &table](bool cells) -> TextRecognitionWindow * {
+            config_->set_ocr_result_view(cells ? "table" : "text");
+            auto *window = translatable_window(prefixing(std::make_shared<std::atomic_int>(0)), table);
+            if (!window) return nullptr;
+            QSignalSpy finished(window->translation, &RecognitionTranslationView::finished);
+            window->translate_switch->setChecked(true);
+            return QTest::qWaitFor([&finished] { return finished.count() > 0; }, 10000) ? window : nullptr;
+        };
+        auto *window = open_translated(false);
+        QVERIFY(window);
+        auto *translated = window->translation->text_edit;
+        select_in(translated, 0, 7);
+        QTest::keyClick(translated, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(QApplication::clipboard()->text(), QString("T:Hello"));
+        window->close();
+        QCOMPARE(QApplication::clipboard()->text(), QString("T:Hello"));
+
+        window = open_translated(false);
+        QVERIFY(window);
+        translated = window->translation->text_edit;
+        select_in(translated, 2, 7);
+        choose_from_next_menu("Copy");
+        const QPoint point = translated->viewport()->rect().center();
+        QContextMenuEvent menu_event(QContextMenuEvent::Mouse, point, translated->viewport()->mapToGlobal(point));
+        QApplication::sendEvent(translated->viewport(), &menu_event);
+        QCOMPARE(QApplication::clipboard()->text(), QString("Hello"));
+        window->close();
+        QCOMPARE(QApplication::clipboard()->text(), QString("Hello"));
+
+        window = open_translated(true);
+        QVERIFY(window);
+        auto *cells = window->translation->table_view;
+        cells->setCurrentCell(0, 1);
+        QTest::keyClick(cells, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(QApplication::clipboard()->text(), QString("T:b"));
+        window->close();
+        QCOMPARE(QApplication::clipboard()->text(), QString("T:b"));
+    }
+
     void theSourceShowsGreyedUntilItsTranslationArrives() {
         const auto hold = std::make_shared<std::atomic_bool>(true);
         const auto release = qScopeGuard([hold] { *hold = false; });

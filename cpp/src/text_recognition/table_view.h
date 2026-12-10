@@ -70,6 +70,8 @@ public:
 signals:
     void table_changed();
     void zoom_changed();
+    // Selected cells went to the clipboard.
+    void copied();
     // From the context menu, for remembering.
     void headers_visibility_chosen(bool visible);
 protected:

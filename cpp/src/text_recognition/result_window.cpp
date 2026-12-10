@@ -422,6 +422,7 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     connect(translation, &RecognitionTranslationView::language_chosen, this, [this] { translate_view(true); });
     connect(translation->retranslate_button, &QAbstractButton::clicked, this, [this] { translate_view(true); });
     connect(translation->copy_button, &QAbstractButton::clicked, this, &TextRecognitionWindow::copy_translation);
+    connect(translation, &RecognitionTranslationView::copied, this, [this] { translation_copied_ = true; });
     // Both sides read at one size.
     connect(text_zoom_, &ResultZoom::changed, translation->text_zoom, [this] { translation->text_zoom->set_percent(text_zoom_->percent()); });
     connect(translation->text_zoom, &ResultZoom::changed, text_zoom_, [this] { text_zoom_->set_percent(translation->text_zoom->percent()); });

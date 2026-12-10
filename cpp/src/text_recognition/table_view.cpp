@@ -327,7 +327,9 @@ QVector<QRectF> RecognizedTableView::selected_boxes() const {
 
 void RecognizedTableView::copy_selection() {
     const auto part = selected_table();
-    if (!part.cells.isEmpty()) copy_table(part);
+    if (part.cells.isEmpty()) return;
+    copy_table(part);
+    emit copied();
 }
 
 void RecognizedTableView::cut_selection() {

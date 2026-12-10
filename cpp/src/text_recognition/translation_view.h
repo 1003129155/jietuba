@@ -89,7 +89,10 @@ signals:
     void layout_chosen(bool beside);
     // A run ended, with or without a translation.
     void finished();
+    // Part or all of the translation went to the clipboard from the pane itself: its menus or Ctrl+C.
+    void copied();
 protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
 private:
     enum class Kind { Text, Table };
