@@ -4158,12 +4158,11 @@ private slots:
         emit logo->customContextMenuRequested(QPoint(2, 2));
         // The developer page is reachable only this way, and resets like the others.
         QCOMPARE(dialog.content_stack->currentIndex(), 7);
-        auto *engine = dialog.attr<QComboBox>("engine_combo");
-        QVERIFY(engine);
-        const auto engine_default = config_->app_defaults().value("long_stitch_engine");
-        engine->setCurrentIndex(engine->findData(engine_default) == 0 ? engine->count() - 1 : 0);
+        auto *ignore_top = dialog.attr<QSpinBox>("ignore_top_pixels_spinbox");
+        QVERIFY(ignore_top);
+        ignore_top->setValue(40);
         reset_page(dialog);
-        QCOMPARE(engine->currentData(), engine_default);
+        QCOMPARE(ignore_top->value(), 0);
         dialog.show_pin_shortcuts(true);
         QCOMPARE(dialog.content_stack->currentIndex(), 10);
         QVERIFY(dialog.attr_widget("mouse_pin_group"));

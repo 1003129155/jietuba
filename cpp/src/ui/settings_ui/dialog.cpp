@@ -862,7 +862,6 @@ void SettingsDialog::reset_hotkey_page() {
 // Resets the developer options page.
 void SettingsDialog::reset_long_screenshot_page() {
     const auto &defaults = config_manager->app_defaults();
-    select_data(attr<QComboBox>("engine_combo"), defaults.value("long_stitch_engine"));
     if (auto *spin = attr<QSpinBox>("ignore_top_pixels_spinbox")) spin->setValue(defaults.value("long_stitch_ignore_top_pixels").toInt());
     for (const char *key : {"preload_screenshot", "preload_toolbar", "preload_ocr", "preload_settings", "preload_clipboard"})
         if (auto *toggle = attr_widget(QString(key) + "_toggle")) set_checked(toggle, defaults.value(key).toBool());
@@ -1196,7 +1195,6 @@ void SettingsDialog::save_changes(QSet<QString> changed) {
 
     // 8. Long screenshot / developer.
     if (auto *combo = attr<QComboBox>("capture_engine_combo"); combo && has("capture_engine_combo")) config_manager->set_capture_engine(combo->currentData().toString());
-    if (auto *combo = attr<QComboBox>("engine_combo"); combo && has("engine_combo")) config_manager->set_long_stitch_engine(combo->currentData().toString());
     if (auto *spin = attr<QSpinBox>("ignore_top_pixels_spinbox"); spin && has("ignore_top_pixels_spinbox")) config_manager->set_long_stitch_ignore_top_pixels(spin->value());
 
     // 9. Preload switches (effective after restart).
@@ -1440,7 +1438,7 @@ QVariantMap SettingsDialog::snapshot_settings() const {
         if (auto *widget = attr_widget(name)) snap[name] = checked_of(widget);
     // Combos.
     for (const char *name : {"screenshot_format_combo", "png_compression_combo", "pdf_page_size_combo", "save_dialog_style_combo", "shift_line_angle_combo", "ocr_result_position_combo", "translation_provider_combo", "translation_target_combo",
-                             "screenshot_translate_mode_combo", "log_level_combo", "language_combo", "engine_combo", "cursor_move_combo", "clipboard_pick_combo", "log_retention_combo", "_ui_theme_combo",
+                             "screenshot_translate_mode_combo", "log_level_combo", "language_combo", "cursor_move_combo", "clipboard_pick_combo", "log_retention_combo", "_ui_theme_combo",
                              "_ui_scale_combo", "_dialog_scale_combo", "_selection_border_combo", "_selection_handle_combo", "_selection_handle_size_combo",
                              "_color_picker_style_combo", "smart_mode_combo", "capture_engine_combo"})
         if (auto *combo = attr<QComboBox>(name)) snap[name] = combo->currentIndex();
@@ -1576,7 +1574,6 @@ void SettingsDialog::refresh_settings() {
     select_data(attr<QComboBox>("clipboard_pick_combo"), config_manager->get_inapp_clipboard_pick_mode());
     if (auto *combo = attr<QComboBox>("capture_engine_combo")) combo->setCurrentIndex(CAPTURE_ENGINE_CHOICES.indexOf(config_manager->get_capture_engine()));
 
-    select_data(attr<QComboBox>("engine_combo"), config_manager->get_long_stitch_engine());
     if (auto *spin = attr<QSpinBox>("ignore_top_pixels_spinbox")) spin->setValue(static_cast<int>(config_manager->get_long_stitch_ignore_top_pixels()));
     if (auto *combo = attr<QComboBox>("smart_mode_combo")) combo->setCurrentIndex(SMART_SELECTION_MODES.indexOf(config_manager->get_smart_selection_mode()));
     if (auto *toggle = attr_widget("smart_animation_toggle")) set_checked(toggle, config_manager->get_smart_selection_animation());

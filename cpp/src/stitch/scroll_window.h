@@ -181,9 +181,6 @@ private:
     void stop_keyboard_listener();
     // Shift in horizontal mode, already on the GUI thread.
     void on_key(const QString &watcher, int vk, bool pressed);
-    // Hash matching stitches vertically only; horizontal frames are rotated 90 degrees
-    // before stitching and back afterwards.
-    void reconfigure_stitch_engine();
     // The system rounds window corners into the region's corners (a grey dot per frame,
     // a column of them in the long image), and the preview panel's system shadow
     // reaches into the region; both only change once the native window is shown.

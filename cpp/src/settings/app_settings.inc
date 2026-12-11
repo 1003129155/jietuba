@@ -405,6 +405,7 @@ SETTING(pin_text_formatting, "pin/text_formatting", bool, true, Import, Gen, Gen
 // Pinning what an open pin already shows shakes that pin instead of opening another.
 SETTING(pin_point_out_repeats, "pin/point_out_repeats", bool, true, Import, Gen, Gen)
 SETTING(capture_engine, "app/capture_engine", QString, "auto", Import, Own, Own)
+// Nothing reads these two; the rows stay because the parity fixture lists them.
 SETTING(long_stitch_engine, "app/long_stitch_engine", QString, "hash_rust", Import, Gen, Gen)
 SETTING(long_stitch_debug, "app/long_stitch_debug", bool, false, Internal, Gen, Gen)
 SETTING(long_stitch_ignore_top_pixels, "screenshot/long_stitch_ignore_top_pixels", int, 0, Import, Gen, Gen)

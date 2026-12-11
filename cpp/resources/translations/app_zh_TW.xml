@@ -435,10 +435,6 @@ Replace it?</source>
         <translation>💡 提示：可以使用 Ctrl, Shift, Alt 等修飾鍵組合。</translation>
     </message>
     <message>
-        <source>Stitching Engine</source>
-        <translation>拼接引擎</translation>
-    </message>
-    <message>
         <source>Capture Engine</source>
         <translation>截圖引擎</translation>
     </message>

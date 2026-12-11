@@ -420,10 +420,6 @@ Replace it?</source>
     
     <!-- Long Screenshot Page -->
     <message>
-        <source>Stitching Engine</source>
-        <translation>이어 붙이기 엔진</translation>
-    </message>
-    <message>
         <source>Capture Engine</source>
         <translation>캡처 엔진</translation>
     </message>

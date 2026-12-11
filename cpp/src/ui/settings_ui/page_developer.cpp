@@ -18,13 +18,6 @@ PageBuild create_developer_page(SettingsDialog *dialog) {
 
     // ════ Long screenshot ════
     auto *grp_stitch = new SettingsCardGroup(dialog->tr_text("Long Screenshot"), view);
-    auto *engine_card = new SettingCard(FluentIcon::Setting, dialog->tr_text("Stitching Engine"), {}, grp_stitch);
-    auto *engine_combo = new ComboBox(engine_card->controlContainer);
-    engine_combo->addItem("Rust Hash", "hash_rust");
-    engine_combo->setCurrentIndex(0);
-    dialog->set_attr("engine_combo", engine_combo);
-    engine_card->addControl(engine_combo);
-    grp_stitch->addSettingCard(engine_card);
     // Top pixels skipped while matching later captures.
     auto *ignore_top_card = new SettingCard(FluentIcon::Filter, dialog->tr_text("Ignore Top Pixels"),
                                             dialog->tr_text("Skip this many top pixels on subsequent captures during matching"), grp_stitch);

@@ -444,10 +444,6 @@ Replace it?</source>
         </message>
         <!-- Long Screenshot Page -->
         <message>
-            <source>Stitching Engine</source>
-            <translation>Модуль склейки</translation>
-        </message>
-        <message>
             <source>Capture Engine</source>
             <translation>Модуль снимков</translation>
         </message>

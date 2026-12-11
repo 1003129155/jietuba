@@ -421,7 +421,6 @@ stitch/
 ├── auto_scroll.h/.cpp                  # AutoScroller — auto scroll: step size from stitch results, stops at the end or on mouse move
 ├── change_watch.h/.cpp                 # ChangeWatch — watches the capture area in the background and captures whenever the view changes
 ├── incremental.h/.cpp                  # IncrementalStitcher — background stitching, preview thumbnails
-├── jietuba_long_stitch_unified.h/.cpp  # Stitching interface (calls the Rust longstitch)
 ├── scroll_window.h/.cpp                # ScrollCaptureWindow — scroll capture window
 └── scroll_toolbar.h/.cpp               # Scroll capture toolbar
 ```

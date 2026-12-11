@@ -421,10 +421,6 @@ Replace it?</source>
     
     <!-- Long Screenshot Page -->
     <message>
-        <source>Stitching Engine</source>
-        <translation>拼接引擎</translation>
-    </message>
-    <message>
         <source>Capture Engine</source>
         <translation>截图引擎</translation>
     </message>

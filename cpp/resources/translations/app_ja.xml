@@ -423,10 +423,6 @@ Replace it?</source>
     
     <!-- Long Screenshot Page -->
     <message>
-        <source>Stitching Engine</source>
-        <translation>結合エンジン</translation>
-    </message>
-    <message>
         <source>Capture Engine</source>
         <translation>キャプチャエンジン</translation>
     </message>
