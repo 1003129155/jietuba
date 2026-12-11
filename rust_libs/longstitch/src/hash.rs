@@ -1,90 +1,6 @@
-use crate::error::StitchError;
-/// 行哈希模块 - 长截图拼接专用
+//! 行哈希：每行一个平均色哈希和一个逐像素指纹，直接在 RGBA 像素缓冲区上算。
+
 use rayon::prelude::*;
-
-// ========== 行哈希（长截图拼接专用）==========
-
-/// 从 PNG/JPEG 字节计算逐行哈希
-pub fn compute_row_hashes(
-    image_bytes: &[u8],
-    ignore_right_pixels: u32,
-) -> Result<Vec<u64>, StitchError> {
-    let img =
-        image::load_from_memory(image_bytes).map_err(StitchError::decode)?;
-    let rgba_img = img.to_rgba8();
-    Ok(compute_row_hashes_from_rgba(&rgba_img, ignore_right_pixels, false))
-}
-
-/// 带调试输出的版本
-pub fn compute_row_hashes_debug(
-    image_bytes: &[u8],
-    ignore_right_pixels: u32,
-) -> Result<Vec<u64>, StitchError> {
-    let img =
-        image::load_from_memory(image_bytes).map_err(StitchError::decode)?;
-    let rgba_img = img.to_rgba8();
-    Ok(compute_row_hashes_from_rgba(&rgba_img, ignore_right_pixels, true))
-}
-
-/// 直接从 RgbaImage 计算行哈希（零拷贝）
-pub fn compute_row_hashes_from_rgba(
-    rgba_img: &image::RgbaImage,
-    ignore_right_pixels: u32,
-    debug: bool,
-) -> Vec<u64> {
-    compute_row_hashes_from_rgba_range(rgba_img, 0, rgba_img.height(), ignore_right_pixels, debug)
-}
-
-pub fn compute_row_hashes_from_rgba_range(
-    rgba_img: &image::RgbaImage,
-    y_start: u32,
-    y_end: u32,
-    ignore_right_pixels: u32,
-    debug: bool,
-) -> Vec<u64> {
-    let width = rgba_img.width();
-    let height = rgba_img.height();
-    let y_start = y_start.min(height);
-    let y_end = y_end.min(height).max(y_start);
-    let effective_width = effective_width(width, ignore_right_pixels);
-
-    let raw = rgba_img.as_raw();
-    let stride = (width * 4) as usize;
-
-    let row_hashes = compute_row_hashes_raw(raw, width, y_start, y_end, ignore_right_pixels);
-
-    if debug {
-        println!("  📊 样本哈希值（每100行）:");
-        for y in (y_start..y_end).step_by(100).take(3) {
-            let mut r_sum: u64 = 0;
-            let mut g_sum: u64 = 0;
-            let mut b_sum: u64 = 0;
-
-            let row_start = y as usize * stride;
-            let row_data = &raw[row_start..row_start + (effective_width as usize) * 4];
-            for chunk in row_data.chunks_exact(4) {
-                r_sum += chunk[0] as u64;
-                g_sum += chunk[1] as u64;
-                b_sum += chunk[2] as u64;
-            }
-
-            let pixel_count = effective_width as u64;
-            if pixel_count > 0 {
-                let r_mean = ((r_sum / pixel_count) / 8) * 8;
-                let g_mean = ((g_sum / pixel_count) / 8) * 8;
-                let b_mean = ((b_sum / pixel_count) / 8) * 8;
-                let hash = row_hashes[(y - y_start) as usize];
-
-                println!(
-                    "     行{}: RGB({},{},{}) -> hash={}",
-                    y, r_mean, g_mean, b_mean, hash as i64
-                );
-            }
-        }
-    }
-
-    row_hashes
-}
 
 /// 去掉右侧忽略区后的宽度；忽略区不比行窄时整行都算。
 pub(crate) fn effective_width(width: u32, ignore_right_pixels: u32) -> u32 {
@@ -95,19 +11,8 @@ pub(crate) fn effective_width(width: u32, ignore_right_pixels: u32) -> u32 {
     }
 }
 
-/// 直接在 RGBA 像素缓冲区上逐行计算哈希，`raw` 的行宽为 `width` 像素。
-pub fn compute_row_hashes_raw(
-    raw: &[u8],
-    width: u32,
-    y_start: u32,
-    y_end: u32,
-    ignore_right_pixels: u32,
-) -> Vec<u64> {
-    compute_row_hashes_cols(raw, width, y_start, y_end, 0, effective_width(width, ignore_right_pixels))
-}
-
-/// 同 `compute_row_hashes_raw`，只看每行的第 [x_start, x_end) 列。
-pub fn compute_row_hashes_cols(
+/// 每行第 [x_start, x_end) 列的平均色哈希，`raw` 是行宽为 `width` 像素的 RGBA 缓冲区。
+pub(crate) fn compute_row_hashes_cols(
     raw: &[u8],
     width: u32,
     y_start: u32,
@@ -154,19 +59,8 @@ pub fn compute_row_hashes_cols(
         .collect()
 }
 
-/// 逐像素的行指纹：只有像素完全相同的两行才相等，只差几个字的两行也分得开。
-pub fn compute_row_fingerprints_raw(
-    raw: &[u8],
-    width: u32,
-    y_start: u32,
-    y_end: u32,
-    ignore_right_pixels: u32,
-) -> Vec<u64> {
-    compute_row_fingerprints_cols(raw, width, y_start, y_end, 0, effective_width(width, ignore_right_pixels))
-}
-
-/// 同 `compute_row_fingerprints_raw`，只看每行的第 [x_start, x_end) 列。
-pub fn compute_row_fingerprints_cols(
+/// 每行第 [x_start, x_end) 列的逐像素指纹：只有这些列像素完全相同的两行才相等，只差几个字的两行也分得开。
+pub(crate) fn compute_row_fingerprints_cols(
     raw: &[u8],
     width: u32,
     y_start: u32,
@@ -207,24 +101,7 @@ mod tests {
     use image::{Rgba, RgbaImage};
 
     #[test]
-    fn test_row_hashes() {
-        let img = RgbaImage::from_fn(100, 50, |_x, y| {
-            Rgba([(y * 5) as u8, (y * 5) as u8, (y * 5) as u8, 255])
-        });
-
-        let mut bytes = Vec::new();
-        img.write_to(
-            &mut std::io::Cursor::new(&mut bytes),
-            image::ImageFormat::Png,
-        )
-        .unwrap();
-
-        let hashes = compute_row_hashes(&bytes, 0).unwrap();
-        assert_eq!(hashes.len(), 50);
-    }
-
-    #[test]
-    fn test_row_hash_range_matches_full_slice() {
+    fn a_row_range_hashes_like_the_same_rows_of_the_whole() {
         let img = RgbaImage::from_fn(100, 80, |x, y| {
             Rgba([
                 ((x * 3 + y * 5) % 255) as u8,
@@ -233,16 +110,16 @@ mod tests {
                 255,
             ])
         });
-
-        let full = compute_row_hashes_from_rgba(&img, 0, false);
-        let range = compute_row_hashes_from_rgba_range(&img, 20, 65, 0, false);
-
-        assert_eq!(range, full[20..65]);
+        let coarse = compute_row_hashes_cols(img.as_raw(), 100, 0, 80, 0, 100);
+        let exact = compute_row_fingerprints_cols(img.as_raw(), 100, 0, 80, 0, 100);
+        assert_eq!(coarse.len(), 80);
+        assert_eq!(compute_row_hashes_cols(img.as_raw(), 100, 20, 65, 0, 100), coarse[20..65]);
+        assert_eq!(compute_row_fingerprints_cols(img.as_raw(), 100, 20, 65, 0, 100), exact[20..65]);
     }
 
     #[test]
     fn fingerprints_tell_rows_with_the_same_average_apart() {
-        // 两行墨点一样多、只是位置不同：平均色哈希相同，指纹不同；右侧忽略区里的差别不算
+        // 两行墨点一样多、只是位置不同：平均色哈希相同，指纹不同；第 56 列以后的差别不算
         let img = RgbaImage::from_fn(64, 3, |x, y| {
             let ink = match y {
                 0 => (10..14).contains(&x),
@@ -251,8 +128,8 @@ mod tests {
             };
             if ink { Rgba([0, 0, 0, 255]) } else { Rgba([255, 255, 255, 255]) }
         });
-        let coarse = compute_row_hashes_raw(img.as_raw(), 64, 0, 3, 8);
-        let exact = compute_row_fingerprints_raw(img.as_raw(), 64, 0, 3, 8);
+        let coarse = compute_row_hashes_cols(img.as_raw(), 64, 0, 3, 0, 56);
+        let exact = compute_row_fingerprints_cols(img.as_raw(), 64, 0, 3, 0, 56);
         assert_eq!(coarse[0], coarse[1]);
         assert_ne!(exact[0], exact[1]);
         assert_eq!(exact[0], exact[2]);
@@ -264,11 +141,18 @@ mod tests {
             Rgba([((x * 7 + y * 3) % 251) as u8, ((x * 5 + y * 11) % 241) as u8, ((x ^ y) * 13 % 239) as u8, 255])
         });
         let cut = image::imageops::crop_imm(&img, 10, 0, 40, 40).to_image();
-        assert_eq!(compute_row_hashes_cols(img.as_raw(), 64, 5, 30, 10, 50), compute_row_hashes_raw(cut.as_raw(), 40, 5, 30, 0));
+        assert_eq!(compute_row_hashes_cols(img.as_raw(), 64, 5, 30, 10, 50), compute_row_hashes_cols(cut.as_raw(), 40, 5, 30, 0, 40));
         assert_eq!(
             compute_row_fingerprints_cols(img.as_raw(), 64, 5, 30, 10, 50),
-            compute_row_fingerprints_raw(cut.as_raw(), 40, 5, 30, 0)
+            compute_row_fingerprints_cols(cut.as_raw(), 40, 5, 30, 0, 40)
         );
-        assert_eq!(compute_row_fingerprints_cols(img.as_raw(), 64, 0, 40, 0, 56), compute_row_fingerprints_raw(img.as_raw(), 64, 0, 40, 8));
+    }
+
+    #[test]
+    fn the_ignored_right_edge_is_cut_unless_it_covers_the_row() {
+        assert_eq!(effective_width(64, 8), 56);
+        assert_eq!(effective_width(64, 0), 64);
+        assert_eq!(effective_width(8, 8), 8);
+        assert_eq!(effective_width(8, 20), 8);
     }
 }

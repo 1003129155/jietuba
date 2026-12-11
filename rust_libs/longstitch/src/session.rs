@@ -1,7 +1,6 @@
 //! 增量拼接会话：逐帧推入截图，会话内只保留拼接结果的像素和逐行哈希。
 //!
-//! 匹配与 `stitch` 模块的双图拼接共用 `search_range` / `overlap_candidates`，每帧只处理新帧本身：
-//! 已拼好的长图不再编解码，行哈希也只算新帧。
+//! 每帧只处理新帧本身：行哈希只算新帧，已拼好的部分不重算。
 //! 会话记着最新一帧在结果里的位置，下一帧先在它附近找，回滚到哪都能定位。
 //! 帧落在已拼内容之内只更新位置；伸出结果开头或末尾，就在那一头接上，两个方向都能长。
 //! 帧正好停在结果一头时，那一头对不上的行换成这一帧的（停下后才加载出来的内容）。
@@ -17,7 +16,7 @@ use rayon::prelude::*;
 
 use crate::error::StitchError;
 use crate::hash::{compute_row_fingerprints_cols, compute_row_hashes_cols, effective_width};
-use crate::stitch::{overlap_candidates, search_range};
+use crate::lcs::find_top_common_runs;
 
 /// 这一帧之前的滚动方向（往下即结果行号增大），用来在几个候选之间取舍。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -795,17 +794,11 @@ impl StitchSession {
                 return None;
             }
             let local = &result[start - offset..end - offset];
-            let candidates: Vec<Placement> = overlap_candidates(
-                local,
-                start,
-                img2_hashes,
-                hash_start,
-                self.min_overlap_ratio,
-                CANDIDATES,
-            )
-            .into_iter()
-            .map(|(start_i, start_j, len)| Placement { start_i, start_j, len })
-            .collect();
+            // 候选的起点换回结果和帧里的行号
+            let candidates: Vec<Placement> = find_top_common_runs(local, img2_hashes, self.min_overlap_ratio, CANDIDATES)
+                .into_iter()
+                .map(|(i, j, len)| Placement { start_i: i as usize + start, start_j: j as usize + hash_start, len })
+                .collect();
             let range_counts = occurrences(local);
             let acceptable = |p: &Placement| {
                 let unique = (0..p.len)
@@ -836,7 +829,7 @@ impl StitchSession {
     }
 
     /// 候选的取舍顺序：先按长度排位置挪向滚动方向那一边、且不比最长候选短五倍以上的，再按长度排其余的；
-    /// 依次看，接受第一个站得住的。往下滚且上一帧贴着结果末尾时，这与双图拼接"挑能让结果变长的"是同一回事。
+    /// 依次看，接受第一个站得住的。往下滚且上一帧贴着结果末尾时，就是挑能让结果变长的。
     /// 完全不知道方向（第一对帧又没有提示）时两个方向一样可能，只按长度排。
     fn preference(&self, candidates: &[Placement], heading: Option<Heading>) -> Vec<Placement> {
         let Some(longest) = candidates.first().map(|p| p.len) else {
@@ -1170,10 +1163,39 @@ impl StitchSession {
 }
 
 /// 上一帧附近的搜索窗口：上一帧下沿往上两个 img2 高度、往下一个 img2 高度。
-/// 正常往下滚时上一帧贴着结果末尾，窗口与 `stitch::tail_window` 相同。
+/// 正常往下滚时上一帧贴着结果末尾，窗口就是结果最后两个 img2 高度。
 fn window_around(position: usize, frame_height: usize, img2_len: usize, img1_len: usize) -> (usize, usize) {
     let bottom = (position + frame_height).min(img1_len);
     (bottom.saturating_sub(img2_len * 2), (bottom + img2_len).min(img1_len))
+}
+
+/// 结果（img1，共 `img1_len` 行）中参与匹配的行区间 [start, end)：取 `window`，再避开固定标题栏。`frame_height` 是帧高。
+fn search_range(
+    window: (usize, usize),
+    img1_len: usize,
+    frame_height: usize,
+    ignore_img1_top_ratio: f32,
+    ignore_img1_bottom_ratio: f32,
+) -> (usize, usize) {
+    let mut search_start = window.0;
+    let mut search_end = window.1.min(img1_len);
+
+    // 固定标题栏只在 img1 最顶部（第一帧，下滑正常态）或最底部（最后一帧，上滑翻转态），
+    // 所以两头都按帧高的比例避开。按 img1 总长算的话，拼得越长忽略越多，
+    // 底部会切掉紧贴末尾的重叠区，顶部会让回滚到开头时找不到位置。
+    let bar = frame_height.min(img1_len) as f32;
+    if ignore_img1_top_ratio > 0.0 {
+        search_start = search_start.max((bar * ignore_img1_top_ratio) as usize);
+    }
+    if ignore_img1_bottom_ratio > 0.0 {
+        let bottom_ignore = (bar * ignore_img1_bottom_ratio) as usize;
+        search_end = search_end.min(img1_len.saturating_sub(bottom_ignore));
+    }
+    // 防御：忽略过度导致区间反转时，回退到至少保留 1 行
+    if search_start >= search_end {
+        search_start = search_end.saturating_sub(1);
+    }
+    (search_start, search_end)
 }
 
 #[cfg(test)]
@@ -2292,4 +2314,17 @@ mod tests {
         assert!(s.export_bgra().is_empty());
     }
 
+    #[test]
+    fn bottom_ignore_follows_the_frame_height() {
+        assert_eq!(search_range((0, 640), 640, 640, 0.0, 0.05), (0, 608));
+        assert_eq!(search_range((20_000 - 1280, 20_000), 20_000, 640, 0.0, 0.05), (20_000 - 1280, 20_000 - 32));
+    }
+
+    #[test]
+    fn top_ignore_follows_the_frame_height() {
+        assert_eq!(search_range((0, 640), 640, 640, 0.15, 0.0), (96, 640));
+        assert_eq!(search_range((20_000 - 1280, 20_000), 20_000, 640, 0.15, 0.0), (20_000 - 1280, 20_000));
+        // 回滚到长图开头时的窗口：顶部只避开一帧高的 15%
+        assert_eq!(search_range((0, 1920), 30_000, 640, 0.15, 0.0), (96, 1920));
+    }
 }
