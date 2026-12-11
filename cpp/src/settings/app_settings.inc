@@ -416,3 +416,5 @@ SETTING(preload_ocr, "app/preload_ocr", bool, true, Import, Gen, Gen)
 SETTING(preload_settings, "app/preload_settings", bool, false, Import, Gen, Gen)
 SETTING(preload_clipboard, "app/preload_clipboard", bool, true, Import, Gen, Gen)
 SETTING(screenshot_info_hide_on_drag, "app/screenshot_info_hide_on_drag", bool, false, Import, Gen, Gen)
+// The tray menu's items, order and separators as tray_layout JSON; empty for the default.
+SETTING(tray_menu_layout, "tray/menu_layout", QString, "", Import, Gen, Gen)

@@ -7,6 +7,11 @@
 <!-- ========== Settings Navigation ========== -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>Tray</source><translation>트레이</translation></message>
+    <message><source>Menu</source><translation>메뉴</translation></message>
+    <message><source>Show Only When On</source><translation>켜져 있을 때만 표시</translation></message>
+    <message><source>Divider</source><translation>구분선</translation></message>
+    <message><source>Add Divider</source><translation>구분선 추가</translation></message>
     <message>
         <source>Side-by-side window</source>
         <translation>좌우 대조 창</translation>
@@ -2436,6 +2441,13 @@ Replace it?</source>
 <!-- ========== System Tray ========== -->
 <context>
     <name>SystemTray</name>
+    <message><source>Pin Clipboard Image</source><translation>고정 이미지 만들기</translation></message>
+    <message><source>Region Text Recognition</source><translation>영역 텍스트 인식</translation></message>
+    <message><source>Region Translation</source><translation>영역 번역</translation></message>
+    <message><source>Scan Code</source><translation>코드 스캔</translation></message>
+    <message><source>Long Screenshot</source><translation>스크롤 캡처</translation></message>
+    <message><source>Capture and Pin</source><translation>캡처 후 고정</translation></message>
+    <message><source>Pin Submenu</source><translation>고정 창 하위 메뉴</translation></message>
     <message>
         <source>jietuba - Click to screenshot</source>
         <translation>jietuba - 클릭하여 캡처</translation>

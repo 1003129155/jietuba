@@ -89,6 +89,8 @@ DraggableRow *ReorderableRowList::add_row(DraggableRow *row, int index) {
     connect(row->grip, &DragGrip::released, row, [row] { row->set_dragging(false); });
     if (index < 0) layout_->addWidget(row);
     else layout_->insertWidget(index, row);
+    // A layout shows a row added to a visible list only later, so the list's height would leave it out.
+    row->show();
     return row;
 }
 
@@ -96,6 +98,21 @@ void ReorderableRowList::remove_row(DraggableRow *row) {
     layout_->removeWidget(row);
     row->setParent(nullptr);
     row->deleteLater();
+}
+
+void ReorderableRowList::set_rows(const QList<DraggableRow *> &rows) {
+    for (auto *row : this->rows())
+        if (!rows.contains(row)) remove_row(row);
+    for (int index = 0; index < rows.size(); ++index) {
+        auto *row = rows[index];
+        if (row->parentWidget() != rows_widget_) {
+            add_row(row, index);
+            continue;
+        }
+        layout_->removeWidget(row);
+        layout_->insertWidget(index, row);
+    }
+    layout_->activate();
 }
 
 QList<DraggableRow *> ReorderableRowList::rows() const {
@@ -149,7 +166,13 @@ void ReorderableRowList::drag_row(DraggableRow *row, int global_y) {
         if (item->widget() && item->widget() != row && item->geometry().center().y() < y) ++index;
     }
     if (layout_->indexOf(row) != index) place(row, index);
-    // Keeps scrolling when dragged past the visible area.
+    // Keeps scrolling when dragged past the visible area, also of the page a list as tall as its rows sits on.
     ensureWidgetVisible(row, 0, 0);
+    for (auto *ancestor = parentWidget(); ancestor; ancestor = ancestor->parentWidget()) {
+        if (auto *outer = qobject_cast<QScrollArea *>(ancestor)) {
+            outer->ensureWidgetVisible(row, 0, 0);
+            break;
+        }
+    }
 }
 }

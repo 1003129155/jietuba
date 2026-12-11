@@ -46,6 +46,8 @@ public:
     explicit ReorderableRowList(QWidget *parent = nullptr);
     DraggableRow *add_row(DraggableRow *row, int index = -1);
     void remove_row(DraggableRow *row);
+    // Lays out these rows in this order: rows not added yet are added, rows of the list left out are deleted.
+    void set_rows(const QList<DraggableRow *> &rows);
     // All rows in display order.
     QList<DraggableRow *> rows() const;
     void clear();

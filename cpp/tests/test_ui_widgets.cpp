@@ -2432,7 +2432,7 @@ private slots:
         auto *title = dialog.findChild<QLabel *>("SettingsPageTitle");
         QVERIFY(title);
         const auto buttons = dialog.findChildren<QPushButton *>("FluentLiteNavItem");
-        QCOMPARE(buttons.size(), 11);
+        QCOMPARE(buttons.size(), 12);
         for (auto *button : buttons) {
             button->click();
             QCOMPARE(title->text(), button->text());

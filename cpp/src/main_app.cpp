@@ -649,6 +649,7 @@ void MainApp::on_settings_accepted(SettingsDialog *accepted_window) {
     if (accepted_window->hotkeys_saved()) update_hotkey(true);
     if (saved.contains("capture_engine_combo")) apply_capture_engine(config_manager->get_capture_engine());
     if (saved.contains("explorer_context_menu")) sync_explorer_menu();
+    if (saved.contains("tray_menu_editor")) update_tray_menu();
     if (saved.contains("translation_target_combo") && TranslationManager::has_instance())
         TranslationManager::instance()->apply_target_lang(config_manager->get_translation_target_lang());
     if (clipboard_window) {

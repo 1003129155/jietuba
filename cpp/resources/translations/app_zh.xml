@@ -8,6 +8,11 @@
 <!-- ========== Settings Navigation ========== -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>Tray</source><translation>托盘</translation></message>
+    <message><source>Menu</source><translation>菜单</translation></message>
+    <message><source>Show Only When On</source><translation>仅开启时显示</translation></message>
+    <message><source>Divider</source><translation>分隔线</translation></message>
+    <message><source>Add Divider</source><translation>添加分隔线</translation></message>
     <message>
         <source>Side-by-side window</source>
         <translation>左右对照窗口</translation>
@@ -2397,6 +2402,13 @@ Replace it?</source>
 <!-- ========== System Tray ========== -->
 <context>
     <name>SystemTray</name>
+    <message><source>Pin Clipboard Image</source><translation>生成钉图</translation></message>
+    <message><source>Region Text Recognition</source><translation>区域识别文字</translation></message>
+    <message><source>Region Translation</source><translation>区域翻译</translation></message>
+    <message><source>Scan Code</source><translation>扫码</translation></message>
+    <message><source>Long Screenshot</source><translation>长截图</translation></message>
+    <message><source>Capture and Pin</source><translation>截图后钉图</translation></message>
+    <message><source>Pin Submenu</source><translation>钉图子菜单</translation></message>
     <message>
         <source>jietuba - Click to screenshot</source>
         <translation>截图吧 - 单击截图</translation>

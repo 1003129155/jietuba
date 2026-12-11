@@ -33,7 +33,9 @@
 #include "ui/settings_ui/page_outline.h"
 #include "ui/settings_ui/pages.h"
 #include "ui/settings_ui/search.h"
+#include "ui/settings_ui/tray_menu_editor.h"
 #include "ui/toolbar_layout.h"
+#include "ui/tray_layout.h"
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QCursor>
@@ -79,6 +81,7 @@ PageBuild (*const PAGE_BUILDERS[])(SettingsDialog *) = {
     create_mouse_page,          // 10
     create_pin_page,            // 11
     create_screen_annotation_page,  // 12
+    create_tray_page,               // 13
 };
 constexpr int PAGE_COUNT = static_cast<int>(std::size(PAGE_BUILDERS));
 
@@ -191,6 +194,7 @@ std::vector<NavItem> nav_items() {
         {"clipboard", FluentIcon::Paste, "Clipboard", 2, NavigationItemPosition::TOP},
         {"translation", FluentIcon::Language, "Translation", 4, NavigationItemPosition::TOP},
         {"appearance", FluentIcon::Brush, "Interface", 3, NavigationItemPosition::TOP},
+        {"tray", FluentIcon::DockBottom, "Tray", 13, NavigationItemPosition::TOP},
         {"log", FluentIcon::History, "Log", 5, NavigationItemPosition::TOP},
         {"other", FluentIcon::Application, "Other", 6, NavigationItemPosition::TOP},
         {"about", FluentIcon::Info, "About", 8, NavigationItemPosition::BOTTOM},
@@ -733,6 +737,7 @@ void SettingsDialog::reset_current_page() {
     case 10: reset_mouse_page(); break;
     case 11: reset_pin_page(); break;
     case 12: reset_screen_annotation_page(); break;
+    case 13: reset_tray_page(); break;
     default: break;
     }
 }
@@ -755,6 +760,10 @@ void SettingsDialog::show_pin_shortcuts(bool mouse) {
 }
 
 void SettingsDialog::reset_screen_annotation_page() { refresh_behavior_controls(true, {}, SCREEN_ANNOTATION_BEHAVIOR_KEYS); }
+
+void SettingsDialog::reset_tray_page() {
+    if (auto *editor = attr<TrayMenuEditor>("tray_menu_editor")) editor->set_entries(tray_layout::default_layout());
+}
 
 void SettingsDialog::show_hotkey_row(const QString &attr) {
     on_nav_changed(0, "shortcuts");
@@ -1103,6 +1112,7 @@ void SettingsDialog::save_changes(QSet<QString> changed) {
         if (auto *toggle = attr_widget(attr_name); toggle && has(attr_name)) config_manager->set_app_setting(key, checked_of(toggle));
     if (has("save_filename_patterns")) config_manager->set_save_filename_patterns(*save_filename_patterns);
     if (has("magnifier_color_formats")) save_magnifier_color_formats();
+    if (auto *editor = attr<TrayMenuEditor>("tray_menu_editor"); editor && has("tray_menu_editor")) tray_layout::save(*config_manager, editor->entries());
 
     // 4. OCR.
     if (auto *toggle = attr_widget("ocr_enable_toggle"); toggle && has("ocr_enable_toggle")) config_manager->set_ocr_enabled(checked_of(toggle));
@@ -1463,6 +1473,7 @@ QVariantMap SettingsDialog::snapshot_settings() const {
         snap["magnifier_color_formats"] = formats;
     }
     if (has_attr("clipboard_separator_combo")) snap["clipboard_separator"] = clipboard_separator_value(this);
+    if (auto *editor = attr<TrayMenuEditor>("tray_menu_editor")) snap["tray_menu_editor"] = tray_layout::serialize(editor->entries());
     if (clipboard_special_paste_entries) {
         QVariantList entries;
         for (const auto &[key, enabled] : *clipboard_special_paste_entries) entries.append(QVariant(QVariantList{key, enabled}));
@@ -1601,6 +1612,7 @@ void SettingsDialog::refresh_settings() {
         if (auto *toggle = attr_widget(attr_name)) set_checked(toggle, config_manager->get_app_setting(key).toBool());
     if (save_filename_patterns) save_filename_patterns = file_names::load(*config_manager);
     if (magnifier_color_formats) magnifier_color_formats = color_formats::load(config_manager);
+    if (auto *editor = attr<TrayMenuEditor>("tray_menu_editor")) editor->set_entries(tray_layout::load(*config_manager));
     if (auto *toggle = attr_widget("ocr_enable_toggle")) set_checked(toggle, config_manager->get_ocr_enabled());
     fill_ocr_engines(this, config_manager->get_ocr_engine(), config_manager->get_ppocr_model());
     select_data(attr<QComboBox>("ocr_result_position_combo"), config_manager->get_ocr_result_position());

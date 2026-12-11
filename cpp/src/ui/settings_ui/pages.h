@@ -47,6 +47,7 @@ void refresh_upload_group(SettingsDialog *dialog);
 PageBuild create_mouse_page(SettingsDialog *dialog);
 PageBuild create_pin_page(SettingsDialog *dialog);
 PageBuild create_screen_annotation_page(SettingsDialog *dialog);
+PageBuild create_tray_page(SettingsDialog *dialog);
 
 // page_clipboard: asks for a folder and moves the clipboard data there, or opens the data already
 // in it; on_changed gets the new database path once it is open. Also used by the welcome wizard.

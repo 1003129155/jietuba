@@ -9,6 +9,7 @@
 #include "settings/tool_settings.h"
 #include "ui/dialogs.h"
 #include "ui/key_chip.h"
+#include "ui/tray_layout.h"
 #include <QAction>
 #include <QDateTime>
 #include <QDir>
@@ -126,81 +127,96 @@ void CustomTrayMenu::mouseReleaseEvent(QMouseEvent *event) {
     QMenu::mouseReleaseEvent(event);
 }
 
-void CustomTrayMenu::add_direct_copy_actions(ToolSettingsManager *config) {
-    // Direct copy skips the result window and with it the switch that turns it off, so it is offered here while on.
-    // Out of the settings page the code switch has to say it is about scanning.
-    const auto add = [this, config](const QString &title, bool enabled, auto changed, auto setter) {
-        auto *action = addAction(title);
-        action->setCheckable(true);
-        const auto refresh = [action](bool on) {
-            action->setChecked(on);
-            action->setVisible(on);
-        };
-        refresh(enabled);
-        connect(config, changed, action, refresh);
-        connect(action, &QAction::triggered, config, setter);
+QAction *CustomTrayMenu::add_switch(const QString &key, const QString &mode, std::function<bool()> state, std::function<void(bool)> set) {
+    auto *action = addAction(tray_layout::item_text(key));
+    action->setCheckable(true);
+    const bool when_on = mode == tray_layout::WHEN_ON;
+    const auto refresh = [action, when_on](bool on) {
+        action->setChecked(on);
+        if (when_on) action->setVisible(on);
     };
-    add(i18n_tr("Copy Recognized Text Directly", "SettingsDialog"), config->get_ocr_copy_directly_enabled(),
-        &ToolSettingsManager::ocr_copy_directly_enabled_changed, &ToolSettingsManager::set_ocr_copy_directly_enabled);
-    add(tr_text("Copy Scanned Code Directly"), config->get_barcode_copy_single_enabled(),
-        &ToolSettingsManager::barcode_copy_single_enabled_changed, &ToolSettingsManager::set_barcode_copy_single_enabled);
+    refresh(state());
+    connect(this, &QMenu::aboutToShow, action, [refresh, state] { refresh(state()); });
+    connect(action, &QAction::triggered, action, [refresh, set](bool on) {
+        set(on);
+        refresh(on);
+    });
+    return action;
+}
+
+QAction *CustomTrayMenu::add_direct_copy_switch(ToolSettingsManager *config, const QString &key, const QString &mode) {
+    const bool ocr = key == "ocr_copy_directly";
+    auto *action = add_switch(
+        key, mode, [config, ocr] { return ocr ? config->get_ocr_copy_directly_enabled() : config->get_barcode_copy_single_enabled(); },
+        [config, ocr](bool on) { ocr ? config->set_ocr_copy_directly_enabled(on) : config->set_barcode_copy_single_enabled(on); });
+    const bool when_on = mode == tray_layout::WHEN_ON;
+    const auto follow = [action, when_on](bool on) {
+        action->setChecked(on);
+        if (when_on) action->setVisible(on);
+    };
+    if (ocr) connect(config, &ToolSettingsManager::ocr_copy_directly_enabled_changed, action, follow);
+    else connect(config, &ToolSettingsManager::barcode_copy_single_enabled_changed, action, follow);
+    return action;
+}
+
+bool is_tray_action(const QString &key) { return !tray_layout::is_switch(key) && key != "pins" && tray_layout::item_keys().contains(key); }
+
+void run_tray_action(MainApp *app, const QString &key) {
+    static const QMap<QString, QString> captures{{"capture_ocr", "ocr"}, {"capture_translate", "translate"}, {"capture_scan_code", "scan_code"},
+                                                 {"capture_long_screenshot", "long_screenshot"}, {"capture_pin", "pin"}};
+    if (key == "screenshot") app->start_screenshot();
+    else if (key == "delayed_screenshot") app->start_delayed_screenshot();
+    else if (key == "screen_recording") app->start_screen_recording();
+    else if (key == "clipboard") app->open_clipboard_window();
+    else if (key == "translation") app->open_translator();
+    else if (key == "screen_annotation") app->toggle_screen_annotation();
+    else if (key == "pin_clipboard") app->pin_clipboard_image();
+    else if (captures.contains(key)) app->start_capture({.action = captures.value(key)});
 }
 
 QMenu *create_tray_menu(MainApp *app) {
     auto *menu = new CustomTrayMenu();
     menu->setStyleSheet(menu_style());
+    // Lines left over by hidden entries, and by switches shown only while on, are not drawn.
+    menu->setSeparatorsCollapsible(true);
+    auto *config = app->config_manager;
+    // These actions share their key with the global hotkey function.
+    static const QSet<QString> with_hotkeys{"screenshot", "clipboard", "translation", "screen_annotation", "pin_clipboard"};
 
-    auto *action_screenshot = new QAction(with_hotkey(app, tr_text("Screenshot"), "screenshot"), menu);
-    QObject::connect(action_screenshot, &QAction::triggered, app, &MainApp::start_screenshot);
-    menu->addAction(action_screenshot);
-
-    auto *action_delayed_screenshot = new QAction(tr_text("Delayed Screenshot"), menu);
-    QObject::connect(action_delayed_screenshot, &QAction::triggered, app, &MainApp::start_delayed_screenshot);
-    menu->addAction(action_delayed_screenshot);
-
-    auto *action_recording = new QAction(tr_text("Screen Recording"), menu);
-    QObject::connect(action_recording, &QAction::triggered, app, &MainApp::start_screen_recording);
-    menu->addAction(action_recording);
-
-    auto *action_clipboard = new QAction(with_hotkey(app, tr_text("Clipboard"), "clipboard"), menu);
-    QObject::connect(action_clipboard, &QAction::triggered, app, &MainApp::open_clipboard_window);
-    menu->addAction(action_clipboard);
-
-    auto *action_translate = new QAction(with_hotkey(app, tr_text("Translation"), "translation"), menu);
-    QObject::connect(action_translate, &QAction::triggered, app, &MainApp::open_translator);
-    menu->addAction(action_translate);
-
-    // Checked while a session runs; choosing it again ends the session.
-    auto *action_annotation = new QAction(with_hotkey(app, tr_text("Screen Annotation"), "screen_annotation"), menu);
-    action_annotation->setCheckable(true);
-    action_annotation->setChecked(app->screen_annotation_running_);
-    QObject::connect(action_annotation, &QAction::triggered, app, &MainApp::toggle_screen_annotation);
-    menu->addAction(action_annotation);
-
-    menu->addSeparator();
-
-    auto *action_global_hotkeys = new QAction(tr_text("Disable Global Hotkeys"), menu);
-    action_global_hotkeys->setCheckable(true);
-    action_global_hotkeys->setChecked(app->config_manager->get_global_hotkeys_disabled());
-    QObject::connect(action_global_hotkeys, &QAction::triggered, app, &MainApp::set_global_hotkeys_disabled);
-    menu->addAction(action_global_hotkeys);
-
-    auto *action_game_pause = new QAction(tr_text("Pause Hotkeys While Gaming"), menu);
-    action_game_pause->setCheckable(true);
-    action_game_pause->setChecked(app->config_manager->get_pause_hotkeys_in_games());
-    QObject::connect(action_game_pause, &QAction::triggered, app, &MainApp::set_pause_hotkeys_in_games);
-    menu->addAction(action_game_pause);
-
-    auto *action_clipboard_monitor = new QAction(tr_text("Record Clipboard"), menu);
-    action_clipboard_monitor->setCheckable(true);
-    action_clipboard_monitor->setChecked(app->config_manager->get_clipboard_enabled());
-    QObject::connect(action_clipboard_monitor, &QAction::triggered, app, &MainApp::set_clipboard_enabled);
-    menu->addAction(action_clipboard_monitor);
-    menu->add_direct_copy_actions(app->config_manager);
-
-    menu->addSeparator();
-    add_pin_actions(menu);
-    menu->addSeparator();
+    bool line_wanted = false;
+    for (const auto &value : tray_layout::load(*config)) {
+        const auto entry = value.toArray();
+        const auto key = entry[0].toString();
+        if (key == tray_layout::SEPARATOR) {
+            line_wanted = !menu->actions().isEmpty();
+            continue;
+        }
+        const auto mode = entry[1].toString();
+        if (mode == tray_layout::HIDE) continue;
+        if (std::exchange(line_wanted, false)) menu->addSeparator();
+        if (key == "pins") {
+            add_pin_actions(menu);
+        } else if (key == "global_hotkeys_disabled") {
+            menu->add_switch(key, mode, [config] { return config->get_global_hotkeys_disabled(); }, [app](bool on) { app->set_global_hotkeys_disabled(on); });
+        } else if (key == "pause_hotkeys_in_games") {
+            menu->add_switch(key, mode, [config] { return config->get_pause_hotkeys_in_games(); }, [app](bool on) { app->set_pause_hotkeys_in_games(on); });
+        } else if (key == "clipboard_monitor") {
+            menu->add_switch(key, mode, [config] { return config->get_clipboard_enabled(); }, [app](bool on) { app->set_clipboard_enabled(on); });
+        } else if (key == "ocr_copy_directly" || key == "barcode_copy_directly") {
+            menu->add_direct_copy_switch(config, key, mode);
+        } else {
+            const auto text = tray_layout::item_text(key);
+            auto *action = new QAction(with_hotkeys.contains(key) ? with_hotkey(app, text, key) : text, menu);
+            // Checked while a session runs; choosing it again ends the session.
+            if (key == "screen_annotation") {
+                action->setCheckable(true);
+                action->setChecked(app->screen_annotation_running_);
+            }
+            QObject::connect(action, &QAction::triggered, app, [app, key] { run_tray_action(app, key); });
+            menu->addAction(action);
+        }
+    }
+    if (!menu->actions().isEmpty()) menu->addSeparator();
 
     auto *action_settings = new QAction(tr_text("Settings"), menu);
     QObject::connect(action_settings, &QAction::triggered, app, &MainApp::open_settings);

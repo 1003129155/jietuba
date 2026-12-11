@@ -259,6 +259,7 @@ private:
     void reset_current_page();
     void reset_pin_page();
     void reset_screen_annotation_page();
+    void reset_tray_page();
     void reset_mouse_page();
     void reset_hotkey_page();
     void reset_long_screenshot_page();

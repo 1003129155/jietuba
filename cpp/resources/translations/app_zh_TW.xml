@@ -4,6 +4,11 @@
 <!-- 繁体中文（台湾），以简体中文为底稿转换校正 -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>Tray</source><translation>托盤</translation></message>
+    <message><source>Menu</source><translation>選單</translation></message>
+    <message><source>Show Only When On</source><translation>僅開啟時顯示</translation></message>
+    <message><source>Divider</source><translation>分隔線</translation></message>
+    <message><source>Add Divider</source><translation>新增分隔線</translation></message>
     <message>
         <source>Side-by-side window</source>
         <translation>左右對照視窗</translation>
@@ -2393,6 +2398,13 @@ Replace it?</source>
 </context>
 <context>
     <name>SystemTray</name>
+    <message><source>Pin Clipboard Image</source><translation>建立釘圖</translation></message>
+    <message><source>Region Text Recognition</source><translation>區域辨識文字</translation></message>
+    <message><source>Region Translation</source><translation>區域翻譯</translation></message>
+    <message><source>Scan Code</source><translation>掃碼</translation></message>
+    <message><source>Long Screenshot</source><translation>長截圖</translation></message>
+    <message><source>Capture and Pin</source><translation>截圖後釘圖</translation></message>
+    <message><source>Pin Submenu</source><translation>釘圖子選單</translation></message>
     <message>
         <source>jietuba - Click to screenshot</source>
         <translation>截圖吧 - 點擊截圖</translation>

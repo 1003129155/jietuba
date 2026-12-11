@@ -42,6 +42,8 @@
 #include "ui/settings_ui/special_paste_dialog.h"
 #include "ui/settings_ui/upload_target_dialog.h"
 #include "ui/toolbar_layout_dialog.h"
+#include "ui/settings_ui/tray_menu_editor.h"
+#include "ui/tray_layout.h"
 #include "ui/tray_menu.h"
 #include "upload/s3_target.h"
 #include "ui/toolbar_layout.h"
@@ -1197,7 +1199,8 @@ private slots:
         config_->set_ocr_copy_directly_enabled(false);
         config_->set_barcode_copy_single_enabled(true);
         CustomTrayMenu menu;
-        menu.add_direct_copy_actions(config_);
+        menu.add_direct_copy_switch(config_, "ocr_copy_directly", tray_layout::WHEN_ON);
+        menu.add_direct_copy_switch(config_, "barcode_copy_directly", tray_layout::WHEN_ON);
         QCOMPARE(menu.actions().size(), 2);
         auto *ocr = menu.actions().first();
         auto *code = menu.actions().last();
@@ -1210,7 +1213,7 @@ private slots:
             QCoreApplication::installTranslator(&translator);
             const auto uninstall = qScopeGuard([&translator] { QCoreApplication::removeTranslator(&translator); });
             CustomTrayMenu translated;
-            translated.add_direct_copy_actions(config_);
+            translated.add_direct_copy_switch(config_, "barcode_copy_directly", tray_layout::WHEN_ON);
             QCOMPARE(translated.actions().last()->text(), QString::fromUtf8("スキャンしたコードを直接コピー"));
         }
         QVERIFY(!ocr->isVisible() && code->isVisible() && code->isChecked());
@@ -1251,6 +1254,117 @@ private slots:
         QVERIFY(dialog.apply_settings());
         QVERIFY(config_->get_ocr_copy_directly_enabled());
         QVERIFY(ocr->isVisible() && ocr->isChecked());
+    }
+
+    // The stored tray layout: anything unreadable is the default, unknown and repeated items go, an invalid
+    // mode becomes the item's default, items missing from it join after the item before them in the default
+    // order, and separators stay where they are.
+    void trayLayoutReadsWhatIsStored() {
+        using namespace tray_layout;
+        const auto entry = [](const char *key, const QString &mode) { return QJsonValue(QJsonArray{key, mode}); };
+        const QJsonValue line = QJsonArray{SEPARATOR};
+        const QJsonArray defaults{entry("screenshot", SHOW), entry("delayed_screenshot", SHOW), entry("screen_recording", SHOW), entry("clipboard", SHOW),
+                                  entry("translation", SHOW), entry("screen_annotation", SHOW), entry("pin_clipboard", HIDE), entry("capture_ocr", HIDE),
+                                  entry("capture_translate", HIDE), entry("capture_scan_code", HIDE), entry("capture_long_screenshot", HIDE),
+                                  entry("capture_pin", HIDE), line, entry("global_hotkeys_disabled", SHOW), entry("pause_hotkeys_in_games", SHOW),
+                                  entry("clipboard_monitor", SHOW), entry("ocr_copy_directly", WHEN_ON), entry("barcode_copy_directly", WHEN_ON), line,
+                                  entry("pins", SHOW)};
+        QCOMPARE(default_layout(), defaults);
+        for (const QString stored : {"", "not json", R"({"screenshot": "hide"})"}) QCOMPARE(parse(stored), defaults);
+        QCOMPARE(serialize(defaults), QString());
+        QVERIFY(is_switch("ocr_copy_directly") && is_switch("global_hotkeys_disabled") && !is_switch("screenshot") && !is_switch("pins"));
+        // Switches with no place but the tray cannot be hidden.
+        QVERIFY(!can_hide("global_hotkeys_disabled") && !can_hide("pause_hotkeys_in_games") && can_hide("clipboard_monitor") && can_hide("screenshot"));
+        QCOMPARE(item_text("ocr_copy_directly"), settings_tr("Copy Recognized Text Directly"));
+
+        const QJsonArray stored{line, entry("pins", SHOW), entry("unknown", SHOW), line, line, entry("translation", WHEN_ON),
+                                entry("clipboard_monitor", WHEN_ON), entry("global_hotkeys_disabled", HIDE), entry("pins", HIDE),
+                                entry("screenshot", "sometimes"), QJsonValue(SEPARATOR), QJsonArray{"screenshot"}};
+        const QJsonArray expected{line, entry("pins", SHOW), line, line, entry("translation", SHOW), entry("screen_annotation", SHOW),
+                                  entry("pin_clipboard", HIDE), entry("capture_ocr", HIDE), entry("capture_translate", HIDE), entry("capture_scan_code", HIDE),
+                                  entry("capture_long_screenshot", HIDE), entry("capture_pin", HIDE), entry("clipboard_monitor", WHEN_ON),
+                                  entry("ocr_copy_directly", WHEN_ON), entry("barcode_copy_directly", WHEN_ON), entry("global_hotkeys_disabled", WHEN_ON),
+                                  entry("pause_hotkeys_in_games", SHOW), entry("screenshot", SHOW), entry("delayed_screenshot", SHOW),
+                                  entry("screen_recording", SHOW), entry("clipboard", SHOW)};
+        QCOMPARE(normalize(stored), expected);
+        QVERIFY(!serialize(stored).isEmpty());
+        QCOMPARE(parse(serialize(stored)), expected);
+    }
+
+    // The tray page arranges the menu in place: a mode picked, a row dragged, a separator added or removed
+    // is saved, and Reset This Page brings the default back.
+    void trayPageArrangesTheMenu() {
+        const auto restore = qScopeGuard([this] { config_->set_tray_menu_layout(QString()); });
+        config_->set_tray_menu_layout(QString());
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        dialog.on_nav_changed(13, "tray");
+        auto *editor = dialog.attr<TrayMenuEditor>("tray_menu_editor");
+        QVERIFY(editor);
+        QCOMPARE(editor->entries(), tray_layout::default_layout());
+        // Only switches can be shown just while on, and those turned on and off only here cannot be hidden.
+        QCOMPARE(editor->item_row("screenshot")->combo->count(), 2);
+        QCOMPARE(editor->item_row("ocr_copy_directly")->combo->count(), 3);
+        auto *hotkeys = editor->item_row("global_hotkeys_disabled")->combo;
+        QCOMPARE(hotkeys->count(), 2);
+        QCOMPARE(hotkeys->findData(tray_layout::HIDE), -1);
+        QCOMPARE(editor->item_row("pause_hotkeys_in_games")->combo->count(), 2);
+        // The page scrolls, not the list: it is as tall as its rows.
+        QCOMPARE(editor->list->height(), editor->list->content_height());
+
+        editor->item_row("capture_ocr")->combo->setCurrentIndex(editor->item_row("capture_ocr")->combo->findData(tray_layout::SHOW));
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(dialog.saved_keys().contains("tray_menu_editor"));
+        QVERIFY(tray_layout::load(*config_).contains(QJsonArray{"capture_ocr", tray_layout::SHOW}));
+
+        const int rows_before = editor->list->rows().size();
+        const int height_before = editor->list->height();
+        editor->add_separator_button->click();
+        QCOMPARE(editor->list->rows().size(), rows_before + 1);
+        QVERIFY(editor->list->height() > height_before);
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(tray_layout::load(*config_).last().toArray(), QJsonArray{tray_layout::SEPARATOR});
+        auto *added = qobject_cast<TraySeparatorRow *>(editor->list->rows().last());
+        QVERIFY(added);
+        added->remove_button->click();
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(tray_layout::load(*config_).size(), tray_layout::default_layout().size());
+
+        // Dragging the first row's grip past the middle of the second row puts it second.
+        QApplication::processEvents();
+        const auto rows = editor->list->rows();
+        auto *grip = rows[0]->grip;
+        const QPointF start = grip->mapToGlobal(QPointF(grip->rect().center()));
+        const QPointF target = rows[1]->mapToGlobal(QPointF(10, rows[1]->height() / 2 + 2));
+        QMouseEvent press(QEvent::MouseButtonPress, grip->mapFromGlobal(start), start, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(grip, &press);
+        QMouseEvent move(QEvent::MouseMove, grip->mapFromGlobal(target), target, Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(grip, &move);
+        QMouseEvent release(QEvent::MouseButtonRelease, grip->mapFromGlobal(target), target, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(grip, &release);
+        QCOMPARE(static_cast<TrayItemRow *>(editor->list->rows()[1])->key, QString("screenshot"));
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(tray_layout::load(*config_)[1].toArray()[0].toString(), QString("screenshot"));
+
+        reset_page(dialog);
+        QCOMPARE(editor->entries(), tray_layout::default_layout());
+        QCOMPARE(config_->get_tray_menu_layout(), QString());
+        dialog.hide();
+    }
+
+    // The tray rows follow the window scale, not the panel scale.
+    void trayRowsFollowTheWindowScale() {
+        const auto restore = qScopeGuard([] {
+            get_dialog_scale().set_percent(100);
+            get_ui_scale().set_percent(100);
+        });
+        get_dialog_scale().set_percent(150);
+        TrayMenuEditor editor;
+        QCOMPARE(editor.item_row("screenshot")->grip->height(), 42);
+        get_ui_scale().set_percent(200);
+        TrayMenuEditor again;
+        QCOMPARE(again.item_row("screenshot")->grip->height(), 42);
     }
 
     // Releasing the OCR models when idle is off by default and imported with the settings; the switch
@@ -2128,6 +2242,20 @@ private slots:
         QCOMPARE(config_->get_app_setting("screenshot_toolbar_layout").toString(), screenshot_layout);
         QCOMPARE(config_->get_app_setting("pin_toolbar_layout").toString(), pin_layout);
         QVERIFY(config_->settings().contains("pin/toolbar_layout"));
+    }
+
+    // An imported tray layout fills the tray page and is saved.
+    void importedTrayLayoutFillsThePage() {
+        const auto restore = qScopeGuard([this] { config_->set_tray_menu_layout(QString()); });
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.on_nav_changed(13, "tray");
+        auto *editor = dialog.attr<TrayMenuEditor>("tray_menu_editor");
+        QVERIFY(editor);
+        const QString imported = R"([["pins", "show"], ["screenshot", "hide"]])";
+        // Keys missing from a file fall back to defaults, and another program may hold the default hotkeys.
+        dialog.load_imported_settings({{"tray/menu_layout", imported}, {"app/hotkey", config_->get_hotkey()}, {"clipboard/hotkey", QString()}});
+        QCOMPARE(editor->entries(), tray_layout::parse(imported));
+        QCOMPARE(tray_layout::load(*config_), tray_layout::parse(imported));
     }
 
     // What the clipboard window's menu sets is on the clipboard page too, saved and reset with it.
@@ -3876,7 +4004,7 @@ private slots:
         });
         // The developer page has no navigation item.
         const std::pair<int, const char *> pages[] = {{1, "capture"}, {11, "pin"}, {12, "screen_annotation"}, {2, "clipboard"}, {4, "translation"},
-                                                      {3, "appearance"}, {5, "log"}, {6, "other"}, {8, "about"}, {7, nullptr}};
+                                                      {3, "appearance"}, {13, "tray"}, {5, "log"}, {6, "other"}, {8, "about"}, {7, nullptr}};
         QStringList problems;
         for (const int percent : {100, 150, 200}) {
             scale.set_percent(percent);

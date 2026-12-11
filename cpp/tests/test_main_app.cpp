@@ -21,6 +21,7 @@
 #include "pin/pin_manager.h"
 #include "pin/pin_window.h"
 #include "settings/tool_settings.h"
+#include "ui/tray_layout.h"
 #include "stitch/scroll_window.h"
 #include "translation/translation_manager.h"
 #include "ui/screenshot_countdown.h"
@@ -43,6 +44,7 @@
 #include <QPixmap>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QJsonArray>
 #include <QSystemTrayIcon>
 #include <QTemporaryDir>
 #include <QScreen>
@@ -187,6 +189,64 @@ private slots:
         QCOMPARE(main_app_->tray_icon, icon);
         QVERIFY(!create_fallback_app_icon().isNull());
         QVERIFY(!create_app_icon().isNull());
+    }
+
+    // The tray menu is the stored layout. By default it is the menu from before it could be arranged;
+    // otherwise hidden items are left out, a switch shown only while on follows the switch, leftover lines
+    // collapse, and Settings and Exit always end it.
+    void theTrayMenuFollowsItsLayout() {
+        auto *config = main_app_->config_manager;
+        const auto restore = qScopeGuard([this, config] {
+            config->set_tray_menu_layout(QString());
+            main_app_->set_pause_hotkeys_in_games(false);
+            main_app_->update_tray_menu();
+        });
+        main_app_->setup_tray();
+        config->set_tray_menu_layout(QString());
+        config->set_ocr_copy_directly_enabled(false);
+        config->set_barcode_copy_single_enabled(false);
+        main_app_->set_pause_hotkeys_in_games(false);
+        main_app_->update_tray_menu();
+        // An entry's text without its hotkey, "(hidden)" while not shown, "|" for a line and "pins" for the submenu.
+        const auto entries = [this] {
+            QStringList result;
+            for (auto *action : main_app_->tray_icon->contextMenu()->actions()) {
+                if (action->isSeparator()) result << "|";
+                else if (action->menu()) result << "pins";
+                else result << action->text().section('\t', 0, 0) + (action->isVisible() ? "" : " (hidden)");
+            }
+            return result;
+        };
+        const auto tray = [](const char *text) { return i18n_tr(text, "SystemTray"); };
+        QCOMPARE(entries(), (QStringList{tray("Screenshot"), tray("Delayed Screenshot"), tray("Screen Recording"), tray("Clipboard"), tray("Translation"),
+                                         tray("Screen Annotation"), "|", tray("Disable Global Hotkeys"), tray("Pause Hotkeys While Gaming"),
+                                         tray("Record Clipboard"), i18n_tr("Copy Recognized Text Directly", "SettingsDialog") + " (hidden)",
+                                         tray("Copy Scanned Code Directly") + " (hidden)", "|", "pins", "|", tray("Settings"), "|", tray("Exit")}));
+
+        QJsonArray layout{QJsonArray{"separator"}, QJsonArray{"pins", "show"}, QJsonArray{"separator"}, QJsonArray{"separator"},
+                          QJsonArray{"capture_ocr", "show"}, QJsonArray{"screenshot", "hide"}, QJsonArray{"pause_hotkeys_in_games", "when_on"}};
+        for (const auto &key : tray_layout::item_keys())
+            if (!QStringList{"pins", "capture_ocr", "screenshot", "pause_hotkeys_in_games"}.contains(key)) layout.append(QJsonArray{key, "hide"});
+        layout.append(QJsonArray{"separator"});
+        tray_layout::save(*config, layout);
+        main_app_->update_tray_menu();
+        // Disable Global Hotkeys is switched only here, so "hide" reads as shown while on.
+        QCOMPARE(entries(), (QStringList{"pins", "|", tray("Region Text Recognition"), tray("Pause Hotkeys While Gaming") + " (hidden)",
+                                         tray("Disable Global Hotkeys") + " (hidden)", "|", tray("Settings"), "|", tray("Exit")}));
+        QVERIFY(main_app_->tray_icon->contextMenu()->separatorsCollapsible());
+
+        // Turned on elsewhere, the switch shows the next time the menu opens; turned off there, it goes.
+        auto *menu = main_app_->tray_icon->contextMenu();
+        QAction *pause = nullptr;
+        for (auto *action : menu->actions())
+            if (action->text() == tray("Pause Hotkeys While Gaming")) pause = action;
+        QVERIFY(pause);
+        config->set_pause_hotkeys_in_games(true);
+        emit menu->aboutToShow();
+        QVERIFY(pause->isVisible() && pause->isChecked());
+        pause->trigger();
+        QVERIFY(!config->get_pause_hotkeys_in_games());
+        QVERIFY(!pause->isVisible() && !pause->isChecked());
     }
 
     // A release downloaded in the background is announced in the tray; clicking that balloon, and

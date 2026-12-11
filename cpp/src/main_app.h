@@ -75,6 +75,8 @@ public:
     // Starts or stops watching for games as pause_hotkeys_in_games says.
     void sync_game_mode_monitor();
     void setup_tray();
+    // Builds the tray menu again from the settings, hotkeys and pins.
+    void update_tray_menu();
     void start_screenshot();
     void start_delayed_screenshot();
     // A capture whose selection opens the recording window.
@@ -163,7 +165,6 @@ private:
     void on_about_to_quit();
     void on_language_changed(const QString &lang_code);
     void on_ui_theme_changed(const UIThemeTokens &tokens);
-    void update_tray_menu();
     void on_game_mode_changed(bool active);
     void show_hotkey_error(const std::vector<std::pair<QString, QString>> &failed_hotkeys);
     void on_tray_activated(QSystemTrayIcon::ActivationReason reason);

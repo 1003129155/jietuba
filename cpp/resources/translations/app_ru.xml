@@ -5,6 +5,11 @@
     <!-- ========== Settings Navigation ========== -->
     <context>
         <name>SettingsDialog</name>
+        <message><source>Tray</source><translation>Трей</translation></message>
+        <message><source>Menu</source><translation>Меню</translation></message>
+        <message><source>Show Only When On</source><translation>Только когда включено</translation></message>
+        <message><source>Divider</source><translation>Разделитель</translation></message>
+        <message><source>Add Divider</source><translation>Добавить разделитель</translation></message>
         <message>
             <source>Side-by-side window</source>
             <translation>Окно сравнения</translation>
@@ -2396,6 +2401,13 @@ Replace it?</source>
     <!-- ========== System Tray ========== -->
     <context>
         <name>SystemTray</name>
+        <message><source>Pin Clipboard Image</source><translation>Закрепить изображение из буфера</translation></message>
+        <message><source>Region Text Recognition</source><translation>Текст из области</translation></message>
+        <message><source>Region Translation</source><translation>Перевести область</translation></message>
+        <message><source>Scan Code</source><translation>Сканировать код</translation></message>
+        <message><source>Long Screenshot</source><translation>Снимок с прокруткой</translation></message>
+        <message><source>Capture and Pin</source><translation>Снять и закрепить</translation></message>
+        <message><source>Pin Submenu</source><translation>Подменю закреплённых окон</translation></message>
         <message>
             <source>jietuba - Click to screenshot</source>
             <translation>jietuba — нажмите для снимка</translation>

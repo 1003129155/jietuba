@@ -9,6 +9,11 @@
 <!-- ========== Settings Navigation ========== -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>Tray</source><translation>トレイ</translation></message>
+    <message><source>Menu</source><translation>メニュー</translation></message>
+    <message><source>Show Only When On</source><translation>オンのときだけ表示</translation></message>
+    <message><source>Divider</source><translation>区切り線</translation></message>
+    <message><source>Add Divider</source><translation>区切り線を追加</translation></message>
     <message>
         <source>Side-by-side window</source>
         <translation>左右対照ウィンドウ</translation>
@@ -2464,6 +2469,13 @@ Replace it?</source>
 <!-- ========== System Tray ========== -->
 <context>
     <name>SystemTray</name>
+    <message><source>Pin Clipboard Image</source><translation>クリップボードをピン留め</translation></message>
+    <message><source>Region Text Recognition</source><translation>範囲の文字認識</translation></message>
+    <message><source>Region Translation</source><translation>範囲翻訳</translation></message>
+    <message><source>Scan Code</source><translation>コードをスキャン</translation></message>
+    <message><source>Long Screenshot</source><translation>スクロールキャプチャ</translation></message>
+    <message><source>Capture and Pin</source><translation>キャプチャしてピン留め</translation></message>
+    <message><source>Pin Submenu</source><translation>ピン留めのサブメニュー</translation></message>
     <message>
         <source>jietuba - Click to screenshot</source>
         <translation>jietuba - クリックでスクリーンショット</translation>

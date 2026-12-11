@@ -8,6 +8,11 @@
 <!-- ========== Settings Navigation ========== -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>Tray</source><translation>Tray</translation></message>
+    <message><source>Menu</source><translation>Menu</translation></message>
+    <message><source>Show Only When On</source><translation>Only When On</translation></message>
+    <message><source>Divider</source><translation>Divider</translation></message>
+    <message><source>Add Divider</source><translation>Add Divider</translation></message>
     <message>
         <source>Side-by-side window</source>
         <translation>Side-by-side window</translation>
@@ -2377,6 +2382,13 @@ Replace it?</translation>
 <!-- ========== System Tray ========== -->
 <context>
     <name>SystemTray</name>
+    <message><source>Pin Clipboard Image</source><translation>Pin Clipboard Image</translation></message>
+    <message><source>Region Text Recognition</source><translation>Region Text Recognition</translation></message>
+    <message><source>Region Translation</source><translation>Region Translation</translation></message>
+    <message><source>Scan Code</source><translation>Scan Code</translation></message>
+    <message><source>Long Screenshot</source><translation>Long Screenshot</translation></message>
+    <message><source>Capture and Pin</source><translation>Capture and Pin</translation></message>
+    <message><source>Pin Submenu</source><translation>Pin Submenu</translation></message>
     <message>
         <source>jietuba - Click to screenshot</source>
         <translation>jietuba - Click to screenshot</translation>
