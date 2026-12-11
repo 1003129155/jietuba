@@ -333,7 +333,7 @@ void MainApp::setup_pin_tray_updates() {
 
 void MainApp::update_tray_menu() {
     if (!tray_icon) return;
-    tray_icon->setToolTip(tr_text("jietuba - Click to screenshot"));
+    tray_icon->setToolTip(tray_tooltip());
     auto *old_menu = tray_icon->contextMenu();
     tray_icon->setContextMenu(create_tray_menu(this));
     // QSystemTrayIcon does not own its menu.
@@ -428,7 +428,7 @@ void MainApp::setup_tray() {
     if (!QSystemTrayIcon::isSystemTrayAvailable()) show_error_dialog(nullptr, tr_text("Error"), tr_text("System tray not available"));
     tray_icon = new QSystemTrayIcon(this);
     tray_icon->setIcon(create_app_icon());
-    tray_icon->setToolTip(tr_text("jietuba - Click to screenshot"));
+    tray_icon->setToolTip(tray_tooltip());
     tray_icon->setContextMenu(create_tray_menu(this));
     connect(tray_icon, &QSystemTrayIcon::activated, this, &MainApp::on_tray_activated);
     connect(tray_icon, &QSystemTrayIcon::messageClicked, this, [this] {
@@ -476,7 +476,16 @@ void MainApp::notify_update_ready(const ReleaseInfo &release) {
 }
 
 void MainApp::on_tray_activated(QSystemTrayIcon::ActivationReason reason) {
-    if (reason == QSystemTrayIcon::Trigger) start_screenshot();
+    const auto &defaults = config_manager->app_defaults();
+    if (reason == QSystemTrayIcon::Trigger)
+        run_tray_click(this, config_manager->get_tray_click_action(), defaults.value("tray_click_action").toString());
+    else if (reason == QSystemTrayIcon::MiddleClick)
+        run_tray_click(this, config_manager->get_tray_middle_click_action(), defaults.value("tray_middle_click_action").toString());
+}
+
+QString MainApp::tray_tooltip() const {
+    // The tip names the click only while the click takes a screenshot.
+    return config_manager->get_tray_click_action() == "screenshot" ? tr_text("jietuba - Click to screenshot") : tr_text("jietuba");
 }
 
 bool MainApp::activate_blocking_modal() {
@@ -649,7 +658,8 @@ void MainApp::on_settings_accepted(SettingsDialog *accepted_window) {
     if (accepted_window->hotkeys_saved()) update_hotkey(true);
     if (saved.contains("capture_engine_combo")) apply_capture_engine(config_manager->get_capture_engine());
     if (saved.contains("explorer_context_menu")) sync_explorer_menu();
-    if (saved.contains("tray_menu_editor")) update_tray_menu();
+    // The tip names the click action.
+    if (saved.contains("tray_menu_editor") || saved.contains("tray_click_action")) update_tray_menu();
     if (saved.contains("translation_target_combo") && TranslationManager::has_instance())
         TranslationManager::instance()->apply_target_lang(config_manager->get_translation_target_lang());
     if (clipboard_window) {

@@ -249,6 +249,42 @@ private slots:
         QVERIFY(!pause->isVisible() && !pause->isChecked());
     }
 
+    // A click on the tray icon runs the left or middle click's action, and the tip names the click only while
+    // it takes a screenshot; a value this version does not know runs the default.
+    void clicksOnTheTrayIconRunTheirAction() {
+        auto *config = main_app_->config_manager;
+        auto *pins = PinManager::instance();
+        const auto restore = qScopeGuard([this, config, pins] {
+            config->set_tray_click_action("screenshot");
+            config->set_tray_middle_click_action("none");
+            pins->close_all();
+            main_app_->update_tray_menu();
+        });
+        main_app_->setup_tray();
+        pins->create_pin(solid(QSize(60, 40)), QPoint(100, 100), config);
+        QVERIFY(!pins->all_hidden());
+        config->set_tray_middle_click_action("toggle_pins");
+        emit main_app_->tray_icon->activated(QSystemTrayIcon::MiddleClick);
+        QVERIFY(pins->all_hidden());
+        emit main_app_->tray_icon->activated(QSystemTrayIcon::MiddleClick);
+        QVERIFY(!pins->all_hidden());
+        // Unknown: the middle click's default, nothing.
+        config->set_tray_middle_click_action("from_a_later_version");
+        emit main_app_->tray_icon->activated(QSystemTrayIcon::MiddleClick);
+        QVERIFY(!pins->all_hidden());
+        config->set_tray_click_action("toggle_pins");
+        emit main_app_->tray_icon->activated(QSystemTrayIcon::Trigger);
+        QVERIFY(pins->all_hidden());
+        pins->set_all_hidden(false);
+
+        config->set_tray_click_action("none");
+        main_app_->update_tray_menu();
+        QCOMPARE(main_app_->tray_icon->toolTip(), i18n_tr("jietuba", "MainApp"));
+        config->set_tray_click_action("screenshot");
+        main_app_->update_tray_menu();
+        QCOMPARE(main_app_->tray_icon->toolTip(), i18n_tr("jietuba - Click to screenshot", "MainApp"));
+    }
+
     // A release downloaded in the background is announced in the tray; clicking that balloon, and
     // not one shown after it, opens the update window.
     void aDownloadedUpdateIsAnnouncedInTheTray() {

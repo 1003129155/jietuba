@@ -151,4 +151,24 @@ QString item_text(const QString &key) {
     const auto *item = find(key);
     return item ? i18n_tr(item->text, item->context) : key;
 }
+
+const QStringList &click_actions() {
+    static const QStringList actions = [] {
+        QStringList result{NO_ACTION};
+        for (const auto &item : items())
+            if (!item.is_switch && item.key != "pins") result.append(item.key);
+        result << TOGGLE_PINS << OPEN_SETTINGS;
+        return result;
+    }();
+    return actions;
+}
+
+QString click_action_text(const QString &action) {
+    if (action == NO_ACTION) return i18n_tr("No Action", "SettingsDialog");
+    if (action == TOGGLE_PINS) return i18n_tr("Show or Hide All Pins", "SystemTray");
+    if (action == OPEN_SETTINGS) return i18n_tr("Open Settings", "SettingsDialog");
+    // The dropdown is narrower than the menu, so some languages word this item shorter there.
+    if (action == "pin_clipboard") return i18n_tr("Pin Clipboard Image", "TrayClickAction");
+    return item_text(action);
+}
 }

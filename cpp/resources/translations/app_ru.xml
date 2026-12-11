@@ -5,6 +5,8 @@
     <!-- ========== Settings Navigation ========== -->
     <context>
         <name>SettingsDialog</name>
+        <message><source>Click the Tray Icon</source><translation>Щелчок по значку в трее</translation></message>
+        <message><source>Middle-Click the Tray Icon</source><translation>Средний щелчок по значку в трее</translation></message>
         <message><source>Tray</source><translation>Трей</translation></message>
         <message><source>Menu</source><translation>Меню</translation></message>
         <message><source>Show Only When On</source><translation>Только когда включено</translation></message>
@@ -2400,7 +2402,12 @@ Replace it?</source>
     </context>
     <!-- ========== System Tray ========== -->
     <context>
+        <name>TrayClickAction</name>
+        <message><source>Pin Clipboard Image</source><translation>Закрепить из буфера</translation></message>
+    </context>
+    <context>
         <name>SystemTray</name>
+        <message><source>Show or Hide All Pins</source><translation>Скрыть/показать окна</translation></message>
         <message><source>Pin Clipboard Image</source><translation>Закрепить изображение из буфера</translation></message>
         <message><source>Region Text Recognition</source><translation>Текст из области</translation></message>
         <message><source>Region Translation</source><translation>Перевести область</translation></message>

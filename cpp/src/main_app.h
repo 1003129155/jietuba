@@ -168,6 +168,7 @@ private:
     void on_game_mode_changed(bool active);
     void show_hotkey_error(const std::vector<std::pair<QString, QString>> &failed_hotkeys);
     void on_tray_activated(QSystemTrayIcon::ActivationReason reason);
+    QString tray_tooltip() const;
     // While an application-modal window exists no capture layer is created that could
     // not take input; the modal window comes to the front instead.
     bool activate_blocking_modal();

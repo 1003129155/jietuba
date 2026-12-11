@@ -762,6 +762,7 @@ void SettingsDialog::show_pin_shortcuts(bool mouse) {
 void SettingsDialog::reset_screen_annotation_page() { refresh_behavior_controls(true, {}, SCREEN_ANNOTATION_BEHAVIOR_KEYS); }
 
 void SettingsDialog::reset_tray_page() {
+    refresh_behavior_controls(true, {}, TRAY_BEHAVIOR_KEYS);
     if (auto *editor = attr<TrayMenuEditor>("tray_menu_editor")) editor->set_entries(tray_layout::default_layout());
 }
 

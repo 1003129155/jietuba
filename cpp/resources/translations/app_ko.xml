@@ -7,6 +7,8 @@
 <!-- ========== Settings Navigation ========== -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>Click the Tray Icon</source><translation>트레이 아이콘 클릭</translation></message>
+    <message><source>Middle-Click the Tray Icon</source><translation>트레이 아이콘 가운데 클릭</translation></message>
     <message><source>Tray</source><translation>트레이</translation></message>
     <message><source>Menu</source><translation>메뉴</translation></message>
     <message><source>Show Only When On</source><translation>켜져 있을 때만 표시</translation></message>
@@ -2440,7 +2442,12 @@ Replace it?</source>
 
 <!-- ========== System Tray ========== -->
 <context>
+    <name>TrayClickAction</name>
+    <message><source>Pin Clipboard Image</source><translation>고정 이미지 만들기</translation></message>
+</context>
+<context>
     <name>SystemTray</name>
+    <message><source>Show or Hide All Pins</source><translation>고정 창 표시/숨기기</translation></message>
     <message><source>Pin Clipboard Image</source><translation>고정 이미지 만들기</translation></message>
     <message><source>Region Text Recognition</source><translation>영역 텍스트 인식</translation></message>
     <message><source>Region Translation</source><translation>영역 번역</translation></message>

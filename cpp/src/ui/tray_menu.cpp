@@ -174,6 +174,19 @@ void run_tray_action(MainApp *app, const QString &key) {
     else if (captures.contains(key)) app->start_capture({.action = captures.value(key)});
 }
 
+void run_tray_click(MainApp *app, const QString &action, const QString &fallback) {
+    const auto &known = tray_layout::click_actions();
+    const QString chosen = known.contains(action) ? action : fallback;
+    if (chosen == tray_layout::TOGGLE_PINS) {
+        auto *pins = PinManager::instance();
+        pins->set_all_hidden(!pins->all_hidden());
+    } else if (chosen == tray_layout::OPEN_SETTINGS) {
+        app->open_settings();
+    } else if (is_tray_action(chosen)) {
+        run_tray_action(app, chosen);
+    }
+}
+
 QMenu *create_tray_menu(MainApp *app) {
     auto *menu = new CustomTrayMenu();
     menu->setStyleSheet(menu_style());

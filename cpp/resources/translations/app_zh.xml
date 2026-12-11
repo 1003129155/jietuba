@@ -8,6 +8,8 @@
 <!-- ========== Settings Navigation ========== -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>Click the Tray Icon</source><translation>单击托盘图标</translation></message>
+    <message><source>Middle-Click the Tray Icon</source><translation>中键单击托盘图标</translation></message>
     <message><source>Tray</source><translation>托盘</translation></message>
     <message><source>Menu</source><translation>菜单</translation></message>
     <message><source>Show Only When On</source><translation>仅开启时显示</translation></message>
@@ -2401,7 +2403,12 @@ Replace it?</source>
 
 <!-- ========== System Tray ========== -->
 <context>
+    <name>TrayClickAction</name>
+    <message><source>Pin Clipboard Image</source><translation>生成钉图</translation></message>
+</context>
+<context>
     <name>SystemTray</name>
+    <message><source>Show or Hide All Pins</source><translation>显示/隐藏所有钉图</translation></message>
     <message><source>Pin Clipboard Image</source><translation>生成钉图</translation></message>
     <message><source>Region Text Recognition</source><translation>区域识别文字</translation></message>
     <message><source>Region Translation</source><translation>区域翻译</translation></message>

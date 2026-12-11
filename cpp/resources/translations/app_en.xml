@@ -8,6 +8,8 @@
 <!-- ========== Settings Navigation ========== -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>Click the Tray Icon</source><translation>Click the Tray Icon</translation></message>
+    <message><source>Middle-Click the Tray Icon</source><translation>Middle-Click the Tray Icon</translation></message>
     <message><source>Tray</source><translation>Tray</translation></message>
     <message><source>Menu</source><translation>Menu</translation></message>
     <message><source>Show Only When On</source><translation>Only When On</translation></message>
@@ -2381,7 +2383,12 @@ Replace it?</translation>
 
 <!-- ========== System Tray ========== -->
 <context>
+    <name>TrayClickAction</name>
+    <message><source>Pin Clipboard Image</source><translation>Pin Clipboard Image</translation></message>
+</context>
+<context>
     <name>SystemTray</name>
+    <message><source>Show or Hide All Pins</source><translation>Show or Hide All Pins</translation></message>
     <message><source>Pin Clipboard Image</source><translation>Pin Clipboard Image</translation></message>
     <message><source>Region Text Recognition</source><translation>Region Text Recognition</translation></message>
     <message><source>Region Translation</source><translation>Region Translation</translation></message>

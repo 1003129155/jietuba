@@ -418,3 +418,6 @@ SETTING(preload_clipboard, "app/preload_clipboard", bool, true, Import, Gen, Gen
 SETTING(screenshot_info_hide_on_drag, "app/screenshot_info_hide_on_drag", bool, false, Import, Gen, Gen)
 // The tray menu's items, order and separators as tray_layout JSON; empty for the default.
 SETTING(tray_menu_layout, "tray/menu_layout", QString, "", Import, Gen, Gen)
+// What clicking the tray icon runs: one of tray_layout::click_actions().
+SETTING(tray_click_action, "tray/click_action", QString, "screenshot", Import, Gen, Gen)
+SETTING(tray_middle_click_action, "tray/middle_click_action", QString, "none", Import, Gen, Gen)

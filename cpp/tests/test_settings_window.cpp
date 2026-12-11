@@ -1353,6 +1353,37 @@ private slots:
         dialog.hide();
     }
 
+    // The tray icon's left and middle click each run what the page picks: nothing, an item that runs
+    // something, showing or hiding the pins, or the settings; Reset This Page brings back screenshot and nothing.
+    void trayClickActionsArePickedOnThePage() {
+        const auto restore = qScopeGuard([this] {
+            config_->set_tray_click_action("screenshot");
+            config_->set_tray_middle_click_action("none");
+        });
+        QCOMPARE(tray_layout::click_actions(),
+                 (QStringList{"none", "screenshot", "delayed_screenshot", "screen_recording", "clipboard", "translation", "screen_annotation", "pin_clipboard",
+                              "capture_ocr", "capture_translate", "capture_scan_code", "capture_long_screenshot", "capture_pin", "toggle_pins", "settings"}));
+        QCOMPARE(tray_layout::click_action_text("none"), settings_tr("No Action"));
+        QCOMPARE(tray_layout::click_action_text("capture_ocr"), tray_layout::item_text("capture_ocr"));
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.on_nav_changed(13, "tray");
+        auto *click = qobject_cast<QComboBox *>(dialog.behavior_control("tray_click_action"));
+        auto *middle = qobject_cast<QComboBox *>(dialog.behavior_control("tray_middle_click_action"));
+        QVERIFY(click && middle);
+        QCOMPARE(click->count(), static_cast<int>(tray_layout::click_actions().size()));
+        QCOMPARE(click->currentData().toString(), QString("screenshot"));
+        QCOMPARE(middle->currentData().toString(), QString("none"));
+        middle->setCurrentIndex(middle->findData("toggle_pins"));
+        click->setCurrentIndex(click->findData("capture_ocr"));
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(dialog.saved_keys().contains("tray_click_action"));
+        QCOMPARE(config_->get_tray_middle_click_action(), QString("toggle_pins"));
+        QCOMPARE(config_->get_tray_click_action(), QString("capture_ocr"));
+        reset_page(dialog);
+        QCOMPARE(config_->get_tray_click_action(), QString("screenshot"));
+        QCOMPARE(config_->get_tray_middle_click_action(), QString("none"));
+    }
+
     // The tray rows follow the window scale, not the panel scale.
     void trayRowsFollowTheWindowScale() {
         const auto restore = qScopeGuard([] {
@@ -1969,27 +2000,32 @@ private slots:
                 dialog.build_all_pages();
                 dialog.resize(0, dialog.height());
                 dialog.show();
-                dialog.on_nav_changed(1, "capture");
-                QApplication::processEvents();
-                for (const char *title : {"Image Quality", "PNG Compression", "PDF Page Size", "Line Snap Angle with Shift"}) {
-                    const QString where = QString("%1 at %2%%, %3").arg(code).arg(percent).arg(settings_tr(title));
-                    SettingCard *card = nullptr;
-                    for (auto *candidate : dialog.findChildren<SettingCard *>())
-                        if (candidate->titleLabel->text() == settings_tr(title)) card = candidate;
-                    QVERIFY2(card && card->isVisible(), qPrintable(where));
-                    QVERIFY2(card->width() >= card->layout()->totalMinimumSize().width(), qPrintable(where + ": the card is squeezed"));
-                    QVERIFY2(card->titleLabel->width() >= card->titleLabel->sizeHint().width(), qPrintable(where + ": the title is cut"));
-                    QVERIFY2(card->contentLabel->height() >= card->contentLabel->heightForWidth(card->contentLabel->width()), qPrintable(where + ": the caption is cut"));
-                    for (auto *combo : card->findChildren<ComboBox *>()) {
-                        const QFontMetrics metrics(combo->font());
-                        for (int index = 0; index < combo->count(); ++index) {
-                            const int needs = metrics.horizontalAdvance(combo->itemText(index)) + widget_scaled(combo, 2 * INPUT_PADDING_H + 18);
-                            QVERIFY2(combo->width() >= needs, qPrintable(QString("%1: %2 needs %3, has %4").arg(where, combo->itemText(index)).arg(needs).arg(combo->width())));
+                const std::pair<std::pair<int, const char *>, QList<const char *>> pages[] = {
+                    {{1, "capture"}, {"Image Quality", "PNG Compression", "PDF Page Size", "Line Snap Angle with Shift"}},
+                    {{13, "tray"}, {"Click the Tray Icon", "Middle-Click the Tray Icon"}}};
+                for (const auto &[page, titles] : pages) {
+                    dialog.on_nav_changed(page.first, page.second);
+                    QApplication::processEvents();
+                    for (const char *title : titles) {
+                        const QString where = QString("%1 at %2%%, %3").arg(code).arg(percent).arg(settings_tr(title));
+                        SettingCard *card = nullptr;
+                        for (auto *candidate : dialog.findChildren<SettingCard *>())
+                            if (candidate->titleLabel->text() == settings_tr(title)) card = candidate;
+                        QVERIFY2(card && card->isVisible(), qPrintable(where));
+                        QVERIFY2(card->width() >= card->layout()->totalMinimumSize().width(), qPrintable(where + ": the card is squeezed"));
+                        QVERIFY2(card->titleLabel->width() >= card->titleLabel->sizeHint().width(), qPrintable(where + ": the title is cut"));
+                        QVERIFY2(card->contentLabel->height() >= card->contentLabel->heightForWidth(card->contentLabel->width()), qPrintable(where + ": the caption is cut"));
+                        for (auto *combo : card->findChildren<ComboBox *>()) {
+                            const QFontMetrics metrics(combo->font());
+                            for (int index = 0; index < combo->count(); ++index) {
+                                const int needs = metrics.horizontalAdvance(combo->itemText(index)) + widget_scaled(combo, 2 * INPUT_PADDING_H + 18);
+                                QVERIFY2(combo->width() >= needs, qPrintable(QString("%1: %2 needs %3, has %4").arg(where, combo->itemText(index)).arg(needs).arg(combo->width())));
+                            }
                         }
-                    }
-                    for (auto *slider : card->findChildren<ValueSlider *>()) {
-                        QVERIFY2(slider->valueLabel()->width() >= slider->valueLabel()->sizeHint().width(), qPrintable(where + ": the value is cut"));
-                        QVERIFY2(slider->slider()->width() >= slider->slider()->minimumWidth(), qPrintable(where + ": the slider is squeezed"));
+                        for (auto *slider : card->findChildren<ValueSlider *>()) {
+                            QVERIFY2(slider->valueLabel()->width() >= slider->valueLabel()->sizeHint().width(), qPrintable(where + ": the value is cut"));
+                            QVERIFY2(slider->slider()->width() >= slider->slider()->minimumWidth(), qPrintable(where + ": the slider is squeezed"));
+                        }
                     }
                 }
             }

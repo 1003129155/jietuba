@@ -4,6 +4,8 @@
 <!-- 繁体中文（台湾），以简体中文为底稿转换校正 -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>Click the Tray Icon</source><translation>點擊托盤圖示</translation></message>
+    <message><source>Middle-Click the Tray Icon</source><translation>中鍵點擊托盤圖示</translation></message>
     <message><source>Tray</source><translation>托盤</translation></message>
     <message><source>Menu</source><translation>選單</translation></message>
     <message><source>Show Only When On</source><translation>僅開啟時顯示</translation></message>
@@ -2397,7 +2399,12 @@ Replace it?</source>
     </message>
 </context>
 <context>
+    <name>TrayClickAction</name>
+    <message><source>Pin Clipboard Image</source><translation>建立釘圖</translation></message>
+</context>
+<context>
     <name>SystemTray</name>
+    <message><source>Show or Hide All Pins</source><translation>顯示/隱藏所有釘圖</translation></message>
     <message><source>Pin Clipboard Image</source><translation>建立釘圖</translation></message>
     <message><source>Region Text Recognition</source><translation>區域辨識文字</translation></message>
     <message><source>Region Translation</source><translation>區域翻譯</translation></message>

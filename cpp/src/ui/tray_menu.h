@@ -25,6 +25,8 @@ protected:
 bool is_tray_action(const QString &key);
 // Runs a tray_layout action item.
 void run_tray_action(MainApp *app, const QString &key);
+// Runs one of tray_layout::click_actions(); anything else runs fallback.
+void run_tray_click(MainApp *app, const QString &action, const QString &fallback);
 // The menu as the stored layout arranges it, with Settings and Exit at the end.
 QMenu *create_tray_menu(MainApp *app);
 }

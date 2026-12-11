@@ -36,5 +36,13 @@ QJsonArray load(const ToolSettingsManager &config);
 void save(ToolSettingsManager &config, const QJsonValue &entries);
 // The item's text in the tray menu, without a hotkey or count.
 QString item_text(const QString &key);
+
+inline const QString NO_ACTION = "none";
+inline const QString TOGGLE_PINS = "toggle_pins";
+inline const QString OPEN_SETTINGS = "settings";
+// What a click on the tray icon can run: nothing, an item that runs something, showing or hiding all
+// pins, or the settings. Switches are left out: a click on the icon would change one unseen.
+const QStringList &click_actions();
+QString click_action_text(const QString &action);
 }
 }
