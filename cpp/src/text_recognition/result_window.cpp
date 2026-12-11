@@ -45,6 +45,12 @@
 #include <QVBoxLayout>
 #include <cmath>
 #include <utility>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace jietuba {
 namespace {
@@ -551,10 +557,40 @@ void TextRecognitionWindow::place() {
     const auto &available = screen.available;
     const bool beside = original_view && original_switch->isChecked();
     const int image_width = dialog_scaled(OriginalImageView::WIDTH);
-    const int width = beside ? image_width + splitter->handleWidth() + dialog_scaled(RESULT_WIDTH_BESIDE_IMAGE) : dialog_scaled(WIDTH);
-    resize(std::min(width, available.width()), std::min(dialog_scaled(HEIGHT), available.height()));
+    int width = beside ? image_width + splitter->handleWidth() + dialog_scaled(RESULT_WIDTH_BESIDE_IMAGE) : dialog_scaled(WIDTH);
+    int height = dialog_scaled(HEIGHT);
+    if (const auto kept = text_placement::parse_size(beside ? manager->get_ocr_result_size_with_original() : manager->get_ocr_result_size())) {
+        width = dialog_scaled(kept->width());
+        height = dialog_scaled(kept->height());
+    }
+    resize(std::min(width, available.width()), std::min(height, available.height()));
     move(text_placement::window_position(position, size(), screen, anchor_, cursor, last_center));
     if (original_view) set_original_visible(beside);
+}
+
+void TextRecognitionWindow::remember_size() const {
+    if (isMaximized() || isFullScreen()) return;
+    const double factor = get_dialog_scale().factor();
+    const auto size = text_placement::format_size({static_cast<int>(std::lround(width() / factor)), static_cast<int>(std::lround(height() / factor))});
+    auto *manager = get_tool_settings_manager();
+    if (original_switch && original_switch->isChecked())
+        manager->set_ocr_result_size_with_original(size);
+    else
+        manager->set_ocr_result_size(size);
+}
+
+bool TextRecognitionWindow::nativeEvent(const QByteArray &event_type, void *message, qintptr *result) {
+#ifdef Q_OS_WIN
+    const auto *msg = event_type == "windows_generic_MSG" ? static_cast<MSG *>(message) : nullptr;
+    if (msg && internalWinId() && msg->hwnd == reinterpret_cast<HWND>(internalWinId())) {
+        // WM_SIZING comes only from dragging an edge, so the window widening itself or snapping does not count.
+        if (msg->message == WM_SIZING)
+            resized_by_edge_ = true;
+        else if (msg->message == WM_EXITSIZEMOVE && std::exchange(resized_by_edge_, false))
+            remember_size();
+    }
+#endif
+    return FrostedFramelessDialog::nativeEvent(event_type, message, result);
 }
 
 void TextRecognitionWindow::set_original_visible(bool visible) {

@@ -52,6 +52,12 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 using namespace jietuba;
 
@@ -122,6 +128,20 @@ QImage plain_image(int width = 400, int height = 200) {
     image.fill(Qt::white);
     return image;
 }
+
+#ifdef Q_OS_WIN
+// Reaches the window's native event handler the way the system's sizing loop does.
+struct NativeMessages : TextRecognitionWindow {
+    using TextRecognitionWindow::TextRecognitionWindow;
+    void post(UINT message, qintptr handle_offset = 0) {
+        MSG msg{};
+        msg.hwnd = reinterpret_cast<HWND>(internalWinId() + handle_offset);
+        msg.message = message;
+        qintptr result = 0;
+        nativeEvent("windows_generic_MSG", &msg, &result);
+    }
+};
+#endif
 
 QRectF area_bounds(const QVector<QPolygonF> &areas) {
     QRectF bounds;
@@ -1779,6 +1799,96 @@ private slots:
         QVERIFY(!bare.original_switch);
         QVERIFY(!bare.original_view);
     }
+
+    void theWindowOpensAtTheSizeLastDragged() {
+        const auto restore = qScopeGuard([] { get_dialog_scale().set_percent(100); });
+        config_->set_ocr_show_original(false);
+        const int available_width = QApplication::primaryScreen()->availableGeometry().width();
+        const int available_height = QApplication::primaryScreen()->availableGeometry().height();
+        {
+            TextRecognitionWindow window(plain_image());
+            QCOMPARE(window.size(), QSize(std::min(dialog_scaled(TextRecognitionWindow::WIDTH), available_width), std::min(dialog_scaled(TextRecognitionWindow::HEIGHT), available_height)));
+        }
+        // Kept before window scaling: 125% opens it a quarter larger.
+        config_->set_ocr_result_size("620,470");
+        for (const int percent : {100, 125}) {
+            get_dialog_scale().set_percent(percent);
+            TextRecognitionWindow window(plain_image());
+            QCOMPARE(window.size(), QSize(std::min(dialog_scaled(620), available_width), std::min(dialog_scaled(470), available_height)));
+        }
+        get_dialog_scale().set_percent(100);
+        // A screen too small for it gets the screen; a value that is no size is ignored.
+        config_->set_ocr_result_size("9000,9000");
+        {
+            TextRecognitionWindow window(plain_image());
+            QCOMPARE(window.size(), QSize(available_width, available_height));
+        }
+        config_->set_ocr_result_size("wide");
+        {
+            TextRecognitionWindow window(plain_image());
+            QCOMPARE(window.size(), QSize(std::min(dialog_scaled(TextRecognitionWindow::WIDTH), available_width), std::min(dialog_scaled(TextRecognitionWindow::HEIGHT), available_height)));
+        }
+        // With the original image beside the result it has a size of its own.
+        config_->set_ocr_result_size("620,470");
+        config_->set_ocr_show_original(true);
+        {
+            TextRecognitionWindow window(plain_image());
+            QVERIFY(window.original_switch->isChecked());
+            QCOMPARE(window.height(), std::min(dialog_scaled(TextRecognitionWindow::HEIGHT), available_height));
+        }
+        config_->set_ocr_result_size_with_original("780,450");
+        {
+            TextRecognitionWindow window(plain_image());
+            QCOMPARE(window.height(), 450);
+            QCOMPARE(window.width(), std::max(std::min(780, available_width), window.minimumSizeHint().width()));
+        }
+    }
+
+#ifdef Q_OS_WIN
+    void draggingAnEdgeKeepsTheSize() {
+        const auto restore = qScopeGuard([] { get_dialog_scale().set_percent(100); });
+        config_->set_ocr_show_original(false);
+        NativeMessages window(plain_image());
+        QVERIFY(window.internalWinId());
+        // A move or a snap ends the same way but never drags an edge.
+        window.resize(dialog_scaled(700), dialog_scaled(500));
+        window.post(WM_EXITSIZEMOVE);
+        QVERIFY(config_->get_ocr_result_size().isEmpty());
+        window.post(WM_SIZING);
+        window.post(WM_EXITSIZEMOVE);
+        QCOMPARE(config_->get_ocr_result_size(), QString("700,500"));
+        // Each drag counts once.
+        config_->set_ocr_result_size("");
+        window.post(WM_EXITSIZEMOVE);
+        QVERIFY(config_->get_ocr_result_size().isEmpty());
+        // Kept before window scaling.
+        get_dialog_scale().set_percent(125);
+        window.resize(dialog_scaled(720), dialog_scaled(520));
+        window.post(WM_SIZING);
+        window.post(WM_EXITSIZEMOVE);
+        QCOMPARE(config_->get_ocr_result_size(), QString("720,520"));
+        get_dialog_scale().set_percent(100);
+        // Another window's messages are not this one's.
+        config_->set_ocr_result_size("");
+        window.post(WM_SIZING, 1);
+        window.post(WM_EXITSIZEMOVE, 1);
+        window.post(WM_EXITSIZEMOVE);
+        QVERIFY(config_->get_ocr_result_size().isEmpty());
+        // With the original image beside the result the size goes to its own entry.
+        window.original_switch->setChecked(true);
+        window.resize(dialog_scaled(1000), dialog_scaled(540));
+        window.post(WM_SIZING);
+        window.post(WM_EXITSIZEMOVE);
+        QCOMPARE(config_->get_ocr_result_size_with_original(), QString("1000,540"));
+        QVERIFY(config_->get_ocr_result_size().isEmpty());
+        // A maximized window's size is the screen's, not the user's.
+        config_->set_ocr_result_size_with_original("");
+        window.setWindowState(Qt::WindowMaximized);
+        window.post(WM_SIZING);
+        window.post(WM_EXITSIZEMOVE);
+        QVERIFY(config_->get_ocr_result_size_with_original().isEmpty());
+    }
+#endif
 
     void textOnlyResultsShowNoTableSwitch() {
         auto *window = new TextRecognitionWindow(blank_image());

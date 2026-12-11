@@ -1,8 +1,20 @@
 #include "text_recognition/placement.h"
 #include <QString>
+#include <QStringList>
 #include <algorithm>
 
 namespace jietuba::text_placement {
+std::optional<QSize> parse_size(const QString &text) {
+    const auto parts = text.split(',');
+    if (parts.size() != 2) return std::nullopt;
+    bool ok_width = false, ok_height = false;
+    const int width = parts[0].trimmed().toInt(&ok_width), height = parts[1].trimmed().toInt(&ok_height);
+    if (!ok_width || !ok_height || width <= 0 || height <= 0) return std::nullopt;
+    return QSize(width, height);
+}
+
+QString format_size(const QSize &size) { return QString("%1,%2").arg(size.width()).arg(size.height()); }
+
 namespace {
 int clamp(int value, int low, int high) { return std::max(low, std::min(value, high)); }
 

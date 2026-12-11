@@ -201,6 +201,10 @@ SETTING(ocr_close_after_copy, "app/ocr_close_after_copy", bool, false, Internal,
 SETTING(ocr_result_view, "app/ocr_result_view", QString, "text", Internal, Gen, Gen)
 // Whether the result window shows the original image beside the result.
 SETTING(ocr_show_original, "app/ocr_show_original", bool, true, Internal, Gen, Gen)
+// The result window's size as last dragged, "width,height" before window scaling; kept apart for opening
+// without and with the original image beside the result.
+SETTING(ocr_result_size, "app/ocr_result_size", QString, "", Internal, Gen, Gen)
+SETTING(ocr_result_size_with_original, "app/ocr_result_size_with_original", QString, "", Internal, Gen, Gen)
 // The result's share, in percent, of the height with the translation below it or of the width beside it.
 SETTING(ocr_translation_split, "app/ocr_translation_split", int, 50, Internal, Gen, Gen)
 // Whether the result window's translation shows beside the result rather than below it.

@@ -119,11 +119,16 @@ protected:
     void showEvent(QShowEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
+    // Dragging an edge ends with the new size kept for the next window.
+    bool nativeEvent(const QByteArray &event_type, void *message, qintptr *result) override;
 private:
     void apply_theme();
     void apply_text_theme();
-    // Places by the configured position, shrinking on small screens.
+    // Places by the configured position at the size last dragged, else the default, shrinking on small screens.
     void place();
+    // Keeps the size for the window opened the same way (with the original image beside the result or without).
+    void remember_size() const;
+    bool resized_by_edge_ = false;
     void on_toggle_pin(bool checked);
     void update_pin_tooltip();
     void show_layout_menu();
