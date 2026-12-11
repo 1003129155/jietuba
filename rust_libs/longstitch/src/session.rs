@@ -409,8 +409,6 @@ pub struct StitchSession {
     last_frame: Vec<u64>,
     /// 最近接上的一帧（第 0 行在 `position`）的像素，按分段比较时用来认出这一帧里原地没变的部分。
     placed_frame: Vec<u8>,
-    /// 上一次推入的帧没接上时它的像素，接上了就是 `placed_frame`，这里为空。
-    unplaced_frame: Vec<u8>,
     /// 最近一次真正挪了位置的帧所用的固定栏行数；还没挪过时为 `None`。
     settled_bars: Option<(usize, usize)>,
 }
@@ -440,7 +438,6 @@ impl StitchSession {
             last_move: None,
             last_frame: Vec::new(),
             placed_frame: Vec::new(),
-            unplaced_frame: Vec::new(),
             settled_bars: None,
         })
     }
@@ -480,7 +477,6 @@ impl StitchSession {
 
         if self.rows.len() == 0 {
             self.placed_frame = frame.clone();
-            self.unplaced_frame = Vec::new();
             self.segments = vec![frame];
             self.last_frame = frame_rows.exact.clone();
             self.rows = frame_rows;
@@ -533,19 +529,12 @@ impl StitchSession {
             }
         }
         self.last_frame = frame_rows.exact.clone();
-        let ((placement, kind), bars) = match located {
-            Ok(found) => found,
-            Err(e) => {
-                self.unplaced_frame = frame;
-                return Err(e);
-            }
-        };
+        let ((placement, kind), bars) = located?;
         if placement.top() != self.position as isize {
             self.settled_bars = Some(bars);
         }
         let outcome = self.commit(placement, kind, &frame, &frame_rows);
         self.placed_frame = frame;
-        self.unplaced_frame = Vec::new();
         Ok(outcome)
     }
 
@@ -662,7 +651,6 @@ impl StitchSession {
         self.last_move = None;
         self.last_frame = Vec::new();
         self.placed_frame = Vec::new();
-        self.unplaced_frame = Vec::new();
         self.settled_bars = None;
     }
 
@@ -710,10 +698,10 @@ impl StitchSession {
     }
 
     /// 帧里两侧有不跟着滚的侧栏时，去掉侧栏后参与比较的列；没有时为 None。
-    /// 侧栏是两侧与上一次推入的帧完全相同、中间却变了的列，只去掉其中上下有起伏的：一色的列错开多少行都一样，留着无妨。
+    /// 侧栏是两侧与最近接上的一帧完全相同、中间却变了的列，只去掉其中上下有起伏的：一色的列错开多少行都一样，留着无妨。
     /// 剩下的列不到三分之一时不算，那是原地变了一小块（闪烁的光标、播放的视频）。
     fn moving_columns(&self, frame: &[u8]) -> Option<(usize, usize)> {
-        let last = if self.unplaced_frame.is_empty() { &self.placed_frame } else { &self.unplaced_frame };
+        let last = &self.placed_frame;
         let (stride, end) = (self.stride(), self.full_cols().1);
         if last.len() != frame.len() {
             return None;
