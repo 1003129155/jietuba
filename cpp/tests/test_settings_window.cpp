@@ -927,11 +927,12 @@ private slots:
         dialog.on_nav_changed(1, "capture");
         dialog.show();
         auto *combo = dialog.attr<QComboBox>("ocr_engine_combo");
-        auto *card = dialog.attr<QWidget>("ocr_unavailable_card");
+        auto *card = dialog.attr<SettingCard>("ocr_unavailable_card");
         QVERIFY(combo && card);
         QTRY_VERIFY(combo->property("queried").toBool());
         QCOMPARE(combo->findData(OCRManager::ENGINE_ONEOCR), -1);
         QVERIFY(!card->isHidden());
+        QCOMPARE(card->titleLabel->text(), settings_tr("Text recognition unavailable"));
         dialog.on_nav_changed(11, "pin");
         auto *ocr_toggle = dialog.attr<SwitchSettingCard>("ocr_enable_toggle");
         QVERIFY(ocr_toggle);
@@ -1204,7 +1205,7 @@ private slots:
         QCOMPARE(menu.actions().size(), 2);
         auto *ocr = menu.actions().first();
         auto *code = menu.actions().last();
-        QCOMPARE(ocr->text(), settings_tr("Copy Recognized Text Directly"));
+        QCOMPARE(ocr->text(), settings_tr("Copy Text or Formula Results Directly"));
         QCOMPARE(code->text(), QString("Copy Scanned Code Directly"));
         {
             // Out of the settings page the code switch has a text of its own that names scanning.
@@ -1275,7 +1276,7 @@ private slots:
         QVERIFY(is_switch("ocr_copy_directly") && is_switch("global_hotkeys_disabled") && !is_switch("screenshot") && !is_switch("pins"));
         // Switches with no place but the tray cannot be hidden.
         QVERIFY(!can_hide("global_hotkeys_disabled") && !can_hide("pause_hotkeys_in_games") && can_hide("clipboard_monitor") && can_hide("screenshot"));
-        QCOMPARE(item_text("ocr_copy_directly"), settings_tr("Copy Recognized Text Directly"));
+        QCOMPARE(item_text("ocr_copy_directly"), settings_tr("Copy Text or Formula Results Directly"));
 
         const QJsonArray stored{line, entry("pins", SHOW), entry("unknown", SHOW), line, line, entry("translation", WHEN_ON),
                                 entry("clipboard_monitor", WHEN_ON), entry("global_hotkeys_disabled", HIDE), entry("pins", HIDE),
@@ -1618,6 +1619,43 @@ private slots:
         config_->set_global_hotkeys("clipboard", {"", "", "", ""});
     }
 
+    void formulaHotkeysStartEmptyPreserveConflictsAndRoundTrip() {
+        QSettings settings(dir_.filePath("formula-keys.ini"), QSettings::IniFormat);
+        settings.clear();
+        settings.setValue("app/translation_hotkey", "ctrl+alt+shift+f6");
+        ToolSettingsManager config(settings);
+        SettingsDialog dialog(&config, config.get_hotkey());
+        const QStringList empty{"", "", "", ""};
+        QCOMPARE(texts_of(slots_of(dialog, "formula_hotkey_edit")), empty);
+        auto *edit = dialog.attr<HotkeyEdit>("formula_hotkey_edit_4");
+        answer_next(false);
+        edit->setText("ctrl+alt+shift+f6");
+        QVERIFY(edit->text().isEmpty());
+        edit->setText("ctrl+alt+shift+f7");
+        auto *inapp = dialog.inapp_edit("inapp_formula_recognize");
+        QVERIFY(inapp && inapp->text().isEmpty());
+        inapp->setText("ctrl+f8");
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config.get_inapp_shortcut("inapp_formula_recognize"), QString("ctrl+f8"));
+        QCOMPARE(config.get_global_hotkeys("translation").first(), QString("ctrl+alt+shift+f6"));
+        settings.sync();
+        QSettings reopened(settings.fileName(), QSettings::IniFormat);
+        QCOMPARE(ToolSettingsManager(reopened).get_global_hotkeys("formula").last(), edit->text());
+        QCOMPARE(settings_transfer::read_settings_file(settings.fileName()).value("app/formula_hotkey_4").toString(), edit->text());
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("inapp/inapp_formula_recognize"));
+        QCOMPARE(get_capture_mouse_binding(&config, "formula_recognize"), QString());
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/mouse_capture_formula_recognize"));
+        dialog.on_nav_changed(10, "mouse");
+        auto *mouse = qobject_cast<MouseBindingEditor *>(dialog.behavior_control("mouse_capture_formula_recognize"));
+        QVERIFY(mouse && mouse->currentData().isEmpty());
+        mouse->setBinding("ctrl+right");
+        edit->setText("");
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config.get_global_hotkeys("formula"), empty);
+        QCOMPARE(get_capture_mouse_binding(&config, "formula_recognize"), QString("ctrl+right"));
+        QCOMPARE(get_capture_mouse_binding(&config, "close"), QString("right"));
+    }
+
     // A global hotkey another one already uses asks before moving it; declining puts back the saved value.
     void aGlobalHotkeyInUseAsksBeforeMoving() {
         const auto restore = qScopeGuard([this] {
@@ -1802,26 +1840,36 @@ private slots:
     }
 
     // Off by default; saved, reloaded, imported and conflict-checked like the other actions.
-    void globalMouseScanBindingPersistsAndRejectsConflicts() {
-        const auto saved = config_->get_quick_capture_scan_code();
-        const auto restore = qScopeGuard([&] { config_->set_quick_capture_scan_code(saved); });
-        config_->set_quick_capture_scan_code("");
+    void globalMouseRecognitionBindingPersistsAndRejectsConflicts_data() {
+        QTest::addColumn<QString>("action");
+        QTest::addColumn<QString>("icon");
+        QTest::newRow("scan") << QString("scan_code") << QString::fromUtf8("扫码.svg");
+        QTest::newRow("formula") << QString("formula_recognize") << QString("formula.svg");
+    }
+
+    void globalMouseRecognitionBindingPersistsAndRejectsConflicts() {
+        QFETCH(QString, action);
+        QFETCH(QString, icon);
+        const QString key = "quick_capture_" + action;
+        const auto saved = get_quick_capture_binding(config_, action);
+        const auto restore = qScopeGuard([&] { config_->set_app_setting(key, saved); });
+        settings_->remove("app/" + key);
         SettingsDialog dialog(config_, config_->get_hotkey());
         dialog.on_nav_changed(10, "mouse");
-        auto *scan = qobject_cast<MouseBindingEditor *>(dialog.behavior_control("quick_capture_scan_code"));
-        QVERIFY(scan);
-        QVERIFY(scan->currentData().isEmpty());
-        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/quick_capture_scan_code"));
-        QVERIFY(!ResourceManager::get_icon_by_name(QString::fromUtf8("扫码.svg")).isNull());
-        scan->setBinding("ctrl+alt+dragright");
+        auto *binding_editor = qobject_cast<MouseBindingEditor *>(dialog.behavior_control(key));
+        QVERIFY(binding_editor);
+        QVERIFY(binding_editor->currentData().isEmpty());
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/" + key));
+        QVERIFY(!ResourceManager::get_icon_by_name(icon).isNull());
+        binding_editor->setBinding("ctrl+alt+dragright");
         QVERIFY(dialog.apply_settings());
-        QCOMPARE(config_->get_quick_capture_scan_code(), QString("ctrl+alt+dragright"));
+        QCOMPARE(get_quick_capture_binding(config_, action), QString("ctrl+alt+dragright"));
         settings_->sync();
         QSettings reloaded(settings_->fileName(), QSettings::IniFormat);
         ToolSettingsManager fresh(reloaded);
-        QCOMPARE(get_quick_capture_binding(&fresh, "scan_code"), QString("ctrl+alt+dragright"));
+        QCOMPARE(get_quick_capture_binding(&fresh, action), QString("ctrl+alt+dragright"));
         const auto bindings = get_quick_capture_bindings(&fresh);
-        const auto found = std::find_if(bindings.begin(), bindings.end(), [](const auto &entry) { return entry.second == "scan_code"; });
+        const auto found = std::find_if(bindings.begin(), bindings.end(), [&](const auto &entry) { return entry.second == action; });
         QVERIFY(found != bindings.end());
         QCOMPARE(found->first.first, (QStringList{"alt", "ctrl"}));
         QCOMPARE(found->first.second, QString("right"));
@@ -1829,13 +1877,13 @@ private slots:
         auto *pin = qobject_cast<MouseBindingEditor *>(dialog.behavior_control("quick_capture_pin"));
         QVERIFY(pin && !pin->currentData().isEmpty());
         answer_next(true);
-        scan->setBinding(pin->currentData());
+        binding_editor->setBinding(pin->currentData());
         QVERIFY(dialog.apply_settings());
-        QCOMPARE(scan->currentData(), QString("ctrl+alt+dragright"));
-        QCOMPARE(config_->get_quick_capture_scan_code(), QString("ctrl+alt+dragright"));
-        scan->setBinding("");
+        QCOMPARE(binding_editor->currentData(), QString("ctrl+alt+dragright"));
+        QCOMPARE(get_quick_capture_binding(config_, action), QString("ctrl+alt+dragright"));
+        binding_editor->setBinding("");
         QVERIFY(dialog.apply_settings());
-        for (const auto &binding : get_quick_capture_bindings(config_)) QVERIFY(binding.second != "scan_code");
+        for (const auto &binding : get_quick_capture_bindings(config_)) QVERIFY(binding.second != action);
     }
 
     void globalLongScreenshotDefaultsPreserveOlderMouseBindings() {
@@ -3012,6 +3060,30 @@ private slots:
         config_->set_hotkey_2("");
     }
 
+    void wizardReservesFormulaAndOtherHiddenHotkeys() {
+        QSettings settings(dir_.filePath("wizard-formula.ini"), QSettings::IniFormat);
+        settings.clear();
+        ToolSettingsManager config(settings);
+        const QStringList formula{"ctrl+alt+f9", "", "", "ctrl+f10"};
+        config.set_global_hotkeys("formula", formula);
+        config.set_hotkey_2("f1");
+        HotkeyPage page(&config);
+        auto *capture = page.findChild<HotkeyEdit *>();
+        QVERIFY(capture);
+        for (const auto &key : {"Alt+Ctrl+F9", "Ctrl+F10", "F1"}) {
+            capture->setText(key);
+            QVERIFY(!capture->validation_error().isEmpty());
+            page.save();
+            QCOMPARE(config.get_hotkey(), QString("ctrl+1"));
+        }
+        capture->setText("ctrl+f11");
+        QVERIFY(capture->validation_error().isEmpty());
+        page.save();
+        QCOMPARE(config.get_hotkey(), QString("ctrl+f11"));
+        QCOMPARE(config.get_global_hotkeys("formula"), formula);
+        QCOMPARE(config.get_hotkey_2(), QString("f1"));
+    }
+
     // Saving off greys out the folder; the folder is written with the page.
     void wizardStoragePageSavesTheScreenshotFolder() {
         const QString folder = dir_.filePath("shots");
@@ -3088,7 +3160,7 @@ private slots:
         config_->set_app_setting("quick_capture_scan_code", "ctrl+alt+dragright");
         MouseShortcutPage page(config_);
         const auto editors = page.findChildren<MouseBindingEditor *>();
-        QCOMPARE(editors.size(), 8);
+        QCOMPARE(editors.size(), qsizetype(QUICK_CAPTURE_ACTIONS().size()));
         const auto copy = editors[0], pin = editors[1], ocr = editors[3];
         QCOMPARE(pin->currentData(), QString("win+dragleft"));
         QLabel *conflict = nullptr;
@@ -3118,7 +3190,11 @@ private slots:
         editors[5]->setBinding("alt+win+dragx1");
         editors[6]->setBinding("ctrl+win+dragx2");
         editors[7]->setBinding("ctrl+alt+dragmiddle");
+        auto *formula = page.findChild<MouseBindingEditor *>("WizardMouse_formula_recognize");
+        QVERIFY(formula && formula->currentData().isEmpty());
+        formula->setBinding("ctrl+shift+dragleft");
         page.save();
+        QCOMPARE(get_quick_capture_binding(config_, "formula_recognize"), QString("ctrl+shift+dragleft"));
         QCOMPARE(get_quick_capture_binding(config_, "copy_pin"), QString("shift+win+dragmiddle"));
         QCOMPARE(get_quick_capture_binding(config_, "scan_code"), QString("alt+win+dragx1"));
         QCOMPARE(get_quick_capture_binding(config_, "edit"), QString("ctrl+win+dragx2"));
@@ -3132,7 +3208,7 @@ private slots:
         wizard.show();
         wizard.go_to_page(2);
         const auto editors = wizard.findChildren<MouseBindingEditor *>();
-        QCOMPARE(editors.size(), 8);
+        QCOMPARE(editors.size(), qsizetype(QUICK_CAPTURE_ACTIONS().size()));
         for (auto *editor : editors) {
             QVERIFY(!editor->modifiers->chevronVisible());
             QVERIFY(!editor->gesture->chevronVisible());
@@ -3164,7 +3240,7 @@ private slots:
                 if (!out.isEmpty() && percent == 100)
                     QVERIFY(wizard.grab().save(QDir(out).filePath(QString("mouse_grid_%1.png").arg(lang))));
                 const auto editors = page->findChildren<MouseBindingEditor *>();
-                QCOMPARE(editors.size(), 8);
+                QCOMPARE(editors.size(), qsizetype(QUICK_CAPTURE_ACTIONS().size()));
                 const QPoint left = editors[0]->mapTo(page, QPoint()), right = editors[1]->mapTo(page, QPoint());
                 QCOMPARE(left.y(), right.y());
                 QVERIFY(right.x() > left.x() + editors[0]->width());

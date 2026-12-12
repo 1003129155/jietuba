@@ -5,6 +5,8 @@
 #include "core/resource_manager.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
+#include "ocr/formula_recognizer.h"
+#include "ocr/ppocr_models.h"
 #include "settings/tool_settings.h"
 #include "text_recognition/layout.h"
 #include "text_recognition/original_image_view.h"
@@ -58,6 +60,7 @@ QString tr_text(const char *text) { return i18n_tr(text, "TextRecognitionWindow"
 
 const QString VIEW_TEXT = "text";
 const QString VIEW_TABLE = "table";
+const QString VIEW_FORMULA = "formula";
 
 // The layout menu's choices in menu order. Labels are fetched when the menu opens,
 // so a language switch shows in the next menu.
@@ -250,8 +253,10 @@ public:
         timer_->start(80);
     }
     void set_state(State state) {
+        if (state_ == state) return;
         state_ = state;
-        timer_->stop();
+        if (state == Busy) timer_->start();
+        else timer_->stop();
         update();
     }
 protected:
@@ -279,7 +284,7 @@ private:
     int angle_ = 0;
 };
 
-TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *parent, const std::optional<QRect> &anchor)
+TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *parent, const std::optional<QRect> &anchor, Mode mode)
     : FrostedFramelessDialog(parent), anchor_(anchor) {
     scale_dialog_font(*this);
     setAttribute(Qt::WA_DeleteOnClose, true);
@@ -300,7 +305,6 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     view_switch->setFloating(true);
     view_switch->setCompact(true);
     view_switch->addItem(VIEW_TEXT, tr_text("Text"));
-    view_switch->addItem(VIEW_TABLE, tr_text("Table"));
     view_switch->setCurrentItem(VIEW_TEXT);
     configure_dialog_control(*view_switch);
     view_switch->hide();
@@ -497,11 +501,25 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     connect(get_ui_theme(), &UIThemeManager::theme_changed, this, [this] { apply_theme(); });
     place();
 
+    if (mode == Mode::Formula && original_view) {
+        view_switch->addItem(VIEW_FORMULA, tr_text("Formula"));
+        view_switch->show();
+        view_switch->setCurrentItem(VIEW_FORMULA);
+    } else {
+        start_text_recognition(image);
+    }
+}
+
+void TextRecognitionWindow::start_text_recognition(const QImage &image) {
     // A cancelled recognition never reports, but finished always arrives; the
     // QPointer clears itself once the thread is deleted.
     thread_ = recognize_async(image, this, [this](const QVector<OcrTextLine> &lines, const QString &reason, const text_table::Table &table, const OcrResult &result) {
         on_recognized(lines, reason, table, result);
     });
+}
+
+TextRecognitionWindow::~TextRecognitionWindow() {
+    if (pending_formula_) pending_formula_->cancel();
 }
 
 void TextRecognitionWindow::apply_text_theme() {
@@ -518,6 +536,7 @@ void TextRecognitionWindow::apply_text_theme() {
                scrollbar_qss(this);
     };
     text_edit->setStyleSheet(sheet(18));
+    if (formula_edit) formula_edit->setStyleSheet(text_edit->styleSheet());
     // Below the result, the translation's header already leaves room above it; beside, both
     // first lines start at one height.
     translation->text_edit->setStyleSheet(sheet(translation->beside() ? 18 : 8));
@@ -625,20 +644,25 @@ void TextRecognitionWindow::set_translation_visible(bool visible) {
     }
     translation->setVisible(visible);
     if (!visible) {
-        translation->stop();
+        // 切到公式页只隐藏面板，保留在途请求；用户关闭翻译开关才取消。
+        if (!translate_switch->isChecked()) translation->stop();
         translation->clear_selection();
         translation_focused_ = false;
         update_highlight();
         update_status();
         return;
     }
+    trim_after_close();
+    apply_translation_split();
+    stay_on_screen();
+    translate_view(false);
+}
+
+void TextRecognitionWindow::trim_after_close() {
     if (!std::exchange(trim_on_destroy_, true)) {
         // The trim after recognition may have run already.
         connect(this, &QObject::destroyed, [] { request_trim_working_set(); });
     }
-    apply_translation_split();
-    stay_on_screen();
-    translate_view(false);
 }
 
 void TextRecognitionWindow::set_translation_beside(bool beside) {
@@ -672,7 +696,7 @@ void TextRecognitionWindow::apply_translation_split() {
 
 void TextRecognitionWindow::translate_view(bool again) {
     // Before a result there is nothing to send; the result starts it.
-    if (!recognized_ || !translation_shown()) return;
+    if (!recognized_ || showing_formula() || !translation_shown()) return;
     if (again && !translation->configured()) {
         ask_to_set_up_translation(this);
         return;
@@ -828,7 +852,7 @@ void TextRecognitionWindow::record_text_state() {
 }
 
 void TextRecognitionWindow::update_highlight() {
-    if (!original_view || !original_view->isVisible()) return;
+    if (!original_view || !original_view->isVisible() || showing_formula()) return;
     QVector<QPolygonF> areas;
     if (translation_shown() && translation->has_selection()) {
         // A translated cell stands for its source cell; translated text for no place in the image.
@@ -873,6 +897,8 @@ void TextRecognitionWindow::update_highlight() {
 
 bool TextRecognitionWindow::showing_table() const { return pages_->currentWidget() == table_card_; }
 
+bool TextRecognitionWindow::showing_formula() const { return formula_edit && pages_->currentWidget() == formula_edit; }
+
 bool TextRecognitionWindow::result_has_selection() const {
     return showing_table() ? !table_view->selectedRanges().isEmpty() : text_edit->textCursor().hasSelection();
 }
@@ -902,7 +928,7 @@ void TextRecognitionWindow::on_image_selection_changed() {
 
 void TextRecognitionWindow::update_status() {
     // Until a result arrives the status says what recognition is doing, or why it failed.
-    if (!recognized_) return;
+    if (showing_formula() ? formula_edit->isReadOnly() : !recognized_) return;
     const auto selected = [](const QString &text) { return tr_text("Selected %1 characters").replace("%1", QString::number(char_count(text))); };
     if (const QString image = original_view ? original_view->selected_text() : QString(); !image.isEmpty()) {
         status_label->setText(selected(image));
@@ -918,10 +944,10 @@ void TextRecognitionWindow::update_status() {
         QString text = table_view->selection_summary();
         if (text.isEmpty()) text = table_size_text("%1 rows × %2 columns", table_view->table());
         status_label->setText(text);
-    } else if (const auto cursor = text_edit->textCursor(); cursor.hasSelection()) {
+    } else if (const auto cursor = current_editor()->textCursor(); cursor.hasSelection()) {
         status_label->setText(selected(cursor.selection().toPlainText()));
     } else {
-        status_label->setText(tr_text("Recognized %1 characters").replace("%1", QString::number(char_count(text_edit->toPlainText()))));
+        status_label->setText(tr_text("Recognized %1 characters").replace("%1", QString::number(char_count(current_editor()->toPlainText()))));
     }
     if (!original_view || original_view->selected_text().isEmpty()) {
         const int zoom = showing_table() ? table_view->zoom_percent() : text_zoom_->percent();
@@ -930,22 +956,103 @@ void TextRecognitionWindow::update_status() {
 }
 
 void TextRecognitionWindow::set_view(const QString &view, bool chosen) {
+    // 公式是本窗口的手动选择，不影响下次文字/表格识别和静默复制。
+    if (view == VIEW_FORMULA && chosen && original_view) {
+        open_formula();
+        return;
+    }
     const bool table = view == VIEW_TABLE && !table_.cells.isEmpty();
-    if (chosen) get_tool_settings_manager()->set_ocr_result_view(table ? VIEW_TABLE : VIEW_TEXT);
+    if (chosen && !table_.cells.isEmpty()) get_tool_settings_manager()->set_ocr_result_view(table ? VIEW_TABLE : VIEW_TEXT);
     {
         const QSignalBlocker blocker(view_switch);
         view_switch->setCurrentItem(table ? VIEW_TABLE : VIEW_TEXT);
     }
+    const bool from_formula = showing_formula();
     pages_->setCurrentWidget(table ? static_cast<QWidget *>(table_card_) : text_edit);
+    if (from_formula) {
+        original_view->text_selection()->set_active(true);
+        layout_button->show();
+        translate_switch->show();
+        copy_button->setEnabled(recognized_);
+        if (!recognized_ && text_error_.isEmpty()) {
+            status_icon_->set_state(RecognitionStatusIcon::Busy);
+            status_label->setText(tr_text("Recognizing..."));
+            if (!thread_) start_text_recognition(original_view->image());
+        } else {
+            status_icon_->set_state(recognized_ ? RecognitionStatusIcon::Complete : RecognitionStatusIcon::Failed);
+            if (!recognized_) status_label->setText(text_error_);
+        }
+    }
     if (table) fit_table_width();
     translation->clear_selection();
-    translate_view(false);
+    if (from_formula && translate_switch->isChecked()) set_translation_visible(true);
+    else translate_view(false);
     update_status();
     update_highlight();
     if (table)
         table_view->setFocus();
     else
         text_edit->setFocus();
+}
+
+void TextRecognitionWindow::open_formula() {
+    if (!formula_edit) {
+        formula_edit = new TextEdit(pages_);
+        formula_edit->setAcceptRichText(false);
+        formula_edit->setReadOnly(true);
+        formula_edit->setStyleSheet(text_edit->styleSheet());
+        formula_edit->installEventFilter(text_zoom_);
+        formula_edit->viewport()->installEventFilter(text_zoom_);
+        connect(formula_edit, &QTextEdit::textChanged, this, &TextRecognitionWindow::update_status);
+        connect(formula_edit, &QTextEdit::selectionChanged, this, &TextRecognitionWindow::update_status);
+        pages_->addWidget(formula_edit);
+        trim_after_close();
+    }
+    pages_->setCurrentWidget(formula_edit);
+    if (translation_shown()) set_translation_visible(false);
+    translate_switch->hide();
+    layout_button->hide();
+    original_view->clear_text_selection();
+    original_view->text_selection()->set_active(false);
+    original_view->set_highlight({});
+    formula_edit->setFocus();
+    copy_button->setEnabled(!formula_edit->isReadOnly());
+    if (!formula_edit->isReadOnly()) {
+        status_icon_->set_state(RecognitionStatusIcon::Complete);
+        update_status();
+        return;
+    }
+    status_icon_->set_state(RecognitionStatusIcon::Busy);
+    status_label->setText(tr_text("Recognizing..."));
+    if (pending_formula_) return;
+    auto &worker = formula_recognizer();
+    if (worker.recognize(original_view->image(), [this](const QString &latex) { on_formula_recognized(latex); })) {
+        pending_formula_ = &worker;
+    } else {
+        status_icon_->set_state(RecognitionStatusIcon::Failed);
+        status_label->setText(tr_text("Formula recognition is busy. Try again in a moment."));
+    }
+}
+
+void TextRecognitionWindow::on_formula_recognized(const QString &latex) {
+    pending_formula_ = nullptr;
+    if (!latex.isEmpty()) {
+        const QSignalBlocker blocker(formula_edit);
+        formula_edit->setPlainText(latex);
+        formula_edit->setReadOnly(false);
+    }
+    // 切回文字后允许本次推理完成，但不抢焦点、不覆盖当前页的状态。
+    if (!showing_formula()) return;
+    if (latex.isEmpty()) {
+        status_icon_->set_state(RecognitionStatusIcon::Failed);
+        status_label->setText(!ppocr_models::supported_runtime_path().isEmpty()
+            ? tr_text("Formula recognition failed. Check the model and try again.")
+            : tr_text("Install ONNX Runtime in Manage OCR Models."));
+        return;
+    }
+    status_icon_->set_state(RecognitionStatusIcon::Complete);
+    copy_button->setEnabled(true);
+    update_status();
 }
 
 void TextRecognitionWindow::fit_table_width() {
@@ -968,15 +1075,16 @@ void TextRecognitionWindow::fit_table_width() {
 void TextRecognitionWindow::on_recognized(const QVector<OcrTextLine> &lines, const QString &reason, const text_table::Table &table,
                                           const OcrResult &result) {
     if (!reason.isEmpty()) {
+        text_error_ = reason_text(reason);
+        if (showing_formula()) return;
         status_icon_->set_state(RecognitionStatusIcon::Failed);
-        status_label->setText(reason_text(reason));
+        status_label->setText(text_error_);
         return;
     }
     lines_ = lines;
     recognized_ = true;
     translation->invalidate();
     if (original_view) original_view->set_text(OcrTextLayout(result));
-    status_icon_->set_state(RecognitionStatusIcon::Complete);
     text_edit->setReadOnly(false);
     show_result(render_lines(lines));
     // The first fill is not an edit, or one Ctrl+Z would clear the result.
@@ -984,16 +1092,20 @@ void TextRecognitionWindow::on_recognized(const QVector<OcrTextLine> &lines, con
     text_states_.clear();
     record_text_state();
     log_info(T("文字识别完成: {count} 个字符", {{"count", char_count(text_edit->toPlainText())}}), "OCR");
-    copy_button->setEnabled(true);
     layout_button->setEnabled(true);
-    text_edit->setFocus();
     table_ = table;
     if (!table.cells.isEmpty()) {
         table_view->set_table(styled_table(table), false);
+        if (view_switch->itemText(VIEW_TABLE).isEmpty()) view_switch->insertItem(1, VIEW_TABLE, tr_text("Table"));
         view_switch->show();
         log_info(T("文字识别发现表格: {rows} 行 {columns} 列", {{"rows", table.rows}, {"columns", table.columns}}), "OCR");
-        set_view(get_tool_settings_manager()->get_ocr_result_view(), false);
     }
+    // 公式窗口中的文字识别只在用户选中「文本」时启动，完成后不自动切页。
+    if (showing_formula()) return;
+    status_icon_->set_state(RecognitionStatusIcon::Complete);
+    copy_button->setEnabled(true);
+    text_edit->setFocus();
+    if (!formula_edit && !table.cells.isEmpty()) set_view(get_tool_settings_manager()->get_ocr_result_view(), false);
     translate_view(false);
 }
 
@@ -1038,8 +1150,8 @@ void TextRecognitionWindow::copy() {
         else
             copy_table(table_view->table());
     } else {
-        const auto cursor = text_edit->textCursor();
-        QApplication::clipboard()->setText(cursor.hasSelection() ? cursor.selection().toPlainText() : text_edit->toPlainText());
+        const auto cursor = current_editor()->textCursor();
+        QApplication::clipboard()->setText(cursor.hasSelection() ? cursor.selection().toPlainText() : current_editor()->toPlainText());
     }
     after_copy(copy_button);
 }
@@ -1050,8 +1162,12 @@ void TextRecognitionWindow::closeEvent(QCloseEvent *event) {
         thread_->cancel();
         thread_ = nullptr;
     }
+    if (pending_formula_) {
+        pending_formula_->cancel();
+        pending_formula_ = nullptr;
+    }
     auto *manager = get_tool_settings_manager();
-    const auto text = text_edit->toPlainText();
+    const auto text = current_editor()->toPlainText();
     const bool copy_on_close = manager->get_ocr_copy_on_close() && !closing_after_copy_ && !translation_copied_;
     if (copy_on_close && showing_table())
         copy_table(table_view->table());
@@ -1087,8 +1203,8 @@ void RecognitionToast::on_recognized(const QVector<OcrTextLine> &lines, const QS
     finish(tr_text("Copied %1 characters").replace("%1", QString::number(char_count(text))));
 }
 
-TextRecognitionWindow *show_text_recognition(const QImage &image, const std::optional<QRect> &anchor) {
-    auto *window = new TextRecognitionWindow(image, nullptr, anchor);
+TextRecognitionWindow *show_text_recognition(const QImage &image, const std::optional<QRect> &anchor, TextRecognitionWindow::Mode mode) {
+    auto *window = new TextRecognitionWindow(image, nullptr, anchor, mode);
     track_modeless_dialog(window);
     window->show();
     window->raise();
@@ -1097,4 +1213,50 @@ TextRecognitionWindow *show_text_recognition(const QImage &image, const std::opt
 }
 
 RecognitionToast *copy_text_recognition(const QImage &image) { return new RecognitionToast(image); }
+
+bool check_formula_model(QWidget *parent) {
+    const bool installed = ppocr_models::formula_installed();
+    if (installed && !ppocr_models::supported_runtime_path().isEmpty()) {
+        if (!formula_recognizer().busy()) return true;
+        show_toast(tr_text("Formula recognition is busy. Try again in a moment."));
+        return false;
+    }
+    static QPointer<QDialog> notice;
+    if (notice && notice->isVisible() && notice->parentWidget() == parent) {
+        notice->raise();
+        return false;
+    }
+    notice = show_modeless_warning_dialog(parent, i18n_tr("Warning", "ScreenshotWindow"),
+        i18n_tr("Download %1 under Settings → Screenshot → Manage OCR Models.", "ScreenshotWindow").arg(installed ? "ONNX Runtime" : "Pix2Text-MFR"));
+    return false;
+}
+
+void recognize_formula_image(const QImage &image, bool copy_directly, const std::optional<QRect> &anchor) {
+    if (!copy_directly) {
+        show_text_recognition(image, anchor, TextRecognitionWindow::Mode::Formula);
+        return;
+    }
+    auto &worker = formula_recognizer();
+    auto *toast = new Toast(tr_text("Recognizing..."));
+    // 用户在推理期间另行复制时，取消本次写入。正常完成要先断开监听再写剪贴板。
+    auto *clipboard = QApplication::clipboard();
+    const auto changed = QObject::connect(clipboard, &QClipboard::dataChanged, &worker, [toast = QPointer<Toast>(toast), &worker] {
+        worker.cancel();
+        if (toast) toast->close();
+    }, Qt::SingleShotConnection);
+    const bool started = worker.recognize(image, [toast = QPointer<Toast>(toast), changed, clipboard](const QString &latex) {
+        QObject::disconnect(changed);
+        if (!toast || !toast->isVisible()) return;
+        if (latex.isEmpty()) {
+            toast->finish(tr_text("Formula recognition failed. Check the model and try again."));
+            return;
+        }
+        clipboard->setText(latex);
+        toast->finish(tr_text("Copied %1 characters").replace("%1", QString::number(char_count(latex))));
+    });
+    if (!started) {
+        QObject::disconnect(changed);
+        toast->finish(tr_text("Formula recognition is busy. Try again in a moment."));
+    }
+}
 }

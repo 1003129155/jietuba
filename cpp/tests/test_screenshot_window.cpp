@@ -17,6 +17,7 @@
 #include "capture/window_finder.h"
 #include "core/clipboard_utils.h"
 #include "ocr/ocr_manager.h"
+#include "ocr/ppocr_models.h"
 #include "core/last_capture_region.h"
 #include "core/native.h"
 #include "core/theme.h"
@@ -1531,6 +1532,90 @@ private slots:
         QCOMPARE(saved.size(), QSize(200, 150));
         // The red square, at (70, 50) in the selection, is rebuilt from the blue around it.
         QCOMPARE(saved.pixelColor(90, 65), QColor(Qt::blue));
+    }
+
+    void missingFormulaModelKeepsTheSelectionAndExplainsWhereToDownload() {
+        ppocr_models::set_models_root_for_test(dir_.filePath("no-formula-model"));
+        const auto restore = qScopeGuard([] { ppocr_models::set_models_root_for_test({}); });
+        auto *window = open_with_selection();
+        const auto rect = window->scene->selection_model->rect();
+        window->toolbar->more_btn->click();
+        auto *button = window->toolbar->formula_recognize_btn;
+        QVERIFY(button->isVisible());
+        QVERIFY(!button->icon().isNull());
+        const auto previous = get_last_region();
+        button->click();
+        button->click();
+        QCOMPARE(window->findChildren<StandardDialog *>().size(), 1);
+        QCOMPARE(get_last_region(), previous);
+        auto *notice = window->findChild<StandardDialog *>();
+        QVERIFY(notice);
+        QVERIFY(notice->label->text().contains("Pix2Text-MFR"));
+        notice->close();
+        QVERIFY(window->session_active());
+        QVERIFY(window->scene->selection_model->is_confirmed());
+        QCOMPARE(window->scene->selection_model->rect(), rect);
+    }
+
+    void globalFormulaSelectionKeepsToolbarOnFailure() {
+        ppocr_models::set_models_root_for_test(dir_.filePath("no-formula-model"));
+        const auto restore = qScopeGuard([] { ppocr_models::set_models_root_for_test({}); });
+        auto *window = open();
+        window->set_action_after_selection("formula");
+        drag(window, QPoint(50, 40), QPoint(249, 189));
+        QTRY_VERIFY(window->findChild<StandardDialog *>());
+        window->findChild<StandardDialog *>()->close();
+        QVERIFY(window->session_active());
+        QVERIFY(window->scene->selection_model->is_confirmed());
+        QVERIFY(window->toolbar->isVisible());
+
+        // 自动框选的第一击已触发公式识别，第二击不能再执行双击绑定。
+        config_->set_app_setting("mouse_capture_copy", "");
+        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
+        window = open();
+        window->set_action_after_selection("formula");
+        window->view->smart_selection_enabled = true;
+        window->view->window_finder = std::make_unique<WindowFinder>();
+        window->view->window_finder->windows = {{100, {50, 40, 250, 190}, "fixture"}};
+        const QPoint point(120, 100);
+        click(window, point);
+        QTRY_VERIFY(window->findChild<StandardDialog *>());
+        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, point, Qt::LeftButton);
+        QVERIFY(window->session_active());
+        QVERIFY(saved_files().isEmpty());
+    }
+
+    void inAppFormulaShortcutRequiresAConfirmedSelection() {
+        ppocr_models::set_models_root_for_test(dir_.filePath("no-formula-model"));
+        const auto restore = qScopeGuard([&] {
+            ppocr_models::set_models_root_for_test({});
+            config_->set_inapp_shortcut("inapp_formula_recognize", "");
+            config_->set_mouse_capture_formula_recognize("");
+        });
+        for (const QString binding : {QString("ctrl+f9"), QString("ctrl+mousemiddle"), QString("ctrl+middle")}) {
+            // 最后一项来自独立的截图鼠标设置页。
+            const bool mouse_page = binding == "ctrl+middle";
+            config_->set_inapp_shortcut("inapp_formula_recognize", mouse_page ? QString() : binding);
+            config_->set_mouse_capture_formula_recognize(mouse_page ? binding : QString());
+            auto *window = open();
+            const auto press = [&] {
+                if (binding == "ctrl+f9") QTest::keyClick(window, Qt::Key_F9, Qt::ControlModifier);
+                else QTest::mouseClick(window->view->viewport(), Qt::MiddleButton, Qt::ControlModifier, QPoint(100, 80));
+            };
+            press();
+            QVERIFY(!window->findChild<StandardDialog *>());
+            drag(window, QPoint(50, 40), QPoint(249, 189));
+            press();
+            auto *notice = window->findChild<StandardDialog *>();
+            QVERIFY(notice && notice->label->text().contains("Pix2Text-MFR"));
+            if (binding == "ctrl+f9") {
+                notice->close();
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+                QKeyEvent repeat(QEvent::KeyPress, Qt::Key_F9, Qt::ControlModifier, QString(), true);
+                QApplication::sendEvent(window, &repeat);
+                QVERIFY(!window->findChild<StandardDialog *>());
+            }
+        }
     }
 
     // Recognition, code scanning and screenshot translation close the capture and open their windows.

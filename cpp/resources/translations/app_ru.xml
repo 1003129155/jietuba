@@ -45,6 +45,14 @@
             <translation>Текст из области</translation>
         </message>
         <message>
+            <source>Region Formula Recognition</source>
+            <translation>Распознать формулу в области</translation>
+        </message>
+        <message>
+            <source>Recognize formula</source>
+            <translation>Распознать формулу</translation>
+        </message>
+        <message>
             <source>Region Translation</source>
             <translation>Перевести область</translation>
         </message>
@@ -691,8 +699,8 @@ Replace it?</source>
             <translation>Положение окна OCR</translation>
         </message>
         <message>
-            <source>Where the text recognition result window appears.</source>
-            <translation>Где показывать распознанный текст.</translation>
+            <source>Where text and formula recognition results appear.</source>
+            <translation>Где показывать результаты распознавания текста и формул.</translation>
         </message>
         <message>
             <source>Capture display center</source>
@@ -723,8 +731,12 @@ Replace it?</source>
             <translation>Ножницы Windows</translation>
         </message>
         <message>
-            <source>OCR unavailable: install the Snipping Tool from the Microsoft Store, or download the full version</source>
-            <translation>OCR недоступно. Установите «Ножницы» из Microsoft Store или скачайте полную версию.</translation>
+            <source>Text recognition unavailable</source>
+            <translation>Распознавание текста недоступно</translation>
+        </message>
+        <message>
+            <source>Install the Snipping Tool from the Microsoft Store or download the full version.</source>
+            <translation>Установите «Ножницы» из Microsoft Store или скачайте полную версию.</translation>
         </message>
         <message>
             <source>Auto language detection: Supports Chinese, Japanese, English mixed recognition</source>
@@ -1768,6 +1780,10 @@ Replace it?</source>
     <context>
         <name>Toolbar</name>
         <message>
+            <source>Recognize formula</source>
+            <translation>Распознать формулу</translation>
+        </message>
+        <message>
             <source>More</source>
             <translation>Ещё</translation>
         </message>
@@ -2515,6 +2531,10 @@ Replace it?</source>
     <!-- ========== Main App (Tray Menu) ========== -->
     <context>
         <name>MainApp</name>
+        <message>
+            <source>Recognize formula</source>
+            <translation>Распознать формулу</translation>
+        </message>
         <message>
             <source>jietuba</source>
             <translation>jietuba</translation>
@@ -6297,6 +6317,10 @@ Replace: move the current data there; the data already in that folder will be de
     <context>
         <name>ToolbarLayoutDialog</name>
         <message>
+            <source>Recognize formula</source>
+            <translation>Распознать формулу</translation>
+        </message>
+        <message>
             <source>Customize Toolbar</source>
             <translation>Настроить панель</translation>
         </message>
@@ -6658,12 +6682,12 @@ Replace: move the current data there; the data already in that folder will be de
             <translation>Аннотация</translation>
         </message>
         <message>
-            <source>Copy Recognized Text Directly</source>
-            <translation>Сразу копировать текст</translation>
+            <source>Copy Text or Formula Results Directly</source>
+            <translation>Сразу копировать текст или формулу</translation>
         </message>
         <message>
-            <source>Copy the recognized text straight to the clipboard instead of opening the result window.</source>
-            <translation>Копировать распознанный текст сразу в буфер обмена, без окна результата.</translation>
+            <source>Copy recognized text or LaTeX to the clipboard without opening the result window.</source>
+            <translation>Копировать распознанный текст или LaTeX в буфер обмена, не открывая окно результата.</translation>
         </message>
         <message>
             <source>Copy a Single Code Directly</source>
@@ -6719,6 +6743,22 @@ Replace: move the current data there; the data already in that folder will be de
         <message>
             <source>Table</source>
             <translation>Таблица</translation>
+        </message>
+        <message>
+            <source>Formula</source>
+            <translation>Формула</translation>
+        </message>
+        <message>
+            <source>Formula recognition failed. Check the model and try again.</source>
+            <translation>Не удалось распознать формулу. Проверьте модель и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>Install ONNX Runtime in Manage OCR Models.</source>
+            <translation>Установите ONNX Runtime в разделе «Управление моделями OCR».</translation>
+        </message>
+        <message>
+            <source>Formula recognition is busy. Try again in a moment.</source>
+            <translation>Идёт распознавание другой формулы. Повторите попытку чуть позже.</translation>
         </message>
         <message>
             <source>%1 rows × %2 columns</source>
@@ -6904,6 +6944,10 @@ Replace: move the current data there; the data already in that folder will be de
     </context>
     <context>
         <name>ScreenshotWindow</name>
+        <message>
+            <source>Download %1 under Settings → Screenshot → Manage OCR Models.</source>
+            <translation>Скачайте %1 в разделе «Настройки → Снимок экрана → Управление моделями OCR».</translation>
+        </message>
         <message>
             <source>Warning</source>
             <translation>Внимание</translation>
@@ -7751,12 +7795,12 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Языки на латинице</translation>
         </message>
         <message>
-            <source>Manage PP-OCR Models</source>
-            <translation>Управление моделями PP-OCR</translation>
+            <source>Manage OCR Models</source>
+            <translation>Управление моделями OCR</translation>
         </message>
         <message>
-            <source>Models are stored in the models folder next to the program. Recognition uses the model selected on the settings page.</source>
-            <translation>Модели хранятся в папке models рядом с программой. Для распознавания используется модель, выбранная в настройках.</translation>
+            <source>Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
+            <translation>Модели хранятся в папке models рядом с программой. Для распознавания формул используется Pix2Text независимо от выбранного движка OCR.</translation>
         </message>
         <message>
             <source>Name</source>
@@ -7798,12 +7842,12 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>%1 (не установлен)</translation>
         </message>
         <message>
-            <source>Download models for other languages or speeds, or add your own.</source>
-            <translation>Скачать модели для других языков или скоростей, или добавить свои.</translation>
+            <source>Download text and formula models or add your own PP-OCR model.</source>
+            <translation>Скачайте модели распознавания текста и формул или добавьте свою модель PP-OCR.</translation>
         </message>
         <message>
-            <source>Release OCR Models When Idle</source>
-            <translation>Выгружать модели OCR в простое</translation>
+            <source>Release Text Recognition Models When Idle</source>
+            <translation>Выгружать модели распознавания текста в простое</translation>
         </message>
         <message>
             <source>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</source>
@@ -7852,15 +7896,23 @@ Make sure gifrecorder is installed correctly.</source>
     <context>
         <name>SettingsDialog</name>
         <message>
-            <source>Manage PP-OCR Models</source>
-            <translation>Управление моделями PP-OCR</translation>
+            <source>Manage OCR Models</source>
+            <translation>Управление моделями OCR</translation>
         </message>
     </context>
     <context>
         <name>PpocrModelDialog</name>
         <message>
-            <source>Needed by PP-OCR</source>
-            <translation>Необходим для PP-OCR</translation>
+            <source>Move the existing folder before downloading: %1</source>
+            <translation>Перед загрузкой переместите существующую папку: %1</translation>
+        </message>
+        <message>
+            <source>Needed by PP-OCR and Pix2Text</source>
+            <translation>Требуется для PP-OCR и Pix2Text</translation>
+        </message>
+        <message>
+            <source>Formula recognition</source>
+            <translation>Распознавание формул</translation>
         </message>
         <message>
             <source>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</source>

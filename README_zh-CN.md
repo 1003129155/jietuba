@@ -109,11 +109,17 @@
 
 自动更新默认开启：程序启动约 1 分钟后检查一次，之后每天一次；新版本发布满两天后在后台下载，下次启动程序时安装。可在欢迎向导或设置的**其他 → 更新**中关闭。手动检查更新不受两天的限制。
 
+### 公式识别（两个版本均支持）
+
+在「管理 OCR 模型」中下载 Pix2Text-MFR INT8 + KV（约 39 MiB），缺少 ONNX Runtime 时一并下载。框选单个公式，点击截图工具栏的「更多 → 公式识别」。可将按钮移到工具栏，也可自定义键盘或鼠标快捷键，默认均未绑定。
+
+OCR 窗口会直接显示「公式」页，可编辑和复制 LaTeX。首次切到「文本」时才对原图做文字识别，来回切换会保留各自的修改。从「文字识别」进入时不显示「公式」页。开启「文字／公式识别直接复制」后，识别公式会直接复制 LaTeX，不弹出窗口。
+
 <a id="ppocr-pack"></a>
 
 ### PP-OCR 组件包（轻量版）
 
-轻量版带 PP-OCR 的前后处理，但不带 ONNX Runtime 和模型。可在设置的「管理 PP-OCR 模型」中下载：模型从 ModelScope 获取，ONNX Runtime 从微软发布的 `onnxruntime` wheel 中提取，下载源包括 PyPI 和镜像站；下载后按内置清单校验文件大小与哈希。支持 PP-OCRv6、PP-OCRv5 和多种语种识别模型，也可以添加本地 ONNX 文件。下载、添加、切换都不用重启。
+轻量版带 PP-OCR 的前后处理，但不带 ONNX Runtime 和模型。可在设置的「管理 OCR 模型」中下载：模型从 ModelScope 获取，ONNX Runtime 从微软发布的 `onnxruntime` wheel 中提取，下载源包括 PyPI 和镜像站；下载后按内置清单校验文件大小与哈希。支持 PP-OCRv6、PP-OCRv5 和多种语种识别模型，也可以添加本地 ONNX 文件。下载、添加、切换都不用重启。
 
 也可以手动放进 exe 旁的 `models/` 目录：`PP-OCRv6_det_small.onnx`、`PP-OCRv6_rec_small.onnx`（仓库的 [models/](models/) 里就有）和 ONNX Runtime 1.24 及以上的纯 CPU 版 `onnxruntime.dll`。
 
@@ -135,7 +141,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 - 日常截图、OCR 识别和剪贴板记录不需要上传内容；使用 PP-OCR 前需准备好本地模型和运行库。
 - 翻译时，待翻译文字会发送到设置中选定的服务，并使用你配置的凭据；该服务的隐私政策适用。自定义 OpenAI 兼容接口也可以指向本机服务，此时文字发送到该本地端点。
 - 自动更新开启时（默认开启，可在欢迎向导或设置的**其他 → 更新**中关闭），程序每天访问一次 GitHub 获取版本信息，新版本发布满两天后下载发布包；在**关于 → 检查更新**中手动检查或安装时也会访问 GitHub。
-- 在「管理 PP-OCR 模型」中下载模型或运行库时，会访问 ModelScope、PyPI 或内置清单中的镜像源；这些请求用于下载组件，不上传待识别图片。
+- 在「管理 OCR 模型」中下载模型或运行库时，会访问 ModelScope、Hugging Face、hf-mirror.com、PyPI 或内置清单中的镜像源；这些请求用于下载组件，不上传待识别图片。
 - 在翻译设置中测试连接或获取模型列表时，会请求你配置的服务端点。连接测试发送固定示例文字；获取模型列表不发送剪贴板内容。
 
 ---
@@ -221,7 +227,7 @@ ctest --test-dir build\msvc -C Release --output-on-failure -E "_desktop$|_window
 │   ├── gifrecorder/         # GIF 帧存储、回放与合成编码
 │   ├── longstitch/          # 长截图拼接算法
 │   ├── pyclipboard/         # 剪贴板底层操作
-│   ├── ppocr_rust/          # PP-OCR (PaddleOCR) ONNX 识别引擎
+│   ├── ppocr_rust/          # PP-OCR (PaddleOCR) + Pix2Text-MFR ONNX 识别引擎
 │   ├── hdrcapture/          # HDR 桌面截图
 │   ├── updater/             # 只替换主 EXE 的独立更新器
 │   └── video_recorder/      # Media Foundation 录制与 WASAPI 系统声音采集

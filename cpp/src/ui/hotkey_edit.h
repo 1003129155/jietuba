@@ -1,6 +1,7 @@
 #pragma once
 #include "core/shortcut_manager.h"
 #include "ui/key_chip.h"
+#include <QSet>
 #include <QTimer>
 #include <QWidget>
 #include <memory>
@@ -106,5 +107,5 @@ private:
 // (RegisterHotKey refuses duplicates, the side-button table refuses them too). Empty
 // values and unfinished prefixes are skipped. check_system also runs the system check,
 // bypassing the 200 ms debounce before saving. Returns whether the whole group is usable.
-bool validate_hotkey_group(const std::vector<HotkeyEdit *> &edits, bool check_system = false);
+bool validate_hotkey_group(const std::vector<HotkeyEdit *> &edits, bool check_system = false, const QSet<QString> &hidden_ids = {});
 }

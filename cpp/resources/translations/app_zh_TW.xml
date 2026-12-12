@@ -44,6 +44,14 @@
         <translation>區域辨識文字</translation>
     </message>
     <message>
+        <source>Region Formula Recognition</source>
+        <translation>區域辨識公式</translation>
+    </message>
+    <message>
+        <source>Recognize formula</source>
+        <translation>公式辨識</translation>
+    </message>
+    <message>
         <source>Region Translation</source>
         <translation>區域翻譯</translation>
     </message>
@@ -676,8 +684,8 @@ Replace it?</source>
         <translation>OCR 結果視窗位置</translation>
     </message>
     <message>
-        <source>Where the text recognition result window appears.</source>
-        <translation>文字辨識結果視窗出現的位置。</translation>
+        <source>Where text and formula recognition results appear.</source>
+        <translation>文字和公式辨識結果視窗的顯示位置。</translation>
     </message>
     <message>
         <source>Capture display center</source>
@@ -708,8 +716,12 @@ Replace it?</source>
         <translation>Windows 剪取工具</translation>
     </message>
     <message>
-        <source>OCR unavailable: install the Snipping Tool from the Microsoft Store, or download the full version</source>
-        <translation>OCR 無法使用：請從 Microsoft Store 安裝剪取工具，或下載完整版</translation>
+        <source>Text recognition unavailable</source>
+        <translation>文字辨識無法使用</translation>
+    </message>
+    <message>
+        <source>Install the Snipping Tool from the Microsoft Store or download the full version.</source>
+        <translation>請從 Microsoft Store 安裝剪取工具，或下載完整版。</translation>
     </message>
     <message>
         <source>Auto language detection: Supports Chinese, Japanese, English mixed recognition</source>
@@ -1769,6 +1781,10 @@ Replace it?</source>
 <context>
     <name>Toolbar</name>
     <message>
+        <source>Recognize formula</source>
+        <translation>公式辨識</translation>
+    </message>
+    <message>
         <source>More</source>
         <translation>更多</translation>
     </message>
@@ -2511,6 +2527,10 @@ Replace it?</source>
 </context>
 <context>
     <name>MainApp</name>
+    <message>
+        <source>Recognize formula</source>
+        <translation>公式辨識</translation>
+    </message>
     <message>
         <source>jietuba</source>
         <translation>截圖吧</translation>
@@ -6216,6 +6236,10 @@ Replace: move the current data there; the data already in that folder will be de
 <context>
     <name>ToolbarLayoutDialog</name>
     <message>
+        <source>Recognize formula</source>
+        <translation>公式辨識</translation>
+    </message>
+    <message>
         <source>Customize Toolbar</source>
         <translation>自訂工具列</translation>
     </message>
@@ -6584,12 +6608,12 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>標註</translation>
     </message>
     <message>
-        <source>Copy Recognized Text Directly</source>
-        <translation>文字辨識直接複製</translation>
+        <source>Copy Text or Formula Results Directly</source>
+        <translation>文字／公式辨識直接複製</translation>
     </message>
     <message>
-        <source>Copy the recognized text straight to the clipboard instead of opening the result window.</source>
-        <translation>辨識完成後把文字直接複製到剪貼簿，不彈出結果視窗。</translation>
+        <source>Copy recognized text or LaTeX to the clipboard without opening the result window.</source>
+        <translation>辨識完成後直接複製文字或 LaTeX 到剪貼簿，不開啟結果視窗。</translation>
     </message>
     <message>
         <source>Copy a Single Code Directly</source>
@@ -6645,6 +6669,22 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Table</source>
         <translation>表格</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>公式</translation>
+    </message>
+    <message>
+        <source>Formula recognition failed. Check the model and try again.</source>
+        <translation>公式辨識失敗，請檢查模型後再試一次。</translation>
+    </message>
+    <message>
+        <source>Install ONNX Runtime in Manage OCR Models.</source>
+        <translation>請在「管理 OCR 模型」中安裝 ONNX Runtime。</translation>
+    </message>
+    <message>
+        <source>Formula recognition is busy. Try again in a moment.</source>
+        <translation>正在辨識其他公式，請稍後再試。</translation>
     </message>
     <message>
         <source>%1 rows × %2 columns</source>
@@ -6827,6 +6867,10 @@ Replace: move the current data there; the data already in that folder will be de
 </context>
 <context>
     <name>ScreenshotWindow</name>
+    <message>
+        <source>Download %1 under Settings → Screenshot → Manage OCR Models.</source>
+        <translation>請在「設定 → 截圖 → 管理 OCR 模型」中下載 %1。</translation>
+    </message>
     <message>
         <source>Warning</source>
         <translation>警告</translation>
@@ -7647,12 +7691,12 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>拉丁字母語言</translation>
     </message>
     <message>
-        <source>Manage PP-OCR Models</source>
-        <translation>管理 PP-OCR 模型</translation>
+        <source>Manage OCR Models</source>
+        <translation>管理 OCR 模型</translation>
     </message>
     <message>
-        <source>Models are stored in the models folder next to the program. Recognition uses the model selected on the settings page.</source>
-        <translation>模型存放在程式旁邊的 models 資料夾裡，辨識時使用設定頁裡選取的模型。</translation>
+        <source>Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
+        <translation>模型存放在程式旁的 models 資料夾中。公式辨識單獨使用 Pix2Text，不受文字辨識引擎設定影響。</translation>
     </message>
     <message>
         <source>Name</source>
@@ -7694,12 +7738,12 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>%1（未安裝）</translation>
     </message>
     <message>
-        <source>Download models for other languages or speeds, or add your own.</source>
-        <translation>下載適合其他語言或速度的模型，或新增自己的模型。</translation>
+        <source>Download text and formula models or add your own PP-OCR model.</source>
+        <translation>下載文字和公式辨識模型，或新增自己的 PP-OCR 模型。</translation>
     </message>
     <message>
-        <source>Release OCR Models When Idle</source>
-        <translation>閒置時釋放 OCR 模型</translation>
+        <source>Release Text Recognition Models When Idle</source>
+        <translation>閒置時釋放文字辨識模型</translation>
     </message>
     <message>
         <source>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</source>
@@ -7748,15 +7792,23 @@ Make sure gifrecorder is installed correctly.</source>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <source>Manage PP-OCR Models</source>
-        <translation>管理 PP-OCR 模型</translation>
+        <source>Manage OCR Models</source>
+        <translation>管理 OCR 模型</translation>
     </message>
 </context>
 <context>
     <name>PpocrModelDialog</name>
     <message>
-        <source>Needed by PP-OCR</source>
-        <translation>PP-OCR 需要</translation>
+        <source>Move the existing folder before downloading: %1</source>
+        <translation>請先移走現有目錄，再下載模型：%1</translation>
+    </message>
+    <message>
+        <source>Needed by PP-OCR and Pix2Text</source>
+        <translation>PP-OCR 和 Pix2Text 需要</translation>
+    </message>
+    <message>
+        <source>Formula recognition</source>
+        <translation>公式辨識</translation>
     </message>
     <message>
         <source>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</source>

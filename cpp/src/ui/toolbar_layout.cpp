@@ -46,13 +46,13 @@ QString object_key(QByteArray member) {
 }
 const QStringList &default_order() {
     static const QStringList order{
-        "long_screenshot", "save", "quick_save", "upload", "screenshot_translate", "text_recognize", "scan_code", "gif",
+        "long_screenshot", "save", "quick_save", "upload", "screenshot_translate", "text_recognize", "scan_code", "formula_recognize", "gif",
         "pen", "highlighter", "mosaic", "spotlight", "watermark", "arrow", "number", "rect", "ellipse", "text", "eraser",
         "undo", "redo", "cancel", "pin", "confirm"};
     return order;
 }
 // Later, rarely used features are folded by default so the default toolbar does not keep growing.
-const LayoutProfile SCREENSHOT{default_order(), {"quick_save", "upload", "scan_code", "spotlight", "watermark"}, {"confirm"}, SETTING_KEY};
+const LayoutProfile SCREENSHOT{default_order(), {"quick_save", "upload", "scan_code", "formula_recognize", "spotlight", "watermark"}, {"confirm"}, SETTING_KEY};
 const LayoutProfile PIN{
     {"save", "quick_save", "upload", "copy", "screenshot_translate",
      "pen", "highlighter", "mosaic", "spotlight", "watermark", "arrow", "number", "rect", "ellipse", "text",

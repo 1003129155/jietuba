@@ -138,7 +138,7 @@ QStringList toolbar_row(Toolbar &toolbar) {
     const QList<std::pair<QString, QWidget *>> buttons = {
         {"long_screenshot", toolbar.long_screenshot_btn}, {"save", toolbar.save_btn}, {"copy", toolbar.copy_btn},
         {"screenshot_translate", toolbar.screenshot_translate_btn}, {"text_recognize", toolbar.text_recognize_btn},
-        {"scan_code", toolbar.scan_code_btn}, {"gif", toolbar.gif_btn}, {"pen", toolbar.pen_btn},
+        {"scan_code", toolbar.scan_code_btn}, {"formula_recognize", toolbar.formula_recognize_btn}, {"gif", toolbar.gif_btn}, {"pen", toolbar.pen_btn},
         {"highlighter", toolbar.highlighter_btn}, {"mosaic", toolbar.mosaic_btn}, {"spotlight", toolbar.spotlight_btn},
         {"watermark", toolbar.watermark_btn}, {"arrow", toolbar.arrow_btn}, {"number", toolbar.number_btn},
         {"rect", toolbar.rect_btn}, {"ellipse", toolbar.ellipse_btn}, {"text", toolbar.text_btn},
@@ -146,7 +146,7 @@ QStringList toolbar_row(Toolbar &toolbar) {
         {"cancel", toolbar.cancel_btn}, {"pin", toolbar.pin_btn}, {"confirm", toolbar.confirm_btn}, {"more", toolbar.more_btn}};
     QList<std::pair<int, QString>> shown;
     for (const auto &[key, button] : buttons)
-        if (button->parentWidget() == &toolbar && !button->isHidden()) shown.append({button->x(), key});
+        if (button && button->parentWidget() == &toolbar && !button->isHidden()) shown.append({button->x(), key});
     std::sort(shown.begin(), shown.end());
     QStringList row;
     for (const auto &entry : shown) row << entry.second;
@@ -584,10 +584,14 @@ private slots:
         // A button missing from an old layout comes back after its default neighbour, in its default mode.
         QJsonArray old;
         for (const auto &key : tl::default_order())
-            if (key != "scan_code") old.append(QJsonArray{key, tl::SHOW});
+            if (key != "scan_code" && key != "formula_recognize") old.append(QJsonArray{key, tl::SHOW});
         const auto upgraded = tl::normalize_layout(old);
         QStringList upgraded_keys;
         for (const auto &entry : upgraded) upgraded_keys << entry.toArray()[0].toString();
+        QCOMPARE(upgraded_keys.indexOf("formula_recognize"), upgraded_keys.indexOf("scan_code") + 1);
+        QCOMPARE(mode_in(upgraded, "formula_recognize"), tl::MORE);
+        QVERIFY(!tl::PIN.order.contains("formula_recognize"));
+        QVERIFY(!tl::ANNOTATION.order.contains("formula_recognize"));
         QCOMPARE(upgraded_keys.indexOf("scan_code"), upgraded_keys.indexOf("text_recognize") + 1);
         QCOMPARE(upgraded[upgraded_keys.indexOf("scan_code")].toArray()[1].toString(), tl::MORE);
         const auto custom = layout_with("pin", {{"text", tl::HIDE}, {"mosaic", tl::MORE}});
@@ -685,6 +689,10 @@ private slots:
         QCOMPARE(toolbar.long_screenshot_btn->toolTip(), QStringLiteral("长截图"));
         QCOMPARE(toolbar.quick_save_btn->toolTip(), QStringLiteral("快捷保存（不弹窗）"));
         QCOMPARE(toolbar.screenshot_translate_btn->toolTip(), QStringLiteral("截图翻译"));
+        QVERIFY(toolbar.formula_recognize_btn);
+        QVERIFY(!pin_toolbar.formula_recognize_btn);
+        QVERIFY(!annotation_toolbar.formula_recognize_btn);
+        QCOMPARE(toolbar.formula_recognize_btn->toolTip(), QStringLiteral("公式识别"));
         QCOMPARE(toolbar.scan_code_btn->toolTip(), QStringLiteral("扫码"));
         QCOMPARE(toolbar.gif_btn->toolTip(), QStringLiteral("录屏"));
         QCOMPARE(annotation_toolbar.board_btn->toolTip(), QStringLiteral("切换白板"));
@@ -697,6 +705,13 @@ private slots:
         QCOMPARE(toolbar.confirm_btn->toolTip(), QStringLiteral("Confirm"));
         // Low-frequency buttons start folded into "...".
         QVERIFY(toolbar.scan_code_btn->parentWidget() != &toolbar || toolbar.scan_code_btn->isHidden());
+        QVERIFY(toolbar.formula_recognize_btn->parentWidget() != &toolbar || toolbar.formula_recognize_btn->isHidden());
+        QSignalSpy formula(&toolbar, &Toolbar::formula_recognize_clicked);
+        toolbar.more_btn->click();
+        QVERIFY(toolbar.formula_recognize_btn->isVisible());
+        toolbar.formula_recognize_btn->click();
+        QCOMPARE(formula.count(), 1);
+        QVERIFY(!toolbar.more_popup()->isVisible());
         QVERIFY(toolbar.copy_btn->isHidden());
         QCOMPARE(toolbar.more_btn->width(), toolbar.drag_handle->width());
         QCOMPARE(toolbar.more_btn->geometry().right(), toolbar.rect().right());
@@ -704,6 +719,7 @@ private slots:
         const QMap<QString, QString> folded = {{"text_recognize", tl::MORE}, {"scan_code", tl::MORE}, {"spotlight", tl::MORE}, {"watermark", tl::MORE}};
         tl::save_layout(*config_, layout_with("pin", folded));
         toolbar.reload_layout();
+        QVERIFY(toolbar_row(toolbar).contains("formula_recognize"));
         const int baseline_width = toolbar.width();
         auto fewer = folded;
         fewer["mosaic"] = tl::MORE;
@@ -1105,7 +1121,7 @@ private slots:
 
     void toolbarPlacementFollowsTheSelectionAndScreen() {
         // The default capture toolbar is about as wide as the 800 px offscreen screen; fold a few so it has room to line up.
-        tl::save_layout(*config_, layout_with({}, {{"quick_save", tl::MORE}, {"upload", tl::MORE}, {"scan_code", tl::MORE}, {"spotlight", tl::MORE},
+        tl::save_layout(*config_, layout_with({}, {{"quick_save", tl::MORE}, {"upload", tl::MORE}, {"scan_code", tl::MORE}, {"formula_recognize", tl::MORE}, {"spotlight", tl::MORE},
                                                    {"watermark", tl::MORE}, {"highlighter", tl::MORE}, {"mosaic", tl::MORE}}));
         Toolbar toolbar;
         toolbar.show();

@@ -66,10 +66,19 @@ pub struct CatalogRuntime {
     pub file: RemoteFile,
 }
 
+/// 公式使用独立的编码器和解码器，不参与文字识别的自动选择。
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FormulaModel {
+    pub id: String,
+    pub name: String,
+    pub files: Vec<RemoteFile>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Catalog {
     pub schema: u32,
     pub models: Vec<CatalogModel>,
+    pub formula: FormulaModel,
     pub runtimes: Vec<CatalogRuntime>,
 }
 
@@ -221,17 +230,91 @@ pub fn import(root: &Path, name: &str, det: &Path, rec: &Path, dict: Option<&Pat
     result
 }
 
+// 更新器已逐文件校验 SHA-256。就位和查询时只检查大小，避免在界面线程重读模型。
+pub(crate) fn check_files(dir: &Path, files: &[RemoteFile]) -> Result<(), String> {
+    for file in files {
+        if !fs::symlink_metadata(dir.join(&file.name))
+            .is_ok_and(|m| m.is_file() && m.len() == file.size)
+        {
+            return Err(format!("下载的文件不完整: {}", file.name));
+        }
+    }
+    Ok(())
+}
+
+fn plain_directory(dir: &Path) -> bool {
+    let Ok(meta) = fs::symlink_metadata(dir) else {
+        return false;
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // 也排除目录联接点（FILE_ATTRIBUTE_REPARSE_POINT）。
+        if meta.file_attributes() & 0x400 != 0 {
+            return false;
+        }
+    }
+    meta.is_dir()
+}
+
+pub fn formula_installed(root: &Path) -> bool {
+    let model = &catalog().formula;
+    let dir = root.join(&model.id);
+    plain_directory(&dir) && !dir.join(MANIFEST).exists() && check_files(&dir, &model.files).is_ok()
+}
+
+pub fn finish_formula_download(root: &Path) -> Result<&'static FormulaModel, String> {
+    let model = &catalog().formula;
+    let staging = root.join(format!(".download-{}", model.id));
+    check_formula_directory(&staging)?;
+    let target = root.join(&model.id);
+    // 同名目录可能是用户自己的文件。即使只有一个同名文件也不覆盖。
+    if fs::symlink_metadata(&target).is_ok() {
+        return Err(format!(
+            "模型目录已存在，请先移走再下载: {}",
+            target.display()
+        ));
+    }
+    fs::rename(staging, target).map_err(|e| format!("模型目录就位失败: {e}"))?;
+    Ok(model)
+}
+
+fn check_formula_directory(dir: &Path) -> Result<(), String> {
+    let files = &catalog().formula.files;
+    if !plain_directory(dir) || fs::read_dir(dir).map_err(|e| e.to_string())?.count() != files.len()
+    {
+        return Err(format!("模型目录内容不符，请先检查: {}", dir.display()));
+    }
+    check_files(dir, files)
+}
+
+fn remove_formula(root: &Path) -> Result<(), String> {
+    let model = &catalog().formula;
+    let dir = root.join(&model.id);
+    check_formula_directory(&dir)?;
+    // 先整体移入保留的暂存区。改名失败时原模型完整，占用文件由启动时 clean_staging 重试。
+    let mut n = 0;
+    let pending = loop {
+        let path = root.join(format!(".import-.removed-{}-{n}", model.id));
+        if !path.try_exists().map_err(|e| e.to_string())? {
+            break path;
+        }
+        n += 1;
+    };
+    fs::rename(&dir, &pending).map_err(|e| format!("删除模型失败: {e}"))?;
+    for file in &model.files {
+        let _ = fs::remove_file(pending.join(&file.name));
+    }
+    let _ = fs::remove_dir(pending);
+    Ok(())
+}
+
 /// 更新器把清单模型 `catalog_id` 的文件下载并校验到 `root/.download-<catalog_id>/` 之后调用：
 /// 默认模型移到根目录，其他模型写好 model.json 后整个目录改名就位，已有的同名模型被替换。
 pub fn finish_download(root: &Path, catalog_id: &str) -> Result<InstalledModel, String> {
     let entry = catalog_model(catalog_id).ok_or_else(|| format!("清单里没有模型 {catalog_id}"))?;
     let staging = root.join(format!(".download-{catalog_id}"));
-    for file in &entry.files {
-        let size = fs::metadata(staging.join(&file.name)).map(|m| m.len()).unwrap_or(u64::MAX);
-        if size != file.size {
-            return Err(format!("下载的文件不完整: {}", file.name));
-        }
-    }
+    check_files(&staging, &entry.files)?;
     if entry.default {
         for name in [&entry.det, &entry.rec] {
             fs::rename(staging.join(name), root.join(name)).map_err(|e| format!("模型文件就位失败: {e}"))?;
@@ -280,6 +363,12 @@ pub fn remove(root: &Path, id: &str) -> Result<(), String> {
         return Err(format!("模型 id 无效: {id:?}"));
     }
     let dir = root.join(id);
+    // 老版本允许导入同名的文字模型，只有它仍按原来的方式删除。
+    if id.eq_ignore_ascii_case(&catalog().formula.id)
+        && !(plain_directory(&dir) && load(root, id).is_some())
+    {
+        return remove_formula(root);
+    }
     if !dir.join(MANIFEST).is_file() {
         return Err(format!("不是模型目录: {}", dir.display()));
     }
@@ -350,7 +439,7 @@ fn unique_id(root: &Path, name: &str) -> String {
     }
     let mut id = base.clone();
     let mut n = 2;
-    while root.join(&id).exists() {
+    while root.join(&id).exists() || id.eq_ignore_ascii_case(&catalog().formula.id) {
         id = format!("{base}-{n}");
         n += 1;
     }
@@ -397,6 +486,7 @@ mod tests {
         priorities.dedup();
         assert_eq!(priorities.len(), c.models.len());
         assert_eq!(c.models.iter().min_by_key(|m| m.priority).unwrap().id, defaults[0].id);
+        assert!(valid_id(&c.formula.id) && catalog_model(&c.formula.id).is_none());
         for m in &c.models {
             assert!(valid_id(&m.id), "{}", m.id);
             let names: Vec<_> = m.files.iter().map(|f| f.name.as_str()).collect();
@@ -404,7 +494,9 @@ mod tests {
             if let Some(dict) = &m.dict {
                 assert!(names.contains(&dict.as_str()), "{}", m.id);
             }
-            for f in &m.files {
+        }
+        for files in c.models.iter().map(|m| &m.files).chain([&c.formula.files]) {
+            for f in files {
                 assert!(valid_file_name(&f.name) && f.size > 0 && !f.urls.is_empty());
                 assert!(f.sha256.len() == 64 && f.sha256.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)));
                 assert!(f.urls.iter().all(|u| u.starts_with("https://")));
@@ -474,6 +566,82 @@ mod tests {
         write(&root.join(DEFAULT_DET), b"d");
         write(&root.join(DEFAULT_REC), b"r");
         assert_eq!(auto_choice(root).unwrap().id, "");
+    }
+
+    #[test]
+    fn formula_requires_complete_staging_and_preserves_unrelated_files() {
+        let t = TempDir::new("formula");
+        let root = &t.0;
+        let model = &catalog().formula;
+        let staging = root.join(format!(".download-{}", model.id));
+        let target = root.join(&model.id);
+        assert_ne!(unique_id(root, &model.id), model.id);
+        write(&target.join("tokenizer.json"), b"partial");
+        write(&staging.join("tokenizer.json"), b"truncated");
+        assert!(finish_formula_download(root).is_err());
+        assert_eq!(fs::read(target.join("tokenizer.json")).unwrap(), b"partial");
+        assert!(!formula_installed(root));
+        for f in &model.files {
+            fs::File::create(staging.join(&f.name))
+                .unwrap()
+                .set_len(f.size)
+                .unwrap();
+        }
+        assert!(finish_formula_download(root).is_err());
+        assert!(remove(root, &model.id).is_err());
+        assert_eq!(fs::read(target.join("tokenizer.json")).unwrap(), b"partial");
+        fs::rename(&target, root.join("mine")).unwrap();
+        write(&staging.join(MANIFEST), b"{}");
+        assert!(finish_formula_download(root).is_err());
+        fs::remove_file(staging.join(MANIFEST)).unwrap();
+        finish_formula_download(root).unwrap();
+        assert!(formula_installed(root));
+        assert!(auto_choice(root).is_none());
+        write(&target.join("notes.txt"), b"mine");
+        assert!(remove(root, &model.id).is_err());
+        assert!(target.join("notes.txt").exists() && formula_installed(root));
+        fs::remove_file(target.join("notes.txt")).unwrap();
+        remove(root, &model.id).unwrap();
+        assert!(!target.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn locked_formula_file_never_leaves_a_partial_install() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let t = TempDir::new("formula-locked");
+        let root = &t.0;
+        let model = &catalog().formula;
+        let dir = root.join(&model.id);
+        let stage = || {
+            let staging = root.join(format!(".download-{}", model.id));
+            fs::create_dir(&staging).unwrap();
+            for f in &model.files {
+                fs::File::create(staging.join(&f.name))
+                    .unwrap()
+                    .set_len(f.size)
+                    .unwrap();
+            }
+            finish_formula_download(root).unwrap();
+        };
+        stage();
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(dir.join(&model.files[1].name))
+            .unwrap();
+        let removed = remove(root, &model.id).is_ok();
+        drop(lock);
+        // 文件系统可能拒绝整个目录改名，也可能只阻止暂存区中的文件删除。
+        if !removed {
+            assert!(formula_installed(root));
+            remove(root, &model.id).unwrap();
+        }
+        assert!(!dir.exists());
+        stage();
+        clean_staging(root);
+        assert!(formula_installed(root));
+        assert_eq!(fs::read_dir(root).unwrap().count(), 1);
     }
 
     #[test]

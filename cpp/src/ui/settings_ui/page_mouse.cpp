@@ -25,6 +25,7 @@ IconSource quick_capture_icon(const QString &action) {
         {"ocr", inapp_icon("inapp_text_recognize")}, {"translate", inapp_icon("inapp_translate")}, {"edit", FluentIcon::Edit},
         {"scan_code", QString::fromUtf8("扫码.svg")},
         {"long_screenshot", QString::fromUtf8("长截图.svg")},
+        {"formula_recognize", QStringLiteral("formula.svg")},
     };
     return icons.value(action);
 }
@@ -33,6 +34,7 @@ IconSource capture_mouse_icon(const QString &action) {
     static const QMap<QString, IconSource> icons{
         {"copy", inapp_icon("inapp_confirm")}, {"pin", inapp_icon("inapp_pin")}, {"save", inapp_icon("inapp_save")},
         {"quick_save", inapp_icon("inapp_quick_save")}, {"close", FluentIcon::Close},
+        {"formula_recognize", inapp_icon("inapp_formula_recognize")},
     };
     return icons.value(action);
 }

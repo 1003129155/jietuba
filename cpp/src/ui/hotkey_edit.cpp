@@ -247,13 +247,13 @@ bool HotkeyEdit::validate_now() {
     return check_availability_now();
 }
 
-bool validate_hotkey_group(const std::vector<HotkeyEdit *> &edits, bool check_system) {
+bool validate_hotkey_group(const std::vector<HotkeyEdit *> &edits, bool check_system, const QSet<QString> &hidden_ids) {
     std::map<QString, std::vector<HotkeyEdit *>> by_identity;
     for (auto *edit : edits)
         if (const auto identity = hotkey_identity(edit->text())) by_identity[*identity].push_back(edit);
     std::set<HotkeyEdit *> duplicated;
     for (const auto &[identity, same_key_edits] : by_identity)
-        if (same_key_edits.size() > 1) duplicated.insert(same_key_edits.begin(), same_key_edits.end());
+        if (same_key_edits.size() > 1 || hidden_ids.contains(identity)) duplicated.insert(same_key_edits.begin(), same_key_edits.end());
     const QString conflict_message = tr_text("This hotkey is assigned more than once.");
     for (auto *edit : edits) edit->set_validation_error(duplicated.count(edit) ? conflict_message : QString());
     if (!check_system) return duplicated.empty();

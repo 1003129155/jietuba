@@ -229,6 +229,8 @@ bool ActionTools::handle_capture_action(const QString &action) {
         handle_quick_save();
     } else if (action == "upload") {
         handle_upload();
+    } else if (action == "formula_recognize") {
+        handle_text_recognize(true);
     } else {
         return false;
     }
@@ -336,13 +338,17 @@ OverlayTranslationSession *ActionTools::overlay_translation() {
     return session;
 }
 
-void ActionTools::handle_text_recognize() {
+void ActionTools::handle_text_recognize(bool formula) {
+    // 缺模型时保留选区，也不改写上次截图区域。
+    if (formula && !check_formula_model(parent_window)) return;
     const auto image = selection_base_image();
     if (image.isNull()) return;
     // The result window is placed by the selection, read before the capture closes.
     const auto anchor = scene->selection_model->rect().toAlignedRect();
+    const bool copy = config_manager && config_manager->get_ocr_copy_directly_enabled();
     cleanup_and_close();
-    if (config_manager && config_manager->get_ocr_copy_directly_enabled()) copy_text_recognition(image);
+    if (formula) recognize_formula_image(image, copy, anchor);
+    else if (copy) copy_text_recognition(image);
     else show_text_recognition(image, anchor);
 }
 

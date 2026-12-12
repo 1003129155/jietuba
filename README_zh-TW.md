@@ -108,11 +108,17 @@
 
 自動更新預設開啟：程式啟動約 1 分鐘後檢查一次，之後每天一次；新版本發行滿兩天後在背景下載，下次啟動程式時安裝。可在歡迎精靈或設定的**其他 → 更新**中關閉。手動檢查更新不受兩天的限制。
 
+### 公式辨識（兩個版本皆支援）
+
+在「管理 OCR 模型」中下載 Pix2Text-MFR INT8 + KV（約 39 MiB），若缺少 ONNX Runtime，請一併下載。框選單一公式，點選截圖工具列的「更多 → 公式辨識」。可將按鈕移到工具列，也可自訂鍵盤或滑鼠快速鍵，預設均未指派。
+
+OCR 視窗會直接顯示「公式」分頁，可編輯及複製 LaTeX。首次切換至「文字」時才會對原圖執行文字辨識，來回切換會保留各自的修改。從「文字辨識」進入時不顯示「公式」分頁。開啟「文字／公式辨識直接複製」後，辨識公式會直接複製 LaTeX，不開啟結果視窗。
+
 <a id="ppocr-pack"></a>
 
 ### PP-OCR 元件包（輕量版）
 
-輕量版帶 PP-OCR 的前後處理，但不帶 ONNX Runtime 和模型。可在設定的「管理 PP-OCR 模型」中下載：模型從 ModelScope 取得，ONNX Runtime 從微軟發行的 `onnxruntime` wheel 中提取，下載來源包括 PyPI 和鏡像站；下載後依內建清單驗證檔案大小與雜湊。支援 PP-OCRv6、PP-OCRv5 和多種語種辨識模型，也可以新增本地 ONNX 檔案。下載、新增、切換都不用重新啟動。
+輕量版帶 PP-OCR 的前後處理，但不帶 ONNX Runtime 和模型。可在設定的「管理 OCR 模型」中下載：模型從 ModelScope 取得，ONNX Runtime 從微軟發行的 `onnxruntime` wheel 中提取，下載來源包括 PyPI 和鏡像站；下載後依內建清單驗證檔案大小與雜湊。支援 PP-OCRv6、PP-OCRv5 和多種語種辨識模型，也可以新增本地 ONNX 檔案。下載、新增、切換都不用重新啟動。
 
 也可以手動放進 exe 旁的 `models/` 目錄：`PP-OCRv6_det_small.onnx`、`PP-OCRv6_rec_small.onnx`（存放庫的 [models/](models/) 裡就有）和 ONNX Runtime 1.24 及以上的純 CPU 版 `onnxruntime.dll`。
 
@@ -134,7 +140,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 - 日常截圖、OCR 辨識和剪貼簿記錄不需要上傳內容；使用 PP-OCR 前需準備好本地模型和執行階段程式庫。
 - 翻譯時，待翻譯文字會傳送到設定中選定的服務，並使用你設定的憑證；該服務的隱私權政策適用。自訂 OpenAI 相容介面也可以指向本機服務，此時文字傳送到該本地端點。
 - 自動更新開啟時（預設開啟，可在歡迎精靈或設定的**其他 → 更新**中關閉），程式每天存取一次 GitHub 取得版本資訊，新版本發行滿兩天後下載發行套件；在**關於 → 檢查更新**中手動檢查或安裝時也會存取 GitHub。
-- 在「管理 PP-OCR 模型」中下載模型或執行階段程式庫時，會存取 ModelScope、PyPI 或內建清單中的鏡像來源；這些請求用於下載元件，不上傳待辨識圖片。
+- 在「管理 OCR 模型」中下載模型或執行階段程式庫時，會存取 ModelScope、Hugging Face、hf-mirror.com、PyPI 或內建清單中的鏡像來源；這些請求用於下載元件，不上傳待辨識圖片。
 - 在翻譯設定中測試連線或取得模型清單時，會請求你設定的服務端點。連線測試傳送固定範例文字；取得模型清單不傳送剪貼簿內容。
 
 ---
@@ -220,7 +226,7 @@ ctest --test-dir build\msvc -C Release --output-on-failure -E "_desktop$|_window
 │   ├── gifrecorder/         # GIF 影格儲存、回放與合成編碼
 │   ├── longstitch/          # 長截圖拼接演算法
 │   ├── pyclipboard/         # 剪貼簿底層操作
-│   ├── ppocr_rust/          # PP-OCR (PaddleOCR) ONNX 辨識引擎
+│   ├── ppocr_rust/          # PP-OCR (PaddleOCR) + Pix2Text-MFR ONNX 辨識引擎
 │   ├── hdrcapture/          # HDR 桌面截圖
 │   ├── updater/             # 只替換主 EXE 的獨立更新器
 │   └── video_recorder/      # Media Foundation 錄製與 WASAPI 系統聲音採集

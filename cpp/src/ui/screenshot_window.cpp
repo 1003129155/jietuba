@@ -62,7 +62,7 @@ ScreenshotShortcutHandler::ScreenshotShortcutHandler(ScreenshotWindow *window) :
         "inapp_confirm", "inapp_pin", "inapp_undo", "inapp_redo",
         "inapp_delete", "inapp_restore_last_region",
         "inapp_zoom_in", "inapp_zoom_out", "inapp_translate",
-        "inapp_text_recognize", "inapp_save", "inapp_quick_save", "inapp_upload",
+        "inapp_text_recognize", "inapp_formula_recognize", "inapp_save", "inapp_quick_save", "inapp_upload",
     };
     for (const auto &entry : ANNOTATION_TOOL_SHORTCUTS()) {
         tool_shortcuts_.emplace_back(entry.config_key, entry.tool_id);
@@ -167,6 +167,8 @@ bool ScreenshotShortcutHandler::handle_key(QInputEvent *event) {
             return true;
         }
     }
+    if (!is_text_editing && match(event, "inapp_formula_recognize"))
+        return event_is_auto_repeat(event) || w->action_handler->handle_capture_action("formula_recognize");
     // Held down, the repeats are consumed: the first press already ends the capture.
     for (const auto &[cfg_key, action] : {std::pair{"inapp_save", "save"}, std::pair{"inapp_quick_save", "quick_save"}, std::pair{"inapp_upload", "upload"}}) {
         if (!match(event, cfg_key) || !w->scene || !w->scene->selection_model->is_confirmed()) continue;
@@ -530,6 +532,9 @@ void ScreenshotWindow::connect_toolbar_signals() {
     connect(toolbar, &Toolbar::text_recognize_clicked, this, [this] {
         if (action_handler) action_handler->handle_text_recognize();
     });
+    connect(toolbar, &Toolbar::formula_recognize_clicked, this, [this] {
+        if (action_handler) action_handler->handle_capture_action("formula_recognize");
+    });
     connect(toolbar, &Toolbar::scan_code_clicked, this, [this] {
         if (action_handler) action_handler->handle_scan_code();
     });
@@ -608,7 +613,8 @@ void ScreenshotWindow::on_selection_confirmed() {
         });
     }
     const bool overlay_translation = action == "translate" && config_manager && config_manager->get_screenshot_translate_mode() != "compare";
-    if (runs_action && !overlay_translation) return;
+    // 公式模型缺失时仍可在原选区使用工具栏。
+    if (runs_action && !overlay_translation && action != "formula") return;
     toolbar->show();
     // Raised only, not activated.
     toolbar->raise();
@@ -632,6 +638,7 @@ void ScreenshotWindow::run_action_after_selection(const QString &action) {
         else if (action == "pin" || action == "copy_pin") action_handler->handle_pin();
         else if (action == "quick_save") action_handler->handle_quick_save();
         else if (action == "ocr") action_handler->handle_text_recognize();
+        else if (action == "formula") action_handler->handle_capture_action("formula_recognize");
         else if (action == "scan_code") action_handler->handle_scan_code();
     }
 }

@@ -296,6 +296,57 @@
       ]
     }
   ],
+  "formula": {
+    "id": "pix2text-mfr-int8-kv",
+    "name": "Pix2Text-MFR INT8 + KV",
+    "files": [
+      {
+        "name": "decoder_model_quantized.onnx",
+        "size": 9294554,
+        "sha256": "e13b85a47701d8a45754a92109eea0e064d167808f34b64e3ee4a58d672d106d",
+        "urls": [
+          "https://huggingface.co/allahurodrigues/pix2text-mfr-int8-kv/resolve/5898078734e94d1a83047245e43fe9c8d66ae202/decoder_model_quantized.onnx",
+          "https://hf-mirror.com/allahurodrigues/pix2text-mfr-int8-kv/resolve/5898078734e94d1a83047245e43fe9c8d66ae202/decoder_model_quantized.onnx"
+        ]
+      },
+      {
+        "name": "decoder_with_past_model_quantized.onnx",
+        "size": 8021211,
+        "sha256": "8c872acc11d0d8dbb7a07f1da49942456c5cdd5c2fda90fdea2b56c7a35af8e1",
+        "urls": [
+          "https://huggingface.co/allahurodrigues/pix2text-mfr-int8-kv/resolve/5898078734e94d1a83047245e43fe9c8d66ae202/decoder_with_past_model_quantized.onnx",
+          "https://hf-mirror.com/allahurodrigues/pix2text-mfr-int8-kv/resolve/5898078734e94d1a83047245e43fe9c8d66ae202/decoder_with_past_model_quantized.onnx"
+        ]
+      },
+      {
+        "name": "encoder_model_quantized.onnx",
+        "size": 23895824,
+        "sha256": "7a1a0b2152f4b2fc0ab86ca1de47224724e4198ba237f3d75650175427184d12",
+        "urls": [
+          "https://huggingface.co/allahurodrigues/pix2text-mfr-int8-kv/resolve/5898078734e94d1a83047245e43fe9c8d66ae202/encoder_model_quantized.onnx",
+          "https://hf-mirror.com/allahurodrigues/pix2text-mfr-int8-kv/resolve/5898078734e94d1a83047245e43fe9c8d66ae202/encoder_model_quantized.onnx"
+        ]
+      },
+      {
+        "name": "LICENSE",
+        "size": 1150,
+        "sha256": "c00d38dadc10ef81cb2f7ec5d836b4c599e42db352a8c0fbbf137df0a3b1ab5e",
+        "urls": [
+          "https://huggingface.co/allahurodrigues/pix2text-mfr-int8-kv/resolve/5898078734e94d1a83047245e43fe9c8d66ae202/LICENSE",
+          "https://hf-mirror.com/allahurodrigues/pix2text-mfr-int8-kv/resolve/5898078734e94d1a83047245e43fe9c8d66ae202/LICENSE"
+        ]
+      },
+      {
+        "name": "tokenizer.json",
+        "size": 39161,
+        "sha256": "3e2ab757277d22639bec28c9d7972e352d3d1dba223051fa674002dc5ab64df3",
+        "urls": [
+          "https://huggingface.co/allahurodrigues/pix2text-mfr-int8-kv/resolve/5898078734e94d1a83047245e43fe9c8d66ae202/tokenizer.json",
+          "https://hf-mirror.com/allahurodrigues/pix2text-mfr-int8-kv/resolve/5898078734e94d1a83047245e43fe9c8d66ae202/tokenizer.json"
+        ]
+      }
+    ]
+  },
   "runtimes": [
     {
       "arch": "x64",

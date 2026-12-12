@@ -7,6 +7,7 @@
 #include "annotation/screen_annotation.h"
 #include "gif/composer.h"
 #include "gif/record_window.h"
+#include "ocr/formula_recognizer.h"
 #include "pin/pin_manager.h"
 #include "core/auto_update.h"
 #include "core/constants.h"
@@ -212,7 +213,7 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     app->setProperty("_auto_updater", QVariant::fromValue<QObject *>(auto_updater));
     connect(auto_updater, &AutoUpdater::update_ready, this, &MainApp::notify_update_ready);
 
-    set_trim_busy_check([this] { return capture_busy(); });
+    set_trim_busy_check([this] { return capture_busy() || formula_recognition_active(); });
 
     // After plugging monitors, changing resolution or toggling HDR the capture session is
     // rebuilt in the background instead of on the next capture.
@@ -353,6 +354,7 @@ void MainApp::update_hotkey(bool show_error) {
     // Pinning prefers the system clipboard's image, so it is useful with history turned off.
     functions.emplace_back("pin_clipboard", tr_text("Pin Clipboard Image"), [this] { pin_clipboard_image(); });
     functions.emplace_back("screen_annotation", tr_text("Screen Annotation"), [this] { toggle_screen_annotation(); });
+    functions.emplace_back("formula", tr_text("Recognize formula"), [this] { request_screenshot({.action = "formula"}); });
 
     std::vector<std::pair<QString, QString>> failed_hotkeys;
     for (const auto &[function, label, callback] : functions) {
@@ -880,7 +882,7 @@ void MainApp::toggle_screen_annotation() {
 }
 
 QString MainApp::update_busy_reason() {
-    if (background_tasks::busy() || capture_busy() || (clipboard_manager && clipboard_manager->pending_writes()))
+    if (background_tasks::busy() || capture_busy() || formula_recognition_active() || (clipboard_manager && clipboard_manager->pending_writes()))
         return tr_text("Finish capturing or saving before updating. The download has been kept.");
     // Preserve unexported recordings and scrolling captures until the user closes their windows.
     if (active_gif_window() || app->property("_scroll_window").value<QObject *>())

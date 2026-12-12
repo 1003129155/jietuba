@@ -120,6 +120,7 @@ private slots:
                     continue;
                 }
                 expected.append(entry);
+                if (entry.toArray()[0].toString() == "scan_code") expected.append(QJsonArray{"formula_recognize", "more"});
                 if (entry.toArray()[0].toString() != "save") continue;
                 expected.append(QJsonArray{"quick_save", "more"});
                 expected.append(QJsonArray{"upload", "more"});

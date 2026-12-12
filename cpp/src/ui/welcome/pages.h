@@ -45,8 +45,8 @@ private:
     QComboBox *theme_combo_ = nullptr;
 };
 
-// The global hotkeys page: the main hotkey of each function, the settings window's names and
-// order; further slots are set there. One real key bound to two actions fails silently on the
+// The global hotkeys page: the main hotkeys of common functions, in settings order.
+// Other slots are set there. One real key bound to two actions fails silently on the
 // second registration, so the editors share the settings window's duplicate rules
 // (validate_hotkey_group).
 class HotkeyPage : public BasePage {
@@ -76,6 +76,7 @@ private:
     ToolSettingsManager *config_;
     std::vector<std::pair<QLabel *, const char *>> labels_;
     std::vector<HotkeyEdit *> edits_;
+    QSet<QString> hidden_hotkey_ids_;
     QLabel *hint_ = nullptr;
     QPointer<HotkeyEdit> active_edit_;
     QMetaObject::Connection focus_connection_;
