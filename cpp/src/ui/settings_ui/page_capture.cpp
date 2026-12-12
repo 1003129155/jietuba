@@ -366,13 +366,13 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     // The PP-OCR code is always built in; only models/ and onnxruntime.dll may be missing, so the
     // manager card always shows (the reference shows it whenever ppocr_rust is installed).
     // "Download more models..." at the end of the combo opens the same window.
-    auto *manage_card = new SettingCard(FluentIcon::Download, dialog->tr_text("Manage PP-OCR Models"),
-                                        dialog->tr_text("Download models for other languages or speeds, or add your own."), grp_ocr);
+    auto *manage_card = new SettingCard(FluentIcon::Download, dialog->tr_text("Manage OCR Models"),
+                                        dialog->tr_text("Download text and formula models or add your own PP-OCR model."), grp_ocr);
     auto *manage_models_btn = new PushButton(dialog->tr_text("Manage Models"), manage_card->controlContainer);
     QObject::connect(manage_models_btn, &QPushButton::clicked, dialog, [dialog] { open_model_manager(dialog); });
     manage_card->addControl(manage_models_btn);
     grp_ocr->addSettingCard(manage_card);
-    auto *release_card = new SwitchSettingCard(FluentIcon::StopWatch, dialog->tr_text("Release OCR Models When Idle"),
+    auto *release_card = new SwitchSettingCard(FluentIcon::StopWatch, dialog->tr_text("Release Text Recognition Models When Idle"),
                                                dialog->tr_text("Frees the models after 30 minutes without text recognition to use less memory. "
                                                                "The next recognition then takes a little longer."),
                                                grp_ocr);
@@ -380,7 +380,7 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     dialog->behavior_controls.emplace_back("ocr_release_when_idle", release_card);
     grp_ocr->addSettingCard(release_card);
 
-    auto *ocr_position_card = new SettingCard(FluentIcon::Layout, dialog->tr_text("OCR Result Window Position"), dialog->tr_text("Where the text recognition result window appears."), grp_ocr);
+    auto *ocr_position_card = new SettingCard(FluentIcon::Layout, dialog->tr_text("OCR Result Window Position"), dialog->tr_text("Where text and formula recognition results appear."), grp_ocr);
     auto *position_combo = new ComboBox(ocr_position_card->controlContainer);
     // The labels follow OCR_RESULT_POSITIONS.
     const char *position_labels[] = {"Capture display center", "Primary display center", "Beside capture area", "Near cursor", "Last position"};
@@ -390,13 +390,14 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     ocr_position_card->addControl(position_combo);
     grp_ocr->addSettingCard(ocr_position_card);
     // The result windows turn these on as well, and from then on stay away, so each description says what happens while it is on.
-    switch_card(dialog, grp_ocr, FluentIcon::Document, "Copy Recognized Text Directly",
-                "Copy the recognized text straight to the clipboard instead of opening the result window.",
+    switch_card(dialog, grp_ocr, FluentIcon::Document, "Copy Text or Formula Results Directly",
+                "Copy recognized text or LaTeX to the clipboard without opening the result window.",
                 config->get_ocr_copy_directly_enabled(), "ocr_copy_directly_toggle", &ToolSettingsManager::ocr_copy_directly_enabled_changed);
     switch_card(dialog, grp_ocr, FluentIcon::Search, "Copy a Single Code Directly",
                 "When only one QR code or barcode is found, copy its content instead of opening the result window. Multiple codes still open it.",
                 config->get_barcode_copy_single_enabled(), "barcode_copy_single_toggle", &ToolSettingsManager::barcode_copy_single_enabled_changed);
-    auto *unavailable_card = new SettingCard(FluentIcon::Info, dialog->tr_text("OCR unavailable: install the Snipping Tool from the Microsoft Store, or download the full version"), {}, grp_ocr);
+    auto *unavailable_card = new SettingCard(FluentIcon::Info, dialog->tr_text("Text recognition unavailable"),
+                                             dialog->tr_text("Install the Snipping Tool from the Microsoft Store or download the full version."), grp_ocr);
     dialog->set_attr("ocr_unavailable_card", unavailable_card);
     grp_ocr->addSettingCard(unavailable_card);
     grp_ocr->setCardVisible(unavailable_card, false);

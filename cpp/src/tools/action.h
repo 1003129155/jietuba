@@ -56,7 +56,7 @@ public:
     // over the capture from here.
     OverlayTranslationSession *overlay_translation();
     // Recognition is slow (hundreds of ms locally), so the result window opens first and waits.
-    void handle_text_recognize();
+    void handle_text_recognize(bool formula = false);
     // Lists QR codes and barcodes in the selection after closing the capture.
     void handle_scan_code();
     // The save window, or the system Save As dialog when the setting asks for it.

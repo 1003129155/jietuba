@@ -2,6 +2,7 @@
 #include "barcode/result_window.h"
 #include "core/i18n.h"
 #include "core/ui_scale.h"
+#include "ocr/formula_recognizer.h"
 #include "ocr/ocr_manager.h"
 #include "ocr/ppocr_models.h"
 #include "settings/tool_settings.h"
@@ -29,6 +30,7 @@
 #include <QFontDatabase>
 #include <QFrame>
 #include <QHeaderView>
+#include <QJsonArray>
 #include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -204,6 +206,23 @@ private:
     QSettings *settings_ = nullptr;
     ToolSettingsManager *config_ = nullptr;
     QImage codes_image_;
+
+    // 仅构造清单要求的文件大小。推理由测试线程返回，CI 不下载模型。
+    void install_formula_fixture(const QString &root) {
+        QVERIFY(!root.isEmpty());
+        ppocr_models::set_models_root_for_test(root);
+        set_oneocr_available_for_test(false);
+        const QDir dir(ppocr_models::formula_dir());
+        QVERIFY(QDir().mkpath(dir.path()));
+        const auto files = ppocr_models::catalog().value("formula").toObject().value("files").toArray();
+        for (const auto &value : files) {
+            const auto file = value.toObject();
+            QFile output(dir.filePath(file.value("name").toString()));
+            QVERIFY(output.open(QIODevice::WriteOnly));
+            QVERIFY(output.resize(file.value("size").toInteger()));
+        }
+        QVERIFY(ppocr_models::formula_installed());
+    }
 
     // A window with two recognized lines, multiline, on the given service; its own blank result is in first.
     TextRecognitionWindow *translatable_window(const ServiceFactory &service, const text_table::Table &table = {}) {
@@ -1889,6 +1908,195 @@ private slots:
         QVERIFY(config_->get_ocr_result_size_with_original().isEmpty());
     }
 #endif
+
+    void ordinaryOcrNeverOffersFormulaEvenWhenInstalled() {
+        QTemporaryDir models;
+        const auto restore = qScopeGuard([] {
+            ppocr_models::set_models_root_for_test({});
+            set_oneocr_available_for_test(std::nullopt);
+        });
+        install_formula_fixture(models.path());
+        auto *window = show_text_recognition(blank_image());
+        QTRY_VERIFY(!window->status_label->text().startsWith("Recognizing"));
+        QVERIFY(window->view_switch->isHidden());
+        window->on_recognized(SMALL_LINES, {}, {});
+        QVERIFY(window->view_switch->isHidden());
+        window->on_recognized(SMALL_LINES, {}, small_table());
+        QVERIFY(!window->view_switch->isHidden());
+        QVERIFY(!window->view_switch->itemText("table").isEmpty());
+        QVERIFY(window->view_switch->itemText("formula").isEmpty());
+        window->view_switch->setCurrentItem("formula");
+        QVERIFY(!window->formula_edit);
+    }
+
+    void formulaStartsAloneAndPreservesEditsAcrossViews() {
+        QTemporaryDir models;
+        const auto restore = qScopeGuard([] {
+            ppocr_models::set_models_root_for_test({});
+            set_oneocr_available_for_test(std::nullopt);
+        });
+        install_formula_fixture(models.path());
+        std::atomic_int calls{};
+        FormulaRecognizer worker(nullptr, 3000, 5000, [&] {
+            return [&](const QImage &image, const std::atomic_bool &) -> QString {
+                ++calls;
+                return image == plain_image() ? QStringLiteral("x^{2}") : QString();
+            };
+        });
+        set_formula_recognizer_for_test(&worker);
+        config_->set_ocr_result_view("table");
+        auto *window = show_text_recognition(plain_image(), {}, TextRecognitionWindow::Mode::Formula);
+        auto asked = std::make_shared<std::atomic_int>(0);
+        const auto hold = std::make_shared<std::atomic_bool>(true);
+        const auto release = qScopeGuard([hold] { *hold = false; });
+        window->translation->make_service = [asked, hold] {
+            return scripted_service([asked, hold](const QString &text) {
+                ++*asked;
+                while (*hold) QThread::msleep(5);
+                return translated_as("T:" + text);
+            });
+        };
+        QVERIFY(window->showing_formula());
+        QVERIFY(!window->copy_button->isEnabled());
+        QVERIFY(window->translate_switch->isHidden() && window->layout_button->isHidden());
+        QCOMPARE(window->view_switch->currentItem(), QString("formula"));
+        QCOMPARE(config_->get_ocr_result_view(), QString("table"));
+        window->view_switch->setCurrentItem("text");
+        QVERIFY(!window->copy_button->isEnabled());
+        QTRY_VERIFY(!worker.busy() && !window->status_label->text().startsWith("Recognizing"));
+        QVERIFY(!window->showing_formula() && !window->copy_button->isEnabled());
+        const auto result = two_line_result();
+        window->on_recognized(group_ocr_lines(result), {}, small_table(), result);
+        QCOMPARE(window->view_switch->currentItem(), QString("text"));
+        window->text_edit->insertPlainText("edit");
+        const auto edited = window->text_edit->toPlainText();
+        window->view_switch->setCurrentItem("table");
+        window->table_view->setCurrentCell(1, 0);
+        window->table_view->delete_selected_rows();
+        window->view_switch->setCurrentItem("formula");
+        QCOMPARE(window->formula_edit->toPlainText(), QString("x^{2}"));
+        window->view_switch->setCurrentItem("table");
+        QCOMPARE(window->table_view->rowCount(), 1);
+        QCOMPARE(window->status_label->text(), QString("1 rows × 2 columns"));
+        window->view_switch->setCurrentItem("formula");
+        window->formula_edit->moveCursor(QTextCursor::End);
+        window->formula_edit->insertPlainText("+y");
+        window->view_switch->setCurrentItem("text");
+        QCOMPARE(window->text_edit->toPlainText(), edited);
+        QVERIFY(window->layout_button->isVisible());
+        window->translate_switch->setChecked(true);
+        QTRY_COMPARE(asked->load(), 1);
+        window->view_switch->setCurrentItem("formula");
+        QVERIFY(window->translation->isHidden() && window->translation->busy_with(false));
+        window->view_switch->setCurrentItem("text");
+        *hold = false;
+        QTRY_VERIFY(window->translation->translated(false));
+        QCOMPARE(asked->load(), 1);
+        window->view_switch->setCurrentItem("formula");
+        QVERIFY(window->translation->isHidden());
+        QCOMPARE(window->formula_edit->toPlainText(), QString("x^{2}+y"));
+        window->formula_edit->undo();
+        QCOMPARE(window->formula_edit->toPlainText(), QString("x^{2}"));
+        window->view_switch->setCurrentItem("text");
+        QVERIFY(!window->translation->isHidden());
+        QCOMPARE(asked->load(), 1);
+        window->view_switch->setCurrentItem("formula");
+        QCOMPARE(calls.load(), 1);
+        window->formula_edit->setPlainText("one two");
+        window->formula_edit->moveCursor(QTextCursor::Start);
+        window->formula_edit->moveCursor(QTextCursor::EndOfWord, QTextCursor::KeepAnchor);
+        window->copy_button->click();
+        QCOMPARE(QApplication::clipboard()->text(), QString("one"));
+        config_->set_ocr_copy_on_close(true);
+        window->close();
+        QCOMPARE(QApplication::clipboard()->text(), QString("one two"));
+    }
+
+    void formulaSurvivesNoTextAndOnlyItsOwnWindowCanCancelIt() {
+        QTemporaryDir models;
+        const auto restore = qScopeGuard([] {
+            ppocr_models::set_models_root_for_test({});
+            set_oneocr_available_for_test(std::nullopt);
+        });
+        install_formula_fixture(models.path());
+        std::atomic_int calls{};
+        FormulaRecognizer worker(nullptr, 1000, 10000, [&] {
+            return [&](const QImage &, const std::atomic_bool &cancelled) -> QString {
+                if (++calls == 1) return {};
+                while (!cancelled.load()) QThread::msleep(2);
+                return "stale";
+            };
+        });
+        set_formula_recognizer_for_test(&worker);
+        auto *first = show_text_recognition(blank_image(), {}, TextRecognitionWindow::Mode::Formula);
+        QVERIFY(!first->view_switch->isHidden());
+        QVERIFY(first->view_switch->itemText("table").isEmpty());
+        QTRY_VERIFY(!worker.busy());
+        const bool runtime = ppocr_runtime_supported(ppocr_models::runtime_path());
+        QVERIFY(first->status_label->text().contains(runtime ? "failed" : "ONNX Runtime"));
+        QVERIFY(!first->copy_button->isEnabled());
+        first->view_switch->setCurrentItem("text");
+        QTRY_VERIFY(first->status_label->text().contains("No PP-OCR model"));
+        first->view_switch->setCurrentItem("formula");
+        QTRY_COMPARE(calls.load(), 2);
+        auto *second = show_text_recognition(blank_image(), {}, TextRecognitionWindow::Mode::Formula);
+        QVERIFY(second->status_label->text().contains("busy"));
+        config_->set_ocr_copy_on_close(true);
+        QApplication::clipboard()->setText("keep");
+        second->close();
+        QVERIFY(worker.busy());
+        first->close();
+        QTRY_VERIFY(!worker.working());
+        QCOMPARE(QApplication::clipboard()->text(), QString("keep"));
+    }
+
+    void formulaDirectCopyDoesNotOverwriteANewerCopy() {
+        std::atomic_int calls{};
+        FormulaRecognizer worker(nullptr, 1000, 5000, [&] {
+            return [&](const QImage &, const std::atomic_bool &cancelled) -> QString {
+                if (++calls == 1) return "x^{2}";
+                while (!cancelled.load()) QThread::msleep(2);
+                return "stale";
+            };
+        });
+        set_formula_recognizer_for_test(&worker);
+        auto *clipboard = QApplication::clipboard();
+        clipboard->setText("before");
+        recognize_formula_image(plain_image(), true);
+        QTRY_COMPARE(clipboard->text(), QString("x^{2}"));
+        for (auto *widget : QApplication::topLevelWidgets()) QVERIFY(!qobject_cast<TextRecognitionWindow *>(widget));
+        recognize_formula_image(plain_image(), true);
+        QTRY_COMPARE(calls.load(), 2);
+        clipboard->setText("keep");
+        QTRY_VERIFY(!worker.working());
+        QCOMPARE(clipboard->text(), QString("keep"));
+    }
+
+    void realFormulaModelRecognizesTheOriginalOnce() {
+        const auto root = qEnvironmentVariable("JIETUBA_FORMULA_MODELS");
+        if (root.isEmpty()) QSKIP("no local formula model");
+        ppocr_models::set_models_root_for_test(root);
+        const auto restore = qScopeGuard([] { ppocr_models::set_models_root_for_test({}); });
+        QVERIFY(ppocr_models::formula_installed());
+        QVERIFY(check_formula_model(nullptr));
+        recognize_formula_image(text_image("1 + 2 = 3"), false);
+        TextRecognitionWindow *window = nullptr;
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (auto *result = qobject_cast<TextRecognitionWindow *>(widget); result && result->isVisible()) window = result;
+        QVERIFY(window && window->showing_formula());
+        QVERIFY(!check_formula_model(nullptr));
+        QTRY_VERIFY_WITH_TIMEOUT(window->copy_button->isEnabled(), 30000);
+        QCOMPARE(window->formula_edit->toPlainText().remove(' '), QString("1+2=3"));
+        QVERIFY(check_formula_model(nullptr));
+        window->formula_edit->setPlainText("edited");
+        window->view_switch->setCurrentItem("text");
+        window->view_switch->setCurrentItem("formula");
+        QCOMPARE(window->formula_edit->toPlainText(), QString("edited"));
+        window->close_after_copy_switch->setChecked(true);
+        window->copy_button->click();
+        QCOMPARE(QApplication::clipboard()->text(), QString("edited"));
+        QVERIFY(!window->isVisible());
+    }
 
     void textOnlyResultsShowNoTableSwitch() {
         auto *window = new TextRecognitionWindow(blank_image());

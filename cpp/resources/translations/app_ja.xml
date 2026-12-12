@@ -49,6 +49,14 @@
         <translation>範囲の文字認識</translation>
     </message>
     <message>
+        <source>Region Formula Recognition</source>
+        <translation>範囲の数式認識</translation>
+    </message>
+    <message>
+        <source>Recognize formula</source>
+        <translation>数式を認識</translation>
+    </message>
+    <message>
         <source>Region Translation</source>
         <translation>範囲翻訳</translation>
     </message>
@@ -672,8 +680,8 @@ Replace it?</source>
         <translation>OCR 結果ウィンドウの位置</translation>
     </message>
     <message>
-        <source>Where the text recognition result window appears.</source>
-        <translation>文字認識の結果ウィンドウを表示する位置です。</translation>
+        <source>Where text and formula recognition results appear.</source>
+        <translation>文字認識と数式認識の結果ウィンドウを表示する位置です。</translation>
     </message>
     <message>
         <source>Capture display center</source>
@@ -704,8 +712,12 @@ Replace it?</source>
         <translation>Windows Snipping Tool</translation>
     </message>
     <message>
-        <source>OCR unavailable: install the Snipping Tool from the Microsoft Store, or download the full version</source>
-        <translation>OCR を利用できません：Microsoft Store から Snipping Tool をインストールするか、フル版をダウンロードしてください</translation>
+        <source>Text recognition unavailable</source>
+        <translation>文字認識を利用できません</translation>
+    </message>
+    <message>
+        <source>Install the Snipping Tool from the Microsoft Store or download the full version.</source>
+        <translation>Microsoft Store から Snipping Tool をインストールするか、フル版をダウンロードしてください。</translation>
     </message>
     <message>
         <source>Auto language detection: Supports Chinese, Japanese, English mixed recognition</source>
@@ -1830,6 +1842,10 @@ Replace it?</source>
 <context>
     <name>Toolbar</name>
     <message>
+        <source>Recognize formula</source>
+        <translation>数式を認識</translation>
+    </message>
+    <message>
         <source>More</source>
         <translation>その他</translation>
     </message>
@@ -2551,6 +2567,10 @@ Replace it?</source>
 <!-- ========== Main App (Tray Menu) ========== -->
 <context>
     <name>MainApp</name>
+    <message>
+        <source>Recognize formula</source>
+        <translation>数式を認識</translation>
+    </message>
     <message>
         <source>jietuba</source>
         <translation>jietuba</translation>
@@ -5862,6 +5882,10 @@ Replace: move the current data there; the data already in that folder will be de
 <context>
     <name>ToolbarLayoutDialog</name>
     <message>
+        <source>Recognize formula</source>
+        <translation>数式を認識</translation>
+    </message>
+    <message>
         <source>Customize Toolbar</source>
         <translation>ツールバーのカスタマイズ</translation>
     </message>
@@ -6215,12 +6239,12 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>注釈</translation>
     </message>
     <message>
-        <source>Copy Recognized Text Directly</source>
-        <translation>認識したテキストを直接コピー</translation>
+        <source>Copy Text or Formula Results Directly</source>
+        <translation>文字・数式の認識結果を直接コピー</translation>
     </message>
     <message>
-        <source>Copy the recognized text straight to the clipboard instead of opening the result window.</source>
-        <translation>結果ウィンドウを開かずに、認識したテキストをそのままクリップボードへコピーします。</translation>
+        <source>Copy recognized text or LaTeX to the clipboard without opening the result window.</source>
+        <translation>結果ウィンドウを開かずに、認識したテキストまたは LaTeX をクリップボードにコピーします。</translation>
     </message>
     <message>
         <source>Copy a Single Code Directly</source>
@@ -6276,6 +6300,22 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Table</source>
         <translation>表</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>数式</translation>
+    </message>
+    <message>
+        <source>Formula recognition failed. Check the model and try again.</source>
+        <translation>数式を認識できませんでした。モデルを確認して、もう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>Install ONNX Runtime in Manage OCR Models.</source>
+        <translation>「OCR モデルの管理」で ONNX Runtime をインストールしてください。</translation>
+    </message>
+    <message>
+        <source>Formula recognition is busy. Try again in a moment.</source>
+        <translation>別の数式を認識中です。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
         <source>%1 rows × %2 columns</source>
@@ -6459,6 +6499,10 @@ Replace: move the current data there; the data already in that folder will be de
 </context>
 <context>
     <name>ScreenshotWindow</name>
+    <message>
+        <source>Download %1 under Settings → Screenshot → Manage OCR Models.</source>
+        <translation>「設定 → スクリーンショット → OCR モデルの管理」から %1 をダウンロードしてください。</translation>
+    </message>
     <message>
         <source>Warning</source>
         <translation>警告</translation>
@@ -7279,12 +7323,12 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>ラテン文字の言語</translation>
     </message>
     <message>
-        <source>Manage PP-OCR Models</source>
-        <translation>PP-OCR モデルの管理</translation>
+        <source>Manage OCR Models</source>
+        <translation>OCR モデルの管理</translation>
     </message>
     <message>
-        <source>Models are stored in the models folder next to the program. Recognition uses the model selected on the settings page.</source>
-        <translation>モデルはプログラムと同じ場所の models フォルダーに保存されます。認識には設定画面で選んだモデルを使います。</translation>
+        <source>Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
+        <translation>モデルはプログラムと同じ場所の models フォルダーに保存されます。数式認識には文字認識エンジンの設定に関係なく Pix2Text を使用します。</translation>
     </message>
     <message>
         <source>Name</source>
@@ -7326,12 +7370,12 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>%1（未インストール）</translation>
     </message>
     <message>
-        <source>Download models for other languages or speeds, or add your own.</source>
-        <translation>他の言語や速度向けのモデルをダウンロードするか、独自のモデルを追加します。</translation>
+        <source>Download text and formula models or add your own PP-OCR model.</source>
+        <translation>文字・数式認識モデルをダウンロードするか、独自の PP-OCR モデルを追加します。</translation>
     </message>
     <message>
-        <source>Release OCR Models When Idle</source>
-        <translation>未使用時に OCR モデルを解放</translation>
+        <source>Release Text Recognition Models When Idle</source>
+        <translation>未使用時に文字認識モデルを解放</translation>
     </message>
     <message>
         <source>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</source>
@@ -7380,15 +7424,23 @@ gifrecorder が正しくインストールされているか確認してくだ�
 <context>
     <name>SettingsDialog</name>
     <message>
-        <source>Manage PP-OCR Models</source>
-        <translation>PP-OCR モデルの管理</translation>
+        <source>Manage OCR Models</source>
+        <translation>OCR モデルの管理</translation>
     </message>
 </context>
 <context>
     <name>PpocrModelDialog</name>
     <message>
-        <source>Needed by PP-OCR</source>
-        <translation>PP-OCR に必要</translation>
+        <source>Move the existing folder before downloading: %1</source>
+        <translation>ダウンロードする前に既存のフォルダーを移動してください：%1</translation>
+    </message>
+    <message>
+        <source>Needed by PP-OCR and Pix2Text</source>
+        <translation>PP-OCR と Pix2Text に必要</translation>
+    </message>
+    <message>
+        <source>Formula recognition</source>
+        <translation>数式認識</translation>
     </message>
     <message>
         <source>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</source>

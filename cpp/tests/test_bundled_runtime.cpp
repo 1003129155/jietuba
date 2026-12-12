@@ -143,12 +143,18 @@ private slots:
         const QString primary = QDir(models.path()).filePath("onnxruntime.dll");
         // Neither usable: the models/ path, where a download would put it.
         QCOMPARE(ppocr_models::runtime_path(), primary);
+        QVERIFY(ppocr_models::supported_runtime_path().isEmpty());
+        write_all(primary, "invalid DLL");
+        QVERIFY(ppocr_models::supported_runtime_path().isEmpty());
         QVERIFY(QDir().mkpath(QFileInfo(fallback).absolutePath()));
         QVERIFY(QFile::copy(pack, fallback));
         QCOMPARE(ppocr_models::runtime_path(), fallback);
+        QCOMPARE(ppocr_models::supported_runtime_path(), fallback);
         // A usable DLL in models/ wins over the fallback.
+        QVERIFY(QFile::remove(primary));
         QVERIFY(QFile::copy(pack, primary));
         QCOMPARE(ppocr_models::runtime_path(), primary);
+        QCOMPARE(ppocr_models::supported_runtime_path(), primary);
     }
 };
 

@@ -110,10 +110,7 @@ bool runtime_supported(const QString &path) {
 }
 
 // models/onnxruntime.dll is usable. Checked on each call: a download can add it while running.
-bool runtime_ready() {
-    const QString path = ppocr_models::runtime_path();
-    return QFileInfo::exists(path) && runtime_supported(path);
-}
+bool runtime_ready() { return !ppocr_models::supported_runtime_path().isEmpty(); }
 
 PpocrFiles files_of(const QJsonObject &model) { return {model.value("det").toString(), model.value("rec").toString(), model.value("dict").toString()}; }
 

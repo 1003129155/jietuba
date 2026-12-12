@@ -48,6 +48,14 @@
         <translation>Region Text Recognition</translation>
     </message>
     <message>
+        <source>Region Formula Recognition</source>
+        <translation>Region Formula Recognition</translation>
+    </message>
+    <message>
+        <source>Recognize formula</source>
+        <translation>Recognize formula</translation>
+    </message>
+    <message>
         <source>Region Translation</source>
         <translation>Region Translation</translation>
     </message>
@@ -671,8 +679,8 @@ Replace it?</translation>
         <translation>OCR Result Window Position</translation>
     </message>
     <message>
-        <source>Where the text recognition result window appears.</source>
-        <translation>Where the text recognition result window appears.</translation>
+        <source>Where text and formula recognition results appear.</source>
+        <translation>Where text and formula recognition results appear.</translation>
     </message>
     <message>
         <source>Capture display center</source>
@@ -703,8 +711,12 @@ Replace it?</translation>
         <translation>Windows Snipping Tool</translation>
     </message>
     <message>
-        <source>OCR unavailable: install the Snipping Tool from the Microsoft Store, or download the full version</source>
-        <translation>OCR unavailable: install the Snipping Tool from the Microsoft Store, or download the full version</translation>
+        <source>Text recognition unavailable</source>
+        <translation>Text recognition unavailable</translation>
+    </message>
+    <message>
+        <source>Install the Snipping Tool from the Microsoft Store or download the full version.</source>
+        <translation>Install the Snipping Tool from the Microsoft Store or download the full version.</translation>
     </message>
     <message>
         <source>Auto language detection: Supports Chinese, Japanese, English mixed recognition</source>
@@ -1745,6 +1757,10 @@ Replace it?</translation>
 <context>
     <name>Toolbar</name>
     <message>
+        <source>Recognize formula</source>
+        <translation>Recognize formula</translation>
+    </message>
+    <message>
         <source>More</source>
         <translation>More</translation>
     </message>
@@ -2464,6 +2480,10 @@ Replace it?</translation>
 <!-- ========== Main App (Tray Menu) ========== -->
 <context>
     <name>MainApp</name>
+    <message>
+        <source>Recognize formula</source>
+        <translation>Recognize formula</translation>
+    </message>
     <message>
         <source>jietuba</source>
         <translation>jietuba</translation>
@@ -5781,6 +5801,10 @@ Replace: move the current data there; the data already in that folder will be de
 <context>
     <name>ToolbarLayoutDialog</name>
     <message>
+        <source>Recognize formula</source>
+        <translation>Recognize formula</translation>
+    </message>
+    <message>
         <source>Customize Toolbar</source>
         <translation>Customize Toolbar</translation>
     </message>
@@ -6127,12 +6151,12 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>Annotation</translation>
     </message>
     <message>
-        <source>Copy Recognized Text Directly</source>
-        <translation>Copy Recognized Text Directly</translation>
+        <source>Copy Text or Formula Results Directly</source>
+        <translation>Copy Text or Formula Results Directly</translation>
     </message>
     <message>
-        <source>Copy the recognized text straight to the clipboard instead of opening the result window.</source>
-        <translation>Copy the recognized text straight to the clipboard instead of opening the result window.</translation>
+        <source>Copy recognized text or LaTeX to the clipboard without opening the result window.</source>
+        <translation>Copy recognized text or LaTeX to the clipboard without opening the result window.</translation>
     </message>
     <message>
         <source>Copy a Single Code Directly</source>
@@ -6188,6 +6212,22 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Table</source>
         <translation>Table</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>Formula</translation>
+    </message>
+    <message>
+        <source>Formula recognition failed. Check the model and try again.</source>
+        <translation>Formula recognition failed. Check the model and try again.</translation>
+    </message>
+    <message>
+        <source>Install ONNX Runtime in Manage OCR Models.</source>
+        <translation>Install ONNX Runtime in Manage OCR Models.</translation>
+    </message>
+    <message>
+        <source>Formula recognition is busy. Try again in a moment.</source>
+        <translation>Formula recognition is busy. Try again in a moment.</translation>
     </message>
     <message>
         <source>%1 rows × %2 columns</source>
@@ -6371,6 +6411,10 @@ Replace: move the current data there; the data already in that folder will be de
 </context>
 <context>
     <name>ScreenshotWindow</name>
+    <message>
+        <source>Download %1 under Settings → Screenshot → Manage OCR Models.</source>
+        <translation>Download %1 under Settings → Screenshot → Manage OCR Models.</translation>
+    </message>
     <message>
         <source>Warning</source>
         <translation>Warning</translation>
@@ -7218,12 +7262,12 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>Latin-script languages</translation>
     </message>
     <message>
-        <source>Manage PP-OCR Models</source>
-        <translation>Manage PP-OCR Models</translation>
+        <source>Manage OCR Models</source>
+        <translation>Manage OCR Models</translation>
     </message>
     <message>
-        <source>Models are stored in the models folder next to the program. Recognition uses the model selected on the settings page.</source>
-        <translation>Models are stored in the models folder next to the program. Recognition uses the model selected on the settings page.</translation>
+        <source>Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
+        <translation>Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.</translation>
     </message>
     <message>
         <source>Name</source>
@@ -7265,12 +7309,12 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>%1 (not installed)</translation>
     </message>
     <message>
-        <source>Download models for other languages or speeds, or add your own.</source>
-        <translation>Download models for other languages or speeds, or add your own.</translation>
+        <source>Download text and formula models or add your own PP-OCR model.</source>
+        <translation>Download text and formula models or add your own PP-OCR model.</translation>
     </message>
     <message>
-        <source>Release OCR Models When Idle</source>
-        <translation>Release OCR Models When Idle</translation>
+        <source>Release Text Recognition Models When Idle</source>
+        <translation>Release Text Recognition Models When Idle</translation>
     </message>
     <message>
         <source>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</source>
@@ -7319,15 +7363,23 @@ Make sure gifrecorder is installed correctly.</translation>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <source>Manage PP-OCR Models</source>
-        <translation>Manage PP-OCR Models</translation>
+        <source>Manage OCR Models</source>
+        <translation>Manage OCR Models</translation>
     </message>
 </context>
 <context>
     <name>PpocrModelDialog</name>
     <message>
-        <source>Needed by PP-OCR</source>
-        <translation>Needed by PP-OCR</translation>
+        <source>Move the existing folder before downloading: %1</source>
+        <translation>Move the existing folder before downloading: %1</translation>
+    </message>
+    <message>
+        <source>Needed by PP-OCR and Pix2Text</source>
+        <translation>Needed by PP-OCR and Pix2Text</translation>
+    </message>
+    <message>
+        <source>Formula recognition</source>
+        <translation>Formula recognition</translation>
     </message>
     <message>
         <source>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</source>

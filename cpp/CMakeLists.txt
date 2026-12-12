@@ -113,7 +113,7 @@ add_custom_command(OUTPUT ${JIETUBA_NATIVE_LIB}
     COMMAND ${CARGO_EXECUTABLE} build --release --locked ${JIETUBA_NATIVE_CARGO_TARGET}
         --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/native/Cargo.toml
         --target-dir ${JIETUBA_NATIVE_TARGET_DIR}
-    DEPENDS ${JIETUBA_NATIVE_INPUTS}
+    DEPENDS ${JIETUBA_NATIVE_INPUTS} ${JIETUBA_RUST_LIBS}/ppocr_rust/catalog.json
     COMMENT "Building native Rust libraries"
     VERBATIM)
 add_custom_target(jietuba_native DEPENDS ${JIETUBA_NATIVE_LIB})
@@ -556,6 +556,9 @@ if(BUILD_TESTING)
     target_link_libraries(jietuba_ocr_bands_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME ocr_bands COMMAND jietuba_ocr_bands_tests -o ${JIETUBA_TEST_REPORTS}/ocr_bands.txt,txt)
     set_tests_properties(ocr_bands PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    qt_add_executable(jietuba_formula_tests tests/test_formula_recognizer.cpp)
+    target_link_libraries(jietuba_formula_tests PRIVATE jietuba_lib Qt6::Test)
+    add_test(NAME formula_recognizer COMMAND jietuba_formula_tests -o ${JIETUBA_TEST_REPORTS}/formula_recognizer.txt,txt)
     qt_add_executable(jietuba_ppocr_models_tests tests/test_ppocr_models.cpp)
     target_link_libraries(jietuba_ppocr_models_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME ppocr_models COMMAND jietuba_ppocr_models_tests -o ${JIETUBA_TEST_REPORTS}/ppocr_models.txt,txt)

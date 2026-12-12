@@ -47,6 +47,14 @@
         <translation>영역 텍스트 인식</translation>
     </message>
     <message>
+        <source>Region Formula Recognition</source>
+        <translation>영역 수식 인식</translation>
+    </message>
+    <message>
+        <source>Recognize formula</source>
+        <translation>수식 인식</translation>
+    </message>
+    <message>
         <source>Region Translation</source>
         <translation>영역 번역</translation>
     </message>
@@ -670,8 +678,8 @@ Replace it?</source>
         <translation>OCR 결과 창 위치</translation>
     </message>
     <message>
-        <source>Where the text recognition result window appears.</source>
-        <translation>텍스트 인식 결과 창이 표시되는 위치입니다.</translation>
+        <source>Where text and formula recognition results appear.</source>
+        <translation>문자 및 수식 인식 결과 창이 표시되는 위치입니다.</translation>
     </message>
     <message>
         <source>Capture display center</source>
@@ -702,8 +710,12 @@ Replace it?</source>
         <translation>Windows 캡처 도구</translation>
     </message>
     <message>
-        <source>OCR unavailable: install the Snipping Tool from the Microsoft Store, or download the full version</source>
-        <translation>OCR을 사용할 수 없음: Microsoft Store에서 캡처 도구를 설치하거나 전체 버전을 다운로드하세요</translation>
+        <source>Text recognition unavailable</source>
+        <translation>텍스트 인식을 사용할 수 없음</translation>
+    </message>
+    <message>
+        <source>Install the Snipping Tool from the Microsoft Store or download the full version.</source>
+        <translation>Microsoft Store에서 캡처 도구를 설치하거나 전체 버전을 다운로드하세요.</translation>
     </message>
     <message>
         <source>Auto language detection: Supports Chinese, Japanese, English mixed recognition</source>
@@ -1804,6 +1816,10 @@ Replace it?</source>
 <context>
     <name>Toolbar</name>
     <message>
+        <source>Recognize formula</source>
+        <translation>수식 인식</translation>
+    </message>
+    <message>
         <source>More</source>
         <translation>더보기</translation>
     </message>
@@ -2523,6 +2539,10 @@ Replace it?</source>
 <!-- ========== Main App (Tray Menu) ========== -->
 <context>
     <name>MainApp</name>
+    <message>
+        <source>Recognize formula</source>
+        <translation>수식 인식</translation>
+    </message>
     <message>
         <source>jietuba</source>
         <translation>jietuba</translation>
@@ -5851,6 +5871,10 @@ Replace: move the current data there; the data already in that folder will be de
 <context>
     <name>ToolbarLayoutDialog</name>
     <message>
+        <source>Recognize formula</source>
+        <translation>수식 인식</translation>
+    </message>
+    <message>
         <source>Customize Toolbar</source>
         <translation>도구 모음 사용자 지정</translation>
     </message>
@@ -6204,12 +6228,12 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>주석</translation>
     </message>
     <message>
-        <source>Copy Recognized Text Directly</source>
-        <translation>인식한 텍스트 바로 복사</translation>
+        <source>Copy Text or Formula Results Directly</source>
+        <translation>텍스트·수식 인식 결과 바로 복사</translation>
     </message>
     <message>
-        <source>Copy the recognized text straight to the clipboard instead of opening the result window.</source>
-        <translation>결과 창을 열지 않고 인식한 텍스트를 바로 클립보드에 복사합니다.</translation>
+        <source>Copy recognized text or LaTeX to the clipboard without opening the result window.</source>
+        <translation>결과 창을 열지 않고 인식한 텍스트 또는 LaTeX를 클립보드에 복사합니다.</translation>
     </message>
     <message>
         <source>Copy a Single Code Directly</source>
@@ -6265,6 +6289,22 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Table</source>
         <translation>표</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>수식</translation>
+    </message>
+    <message>
+        <source>Formula recognition failed. Check the model and try again.</source>
+        <translation>수식을 인식하지 못했습니다. 모델을 확인하고 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>Install ONNX Runtime in Manage OCR Models.</source>
+        <translation>「OCR 모델 관리」에서 ONNX Runtime을 설치하세요.</translation>
+    </message>
+    <message>
+        <source>Formula recognition is busy. Try again in a moment.</source>
+        <translation>다른 수식을 인식하고 있습니다. 잠시 후 다시 시도하세요.</translation>
     </message>
     <message>
         <source>%1 rows × %2 columns</source>
@@ -6448,6 +6488,10 @@ Replace: move the current data there; the data already in that folder will be de
 </context>
 <context>
     <name>ScreenshotWindow</name>
+    <message>
+        <source>Download %1 under Settings → Screenshot → Manage OCR Models.</source>
+        <translation>설정 → 스크린샷 → OCR 모델 관리에서 %1을 다운로드하세요.</translation>
+    </message>
     <message>
         <source>Warning</source>
         <translation>경고</translation>
@@ -7268,12 +7312,12 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <translation>라틴 문자 언어</translation>
     </message>
     <message>
-        <source>Manage PP-OCR Models</source>
-        <translation>PP-OCR 모델 관리</translation>
+        <source>Manage OCR Models</source>
+        <translation>OCR 모델 관리</translation>
     </message>
     <message>
-        <source>Models are stored in the models folder next to the program. Recognition uses the model selected on the settings page.</source>
-        <translation>모델은 프로그램 옆의 models 폴더에 저장되며, 인식에는 설정 화면에서 선택한 모델을 사용합니다.</translation>
+        <source>Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
+        <translation>모델은 프로그램 옆의 models 폴더에 저장됩니다. 수식 인식에는 텍스트 인식 엔진 설정과 관계없이 Pix2Text를 사용합니다.</translation>
     </message>
     <message>
         <source>Name</source>
@@ -7315,12 +7359,12 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <translation>%1 (설치되지 않음)</translation>
     </message>
     <message>
-        <source>Download models for other languages or speeds, or add your own.</source>
-        <translation>다른 언어나 속도에 맞는 모델을 다운로드하거나 직접 모델을 추가합니다.</translation>
+        <source>Download text and formula models or add your own PP-OCR model.</source>
+        <translation>텍스트 및 수식 인식 모델을 다운로드하거나 사용자 PP-OCR 모델을 추가합니다.</translation>
     </message>
     <message>
-        <source>Release OCR Models When Idle</source>
-        <translation>사용하지 않을 때 OCR 모델 해제</translation>
+        <source>Release Text Recognition Models When Idle</source>
+        <translation>사용하지 않을 때 문자 인식 모델 해제</translation>
     </message>
     <message>
         <source>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</source>
@@ -7369,15 +7413,23 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <source>Manage PP-OCR Models</source>
-        <translation>PP-OCR 모델 관리</translation>
+        <source>Manage OCR Models</source>
+        <translation>OCR 모델 관리</translation>
     </message>
 </context>
 <context>
     <name>PpocrModelDialog</name>
     <message>
-        <source>Needed by PP-OCR</source>
-        <translation>PP-OCR에 필요</translation>
+        <source>Move the existing folder before downloading: %1</source>
+        <translation>다운로드하기 전에 기존 폴더를 옮겨 주세요: %1</translation>
+    </message>
+    <message>
+        <source>Needed by PP-OCR and Pix2Text</source>
+        <translation>PP-OCR 및 Pix2Text에 필요</translation>
+    </message>
+    <message>
+        <source>Formula recognition</source>
+        <translation>수식 인식</translation>
     </message>
     <message>
         <source>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</source>

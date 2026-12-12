@@ -46,7 +46,7 @@ std::optional<std::pair<bool, bool>> capture_action(const QString &action) {
     return std::nullopt;
 }
 
-bool is_text_action(const QString &action) { return action == "translate" || action == "ocr"; }
+bool is_text_action(const QString &action) { return action == "translate" || action == "ocr" || action == "formula_recognize"; }
 
 // The capture window opens over the whole desktop, so the selection can still change.
 bool opens_capture_window(const QString &action) { return action == "edit" || action == "record"; }
@@ -260,6 +260,9 @@ void QuickCaptureController::deliver(const QImage &captured_image, const QRectF 
             // As the toolbar's text recognition: a result window or a direct copy per settings.
             if (config->get_ocr_copy_directly_enabled()) copy_text_recognition(captured_image);
             else show_text_recognition(captured_image, region);
+        } else if (action == "formula_recognize") {
+            if (!check_formula_model(nullptr)) return;
+            recognize_formula_image(captured_image, config->get_ocr_copy_directly_enabled(), region);
         } else if (action == "scan_code") {
             show_barcode_result(captured_image, worker->codes, config->get_barcode_copy_single_enabled());
         } else {

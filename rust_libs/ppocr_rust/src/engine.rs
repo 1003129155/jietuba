@@ -11,7 +11,7 @@ use crate::geometry::{self, Pt};
 // ====================== 运行库 ======================
 
 #[cfg(feature = "load-dynamic")]
-static RUNTIME_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static RUNTIME_LOADED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
 
 /// 从绝对路径加载 ONNX Runtime 动态库，须在 [`Engine::open`] 之前调用。
 ///
@@ -19,8 +19,9 @@ static RUNTIME_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 /// 只收绝对路径：未加载时 ort 会按文件名走 DLL 搜索顺序，可能碰上系统自带的旧版。
 #[cfg(feature = "load-dynamic")]
 pub fn init_runtime(dll_path: &std::path::Path) -> Result<(), String> {
-    use std::sync::atomic::Ordering;
-    if RUNTIME_LOADED.load(Ordering::Acquire) {
+    // 文字和公式识别可以同时首次打开；把路径检查、加载和发布状态作为一次操作。
+    let mut loaded = RUNTIME_LOADED.lock().unwrap_or_else(|e| e.into_inner());
+    if *loaded {
         return Ok(());
     }
     if !dll_path.is_absolute() {
@@ -32,7 +33,7 @@ pub fn init_runtime(dll_path: &std::path::Path) -> Result<(), String> {
     ort::init_from(dll_path)
         .map_err(|e| format!("加载 ONNX Runtime 失败: {e}"))?
         .commit();
-    RUNTIME_LOADED.store(true, Ordering::Release);
+    *loaded = true;
     Ok(())
 }
 
@@ -40,7 +41,7 @@ pub fn init_runtime(dll_path: &std::path::Path) -> Result<(), String> {
 pub fn runtime_loaded() -> bool {
     #[cfg(feature = "load-dynamic")]
     {
-        RUNTIME_LOADED.load(std::sync::atomic::Ordering::Acquire)
+        *RUNTIME_LOADED.lock().unwrap_or_else(|e| e.into_inner())
     }
     #[cfg(not(feature = "load-dynamic"))]
     {

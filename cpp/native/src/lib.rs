@@ -6,6 +6,7 @@
 //! a panic returns the export's failure value (see `panic`).
 
 mod clipboard;
+mod formula;
 mod gif;
 mod hdr;
 mod longstitch;
