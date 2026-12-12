@@ -256,6 +256,7 @@ const std::vector<GlobalHotkeyFunction> &GLOBAL_HOTKEY_FUNCTIONS() {
         {"pin_clipboard", "pin_clipboard_hotkey", "clipboard/pin_hotkey"},
         {"translation", "translation_hotkey", "app/translation_hotkey"},
         {"screen_annotation", "screen_annotation_hotkey", "app/screen_annotation_hotkey"},
+        {"formula", "formula_hotkey", "app/formula_hotkey"},
     };
     return functions;
 }
@@ -424,6 +425,7 @@ const std::vector<MouseAction> &CAPTURE_MOUSE_ACTIONS() {
         {"save", "Save to File", "", "capture"},
         {"quick_save", "Quick Save", "", "capture"},
         {"close", "Close Screenshot", "right", "capture"},
+        {"formula_recognize", "Recognize formula", "", "capture"},
     };
     return actions;
 }
@@ -477,6 +479,7 @@ const std::vector<MouseAction> &QUICK_CAPTURE_ACTIONS() {
         {"scan_code", "Scan QR code / barcode", "", "global"},
         {"edit", "Capture and Edit", "", "global"},
         {"long_screenshot", "Long Screenshot", "", "global"},
+        {"formula_recognize", "Region Formula Recognition", "", "global"},
     };
     return actions;
 }

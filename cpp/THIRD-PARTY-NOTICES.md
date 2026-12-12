@@ -2,6 +2,8 @@
 
 This is the C++ lite build of Jietuba, Copyright (c) 2025 JYAARU, under the MIT license in LICENSE.
 
+The optional [Pix2Text-MFR INT8 + KV](https://huggingface.co/allahurodrigues/pix2text-mfr-int8-kv/tree/5898078734e94d1a83047245e43fe9c8d66ae202) community conversion is downloaded separately. Its MIT license (Breezedeus, Microsoft Corporation) is installed with the model in `models/pix2text-mfr-int8-kv/LICENSE`.
+
 The build script copies these license texts into licenses/ beside the executable:
 
 - The Snipping Tool OCR binding (`src/ocr/snipping_tool_ocr.cpp`) follows the oneocr package's interface to the Windows Snipping Tool engine, and the engine's model key is taken at build time from that package's `oneocr.py` (https://github.com/AuroraWright/oneocr, 1.0.12): MIT, `oneocr-LICENSE.txt`. The engine files belong to Microsoft; they are copied from the user's own Snipping Tool installation at run time and are not redistributed.

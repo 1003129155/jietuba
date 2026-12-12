@@ -322,7 +322,8 @@ Text recognition management with two engines: the OCR built into the Windows Sni
 ocr/
 ├── ocr_manager.h/.cpp        # OCRManager — engine choice, loading, release, unified recognition interface
 ├── ocr_line_geometry.h/.cpp  # Reading frame and character positions of a recognized line, estimated from character widths when the engine gives none
-├── ppocr_models.h/.cpp       # PP-OCR models: models/ folder, built-in catalog, import, removal, download via the updater
+├── formula_recognizer.h/.cpp # On-demand formula recognition thread and idle model release
+├── ppocr_models.h/.cpp       # OCR models, built-in catalog, import, removal and download via the updater
 ├── snipping_tool_ocr.h/.cpp  # SnippingToolOcr — locate the Snipping Tool, copy its OCR files, pad and recognize
 └── bundled_runtime.h/.cpp    # bundled_runtime — the onnxruntime.dll embedded in the Full exe, written into models/ at startup when missing or unusable
 ```
@@ -333,7 +334,8 @@ ocr/
 - Settings offer Auto / Windows Snipping Tool / PP-OCR; Auto uses the Snipping Tool when it is installed, otherwise PP-OCR
 - Snipping Tool OCR: calls the recognition components bundled with Windows 11 Snipping Tool, with languages including Korean, Russian and Thai; requires working local Snipping Tool OCR components
 - PP-OCR: the ppocr_rust engine (Rust + ONNX Runtime, PP-OCR det + rec), independent of the system Snipping Tool; Full includes the runtime and default models, while Lite can download them in Settings
-- PP-OCR models: the Full package includes PP-OCRv6 small; Manage PP-OCR Models in the settings downloads others from a built-in catalog (PP-OCRv6 tiny/medium, PP-OCRv5, and Korean, Latin, Cyrillic, Thai, and Greek recognition) with fixed SHA-256 hashes, or adds local ONNX models after a test recognition. Models live in `models/` next to the program; a selected model that is missing is reported, not replaced by another
+- Pix2Text-MFR INT8 runs on demand with ONNX Runtime and a per-image KV cache. The worker exits and releases its model sessions after about 30 seconds of inactivity.
+- PP-OCR models: the Full package includes PP-OCRv6 small; Manage OCR Models in the settings downloads others from a built-in catalog (PP-OCRv6 tiny/medium, PP-OCRv5, and Korean, Latin, Cyrillic, Thai, and Greek recognition) with fixed SHA-256 hashes, or adds local ONNX models after a test recognition. Models live in `models/` next to the program; a selected model that is missing is reported, not replaced by another
 - Recognition and release are mutually exclusive; switching engines releases the old one, and the new one loads on the next recognition
 - Singleton pattern, unified recognition interface
 
@@ -440,7 +442,7 @@ stitch/
 
 ### text_recognition/ — Text Recognition Module
 
-Recognizes the text in a screenshot selection and only shows it, without translating: recognition runs on a background thread, the result window first shows “Recognizing…”, then the text appears in an editable box with a copy button.
+Recognizes text, tables and individual formulas from a screenshot selection. The result window shows “Recognizing…” while the worker runs, then lets the user edit and copy the result.
 
 <details>
 <summary>Expand directory structure</summary>
@@ -450,16 +452,17 @@ text_recognition/
 ├── layout.h/.cpp         # layout — lays recognized lines out as text: joins wrapped lines, removes spaces between CJK characters, converts punctuation width
 ├── placement.h/.cpp      # placement — where the result window goes (positions only, no window access)
 ├── recognizer.h/.cpp     # RecognizeThread — recognizes one image on a worker thread and reports the result
-├── result_window.h/.cpp  # TextRecognitionWindow — the result window: an editable text box, a copy button and the layout menu
-└── text_recognition.h    # recognize_async / show_text_recognition — entry points: background recognition, opening the result window, copying the result
+├── result_window.h/.cpp  # TextRecognitionWindow — shared result window with editable text, table and formula views
+└── text_recognition.h    # show_text_recognition / copy_text_recognition / recognize_formula_image
 ```
 
 </details>
 
-- Background recognition that never blocks the UI; recognition is one uninterruptible native call, so cancelling only stops the result from being reported
+- Cancelling text recognition suppresses the result while the native call finishes
 - Text layout: wrapped lines joined, spaces between CJK characters removed, punctuation width converted; switchable in the window
 - The result window sits next to the recognized region and keeps clear of the cursor
 - Editable text with one-click copy
+- Only the formula action opens the Formula tab. It runs Pix2Text on the original image and defers text OCR until the first switch to Text. Both views retain their edits. Direct copy skips the window and copies LaTeX.
 
 ---
 
@@ -633,7 +636,7 @@ ui/
 │   ├── page_capture.cpp             # Capture settings
 │   ├── page_quick_actions.cpp       # Quick actions settings (skip confirm or result windows)
 │   ├── color_format_dialog.h/.cpp   # ColorFormatDialog — magnifier color format editor
-│   ├── ppocr_model_dialog.h/.cpp    # PpocrModelDialog — download, add, and delete PP-OCR models
+│   ├── ppocr_model_dialog.h/.cpp    # PpocrModelDialog — manage text and formula models
 │   ├── page_clipboard.cpp           # Clipboard settings
 │   ├── special_paste_dialog.h/.cpp  # SpecialPasteDialog — reorder and toggle special paste menu items
 │   ├── page_hotkey.cpp              # Hotkey settings
@@ -739,6 +742,7 @@ tests/
 ├── test_logger.cpp                # Logging
 ├── test_main_app.cpp              # Main app: tray, hotkeys, capture flow and global input (desktop test)
 ├── test_msaa_element_finder.cpp   # Point query and first-frame selection
+├── test_formula_recognizer.cpp    # Formula recognition, cancellation and idle thread expiry
 ├── test_ocr_manager.cpp           # OCR engine and model management
 ├── test_parity.cpp                # Selection state, last region, toolbar layout, scale rounding, setting defaults and persistence
 ├── test_pin.cpp                   # Pin: rotation, OCR coordinate mapping and window behaviour

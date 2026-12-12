@@ -220,7 +220,7 @@ private slots:
         const auto tray = [](const char *text) { return i18n_tr(text, "SystemTray"); };
         QCOMPARE(entries(), (QStringList{tray("Screenshot"), tray("Delayed Screenshot"), tray("Screen Recording"), tray("Clipboard"), tray("Translation"),
                                          tray("Screen Annotation"), "|", tray("Disable Global Hotkeys"), tray("Pause Hotkeys While Gaming"),
-                                         tray("Record Clipboard"), i18n_tr("Copy Recognized Text Directly", "SettingsDialog") + " (hidden)",
+                                         tray("Record Clipboard"), i18n_tr("Copy Text or Formula Results Directly", "SettingsDialog") + " (hidden)",
                                          tray("Copy Scanned Code Directly") + " (hidden)", "|", "pins", "|", tray("Settings"), "|", tray("Exit")}));
 
         QJsonArray layout{QJsonArray{"separator"}, QJsonArray{"pins", "show"}, QJsonArray{"separator"}, QJsonArray{"separator"},
@@ -569,18 +569,23 @@ private slots:
         auto *config = main_app_->config_manager;
         config->set_app_setting("global_hotkeys_disabled", false);
         config->set_global_hotkeys("pin_clipboard", {"ctrl+alt+shift+f15", "", "", ""});
+        config->set_global_hotkeys("formula", {"", "ctrl+alt+shift+f16", "", ""});
         main_app_->update_hotkey();
         QVERIFY(ShortcutManager::instance()->has_registered_hotkeys());
         QVERIFY(!system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F15));
+        QVERIFY(!system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F16));
         main_app_->set_global_hotkeys_disabled(true);
         QVERIFY(config->get_app_setting("global_hotkeys_disabled").toBool());
         QVERIFY(ShortcutManager::instance()->global_hotkeys_suppressed());
         QVERIFY(system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F15));
+        QVERIFY(system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F16));
         // Kept to be applied again, so turning the switch off needs no re-registration.
         QVERIFY(ShortcutManager::instance()->has_registered_hotkeys());
         main_app_->set_global_hotkeys_disabled(false);
         QVERIFY(!ShortcutManager::instance()->global_hotkeys_suppressed());
         QVERIFY(!system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F15));
+        QVERIFY(!system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F16));
+        config->set_global_hotkeys("formula", {"", "", "", ""});
         config->set_global_hotkeys("pin_clipboard", {"", "", "", ""});
         main_app_->update_hotkey();
     }

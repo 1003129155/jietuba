@@ -25,6 +25,12 @@ struct JbOcrLine {
     size_t char_count;
 };
 bool jb_ppocr_init_runtime(const char *dll_path, char *error, size_t error_len);
+// 初始化运行库后串行复用同一个句柄。RGB888 行尾允许对齐填充。
+// cancelled 可为空；在预处理和每次推理之间检查，取消时返回 false 并清空 output。
+void *jb_formula_open(const char *dir, char *error, size_t error_len);
+bool jb_formula_recognize(void *handle, const uint8_t *rgb, int32_t width, int32_t height, int32_t stride,
+                          bool (*cancelled)(const void *context), const void *context, char *output, size_t output_len, char *error, size_t error_len);
+void jb_formula_close(void *handle);
 // dict_path may be null: the dictionary then comes from the rec model's metadata.
 JbPpocr *jb_ppocr_open(const char *det_path, const char *rec_path, const char *dict_path, char *error, size_t error_len);
 void jb_ppocr_free(JbPpocr *engine);
@@ -38,6 +44,7 @@ void jb_ppocr_lines_free(JbOcrLine *lines, size_t count);
 // freed with jb_ppocr_text_free; a null return means none, or failure with error set.
 void jb_ppocr_text_free(char *text);
 char *jb_ppocr_models_catalog();
+bool jb_ppocr_formula_installed(const char *root);
 char *jb_ppocr_models_discover(const char *root);
 char *jb_ppocr_models_resolve(const char *root, const char *id);
 char *jb_ppocr_models_auto_choice(const char *root);

@@ -18,6 +18,7 @@ class QTimer;
 
 namespace jietuba {
 class CaptionLabel;
+class FormulaRecognizer;
 class LabeledSwitch;
 class OriginalImageView;
 class RecognitionStatusIcon;
@@ -90,8 +91,10 @@ public:
     static constexpr int HEIGHT = 580;
     // The result side's width when the window opens with the original image beside it.
     static constexpr int RESULT_WIDTH_BESIDE_IMAGE = 598;
-    // image is the selection's base image; recognition starts on construction.
-    explicit TextRecognitionWindow(const QImage &image, QWidget *parent = nullptr, const std::optional<QRect> &anchor = std::nullopt);
+    enum class Mode { Text, Formula };
+    explicit TextRecognitionWindow(const QImage &image, QWidget *parent = nullptr, const std::optional<QRect> &anchor = std::nullopt,
+                                   Mode mode = Mode::Text);
+    ~TextRecognitionWindow() override;
     TitleBarPinButton *pin_button;
     CaptionLabel *status_label;
     TextEdit *text_edit;
@@ -100,7 +103,8 @@ public:
     LabeledSwitch *copy_directly_switch;
     // When enabled, Copy also closes the window.
     LabeledSwitch *close_after_copy_switch;
-    // Hidden unless a table is found.
+    // 仅从公式入口打开时创建，独立保留编辑和撤销记录。
+    TextEdit *formula_edit = nullptr;
     SegmentedWidget *view_switch;
     RecognizedTableView *table_view;
     // Both null without an image.
@@ -112,6 +116,7 @@ public:
     // The result's column, then the translation below it or beside it.
     QSplitter *result_splitter;
     bool showing_table() const;
+    bool showing_formula() const;
     // Shows a recognition result: what the recognition thread reports. reason is empty on
     // success; table is empty unless the lines form one; result places the text on the image.
     void on_recognized(const QVector<OcrTextLine> &lines, const QString &reason, const text_table::Table &table, const OcrResult &result = {});
@@ -143,6 +148,11 @@ private:
     void show_result(const QString &text);
     // chosen: the user picked the view, which then opens next time.
     void set_view(const QString &view, bool chosen);
+    void start_text_recognition(const QImage &image);
+    void open_formula();
+    void on_formula_recognized(const QString &latex);
+    void trim_after_close();
+    TextEdit *current_editor() const { return showing_formula() ? formula_edit : text_edit; }
     void update_status();
     void set_original_visible(bool visible);
     void set_translation_visible(bool visible);
@@ -178,6 +188,8 @@ private:
     std::optional<QRect> anchor_;
     QVector<OcrTextLine> lines_;
     bool recognized_ = false;
+    QString text_error_;
+    QPointer<FormulaRecognizer> pending_formula_;
     // Per UTF-16 unit of the text box, the recognized character it shows.
     QVector<OcrCharSource> text_sources_;
     bool filling_text_ = false;
@@ -198,7 +210,7 @@ private:
     bool closing_after_copy_ = false;
     // The last copy took the translation, which copy-on-close leaves on the clipboard.
     bool translation_copied_ = false;
-    // A translation was shown: its threads' memory is given back once the window is gone.
+    // Release working pages after a translation or formula result window closes.
     bool trim_on_destroy_ = false;
     // The translation had the focus last, so Copy without a selection takes it.
     bool translation_focused_ = false;
@@ -218,7 +230,11 @@ private:
 // Recognizes image and opens the result window; the screenshot toolbar's text
 // recognition button. anchor is the recognized region on screen (global), which
 // the window position setting refers to.
-TextRecognitionWindow *show_text_recognition(const QImage &image, const std::optional<QRect> &anchor = std::nullopt);
+TextRecognitionWindow *show_text_recognition(const QImage &image, const std::optional<QRect> &anchor = std::nullopt,
+                                             TextRecognitionWindow::Mode mode = TextRecognitionWindow::Mode::Text);
+// 取图前检查，缺少模型时让用户保留当前选区。
+bool check_formula_model(QWidget *parent);
+void recognize_formula_image(const QImage &image, bool copy_directly, const std::optional<QRect> &anchor = std::nullopt);
 // Recognizes image and copies the text, reporting only next to the cursor; used
 // when the "copy recognized text directly" shortcut behaviour is on. A table is copied
 // instead when the table view was the last one chosen.

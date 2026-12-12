@@ -36,7 +36,7 @@ const QVector<Item> &items() {
         {"pause_hotkeys_in_games", "Pause Hotkeys While Gaming", "SystemTray", SHOW, true, true},
         {"clipboard_monitor", "Record Clipboard", "SystemTray", SHOW, true},
         // Direct copy skips the result window and with it the switch that turns it off.
-        {"ocr_copy_directly", "Copy Recognized Text Directly", "SettingsDialog", WHEN_ON, true},
+        {"ocr_copy_directly", "Copy Text or Formula Results Directly", "SettingsDialog", WHEN_ON, true},
         {"barcode_copy_directly", "Copy Scanned Code Directly", "SystemTray", WHEN_ON, true},
         {"pins", "Pin Submenu", "SystemTray", SHOW},
     };

@@ -193,6 +193,8 @@ void Toolbar::init_ui() {
     screenshot_translate_btn = add_button("screenshot_translate", QString::fromUtf8("svg/翻译.svg"), "Translate screenshot", wide,
                                           [this] { emit screenshot_translate_clicked(); });
     text_recognize_btn = add_button("text_recognize", QString::fromUtf8("svg/文字识别.svg"), "Recognize text", wide, [this] { emit text_recognize_clicked(); });
+    if (layout_profile.order.contains(QStringLiteral("formula_recognize")))
+        formula_recognize_btn = add_button("formula_recognize", "svg/formula.svg", "Recognize formula", wide, [this] { emit formula_recognize_clicked(); });
     scan_code_btn = add_button("scan_code", QString::fromUtf8("svg/扫码.svg"), "Scan code", wide, [this] { emit scan_code_clicked(); });
     gif_btn = add_button("gif", "svg/gif.svg", "Screen recording", wide, [this] { emit gif_record_clicked(); });
     // Copy is laid out only in pin windows; the capture layout has no copy button.

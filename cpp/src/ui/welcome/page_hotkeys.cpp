@@ -291,10 +291,12 @@ IllustrationArea *HotkeyPage::create_illustration() { return new HotkeyIllus(thi
 
 void HotkeyPage::build_controls(QVBoxLayout *layout) {
     layout->setSpacing(0);
+    QMap<QString, QStringList> hotkeys;
+    for (const auto &entry : GLOBAL_HOTKEY_FUNCTIONS()) hotkeys.insert(entry.function, config_->get_global_hotkeys(entry.function));
     for (size_t index = 0; index < rows().size(); ++index) {
         const auto &row = rows()[index];
         auto *edit = new HotkeyEdit;
-        edit->setText(config_->get_global_hotkeys(row.function).value(0));
+        edit->setText(hotkeys[row.function].takeFirst());
         edit->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
         labels_.emplace_back(add_list_row(layout, settings_text(row.title), edit, index == 0), row.title);
         edits_.push_back(edit);
@@ -311,6 +313,10 @@ void HotkeyPage::build_controls(QVBoxLayout *layout) {
     set_welcome_label_style(hint_, "muted", 12, 400);
     layout->addWidget(hint_);
 
+    // 公式识别和备用键只在设置页编辑，仍占用快捷键。打开向导时读一次，避免每次按键都读配置。
+    for (const auto &keys : hotkeys)
+        for (const auto &key : keys)
+            if (auto id = hotkey_identity(key)) hidden_hotkey_ids_.insert(*id);
     // Conflicts are connected once every editor exists, never seeing half the group; a final
     // run flags old conflicts left in the configuration.
     for (auto *edit : edits_)
@@ -346,7 +352,7 @@ void HotkeyPage::sync_key_highlight() {
     scene->set_editing(editing);
 }
 
-bool HotkeyPage::revalidate() { return validate_hotkey_group(edits_); }
+bool HotkeyPage::revalidate() { return validate_hotkey_group(edits_, false, hidden_hotkey_ids_); }
 
 void HotkeyPage::retranslate() {
     title_label->setText(welcome_tr("快捷键"));

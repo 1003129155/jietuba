@@ -213,6 +213,13 @@ pub unsafe extern "C" fn jb_ppocr_models_catalog() -> *mut c_char {
     guard(std::ptr::null_mut(), || owned_json(models::catalog()))
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn jb_ppocr_formula_installed(root: *const c_char) -> bool {
+    guard(false, || {
+        str_arg(root).is_some_and(|root| models::formula_installed(Path::new(root)))
+    })
+}
+
 /// Installed models under `root` as a JSON array; the default model has an empty id.
 #[no_mangle]
 pub unsafe extern "C" fn jb_ppocr_models_discover(root: *const c_char) -> *mut c_char {
@@ -280,8 +287,13 @@ pub unsafe extern "C" fn jb_ppocr_models_finish_download(root: *const c_char, ca
             write_text("invalid argument", error, error_len);
             return std::ptr::null_mut();
         };
-        match models::finish_download(Path::new(root), id) {
-            Ok(model) => owned_json(&model),
+        let installed = if id == models::catalog().formula.id {
+            models::finish_formula_download(Path::new(root)).map(owned_json)
+        } else {
+            models::finish_download(Path::new(root), id).map(|model| owned_json(&model))
+        };
+        match installed {
+            Ok(json) => json,
             Err(message) => {
                 write_text(&message, error, error_len);
                 std::ptr::null_mut()

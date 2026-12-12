@@ -150,6 +150,9 @@ MouseShortcutPage::MouseShortcutPage(ToolSettingsManager *config, QWidget *paren
 IllustrationArea *MouseShortcutPage::create_illustration() { return new GestureIllus(this); }
 
 void MouseShortcutPage::build_controls(QVBoxLayout *layout) {
+    // 让第五组控件也有足够空间显示两行标签；用布局间距替代额外的空白行。
+    this->layout()->setSpacing(dialog_scaled(12));
+    layout->setSpacing(dialog_scaled(4));
     auto *grid = new QGridLayout;
     grid->setContentsMargins(0, 0, 0, 0);
     grid->setHorizontalSpacing(dialog_scaled(20));
@@ -163,7 +166,6 @@ void MouseShortcutPage::build_controls(QVBoxLayout *layout) {
         set_welcome_label_style(label, "primary", 13, 600);
         auto *editor = new MouseBindingEditor(action.kind);
         editor->setObjectName(QString("WizardMouse_%1").arg(action.key));
-        editor->setMinimumHeight(dialog_scaled(36));
         // The combos share the row instead of asking for their widest item; gestures read longer.
         for (QComboBox *combo : {static_cast<QComboBox *>(editor->modifiers), static_cast<QComboBox *>(editor->gesture)}) {
             combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -181,22 +183,19 @@ void MouseShortcutPage::build_controls(QVBoxLayout *layout) {
         editor->setBinding(get_quick_capture_binding(config_, action.key));
         connect(editor->modifiers, &QComboBox::currentIndexChanged, this, &MouseShortcutPage::refresh_conflict_hint);
         connect(editor->gesture, &QComboBox::currentIndexChanged, this, &MouseShortcutPage::refresh_conflict_hint);
-        const int row = index / 2 * 3, column = index % 2;
+        const int row = index / 2 * 2, column = index % 2;
         grid->addWidget(label, row, column);
         grid->addWidget(editor, row + 1, column);
-        grid->setRowMinimumHeight(row + 2, dialog_scaled(4));
         ++index;
         editors_.emplace_back(action.key, editor);
         action_labels_.emplace_back(label, action.label);
     }
     layout->addLayout(grid);
-    layout->addSpacing(dialog_scaled(4));
 
     conflict_lbl_ = new QLabel;
     conflict_lbl_->setWordWrap(true);
     set_welcome_label_style(conflict_lbl_, "primary", 12, 400, "color: #D9534F;");
     layout->addWidget(conflict_lbl_);
-    layout->addSpacing(dialog_scaled(4));
     hint_ = new QLabel(page_hint());
     hint_->setWordWrap(true);
     set_welcome_label_style(hint_, "muted", 12, 400);

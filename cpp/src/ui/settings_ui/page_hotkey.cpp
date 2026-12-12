@@ -32,6 +32,7 @@ const std::vector<InAppKey> SCREENSHOT_KEYS = {
     {"inapp_zoom_out", "Magnifier Zoom Out", "pagedown"},
     {"inapp_translate", "Screenshot Translate", "shift+c"},
     {"inapp_text_recognize", "Recognize Text", "shift+t"},
+    {"inapp_formula_recognize", "Recognize formula", ""},
 };
 
 const std::vector<InAppKey> PIN_KEYS = {
@@ -80,7 +81,7 @@ struct GlobalRow {
     QString function, first_attr;
     const char *title;
     QString tone;
-    FluentIcon icon;
+    IconSource icon;
 };
 
 const std::vector<GlobalRow> &GLOBAL_HOTKEY_ROWS() {
@@ -91,6 +92,7 @@ const std::vector<GlobalRow> &GLOBAL_HOTKEY_ROWS() {
         {"clipboard", "clipboard_hotkey_edit", "Clipboard", "clipboard", FluentIcon::Paste},
         {"translation", "translation_hotkey_edit", "Translation", "translate", FluentIcon::Language},
         {"screen_annotation", "screen_annotation_hotkey_edit", "Screen Annotation", "capture", FluentIcon::Brush},
+        {"formula", "formula_hotkey_edit", "Recognize formula", "capture", QStringLiteral("formula.svg")},
     };
     return rows;
 }
@@ -130,10 +132,10 @@ void refresh_inapp_shadow_states(SettingsDialog *dialog) {
     }
 }
 
-QWidget *global_row(QWidget *parent, const QString &title, const QString &, FluentIcon icon, const std::vector<HotkeyEdit *> &editors) {
+QWidget *global_row(QWidget *parent, const QString &title, const QString &, const IconSource &icon, const std::vector<HotkeyEdit *> &editors) {
     auto *row = new WhiteCard(parent);
     auto *layout = card_row_layout(row);
-    layout->addWidget(new IconBadge(icon, QString(), row, 20, 20, false));
+    layout->addWidget(new IconBadge(icon_ref(icon), QString(), row, 20, 20, false));
     layout->addWidget(row_label(row, title), 1);
     // Column by column: the first two slots keep their old column, the added ones go to its right.
     auto *grid = new QGridLayout;
@@ -350,6 +352,7 @@ IconSource inapp_icon(const QString &cfg_key) {
         {"inapp_zoom_out", FluentIcon::Search},
         {"inapp_translate", FluentIcon::Language},
         {"inapp_text_recognize", QString::fromUtf8("文字识别.svg")},
+        {"inapp_formula_recognize", QStringLiteral("formula.svg")},
         {"inapp_tool_cursor", QString::fromUtf8("鼠标.svg")},
         {"inapp_tool_pen", QString::fromUtf8("画笔.svg")},
         {"inapp_tool_highlighter", QString::fromUtf8("荧光笔.svg")},
