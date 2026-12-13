@@ -769,7 +769,10 @@ void SettingsDialog::reset_tray_page() {
 void SettingsDialog::show_hotkey_row(const QString &attr) {
     on_nav_changed(0, "shortcuts");
     auto *scroll = qobject_cast<QScrollArea *>(content_stack->currentWidget());
-    QPointer<QWidget> edit(attr_widget(attr));
+    QWidget *target = attr_widget(attr);
+    // Global hotkey editors are hidden under their row's chips.
+    while (target && scroll && !target->isVisibleTo(scroll)) target = target->parentWidget();
+    QPointer<QWidget> edit(target);
     if (!scroll || !edit) return;
     // The page may be new; scroll after layout.
     QPointer<QScrollArea> guarded_scroll(scroll);

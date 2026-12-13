@@ -32,6 +32,7 @@
 #include "ui/hotkey_edit.h"
 #include "ui/inapp_key_edit.h"
 #include "ui/settings_ui/dialog.h"
+#include "ui/settings_ui/global_hotkeys.h"
 #include "ui/settings_ui/mouse_binding_editor.h"
 #include "ui/settings_ui/page_outline.h"
 #include "ui/settings_ui/components.h"
@@ -85,6 +86,7 @@
 #include <QStyleOptionButton>
 #include <QTemporaryDir>
 #include <QToolButton>
+#include <QToolTip>
 #include <QTest>
 #include <algorithm>
 #include <atomic>
@@ -104,16 +106,18 @@ struct PaintSpy : QObject {
 
 // Answers the next modal question: yes clicks its Yes / OK button, no rejects it. Gives up
 // after two seconds, so a question that never comes cannot catch a later one.
-void answer_next(bool yes) {
+// asked_over, if given, gets the window the question was asked over.
+void answer_next(bool yes, QWidget **asked_over = nullptr) {
     auto *timer = new QTimer;
     QElapsedTimer waited;
     waited.start();
-    QObject::connect(timer, &QTimer::timeout, [timer, yes, waited] {
+    QObject::connect(timer, &QTimer::timeout, [timer, yes, waited, asked_over] {
         auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
         if (!modal && waited.elapsed() < 2000) return;
         timer->stop();
         timer->deleteLater();
         if (!modal) return;
+        if (asked_over) *asked_over = modal->parentWidget();
         if (!yes) {
             modal->reject();
             return;
@@ -195,6 +199,23 @@ QStringList texts_of(const std::vector<HotkeyEdit *> &edits) {
     QStringList texts;
     for (auto *edit : edits) texts.append(edit ? edit->text() : QString("<missing>"));
     return texts;
+}
+
+// A key pressed while the hotkey editor records.
+void press_key(HotkeyEdit *edit, int key, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+    QKeyEvent event(QEvent::KeyPress, key, modifiers);
+    QApplication::sendEvent(edit->edit, &event);
+}
+
+constexpr Qt::KeyboardModifiers CTRL_ALT_SHIFT = Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier;
+
+// The function's hotkey dialog, opened from its row's edit button; activate makes it the active window.
+GlobalHotkeysDialog *open_hotkeys_dialog(SettingsDialog &dialog, const QString &function, bool activate = true) {
+    dialog.attr<QToolButton>(function + "_hotkey_button")->click();
+    auto *window = dialog.findChild<GlobalHotkeysDialog *>();
+    if (!window || !activate) return window;
+    window->activateWindow();
+    return QTest::qWaitForWindowActive(window) ? window : nullptr;
 }
 }
 
@@ -1578,27 +1599,186 @@ private slots:
         QVERIFY(validate_global_hotkey_edits(&dialog));
     }
 
-    // Four slots per function; the old Win+V switch shows as the third clipboard slot.
-    void globalHotkeysHaveFourSlotsInTwoColumns() {
+    // Four slots per function, shown as chips in slot order over their hidden editors; the old
+    // Win+V switch shows as the third clipboard slot.
+    void globalHotkeysShowAsChipsInSlotOrder() {
+        const auto restore = qScopeGuard([this] { config_->set_global_hotkeys("clipboard", {"", "", "", ""}); });
         config_->settings().remove("clipboard/hotkey_3");
         config_->set_app_setting("clipboard_take_over_win_v", true);
         SettingsDialog dialog(config_, config_->get_hotkey());
-        QCOMPARE(texts_of(slots_of(dialog, "clipboard_hotkey_edit")), QStringList({"", "", "win+v", ""}));
+        const auto edits = slots_of(dialog, "clipboard_hotkey_edit");
+        QCOMPARE(texts_of(edits), QStringList({"", "", "win+v", ""}));
         for (const char *first : {"hotkey_input", "pin_clipboard_hotkey_edit", "translation_hotkey_edit"})
             QVERIFY2(!texts_of(slots_of(dialog, first)).contains("<missing>"), first);
-        // Column by column, so the first two slots keep their old place.
-        const auto edits = slots_of(dialog, "hotkey_input");
-        QGridLayout *grid = nullptr;
-        auto *row = edits[0]->parentWidget()->layout();
-        for (int i = 0; i < row->count() && !grid; ++i) grid = qobject_cast<QGridLayout *>(row->itemAt(i)->layout());
-        QVERIFY(grid);
-        QList<QPair<int, int>> positions;
-        for (auto *edit : edits) {
-            int r = 0, c = 0, rs = 0, cs = 0;
-            grid->getItemPosition(grid->indexOf(edit), &r, &c, &rs, &cs);
-            positions.append({r, c});
+        for (auto *edit : edits) QVERIFY(!edit->isVisibleTo(&dialog));
+        auto *strip = dialog.attr<HotkeyChipStrip>("clipboard_hotkey_strip");
+        QVERIFY(strip);
+        strip->resize(strip->sizeHint());
+        QCOMPARE(strip->shown_values(), QStringList({"win+v"}));
+        edits[0]->setText("ctrl+alt+shift+f9");
+        strip->resize(strip->sizeHint());
+        QCOMPARE(strip->shown_values(), QStringList({"ctrl+alt+shift+f9", "win+v"}));
+        edits[0]->setText("");
+        dialog.apply_settings();
+    }
+
+    // Chips that do not fit fold into "+N", keeping at least the first; with none set the add chip shows.
+    void hotkeyChipsFoldIntoACount() {
+        std::vector<std::unique_ptr<HotkeyEdit>> owned;
+        std::vector<HotkeyEdit *> edits;
+        for (const char *value : {"ctrl+alt+shift+f6", "ctrl+alt+shift+f7", "", "ctrl+alt+shift+f8"}) {
+            owned.push_back(std::make_unique<HotkeyEdit>());
+            owned.back()->setText(value);
+            edits.push_back(owned.back().get());
         }
-        QCOMPARE(positions, (QList<QPair<int, int>>{{0, 0}, {1, 0}, {0, 1}, {1, 1}}));
+        HotkeyChipStrip strip(edits);
+        strip.show();
+        strip.resize(strip.sizeHint());
+        QCOMPARE(strip.shown_values(), QStringList({"ctrl+alt+shift+f6", "ctrl+alt+shift+f7", "ctrl+alt+shift+f8"}));
+        QCOMPARE(strip.folded_count(), 0);
+        strip.resize(strip.sizeHint().width() - 1, strip.height());
+        QCOMPARE(strip.shown_values(), QStringList({"ctrl+alt+shift+f6", "ctrl+alt+shift+f7"}));
+        QCOMPARE(strip.folded_count(), 1);
+        strip.resize(strip.minimumSizeHint());
+        QCOMPARE(strip.shown_values(), QStringList({"ctrl+alt+shift+f6"}));
+        QCOMPARE(strip.folded_count(), 2);
+        QVERIFY(!strip.grab().isNull());
+        // "+N" names the folded keys; a key no app can use is drawn red and says why.
+        const auto tooltip_at = [&strip](const QPoint &pos) {
+            QHelpEvent help(QEvent::ToolTip, pos, strip.mapToGlobal(pos));
+            QApplication::sendEvent(&strip, &help);
+            return QToolTip::isVisible() ? QToolTip::text() : QString();
+        };
+        QCOMPARE(tooltip_at({strip.width() - 2, strip.height() / 2}), format_shortcut_text("ctrl+alt+shift+f7") + "\n" + format_shortcut_text("ctrl+alt+shift+f8"));
+        edits[0]->setText("win+l");
+        strip.resize(strip.minimumSizeHint());
+        QCOMPARE(edits[0]->status_state(), QString("error"));
+        QCOMPARE(tooltip_at({2, strip.height() / 2}), edits[0]->status_icon->toolTip());
+        QVERIFY(!strip.grab().isNull());
+        QToolTip::hideText();
+        QSignalSpy activated(&strip, &HotkeyChipStrip::activated);
+        QTest::mouseClick(&strip, Qt::LeftButton, {}, strip.rect().center());
+        for (auto *edit : edits) edit->setText("");
+        strip.resize(strip.sizeHint());
+        QVERIFY(strip.shown_values().isEmpty());
+        QCOMPARE(strip.folded_count(), 0);
+        QVERIFY(!strip.grab().isNull());
+        QTest::mouseClick(&strip, Qt::LeftButton, {}, strip.rect().center());
+        QCOMPARE(activated.size(), 2);
+        QCOMPARE(activated[0][0].toBool(), false);
+        QCOMPARE(activated[1][0].toBool(), true);
+    }
+
+    // The edit button opens the hotkeys in a dialog without recording yet. A change saves at once,
+    // an emptied row goes once focus leaves it, a fourth row hides the add button and the window
+    // keeps its size; Esc ends recording first and closes the dialog next.
+    void hotkeyDialogEditsTheSlots() {
+        const auto restore = qScopeGuard([this] { config_->set_global_hotkeys("translation", {"", "", "", ""}); });
+        config_->set_global_hotkeys("translation", {"ctrl+alt+shift+f6", "", "", ""});
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.on_nav_changed(0, "shortcuts");
+        dialog.show();
+        QPointer<GlobalHotkeysDialog> window = open_hotkeys_dialog(dialog, "translation");
+        QVERIFY(window);
+        QCOMPARE(window->windowTitle(), settings_tr("%1 Hotkeys").arg(settings_tr("Translation")));
+        QCOMPARE(window->focusWidget(), window->close_button());
+        QCOMPARE(texts_of(window->rows()), QStringList({"ctrl+alt+shift+f6"}));
+        const QSize size = window->size();
+
+        window->add_button()->click();
+        QCOMPARE(window->rows().size(), size_t(2));
+        QCOMPARE(window->focusWidget(), window->rows()[1]->edit);
+        press_key(window->rows()[1], Qt::Key_F7, CTRL_ALT_SHIFT);
+        QCOMPARE(dialog.attr<HotkeyEdit>("translation_hotkey_edit_2")->text(), QString("ctrl+shift+alt+f7"));
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config_->get_global_hotkeys("translation"), QStringList({"ctrl+alt+shift+f6", "ctrl+shift+alt+f7", "", ""}));
+
+        auto *first = window->rows()[0];
+        first->edit->setFocus();
+        press_key(first, Qt::Key_Backspace);
+        QCOMPARE(dialog.attr<HotkeyEdit>("translation_hotkey_edit")->text(), QString());
+        QCOMPARE(window->rows().size(), size_t(2));
+        window->close_button()->setFocus();
+        QTRY_COMPARE(texts_of(window->rows()), QStringList({"ctrl+shift+alt+f7"}));
+        auto *strip = dialog.attr<HotkeyChipStrip>("translation_hotkey_strip");
+        QCOMPARE(strip->shown_values(), QStringList({"ctrl+shift+alt+f7"}));
+
+        for (const int key : {Qt::Key_F8, Qt::Key_F9, Qt::Key_F11}) {
+            window->add_button()->click();
+            press_key(window->rows().back(), key, CTRL_ALT_SHIFT);
+        }
+        QCOMPARE(texts_of(window->rows()), QStringList({"ctrl+shift+alt+f7", "ctrl+shift+alt+f8", "ctrl+shift+alt+f9", "ctrl+shift+alt+f11"}));
+        QVERIFY(!window->add_button()->isVisible());
+        QCOMPARE(window->size(), size);
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config_->get_global_hotkeys("translation"), QStringList({"ctrl+shift+alt+f8", "ctrl+shift+alt+f7", "ctrl+shift+alt+f9", "ctrl+shift+alt+f11"}));
+
+        auto *last = window->rows().back();
+        last->edit->setFocus();
+        press_key(last, Qt::Key_Escape);
+        QVERIFY(window->focusWidget() != last->edit);
+        QVERIFY(window->isVisible());
+        QTest::keyClick(window.data(), Qt::Key_Escape);
+        QTRY_VERIFY(!window);
+        QCOMPARE(config_->get_global_hotkeys("translation")[3], QString("ctrl+shift+alt+f11"));
+        dialog.hide();
+    }
+
+    // Another function's key asks over the dialog before moving; within one function it moves silently.
+    void hotkeyDialogMovesKeysBetweenFunctions() {
+        const auto restore = qScopeGuard([this] {
+            config_->set_global_hotkeys("translation", {"", "", "", ""});
+            config_->set_global_hotkeys("pin_clipboard", {"", "", "", ""});
+        });
+        config_->set_global_hotkeys("translation", {"ctrl+alt+shift+f6", "", "", ""});
+        config_->set_global_hotkeys("pin_clipboard", {"ctrl+alt+shift+f8", "", "", ""});
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.on_nav_changed(0, "shortcuts");
+        dialog.show();
+        QPointer<GlobalHotkeysDialog> window = open_hotkeys_dialog(dialog, "pin_clipboard");
+        QVERIFY(window);
+        window->add_button()->click();
+        auto *row = window->rows().back();
+        QWidget *asked_over = nullptr;
+        answer_next(false, &asked_over);
+        press_key(row, Qt::Key_F6, CTRL_ALT_SHIFT);
+        QCOMPARE(asked_over, window.data());
+        QCOMPARE(row->text(), QString());
+        QCOMPARE(dialog.attr<HotkeyEdit>("translation_hotkey_edit")->text(), QString("ctrl+alt+shift+f6"));
+        answer_next(true);
+        press_key(row, Qt::Key_F6, CTRL_ALT_SHIFT);
+        QCOMPARE(dialog.attr<HotkeyEdit>("translation_hotkey_edit")->text(), QString());
+        QCOMPARE(texts_of(slots_of(dialog, "pin_clipboard_hotkey_edit")), QStringList({"ctrl+alt+shift+f8", "ctrl+shift+alt+f6", "", ""}));
+
+        window->add_button()->click();
+        press_key(window->rows().back(), Qt::Key_F8, CTRL_ALT_SHIFT);
+        QCOMPARE(texts_of(slots_of(dialog, "pin_clipboard_hotkey_edit")), QStringList({"", "ctrl+shift+alt+f6", "ctrl+shift+alt+f8", ""}));
+        QCOMPARE(texts_of(window->rows()), QStringList({"ctrl+shift+alt+f6", "ctrl+shift+alt+f8"}));
+        window->close();
+        dialog.hide();
+    }
+
+    // The dialog follows the window scale, not the panel scale.
+    void hotkeyDialogFollowsTheWindowScale() {
+        const auto restore = qScopeGuard([] {
+            get_dialog_scale().set_percent(100);
+            get_ui_scale().set_percent(100);
+        });
+        HotkeyEdit first, second, third, fourth;
+        const std::vector<HotkeyEdit *> editors{&first, &second, &third, &fourth};
+        get_dialog_scale().set_percent(100);
+        GlobalHotkeysDialog normal("Hotkeys", editors);
+        QCOMPARE(normal.width(), 400);
+        QCOMPARE(normal.add_button()->height(), CHIP_HEIGHT);
+        get_dialog_scale().set_percent(150);
+        GlobalHotkeysDialog large("Hotkeys", editors);
+        QCOMPARE(large.width(), 600);
+        QCOMPARE(large.add_button()->height(), 42);
+        QVERIFY(large.height() >= normal.height() * 14 / 10);
+        get_dialog_scale().set_percent(100);
+        get_ui_scale().set_percent(200);
+        GlobalHotkeysDialog panels_scaled("Hotkeys", editors);
+        QCOMPARE(panels_scaled.size(), normal.size());
     }
 
     void applySavesEverySlotAndKeepsTheOldSwitchInStep() {
@@ -5843,6 +6023,59 @@ private slots:
                     }
                     if (dialog->width() > dialog->screen()->availableGeometry().width()) problems << where + ": wider than the screen";
                 }
+            }
+        }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    // With four long hotkeys a global row keeps its title whole and folds chips instead, and the hotkey
+    // dialog shows its title and buttons whole, in every language at the narrowest window and every scale.
+    void globalHotkeyRowsAndDialogFitEveryLanguage() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs desktop fonts");
+        const auto language = I18nManager::get_current_language();
+        const int scale = get_dialog_scale().percent();
+        const auto restore = qScopeGuard([&] {
+            get_dialog_scale().set_percent(scale);
+            I18nManager::load_language(language);
+            config_->set_global_hotkeys("screen_annotation", {"", "", "", ""});
+        });
+        const QStringList long_hotkeys{"ctrl+alt+shift+f12", "mouseforward", "ctrl+alt+shift+insert", "mouseback"};
+        config_->set_global_hotkeys("screen_annotation", long_hotkeys);
+        QStringList problems;
+        for (const int percent : {100, 150, 200}) {
+            get_dialog_scale().set_percent(percent);
+            for (const auto *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+                QVERIFY(I18nManager::load_language(code));
+                SettingsDialog dialog(config_, config_->get_hotkey());
+                dialog.fit_to_available({4000, dialog.height()});
+                dialog.on_nav_changed(0, "shortcuts");
+                dialog.resize(0, dialog.height());
+                dialog.show();
+                QApplication::processEvents();
+                const auto where = QString("%1 at %2%%").arg(code).arg(percent);
+                for (const char *function : {"screenshot", "pin_clipboard", "clipboard", "translation", "screen_annotation"}) {
+                    auto *strip = dialog.attr<HotkeyChipStrip>(QString(function) + "_hotkey_strip");
+                    auto *button = dialog.attr<QToolButton>(QString(function) + "_hotkey_button");
+                    auto *row = strip->parentWidget();
+                    for (auto *label : row->findChildren<QLabel *>())
+                        if (label->isVisible() && label->width() < label->sizeHint().width()) problems << where + ": " + label->text();
+                    if (strip->width() < strip->minimumSizeHint().width()) problems << where + ": " + function + " chips squeezed";
+                    if (button->geometry().right() > row->contentsRect().right()) problems << where + ": " + function + " button outside its row";
+                }
+                QPointer<GlobalHotkeysDialog> window = open_hotkeys_dialog(dialog, "screen_annotation", false);
+                QVERIFY(window);
+                // A free slot, so the add button shows too.
+                window->rows().back()->setText("");
+                QTRY_VERIFY(window->add_button()->isVisible());
+                for (auto *label : window->findChildren<QLabel *>())
+                    if (label->isVisible() && !label->text().isEmpty() && label->width() < label->sizeHint().width()) problems << where + " dialog: " + label->text();
+                for (auto *button : window->findChildren<QPushButton *>())
+                    if (button->isVisible() && button->width() < button->sizeHint().width()) problems << where + " dialog: " + button->text();
+                if (window->add_button()->width() < window->add_button()->sizeHint().width()) problems << where + " dialog: add button";
+                if (window->width() > window->screen()->availableGeometry().width()) problems << where + " dialog: wider than the screen";
+                window->close();
+                QTRY_VERIFY(!window);
+                config_->set_global_hotkeys("screen_annotation", long_hotkeys);
             }
         }
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));

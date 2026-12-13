@@ -57,6 +57,11 @@ void HotkeyLineEdit::capture_key(QKeyEvent *event) {
     const int key = event->key();
     const auto modifiers = event->modifiers();
     event->accept();
+    // Esc alone binds nothing, so it ends recording; pressed again it reaches the window and closes a dialog.
+    if (key == Qt::Key_Escape && !(modifiers & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier | Qt::MetaModifier))) {
+        clearFocus();
+        return;
+    }
 
     QStringList parts = modifier_parts(modifiers);
     // The pressed key may itself be a modifier whose flag lags behind.
@@ -235,6 +240,7 @@ void HotkeyEdit::render_status() {
     status_icon->setState(state, tip);
     edit->setErrorState(state == "error");
     edit->setToolTip(state == "error" || taken_over_ ? tip : QString());
+    emit statusChanged();
 }
 
 void HotkeyEdit::set_validation_error(const QString &message) {

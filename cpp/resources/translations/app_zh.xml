@@ -8,6 +8,8 @@
 <!-- ========== Settings Navigation ========== -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>%1 Hotkeys</source><translation>%1快捷键</translation></message>
+    <message><source>Close</source><translation>关闭</translation></message>
     <message><source>Click the Tray Icon</source><translation>单击托盘图标</translation></message>
     <message><source>Middle-Click the Tray Icon</source><translation>中键单击托盘图标</translation></message>
     <message><source>Tray</source><translation>托盘</translation></message>

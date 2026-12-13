@@ -5,6 +5,8 @@
     <!-- ========== Settings Navigation ========== -->
     <context>
         <name>SettingsDialog</name>
+    <message><source>%1 Hotkeys</source><translation>Клавиши: %1</translation></message>
+    <message><source>Close</source><translation>Закрыть</translation></message>
         <message><source>Click the Tray Icon</source><translation>Щелчок по значку в трее</translation></message>
         <message><source>Middle-Click the Tray Icon</source><translation>Средний щелчок по значку в трее</translation></message>
         <message><source>Tray</source><translation>Трей</translation></message>

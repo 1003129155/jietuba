@@ -8,6 +8,8 @@
 <!-- ========== Settings Navigation ========== -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>%1 Hotkeys</source><translation>%1 Hotkeys</translation></message>
+    <message><source>Close</source><translation>Close</translation></message>
     <message><source>Click the Tray Icon</source><translation>Click the Tray Icon</translation></message>
     <message><source>Middle-Click the Tray Icon</source><translation>Middle-Click the Tray Icon</translation></message>
     <message><source>Tray</source><translation>Tray</translation></message>

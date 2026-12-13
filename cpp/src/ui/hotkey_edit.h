@@ -88,6 +88,8 @@ public:
     StatusIcon *status_icon;
 signals:
     void textChanged(const QString &text);
+    // The status icon or the validation error changed.
+    void statusChanged();
 private:
     void on_text_changed(const QString &text);
     bool check_availability_now();

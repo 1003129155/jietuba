@@ -5,16 +5,18 @@
 #include "core/ui_theme.h"
 #include "settings/tool_settings.h"
 #include "ui/dialogs.h"
+#include "ui/fluent_lite/buttons.h"
 #include "ui/fluent_lite/inputs.h"
 #include "ui/hotkey_edit.h"
 #include "ui/inapp_key_edit.h"
 #include "ui/key_chip.h"
 #include "ui/settings_ui/components.h"
 #include "ui/settings_ui/dialog.h"
+#include "ui/settings_ui/global_hotkeys.h"
 #include "ui/settings_ui/group_rows.h"
 #include "ui/settings_ui/pages.h"
 #include "ui/settings_ui/search.h"
-#include <QGridLayout>
+#include <QApplication>
 #include <functional>
 
 namespace jietuba {
@@ -76,29 +78,31 @@ const std::vector<InAppKey> CLIPBOARD_SEARCH_KEYS = {
 
 const QString CURSOR_MOVE_ICON = QString::fromUtf8("移动窗口.svg");
 
-// (function, attribute of the slot 1 editor, title, tone, icon); slot n's attribute adds _n, like the setting.
+// (function, attribute of the slot 1 editor, title, icon); slot n's attribute adds _n, like the setting.
 struct GlobalRow {
     QString function, first_attr;
     const char *title;
-    QString tone;
     IconSource icon;
 };
 
 const std::vector<GlobalRow> &GLOBAL_HOTKEY_ROWS() {
     static const std::vector<GlobalRow> rows = {
         // Plain feature names, as the settings pages are named; the order is the default Ctrl+1 to Ctrl+5.
-        {"screenshot", "hotkey_input", "Screenshot", "capture", FluentIcon::Camera},
-        {"pin_clipboard", "pin_clipboard_hotkey_edit", "Pin", "pin", FluentIcon::Pin},
-        {"clipboard", "clipboard_hotkey_edit", "Clipboard", "clipboard", FluentIcon::Paste},
-        {"translation", "translation_hotkey_edit", "Translation", "translate", FluentIcon::Language},
-        {"screen_annotation", "screen_annotation_hotkey_edit", "Screen Annotation", "capture", FluentIcon::Brush},
-        {"formula", "formula_hotkey_edit", "Recognize formula", "capture", QStringLiteral("formula.svg")},
+        {"screenshot", "hotkey_input", "Screenshot", FluentIcon::Camera},
+        {"pin_clipboard", "pin_clipboard_hotkey_edit", "Pin", FluentIcon::Pin},
+        {"clipboard", "clipboard_hotkey_edit", "Clipboard", FluentIcon::Paste},
+        {"translation", "translation_hotkey_edit", "Translation", FluentIcon::Language},
+        {"screen_annotation", "screen_annotation_hotkey_edit", "Screen Annotation", FluentIcon::Brush},
+        {"formula", "formula_hotkey_edit", "Recognize formula", QStringLiteral("formula.svg")},
     };
     return rows;
 }
 
-// In-app chips line up with the global ones, which have a status icon to their right.
-constexpr int STATUS_COLUMN = STATUS_GAP + STATUS_SIZE;
+// The edit button that ends each global row.
+constexpr int EDIT_BUTTON_SIDE = CHIP_HEIGHT + 4;
+constexpr int EDIT_BUTTON_GAP = 6;
+// Right of the in-app chips, about the edit button's column; any wider cuts long Russian titles at the narrowest window.
+constexpr int INAPP_TRAILING_GAP = STATUS_GAP + STATUS_SIZE;
 
 std::vector<HotkeyEdit *> global_hotkey_edits(SettingsDialog *dialog) {
     std::vector<HotkeyEdit *> edits;
@@ -132,20 +136,38 @@ void refresh_inapp_shadow_states(SettingsDialog *dialog) {
     }
 }
 
-QWidget *global_row(QWidget *parent, const QString &title, const QString &, const IconSource &icon, const std::vector<HotkeyEdit *> &editors) {
+// Opens the function's hotkeys in a dialog; add starts recording a new one at once.
+void open_global_hotkeys(SettingsDialog *dialog, const QString &title, const std::vector<HotkeyEdit *> &editors, bool add) {
+    auto *window = new GlobalHotkeysDialog(dialog->tr_text("%1 Hotkeys").arg(title), editors, dialog);
+    window->setAttribute(Qt::WA_DeleteOnClose);
+    open_dialog(window);
+    if (add) window->add_row();
+}
+
+// The editors hold the values the page saves and checks; the row shows them as chips and the dialog edits them.
+QWidget *global_row(SettingsDialog *dialog, QWidget *parent, const GlobalRow &spec, const std::vector<HotkeyEdit *> &editors) {
     auto *row = new WhiteCard(parent);
     auto *layout = card_row_layout(row);
-    layout->addWidget(new IconBadge(icon_ref(icon), QString(), row, 20, 20, false));
+    const QString title = dialog->tr_text(spec.title);
+    layout->addWidget(new IconBadge(icon_ref(spec.icon), QString(), row, 20, 20, false));
     layout->addWidget(row_label(row, title), 1);
-    // Column by column: the first two slots keep their old column, the added ones go to its right.
-    auto *grid = new QGridLayout;
-    grid->setHorizontalSpacing(dialog_scaled(10));
-    grid->setVerticalSpacing(dialog_scaled(5));
-    for (int slot = 0; slot < static_cast<int>(editors.size()); ++slot) {
-        editors[slot]->setFixedWidth(dialog_scaled(CHIP_WIDTH + STATUS_COLUMN));
-        grid->addWidget(editors[slot], slot % 2, slot / 2);
+    auto *controls = new QHBoxLayout;
+    controls->setSpacing(dialog_scaled(EDIT_BUTTON_GAP));
+    auto *strip = new HotkeyChipStrip(editors, row);
+    for (auto *editor : editors) {
+        editor->setParent(strip);
+        editor->hide();
     }
-    layout->addLayout(grid);
+    controls->addWidget(strip, 0, Qt::AlignVCenter);
+    auto *edit_button = new TransparentToolButton(FluentIcon::Edit, row);
+    edit_button->setBaseMetrics(EDIT_BUTTON_SIDE, 16);
+    edit_button->setToolTip(dialog->tr_text("Edit"));
+    controls->addWidget(edit_button, 0, Qt::AlignVCenter);
+    layout->addLayout(controls);
+    dialog->set_attr(spec.function + "_hotkey_strip", strip);
+    dialog->set_attr(spec.function + "_hotkey_button", edit_button);
+    QObject::connect(strip, &HotkeyChipStrip::activated, dialog, [dialog, title, editors](bool add) { open_global_hotkeys(dialog, title, editors, add); });
+    QObject::connect(edit_button, &QToolButton::clicked, dialog, [dialog, title, editors] { open_global_hotkeys(dialog, title, editors, false); });
     return row;
 }
 
@@ -163,14 +185,18 @@ QWidget *inapp_row(QWidget *parent, const IconSource &icon, const QString &title
     slot_layout->addWidget(editor);
     layout->addWidget(slot, 0, Qt::AlignVCenter);
     // No spacing is inserted between a widget and a spacer, so this is the whole gap.
-    layout->addSpacing(dialog_scaled(STATUS_COLUMN));
+    layout->addSpacing(dialog_scaled(INAPP_TRAILING_GAP));
     return row;
 }
 
 QString reserved_free(const QString &value) { return is_reserved_inapp_shortcut(value) ? QString() : value; }
 
 bool ask_replace(SettingsDialog *dialog, const QString &key_text, const QString &owner_label) {
-    return show_confirm_dialog(dialog, dialog->tr_text("Shortcut Conflict"),
+    // Over the hotkey dialog when the question comes from one, so it is not hidden behind it.
+    QWidget *parent = dialog;
+    for (QWidget *modal = QApplication::activeModalWidget(), *widget = modal; widget; widget = widget->parentWidget())
+        if (widget == dialog) parent = modal;
+    return show_confirm_dialog(parent, dialog->tr_text("Shortcut Conflict"),
                                dialog->tr_text("\"%1\" is already used by \"%2\".\nReplace it?").replace("%1", format_shortcut_text(key_text)).replace("%2", owner_label));
 }
 
@@ -271,16 +297,13 @@ std::optional<GlobalSlot> global_slot_of(SettingsDialog *dialog, HotkeyEdit *edi
     for (const auto &row : GLOBAL_HOTKEY_ROWS()) {
         const auto attrs = global_hotkey_edit_attrs(row.first_attr);
         for (int slot = 0; slot < attrs.size(); ++slot)
-            if (dialog->attr<HotkeyEdit>(attrs[slot]) == edit) {
-                const QString title = dialog->tr_text(row.title);
-                return GlobalSlot{row.function, slot ? QString("%1 (%2)").arg(title).arg(slot + 1) : title, slot};
-            }
+            if (dialog->attr<HotkeyEdit>(attrs[slot]) == edit) return GlobalSlot{row.function, dialog->tr_text(row.title), slot};
     }
     return std::nullopt;
 }
 
-// A finished hotkey that another global hotkey already uses asks whether to move it here;
-// declining puts back the saved value.
+// A finished hotkey that another function already uses asks whether to move it here; declining
+// puts back the saved value. Within one function it just moves to the slot being edited.
 void on_global_hotkey_changed(SettingsDialog *dialog, HotkeyEdit *edit) {
     if (dialog->batch_editing()) return;
     const QString text = edit->text().trimmed();
@@ -293,7 +316,7 @@ void on_global_hotkey_changed(SettingsDialog *dialog, HotkeyEdit *edit) {
     for (auto *other : global_hotkey_edits(dialog)) {
         if (other == edit || hotkey_identity(other->text()) != identity) continue;
         const auto owner = global_slot_of(dialog, other);
-        if (ask_replace(dialog, text, owner ? owner->label : QString())) other->setText("");
+        if ((owner && owner->function == mine->function) || ask_replace(dialog, text, owner ? owner->label : QString())) other->setText("");
         else edit->setText(saved);
         return;
     }
@@ -412,7 +435,7 @@ PageBuild create_hotkey_page(SettingsDialog *dialog) {
             dialog->set_attr(names[slot], edit);
             editors.push_back(edit);
         }
-        grp_global->addSettingCard(global_row(grp_global, dialog->tr_text(row.title), row.tone, row.icon, editors));
+        grp_global->addSettingCard(global_row(dialog, grp_global, row, editors));
     }
 
     // Conflicts are checked once every editor exists, so initialisation never sees half the
