@@ -883,6 +883,8 @@
 "动图复制失败: {file_path}": "Could not copy the animation: {file_path}",
 "文字识别发现表格: {rows} 行 {columns} 列": "Text recognition found a table: {rows} rows, {columns} columns",
 "文字识别完成并直接复制表格: {rows} 行 {columns} 列": "Recognized and copied a table directly: {rows} rows, {columns} columns",
+"公式模型加载失败: {e}": "Could not load the formula model: {e}",
+"公式识别失败: {e}": "Formula recognition failed: {e}",
 "自动更新到 {version} 没有完成，这个版本不再自动安装: {reason}": "The automatic update to {version} did not finish; that version will not be installed automatically: {reason}",
 "启动时安装已下载的更新 {version}": "Installing the downloaded update {version} at startup",
 "新版本 {version} 发布未满两天，暂不自动下载": "Version {version} was released less than two days ago; it is not downloaded automatically yet",

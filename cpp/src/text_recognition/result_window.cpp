@@ -58,6 +58,13 @@ namespace jietuba {
 namespace {
 QString tr_text(const char *text) { return i18n_tr(text, "TextRecognitionWindow"); }
 
+// 也用在光标旁的提示里，文案保持一行放得下；具体原因写在日志里。
+QString formula_failure_text() {
+    if (ppocr_models::supported_runtime_path().isEmpty()) return tr_text("Install ONNX Runtime in Manage OCR Models.");
+    return formula_recognizer().failure() == FormulaRecognizer::Failure::Model ? tr_text("Formula model failed to load.")
+                                                                              : tr_text("No formula recognized.");
+}
+
 const QString VIEW_TEXT = "text";
 const QString VIEW_TABLE = "table";
 const QString VIEW_FORMULA = "formula";
@@ -1045,9 +1052,7 @@ void TextRecognitionWindow::on_formula_recognized(const QString &latex) {
     if (!showing_formula()) return;
     if (latex.isEmpty()) {
         status_icon_->set_state(RecognitionStatusIcon::Failed);
-        status_label->setText(!ppocr_models::supported_runtime_path().isEmpty()
-            ? tr_text("Formula recognition failed. Check the model and try again.")
-            : tr_text("Install ONNX Runtime in Manage OCR Models."));
+        status_label->setText(formula_failure_text());
         return;
     }
     status_icon_->set_state(RecognitionStatusIcon::Complete);
@@ -1248,7 +1253,7 @@ void recognize_formula_image(const QImage &image, bool copy_directly, const std:
         QObject::disconnect(changed);
         if (!toast || !toast->isVisible()) return;
         if (latex.isEmpty()) {
-            toast->finish(tr_text("Formula recognition failed. Check the model and try again."));
+            toast->finish(formula_failure_text());
             return;
         }
         clipboard->setText(latex);

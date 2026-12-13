@@ -18,7 +18,14 @@ QPointer<FormulaRecognizer> instance;
 FormulaRecognizer::Engine open_formula() {
     char error[1024]{};
     const auto runtime = ppocr_models::supported_runtime_path();
-    if (runtime.isEmpty() || !jb_ppocr_init_runtime(runtime.toUtf8(), error, sizeof(error))) return {};
+    if (runtime.isEmpty()) {
+        log_error(T("公式模型加载失败: {e}", {{"e", "ONNX Runtime"}}), "OCR");
+        return {};
+    }
+    if (!jb_ppocr_init_runtime(runtime.toUtf8(), error, sizeof(error))) {
+        log_error(T("公式模型加载失败: {e}", {{"e", QString::fromUtf8(error)}}), "OCR");
+        return {};
+    }
     std::shared_ptr<void> model(jb_formula_open(ppocr_models::formula_dir().toUtf8(), error, sizeof(error)), [](void *handle) {
         if (!handle) return;
         jb_formula_close(handle);
@@ -28,7 +35,10 @@ FormulaRecognizer::Engine open_formula() {
         HeapSetInformation(GetProcessHeap(), HeapOptimizeResources, &info, sizeof(info));
 #endif
     });
-    if (!model) return {};
+    if (!model) {
+        log_error(T("公式模型加载失败: {e}", {{"e", QString::fromUtf8(error)}}), "OCR");
+        return {};
+    }
     return [model](const QImage &image, const std::atomic_bool &cancelled) -> QString {
         QImage rgb = image;
         if (rgb.width() > MaxSide || rgb.height() > MaxSide)
@@ -39,7 +49,10 @@ FormulaRecognizer::Engine open_formula() {
         char detail[1024]{};
         const auto stop = [](const void *p) { return static_cast<const std::atomic_bool *>(p)->load(); };
         if (rgb.isNull() || !jb_formula_recognize(model.get(), rgb.constBits(), rgb.width(), rgb.height(), int(rgb.bytesPerLine()),
-                                                  stop, &cancelled, reply.data(), reply.size(), detail, sizeof(detail))) return {};
+                                                  stop, &cancelled, reply.data(), reply.size(), detail, sizeof(detail))) {
+            if (!cancelled.load()) log_warning(T("公式识别失败: {e}", {{"e", QString::fromUtf8(detail)}}), "OCR");
+            return {};
+        }
         return QString::fromUtf8(reply.constData());
     };
 }
@@ -53,9 +66,15 @@ FormulaRecognizer::FormulaRecognizer(QObject *parent, int idle_ms, int timeout_m
     pool_.setExpiryTimeout(idle_ms);
     timeout_.setSingleShot(true);
     timeout_.setInterval(timeout_ms);
-    connect(&timeout_, &QTimer::timeout, this, [this] { abort(true); });
+    connect(&timeout_, &QTimer::timeout, this, [this] {
+        failure_ = Failure::Recognition;
+        abort(true);
+    });
     connect(model_downloads(), &ModelDownloads::models_changed, this, [this] {
-        if ((busy() || !cached_.expired()) && !ppocr_models::formula_installed()) abort(true);
+        if ((busy() || !cached_.expired()) && !ppocr_models::formula_installed()) {
+            failure_ = Failure::Model;
+            abort(true);
+        }
     });
     connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, &FormulaRecognizer::shutdown);
 }
@@ -92,9 +111,11 @@ bool FormulaRecognizer::recognize(const QImage &image, Result done) {
     pool_.start([this, stop, image] {
         auto &engine = engine_.localData();
         QString latex;
+        auto failure = Failure::Recognition;
         try {
             if (!engine && !stop->load()) {
                 auto opened = open_();
+                if (!opened) failure = Failure::Model;
                 if (opened) engine.reset(new Engine(std::move(opened)), [this](Engine *session) {
                     delete session;
                     // 卸载也会重新触碰内存页。回到主线程复用收缩定时器，跳过已开始的新会话。
@@ -106,14 +127,16 @@ bool FormulaRecognizer::recognize(const QImage &image, Result done) {
             if (engine && !stop->load()) latex = (*engine)(image, *stop);
         } catch (const std::exception &e) {
             engine.reset();
+            failure = Failure::Model;
             log_error(T("公式识别失败: {e}", {{"e", QString::fromUtf8(e.what())}}), "OCR");
         }
-        QMetaObject::invokeMethod(this, [this, stop, latex, cached = std::weak_ptr<Engine>(engine)] {
+        QMetaObject::invokeMethod(this, [this, stop, latex, failure, cached = std::weak_ptr<Engine>(engine)] {
             if (stop != cancelled_) return; // 新选区已接管，丢弃旧回调。
             request_trim_working_set(); // 与文字 OCR 共用空闲收缩与抓屏忙时延期机制。
             if (stop->load()) return;
             cached_ = cached; // 弱引用随线程退出失效，移除模型时无需唤醒已退出的线程。
             timeout_.stop();
+            failure_ = latex.isEmpty() ? failure : Failure::None;
             std::exchange(done_, {})(latex);
         }, Qt::QueuedConnection);
     });

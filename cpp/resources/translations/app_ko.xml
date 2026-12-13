@@ -6297,8 +6297,12 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>수식</translation>
     </message>
     <message>
-        <source>Formula recognition failed. Check the model and try again.</source>
-        <translation>수식을 인식하지 못했습니다. 모델을 확인하고 다시 시도하세요.</translation>
+        <source>Formula model failed to load.</source>
+        <translation>수식 모델을 불러오지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>No formula recognized.</source>
+        <translation>수식을 인식하지 못했습니다.</translation>
     </message>
     <message>
         <source>Install ONNX Runtime in Manage OCR Models.</source>

@@ -13,12 +13,16 @@ public:
     using Result = std::function<void(QString latex)>; // 失败时返回空串。
     using Engine = std::function<QString(const QImage &, const std::atomic_bool &)>;
     using Open = std::function<Engine()>;
+    // 结果为空的原因：模型打不开或已移除；或这张图没认出公式，超时也算这一类。
+    enum class Failure { None, Model, Recognition };
     explicit FormulaRecognizer(QObject *parent = nullptr, int idle_ms = 30000, int timeout_ms = 30000, Open open = {});
     ~FormulaRecognizer() override;
     bool recognize(const QImage &image, Result done);
     bool busy() const { return bool(done_); }
     bool working() const { return busy() || pool_.activeThreadCount() > 0; }
     void cancel();
+    // 最近一次回调时的结果；回调里读取。
+    Failure failure() const { return failure_; }
 
 private:
     void abort(bool report);
@@ -30,6 +34,7 @@ private:
     Result done_;
     std::shared_ptr<std::atomic_bool> cancelled_;
     std::weak_ptr<Engine> cached_;
+    Failure failure_ = Failure::None;
 };
 
 FormulaRecognizer &formula_recognizer();

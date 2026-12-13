@@ -84,9 +84,26 @@ private slots:
             QTRY_COMPARE(replies.size(), i);
             QVERIFY(!service.busy());
             QCOMPARE(replies.last().isEmpty(), i < 3);
+            QVERIFY(service.failure() == (i < 3 ? FormulaRecognizer::Failure::Model : FormulaRecognizer::Failure::None));
             QCOMPARE(counts.closed.load(), i == 1 ? 0 : 1);
         }
         QCOMPARE(counts.opened.load(), 2);
+    }
+
+    void failure_tells_a_missing_model_from_an_unrecognized_image() {
+        bool loads = false;
+        FormulaRecognizer service(nullptr, 30000, 5000, [&]() -> FormulaRecognizer::Engine {
+            if (!loads) return {};
+            return [](const QImage &, const std::atomic_bool &) { return QString(); };
+        });
+        int replies = 0;
+        QVERIFY(service.recognize(frame(), [&](QString) { ++replies; }));
+        QTRY_COMPARE(replies, 1);
+        QVERIFY(service.failure() == (FormulaRecognizer::Failure::Model));
+        loads = true;
+        QVERIFY(service.recognize(frame(), [&](QString) { ++replies; }));
+        QTRY_COMPARE(replies, 2);
+        QVERIFY(service.failure() == (FormulaRecognizer::Failure::Recognition));
     }
 
     void removal_releases_warm_model_and_leaves_expired_worker_asleep() {
@@ -149,12 +166,14 @@ private slots:
         QVERIFY(counts.entered.tryAcquire(1, 5000));
         QTRY_COMPARE(replies.size(), 2);
         QVERIFY(replies.last().isEmpty());
+        QVERIFY(service.failure() == (FormulaRecognizer::Failure::Recognition));
         QVERIFY(service.recognize(frame(Qt::red), receive));
         QVERIFY(counts.entered.tryAcquire(1, 5000));
         emit model_downloads()->models_changed();
         QTRY_COMPARE(counts.cancelled.load(), 3);
         QCOMPARE(replies.size(), 3);
         QVERIFY(replies.last().isEmpty());
+        QVERIFY(service.failure() == (FormulaRecognizer::Failure::Model));
         QTRY_COMPARE(counts.closed.load(), counts.opened.load());
         QVERIFY(!replies.contains("stale"));
         QVERIFY(service.recognize(frame(), receive));

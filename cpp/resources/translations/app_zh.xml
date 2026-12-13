@@ -6298,8 +6298,12 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>公式</translation>
     </message>
     <message>
-        <source>Formula recognition failed. Check the model and try again.</source>
-        <translation>公式识别失败，请检查模型后重试。</translation>
+        <source>Formula model failed to load.</source>
+        <translation>公式模型加载失败。</translation>
+    </message>
+    <message>
+        <source>No formula recognized.</source>
+        <translation>未识别到公式。</translation>
     </message>
     <message>
         <source>Install ONNX Runtime in Manage OCR Models.</source>
