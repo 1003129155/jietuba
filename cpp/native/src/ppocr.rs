@@ -287,13 +287,8 @@ pub unsafe extern "C" fn jb_ppocr_models_finish_download(root: *const c_char, ca
             write_text("invalid argument", error, error_len);
             return std::ptr::null_mut();
         };
-        let installed = if id == models::catalog().formula.id {
-            models::finish_formula_download(Path::new(root)).map(owned_json)
-        } else {
-            models::finish_download(Path::new(root), id).map(|model| owned_json(&model))
-        };
-        match installed {
-            Ok(json) => json,
+        match models::place_download(Path::new(root), id) {
+            Ok(placed) => owned_json(&placed),
             Err(message) => {
                 write_text(&message, error, error_len);
                 std::ptr::null_mut()

@@ -263,7 +263,24 @@ pub fn formula_installed(root: &Path) -> bool {
     plain_directory(&dir) && !dir.join(MANIFEST).exists() && check_files(&dir, &model.files).is_ok()
 }
 
-pub fn finish_formula_download(root: &Path) -> Result<&'static FormulaModel, String> {
+/// 更新器下载完成后就位的结果，序列化后就是对应模型自身的 JSON。
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum Placed {
+    Text(InstalledModel),
+    Formula(&'static FormulaModel),
+}
+
+/// 公式模型没有 model.json，整个目录原样就位；其余按 [`finish_download`]。
+pub fn place_download(root: &Path, catalog_id: &str) -> Result<Placed, String> {
+    if catalog_id == catalog().formula.id {
+        finish_formula_download(root).map(Placed::Formula)
+    } else {
+        finish_download(root, catalog_id).map(Placed::Text)
+    }
+}
+
+fn finish_formula_download(root: &Path) -> Result<&'static FormulaModel, String> {
     let model = &catalog().formula;
     let staging = root.join(format!(".download-{}", model.id));
     check_formula_directory(&staging)?;
@@ -594,7 +611,7 @@ mod tests {
         write(&staging.join(MANIFEST), b"{}");
         assert!(finish_formula_download(root).is_err());
         fs::remove_file(staging.join(MANIFEST)).unwrap();
-        finish_formula_download(root).unwrap();
+        assert!(matches!(place_download(root, &model.id).unwrap(), Placed::Formula(_)));
         assert!(formula_installed(root));
         assert!(auto_choice(root).is_none());
         write(&target.join("notes.txt"), b"mine");
