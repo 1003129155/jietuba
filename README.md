@@ -111,9 +111,7 @@ Automatic updates are on by default: the program checks about a minute after it 
 
 ### Formula recognition (both editions)
 
-Download Pix2Text-MFR INT8 + KV (about 39 MiB) in **Manage OCR Models**. Install ONNX Runtime there if needed. Select one formula and choose **More → Recognize formula** on the screenshot toolbar. You can move the button to the toolbar or assign a keyboard or mouse shortcut. No shortcut is assigned by default.
-
-The OCR window opens on **Formula** with editable LaTeX. Text recognition runs only when you first switch to **Text**. Both views keep your edits. Starting with **Recognize text** leaves the Formula tab hidden. With **Copy Text or Formula Results Directly** on, the app copies the LaTeX without opening the window.
+Select one formula in a screenshot to get editable LaTeX, recognized offline by Pix2Text-MFR (about 39 MiB, downloaded in **Manage OCR Models**).
 
 <a id="ppocr-pack"></a>
 
