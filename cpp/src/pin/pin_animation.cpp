@@ -126,6 +126,11 @@ PinAnimation::~PinAnimation() { stop(); }
 
 void PinAnimation::stop() {
     timer_->stop();
+    // Disconnecting does not withdraw frames already queued on the GUI thread.
+    ++generation_;
+    seeking_ = false;
+    waiting_ = false;
+    pending_steps_ = 0;
     if (decoder_) {
         decoder_->disconnect(this);
         decoder_->stop();
@@ -148,9 +153,8 @@ int PinAnimation::wrap(int index) const {
 void PinAnimation::restart_decoder(int start_frame) {
     stop();
     ended_ = false;
-    waiting_ = false;
     if (frame_count_ > 0 && start_frame >= frame_count_) start_frame = 0;
-    decoder_ = new AnimationDecodeThread(source_, start_frame, ++generation_, this);
+    decoder_ = new AnimationDecodeThread(source_, start_frame, generation_, this);
     connect(decoder_, &AnimationDecodeThread::frame_decoded, this, &PinAnimation::on_frame_decoded);
     connect(decoder_, &AnimationDecodeThread::finished_playing, this, &PinAnimation::on_finished_playing);
     connect(decoder_, &AnimationDecodeThread::seek_progress, this, &PinAnimation::on_seek_progress);
@@ -158,11 +162,10 @@ void PinAnimation::restart_decoder(int start_frame) {
 }
 
 void PinAnimation::seek(int index) {
-    seeking_ = true;
-    seek_target_ = index;
-    pending_steps_ = 0;
     // The frame on screen stays until the one asked for arrives.
     restart_decoder(index);
+    seeking_ = true;
+    seek_target_ = index;
     emit seek_progress(0, index);
 }
 
@@ -172,7 +175,7 @@ void PinAnimation::on_seek_progress(int generation, int done, int total) {
 
 void PinAnimation::on_frame_decoded(int generation, int index, const QImage &frame, int delay) {
     // Frames from a decoder replaced by a seek.
-    if (generation != generation_) return;
+    if (generation != generation_ || !decoder_) return;
     frame_count_ = std::max(frame_count_, index + 1);
     if (seeking_) {
         seeking_ = false;

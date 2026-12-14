@@ -535,6 +535,27 @@ private slots:
         QCOMPARE(shown[count], PALETTE[2]);
     }
 
+    void stoppingDuringSeekDiscardsQueuedFrames() {
+        auto source = load_animation(three_frames(std::nullopt));
+        QVERIFY(source);
+        int shown = 0;
+        PinAnimation player(*source, [&](const QImage &) { ++shown; }, nullptr);
+        player.step(-1);
+        QVERIFY(player.seeking());
+        // A single play from the last frame ends without waiting for a free slot.
+        // Join it without delivering any queued frames to the player.
+        auto *decoder = player.findChild<AnimationDecodeThread *>();
+        QVERIFY(decoder && decoder->wait(5000));
+        player.stop();
+        QVERIFY(!player.seeking());
+        QCoreApplication::sendPostedEvents(&player, QEvent::MetaCall);
+        QCOMPARE(shown, 0);
+        QCOMPARE(player.frame_index(), 0);
+        player.step(-1);
+        QTRY_COMPARE(player.frame_index(), 2);
+        QCOMPARE(shown, 1);
+    }
+
     void steppingFarForwardWaitsForTheDecoder() {
         auto source = load_animation(write("seven.gif", make_gif(QSize(4, 4), {0, 1, 2, 3, 0, 1, 2}, {5, 5, 5, 5, 5, 5, 5}, 0)));
         QVERIFY(source);
