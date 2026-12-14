@@ -47,7 +47,7 @@ bool PinTranslationHelper::translate_text(const QString &text) {
 
 bool PinTranslationHelper::begin_ocr_translation() {
     try {
-        TranslationManager::instance()->begin_ocr_translation(calculate_window_position(), request_params(config_manager));
+        ocr_ticket_ = TranslationManager::instance()->begin_ocr_translation(calculate_window_position(), request_params(config_manager));
         return true;
     } catch (const std::exception &e) {
         log_error(T("翻译启动失败: {e}", {{"e", QString::fromUtf8(e.what())}}), "Translate");
@@ -55,7 +55,9 @@ bool PinTranslationHelper::begin_ocr_translation() {
     }
 }
 
-void PinTranslationHelper::complete_ocr_translation(bool success, const QString &result) { TranslationManager::instance()->complete_ocr_translation(success, result); }
+void PinTranslationHelper::complete_ocr_translation(bool success, const QString &result) {
+    TranslationManager::instance()->complete_ocr_translation(ocr_ticket_, success, result);
+}
 
 QPoint PinTranslationHelper::calculate_window_position() const {
     const int gap = 10;

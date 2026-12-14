@@ -467,6 +467,7 @@
 "录制截取路径: {backend}": "Recording capture path: {backend}",
 "录制暂停": "Recording paused",
 "忽略已被新请求替代的翻译结果": "Ignoring translation result superseded by a newer request",
+"忽略已被新请求替代的识别结果": "Ignoring recognition result superseded by a newer request",
 "总命令数: {count}": "Total command count: {count}",
 "恢复 pin 窗口": "Restoring pinned windows",
 "恢复arrow_style属性": "Restore arrow_style property",

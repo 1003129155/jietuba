@@ -232,6 +232,8 @@ private:
     SpeechButton *source_speech_ = nullptr;
     SpeechButton *target_speech_ = nullptr;
     QString target_text_lang_;
+    // The target language shown when the translation on its way was asked for.
+    QString loading_target_;
     // The source text the detected language belongs to.
     QString detected_for_text_;
 };

@@ -469,6 +469,62 @@ private slots:
         QCOMPARE(provider_calls.load(), 2);
     }
 
+    // A recognition overtaken by a newer request is dropped: its late result translates nothing,
+    // and the window is not left waiting for it.
+    void aRecognitionOvertakenByANewerRequestIsDropped() {
+        auto *m = manager();
+        QSignalSpy finished(m, &TranslationManager::translation_finished);
+        const int stale = m->begin_ocr_translation();
+        TranslationDialog *window = nullptr;
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (auto *found = qobject_cast<TranslationDialog *>(widget); found && found->isVisible()) window = found;
+        QVERIFY(window && !window->source_edit->isEnabled());
+        m->translate_compact("selected");
+        QTRY_COMPARE(finished.count(), 1);
+        QCOMPARE(finished.last().at(1).toString(), QString("[zh-Hans] selected"));
+        QVERIFY(window->source_edit->isEnabled());
+        QVERIFY(window->source_edit->toPlainText().isEmpty());
+        m->complete_ocr_translation(stale, true, "late text");
+        QTest::qWait(200);
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(window->source_edit->toPlainText().isEmpty());
+
+        const int current = m->begin_ocr_translation();
+        m->complete_ocr_translation(current, true, "fresh text");
+        QCOMPARE(window->source_edit->toPlainText(), QString("fresh text"));
+        QVERIFY(window->target_edit->property("loading").toBool());
+        QTRY_COMPARE(finished.count(), 2);
+        QCOMPARE(finished.last().at(1).toString(), QString("[zh-Hans] fresh text"));
+        // Its ticket is spent once used.
+        m->complete_ocr_translation(current, true, "again");
+        QCOMPARE(window->source_edit->toPlainText(), QString("fresh text"));
+    }
+
+    // A target language picked while translating asks again in it; nothing comes back in the old one.
+    void pickingAnotherLanguageWhileTranslatingAsksAgain() {
+        provider_delay_ms = 300;
+        auto *m = manager();
+        QSignalSpy finished(m, &TranslationManager::translation_finished);
+        m->translate("hello");
+        TranslationDialog *window = nullptr;
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (auto *found = qobject_cast<TranslationDialog *>(widget); found && found->isVisible()) window = found;
+        QVERIFY(window && window->target_edit->property("loading").toBool());
+        window->target_language->setFocus();
+        QTest::keyClick(window->target_language, Qt::Key_Down);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 5000);
+        QTest::qWait(500);
+        QCOMPARE(finished.count(), 1);
+        const QString result = finished.first().at(1).toString();
+        QVERIFY2(result.endsWith("] hello") && result != "[zh-Hans] hello", qPrintable(result));
+        QCOMPARE(provider_calls.load(), 2);
+        // Picking the language already asked for does not ask again.
+        m->translate("again");
+        emit window->target_language->activated(window->target_language->currentIndex());
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 2, 5000);
+        QCOMPARE(provider_calls.load(), 3);
+    }
+
     void themeChangesReachOpenSurfaces() {
         auto *m = manager();
         m->translate("");
