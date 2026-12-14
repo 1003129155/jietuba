@@ -47,8 +47,9 @@ public:
     QString suggest_path(const QString &filename) const;
     // The options the settings give for the exits that save without asking.
     SaveOptions options() const { return SaveOptions::from_settings(config_manager); }
+    // A supplied path must come from reserve_save_path. Only reserved files are removed on failure.
     std::pair<bool, std::optional<QString>> save_qimage(const QImage &image, QString directory, QString prefix, QString suffix,
-        QString image_format, const SaveOptions &options, QString target_path = {}) const;
+        QString image_format, const SaveOptions &options, QString reserved_path = {}) const;
     std::optional<QString> save_qimage_async(const QImage &image, QString directory, QString prefix, QString suffix,
         QString image_format, const SaveOptions &options, std::function<void(bool, QString)> callback = {}) const;
     QString reserve_save_path(QString directory = {}, QString prefix = {}, QString suffix = {}, QString image_format = "PNG") const;
@@ -56,6 +57,10 @@ public:
     static std::optional<QString> save_beside(const QImage &image, const QString &saved_path, const QString &tag, const SaveOptions &options);
     // Formats without a quality ignore options.quality. An empty image_format is taken from the path's suffix.
     static bool save_qimage_to_path(const QImage &image, const QString &target_path, QString image_format, const SaveOptions &options);
+    static bool save_reserved_image(const QImage &image, const QString &reserved_path, QString image_format, const SaveOptions &options);
+    static bool save_encoded_file(const QByteArray &bytes, const QString &target_path);
+    static bool copy_animation_file(const QString &source_path, const QString &target_path);
+    static bool write_pdf(const QImage &image, QIODevice &device, const SaveOptions &options);
     // The bytes save_qimage_to_path writes for the same arguments; empty on failure.
     static QByteArray encode_image(const QImage &image, QString image_format, const SaveOptions &options);
     // JPG and WebP take a quality; PNG and BMP are lossless and PDF has no quality setting.
@@ -76,6 +81,5 @@ public:
     static void cleanup_failed_placeholder(const QString &path);
 private:
     QString compose_path(QString directory, const QString &prefix, const QString &suffix, const QString &format) const;
-    static bool save_pdf(const QImage &image, QIODevice *device, const SaveOptions &options);
 };
 }

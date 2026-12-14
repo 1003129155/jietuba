@@ -1245,11 +1245,7 @@ void SaveImageDialog::accept_save() {
 void SaveImageDialog::write_save() {
     saving_ = false;
     panel_->setEnabled(true);
-    QFile file(saving_path_);
-    const bool written = !encoded_file_.isEmpty() && file.open(QIODevice::WriteOnly) && file.write(encoded_file_) == encoded_file_.size();
-    file.close();
-    if (!written) {
-        SaveService::cleanup_failed_placeholder(saving_path_);
+    if (!SaveService::save_encoded_file(encoded_file_, saving_path_)) {
         update_save_enabled();
         show_warning_dialog(this, tr_text("Save Failed"), QDir::toNativeSeparators(saving_path_));
         return;

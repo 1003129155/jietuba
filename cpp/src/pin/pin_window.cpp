@@ -1568,8 +1568,7 @@ void PinWindow::quick_save_image() {
             path = SaveService(config).reserve_save_path(config.get_screenshot_save_path(), "pinned", {}, QString::fromLatin1(source.format));
         } catch (const std::exception &) {
         }
-        // The reserved name is an empty placeholder; the copy takes its place.
-        const bool copied = path && QFile::remove(*path) && QFile::copy(source.path(), *path);
+        const bool copied = path && SaveService::copy_animation_file(source.path(), *path);
         if (path && !copied) SaveService::cleanup_failed_placeholder(*path);
         report(copied, path);
         return;
@@ -1619,9 +1618,7 @@ void PinWindow::save_animation() {
         get_save_file_name(this, pin_tr("Save Animation"), save_service.suggest_path(name), QString("%1 (*.%2)").arg(suffix.toUpper(), suffix));
     if (file_path.isEmpty()) return;
     if (QFileInfo(file_path).suffix().isEmpty()) file_path += "." + suffix;
-    // The dialog has asked about replacing it.
-    QFile::remove(file_path);
-    if (QFile::copy(source.path(), file_path)) log_info(T("保存成功: {file_path}", {{"file_path", file_path}}), "PinWindow");
+    if (SaveService::copy_animation_file(source.path(), file_path)) log_info(T("保存成功: {file_path}", {{"file_path", file_path}}), "PinWindow");
     else log_error(T("保存失败: {file_path}", {{"file_path", file_path}}), "PinWindow");
 }
 

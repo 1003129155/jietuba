@@ -394,7 +394,7 @@ private slots:
         QVERIFY(original);
         QVERIFY(original->endsWith("_original.png"));
         const auto placeholder = SaveService::claim_first_free(temp.filePath("bad"), ".bad");
-        QVERIFY(!SaveService::save_qimage_to_path(image, placeholder, "INVALID", {}));
+        QVERIFY(!SaveService::save_reserved_image(image, placeholder, "INVALID", {}));
         QVERIFY(!QFile::exists(placeholder));
         QFile keep(temp.filePath("nonempty.bad"));
         QVERIFY(keep.open(QIODevice::WriteOnly));
