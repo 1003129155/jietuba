@@ -77,6 +77,8 @@ public:
     void set_playhead(int index, std::optional<int> total = std::nullopt, std::optional<int> fps = std::nullopt, int current_ms = -1);
     void set_playing(bool playing);
     std::pair<int, int> get_trim_range() const { return slider_->get_trim_range(); }
+    double speed() const;
+    bool cursor_shown() const;
     RangeSlider *slider() const { return slider_; }
 signals:
     void play_pause();

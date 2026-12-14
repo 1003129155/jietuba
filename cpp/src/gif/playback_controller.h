@@ -83,9 +83,6 @@ private:
     CursorOverlay *cursor_overlay_ = nullptr;
     bool exporting_ = false;
     bool close_after_export_ = false;
-    bool cursor_export_enabled_ = true;
-    // Export speed, synchronised with the playback speed.
-    double export_speed_ = 1.0;
     QRect rect_;
     FrameRecorder *recorder_ = nullptr;
     RecordToolbar *record_toolbar_ = nullptr;

@@ -32,6 +32,7 @@
 #include <QDialog>
 #include <QDir>
 #include <QDoubleSpinBox>
+#include <QElapsedTimer>
 #include <QFileDialog>
 #include <QInputDialog>
 #include <QMenu>
@@ -127,6 +128,32 @@ QRect centred_rect(const QSize &size) {
 }
 
 // Clicks a button that pops up a menu and triggers the entry with this text.
+// Answers the next save dialog with dir/name, typed like a person would: selectFile is reset when the
+// dialog finishes showing. Never left waiting for a person: an unanswered dialog is cancelled.
+class SaveDialogAnswer {
+public:
+    SaveDialogAnswer(const QString &dir, const QString &name) {
+        QObject::connect(&answer_, &QTimer::timeout, &answer_, [this, dir, name] {
+            auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+            auto *edit = dialog ? dialog->findChild<QLineEdit *>("fileNameEdit") : nullptr;
+            if (!edit || !dialog->isVisible()) return;
+            answer_.stop();
+            dialog->setDirectory(dir);
+            edit->setText(name);
+            static_cast<QDialog *>(dialog)->accept();
+        });
+        answer_.start(50);
+        guard_.setSingleShot(true);
+        QObject::connect(&guard_, &QTimer::timeout, &guard_, [] {
+            if (auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) dialog->reject();
+        });
+        guard_.start(10000);
+    }
+private:
+    QTimer answer_;
+    QTimer guard_;
+};
+
 bool pick_from_menu(QPushButton *button, const QString &text) {
     if (!button) return false;
     button->click();
@@ -1264,25 +1291,7 @@ private slots:
         // Saving asks for a file, writes the trimmed frames and closes.
         QTemporaryDir out;
         const QString target = out.filePath("saved.gif");
-        QTimer answer;
-        connect(&answer, &QTimer::timeout, this, [&] {
-            auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
-            auto *name = dialog ? dialog->findChild<QLineEdit *>("fileNameEdit") : nullptr;
-            if (!name || !dialog->isVisible()) return;
-            answer.stop();
-            // Typed like a person would: selectFile is reset when the dialog finishes showing.
-            dialog->setDirectory(out.path());
-            name->setText("saved.gif");
-            static_cast<QDialog *>(dialog)->accept();
-        });
-        answer.start(50);
-        // Never left waiting for a person: an unanswered dialog is cancelled.
-        QTimer guard;
-        guard.setSingleShot(true);
-        connect(&guard, &QTimer::timeout, this, [] {
-            if (auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) dialog->reject();
-        });
-        guard.start(10000);
+        SaveDialogAnswer answer(out.path(), "saved.gif");
         button_with_tooltip(playback, "另存为")->click();
         QVERIFY(window->video_busy());
         QVERIFY(!playback->isEnabled());
@@ -1290,6 +1299,62 @@ private slots:
         QImageReader reader(target);
         QVERIFY2(reader.canRead(), qPrintable(reader.errorString()));
         QVERIFY2(std::abs(reader.imageCount() - (trim_end - trim_start + 1)) <= 1, qPrintable(QString("%1 vs %2").arg(reader.imageCount()).arg(trim_end - trim_start + 1)));
+        QTRY_VERIFY(active_gif_window().isNull());
+    }
+
+    // A new recording starts at normal speed with the cursor shown, whatever the last playback was set to.
+    void reRecordingExportsWithTheNewToolbarSettings() {
+        auto *config = get_tool_settings_manager();
+        config->set_app_setting("recording_format", "gif");
+        config->set_app_setting("recording_delay", 0);
+        const QRect rect = centred_rect(QSize(320, 200));
+        AnimatedWindow page;
+        page.setGeometry(rect);
+        page.show();
+        auto *window = new GifRecordWindow(rect);
+        active_gif_window() = window;
+        QSignalSpy closed(window, &GifRecordWindow::closed);
+        RecordToolbar *toolbar = nullptr;
+        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
+        const auto record = [&](QElapsedTimer &clock) -> PlaybackToolbar * {
+            button_with_tooltip(toolbar, "开始录制")->click();
+            if (!QTest::qWaitFor([&] { return button_with_tooltip(toolbar, "停止录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(); }, 3000)) return nullptr;
+            clock.start();
+            QTest::qWait(1500);
+            button_with_tooltip(toolbar, "停止录制")->click();
+            PlaybackToolbar *playback = nullptr;
+            QTest::qWaitFor([&] { return (playback = visible_top_level<PlaybackToolbar>()) != nullptr; }, 10000);
+            return playback;
+        };
+        const auto speed_button = [](PlaybackToolbar *playback) -> ClickMenuButton * {
+            for (auto *button : playback->findChildren<ClickMenuButton *>())
+                if (button->text().endsWith('x')) return button;
+            return nullptr;
+        };
+        QElapsedTimer first;
+        auto *playback = record(first);
+        QVERIFY(playback);
+        QVERIFY(pick_from_menu(speed_button(playback), "2.0x"));
+        button_with_tooltip(playback, "显示鼠标光标")->click();
+        button_with_tooltip(playback, "重新录制")->click();
+        QTRY_VERIFY(!visible_top_level<PlaybackToolbar>());
+
+        QElapsedTimer second;
+        playback = record(second);
+        QVERIFY(playback);
+        const qint64 recorded = second.elapsed();
+        QCOMPARE(speed_button(playback)->text(), QString("1.0x"));
+        QVERIFY(button_with_tooltip(playback, "显示鼠标光标")->isChecked());
+        QTemporaryDir out;
+        SaveDialogAnswer answer(out.path(), "again.gif");
+        button_with_tooltip(playback, "另存为")->click();
+        QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 30000);
+        QImageReader reader(out.filePath("again.gif"));
+        QVERIFY2(reader.canRead(), qPrintable(reader.errorString()));
+        int total_delay = 0;
+        while (reader.canRead() && !reader.read().isNull()) total_delay += reader.nextImageDelay();
+        // At 2.0x the frames would add up to about half of the time recorded.
+        QVERIFY2(total_delay >= recorded * 0.7, qPrintable(QString("%1 ms of %2 ms").arg(total_delay).arg(recorded)));
         QTRY_VERIFY(active_gif_window().isNull());
     }
 

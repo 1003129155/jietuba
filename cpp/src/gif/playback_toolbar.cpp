@@ -261,6 +261,10 @@ void PlaybackToolbar::set_playhead(int index, std::optional<int> total, std::opt
     time_label_->setText(fmt(cur_s) + " / " + fmt(total_s));
 }
 
+double PlaybackToolbar::speed() const { return speed_label_->current_value().toDouble(); }
+
+bool PlaybackToolbar::cursor_shown() const { return cursor_btn_->isChecked(); }
+
 void PlaybackToolbar::set_playing(bool playing) {
     playing_ = playing;
     if (playing) {

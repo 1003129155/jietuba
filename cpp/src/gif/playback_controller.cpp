@@ -160,7 +160,6 @@ void PlaybackController::on_play_pause() {
 
 void PlaybackController::on_speed_changed(double speed) {
     log_debug(T("回放速度: {speed}", {{"speed", speed}}), "GIF");
-    export_speed_ = speed;
     if (engine_) engine_->set_speed(speed);
 }
 
@@ -246,7 +245,6 @@ void PlaybackController::update_cursor_for_frame(int index) {
 }
 
 void PlaybackController::on_cursor_toggled(bool visible) {
-    cursor_export_enabled_ = visible;
     if (cursor_overlay_) cursor_overlay_->set_cursor_visible(visible);
 }
 
@@ -321,8 +319,9 @@ void PlaybackController::compose_and_export(const QString &output_path, bool cop
     options.store = store;
     options.frame_start = trim_start;
     options.frame_end = trim_end;
-    options.speed_multiplier = export_speed_;
-    if (cursor_export_enabled_ && store) {
+    // Read from the toolbar, which a new recording builds afresh.
+    options.speed_multiplier = playback_toolbar_ ? playback_toolbar_->speed() : 1.0;
+    if ((!playback_toolbar_ || playback_toolbar_->cursor_shown()) && store) {
         const int src_w = store->width();
         const int gif_width = DEFAULT_GIF_WIDTH;
         const double scale = src_w > 0 && gif_width > 0 ? static_cast<double>(gif_width) / src_w : 1.0;
