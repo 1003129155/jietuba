@@ -32,6 +32,8 @@ public:
     CursorOverlay *cursor_overlay() const { return cursor_overlay_; }
     // Active while an engine exists.
     bool is_active() const { return engine_ != nullptr; }
+    bool exporting() const { return exporting_; }
+    void close_after_export() { close_after_export_ = true; }
     // Creates the engine, preview layer and toolbar and enters playback.
     void start_playback(std::vector<FrameData> &frames);
     // Destroys everything playback created (re-record / close).
@@ -79,6 +81,8 @@ private:
     PlaybackToolbar *playback_toolbar_ = nullptr;
     QLabel *preview_label_ = nullptr;
     CursorOverlay *cursor_overlay_ = nullptr;
+    bool exporting_ = false;
+    bool close_after_export_ = false;
     bool cursor_export_enabled_ = true;
     // Export speed, synchronised with the playback speed.
     double export_speed_ = 1.0;

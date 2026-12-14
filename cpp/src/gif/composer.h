@@ -1,6 +1,5 @@
 #pragma once
 #include "gif/gifrecorder.h"
-#include <QEventLoop>
 #include <QFrame>
 #include <QObject>
 #include <QPoint>
@@ -38,8 +37,6 @@ public:
     explicit ComposeWorker(ComposeOptions options);
     void cancel();
     void run();
-    // Drops the store and cursor data early so the native store is released promptly.
-    void release_inputs();
 signals:
     void progress(int done, int total);
     // (ok, result); result "gifrecorder_not_found" when export is impossible.
@@ -51,28 +48,20 @@ private:
     std::atomic_bool cancel_ = false;
 };
 
-// A frameless progress bar matching the end-of-recording wait bar, centred on the
-// parent; the local loop ends when composition finishes or is cancelled.
+// A top-level progress bar that deletes itself after the worker has stopped.
 class ComposerProgressDialog : public QFrame {
     Q_OBJECT
 public:
     explicit ComposerProgressDialog(QWidget *parent = nullptr);
-    void start(ComposeOptions options);
+    void start(ComposeOptions options, QPoint center);
     // Whether a composition thread is running (blocks updates).
     bool exporting() const { return thread_ && thread_->isRunning(); }
-    // Shows the bar and blocks until composition ends; the path / bytes, or nothing
-    // when cancelled or failed. center_pos takes precedence over parent; frame_start /
-    // frame_end are inclusive, 0 meaning no limit.
-    static ComposeResult run_compose(ComposeOptions options, QWidget *parent = nullptr, std::optional<QPoint> center_pos = std::nullopt);
+signals:
+    void composed(const jietuba::ComposeResult &result);
 private:
-    void center_on(QWidget *parent, std::optional<QPoint> center_pos);
     void on_finished(bool ok, const ComposeResult &result, bool unavailable);
-    ComposeResult result_;
-    bool ok_ = false;
-    QEventLoop loop_;
     WaitBar *bar_;
     QPointer<QThread> thread_;
-    QPointer<ComposeWorker> worker_;
 };
 }
 

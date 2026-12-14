@@ -100,7 +100,8 @@ GifRecordWindow::GifRecordWindow(const QRect &capture_rect, QObject *parent) : Q
 }
 
 bool GifRecordWindow::video_busy() const {
-    return save_dialog_ || pending_video_ || video_->active() || (countdown_action_ && record_toolbar_ && record_toolbar_->get_recording_mode() == "mp4");
+    return playback_->exporting() || save_dialog_ || pending_video_ || video_->active() ||
+           (countdown_action_ && record_toolbar_ && record_toolbar_->get_recording_mode() == "mp4");
 }
 
 bool GifRecordWindow::overlay_visible() const { return overlay_ && overlay_->isVisible(); }
@@ -695,6 +696,10 @@ void GifRecordWindow::on_rerecord() {
 // ── Closing ──
 
 void GifRecordWindow::close_all() {
+    if (playback_->exporting()) {
+        playback_->close_after_export();
+        return;
+    }
     cancel_countdown();
     release_timer_.stop();
     // A stop still waiting on the capture thread continues in on_stop_finished(), which finds no

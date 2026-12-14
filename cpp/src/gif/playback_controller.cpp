@@ -177,6 +177,7 @@ void PlaybackController::on_trim_changed(int start, int end) {
 }
 
 void PlaybackController::on_rerecord() {
+    if (exporting_ || !playback_toolbar_) return;
     // The record window handles the actual reset.
     log_info(T("重新录制（回放控制器）"), "GIF");
     teardown();
@@ -274,8 +275,10 @@ std::pair<int, int> PlaybackController::get_trim_range() const {
 }
 
 void PlaybackController::on_save() {
-    // During playback only the playback toolbar is usable; locking it blocks repeated saves and closing.
+    if (exporting_ || !playback_toolbar_) return;
+    const QPointer<PlaybackController> alive(this);
     const auto path = get_save_file_name(playback_toolbar_, tr_text("Save GIF"), make_save_path(), tr_text("GIF animation (*.gif)")).first;
+    if (!alive || !playback_toolbar_ || exporting_) return;
     if (path.isEmpty()) {
         log_debug(T("保存取消"), "GIF");
         return;
@@ -285,6 +288,7 @@ void PlaybackController::on_save() {
 }
 
 void PlaybackController::on_copy() {
+    if (exporting_ || !playback_toolbar_) return;
     const QString out = make_save_path();
     log_info(T("复制 GIF → {out}", {{"out", out}}), "GIF");
     compose_and_export(out, true);
@@ -348,19 +352,24 @@ void PlaybackController::compose_and_export(const QString &output_path, bool cop
         options.cursor_infos = std::move(cursor_infos);
     }
 
-    const auto result = ComposerProgressDialog::run_compose(std::move(options), nullptr, rect_.center());
-
-    if (std::holds_alternative<std::monostate>(result)) {
-        log_warning(T("GIF 导出取消或失败"), "GIF");
-        return;
-    }
-
-    const QString result_text = std::holds_alternative<QString>(result) ? std::get<QString>(result) : QString("<%1 bytes>").arg(std::get<QByteArray>(result).size());
-    log_info(T("GIF 导出完成: {result}", {{"result", result_text}}), "GIF");
-
-    if (copy_to_clipboard) copy_file_to_clipboard(output_path, "image/gif");
-
-    emit close_requested();
+    // Closing or re-recording clears the store that the encoder is still reading.
+    exporting_ = true;
+    playback_toolbar_->setEnabled(false);
+    auto *dialog = new ComposerProgressDialog;
+    connect(dialog, &ComposerProgressDialog::composed, this, [this, output_path, copy_to_clipboard](const ComposeResult &result) {
+        if (std::holds_alternative<std::monostate>(result)) {
+            log_warning(T("GIF 导出取消或失败"), "GIF");
+            exporting_ = false;
+            if (close_after_export_) emit close_requested();
+            else if (playback_toolbar_) playback_toolbar_->setEnabled(true);
+            return;
+        }
+        log_info(T("GIF 导出完成: {result}", {{"result", output_path}}), "GIF");
+        if (copy_to_clipboard) copy_file_to_clipboard(output_path, "image/gif");
+        exporting_ = false;
+        emit close_requested();
+    });
+    dialog->start(std::move(options), rect_.center());
 }
 
 void PlaybackController::copy_file_to_clipboard(const QString &path, const QString &mime_type) {

@@ -1,7 +1,10 @@
 #include "core/native.h"
+#include "gif/composer.h"
 #include "gif/gifrecorder.h"
 #include "gif/playback_engine.h"
 #include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QImageReader>
 #include <QTest>
 #include <cstdlib>
 
@@ -40,6 +43,31 @@ std::pair<QImage, int> wait_for_frame(QSignalSpy &spy) {
 class GifPlaybackTests : public QObject {
     Q_OBJECT
 private slots:
+    void compositionReturnsBeforeCompletionAndSurvivesAClosedReceiver() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("frames.gif");
+        ComposeOptions options;
+        options.store = solid_store();
+        options.frame_end = 2;
+        options.path = path;
+        QPointer<ComposerProgressDialog> dialog = new ComposerProgressDialog;
+        QSignalSpy completed(dialog, &ComposerProgressDialog::composed);
+        bool stale_callback = false;
+        {
+            QObject receiver;
+            connect(dialog, &ComposerProgressDialog::composed, &receiver, [&] { stale_callback = true; });
+            dialog->start(std::move(options), QPoint(100, 100));
+            QCOMPARE(completed.size(), 0);
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 10000);
+        QTRY_VERIFY(!dialog);
+        QVERIFY(!stale_callback);
+        QImageReader saved(path);
+        QVERIFY(saved.canRead());
+        QCOMPARE(saved.imageCount(), 3);
+    }
+
     void theDecoderHandsOverEachFrameWithItsPixelsAndTime_data() {
         QTest::addColumn<int>("display_w");
         QTest::addColumn<int>("display_h");
@@ -110,5 +138,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(GifPlaybackTests)
+QTEST_MAIN(GifPlaybackTests)
 #include "test_gif_playback.moc"

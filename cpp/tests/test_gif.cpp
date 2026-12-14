@@ -2,6 +2,7 @@
 #include "canvas/items/drawing_items.h"
 #include "canvas/items/line_item.h"
 #include "canvas/scene.h"
+#include "gif/composer.h"
 #include "gif/drawing_view.h"
 #include "gif/_widgets.h"
 #include "gif/cursor_overlay.h"
@@ -51,6 +52,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTemporaryFile>
 #include <QTest>
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -541,7 +543,33 @@ private slots:
         const auto before = QDir(settings_dir_.path()).entryList({"*.gif"});
         auto *copy = button_with_tooltip(playback, "复制到剪贴板");
         QVERIFY(copy);
+        // A regular file in place of the output directory makes the first export fail.
+        {
+            QTemporaryFile blocked(settings_dir_.filePath("blocked-XXXXXX"));
+            QVERIFY(blocked.open());
+            const auto restore = qScopeGuard([&] { config->set_screenshot_save_path(settings_dir_.path()); });
+            config->set_screenshot_save_path(blocked.fileName());
+            copy->click();
+            QVERIFY(window->video_busy());
+            QVERIFY(!playback->isEnabled());
+            QTRY_VERIFY_WITH_TIMEOUT(!window->video_busy(), 30000);
+            QCOMPARE(closed.size(), 0);
+            QVERIFY(playback->isEnabled());
+        }
+        // No event processing between these calls: the encoder's completion is still queued.
         copy->click();
+        QVERIFY(window->video_busy());
+        QVERIFY(!playback->isEnabled());
+        playback->copy_requested();
+        playback->rerecord();
+        int composers = 0;
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (qobject_cast<ComposerProgressDialog *>(widget) && widget->isVisible()) ++composers;
+        QCOMPARE(composers, 1);
+        QVERIFY(playback->isVisible());
+        window->close_all();
+        QCOMPARE(closed.size(), 0);
+        QCOMPARE(active_gif_window().data(), window);
         QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 30000);
         const auto after = QDir(settings_dir_.path()).entryList({"*.gif"});
         QCOMPARE(after.size(), before.size() + 1);
@@ -1256,6 +1284,8 @@ private slots:
         });
         guard.start(10000);
         button_with_tooltip(playback, "另存为")->click();
+        QVERIFY(window->video_busy());
+        QVERIFY(!playback->isEnabled());
         QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 30000);
         QImageReader reader(target);
         QVERIFY2(reader.canRead(), qPrintable(reader.errorString()));
