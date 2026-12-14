@@ -309,15 +309,8 @@ fn remove_formula(root: &Path) -> Result<(), String> {
     let model = &catalog().formula;
     let dir = root.join(&model.id);
     check_formula_directory(&dir)?;
-    // 先整体移入保留的暂存区。改名失败时原模型完整，占用文件由启动时 clean_staging 重试。
-    let mut n = 0;
-    let pending = loop {
-        let path = root.join(format!(".import-.removed-{}-{n}", model.id));
-        if !path.try_exists().map_err(|e| e.to_string())? {
-            break path;
-        }
-        n += 1;
-    };
+    // 先整体移入保留的暂存区。改名失败时原模型完整。
+    let pending = removal_path(root, &model.id)?;
     fs::rename(&dir, &pending).map_err(|e| format!("删除模型失败: {e}"))?;
     for file in &model.files {
         let _ = fs::remove_file(pending.join(&file.name));
@@ -326,8 +319,69 @@ fn remove_formula(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// 更新器把清单模型 `catalog_id` 的文件下载并校验到 `root/.download-<catalog_id>/` 之后调用：
-/// 默认模型移到根目录，其他模型写好 model.json 后整个目录改名就位，已有的同名模型被替换。
+// 待删的模型目录放进暂存区，删不掉的文件由启动时 clean_staging 重试。
+fn removal_path(root: &Path, id: &str) -> Result<PathBuf, String> {
+    let mut n = 0;
+    loop {
+        let path = root.join(format!(".import-.removed-{id}-{n}"));
+        if !path.try_exists().map_err(|e| e.to_string())? {
+            return Ok(path);
+        }
+        n += 1;
+    }
+}
+
+// 旧版可能在清单目录下导入过本地模型。只替换属于此清单条目且不含额外文件的目录。
+fn replaceable(dir: &Path, entry: &CatalogModel) -> bool {
+    if !plain_directory(dir) {
+        return false;
+    }
+    let Ok(mut files) = fs::read_dir(dir) else { return false };
+    if !files.all(|file| file.is_ok_and(|file| {
+        let name = file.file_name();
+        file.file_type().is_ok_and(|t| t.is_file())
+            && (name == MANIFEST || entry.files.iter().any(|f| name == f.name.as_str()))
+    })) {
+        return false;
+    }
+    let Ok(bytes) = fs::read(dir.join(MANIFEST)) else { return false };
+    serde_json::from_slice::<Manifest>(&bytes).is_ok_and(|m| m.catalog_id.as_deref() == Some(&entry.id))
+}
+
+fn place_text_directory(root: &Path, staging: &Path, entry: &CatalogModel) -> Result<(), String> {
+    let target = root.join(&entry.id);
+    if !target.try_exists().map_err(|e| e.to_string())? {
+        return fs::rename(staging, target).map_err(|e| format!("模型目录就位失败: {e}"));
+    }
+    if !replaceable(&target, entry) {
+        return Err(format!("模型目录已存在，请先移走再下载: {}", target.display()));
+    }
+    // 回滚失败时保留旧模型，不让启动时的暂存区清理删掉它。
+    let backup = root.join(format!(".backup-{}", entry.id));
+    if backup.try_exists().map_err(|e| e.to_string())? {
+        return Err(format!("模型备份目录已存在，请先检查: {}", backup.display()));
+    }
+    fs::rename(&target, &backup).map_err(|e| format!("备份旧模型失败: {e}"))?;
+    if let Err(e) = fs::rename(staging, &target) {
+        fs::rename(&backup, &target).map_err(|restore| {
+            format!("模型目录就位失败: {e}，恢复失败: {restore}，原模型保留在 {}", backup.display())
+        })?;
+        return Err(format!("模型目录就位失败: {e}"));
+    }
+    // 留下的备份会挡住下次下载。
+    let old = match removal_path(root, &entry.id) {
+        Ok(path) if fs::rename(&backup, &path).is_ok() => path,
+        _ => backup,
+    };
+    for file in &entry.files {
+        let _ = fs::remove_file(old.join(&file.name));
+    }
+    let _ = fs::remove_file(old.join(MANIFEST));
+    let _ = fs::remove_dir(old);
+    Ok(())
+}
+
+/// 默认模型移到根目录，其他模型写好 model.json 后整个目录改名就位。
 pub fn finish_download(root: &Path, catalog_id: &str) -> Result<InstalledModel, String> {
     let entry = catalog_model(catalog_id).ok_or_else(|| format!("清单里没有模型 {catalog_id}"))?;
     let staging = root.join(format!(".download-{catalog_id}"));
@@ -347,11 +401,7 @@ pub fn finish_download(root: &Path, catalog_id: &str) -> Result<InstalledModel, 
         catalog_id: Some(entry.id.clone()),
     };
     write_manifest(&staging, &manifest)?;
-    let target = root.join(&entry.id);
-    if target.exists() {
-        fs::remove_dir_all(&target).map_err(|e| format!("替换旧模型失败: {e}"))?;
-    }
-    fs::rename(&staging, &target).map_err(|e| format!("模型目录就位失败: {e}"))?;
+    place_text_directory(root, &staging, entry)?;
     load(root, &entry.id).ok_or_else(|| "模型目录就位后读取失败".to_string())
 }
 
@@ -456,7 +506,9 @@ fn unique_id(root: &Path, name: &str) -> String {
     }
     let mut id = base.clone();
     let mut n = 2;
-    while root.join(&id).exists() || id.eq_ignore_ascii_case(&catalog().formula.id) {
+    while root.join(&id).exists() || id.eq_ignore_ascii_case(&catalog().formula.id)
+        || catalog().models.iter().any(|model| id.eq_ignore_ascii_case(&model.id))
+    {
         id = format!("{base}-{n}");
         n += 1;
     }
@@ -662,6 +714,47 @@ mod tests {
     }
 
     #[test]
+    fn download_preserves_unrelated_directory_and_local_model() {
+        let t = TempDir::new("conflict");
+        let root = &t.0;
+        let id = "ppocr-v6-tiny";
+        let target = root.join(id);
+        let staging = root.join(format!(".download-{id}"));
+        let entry = catalog_model(id).unwrap();
+        for file in &entry.files {
+            write(&staging.join(&file.name), &vec![0; file.size as usize]);
+        }
+        let local = target.join(&entry.det);
+        write(&local, b"keep");
+        write(&target.join(&entry.rec), b"local");
+        let check = || {
+            let result = finish_download(root, id);
+            assert_eq!(fs::read(&local).unwrap(), b"keep", "local model replaced: {result:?}");
+            assert!(result.is_err());
+        };
+        check();
+        for catalog_id in [None, Some("ppocr-v5-korean"), Some(id)] {
+            if catalog_id == Some(id) {
+                write(&target.join("notes.txt"), b"mine");
+            }
+            let manifest = Manifest {
+                name: "local".into(), det: entry.det.clone(), rec: entry.rec.clone(),
+                dict: None, catalog_id: catalog_id.map(Into::into),
+            };
+            write_manifest(&target, &manifest).unwrap();
+            check();
+        }
+        assert_eq!(fs::read(target.join("notes.txt")).unwrap(), b"mine");
+    }
+
+    #[test]
+    fn import_preserves_catalog_names() {
+        let t = TempDir::new("catalog-ids");
+        assert_eq!(unique_id(&t.0, "ppocr-v6-tiny"), "ppocr-v6-tiny-2");
+        assert_eq!(unique_id(&t.0, "PPOCR-v6-Tiny"), "PPOCR-v6-Tiny-2");
+    }
+
+    #[test]
     fn finish_download_places_subdirectory_and_default_models() {
         let t = TempDir::new("finish");
         let root = &t.0;
@@ -674,10 +767,19 @@ mod tests {
         for f in &korean.files {
             write(&staging.join(&f.name), &vec![0u8; f.size as usize]);
         }
-        write(&root.join("ppocr-v5-korean").join("old.onnx"), b"old");
+        let target = root.join(&korean.id);
+        write(&target.join(&korean.det), b"old");
+        let manifest = Manifest {
+            name: korean.name.clone(), det: korean.det.clone(), rec: korean.rec.clone(),
+            dict: korean.dict.clone(), catalog_id: Some(korean.id.clone()),
+        };
+        write_manifest(&target, &manifest).unwrap();
+        assert!(place_text_directory(root, &root.join("missing"), korean).is_err());
+        assert_eq!(fs::read(target.join(&korean.det)).unwrap(), b"old");
         let installed = finish_download(root, "ppocr-v5-korean").unwrap();
         assert_eq!(installed.catalog_id.as_deref(), Some("ppocr-v5-korean"));
-        assert!(!staging.exists() && !root.join("ppocr-v5-korean").join("old.onnx").exists());
+        assert!(!staging.exists() && !root.join(".backup-ppocr-v5-korean").exists());
+        check_files(&target, &korean.files).unwrap();
 
         let small = catalog_model("ppocr-v6-small").unwrap();
         for f in &small.files {
