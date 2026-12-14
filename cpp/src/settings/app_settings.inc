@@ -428,3 +428,5 @@ SETTING(tray_menu_layout, "tray/menu_layout", QString, "", Import, Gen, Gen)
 // What clicking the tray icon runs: one of tray_layout::click_actions().
 SETTING(tray_click_action, "tray/click_action", QString, "screenshot", Import, Gen, Gen)
 SETTING(tray_middle_click_action, "tray/middle_click_action", QString, "none", Import, Gen, Gen)
+// With the text tool, a click away from the text being edited starts the next one there.
+SETTING(text_click_starts_new, "app/text_click_starts_new", bool, false, Import, Gen, Gen)

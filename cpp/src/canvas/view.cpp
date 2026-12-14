@@ -757,8 +757,9 @@ void CanvasView::mousePressEvent(QMouseEvent *event) {
     auto double_click_candidate = build_double_click_candidate(scene_pos, event);
     const auto current_tool_id = canvas_scene->tool_controller->current_tool_id();
     log_debug(T("选区已确认，当前工具: {current_tool_id}", {{"current_tool_id", current_tool_id}}), "CanvasView");
-    // Step 0: while editing text, a click outside settles the edit instead of
-    // creating new text; a click on other text switches to it in the same click.
+    // Step 0: while editing text, a click outside settles the edit; a click on other
+    // text switches to it in the same click. Only with text_click_starts_new does the
+    // text tool go on to start new text there.
     if (is_text_editing()) {
         auto *focus_item = get_active_text_item();
         if (!focus_item) return;
@@ -776,8 +777,9 @@ void CanvasView::mousePressEvent(QMouseEvent *event) {
         }
         auto *switch_target = text_switch_target(scene_pos, focus_item, event->modifiers());
         end_text_edit(focus_item);
-        if (!switch_target || !switch_target->scene()) return;
-        // This click switches text, so it cannot also confirm the capture.
+        const bool starts_new_text = current_tool_id == "text" && event->button() == Qt::LeftButton && get_tool_settings_manager()->get_text_click_starts_new();
+        if ((!switch_target || !switch_target->scene()) && !starts_new_text) return;
+        // This click switches or starts text, so it cannot also confirm the capture.
         double_click_candidate.reset();
     }
     // Step 1: handles of the selected item.

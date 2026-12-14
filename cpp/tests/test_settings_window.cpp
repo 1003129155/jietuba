@@ -1454,6 +1454,28 @@ private slots:
         QVERIFY(OCRManager::instance().release_when_idle() == std::chrono::milliseconds(0));
     }
 
+    // "Click Away to Start New Text" starts off, sits with the annotation switches, is saved from the page and reset with it.
+    void clickAwayStartsNewTextStoresAndResets() {
+        const auto restore = qScopeGuard([this] { config_->set_text_click_starts_new(false); });
+        QVERIFY(!config_->app_defaults().value("text_click_starts_new").toBool());
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/text_click_starts_new"));
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        auto *card = qobject_cast<SwitchSettingCard *>(dialog.behavior_control("text_click_starts_new"));
+        QVERIFY(card);
+        QCOMPARE(card->titleLabel->text(), settings_tr("Click Away to Start New Text"));
+        QCOMPARE(card->parentWidget(), dialog.attr_widget("text_always_on_top_toggle")->parentWidget());
+        QVERIFY(!card->isChecked());
+        card->setChecked(true);
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(config_->get_text_click_starts_new());
+        dialog.on_nav_changed(1, "capture");
+        reset_page(dialog);
+        QVERIFY(!card->isChecked());
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(!config_->get_text_click_starts_new());
+    }
+
     // The picker style is an appearance choice; the theme and mask colours open the picker it names.
     void colorPickerStyleLoadsSavesAndPicksAppearanceColours() {
         const auto restore = qScopeGuard([this] { config_->set_app_setting("color_picker_style", "modern"); });

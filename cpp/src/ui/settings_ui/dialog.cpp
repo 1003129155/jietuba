@@ -895,7 +895,7 @@ void SettingsDialog::reset_appearance_page() {
 }
 
 void SettingsDialog::reset_quick_actions_page() {
-    std::set<QString> keys{"capture_fullscreen_crosshair", "capture_include_cursor"};
+    std::set<QString> keys{"capture_fullscreen_crosshair", "capture_include_cursor", "text_click_starts_new"};
     for (const auto &tool : AUTO_SELECT_TOOLS) keys.insert(auto_select_setting(tool.tool_id));
     refresh_behavior_controls(true, {}, keys);
     const auto &defaults = config_manager->app_defaults();

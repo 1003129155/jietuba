@@ -487,6 +487,14 @@ Replace it?</source>
         <translation>나중에 그린 항목을 포함해 텍스트를 다른 주석보다 위에 유지합니다.</translation>
     </message>
     <message>
+        <source>Click Away to Start New Text</source>
+        <translation>클릭으로 다음 텍스트 시작</translation>
+    </message>
+    <message>
+        <source>While typing with the text tool, a click elsewhere starts the next text there. When off, that click only finishes the current text.</source>
+        <translation>텍스트 도구로 입력하는 중 다른 곳을 클릭하면 현재 텍스트를 마치고 그 위치에서 다음 입력을 시작합니다. 끄면 현재 텍스트만 마칩니다.</translation>
+    </message>
+    <message>
         <source>Select After Drawing</source>
         <translation>그린 후 선택</translation>
     </message>

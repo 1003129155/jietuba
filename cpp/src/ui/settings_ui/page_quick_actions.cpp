@@ -91,6 +91,9 @@ void add_quick_actions_group(SettingsDialog *dialog, QWidget *view, QVBoxLayout 
     grp_capture->addSettingCard(shift_line_card);
     dialog->set_attr("text_always_on_top_toggle", add(FluentIcon::Font, "Keep Text Annotations on Top", "Keep text above other annotations, including ones drawn later.",
                                                       config->get_text_always_on_top_enabled()));
+    add_switch_card(dialog, grp_capture, FluentIcon::Font, "Click Away to Start New Text",
+                    "While typing with the text tool, a click elsewhere starts the next text there. When off, that click only finishes the current text.",
+                    "text_click_starts_new");
     layout->addWidget(grp_capture);
 }
 }

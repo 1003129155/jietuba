@@ -488,6 +488,14 @@ Replace it?</source>
         <translation>让文字保持在其他标注上方，包括之后绘制的标注。</translation>
     </message>
     <message>
+        <source>Click Away to Start New Text</source>
+        <translation>点击别处直接新建文字</translation>
+    </message>
+    <message>
+        <source>While typing with the text tool, a click elsewhere starts the next text there. When off, that click only finishes the current text.</source>
+        <translation>用文字工具输入时，点击别处会结束当前文字，并在该处开始下一段。关闭时，这次点击只结束当前文字。</translation>
+    </message>
+    <message>
         <source>Select After Drawing</source>
         <translation>画完自动选中</translation>
     </message>

@@ -2111,6 +2111,78 @@ private slots:
         QCOMPARE(items_of<TextItem>(scene).size(), texts);
     }
 
+    // With "Click Away to Start New Text" on, the left click that ends an edit starts the next
+    // text where it landed; a text left empty follows the click, and other text is still switched to.
+    void clickingAwayStartsTheNextTextWhenTurnedOn() {
+        config_->set_text_click_starts_new(true);
+        auto [scene, view] = canvas("text");
+        const int before = scene->undo_stack->count();
+        auto *first = write_text(scene, view, "first");
+        QVERIFY(first && first->is_editing());
+        const auto other_than_first = [scene, first]() -> TextItem * {
+            const auto texts = items_of<TextItem>(scene);
+            if (texts.size() != 2) return nullptr;
+            return texts.first() == first ? texts.last() : texts.first();
+        };
+        gesture(view, QPointF(300, 220), QPointF(300, 220), 1);
+        QVERIFY(!first->is_editing());
+        QCOMPARE(first->toPlainText(), QString("first"));
+        QCOMPARE(scene->undo_stack->count() - before, 1);
+        QPointer<TextItem> second = other_than_first();
+        QVERIFY(second && second->is_editing());
+        QCOMPARE(second->pos() - first->pos(), QPointF(180, 100));
+        QCOMPARE(view->smart_edit_controller->selected_item(), static_cast<QGraphicsItem *>(second.data()));
+
+        gesture(view, QPointF(400, 300), QPointF(400, 300), 1);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!second);
+        QCOMPARE(scene->undo_stack->count() - before, 1);
+        QPointer<TextItem> third = other_than_first();
+        QVERIFY(third && third->is_editing());
+        QCOMPARE(third->pos() - first->pos(), QPointF(280, 180));
+
+        // A right click only ends the edit.
+        third->setPlainText("third");
+        QApplication::processEvents();
+        const QPointF away = view->mapFromScene(QPointF(60, 320));
+        for (const auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+            QMouseEvent event(type, away, QPointF(view->viewport()->mapToGlobal(away.toPoint())), Qt::RightButton,
+                              type == QEvent::MouseButtonPress ? Qt::RightButton : Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(view->viewport(), &event);
+        }
+        QApplication::processEvents();
+        QVERIFY(!third->is_editing());
+        QCOMPARE(items_of<TextItem>(scene).size(), 2);
+
+        // A click on other text takes that text rather than starting one over it.
+        gesture(view, QPointF(60, 320), QPointF(60, 320), 1);
+        QCOMPARE(items_of<TextItem>(scene).size(), 3);
+        const auto target = first->mapToScene(first->boundingRect().center());
+        gesture(view, target, target, 1);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QCOMPARE(items_of<TextItem>(scene).size(), 2);
+        QCOMPARE(view->smart_edit_controller->selected_item(), static_cast<QGraphicsItem *>(first));
+    }
+
+    // A number's label is not the text tool's: the click that ends its edit goes no further,
+    // so the number stays selected and no number is placed.
+    void clickingAwayFromANumberLabelOnlyEndsItsEdit() {
+        config_->set_text_click_starts_new(true);
+        auto [scene, view] = canvas("number");
+        auto *number = new NumberItem(1, QPointF(200, 200), 20.0, RED);
+        scene->addItem(number);
+        scene->undo_stack->push(new AddItemCommand(scene, ItemReference(number)));
+        view->smart_edit_controller->select_item(number);
+        const auto button = handle_point(view, *handle_of(*view->smart_edit_controller->layer_editor, HandleType::NUMBER_LABEL));
+        send(view, QEvent::MouseButtonPress, button);
+        send(view, QEvent::MouseButtonRelease, button, Qt::NoButton);
+        QCOMPARE(view->get_active_text_item(), number->label());
+        gesture(view, QPointF(60, 60), QPointF(60, 60), 1);
+        QVERIFY(!view->is_text_editing());
+        QCOMPARE(view->smart_edit_controller->selected_item(), static_cast<QGraphicsItem *>(number));
+        QCOMPARE(items_of<NumberItem>(scene).size(), 1);
+    }
+
     // A text the tool started and that was left empty is destroyed, not kept outside the scene.
     void anAbandonedEmptyTextIsDestroyed() {
         auto [scene, view] = canvas("text");

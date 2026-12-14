@@ -488,6 +488,14 @@ Replace it?</translation>
         <translation>Keep text above other annotations, including ones drawn later.</translation>
     </message>
     <message>
+        <source>Click Away to Start New Text</source>
+        <translation>Click Away to Start New Text</translation>
+    </message>
+    <message>
+        <source>While typing with the text tool, a click elsewhere starts the next text there. When off, that click only finishes the current text.</source>
+        <translation>While typing with the text tool, a click elsewhere starts the next text there. When off, that click only finishes the current text.</translation>
+    </message>
+    <message>
         <source>Select After Drawing</source>
         <translation>Select After Drawing</translation>
     </message>

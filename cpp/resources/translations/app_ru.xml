@@ -510,6 +510,14 @@ Replace it?</source>
             <translation>Текст остаётся поверх всех аннотаций, даже добавленных позже.</translation>
         </message>
         <message>
+            <source>Click Away to Start New Text</source>
+            <translation>Новый текст по щелчку</translation>
+        </message>
+        <message>
+            <source>While typing with the text tool, a click elsewhere starts the next text there. When off, that click only finishes the current text.</source>
+            <translation>При вводе инструментом «Текст» щелчок в другом месте завершает текущий текст и сразу начинает новый. Если выключено, щелчок только завершает текущий текст.</translation>
+        </message>
+        <message>
             <source>Select After Drawing</source>
             <translation>Выделять после рисования</translation>
         </message>

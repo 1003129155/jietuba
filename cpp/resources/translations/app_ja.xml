@@ -490,6 +490,14 @@ Replace it?</source>
         <translation>後から描画したものを含め、テキストを他の注釈より前面に保ちます。</translation>
     </message>
     <message>
+        <source>Click Away to Start New Text</source>
+        <translation>クリックで次のテキストを開始</translation>
+    </message>
+    <message>
+        <source>While typing with the text tool, a click elsewhere starts the next text there. When off, that click only finishes the current text.</source>
+        <translation>テキストツールで入力中に別の場所をクリックすると、現在のテキストを確定し、その位置で次の入力を始めます。オフの場合は確定のみ行います。</translation>
+    </message>
+    <message>
         <source>Select After Drawing</source>
         <translation>描画後に選択</translation>
     </message>

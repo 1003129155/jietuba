@@ -500,6 +500,14 @@ Replace it?</source>
         <translation>讓文字保持在其他標註上方，包括之後繪製的標註。</translation>
     </message>
     <message>
+        <source>Click Away to Start New Text</source>
+        <translation>點擊別處直接新增文字</translation>
+    </message>
+    <message>
+        <source>While typing with the text tool, a click elsewhere starts the next text there. When off, that click only finishes the current text.</source>
+        <translation>使用文字工具輸入時，點擊別處會結束目前的文字，並在該處開始下一段。關閉時，這次點擊只結束目前的文字。</translation>
+    </message>
+    <message>
         <source>Select After Drawing</source>
         <translation>畫完自動選取</translation>
     </message>
