@@ -125,7 +125,7 @@ void ClipboardManager::set_recovered_handler(std::function<void()> handler) {
 bool ClipboardManager::reset_storage(const QString &db_path) {
     const bool was_available = is_available();
     const bool was_monitoring = is_monitoring() || resume_monitoring_after_reset_;
-    resume_monitoring_after_reset_ = false;
+    resume_monitoring_after_reset_ = was_monitoring;
     drop_backend();
     char error[ERROR_LEN] = {};
     auto backend = open_backend(resolve_db_path(db_path), error);
@@ -133,6 +133,7 @@ bool ClipboardManager::reset_storage(const QString &db_path) {
         log_exception(QString::fromUtf8(error), T("重新打开剪贴板数据库"));
         return false;
     }
+    resume_monitoring_after_reset_ = false;
     set_backend(std::move(backend));
     apply_settings();
     if (was_monitoring) {
@@ -155,8 +156,11 @@ bool ClipboardManager::reset_storage(const QString &db_path) {
 }
 
 bool ClipboardManager::release_storage() {
+    const auto backend = this->backend();
     resume_monitoring_after_reset_ = is_monitoring();
     drop_backend();
+    // The watcher has stopped, so writes held back by pause_for_update cannot start again.
+    if (backend) jb_clipboard_resume_after_update(backend.get());
     return true;
 }
 

@@ -6065,6 +6065,10 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>關閉目前剪貼簿資料庫失敗。</translation>
     </message>
     <message>
+        <source>Clipboard content is still being saved. Try again in a moment.</source>
+        <translation>剪貼簿內容仍在儲存，請稍後再試。</translation>
+    </message>
+    <message>
         <source>Preparing migration...</source>
         <translation>正在準備遷移…</translation>
     </message>

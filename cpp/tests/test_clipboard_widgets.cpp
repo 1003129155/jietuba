@@ -1,5 +1,6 @@
 #include "clipboard_test_support.h"
 #include "clipboard/controllers/foreground_tracker.h"
+#include "clipboard/core/storage_move.h"
 #include "clipboard/ui/panels/setting_panel.h"
 #include "clipboard/ui/theme/theme_styles.h"
 #include "clipboard/ui/theme/themes.h"
@@ -21,6 +22,7 @@
 #include <QGuiApplication>
 #include <QListWidget>
 #include <QPainter>
+#include <QProcess>
 #include <QScopeGuard>
 #include <QScreen>
 #include <QSignalSpy>
@@ -31,6 +33,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 using namespace clipboard_test;
 
@@ -1080,6 +1085,104 @@ private slots:
         QVERIFY(!cm.single_file());
     }
 
+    void storageMoveRollsBack_data() {
+        QTest::addColumn<QString>("failure");
+#ifdef Q_OS_WIN
+        QTest::newRow("locked second backup") << QString("locked");
+#endif
+        QTest::newRow("short read") << QString("short");
+        QTest::newRow("cannot activate") << QString("open");
+        QTest::newRow("cannot restore") << QString("restore");
+    }
+
+    void storageMoveRollsBack() {
+        QFETCH(QString, failure);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QDir source(dir.filePath("source")), target(dir.filePath("target"));
+        QVERIFY(source.mkpath("images"));
+        QVERIFY(target.mkpath("images"));
+        const auto db = source.filePath("clipboard.db");
+        const auto dest = target.filePath("clipboard.db");
+        const auto write = [](const QString &path, const QByteArray &bytes) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.flush();
+        };
+        const auto read = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QByteArray payload(2 * 1024 * 1024, 'x');
+        QVERIFY(write(db, payload));
+        QVERIFY(write(source.filePath("images/1"), "source image"));
+        QVERIFY(write(dest, "previous db"));
+        QVERIFY(write(dest + "-wal", "previous wal"));
+        if (failure == "restore") QVERIFY(write(dest + "-shm", "previous shm"));
+        QVERIFY(write(target.filePath("images/1"), "previous image"));
+#ifdef Q_OS_WIN
+        HANDLE lock = INVALID_HANDLE_VALUE;
+        if (failure == "locked") {
+            lock = CreateFileW((dest + "-wal").toStdWString().c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+            QVERIFY(lock != INVALID_HANDLE_VALUE);
+        }
+#endif
+        bool activated = false, shortened = false, blocked = false;
+        const auto result = move_storage(db, target.path(), [&](const QString &path) {
+            activated = read(path) == payload;
+            if (failure == "restore") {
+                // An unexpected entry occupies the old SHM file's location during recovery.
+                blocked = !QFile::exists(target.filePath("clipboard.db-shm")) && target.mkdir("clipboard.db-shm");
+            }
+            return false;
+        }, [&](qint64 done, qint64) {
+            if (failure == "short" && !shortened && done < payload.size()) shortened = QFile::resize(db, done);
+        });
+#ifdef Q_OS_WIN
+        if (lock != INVALID_HANDLE_VALUE) CloseHandle(lock);
+#endif
+        QVERIFY(!result.committed);
+        QVERIFY(!result.error.isEmpty());
+        QCOMPARE(shortened, failure == "short");
+        QCOMPARE(activated, failure == "open" || failure == "restore");
+        QCOMPARE(read(db), shortened ? payload.left(1024 * 1024) : payload);
+        QCOMPARE(read(source.filePath("images/1")), QByteArray("source image"));
+        QCOMPARE(read(dest), QByteArray("previous db"));
+        QCOMPARE(read(dest + "-wal"), QByteArray("previous wal"));
+        QCOMPARE(read(target.filePath("images/1")), QByteArray("previous image"));
+        if (failure == "restore") {
+            QVERIFY(blocked);
+            const auto backups = target.entryList({".clipboard_migration_backup-*"}, QDir::Dirs | QDir::Hidden);
+            QCOMPARE(backups.size(), 1);
+            QVERIFY(result.error.contains(backups.first()));
+            QCOMPARE(read(target.filePath(backups.first() + "/clipboard.db-shm")), QByteArray("previous shm"));
+        }
+    }
+
+#ifdef Q_OS_WIN
+    void storageMoveKeepsWhatAReplacedLinkPointsAt() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QDir source(dir.filePath("source")), target(dir.filePath("target")), outside(dir.filePath("outside"));
+        QVERIFY(source.mkpath(".") && target.mkpath(".") && outside.mkpath("."));
+        const auto write = [](const QString &path, const QByteArray &bytes) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+        };
+        QVERIFY(write(source.filePath("clipboard.db"), "moved db"));
+        QVERIFY(write(outside.filePath("keep.png"), "elsewhere"));
+        const auto link = QDir::toNativeSeparators(target.filePath("images"));
+        QCOMPARE(QProcess::execute("cmd.exe", {"/c", "mklink", "/J", link, QDir::toNativeSeparators(outside.path())}), 0);
+
+        const auto result = move_storage(source.filePath("clipboard.db"), target.path(), [](const QString &) { return true; });
+        QVERIFY(result.committed);
+        QCOMPARE(result.error, QString());
+        QVERIFY(QFileInfo::exists(outside.filePath("keep.png")));
+        QVERIFY(!QFileInfo::exists(source.filePath("clipboard.db")));
+        QVERIFY(QFileInfo::exists(target.filePath("clipboard.db")));
+        QVERIFY(target.entryList({".clipboard_migration_*"}, QDir::Dirs | QDir::Hidden).isEmpty());
+    }
+#endif
+
     void theSettingsPageMovesClearsAndOpensTheData() {
         const auto group = ClipboardManager::instance().create_group("Keep");
         const auto ids = add_texts({"loose", "grouped", "pinned"});
@@ -1139,9 +1242,10 @@ private slots:
         const QString new_db = QDir::toNativeSeparators(QDir(target).filePath("clipboard.db"));
         QTRY_COMPARE_WITH_TIMEOUT(env_.config->get_clipboard_db_path(), new_db, 10000);
         QTRY_COMPARE(ClipboardManager::instance().get_db_path().value_or(QString()), new_db);
+        // The path is committed before source cleanup. The card changes on completion.
+        QTRY_COMPARE(dialog.attr<SettingCard>("_clipboard_storage_card")->contentLabel->text(), new_db);
         QVERIFY(!QFileInfo::exists(old_db));
         QCOMPARE(contents_of(ClipboardManager::instance().get_history()).size(), 3);
-        QCOMPARE(dialog.attr<SettingCard>("_clipboard_storage_card")->contentLabel->text(), new_db);
 
         // A folder holding clipboard data asks first; cancelling keeps everything.
         const QString occupied = QDir::toNativeSeparators(env_.dir.filePath("occupied"));
@@ -1205,6 +1309,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(env_.config->get_clipboard_db_path(), occupied_db, 10000);
         QTRY_COMPARE(ClipboardManager::instance().get_db_path().value_or(QString()), occupied_db);
         QCOMPARE(contents_of(ClipboardManager::instance().get_history()), QStringList{"elsewhere"});
+        QTRY_COMPARE(dialog.attr<SettingCard>("_clipboard_storage_card")->contentLabel->text(), occupied_db);
         QVERIFY(!QFileInfo::exists(other_db));
 
         // Back to the moved data for the rest of the test.

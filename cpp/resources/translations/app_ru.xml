@@ -6144,6 +6144,10 @@ Replace: move the current data there; the data already in that folder will be de
             <translation>Не удалось закрыть текущую базу данных буфера обмена.</translation>
         </message>
         <message>
+            <source>Clipboard content is still being saved. Try again in a moment.</source>
+            <translation>Содержимое буфера обмена ещё сохраняется. Повторите попытку чуть позже.</translation>
+        </message>
+        <message>
             <source>Preparing migration...</source>
             <translation>Подготовка к переносу…</translation>
         </message>

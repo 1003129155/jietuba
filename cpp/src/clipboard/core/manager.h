@@ -28,7 +28,7 @@ public:
     QString configured_db_path() const;
     // Runs once, on the thread that calls reset_storage, when the database opens after it was unavailable.
     void set_recovered_handler(std::function<void()> handler);
-    // Stops monitoring and closes the database before its files are moved.
+    // Stops monitoring and closes the database before its files are moved; ends a pause_for_update.
     bool release_storage();
     std::optional<QString> get_db_path() const;
     std::optional<QString> get_images_dir() const;

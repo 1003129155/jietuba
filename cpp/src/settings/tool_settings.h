@@ -42,7 +42,8 @@ public:
     bool contains(const QString &key) const { return store(key).contains(key); }
     void setValue(const QString &key, const QVariant &value) const { store(key).setValue(key, value); }
     void remove(const QString &key) const { store(key).remove(key); }
-    void sync() const;
+    // False when either settings file could not be written.
+    bool sync() const;
     // The settings file.
     QSettings &settings() const { return *settings_; }
     // Reads and writes settings from now on; Local settings kept in the same file move with it.

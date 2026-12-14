@@ -490,6 +490,8 @@ private slots:
         // Releasing the storage stops watching; reopening resumes it.
         const QString db = manager().get_db_path().value_or(QString());
         QVERIFY(manager().release_storage());
+        // A failed migration must still resume the watcher when rolling back.
+        QVERIFY(!manager().reset_storage(env_.dir.path()));
         QVERIFY(manager().reset_storage(db));
         QVERIFY(manager().is_monitoring());
 
@@ -501,6 +503,15 @@ private slots:
         QTest::qWait(500);
         QCOMPARE(received_count(), before);
         QVERIFY(!find_item("text", [](const ClipboardItem &item) { return item.content == "after stopping"; }));
+
+        // Moving the data pauses writes first; the release ends the pause.
+        start_watching();
+        QVERIFY(manager().pause_for_update());
+        QVERIFY(manager().release_storage());
+        QVERIFY(manager().reset_storage(db));
+        QTest::qWait(500);
+        QVERIFY2(ClipboardManager::set_clipboard_text("after moving", &error), qPrintable(error));
+        QTRY_VERIFY_WITH_TIMEOUT(find_item("text", [](const ClipboardItem &item) { return item.content == "after moving"; }), 10000);
     }
 
     void ownPastesAreNotRecordedUnlessKept() {

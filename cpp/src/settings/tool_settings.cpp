@@ -105,9 +105,10 @@ void SettingsStore::rebind(QSettings &settings) {
     settings_ = &settings;
 }
 
-void SettingsStore::sync() const {
+bool SettingsStore::sync() const {
     settings_->sync();
     if (local_ != settings_) local_->sync();
+    return settings_->status() == QSettings::NoError && local_->status() == QSettings::NoError;
 }
 
 std::unique_ptr<QSettings> open_local_settings() {
