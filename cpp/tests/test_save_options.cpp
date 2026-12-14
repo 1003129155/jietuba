@@ -251,6 +251,29 @@ private slots:
         QCOMPARE(file_bytes(*async_path), SaveService::encode_image(image, "WEBP", with_quality(25)));
     }
 
+    // A long screenshot past what WebP can hold is saved as PNG, as the auto-save does.
+    void serviceSavesFallBackToPngPastTheFormatLimit() {
+        QImage image(40, 16384, QImage::Format_RGB32);
+        image.fill(Qt::darkCyan);
+        const SaveService service(*config_);
+        const auto [saved, path] = service.save_qimage(image, dir_.filePath("long"), "pinned", {}, "WEBP", service.options());
+        QVERIFY(saved && path);
+        QVERIFY(path->endsWith(".png"));
+        QCOMPARE(QImage(*path).size(), image.size());
+        QSemaphore done;
+        bool ok = false;
+        const auto async_path = service.save_qimage_async(image, dir_.filePath("long"), "long", "", "WEBP", service.options(), [&](bool success, QString) {
+            ok = success;
+            done.release();
+        });
+        QVERIFY(async_path && async_path->endsWith(".png"));
+        QVERIFY(done.tryAcquire(1, 10000));
+        QVERIFY(ok);
+        // Within the limit the chosen format stays.
+        const auto [kept, webp] = service.save_qimage(image.copy(0, 0, 40, 16383), dir_.filePath("long"), "pinned", {}, "WEBP", service.options());
+        QVERIFY(kept && webp && webp->endsWith(".webp"));
+    }
+
     // QImageWriter reads a PNG compression c as zlib level c * 9 / 91, so the levels 1, 6 and 9 are asked for as 11, 61 and 91.
     // Asking for 1, 6 and 9 would write every PNG with no compression at all.
     void pngLevelsAreZlibLevels1And6And9() {

@@ -333,6 +333,7 @@ std::pair<bool, std::optional<QString>> SaveService::save_qimage(const QImage &i
     QString prefix, QString suffix, QString format, const SaveOptions &options, QString target) const {
     if (image.isNull()) return {false, std::nullopt};
     if (target.isEmpty()) {
+        format = format_for_size(format, image.width(), image.height(), options);
         // An unwritable folder or an exhausted name pool is a failed save, not a crash:
         // finish() runs synchronously from the confirm button and nothing above catches.
         try {
@@ -347,6 +348,7 @@ std::pair<bool, std::optional<QString>> SaveService::save_qimage(const QImage &i
 std::optional<QString> SaveService::save_qimage_async(const QImage &image, QString directory, QString prefix,
     QString suffix, QString format, const SaveOptions &options, std::function<void(bool, QString)> callback) const {
     if (image.isNull()) return std::nullopt;
+    format = format_for_size(format, image.width(), image.height(), options);
     QString path;
     try {
         path = compose_path(directory, prefix, suffix, format);
