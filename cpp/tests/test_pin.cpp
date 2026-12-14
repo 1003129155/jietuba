@@ -2026,6 +2026,34 @@ private slots:
         QVERIFY(alive && alive->isVisible());
     }
 
+    // As the capture's quick save: the image without the annotations goes beside, and only while they show.
+    void anAnnotatedPinQuickSaveKeepsTheOriginalBeside() {
+        const QDir folder(dir_.filePath("annotated"));
+        config_->set_screenshot_save_path(folder.path());
+        config_->set_screenshot_save_original_enabled(true);
+        const auto saved = [&folder] { return folder.entryList(QDir::Files, QDir::Name); };
+        auto *pin = make_pin(QSize(120, 80));
+        pin->canvas->scene->addItem(new RectItem(QRectF(10, 10, 60, 40), QPen(Qt::red, 6)));
+        pin->quick_save_image();
+        QTRY_COMPARE(saved().size(), 2);
+        const QString original_name = saved().filter("_original").value(0);
+        QVERIFY2(!original_name.isEmpty(), qPrintable(saved().join(", ")));
+        const QImage original(folder.filePath(original_name));
+        const QImage annotated(folder.filePath(saved().first() == original_name ? saved().last() : saved().first()));
+        QCOMPARE(original.size(), QSize(120, 80));
+        QCOMPARE(annotated.size(), QSize(120, 80));
+        QCOMPARE(original.pixel(10, 30), 0xFF336699u);
+        QVERIFY(annotated.pixel(10, 30) != 0xFF336699u);
+
+        pin->set_annotations_hidden(true);
+        pin->quick_save_image();
+        QCOMPARE(saved().size(), 3);
+        QTest::qWait(300);
+        QCOMPARE(saved().size(), 3);
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (qobject_cast<Toast *>(widget)) widget->close();
+    }
+
     void aThumbnailMenuKeepsOnlySevenEntries() {
         auto *pin = make_pin();
         QCursor::setPos(0, 0);

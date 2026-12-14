@@ -153,6 +153,29 @@ private slots:
         for (auto *toast : visible_windows<Toast>()) toast->close();
     }
 
+    // The quick save with the last watermark added keeps the capture without it beside, as auto-save does.
+    void aWatermarkedQuickSaveKeepsTheOriginalBeside() {
+        auto *config = main_app_->config_manager;
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        config->set_save_folder_override(QDir::toNativeSeparators(folder.path()));
+        config->set_screenshot_watermark_text("draft");
+        config->set_screenshot_watermark_auto(true);
+        config->set_screenshot_watermark_last_on(true);
+        config->set_screenshot_save_original_enabled(true);
+        const auto restore = qScopeGuard([config] {
+            config->set_save_folder_override({});
+            config->set_screenshot_watermark_auto(false);
+            config->set_screenshot_save_original_enabled(false);
+        });
+        main_app_->start_capture(area_capture("quick_save", QRect(10, 10, 90, 70)));
+        QTRY_COMPARE_WITH_TIMEOUT(QDir(folder.path()).entryList(QDir::Files).size(), 2, 10000);
+        const auto names = QDir(folder.path()).entryList(QDir::Files);
+        QCOMPARE(names.filter("_original").size(), 1);
+        for (const auto &name : names) QCOMPARE(QImage(QDir(folder.path()).filePath(name)).size(), QSize(90, 70));
+        for (auto *toast : visible_windows<Toast>()) toast->close();
+    }
+
     // --pin-clipboard, here with this process's own clipboard.
     void theClipboardIsPinned() {
         QImage image(QSize(64, 48), QImage::Format_RGB32);

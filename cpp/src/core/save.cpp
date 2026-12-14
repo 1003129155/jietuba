@@ -397,4 +397,10 @@ std::optional<QString> SaveService::save_beside(const QImage &image, const QStri
     }
     return save_reserved_image(image, target, {}, options) ? std::optional<QString>(target) : std::nullopt;
 }
+
+void SaveService::save_original_beside(const QImage &original, const QString &saved_path) const {
+    if (original.isNull() || saved_path.isEmpty() || !config_manager.get_screenshot_save_original_enabled()) return;
+    const auto suffix = file_names::load(config_manager).at(file_names::OriginalSuffix);
+    background_tasks::start_thread([original, saved_path, suffix, options = options()] { save_beside(original, saved_path, suffix, options); }, "SaveOriginal");
+}
 }

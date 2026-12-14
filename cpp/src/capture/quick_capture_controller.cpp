@@ -253,7 +253,8 @@ void QuickCaptureController::deliver(const QImage &captured_image, const QRectF 
             if (region.isEmpty()) return;
             open_normal_capture(captured_image, bounds, worker->cursor, region, action == "record" ? action : QString());
         } else if (action == "quick_save") {
-            quick_save(WatermarkTool::apply_to_image(captured_image, config));
+            const auto image = WatermarkTool::apply_to_image(captured_image, config);
+            quick_save(image, image.cacheKey() != captured_image.cacheKey() ? captured_image : QImage());
         } else if (action == "translate") {
             translate_quick_capture(captured_image, region.topLeft(), config);
         } else if (action == "ocr") {
@@ -293,12 +294,14 @@ void QuickCaptureController::open_normal_capture(const QImage &image, const QRec
     window->scene->preset_selection(QRectF(region));
 }
 
-void QuickCaptureController::quick_save(const QImage &image) {
+void QuickCaptureController::quick_save(const QImage &image, const QImage &original) {
     auto *config = main_app->config_manager;
     SaveService service(*config);
     const auto [success, path] = service.save_qimage(image, config->get_screenshot_save_path(), "", "", config->get_screenshot_format(), service.options());
-    if (success) show_toast(action_tr("Saved: %1").replace("%1", QFileInfo(path.value_or(QString())).fileName()));
-    else show_warning_dialog(nullptr, action_tr("Save Failed"), path ? *path : action_tr("Cannot create the save folder or reserve a file name."));
+    if (success) {
+        service.save_original_beside(original, *path);
+        show_toast(action_tr("Saved: %1").replace("%1", QFileInfo(*path).fileName()));
+    } else show_warning_dialog(nullptr, action_tr("Save Failed"), path ? *path : action_tr("Cannot create the save folder or reserve a file name."));
 }
 
 void QuickCaptureController::worker_finished(QuickCaptureWorker *worker) {

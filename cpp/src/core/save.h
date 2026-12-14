@@ -55,6 +55,9 @@ public:
     QString reserve_save_path(QString directory = {}, QString prefix = {}, QString suffix = {}, QString image_format = "PNG") const;
     static QString format_for_size(QString image_format, int width, int height, const SaveOptions &options);
     static std::optional<QString> save_beside(const QImage &image, const QString &saved_path, const QString &tag, const SaveOptions &options);
+    // With "Also save the original" on, saves original beside saved_path in the background. The caller
+    // passes a null image when nothing was drawn over what it saved.
+    void save_original_beside(const QImage &original, const QString &saved_path) const;
     // Formats without a quality ignore options.quality. An empty image_format is taken from the path's suffix.
     static bool save_qimage_to_path(const QImage &image, const QString &target_path, QString image_format, const SaveOptions &options);
     static bool save_reserved_image(const QImage &image, const QString &reserved_path, QString image_format, const SaveOptions &options);

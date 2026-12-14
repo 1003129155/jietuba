@@ -87,7 +87,8 @@ private:
     void open_normal_capture(const QImage &image, const QRectF &bounds, std::shared_ptr<SystemCursor> cursor, const QRect &region,
                              const QString &action_after_selection = {});
     // Into the save folder without asking, as the toolbar's quick save.
-    void quick_save(const QImage &image);
+    // original is the capture before the watermark, null when none was added.
+    void quick_save(const QImage &image, const QImage &original);
     void worker_finished(QuickCaptureWorker *worker);
     void on_failure(const QString &message);
 

@@ -4,7 +4,6 @@
 #include "canvas/scene.h"
 #include "canvas/selection_model.h"
 #include "canvas/smart_erase_wait.h"
-#include "core/background_tasks.h"
 #include "core/clipboard_utils.h"
 #include "core/i18n.h"
 #include "core/last_capture_region.h"
@@ -242,12 +241,10 @@ bool ActionTools::has_annotations(const QList<QGraphicsItem *> &drawing_items) {
 }
 
 void ActionTools::save_original_beside(const QRectF &selection_rect, const QString &saved_path) {
+    // Checked first so the original is not drawn for nothing.
     if (!config_manager->get_screenshot_save_original_enabled()) return;
     if (!has_annotations(scene->get_drawing_items_in_rect(selection_rect))) return;
-    const auto original = export_service.export_base_image_only(selection_rect);
-    const auto suffix = file_names::load(*config_manager).at(file_names::OriginalSuffix);
-    background_tasks::start_thread([original, saved_path, suffix, options = save_service->options()] { SaveService::save_beside(original, saved_path, suffix, options); },
-                                   "SaveOriginal");
+    save_service->save_original_beside(export_service.export_base_image_only(selection_rect), saved_path);
 }
 
 void ActionTools::handle_screenshot_translate() {

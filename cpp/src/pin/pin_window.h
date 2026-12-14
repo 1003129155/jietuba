@@ -139,6 +139,8 @@ public:
     bool recognizable() const { return !animation_ && !file_card_; }
     // Annotations stay in the scene, covered by the image; drawing shows them again.
     bool annotations_hidden() const { return annotations_hidden_; }
+    // Something drawn over the image is showing.
+    bool annotations_shown() const;
     void set_annotations_hidden(bool hidden);
     // With a hint, as the shortcut and menu do.
     void toggle_annotations_hidden();
@@ -195,7 +197,8 @@ public:
     void flip_image_vertical();
     void reset_image_transform();
     const PinImageTransform *image_transform() const { return image_transform_.get(); }
-    QImage get_current_image();
+    // image_only leaves the annotations out, as hiding them does.
+    QImage get_current_image(bool image_only = false);
     // Maps the pixels of a get_current_image() result of that size to the image's pixels,
     // undoing the pixel ratio, rotation and flips.
     QTransform from_current_image(const QSize &size) const;
