@@ -309,11 +309,6 @@ void RecognitionTranslationView::on_finished(OverlayTranslationWorker *worker, b
         emit finished();
         return;
     }
-    // The monthly quota is counted here: the settings it reads belong to the GUI thread.
-    try {
-        if (service_) service_->record_usage(*service_->provider(), worker->translated_chars());
-    } catch (const std::exception &) {
-    }
     conclude(Kind::Table, worker->failure_notice());
 }
 

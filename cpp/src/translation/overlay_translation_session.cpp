@@ -371,11 +371,6 @@ void OverlayTranslationSession::on_finished(OverlayTranslationWorker *worker, bo
         emit failed(worker->error_text());
         return;
     }
-    // The monthly quota is counted here: the settings it reads belong to the GUI thread.
-    try {
-        if (service_) service_->record_usage(*service_->provider(), worker->translated_chars());
-    } catch (const std::exception &) {
-    }
     const auto notice = worker->failure_notice();
     const bool drawn = std::any_of(planned_.cbegin(), planned_.cend(), [](const std::optional<OverlayPaintedBlock> &entry) { return entry.has_value(); });
     log_info(T("覆盖翻译完成: {count} 个段落已替换", {{"count", static_cast<int>(std::count_if(planned_.cbegin(), planned_.cend(), [](const auto &entry) { return entry.has_value(); }))}}),

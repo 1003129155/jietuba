@@ -40,7 +40,7 @@ public:
     int failed_blocks() const { return failed_blocks_; }
     // What to tell the user about them, with the first one's reason; empty when there are none.
     QString failure_notice() const;
-    // Source characters sent to the provider, for the monthly quota bookkeeping.
+    // Source characters the provider translated; counted toward its monthly quota by the worker itself.
     qint64 translated_chars() const { return translated_chars_; }
 signals:
     // total is 0 while the count is not known yet (recognition).
@@ -50,6 +50,8 @@ signals:
     // One paragraph's request is over; translation is empty when it failed.
     void block_translated(int index, const QString &translation);
     void finished_signal(bool success);
+    // Queued to the GUI thread, which owns the settings the quota is kept in.
+    void usage_signal(qint64 chars);
 protected:
     void run() override;
 private:
