@@ -39,6 +39,7 @@
 #include "ui/settings_ui/pages.h"
 #include "ui/settings_ui/search.h"
 #include "ui/settings_ui/color_format_dialog.h"
+#include "ui/settings_ui/excluded_programs_dialog.h"
 #include "ui/settings_ui/ppocr_model_dialog.h"
 #include "ui/settings_ui/special_paste_dialog.h"
 #include "ui/settings_ui/upload_target_dialog.h"
@@ -4485,6 +4486,60 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
+    // With control detection the excluded programs card and its switch keep their texts whole in every language,
+    // at every window scale and the minimum width, and the dialog's field shows its whole placeholder.
+    void smartSelectionExclusionFitsEveryLanguage() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        auto &scale = get_dialog_scale();
+        const int percent_before = scale.percent();
+        const QString language = I18nManager::get_current_language(), mode = config_->get_smart_selection_mode();
+        const auto restore = qScopeGuard([&scale, percent_before, language, mode, this] {
+            config_->set_smart_selection_mode(mode);
+            scale.set_percent(percent_before);
+            I18nManager::load_language(language);
+        });
+        config_->set_smart_selection_mode("element");
+        QStringList problems;
+        for (const int percent : {100, 150, 200}) {
+            scale.set_percent(percent);
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+                QVERIFY(I18nManager::load_language(code));
+                const QString where = QString("%1 at %2%").arg(code).arg(percent);
+                SettingsDialog dialog(config_, config_->get_hotkey());
+                dialog.fit_to_available({4000, dialog.height()});
+                dialog.build_all_pages();
+                dialog.resize(0, dialog.height());
+                dialog.show();
+                dialog.on_nav_changed(1, "capture");
+                QApplication::processEvents();
+                auto *button = dialog.attr<QPushButton>("smart_excluded_button");
+                auto *toggle = dialog.attr<SwitchSettingCard>("smart_auto_exclude_toggle");
+                QVERIFY(button && toggle);
+                SettingCard *card = nullptr;
+                for (QWidget *w = button; w && !card; w = w->parentWidget()) card = qobject_cast<SettingCard *>(w);
+                QVERIFY(card);
+                if (button->width() < button->sizeHint().width()) problems << where + ": the button is cut";
+                for (SettingCard *row : {card, static_cast<SettingCard *>(toggle)}) {
+                    if (row->titleLabel->width() < row->titleLabel->sizeHint().width()) problems << where + ": " + row->titleLabel->text() + " is cut";
+                    if (row->layout()->totalMinimumSize().width() > row->width()) problems << where + ": " + row->titleLabel->text() + " needs more width";
+                    auto *label = row->contentLabel;
+                    if (label->wordWrap() && label->height() < label->heightForWidth(label->width())) problems << where + ": " + label->text() + " loses lines";
+                }
+                if (dialog.width() != dialog.minimumWidth()) problems << where + ": the window grew";
+                if (percent == 200) continue;
+                ExcludedProgramsDialog editor({});
+                editor.setAttribute(Qt::WA_DontShowOnScreen);
+                editor.show();
+                QApplication::processEvents();
+                auto *edit = editor.findChild<QLineEdit *>("excluded_program_edit");
+                QVERIFY(edit);
+                const int text_width = edit->width() - edit->textMargins().left() - edit->textMargins().right() - dialog_scaled(16);
+                if (edit->fontMetrics().horizontalAdvance(edit->placeholderText()) > text_width) problems << where + ": the placeholder is cut";
+            }
+        }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
     // The autostart card with each of its texts, the Store build's and the others', in every language,
     // at every window scale and the minimum width: the title and description keep their lines and
     // the card fits. The texts arrive after the window is shown.
@@ -5657,6 +5712,91 @@ private slots:
         QCOMPARE(file_names::load(config)[0], QString("custom_{time}"));
     }
 
+    void excludedProgramsDialogAddsByFileNameAndRemoves() {
+        QCOMPARE(ExcludedProgramsDialog::program_name(R"( C:\Apps\Foo.exe )"), QString("Foo.exe"));
+        QCOMPARE(ExcludedProgramsDialog::program_name("D:/tools/bar"), QString("bar.exe"));
+        QCOMPARE(ExcludedProgramsDialog::program_name("tool.com"), QString("tool.com"));
+        QCOMPARE(ExcludedProgramsDialog::program_name(R"(C:\Apps\)"), QString());
+        // A name listed twice in different case shows once.
+        ExcludedProgramsDialog editor({"a.exe", "A.EXE", "b.exe"});
+        editor.setAttribute(Qt::WA_DontShowOnScreen);
+        editor.show();
+        QCOMPARE(editor.programs(), (QStringList{"a.exe", "b.exe"}));
+        auto *edit = editor.findChild<QLineEdit *>("excluded_program_edit");
+        auto *add = editor.findChild<QPushButton *>("excluded_program_add");
+        auto *empty = editor.findChild<QLabel *>("excluded_programs_empty");
+        QVERIFY(edit && add && empty);
+        QVERIFY(!add->isEnabled());
+        edit->setText("B");
+        QVERIFY(!add->isEnabled());
+        edit->setText("qgis");
+        QVERIFY(add->isEnabled());
+        // Enter adds rather than closing the dialog.
+        QTest::keyClick(edit, Qt::Key_Return);
+        QCOMPARE(editor.programs(), (QStringList{"a.exe", "b.exe", "qgis.exe"}));
+        QVERIFY(edit->text().isEmpty());
+        QVERIFY(editor.isVisible());
+        QVERIFY(empty->isHidden());
+        const auto removes = editor.findChildren<QPushButton *>("excluded_program_remove");
+        QCOMPARE(removes.size(), 3);
+        for (auto *remove : removes) remove->click();
+        QVERIFY(editor.programs().isEmpty());
+        QVERIFY(!empty->isHidden());
+    }
+
+    void excludedProgramsShowWithControlDetectionAndSave() {
+        QSettings settings(dir_.filePath("excluded-programs.ini"), QSettings::IniFormat);
+        ToolSettingsManager config(settings);
+        config.set_smart_selection_mode("window");
+        config.set_smart_selection_excluded_programs({"old.exe"});
+        QVERIFY(!config.add_smart_selection_excluded_program("OLD.EXE"));
+        SettingsDialog dialog(&config, config.get_hotkey());
+        dialog.build_all_pages();
+        auto *button = dialog.attr<QPushButton>("smart_excluded_button");
+        auto *toggle = dialog.attr<SwitchSettingCard>("smart_auto_exclude_toggle");
+        auto *combo = dialog.attr<QComboBox>("smart_mode_combo");
+        QVERIFY(button && toggle && combo);
+        SettingCard *card = nullptr;
+        for (QWidget *w = button; w && !card; w = w->parentWidget()) card = qobject_cast<SettingCard *>(w);
+        QVERIFY(card);
+        QVERIFY(card->isHidden());
+        combo->setCurrentIndex(SMART_SELECTION_MODES.indexOf("element"));
+        QVERIFY(!card->isHidden());
+        QVERIFY(toggle->isChecked());
+        QTimer::singleShot(0, [] {
+            auto *modal = QApplication::activeModalWidget();
+            QVERIFY(modal);
+            modal->findChild<QLineEdit *>("excluded_program_edit")->setText("new");
+            modal->findChild<QPushButton *>("excluded_program_add")->click();
+            modal->findChild<QPushButton *>("excluded_programs_ok")->click();
+        });
+        button->click();
+        toggle->setChecked(false);
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config.get_smart_selection_excluded_programs(), (QStringList{"old.exe", "new.exe"}));
+        QVERIFY(!config.get_smart_selection_auto_exclude());
+        QTimer::singleShot(0, [] {
+            auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(modal);
+            modal->findChild<QPushButton *>("excluded_program_remove")->click();
+            modal->reject();
+        });
+        button->click();
+        // A program learned while the window is open stays when the list was not edited here.
+        QVERIFY(config.add_smart_selection_excluded_program("learned.exe"));
+        toggle->setChecked(true);
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config.get_smart_selection_excluded_programs(), (QStringList{"old.exe", "new.exe", "learned.exe"}));
+        // Resetting the page resets the switch and keeps the programs.
+        toggle->setChecked(false);
+        QVERIFY(dialog.apply_settings());
+        dialog.on_nav_changed(1, "capture");
+        reset_page(dialog);
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(config.get_smart_selection_auto_exclude());
+        QCOMPARE(config.get_smart_selection_excluded_programs(), (QStringList{"old.exe", "new.exe", "learned.exe"}));
+    }
+
     void fileNameDialogPreviewsStayStableAndUseTheSaveFormat() {
         FileNameDialog editor(file_names::defaults(), nullptr, "WEBP");
         editor.show();
@@ -6011,6 +6151,7 @@ private slots:
         const std::vector<std::pair<const char *, std::function<std::unique_ptr<QDialog>()>>> dialogs = {
             {"colour formats", [] { return std::make_unique<ColorFormatDialog>(color_formats::default_formats()); }},
             {"special paste", [] { return std::make_unique<SpecialPasteDialog>(special_paste::default_entries()); }},
+            {"excluded programs", [] { return std::make_unique<ExcludedProgramsDialog>(QStringList{"example.exe"}); }},
             {"model import", [] { return std::make_unique<PpocrImportForm>(); }},
             {"toolbar layout", [icons] { return std::make_unique<ToolbarLayoutDialog>(toolbar_layout::default_layout(), icons); }},
             {"message", [] { return std::make_unique<StandardDialog>(nullptr, "Title", "Message"); }},
@@ -6084,6 +6225,8 @@ private slots:
                 std::vector<std::unique_ptr<QDialog>> dialogs;
                 dialogs.push_back(std::make_unique<ColorFormatDialog>(color_formats::default_formats()));
                 dialogs.push_back(std::make_unique<SpecialPasteDialog>(special_paste::default_entries()));
+                dialogs.push_back(std::make_unique<ExcludedProgramsDialog>(QStringList{"example.exe"}));
+                dialogs.push_back(std::make_unique<ExcludedProgramsDialog>(QStringList{}));
                 dialogs.push_back(std::make_unique<PpocrImportForm>());
                 dialogs.push_back(std::make_unique<ToolbarLayoutDialog>(toolbar_layout::default_layout(), icons));
                 auto choice = std::make_unique<StandardDialog>(nullptr, settings_tr("Existing Clipboard Data"), settings_tr("Clipboard module not available"));

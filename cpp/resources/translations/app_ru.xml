@@ -591,6 +591,22 @@ Replace it?</source>
             <translation>Плавно перемещать рамку при смене окна или элемента.</translation>
         </message>
         <message>
+            <source>Excluded Programs</source>
+            <translation>Исключённые программы</translation>
+        </message>
+        <message>
+            <source>Control detection selects only the windows of these programs.</source>
+            <translation>У этих программ выделяется только окно, без поиска элементов.</translation>
+        </message>
+        <message>
+            <source>Exclude Automatically</source>
+            <translation>Исключать автоматически</translation>
+        </message>
+        <message>
+            <source>Adds programs that crash or freeze while their controls are read.</source>
+            <translation>Добавляет программы, которые аварийно завершаются или зависают при чтении их элементов.</translation>
+        </message>
+        <message>
             <source>💡 How to use:</source>
             <translation>💡 Как пользоваться:</translation>
         </message>
@@ -8451,6 +8467,49 @@ Replace it?</source>
         <message>
             <source>Leave out the file extension; it is added automatically.</source>
             <translation>Расширение добавляется автоматически.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ExcludedProgramsDialog</name>
+        <message>
+            <source>Excluded Programs</source>
+            <translation>Исключённые программы</translation>
+        </message>
+        <message>
+            <source>No programs yet.</source>
+            <translation>Список пуст</translation>
+        </message>
+        <message>
+            <source>Program file name, such as app.exe</source>
+            <translation>Имя файла, например app.exe</translation>
+        </message>
+        <message>
+            <source>Browse...</source>
+            <translation>Обзор...</translation>
+        </message>
+        <message>
+            <source>Add</source>
+            <translation>Добавить</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>Удалить</translation>
+        </message>
+        <message>
+            <source>Choose a Program</source>
+            <translation>Выбор программы</translation>
+        </message>
+        <message>
+            <source>Programs (*.exe)</source>
+            <translation>Программы (*.exe)</translation>
+        </message>
+        <message>
+            <source>OK</source>
+            <translation>ОК</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Отмена</translation>
         </message>
     </context>
     <context>

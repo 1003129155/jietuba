@@ -22,6 +22,7 @@
 #include "ui/welcome/wizard.h"
 #include "capture/capture_service.h"
 #include "capture/display_watcher.h"
+#include "capture/msaa_element_finder.h"
 #include "capture/quick_capture_controller.h"
 #include "capture/system_cursor.h"
 #include "core/background_tasks.h"
@@ -220,6 +221,13 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     display_watcher_ = new DisplayChangeWatcher([this] { on_display_changed(); }, this);
 
     pin_requests_ = new PinRequestQueue([](const QStringList &files) { clipboard::pin_explorer_files(files, QCursor::pos()); }, PinRequestQueue::QUIET_MS, this);
+
+    // A program that crashed or froze while its controls were read gets only window detection from then on.
+    connect(&ElementExclusions::instance(), &ElementExclusions::troubled, this, [this](const QString &program) {
+        if (!config_manager->get_smart_selection_auto_exclude() || !config_manager->add_smart_selection_excluded_program(program)) return;
+        ElementExclusions::instance().set_programs(config_manager->get_smart_selection_excluded_programs());
+        log_info(T("{program} 在读取控件时崩溃或卡住，智能选区以后只按窗口选它", {{"program", program}}), "SmartSelection");
+    });
 
     smart_translation_controller = new SmartTranslationController(this);
     smart_translation_controller->clipboard_monitor_available = [this] { return clipboard_manager && clipboard_manager->is_available() && clipboard_manager->is_monitoring(); };

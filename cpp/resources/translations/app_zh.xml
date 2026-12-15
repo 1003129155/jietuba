@@ -568,6 +568,22 @@ Replace it?</source>
         <translation>选区在窗口或控件之间移动时滑动过渡。</translation>
     </message>
     <message>
+        <source>Excluded Programs</source>
+        <translation>排除名单</translation>
+    </message>
+    <message>
+        <source>Control detection selects only the windows of these programs.</source>
+        <translation>名单里的程序不检测控件，只按窗口选取。</translation>
+    </message>
+    <message>
+        <source>Exclude Automatically</source>
+        <translation>自动排除</translation>
+    </message>
+    <message>
+        <source>Adds programs that crash or freeze while their controls are read.</source>
+        <translation>读取控件时崩溃或卡住的程序，自动加入名单。</translation>
+    </message>
+    <message>
         <source>💡 How to use:</source>
         <translation>💡 使用方法:</translation>
     </message>
@@ -7946,6 +7962,49 @@ Replace it?</source>
     <message>
         <source>Leave out the file extension; it is added automatically.</source>
         <translation>请去掉扩展名，保存时会自动添加。</translation>
+    </message>
+</context>
+<context>
+    <name>ExcludedProgramsDialog</name>
+    <message>
+        <source>Excluded Programs</source>
+        <translation>排除名单</translation>
+    </message>
+    <message>
+        <source>No programs yet.</source>
+        <translation>名单为空</translation>
+    </message>
+    <message>
+        <source>Program file name, such as app.exe</source>
+        <translation>程序文件名，例如 app.exe</translation>
+    </message>
+    <message>
+        <source>Browse...</source>
+        <translation>浏览...</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>添加</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Choose a Program</source>
+        <translation>选择程序</translation>
+    </message>
+    <message>
+        <source>Programs (*.exe)</source>
+        <translation>程序 (*.exe)</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>确定</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
     </message>
 </context>
 <context>

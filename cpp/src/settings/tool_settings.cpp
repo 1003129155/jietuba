@@ -581,6 +581,14 @@ void ToolSettingsManager::set_smart_selection_mode(const QString &value) {
     set_smart_selection(mode != "off");
 }
 
+bool ToolSettingsManager::add_smart_selection_excluded_program(const QString &program) {
+    auto programs = get_smart_selection_excluded_programs();
+    if (program.isEmpty() || programs.contains(program, Qt::CaseInsensitive)) return false;
+    programs.append(program);
+    set_smart_selection_excluded_programs(programs);
+    return true;
+}
+
 QString ToolSettingsManager::get_png_compression() const { return choice_value(stored_png_compression(), default_png_compression(), PNG_COMPRESSIONS); }
 
 void ToolSettingsManager::set_png_compression(const QString &value) { store_png_compression(choice_or_default(value, default_png_compression(), PNG_COMPRESSIONS)); }

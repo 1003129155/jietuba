@@ -151,6 +151,10 @@ SETTING(clipboard_take_over_win_v, "app/clipboard_take_over_win_v", bool, true, 
 SETTING(smart_selection, "app/smart_selection", bool, true, Import, Gen, Gen)
 SETTING(smart_selection_mode, "app/smart_selection_mode", QString, "window", Import, Own, Own)
 SETTING(smart_selection_animation, "app/smart_selection_animation", bool, true, Import, Gen, Gen)
+// Programs whose controls control detection leaves alone, by executable file name; the switch adds
+// those that crash or freeze while being read.
+SETTING(smart_selection_auto_exclude, "app/smart_selection_auto_exclude", bool, true, Import, Gen, Gen)
+SETTING(smart_selection_excluded_programs, "app/smart_selection_excluded_programs", QStringList, {}, Import, Gen, Gen)
 SETTING(screenshot_save_enabled, "app/screenshot_save_enabled", bool, true, Import, Gen, Gen)
 SETTING(screenshot_pin_save_enabled, "app/screenshot_pin_save_enabled", bool, false, Import, Gen, Gen)
 SETTING(screenshot_save_original_enabled, "app/screenshot_save_original_enabled", bool, false, Import, Gen, Gen)

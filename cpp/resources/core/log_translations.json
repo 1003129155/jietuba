@@ -161,6 +161,7 @@
 "{changed} 个钉图已进入缩略图模式": "{changed} pin(s) entered thumbnail mode",
 "{changed} 个钉图已退出缩略图模式": "{changed} pin(s) exited thumbnail mode",
 "{index}. 标题: {title}, 大小: {width}x{height}, 位置: ({x}, {y})": "{index}. Title: {title}, Size: {width}x{height}, Position: ({x}, {y})",
+"{program} 在读取控件时崩溃或卡住，智能选区以后只按窗口选它": "{program} crashed or froze while its controls were read; smart selection now selects only its windows",
 "{reason_text} 当前窗口不可见，跳过刷新界面": "{reason_text}: window is not visible, skipping UI refresh",
 "⌨️ 检测到Shift按下，往右滚一格": "⌨️ Shift key press detected, scrolling right one notch",
 "⏱️ 打开窗口耗时: {elapsed_ms:.1f} ms": "⏱️ Window open took: {elapsed_ms:.1f} ms",

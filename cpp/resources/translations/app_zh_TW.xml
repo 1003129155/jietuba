@@ -578,6 +578,22 @@ Replace it?</source>
         <translation>選取範圍在視窗或控制項之間移動時滑動過渡。</translation>
     </message>
     <message>
+        <source>Excluded Programs</source>
+        <translation>排除名單</translation>
+    </message>
+    <message>
+        <source>Control detection selects only the windows of these programs.</source>
+        <translation>名單中的程式不偵測控制項，只依視窗選取。</translation>
+    </message>
+    <message>
+        <source>Exclude Automatically</source>
+        <translation>自動排除</translation>
+    </message>
+    <message>
+        <source>Adds programs that crash or freeze while their controls are read.</source>
+        <translation>讀取控制項時當機或卡住的程式，自動加入名單。</translation>
+    </message>
+    <message>
         <source>💡 How to use:</source>
         <translation>💡 使用方法：</translation>
     </message>
@@ -8328,6 +8344,49 @@ Replace it?</source>
     <message>
         <source>Leave out the file extension; it is added automatically.</source>
         <translation>請移除副檔名，儲存時會自動加入。</translation>
+    </message>
+</context>
+<context>
+    <name>ExcludedProgramsDialog</name>
+    <message>
+        <source>Excluded Programs</source>
+        <translation>排除名單</translation>
+    </message>
+    <message>
+        <source>No programs yet.</source>
+        <translation>名單是空的</translation>
+    </message>
+    <message>
+        <source>Program file name, such as app.exe</source>
+        <translation>程式檔名，例如 app.exe</translation>
+    </message>
+    <message>
+        <source>Browse...</source>
+        <translation>瀏覽…</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>新增</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Choose a Program</source>
+        <translation>選擇程式</translation>
+    </message>
+    <message>
+        <source>Programs (*.exe)</source>
+        <translation>程式 (*.exe)</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>確定</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
     </message>
 </context>
 <context>

@@ -570,6 +570,22 @@ Replace it?</source>
         <translation>選択範囲がウィンドウやコントロール間を移動するときにスライドします。</translation>
     </message>
     <message>
+        <source>Excluded Programs</source>
+        <translation>除外リスト</translation>
+    </message>
+    <message>
+        <source>Control detection selects only the windows of these programs.</source>
+        <translation>リスト内のプログラムはコントロールを検出せず、ウィンドウ単位で選択します。</translation>
+    </message>
+    <message>
+        <source>Exclude Automatically</source>
+        <translation>自動で除外</translation>
+    </message>
+    <message>
+        <source>Adds programs that crash or freeze while their controls are read.</source>
+        <translation>コントロールの読み取り中にクラッシュまたはフリーズしたプログラムをリストに追加します。</translation>
+    </message>
+    <message>
         <source>💡 How to use:</source>
         <translation>💡 使い方：</translation>
     </message>
@@ -7959,6 +7975,49 @@ Replace it?</source>
     <message>
         <source>Leave out the file extension; it is added automatically.</source>
         <translation>拡張子は自動で付くため、入力しないでください。</translation>
+    </message>
+</context>
+<context>
+    <name>ExcludedProgramsDialog</name>
+    <message>
+        <source>Excluded Programs</source>
+        <translation>除外リスト</translation>
+    </message>
+    <message>
+        <source>No programs yet.</source>
+        <translation>プログラムはありません</translation>
+    </message>
+    <message>
+        <source>Program file name, such as app.exe</source>
+        <translation>プログラムのファイル名（例: app.exe）</translation>
+    </message>
+    <message>
+        <source>Browse...</source>
+        <translation>参照…</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>追加</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>削除</translation>
+    </message>
+    <message>
+        <source>Choose a Program</source>
+        <translation>プログラムを選択</translation>
+    </message>
+    <message>
+        <source>Programs (*.exe)</source>
+        <translation>プログラム (*.exe)</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
     </message>
 </context>
 <context>

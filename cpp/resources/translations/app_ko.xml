@@ -568,6 +568,22 @@ Replace it?</source>
         <translation>선택 영역이 창이나 컨트롤 사이를 이동할 때 미끄러지듯 전환합니다.</translation>
     </message>
     <message>
+        <source>Excluded Programs</source>
+        <translation>제외 목록</translation>
+    </message>
+    <message>
+        <source>Control detection selects only the windows of these programs.</source>
+        <translation>목록에 있는 프로그램은 컨트롤을 감지하지 않고 창 단위로 선택합니다.</translation>
+    </message>
+    <message>
+        <source>Exclude Automatically</source>
+        <translation>자동으로 제외</translation>
+    </message>
+    <message>
+        <source>Adds programs that crash or freeze while their controls are read.</source>
+        <translation>컨트롤을 읽는 중 충돌하거나 멈춘 프로그램을 목록에 추가합니다.</translation>
+    </message>
+    <message>
         <source>💡 How to use:</source>
         <translation>💡 사용 방법:</translation>
     </message>
@@ -7948,6 +7964,49 @@ Replace it?</source>
     <message>
         <source>Leave out the file extension; it is added automatically.</source>
         <translation>확장자는 저장할 때 자동으로 추가되므로 입력하지 마세요.</translation>
+    </message>
+</context>
+<context>
+    <name>ExcludedProgramsDialog</name>
+    <message>
+        <source>Excluded Programs</source>
+        <translation>제외 목록</translation>
+    </message>
+    <message>
+        <source>No programs yet.</source>
+        <translation>프로그램이 없습니다</translation>
+    </message>
+    <message>
+        <source>Program file name, such as app.exe</source>
+        <translation>프로그램 파일 이름(예: app.exe)</translation>
+    </message>
+    <message>
+        <source>Browse...</source>
+        <translation>찾아보기...</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>추가</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>제거</translation>
+    </message>
+    <message>
+        <source>Choose a Program</source>
+        <translation>프로그램 선택</translation>
+    </message>
+    <message>
+        <source>Programs (*.exe)</source>
+        <translation>프로그램 (*.exe)</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>확인</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
     </message>
 </context>
 <context>

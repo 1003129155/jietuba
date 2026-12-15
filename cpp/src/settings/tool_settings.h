@@ -198,6 +198,8 @@ public:
     // "off" when smart selection is switched off, else the stored level.
     QString get_smart_selection_mode() const;
     void set_smart_selection_mode(const QString &mode);
+    // False when the list already holds the program, in any letter case.
+    bool add_smart_selection_excluded_program(const QString &program);
     void set_screenshot_format(const QString &value) { store_screenshot_format(value.toUpper()); }
     void set_screenshot_quality(int value) { store_screenshot_quality(std::max(1, std::min(100, value))); }
     QString get_png_compression() const;

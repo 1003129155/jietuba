@@ -913,7 +913,9 @@ void SettingsDialog::reset_screenshot_settings_page() {
     if (auto *combo = attr<QComboBox>("capture_engine_combo")) combo->setCurrentIndex(CAPTURE_ENGINE_CHOICES.indexOf(defaults.value("capture_engine").toString()));
     if (auto *combo = attr<QComboBox>("smart_mode_combo"))
         combo->setCurrentIndex(SMART_SELECTION_MODES.indexOf(defaults.value("smart_selection").toBool() ? defaults.value("smart_selection_mode").toString() : QString("off")));
-    for (const auto &[attr_name, key] : {std::make_pair("smart_animation_toggle", "smart_selection_animation"), std::make_pair("save_toggle", "screenshot_save_enabled"),
+    // The excluded programs are kept: they hold programs learned on this computer.
+    for (const auto &[attr_name, key] : {std::make_pair("smart_animation_toggle", "smart_selection_animation"),
+                                         std::make_pair("smart_auto_exclude_toggle", "smart_selection_auto_exclude"), std::make_pair("save_toggle", "screenshot_save_enabled"),
                                          std::make_pair("screenshot_pin_save_toggle", "screenshot_pin_save_enabled"),
                                          std::make_pair("screenshot_save_original_toggle", "screenshot_save_original_enabled"),
                                          std::make_pair("clipboard_file_reference_toggle", "clipboard_file_reference_enabled"),
@@ -1068,6 +1070,9 @@ void SettingsDialog::save_changes(QSet<QString> changed) {
     if (auto *toggle = attr_widget("text_always_on_top_toggle"); toggle && has("text_always_on_top_toggle")) config_manager->set_text_always_on_top_enabled(checked_of(toggle));
     if (auto *combo = attr<QComboBox>("smart_mode_combo"); combo && has("smart_mode_combo")) config_manager->set_smart_selection_mode(combo->currentData().toString());
     if (auto *toggle = attr_widget("smart_animation_toggle"); toggle && has("smart_animation_toggle")) config_manager->set_smart_selection_animation(checked_of(toggle));
+    if (auto *toggle = attr_widget("smart_auto_exclude_toggle"); toggle && has("smart_auto_exclude_toggle")) config_manager->set_smart_selection_auto_exclude(checked_of(toggle));
+    // Saved only when edited here, so a program learned while the window is open stays.
+    if (has("smart_selection_excluded_programs")) config_manager->set_smart_selection_excluded_programs(*smart_selection_excluded_programs);
 
     // 2. Logging.
     if (auto *toggle = attr_widget("log_toggle"); toggle && has("log_toggle")) {
@@ -1445,7 +1450,7 @@ QVariantMap SettingsDialog::snapshot_settings() const {
     if (has_attr("speech_group")) snap["speech_voice_combos"] = speech_voice_choices(this);
     // Switches.
     for (const char *name : {"ocr_copy_directly_toggle", "barcode_copy_single_toggle", "cross_tool_selection_toggle", "text_always_on_top_toggle", "smart_animation_toggle",
-                             "save_toggle", "screenshot_pin_save_toggle", "clipboard_file_reference_toggle", "screenshot_save_original_toggle", "watermark_auto_toggle",
+                             "smart_auto_exclude_toggle", "save_toggle", "screenshot_pin_save_toggle", "clipboard_file_reference_toggle", "screenshot_save_original_toggle", "watermark_auto_toggle",
                              "magnifier_enabled_toggle", "magnifier_grid_toggle", "magnifier_selection_toggle", "magnifier_hint_toggle", "ocr_enable_toggle", "ocr_grayscale_toggle",
                              "ocr_upscale_toggle", "split_sentences_toggle", "preserve_formatting_toggle", "translation_auto_close_toggle", "log_toggle", "clipboard_enabled_toggle",
                              "autostart_toggle", "run_as_admin_toggle", "show_main_window_toggle", "auto_update_toggle", "pin_auto_toolbar_toggle", "info_hide_on_drag_toggle",
@@ -1471,6 +1476,7 @@ QVariantMap SettingsDialog::snapshot_settings() const {
     if (appearance_theme_color) snap["theme_color"] = appearance_theme_color->name();
     if (appearance_mask_color) snap["mask_color"] = appearance_mask_color->name();
     if (save_filename_patterns) snap["save_filename_patterns"] = *save_filename_patterns;
+    if (smart_selection_excluded_programs) snap["smart_selection_excluded_programs"] = *smart_selection_excluded_programs;
     // Colour formats are edited in their own window, with no control to read.
     if (magnifier_color_formats) {
         QVariantList formats;
@@ -1593,6 +1599,8 @@ void SettingsDialog::refresh_settings() {
     if (auto *spin = attr<QSpinBox>("ignore_top_pixels_spinbox")) spin->setValue(static_cast<int>(config_manager->get_long_stitch_ignore_top_pixels()));
     if (auto *combo = attr<QComboBox>("smart_mode_combo")) combo->setCurrentIndex(SMART_SELECTION_MODES.indexOf(config_manager->get_smart_selection_mode()));
     if (auto *toggle = attr_widget("smart_animation_toggle")) set_checked(toggle, config_manager->get_smart_selection_animation());
+    if (auto *toggle = attr_widget("smart_auto_exclude_toggle")) set_checked(toggle, config_manager->get_smart_selection_auto_exclude());
+    if (smart_selection_excluded_programs) smart_selection_excluded_programs = config_manager->get_smart_selection_excluded_programs();
     if (auto *toggle = attr_widget("ocr_copy_directly_toggle")) set_checked(toggle, config_manager->get_ocr_copy_directly_enabled());
     if (auto *toggle = attr_widget("barcode_copy_single_toggle")) set_checked(toggle, config_manager->get_barcode_copy_single_enabled());
     if (auto *toggle = attr_widget("cross_tool_selection_toggle")) set_checked(toggle, config_manager->get_cross_tool_selection_enabled());

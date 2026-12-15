@@ -14,6 +14,7 @@
 #include "ui/settings_ui/color_format_dialog.h"
 #include "ui/settings_ui/components.h"
 #include "ui/settings_ui/dialog.h"
+#include "ui/settings_ui/excluded_programs_dialog.h"
 #include "ui/settings_ui/pages.h"
 #include "ui/settings_ui/ppocr_model_dialog.h"
 #include <QHash>
@@ -316,6 +317,31 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     dialog->set_attr("smart_mode_combo", smart_mode_combo);
     mode_card->addControl(smart_mode_combo);
     grp_smart->addSettingCard(mode_card);
+    // Only control detection reads other programs, so the list shows with it.
+    dialog->smart_selection_excluded_programs = config->get_smart_selection_excluded_programs();
+    auto *excluded_card = new SettingCard(FluentIcon::Application, dialog->tr_text("Excluded Programs"),
+                                          dialog->tr_text("Control detection selects only the windows of these programs."), grp_smart);
+    auto *excluded_button = new PushButton(dialog->tr_text("Manage"), excluded_card->controlContainer);
+    dialog->set_attr("smart_excluded_button", excluded_button);
+    QObject::connect(excluded_button, &QPushButton::clicked, dialog, [dialog] {
+        GuardedDialog<ExcludedProgramsDialog> editor(*dialog->smart_selection_excluded_programs, dialog);
+        if (exec_dialog(editor.get())) {
+            dialog->smart_selection_excluded_programs = editor->programs();
+            dialog->schedule_save();
+        }
+    });
+    excluded_card->addControl(excluded_button);
+    grp_smart->addSettingCard(excluded_card);
+    auto *auto_exclude_card = new SubSwitchSettingCard(dialog->tr_text("Exclude Automatically"),
+                                                       dialog->tr_text("Adds programs that crash or freeze while their controls are read."), grp_smart);
+    auto_exclude_card->setChecked(config->get_smart_selection_auto_exclude());
+    dialog->set_attr("smart_auto_exclude_toggle", auto_exclude_card);
+    grp_smart->addSettingCard(auto_exclude_card);
+    const auto show_exclusions = [grp_smart, excluded_card, smart_mode_combo] {
+        grp_smart->setCardVisible(excluded_card, smart_mode_combo->currentData().toString() == "element");
+    };
+    QObject::connect(smart_mode_combo, &QComboBox::currentIndexChanged, grp_smart, show_exclusions);
+    show_exclusions();
     switch_card(dialog, grp_smart, FluentIcon::Sync, "Selection Switch Animation", "Slide the selection when it moves from one window or control to another.",
                 config->get_smart_selection_animation(), "smart_animation_toggle");
     layout->addWidget(grp_smart);

@@ -6,6 +6,7 @@
 #include "canvas/undo.h"
 #include "canvas/view.h"
 #include "capture/capture_service.h"
+#include "capture/msaa_element_finder.h"
 #include "capture/system_cursor.h"
 #include "core/i18n.h"
 #include "core/last_capture_region.h"
@@ -287,6 +288,7 @@ ScreenshotWindow::ScreenshotWindow(ToolSettingsManager *config, const QImage &pr
     timings.append(timing_entry("Scene+View", t2 - t1));
     smart_selection_mode = configured_smart_selection_mode();
     smart_selection_enabled = smart_selection_mode != "off";
+    ElementExclusions::instance().set_programs(config_manager->get_smart_selection_excluded_programs());
     view->enable_smart_selection(smart_selection_mode);
     view->smart_selection_animated = config_manager->get_smart_selection_animation();
 

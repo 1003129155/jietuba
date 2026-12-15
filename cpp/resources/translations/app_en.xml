@@ -569,6 +569,22 @@ Replace it?</translation>
         <translation>Slide the selection when it moves from one window or control to another.</translation>
     </message>
     <message>
+        <source>Excluded Programs</source>
+        <translation>Excluded Programs</translation>
+    </message>
+    <message>
+        <source>Control detection selects only the windows of these programs.</source>
+        <translation>Control detection selects only the windows of these programs.</translation>
+    </message>
+    <message>
+        <source>Exclude Automatically</source>
+        <translation>Exclude Automatically</translation>
+    </message>
+    <message>
+        <source>Adds programs that crash or freeze while their controls are read.</source>
+        <translation>Adds programs that crash or freeze while their controls are read.</translation>
+    </message>
+    <message>
         <source>💡 How to use:</source>
         <translation>💡 How to use:</translation>
     </message>
@@ -7898,6 +7914,49 @@ Replace it?</translation>
     <message>
         <source>Leave out the file extension; it is added automatically.</source>
         <translation>Leave out the file extension; it is added automatically.</translation>
+    </message>
+</context>
+<context>
+    <name>ExcludedProgramsDialog</name>
+    <message>
+        <source>Excluded Programs</source>
+        <translation>Excluded Programs</translation>
+    </message>
+    <message>
+        <source>No programs yet.</source>
+        <translation>No programs yet.</translation>
+    </message>
+    <message>
+        <source>Program file name, such as app.exe</source>
+        <translation>Program file name, such as app.exe</translation>
+    </message>
+    <message>
+        <source>Browse...</source>
+        <translation>Browse...</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Add</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Remove</translation>
+    </message>
+    <message>
+        <source>Choose a Program</source>
+        <translation>Choose a Program</translation>
+    </message>
+    <message>
+        <source>Programs (*.exe)</source>
+        <translation>Programs (*.exe)</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
     </message>
 </context>
 <context>
