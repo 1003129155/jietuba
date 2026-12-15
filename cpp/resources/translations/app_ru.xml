@@ -4551,6 +4551,10 @@ This action cannot be undone.</source>
             <translation>Контурная стрелка</translation>
         </message>
         <message>
+            <source>No Arrowhead</source>
+            <translation>Без наконечника</translation>
+        </message>
+        <message>
             <source>Line Arrow</source>
             <translation>Линейная стрелка</translation>
         </message>

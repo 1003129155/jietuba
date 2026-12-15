@@ -19,10 +19,11 @@ struct Metrics {
 
 struct Style { const char *name; Spec spec; };
 // The arrow styles in the order the arrow panel lists them; items store the name.
-inline constexpr std::array<Style, 9> STYLE_TABLE = {{
+inline constexpr std::array<Style, 10> STYLE_TABLE = {{
     {"single", {Shaft::Taper, Head::None, Head::Swept, false}},
     {"double", {Shaft::Even, Head::Swept, Head::Swept, false}},
     {"hollow", {Shaft::Taper, Head::None, Head::Swept, true}},
+    {"plain", {Shaft::Line, Head::None, Head::None, false}},
     {"line", {Shaft::Line, Head::None, Head::Open, false}},
     {"line_double", {Shaft::Line, Head::Open, Head::Open, false}},
     {"triangle", {Shaft::Line, Head::None, Head::Solid, false}},

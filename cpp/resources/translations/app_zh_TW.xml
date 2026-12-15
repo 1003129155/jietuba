@@ -4495,6 +4495,10 @@ This action cannot be undone.</source>
         <translation>空心箭頭</translation>
     </message>
     <message>
+        <source>No Arrowhead</source>
+        <translation>無箭頭</translation>
+    </message>
+    <message>
         <source>Line Arrow</source>
         <translation>線條箭頭</translation>
     </message>

@@ -20,7 +20,7 @@ QString arrow_tr(const char *text) { return i18n_tr(text, "ArrowSettingsPanel");
 const char *arrow_style_name(const QString &style) {
     static const QHash<QString, const char *> names = {
         {ArrowItem::STYLE_SINGLE, "Solid Arrow"}, {ArrowItem::STYLE_DOUBLE, "Solid Double Arrow"},
-        {ArrowItem::STYLE_HOLLOW, "Outlined Arrow"}, {ArrowItem::STYLE_LINE, "Line Arrow"},
+        {ArrowItem::STYLE_HOLLOW, "Outlined Arrow"}, {ArrowItem::STYLE_PLAIN, "No Arrowhead"}, {ArrowItem::STYLE_LINE, "Line Arrow"},
         {ArrowItem::STYLE_LINE_DOUBLE, "Line Double Arrow"}, {ArrowItem::STYLE_TRIANGLE, "Thin Arrow"},
         {ArrowItem::STYLE_TRIANGLE_DOUBLE, "Thin Double Arrow"}, {ArrowItem::STYLE_BAR, "Dimension Line"},
         {ArrowItem::STYLE_BAR_ARROW, "Dimension Arrow"},

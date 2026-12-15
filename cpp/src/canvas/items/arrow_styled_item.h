@@ -11,6 +11,7 @@ public:
     static inline const QString STYLE_SINGLE = "single";
     static inline const QString STYLE_DOUBLE = "double";
     static inline const QString STYLE_HOLLOW = "hollow";
+    static inline const QString STYLE_PLAIN = "plain";
     static inline const QString STYLE_LINE = "line";
     static inline const QString STYLE_LINE_DOUBLE = "line_double";
     static inline const QString STYLE_TRIANGLE = "triangle";

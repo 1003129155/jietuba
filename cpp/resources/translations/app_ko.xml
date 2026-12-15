@@ -4475,6 +4475,10 @@ This action cannot be undone.</source>
         <translation>외곽선 화살표</translation>
     </message>
     <message>
+        <source>No Arrowhead</source>
+        <translation>화살촉 없음</translation>
+    </message>
+    <message>
         <source>Line Arrow</source>
         <translation>선 화살표</translation>
     </message>

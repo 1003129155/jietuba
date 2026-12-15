@@ -4401,6 +4401,10 @@ This action cannot be undone.</translation>
         <translation>Outlined Arrow</translation>
     </message>
     <message>
+        <source>No Arrowhead</source>
+        <translation>No Arrowhead</translation>
+    </message>
+    <message>
         <source>Line Arrow</source>
         <translation>Line Arrow</translation>
     </message>

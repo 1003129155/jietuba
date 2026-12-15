@@ -928,8 +928,21 @@ private slots:
         QVERIFY(PolylineItem({}, pen).path().isEmpty());
     }
 
+    void aPlainStyleIsTheLineAlone() {
+        // The line is 0.9 of the pen width and stops flat at both ends: nothing reaches past them or beside them.
+        const auto near = [](const QRectF &a, const QRectF &b) {
+            return qAbs(a.left() - b.left()) < .01 && qAbs(a.top() - b.top()) < .01 && qAbs(a.right() - b.right()) < .01 && qAbs(a.bottom() - b.bottom()) < .01;
+        };
+        const QPen pen(Qt::red, 10);
+        const ArrowItem arrow(QPointF(0, 0), QPointF(200, 0), pen, ArrowItem::STYLE_PLAIN);
+        QVERIFY2(near(arrow.path().boundingRect(), QRectF(0, -4.5, 200, 9)), qPrintable(QString("%1").arg(arrow.path().boundingRect().height())));
+        // The corner is a circle of radius 4.5 round the turning point; the end is cut square at y 120.
+        const PolylineItem polyline({{0, 0}, {200, 0}, {200, 120}}, pen, ArrowItem::STYLE_PLAIN);
+        QVERIFY(near(polyline.path().boundingRect(), QRectF(0, -4.5, 204.5, 124.5)));
+    }
+
     void everyArrowStyleMakesAPolylineOutline() {
-        QCOMPARE(ArrowItem::STYLES.size(), 9);
+        QCOMPARE(ArrowItem::STYLES.size(), 10);
         for (const auto &style : ArrowItem::STYLES)
             for (const qreal width : {1., 3., 9., 20.}) {
                 PolylineItem item({{10, 10}, {150, 20}, {60, 120}, {200, 150}}, QPen(Qt::red, static_cast<int>(width)), style);

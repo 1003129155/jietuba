@@ -4487,6 +4487,10 @@ This action cannot be undone.</source>
         <translation>中抜き矢印</translation>
     </message>
     <message>
+        <source>No Arrowhead</source>
+        <translation>矢印なし</translation>
+    </message>
+    <message>
         <source>Line Arrow</source>
         <translation>線の矢印</translation>
     </message>

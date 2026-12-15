@@ -25,6 +25,7 @@
 #include "ui/hotkey_edit.h"
 #include "ui/mosaic_settings_panel.h"
 #include "ui/arrow_settings_panel.h"
+#include "canvas/items/arrow_item.h"
 #include "ui/paint_settings_panel.h"
 #include "ui/shape_settings_panel.h"
 #include "ui/color_picker_button.h"
@@ -1795,6 +1796,13 @@ private slots:
         emit panel.color_btn->color_changed(faint);
         QCOMPARE(colour.size(), 2);
         QCOMPARE(panel.opacity_spin->value(), 50);
+        // Every style is listed with its name as the tooltip, all of them visible at once.
+        QCOMPARE(panel.arrow_style_combo->count(), ArrowItem::STYLES.size());
+        QCOMPARE(panel.arrow_style_combo->maxVisibleItems(), panel.arrow_style_combo->count());
+        QSet<QString> names;
+        for (int i = 0; i < panel.arrow_style_combo->count(); ++i) names.insert(panel.arrow_style_combo->itemData(i, Qt::ToolTipRole).toString());
+        QVERIFY(!names.contains(QString()));
+        QCOMPARE(names.size(), panel.arrow_style_combo->count());
         panel.arrow_style_combo->showPopup();
         QApplication::processEvents();
         QVERIFY(!panel.arrow_style_combo->view()->grab().isNull());
