@@ -934,6 +934,37 @@ private slots:
         QCOMPARE(combo->currentData().toString(), QString("auto"));
     }
 
+    // 公式识别的「去下载」从设置窗口外打开模型管理：页面没建好时不打开，已经开着时不再叠一个。
+    void modelManagerOpensOnceFromOutside() {
+        QTemporaryDir models;
+        QVERIFY(models.isValid());
+        ppocr_models::set_models_root_for_test(models.path());
+        const auto restore = qScopeGuard([] { ppocr_models::set_models_root_for_test({}); });
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        open_ocr_model_manager(&dialog);
+        QVERIFY(!dialog.findChild<PpocrModelDialog *>());
+        dialog.on_nav_changed(1, "capture");
+        dialog.show();
+        int open_while_shown = 0;
+        int open_after_second_request = 0;
+        QTimer::singleShot(0, &dialog, [&] {
+            auto *first = dialog.findChild<PpocrModelDialog *>();
+            open_while_shown = first && first->isVisible() ? 1 : 0;
+            // 叠开的第二个也会进 exec；先排好关窗，测试失败时不会卡住。
+            QTimer::singleShot(0, &dialog, [&] {
+                const auto open = dialog.findChildren<PpocrModelDialog *>();
+                open_after_second_request = int(open.size());
+                for (auto *models : open) models->reject();
+            });
+            open_ocr_model_manager(&dialog);
+        });
+        open_ocr_model_manager(&dialog);
+        QCOMPARE(open_while_shown, 1);
+        QCOMPARE(open_after_second_request, 1);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!dialog.findChild<PpocrModelDialog *>());
+    }
+
     // The window is kept hidden between uses: a Snipping Tool installed or removed meanwhile is
     // listed or dropped when it comes back, and the unavailable card follows.
     void ocrListFollowsTheSnippingToolWhenShownAgain() {

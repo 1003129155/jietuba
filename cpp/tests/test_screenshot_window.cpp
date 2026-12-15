@@ -102,6 +102,12 @@ namespace {
 constexpr int W = 400;
 constexpr int H = 300;
 
+QPushButton *dialog_button(StandardDialog *dialog, const QString &text) {
+    for (auto *button : dialog->button_box->buttons())
+        if (button->text() == text) return qobject_cast<QPushButton *>(button);
+    return nullptr;
+}
+
 QImage capture_image() {
     QImage image(W, H, QImage::Format_ARGB32);
     image.fill(Qt::blue);
@@ -1709,10 +1715,37 @@ private slots:
         auto *notice = window->findChild<StandardDialog *>();
         QVERIFY(notice);
         QVERIFY(notice->label->text().contains("Pix2Text-MFR"));
-        notice->close();
+        dialog_button(notice, i18n_tr("Cancel", "StandardDialog"))->click();
         QVERIFY(window->session_active());
         QVERIFY(window->scene->selection_model->is_confirmed());
         QCOMPARE(window->scene->selection_model->rect(), rect);
+    }
+
+    // 设置窗口显示不到截图之上，所以「去下载」先结束截图，再打开模型管理。
+    void formulaDownloadButtonEndsTheCaptureAndOpensTheModelManager() {
+        ppocr_models::set_models_root_for_test(dir_.filePath("no-formula-model"));
+        int opened = 0;
+        bool capture_closed_first = false;
+        auto *window = open_with_selection();
+        set_formula_model_opener([&] {
+            capture_closed_first = !window->session_active();
+            ++opened;
+        });
+        const auto restore = qScopeGuard([] {
+            ppocr_models::set_models_root_for_test({});
+            set_formula_model_opener({});
+        });
+        window->toolbar->more_btn->click();
+        window->toolbar->formula_recognize_btn->click();
+        auto *notice = window->findChild<StandardDialog *>();
+        QVERIFY(notice);
+        auto *download = dialog_button(notice, i18n_tr("Go to Download", "ScreenshotWindow"));
+        QVERIFY(download);
+        QVERIFY(download->isDefault());
+        download->click();
+        QTRY_COMPARE(opened, 1);
+        QVERIFY(capture_closed_first);
+        QVERIFY(!window->session_active());
     }
 
     void globalFormulaSelectionKeepsToolbarOnFailure() {

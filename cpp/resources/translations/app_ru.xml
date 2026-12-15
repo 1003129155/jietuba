@@ -6107,6 +6107,10 @@ Items in the group will be moved back to clipboard history.</source>
             <source>OK</source>
             <translation>ОК</translation>
         </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Отмена</translation>
+        </message>
     </context>
     <!-- ========== Clipboard Preview ========== -->
     <context>
@@ -7004,6 +7008,10 @@ Replace: move the current data there; the data already in that folder will be de
         <message>
             <source>Download %1 under Settings → Screenshot → Manage OCR Models.</source>
             <translation>Скачайте %1 в разделе «Настройки → Снимок экрана → Управление моделями OCR».</translation>
+        </message>
+        <message>
+            <source>Go to Download</source>
+            <translation>Перейти к загрузке</translation>
         </message>
         <message>
             <source>Warning</source>

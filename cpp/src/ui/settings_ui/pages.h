@@ -55,6 +55,9 @@ extern const std::set<QString> TRAY_BEHAVIOR_KEYS;
 // Returns the thread moving the files, if one started.
 QThread *change_clipboard_data_location(QWidget *parent, std::function<void(const QString &)> on_changed);
 
+// page_capture: opens the model manager over the screenshot page, or raises the one already open.
+// Does nothing until that page is built.
+void open_ocr_model_manager(SettingsDialog *dialog);
 // page_capture: refills the PP-OCR model combo from models/ and selects `selected`; a selected
 // model that is not installed stays listed and marked instead of being swapped for another.
 // An OCR combo item as (engine, PP-OCR model id); the model is nullopt unless the item is a PP-OCR model.

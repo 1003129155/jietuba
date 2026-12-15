@@ -65,6 +65,11 @@ QString formula_failure_text() {
                                                                               : tr_text("No formula recognized.");
 }
 
+std::function<void()> &formula_model_opener() {
+    static std::function<void()> opener;
+    return opener;
+}
+
 const QString VIEW_TEXT = "text";
 const QString VIEW_TABLE = "table";
 const QString VIEW_FORMULA = "formula";
@@ -1219,7 +1224,9 @@ TextRecognitionWindow *show_text_recognition(const QImage &image, const std::opt
 
 RecognitionToast *copy_text_recognition(const QImage &image) { return new RecognitionToast(image); }
 
-bool check_formula_model(QWidget *parent) {
+void set_formula_model_opener(std::function<void()> opener) { formula_model_opener() = std::move(opener); }
+
+bool check_formula_model(QWidget *parent, std::function<void()> leaving) {
     const bool installed = ppocr_models::formula_installed();
     if (installed && !ppocr_models::supported_runtime_path().isEmpty()) {
         if (!formula_recognizer().busy()) return true;
@@ -1232,7 +1239,11 @@ bool check_formula_model(QWidget *parent) {
         return false;
     }
     notice = show_modeless_warning_dialog(parent, i18n_tr("Warning", "ScreenshotWindow"),
-        i18n_tr("Download %1 under Settings → Screenshot → Manage OCR Models.", "ScreenshotWindow").arg(installed ? "ONNX Runtime" : "Pix2Text-MFR"));
+        i18n_tr("Download %1 under Settings → Screenshot → Manage OCR Models.", "ScreenshotWindow").arg(installed ? "ONNX Runtime" : "Pix2Text-MFR"),
+        false, i18n_tr("Go to Download", "ScreenshotWindow"), [leaving = std::move(leaving)] {
+            if (leaving) leaving();
+            if (formula_model_opener()) formula_model_opener()();
+        });
     return false;
 }
 

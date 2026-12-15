@@ -13,6 +13,7 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWindow>
@@ -277,11 +278,22 @@ void show_update_dialog(QWidget *parent, const QString &title, const QString &co
     exec_dialog(dialog);
 }
 
-QDialog *show_modeless_warning_dialog(QWidget *parent, const QString &title, const QString &message, bool single_line) {
+QDialog *show_modeless_warning_dialog(QWidget *parent, const QString &title, const QString &message, bool single_line,
+                                      const QString &action_text, std::function<void()> action) {
     auto *dialog = new StandardDialog(parent, title, message);
     dialog->setAttribute(Qt::WA_DeleteOnClose, true);
     dialog->setAttribute(Qt::WA_ShowWithoutActivating, true);
-    auto *ok_button = dialog->button_box->addButton(dialog_tr("OK"), QDialogButtonBox::AcceptRole);
+    if (!action_text.isEmpty()) {
+        auto *action_button = dialog->button_box->addButton(action_text, QDialogButtonBox::AcceptRole);
+        QObject::connect(action_button, &QPushButton::clicked, dialog, [dialog, action = std::move(action)] {
+            dialog->accept();
+            QTimer::singleShot(0, [action] {
+                if (action) action();
+            });
+        });
+    }
+    auto *ok_button = action_text.isEmpty() ? dialog->button_box->addButton(dialog_tr("OK"), QDialogButtonBox::AcceptRole)
+                                            : dialog->button_box->addButton(dialog_tr("Cancel"), QDialogButtonBox::RejectRole);
     QObject::connect(ok_button, &QPushButton::clicked, dialog, &QDialog::accept);
     if (single_line) {
         // Paths stay on one line; beyond the screen width they scroll and can still be copied.

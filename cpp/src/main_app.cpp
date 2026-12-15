@@ -19,6 +19,7 @@
 #include "core/pin_request_queue.h"
 #include "core/game_mode_monitor.h"
 #include "ui/settings_ui/dialog.h"
+#include "ui/settings_ui/pages.h"
 #include "ui/welcome/wizard.h"
 #include "capture/capture_service.h"
 #include "capture/display_watcher.h"
@@ -42,6 +43,7 @@
 #include "settings/data_folder.h"
 #include "settings/tool_settings.h"
 #include "text_recognition/recognizer.h"
+#include "text_recognition/result_window.h"
 #include "translation/setup_prompt.h"
 #include "translation/smart_translation_controller.h"
 #include "translation/translation_manager.h"
@@ -162,6 +164,14 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     data_folder::write_deferred_log();
     connect(app.get(), &QCoreApplication::aboutToQuit, this, &MainApp::on_about_to_quit);
     set_translation_settings_opener([this] { open_settings_page(4, "translation"); });
+    set_formula_model_opener([this] {
+        open_settings_page(1, "capture");
+        // After the page shown with the window has been laid out.
+        if (settings_window && settings_window->isVisible())
+            QTimer::singleShot(0, settings_window, [window = settings_window] {
+                if (window) open_ocr_model_manager(window);
+            });
+    });
 
     // Windows without an icon of their own use it in the title bar and on the taskbar. Without it
     // Qt looks for an icon named IDI_ICON1 in the exe, which only has icon 1, and shows the
@@ -258,6 +268,7 @@ bool MainApp::starting_up() const { return preloader_ && !preloader_->finished()
 
 MainApp::~MainApp() {
     set_translation_settings_opener({});
+    set_formula_model_opener({});
     delete screenshot_countdown_.data();
     // The watcher calls back into this object; stopping joins its thread.
     if (clipboard_manager && clipboard_manager->is_available()) {

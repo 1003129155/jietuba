@@ -5743,6 +5743,10 @@ Items in the group will be moved back to clipboard history.</source>
         <source>OK</source>
         <translation>확인</translation>
     </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
 </context>
 
 <!-- ========== Clipboard Preview ========== -->
@@ -6545,6 +6549,10 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Download %1 under Settings → Screenshot → Manage OCR Models.</source>
         <translation>설정 → 스크린샷 → OCR 모델 관리에서 %1을 다운로드하세요.</translation>
+    </message>
+    <message>
+        <source>Go to Download</source>
+        <translation>다운로드로 이동</translation>
     </message>
     <message>
         <source>Warning</source>

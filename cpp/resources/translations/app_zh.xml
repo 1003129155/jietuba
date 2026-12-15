@@ -5740,6 +5740,10 @@ Items in the group will be moved back to clipboard history.</source>
         <source>OK</source>
         <translation>确定</translation>
     </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
 </context>
 
 <!-- ========== Clipboard Preview ========== -->
@@ -6543,6 +6547,10 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Download %1 under Settings → Screenshot → Manage OCR Models.</source>
         <translation>请在「设置 → 截图 → 管理 OCR 模型」中下载 %1。</translation>
+    </message>
+    <message>
+        <source>Go to Download</source>
+        <translation>去下载</translation>
     </message>
     <message>
         <source>Warning</source>

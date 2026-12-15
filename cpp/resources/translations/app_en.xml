@@ -5669,6 +5669,10 @@ Items in the group will be moved back to clipboard history.</translation>
         <source>OK</source>
         <translation>OK</translation>
     </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
 </context>
 
 <!-- ========== Clipboard Preview ========== -->
@@ -6468,6 +6472,10 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Download %1 under Settings → Screenshot → Manage OCR Models.</source>
         <translation>Download %1 under Settings → Screenshot → Manage OCR Models.</translation>
+    </message>
+    <message>
+        <source>Go to Download</source>
+        <translation>Go to Download</translation>
     </message>
     <message>
         <source>Warning</source>

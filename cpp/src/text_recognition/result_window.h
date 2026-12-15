@@ -7,6 +7,7 @@
 #include <QImage>
 #include <QPointer>
 #include <QRect>
+#include <functional>
 #include <map>
 #include <optional>
 
@@ -232,8 +233,11 @@ private:
 // the window position setting refers to.
 TextRecognitionWindow *show_text_recognition(const QImage &image, const std::optional<QRect> &anchor = std::nullopt,
                                              TextRecognitionWindow::Mode mode = TextRecognitionWindow::Mode::Text);
-// 取图前检查，缺少模型时让用户保留当前选区。
-bool check_formula_model(QWidget *parent);
+// 取图前检查，缺少模型时让用户保留当前选区。提示里的「去下载」先调 leaving（截图借此关掉自己），
+// 再打开模型管理。
+bool check_formula_model(QWidget *parent, std::function<void()> leaving = {});
+// 打开「管理 OCR 模型」；由 MainApp 设置，截图和钉图够不到设置窗口。未设置时按钮什么也不做。
+void set_formula_model_opener(std::function<void()> opener);
 void recognize_formula_image(const QImage &image, bool copy_directly, const std::optional<QRect> &anchor = std::nullopt);
 // Recognizes image and copies the text, reporting only next to the cursor; used
 // when the "copy recognized text directly" shortcut behaviour is on. A table is copied

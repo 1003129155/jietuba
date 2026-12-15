@@ -83,9 +83,15 @@ void build_appearance_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
 // Opens the model manager; file changes take effect at once, and the OCR list is refilled
 // afterwards with the item that was selected before.
 void open_model_manager(SettingsDialog *dialog) {
+    if (auto *open = dialog->attr<PpocrModelDialog>("_ppocr_model_dialog")) {
+        open->raise();
+        open->activateWindow();
+        return;
+    }
     auto *combo = dialog->attr<QComboBox>("ocr_engine_combo");
     GuardedDialog<PpocrModelDialog> guarded(dialog);
     auto *window = guarded.get();
+    dialog->set_attr("_ppocr_model_dialog", window);
     QObject::connect(window, &PpocrModelDialog::model_removed, dialog, [dialog, window](const QString &model_id) { on_model_removed(dialog, window, model_id); });
     QObject::connect(window, &PpocrModelDialog::models_changed, dialog, dialog->ocr_refresh);
     exec_dialog(window);
@@ -136,6 +142,10 @@ void apply_ocr_install_state(SettingsDialog *dialog) {
     }
     if (auto *toggle = dialog->attr_widget("ocr_enable_toggle")) toggle->setEnabled(available);
 }
+}
+
+void open_ocr_model_manager(SettingsDialog *dialog) {
+    if (dialog->has_attr("ocr_engine_combo")) open_model_manager(dialog);
 }
 
 void ensure_ocr_refresh(SettingsDialog *dialog) {

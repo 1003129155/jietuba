@@ -336,8 +336,13 @@ OverlayTranslationSession *ActionTools::overlay_translation() {
 }
 
 void ActionTools::handle_text_recognize(bool formula) {
-    // 缺模型时保留选区，也不改写上次截图区域。
-    if (formula && !check_formula_model(parent_window)) return;
+    // 缺模型时保留选区，也不改写上次截图区域；去下载时结束截图，设置窗口显示不到截图之上。
+    const QPointer<QWidget> window = parent_window;
+    if (formula && !check_formula_model(parent_window, [window] {
+            if (auto *host = dynamic_cast<ActionHost *>(window.data())) host->cleanup_and_close();
+            else if (window) window->close();
+        }))
+        return;
     const auto image = selection_base_image();
     if (image.isNull()) return;
     // The result window is placed by the selection, read before the capture closes.
