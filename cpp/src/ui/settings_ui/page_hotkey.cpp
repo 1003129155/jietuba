@@ -95,7 +95,6 @@ const std::vector<GlobalRow> &GLOBAL_HOTKEY_ROWS() {
         {"clipboard", "clipboard_hotkey_edit", "Clipboard", FluentIcon::Paste},
         {"translation", "translation_hotkey_edit", "Translation", FluentIcon::Language},
         {"screen_annotation", "screen_annotation_hotkey_edit", "Screen Annotation", FluentIcon::Brush},
-        {"formula", "formula_hotkey_edit", "Recognize formula", QStringLiteral("formula.svg")},
         {"fullscreen_capture", "fullscreen_capture_hotkey_edit", "Full-Screen Capture", FluentIcon::FullScreen, true},
     };
     return rows;

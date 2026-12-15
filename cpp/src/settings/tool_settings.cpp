@@ -257,7 +257,6 @@ const std::vector<GlobalHotkeyFunction> &GLOBAL_HOTKEY_FUNCTIONS() {
         {"pin_clipboard", "pin_clipboard_hotkey", "clipboard/pin_hotkey"},
         {"translation", "translation_hotkey", "app/translation_hotkey"},
         {"screen_annotation", "screen_annotation_hotkey", "app/screen_annotation_hotkey"},
-        {"formula", "formula_hotkey", "app/formula_hotkey"},
         {"fullscreen_capture", "fullscreen_capture_hotkey", "app/fullscreen_capture_hotkey"},
     };
     return functions;

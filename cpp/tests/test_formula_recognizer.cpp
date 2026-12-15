@@ -44,13 +44,15 @@ QImage frame(Qt::GlobalColor color = Qt::white) {
 class FormulaTests : public QObject {
     Q_OBJECT
 private slots:
-    void reuse_unload_and_reopen() {
+    void each_request_loads_and_unloads_the_model() {
         Counts counts;
-        FormulaRecognizer service(nullptr, 400, 5000, fake(counts));
+        FormulaRecognizer service(nullptr, 5000, fake(counts));
         QStringList replies;
+        QList<int> closed_at_reply;
         auto receive = [&](QString text) {
             QVERIFY(QThread::isMainThread());
             replies << text;
+            closed_at_reply << counts.closed.load();
         };
         QVERIFY(!service.recognize({}, receive));
         QCOMPARE(counts.opened.load(), 0);
@@ -60,18 +62,15 @@ private slots:
         QVERIFY(service.recognize(frame(), receive));
         QTRY_COMPARE(replies.size(), 2);
         QCOMPARE(replies.first(), QStringLiteral("e^{i\\pi} + 1 = 0"));
-        QCOMPARE(counts.opened.load(), 1);
-        QTRY_COMPARE(counts.closed.load(), 1);
-        QVERIFY(service.recognize(frame(), receive));
-        QTRY_COMPARE(replies.size(), 3);
         QCOMPARE(counts.opened.load(), 2);
+        QCOMPARE(closed_at_reply, (QList<int>{1, 2})); // 回调前模型已卸载。
         QVERIFY(!counts.ran_on_gui.load());
     }
 
     void exceptions_release_the_session_and_allow_retry() {
         Counts counts;
         int attempts = 0;
-        FormulaRecognizer service(nullptr, 30000, 5000, [&]() -> FormulaRecognizer::Engine {
+        FormulaRecognizer service(nullptr, 5000, [&]() -> FormulaRecognizer::Engine {
             if (++attempts == 1) throw std::runtime_error("open failed");
             auto engine = fake(counts)();
             if (attempts == 2)
@@ -85,14 +84,14 @@ private slots:
             QVERIFY(!service.busy());
             QCOMPARE(replies.last().isEmpty(), i < 3);
             QVERIFY(service.failure() == (i < 3 ? FormulaRecognizer::Failure::Model : FormulaRecognizer::Failure::None));
-            QCOMPARE(counts.closed.load(), i == 1 ? 0 : 1);
+            QCOMPARE(counts.closed.load(), i == 1 ? 0 : i - 1);
         }
         QCOMPARE(counts.opened.load(), 2);
     }
 
     void failure_tells_a_missing_model_from_an_unrecognized_image() {
         bool loads = false;
-        FormulaRecognizer service(nullptr, 30000, 5000, [&]() -> FormulaRecognizer::Engine {
+        FormulaRecognizer service(nullptr, 5000, [&]() -> FormulaRecognizer::Engine {
             if (!loads) return {};
             return [](const QImage &, const std::atomic_bool &) { return QString(); };
         });
@@ -106,45 +105,20 @@ private slots:
         QVERIFY(service.failure() == (FormulaRecognizer::Failure::Recognition));
     }
 
-    void removal_releases_warm_model_and_leaves_expired_worker_asleep() {
-        QTemporaryDir models;
-        QVERIFY(models.isValid());
-        ppocr_models::set_models_root_for_test(models.path());
-        const auto restore = qScopeGuard([] { ppocr_models::set_models_root_for_test({}); });
+    void each_completion_trims_after_the_model_is_unloaded() {
         Counts counts;
-        QPointer<QThread> worker;
-        FormulaRecognizer service(nullptr, 500, 5000, [&] {
-            worker = QThread::currentThread();
-            return fake(counts)();
+        std::atomic_int trims{}, closed_at_trim{-1};
+        set_trim_for_test([&] {
+            closed_at_trim = counts.closed.load();
+            ++trims;
         });
-        QVERIFY(service.recognize(frame(), [](QString) {}));
-        QTRY_VERIFY(!service.busy());
-        emit model_downloads()->models_changed();
-        QTRY_COMPARE(counts.closed.load(), 1);
-        QVERIFY(service.recognize(frame(), [](QString) {}));
-        QTRY_VERIFY(!service.busy());
-        QVERIFY(worker && worker->wait(5000));
-        QCOMPARE(counts.closed.load(), 2);
-        // Qt 复用过期的池线程对象。已卸载时，通知不应让它再次启动。
-        QSignalSpy restarted(worker, &QThread::started);
-        emit model_downloads()->models_changed();
-        QVERIFY(!worker->isRunning());
-        QCOMPARE(restarted.size(), 0);
-    }
-
-    void completion_and_idle_unload_each_request_a_working_set_trim() {
-        auto trimmed = std::make_shared<std::atomic_int>(0);
-        set_trim_for_test([trimmed] { ++*trimmed; });
         const auto restore = qScopeGuard([] { set_trim_for_test({}); });
-        Counts counts;
-        FormulaRecognizer service(nullptr, 3500, 5000, fake(counts));
-        QVERIFY(service.recognize(frame(), [](QString) {}));
-        QTRY_VERIFY(!service.busy());
-        QTRY_COMPARE(trimmed->load(), 1);
-        QCOMPARE(counts.closed.load(), 0); // 收缩工作集不卸载热模型。
-        QTRY_COMPARE(counts.closed.load(), 1);
-        QTRY_COMPARE(trimmed->load(), 2); // 无需再次截图，卸载后也会收缩。
-        QCOMPARE(counts.opened.load(), 1);
+        FormulaRecognizer service(nullptr, 5000, fake(counts));
+        for (int i = 1; i <= 2; ++i) {
+            QVERIFY(service.recognize(frame(), [](QString) {}));
+            QTRY_COMPARE(trims.load(), i);
+            QCOMPARE(closed_at_trim.load(), i);
+        }
     }
 
     void cancel_timeout_remove_and_retry() {
@@ -153,9 +127,11 @@ private slots:
         ppocr_models::set_models_root_for_test(models.path());
         const auto restore = qScopeGuard([] { ppocr_models::set_models_root_for_test({}); });
         Counts counts;
-        FormulaRecognizer service(nullptr, 5000, 1000, fake(counts));
+        FormulaRecognizer service(nullptr, 1000, fake(counts));
         QStringList replies;
         auto receive = [&](QString text) { replies << text; };
+        emit model_downloads()->models_changed(); // 空闲时移除模型无事可做。
+        QVERIFY(service.failure() == FormulaRecognizer::Failure::None);
         QVERIFY(service.recognize(frame(Qt::red), receive));
         QVERIFY(counts.entered.tryAcquire(1, 5000));
         service.cancel();
@@ -179,13 +155,14 @@ private slots:
         QVERIFY(service.recognize(frame(), receive));
         QTRY_COMPARE(replies.size(), 4);
         QVERIFY(!replies.last().isEmpty());
+        QCOMPARE(counts.closed.load(), counts.opened.load());
     }
 
     void shutdown_joins_inflight_inference() {
         Counts counts;
         bool delivered = false;
         {
-            FormulaRecognizer service(nullptr, 30000, 5000, fake(counts));
+            FormulaRecognizer service(nullptr, 5000, fake(counts));
             QVERIFY(service.recognize(frame(Qt::red), [&](QString) { delivered = true; }));
             QVERIFY(counts.entered.tryAcquire(1, 5000));
         }

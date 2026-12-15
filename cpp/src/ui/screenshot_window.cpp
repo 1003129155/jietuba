@@ -616,8 +616,7 @@ void ScreenshotWindow::on_selection_confirmed() {
         });
     }
     const bool overlay_translation = action == "translate" && config_manager && config_manager->get_screenshot_translate_mode() != "compare";
-    // 公式模型缺失时仍可在原选区使用工具栏。
-    if (runs_action && !overlay_translation && action != "formula") return;
+    if (runs_action && !overlay_translation) return;
     toolbar->show();
     // Raised only, not activated.
     toolbar->raise();
@@ -641,7 +640,6 @@ void ScreenshotWindow::run_action_after_selection(const QString &action) {
         else if (action == "pin" || action == "copy_pin") action_handler->handle_pin();
         else if (action == "quick_save") action_handler->handle_quick_save();
         else if (action == "ocr") action_handler->handle_text_recognize();
-        else if (action == "formula") action_handler->handle_capture_action("formula_recognize");
         else if (action == "scan_code") action_handler->handle_scan_code();
     }
 }

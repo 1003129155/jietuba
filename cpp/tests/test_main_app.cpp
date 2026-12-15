@@ -572,7 +572,7 @@ private slots:
         auto *config = main_app_->config_manager;
         config->set_app_setting("global_hotkeys_disabled", false);
         config->set_global_hotkeys("pin_clipboard", {"ctrl+alt+shift+f15", "", "", ""});
-        config->set_global_hotkeys("formula", {"", "ctrl+alt+shift+f16", "", ""});
+        config->set_global_hotkeys("screen_annotation", {"", "ctrl+alt+shift+f16", "", ""});
         main_app_->update_hotkey();
         QVERIFY(ShortcutManager::instance()->has_registered_hotkeys());
         QVERIFY(!system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F15));
@@ -588,7 +588,7 @@ private slots:
         QVERIFY(!ShortcutManager::instance()->global_hotkeys_suppressed());
         QVERIFY(!system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F15));
         QVERIFY(!system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F16));
-        config->set_global_hotkeys("formula", {"", "", "", ""});
+        config->set_global_hotkeys("screen_annotation", {"", "", "", ""});
         config->set_global_hotkeys("pin_clipboard", {"", "", "", ""});
         main_app_->update_hotkey();
     }

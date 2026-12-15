@@ -373,7 +373,6 @@ void MainApp::update_hotkey(bool show_error) {
     // Pinning prefers the system clipboard's image, so it is useful with history turned off.
     functions.emplace_back("pin_clipboard", tr_text("Pin Clipboard Image"), [this] { pin_clipboard_image(); });
     functions.emplace_back("screen_annotation", tr_text("Screen Annotation"), [this] { toggle_screen_annotation(); });
-    functions.emplace_back("formula", tr_text("Recognize formula"), [this] { request_screenshot({.action = "formula"}); });
     functions.emplace_back("fullscreen_capture", tr_text("Full-Screen Capture"), [this] { capture_full_screen(); });
 
     std::vector<std::pair<QString, QString>> failed_hotkeys;

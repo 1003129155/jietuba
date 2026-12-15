@@ -1535,7 +1535,6 @@ private slots:
         const auto edits = slots_of(dialog, "fullscreen_capture_hotkey_edit");
         QCOMPARE(texts_of(edits), QStringList({"", "", "", ""}));
         for (auto *edit : edits) QVERIFY(edit->hook_first());
-        for (auto *edit : slots_of(dialog, "formula_hotkey_edit")) QVERIFY(!edit->hook_first());
         QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/fullscreen_capture_hotkey_4"));
         QPointer<GlobalHotkeysDialog> window = open_hotkeys_dialog(dialog, "fullscreen_capture", false);
         QVERIFY(window);
@@ -1920,29 +1919,17 @@ private slots:
         config_->set_global_hotkeys("clipboard", {"", "", "", ""});
     }
 
-    void formulaHotkeysStartEmptyPreserveConflictsAndRoundTrip() {
+    void formulaShortcutsStartEmptyAndRoundTrip() {
         QSettings settings(dir_.filePath("formula-keys.ini"), QSettings::IniFormat);
         settings.clear();
-        settings.setValue("app/translation_hotkey", "ctrl+alt+shift+f6");
         ToolSettingsManager config(settings);
         SettingsDialog dialog(&config, config.get_hotkey());
-        const QStringList empty{"", "", "", ""};
-        QCOMPARE(texts_of(slots_of(dialog, "formula_hotkey_edit")), empty);
-        auto *edit = dialog.attr<HotkeyEdit>("formula_hotkey_edit_4");
-        answer_next(false);
-        edit->setText("ctrl+alt+shift+f6");
-        QVERIFY(edit->text().isEmpty());
-        edit->setText("ctrl+alt+shift+f7");
+        QVERIFY(!dialog.attr<HotkeyEdit>("formula_hotkey_edit"));
         auto *inapp = dialog.inapp_edit("inapp_formula_recognize");
         QVERIFY(inapp && inapp->text().isEmpty());
         inapp->setText("ctrl+f8");
         QVERIFY(dialog.apply_settings());
         QCOMPARE(config.get_inapp_shortcut("inapp_formula_recognize"), QString("ctrl+f8"));
-        QCOMPARE(config.get_global_hotkeys("translation").first(), QString("ctrl+alt+shift+f6"));
-        settings.sync();
-        QSettings reopened(settings.fileName(), QSettings::IniFormat);
-        QCOMPARE(ToolSettingsManager(reopened).get_global_hotkeys("formula").last(), edit->text());
-        QCOMPARE(settings_transfer::read_settings_file(settings.fileName()).value("app/formula_hotkey_4").toString(), edit->text());
         QVERIFY(settings_transfer::IMPORTED_KEYS().contains("inapp/inapp_formula_recognize"));
         QCOMPARE(get_capture_mouse_binding(&config, "formula_recognize"), QString());
         QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/mouse_capture_formula_recognize"));
@@ -1950,9 +1937,7 @@ private slots:
         auto *mouse = qobject_cast<MouseBindingEditor *>(dialog.behavior_control("mouse_capture_formula_recognize"));
         QVERIFY(mouse && mouse->currentData().isEmpty());
         mouse->setBinding("ctrl+right");
-        edit->setText("");
         QVERIFY(dialog.apply_settings());
-        QCOMPARE(config.get_global_hotkeys("formula"), empty);
         QCOMPARE(get_capture_mouse_binding(&config, "formula_recognize"), QString("ctrl+right"));
         QCOMPARE(get_capture_mouse_binding(&config, "close"), QString("right"));
     }
@@ -3361,12 +3346,12 @@ private slots:
         config_->set_hotkey_2("");
     }
 
-    void wizardReservesFormulaAndOtherHiddenHotkeys() {
-        QSettings settings(dir_.filePath("wizard-formula.ini"), QSettings::IniFormat);
+    void wizardReservesHiddenHotkeys() {
+        QSettings settings(dir_.filePath("wizard-hidden.ini"), QSettings::IniFormat);
         settings.clear();
         ToolSettingsManager config(settings);
-        const QStringList formula{"ctrl+alt+f9", "", "", "ctrl+f10"};
-        config.set_global_hotkeys("formula", formula);
+        const QStringList fullscreen{"ctrl+alt+f9", "", "", "ctrl+f10"};
+        config.set_global_hotkeys("fullscreen_capture", fullscreen);
         config.set_hotkey_2("f1");
         HotkeyPage page(&config);
         auto *capture = page.findChild<HotkeyEdit *>();
@@ -3381,7 +3366,7 @@ private slots:
         QVERIFY(capture->validation_error().isEmpty());
         page.save();
         QCOMPARE(config.get_hotkey(), QString("ctrl+f11"));
-        QCOMPARE(config.get_global_hotkeys("formula"), formula);
+        QCOMPARE(config.get_global_hotkeys("fullscreen_capture"), fullscreen);
         QCOMPARE(config.get_hotkey_2(), QString("f1"));
     }
 

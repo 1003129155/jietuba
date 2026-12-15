@@ -1748,34 +1748,6 @@ private slots:
         QVERIFY(!window->session_active());
     }
 
-    void globalFormulaSelectionKeepsToolbarOnFailure() {
-        ppocr_models::set_models_root_for_test(dir_.filePath("no-formula-model"));
-        const auto restore = qScopeGuard([] { ppocr_models::set_models_root_for_test({}); });
-        auto *window = open();
-        window->set_action_after_selection("formula");
-        drag(window, QPoint(50, 40), QPoint(249, 189));
-        QTRY_VERIFY(window->findChild<StandardDialog *>());
-        window->findChild<StandardDialog *>()->close();
-        QVERIFY(window->session_active());
-        QVERIFY(window->scene->selection_model->is_confirmed());
-        QVERIFY(window->toolbar->isVisible());
-
-        // 自动框选的第一击已触发公式识别，第二击不能再执行双击绑定。
-        config_->set_app_setting("mouse_capture_copy", "");
-        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
-        window = open();
-        window->set_action_after_selection("formula");
-        window->view->smart_selection_enabled = true;
-        window->view->window_finder = std::make_unique<WindowFinder>();
-        window->view->window_finder->windows = {{100, {50, 40, 250, 190}, "fixture"}};
-        const QPoint point(120, 100);
-        click(window, point);
-        QTRY_VERIFY(window->findChild<StandardDialog *>());
-        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, point, Qt::LeftButton);
-        QVERIFY(window->session_active());
-        QVERIFY(saved_files().isEmpty());
-    }
-
     void inAppFormulaShortcutRequiresAConfirmedSelection() {
         ppocr_models::set_models_root_for_test(dir_.filePath("no-formula-model"));
         const auto restore = qScopeGuard([&] {

@@ -1937,7 +1937,7 @@ private slots:
         });
         install_formula_fixture(models.path());
         std::atomic_int calls{};
-        FormulaRecognizer worker(nullptr, 3000, 5000, [&] {
+        FormulaRecognizer worker(nullptr, 5000, [&] {
             return [&](const QImage &image, const std::atomic_bool &) -> QString {
                 ++calls;
                 return image == plain_image() ? QStringLiteral("x^{2}") : QString();
@@ -2020,7 +2020,7 @@ private slots:
         });
         install_formula_fixture(models.path());
         std::atomic_int calls{};
-        FormulaRecognizer worker(nullptr, 1000, 10000, [&] {
+        FormulaRecognizer worker(nullptr, 10000, [&] {
             return [&](const QImage &, const std::atomic_bool &cancelled) -> QString {
                 if (++calls == 1) return {};
                 while (!cancelled.load()) QThread::msleep(2);
@@ -2052,7 +2052,7 @@ private slots:
 
     void formulaDirectCopyDoesNotOverwriteANewerCopy() {
         std::atomic_int calls{};
-        FormulaRecognizer worker(nullptr, 1000, 5000, [&] {
+        FormulaRecognizer worker(nullptr, 5000, [&] {
             return [&](const QImage &, const std::atomic_bool &cancelled) -> QString {
                 if (++calls == 1) return "x^{2}";
                 while (!cancelled.load()) QThread::msleep(2);

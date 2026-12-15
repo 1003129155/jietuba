@@ -1,7 +1,6 @@
 #pragma once
 #include <QImage>
 #include <QThreadPool>
-#include <QThreadStorage>
 #include <QTimer>
 #include <atomic>
 #include <functional>
@@ -15,7 +14,7 @@ public:
     using Open = std::function<Engine()>;
     // 结果为空的原因：模型打不开或已移除；或这张图没认出公式，超时也算这一类。
     enum class Failure { None, Model, Recognition };
-    explicit FormulaRecognizer(QObject *parent = nullptr, int idle_ms = 30000, int timeout_ms = 30000, Open open = {});
+    explicit FormulaRecognizer(QObject *parent = nullptr, int timeout_ms = 30000, Open open = {});
     ~FormulaRecognizer() override;
     bool recognize(const QImage &image, Result done);
     bool busy() const { return bool(done_); }
@@ -27,13 +26,11 @@ public:
 private:
     void abort(bool report);
     void shutdown();
-    QThreadStorage<std::shared_ptr<Engine>> engine_;
     QThreadPool pool_;
     QTimer timeout_;
     Open open_;
     Result done_;
     std::shared_ptr<std::atomic_bool> cancelled_;
-    std::weak_ptr<Engine> cached_;
     Failure failure_ = Failure::None;
 };
 

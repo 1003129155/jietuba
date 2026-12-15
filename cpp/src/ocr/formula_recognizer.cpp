@@ -58,12 +58,10 @@ FormulaRecognizer::Engine open_formula() {
 }
 }
 
-FormulaRecognizer::FormulaRecognizer(QObject *parent, int idle_ms, int timeout_ms, Open open)
+FormulaRecognizer::FormulaRecognizer(QObject *parent, int timeout_ms, Open open)
     : QObject(parent), open_(open ? std::move(open) : Open(open_formula)) {
-    // 专属单线程复用推理会话。空闲退出时 Qt 一并销毁该线程的本地模型。
     pool_.setObjectName("JietubaFormula");
     pool_.setMaxThreadCount(1);
-    pool_.setExpiryTimeout(idle_ms);
     timeout_.setSingleShot(true);
     timeout_.setInterval(timeout_ms);
     connect(&timeout_, &QTimer::timeout, this, [this] {
@@ -71,7 +69,7 @@ FormulaRecognizer::FormulaRecognizer(QObject *parent, int idle_ms, int timeout_m
         abort(true);
     });
     connect(model_downloads(), &ModelDownloads::models_changed, this, [this] {
-        if ((busy() || !cached_.expired()) && !ppocr_models::formula_installed()) {
+        if (busy() && !ppocr_models::formula_installed()) {
             failure_ = Failure::Model;
             abort(true);
         }
@@ -98,8 +96,6 @@ void FormulaRecognizer::abort(bool report) {
     auto done = std::exchange(done_, {});
     cancelled_->store(true);
     pool_.clear(); // 新选区最多排在当前正在取消的一次推理之后。
-    pool_.start([this] { engine_.localData().reset(); });
-    cached_.reset();
     if (report && done) done({});
 }
 
@@ -109,32 +105,21 @@ bool FormulaRecognizer::recognize(const QImage &image, Result done) {
     auto stop = cancelled_ = std::make_shared<std::atomic_bool>(false);
     timeout_.start();
     pool_.start([this, stop, image] {
-        auto &engine = engine_.localData();
         QString latex;
         auto failure = Failure::Recognition;
         try {
-            if (!engine && !stop->load()) {
-                auto opened = open_();
-                if (!opened) failure = Failure::Model;
-                if (opened) engine.reset(new Engine(std::move(opened)), [this](Engine *session) {
-                    delete session;
-                    // 卸载也会重新触碰内存页。回到主线程复用收缩定时器，跳过已开始的新会话。
-                    QMetaObject::invokeMethod(this, [this] {
-                        if (!busy() && cached_.expired()) request_trim_working_set();
-                    }, Qt::QueuedConnection);
-                });
-            }
-            if (engine && !stop->load()) latex = (*engine)(image, *stop);
+            // 公式识别不常用，模型不常驻：每次加载，识别完随 engine 析构卸载，再回主线程。
+            const Engine engine = stop->load() ? Engine{} : open_();
+            if (!engine) failure = Failure::Model;
+            if (engine && !stop->load()) latex = engine(image, *stop);
         } catch (const std::exception &e) {
-            engine.reset();
             failure = Failure::Model;
             log_error(T("公式识别失败: {e}", {{"e", QString::fromUtf8(e.what())}}), "OCR");
         }
-        QMetaObject::invokeMethod(this, [this, stop, latex, failure, cached = std::weak_ptr<Engine>(engine)] {
+        QMetaObject::invokeMethod(this, [this, stop, latex, failure] {
             if (stop != cancelled_) return; // 新选区已接管，丢弃旧回调。
             request_trim_working_set(); // 与文字 OCR 共用空闲收缩与抓屏忙时延期机制。
             if (stop->load()) return;
-            cached_ = cached; // 弱引用随线程退出失效，移除模型时无需唤醒已退出的线程。
             timeout_.stop();
             failure_ = latex.isEmpty() ? failure : Failure::None;
             std::exchange(done_, {})(latex);
