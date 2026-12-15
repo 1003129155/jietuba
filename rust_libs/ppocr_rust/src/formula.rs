@@ -12,6 +12,7 @@ use std::{collections::HashMap, fs, path::Path};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const SIDE: usize = 384;
+const UNRECOGNIZED: &str = "未识别到有效公式";
 const MAX_TOKENS: usize = 512;
 // 该模型以结束符作为解码器的首个输入。
 const EOS: usize = 2;
@@ -100,6 +101,47 @@ fn preprocess(rgb: &[u8], width: u32, height: u32, stride: usize) -> Result<Vec<
     Ok(input)
 }
 
+// 没有内容的图，模型也会输出成串的符号。与背景色明显不同的像素太少时直接判为没有公式。
+fn blank(rgb: &[u8], width: u32, height: u32, stride: usize) -> bool {
+    let pixels = || {
+        (0..height as usize)
+            .flat_map(move |y| rgb[y * stride..y * stride + width as usize * 3].chunks_exact(3))
+    };
+    let mut histograms = [[0usize; 256]; 3];
+    for p in pixels() {
+        for channel in 0..3 {
+            histograms[channel][p[channel] as usize] += 1;
+        }
+    }
+    // 各通道的中位数作背景色，深色背景同样适用。
+    let half = (width as usize * height as usize).div_ceil(2);
+    let background = histograms.map(|histogram| {
+        let mut seen = 0;
+        histogram
+            .iter()
+            .position(|&count| {
+                seen += count;
+                seen >= half
+            })
+            .unwrap_or(0) as i32
+    });
+    pixels()
+        .filter(|p| (0..3).any(|c| (p[c] as i32 - background[c]).abs() > 48))
+        .nth(7)
+        .is_none()
+}
+
+// 认不出的内容会让解码陷入循环：末尾同一小段连续重复 16 次即判为没有公式。
+fn looping(text: &[u8]) -> bool {
+    const TIMES: usize = 16;
+    (1..=32).any(|unit| {
+        text.len() >= unit * TIMES && {
+            let tail = &text[text.len() - unit * TIMES..];
+            tail.chunks_exact(unit).all(|chunk| chunk == &tail[..unit])
+        }
+    })
+}
+
 impl Formula {
     pub fn open(dir: &Path) -> Result<Self> {
         if !crate::engine::runtime_loaded() {
@@ -132,8 +174,11 @@ impl Formula {
             }
         };
         check_cancel()?;
-        let input =
-            Tensor::from_array(([1, 3, SIDE, SIDE], preprocess(rgb, width, height, stride)?))?;
+        let pixels = preprocess(rgb, width, height, stride)?;
+        if blank(rgb, width, height, stride) {
+            return Err(UNRECOGNIZED.into());
+        }
+        let input = Tensor::from_array(([1, 3, SIDE, SIDE], pixels))?;
         check_cancel()?;
         let encoded = self.encoder.run(ort::inputs![input])?;
         let hidden = encoded
@@ -174,13 +219,16 @@ impl Formula {
             if id == EOS {
                 let result = std::str::from_utf8(&text)?.trim();
                 if result.is_empty() || result.contains('\0') {
-                    return Err("未识别到有效公式".into());
+                    return Err(UNRECOGNIZED.into());
                 }
                 return Ok(format_latex(result));
             }
             if id >= 5 {
                 // 跳过词表开头的特殊符号。
                 text.extend_from_slice(&self.vocab[id]);
+                if looping(&text) {
+                    return Err(UNRECOGNIZED.into());
+                }
             }
             // 第一步同时产生编码器和解码器 KV，之后只覆盖解码器 KV，张量直接移交。
             for (name, value) in outputs {
@@ -333,6 +381,44 @@ mod tests {
         );
         assert!(preprocess(&[0; 6], 1, 2, 4).is_err());
         assert!(preprocess(&[0; 6], 1, 2, 2).is_err());
+    }
+
+    #[test]
+    fn nearly_uniform_images_are_blank() {
+        let white = vec![255u8; 30 * 10 * 3];
+        assert!(blank(&white, 30, 10, 90));
+        let noisy: Vec<u8> = (0..30 * 10 * 3).map(|i| 20 + (i % 7) as u8 * 5).collect();
+        assert!(blank(&noisy, 30, 10, 90));
+        let mut marked = white.clone();
+        marked[..7 * 3].fill(0);
+        assert!(blank(&marked, 30, 10, 90));
+        marked[7 * 3..8 * 3].fill(0);
+        assert!(!blank(&marked, 30, 10, 90));
+        // 行尾填充不算像素。
+        let mut padded = vec![255u8; 8 * 16];
+        for row in padded.chunks_exact_mut(16) {
+            row[12..].fill(0);
+        }
+        assert!(blank(&padded, 4, 8, 16));
+    }
+
+    #[test]
+    fn only_long_repetition_counts_as_looping() {
+        let unit = r"\chi _ { \pm } ";
+        assert!(!looping(unit.repeat(15).as_bytes()));
+        assert!(looping(format!(r"\fbox{{ {}", unit.repeat(16)).as_bytes()));
+        assert!(looping(r"\pm ".repeat(16).as_bytes()));
+        let matrix = format!(
+            r"\begin{{matrix}}{}\end{{matrix}}",
+            ([r"0 & "; 9].concat() + r"0 \\ ").repeat(10)
+        );
+        let sum = (1..=40)
+            .map(|i| format!("a_{{{i}}} x^{{{i}}}"))
+            .collect::<Vec<_>>()
+            .join(" + ");
+        for formula in [matrix, sum] {
+            assert!((1..=formula.len()).all(|end| !looping(&formula.as_bytes()[..end])));
+        }
     }
 
     #[test]
