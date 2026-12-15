@@ -729,6 +729,11 @@ private slots:
         QVERIFY(toolbar.width() < baseline_width);
         QVERIFY(toolbar.text_btn->isHidden() || toolbar.text_btn->parentWidget() != &toolbar);
         QVERIFY(toolbar.pin_btn->x() < toolbar.pen_btn->x());
+        // Confirm takes the position it was given, here ahead of save.
+        tl::save_layout(*config_, layout_with("confirm", fewer));
+        toolbar.reload_layout();
+        QVERIFY(toolbar.confirm_btn->isVisible());
+        QVERIFY(toolbar.confirm_btn->x() < toolbar.save_btn->x());
         // A hidden tool still works when selected another way.
         toolbar.select_tool("text");
         QCOMPARE(toolbar.current_tool, std::optional<QString>("text"));
@@ -1176,17 +1181,12 @@ private slots:
         QVERIFY(list);
         QMap<QString, ToolbarLayoutRow *> rows;
         for (auto *row : list->rows()) rows[static_cast<ToolbarLayoutRow *>(row)->key] = static_cast<ToolbarLayoutRow *>(row);
-        // Confirm is locked and not listed.
-        QVERIFY(!rows.contains("confirm"));
-        QCOMPARE(rows.size(), tl::default_order().size() - 1);
+        QCOMPARE(rows.size(), tl::default_order().size());
         drag_grip(rows["pin"], list->rows().first()->mapToGlobal(QPoint(0, 1)).y());
         rows["mosaic"]->set_mode(tl::MORE);
         QCOMPARE(rows["mosaic"]->mode(), tl::MORE);
         const auto entries = dialog.entries();
-        QStringList keys;
-        for (const auto &entry : entries) keys << entry.toArray()[0].toString();
-        keys.removeAll("confirm");
-        QCOMPARE(keys.first(), QString("pin"));
+        QCOMPARE(entries.first().toArray()[0].toString(), QString("pin"));
         QCOMPARE(entries.size(), tl::default_order().size());
         // The dialog fits its rows on screen.
         QVERIFY(dialog.height() <= QGuiApplication::primaryScreen()->availableGeometry().height());
@@ -1196,8 +1196,33 @@ private slots:
         QCOMPARE(dialog.entries(), tl::default_layout());
     }
 
+    // A button that must stay on the toolbar can still be moved: only its visibility is fixed.
+    void alwaysShownButtonsCanBeReordered() {
+        const QList<std::pair<const tl::LayoutProfile *, QString>> cases = {{&tl::SCREENSHOT, "confirm"}, {&tl::ANNOTATION, "annotation_exit"}};
+        for (const auto &[profile, key] : cases) {
+            QMap<QString, QIcon> icons;
+            for (const auto &name : profile->order) icons[name] = QIcon();
+            ToolbarLayoutDialog dialog(tl::default_layout(*profile), icons, nullptr, *profile);
+            dialog.show();
+            QApplication::processEvents();
+            auto *list = dialog.findChild<ReorderableRowList *>();
+            const auto rows = dialog_rows(dialog);
+            QVERIFY2(rows.contains(key), qPrintable(key));
+            auto *row = rows[key];
+            QVERIFY(!row->combo->isEnabled());
+            QCOMPARE(row->mode(), tl::SHOW);
+            QVERIFY(rows[profile->order.first()]->combo->isEnabled());
+            drag_grip(row, list->rows().first()->mapToGlobal(QPoint(0, 1)).y());
+            const auto entries = dialog.entries();
+            QCOMPARE(entries.first().toArray(), (QJsonArray{key, tl::SHOW}));
+            QCOMPARE(entries.size(), profile->order.size());
+            button_with_text(&dialog, "Restore defaults")->click();
+            QCOMPARE(dialog.entries(), tl::default_layout(*profile));
+        }
+    }
+
     void everyConfigurableButtonHasARowName() {
-        for (const auto *profile : {&tl::SCREENSHOT, &tl::PIN}) {
+        for (const auto *profile : {&tl::SCREENSHOT, &tl::PIN, &tl::ANNOTATION}) {
             QMap<QString, QIcon> icons;
             for (const auto &key : profile->order) icons[key] = QIcon();
             ToolbarLayoutDialog dialog(tl::default_layout(*profile), icons, nullptr, *profile);

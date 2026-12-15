@@ -14,7 +14,7 @@ inline const QString SHOW = "show";  // always on the toolbar
 inline const QString MORE = "more";  // folded into the "..." popup
 inline const QString HIDE = "hide";  // always hidden
 // Layout rules of one toolbar. order: every configurable button, also the default order; default_more:
-// folded into "..." by default, the rest shown; locked: always shown and absent from the adjust dialog;
+// folded into "..." by default, the rest shown; locked: always shown, only their position can be changed;
 // setting_key: where the layout is stored.
 struct LayoutProfile {
     QStringList order;
@@ -23,7 +23,7 @@ struct LayoutProfile {
     QString setting_key;
     QString default_mode(const QString &key) const { return default_more.contains(key) ? MORE : SHOW; }
 };
-// Confirm is always shown and not adjustable: a capture must always have a way to finish.
+// Confirm is always shown: a capture must always have a way to finish.
 extern const LayoutProfile SCREENSHOT;
 // Pins have none of the capture-only buttons (long screenshot, recording, cancel, pin, confirm) and add copy.
 // The buttons shown by default and their order match the capture default, so a button is found in the same place.

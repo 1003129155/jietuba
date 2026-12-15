@@ -28,15 +28,13 @@ class ToolbarLayoutDialog : public FluentDialog {
 public:
     ToolbarLayoutDialog(const QJsonArray &layout, const QMap<QString, QIcon> &icons, QWidget *parent = nullptr,
                         const toolbar_layout::LayoutProfile &profile = toolbar_layout::SCREENSHOT);
-    // The edited layout; locked buttons go back to their positions from when the dialog was filled.
     QJsonArray entries() const;
 private:
     void fill(const QJsonArray &layout);
-    // Shows every adjustable row; the list scrolls only past the screen's available height.
+    // Shows every row; the list scrolls only past the screen's available height.
     void fit_height_to_rows();
     const toolbar_layout::LayoutProfile &profile_;
     ReorderableRowList *list_ = nullptr;
     QMap<QString, ToolbarLayoutRow *> rows_;
-    std::vector<std::pair<int, QString>> locked_slots_;
 };
 }
