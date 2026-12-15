@@ -27,6 +27,7 @@
 #include "ui/screenshot_countdown.h"
 #include "ui/screenshot_window.h"
 #include "ui/settings_ui/dialog.h"
+#include "core/clipboard_utils.h"
 #include "ui/toolbar.h"
 #include "ui/update_dialog.h"
 #include "ui/welcome/wizard.h"
@@ -1067,6 +1068,16 @@ private slots:
         const QString text = QString::fromUtf8(crash_log.readAll());
         QVERIFY(text.contains("ThrowingTask"));
         QVERIFY(text.contains("thrown by a background task"));
+    }
+
+    // Quitting waits for the last copy on this thread, which owns the clipboard after the copy before
+    // it; the write needs that owner to answer while the wait goes on.
+    void theLastCopyLandsWhileQuittingWaitsForIt() {
+        QVERIFY(deliver_image_async(solid(QSize(12, 9)), true));
+        QVERIFY(wait_for_clipboard_writes(5.0));
+        QVERIFY(deliver_image_async(solid(QSize(16, 10)), true));
+        QVERIFY(wait_for_clipboard_writes(5.0));
+        QCOMPARE(QApplication::clipboard()->image().size(), QSize(16, 10));
     }
 
     // The screen annotation: its hotkey registers, the tray entry starts and ends it and shows whether it

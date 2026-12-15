@@ -306,6 +306,24 @@ std::shared_ptr<Delivery> deliver_image_async(const QImage &image, bool copy_to_
 
 bool wait_for_clipboard_writes(std::optional<double> timeout_seconds) {
     std::unique_lock guard(clipboard_jobs_lock);
+#ifdef Q_OS_WIN
+    // Emptying the clipboard sends a message to its owner and waits for the reply. When the owner is
+    // our window on this thread, sent messages are answered between short waits; posted ones stay queued.
+    const HWND owner = clipboard_owner_window.load();
+    if (owner && GetWindowThreadProcessId(owner, nullptr) == GetCurrentThreadId()) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                                                                      std::chrono::duration<double>(timeout_seconds.value_or(0.0)));
+        while (!clipboard_idle) {
+            if (timeout_seconds && std::chrono::steady_clock::now() >= deadline) return false;
+            guard.unlock();
+            MSG message;
+            PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+            guard.lock();
+            clipboard_idle_cv.wait_for(guard, std::chrono::milliseconds(5), [] { return clipboard_idle; });
+        }
+        return true;
+    }
+#endif
     if (!timeout_seconds) {
         clipboard_idle_cv.wait(guard, [] { return clipboard_idle; });
         return true;
