@@ -92,7 +92,8 @@ public:
             slow = session->slow_windows.count(request.hwnd) != 0;
             first = session->checked_windows.insert(request.hwnd).second;
         }
-        if (slow || IsHungAppWindow(hwnd)) return native_chain(hwnd, request.x, request.y);
+        if (slow || IsHungAppWindow(hwnd) || over_scroll_bar_control(hwnd, request.x, request.y))
+            return native_chain(hwnd, request.x, request.y);
         if (first) {
             DWORD_PTR reply = 0;
             if (!SendMessageTimeoutW(hwnd, WM_NULL, 0, 0, SMTO_BLOCK | SMTO_ABORTIFHUNG, 50, &reply)) {
@@ -207,6 +208,21 @@ private:
             }
         }
         return result;
+    }
+    // MSAA reads a scroll bar control through USER32's GetScrollBarInfo(OBJID_CLIENT), which follows a pointer
+    // valid only in the control's own process: for another process's control the read faults in this one.
+    // RealGetWindowClass also names a scroll bar superclassed under another class name.
+    static bool over_scroll_bar_control(HWND hwnd, int x, int y) {
+        std::set<HWND> seen;
+        for (int depth = 0; depth < MAX_DEPTH && hwnd && seen.insert(hwnd).second; ++depth) {
+            wchar_t name[16]{};
+            RealGetWindowClassW(hwnd, name, 16);
+            if (QString::fromWCharArray(name) == "ScrollBar") return true;
+            POINT point{x, y};
+            if (!ScreenToClient(hwnd, &point)) break;
+            hwnd = ChildWindowFromPointEx(hwnd, point, CWP_SKIPINVISIBLE);
+        }
+        return false;
     }
     static Elements native_chain(HWND hwnd, int x, int y) {
         Elements result;

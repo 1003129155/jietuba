@@ -13,6 +13,7 @@
 #include <QJsonObject>
 #include <QEventLoop>
 #include <QElapsedTimer>
+#include <QProcess>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QSignalSpy>
@@ -25,6 +26,9 @@
 #include <atomic>
 #include <chrono>
 #include <thread>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 using namespace jietuba;
 using Elements = std::vector<MSAAElementSnapshot>;
@@ -84,6 +88,30 @@ private slots:
             QCOMPARE(rects(finder.elements_at(100, point[0].toInt(), point[1].toInt(), QSize(minimum[0].toInt(), minimum[1].toInt()))), row["expected"].toArray());
         }
     }
+#ifdef Q_OS_WIN
+    void anotherProcessScrollBarIsAnsweredFromTheWindows() {
+        QProcess host;
+        host.start(QCoreApplication::applicationFilePath(), {"--scroll-bar-host"});
+        QVERIFY(host.waitForReadyRead(5000));
+        const auto line = QJsonDocument::fromJson(host.readLine()).object();
+        const auto frame = reinterpret_cast<HWND>(static_cast<quintptr>(line["frame"].toDouble()));
+        const auto bar = reinterpret_cast<HWND>(static_cast<quintptr>(line["bar"].toDouble()));
+        RECT frame_rect{}, bar_rect{};
+        QVERIFY(GetWindowRect(frame, &frame_rect) && GetWindowRect(bar, &bar_rect));
+        const int x = bar_rect.left + 4, y = bar_rect.top + 8;
+        MSAAElementFinder finder;
+        const auto hwnd = reinterpret_cast<quintptr>(frame);
+        QTRY_VERIFY_WITH_TIMEOUT(finder.prepare_at(hwnd, x, y), 3000);
+        QVERIFY2(finder.last_error().isEmpty(), qPrintable(finder.last_error()));
+        QJsonArray expected;
+        expected.append(QJsonArray{int(bar_rect.left), int(bar_rect.top), int(bar_rect.right), int(bar_rect.bottom)});
+        expected.append(QJsonArray{int(frame_rect.left), int(frame_rect.top), int(frame_rect.right), int(frame_rect.bottom)});
+        QCOMPARE(rects(finder.elements_at(hwnd, x, y)), expected);
+        finder.close();
+        host.closeWriteChannel();
+        QVERIFY(host.waitForFinished(5000));
+    }
+#endif
     void staleInflightResultCannotReplaceNewPoint() {
         MSAAElementFinder finder(nullptr, [](quintptr, int x, int, bool) {
             std::this_thread::sleep_for(std::chrono::milliseconds(x == 20 ? 35 : 1));
@@ -313,9 +341,34 @@ int first_frame(QApplication &app) {
     std::cout << QJsonDocument(QJsonObject{{"samples", observer.samples}}).toJson(QJsonDocument::Compact).constData() << std::endl;
     return observer.samples.isEmpty() ? 1 : 0;
 }
+#ifdef Q_OS_WIN
+// A scroll bar control owned by this helper process, off screen, until the test closes its input.
+int scroll_bar_host() {
+    const auto instance = GetModuleHandleW(nullptr);
+    HWND frame = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"Static", L"", WS_POPUP | WS_VISIBLE,
+                                 -3000, -3000, 300, 200, nullptr, nullptr, instance, nullptr);
+    HWND bar = CreateWindowExW(0, L"ScrollBar", L"", WS_CHILD | WS_VISIBLE | SBS_HORZ, 0, 180, 300, 20, frame, nullptr, instance, nullptr);
+    if (!frame || !bar) return 1;
+    std::cout << QJsonDocument(QJsonObject{{"frame", double(reinterpret_cast<quintptr>(frame))}, {"bar", double(reinterpret_cast<quintptr>(bar))}})
+                     .toJson(QJsonDocument::Compact).constData() << std::endl;
+    const DWORD thread = GetCurrentThreadId();
+    std::thread([thread] {
+        std::string line;
+        while (std::getline(std::cin, line)) {}
+        PostThreadMessageW(thread, WM_QUIT, 0, 0);
+    }).detach();
+    MSG message;
+    while (GetMessageW(&message, nullptr, 0, 0) > 0) DispatchMessageW(&message);
+    DestroyWindow(frame);
+    return 0;
+}
+#endif
 }
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
+#ifdef Q_OS_WIN
+    if (app.arguments().contains("--scroll-bar-host")) return scroll_bar_host();
+#endif
     if (app.arguments().contains("--benchmark")) return benchmark();
     if (app.arguments().contains("--first-frame")) return first_frame(app);
     MSAATests test;
