@@ -6,7 +6,9 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <list>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <thread>
@@ -149,6 +151,26 @@ public:
         }
         return result;
     }
+    // Window rectangles under the point, innermost first; asks the windows' owners nothing.
+    static Elements native_chain(HWND hwnd, int x, int y) {
+        Elements result;
+        std::set<HWND> seen;
+        for (int depth = 0; depth < MAX_DEPTH; ++depth) {
+            if (!seen.insert(hwnd).second) break;
+            RECT rect{};
+            if (!GetWindowRect(hwnd, &rect)) break;
+            Rect bounds{rect.left, rect.top, rect.right, rect.bottom};
+            if (contains(bounds, x, y)) result.push_back({bounds, 0});
+            POINT point{x, y};
+            if (!ScreenToClient(hwnd, &point)) break;
+            const auto child = ChildWindowFromPointEx(hwnd, point, CWP_SKIPINVISIBLE | CWP_SKIPTRANSPARENT);
+            if (!child || child == hwnd) break;
+            hwnd = child;
+        }
+        std::reverse(result.begin(), result.end());
+        for (int i = 0; i < static_cast<int>(result.size()); ++i) result[i].order = i;
+        return result;
+    }
 private:
     static constexpr int MAX_DEPTH = 31;
     static constexpr int BROWSER_SETTLE_MS = 8;
@@ -223,25 +245,6 @@ private:
             hwnd = ChildWindowFromPointEx(hwnd, point, CWP_SKIPINVISIBLE);
         }
         return false;
-    }
-    static Elements native_chain(HWND hwnd, int x, int y) {
-        Elements result;
-        std::set<HWND> seen;
-        for (int depth = 0; depth < MAX_DEPTH; ++depth) {
-            if (!seen.insert(hwnd).second) break;
-            RECT rect{};
-            if (!GetWindowRect(hwnd, &rect)) break;
-            Rect bounds{rect.left, rect.top, rect.right, rect.bottom};
-            if (contains(bounds, x, y)) result.push_back({bounds, 0});
-            POINT point{x, y};
-            if (!ScreenToClient(hwnd, &point)) break;
-            const auto child = ChildWindowFromPointEx(hwnd, point, CWP_SKIPINVISIBLE | CWP_SKIPTRANSPARENT);
-            if (!child || child == hwnd) break;
-            hwnd = child;
-        }
-        std::reverse(result.begin(), result.end());
-        for (int i = 0; i < static_cast<int>(result.size()); ++i) result[i].order = i;
-        return result;
     }
     static bool is_renderer(HWND hwnd, const Rect &coarse) {
         wchar_t name[256]{};
@@ -346,8 +349,37 @@ public:
         condition_.notify_one();
     }
 private:
+    // Cross-process accessibility calls have no timeout. A call outlasting STALL is answered from window
+    // rectangles, its process gets no further calls until it returns, and another thread takes its place.
+    static constexpr auto STALL = std::chrono::milliseconds(500);
+    static constexpr int THREADS = 2, MAX_THREADS = 8;
+    struct Call {
+        MSAARequest request;
+        quint32 process = 0;
+        Clock::time_point begin;
+        bool stalled = false;
+    };
     PointService() {
-        for (int i = 0; i < 2; ++i) std::thread([this] { run(); }).detach();
+        std::lock_guard guard(lock_);
+        for (int i = 0; i < THREADS; ++i) start_thread();
+#ifdef Q_OS_WIN
+        std::thread([this] { watch(); }).detach();
+#endif
+    }
+    void start_thread() {
+        ++threads_;
+        std::thread([this] { run(); }).detach();
+    }
+    int stalled_calls() const {
+        return static_cast<int>(std::count_if(calls_.begin(), calls_.end(), [](const Call &call) { return call.stalled; }));
+    }
+    static void deliver(MSAARequest request, Elements answer, QString error) {
+        auto session = request.session;
+        std::lock_guard guard(session->lock);
+        if (!session->cancelled && request.sequence == session->latest) {
+            session->replies.push_back({std::move(request), std::move(answer), std::move(error)});
+            if (session->notify) session->notify();
+        }
     }
     void run() {
 #ifdef Q_OS_WIN
@@ -367,26 +399,77 @@ private:
             Elements answer;
             QString error;
             const auto begin = Clock::now();
+            std::optional<std::list<Call>::iterator> call;
             try {
                 if (session->query) answer = session->query(request.hwnd, request.x, request.y, request.parents);
 #ifdef Q_OS_WIN
                 else {
-                    if (!backend) backend = std::make_unique<MSAABackend>();
-                    answer = backend->query(request);
+                    const auto hwnd = reinterpret_cast<HWND>(request.hwnd);
+                    DWORD process = 0;
+                    GetWindowThreadProcessId(hwnd, &process);
+                    bool stalled = false;
+                    {
+                        std::lock_guard guard(lock_);
+                        stalled = process && std::any_of(calls_.begin(), calls_.end(), [&](const Call &other) {
+                            return other.stalled && other.process == process;
+                        });
+                        if (!stalled) call = calls_.insert(calls_.end(), {request, static_cast<quint32>(process), begin});
+                    }
+                    if (call) watched_.notify_one();
+                    if (stalled) answer = MSAABackend::native_chain(hwnd, request.x, request.y);
+                    else {
+                        if (!backend) backend = std::make_unique<MSAABackend>();
+                        answer = backend->query(request);
+                    }
                 }
 #endif
             } catch (const std::exception &e) { error = QString::fromUtf8(e.what()); }
             request.elapsed_ms = std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
-            std::lock_guard guard(session->lock);
-            if (!session->cancelled && request.sequence == session->latest) {
-                session->replies.push_back({std::move(request), std::move(answer), std::move(error)});
-                if (session->notify) session->notify();
+            if (call) {
+                std::lock_guard guard(lock_);
+                const bool answered = (*call)->stalled;
+                calls_.erase(*call);
+                if (answered) {
+                    if (threads_ - stalled_calls() > THREADS) {
+                        --threads_;
+                        return;
+                    }
+                    continue;
+                }
             }
+            deliver(std::move(request), std::move(answer), std::move(error));
         }
     }
+#ifdef Q_OS_WIN
+    void watch() {
+        std::unique_lock guard(lock_);
+        while (true) {
+            watched_.wait(guard, [this] { return std::any_of(calls_.begin(), calls_.end(), [](const Call &call) { return !call.stalled; }); });
+            watched_.wait_for(guard, STALL / 5);
+            const auto now = Clock::now();
+            std::vector<MSAARequest> overdue;
+            for (auto &call : calls_) {
+                if (call.stalled || now - call.begin < STALL) continue;
+                call.stalled = true;
+                overdue.push_back(call.request);
+                overdue.back().elapsed_ms = std::chrono::duration<double, std::milli>(now - call.begin).count();
+            }
+            while (threads_ - stalled_calls() < THREADS && threads_ < MAX_THREADS) start_thread();
+            guard.unlock();
+            for (auto &request : overdue) {
+                const auto hwnd = reinterpret_cast<HWND>(request.hwnd);
+                const int x = request.x, y = request.y;
+                deliver(std::move(request), MSAABackend::native_chain(hwnd, x, y), {});
+            }
+            guard.lock();
+        }
+    }
+#endif
     std::mutex lock_;
-    std::condition_variable condition_;
+    std::condition_variable condition_, watched_;
     std::deque<MSAARequest> queue_;
+    std::list<Call> calls_;
+    int threads_ = 0;
 };
 }
 

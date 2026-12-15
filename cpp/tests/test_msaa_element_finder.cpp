@@ -28,6 +28,7 @@
 #include <thread>
 #ifdef Q_OS_WIN
 #include <windows.h>
+#include <oleacc.h>
 #endif
 
 using namespace jietuba;
@@ -70,6 +71,25 @@ MSAAQuery controls(int slow_x, int slow_ms) {
         return Elements{{{x - 20, 10, x + 20, 60}, 0}};
     };
 }
+#ifdef Q_OS_WIN
+// Starts this executable as a window host and returns the handles it prints.
+QJsonObject start_host(QProcess &host, const QString &kind) {
+    host.start(QCoreApplication::applicationFilePath(), {kind});
+    return host.waitForReadyRead(5000) ? QJsonDocument::fromJson(host.readLine()).object() : QJsonObject();
+}
+HWND window_of(const QJsonObject &windows, const char *key) {
+    return reinterpret_cast<HWND>(static_cast<quintptr>(windows[key].toDouble()));
+}
+QJsonArray window_rects(std::initializer_list<HWND> windows) {
+    QJsonArray result;
+    for (HWND window : windows) {
+        RECT r{};
+        GetWindowRect(window, &r);
+        result.append(QJsonArray{int(r.left), int(r.top), int(r.right), int(r.bottom)});
+    }
+    return result;
+}
+#endif
 }
 
 class MSAATests : public QObject {
@@ -91,25 +111,46 @@ private slots:
 #ifdef Q_OS_WIN
     void anotherProcessScrollBarIsAnsweredFromTheWindows() {
         QProcess host;
-        host.start(QCoreApplication::applicationFilePath(), {"--scroll-bar-host"});
-        QVERIFY(host.waitForReadyRead(5000));
-        const auto line = QJsonDocument::fromJson(host.readLine()).object();
-        const auto frame = reinterpret_cast<HWND>(static_cast<quintptr>(line["frame"].toDouble()));
-        const auto bar = reinterpret_cast<HWND>(static_cast<quintptr>(line["bar"].toDouble()));
-        RECT frame_rect{}, bar_rect{};
-        QVERIFY(GetWindowRect(frame, &frame_rect) && GetWindowRect(bar, &bar_rect));
+        const auto windows = start_host(host, "--scroll-bar-host");
+        const HWND frame = window_of(windows, "frame"), bar = window_of(windows, "bar");
+        RECT bar_rect{};
+        QVERIFY(GetWindowRect(bar, &bar_rect));
         const int x = bar_rect.left + 4, y = bar_rect.top + 8;
         MSAAElementFinder finder;
         const auto hwnd = reinterpret_cast<quintptr>(frame);
         QTRY_VERIFY_WITH_TIMEOUT(finder.prepare_at(hwnd, x, y), 3000);
         QVERIFY2(finder.last_error().isEmpty(), qPrintable(finder.last_error()));
-        QJsonArray expected;
-        expected.append(QJsonArray{int(bar_rect.left), int(bar_rect.top), int(bar_rect.right), int(bar_rect.bottom)});
-        expected.append(QJsonArray{int(frame_rect.left), int(frame_rect.top), int(frame_rect.right), int(frame_rect.bottom)});
-        QCOMPARE(rects(finder.elements_at(hwnd, x, y)), expected);
+        QCOMPARE(rects(finder.elements_at(hwnd, x, y)), window_rects({bar, frame}));
         finder.close();
         host.closeWriteChannel();
         QVERIFY(host.waitForFinished(5000));
+    }
+    void stuckProviderIsAnsweredFromItsWindowAndHoldsNothingElse() {
+        QProcess stuck_host, other_host;
+        const HWND stuck = window_of(start_host(stuck_host, "--stuck-host"), "frame");
+        const HWND other = window_of(start_host(other_host, "--scroll-bar-host"), "frame");
+        RECT stuck_rect{}, other_rect{};
+        QVERIFY(GetWindowRect(stuck, &stuck_rect) && GetWindowRect(other, &other_rect));
+        const auto stuck_id = reinterpret_cast<quintptr>(stuck), other_id = reinterpret_cast<quintptr>(other);
+        const int sx = stuck_rect.left + 50, sy = stuck_rect.top + 50, ox = other_rect.left + 50, oy = other_rect.top + 50;
+        // The host hands out its accessible object and then stops answering calls on it.
+        MSAAElementFinder finder;
+        QTRY_VERIFY_WITH_TIMEOUT(finder.prepare_at(stuck_id, sx, sy), 3000);
+        QCOMPARE(rects(finder.elements_at(stuck_id, sx, sy)), window_rects({stuck}));
+        // The same screenshot goes on to another program.
+        QTRY_VERIFY_WITH_TIMEOUT(finder.prepare_at(other_id, ox, oy), 1000);
+        QCOMPARE(rects(finder.elements_at(other_id, ox, oy)), window_rects({other}));
+        // A later screenshot is answered without calling the stuck program again.
+        MSAAElementFinder later;
+        QTRY_VERIFY_WITH_TIMEOUT(later.prepare_at(stuck_id, sx + 10, sy), 1000);
+        QCOMPARE(rects(later.elements_at(stuck_id, sx + 10, sy)), window_rects({stuck}));
+        QVERIFY(later.last_elapsed_ms() < 100);
+        finder.close();
+        later.close();
+        stuck_host.kill();
+        QVERIFY(stuck_host.waitForFinished(5000));
+        other_host.closeWriteChannel();
+        QVERIFY(other_host.waitForFinished(5000));
     }
 #endif
     void staleInflightResultCannotReplaceNewPoint() {
@@ -342,19 +383,45 @@ int first_frame(QApplication &app) {
     return observer.samples.isEmpty() ? 1 : 0;
 }
 #ifdef Q_OS_WIN
-// A scroll bar control owned by this helper process, off screen, until the test closes its input.
-int scroll_bar_host() {
+HANDLE host_input_closed = nullptr;
+// Hands out the window's accessible object, then stops answering until the test closes its input.
+LRESULT CALLBACK stuck_window(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
+    if (message == WM_GETOBJECT && static_cast<LONG>(lparam) == OBJID_CLIENT) {
+        IAccessible *accessible = nullptr;
+        if (SUCCEEDED(CreateStdAccessibleObject(hwnd, OBJID_CLIENT, IID_PPV_ARGS(&accessible)))) {
+            const LRESULT result = LresultFromObject(IID_IAccessible, wparam, accessible);
+            accessible->Release();
+            PostMessageW(hwnd, WM_APP, 0, 0);
+            return result;
+        }
+    }
+    if (message == WM_APP) WaitForSingleObject(host_input_closed, INFINITE);
+    return DefWindowProcW(hwnd, message, wparam, lparam);
+}
+// Windows owned by this helper process, off screen, until the test closes its input: a frame over a
+// scroll bar control, or a frame whose accessibility provider stops answering.
+int window_host(bool stuck) {
     const auto instance = GetModuleHandleW(nullptr);
-    HWND frame = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"Static", L"", WS_POPUP | WS_VISIBLE,
-                                 -3000, -3000, 300, 200, nullptr, nullptr, instance, nullptr);
-    HWND bar = CreateWindowExW(0, L"ScrollBar", L"", WS_CHILD | WS_VISIBLE | SBS_HORZ, 0, 180, 300, 20, frame, nullptr, instance, nullptr);
-    if (!frame || !bar) return 1;
+    host_input_closed = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (stuck) {
+        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        WNDCLASSW type{};
+        type.lpfnWndProc = stuck_window;
+        type.hInstance = instance;
+        type.lpszClassName = L"JietubaStuckProvider";
+        RegisterClassW(&type);
+    }
+    HWND frame = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, stuck ? L"JietubaStuckProvider" : L"Static", L"",
+                                 WS_POPUP | WS_VISIBLE, stuck ? -2600 : -3000, -3000, 300, 200, nullptr, nullptr, instance, nullptr);
+    HWND bar = stuck ? nullptr : CreateWindowExW(0, L"ScrollBar", L"", WS_CHILD | WS_VISIBLE | SBS_HORZ, 0, 180, 300, 20, frame, nullptr, instance, nullptr);
+    if (!frame || (!stuck && !bar)) return 1;
     std::cout << QJsonDocument(QJsonObject{{"frame", double(reinterpret_cast<quintptr>(frame))}, {"bar", double(reinterpret_cast<quintptr>(bar))}})
                      .toJson(QJsonDocument::Compact).constData() << std::endl;
     const DWORD thread = GetCurrentThreadId();
     std::thread([thread] {
         std::string line;
         while (std::getline(std::cin, line)) {}
+        SetEvent(host_input_closed);
         PostThreadMessageW(thread, WM_QUIT, 0, 0);
     }).detach();
     MSG message;
@@ -367,7 +434,8 @@ int scroll_bar_host() {
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
 #ifdef Q_OS_WIN
-    if (app.arguments().contains("--scroll-bar-host")) return scroll_bar_host();
+    if (app.arguments().contains("--scroll-bar-host")) return window_host(false);
+    if (app.arguments().contains("--stuck-host")) return window_host(true);
 #endif
     if (app.arguments().contains("--benchmark")) return benchmark();
     if (app.arguments().contains("--first-frame")) return first_frame(app);
