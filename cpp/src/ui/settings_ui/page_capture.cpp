@@ -21,6 +21,7 @@
 #include <QJsonArray>
 #include <QStandardItemModel>
 #include <algorithm>
+#include <tuple>
 
 namespace jietuba {
 namespace {
@@ -423,6 +424,22 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
                 "with the time updated; otherwise none is added. Screenshots taken with mouse shortcuts follow the same rule.",
                 config->get_screenshot_watermark_auto(), "watermark_auto_toggle");
     layout->addWidget(grp_watermark);
+    co_await next_piece;
+
+    // ── Full-screen capture ── (its hotkey is on the hotkey page)
+    auto *grp_full = new SettingsCardGroup(dialog->tr_text("Full-Screen Capture"), view, "capture");
+    const std::tuple<FluentIcon, const char *, QString, bool> full_switches[] = {
+        {FluentIcon::Volume, "Play a Sound", "fullscreen_capture_sound", config->get_fullscreen_capture_sound()},
+        {FluentIcon::Message, "Show a Message", "fullscreen_capture_toast", config->get_fullscreen_capture_toast()},
+        {FluentIcon::Game, "Keep Working While Gaming", "fullscreen_capture_in_games", config->get_fullscreen_capture_in_games()},
+    };
+    for (const auto &[icon, title, key, checked] : full_switches) {
+        auto *card = new SwitchSettingCard(icon, dialog->tr_text(title), QString(), grp_full);
+        card->setChecked(checked);
+        dialog->behavior_controls.emplace_back(key, card);
+        grp_full->addSettingCard(card);
+    }
+    layout->addWidget(grp_full);
     co_await next_piece;
     layout->addStretch();
     scroll->setWidget(view);

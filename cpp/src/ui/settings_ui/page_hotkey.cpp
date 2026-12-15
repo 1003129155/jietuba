@@ -83,6 +83,8 @@ struct GlobalRow {
     QString function, first_attr;
     const char *title;
     IconSource icon;
+    // Registered with HotkeyOptions::hook_first.
+    bool hook_first = false;
 };
 
 const std::vector<GlobalRow> &GLOBAL_HOTKEY_ROWS() {
@@ -94,6 +96,7 @@ const std::vector<GlobalRow> &GLOBAL_HOTKEY_ROWS() {
         {"translation", "translation_hotkey_edit", "Translation", FluentIcon::Language},
         {"screen_annotation", "screen_annotation_hotkey_edit", "Screen Annotation", FluentIcon::Brush},
         {"formula", "formula_hotkey_edit", "Recognize formula", QStringLiteral("formula.svg")},
+        {"fullscreen_capture", "fullscreen_capture_hotkey_edit", "Full-Screen Capture", FluentIcon::FullScreen, true},
     };
     return rows;
 }
@@ -431,6 +434,7 @@ PageBuild create_hotkey_page(SettingsDialog *dialog) {
         std::vector<HotkeyEdit *> editors;
         for (int slot = 0; slot < names.size(); ++slot) {
             auto *edit = new HotkeyEdit;
+            edit->set_hook_first(row.hook_first);
             edit->setText(values[slot]);
             dialog->set_attr(names[slot], edit);
             editors.push_back(edit);

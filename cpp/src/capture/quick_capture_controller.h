@@ -8,6 +8,7 @@
 #include <QRectF>
 #include <QStringList>
 #include <QThread>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -30,6 +31,10 @@ QRect desktop_bounds();
 // The overlay is hidden on the GUI thread; the worker waits one composition so the frame
 // is not captured.
 void flush_desktop();
+// The full-screen capture hotkey's success sound; tests replace it so nothing sounds.
+void set_capture_sound_for_test(std::function<void()> player);
+// The shutter sound as a WAV file.
+QByteArray capture_sound_wave();
 
 class QuickCaptureWorker : public QThread {
     Q_OBJECT
@@ -38,6 +43,8 @@ public:
     QRect region;
     QString action;
     bool include_cursor = false;
+    // Plays the success sound once the screen is taken, before the image is handed over.
+    bool sound = false;
     std::shared_ptr<SystemCursor> cursor;
     // Written by the worker before captured is emitted; read on the GUI thread after.
     std::vector<DecodedCode> codes;

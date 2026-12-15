@@ -31,7 +31,7 @@ set_target_properties(jietuba_lib PROPERTIES AUTORCC ON)
 # The interface catalogs are embedded as they are edited; XmlTranslator reads them.
 file(GLOB JIETUBA_TRANSLATION_FILES CONFIGURE_DEPENDS resources/translations/*.xml)
 qt_add_resources(jietuba_lib "jietuba_runtime_resources" PREFIX "/" BASE resources
-    FILES resources/core/log_translations.json ${JIETUBA_TRANSLATION_FILES})
+    FILES resources/core/log_translations.json resources/sounds/shutter.wav ${JIETUBA_TRANSLATION_FILES})
 # The repository's svg/ is embedded as :/svg.
 file(GLOB_RECURSE JIETUBA_SVG_FILES CONFIGURE_DEPENDS ${JIETUBA_REPO_ROOT}/svg/*.svg ${JIETUBA_REPO_ROOT}/svg/*.json)
 qt_add_resources(jietuba_lib "jietuba_svg_resources" PREFIX "/" BASE ${JIETUBA_REPO_ROOT}
@@ -41,7 +41,7 @@ target_include_directories(jietuba_lib PUBLIC src)
 target_compile_definitions(jietuba_lib PUBLIC NOMINMAX)
 target_link_libraries(jietuba_lib PUBLIC Qt6::Widgets Qt6::Svg)
 if(WIN32)
-    target_link_libraries(jietuba_lib PUBLIC user32 gdi32 shell32 shcore dwmapi dwrite ole32 oleaut32 oleacc winhttp version secur32)
+    target_link_libraries(jietuba_lib PUBLIC user32 gdi32 shell32 shcore dwmapi dwrite ole32 oleaut32 oleacc winhttp version secur32 winmm)
     # The Windows Runtime activation the C++/WinRT headers in the Windows SDK call (core/startup_task).
     target_link_libraries(jietuba_lib PUBLIC runtimeobject)
 endif()

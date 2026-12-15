@@ -2,6 +2,10 @@
 #include "ui/motion.h"
 #include <QLabel>
 #include <QPoint>
+#include <QPointer>
+#include <QPropertyAnimation>
+#include <QRect>
+#include <QTimer>
 #include <QWidget>
 
 namespace jietuba {
@@ -18,20 +22,30 @@ public:
     static constexpr int HOLD_MS = 1500;
     static constexpr int FADE_MS = motion::MID_MS;
     static constexpr int MAX_TEXT_WIDTH = 360;
-    explicit Toast(const QString &text);
+    // corner_area: at its bottom right instead of beside the cursor.
+    explicit Toast(const QString &text, const QRect &corner_area = {});
     // Line breaks collapse to spaces and long text is elided: one line only.
     void set_text(const QString &text);
     void finish();
     void finish(const QString &text);
+    // Shows new text again from the start, also while fading out.
+    void show_again(const QString &text, const QRect &corner_area);
     QLabel *label;
 private:
+    void fade_to(qreal opacity);
     void fade_out();
-    // Below right of the cursor, flipped above it at the screen's bottom edge.
+    // Below right of the cursor, flipped above it at the screen's bottom edge; or in the corner.
     void place();
     // Follows the cursor at the moment of appearing, not afterwards.
     QPoint anchor_;
+    QRect corner_area_;
     bool finished_ = false;
+    QTimer hold_;
+    QPointer<QPropertyAnimation> fade_;
 };
 
 Toast *show_toast(const QString &text);
+// At the bottom right of corner_area, where a game's cursor locked in the middle does not put it
+// over the picture. While one is still on screen it shows the new text instead of stacking another.
+Toast *show_corner_toast(const QString &text, const QRect &corner_area);
 }

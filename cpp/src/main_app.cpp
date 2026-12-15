@@ -355,14 +355,17 @@ void MainApp::update_hotkey(bool show_error) {
     functions.emplace_back("pin_clipboard", tr_text("Pin Clipboard Image"), [this] { pin_clipboard_image(); });
     functions.emplace_back("screen_annotation", tr_text("Screen Annotation"), [this] { toggle_screen_annotation(); });
     functions.emplace_back("formula", tr_text("Recognize formula"), [this] { request_screenshot({.action = "formula"}); });
+    functions.emplace_back("fullscreen_capture", tr_text("Full-Screen Capture"), [this] { capture_full_screen(); });
 
     std::vector<std::pair<QString, QString>> failed_hotkeys;
     for (const auto &[function, label, callback] : functions) {
         const auto hotkeys = config_manager->get_global_hotkeys(function);
+        // Meant for games, which may block registered hotkeys or pause them all.
+        const HotkeyOptions options = function == "fullscreen_capture" ? HotkeyOptions{true, config_manager->get_fullscreen_capture_in_games()} : HotkeyOptions{};
         for (int slot = 0; slot < static_cast<int>(hotkeys.size()); ++slot) {
             const QString &hotkey = hotkeys[slot];
             if (hotkey.isEmpty()) continue;
-            if (hotkey_system->register_hotkey(hotkey, callback)) {
+            if (hotkey_system->register_hotkey(hotkey, callback, options)) {
                 log_info(T("全局热键已注册: {function} 第 {slot} 个 = {hotkey}", {{"function", function}, {"slot", slot + 1}, {"hotkey", hotkey}}),
                          "Hotkey");
             } else {
@@ -608,6 +611,12 @@ void MainApp::capture_and_prepare_window() {
     if (screenshot_window && screenshot_window->session_active()) screenshot_window->set_action_after_selection(pending->request.action);
 }
 
+void MainApp::capture_full_screen() {
+    // No capture window opens, so a modal window of this program is not brought over a game either.
+    if (pending_capture_) return;
+    capture_area({.action = "full_screen", .area = CaptureRequest::Area::Full});
+}
+
 void MainApp::capture_area(const CaptureRequest &request) {
     QRect region = request.region.intersected(desktop_bounds());
     if (request.area == CaptureRequest::Area::Full) {
@@ -657,7 +666,7 @@ void MainApp::on_settings_accepted(SettingsDialog *accepted_window) {
     // warming the capture engine on each toggle would repeat their work and their warnings.
     const auto &saved = accepted_window->saved_keys();
     if (saved.contains("clipboard_enabled_toggle")) set_clipboard_monitoring_enabled(config_manager->get_clipboard_enabled());
-    if (accepted_window->hotkeys_saved()) update_hotkey(true);
+    if (accepted_window->hotkeys_saved() || saved.contains("fullscreen_capture_in_games")) update_hotkey(true);
     if (saved.contains("capture_engine_combo")) apply_capture_engine(config_manager->get_capture_engine());
     if (saved.contains("explorer_context_menu")) sync_explorer_menu();
     // The tip names the click action.

@@ -1196,7 +1196,8 @@ private slots:
         };
         const QList<QWidget *> markers = {dialog.attr_widget("capture_engine_combo"), dialog.attr_widget("save_toggle"), dialog.attr_widget("cross_tool_selection_toggle"),
                                           dialog.attr_widget("smart_mode_combo"), dialog.attr_widget("magnifier_enabled_toggle"), dialog.attr_widget("ocr_engine_combo"),
-                                          behavior_control("recording_hide_toolbar_in_captures"), dialog.attr_widget("watermark_auto_toggle")};
+                                          behavior_control("recording_hide_toolbar_in_captures"), dialog.attr_widget("watermark_auto_toggle"),
+                                          behavior_control("fullscreen_capture_sound")};
         QList<int> positions;
         for (auto *marker : markers) {
             QVERIFY(marker);
@@ -1210,6 +1211,8 @@ private slots:
         QCOMPARE(group_of(dialog.attr_widget("ocr_copy_directly_toggle")), group_of(markers[5]));
         QCOMPARE(group_of(dialog.attr_widget("barcode_copy_single_toggle")), group_of(markers[5]));
         QCOMPARE(group_of(behavior_control("ocr_release_when_idle")), group_of(markers[5]));
+        QCOMPARE(group_of(behavior_control("fullscreen_capture_toast")), group_of(markers[8]));
+        QCOMPARE(group_of(behavior_control("fullscreen_capture_in_games")), group_of(markers[8]));
         dialog.hide();
     }
 
@@ -1452,6 +1455,70 @@ private slots:
         QVERIFY(dialog.apply_settings());
         QVERIFY(!config_->get_ocr_release_when_idle());
         QVERIFY(OCRManager::instance().release_when_idle() == std::chrono::milliseconds(0));
+    }
+
+    // The full-screen capture switches are one-line cards: sound on, message off and working in games on
+    // by default, imported with the settings, stored from the page and put back by its reset.
+    void fullScreenCaptureSwitchesStoreAndReset() {
+        const QStringList keys{"fullscreen_capture_sound", "fullscreen_capture_toast", "fullscreen_capture_in_games"};
+        const QList<bool> defaults{true, false, true};
+        const auto restore = qScopeGuard([this] {
+            config_->set_fullscreen_capture_sound(true);
+            config_->set_fullscreen_capture_toast(false);
+            config_->set_fullscreen_capture_in_games(true);
+        });
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        QList<SwitchSettingCard *> cards;
+        for (int i = 0; i < keys.size(); ++i) {
+            QCOMPARE(config_->app_defaults().value(keys[i]).toBool(), defaults[i]);
+            QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/" + keys[i]));
+            auto *card = qobject_cast<SwitchSettingCard *>(dialog.behavior_control(keys[i]));
+            QVERIFY(card);
+            QCOMPARE(card->isChecked(), defaults[i]);
+            QVERIFY(card->contentLabel->text().isEmpty());
+            card->setChecked(!defaults[i]);
+            cards << card;
+        }
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(!config_->get_fullscreen_capture_sound());
+        QVERIFY(config_->get_fullscreen_capture_toast());
+        QVERIFY(!config_->get_fullscreen_capture_in_games());
+        dialog.on_nav_changed(1, "capture");
+        reset_page(dialog);
+        for (int i = 0; i < keys.size(); ++i) QCOMPARE(cards[i]->isChecked(), defaults[i]);
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(config_->get_fullscreen_capture_sound());
+        QVERIFY(!config_->get_fullscreen_capture_toast());
+        QVERIFY(config_->get_fullscreen_capture_in_games());
+    }
+
+    // The full-screen capture hotkey is the last global row and starts empty. Its editors, the dialog's
+    // too, are hook first, so a function key alone works there; the slots round-trip.
+    void fullScreenCaptureHotkeysAreHookFirstAndRoundTrip() {
+        QSettings settings(dir_.filePath("fullscreen-keys.ini"), QSettings::IniFormat);
+        settings.clear();
+        ToolSettingsManager config(settings);
+        SettingsDialog dialog(&config, config.get_hotkey());
+        const auto edits = slots_of(dialog, "fullscreen_capture_hotkey_edit");
+        QCOMPARE(texts_of(edits), QStringList({"", "", "", ""}));
+        for (auto *edit : edits) QVERIFY(edit->hook_first());
+        for (auto *edit : slots_of(dialog, "formula_hotkey_edit")) QVERIFY(!edit->hook_first());
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/fullscreen_capture_hotkey_4"));
+        QPointer<GlobalHotkeysDialog> window = open_hotkeys_dialog(dialog, "fullscreen_capture", false);
+        QVERIFY(window);
+        QCOMPARE(window->windowTitle(), dialog.tr_text("%1 Hotkeys").arg(dialog.tr_text("Full-Screen Capture")));
+        window->add_row();
+        QVERIFY(window->rows().front()->hook_first());
+        window->rows().front()->setText("ctrl+alt+shift+f5");
+        window->close();
+        QTRY_VERIFY(!window);
+        edits[3]->setText("f12");
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config.get_global_hotkeys("fullscreen_capture"), QStringList({"ctrl+alt+shift+f5", "", "", "f12"}));
+        settings.sync();
+        QSettings reopened(settings.fileName(), QSettings::IniFormat);
+        QCOMPARE(ToolSettingsManager(reopened).get_global_hotkeys("fullscreen_capture").last(), QString("f12"));
     }
 
     // "Click Away to Start New Text" starts off, sits with the annotation switches, is saved from the page and reset with it.
@@ -6075,7 +6142,7 @@ private slots:
                 dialog.show();
                 QApplication::processEvents();
                 const auto where = QString("%1 at %2%%").arg(code).arg(percent);
-                for (const char *function : {"screenshot", "pin_clipboard", "clipboard", "translation", "screen_annotation"}) {
+                for (const char *function : {"screenshot", "pin_clipboard", "clipboard", "translation", "screen_annotation", "fullscreen_capture"}) {
                     auto *strip = dialog.attr<HotkeyChipStrip>(QString(function) + "_hotkey_strip");
                     auto *button = dialog.attr<QToolButton>(QString(function) + "_hotkey_button");
                     auto *row = strip->parentWidget();
@@ -6408,7 +6475,7 @@ private slots:
         QStringList titles;
         for (auto *group : groups) titles << group_title_of(group);
         QCOMPARE(nav->subItemTitles("capture"), titles);
-        QCOMPARE(titles.size(), 10);
+        QCOMPARE(titles.size(), 11);
 
         // A hidden group is not listed, and comes back when shown.
         groups[1]->hide();

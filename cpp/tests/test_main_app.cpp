@@ -27,6 +27,8 @@
 #include "ui/screenshot_countdown.h"
 #include "ui/screenshot_window.h"
 #include "ui/settings_ui/dialog.h"
+#include "ui/fluent_lite/cards.h"
+#include "ui/toast.h"
 #include "core/clipboard_utils.h"
 #include "ui/toolbar.h"
 #include "ui/update_dialog.h"
@@ -589,6 +591,92 @@ private slots:
         config->set_global_hotkeys("formula", {"", "", "", ""});
         config->set_global_hotkeys("pin_clipboard", {"", "", "", ""});
         main_app_->update_hotkey();
+    }
+
+    // The full-screen hotkey is taken by the hook first and, while its switch is on, stays through a
+    // game pause; the switch saved from the settings re-registers it, and the user's pause still stops it.
+    void theFullScreenHotkeyWorksInGamesAsItsSwitchSays() {
+        auto *config = main_app_->config_manager;
+        constexpr UINT HYPER = MOD_CONTROL | MOD_ALT | MOD_SHIFT;
+        const auto restore = qScopeGuard([this, config] {
+            main_app_->hotkey_system->set_game_mode_suppressed(false);
+            config->set_fullscreen_capture_in_games(true);
+            config->set_global_hotkeys("fullscreen_capture", {"", "", "", ""});
+            main_app_->update_hotkey();
+        });
+        config->set_global_hotkeys("fullscreen_capture", {"", "", "ctrl+alt+shift+f17", ""});
+        main_app_->update_hotkey();
+        QVERIFY(!system_can_register(HYPER, VK_F17));
+        QTRY_VERIFY(input_hub()->native->hooks_installed());
+        main_app_->hotkey_system->set_game_mode_suppressed(true);
+        QVERIFY(!system_can_register(HYPER, VK_F17));
+        QVERIFY(input_hub()->native->hooks_installed());
+        main_app_->set_global_hotkeys_disabled(true);
+        QVERIFY(system_can_register(HYPER, VK_F17));
+        main_app_->set_global_hotkeys_disabled(false);
+        QVERIFY(!system_can_register(HYPER, VK_F17));
+        main_app_->preload_settings();
+        auto *window = main_app_->settings_window.data();
+        window->build_all_pages();
+        auto *toggle = qobject_cast<SwitchSettingCard *>(window->behavior_control("fullscreen_capture_in_games"));
+        QVERIFY(toggle);
+        toggle->setChecked(false);
+        window->apply_settings();
+        QVERIFY(!config->get_fullscreen_capture_in_games());
+        QVERIFY(system_can_register(HYPER, VK_F17));
+        toggle->setChecked(true);
+        window->apply_settings();
+        QVERIFY(!system_can_register(HYPER, VK_F17));
+    }
+
+    // Taken at once with no capture window and copied; the sound plays as the screen is taken and the
+    // message, when on, sits in the captured screen's bottom right.
+    void theFullScreenHotkeyCopiesWithItsSoundAndMessage() {
+        auto *config = main_app_->config_manager;
+        std::atomic<int> sounds{0};
+        set_capture_sound_for_test([&sounds] { ++sounds; });
+        const auto restore = qScopeGuard([config] {
+            set_capture_sound_for_test({});
+            config->set_fullscreen_capture_sound(true);
+            config->set_fullscreen_capture_toast(false);
+        });
+        const auto toasts = [] {
+            QList<Toast *> visible;
+            for (auto *widget : QApplication::topLevelWidgets())
+                if (auto *toast = qobject_cast<Toast *>(widget); toast && toast->isVisible()) visible << toast;
+            return visible;
+        };
+        QVERIFY(config->get_fullscreen_capture_sound());
+        QVERIFY(!config->get_fullscreen_capture_toast());
+        const DWORD before = GetClipboardSequenceNumber();
+        main_app_->capture_full_screen();
+        QVERIFY(!main_app_->screenshot_window);
+        QTRY_COMPARE(sounds.load(), 1);
+        QTRY_VERIFY(!main_app_->quick_capture->busy());
+        QVERIFY(!main_app_->screenshot_window);
+        QVERIFY(toasts().isEmpty());
+        config->set_fullscreen_capture_sound(false);
+        config->set_fullscreen_capture_toast(true);
+        main_app_->capture_full_screen();
+        QTRY_COMPARE(toasts().size(), 1);
+        QTRY_VERIFY(!main_app_->quick_capture->busy());
+        QCOMPARE(sounds.load(), 1);
+        auto *toast = toasts().first();
+        QCOMPARE(toast->label->text(), i18n_tr("Screenshot copied", "ActionTools"));
+        auto *screen = QGuiApplication::screenAt(QCursor::pos());
+        QVERIFY(screen);
+        const QRect area = screen->availableGeometry();
+        QVERIFY(area.contains(toast->geometry()));
+        QVERIFY(toast->geometry().right() > area.center().x() && toast->geometry().bottom() > area.center().y());
+        // Pressed again while it shows, the same message is shown again, not a second one.
+        main_app_->capture_full_screen();
+        QTRY_VERIFY(!main_app_->quick_capture->busy());
+        QCOMPARE(toasts(), QList<Toast *>{toast});
+        QVERIFY(wait_for_clipboard_writes(5.0));
+        const QImage copied = QApplication::clipboard()->image();
+        QVERIFY(GetClipboardSequenceNumber() != before);
+        const QSize pixels = (QSizeF(screen->geometry().size()) * screen->devicePixelRatio()).toSize();
+        QVERIFY2(std::abs(copied.width() - pixels.width()) <= 1 && std::abs(copied.height() - pixels.height()) <= 1, qPrintable(QString("%1x%2").arg(copied.width()).arg(copied.height())));
     }
 
     void settingsArePreloadedOnceAndApplyingKeepsTheWindow() {

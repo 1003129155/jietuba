@@ -5,6 +5,10 @@
 <context>
     <name>SettingsDialog</name>
     <message><source>%1 Hotkeys</source><translation>%1快速鍵</translation></message>
+    <message><source>Full-Screen Capture</source><translation>全螢幕截圖</translation></message>
+    <message><source>Play a Sound</source><translation>提示音</translation></message>
+    <message><source>Show a Message</source><translation>提示文字</translation></message>
+    <message><source>Keep Working While Gaming</source><translation>玩遊戲時照常可用</translation></message>
     <message><source>Close</source><translation>關閉</translation></message>
     <message><source>Click the Tray Icon</source><translation>點擊托盤圖示</translation></message>
     <message><source>Middle-Click the Tray Icon</source><translation>中鍵點擊托盤圖示</translation></message>
@@ -1772,6 +1776,8 @@ Replace it?</source>
         <source>Saved: %1</source>
         <translation>已儲存：%1</translation>
     </message>
+    <message><source>Screenshot copied</source><translation>已截圖</translation></message>
+    <message><source>Screenshot copied and saved</source><translation>已截圖並儲存</translation></message>
     <message>
         <source>Cannot create the save folder or reserve a file name.</source>
         <translation>無法建立儲存資料夾或分配檔名，請檢查設定裡的儲存路徑。</translation>
@@ -2541,6 +2547,7 @@ Replace it?</source>
         <source>Recognize formula</source>
         <translation>公式辨識</translation>
     </message>
+    <message><source>Full-Screen Capture</source><translation>全螢幕截圖</translation></message>
     <message>
         <source>jietuba</source>
         <translation>截圖吧</translation>

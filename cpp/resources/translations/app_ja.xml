@@ -10,6 +10,10 @@
 <context>
     <name>SettingsDialog</name>
     <message><source>%1 Hotkeys</source><translation>%1のホットキー</translation></message>
+    <message><source>Full-Screen Capture</source><translation>全画面キャプチャ</translation></message>
+    <message><source>Play a Sound</source><translation>効果音</translation></message>
+    <message><source>Show a Message</source><translation>完了メッセージ</translation></message>
+    <message><source>Keep Working While Gaming</source><translation>ゲーム中も有効</translation></message>
     <message><source>Close</source><translation>閉じる</translation></message>
     <message><source>Click the Tray Icon</source><translation>トレイアイコンをクリック</translation></message>
     <message><source>Middle-Click the Tray Icon</source><translation>トレイアイコンを中クリック</translation></message>
@@ -1834,6 +1838,8 @@ Replace it?</source>
         <source>Saved: %1</source>
         <translation>保存しました：%1</translation>
     </message>
+    <message><source>Screenshot copied</source><translation>スクリーンショットをコピーしました</translation></message>
+    <message><source>Screenshot copied and saved</source><translation>スクリーンショットをコピーして保存しました</translation></message>
 </context>
 
 <context>
@@ -2581,6 +2587,7 @@ Replace it?</source>
         <source>Recognize formula</source>
         <translation>数式を認識</translation>
     </message>
+    <message><source>Full-Screen Capture</source><translation>全画面キャプチャ</translation></message>
     <message>
         <source>jietuba</source>
         <translation>jietuba</translation>

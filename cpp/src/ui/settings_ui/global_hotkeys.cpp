@@ -255,6 +255,7 @@ GlobalHotkeysDialog::GlobalHotkeysDialog(const QString &title, const std::vector
         auto *edit = new HotkeyEdit(panel);
         edit->hide();
         if (slots_[slot]) {
+            edit->set_hook_first(slots_[slot]->hook_first());
             edit->setText(slots_[slot]->text());
             edit->set_validation_error(slots_[slot]->validation_error());
         }

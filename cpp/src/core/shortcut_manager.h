@@ -29,7 +29,8 @@ class InputHub;
 // window they are sent to, global hotkeys and side buttons to the foreground window, then to the one
 // under the pointer. A window belongs to one module, so no priority order is needed.
 // Global input pauses at the user's request or while a game holds the foreground. Paused, every
-// registration and hook binding is released, so the keys reach the foreground program untouched.
+// registration and hook binding is released, so the keys reach the foreground program untouched;
+// a hotkey registered to work in games keeps its own through the game pause.
 
 constexpr unsigned WM_HOTKEY_MESSAGE = 0x0312;
 constexpr int MOD_ALT_FLAG = global_hotkey::MOD_ALT;
@@ -68,6 +69,15 @@ public:
     virtual ~SelectionTranslator() = default;
     virtual void translate_selection(const QString &text) = 0;
 };
+// How a global hotkey registers beyond what its route decides.
+struct HotkeyOptions {
+    // The hook takes the key first with the system registration as a backstop, as for a Win
+    // combination, so it works where a game blocks registered hotkeys; F1 to F24 may bind alone.
+    bool hook_first = false;
+    // Kept while a game holds the foreground; the user's pause still releases it.
+    bool works_in_games = false;
+};
+
 // The callback type of the smart translation hotkey, so handlers can recognize it and
 // hand over a selection they own (the reference checks the bound method's owner).
 struct SelectionTranslationHotkey {
@@ -132,7 +142,7 @@ public:
     // A global hotkey; global_hotkey::route decides system registration, the hook or side buttons.
     // A key another program holds goes to the hook. False for an invalid or repeated value, or
     // when neither the system nor the hook takes it; paused, it is only recorded and returns true.
-    bool register_hotkey(const QString &hotkey_str, std::function<void()> callback);
+    bool register_hotkey(const QString &hotkey_str, std::function<void()> callback, HotkeyOptions options = {});
     // Hotkey editor focused: takes all side buttons so unbound ones can be recorded.
     void begin_mouse_capture();
     // Hotkey editor unfocused: unbound side buttons go back to other programs.
@@ -205,7 +215,10 @@ private:
         bool registered = false;
         // A register-route key the hook took over, so the takeover is logged once.
         bool hooked = false;
+        HotkeyOptions options;
     };
+    // Whether the system or the hook should hold it now, given the pauses.
+    bool active(const Registration &registration) const { return !user_paused_ && (!game_paused_ || registration.options.works_in_games); }
     // By hotkey id, which also names the hook binding and the backstop registration.
     QMap<int, Registration> registrations_;
     int next_hotkey_id_ = 1;
@@ -231,7 +244,9 @@ private:
 class HotkeySystem {
 public:
     HotkeySystem() : mgr_(ShortcutManager::instance()) {}
-    bool register_hotkey(const QString &hotkey_str, std::function<void()> callback) { return mgr_->register_hotkey(hotkey_str, std::move(callback)); }
+    bool register_hotkey(const QString &hotkey_str, std::function<void()> callback, HotkeyOptions options = {}) {
+        return mgr_->register_hotkey(hotkey_str, std::move(callback), options);
+    }
     bool check_hotkey_availability(const QString &hotkey_str) { return mgr_->check_hotkey_availability(hotkey_str); }
     void unregister_all() { mgr_->unregister_all_hotkeys(); }
     void set_suppressed(bool suppressed) { mgr_->set_global_hotkeys_suppressed(suppressed); }

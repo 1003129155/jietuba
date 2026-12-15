@@ -41,6 +41,7 @@
 #include "ui/settings_ui/color_format_dialog.h"
 #include "ui/settings_ui/components.h"
 #include "ui/settings_ui/dialog.h"
+#include "ui/toast.h"
 #include "ui/toolbar.h"
 #include "ui/toolbar_layout.h"
 #include "ui/toolbar_layout_dialog.h"
@@ -2802,6 +2803,25 @@ private slots:
         combo->setChevronVisible(false);
         QVERIFY(!combo->chevronVisible());
         QCOMPARE(ink_in_chevron_column(), 0);
+    }
+
+    // The corner toast sits at its area's bottom right; shown again while on screen it updates in place,
+    // and once faded out it is gone, so the next one is new.
+    void aCornerToastUpdatesInPlaceUntilItGoes() {
+        const QRect area(100, 50, 800, 600);
+        QPointer<Toast> first = show_corner_toast("one", area);
+        QVERIFY(first && first->isVisible());
+        const int offset = dialog_scaled(16);
+        QCOMPARE(first->geometry().right(), area.right() - offset);
+        QCOMPARE(first->geometry().bottom(), area.bottom() - offset);
+        const QRect other(900, 50, 400, 300);
+        QCOMPARE(show_corner_toast("two", other), first.data());
+        QCOMPARE(first->label->text(), QString("two"));
+        QCOMPARE(first->geometry().bottomRight(), other.bottomRight() - QPoint(offset, offset));
+        QTRY_VERIFY_WITH_TIMEOUT(!first, Toast::HOLD_MS + 3000);
+        QPointer<Toast> next = show_corner_toast("three", area);
+        QVERIFY(next && next->isVisible());
+        next->close();
     }
 
     // An overlay of the capture, so it follows the panel scale and ignores the window scale.

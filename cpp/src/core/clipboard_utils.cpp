@@ -199,6 +199,7 @@ void start_save(const std::shared_ptr<Delivery> &delivery, const QImage &image, 
         delivery->part_done();
     }
 }
+}
 
 bool auto_save_enabled(ToolSettingsManager *config_manager, const QString &trigger) {
     if (!config_manager) return false;
@@ -206,7 +207,6 @@ bool auto_save_enabled(ToolSettingsManager *config_manager, const QString &trigg
     if (trigger == "capture") return config_manager->get_screenshot_save_enabled();
     if (trigger == "pin") return config_manager->get_screenshot_pin_save_enabled();
     throw std::invalid_argument(trigger.toStdString());
-}
 }
 
 void copy_image_to_clipboard(const QImage &image, const QString &file_reference) {

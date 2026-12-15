@@ -175,6 +175,19 @@ private slots:
             QCOMPARE(global_hotkey::modifier_mask(expected), it.key().toInt());
         }
     }
+    // Alone, the hook takes PrtSc, and function keys only for a hook-first hotkey.
+    void hookBindsFunctionKeysAloneOnlyWhenHookFirst() {
+        using namespace global_hotkey;
+        QVERIFY(hook_can_bind(MOD_CONTROL, 'A'));
+        QVERIFY(hook_can_bind(0, VK_SNAPSHOT));
+        QVERIFY(!hook_can_bind(0, 0x7B));
+        QVERIFY(hook_can_bind(0, 0x7B, true));
+        QVERIFY(hook_can_bind(0, 0x70, true));
+        QVERIFY(hook_can_bind(0, 0x87, true));
+        QVERIFY(!hook_can_bind(0, 0x88, true));
+        QVERIFY(!hook_can_bind(0, 0x24, true));
+        QVERIFY(!hook_can_bind(0, 'A', true));
+    }
 
     void elevationTaskXml() {
         const auto cases = fixtures_["elevation_task_xml"].toArray();

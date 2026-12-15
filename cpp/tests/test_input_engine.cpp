@@ -560,7 +560,7 @@ private slots:
         QVERIFY2(!engine.hooks_needed(), "an invalid rebind removes the old one");
     }
 
-    void print_screen_is_the_one_key_that_binds_without_modifiers() {
+    void print_screen_and_function_keys_bind_without_modifiers() {
         Rig rig;
         QVERIFY(rig.engine.bind_hotkey("capture", Modifiers(), VK_PRINT_SCREEN));
         CHECK_RESULT(rig.key(VK_PRINT_SCREEN, true), true, Event::hotkey("capture"));
@@ -570,6 +570,17 @@ private slots:
         rig.key(VK_PRINT_SCREEN, false);
         rig.key(LSHIFT, false);
         QVERIFY(!rig.engine.bind_hotkey("bare", Modifiers(), KEY_V));
+        constexpr uint32_t F1 = 0x70, F12 = 0x7B, F24 = 0x87;
+        QVERIFY(rig.engine.bind_hotkey("full", Modifiers(), F12));
+        CHECK_RESULT(rig.key(F12, true), true, Event::hotkey("full"));
+        CHECK_RESULT(rig.key(F12, false), true);
+        rig.key(LCTRL, true);
+        CHECK_RESULT(rig.key(F12, true), false);
+        rig.key(F12, false);
+        rig.key(LCTRL, false);
+        QVERIFY(rig.engine.bind_hotkey("first", Modifiers(), F1));
+        QVERIFY(rig.engine.bind_hotkey("last", Modifiers(), F24));
+        QVERIFY(!rig.engine.bind_hotkey("past", Modifiers(), F24 + 1));
     }
 
     void recording_swallows_win_combinations_and_reports_them_once() {

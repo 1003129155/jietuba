@@ -6,6 +6,10 @@
     <context>
         <name>SettingsDialog</name>
     <message><source>%1 Hotkeys</source><translation>Клавиши: %1</translation></message>
+    <message><source>Full-Screen Capture</source><translation>Снимок всего экрана</translation></message>
+    <message><source>Play a Sound</source><translation>Звуковой сигнал</translation></message>
+    <message><source>Show a Message</source><translation>Сообщение на экране</translation></message>
+    <message><source>Keep Working While Gaming</source><translation>Работать во время игр</translation></message>
     <message><source>Close</source><translation>Закрыть</translation></message>
         <message><source>Click the Tray Icon</source><translation>Щелчок по значку в трее</translation></message>
         <message><source>Middle-Click the Tray Icon</source><translation>Средний щелчок по значку в трее</translation></message>
@@ -1774,6 +1778,8 @@ Replace it?</source>
             <source>Saved: %1</source>
             <translation>Сохранено: %1</translation>
         </message>
+        <message><source>Screenshot copied</source><translation>Снимок скопирован</translation></message>
+        <message><source>Screenshot copied and saved</source><translation>Снимок скопирован и сохранён</translation></message>
     </context>
     <context>
         <name>PinTranslationHelper</name>
@@ -2545,6 +2551,7 @@ Replace it?</source>
             <source>Recognize formula</source>
             <translation>Распознать формулу</translation>
         </message>
+        <message><source>Full-Screen Capture</source><translation>Снимок всего экрана</translation></message>
         <message>
             <source>jietuba</source>
             <translation>jietuba</translation>

@@ -524,7 +524,7 @@ void Engine::configure_side_buttons(bool enabled, const std::vector<Button> &sup
 
 bool Engine::bind_hotkey(const std::string &name, Modifiers modifiers, uint32_t vk) {
     unbind_hotkey(name);
-    const bool bare_allowed = vk == VK_PRINT_SCREEN;
+    const bool bare_allowed = vk == VK_PRINT_SCREEN || (0x70 <= vk && vk < 0x88);
     if ((modifiers.count() == 0 && !bare_allowed) || Modifiers::of_key(vk) || closed_) return false;
     hotkeys_.emplace_back(name, modifiers, vk);
     return true;

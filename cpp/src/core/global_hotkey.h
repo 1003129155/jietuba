@@ -44,8 +44,11 @@ QStringList modifier_names(int mods);
 Route route(const QString &text);
 // route() after parsing.
 Route route_of(int mods, int vk);
+// F1 to F24.
+bool is_function_key(int vk);
 // Whether the input hub can take the key over: it binds only combinations with a modifier, and
-// PrtSc, so a key bound alone that another app holds stays unavailable.
-bool hook_can_bind(int mods, int vk);
+// PrtSc, so a key bound alone that another app holds stays unavailable. A hook-first hotkey may
+// also be a function key alone.
+bool hook_can_bind(int mods, int vk, bool hook_first = false);
 }
 }

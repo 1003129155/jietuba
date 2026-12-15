@@ -79,6 +79,8 @@ public:
     void update_tray_menu();
     void start_screenshot();
     void start_delayed_screenshot();
+    // The screen under the cursor, copied and saved like a finished capture, with the sound or message the settings ask for.
+    void capture_full_screen();
     // A capture whose selection opens the recording window.
     void start_screen_recording();
     // A capture with the command line's options (--capture=<action>, --full, --region, --delay).

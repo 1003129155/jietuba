@@ -43,6 +43,8 @@ std::shared_ptr<Delivery> deliver_image_async(const QImage &image, bool copy_to_
                                               const SaveKwargs &save_kwargs = {}, bool write_file_reference = true, const QImage &original = QImage());
 // Waits for queued clipboard writes; called before exit so the last capture lands.
 bool wait_for_clipboard_writes(std::optional<double> timeout_seconds = std::nullopt);
+// Whether deliver_screenshot saves to the save folder at this moment ("capture" or "pin").
+bool auto_save_enabled(ToolSettingsManager *config_manager, const QString &trigger);
 // The exit of every capture. trigger is the auto-save moment: "capture" or "pin".
 // original is the image before annotations or watermark, saved too when enabled.
 std::shared_ptr<Delivery> deliver_screenshot(const QImage &image, ToolSettingsManager *config_manager, bool copy_to_clipboard = true,

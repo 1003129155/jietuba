@@ -84,6 +84,10 @@ public:
     bool validate_now();
     // Whether the value is taken over from Windows or another app that uses this key too.
     bool taken_over() const { return system_available_.value_or(false) && taken_over_; }
+    // For a function registered hook first (see HotkeyOptions), where a function key alone that
+    // another app holds is still taken over.
+    void set_hook_first(bool hook_first);
+    bool hook_first() const { return hook_first_; }
     HotkeyLineEdit *edit;
     StatusIcon *status_icon;
 signals:
@@ -98,6 +102,7 @@ private:
     std::optional<bool> system_available_;
     global_hotkey::Route route_ = global_hotkey::Route::Unset;
     bool taken_over_ = false;
+    bool hook_first_ = false;
     QString validation_error_;
     QHBoxLayout *layout_;
     HotkeySystem hotkey_system_;

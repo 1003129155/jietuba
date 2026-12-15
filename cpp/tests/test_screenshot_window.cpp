@@ -88,6 +88,7 @@
 #include <QTest>
 #include <QTimer>
 #include <QWindow>
+#include <QtEndian>
 #include <atomic>
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -1018,6 +1019,18 @@ private slots:
         QVERIFY(overlay->shown());
         QCOMPARE(overlay->session()->blocks().size(), 1);
         QCOMPARE(overlay->session()->blocks().first().translated, QString("Options"));
+    }
+
+    // The full-screen capture's shutter sound is plain PCM, played without a decoder, and over in a moment.
+    void theShutterSoundIsAShortPcmWave() {
+        const QByteArray wave = capture_sound_wave();
+        QCOMPARE(wave.left(4), QByteArray("RIFF"));
+        QCOMPARE(wave.mid(8, 8), QByteArray("WAVEfmt "));
+        QCOMPARE(wave.mid(36, 4), QByteArray("data"));
+        const auto *bytes = reinterpret_cast<const uchar *>(wave.constData());
+        QCOMPARE(qFromLittleEndian<quint16>(bytes + 20), quint16(1));
+        const double seconds = double(qFromLittleEndian<quint32>(bytes + 40)) / qFromLittleEndian<quint32>(bytes + 28);
+        QVERIFY2(seconds > 0.05 && seconds < 0.3, qPrintable(QString::number(seconds)));
     }
 
     // A translation laid over the selection goes on with its pin as a layer of its own: the pin's picture is

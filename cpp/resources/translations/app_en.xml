@@ -9,6 +9,10 @@
 <context>
     <name>SettingsDialog</name>
     <message><source>%1 Hotkeys</source><translation>%1 Hotkeys</translation></message>
+    <message><source>Full-Screen Capture</source><translation>Full-Screen Capture</translation></message>
+    <message><source>Play a Sound</source><translation>Play a Sound</translation></message>
+    <message><source>Show a Message</source><translation>Show a Message</translation></message>
+    <message><source>Keep Working While Gaming</source><translation>Keep Working While Gaming</translation></message>
     <message><source>Close</source><translation>Close</translation></message>
     <message><source>Click the Tray Icon</source><translation>Click the Tray Icon</translation></message>
     <message><source>Middle-Click the Tray Icon</source><translation>Middle-Click the Tray Icon</translation></message>
@@ -1749,6 +1753,8 @@ Replace it?</translation>
         <source>Saved: %1</source>
         <translation>Saved: %1</translation>
     </message>
+    <message><source>Screenshot copied</source><translation>Screenshot copied</translation></message>
+    <message><source>Screenshot copied and saved</source><translation>Screenshot copied and saved</translation></message>
 </context>
 
 <context>
@@ -2494,6 +2500,7 @@ Replace it?</translation>
         <source>Recognize formula</source>
         <translation>Recognize formula</translation>
     </message>
+    <message><source>Full-Screen Capture</source><translation>Full-Screen Capture</translation></message>
     <message>
         <source>jietuba</source>
         <translation>jietuba</translation>

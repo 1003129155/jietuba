@@ -11,7 +11,7 @@
 #include <algorithm>
 
 namespace jietuba {
-Toast::Toast(const QString &text) : QWidget(nullptr) {
+Toast::Toast(const QString &text, const QRect &corner_area) : QWidget(nullptr), corner_area_(corner_area) {
     setWindowFlags(Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowTransparentForInput);
     setAttribute(Qt::WA_ShowWithoutActivating, true);
     setAttribute(Qt::WA_TranslucentBackground, true);
@@ -31,17 +31,14 @@ Toast::Toast(const QString &text) : QWidget(nullptr) {
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(label);
 
+    hold_.setSingleShot(true);
+    hold_.setInterval(HOLD_MS);
+    connect(&hold_, &QTimer::timeout, this, &Toast::fade_out);
     anchor_ = QCursor::pos();
     set_text(text);
-    const int fade_in = motion::duration(FADE_MS);
-    if (fade_in > 0) setWindowOpacity(0.0);
+    if (motion::duration(FADE_MS) > 0) setWindowOpacity(0.0);
     show();
-    if (fade_in <= 0) return;
-    auto *fade = new QPropertyAnimation(this, "windowOpacity", this);
-    fade->setDuration(fade_in);
-    fade->setStartValue(0.0);
-    fade->setEndValue(1.0);
-    fade->start(QAbstractAnimation::DeleteWhenStopped);
+    fade_to(1.0);
 }
 
 void Toast::set_text(const QString &text) {
@@ -61,23 +58,47 @@ void Toast::finish(const QString &text) {
 void Toast::finish() {
     if (finished_) return;
     finished_ = true;
-    QTimer::singleShot(HOLD_MS, this, &Toast::fade_out);
+    hold_.start();
 }
 
-void Toast::fade_out() {
-    auto *fade = new QPropertyAnimation(this, "windowOpacity", this);
-    fade->setDuration(std::max(1, motion::duration(FADE_MS)));
-    fade->setStartValue(1.0);
-    fade->setEndValue(0.0);
-    connect(fade, &QPropertyAnimation::finished, this, &QWidget::close);
-    fade->start();
+void Toast::show_again(const QString &text, const QRect &corner_area) {
+    corner_area_ = corner_area;
+    finished_ = false;
+    hold_.stop();
+    set_text(text);
+    fade_to(1.0);
 }
+
+void Toast::fade_to(qreal opacity) {
+    if (fade_) {
+        fade_->disconnect(this);
+        fade_->stop();
+    }
+    const int duration = motion::duration(FADE_MS);
+    if (duration <= 0 && opacity > 0) {
+        setWindowOpacity(opacity);
+        return;
+    }
+    auto *fade = new QPropertyAnimation(this, "windowOpacity", this);
+    fade->setDuration(std::max(1, duration));
+    fade->setStartValue(windowOpacity());
+    fade->setEndValue(opacity);
+    if (opacity <= 0) connect(fade, &QPropertyAnimation::finished, this, &QWidget::close);
+    fade_ = fade;
+    fade->start(QAbstractAnimation::DeleteWhenStopped);
+}
+
+void Toast::fade_out() { fade_to(0.0); }
 
 void Toast::place() {
+    const int offset = dialog_scaled(16);
+    if (corner_area_.isValid()) {
+        move(corner_area_.right() + 1 - offset - width(), corner_area_.bottom() + 1 - offset - height());
+        return;
+    }
     auto *screen = QApplication::screenAt(anchor_);
     if (!screen) screen = QApplication::primaryScreen();
     const auto area = screen->availableGeometry();
-    const int offset = dialog_scaled(16);
     const int x = std::min(anchor_.x() + offset, area.right() - width());
     int y = anchor_.y() + offset;
     if (y + height() > area.bottom()) y = anchor_.y() - offset - height();
@@ -88,5 +109,14 @@ Toast *show_toast(const QString &text) {
     auto *toast = new Toast(text);
     toast->finish();
     return toast;
+}
+
+Toast *show_corner_toast(const QString &text, const QRect &corner_area) {
+    static QPointer<Toast> current;
+    // One that finished fading is closed and about to be deleted.
+    if (current && current->isVisible()) current->show_again(text, corner_area);
+    else current = new Toast(text, corner_area);
+    current->finish();
+    return current;
 }
 }

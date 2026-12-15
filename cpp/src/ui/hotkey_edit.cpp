@@ -216,11 +216,17 @@ bool HotkeyEdit::check_availability_now() {
         // Held by another app: the hook takes it over while running, if it can bind the key.
         const bool registrable = hotkey_system_.check_hotkey_availability(hotkey);
         const auto [mods, vk] = global_hotkey::parse_hotkey(hotkey);
-        taken_over_ = !registrable && global_hotkey::hook_can_bind(mods, vk);
+        taken_over_ = !registrable && global_hotkey::hook_can_bind(mods, vk, hook_first_);
         system_available_ = registrable || taken_over_;
     }
     render_status();
     return *system_available_;
+}
+
+void HotkeyEdit::set_hook_first(bool hook_first) {
+    if (hook_first_ == hook_first) return;
+    hook_first_ = hook_first;
+    if (system_available_) check_availability_now();
 }
 
 void HotkeyEdit::render_status() {
