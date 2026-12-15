@@ -55,6 +55,8 @@ public:
     // DrawingEditContext, for the hover and selection frames of drawing items.
     QGraphicsItem *selected_drawing_item() const override;
     bool can_show_hover_cursor(QGraphicsItem *item) const override;
+    // The copy cursor while Alt over an annotation means a press copies it, else the move cursor.
+    QCursor hover_cursor() const override;
     virtual ToolController *tool_controller() const;
     // NumberRefreshContext: the next number shown on the host window's toolbar.
     void refresh_number_toolbar(int next_number) override;
@@ -126,6 +128,7 @@ public:
     std::unique_ptr<SelectionDrag> selection_drag;
     std::unique_ptr<TextEdgeDrag> text_drag;
     std::unique_ptr<ManualItemDrag> item_drag;
+    std::unique_ptr<ItemCopyDrag> item_copy;
     std::unique_ptr<PendingTextEdit> pending_text_edit;
 protected:
     void resizeEvent(QResizeEvent *event) override;
@@ -141,10 +144,12 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
     void inputMethodEvent(QInputMethodEvent *event) override;
     void leaveEvent(QEvent *event) override;
-    // Watches Ctrl while the mouse is over the view.
+    // Watches Ctrl and Alt while the mouse is over the view.
     bool eventFilter(QObject *watched, QEvent *event) override;
     // A drawing just made is selected, so it can be adjusted at once.
     virtual void on_item_auto_select_requested(QGraphicsItem *item);
+    // Whether a press may take an annotation; while not, none shows a hover or the copy cursor.
+    virtual bool edits_annotations() const { return true; }
     bool is_closed_ = false;
 private:
     struct DoubleClickCandidate {
@@ -185,6 +190,8 @@ private:
     bool handle_edit_handle_drag(const QPointF &scene_pos);
     bool handle_edit_handle_hover(QMouseEvent *event, const QPointF &scene_pos);
     bool handle_selected_item_drag(QMouseEvent *event, const QPointF &scene_pos);
+    // Alt over an annotation: it shows the hover and the copy cursor, whatever the tool picks.
+    bool handle_copy_hover(QMouseEvent *event, const QPointF &scene_pos);
     void handle_edit_hover_detection(QMouseEvent *event, const QPointF &scene_pos);
     bool forward_hover_move(QMouseEvent *event);
     void watch_modifier_keys(bool watch);

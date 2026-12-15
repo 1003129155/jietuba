@@ -38,6 +38,8 @@ protected:
     void wheelEvent(QWheelEvent *event) override;
     // Pin shortcuts go through the ShortcutManager; this is the fallback when it does not take the key.
     void keyPressEvent(QKeyEvent *event) override;
+    // Outside editing a press moves the window, even with Alt or Ctrl held.
+    bool edits_annotations() const override;
 private:
     double corner_radius_ = 8;
     QPoint press_global_;

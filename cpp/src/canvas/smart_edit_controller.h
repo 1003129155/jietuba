@@ -31,12 +31,17 @@ public:
     // Ctrl; anything else by a plain click of the tool that draws it, unless that tool draws freehand.
     bool can_select_item(QGraphicsItem *item, Qt::KeyboardModifiers modifiers) const;
     // Whether the item shows the move cursor and hover frame: a press with hover_modifiers where the
-    // mouse rests would take it.
+    // mouse rests would take it, or an Alt press would copy it.
     bool can_show_hover_cursor(QGraphicsItem *item) const;
 
     // Moves the hover to the item a press here would take, even one below other items. True when there is one.
     bool handle_hover(const QPointF &pos, const QPointF &scene_pos);
     void clear_hover();
+    // What an Alt press here copies: the topmost annotation, or the selected item when on its handles.
+    QGraphicsItem *copy_target(const QPointF &scene_pos) const;
+    // Hovers the item an Alt press would copy, whatever the current tool picks.
+    void hover_copy_target(QGraphicsItem *item) { set_hovered_item(item, true); }
+    bool is_copy_hover() const { return copy_hover_; }
     // true intercepts drawing.
     bool handle_press(const QPointF &pos, const QPointF &scene_pos, Qt::MouseButton button, Qt::KeyboardModifiers modifiers);
     bool handle_move(const QPointF &pos, const QPointF &scene_pos);
@@ -94,7 +99,7 @@ private:
     // The item a press would take among the annotations at a point, topmost first: the selected item
     // or the first the current tool picks. The index is how many annotations lie above it.
     std::pair<QGraphicsItem *, qsizetype> pick(const QList<QGraphicsItem *> &annotations, Qt::KeyboardModifiers modifiers) const;
-    void set_hovered_item(QGraphicsItem *item);
+    void set_hovered_item(QGraphicsItem *item, bool copy = false);
     // The selected item's state as a press finds it, for the move it may start.
     void capture_press_state();
     void repaint_handles();
@@ -108,6 +113,7 @@ private:
     QPointer<QObject> connected_number_panel_;
     void sync_text_panel_state(QGraphicsItem *text_item);
     bool is_auto_selected_ = false;
+    bool copy_hover_ = false;
     std::optional<EditHandle> active_click_handle_;
     TrackedPointer selected_item_;
     QMetaObject::Connection undo_connection_;

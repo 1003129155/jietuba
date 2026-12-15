@@ -1,8 +1,11 @@
 #include "canvas/gestures.h"
+#include "canvas/items/item_clone.h"
+#include "canvas/items/mosaic_item.h"
 #include "canvas/items/text_item.h"
 #include "canvas/scene.h"
 #include "canvas/selection_model.h"
 #include "canvas/smart_edit_controller.h"
+#include "canvas/undo.h"
 #include "canvas/view.h"
 #include "tools/controller.h"
 #include "tools/cursor_manager.h"
@@ -216,5 +219,110 @@ void ManualItemDrag::finish(bool commit) {
     }
     active = false;
     last_scene_pos_.reset();
+}
+
+bool ItemCopyDrag::begin(QMouseEvent *event, const QPointF &scene_pos) {
+    if (event->button() != Qt::LeftButton || !(event->modifiers() & Qt::AltModifier)) return false;
+    auto *controller = view_->smart_edit_controller.get();
+    auto *source = controller->copy_target(scene_pos);
+    if (!source) return false;
+    active = true;
+    cancelled_ = false;
+    source_.reset(source);
+    copy_.reset();
+    source_selected_ = controller->selected_item() == source;
+    press_pos_ = last_pos_ = scene_pos;
+    view_->setCursor(view_->cursor_manager->copy_cursor());
+    return true;
+}
+
+void ItemCopyDrag::perform(const QPointF &scene_pos) {
+    if (cancelled_) return;
+    auto *controller = view_->smart_edit_controller.get();
+    auto *copy = copy_.get();
+    if (!copy) {
+        // The copy follows from the first pixel, like a plain move; an Alt click that never moves copies nothing.
+        if (scene_pos == press_pos_) return;
+        auto *source = source_.get();
+        copy = source && source->scene() == view_->canvas_scene ? make_copy(source) : nullptr;
+        if (!copy) {
+            cancelled_ = true;
+            return;
+        }
+        copy_.reset(copy);
+        // The source keeps no hover frame while its copy moves away.
+        controller->clear_hover();
+        if (source_selected_ && controller->selected_item() == source) {
+            controller->select_item(copy);
+            controller->layer_editor->set_is_moving_item(true);
+        }
+        view_->setCursor(view_->cursor_manager->copy_cursor());
+    }
+    const auto delta = scene_pos - last_pos_;
+    last_pos_ = scene_pos;
+    copy->moveBy(delta.x(), delta.y());
+    if (controller->selected_item() == copy) view_->update_edit_handles();
+}
+
+QGraphicsItem *ItemCopyDrag::make_copy(QGraphicsItem *source) {
+    auto *scene = view_->canvas_scene;
+    auto *copy = clone_graphics_item(source, scene);
+    if (!copy) return nullptr;
+    copy->setPos(source->pos());
+    copy->setOpacity(source->opacity());
+    // The source's z is the floor, which keeps the copy over a source raised above its layer.
+    copy->setZValue(std::max(copy->zValue(), source->zValue()));
+    copy->setTransformOriginPoint(source->transformOriginPoint());
+    copy->setRotation(source->rotation());
+    copy->setScale(source->scale());
+    copy->setTransform(source->transform());
+    if (auto *text = dynamic_cast<QGraphicsTextItem *>(copy)) text->setTextInteractionFlags(static_cast<QGraphicsTextItem *>(source)->textInteractionFlags());
+    auto *number = dynamic_cast<NumberItem *>(copy);
+    // Same number, but its own place in the drawing order.
+    if (number) number->number_order.reset();
+    next_number_ = NumberSequence::get_next_number(scene);
+    // Added last, so above an item of the same z.
+    scene->addItem(copy);
+    if (number) NumberSequence::assign_number_order(scene, number);
+    return copy;
+}
+
+void ItemCopyDrag::remove_copy() {
+    auto *copy = copy_.get();
+    copy_.reset();
+    if (!copy) return;
+    auto *controller = view_->smart_edit_controller.get();
+    if (controller->selected_item() == copy) {
+        controller->layer_editor->set_is_moving_item(false);
+        // The selection goes back to the source it came from.
+        if (auto *source = source_.get(); source && source->scene()) controller->select_item(source);
+        else controller->clear_selection(true);
+    }
+    view_->canvas_scene->removeItem(copy);
+    delete copy;
+}
+
+void ItemCopyDrag::cancel() {
+    if (!active) return;
+    remove_copy();
+    cancelled_ = true;
+}
+
+void ItemCopyDrag::finish() {
+    if (!active) return;
+    active = false;
+    cancelled_ = false;
+    auto *controller = view_->smart_edit_controller.get();
+    auto *copy = copy_.get();
+    copy_.reset();
+    source_.reset();
+    if (!copy) return;
+    if (controller->selected_item() == copy) controller->layer_editor->set_is_moving_item(false);
+    auto *scene = view_->canvas_scene;
+    ItemReference reference(dynamic_cast<TrackedItem *>(copy));
+    QUndoCommand *command = dynamic_cast<NumberItem *>(copy) ? static_cast<QUndoCommand *>(new AddNumberCommand(scene, reference, next_number_, next_number_))
+                                                             : new AddItemCommand(scene, reference);
+    scene->undo_stack->push_command(command);
+    if (auto *mosaic = dynamic_cast<MosaicItem *>(copy)) mosaic->edit_finished();
 }
 }

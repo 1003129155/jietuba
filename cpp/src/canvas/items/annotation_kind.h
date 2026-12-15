@@ -35,6 +35,8 @@ struct AnnotationInfo {
     const char *also_picked_by;
 
     bool picked_by(const QString &tool_id) const;
+    // Alt + drag drags out a copy. Pen and mosaic strokes are drawn again rather than copied.
+    bool copied_by_alt() const;
 };
 
 const AnnotationInfo &annotation_info(AnnotationKind kind);

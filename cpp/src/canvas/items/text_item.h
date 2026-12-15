@@ -30,6 +30,8 @@ public:
     static constexpr auto DEFAULT_OUTLINE_COLOR = "#FFFFFF";
     static constexpr auto DEFAULT_SHADOW_COLOR = "#66000000";
     TextItem(const QString &text, const QPointF &, const QFont &, const QColor &, bool always_on_top = true, bool provisional = false);
+    // Its layer: above the drawings, or among them.
+    const bool always_on_top;
     bool has_outline = false, has_shadow = false, has_background = false;
     QColor outline_color = QColor(DEFAULT_OUTLINE_COLOR), shadow_color = QColor(DEFAULT_SHADOW_COLOR), background_color = QColor(Qt::white);
     qreal outline_width = DEFAULT_OUTLINE_WIDTH;

@@ -71,9 +71,13 @@ bool DrawingItemMixin::is_edit_target() const {
     auto *controller = edit_controller();
     return controller && controller->selected_drawing_item() == drawing_item_;
 }
+QCursor DrawingItemMixin::hover_cursor() const {
+    auto *controller = edit_controller();
+    return controller ? controller->hover_cursor() : QCursor(Qt::SizeAllCursor);
+}
 void DrawingItemMixin::refresh_hover() {
     const bool hovered = can_show_hover();
-    if (hovered) drawing_item_->setCursor(Qt::SizeAllCursor); else drawing_item_->unsetCursor();
+    if (hovered) drawing_item_->setCursor(hover_cursor()); else drawing_item_->unsetCursor();
     if (hovered == hovered_) return;
     hovered_ = hovered; drawing_item_->update();
 }
@@ -463,7 +467,8 @@ void NumberLabel::begin_edit() {
     update();
 }
 void NumberLabel::update_cursor() {
-    if (is_editing() || number_->hover_allowed()) setCursor(Qt::SizeAllCursor);
+    if (is_editing()) setCursor(Qt::SizeAllCursor);
+    else if (number_->hover_allowed()) setCursor(number_->label_hover_cursor());
     else unsetCursor();
 }
 void NumberLabel::paint(QPainter *p, const QStyleOptionGraphicsItem *option, QWidget *widget) {

@@ -111,6 +111,7 @@ CanvasView::CanvasView(CanvasScene *scene, QWidget *parent, bool confirm, bool c
     selection_drag = std::make_unique<SelectionDrag>(this);
     text_drag = std::make_unique<TextEdgeDrag>(this);
     item_drag = std::make_unique<ManualItemDrag>(this);
+    item_copy = std::make_unique<ItemCopyDrag>(this);
     pending_text_edit = std::make_unique<PendingTextEdit>(this);
     // Handles are drawn on an overlay above the viewport, outside the scene pipeline.
     handle_overlay_ = new HandleOverlayWidget(this);
@@ -127,6 +128,11 @@ QGraphicsItem *CanvasView::selected_drawing_item() const {
 
 bool CanvasView::can_show_hover_cursor(QGraphicsItem *item) const {
     return smart_edit_controller && smart_edit_controller->can_show_hover_cursor(item);
+}
+
+QCursor CanvasView::hover_cursor() const {
+    if (smart_edit_controller && smart_edit_controller->is_copy_hover() && cursor_manager) return cursor_manager->copy_cursor();
+    return QCursor(Qt::SizeAllCursor);
 }
 
 ToolController *CanvasView::tool_controller() const { return canvas_scene ? canvas_scene->tool_controller.get() : nullptr; }
@@ -240,6 +246,7 @@ void CanvasView::cleanup() {
     watch_modifier_keys(false);
     set_fullscreen_crosshair(false);
     item_drag->finish(true);
+    item_copy->finish();
     is_closed_ = true;
     for (auto &connection : scene_connections_) QObject::disconnect(connection);
     scene_connections_.clear();
@@ -486,6 +493,7 @@ void CanvasView::apply_smart_selection_rect(const QRectF &rect, bool animate) {
 
 void CanvasView::on_editing_cleanup() {
     item_drag->finish(true);
+    item_copy->finish();
     if (smart_edit_controller->selected_item()) {
         log_debug(T("取消智能编辑选择"), "CanvasView");
         smart_edit_controller->clear_selection(true);
@@ -495,6 +503,7 @@ void CanvasView::on_editing_cleanup() {
 
 void CanvasView::on_tool_changed_for_edit(const QString &tool_id) {
     item_drag->finish(true);
+    item_copy->finish();
     smart_edit_controller->set_tool(tool_id);
     cursor_manager->set_tool_cursor(tool_id);
     if (cursor_manager->current_cursor) setCursor(*cursor_manager->current_cursor);
@@ -787,7 +796,8 @@ void CanvasView::mousePressEvent(QMouseEvent *event) {
     // Step 0: while editing text, a click outside settles the edit; a click on other
     // text switches to it in the same click. Only with text_click_starts_new does the
     // text tool go on to start new text there.
-    if (is_text_editing()) {
+    const bool was_text_editing = is_text_editing();
+    if (was_text_editing) {
         auto *focus_item = get_active_text_item();
         if (!focus_item) return;
         if (smart_edit_controller->handle_edit_press(scene_pos, event->pos(), event->button(), event->modifiers())) {
@@ -808,6 +818,12 @@ void CanvasView::mousePressEvent(QMouseEvent *event) {
         if ((!switch_target || !switch_target->scene()) && !starts_new_text) return;
         // This click switches or starts text, so it cannot also confirm the capture.
         double_click_candidate.reset();
+    }
+    // Alt copies the annotation under the press, ahead of handles and selection. While text is
+    // edited, Alt belongs to the text.
+    if (!was_text_editing && item_copy->begin(event, scene_pos)) {
+        event->accept();
+        return;
     }
     // Step 1: handles of the selected item.
     if (smart_edit_controller->handle_edit_press(scene_pos, event->pos(), event->button(), event->modifiers())) {
@@ -994,6 +1010,10 @@ void CanvasView::handle_edit_mode_move(QMouseEvent *event, const QPointF &scene_
     update_magnifier_overlay(scene_pos);
     // With the left button held the user may be selecting text, so no edge hover then.
     const bool is_left_pressed = event->buttons() & Qt::LeftButton;
+    if (item_copy->active && is_left_pressed) {
+        item_copy->perform(scene_pos);
+        return;
+    }
     if (is_text_editing() && !is_left_pressed) text_drag->update_hover(scene_pos);
     // A manual drag owns the gesture ahead of the top item's handles and hover.
     if (item_drag->active && is_left_pressed) {
@@ -1001,6 +1021,12 @@ void CanvasView::handle_edit_mode_move(QMouseEvent *event, const QPointF &scene_
         return;
     }
     if (handle_edit_handle_drag(scene_pos)) return;
+    if (!edits_annotations()) {
+        smart_edit_controller->clear_hover();
+        forward_hover_move(event);
+        return;
+    }
+    if (!is_left_pressed && handle_copy_hover(event, scene_pos)) return;
     if (handle_edit_handle_hover(event, scene_pos)) return;
     if (handle_selected_item_drag(event, scene_pos)) return;
     handle_edit_hover_detection(event, scene_pos);
@@ -1063,6 +1089,21 @@ bool CanvasView::handle_selected_item_drag(QMouseEvent *event, const QPointF &sc
     return false;
 }
 
+bool CanvasView::handle_copy_hover(QMouseEvent *event, const QPointF &scene_pos) {
+    if (!(event->modifiers() & Qt::AltModifier) || is_text_editing()) return false;
+    auto *controller = smart_edit_controller.get();
+    auto *target = controller->copy_target(scene_pos);
+    if (!target) return false;
+    controller->hover_copy_target(target);
+    // A press here copies, so no handle looks pressable.
+    controller->layer_editor->set_hovered_handle(std::nullopt);
+    forward_hover_move(event);
+    // Off the item's body (on a handle) no item sets the cursor.
+    const auto &cursor = cursor_manager->copy_cursor();
+    if (viewport()->cursor() != cursor) setCursor(cursor);
+    return true;
+}
+
 void CanvasView::handle_edit_hover_detection(QMouseEvent *event, const QPointF &scene_pos) {
     const bool hovering = smart_edit_controller->handle_hover(event->pos(), scene_pos);
     if (!forward_hover_move(event)) return;
@@ -1090,9 +1131,13 @@ void CanvasView::watch_modifier_keys(bool watch) {
 
 bool CanvasView::eventFilter(QObject *watched, QEvent *event) {
     const auto type = event->type();
-    if ((type == QEvent::KeyPress || type == QEvent::KeyRelease) && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Control) {
-        const auto modifiers = static_cast<QKeyEvent *>(event)->modifiers();
-        refresh_hover(type == QEvent::KeyPress ? modifiers | Qt::ControlModifier : modifiers & ~Qt::ControlModifier);
+    if (type == QEvent::KeyPress || type == QEvent::KeyRelease) {
+        const int key = static_cast<QKeyEvent *>(event)->key();
+        if (key == Qt::Key_Control || key == Qt::Key_Alt) {
+            const auto modifiers = static_cast<QKeyEvent *>(event)->modifiers();
+            const auto modifier = key == Qt::Key_Control ? Qt::ControlModifier : Qt::AltModifier;
+            refresh_hover(type == QEvent::KeyPress ? modifiers | modifier : modifiers & ~modifier);
+        }
     }
     if ((type == QEvent::KeyPress || type == QEvent::KeyRelease) && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Shift
         && !static_cast<QKeyEvent *>(event)->isAutoRepeat())
@@ -1100,7 +1145,7 @@ bool CanvasView::eventFilter(QObject *watched, QEvent *event) {
     return QGraphicsView::eventFilter(watched, event);
 }
 
-// Holding or releasing Ctrl updates the hover at once.
+// Holding or releasing Ctrl or Alt updates the hover at once.
 void CanvasView::refresh_hover(Qt::KeyboardModifiers modifiers) {
     if (is_closed_ || !canvas_scene || smart_edit_controller->hover_modifiers == modifiers) return;
     replay_hover(modifiers);
@@ -1178,6 +1223,14 @@ void CanvasView::mouseReleaseEvent(QMouseEvent *event) {
     }
     if (route_capture_right_button(event, false)) return;
     const auto scene_pos = mapToScene(event->pos());
+    if (item_copy->active && event->button() == Qt::LeftButton) {
+        item_copy->finish();
+        event->accept();
+        // The hover settles where the button went up, by the usual rules.
+        QMouseEvent move(QEvent::MouseMove, event->position(), event->globalPosition(), Qt::NoButton, Qt::NoButton, event->modifiers());
+        mouseMoveEvent(&move);
+        return;
+    }
     if (text_drag->active) { text_drag->end(); return; }
     if (selection_drag->active) {
         // A click accepting a smart selection can start a double click. Its press returned before
@@ -1297,6 +1350,12 @@ void CanvasView::wheelEvent(QWheelEvent *event) {
 // gesture, so Esc, Enter and the rest then act on the window as usual. Modifiers alone change nothing.
 bool CanvasView::route_key_to_tool(QInputEvent *event, bool undo_key) {
     if (is_closed_ || !canvas_scene || event->type() != QEvent::KeyPress) return false;
+    // Esc drops a copy being dragged out and keeps the window.
+    if (item_copy->active && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape) {
+        item_copy->cancel();
+        event->accept();
+        return true;
+    }
     auto *tools = canvas_scene->tool_controller.get();
     if (!tools->is_placing()) return false;
     auto *key_event = static_cast<QKeyEvent *>(event);

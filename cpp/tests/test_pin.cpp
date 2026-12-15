@@ -14,6 +14,7 @@
 #include "canvas/scene.h"
 #include "canvas/smart_edit_controller.h"
 #include "tools/controller.h"
+#include "tools/cursor_manager.h"
 #include "tools/number.h"
 #include "translation/overlay_translation.h"
 #include "translation/overlay_translation_session.h"
@@ -4093,6 +4094,62 @@ private slots:
         canvas->undo_stack->undo();
         QVERIFY(!cloned_rect->scene());
         QVERIFY(cloned_text->scene() == canvas->scene);
+    }
+
+    // While a tool edits the pin, Alt + drag copies an annotation and leaves the window where it is.
+    void altDragCopiesAnAnnotationOnAPinBeingEdited() {
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *canvas = pin->canvas;
+        emit pin->toolbar->tool_changed("rect");
+        QVERIFY(canvas->is_editing());
+        drag(pin, QPoint(40, 40), QPoint(140, 110));
+        QCOMPARE(items_of<RectItem>(canvas->scene).size(), 1);
+        auto *source = items_of<RectItem>(canvas->scene).first();
+        const auto window_pos = pin->pos();
+        const auto steps = canvas->scene->undo_stack->count();
+        const QPoint from(40, 75), to(100, 125);
+        send_mouse(pin, QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton, Qt::AltModifier);
+        for (int i = 1; i <= 4; ++i) send_mouse(pin, QEvent::MouseMove, from + (to - from) * i / 4, Qt::NoButton, Qt::LeftButton, Qt::AltModifier);
+        send_mouse(pin, QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton, Qt::AltModifier);
+        const auto rects = items_of<RectItem>(canvas->scene);
+        QCOMPARE(rects.size(), 2);
+        auto *copy = rects.first() == source ? rects.last() : rects.first();
+        QCOMPARE(copy->rect(), source->rect());
+        QCOMPARE(copy->pos() - source->pos(), pin->view->mapToScene(to) - pin->view->mapToScene(from));
+        QCOMPARE(pin->pos(), window_pos);
+        QCOMPARE(canvas->scene->undo_stack->count(), steps + 1);
+        canvas->scene->undo_stack->undo();
+        QCOMPARE(items_of<RectItem>(canvas->scene).size(), 1);
+    }
+
+    // Outside editing a press moves the window, so Alt and Ctrl mark no annotation as taken.
+    void modifiersMarkNoAnnotationOnAPinNotBeingEdited() {
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *canvas = pin->canvas;
+        emit pin->toolbar->tool_changed("rect");
+        drag(pin, QPoint(40, 40), QPoint(140, 110));
+        auto *rect = items_of<RectItem>(canvas->scene).first();
+        auto *view = pin->view.data();
+        auto *controller = view->smart_edit_controller.get();
+        QVERIFY(controller->cross_tool_select_enabled);
+        canvas->deactivate_tool();
+        QVERIFY(!canvas->is_editing());
+        const QPoint on_border(40, 75);
+        for (const auto modifier : {Qt::AltModifier, Qt::ControlModifier}) {
+            send_mouse(pin, QEvent::MouseMove, on_border, Qt::NoButton, Qt::NoButton, modifier);
+            QVERIFY(!controller->hovered_item.get());
+            QVERIFY(!dynamic_cast<DrawingItemMixin *>(rect)->selection_frame_style());
+            QCOMPARE(view->viewport()->cursor().shape(), Qt::ArrowCursor);
+        }
+        // Back in editing, Alt shows the copy again.
+        emit pin->toolbar->tool_changed("rect");
+        send_mouse(pin, QEvent::MouseMove, on_border, Qt::NoButton, Qt::NoButton, Qt::AltModifier);
+        QCOMPARE(controller->hovered_item.get(), rect);
+        QVERIFY(view->viewport()->cursor() == view->cursor_manager->copy_cursor());
     }
 
     // The pin toolbar drives the canvas: tools, styles, undo and leaving editing.

@@ -100,7 +100,7 @@ bool SmartEditController::can_select_item(QGraphicsItem *item, Qt::KeyboardModif
 
 bool SmartEditController::can_show_hover_cursor(QGraphicsItem *item) const {
     // What a press where the mouse rests would take, while it still would.
-    return item && item == hovered_item.get() && (item == selected_item() || can_select_item(item, hover_modifiers));
+    return item && item == hovered_item.get() && (copy_hover_ || item == selected_item() || can_select_item(item, hover_modifiers));
 }
 
 std::pair<QGraphicsItem *, qsizetype> SmartEditController::pick(const QList<QGraphicsItem *> &annotations, Qt::KeyboardModifiers modifiers) const {
@@ -119,14 +119,30 @@ bool SmartEditController::handle_hover(const QPointF &, const QPointF &scene_pos
 
 void SmartEditController::clear_hover() { set_hovered_item(nullptr); }
 
-void SmartEditController::set_hovered_item(QGraphicsItem *item) {
+QGraphicsItem *SmartEditController::copy_target(const QPointF &scene_pos) const {
+    if (!scene) return nullptr;
+    const auto copied = [](const QGraphicsItem *item) {
+        const auto *info = annotation_info(item);
+        return info && info->copied_by_alt();
+    };
+    if (auto *item = selected_item(); item && copied(item) && layer_editor && layer_editor->is_editing() && layer_editor->hit_test(scene_pos)) return item;
+    // Looks down past strokes that are not copied.
+    for (auto *item : annotations_at(scene, scene_pos))
+        if (copied(item)) return item;
+    return nullptr;
+}
+
+void SmartEditController::set_hovered_item(QGraphicsItem *item, bool copy) {
     auto *previous = hovered_item.get();
-    if (previous == item) return;
+    copy = copy && item;
+    if (previous == item && copy_hover_ == copy) return;
     hovered_item.reset(item);
+    copy_hover_ = copy;
     // Qt sends hover events to the topmost item only, which may not be either of these.
-    for (auto *changed : {previous, item})
-        if (auto *drawing = dynamic_cast<DrawingItemMixin *>(changed)) drawing->refresh_hover();
-    emit hover_changed(item);
+    if (previous != item)
+        if (auto *drawing = dynamic_cast<DrawingItemMixin *>(previous)) drawing->refresh_hover();
+    if (auto *drawing = dynamic_cast<DrawingItemMixin *>(item)) drawing->refresh_hover();
+    if (previous != item) emit hover_changed(item);
 }
 
 bool SmartEditController::handle_press(const QPointF &, const QPointF &scene_pos, Qt::MouseButton button, Qt::KeyboardModifiers modifiers) {

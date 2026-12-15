@@ -4,6 +4,7 @@
 // Both item drags take over undo: one snapshot on entry, and on release
 // SmartEditController.finalize_move_edit pushes a single EditItemCommand
 // (none if nothing moved).
+#include "canvas/items/item_reference.h"
 #include <QPoint>
 #include <QPointF>
 #include <optional>
@@ -97,5 +98,31 @@ public:
 private:
     CanvasView *view_;
     std::optional<QPointF> last_scene_pos_;
+};
+
+// Alt + drag on an annotation drags out a copy and leaves the annotation in place. The copy is made
+// once the press moves past the drag threshold and becomes one undo step on release. A selected
+// annotation hands its selection to the copy; otherwise the selection stays as it was.
+class ItemCopyDrag {
+public:
+    explicit ItemCopyDrag(CanvasView *view) : view_(view) {}
+    // Takes an Alt + left press over an annotation; false leaves the press to the other gestures.
+    bool begin(QMouseEvent *event, const QPointF &scene_pos);
+    void perform(const QPointF &scene_pos);
+    // Records the copy, if one was made, as one undo step.
+    void finish();
+    // Esc: the copy goes and the rest of the press does nothing.
+    void cancel();
+    QGraphicsItem *copy() const { return copy_.get(); }
+    bool active = false;
+private:
+    QGraphicsItem *make_copy(QGraphicsItem *source);
+    void remove_copy();
+    CanvasView *view_;
+    TrackedPointer source_, copy_;
+    QPointF press_pos_, last_pos_;
+    bool source_selected_ = false, cancelled_ = false;
+    // The next number before the copy, which a copied number leaves as it was.
+    int next_number_ = 1;
 };
 }

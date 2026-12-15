@@ -5,6 +5,7 @@
 #include <QGraphicsRectItem>
 #include <QGraphicsEllipseItem>
 #include <QGraphicsTextItem>
+#include <QCursor>
 #include <QGraphicsView>
 #include <QVariantMap>
 #include <QPen>
@@ -20,6 +21,8 @@ public:
     virtual ~DrawingEditContext() = default;
     virtual QGraphicsItem *selected_drawing_item() const = 0;
     virtual bool can_show_hover_cursor(QGraphicsItem *) const = 0;
+    // The cursor an item shows while can_show_hover_cursor says so.
+    virtual QCursor hover_cursor() const { return QCursor(Qt::SizeAllCursor); }
 };
 // The annotation an item belongs to: the item itself, or for a part of one (a number's label or
 // guide line) the top-level item that owns it. Lookups by point or area return the parts as well.
@@ -50,6 +53,7 @@ public:
 protected:
     DrawingEditContext *edit_controller() const;
     bool can_show_hover() const;
+    QCursor hover_cursor() const;
     QGraphicsItem *drawing_item_;
     bool hovered_ = false;
 };
@@ -189,6 +193,7 @@ public:
     void apply_extras_state(const QVariantMap &);
     void copy_extras_from(const NumberItem &);
     bool hover_allowed() const { return can_show_hover(); }
+    QCursor label_hover_cursor() const { return hover_cursor(); }
 protected:
     JIETUBA_DRAWING_EVENTS
 private:

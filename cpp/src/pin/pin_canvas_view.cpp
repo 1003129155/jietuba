@@ -50,6 +50,8 @@ void PinCanvasView::enterEvent(QEnterEvent *event) {
     else setCursor(Qt::ArrowCursor);
 }
 
+bool PinCanvasView::edits_annotations() const { return pin_canvas->is_editing(); }
+
 void PinCanvasView::mousePressEvent(QMouseEvent *event) {
     if (!pin_canvas->is_editing()) {
         if (text_selection && text_selection->mouse_press(event)) return;

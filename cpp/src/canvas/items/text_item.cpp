@@ -28,7 +28,7 @@ bool python_blank(const QString &value) {
 }
 }
 TextItem::TextItem(const QString &text, const QPointF &pos, const QFont &font, const QColor &color, bool on_top, bool provisional)
-    : QGraphicsTextItem(text), DrawingItemMixin(this), _provisional(provisional), _text_before_edit(text) {
+    : QGraphicsTextItem(text), DrawingItemMixin(this), always_on_top(on_top), _provisional(provisional), _text_before_edit(text) {
     setTextWidth(-1); setPos(pos); setFont(font); setDefaultTextColor(color);
     setTextInteractionFlags(Qt::TextEditorInteraction); setZValue(on_top ? ANNOTATION_Z_VALUE : NORMAL_ANNOTATION_Z_VALUE);
     document()->setDocumentMargin(TEXT_PADDING);

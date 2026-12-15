@@ -2,6 +2,7 @@
 #include "canvas/handle_editor.h"
 #include "canvas/items/annotation_kind.h"
 #include "canvas/items/arrow_item.h"
+#include "canvas/items/background_item.h"
 #include "canvas/items/drawing_items.h"
 #include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
@@ -19,6 +20,7 @@
 #include "core/theme.h"
 #include "settings/tool_settings.h"
 #include "tools/controller.h"
+#include "tools/highlighter.h"
 #include "tools/mosaic.h"
 #include "tools/watermark.h"
 #include "ui/watermark_input_dialog.h"
@@ -29,6 +31,7 @@
 #include <QGraphicsSceneMouseEvent>
 #include <QGraphicsView>
 #include <QPainter>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>

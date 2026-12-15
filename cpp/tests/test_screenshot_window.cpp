@@ -47,6 +47,8 @@
 #include "ui/color_picker_dialog.h"
 #include "ui/toolbar.h"
 #include "core/i18n.h"
+#include "core/export.h"
+#include "canvas/undo.h"
 #include "ui/arrow_settings_panel.h"
 #include "ui/mosaic_settings_panel.h"
 #include "ui/number_settings_panel.h"
@@ -825,6 +827,35 @@ private slots:
         QCOMPARE(ended.count(), 0);
         QCOMPARE(polylines(window), 2);
         // With nothing to end, Esc closes as usual.
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(ended.count(), 1);
+    }
+
+    // Esc during an Alt copy drops the copy; the capture stays open until the next Esc.
+    void escDuringAnAltCopyDropsTheCopyOnly() {
+        auto *window = open_with_selection();
+        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
+        window->toolbar->select_tool("rect");
+        drag(window, QPoint(80, 60), QPoint(180, 140));
+        const auto rects = [&] {
+            int count = 0;
+            for (auto *item : window->scene->items())
+                if (dynamic_cast<RectItem *>(item)) ++count;
+            return count;
+        };
+        QCOMPARE(rects(), 1);
+        const int steps = window->scene->undo_stack->count();
+        send_mouse(window, QEvent::MouseButtonPress, Qt::LeftButton, QPoint(80, 100), Qt::LeftButton, Qt::AltModifier);
+        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(100, 110), Qt::LeftButton, Qt::AltModifier);
+        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(120, 120), Qt::LeftButton, Qt::AltModifier);
+        QCOMPARE(rects(), 2);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(ended.count(), 0);
+        QVERIFY(window->session_active());
+        QCOMPARE(rects(), 1);
+        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, QPoint(120, 120), Qt::NoButton);
+        QCOMPARE(rects(), 1);
+        QCOMPARE(window->scene->undo_stack->count(), steps);
         QTest::keyClick(window, Qt::Key_Escape);
         QCOMPARE(ended.count(), 1);
     }

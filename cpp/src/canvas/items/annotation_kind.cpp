@@ -35,6 +35,8 @@ bool AnnotationInfo::picked_by(const QString &tool_id) const {
     return tool_id == QLatin1String(tool) || (also_picked_by && tool_id == QLatin1String(also_picked_by));
 }
 
+bool AnnotationInfo::copied_by_alt() const { return kind != AnnotationKind::PenStroke && kind != AnnotationKind::MosaicStroke; }
+
 const AnnotationInfo &annotation_info(AnnotationKind kind) { return ANNOTATIONS[static_cast<std::size_t>(kind)]; }
 
 const AnnotationInfo *annotation_info(const QGraphicsItem *item) {
