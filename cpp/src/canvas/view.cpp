@@ -1108,6 +1108,10 @@ void CanvasView::handle_edit_hover_detection(QMouseEvent *event, const QPointF &
     const bool hovering = smart_edit_controller->handle_hover(event->pos(), scene_pos);
     if (!forward_hover_move(event)) return;
     if (hovering) setCursor(QCursor(Qt::CrossCursor));
+    // Ctrl picks other tools' annotations instead of drawing, so off them the plain arrow shows.
+    else if ((event->modifiers() & Qt::ControlModifier) && smart_edit_controller->cross_tool_select_enabled && cursor_manager
+             && cursor_manager->current_tool_id != "cursor")
+        setCursor(QCursor(Qt::ArrowCursor));
     else apply_tool_cursor();
 }
 

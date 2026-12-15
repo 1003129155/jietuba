@@ -3609,6 +3609,51 @@ private slots:
         // Drawn once and reused.
         QCOMPARE(view->cursor_manager->copy_cursor().pixmap().cacheKey(), pixmap.cacheKey());
     }
+
+    // ---- Ctrl shows the arrow off what it would pick ----
+
+    void ctrlShowsTheArrowOffWhatItWouldPick() {
+        auto [scene, view] = canvas("pen", true);
+        auto *arrow = new ArrowItem(QPointF(40, 200), QPointF(240, 200), QPen(RED, 6));
+        scene->addItem(arrow);
+        QApplication::processEvents();
+        const auto &tool_cursor = *view->cursor_manager->current_cursor;
+        send(view, QEvent::MouseMove, QPointF(300, 300), Qt::NoButton);
+        QVERIFY(view->viewport()->cursor() == tool_cursor);
+        send(view, QEvent::MouseMove, QPointF(302, 300), Qt::NoButton, Qt::ControlModifier);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::ArrowCursor);
+        send(view, QEvent::MouseMove, QPointF(140, 200), Qt::NoButton, Qt::ControlModifier);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeAllCursor);
+        send(view, QEvent::MouseMove, QPointF(300, 300), Qt::NoButton, Qt::ControlModifier);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::ArrowCursor);
+        send(view, QEvent::MouseMove, QPointF(302, 300), Qt::NoButton);
+        QVERIFY(view->viewport()->cursor() == tool_cursor);
+    }
+
+    void releasingCtrlAtRestBringsBackTheToolCursor() {
+        auto [scene, view] = canvas("rect", true);
+        QApplication::processEvents();
+        const QPointF blank(300, 300);
+        QCursor::setPos(view->viewport()->mapToGlobal(view->mapFromScene(blank)));
+        send(view, QEvent::MouseMove, blank, Qt::NoButton);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::CrossCursor);
+        const auto key = [view](QEvent::Type type, Qt::KeyboardModifiers modifiers) {
+            QKeyEvent event(type, Qt::Key_Control, modifiers);
+            QApplication::sendEvent(view, &event);
+        };
+        key(QEvent::KeyPress, Qt::ControlModifier);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::ArrowCursor);
+        key(QEvent::KeyRelease, Qt::NoModifier);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::CrossCursor);
+    }
+
+    void ctrlKeepsTheToolCursorWithoutCrossToolSelection() {
+        auto [scene, view] = canvas("pen", false);
+        QApplication::processEvents();
+        send(view, QEvent::MouseMove, QPointF(300, 300), Qt::NoButton, Qt::ControlModifier);
+        QVERIFY(view->viewport()->cursor() == *view->cursor_manager->current_cursor);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::BitmapCursor);
+    }
 };
 
 QTEST_MAIN(CanvasViewTests)
