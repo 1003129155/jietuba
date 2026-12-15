@@ -68,11 +68,30 @@ void ToolController::on_shift_changed(bool held) {
     if (current_tool) current_tool->on_shift_changed(held, ctx);
 }
 
+void ToolController::on_hover(const QPointF &pos) {
+    if (current_tool) current_tool->on_hover(pos, ctx);
+}
+
+bool ToolController::on_double_click(const QPointF &pos) { return current_tool && current_tool->on_double_click(pos, ctx); }
+
+bool ToolController::on_key(int key, Qt::KeyboardModifiers modifiers) { return current_tool && current_tool->on_key(key, modifiers, ctx); }
+
+bool ToolController::on_undo() { return current_tool && current_tool->on_undo(ctx); }
+
+void ToolController::finish_placing() {
+    if (current_tool) current_tool->finish_placing(ctx);
+}
+
+void ToolController::on_settings_changed(const QString &tool_id, const QVariantMap &settings) {
+    if (current_tool && current_tool->id() == tool_id) current_tool->on_settings_changed(settings, ctx);
+}
+
 void ToolController::update_style(const std::optional<QColor> &color, const std::optional<double> &width, const std::optional<double> &opacity) {
     if (color) ctx.color = *color;
     // The only clamping point: the current tool decides what width is valid.
     if (width) ctx.stroke_width = current_tool ? current_tool->clamp_width(*width) : *width;
     if (opacity) ctx.opacity = *opacity;
     if (current_tool && ctx.settings_manager) current_tool->save_settings(ctx);
+    if (current_tool) current_tool->on_style_changed(ctx);
 }
 }

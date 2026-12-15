@@ -7,6 +7,7 @@
 #include "canvas/items/drawing_items.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/items/arrow_item.h"
+#include "canvas/items/polyline_item.h"
 #include "canvas/items/watermark_item.h"
 #include "canvas/scene.h"
 #include "canvas/selection_model.h"
@@ -773,6 +774,150 @@ private slots:
         // A second click on the same tool leaves it.
         window->toolbar->rect_btn->click();
         QCOMPARE(window->scene->tool_controller->current_tool_id(), QString("cursor"));
+    }
+
+    // ---- A polyline being placed ----
+
+    int polylines(ScreenshotWindow *window) {
+        int count = 0;
+        for (auto *item : window->scene->items()) count += dynamic_cast<PolylineItem *>(item) != nullptr;
+        return count;
+    }
+
+    PolylineItem *only_polyline(ScreenshotWindow *window) {
+        for (auto *item : window->scene->items())
+            if (auto *line = dynamic_cast<PolylineItem *>(item)) return line;
+        return nullptr;
+    }
+
+    ScreenshotWindow *open_for_polylines() {
+        config_->update_settings("arrow", {{"draw_mode", "polyline"}});
+        auto *window = open_with_selection();
+        window->toolbar->select_tool("arrow");
+        return window;
+    }
+
+    void escAndEnterEndAPolylineBeforeTheyReachTheCapture() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto *window = open_for_polylines();
+        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
+        click(window, QPoint(80, 60));
+        click(window, QPoint(160, 60));
+        click(window, QPoint(160, 120));
+        QVERIFY(window->scene->tool_controller->is_placing());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(ended.count(), 0);
+        QVERIFY(window->session_active());
+        QVERIFY(!window->scene->tool_controller->is_placing());
+        QCOMPARE(polylines(window), 1);
+        QCOMPARE(only_polyline(window)->points(), QList<QPointF>({QPointF(80, 60), QPointF(160, 60), QPointF(160, 120)}));
+
+        // Enter ends the next line instead of confirming the capture.
+        click(window, QPoint(90, 140));
+        click(window, QPoint(200, 150));
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(ended.count(), 0);
+        QCOMPARE(polylines(window), 2);
+        // With nothing to end, Esc closes as usual.
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(ended.count(), 1);
+    }
+
+    void ctrlZWhilePlacingDropsNodesAndNeverUndoesTheEarlierDrawing() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto *window = open_for_polylines();
+        click(window, QPoint(80, 60));
+        click(window, QPoint(160, 60));
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(polylines(window), 1);
+        const int index = window->scene->undo_stack->index();
+        click(window, QPoint(90, 140));
+        click(window, QPoint(200, 150));
+        click(window, QPoint(220, 100));
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QVERIFY(window->scene->tool_controller->is_placing());
+        QCOMPARE(polylines(window), 2);
+        QCOMPARE(window->scene->undo_stack->index(), index);
+        // The last node goes with the whole line, which was never an undo step.
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QVERIFY(!window->scene->tool_controller->is_placing());
+        QCOMPARE(polylines(window), 1);
+        QCOMPARE(window->scene->undo_stack->index(), index);
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(polylines(window), 0);
+    }
+
+    void aDoubleClickWhilePlacingEndsTheLineAndDoesNotConfirmTheCapture() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        config_->set_app_setting("mouse_capture_copy", "");
+        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
+        auto *window = open_for_polylines();
+        QVERIFY(window->view->confirm_on_double_click);
+        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
+        click(window, QPoint(80, 60));
+        click(window, QPoint(160, 60));
+        const QPoint last(160, 120);
+        send_mouse(window, QEvent::MouseButtonPress, Qt::LeftButton, last, Qt::LeftButton);
+        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, last, Qt::NoButton);
+        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, last, Qt::LeftButton);
+        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, last, Qt::NoButton);
+        QCOMPARE(ended.count(), 0);
+        QVERIFY(window->session_active());
+        QVERIFY(!window->scene->tool_controller->is_placing());
+        QCOMPARE(polylines(window), 1);
+        QCOMPARE(only_polyline(window)->points(), QList<QPointF>({QPointF(80, 60), QPointF(160, 60), QPointF(160, 120)}));
+        QVERIFY(saved_files().isEmpty());
+    }
+
+    void aDoubleClickThatOnlyStartedALineStillRunsTheCaptureAction() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        config_->set_app_setting("mouse_capture_copy", "");
+        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
+        auto *window = open_for_polylines();
+        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
+        const QPoint at(120, 90);
+        send_mouse(window, QEvent::MouseButtonPress, Qt::LeftButton, at, Qt::LeftButton);
+        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, at, Qt::NoButton);
+        QVERIFY(window->scene->tool_controller->is_placing());
+        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, at, Qt::LeftButton);
+        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, at, Qt::NoButton);
+        QCOMPARE(ended.count(), 1);
+        QCOMPARE(saved_files().size(), 1);
+    }
+
+    void theUndoKeyFollowsItsBindingWhilePlacing() {
+        const auto restore = qScopeGuard([this] {
+            config_->reset_tool("arrow");
+            config_->set_app_setting("inapp_undo", "ctrl+z");
+        });
+        config_->set_app_setting("inapp_undo", "ctrl+u");
+        auto *window = open_for_polylines();
+        click(window, QPoint(80, 60));
+        click(window, QPoint(160, 60));
+        click(window, QPoint(160, 120));
+        QTest::keyClick(window, Qt::Key_U, Qt::ControlModifier);
+        QVERIFY(window->scene->tool_controller->is_placing());
+        // Ctrl+Z is no longer undo: like any other key it ends the line and keeps it.
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QVERIFY(!window->scene->tool_controller->is_placing());
+        QCOMPARE(only_polyline(window)->points(), QList<QPointF>({QPointF(80, 60), QPointF(160, 60)}));
+    }
+
+    void aRightClickWhilePlacingEndsTheLineInsteadOfRunningTheCaptureAction() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto *window = open_for_polylines();
+        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
+        click(window, QPoint(80, 60));
+        click(window, QPoint(160, 60));
+        // Right click closes the capture by default; here it ends the line first.
+        click(window, Qt::RightButton, QPoint(180, 150));
+        QCOMPARE(ended.count(), 0);
+        QVERIFY(window->session_active());
+        QCOMPARE(polylines(window), 1);
+        QCOMPARE(only_polyline(window)->points(), QList<QPointF>({QPointF(80, 60), QPointF(160, 60)}));
+        click(window, Qt::RightButton, QPoint(180, 150));
+        QCOMPARE(ended.count(), 1);
     }
 
     void drawingUndoRedoAndDeleteThroughKeysAndButtons() {
@@ -1854,6 +1999,63 @@ private slots:
         // The mosaic shows its mode and strength in the panel.
         ctrl_click(QPoint(155, 155));
         QCOMPARE(window->toolbar->current_tool, std::optional<QString>("mosaic"));
+    }
+
+    // The arrow panel shows how the selected arrow was drawn, a click on its buttons changes what is drawn
+    // next and never the selection, and a style change of a polyline undoes like an arrow's.
+    void aSelectedPolylineShowsItsDrawModeAndTakesStyleChanges() {
+        auto *window = open_with_selection();
+        auto *toolbar = window->toolbar;
+        toolbar->arrow_btn->click();
+        auto *panel = toolbar->arrow_panel;
+        QVERIFY(panel);
+        auto *poly = new PolylineItem({{60, 50}, {140, 50}, {140, 120}}, QPen(Qt::red, 4), "single");
+        auto *arrow = new ArrowItem(QPointF(60, 150), QPointF(200, 150), QPen(Qt::blue, 4));
+        for (auto *item : std::initializer_list<QGraphicsItem *>{poly, arrow}) {
+            window->scene->addItem(item);
+            window->scene->undo_stack->push(new AddItemCommand(window->scene, ItemReference(dynamic_cast<TrackedItem *>(item))));
+        }
+        auto *controller = window->view->smart_edit_controller.get();
+        const auto saved_mode = [this] { return config_->get_tool_settings("arrow")->get("draw_mode").toString(); };
+        QCOMPARE(saved_mode(), QString("single"));
+        controller->select_item(poly);
+        QCOMPARE(panel->draw_mode(), QString("polyline"));
+        controller->select_item(arrow);
+        QCOMPARE(panel->draw_mode(), QString("single"));
+        controller->select_item(poly);
+
+        // The buttons set the tool's mode; the polyline stays selected and its panel mode follows the click.
+        panel->polyline_btn->click();
+        QCOMPARE(saved_mode(), QString("polyline"));
+        QCOMPARE(controller->selected_item(), poly);
+        panel->single_btn->click();
+        QCOMPARE(saved_mode(), QString("single"));
+        QCOMPARE(controller->selected_item(), poly);
+        QVERIFY(controller->layer_editor->is_editing());
+
+        // The style goes through the toolbar's panel, one undo step.
+        const int before = window->scene->undo_stack->count();
+        emit panel->arrow_style_changed("bar");
+        QCOMPARE(poly->arrow_style(), QString("bar"));
+        QCOMPARE(window->scene->undo_stack->count() - before, 1);
+        window->scene->undo_stack->undo();
+        QCOMPARE(poly->arrow_style(), QString("single"));
+        QCOMPARE(panel->arrow_style(), QString("single"));
+        QCOMPARE(poly->points().size(), qsizetype(3));
+
+        // With nothing selected the panel goes back to the tool's own mode.
+        panel->polyline_btn->click();
+        controller->select_item(arrow);
+        QCOMPARE(panel->draw_mode(), QString("single"));
+        controller->clear_selection();
+        QCOMPARE(panel->draw_mode(), QString("polyline"));
+        QCOMPARE(saved_mode(), QString("polyline"));
+
+        // A temporary edit of another tool's item leaves what is drawn next alone.
+        toolbar->set_temporary_edit_active(true);
+        QVERIFY(!panel->mode_widget->isEnabled());
+        toolbar->set_temporary_edit_active(false);
+        QVERIFY(panel->mode_widget->isEnabled());
     }
 
     // The number panel unfolds its label and pointer part for a number with either, and its controls

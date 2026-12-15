@@ -78,6 +78,8 @@ bool GifDrawingShortcutHandler::match(QInputEvent *event, const QString &cfg_key
 bool GifDrawingShortcutHandler::handle_key(QInputEvent *event) {
     // Mouse events have no key (Key_unknown), so the key-only branches skip them.
     const int key = event_key(event);
+    // A polyline being placed takes its keys first: Esc and Enter only end it, undo drops a node.
+    if (view_->route_key_to_tool(event, match(event, "inapp_undo"))) return true;
     if (key == Qt::Key_Escape) {
         view_->request_tool("cursor");
         return true;

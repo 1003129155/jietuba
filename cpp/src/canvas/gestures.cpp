@@ -61,8 +61,9 @@ void DrawingStroke::perform(const QPointF &scene_pos) {
 
 void DrawingStroke::end(const QPointF &scene_pos) {
     active = false;
-    view_->canvas_scene->tool_controller->on_release(scene_pos);
-    view_->update_magnifier_overlay(scene_pos);
+    auto *tools = view_->canvas_scene->tool_controller.get();
+    tools->on_release(scene_pos);
+    if (!tools->is_placing()) view_->update_magnifier_overlay(scene_pos);
 }
 
 bool TextEdgeDrag::is_point_on_edge(QGraphicsTextItem *item, const QPointF &scene_pos) {

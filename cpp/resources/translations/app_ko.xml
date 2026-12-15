@@ -4503,6 +4503,14 @@ This action cannot be undone.</source>
         <translation>화살표 스타일</translation>
     </message>
     <message>
+        <source>Single Arrow</source>
+        <translation>단일 화살표</translation>
+    </message>
+    <message>
+        <source>Polyline Arrow</source>
+        <translation>꺾은선 화살표</translation>
+    </message>
+    <message>
         <source>Line Width</source>
         <translation>선 두께</translation>
     </message>
@@ -5877,6 +5885,10 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Change Number Style</source>
         <translation>번호 스타일 변경</translation>
+    </message>
+    <message>
+        <source>Change Arrow Style</source>
+        <translation>화살표 스타일 변경</translation>
     </message>
 </context>
 <context>

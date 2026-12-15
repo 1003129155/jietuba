@@ -52,6 +52,23 @@ public:
     virtual void on_release(const QPointF &pos, ToolContext &ctx);
     // Shift went down or up between mouse moves.
     virtual void on_shift_changed(bool held, ToolContext &ctx);
+    // A gesture placed click by click stays open between presses; while it does, the view gives
+    // the tool every press, move, double click and key before anything else.
+    virtual bool is_placing() const { return false; }
+    // A move with no button down, while placing.
+    virtual void on_hover(const QPointF &pos, ToolContext &ctx);
+    // True when the double click was used.
+    virtual bool on_double_click(const QPointF &pos, ToolContext &ctx);
+    // True when the key was used; otherwise the view ends the gesture and lets the window have it.
+    virtual bool on_key(int key, Qt::KeyboardModifiers modifiers, ToolContext &ctx);
+    // The window's undo key, whatever it is bound to; true when the tool took a step back.
+    virtual bool on_undo(ToolContext &ctx);
+    // Ends a placed gesture and keeps what was drawn.
+    virtual void finish_placing(ToolContext &ctx);
+    // The saved settings of this tool changed.
+    virtual void on_settings_changed(const QVariantMap &settings, ToolContext &ctx);
+    // After the controller changed the colour, width or opacity.
+    virtual void on_style_changed(ToolContext &ctx);
     // Loads settings first, then the view's cursor follows the tool.
     virtual void on_activate(ToolContext &ctx);
     virtual void on_deactivate(ToolContext &ctx);

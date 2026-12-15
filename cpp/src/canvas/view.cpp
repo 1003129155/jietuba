@@ -2,7 +2,7 @@
 #include "canvas/canvas_host.h"
 #include "canvas/handle_overlay.h"
 #include "canvas/items/annotation_kind.h"
-#include "canvas/items/arrow_item.h"
+#include "canvas/items/arrow_styled_item.h"
 #include "canvas/items/mosaic_item.h"
 #include "tools/mosaic.h"
 #include "canvas/items/selection_item.h"
@@ -39,6 +39,7 @@
 #include <QTimer>
 #include <QWheelEvent>
 #include <cmath>
+#include <utility>
 
 namespace jietuba {
 namespace {
@@ -94,6 +95,10 @@ CanvasView::CanvasView(CanvasScene *scene, QWidget *parent, bool confirm, bool c
     scene_connections_.push_back(connect(canvas_scene, &CanvasScene::cursor_tool_update_requested, this, &CanvasView::on_cursor_tool_update_requested));
     scene_connections_.push_back(connect(canvas_scene, &CanvasScene::item_auto_select_requested, this, &CanvasView::on_item_auto_select_requested));
     scene_connections_.push_back(connect(canvas_scene, &CanvasScene::editing_cleanup_requested, this, &CanvasView::on_editing_cleanup));
+    if (auto *manager = get_tool_settings_manager())
+        scene_connections_.push_back(connect(manager, &ToolSettingsManager::settings_changed, this, [this](const QString &tool_id, const QVariantMap &settings) {
+            if (!is_closed_ && canvas_scene) canvas_scene->tool_controller->on_settings_changed(tool_id, settings);
+        }));
     connect(smart_edit_controller.get(), &SmartEditController::cursor_change_request, this, &CanvasView::on_edit_cursor_change);
     connect(smart_edit_controller.get(), &SmartEditController::selection_changed, this, &CanvasView::on_edit_selection_changed);
     connect(smart_edit_controller.get(), &SmartEditController::tool_switch_requested, this, &CanvasView::on_cross_tool_switch_requested);
@@ -201,6 +206,8 @@ void CanvasView::sync_fullscreen_crosshair() {
 }
 
 bool CanvasView::viewportEvent(QEvent *event) {
+    // A line placed click by click must not outlive the window's focus.
+    if (event->type() == QEvent::WindowDeactivate && !is_closed_ && canvas_scene) canvas_scene->tool_controller->finish_placing();
     if (fullscreen_crosshair_) {
         switch (event->type()) {
         case QEvent::MouseMove:
@@ -537,10 +544,14 @@ void CanvasView::sync_paint_panel_mode() {
     if (!toolbar || !controller) return;
     if (!controller->current_tool) return;
     const QString tool_id = controller->current_tool->id();
-    if (tool_id != "pen" && tool_id != "highlighter") return;
+    if (tool_id != "pen" && tool_id != "highlighter" && tool_id != "arrow") return;
     auto *manager = get_tool_settings_manager();
     const auto mode = manager ? manager->get_tool_settings(tool_id)->get("draw_mode", "freehand").toString() : QString("freehand");
-    if (toolbar->paint_panel) toolbar->paint_panel->set_draw_mode(mode);
+    if (tool_id == "arrow") {
+        if (toolbar->arrow_panel) toolbar->arrow_panel->set_draw_mode(mode);
+    } else if (toolbar->paint_panel) {
+        toolbar->paint_panel->set_draw_mode(mode);
+    }
 }
 
 void CanvasView::refresh_number_toolbar(int next_number) {
@@ -612,9 +623,10 @@ void CanvasView::show_panel_for_selection(QGraphicsItem *item, Toolbar *toolbar)
     if (*tool_id == "text") {
         if (toolbar->text_panel) toolbar->text_panel->set_state_from_item(dynamic_cast<QGraphicsTextItem *>(item));
     } else if (*tool_id == "arrow") {
-        if (auto *arrow = dynamic_cast<ArrowItem *>(item); arrow && toolbar->arrow_panel) {
+        if (auto *arrow = dynamic_cast<ArrowStyledItem *>(item); arrow && toolbar->arrow_panel) {
             toolbar->arrow_panel->set_arrow_style(arrow->_arrow_style);
             toolbar->arrow_panel->set_color(arrow->color);
+            if (!draw_mode.isEmpty()) toolbar->arrow_panel->set_draw_mode(draw_mode);
         }
     } else if (*tool_id == "pen" || *tool_id == "highlighter") {
         if (toolbar->paint_panel) {
@@ -696,7 +708,7 @@ std::optional<bool> CanvasView::apply_cross_tool_selection_style(const std::opti
             ellipse->setPen(pen);
             ellipse->update();
             applied = true;
-        } else if (auto *arrow = dynamic_cast<ArrowItem *>(item)) {
+        } else if (auto *arrow = dynamic_cast<ArrowStyledItem *>(item)) {
             QColor new_color(*color);
             new_color.setAlpha(arrow->color.alpha());
             arrow->color = new_color;
@@ -721,6 +733,16 @@ std::optional<bool> CanvasView::apply_cross_tool_selection_style(const std::opti
     return applied;
 }
 
+// A press the tool places by; a right one is the tool's whole click, so its release is nobody's.
+void CanvasView::place_with_tool(QMouseEvent *event) {
+    double_click_candidate_.reset();
+    event->accept();
+    if (event->button() == Qt::RightButton) tool_took_right_press_ = true;
+    drawing->begin(mapToScene(event->pos()), event->button());
+}
+
+bool CanvasView::consume_tool_right_press() { return std::exchange(tool_took_right_press_, false); }
+
 bool CanvasView::route_capture_right_button(QMouseEvent *event, bool dispatch) {
     // Right clicks in the capture window only run mouse actions; an unbound
     // release is swallowed too, so it cannot end a left-button drag.
@@ -744,6 +766,11 @@ void CanvasView::contextMenuEvent(QContextMenuEvent *event) {
 
 void CanvasView::mousePressEvent(QMouseEvent *event) {
     if (is_closed_) return;
+    // Before everything else: while a tool places a gesture click by click, every press is its own.
+    if (canvas_scene->tool_controller->is_placing()) {
+        place_with_tool(event);
+        return;
+    }
     if (route_capture_right_button(event, true)) return;
     const auto scene_pos = mapToScene(event->pos());
     double_click_candidate_.reset();
@@ -822,6 +849,19 @@ void CanvasView::mousePressEvent(QMouseEvent *event) {
 
 void CanvasView::mouseDoubleClickEvent(QMouseEvent *event) {
     if (is_closed_) return;
+    if (canvas_scene->tool_controller->is_placing()) {
+        // A second right click is a press to the tool. A left one that ends a line never confirms
+        // the capture; one the tool does not use (it only started the line) goes on as before.
+        if (event->button() != Qt::LeftButton) {
+            place_with_tool(event);
+            return;
+        }
+        if (canvas_scene->tool_controller->on_double_click(mapToScene(event->pos()))) {
+            double_click_candidate_.reset();
+            event->accept();
+            return;
+        }
+    }
     // Windows turns the second fast press into a double click; route it as a
     // press so number +/- handles do not lose clicks.
     if (route_capture_right_button(event, true)) return;
@@ -932,6 +972,12 @@ void CanvasView::mouseMoveEvent(QMouseEvent *event) {
     const auto scene_pos = mapToScene(event->pos());
     if (selection_drag->active) { selection_drag->perform(scene_pos); return; }
     if (drawing->active) { drawing->perform(scene_pos); return; }
+    // No hover highlight, handles or magnifier while a tool places nodes.
+    if (canvas_scene->tool_controller->is_placing()) {
+        canvas_scene->tool_controller->on_hover(scene_pos);
+        apply_tool_cursor();
+        return;
+    }
     if (text_drag->active) { handle_text_drag_move(scene_pos); return; }
     if (canvas_scene->selection_model->is_confirmed()) { handle_edit_mode_move(event, scene_pos); return; }
     handle_hover_preview(scene_pos);
@@ -1077,7 +1123,7 @@ void CanvasView::replay_hover(Qt::KeyboardModifiers modifiers) {
 // A line being drawn or reshaped answers to Shift while the mouse rests.
 void CanvasView::apply_shift_change(bool held) {
     if (is_closed_ || !canvas_scene) return;
-    if (drawing->active) canvas_scene->tool_controller->on_shift_changed(held);
+    if (drawing->active || canvas_scene->tool_controller->is_placing()) canvas_scene->tool_controller->on_shift_changed(held);
     else smart_edit_controller->handle_shift_changed(held);
 }
 
@@ -1108,6 +1154,7 @@ void CanvasView::leaveEvent(QEvent *event) {
     if (is_closed_) return;
     watch_modifier_keys(false);
     clear_magnifier_overlay();
+    canvas_scene->tool_controller->finish_placing();
     if (smart_edit_controller) smart_edit_controller->clear_hover();
     QGraphicsView::leaveEvent(event);
 }
@@ -1125,6 +1172,10 @@ void CanvasView::update_edit_handles() {
 
 void CanvasView::mouseReleaseEvent(QMouseEvent *event) {
     if (is_closed_) return;
+    if (event->button() == Qt::RightButton && consume_tool_right_press()) {
+        event->accept();
+        return;
+    }
     if (route_capture_right_button(event, false)) return;
     const auto scene_pos = mapToScene(event->pos());
     if (text_drag->active) { text_drag->end(); return; }
@@ -1242,8 +1293,28 @@ void CanvasView::wheelEvent(QWheelEvent *event) {
     event->accept();
 }
 
+// Keys of a tool placing a gesture: the host asks first. A key the tool does not take ends the
+// gesture, so Esc, Enter and the rest then act on the window as usual. Modifiers alone change nothing.
+bool CanvasView::route_key_to_tool(QInputEvent *event, bool undo_key) {
+    if (is_closed_ || !canvas_scene || event->type() != QEvent::KeyPress) return false;
+    auto *tools = canvas_scene->tool_controller.get();
+    if (!tools->is_placing()) return false;
+    auto *key_event = static_cast<QKeyEvent *>(event);
+    switch (key_event->key()) {
+    case Qt::Key_Shift: case Qt::Key_Control: case Qt::Key_Alt: case Qt::Key_AltGr: case Qt::Key_Meta: return false;
+    default: break;
+    }
+    if (undo_key ? tools->on_undo() : tools->on_key(key_event->key(), key_event->modifiers())) {
+        event->accept();
+        return true;
+    }
+    tools->finish_placing();
+    return false;
+}
+
 void CanvasView::keyPressEvent(QKeyEvent *event) {
     if (is_closed_) return;
+    if (route_key_to_tool(event)) return;
     // Only text editing keys stay here; window shortcuts (Esc, Enter, Ctrl+Z/Y,
     // Ctrl+C/D) bubble up to the screenshot window.
     invalidate_double_click_candidate();
@@ -1371,6 +1442,16 @@ void CanvasView::apply_line_style_change_to_selection(const QString &style) {
     else if (auto *ellipse = dynamic_cast<EllipseItem *>(selected)) ellipse->setPen(pen);
     selected->update();
     canvas_scene->update();
+}
+
+void CanvasView::apply_arrow_style_change_to_selection(const QString &style) {
+    auto *controller = smart_edit_controller.get();
+    auto *arrow = controller ? dynamic_cast<ArrowStyledItem *>(controller->selected_item()) : nullptr;
+    if (!arrow || !ArrowStyledItem::STYLES.contains(style) || arrow->arrow_style() == style) return;
+    const auto old_style = arrow->arrow_style();
+    arrow->set_arrow_style(style);
+    if (canvas_scene && canvas_scene->undo_stack) canvas_scene->undo_stack->push(new ArrowStyleCommand(ItemReference(arrow), old_style, style));
+    arrow->update();
 }
 
 bool CanvasView::update_item_visual_opacity(QGraphicsItem *item, double opacity) {

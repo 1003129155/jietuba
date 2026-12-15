@@ -1,5 +1,4 @@
 #include "gif/record_window.h"
-#include "canvas/items/arrow_item.h"
 #include "canvas/smart_edit_controller.h"
 #include "core/i18n.h"
 #include "core/logger.h"
@@ -656,11 +655,7 @@ void GifRecordWindow::on_drawing_width_changed(int width) {
 void GifRecordWindow::on_drawing_opacity_changed(int opacity) { drawing_view_->scene_obj()->update_style(std::nullopt, std::nullopt, opacity / 255.0); }
 
 void GifRecordWindow::on_drawing_arrow_style_changed(const QString &style) {
-    if (!drawing_view_->smart_edit_controller) return;
-    if (auto *item = dynamic_cast<ArrowItem *>(drawing_view_->smart_edit_controller->selected_item())) {
-        item->set_arrow_style(style);
-        item->update();
-    }
+    drawing_view_->apply_arrow_style_change_to_selection(style);
 }
 
 // ── Recording to playback ──

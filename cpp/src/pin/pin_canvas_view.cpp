@@ -107,6 +107,10 @@ void PinCanvasView::mouseReleaseEvent(QMouseEvent *event) {
         event->accept();
         return;
     }
+    if (event->button() == Qt::RightButton && consume_tool_right_press()) {
+        event->accept();
+        return;
+    }
     if (event->button() == Qt::RightButton) {
         pin_window->show_context_menu(event->globalPosition().toPoint());
         event->accept();

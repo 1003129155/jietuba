@@ -5,6 +5,7 @@
 #include "canvas/items/arrow_item.h"
 #include "canvas/items/drawing_items.h"
 #include "canvas/items/mosaic_item.h"
+#include "canvas/items/polyline_item.h"
 #include "canvas/items/smart_erase_fill.h"
 #include "pool_block.h"
 #include "canvas/items/spotlight_item.h"
@@ -2317,6 +2318,42 @@ private slots:
         QVERIFY(pin->is_closed());
     }
 
+    // A polyline being placed takes Esc and Enter itself: the first ends it, the next leaves editing,
+    // and the pin stays open throughout.
+    void escAndEnterEndAPolylineBeforeTheyReachThePin() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        config_->update_settings("arrow", {{"draw_mode", "polyline"}});
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        QCursor::setPos(pin->mapToGlobal(QPoint(150, 100)));
+        PinShortcutController::instance()->reload_bindings();
+        pin->show_toolbar();
+        auto *canvas = pin->canvas;
+        pin->toolbar->select_tool("arrow");
+        const auto place = [&](const QList<QPoint> &nodes) {
+            for (const auto &node : nodes) click(pin, node, Qt::LeftButton);
+        };
+        place({QPoint(40, 40), QPoint(140, 40), QPoint(140, 110)});
+        QVERIFY(canvas->tool_controller->is_placing());
+        press_key(pin, Qt::Key_Escape);
+        QVERIFY(!canvas->tool_controller->is_placing());
+        QCOMPARE(items_of<PolylineItem>(canvas->scene).size(), 1);
+        QCOMPARE(items_of<PolylineItem>(canvas->scene).first()->points().size(), qsizetype(3));
+        QVERIFY(canvas->is_editing());
+        QVERIFY(!pin->is_closed());
+
+        place({QPoint(60, 150), QPoint(200, 160)});
+        press_key(pin, Qt::Key_Return);
+        QVERIFY(!canvas->tool_controller->is_placing());
+        QCOMPARE(items_of<PolylineItem>(canvas->scene).size(), 2);
+        QVERIFY(canvas->is_editing());
+        QVERIFY(!pin->is_closed());
+        // Nothing left to end: Esc leaves editing as before.
+        press_key(pin, Qt::Key_Escape);
+        QVERIFY(!canvas->is_editing());
+        QVERIFY(!pin->is_closed());
+    }
+
     // While drawing, undo, redo and the tool keys work as in the capture window. After leaving the tool
     // undo still reaches the annotations, and the tool letters are pin keys again.
     void drawingKeysWorkOnPins() {
@@ -3880,6 +3917,7 @@ private slots:
         arrow->set_control_point(QPointF(130, 120));
         arrow->set_bend_point(1, QPointF(170, 190));
         add(arrow);
+        add(new PolylineItem({{70, 20}, {120, 40}, {110, 90}, {170, 100}}, QPen(Qt::darkMagenta, 6), "hollow"));
         auto *text = new TextItem("note", QPointF(70, 200), QFont("Arial", 14), Qt::darkGreen);
         text->setTextWidth(120);
         text->set_outline(true, Qt::white, QVariant(2.0));
@@ -3912,6 +3950,14 @@ private slots:
         QVERIFY(arrows.first()->is_curved());
         QVERIFY(arrows.first()->has_bend_points());
         QCOMPARE(arrows.first()->bend_points(), arrow->bend_points());
+        // The polyline keeps its points and, like the rest, moves with the selection; colour, width and style stay.
+        const auto polylines = items_of<PolylineItem>(canvas->scene);
+        QCOMPARE(polylines.size(), 1);
+        QCOMPARE(polylines.first()->points(), (QList<QPointF>{{70, 20}, {120, 40}, {110, 90}, {170, 100}}));
+        QCOMPARE(polylines.first()->pos(), QPointF(-50, -50));
+        QCOMPARE(polylines.first()->color.rgb(), QColor(Qt::darkMagenta).rgb());
+        QCOMPARE(polylines.first()->base_width, 6.0);
+        QCOMPARE(polylines.first()->arrow_style(), QString("hollow"));
         const auto texts = items_of<TextItem>(canvas->scene);
         QCOMPARE(texts.size(), 1);
         QCOMPARE(texts.first()->toPlainText(), QString("note"));
@@ -4106,6 +4152,19 @@ private slots:
         pin->view->smart_edit_controller->clear_selection();
         emit toolbar->arrow_style_changed("double");
         QCOMPARE(arrow->arrow_style(), old_style);
+        // A polyline takes the same one-step style change.
+        auto *polyline = new PolylineItem({{40, 30}, {120, 40}, {110, 90}}, QPen(Qt::red, 4), "single");
+        canvas->scene->addItem(polyline);
+        canvas->undo_stack->push(new AddItemCommand(canvas->scene, ItemReference(polyline)));
+        pin->view->smart_edit_controller->select_item(polyline);
+        const int steps = canvas->undo_stack->count();
+        emit toolbar->arrow_style_changed("triangle");
+        QCOMPARE(polyline->arrow_style(), QString("triangle"));
+        QCOMPARE(canvas->undo_stack->count() - steps, 1);
+        canvas->undo_stack->undo();
+        QCOMPARE(polyline->arrow_style(), QString("single"));
+        QCOMPARE(polyline->points().size(), qsizetype(3));
+        pin->view->smart_edit_controller->clear_selection();
 
         // Numbers show the next value; unknown tools are refused; the cursor leaves editing.
         emit toolbar->tool_changed("number");

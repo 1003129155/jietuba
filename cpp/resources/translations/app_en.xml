@@ -4429,6 +4429,14 @@ This action cannot be undone.</translation>
         <translation>Arrow Style</translation>
     </message>
     <message>
+        <source>Single Arrow</source>
+        <translation>Single Arrow</translation>
+    </message>
+    <message>
+        <source>Polyline Arrow</source>
+        <translation>Polyline Arrow</translation>
+    </message>
+    <message>
         <source>Line Width</source>
         <translation>Line Width</translation>
     </message>
@@ -5807,6 +5815,10 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Change Number Style</source>
         <translation>Change Number Style</translation>
+    </message>
+    <message>
+        <source>Change Arrow Style</source>
+        <translation>Change Arrow Style</translation>
     </message>
 </context>
 <context>

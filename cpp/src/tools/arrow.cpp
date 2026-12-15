@@ -7,12 +7,18 @@
 
 namespace jietuba {
 bool ArrowTool::on_press(const QPointF &pos, Qt::MouseButton button, ToolContext &ctx) {
+    QString draw_mode = MODE_SINGLE;
+    if (ctx.settings_manager) {
+        auto *settings = ctx.settings_manager->get_tool_settings("arrow");
+        arrow_style = ArrowItem::normalize_style(settings->get("arrow_style").toString());
+        draw_mode = settings->get("draw_mode", MODE_SINGLE).toString();
+    }
+    const QPen pen(color_with_opacity(ctx.color, ctx.opacity), ctx.stroke_width);
+    // A line being placed goes on whatever the setting says now; leaving the mode ends it first.
+    if (draft.active() || draw_mode == MODE_POLYLINE) return draft.press(pos, button, pen, arrow_style, ctx);
     if (button != Qt::LeftButton) return true;
     drawing = true;
     start_pos = pos;
-    if (ctx.settings_manager)
-        arrow_style = ArrowItem::normalize_style(ctx.settings_manager->get_tool_settings("arrow")->get("arrow_style").toString());
-    const QPen pen(color_with_opacity(ctx.color, ctx.opacity), ctx.stroke_width);
     current_item = new ArrowItem(pos, pos, pen, arrow_style);
     ctx.scene->addItem(current_item);
     log_debug(T("开始绘制: {pos}, 样式: {arrow_style}", {{"pos", geometry_text(pos)}, {"arrow_style", arrow_style}}), "ArrowTool");
@@ -20,10 +26,15 @@ bool ArrowTool::on_press(const QPointF &pos, Qt::MouseButton button, ToolContext
 }
 
 void ArrowTool::on_move(const QPointF &pos, ToolContext &) {
-    if (drawing && current_item) current_item->set_positions(start_pos, pos);
+    if (draft.active()) draft.move(pos);
+    else if (drawing && current_item) current_item->set_positions(start_pos, pos);
 }
 
 void ArrowTool::on_release(const QPointF &pos, ToolContext &ctx) {
+    if (draft.active()) {
+        draft.release(pos, ctx);
+        return;
+    }
     if (!drawing) return;
     drawing = false;
     if (current_item) {
@@ -45,7 +56,25 @@ void ArrowTool::on_release(const QPointF &pos, ToolContext &ctx) {
     log_debug(T("完成绘制"), "ArrowTool");
 }
 
+void ArrowTool::on_shift_changed(bool held, ToolContext &) { draft.set_snap(held); }
+
+// Leaving the polyline mode ends the line being placed; a new style applies to it, as width and colour do.
+void ArrowTool::on_settings_changed(const QVariantMap &settings, ToolContext &ctx) {
+    if (!draft.placing()) return;
+    if (settings.value("draw_mode").toString() != MODE_POLYLINE) draft.finish(ctx);
+    else draft.set_style(ArrowItem::normalize_style(settings.value("arrow_style").toString()));
+}
+
+void ArrowTool::on_hover(const QPointF &pos, ToolContext &) { draft.move(pos); }
+
+bool ArrowTool::on_double_click(const QPointF &, ToolContext &ctx) { return draft.double_click(ctx); }
+
+bool ArrowTool::on_key(int key, Qt::KeyboardModifiers, ToolContext &ctx) { return draft.key(key, ctx); }
+
+bool ArrowTool::on_undo(ToolContext &ctx) { return draft.undo(ctx); }
+
 void ArrowTool::on_deactivate(ToolContext &ctx) {
+    draft.finish(ctx);
     if (drawing) on_release(current_item ? current_item->end_pos : start_pos, ctx);
     Tool::on_deactivate(ctx);
 }

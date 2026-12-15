@@ -4523,6 +4523,14 @@ This action cannot be undone.</source>
         <translation>箭頭樣式</translation>
     </message>
     <message>
+        <source>Single Arrow</source>
+        <translation>單段箭頭</translation>
+    </message>
+    <message>
+        <source>Polyline Arrow</source>
+        <translation>折線箭頭</translation>
+    </message>
+    <message>
         <source>Line Width</source>
         <translation>線寬</translation>
     </message>
@@ -6245,6 +6253,10 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Change Number Style</source>
         <translation>更改序號樣式</translation>
+    </message>
+    <message>
+        <source>Change Arrow Style</source>
+        <translation>更改箭頭樣式</translation>
     </message>
 </context>
 <context>

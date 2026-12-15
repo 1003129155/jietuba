@@ -358,6 +358,7 @@ void RecordToolbar::init_settings_panels() {
     connect(arrow_panel, &ArrowSettingsPanel::size_changed, this, &RecordToolbar::width_changed);
     connect(arrow_panel, &ArrowSettingsPanel::opacity_changed, this, &RecordToolbar::opacity_changed);
     connect(arrow_panel, &ArrowSettingsPanel::arrow_style_changed, this, &RecordToolbar::on_arrow_style_changed);
+    connect(arrow_panel, &ArrowSettingsPanel::draw_mode_changed, this, &RecordToolbar::on_arrow_draw_mode_changed);
     arrow_panel->hide();
 
     text_panel = new TextSettingsPanel;
@@ -387,8 +388,10 @@ void RecordToolbar::load_saved_settings() {
             paint_panel->set_line_style(pen_settings->get("line_style", "solid").toString());
             paint_panel->set_draw_mode(pen_settings->get("draw_mode", "freehand").toString());
         }
-        if (auto *arrow_settings = config_->get_tool_settings("arrow"))
+        if (auto *arrow_settings = config_->get_tool_settings("arrow")) {
             arrow_panel->set_arrow_style(arrow_settings->get("arrow_style", "single").toString());
+            arrow_panel->set_draw_mode(arrow_settings->get("draw_mode", "single").toString());
+        }
         text_panel->load_from_config();
     } catch (const std::exception &e) {
         log_exception(e, T("加载绘制工具设置"));
@@ -408,6 +411,14 @@ void RecordToolbar::on_arrow_style_changed(const QString &style) {
 void RecordToolbar::on_draw_mode_changed(const QString &mode) {
     try {
         config_->update_settings("pen", {{"draw_mode", mode}});
+    } catch (const std::exception &e) {
+        log_exception(e, T("保存画法"));
+    }
+}
+
+void RecordToolbar::on_arrow_draw_mode_changed(const QString &mode) {
+    try {
+        config_->update_settings("arrow", {{"draw_mode", mode}});
     } catch (const std::exception &e) {
         log_exception(e, T("保存画法"));
     }

@@ -455,6 +455,7 @@ QWidget *Toolbar::ensure_panel_for_tool(const QString &tool_id) {
         connect(arrow_panel, &ArrowSettingsPanel::size_changed, this, &Toolbar::stroke_width_changed);
         connect(arrow_panel, &ArrowSettingsPanel::opacity_changed, this, &Toolbar::opacity_changed);
         connect(arrow_panel, &ArrowSettingsPanel::arrow_style_changed, this, &Toolbar::on_arrow_style_changed);
+        connect(arrow_panel, &ArrowSettingsPanel::draw_mode_changed, this, &Toolbar::on_draw_mode_changed);
         arrow_panel->hide();
         created = true;
     }
@@ -560,6 +561,7 @@ void Toolbar::sync_panel_from_settings(const QString &tool_id) {
         shape_panel->set_line_style(settings->get("line_style").toString());
     } else if (tool_id == "arrow") {
         arrow_panel->set_arrow_style(settings->get("arrow_style").toString());
+        arrow_panel->set_draw_mode(settings->get("draw_mode").toString());
     } else if (tool_id == "number") {
         number_panel->set_style(settings->get("style").toString());
     } else if (tool_id == "mosaic") {
@@ -577,6 +579,7 @@ void Toolbar::set_temporary_edit_active(bool active) {
     temporary_edit_active = active;
     const bool enabled = !temporary_edit_active;
     if (paint_panel && paint_panel->mode_widget) paint_panel->mode_widget->setEnabled(enabled);
+    if (arrow_panel && arrow_panel->mode_widget) arrow_panel->mode_widget->setEnabled(enabled);
     if (number_panel) {
         for (auto *button : {number_panel->next_up_btn, number_panel->next_down_btn})
             if (button) button->setEnabled(enabled);
@@ -763,7 +766,7 @@ CursorManager *Toolbar::host_cursor_manager() const {
 
 void Toolbar::on_draw_mode_changed(const QString &mode) {
     const QString tool_id = current_tool.value_or(QString());
-    if (tool_id != "pen" && tool_id != "highlighter") return;
+    if (tool_id != "pen" && tool_id != "highlighter" && tool_id != "arrow") return;
     if (tool_id == "highlighter") emit highlighter_mode_changed(mode);
     if (temporary_edit_active) return;
     get_tool_settings_manager()->update_settings(tool_id, {{"draw_mode", mode}});

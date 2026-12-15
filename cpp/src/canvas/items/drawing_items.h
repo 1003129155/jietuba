@@ -37,6 +37,10 @@ public:
     virtual bool set_visual_opacity(qreal) { return false; }
     virtual std::optional<qreal> get_stroke_width() const { return {}; }
     virtual std::optional<qreal> get_visual_opacity() const;
+    // An item that keeps its own geometry (handle editing and undo use it) writes it into the state and reads it
+    // back, returning whether the state held any. Items the editors know by type keep these defaults.
+    virtual void write_geometry(QVariantMap &) const {}
+    virtual bool read_geometry(const QVariantMap &) { return false; }
     // Shows the hover frame and move cursor while the edit context says so. Qt's hover events reach
     // only the topmost item, so the context also calls this for an item below.
     virtual void refresh_hover();

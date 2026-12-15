@@ -4515,6 +4515,14 @@ This action cannot be undone.</source>
         <translation>矢印スタイル</translation>
     </message>
     <message>
+        <source>Single Arrow</source>
+        <translation>単一矢印</translation>
+    </message>
+    <message>
+        <source>Polyline Arrow</source>
+        <translation>折れ線矢印</translation>
+    </message>
+    <message>
         <source>Line Width</source>
         <translation>線幅</translation>
     </message>
@@ -5888,6 +5896,10 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Change Number Style</source>
         <translation>番号スタイルを変更</translation>
+    </message>
+    <message>
+        <source>Change Arrow Style</source>
+        <translation>矢印スタイルを変更</translation>
     </message>
 </context>
 <context>

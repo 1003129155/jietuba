@@ -1801,6 +1801,65 @@ private slots:
         panel.arrow_style_combo->hidePopup();
     }
 
+    // The arrow panel starts with the single and polyline buttons: a click saves nothing itself but
+    // says the mode; setting one from outside is silent.
+    void arrowPanelSwitchesBetweenSingleAndPolylineDrawing() {
+        ArrowSettingsPanel panel;
+        panel.show();
+        QSignalSpy modes(&panel, &ArrowSettingsPanel::draw_mode_changed);
+        QCOMPARE(panel.draw_mode(), QString("single"));
+        QVERIFY(panel.single_btn->isChecked() && !panel.polyline_btn->isChecked());
+        QVERIFY(!panel.single_btn->toolTip().isEmpty());
+        QVERIFY(panel.polyline_btn->toolTip() != panel.single_btn->toolTip());
+        // Leftmost on the panel, before the style list.
+        QVERIFY(panel.mode_widget->geometry().right() < panel.arrow_style_combo->geometry().left());
+        panel.polyline_btn->click();
+        QCOMPARE(modes.size(), 1);
+        QCOMPARE(modes.last().first().toString(), QString("polyline"));
+        QCOMPARE(panel.draw_mode(), QString("polyline"));
+        QVERIFY(!panel.single_btn->isChecked());
+        panel.single_btn->click();
+        QCOMPARE(modes.size(), 2);
+        QCOMPARE(modes.last().first().toString(), QString("single"));
+        panel.set_draw_mode("polyline");
+        QVERIFY(panel.polyline_btn->isChecked() && !panel.single_btn->isChecked());
+        QCOMPARE(panel.draw_mode(), QString("polyline"));
+        panel.set_draw_mode("no-such-mode");
+        QVERIFY(panel.single_btn->isChecked() && !panel.polyline_btn->isChecked());
+        QCOMPARE(modes.size(), 2);
+        // The new icon is a real drawing.
+        QVERIFY(!panel.polyline_btn->icon().pixmap(QSize(22, 22)).toImage().isNull());
+        QVERIFY(!panel.polyline_btn->icon().isNull());
+    }
+
+    // The buttons are panel parts: the toolbar-and-panel scale resizes them, the window scale does not.
+    void arrowPanelModeButtonsFollowThePanelScaleOnly() {
+        const auto restore = qScopeGuard([] {
+            get_dialog_scale().set_percent(100);
+            get_ui_scale().set_percent(100);
+        });
+        get_dialog_scale().set_percent(100);
+        get_ui_scale().set_percent(100);
+        ArrowSettingsPanel normal;
+        QCOMPARE(normal.single_btn->size(), QSize(27, 27));
+        QCOMPARE(normal.polyline_btn->size(), QSize(27, 27));
+        QCOMPARE(normal.polyline_btn->iconSize(), QSize(22, 22));
+        get_dialog_scale().set_percent(150);
+        ArrowSettingsPanel window_scaled;
+        QCOMPARE(window_scaled.single_btn->size(), QSize(27, 27));
+        get_dialog_scale().set_percent(100);
+        get_ui_scale().set_percent(150);
+        ArrowSettingsPanel panel_scaled;
+        // 27 * 1.5 = 40.5, rounded half to even.
+        QCOMPARE(panel_scaled.single_btn->size(), QSize(40, 40));
+        QCOMPARE(panel_scaled.polyline_btn->size(), QSize(40, 40));
+        QCOMPARE(panel_scaled.polyline_btn->iconSize(), QSize(33, 33));
+        // Rescaling an open panel resizes the buttons too.
+        get_ui_scale().set_percent(100);
+        panel_scaled.apply_scale();
+        QCOMPARE(panel_scaled.single_btn->size(), QSize(27, 27));
+    }
+
     // Each font menu: installed common fonts, a separator, then every installed family once.
     static void verify_font_menu(const QComboBox *combo, int first) {
         const auto installed = get_installed_font_families();

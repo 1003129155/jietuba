@@ -1,5 +1,6 @@
 #include "pin/pin_canvas.h"
 #include "canvas/items/arrow_item.h"
+#include "canvas/items/polyline_item.h"
 #include "canvas/items/drawing_items.h"
 #include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
@@ -128,6 +129,8 @@ QGraphicsItem *PinCanvas::clone_graphics_item(QGraphicsItem *item) {
         if (arrow->has_bend_points()) cloned->set_bend_points(arrow->_bend_points);
         return cloned;
     }
+    if (auto *polyline = dynamic_cast<PolylineItem *>(item))
+        return new PolylineItem(polyline->points(), QPen(QColor(polyline->color), polyline->base_width), polyline->_arrow_style);
     if (auto *text = dynamic_cast<TextItem *>(item)) {
         auto *cloned = new TextItem(text->toPlainText(), text->pos(), QFont(text->font()), QColor(text->defaultTextColor()));
         // The capture's layout width, so the text does not unfold into one line.
@@ -172,6 +175,7 @@ QVariantMap PinCanvas::capture_item_state(QGraphicsItem *item) {
         state["start"] = arrow->start_pos;
         state["end"] = arrow->end_pos;
     }
+    if (auto *drawing = dynamic_cast<DrawingItemMixin *>(item)) drawing->write_geometry(state);
     return state;
 }
 
@@ -342,26 +346,7 @@ void PinCanvas::on_opacity_changed(int opacity_int, CanvasView *view) {
 }
 
 void PinCanvas::on_arrow_style_changed(const QString &style, CanvasView *view) {
-    if (!view || !view->smart_edit_controller) return;
-    auto *arrow = dynamic_cast<ArrowItem *>(view->smart_edit_controller->selected_item());
-    if (!arrow) return;
-    const auto old_state = capture_arrow_state(arrow);
-    arrow->set_arrow_style(style);
-    const auto new_state = capture_arrow_state(arrow);
-    if (undo_stack) undo_stack->push(new EditItemCommand(ItemReference(arrow), old_state, new_state, QString::fromUtf8("修改箭头样式")));
-    arrow->update();
-}
-
-QVariantMap PinCanvas::capture_arrow_state(QGraphicsItem *item) {
-    QVariantMap state;
-    if (auto *arrow = dynamic_cast<ArrowItem *>(item)) {
-        state["start"] = arrow->start_pos;
-        state["end"] = arrow->end_pos;
-        state["control"] = arrow->_control_pos;
-        state["control_modified"] = arrow->_control_modified;
-        state["arrow_style"] = arrow->_arrow_style;
-    }
-    return state;
+    if (view) view->apply_arrow_style_change_to_selection(style);
 }
 
 void PinCanvas::set_color(const QColor &color) { scene->update_style(color); }

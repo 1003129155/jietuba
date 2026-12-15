@@ -1,6 +1,7 @@
 #include "ui/arrow_settings_panel.h"
 #include "canvas/items/arrow_item.h"
 #include "core/i18n.h"
+#include "core/resource_manager.h"
 #include "core/ui_scale.h"
 #include "tools/base.h"
 #include "ui/color_picker_button.h"
@@ -8,6 +9,7 @@
 #include <QApplication>
 #include <QHash>
 #include <QPainter>
+#include <QPushButton>
 #include <QStyleOptionGraphicsItem>
 
 namespace jietuba {
@@ -100,6 +102,12 @@ void ArrowSettingsPanel::apply_scale() {
     const int mh = scaled(BASE_MARGIN_H), mv = scaled(BASE_MARGIN_V);
     layout()->setContentsMargins(mh, mv, mh, mv);
     layout()->setSpacing(scaled(BASE_SPACING));
+    const int mode_btn = scaled(BASE_MODE_BTN), mode_icon = scaled(BASE_MODE_ICON);
+    for (auto *btn : {single_btn, polyline_btn}) {
+        btn->setFixedSize(mode_btn, mode_btn);
+        btn->setIconSize(QSize(mode_icon, mode_icon));
+    }
+    mode_widget->layout()->setSpacing(scaled(2));
     arrow_style_combo->setIconSize(preview_size());
     arrow_style_combo->view()->setMinimumWidth(preview_row_size().width());
     for (int index = 0; index < arrow_style_combo->count(); ++index) {
@@ -115,6 +123,26 @@ void ArrowSettingsPanel::apply_scale() {
 
 void ArrowSettingsPanel::init_ui() {
     auto *layout = new QHBoxLayout(this);
+    // Draw mode switch, as on the pen panel.
+    mode_widget = new QWidget;
+    auto *mode_layout = new QHBoxLayout(mode_widget);
+    mode_layout->setContentsMargins(0, 0, 0, 0);
+    mode_group = new QButtonGroup(this);
+    mode_group->setExclusive(true);
+    const auto make_mode_button = [&](const char *svg, const char *tip) {
+        auto *btn = new QPushButton;
+        btn->setCheckable(true);
+        btn->setIcon(ResourceManager::get_icon(ResourceManager::get_icon_path(QString::fromUtf8(svg))));
+        btn->setStyleSheet("QPushButton { padding: 0px; }");
+        btn->setToolTip(arrow_tr(tip));
+        mode_group->addButton(btn);
+        mode_layout->addWidget(btn);
+        return btn;
+    };
+    single_btn = make_mode_button("单段箭头.svg", "Single Arrow");
+    polyline_btn = make_mode_button("折线箭头.svg", "Polyline Arrow");
+    single_btn->setChecked(true);
+    layout->addWidget(mode_widget);
     arrow_style_combo = new PillComboBox;
     for (const auto &style : ArrowItem::STYLES) {
         arrow_style_combo->addItem(arrow_style_icon(style), "", style);
@@ -142,6 +170,10 @@ void ArrowSettingsPanel::init_ui() {
 }
 
 void ArrowSettingsPanel::connect_signals() {
+    connect(mode_group, &QButtonGroup::buttonClicked, this, [this](QAbstractButton *) {
+        current_draw_mode = polyline_btn->isChecked() ? "polyline" : "single";
+        emit draw_mode_changed(current_draw_mode);
+    });
     connect(arrow_style_combo, &QComboBox::currentIndexChanged, this, [this](int) {
         auto style = arrow_style_combo->currentData().toString();
         if (style.isEmpty()) style = arrow_style_combo->currentText();
@@ -196,6 +228,14 @@ void ArrowSettingsPanel::set_opacity(int opacity) {
     opacity_spin->blockSignals(true);
     opacity_spin->setValue(opacity_to_percent(cached_opacity_));
     opacity_spin->blockSignals(false);
+}
+
+void ArrowSettingsPanel::set_draw_mode(const QString &mode) {
+    current_draw_mode = mode == "polyline" ? "polyline" : "single";
+    for (auto *btn : {single_btn, polyline_btn}) {
+        QSignalBlocker blocker(btn);
+        btn->setChecked((btn == polyline_btn) == (current_draw_mode == "polyline"));
+    }
 }
 
 void ArrowSettingsPanel::set_arrow_style(const QString &value) {

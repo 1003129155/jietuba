@@ -13,6 +13,7 @@
 #include <vector>
 
 class QGraphicsTextItem;
+class QInputEvent;
 
 namespace jietuba {
 class CanvasScene;
@@ -84,6 +85,12 @@ public:
     std::optional<bool> apply_cross_tool_selection_style(const std::optional<QColor> &color = std::nullopt,
                                                          const std::optional<double> &width = std::nullopt,
                                                          const std::optional<double> &opacity = std::nullopt);
+    // A host's key handling asks this first: true when a tool placing a gesture took the key.
+    // undo_key says the key is the host's undo binding.
+    bool route_key_to_tool(QInputEvent *event, bool undo_key = false);
+    // Whether the right press that this release belongs to was taken by a tool placing a gesture
+    // (then the release must not open a menu or run an action); true once per press.
+    bool consume_tool_right_press();
     void invalidate_double_click_candidate() { double_click_candidate_.reset(); }
 
     bool is_text_editing() const { return get_active_text_item() != nullptr; }
@@ -91,6 +98,8 @@ public:
     void apply_size_change_to_selection(double scale);
     void apply_opacity_change_to_selection(double opacity);
     void apply_line_style_change_to_selection(const QString &style);
+    // Sets the arrow style of the selected arrow or polyline as one undo step.
+    void apply_arrow_style_change_to_selection(const QString &style);
     void update_magnifier_overlay(const QPointF &scene_pos);
     void clear_magnifier_overlay();
     void apply_tool_cursor();
@@ -168,6 +177,7 @@ private:
     static std::optional<double> extract_selection_width(QGraphicsItem *item);
     static std::optional<double> extract_selection_opacity(QGraphicsItem *item);
     bool route_capture_right_button(QMouseEvent *event, bool dispatch);
+    void place_with_tool(QMouseEvent *event);
     std::optional<DoubleClickCandidate> build_double_click_candidate(const QPointF &scene_pos, QMouseEvent *event);
     bool consume_double_click_candidate(const QPointF &scene_pos, QMouseEvent *event);
     void handle_text_drag_move(const QPointF &scene_pos);
@@ -196,6 +206,7 @@ private:
     void finalize_text_edit_state(QGraphicsTextItem *text_item);
 
     std::optional<DoubleClickCandidate> double_click_candidate_;
+    bool tool_took_right_press_ = false;
     // While the mouse is over the view: a move turns it on, leaving turns it off.
     bool watching_modifier_keys_ = false;
     int smart_selection_level_ = 0;

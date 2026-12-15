@@ -110,6 +110,16 @@ private:
     ItemReference item_;
     QString old_, next_;
 };
+// Undoable arrow style change of an arrow or a polyline.
+class ArrowStyleCommand : public QUndoCommand {
+public:
+    ArrowStyleCommand(ItemReference, QString old_style, QString new_style, const QString &text = {});
+    void undo() override;
+    void redo() override;
+private:
+    ItemReference item_;
+    QString old_, next_;
+};
 class EditItemCommand : public QUndoCommand {
 public:
     EditItemCommand(ItemReference, QVariantMap old_state, QVariantMap new_state, const QString &text = "Edit Item");

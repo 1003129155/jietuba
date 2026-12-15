@@ -4495,6 +4495,14 @@ This action cannot be undone.</source>
         <translation>箭头样式</translation>
     </message>
     <message>
+        <source>Single Arrow</source>
+        <translation>单段箭头</translation>
+    </message>
+    <message>
+        <source>Polyline Arrow</source>
+        <translation>折线箭头</translation>
+    </message>
+    <message>
         <source>Line Width</source>
         <translation>线宽</translation>
     </message>
@@ -5878,6 +5886,10 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Change Number Style</source>
         <translation>更改序号样式</translation>
+    </message>
+    <message>
+        <source>Change Arrow Style</source>
+        <translation>更改箭头样式</translation>
     </message>
 </context>
 <context>

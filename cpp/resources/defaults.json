@@ -54,7 +54,8 @@
       "stroke_width": 9,
       "opacity": 1.0,
       "arrow_size": 9,
-      "arrow_style": "single"
+      "arrow_style": "single",
+      "draw_mode": "single"
     },
     "text": {
       "color": "#000000",
@@ -155,7 +156,8 @@
       "stroke_width": "int",
       "opacity": "float",
       "arrow_size": "int",
-      "arrow_style": "str"
+      "arrow_style": "str",
+      "draw_mode": "str"
     },
     "text": {
       "color": "str",

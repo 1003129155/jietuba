@@ -1,5 +1,6 @@
 #pragma once
 #include "ui/base_settings_panel.h"
+#include <QButtonGroup>
 #include <QIcon>
 #include <QStyledItemDelegate>
 
@@ -32,22 +33,35 @@ public:
     static constexpr int BASE_OPACITY_SPIN_WIDTH = 80;
     // Wider than the line-style combo: the collapsed box shows an arrow preview.
     static constexpr int BASE_COMBO_WIDTH = 104;
+    // The draw-mode buttons, the same size as the pen panel's.
+    static constexpr int BASE_MODE_BTN = 27;
+    static constexpr int BASE_MODE_ICON = 22;
     explicit ArrowSettingsPanel(QWidget *parent = nullptr);
     void apply_scale();
     void set_color(const QColor &color);
     void set_size(int size);
     void set_opacity(int opacity);
+    // "single" or "polyline": what the tool draws next.
+    QString draw_mode() const { return current_draw_mode; }
+    // Sets without emitting draw_mode_changed; an unknown mode is "single".
+    void set_draw_mode(const QString &mode);
     QString arrow_style() const { return current_arrow_style; }
     // Sets without emitting arrow_style_changed.
     void set_arrow_style(const QString &value);
     QString current_arrow_style;
+    QString current_draw_mode = "single";
     int current_size = 3;
     QColor current_color = QColor(Qt::red);
+    QWidget *mode_widget = nullptr;
+    QPushButton *single_btn = nullptr;
+    QPushButton *polyline_btn = nullptr;
+    QButtonGroup *mode_group = nullptr;
     PillComboBox *arrow_style_combo = nullptr;
     StepperWidget *size_spin = nullptr;
     StepperWidget *opacity_spin = nullptr;
     ColorPickerButton *color_btn = nullptr;
 signals:
+    void draw_mode_changed(const QString &mode);
     void arrow_style_changed(const QString &style);
     void size_changed(int size);
     void color_changed(const QColor &color);

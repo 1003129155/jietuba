@@ -14,18 +14,19 @@ constexpr AnnotationInfo ANNOTATIONS[] = {
     {K::HighlighterRect, "HighlighterRect", "highlighter", "rect", false, nullptr},
     {K::Rect, "Rect", "rect", nullptr, false, "ellipse"},
     {K::Ellipse, "Ellipse", "ellipse", nullptr, false, "rect"},
-    {K::Arrow, "Arrow", "arrow", nullptr, false, nullptr},
+    {K::Arrow, "Arrow", "arrow", "single", false, nullptr},
     {K::Text, "Text", "text", nullptr, false, nullptr},
     {K::Number, "Number", "number", nullptr, false, nullptr},
     {K::MosaicStroke, "MosaicStroke", "mosaic", "freehand", true, nullptr},
     {K::MosaicBox, "MosaicBox", "mosaic", "rect", false, nullptr},
     {K::Spotlight, "Spotlight", "spotlight", nullptr, false, nullptr},
+    {K::Polyline, "Polyline", "arrow", "polyline", false, nullptr},
 };
 
 constexpr bool in_kind_order() {
     for (std::size_t i = 0; i < std::size(ANNOTATIONS); ++i)
         if (static_cast<std::size_t>(ANNOTATIONS[i].kind) != i) return false;
-    return std::size(ANNOTATIONS) == static_cast<std::size_t>(K::Spotlight) + 1;
+    return std::size(ANNOTATIONS) == static_cast<std::size_t>(K::Polyline) + 1;
 }
 static_assert(in_kind_order());
 }
@@ -42,13 +43,13 @@ const AnnotationInfo *annotation_info(const QGraphicsItem *item) {
 }
 
 bool draws_freehand(const QString &tool_id, const QString &draw_mode) {
-    bool has_modes = false;
+    bool has_freehand_mode = false;
     for (const auto &info : ANNOTATIONS) {
         if (tool_id != QLatin1String(info.tool) || !info.draw_mode) continue;
-        has_modes = true;
-        if (!info.freehand && draw_mode == QLatin1String(info.draw_mode)) return false;
+        if (info.freehand) has_freehand_mode = true;
+        else if (draw_mode == QLatin1String(info.draw_mode)) return false;
     }
-    // An unknown mode draws freehand, as the tools do.
-    return has_modes;
+    // An unknown mode draws freehand, as the tools do, but only for a tool that has a freehand mode.
+    return has_freehand_mode;
 }
 }

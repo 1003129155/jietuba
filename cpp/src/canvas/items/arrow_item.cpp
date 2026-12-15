@@ -1,5 +1,5 @@
 #include "canvas/items/arrow_item.h"
-#include <QPainter>
+#include "canvas/items/arrow_shape.h"
 #include <QPainterPathStroker>
 #include <QPolygonF>
 #include <algorithm>
@@ -9,7 +9,7 @@
 
 namespace jietuba {
 namespace {
-constexpr qreal OPEN_HEAD_ANGLE = 27. * (3.14159265358979323846 / 180.);
+using namespace arrow_shape;
 // Caps each Bézier handle at a share of its segment so points dragged close together do not
 // loop; a typical single bend stays under it, so storing its bend points keeps the shape.
 constexpr qreal BEND_HANDLE_LIMIT = .75;
@@ -74,33 +74,10 @@ std::optional<std::pair<QPointF, QPointF>> curve_tangents(const std::array<Cubic
     return std::make_pair(*u_start, *u_end);
 }
 }
-const QStringList ArrowItem::STYLES = {"single", "double", "hollow", "line", "line_double", "triangle", "triangle_double", "bar", "bar_arrow"};
-const std::array<ArrowItem::Spec, 9> ArrowItem::STYLE_SPECS = {{
-    {Shaft::Taper, Head::None, Head::Swept, false},
-    {Shaft::Even, Head::Swept, Head::Swept, false},
-    {Shaft::Taper, Head::None, Head::Swept, true},
-    {Shaft::Line, Head::None, Head::Open, false},
-    {Shaft::Line, Head::Open, Head::Open, false},
-    {Shaft::Line, Head::None, Head::Solid, false},
-    {Shaft::Line, Head::Solid, Head::Solid, false},
-    {Shaft::Line, Head::Bar, Head::Bar, false},
-    {Shaft::Line, Head::BarSolid, Head::BarSolid, false},
-}};
-QString ArrowItem::normalize_style(const QString &value) { return STYLES.contains(value) ? value : QString("single"); }
 ArrowItem::ArrowItem(const QPointF &start, const QPointF &end, const QPen &pen, const QString &style)
-    : DrawingItemMixin(this), start_pos(start), end_pos(end), _control_pos(midpoint(start, end)),
-      base_width(pen.width()), color(pen.color()), _arrow_style(normalize_style(style)) {
-    setPen(QPen(Qt::NoPen)); setBrush(pen.color()); setZValue(20); update_geometry();
+    : ArrowStyledItem(pen, style), start_pos(start), end_pos(end), _control_pos(midpoint(start, end)) {
+    update_geometry();
 }
-void ArrowItem::setPath(const QPainterPath &path) { QGraphicsPathItem::setPath(path); shape_cache_.reset(); }
-QRectF ArrowItem::boundingRect() const { return path().boundingRect().adjusted(-CLICK_MARGIN, -CLICK_MARGIN, CLICK_MARGIN, CLICK_MARGIN); }
-QPainterPath ArrowItem::shape() const {
-    if (shape_cache_) return *shape_cache_;
-    const auto path = hit_path_.value_or(this->path()); if (path.isEmpty()) return path;
-    QPainterPathStroker stroker; stroker.setWidth(CLICK_MARGIN * 2); stroker.setCapStyle(Qt::RoundCap); stroker.setJoinStyle(Qt::RoundJoin);
-    shape_cache_ = path.united(stroker.createStroke(path)); return *shape_cache_;
-}
-void ArrowItem::set_arrow_style(const QString &value) { if (STYLES.contains(value)) { _arrow_style = value; update_geometry(); } }
 QPointF ArrowItem::control_pos() const { return _control_modified ? _control_pos : midpoint(start_pos, end_pos); }
 void ArrowItem::set_control_pos(std::optional<QPointF> value) {
     if (value) _control_pos = *value;
@@ -118,12 +95,11 @@ std::array<QPointF, 2> ArrowItem::bend_points() const {
     // On the drawn single bend: the quadratic from a through the control point to b (t = 1/2),
     // a and b being the ends moved in along their tangents by the head trims.
     auto a = start_pos, b = end_pos;
-    const auto index = STYLES.indexOf(_arrow_style);
-    if (const auto f = frame(); f && index >= 0) {
-        const auto spec = STYLE_SPECS[static_cast<size_t>(index)];
-        const auto m = metrics(f->length, spec.start, spec.end);
-        a = f->start + f->u_start * head_trim(spec.start, m);
-        b = f->end - f->u_end * head_trim(spec.end, m);
+    const auto f = frame();
+    if (const auto spec = spec_for(_arrow_style); f && spec) {
+        const auto m = metrics(base_width, f->length, spec->start, spec->end);
+        a = f->start + f->u_start * head_trim(spec->start, m);
+        b = f->end - f->u_end * head_trim(spec->end, m);
     }
     const QPointF bezier = 2 * control_pos() - (a + b) / 2;
     const auto at = [&](qreal t) { const auto s = 1 - t; return s * s * a + 2 * s * t * bezier + t * t * b; };
@@ -140,12 +116,6 @@ void ArrowItem::set_bend_points(const std::optional<std::array<QPointF, 2>> &poi
     _bend_points = points;
     update_geometry();
 }
-std::optional<QPointF> ArrowItem::unit(const QPointF &vec, std::optional<QPointF> fallback) {
-    const auto length = std::hypot(vec.x(), vec.y());
-    if (length > 1e-6) return QPointF(vec.x() / length, vec.y() / length);
-    return fallback ? unit(*fallback) : std::nullopt;
-}
-QPointF ArrowItem::perp(const QPointF &unit) { return {-unit.y(), unit.x()}; }
 std::optional<ArrowItem::Frame> ArrowItem::frame() const {
     const auto start = start_pos, end = end_pos, mid = control_pos();
     const QPointF bezier(2 * mid.x() - .5 * start.x() - .5 * end.x(), 2 * mid.y() - .5 * start.y() - .5 * end.y());
@@ -166,80 +136,6 @@ std::optional<ArrowItem::Frame> ArrowItem::frame() const {
     const auto u_start = unit(v_start, chord), u_end = unit(v_end, chord);
     if (!u_start || !u_end) return {};
     return Frame{start, end, mid, *u_start, *u_end, length};
-}
-ArrowItem::Metrics ArrowItem::metrics(qreal length, Head head_start, Head head_end) const {
-    const auto base = std::max(1., base_width);
-    auto head_half = std::max(base * 2.2, 8.), head_len = head_half * 1.75;
-    auto solid = [](Head h) { return h == Head::Solid || h == Head::BarSolid; };
-    const auto solid_heads = static_cast<int>(solid(head_start)) + static_cast<int>(solid(head_end));
-    const auto swept_heads = static_cast<int>(head_start == Head::Swept) + static_cast<int>(head_end == Head::Swept);
-    if (solid_heads || swept_heads) {
-        const auto budget = length * (solid_heads + swept_heads == 1 ? .45 : .34);
-        auto reach = head_len; if (swept_heads) reach = std::max(reach, head_half * SWEPT_BARB_DEPTH_RATIO);
-        if (reach > budget) { const auto shrink = budget / reach; head_half *= shrink; head_len *= shrink; }
-    }
-    const auto line_w = std::max(base * .9, 2.);
-    auto wing_len = std::max(base * 4.2, 15.);
-    const auto open_heads = static_cast<int>(head_start == Head::Open) + static_cast<int>(head_end == Head::Open);
-    if (open_heads) wing_len = std::min(wing_len, length * (open_heads == 1 ? .45 : .35));
-    const auto wing_w = std::min(line_w, wing_len * std::tan(OPEN_HEAD_ANGLE) * .9);
-    const auto neck_half = head_half * SWEPT_NECK_HALF_RATIO;
-    return {line_w, head_half, head_len, wing_len, wing_w, wing_w / std::sin(OPEN_HEAD_ANGLE), std::max(base * 2., 8.),
-        head_half * SWEPT_NECK_LEN_RATIO, head_half * SWEPT_BARB_DEPTH_RATIO, neck_half, neck_half * 2, 0., std::max(base * .34, 1.6)};
-}
-qreal ArrowItem::head_trim(Head kind, const Metrics &m) const {
-    if (kind == Head::Solid) return m.head_len * .92;
-    if (kind == Head::Swept) return m.sweep_len * .92;
-    if (kind == Head::BarSolid) return m.line_w * .5 + m.head_len * .8 * .92;
-    if (kind == Head::Open) return std::min(m.line_w * 1.4, m.open_notch);
-    return 0.;
-}
-QPainterPath ArrowItem::head_path(Head kind, const QPointF &tip, const QPointF &out, const Metrics &m) const {
-    if (kind == Head::Solid) return solid_head_path(tip, out, m.head_len, m.head_half);
-    if (kind == Head::Swept) return swept_head_path(tip, out, m);
-    if (kind == Head::Open) return open_head_path(tip, out, m.wing_len, m.wing_w, m.open_notch);
-    if (kind == Head::Bar) return bar_path(tip, out, m.bar_half, m.line_w);
-    if (kind == Head::BarSolid) {
-        const auto path = bar_path(tip, out, m.bar_half, m.line_w);
-        const QPointF inner_tip(tip.x() - out.x() * m.line_w * .5, tip.y() - out.y() * m.line_w * .5);
-        return path.united(solid_head_path(inner_tip, out, m.head_len * .8, m.head_half * .8));
-    }
-    return {};
-}
-QPainterPath ArrowItem::solid_head_path(const QPointF &tip, const QPointF &out, qreal length, qreal half) {
-    const auto p = perp(out); const auto x = tip.x() - out.x() * length, y = tip.y() - out.y() * length;
-    QPainterPath path; path.moveTo(tip); path.lineTo(x + p.x() * half, y + p.y() * half);
-    path.lineTo(x - p.x() * half, y - p.y() * half); path.closeSubpath(); return path;
-}
-QPainterPath ArrowItem::swept_head_path(const QPointF &tip, const QPointF &out, const Metrics &m) {
-    const auto p = perp(out);
-    const QPointF neck(tip.x() - out.x() * m.sweep_len, tip.y() - out.y() * m.sweep_len);
-    const QPointF barb(tip.x() - out.x() * m.sweep_depth, tip.y() - out.y() * m.sweep_depth);
-    QPainterPath path; path.moveTo(neck.x() + p.x() * m.sweep_neck_half, neck.y() + p.y() * m.sweep_neck_half);
-    path.lineTo(barb.x() + p.x() * m.head_half, barb.y() + p.y() * m.head_half); path.lineTo(tip);
-    path.lineTo(barb.x() - p.x() * m.head_half, barb.y() - p.y() * m.head_half);
-    path.lineTo(neck.x() - p.x() * m.sweep_neck_half, neck.y() - p.y() * m.sweep_neck_half); path.closeSubpath(); return path;
-}
-QPainterPath ArrowItem::open_head_path(const QPointF &tip, const QPointF &out, qreal length, qreal width, qreal notch) {
-    const auto cos = std::cos(OPEN_HEAD_ANGLE), sin = std::sin(OPEN_HEAD_ANGLE);
-    const auto back_x = -out.x(), back_y = -out.y();
-    const QPointF left(back_x * cos - back_y * sin, back_x * sin + back_y * cos);
-    const QPointF right(back_x * cos + back_y * sin, -back_x * sin + back_y * cos);
-    const auto p_left = perp(left); const QPointF in_left(-p_left.x(), -p_left.y()); const auto in_right = perp(right);
-    auto wing_end = [&](const QPointF &direction, const QPointF &inward) {
-        const QPointF outer(tip.x() + direction.x() * length, tip.y() + direction.y() * length);
-        return std::make_pair(outer, QPointF(outer.x() + inward.x() * width, outer.y() + inward.y() * width));
-    };
-    const auto l = wing_end(left, in_left), r = wing_end(right, in_right);
-    QPainterPath path; path.moveTo(tip); path.lineTo(l.first); path.lineTo(l.second);
-    path.lineTo(tip.x() + back_x * notch, tip.y() + back_y * notch); path.lineTo(r.second); path.lineTo(r.first); path.closeSubpath(); return path;
-}
-QPainterPath ArrowItem::bar_path(const QPointF &at, const QPointF &out, qreal half, qreal thickness) {
-    const auto p = perp(out); const auto t = thickness / 2.;
-    QPainterPath path; path.moveTo(at.x() + p.x() * half + out.x() * t, at.y() + p.y() * half + out.y() * t);
-    path.lineTo(at.x() - p.x() * half + out.x() * t, at.y() - p.y() * half + out.y() * t);
-    path.lineTo(at.x() - p.x() * half - out.x() * t, at.y() - p.y() * half - out.y() * t);
-    path.lineTo(at.x() + p.x() * half - out.x() * t, at.y() + p.y() * half - out.y() * t); path.closeSubpath(); return path;
 }
 QPainterPath ArrowItem::shaft_path(const QPointF &a, const QPointF &b, const QPointF &mid, const QPointF &u_a, const QPointF &u_b, qreal w_a, qreal w_b, const QPointF &chord) {
     const QPointF ab(b.x() - a.x(), b.y() - a.y()); const auto len2 = ab.x() * ab.x() + ab.y() * ab.y();
@@ -304,9 +200,9 @@ QPainterPath ArrowItem::bend_shaft_path(const QPointF &a, const QPointF &b, cons
 }
 void ArrowItem::update_geometry() {
     const auto value = frame(); if (!value) return;
-    const auto &f = *value; const auto index = STYLES.indexOf(_arrow_style);
-    if (index < 0) throw std::invalid_argument("Unknown arrow style");
-    const auto spec = STYLE_SPECS[static_cast<size_t>(index)]; const auto m = metrics(f.length, spec.start, spec.end);
+    const auto &f = *value; const auto found = spec_for(_arrow_style);
+    if (!found) throw std::invalid_argument("Unknown arrow style");
+    const auto spec = *found; const auto m = metrics(base_width, f.length, spec.start, spec.end);
     const auto trim_start = head_trim(spec.start, m), trim_end = head_trim(spec.end, m);
     const auto [u_start, u_end] = _bend_points ? bend_tangents(f, trim_start, trim_end) : std::make_pair(f.u_start, f.u_end);
     const QPointF a(f.start.x() + u_start.x() * trim_start, f.start.y() + u_start.y() * trim_start);
@@ -331,15 +227,4 @@ void ArrowItem::update_geometry() {
         setPath(stroker.createStroke(filled).intersected(filled).simplified());
     } else setPath(filled);
 }
-void ArrowItem::paint(QPainter *p, const QStyleOptionGraphicsItem *, QWidget *) {
-    p->setRenderHint(QPainter::Antialiasing); p->setPen(Qt::NoPen); p->setBrush(color); p->drawPath(path());
-    if (auto selection = selection_frame_pen()) {
-        selection->setCapStyle(Qt::RoundCap); selection->setJoinStyle(Qt::RoundJoin);
-        p->setBrush(Qt::NoBrush); p->setPen(*selection); p->drawPath(path());
-    }
-}
-void ArrowItem::set_stroke_width(qreal width) { base_width = std::max(1., width); update_geometry(); update(); }
-bool ArrowItem::scale_stroke_width(qreal scale) { base_width = std::max(1., base_width * scale); update_geometry(); update(); return true; }
-bool ArrowItem::set_visual_opacity(qreal opacity) { color.setAlphaF(std::max(0., std::min(1., opacity))); setOpacity(1.); update(); return true; }
-std::optional<qreal> ArrowItem::get_visual_opacity() const { const auto direct = std::max(0., std::min(1., opacity())); return direct < .999 ? direct : color.alphaF(); }
 }

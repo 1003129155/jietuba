@@ -4579,6 +4579,14 @@ This action cannot be undone.</source>
             <translation>Стиль стрелки</translation>
         </message>
         <message>
+            <source>Single Arrow</source>
+            <translation>Одиночная стрелка</translation>
+        </message>
+        <message>
+            <source>Polyline Arrow</source>
+            <translation>Ломаная стрелка</translation>
+        </message>
+        <message>
             <source>Line Width</source>
             <translation>Ширина линии</translation>
         </message>
@@ -6326,6 +6334,10 @@ Replace: move the current data there; the data already in that folder will be de
         <message>
             <source>Change Number Style</source>
             <translation>Изменить стиль номера</translation>
+        </message>
+        <message>
+            <source>Change Arrow Style</source>
+            <translation>Изменить стиль стрелки</translation>
         </message>
     </context>
     <context>

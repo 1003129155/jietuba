@@ -1,5 +1,4 @@
 #include "ui/screenshot_window.h"
-#include "canvas/items/arrow_item.h"
 #include "canvas/items/background_item.h"
 #include "canvas/scene.h"
 #include "canvas/selection_model.h"
@@ -116,6 +115,8 @@ bool ScreenshotShortcutHandler::handle_mouse(QMouseEvent *event) {
 bool ScreenshotShortcutHandler::handle_key(QInputEvent *event) {
     auto *w = window;
     const int key = event_key(event);
+    // A polyline being placed takes its keys first: Esc and Enter only end it, undo drops a node.
+    if (w->view && w->view->route_key_to_tool(event, match(event, "inapp_undo"))) return true;
     if (w->view) w->view->invalidate_double_click_candidate();
     const bool is_text_editing = w->is_text_editing();
     // While editing text some keys belong to the text item.
@@ -830,14 +831,8 @@ void ScreenshotWindow::on_opacity_changed(int opacity_int) {
 }
 
 void ScreenshotWindow::on_arrow_style_changed(const QString &style) {
-    if (!view || !view->smart_edit_controller) return;
-    auto *arrow = dynamic_cast<ArrowItem *>(view->smart_edit_controller->selected_item());
-    if (!arrow) return;
-    const auto old_state = capture_arrow_state(arrow);
-    arrow->set_arrow_style(style);
-    const auto new_state = capture_arrow_state(arrow);
-    if (scene->undo_stack) scene->undo_stack->push(new EditItemCommand(ItemReference(arrow), old_state, new_state, QString::fromUtf8("修改箭头样式")));
-    arrow->update();
+    if (!view) return;
+    view->apply_arrow_style_change_to_selection(style);
     log_debug(T("箭头样式已更新: {style}", {{"style", style}}), "ScreenshotWindow");
 }
 
@@ -855,18 +850,6 @@ void ScreenshotWindow::on_line_style_changed(const QString &style) {
         view->apply_line_style_change_to_selection(style);
         log_debug(T("线条样式已更新: {style}", {{"style", style}}), "ScreenshotWindow");
     }
-}
-
-QVariantMap ScreenshotWindow::capture_arrow_state(QGraphicsItem *item) const {
-    QVariantMap state;
-    if (auto *arrow = dynamic_cast<ArrowItem *>(item)) {
-        state["start"] = arrow->start_pos;
-        state["end"] = arrow->end_pos;
-        state["control"] = arrow->_control_pos;
-        state["control_modified"] = arrow->_control_modified;
-        state["arrow_style"] = arrow->_arrow_style;
-    }
-    return state;
 }
 
 void ScreenshotWindow::on_undo() {

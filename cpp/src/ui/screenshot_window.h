@@ -167,7 +167,6 @@ private:
     void on_mosaic_style_changed(const QString &style);
     void on_mosaic_block_size_changed(int block_size);
     void on_line_style_changed(const QString &style);
-    QVariantMap capture_arrow_state(QGraphicsItem *item) const;
     void on_undo();
     void on_redo();
 
