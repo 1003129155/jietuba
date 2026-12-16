@@ -528,10 +528,13 @@ private slots:
         for (auto *widget : QApplication::topLevelWidgets())
             if (auto *found = qobject_cast<TranslationDialog *>(widget); found && found->isVisible()) window = found;
         QVERIFY(window && !window->source_edit->isEnabled());
+        // The placeholder is not sent: nothing can be translated until the recognition ends.
+        QVERIFY(!window->translate_button->isEnabled());
         m->translate_compact("selected");
         QTRY_COMPARE(finished.count(), 1);
         QCOMPARE(finished.last().at(1).toString(), QString("[zh-Hans] selected"));
         QVERIFY(window->source_edit->isEnabled());
+        QVERIFY(window->translate_button->isEnabled());
         QVERIFY(window->source_edit->toPlainText().isEmpty());
         m->complete_ocr_translation(stale, true, "late text");
         QTest::qWait(200);

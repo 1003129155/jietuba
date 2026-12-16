@@ -156,6 +156,8 @@ public:
     void set_translation_error(const QString &error_msg);
     void set_loading();
     void set_busy(bool busy);
+    // While a capture is recognized there is no source to edit or send yet.
+    void set_recognizing(bool recognizing);
     void on_translation_finished(bool success, const QString &translated_text, const QString &error, const QString &detected_lang = {});
     QString get_source_lang() const;
     QString get_target_lang() const;

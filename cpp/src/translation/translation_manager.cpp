@@ -352,7 +352,7 @@ void TranslationManager::stop_current_thread() {
         if (ocr_thread_ && ocr_thread_->isRunning()) ocr_thread_->cancel();
         if (is_dialog_valid()) {
             dialog_->source_edit->clear();
-            dialog_->source_edit->setEnabled(true);
+            dialog_->set_recognizing(false);
         }
     }
 }
@@ -479,8 +479,7 @@ int TranslationManager::begin_ocr_translation(std::optional<QPoint> position, co
 
     if (is_dialog_valid()) {
         dialog_->source_edit->setPlainText(i18n_tr("Recognizing...", "TranslationLoadingDialog"));
-        // No editing while recognizing.
-        dialog_->source_edit->setEnabled(false);
+        dialog_->set_recognizing(true);
     }
     return *ocr_ticket_;
 }
@@ -521,7 +520,7 @@ void TranslationManager::on_ocr_finished(int ticket, bool success, const QString
         log_debug(T("翻译窗口已关闭，忽略OCR结果"), "Translation");
         return;
     }
-    dialog_->source_edit->setEnabled(true);
+    dialog_->set_recognizing(false);
     if (success && !result.isEmpty()) {
         dialog_->source_edit->setPlainText(result);
         log_info(T("OCR识别成功: {result_preview}...", {{"result_preview", preview(result)}}), "Translation");

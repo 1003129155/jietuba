@@ -732,6 +732,11 @@ void TranslationDialog::set_busy(bool busy) {
     translate_button->retranslate(busy);
 }
 
+void TranslationDialog::set_recognizing(bool recognizing) {
+    source_edit->setEnabled(!recognizing);
+    translate_button->setEnabled(!recognizing);
+}
+
 void TranslationDialog::on_translation_finished(bool success, const QString &text, const QString &error, const QString &detected_lang) {
     if (success) set_translation_result(text, detected_lang);
     else set_translation_error(error);
