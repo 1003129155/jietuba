@@ -1325,9 +1325,11 @@ private slots:
     void theOtherViewsTranslationStaysInItsView() {
         const auto hold = std::make_shared<std::atomic_bool>(true);
         const auto release = qScopeGuard([hold] { *hold = false; });
+        const auto asked = std::make_shared<std::atomic_int>(0);
         const text_table::Table table{1, 2, {{0, 0, 1, 1, "a"}, {0, 1, 1, 1, "b"}}};
-        auto *window = translatable_window([hold] {
-            return scripted_service([hold](const QString &text) {
+        auto *window = translatable_window([hold, asked] {
+            return scripted_service([hold, asked](const QString &text) {
+                ++*asked;
                 if (text != "b") return translated_as("T:" + text);
                 while (*hold) QThread::msleep(5);
                 return TranslationResult::failure(TranslationErrorCode::UNKNOWN, "no reply");
@@ -1338,7 +1340,14 @@ private slots:
         QSignalSpy finished(view, &RecognitionTranslationView::finished);
         window->translate_switch->setChecked(true);
         QTRY_COMPARE(finished.count(), 1);
+        QCOMPARE(asked->load(), 1);
+        // Showing the table sends nothing; its button does.
         window->view_switch->setCurrentItem("table");
+        QTest::qWait(100);
+        QCOMPARE(asked->load(), 1);
+        QVERIFY(!view->busy());
+        QVERIFY(!view->copy_button->isEnabled());
+        view->retranslate_button->click();
         QTRY_VERIFY(view->wait_bar->isVisible());
         QVERIFY(!view->copy_button->isEnabled());
         window->view_switch->setCurrentItem("text");
@@ -1418,6 +1427,7 @@ private slots:
         // The table fills in cell by cell, the bar counting the cells.
         *hold = true;
         window->view_switch->setCurrentItem("table");
+        view->retranslate_button->click();
         auto *cells = view->table_view;
         QTRY_COMPARE(cells->item(0, 0)->text(), QString("T:a"));
         QVERIFY(!cells->item(0, 0)->data(Qt::ForegroundRole).isValid());
@@ -1532,8 +1542,13 @@ private slots:
         // One zoom for both tables.
         window->table_view->set_zoom_percent(150);
         QCOMPARE(cells->zoom_percent(), 150);
-        // The text view is translated the first time it shows.
+        // The text view is not translated by showing it, only by its button.
         window->view_switch->setCurrentItem("text");
+        QTest::qWait(100);
+        QCOMPARE(asked->load(), 3);
+        QVERIFY(!view->showing_table());
+        QVERIFY(!view->translated(false));
+        view->retranslate_button->click();
         QTRY_COMPARE(finished.count(), 2);
         QVERIFY(!view->showing_table());
         QCOMPARE(view->text(), QString::fromUtf8("T:Hello world\n第二行"));

@@ -411,7 +411,10 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     translate_switch = new LabeledSwitch(tr_text("Translation"), toolbar);
     configure_dialog_control(*translate_switch);
     translate_switch->setMinimumWidth(translate_switch->sizeHint().width());
-    connect(translate_switch, &QAbstractButton::toggled, this, &TextRecognitionWindow::set_translation_visible);
+    connect(translate_switch, &QAbstractButton::toggled, this, [this](bool on) {
+        set_translation_visible(on);
+        if (on) translate_view(false);
+    });
     tools->addSpacing(dialog_scaled(10));
     tools->addWidget(translate_switch);
     tools->addStretch();
@@ -667,7 +670,6 @@ void TextRecognitionWindow::set_translation_visible(bool visible) {
     trim_after_close();
     apply_translation_split();
     stay_on_screen();
-    translate_view(false);
 }
 
 void TextRecognitionWindow::trim_after_close() {
@@ -998,7 +1000,8 @@ void TextRecognitionWindow::set_view(const QString &view, bool chosen) {
     if (table) fit_table_width();
     translation->clear_selection();
     if (from_formula && translate_switch->isChecked()) set_translation_visible(true);
-    else translate_view(false);
+    // Switching views sends nothing: the pane shows what this view has, and its button translates it.
+    if (translation_shown()) translation->show_view(table);
     update_status();
     update_highlight();
     if (table)
