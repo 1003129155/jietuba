@@ -66,11 +66,15 @@ bool opens_capture_window(const QString &action) { return action == "edit" || ac
 
 QString action_tr(const char *text) { return i18n_tr(text, "ActionTools"); }
 
+QRect screen_area(const QRect &region) {
+    auto *screen = QApplication::screenAt(region.center());
+    return screen ? screen->availableGeometry() : region;
+}
+
 // Shown as the image goes to the clipboard and the save folder, without waiting for either.
 Toast *show_full_screen_toast(const QRect &region, ToolSettingsManager *config, const QString &trigger) {
-    auto *screen = QApplication::screenAt(region.center());
     const bool saved = auto_save_enabled(config, trigger);
-    return show_corner_toast(saved ? action_tr("Screenshot copied and saved") : action_tr("Screenshot copied"), screen ? screen->availableGeometry() : region);
+    return show_corner_toast(saved ? action_tr("Screenshot copied and saved") : action_tr("Screenshot copied"), screen_area(region));
 }
 
 QStringList sorted(QStringList list) {
@@ -291,8 +295,7 @@ void QuickCaptureController::deliver(const QImage &captured_image, const QRectF 
             open_normal_capture(captured_image, bounds, worker->cursor, region, action == "record" ? action : QString());
         } else if (action == "quick_save") {
             const auto image = WatermarkTool::apply_to_image(captured_image, config);
-            quick_save(image, image.cacheKey() != captured_image.cacheKey() ? captured_image : QImage(),
-                       !worker->full_screen || config->get_fullscreen_capture_toast());
+            quick_save(image, image.cacheKey() != captured_image.cacheKey() ? captured_image : QImage(), worker->full_screen, region);
         } else if (action == "translate") {
             translate_quick_capture(captured_image, region.topLeft(), config);
         } else if (action == "ocr") {
@@ -338,13 +341,15 @@ void QuickCaptureController::open_normal_capture(const QImage &image, const QRec
     window->scene->preset_selection(QRectF(region));
 }
 
-void QuickCaptureController::quick_save(const QImage &image, const QImage &original, bool notify) {
+void QuickCaptureController::quick_save(const QImage &image, const QImage &original, bool full_screen, const QRect &region) {
     auto *config = main_app->config_manager;
     SaveService service(*config);
     const auto [success, path] = service.save_qimage(image, config->get_screenshot_save_path(), "", "", config->get_screenshot_format(), service.options());
     if (success) {
         service.save_original_beside(original, *path);
-        if (notify) capture_toast_ = show_toast(action_tr("Saved: %1").replace("%1", QFileInfo(*path).fileName()));
+        const auto text = action_tr("Saved: %1").replace("%1", QFileInfo(*path).fileName());
+        if (!full_screen) capture_toast_ = show_toast(text);
+        else if (config->get_fullscreen_capture_toast()) capture_toast_ = show_corner_toast(text, screen_area(region));
     } else show_warning_dialog(nullptr, action_tr("Save Failed"), path ? *path : action_tr("Cannot create the save folder or reserve a file name."));
 }
 

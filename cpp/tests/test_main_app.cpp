@@ -640,6 +640,7 @@ private slots:
         const auto restore = qScopeGuard([config] {
             set_capture_sound_for_test({});
             config->set_fullscreen_capture_action("copy");
+            config->set_fullscreen_capture_toast(false);
             config->set_screenshot_save_enabled(false);
             config->set_screenshot_pin_save_enabled(false);
         });
@@ -666,9 +667,26 @@ private slots:
         config->set_screenshot_pin_save_enabled(true);
         copy("copy", 2);
         copy("copy_only", 2);
+        // With its message on, the save is reported in the screen's bottom right, as the copies are,
+        // not beside the cursor.
+        auto *screen = QGuiApplication::screenAt(QCursor::pos());
+        QVERIFY(screen);
+        const QRect area = screen->availableGeometry();
+        QCursor::setPos(area.topLeft() + QPoint(40, 40));
+        config->set_fullscreen_capture_toast(true);
         run("quick_save");
         QTRY_VERIFY(!main_app_->quick_capture->busy());
         QTRY_COMPARE(saved(), 3);
+        const auto saved_toast = [] {
+            for (auto *widget : QApplication::topLevelWidgets())
+                if (auto *toast = qobject_cast<Toast *>(widget); toast && toast->isVisible()) return toast;
+            return static_cast<Toast *>(nullptr);
+        };
+        QTRY_VERIFY(saved_toast());
+        QVERIFY(saved_toast()->label->text().startsWith(i18n_tr("Saved: %1", "ActionTools").section("%1", 0, 0)));
+        QVERIFY(area.contains(saved_toast()->geometry()));
+        QVERIFY(saved_toast()->geometry().right() > area.center().x() && saved_toast()->geometry().bottom() > area.center().y());
+        config->set_fullscreen_capture_toast(false);
         run("pin");
         QTRY_COMPARE(PinManager::instance()->count(), 1);
         QTRY_VERIFY(!main_app_->quick_capture->busy());

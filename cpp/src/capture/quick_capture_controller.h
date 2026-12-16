@@ -101,7 +101,8 @@ private:
                              const QString &action_after_selection = {});
     // Into the save folder without asking, as the toolbar's quick save.
     // original is the capture before the watermark, null when none was added.
-    void quick_save(const QImage &image, const QImage &original, bool notify = true);
+    // A full-screen save reports in the corner of region's screen, and only with its message switched on.
+    void quick_save(const QImage &image, const QImage &original, bool full_screen, const QRect &region);
     void worker_finished(QuickCaptureWorker *worker);
     void on_failure(const QString &message, bool full_screen = false);
 
