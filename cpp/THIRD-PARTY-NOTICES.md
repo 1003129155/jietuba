@@ -2,7 +2,7 @@
 
 This is the C++ lite build of Jietuba, Copyright (c) 2025 JYAARU, under the MIT license in LICENSE.
 
-The optional [Pix2Text-MFR INT8 + KV](https://huggingface.co/allahurodrigues/pix2text-mfr-int8-kv/tree/5898078734e94d1a83047245e43fe9c8d66ae202) community conversion is downloaded separately. Its MIT license (Breezedeus, Microsoft Corporation) is installed with the model in `models/pix2text-mfr-int8-kv/LICENSE`.
+The optional [Pix2Text-MFR INT8 + KV](https://huggingface.co/allahurodrigues/pix2text-mfr-int8-kv/tree/5898078734e94d1a83047245e43fe9c8d66ae202) community conversion is downloaded separately, from unchanged copies on [ModelScope](https://www.modelscope.cn/models/a10031/pix2text-mfr-int8-kv) and in [jietuba-models](https://github.com/1003129155/jietuba-models/releases/tag/pix2text-mfr-int8-kv), or from the original. Its MIT license (Breezedeus, Microsoft Corporation) is installed with the model in `models/pix2text-mfr-int8-kv/LICENSE`.
 
 The build script copies these license texts into licenses/ beside the executable:
 
