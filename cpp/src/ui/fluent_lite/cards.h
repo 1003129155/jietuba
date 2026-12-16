@@ -27,7 +27,7 @@ const ToneColors &feature_tone(const QString &tone);
 int card_right_margin();
 // Left edge of card titles; nested rows align to it.
 int card_text_left();
-// Room an expander's arrow column takes at the right end of its header; nested rows keep clear of it.
+// Room an expander's arrow column takes at the right end of its header.
 int expander_gutter();
 // A setting row's width besides its title: icon, gaps, margins and the widest control column, with the arrow column of a folded row.
 int card_width_besides_title();
@@ -69,7 +69,7 @@ public:
     int controlColumnHint() const;
     void setControlColumnWidth(int width);
     void setTone(const QString &tone);
-    // A row inside an expander: no card of its own, and it keeps clear of the arrow column.
+    // A row inside an expander: no card of its own. Its controls end where those of other cards do, past the arrow column.
     void setEmbedded(bool embedded);
     // The header of an expanded expander has square lower corners.
     void setJoinedBelow(bool joined);

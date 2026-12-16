@@ -2718,7 +2718,7 @@ private slots:
         auto *second = new SubSwitchSettingCard("When pinned", "", &group);
         group.addSettingCard(first);
         group.addSettingCard(second);
-        auto *plain = new SettingCard(IconSource{}, "Other", {}, &group);
+        auto *plain = new SwitchSettingCard(IconSource{}, "Other", {}, &group);
         group.addSettingCard(plain);
         group.resize(700, 600);
         group.show();
@@ -2728,11 +2728,11 @@ private slots:
         QVERIFY(expander->isExpanded());
         QVERIFY(first->isVisible() && second->isVisible());
         QVERIFY(!qobject_cast<SettingExpander *>(plain->parentWidget()));
-        // Rows align with the title of the header, and their controls with each other and clear of the arrow.
+        // Rows align with the title of the header, and their switches with those of other cards.
         QCOMPARE(first->titleLabel->mapTo(&group, QPoint()).x(), header->titleLabel->mapTo(&group, QPoint()).x());
         const auto switch_right = [&](SwitchSettingCard *card) { return card->switchButton->mapTo(&group, QPoint(card->switchButton->width(), 0)).x(); };
-        QCOMPARE(switch_right(first), switch_right(second));
-        QVERIFY(switch_right(first) <= expander->arrow()->mapTo(&group, QPoint()).x());
+        QCOMPARE(switch_right(first), switch_right(plain));
+        QCOMPARE(switch_right(second), switch_right(plain));
         QCOMPARE(first->minimumHeight(), 52);
         const int open_height = group.cardLayout->heightForWidth(group.width());
         QTest::mouseClick(expander->arrow(), Qt::LeftButton);
