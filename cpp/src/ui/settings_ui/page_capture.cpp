@@ -347,8 +347,10 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     auto_exclude_card->setChecked(config->get_smart_selection_auto_exclude());
     dialog->set_attr("smart_auto_exclude_toggle", auto_exclude_card);
     grp_smart->addSettingCard(auto_exclude_card);
-    const auto show_exclusions = [grp_smart, excluded_card, smart_mode_combo] {
-        grp_smart->setCardVisible(excluded_card, smart_mode_combo->currentData().toString() == "element");
+    const auto show_exclusions = [grp_smart, excluded_card, auto_exclude_card, smart_mode_combo] {
+        const bool element = smart_mode_combo->currentData().toString() == "element";
+        grp_smart->setCardVisible(excluded_card, element);
+        grp_smart->setCardVisible(auto_exclude_card, element);
     };
     QObject::connect(smart_mode_combo, &QComboBox::currentIndexChanged, grp_smart, show_exclusions);
     show_exclusions();

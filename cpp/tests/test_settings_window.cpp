@@ -5839,8 +5839,10 @@ private slots:
         for (QWidget *w = button; w && !card; w = w->parentWidget()) card = qobject_cast<SettingCard *>(w);
         QVERIFY(card);
         QVERIFY(card->isHidden());
+        QVERIFY(toggle->isHidden());
         combo->setCurrentIndex(SMART_SELECTION_MODES.indexOf("element"));
         QVERIFY(!card->isHidden());
+        QVERIFY(!toggle->isHidden());
         QVERIFY(toggle->isChecked());
         QTimer::singleShot(0, [] {
             auto *modal = QApplication::activeModalWidget();
