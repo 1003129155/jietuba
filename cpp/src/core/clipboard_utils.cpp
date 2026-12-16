@@ -202,7 +202,9 @@ void start_save(const std::shared_ptr<Delivery> &delivery, const QImage &image, 
 
 bool auto_save_enabled(ToolSettingsManager *config_manager, const QString &trigger) {
     if (!config_manager) return false;
-    if (config_manager->save_folder_overridden()) return true;
+    // 全屏快捷键明确区分只复制与复制并保存，不修改普通截图的自动保存设置。
+    if (trigger == "fullscreen_copy") return false;
+    if (trigger == "copy_save" || config_manager->save_folder_overridden()) return true;
     if (trigger == "capture") return config_manager->get_screenshot_save_enabled();
     if (trigger == "pin") return config_manager->get_screenshot_pin_save_enabled();
     throw std::invalid_argument(trigger.toStdString());

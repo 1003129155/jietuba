@@ -27,10 +27,10 @@ PinArguments parse_pin_arguments(const QStringList &args);
 
 struct CaptureRequest {
     enum class Area { Select, Full, Region };
+    static CaptureRequest fullscreen_hotkey(const QString &action);
     // Most seconds of countdown: the countdown shows two digits.
     static constexpr int MAX_DELAY = 60;
-    // Empty: the capture toolbar, as from the hotkey. Otherwise one of capture_request_actions(), run
-    // once the area is known in place of the toolbar.
+    // Empty: the capture toolbar. Only capture_request_actions() are accepted from other processes.
     QString action;
     // Select: the user drags it. Full: the screen under the cursor. Region: region, in physical pixels of the
     // virtual desktop. Full and Region take the screen without showing the capture.

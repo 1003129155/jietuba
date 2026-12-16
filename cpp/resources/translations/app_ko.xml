@@ -7,6 +7,11 @@
 <!-- ========== Settings Navigation ========== -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>Full Screen Capture</source><translation>전체 화면 캡처</translation></message>
+    <message><source>After Full Screen Capture</source><translation>전체 화면 캡처 후 동작</translation></message>
+    <message><source>The full screen shortcut captures the display under the pointer.</source><translation>전체 화면 캡처 단축키를 누르면 마우스 포인터가 있는 화면 전체를 캡처합니다.</translation></message>
+    <message><source>Copy and Save</source><translation>복사 및 저장</translation></message>
+    <message><source>Open in Editor</source><translation>편집기에서 열기</translation></message>
     <message><source>Click the Tray Icon</source><translation>트레이 아이콘 클릭</translation></message>
     <message><source>Middle-Click the Tray Icon</source><translation>트레이 아이콘 가운데 클릭</translation></message>
     <message><source>Tray</source><translation>트레이</translation></message>
@@ -1750,6 +1755,7 @@ Replace it?</source>
 
 <context>
     <name>ActionTools</name>
+    <message><source>Screen captured</source><translation>전체 화면을 캡처했습니다</translation></message>
     <message>
         <source>Translation</source>
         <translation>번역</translation>
@@ -2539,6 +2545,7 @@ Replace it?</source>
 <!-- ========== Main App (Tray Menu) ========== -->
 <context>
     <name>MainApp</name>
+    <message><source>Full Screen Capture</source><translation>전체 화면 캡처</translation></message>
     <message>
         <source>Recognize formula</source>
         <translation>수식 인식</translation>

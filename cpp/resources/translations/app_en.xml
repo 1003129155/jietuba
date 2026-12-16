@@ -8,6 +8,11 @@
 <!-- ========== Settings Navigation ========== -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>Full Screen Capture</source><translation>Full Screen Capture</translation></message>
+    <message><source>After Full Screen Capture</source><translation>After Full Screen Capture</translation></message>
+    <message><source>The full screen shortcut captures the display under the pointer.</source><translation>The full screen shortcut captures the display under the pointer.</translation></message>
+    <message><source>Copy and Save</source><translation>Copy and Save</translation></message>
+    <message><source>Open in Editor</source><translation>Open in Editor</translation></message>
     <message><source>Click the Tray Icon</source><translation>Click the Tray Icon</translation></message>
     <message><source>Middle-Click the Tray Icon</source><translation>Middle-Click the Tray Icon</translation></message>
     <message><source>Tray</source><translation>Tray</translation></message>
@@ -1691,6 +1696,7 @@ Replace it?</translation>
 
 <context>
     <name>ActionTools</name>
+    <message><source>Screen captured</source><translation>Screen captured</translation></message>
     <message>
         <source>Translation</source>
         <translation>Translation</translation>
@@ -2480,6 +2486,7 @@ Replace it?</translation>
 <!-- ========== Main App (Tray Menu) ========== -->
 <context>
     <name>MainApp</name>
+    <message><source>Full Screen Capture</source><translation>Full Screen Capture</translation></message>
     <message>
         <source>Recognize formula</source>
         <translation>Recognize formula</translation>

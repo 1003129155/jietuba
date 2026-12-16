@@ -38,9 +38,11 @@
 
 namespace jietuba {
 namespace {
+bool is_fullscreen_copy(const QString &action) { return action == "fullscreen_copy" || action == "copy_save"; }
+
 // Capture actions: (copy to clipboard, pin).
 std::optional<std::pair<bool, bool>> capture_action(const QString &action) {
-    if (action == "copy") return std::make_pair(true, false);
+    if (action == "copy" || is_fullscreen_copy(action)) return std::make_pair(true, false);
     if (action == "pin") return std::make_pair(false, true);
     if (action == "copy_pin") return std::make_pair(true, true);
     return std::nullopt;
@@ -136,6 +138,8 @@ bool QuickCaptureController::blocked() const {
 }
 
 void QuickCaptureController::set_capture_pending(bool pending) {
+    // 连续截图时，上一张的轻提示不能出现在下一张图里。
+    if (pending && capture_toast_) capture_toast_->close();
     capture_pending_ = pending;
     sync_input_availability();
 }
@@ -171,6 +175,7 @@ void QuickCaptureController::on_input(const QString &kind, int token, int x, int
         }
         active_ = token;
         active_action_ = *action;
+        if (capture_toast_) capture_toast_->close();
         if (!overlay) overlay = new QuickCaptureOverlay(main_app->config_manager);
         overlay->show_selection(start_, start_, bounds_);
     } else if (active_ && token == *active_) {
@@ -275,7 +280,10 @@ void QuickCaptureController::deliver(const QImage &captured_image, const QRectF 
             // No canvas involved: with "add the last watermark" on it is drawn straight onto the image.
             const auto image = WatermarkTool::apply_to_image(captured_image, config);
             const bool watermarked = image.cacheKey() != captured_image.cacheKey();
-            deliver_screenshot(image, config, copy, pin ? "pin" : "capture", {}, watermarked ? captured_image : QImage());
+            const bool fullscreen_copy = is_fullscreen_copy(action);
+            const QString trigger = fullscreen_copy ? action : (pin ? "pin" : "capture");
+            deliver_screenshot(image, config, copy, trigger, {}, watermarked ? captured_image : QImage());
+            if (fullscreen_copy) capture_toast_ = show_toast(action_tr("Screen captured"));
             if (pin) PinManager::instance()->create_pin(image, region.topLeft(), config);
         }
         set_last_region(region);
@@ -297,7 +305,7 @@ void QuickCaptureController::quick_save(const QImage &image) {
     auto *config = main_app->config_manager;
     SaveService service(*config);
     const auto [success, path] = service.save_qimage(image, config->get_screenshot_save_path(), "", "", config->get_screenshot_format(), service.options());
-    if (success) show_toast(action_tr("Saved: %1").replace("%1", QFileInfo(path.value_or(QString())).fileName()));
+    if (success) capture_toast_ = show_toast(action_tr("Saved: %1").replace("%1", QFileInfo(path.value_or(QString())).fileName()));
     else show_warning_dialog(nullptr, action_tr("Save Failed"), path ? *path : action_tr("Cannot create the save folder or reserve a file name."));
 }
 
@@ -311,7 +319,8 @@ void QuickCaptureController::on_failure(const QString &message) {
     log_error("Quick capture failed: " + message, "QuickCapture");
     cancel();
     if (closed_) return;
-    main_app->show_tray_message(QApplication::translate("SettingsDialog", "Global Mouse Shortcuts"), QApplication::translate("SettingsDialog", "Capture failed. Please try again."),
+    const char *title = worker_ ? "Screenshot" : "Global Mouse Shortcuts";
+    main_app->show_tray_message(QApplication::translate("SettingsDialog", title), QApplication::translate("SettingsDialog", "Capture failed. Please try again."),
                                 QSystemTrayIcon::Warning);
 }
 
@@ -320,6 +329,7 @@ void QuickCaptureController::close() {
     closed_ = true;
     cancel();
     input->close();
+    if (capture_toast_) capture_toast_->close();
     if (worker_) worker_->wait();
     if (overlay) {
         overlay->close();

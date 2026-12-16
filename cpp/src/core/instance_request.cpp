@@ -44,6 +44,14 @@ PinArguments parse_pin_arguments(const QStringList &args) {
     return result;
 }
 
+CaptureRequest CaptureRequest::fullscreen_hotkey(const QString &action) {
+    // 快捷键复制有轻提示，命令行和鼠标拖选仍静默复制。未知配置回退到复制。
+    CaptureRequest request;
+    request.area = Area::Full;
+    request.action = action == "quick_save" || action == "copy_save" || action == "pin" || action == "edit" ? action : QString("fullscreen_copy");
+    return request;
+}
+
 const QStringList &capture_request_actions() {
     static const QStringList actions = {"copy", "pin", "copy_pin", "quick_save", "ocr", "translate", "scan_code", "long_screenshot", "record", "edit"};
     return actions;

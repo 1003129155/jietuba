@@ -189,6 +189,22 @@ private slots:
         QCOMPARE(config_->get_save_dialog_quality(), 1);
     }
 
+    void fullscreenCopyAndSaveWritesOnceWithoutChangingAutoSave() {
+        const auto image = screenshot_like();
+        // 关闭测试中的剪贴板写入，单独验证是否派发保存任务。
+        config_->set_screenshot_save_enabled(true);
+        QVERIFY(!deliver_screenshot(image, config_, false, "fullscreen_copy"));
+        QVERIFY(config_->get_screenshot_save_enabled());
+        config_->set_screenshot_save_enabled(false);
+        const auto delivery = deliver_screenshot(image, config_, false, "copy_save");
+        QVERIFY(delivery && delivery->join(10.0));
+        const auto path = only_file(dir_.filePath("shots"));
+        QVERIFY(!path.isEmpty());
+        QCOMPARE(QImage(path).convertToFormat(image.format()), image);
+        QVERIFY(!config_->get_screenshot_save_enabled());
+        QVERIFY(!deliver_screenshot(image, config_, false, "capture"));
+    }
+
     // Auto-save writes JPG with the quality the settings hold, not Qt's default.
     void autoSaveUsesTheSettingsQuality() {
         const auto image = screenshot_like();

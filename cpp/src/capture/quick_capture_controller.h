@@ -4,6 +4,7 @@
 #include <QImage>
 #include <QObject>
 #include <QPoint>
+#include <QPointer>
 #include <QRect>
 #include <QRectF>
 #include <QStringList>
@@ -20,6 +21,7 @@ class MainApp;
 class QuickCaptureInput;
 class QuickCaptureOverlay;
 class SystemCursor;
+class Toast;
 class ToolSettingsManager;
 
 // Quick capture has no canvas of its own to display an overlay.
@@ -67,9 +69,7 @@ public:
     void sync_input_availability();
     void cancel();
     void close();
-    // A capture of region with nothing dragged (the command line's --full and --region). Takes the actions of
-    // capture_request_actions(): quick save writes the file only, and recording opens the capture over region
-    // to record it; ignored while busy or blocked.
+    // A capture without dragging, from the full screen hotkey or the command line.
     void capture_area(const QRect &region, const QString &action);
     MainApp *main_app;
     QuickCaptureInput *input;
@@ -93,6 +93,7 @@ private:
 
     std::optional<int> active_;
     QuickCaptureWorker *worker_ = nullptr;
+    QPointer<Toast> capture_toast_;
     bool result_valid_ = false;
     bool closed_ = false;
     bool enabled_ = false;

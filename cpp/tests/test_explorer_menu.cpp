@@ -248,6 +248,15 @@ private slots:
         QVERIFY(!pin_clipboard_requested({"--capture"}));
     }
 
+    void fullscreenHotkeyOnlyAcceptsItsOwnActions() {
+        for (const auto &action : QStringList{"quick_save", "copy_save", "pin", "edit"})
+            QCOMPARE(CaptureRequest::fullscreen_hotkey(action), capture_of(action, CaptureRequest::Area::Full));
+        for (const auto &action : QStringList{"copy", "", "unknown", "ocr", "record"})
+            QCOMPARE(CaptureRequest::fullscreen_hotkey(action), capture_of("fullscreen_copy", CaptureRequest::Area::Full));
+        QCOMPARE(parse_capture_arguments({"--full"}).request, capture_of({}, CaptureRequest::Area::Full));
+        QVERIFY(!parse_capture_arguments({"--full", "--capture=copy_save"}).valid);
+    }
+
     void captureOptionsAreReadFromTheCommandLine() {
         QCOMPARE(parse_capture_arguments({"--capture=ocr"}).request, capture_of("ocr"));
         QCOMPARE(parse_capture_arguments({"--full", "--capture=pin"}).request, capture_of("pin", CaptureRequest::Area::Full));

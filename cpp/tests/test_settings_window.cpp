@@ -1138,6 +1138,24 @@ private slots:
         QVERIFY(portable != packaged);
     }
 
+    void fullscreenCaptureActionFollowsTheCapturePage() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.on_nav_changed(1, "capture");
+        auto *combo = qobject_cast<QComboBox *>(dialog.behavior_control("fullscreen_capture_action"));
+        QVERIFY(combo);
+        QStringList actions;
+        for (int i = 0; i < combo->count(); ++i) actions << combo->itemData(i).toString();
+        QCOMPARE(actions, (QStringList{"copy", "quick_save", "copy_save", "pin", "edit"}));
+        QCOMPARE(combo->currentData().toString(), QString("copy"));
+        combo->setCurrentIndex(combo->findData("edit"));
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config_->get_fullscreen_capture_action(), QString("edit"));
+        reset_page(dialog);
+        QCOMPARE(combo->currentData().toString(), QString("copy"));
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config_->get_fullscreen_capture_action(), QString("copy"));
+    }
+
     void captureEngineComboLoadsSavesAndResets() {
         config_->set_capture_engine("hdr");
         SettingsDialog dialog(config_, config_->get_hotkey());
@@ -1186,6 +1204,7 @@ private slots:
         for (int i = 1; i < positions.size(); ++i) QVERIFY2(positions[i - 1] < positions[i], qPrintable(QString("group %1 is not below group %2").arg(i).arg(i - 1)));
         QCOMPARE(group_of(behavior_control("capture_include_cursor")), group_of(markers[0]));
         QCOMPARE(group_of(behavior_control("capture_fullscreen_crosshair")), group_of(markers[0]));
+        QCOMPARE(group_of(behavior_control("fullscreen_capture_action")), group_of(markers[0]));
         QCOMPARE(group_of(dialog.attr_widget("ocr_copy_directly_toggle")), group_of(markers[5]));
         QCOMPARE(group_of(dialog.attr_widget("barcode_copy_single_toggle")), group_of(markers[5]));
         QCOMPARE(group_of(behavior_control("ocr_release_when_idle")), group_of(markers[5]));
@@ -1599,6 +1618,34 @@ private slots:
             positions.append({r, c});
         }
         QCOMPARE(positions, (QList<QPair<int, int>>{{0, 0}, {1, 0}, {0, 1}, {1, 1}}));
+    }
+
+    void fullscreenCaptureHotkeyStartsEmptyAndCanBeTransferredAndReset() {
+        QSettings settings(dir_.filePath("fullscreen-hotkey.ini"), QSettings::IniFormat);
+        settings.clear();
+        ToolSettingsManager config(settings);
+        config.set_hotkey("ctrl+alt+shift+f10");
+        SettingsDialog dialog(&config, config.get_hotkey());
+        const auto edits = slots_of(dialog, "fullscreen_capture_hotkey_edit");
+        const QStringList empty{"", "", "", ""};
+        QCOMPARE(texts_of(edits), empty);
+        answer_next(false);
+        edits.front()->setText(config.get_hotkey());
+        QCOMPARE(texts_of(edits), empty);
+        QCOMPARE(dialog.get_hotkey(), config.get_hotkey());
+
+        edits.back()->setText("ctrl+alt+shift+f7");
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(dialog.hotkeys_saved());
+        settings.sync();
+        QSettings reloaded(settings.fileName(), QSettings::IniFormat);
+        ToolSettingsManager fresh(reloaded);
+        QCOMPARE(fresh.get_global_hotkeys("fullscreen_capture"), texts_of(edits));
+        const auto imported = settings_transfer::read_settings_file(settings.fileName());
+        QCOMPARE(imported.value("app/fullscreen_capture_hotkey_4").toString(), QString("ctrl+alt+shift+f7"));
+        reset_page(dialog);
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config.get_global_hotkeys("fullscreen_capture"), empty);
     }
 
     void applySavesEverySlotAndKeepsTheOldSwitchInStep() {
@@ -2049,7 +2096,7 @@ private slots:
                 dialog.resize(0, dialog.height());
                 dialog.show();
                 const std::pair<std::pair<int, const char *>, QList<const char *>> pages[] = {
-                    {{1, "capture"}, {"Image Quality", "PNG Compression", "PDF Page Size", "Line Snap Angle with Shift"}},
+                    {{1, "capture"}, {"After Full Screen Capture", "Image Quality", "PNG Compression", "PDF Page Size", "Line Snap Angle with Shift"}},
                     {{13, "tray"}, {"Click the Tray Icon", "Middle-Click the Tray Icon"}}};
                 for (const auto &[page, titles] : pages) {
                     dialog.on_nav_changed(page.first, page.second);
@@ -3066,11 +3113,12 @@ private slots:
         ToolSettingsManager config(settings);
         const QStringList formula{"ctrl+alt+f9", "", "", "ctrl+f10"};
         config.set_global_hotkeys("formula", formula);
+        config.set_fullscreen_capture_hotkey("ctrl+f8");
         config.set_hotkey_2("f1");
         HotkeyPage page(&config);
         auto *capture = page.findChild<HotkeyEdit *>();
         QVERIFY(capture);
-        for (const auto &key : {"Alt+Ctrl+F9", "Ctrl+F10", "F1"}) {
+        for (const auto &key : {"Alt+Ctrl+F9", "Ctrl+F10", "Ctrl+F8", "F1"}) {
             capture->setText(key);
             QVERIFY(!capture->validation_error().isEmpty());
             page.save();
@@ -3081,6 +3129,7 @@ private slots:
         page.save();
         QCOMPARE(config.get_hotkey(), QString("ctrl+f11"));
         QCOMPARE(config.get_global_hotkeys("formula"), formula);
+        QCOMPARE(config.get_fullscreen_capture_hotkey(), QString("ctrl+f8"));
         QCOMPARE(config.get_hotkey_2(), QString("f1"));
     }
 

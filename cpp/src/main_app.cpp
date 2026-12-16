@@ -346,6 +346,9 @@ void MainApp::update_hotkey(bool show_error) {
     hotkey_system->set_suppressed(config_manager->get_global_hotkeys_disabled());
     std::vector<std::tuple<QString, QString, std::function<void()>>> functions = {
         {"screenshot", tr_text("Screenshot"), [this] { start_screenshot(); }},
+        {"fullscreen_capture", tr_text("Full Screen Capture"), [this] {
+             start_capture(CaptureRequest::fullscreen_hotkey(config_manager->get_fullscreen_capture_action()));
+         }},
         // A selection opens the compact popup, otherwise the input window.
         {"translation", tr_text("Translation"), smart_translation_controller->hotkey()},
     };

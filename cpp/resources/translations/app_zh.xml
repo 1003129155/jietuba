@@ -8,6 +8,11 @@
 <!-- ========== Settings Navigation ========== -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>Full Screen Capture</source><translation>全屏截图</translation></message>
+    <message><source>After Full Screen Capture</source><translation>全屏截图后</translation></message>
+    <message><source>The full screen shortcut captures the display under the pointer.</source><translation>使用全屏截图快捷键时，截取鼠标所在的屏幕。</translation></message>
+    <message><source>Copy and Save</source><translation>复制并保存</translation></message>
+    <message><source>Open in Editor</source><translation>进入编辑</translation></message>
     <message><source>Click the Tray Icon</source><translation>单击托盘图标</translation></message>
     <message><source>Middle-Click the Tray Icon</source><translation>中键单击托盘图标</translation></message>
     <message><source>Tray</source><translation>托盘</translation></message>
@@ -1710,6 +1715,7 @@ Replace it?</source>
 
 <context>
     <name>ActionTools</name>
+    <message><source>Screen captured</source><translation>已截取全屏</translation></message>
     <message>
         <source>Translation</source>
         <translation>翻译</translation>
@@ -2500,6 +2506,7 @@ Replace it?</source>
 <!-- ========== Main App (Tray Menu) ========== -->
 <context>
     <name>MainApp</name>
+    <message><source>Full Screen Capture</source><translation>全屏截图</translation></message>
     <message>
         <source>Recognize formula</source>
         <translation>公式识别</translation>

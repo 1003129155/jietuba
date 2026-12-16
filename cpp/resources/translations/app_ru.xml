@@ -5,6 +5,11 @@
     <!-- ========== Settings Navigation ========== -->
     <context>
         <name>SettingsDialog</name>
+        <message><source>Full Screen Capture</source><translation>Снимок всего экрана</translation></message>
+        <message><source>After Full Screen Capture</source><translation>После снимка всего экрана</translation></message>
+        <message><source>The full screen shortcut captures the display under the pointer.</source><translation>Горячая клавиша захватывает весь экран, на котором находится курсор.</translation></message>
+        <message><source>Copy and Save</source><translation>В буфер и в файл</translation></message>
+        <message><source>Open in Editor</source><translation>Открыть в редакторе</translation></message>
         <message><source>Click the Tray Icon</source><translation>Щелчок по значку в трее</translation></message>
         <message><source>Middle-Click the Tray Icon</source><translation>Средний щелчок по значку в трее</translation></message>
         <message><source>Tray</source><translation>Трей</translation></message>
@@ -1716,6 +1721,7 @@ Replace it?</source>
     </context>
     <context>
         <name>ActionTools</name>
+        <message><source>Screen captured</source><translation>Снимок всего экрана сделан</translation></message>
         <message>
             <source>Translation</source>
             <translation>Перевод</translation>
@@ -2531,6 +2537,7 @@ Replace it?</source>
     <!-- ========== Main App (Tray Menu) ========== -->
     <context>
         <name>MainApp</name>
+        <message><source>Full Screen Capture</source><translation>Снимок всего экрана</translation></message>
         <message>
             <source>Recognize formula</source>
             <translation>Распознать формулу</translation>

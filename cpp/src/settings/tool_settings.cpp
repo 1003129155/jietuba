@@ -252,6 +252,7 @@ bool ToolSettingsManager::set_accessor_value(const QString &name, const QVariant
 const std::vector<GlobalHotkeyFunction> &GLOBAL_HOTKEY_FUNCTIONS() {
     static const std::vector<GlobalHotkeyFunction> functions = {
         {"screenshot", "hotkey", "app/hotkey"},
+        {"fullscreen_capture", "fullscreen_capture_hotkey", "app/fullscreen_capture_hotkey"},
         {"clipboard", "clipboard_hotkey", "clipboard/hotkey"},
         {"pin_clipboard", "pin_clipboard_hotkey", "clipboard/pin_hotkey"},
         {"translation", "translation_hotkey", "app/translation_hotkey"},

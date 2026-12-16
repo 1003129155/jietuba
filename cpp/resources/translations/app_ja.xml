@@ -9,6 +9,11 @@
 <!-- ========== Settings Navigation ========== -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>Full Screen Capture</source><translation>全画面キャプチャ</translation></message>
+    <message><source>After Full Screen Capture</source><translation>全画面キャプチャ後の動作</translation></message>
+    <message><source>The full screen shortcut captures the display under the pointer.</source><translation>全画面キャプチャのホットキーで、マウスポインターがある画面全体を撮影します。</translation></message>
+    <message><source>Copy and Save</source><translation>コピーして保存</translation></message>
+    <message><source>Open in Editor</source><translation>編集画面を開く</translation></message>
     <message><source>Click the Tray Icon</source><translation>トレイアイコンをクリック</translation></message>
     <message><source>Middle-Click the Tray Icon</source><translation>トレイアイコンを中クリック</translation></message>
     <message><source>Tray</source><translation>トレイ</translation></message>
@@ -1776,6 +1781,7 @@ Replace it?</source>
 
 <context>
     <name>ActionTools</name>
+    <message><source>Screen captured</source><translation>画面全体をキャプチャしました</translation></message>
     <message>
         <source>Translation</source>
         <translation>翻訳</translation>
@@ -2567,6 +2573,7 @@ Replace it?</source>
 <!-- ========== Main App (Tray Menu) ========== -->
 <context>
     <name>MainApp</name>
+    <message><source>Full Screen Capture</source><translation>全画面キャプチャ</translation></message>
     <message>
         <source>Recognize formula</source>
         <translation>数式を認識</translation>

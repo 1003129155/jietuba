@@ -570,21 +570,26 @@ private slots:
         config->set_app_setting("global_hotkeys_disabled", false);
         config->set_global_hotkeys("pin_clipboard", {"ctrl+alt+shift+f15", "", "", ""});
         config->set_global_hotkeys("formula", {"", "ctrl+alt+shift+f16", "", ""});
+        config->set_global_hotkeys("fullscreen_capture", {"", "", "", "ctrl+alt+shift+f17"});
         main_app_->update_hotkey();
         QVERIFY(ShortcutManager::instance()->has_registered_hotkeys());
         QVERIFY(!system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F15));
         QVERIFY(!system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F16));
+        QVERIFY(!system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F17));
         main_app_->set_global_hotkeys_disabled(true);
         QVERIFY(config->get_app_setting("global_hotkeys_disabled").toBool());
         QVERIFY(ShortcutManager::instance()->global_hotkeys_suppressed());
         QVERIFY(system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F15));
         QVERIFY(system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F16));
+        QVERIFY(system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F17));
         // Kept to be applied again, so turning the switch off needs no re-registration.
         QVERIFY(ShortcutManager::instance()->has_registered_hotkeys());
         main_app_->set_global_hotkeys_disabled(false);
         QVERIFY(!ShortcutManager::instance()->global_hotkeys_suppressed());
         QVERIFY(!system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F15));
         QVERIFY(!system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F16));
+        QVERIFY(!system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F17));
+        config->set_global_hotkeys("fullscreen_capture", {"", "", "", ""});
         config->set_global_hotkeys("formula", {"", "", "", ""});
         config->set_global_hotkeys("pin_clipboard", {"", "", "", ""});
         main_app_->update_hotkey();

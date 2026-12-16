@@ -185,6 +185,13 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
                     config->get_capture_include_cursor(), "capture_include_cursor");
     behavior_switch(FluentIcon::Layout, "Fullscreen Crosshair", "Show horizontal and vertical guide lines across the screen while capturing.",
                     config->get_capture_fullscreen_crosshair(), "capture_fullscreen_crosshair");
+    auto *fullscreen = new SettingCard(FluentIcon::Camera, dialog->tr_text("After Full Screen Capture"),
+                                       dialog->tr_text("The full screen shortcut captures the display under the pointer."), grp_engine);
+    choice_combo(dialog, fullscreen, "fullscreen_capture_action",
+                 {{dialog->tr_text("Copy to Clipboard"), QString("copy")}, {dialog->tr_text("Save to File"), QString("quick_save")},
+                  {dialog->tr_text("Copy and Save"), QString("copy_save")}, {dialog->tr_text("Pin to Screen"), QString("pin")},
+                  {dialog->tr_text("Open in Editor"), QString("edit")}});
+    grp_engine->addSettingCard(fullscreen);
     layout->addWidget(grp_engine);
     co_await next_piece;
 
