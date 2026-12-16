@@ -468,6 +468,38 @@ private slots:
         get_tool_settings_manager()->set_app_setting("annotation_toolbar_layout", "");
     }
 
+    // Clear Drawings is a toolbar button, a window of its own: the pointer leaves the board on the way,
+    // which ends the line, so the clear takes it as a finished line and one undo brings everything back.
+    void clearingTheBoardTakesThePolylineEndedOnTheWayToTheToolbar() {
+        const auto restore = qScopeGuard([] { get_tool_settings_manager()->reset_tool("arrow"); });
+        get_tool_settings_manager()->update_settings("arrow", {{"draw_mode", "polyline"}});
+        auto &annotation = start();
+        annotation.select_tool("arrow");
+        auto *view = annotation.view();
+        draw_stroke(view);
+        QCOMPARE(drawing_count(view), 1);
+        auto *viewport = view->viewport();
+        for (const QPoint node : {QPoint(110, 230), QPoint(320, 230)}) {
+            send_mouse(viewport, QEvent::MouseButtonPress, node, Qt::LeftButton);
+            send_mouse(viewport, QEvent::MouseButtonRelease, node, Qt::NoButton);
+        }
+        send_mouse(viewport, QEvent::MouseMove, QPoint(400, 300), Qt::NoButton);
+        QVERIFY(view->tool_controller()->is_placing());
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(view, &leave);
+        QVERIFY(!view->tool_controller()->is_placing());
+        QCOMPARE(drawing_count(view), 2);
+        QTest::mouseClick(annotation.toolbar()->clear_btn, Qt::LeftButton);
+        QCOMPARE(drawing_count(view), 0);
+        annotation.undo();
+        QCOMPARE(drawing_count(view), 2);
+        annotation.undo();
+        QCOMPARE(drawing_count(view), 1);
+        annotation.undo();
+        QCOMPARE(drawing_count(view), 0);
+        QVERIFY(!annotation.can_undo());
+    }
+
     void toolSelectionStartsDrawing() {
         auto &annotation = start();
         auto *toolbar = annotation.toolbar();

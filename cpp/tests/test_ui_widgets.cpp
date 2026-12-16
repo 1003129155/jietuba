@@ -583,6 +583,11 @@ private slots:
         QCOMPARE(modes["save"], tl::SCREENSHOT.default_mode("save"));
         // Confirm is always on the toolbar.
         QCOMPARE(modes["confirm"], tl::SHOW);
+        // It keeps the place it is given, with its visibility forced, and stores that way.
+        QCOMPARE(tl::default_order().last(), QString("confirm"));
+        const auto moved = tl::save_layout(*config_, layout_with("confirm", {{"confirm", tl::MORE}}));
+        QCOMPARE(moved, layout_with("confirm"));
+        QCOMPARE(tl::load_layout(*config_), moved);
         // A button missing from an old layout comes back after its default neighbour, in its default mode.
         QJsonArray old;
         for (const auto &key : tl::default_order())
@@ -1140,6 +1145,19 @@ private slots:
         // Aligned by "Confirm", so the pointer lands on it after the drag.
         const int confirm_right = toolbar.x() + toolbar.confirm_btn->geometry().right();
         QVERIFY2(std::abs(confirm_right - selection.right()) <= 6, qPrintable(QString("%1 vs %2").arg(confirm_right).arg(selection.right())));
+        // Moving Save after Confirm keeps the toolbar in place and puts Save by the selection.
+        const auto original = toolbar.geometry();
+        auto layout = tl::load_layout(*config_);
+        layout.append(layout.takeAt(tl::default_order().indexOf("save")));
+        tl::save_layout(*config_, layout);
+        toolbar.reload_layout();
+        toolbar.position_near_rect(selection);
+        QCOMPARE(toolbar.geometry(), original);
+        QVERIFY(toolbar.confirm_btn->x() < toolbar.save_btn->x());
+        QCOMPARE(toolbar.x() + toolbar.save_btn->geometry().right(), confirm_right);
+        QSignalSpy confirmed(&toolbar, &Toolbar::confirm_clicked);
+        toolbar.confirm_btn->click();
+        QCOMPARE(confirmed.count(), 1);
         // No room below: above.
         const QRectF bottom(selection.x(), screen.bottom() - 30, 200, 30);
         toolbar.position_near_rect(bottom);
@@ -1184,11 +1202,20 @@ private slots:
         QMap<QString, ToolbarLayoutRow *> rows;
         for (auto *row : list->rows()) rows[static_cast<ToolbarLayoutRow *>(row)->key] = static_cast<ToolbarLayoutRow *>(row);
         QCOMPARE(rows.size(), tl::default_order().size());
+        // Confirm is listed: its visibility is fixed, its place is not.
+        QVERIFY(rows.contains("confirm"));
+        QCOMPARE(rows["confirm"]->mode(), tl::SHOW);
+        QVERIFY(!rows["confirm"]->combo->isEnabled());
+        QVERIFY(rows["confirm"]->grip->isEnabled());
+        drag_grip(rows["confirm"], rows["save"]->mapToGlobal(QPoint(0, 1)).y());
         drag_grip(rows["pin"], list->rows().first()->mapToGlobal(QPoint(0, 1)).y());
         rows["mosaic"]->set_mode(tl::MORE);
         QCOMPARE(rows["mosaic"]->mode(), tl::MORE);
         const auto entries = dialog.entries();
-        QCOMPARE(entries.first().toArray()[0].toString(), QString("pin"));
+        QStringList keys;
+        for (const auto &entry : entries) keys << entry.toArray()[0].toString();
+        QCOMPARE(keys.first(), QString("pin"));
+        QCOMPARE(keys.indexOf("confirm") + 1, keys.indexOf("save"));
         QCOMPARE(entries.size(), tl::default_order().size());
         // The dialog fits its rows on screen.
         QVERIFY(dialog.height() <= QGuiApplication::primaryScreen()->availableGeometry().height());

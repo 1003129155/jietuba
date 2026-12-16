@@ -957,6 +957,69 @@ private slots:
         QCOMPARE(ended.count(), 1);
     }
 
+    // One session: a polyline takes only its own clicks and keys, and the capture's bindings work again once it is done.
+    void aPolylineConsumesOnlyItsOwnClicksAndShortcuts() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        config_->set_app_setting("mouse_capture_copy", "");
+        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
+        auto *window = open_for_polylines();
+        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
+        const int base = window->scene->undo_stack->count();
+        // Esc ends the line, keeps what was placed and leaves the capture open.
+        click(window, QPoint(80, 60));
+        click(window, QPoint(160, 60));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(ended.count(), 0);
+        QVERIFY(!window->scene->tool_controller->is_placing());
+        QCOMPARE(only_polyline(window)->points(), QList<QPointF>({QPointF(80, 60), QPointF(160, 60)}));
+        QCOMPARE(window->scene->undo_stack->count(), base + 1);
+        // Ctrl+Z takes back a node of the line being placed and no step of the canvas.
+        const QPoint start(80, 100), turn(180, 100), end(180, 160);
+        click(window, start);
+        click(window, turn);
+        click(window, end);
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QVERIFY(window->scene->tool_controller->is_placing());
+        QCOMPARE(window->scene->undo_stack->count(), base + 1);
+        // A double click ends the line instead of running the capture's double click action.
+        click(window, end);
+        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, end, Qt::LeftButton);
+        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, end, Qt::NoButton);
+        QCOMPARE(ended.count(), 0);
+        QVERIFY(!window->scene->tool_controller->is_placing());
+        QCOMPARE(polylines(window), 2);
+        QCOMPARE(window->scene->undo_stack->count(), base + 2);
+        auto *line = dynamic_cast<PolylineItem *>(window->view->selected_drawing_item());
+        QVERIFY(line);
+        QCOMPARE(line->points(), QList<QPointF>({QPointF(start), QPointF(turn), QPointF(end)}));
+        // A right click ends a line too; with none placed it is the capture's again.
+        click(window, QPoint(70, 175));
+        click(window, QPoint(130, 175));
+        click(window, Qt::RightButton, QPoint(140, 150));
+        QCOMPARE(ended.count(), 0);
+        QCOMPARE(polylines(window), 3);
+        QCOMPARE(window->scene->undo_stack->count(), base + 3);
+        click(window, Qt::RightButton, QPoint(140, 150));
+        QCOMPARE(ended.count(), 1);
+    }
+
+    // The arrow tool in its default mode draws no line by a click, so a double click after it is the capture's.
+    void aDoubleClickAfterASingleArrowClickStillRunsTheCaptureAction() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        config_->update_settings("arrow", {{"draw_mode", "single"}});
+        config_->set_app_setting("mouse_capture_copy", "");
+        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
+        auto *window = open_with_selection();
+        window->toolbar->arrow_btn->click();
+        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
+        const QPoint at(120, 100);
+        click(window, at);
+        QVERIFY(!window->scene->tool_controller->is_placing());
+        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, at, Qt::LeftButton);
+        QCOMPARE(ended.count(), 1);
+        QCOMPARE(saved_files().size(), 1);
+    }
+
     void drawingUndoRedoAndDeleteThroughKeysAndButtons() {
         auto *window = open_with_selection();
         window->toolbar->select_tool("rect");

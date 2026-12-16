@@ -2355,6 +2355,26 @@ private slots:
         QVERIFY(!pin->is_closed());
     }
 
+    // A right click that ends a polyline being placed is the tool's: the pin's menu stays closed.
+    void aRightClickEndsAPolylineOnAPinWithoutOpeningTheMenu() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        config_->update_settings("arrow", {{"draw_mode", "polyline"}});
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        QCursor::setPos(pin->mapToGlobal(QPoint(150, 100)));
+        PinShortcutController::instance()->reload_bindings();
+        pin->show_toolbar();
+        pin->toolbar->select_tool("arrow");
+        auto *canvas = pin->canvas;
+        for (const auto &point : {QPoint(40, 50), QPoint(160, 50), QPoint(160, 140)}) click(pin, point, Qt::LeftButton);
+        QVERIFY(canvas->tool_controller->is_placing());
+        QVERIFY(run_menu([pin] { click(pin, QPoint(180, 140), Qt::RightButton); }).isEmpty());
+        QVERIFY(!canvas->tool_controller->is_placing());
+        QCOMPARE(items_of<PolylineItem>(canvas->scene).size(), 1);
+        QCOMPARE(items_of<PolylineItem>(canvas->scene).first()->points().size(), qsizetype(3));
+        QCOMPARE(canvas->undo_stack->count(), 1);
+    }
+
     // While drawing, undo, redo and the tool keys work as in the capture window. After leaving the tool
     // undo still reaches the annotations, and the tool letters are pin keys again.
     void drawingKeysWorkOnPins() {
@@ -3982,6 +4002,22 @@ private slots:
         while (canvas->undo_stack->canUndo()) canvas->undo_stack->undo();
         QCOMPARE(items_of<EllipseItem>(canvas->scene).size(), 0);
         canvas->initialize_from_items({}, QPoint());
+    }
+
+    // The copy draws the same line, and each of its points lands where the selection offset puts it.
+    void aPinnedPolylineKeepsItsPointsAndTheSelectionOffset() {
+        PolylineItem source({{60, 90}, {150, 90}, {150, 180}, {210, 180}}, QPen(Qt::red, 4), "double");
+        auto *pin = make_pin(QSize(300, 200));
+        pin->canvas->initialize_from_items({&source}, QPoint(50, 50));
+        const auto lines = items_of<PolylineItem>(pin->canvas->scene);
+        QCOMPARE(lines.size(), 1);
+        auto *copy = lines.first();
+        QCOMPARE(copy->path(), source.path());
+        QCOMPARE(copy->points(), source.points());
+        QCOMPARE(copy->arrow_style(), QString("double"));
+        QCOMPARE(copy->mapToScene(copy->points()[1]), QPointF(100, 40));
+        QCOMPARE(copy->mapToScene(copy->points().last()), QPointF(160, 130));
+        pin->canvas->initialize_from_items({}, QPoint());
     }
 
     // The pin shows the capture's smart erase at once instead of rebuilding it. Moved in the pin, it
