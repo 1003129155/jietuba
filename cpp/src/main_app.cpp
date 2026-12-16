@@ -630,12 +630,15 @@ void MainApp::capture_and_prepare_window() {
 }
 
 void MainApp::capture_full_screen() {
-    // No capture window opens, so a modal window of this program is not brought over a game either.
+    // Only "edit" opens a capture window; the rest bring no window of this program over a game.
     if (pending_capture_) return;
-    capture_area({.action = "full_screen", .area = CaptureRequest::Area::Full});
+    static const QStringList actions{"copy", "quick_save", "copy_save", "pin", "edit"};
+    QString action = config_manager->get_fullscreen_capture_action();
+    if (!actions.contains(action)) action = "copy";
+    capture_area({.action = action, .area = CaptureRequest::Area::Full}, true);
 }
 
-void MainApp::capture_area(const CaptureRequest &request) {
+void MainApp::capture_area(const CaptureRequest &request, bool full_screen) {
     QRect region = request.region.intersected(desktop_bounds());
     if (request.area == CaptureRequest::Area::Full) {
         auto *screen = QGuiApplication::screenAt(QCursor::pos());
@@ -646,7 +649,7 @@ void MainApp::capture_area(const CaptureRequest &request) {
         log_warning(T("截图区域不在屏幕上，不截图"), "MainApp");
         return;
     }
-    quick_capture->capture_area(region, request.action.isEmpty() ? QString("copy") : request.action);
+    quick_capture->capture_area(region, request.action.isEmpty() ? QString("copy") : request.action, full_screen);
 }
 
 void MainApp::on_capture_ready(const QImage &image, const QRectF &rect, std::shared_ptr<SystemCursor> cursor) {

@@ -464,6 +464,12 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
 
     // ── Full-screen capture ── (its hotkey is on the hotkey page)
     auto *grp_full = new SettingsCardGroup(dialog->tr_text("Full-Screen Capture"), view, "capture");
+    auto *full_action = new SettingCard(FluentIcon::Camera, dialog->tr_text("After Capture"), QString(), grp_full);
+    choice_combo(dialog, full_action, "fullscreen_capture_action",
+                 {{dialog->tr_text("Copy to Clipboard"), QString("copy")}, {dialog->tr_text("Save to File"), QString("quick_save")},
+                  {dialog->tr_text("Copy and Save"), QString("copy_save")}, {dialog->tr_text("Pin to Screen"), QString("pin")},
+                  {dialog->tr_text("Open in Editor"), QString("edit")}});
+    grp_full->addSettingCard(full_action);
     const std::tuple<FluentIcon, const char *, QString, bool> full_switches[] = {
         {FluentIcon::Volume, "Play a Sound", "fullscreen_capture_sound", config->get_fullscreen_capture_sound()},
         {FluentIcon::Message, "Show a Message", "fullscreen_capture_toast", config->get_fullscreen_capture_toast()},

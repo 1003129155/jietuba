@@ -7,6 +7,9 @@
         <name>SettingsDialog</name>
     <message><source>%1 Hotkeys</source><translation>Клавиши: %1</translation></message>
     <message><source>Full-Screen Capture</source><translation>Снимок всего экрана</translation></message>
+    <message><source>After Capture</source><translation>После снимка</translation></message>
+    <message><source>Copy and Save</source><translation>В буфер и в файл</translation></message>
+    <message><source>Open in Editor</source><translation>Открыть в редакторе</translation></message>
     <message><source>Play a Sound</source><translation>Звуковой сигнал</translation></message>
     <message><source>Show a Message</source><translation>Сообщение на экране</translation></message>
     <message><source>Keep Working While Gaming</source><translation>Работать во время игр</translation></message>

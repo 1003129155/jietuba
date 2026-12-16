@@ -181,7 +181,7 @@ private:
     void request_screenshot(const CaptureRequest &request);
     void capture_and_prepare_window();
     // Full and Region: taken at once and handed to the action, with no capture window unless the action needs one.
-    void capture_area(const CaptureRequest &request);
+    void capture_area(const CaptureRequest &request, bool full_screen = false);
     // The settings window asks for the wizard: hide it and unregister hotkeys while the wizard runs.
     void on_wizard_requested();
     // Rebuilds the cached settings UI after a process-wide UI setting changes. reopen unset

@@ -6,6 +6,9 @@
     <name>SettingsDialog</name>
     <message><source>%1 Hotkeys</source><translation>%1快速鍵</translation></message>
     <message><source>Full-Screen Capture</source><translation>全螢幕截圖</translation></message>
+    <message><source>After Capture</source><translation>截圖後</translation></message>
+    <message><source>Copy and Save</source><translation>複製並儲存</translation></message>
+    <message><source>Open in Editor</source><translation>進入編輯</translation></message>
     <message><source>Play a Sound</source><translation>提示音</translation></message>
     <message><source>Show a Message</source><translation>提示文字</translation></message>
     <message><source>Keep Working While Gaming</source><translation>玩遊戲時照常可用</translation></message>

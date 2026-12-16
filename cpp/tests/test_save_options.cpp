@@ -197,6 +197,20 @@ private slots:
         QCOMPARE(config_->get_save_dialog_quality(), 1);
     }
 
+    // "Copy and save" saves with auto-save off and leaves the switch as it was; "capture" still follows it.
+    void copyAndSaveWritesOnceWhateverAutoSaveSays() {
+        const auto image = screenshot_like();
+        config_->set_screenshot_save_enabled(false);
+        QDir(dir_.filePath("shots")).removeRecursively();
+        QVERIFY(!deliver_screenshot(image, config_, false, "capture"));
+        const auto delivery = deliver_screenshot(image, config_, false, "copy_save");
+        QVERIFY(delivery && delivery->join(10.0));
+        const auto path = only_file(dir_.filePath("shots"));
+        QVERIFY(!path.isEmpty());
+        QCOMPARE(QImage(path).convertToFormat(image.format()), image);
+        QVERIFY(!config_->get_screenshot_save_enabled());
+    }
+
     // Auto-save writes JPG with the quality the settings hold, not Qt's default.
     void autoSaveUsesTheSettingsQuality() {
         const auto image = screenshot_like();

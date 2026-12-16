@@ -45,6 +45,7 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QPixmap>
+#include <QPointer>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QJsonArray>
@@ -629,6 +630,49 @@ private slots:
         QVERIFY(!system_can_register(HYPER, VK_F17));
     }
 
+    // The full-screen hotkey runs the action chosen on the capture page: copying saves only as auto-save
+    // says, "copy and save" and "save" write a file, "pin" pins the screen and "edit" opens the capture
+    // over it. Only the edit has no sound; a value nobody chose copies.
+    void theFullScreenHotkeyRunsTheChosenAction() {
+        auto *config = main_app_->config_manager;
+        std::atomic<int> sounds{0};
+        set_capture_sound_for_test([&sounds] { ++sounds; });
+        const auto restore = qScopeGuard([config] {
+            set_capture_sound_for_test({});
+            config->set_fullscreen_capture_action("copy");
+        });
+        QVERIFY(!config->get_screenshot_save_enabled());
+        QDir(config->get_screenshot_save_path()).removeRecursively();
+        const auto saved = [config] { return QDir(config->get_screenshot_save_path()).entryList(QDir::Files).size(); };
+        const auto run = [this, config](const QString &action) {
+            config->set_fullscreen_capture_action(action);
+            main_app_->capture_full_screen();
+        };
+        for (const QString action : {"copy", "unknown"}) {
+            run(action);
+            QTRY_VERIFY(!main_app_->quick_capture->busy());
+            QVERIFY(wait_for_clipboard_writes(5.0));
+            QCOMPARE(saved(), 0);
+            QCOMPARE(PinManager::instance()->count(), 0);
+        }
+        run("copy_save");
+        QTRY_VERIFY(!main_app_->quick_capture->busy());
+        QVERIFY(wait_for_clipboard_writes(5.0));
+        QTRY_COMPARE(saved(), 1);
+        QVERIFY(!config->get_screenshot_save_enabled());
+        run("quick_save");
+        QTRY_VERIFY(!main_app_->quick_capture->busy());
+        QTRY_COMPARE(saved(), 2);
+        run("pin");
+        QTRY_COMPARE(PinManager::instance()->count(), 1);
+        QTRY_VERIFY(!main_app_->quick_capture->busy());
+        QCOMPARE(saved(), 2);
+        QCOMPARE(sounds.load(), 5);
+        run("edit");
+        QTRY_VERIFY(main_app_->screenshot_window && main_app_->screenshot_window->session_active());
+        QCOMPARE(sounds.load(), 5);
+    }
+
     // Taken at once with no capture window and copied; the sound plays as the screen is taken and the
     // message, when on, sits in the captured screen's bottom right.
     void theFullScreenHotkeyCopiesWithItsSoundAndMessage() {
@@ -668,10 +712,12 @@ private slots:
         const QRect area = screen->availableGeometry();
         QVERIFY(area.contains(toast->geometry()));
         QVERIFY(toast->geometry().right() > area.center().x() && toast->geometry().bottom() > area.center().y());
-        // Pressed again while it shows, the same message is shown again, not a second one.
+        // Pressed again while it shows, the message is closed before the screen is taken and shown again after.
+        QPointer<Toast> shown(toast);
         main_app_->capture_full_screen();
+        QVERIFY(!shown || !shown->isVisible());
         QTRY_VERIFY(!main_app_->quick_capture->busy());
-        QCOMPARE(toasts(), QList<Toast *>{toast});
+        QTRY_COMPARE(toasts().size(), 1);
         QVERIFY(wait_for_clipboard_writes(5.0));
         const QImage copied = QApplication::clipboard()->image();
         QVERIFY(GetClipboardSequenceNumber() != before);

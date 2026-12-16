@@ -1243,6 +1243,7 @@ private slots:
         QCOMPARE(group_of(dialog.attr_widget("ocr_copy_directly_toggle")), group_of(markers[5]));
         QCOMPARE(group_of(dialog.attr_widget("barcode_copy_single_toggle")), group_of(markers[5]));
         QCOMPARE(group_of(behavior_control("ocr_release_when_idle")), group_of(markers[5]));
+        QCOMPARE(group_of(behavior_control("fullscreen_capture_action")), group_of(markers[8]));
         QCOMPARE(group_of(behavior_control("fullscreen_capture_toast")), group_of(markers[8]));
         QCOMPARE(group_of(behavior_control("fullscreen_capture_in_games")), group_of(markers[8]));
         dialog.hide();
@@ -1491,6 +1492,27 @@ private slots:
 
     // The full-screen capture switches are one-line cards: sound on, message off and working in games on
     // by default, imported with the settings, stored from the page and put back by its reset.
+    // What the full-screen hotkey does, chosen on the capture page: copying by default, stored and put back by the reset.
+    void fullScreenCaptureActionFollowsTheCapturePage() {
+        const auto restore = qScopeGuard([this] { config_->set_fullscreen_capture_action("copy"); });
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.on_nav_changed(1, "capture");
+        auto *combo = qobject_cast<QComboBox *>(dialog.behavior_control("fullscreen_capture_action"));
+        QVERIFY(combo);
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/fullscreen_capture_action"));
+        QStringList actions;
+        for (int i = 0; i < combo->count(); ++i) actions << combo->itemData(i).toString();
+        QCOMPARE(actions, (QStringList{"copy", "quick_save", "copy_save", "pin", "edit"}));
+        QCOMPARE(combo->currentData().toString(), QString("copy"));
+        combo->setCurrentIndex(combo->findData("edit"));
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config_->get_fullscreen_capture_action(), QString("edit"));
+        reset_page(dialog);
+        QCOMPARE(combo->currentData().toString(), QString("copy"));
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config_->get_fullscreen_capture_action(), QString("copy"));
+    }
+
     void fullScreenCaptureSwitchesStoreAndReset() {
         const QStringList keys{"fullscreen_capture_sound", "fullscreen_capture_toast", "fullscreen_capture_in_games"};
         const QList<bool> defaults{true, false, true};
@@ -2335,7 +2357,7 @@ private slots:
                 dialog.resize(0, dialog.height());
                 dialog.show();
                 const std::pair<std::pair<int, const char *>, QList<const char *>> pages[] = {
-                    {{1, "capture"}, {"Image Quality", "PNG Compression", "PDF Page Size", "Line Snap Angle with Shift"}},
+                    {{1, "capture"}, {"Image Quality", "PNG Compression", "PDF Page Size", "Line Snap Angle with Shift", "After Capture"}},
                     {{13, "tray"}, {"Click the Tray Icon", "Middle-Click the Tray Icon"}}};
                 for (const auto &[page, titles] : pages) {
                     dialog.on_nav_changed(page.first, page.second);

@@ -9,6 +9,9 @@
     <name>SettingsDialog</name>
     <message><source>%1 Hotkeys</source><translation>%1 단축키</translation></message>
     <message><source>Full-Screen Capture</source><translation>전체 화면 캡처</translation></message>
+    <message><source>After Capture</source><translation>캡처 후 동작</translation></message>
+    <message><source>Copy and Save</source><translation>복사 및 저장</translation></message>
+    <message><source>Open in Editor</source><translation>편집기에서 열기</translation></message>
     <message><source>Play a Sound</source><translation>알림음</translation></message>
     <message><source>Show a Message</source><translation>알림 문구</translation></message>
     <message><source>Keep Working While Gaming</source><translation>게임 중에도 사용</translation></message>

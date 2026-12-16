@@ -10,6 +10,9 @@
     <name>SettingsDialog</name>
     <message><source>%1 Hotkeys</source><translation>%1快捷键</translation></message>
     <message><source>Full-Screen Capture</source><translation>全屏截图</translation></message>
+    <message><source>After Capture</source><translation>截图后</translation></message>
+    <message><source>Copy and Save</source><translation>复制并保存</translation></message>
+    <message><source>Open in Editor</source><translation>进入编辑</translation></message>
     <message><source>Play a Sound</source><translation>提示音</translation></message>
     <message><source>Show a Message</source><translation>提示文字</translation></message>
     <message><source>Keep Working While Gaming</source><translation>玩游戏时照常可用</translation></message>

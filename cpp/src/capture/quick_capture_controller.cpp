@@ -53,7 +53,7 @@ void play_capture_sound() {
 
 // Capture actions: (copy to clipboard, pin).
 std::optional<std::pair<bool, bool>> capture_action(const QString &action) {
-    if (action == "copy" || action == "full_screen") return std::make_pair(true, false);
+    if (action == "copy" || action == "copy_save") return std::make_pair(true, false);
     if (action == "pin") return std::make_pair(false, true);
     if (action == "copy_pin") return std::make_pair(true, true);
     return std::nullopt;
@@ -67,10 +67,10 @@ bool opens_capture_window(const QString &action) { return action == "edit" || ac
 QString action_tr(const char *text) { return i18n_tr(text, "ActionTools"); }
 
 // Shown as the image goes to the clipboard and the save folder, without waiting for either.
-void show_full_screen_toast(const QRect &region, ToolSettingsManager *config) {
+Toast *show_full_screen_toast(const QRect &region, ToolSettingsManager *config, const QString &trigger) {
     auto *screen = QApplication::screenAt(region.center());
-    const bool saved = auto_save_enabled(config, "capture");
-    show_corner_toast(saved ? action_tr("Screenshot copied and saved") : action_tr("Screenshot copied"), screen ? screen->availableGeometry() : region);
+    const bool saved = auto_save_enabled(config, trigger);
+    return show_corner_toast(saved ? action_tr("Screenshot copied and saved") : action_tr("Screenshot copied"), screen ? screen->availableGeometry() : region);
 }
 
 QStringList sorted(QStringList list) {
@@ -241,16 +241,19 @@ void QuickCaptureController::cancel() {
     if (worker_) worker_->requestInterruption();
 }
 
-void QuickCaptureController::capture_area(const QRect &region, const QString &action) {
+void QuickCaptureController::capture_area(const QRect &region, const QString &action, bool full_screen) {
     if (busy() || blocked()) {
         log_debug("Area capture ignored: busy, or a capture/modal window is active", "QuickCapture");
         return;
     }
     active_action_ = action;
+    active_full_screen_ = full_screen;
     capture(region);
 }
 
 void QuickCaptureController::capture(const QRect &region) {
+    const bool full_screen = std::exchange(active_full_screen_, false);
+    if (capture_toast_) capture_toast_->close();
     if (active_action_ == "long_screenshot") {
         // The long screenshot window takes its own first frame; no still capture runs.
         if (start_scroll_capture(region, main_app->config_manager)) set_last_region(region);
@@ -262,7 +265,9 @@ void QuickCaptureController::capture(const QRect &region) {
     auto *worker = new QuickCaptureWorker(region, action, this);
     // Recognition, translation and code scanning read the content; a drawn pointer would only cover it.
     worker->include_cursor = !is_text_action(action) && action != "scan_code" && main_app->config_manager->get_capture_include_cursor();
-    worker->sound = action == "full_screen" && main_app->config_manager->get_fullscreen_capture_sound();
+    // An opened capture window shows itself; the rest only report by sound and message.
+    worker->sound = full_screen && action != "edit" && main_app->config_manager->get_fullscreen_capture_sound();
+    worker->full_screen = full_screen;
     worker_ = worker;
     connect(worker, &QuickCaptureWorker::captured, this, &QuickCaptureController::deliver, Qt::QueuedConnection);
     connect(worker, &QuickCaptureWorker::failed, this, &QuickCaptureController::on_failure, Qt::QueuedConnection);
@@ -283,7 +288,8 @@ void QuickCaptureController::deliver(const QImage &captured_image, const QRectF 
             open_normal_capture(captured_image, bounds, worker->cursor, region, action == "record" ? action : QString());
         } else if (action == "quick_save") {
             const auto image = WatermarkTool::apply_to_image(captured_image, config);
-            quick_save(image, image.cacheKey() != captured_image.cacheKey() ? captured_image : QImage());
+            quick_save(image, image.cacheKey() != captured_image.cacheKey() ? captured_image : QImage(),
+                       !worker->full_screen || config->get_fullscreen_capture_toast());
         } else if (action == "translate") {
             translate_quick_capture(captured_image, region.topLeft(), config);
         } else if (action == "ocr") {
@@ -305,9 +311,10 @@ void QuickCaptureController::deliver(const QImage &captured_image, const QRectF 
             // No canvas involved: with "add the last watermark" on it is drawn straight onto the image.
             const auto image = WatermarkTool::apply_to_image(captured_image, config);
             const bool watermarked = image.cacheKey() != captured_image.cacheKey();
-            deliver_screenshot(image, config, copy, pin ? "pin" : "capture", {}, watermarked ? captured_image : QImage());
+            const QString trigger = pin ? "pin" : action == "copy_save" ? "copy_save" : "capture";
+            deliver_screenshot(image, config, copy, trigger, {}, watermarked ? captured_image : QImage());
             if (pin) PinManager::instance()->create_pin(image, region.topLeft(), config);
-            if (action == "full_screen" && config->get_fullscreen_capture_toast()) show_full_screen_toast(region, config);
+            if (worker->full_screen && copy && config->get_fullscreen_capture_toast()) capture_toast_ = show_full_screen_toast(region, config, trigger);
         }
         set_last_region(region);
     } catch (const std::exception &e) {
@@ -324,13 +331,13 @@ void QuickCaptureController::open_normal_capture(const QImage &image, const QRec
     window->scene->preset_selection(QRectF(region));
 }
 
-void QuickCaptureController::quick_save(const QImage &image, const QImage &original) {
+void QuickCaptureController::quick_save(const QImage &image, const QImage &original, bool notify) {
     auto *config = main_app->config_manager;
     SaveService service(*config);
     const auto [success, path] = service.save_qimage(image, config->get_screenshot_save_path(), "", "", config->get_screenshot_format(), service.options());
     if (success) {
         service.save_original_beside(original, *path);
-        show_toast(action_tr("Saved: %1").replace("%1", QFileInfo(*path).fileName()));
+        if (notify) capture_toast_ = show_toast(action_tr("Saved: %1").replace("%1", QFileInfo(*path).fileName()));
     } else show_warning_dialog(nullptr, action_tr("Save Failed"), path ? *path : action_tr("Cannot create the save folder or reserve a file name."));
 }
 
@@ -353,6 +360,7 @@ void QuickCaptureController::close() {
     closed_ = true;
     cancel();
     input->close();
+    if (capture_toast_) capture_toast_->close();
     if (worker_) worker_->wait();
     if (overlay) {
         overlay->close();

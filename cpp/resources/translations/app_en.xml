@@ -10,6 +10,9 @@
     <name>SettingsDialog</name>
     <message><source>%1 Hotkeys</source><translation>%1 Hotkeys</translation></message>
     <message><source>Full-Screen Capture</source><translation>Full-Screen Capture</translation></message>
+    <message><source>After Capture</source><translation>After Capture</translation></message>
+    <message><source>Copy and Save</source><translation>Copy and Save</translation></message>
+    <message><source>Open in Editor</source><translation>Open in Editor</translation></message>
     <message><source>Play a Sound</source><translation>Play a Sound</translation></message>
     <message><source>Show a Message</source><translation>Show a Message</translation></message>
     <message><source>Keep Working While Gaming</source><translation>Keep Working While Gaming</translation></message>
