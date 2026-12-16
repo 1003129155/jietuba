@@ -723,6 +723,11 @@ private slots:
         QVERIFY(GetClipboardSequenceNumber() != before);
         const QSize pixels = (QSizeF(screen->geometry().size()) * screen->devicePixelRatio()).toSize();
         QVERIFY2(std::abs(copied.width() - pixels.width()) <= 1 && std::abs(copied.height() - pixels.height()) <= 1, qPrintable(QString("%1x%2").arg(copied.width()).arg(copied.height())));
+        // A normal capture started while it shows closes it before the screen is taken.
+        shown = toasts().first();
+        main_app_->start_screenshot();
+        QVERIFY(!shown || !shown->isVisible());
+        QTRY_VERIFY(main_app_->screenshot_window && main_app_->screenshot_window->session_active());
     }
 
     void settingsArePreloadedOnceAndApplyingKeepsTheWindow() {

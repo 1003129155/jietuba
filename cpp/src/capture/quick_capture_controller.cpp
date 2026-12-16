@@ -133,7 +133,7 @@ QuickCaptureController::QuickCaptureController(MainApp *app) : QObject(app), mai
     input = new QuickCaptureInput(this);
     connect(input, &QuickCaptureInput::event, this, &QuickCaptureController::on_input, Qt::QueuedConnection);
     connect(input, &QuickCaptureInput::moved, this, &QuickCaptureController::on_moved, Qt::QueuedConnection);
-    connect(input, &QuickCaptureInput::failure, this, &QuickCaptureController::on_failure, Qt::QueuedConnection);
+    connect(input, &QuickCaptureInput::failure, this, [this](const QString &message) { on_failure(message); }, Qt::QueuedConnection);
 }
 
 void QuickCaptureController::refresh() {
@@ -164,6 +164,8 @@ bool QuickCaptureController::blocked() const {
 }
 
 void QuickCaptureController::set_capture_pending(bool pending) {
+    // The last capture's message must not show in the next one.
+    if (pending && capture_toast_) capture_toast_->close();
     capture_pending_ = pending;
     sync_input_availability();
 }
@@ -199,6 +201,7 @@ void QuickCaptureController::on_input(const QString &kind, int token, int x, int
         }
         active_ = token;
         active_action_ = *action;
+        if (capture_toast_) capture_toast_->close();
         if (!overlay) overlay = new QuickCaptureOverlay(main_app->config_manager);
         overlay->show_selection(start_, start_, bounds_);
     } else if (active_ && token == *active_) {
@@ -270,7 +273,7 @@ void QuickCaptureController::capture(const QRect &region) {
     worker->full_screen = full_screen;
     worker_ = worker;
     connect(worker, &QuickCaptureWorker::captured, this, &QuickCaptureController::deliver, Qt::QueuedConnection);
-    connect(worker, &QuickCaptureWorker::failed, this, &QuickCaptureController::on_failure, Qt::QueuedConnection);
+    connect(worker, &QuickCaptureWorker::failed, this, [this, full_screen](const QString &message) { on_failure(message, full_screen); }, Qt::QueuedConnection);
     connect(worker, &QThread::finished, this, [this, worker] { worker_finished(worker); });
     worker->start();
 }
@@ -318,7 +321,7 @@ void QuickCaptureController::deliver(const QImage &captured_image, const QRectF 
         }
         set_last_region(region);
     } catch (const std::exception &e) {
-        on_failure(QString::fromUtf8(e.what()));
+        on_failure(QString::fromUtf8(e.what()), worker->full_screen);
     }
 }
 
@@ -347,11 +350,12 @@ void QuickCaptureController::worker_finished(QuickCaptureWorker *worker) {
     schedule_working_set_trim();
 }
 
-void QuickCaptureController::on_failure(const QString &message) {
+void QuickCaptureController::on_failure(const QString &message, bool full_screen) {
     log_error("Quick capture failed: " + message, "QuickCapture");
     cancel();
     if (closed_) return;
-    main_app->show_tray_message(QApplication::translate("SettingsDialog", "Global Mouse Shortcuts"), QApplication::translate("SettingsDialog", "Capture failed. Please try again."),
+    const char *title = full_screen ? "Full-Screen Capture" : "Global Mouse Shortcuts";
+    main_app->show_tray_message(QApplication::translate("SettingsDialog", title), QApplication::translate("SettingsDialog", "Capture failed. Please try again."),
                                 QSystemTrayIcon::Warning);
 }
 

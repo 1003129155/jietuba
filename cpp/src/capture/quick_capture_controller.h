@@ -102,7 +102,7 @@ private:
     // original is the capture before the watermark, null when none was added.
     void quick_save(const QImage &image, const QImage &original, bool notify = true);
     void worker_finished(QuickCaptureWorker *worker);
-    void on_failure(const QString &message);
+    void on_failure(const QString &message, bool full_screen = false);
 
     std::optional<int> active_;
     QuickCaptureWorker *worker_ = nullptr;
