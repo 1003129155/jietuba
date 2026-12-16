@@ -632,7 +632,7 @@ void MainApp::capture_and_prepare_window() {
 void MainApp::capture_full_screen() {
     // Only "edit" opens a capture window; the rest bring no window of this program over a game.
     if (pending_capture_) return;
-    static const QStringList actions{"copy", "quick_save", "copy_save", "pin", "edit"};
+    static const QStringList actions{"copy", "copy_only", "quick_save", "copy_save", "pin", "edit"};
     QString action = config_manager->get_fullscreen_capture_action();
     if (!actions.contains(action)) action = "copy";
     capture_area({.action = action, .area = CaptureRequest::Area::Full}, true);

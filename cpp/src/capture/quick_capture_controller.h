@@ -79,9 +79,10 @@ public:
     void cancel();
     void close();
     // A capture of region with nothing dragged (the command line's --full and --region, the full-screen hotkey).
-    // Takes the actions of capture_request_actions() and copy_save, which copies and always saves: quick save
-    // writes the file only, and recording opens the capture over region to record it; ignored while busy or
-    // blocked. full_screen adds the full-screen hotkey's sound and message.
+    // Takes the actions of capture_request_actions(), copy_save, which copies and always saves, and copy_only,
+    // which never saves: quick save writes the file only, and recording opens the capture over region to record
+    // it; ignored while busy or blocked. full_screen adds the full-screen hotkey's sound and message, and its pin
+    // is not auto-saved.
     void capture_area(const QRect &region, const QString &action, bool full_screen = false);
     MainApp *main_app;
     QuickCaptureInput *input;

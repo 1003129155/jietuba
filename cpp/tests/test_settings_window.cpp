@@ -1502,7 +1502,7 @@ private slots:
         QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/fullscreen_capture_action"));
         QStringList actions;
         for (int i = 0; i < combo->count(); ++i) actions << combo->itemData(i).toString();
-        QCOMPARE(actions, (QStringList{"copy", "quick_save", "copy_save", "pin", "edit"}));
+        QCOMPARE(actions, (QStringList{"copy", "copy_only", "quick_save", "copy_save", "pin", "edit"}));
         QCOMPARE(combo->currentData().toString(), QString("copy"));
         combo->setCurrentIndex(combo->findData("edit"));
         QVERIFY(dialog.apply_settings());
@@ -4520,6 +4520,47 @@ private slots:
                     if (label->wordWrap() && label->height() < label->heightForWidth(label->width())) problems << where + ": the description loses lines";
                     if (dialog.width() != dialog.minimumWidth()) problems << where + ": the window grew";
                 }
+            }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    // At the minimum width and every window scale the full-screen capture dropdown shows each choice whole in every
+    // language, its title stays whole and the window does not grow.
+    void fullScreenCaptureActionFitsEveryLanguageAtEveryScale() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        auto &scale = get_dialog_scale();
+        const int percent_before = scale.percent();
+        const QString language = I18nManager::get_current_language();
+        const auto restore = qScopeGuard([&scale, percent_before, language] {
+            scale.set_percent(percent_before);
+            I18nManager::load_language(language);
+        });
+        QStringList problems;
+        for (const int percent : {100, 150, 200})
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+                scale.set_percent(percent);
+                QVERIFY(I18nManager::load_language(code));
+                SettingsDialog dialog(config_, config_->get_hotkey());
+                dialog.fit_to_available({4000, dialog.height()});
+                dialog.build_all_pages();
+                dialog.resize(0, dialog.height());
+                dialog.show();
+                dialog.on_nav_changed(1, "capture");
+                QApplication::processEvents();
+                const QString where = QString("%1 at %2%").arg(code).arg(percent);
+                auto *combo = qobject_cast<QComboBox *>(dialog.behavior_control("fullscreen_capture_action"));
+                QVERIFY(combo);
+                SettingCard *card = nullptr;
+                for (QWidget *w = combo; w && !card; w = w->parentWidget()) card = qobject_cast<SettingCard *>(w);
+                QVERIFY(card);
+                if (combo->width() < combo->sizeHint().width())
+                    problems << QString("%1: the dropdown is %2 wide, needs %3").arg(where).arg(combo->width()).arg(combo->sizeHint().width());
+                const QFontMetrics metrics(combo->font());
+                for (int i = 0; i < combo->count(); ++i)
+                    if (metrics.horizontalAdvance(combo->itemText(i)) > combo->width()) problems << where + ": " + combo->itemText(i) + " does not fit the dropdown";
+                if (card->titleLabel->width() < card->titleLabel->sizeHint().width()) problems << where + ": the title is cut";
+                if (card->layout()->totalMinimumSize().width() > card->width()) problems << where + ": the card needs more width than it has";
+                if (dialog.width() != dialog.minimumWidth()) problems << where + ": the window grew";
             }
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }

@@ -35,7 +35,7 @@ SETTING(fullscreen_capture_hotkey, "app/fullscreen_capture_hotkey", QString, "",
 SETTING(fullscreen_capture_hotkey_2, "app/fullscreen_capture_hotkey_2", QString, "", Import, Gen, Gen)
 SETTING(fullscreen_capture_hotkey_3, "app/fullscreen_capture_hotkey_3", QString, "", Import, Gen, Gen)
 SETTING(fullscreen_capture_hotkey_4, "app/fullscreen_capture_hotkey_4", QString, "", Import, Gen, Gen)
-// What the full-screen capture hotkey does with the screen: copy, quick_save, copy_save, pin or edit.
+// What the full-screen capture hotkey does with the screen: copy, copy_only, quick_save, copy_save, pin or edit.
 SETTING(fullscreen_capture_action, "app/fullscreen_capture_action", QString, "copy", Import, Gen, Gen)
 // What the full-screen capture hotkey reports on success, and whether a game in front pauses it.
 SETTING(fullscreen_capture_sound, "app/fullscreen_capture_sound", bool, true, Import, Gen, Gen)

@@ -10,6 +10,8 @@
     <message><source>%1 Hotkeys</source><translation>%1 단축키</translation></message>
     <message><source>Full-Screen Capture</source><translation>전체 화면 캡처</translation></message>
     <message><source>After Capture</source><translation>캡처 후 동작</translation></message>
+    <message><source>Copy (Follow Auto-Save)</source><translation>복사(자동 저장 따름)</translation></message>
+    <message><source>Copy Only</source><translation>복사만</translation></message>
     <message><source>Copy and Save</source><translation>복사 및 저장</translation></message>
     <message><source>Open in Editor</source><translation>편집기에서 열기</translation></message>
     <message><source>Play a Sound</source><translation>알림음</translation></message>

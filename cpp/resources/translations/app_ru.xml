@@ -8,6 +8,8 @@
     <message><source>%1 Hotkeys</source><translation>Клавиши: %1</translation></message>
     <message><source>Full-Screen Capture</source><translation>Снимок всего экрана</translation></message>
     <message><source>After Capture</source><translation>После снимка</translation></message>
+    <message><source>Copy (Follow Auto-Save)</source><translation>Буфер, автосохранение</translation></message>
+    <message><source>Copy Only</source><translation>Только копировать</translation></message>
     <message><source>Copy and Save</source><translation>В буфер и в файл</translation></message>
     <message><source>Open in Editor</source><translation>Открыть в редакторе</translation></message>
     <message><source>Play a Sound</source><translation>Звуковой сигнал</translation></message>

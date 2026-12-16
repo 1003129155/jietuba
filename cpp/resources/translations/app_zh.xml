@@ -11,6 +11,8 @@
     <message><source>%1 Hotkeys</source><translation>%1快捷键</translation></message>
     <message><source>Full-Screen Capture</source><translation>全屏截图</translation></message>
     <message><source>After Capture</source><translation>截图后</translation></message>
+    <message><source>Copy (Follow Auto-Save)</source><translation>复制（按自动保存设置）</translation></message>
+    <message><source>Copy Only</source><translation>仅复制</translation></message>
     <message><source>Copy and Save</source><translation>复制并保存</translation></message>
     <message><source>Open in Editor</source><translation>进入编辑</translation></message>
     <message><source>Play a Sound</source><translation>提示音</translation></message>

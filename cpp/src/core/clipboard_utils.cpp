@@ -207,6 +207,7 @@ bool auto_save_enabled(ToolSettingsManager *config_manager, const QString &trigg
     if (trigger == "copy_save" || config_manager->save_folder_overridden()) return true;
     if (trigger == "capture") return config_manager->get_screenshot_save_enabled();
     if (trigger == "pin") return config_manager->get_screenshot_pin_save_enabled();
+    if (trigger == "none") return false;
     throw std::invalid_argument(trigger.toStdString());
 }
 

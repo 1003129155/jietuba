@@ -630,9 +630,9 @@ private slots:
         QVERIFY(!system_can_register(HYPER, VK_F17));
     }
 
-    // The full-screen hotkey runs the action chosen on the capture page: copying saves only as auto-save
-    // says, "copy and save" and "save" write a file, "pin" pins the screen and "edit" opens the capture
-    // over it. Only the edit has no sound; a value nobody chose copies.
+    // The full-screen hotkey runs the action chosen on the capture page: only "copy" saves as auto-save
+    // says; "copy only" and "pin" never save, "copy and save" and "save" always do, and "edit" opens the
+    // capture over the screen. Only the edit has no sound; a value nobody chose copies.
     void theFullScreenHotkeyRunsTheChosenAction() {
         auto *config = main_app_->config_manager;
         std::atomic<int> sounds{0};
@@ -640,6 +640,8 @@ private slots:
         const auto restore = qScopeGuard([config] {
             set_capture_sound_for_test({});
             config->set_fullscreen_capture_action("copy");
+            config->set_screenshot_save_enabled(false);
+            config->set_screenshot_pin_save_enabled(false);
         });
         QVERIFY(!config->get_screenshot_save_enabled());
         QDir(config->get_screenshot_save_path()).removeRecursively();
@@ -648,29 +650,34 @@ private slots:
             config->set_fullscreen_capture_action(action);
             main_app_->capture_full_screen();
         };
-        for (const QString action : {"copy", "unknown"}) {
+        const auto copy = [&](const QString &action, qsizetype files) {
             run(action);
             QTRY_VERIFY(!main_app_->quick_capture->busy());
             QVERIFY(wait_for_clipboard_writes(5.0));
-            QCOMPARE(saved(), 0);
+            QTRY_COMPARE(saved(), files);
             QCOMPARE(PinManager::instance()->count(), 0);
-        }
-        run("copy_save");
-        QTRY_VERIFY(!main_app_->quick_capture->busy());
-        QVERIFY(wait_for_clipboard_writes(5.0));
-        QTRY_COMPARE(saved(), 1);
+        };
+        copy("copy", 0);
+        copy("unknown", 0);
+        copy("copy_only", 0);
+        copy("copy_save", 1);
         QVERIFY(!config->get_screenshot_save_enabled());
+        config->set_screenshot_save_enabled(true);
+        config->set_screenshot_pin_save_enabled(true);
+        copy("copy", 2);
+        copy("copy_only", 2);
         run("quick_save");
         QTRY_VERIFY(!main_app_->quick_capture->busy());
-        QTRY_COMPARE(saved(), 2);
+        QTRY_COMPARE(saved(), 3);
         run("pin");
         QTRY_COMPARE(PinManager::instance()->count(), 1);
         QTRY_VERIFY(!main_app_->quick_capture->busy());
-        QCOMPARE(saved(), 2);
-        QCOMPARE(sounds.load(), 5);
+        QTest::qWait(300);
+        QCOMPARE(saved(), 3);
+        QCOMPARE(sounds.load(), 8);
         run("edit");
         QTRY_VERIFY(main_app_->screenshot_window && main_app_->screenshot_window->session_active());
-        QCOMPARE(sounds.load(), 5);
+        QCOMPARE(sounds.load(), 8);
     }
 
     // Taken at once with no capture window and copied; the sound plays as the screen is taken and the

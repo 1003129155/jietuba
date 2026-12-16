@@ -53,7 +53,7 @@ void play_capture_sound() {
 
 // Capture actions: (copy to clipboard, pin).
 std::optional<std::pair<bool, bool>> capture_action(const QString &action) {
-    if (action == "copy" || action == "copy_save") return std::make_pair(true, false);
+    if (action == "copy" || action == "copy_only" || action == "copy_save") return std::make_pair(true, false);
     if (action == "pin") return std::make_pair(false, true);
     if (action == "copy_pin") return std::make_pair(true, true);
     return std::nullopt;
@@ -314,7 +314,11 @@ void QuickCaptureController::deliver(const QImage &captured_image, const QRectF 
             // No canvas involved: with "add the last watermark" on it is drawn straight onto the image.
             const auto image = WatermarkTool::apply_to_image(captured_image, config);
             const bool watermarked = image.cacheKey() != captured_image.cacheKey();
-            const QString trigger = pin ? "pin" : action == "copy_save" ? "copy_save" : "capture";
+            // The full-screen choices other than "copy" say themselves whether to save; the switches do not apply.
+            const QString trigger = action == "copy_save"                                  ? "copy_save"
+                                    : action == "copy_only" || (pin && worker->full_screen) ? "none"
+                                    : pin                                                  ? "pin"
+                                                                                           : "capture";
             deliver_screenshot(image, config, copy, trigger, {}, watermarked ? captured_image : QImage());
             if (pin) PinManager::instance()->create_pin(image, region.topLeft(), config);
             if (worker->full_screen && copy && config->get_fullscreen_capture_toast()) capture_toast_ = show_full_screen_toast(region, config, trigger);
