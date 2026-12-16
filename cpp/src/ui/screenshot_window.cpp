@@ -126,6 +126,7 @@ bool ScreenshotShortcutHandler::handle_key(QInputEvent *event) {
     }
     // Esc is fixed: it leaves the text being typed first, so the annotations made so far are kept.
     if (key == Qt::Key_Escape) {
+        if (w->scene && w->scene->cancel_pending_arrow()) return true;
         auto *text_item = is_text_editing && w->view ? w->view->get_active_text_item() : nullptr;
         if (text_item) w->view->end_text_edit(text_item);
         else w->cleanup_and_close();
@@ -140,7 +141,7 @@ bool ScreenshotShortcutHandler::handle_key(QInputEvent *event) {
     }
     if (match(event, "inapp_pin") && pin_if_confirmed()) return true;
     if (match(event, "inapp_undo")) {
-        if (w->scene && w->scene->undo_stack->canUndo()) w->scene->undo_stack->undo();
+        if (w->scene) w->scene->undo();
         return true;
     }
     if (match(event, "inapp_redo")) {
@@ -870,7 +871,7 @@ QVariantMap ScreenshotWindow::capture_arrow_state(QGraphicsItem *item) const {
 }
 
 void ScreenshotWindow::on_undo() {
-    if (scene->undo_stack->canUndo()) scene->undo_stack->undo();
+    scene->undo();
 }
 
 void ScreenshotWindow::on_redo() {

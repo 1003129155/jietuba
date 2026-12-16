@@ -18,6 +18,7 @@
 #include "core/export.h"
 #include "core/logger.h"
 #include "settings/tool_settings.h"
+#include "tools/arrow.h"
 #include "tools/controller.h"
 #include "tools/cursor_manager.h"
 #include "tools/number.h"
@@ -230,6 +231,7 @@ bool CanvasView::viewportEvent(QEvent *event) {
 
 void CanvasView::cleanup() {
     if (is_closed_) return;
+    if (canvas_scene) canvas_scene->cancel_pending_arrow();
     watch_modifier_keys(false);
     set_fullscreen_crosshair(false);
     item_drag->finish(true);
@@ -725,6 +727,12 @@ bool CanvasView::route_capture_right_button(QMouseEvent *event, bool dispatch) {
     // Right clicks in the capture window only run mouse actions; an unbound
     // release is swallowed too, so it cannot end a left-button drag.
     if (event->button() != Qt::RightButton) return false;
+    // 折线收笔独占这次右键，不能再触发截图关闭或钉图菜单。
+    if (auto *arrow = canvas_scene->pending_arrow()) {
+        if (!dispatch) arrow->finish(canvas_scene->tool_controller->context());
+        event->accept();
+        return true;
+    }
     auto *host = canvas_host_of(this);
     if (!host || !host->has_capture_right_click_handler()) return false;
     event->accept();
@@ -748,6 +756,11 @@ void CanvasView::mousePressEvent(QMouseEvent *event) {
     const auto scene_pos = mapToScene(event->pos());
     double_click_candidate_.reset();
     pending_text_edit->clear();
+    if (auto *arrow = canvas_scene->pending_arrow()) {
+        if (event->button() == Qt::LeftButton) arrow->add_point(scene_pos, event->modifiers() & Qt::ShiftModifier);
+        event->accept();
+        return;
+    }
     if (!canvas_scene->selection_model->is_confirmed()) {
         selection_drag->begin(scene_pos);
         return;
@@ -830,6 +843,11 @@ void CanvasView::mouseDoubleClickEvent(QMouseEvent *event) {
     const auto scene_pos = mapToScene(event->pos());
     // Consumed before provisional content could expose handles under the second click.
     if (consume_double_click_candidate(scene_pos, event)) return;
+    // 起笔处的双击仍按原绑定处理，后续落点已清除双击候选，不能再触发截图。
+    if (canvas_scene->pending_arrow()) {
+        event->accept();
+        return;
+    }
     if (smart_edit_controller->handle_edit_press(scene_pos, event->pos(), event->button(), event->modifiers())) {
         double_click_candidate_.reset();
         log_debug(T("双击→控制点点击被处理"), "CanvasView");
@@ -930,6 +948,10 @@ void CanvasView::mouseMoveEvent(QMouseEvent *event) {
     const auto scene_pos = mapToScene(event->pos());
     if (selection_drag->active) { selection_drag->perform(scene_pos); return; }
     if (drawing->active) { drawing->perform(scene_pos); return; }
+    if (auto *arrow = canvas_scene->pending_arrow()) {
+        arrow->preview(scene_pos, event->modifiers() & Qt::ShiftModifier);
+        return;
+    }
     if (text_drag->active) { handle_text_drag_move(scene_pos); return; }
     if (canvas_scene->selection_model->is_confirmed()) { handle_edit_mode_move(event, scene_pos); return; }
     handle_hover_preview(scene_pos);
@@ -1075,7 +1097,7 @@ void CanvasView::replay_hover(Qt::KeyboardModifiers modifiers) {
 // A line being drawn or reshaped answers to Shift while the mouse rests.
 void CanvasView::apply_shift_change(bool held) {
     if (is_closed_ || !canvas_scene) return;
-    if (drawing->active) canvas_scene->tool_controller->on_shift_changed(held);
+    if (drawing->active || canvas_scene->pending_arrow()) canvas_scene->tool_controller->on_shift_changed(held);
     else smart_edit_controller->handle_shift_changed(held);
 }
 
@@ -1124,6 +1146,7 @@ void CanvasView::update_edit_handles() {
 void CanvasView::mouseReleaseEvent(QMouseEvent *event) {
     if (is_closed_) return;
     if (route_capture_right_button(event, false)) return;
+    if (canvas_scene->pending_arrow()) return;
     const auto scene_pos = mapToScene(event->pos());
     if (text_drag->active) { text_drag->end(); return; }
     if (selection_drag->active) {

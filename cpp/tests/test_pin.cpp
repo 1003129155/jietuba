@@ -3837,6 +3837,30 @@ private slots:
 
     // ---- PinCanvas: inherited annotations and editing through the toolbar ----
 
+    void rightClickFinishesAPinArrowWithoutOpeningTheMenu() {
+        auto *pin = make_pin(QSize(300, 200));
+        QVERIFY(pin->canvas->activate_tool("arrow"));
+        for (const auto &point : {QPoint(40, 50), QPoint(160, 50), QPoint(160, 140)}) click(pin, point, Qt::LeftButton);
+        QVERIFY(pin->canvas->scene->pending_arrow());
+        QVERIFY(run_menu([pin] { click(pin, QPoint(180, 140), Qt::RightButton); }).isEmpty());
+        QVERIFY(!pin->canvas->scene->pending_arrow());
+        QCOMPARE(pin->canvas->undo_stack->count(), 1);
+    }
+
+    void pinKeepsPolylineCornersAndSelectionOffset() {
+        ArrowItem source(QPointF(60, 90), QPointF(210, 180), QPen(Qt::red, 4), "double");
+        source.corners = {QPointF(150, 90), QPointF(150, 180)};
+        source.update_geometry();
+        auto *pin = make_pin(QSize(300, 200));
+        pin->canvas->initialize_from_items({&source}, QPoint(50, 50));
+        const auto arrows = items_of<ArrowItem>(pin->canvas->scene);
+        QCOMPARE(arrows.size(), 1);
+        auto *copy = arrows.first();
+        QCOMPARE(copy->path(), source.path());
+        QCOMPARE(copy->corners, source.corners);
+        QCOMPARE(copy->mapToScene(copy->corners.first()), QPointF(100, 40));
+    }
+
     // Every annotation kind of the capture comes along, moved by the selection offset, as undoable steps.
     void pinsInheritEveryKindOfAnnotation() {
         QImage background(400, 300, QImage::Format_RGB32);

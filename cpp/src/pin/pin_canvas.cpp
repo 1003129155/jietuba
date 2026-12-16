@@ -123,6 +123,10 @@ QGraphicsItem *PinCanvas::clone_graphics_item(QGraphicsItem *item) {
         const QPen pen(QColor(arrow->color), arrow->base_width);
         const auto arrow_style = arrow->_arrow_style.isEmpty() ? QString("single") : arrow->_arrow_style;
         auto *cloned = new ArrowItem(arrow->start_pos, arrow->end_pos, pen, arrow_style);
+        if (!arrow->corners.isEmpty()) {
+            cloned->corners = arrow->corners;
+            cloned->update_geometry();
+        }
         // Only a moved control point carries a curve.
         if (arrow->_control_modified) cloned->set_control_point(arrow->control_pos());
         if (arrow->has_bend_points()) cloned->set_bend_points(arrow->_bend_points);
@@ -249,7 +253,7 @@ void PinCanvas::deactivate_tool() {
 
 void PinCanvas::connect_toolbar(PinToolbar *toolbar, CanvasView *view) {
     connect(toolbar, &Toolbar::tool_changed, this, [this, toolbar, view](const QString &name) { on_tool_changed(name, toolbar, view); });
-    connect(toolbar, &Toolbar::undo_clicked, this, [this] { undo_stack->undo(); });
+    connect(toolbar, &Toolbar::undo_clicked, scene, &CanvasScene::undo);
     connect(toolbar, &Toolbar::redo_clicked, this, [this] { undo_stack->redo(); });
     connect(toolbar, &Toolbar::color_changed, this, &PinCanvas::set_color);
     connect(toolbar, &Toolbar::stroke_width_changed, this, [this, view](int width) { on_stroke_width_changed(width, view); });

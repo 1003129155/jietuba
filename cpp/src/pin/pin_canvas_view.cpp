@@ -1,4 +1,5 @@
 #include "pin/pin_canvas_view.h"
+#include "canvas/scene.h"
 #include "core/ui_theme.h"
 #include "pin/pin_canvas.h"
 #include "pin/pin_file_selection.h"
@@ -93,6 +94,7 @@ void PinCanvasView::drawForeground(QPainter *painter, const QRectF &rect) {
 }
 
 void PinCanvasView::mouseReleaseEvent(QMouseEvent *event) {
+    if (!canvas_scene) return;
     if (swallow_release_ && event->button() == Qt::LeftButton) {
         swallow_release_ = false;
         event->accept();
@@ -107,7 +109,7 @@ void PinCanvasView::mouseReleaseEvent(QMouseEvent *event) {
         event->accept();
         return;
     }
-    if (event->button() == Qt::RightButton) {
+    if (event->button() == Qt::RightButton && !canvas_scene->pending_arrow()) {
         pin_window->show_context_menu(event->globalPosition().toPoint());
         event->accept();
         return;

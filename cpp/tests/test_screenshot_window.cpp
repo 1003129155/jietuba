@@ -524,6 +524,50 @@ private slots:
 
     // ---- Mouse actions ----
 
+    void polylineConsumesOnlyItsOwnClicksAndShortcuts() {
+        config_->set_app_setting("mouse_capture_copy", "");
+        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
+        auto *window = open_with_selection();
+        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
+        window->toolbar->arrow_btn->click();
+        const QPoint start(80, 80), turn(180, 80), end(180, 155);
+        click(window, start);
+        click(window, turn);
+        QTest::keyClick(window->view, Qt::Key_Escape);
+        QCOMPARE(ended.count(), 0);
+        QVERIFY(!window->scene->pending_arrow());
+        click(window, start);
+        click(window, turn);
+        click(window, end);
+        QTest::keyClick(window->view, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(window->scene->undo_stack->count(), 0);
+        click(window, end);
+        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, end, Qt::LeftButton);
+        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, end, Qt::NoButton);
+        QCOMPARE(ended.count(), 0);
+        click(window, Qt::RightButton, end);
+        QCOMPARE(ended.count(), 0);
+        QCOMPARE(window->scene->undo_stack->count(), 1);
+        auto *arrow = dynamic_cast<ArrowItem *>(window->view->selected_drawing_item());
+        QVERIFY(arrow);
+        QCOMPARE(arrow->corners, QPolygonF{QPointF(turn)});
+        click(window, Qt::RightButton, end);
+        QCOMPARE(ended.count(), 1);
+    }
+
+    void doubleClickBeforeAnArrowStillRunsTheCaptureBinding() {
+        config_->set_app_setting("mouse_capture_copy", "");
+        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
+        auto *window = open_with_selection();
+        window->toolbar->arrow_btn->click();
+        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
+        const QPoint at(120, 100);
+        click(window, at);
+        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, at, Qt::LeftButton);
+        QCOMPARE(ended.count(), 1);
+        QCOMPARE(saved_files().size(), 1);
+    }
+
     void aRightClickClosesByDefault() {
         auto *window = open_with_selection();
         QSignalSpy ended(window, &ScreenshotWindow::session_ended);

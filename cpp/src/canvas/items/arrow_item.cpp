@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace jietuba {
@@ -148,6 +149,13 @@ std::optional<QPointF> ArrowItem::unit(const QPointF &vec, std::optional<QPointF
 QPointF ArrowItem::perp(const QPointF &unit) { return {-unit.y(), unit.x()}; }
 std::optional<ArrowItem::Frame> ArrowItem::frame() const {
     const auto start = start_pos, end = end_pos, mid = control_pos();
+    if (!corners.isEmpty()) {
+        const auto first = corners.first() - start, last = end - corners.last();
+        const auto u = normalized(first), v = normalized(last);
+        if (!u || !v) return {};
+        // 箭头沿相邻线段定向，折返至起点时也有方向。
+        return Frame{start, end, mid, *u, *v, distance(start, corners.first()) + distance(end, corners.last())};
+    }
     const QPointF bezier(2 * mid.x() - .5 * start.x() - .5 * end.x(), 2 * mid.y() - .5 * start.y() - .5 * end.y());
     const QPointF chord(end.x() - start.x(), end.y() - start.y());
     const QPointF v_start(bezier.x() - start.x(), bezier.y() - start.y()), v_end(end.x() - bezier.x(), end.y() - bezier.y());
@@ -307,7 +315,10 @@ void ArrowItem::update_geometry() {
     const auto &f = *value; const auto index = STYLES.indexOf(_arrow_style);
     if (index < 0) throw std::invalid_argument("Unknown arrow style");
     const auto spec = STYLE_SPECS[static_cast<size_t>(index)]; const auto m = metrics(f.length, spec.start, spec.end);
-    const auto trim_start = head_trim(spec.start, m), trim_end = head_trim(spec.end, m);
+    // 短末段只缩小这一端的箭头，不能让箭头越过拐点。
+    const auto start_metrics = corners.isEmpty() ? m : metrics(distance(f.start, corners.constFirst()), spec.start, Head::None);
+    const auto end_metrics = corners.isEmpty() ? m : metrics(distance(f.end, corners.constLast()), Head::None, spec.end);
+    const auto trim_start = head_trim(spec.start, start_metrics), trim_end = head_trim(spec.end, end_metrics);
     const auto [u_start, u_end] = _bend_points ? bend_tangents(f, trim_start, trim_end) : std::make_pair(f.u_start, f.u_end);
     const QPointF a(f.start.x() + u_start.x() * trim_start, f.start.y() + u_start.y() * trim_start);
     const QPointF b(f.end.x() - u_end.x() * trim_end, f.end.y() - u_end.y() * trim_end);
@@ -316,12 +327,22 @@ void ArrowItem::update_geometry() {
     else if (spec.shaft == Shaft::Even) w_a = w_b = m.neck_w;
     else { w_a = spec.start != Head::None ? m.neck_w : m.tail_w; w_b = spec.end != Head::None ? m.neck_w : m.tail_w; }
     std::vector<QPainterPath> pieces;
-    if (f.length - trim_start - trim_end > .5) {
+    if (!corners.isEmpty()) {
+        QPainterPath line(a);
+        line.reserve(static_cast<int>(corners.size()) + 2);
+        for (const auto &point : std::as_const(corners)) line.lineTo(point);
+        line.lineTo(b);
+        QPainterPathStroker stroke;
+        stroke.setWidth(spec.shaft == Shaft::Line ? m.line_w : m.neck_w);
+        stroke.setJoinStyle(Qt::RoundJoin);
+        stroke.setCapStyle(Qt::FlatCap);
+        pieces.push_back(stroke.createStroke(line));
+    } else if (f.length - trim_start - trim_end > .5) {
         if (_bend_points) pieces.push_back(bend_shaft_path(a, b, f.mid, *_bend_points, u_start, u_end, w_a, w_b));
         else pieces.push_back(shaft_path(a, b, f.mid, u_start, u_end, w_a, w_b, QPointF(f.end.x() - f.start.x(), f.end.y() - f.start.y())));
     }
-    pieces.push_back(head_path(spec.start, f.start, QPointF(-u_start.x(), -u_start.y()), m));
-    pieces.push_back(head_path(spec.end, f.end, u_end, m));
+    pieces.push_back(head_path(spec.start, f.start, QPointF(-u_start.x(), -u_start.y()), start_metrics));
+    pieces.push_back(head_path(spec.end, f.end, u_end, end_metrics));
     QPainterPath filled;
     for (const auto &piece : pieces) if (!piece.isEmpty()) filled = filled.isEmpty() ? piece : filled.united(piece);
     if (filled.isEmpty()) return;

@@ -68,6 +68,7 @@ bool ScreenAnnotationShortcutHandler::handle_key(QInputEvent *event) {
     const int key = event_key(event);
     // Esc is fixed: it ends text editing as well, since leaving the tool commits the text.
     if (key == Qt::Key_Escape) {
+        if (view && view->scene_obj()->cancel_pending_arrow()) return true;
         owner_->select_tool("cursor");
         return true;
     }
@@ -415,6 +416,7 @@ void ScreenAnnotation::clear_drawings() {
     end_text_editing(view_);
     if (view_->smart_edit_controller) view_->smart_edit_controller->clear_selection();
     auto *scene = view_->scene_obj();
+    scene->cancel_pending_arrow();
     std::vector<ItemReference> items;
     // Annotations only (top-level tracked items); tool helpers such as the brush indicator stay.
     for (auto *item : scene->items()) {
@@ -430,7 +432,7 @@ void ScreenAnnotation::clear_drawings() {
 void ScreenAnnotation::undo() {
     if (!view_) return;
     end_text_editing(view_);
-    view_->undo_stack()->undo();
+    view_->scene_obj()->undo();
 }
 
 void ScreenAnnotation::redo() {
@@ -439,7 +441,7 @@ void ScreenAnnotation::redo() {
     view_->undo_stack()->redo();
 }
 
-bool ScreenAnnotation::can_undo() const { return view_ && view_->undo_stack()->canUndo(); }
+bool ScreenAnnotation::can_undo() const { return view_ && (view_->scene_obj()->pending_arrow() || view_->undo_stack()->canUndo()); }
 
 bool ScreenAnnotation::can_redo() const { return view_ && view_->undo_stack()->canRedo(); }
 

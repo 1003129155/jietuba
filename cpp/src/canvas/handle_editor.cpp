@@ -22,6 +22,7 @@
 #include <QtMath>
 #include <array>
 #include <cmath>
+#include <utility>
 
 namespace jietuba {
 QString handle_type_name(HandleType type) {
@@ -230,13 +231,19 @@ std::vector<EditHandle> LayerEditor::generate_arrow_handles(QGraphicsItem *layer
     const auto start = arrow->mapToScene(arrow->start_pos);
     const auto end = arrow->mapToScene(arrow->end_pos);
     const int size = HANDLE_SIZE + 2;
-    const auto control = arrow->mapToScene(arrow->get_control_point());
     constexpr int hit_padding = 12;
-    std::vector<EditHandle> result{
-        {100, HandleType::ARROW_START, start, QCursor(Qt::CrossCursor), size, hit_padding, {}},
-        {101, HandleType::ARROW_END, end, QCursor(Qt::CrossCursor), size, hit_padding, {}},
-        {102, HandleType::ARROW_CONTROL, control, QCursor(Qt::SizeAllCursor), size, hit_padding, {}},
-    };
+    std::vector<EditHandle> result;
+    result.reserve(arrow->corners.isEmpty() ? 3 : arrow->corners.size() + 2);
+    result.push_back({100, HandleType::ARROW_START, start, QCursor(Qt::CrossCursor), size, hit_padding, {}});
+    result.push_back({101, HandleType::ARROW_END, end, QCursor(Qt::CrossCursor), size, hit_padding, {}});
+    if (!arrow->corners.isEmpty()) {
+        int id = ARROW_BEND_FIRST_ID;
+        for (const auto &point : std::as_const(arrow->corners))
+            result.push_back({id++, HandleType::ARROW_BEND, arrow->mapToScene(point), QCursor(Qt::SizeAllCursor), HANDLE_SIZE, hit_padding, {}});
+        return result;
+    }
+    const auto control = arrow->mapToScene(arrow->get_control_point());
+    result.push_back({102, HandleType::ARROW_CONTROL, control, QCursor(Qt::SizeAllCursor), size, hit_padding, {}});
     if (!arrow->is_curved()) return result;
     const auto bends = arrow->bend_points();
     const std::array<QPointF, 2> bend_scene{{arrow->mapToScene(bends[0]), arrow->mapToScene(bends[1])}};
@@ -629,6 +636,7 @@ void LayerEditor::apply_stroke_item_drag(QGraphicsItem *layer, const EditHandle 
 
 void LayerEditor::capture_arrow_base_geometry(QGraphicsItem *layer) {
     auto *arrow = dynamic_cast<ArrowItem *>(layer);
+    if (!arrow->corners.isEmpty()) return;
     arrow_base_start_local_ = arrow->start_pos;
     arrow_base_start_scene_ = arrow->mapToScene(arrow->start_pos);
     arrow_base_end_local_ = arrow->end_pos;
@@ -644,6 +652,23 @@ void LayerEditor::capture_arrow_base_geometry(QGraphicsItem *layer) {
 void LayerEditor::apply_arrow_item_drag(QGraphicsItem *layer, const EditHandle &handle, const QPointF &delta_scene) {
     auto *arrow = dynamic_cast<ArrowItem *>(layer);
     const auto type = handle.handle_type;
+    if (!arrow->corners.isEmpty()) {
+        // 手柄位置是按下时的场景坐标，每次只移动一个顶点，避免反复拷贝整条折线。
+        const auto target = arrow->mapFromScene(handle.position + delta_scene);
+        const auto &points = arrow->corners;
+        if (type == HandleType::ARROW_START) {
+            if (target != points.first()) arrow->set_positions(target, arrow->end_pos);
+        } else if (type == HandleType::ARROW_END) {
+            if (target != points.last()) arrow->set_positions(arrow->start_pos, target);
+        } else {
+            const int i = handle.id - ARROW_BEND_FIRST_ID;
+            if (i < 0 || i >= points.size()) return;
+            if (target == (i ? points[i - 1] : arrow->start_pos) || target == (i + 1 < points.size() ? points[i + 1] : arrow->end_pos)) return;
+            arrow->corners[i] = target;
+            arrow->update_geometry();
+        }
+        return;
+    }
     const auto start_local = arrow_base_start_local_.value_or(arrow->start_pos);
     const auto end_local = arrow_base_end_local_.value_or(arrow->end_pos);
     auto scene_sum = [&](const std::optional<QPointF> &base) -> std::optional<QPointF> {
@@ -834,6 +859,7 @@ std::optional<QVariantMap> LayerEditor::copy_layer_state(QGraphicsItem *layer) c
         if (arrow->_bend_points)
             for (const auto &point : *arrow->_bend_points) bends << point;
         state["bend_points"] = bends;
+        if (!arrow->corners.isEmpty()) state["corners"] = arrow->corners;
     } else {
         state["control"] = QVariant();
     }
@@ -856,7 +882,7 @@ void LayerEditor::restore_base_state(QGraphicsItem *layer) {
     if (base_local_rect_) set_local_rect(layer, *base_local_rect_);
     if (base_font_point_size_)
         if (auto *text = dynamic_cast<TextItem *>(layer)) text->set_font_point_size(*base_font_point_size_);
-    if (auto *arrow = dynamic_cast<ArrowItem *>(layer); arrow && arrow_base_start_local_ && arrow_base_end_local_) {
+    if (auto *arrow = dynamic_cast<ArrowItem *>(layer); arrow && arrow->corners.isEmpty() && arrow_base_start_local_ && arrow_base_end_local_) {
         arrow->set_positions(*arrow_base_start_local_, *arrow_base_end_local_);
         arrow->_control_modified = arrow_base_control_modified_;
         if (arrow_base_control_local_) arrow->_control_pos = *arrow_base_control_local_;

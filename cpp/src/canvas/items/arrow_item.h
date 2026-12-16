@@ -1,5 +1,6 @@
 #pragma once
 #include "canvas/items/drawing_items.h"
+#include <QPolygonF>
 #include <QStringList>
 #include <array>
 #include <optional>
@@ -27,6 +28,8 @@ public:
     // Points a quarter and three quarters along the curve; stored once either is dragged,
     // after which the curve runs through all five points and can bend both ways.
     std::optional<std::array<QPointF, 2>> _bend_points;
+    // 折线只存中间顶点，首尾位置和箭头样式沿用普通箭头。
+    QPolygonF corners;
     qreal base_width;
     QColor color;
     QString _arrow_style;

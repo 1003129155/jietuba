@@ -91,6 +91,23 @@ void CanvasScene::preset_selection(const QRectF &rect) {
 
 void CanvasScene::activate_tool(const QString &tool_id) { tool_controller->activate(tool_id); }
 
+ArrowTool *CanvasScene::pending_arrow() const {
+    auto *arrow = dynamic_cast<ArrowTool *>(tool_controller->current_tool);
+    return arrow && arrow->pending() ? arrow : nullptr;
+}
+
+bool CanvasScene::cancel_pending_arrow() {
+    auto *arrow = pending_arrow();
+    if (!arrow) return false;
+    arrow->cancel();
+    return true;
+}
+
+void CanvasScene::undo() {
+    if (auto *arrow = pending_arrow()) arrow->undo_point();
+    else if (undo_stack->canUndo()) undo_stack->undo();
+}
+
 void CanvasScene::update_style(const std::optional<QColor> &color, const std::optional<double> &width, const std::optional<double> &opacity) {
     tool_controller->update_style(color, width, opacity);
     if (color) emit cursor_color_update_requested(*color);

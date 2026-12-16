@@ -6,6 +6,7 @@
 #include "pin/pin_toolbar.h"
 #include "pin/pin_window.h"
 #include "canvas/smart_edit_controller.h"
+#include "canvas/scene.h"
 #include "canvas/undo.h"
 #include "settings/tool_settings.h"
 #include <QApplication>
@@ -90,7 +91,7 @@ bool PinHandlerBase::handle_shared(PinWindow *pin, QInputEvent *event) {
     const bool undo = match(event, "inapp_undo");
     if (undo || match(event, "inapp_redo")) {
         if (!pin->canvas || pin->thumbnail_mode()) return false;
-        if (undo) pin->canvas->undo_stack->undo();
+        if (undo) pin->canvas->scene->undo();
         else pin->canvas->undo_stack->redo();
         return true;
     }
@@ -130,6 +131,7 @@ bool PinEditShortcutHandler::handle_key(QInputEvent *event) {
     // Copy, copy text, toolbar (closing it also leaves editing), reset size.
     if (handle_shared(pin, event)) return true;
     if (key == Qt::Key_Escape) {
+        if (pin->canvas->scene->cancel_pending_arrow()) return true;
         if (clear_text_selection(pin)) return true;
         pin->stop_drawing();
         return true;

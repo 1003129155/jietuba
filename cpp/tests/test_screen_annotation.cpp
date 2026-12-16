@@ -465,6 +465,25 @@ private slots:
         get_tool_settings_manager()->set_app_setting("annotation_toolbar_layout", "");
     }
 
+    void clearingTheBoardDropsTheUnfinishedArrow() {
+        auto &annotation = start();
+        annotation.select_tool("arrow");
+        auto *view = annotation.view();
+        draw_stroke(view, QPoint(110, 230), QPoint(110, 230));
+        QVERIFY(annotation.can_undo());
+        annotation.undo();
+        QVERIFY(!annotation.can_undo());
+        draw_stroke(view);
+        draw_stroke(view, QPoint(110, 230), QPoint(110, 230));
+        send_mouse(view->viewport(), QEvent::MouseMove, QPoint(320, 230), Qt::NoButton);
+        QVERIFY(view->scene_obj()->pending_arrow());
+        annotation.clear_drawings();
+        QVERIFY(!view->scene_obj()->pending_arrow());
+        QCOMPARE(drawing_count(view), 0);
+        annotation.undo();
+        QCOMPARE(drawing_count(view), 1);
+    }
+
     void toolSelectionStartsDrawing() {
         auto &annotation = start();
         auto *toolbar = annotation.toolbar();

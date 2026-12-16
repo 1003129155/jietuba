@@ -9,6 +9,7 @@
 #include <optional>
 
 namespace jietuba {
+class ArrowTool;
 class BackgroundItem;
 class CanvasView;
 class SelectionItem;
@@ -42,6 +43,9 @@ public:
     // An already confirmed selection, shown and announced like a dragged one.
     void preset_selection(const QRectF &rect);
     void activate_tool(const QString &tool_id);
+    ArrowTool *pending_arrow() const;
+    bool cancel_pending_arrow();
+    void undo();
     // Single entry for colour/width/opacity; emits the cursor refresh signals.
     void update_style(const std::optional<QColor> &color = std::nullopt, const std::optional<double> &width = std::nullopt,
                       const std::optional<double> &opacity = std::nullopt);

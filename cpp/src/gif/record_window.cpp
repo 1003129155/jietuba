@@ -130,7 +130,7 @@ void GifRecordWindow::connect_record_toolbar() {
     // Drawing tools.
     connect(tb, &RecordToolbar::tool_selected, this, &GifRecordWindow::on_drawing_tool_selected);
     connect(tb, &RecordToolbar::deactivate_requested, this, &GifRecordWindow::on_drawing_deactivate);
-    connect(tb, &RecordToolbar::undo_requested, this, [this] { drawing_view_->undo_stack()->undo(); });
+    connect(tb, &RecordToolbar::undo_requested, this, [this] { drawing_view_->scene_obj()->undo(); });
     connect(tb, &RecordToolbar::redo_requested, this, [this] { drawing_view_->undo_stack()->redo(); });
     connect(tb, &RecordToolbar::color_changed, this, &GifRecordWindow::on_drawing_color_changed);
     connect(tb, &RecordToolbar::width_changed, this, &GifRecordWindow::on_drawing_width_changed);

@@ -821,6 +821,144 @@ private slots:
         QCOMPARE(config_->get_setting("rect", "corner_radius").toLongLong(), 0);
     }
 
+    void clickedArrowIsOneEditablePolyline() {
+        auto [scene, view] = canvas("arrow");
+        const QPointF a(70, 60), b(220, 60), c(220, 160), d(340, 160), e(340, 290);
+        gesture(view, a, a, 0);
+        QVERIFY(scene->pending_arrow());
+        for (const auto &point : {b, c, d, e}) {
+            send(view, QEvent::MouseMove, point, Qt::NoButton);
+            gesture(view, point, point, 0);
+        }
+        QCOMPARE(scene->undo_stack->count(), 0);
+        QCOMPARE(items_of<ArrowItem>(scene).size(), 1);
+        auto *arrow = items_of<ArrowItem>(scene).first();
+        send(view, QEvent::MouseMove, QPointF(430, 290), Qt::NoButton);
+        QVERIFY(arrow->path().contains(QPointF(380, 290)));
+        QTest::mouseClick(view->viewport(), Qt::RightButton, Qt::NoModifier, view->mapFromScene(QPointF(430, 290)));
+        QVERIFY(!scene->pending_arrow());
+        QCOMPARE(scene->undo_stack->count(), 1);
+        QCOMPARE(arrow->start_pos, a);
+        QCOMPARE(arrow->end_pos, e);
+        const QPolygonF corners{b, c, d};
+        QCOMPARE(arrow->corners, corners);
+        const auto path = arrow->path();
+        for (const auto &point : {QPointF(140, 60), QPointF(220, 120), QPointF(270, 160), QPointF(340, 200)})
+            QVERIFY(path.contains(point));
+        QVERIFY(!path.contains(QPointF(380, 290)));
+        QVERIFY(!arrow->shape().contains(QPointF(160, 130)));
+        auto *editor = view->smart_edit_controller->layer_editor.get();
+        const auto turns = handles_of(*editor, HandleType::ARROW_BEND);
+        QCOMPARE(turns.size(), size_t(3));
+        QVERIFY(!handle_of(*editor, HandleType::ARROW_CONTROL));
+        const QPointF moved(170, 225);
+        gesture(view, handle_point(view, turns[1]), moved);
+        QCOMPARE(arrow->corners.at(1), moved);
+        QVERIFY(arrow->path().contains(moved));
+        scene->undo();
+        QCOMPARE(arrow->path(), path);
+        scene->undo();
+        QVERIFY(items_of<ArrowItem>(scene).isEmpty());
+        scene->undo_stack->redo();
+        scene->undo_stack->redo();
+        QCOMPARE(arrow->corners.at(1), moved);
+        view->smart_edit_controller->select_item(arrow);
+        gesture(view, e, e + QPointF(30, 0));
+        QCOMPARE(arrow->end_pos, e + QPointF(30, 0));
+        gesture(view, a, a + QPointF(0, 30));
+        QCOMPARE(arrow->start_pos, a + QPointF(0, 30));
+        QCOMPARE(arrow->corners.at(1), moved);
+    }
+
+    void arrowClicksSnapAndUndoBeforeTheCanvas() {
+        const auto restore = qScopeGuard([this, step = config_->get_shift_line_angle()] { config_->set_shift_line_angle(step); });
+        config_->set_shift_line_angle(90);
+        auto [scene, view] = canvas("arrow");
+        put_rect(scene);
+        const QPointF a(70, 200), b(220, 215), c(235, 300);
+        gesture(view, a, a, 0);
+        gesture(view, b, b, 0, Qt::ShiftModifier);
+        gesture(view, c, c, 0, Qt::ShiftModifier);
+        const auto arrows = items_of<ArrowItem>(scene);
+        QCOMPARE(arrows.size(), 1);
+        QCOMPARE(arrows.first()->corners, QPolygonF{QPointF(220, 200)});
+        QCOMPARE(arrows.first()->end_pos, QPointF(220, 300));
+        scene->undo();
+        QCOMPARE(arrows.first()->end_pos, QPointF(220, 200));
+        send(view, QEvent::MouseMove, QPointF(250, 340), Qt::NoButton);
+        scene->activate_tool("pen");
+        QCOMPARE(arrows.first()->end_pos, QPointF(220, 200));
+        QVERIFY(arrows.first()->corners.isEmpty());
+        QCOMPARE(scene->undo_stack->index(), 2);
+        scene->undo();
+        QCOMPARE(items_of<RectItem>(scene).size(), 1);
+    }
+
+    void shortArrowDragsStillCancelAndClicksTolerateJitter() {
+        auto [scene, view] = canvas("arrow");
+        const QPointF a(70, 60);
+        for (int steps : {0, 5}) {
+            gesture(view, a, a + QPointF(9, 0), steps);
+            QVERIFY(!scene->pending_arrow());
+            QVERIFY(items_of<ArrowItem>(scene).isEmpty());
+            QCOMPARE(scene->undo_stack->count(), 0);
+        }
+        gesture(view, a, a + QPointF(1, 0));
+        QVERIFY(scene->pending_arrow());
+        QVERIFY(scene->cancel_pending_arrow());
+        // 快拖可能没有中间移动事件，松手位置仍应决定箭头长度。
+        gesture(view, a, a + QPointF(10, 0), 0);
+        QCOMPARE(scene->undo_stack->count(), 1);
+        auto *arrow = items_of<ArrowItem>(scene).value(0);
+        QVERIFY(arrow);
+        QCOMPARE(arrow->end_pos, a + QPointF(10, 0));
+        QVERIFY(!arrow->path().isEmpty());
+    }
+
+    void incompleteArrowLeavesNoItemOrUndoStep() {
+        auto [scene, view] = canvas("arrow");
+        const QPointF a(60, 60), b(240, 110);
+        for (int i = 0; i < 12; ++i) {
+            gesture(view, a, a, 0);
+            send(view, QEvent::MouseMove, b, Qt::NoButton);
+            TrackedPointer draft(items_of<ArrowItem>(scene).value(0));
+            QVERIFY(draft);
+            if (i % 3 == 0) scene->undo();
+            else if (i % 3 == 1) QTest::mouseClick(view->viewport(), Qt::RightButton);
+            else {
+                gesture(view, b, b, 0);
+                QVERIFY(scene->cancel_pending_arrow());
+            }
+            QVERIFY(!draft);
+            QVERIFY(!scene->pending_arrow());
+            QCOMPARE(scene->undo_stack->count(), 0);
+        }
+        // 已经拖出又拉回起点仍按短拖动取消，不进入连续落点。
+        send(view, QEvent::MouseButtonPress, a);
+        send(view, QEvent::MouseMove, b);
+        send(view, QEvent::MouseButtonRelease, a, Qt::NoButton);
+        QVERIFY(!scene->pending_arrow());
+        QVERIFY(items_of<ArrowItem>(scene).isEmpty());
+        gesture(view, a, b);
+        QCOMPARE(scene->undo_stack->count(), 1);
+        QVERIFY(!scene->pending_arrow());
+        QVERIFY(items_of<ArrowItem>(scene).first()->corners.isEmpty());
+    }
+
+    void polylineArrowFollowsTheEndSegments() {
+        ArrowItem arrow(QPointF(80, 100), QPointF(80, 100), QPen(RED, 4));
+        arrow.corners = {QPointF(260, 100), QPointF(260, 230), QPointF(80, 230)};
+        for (const auto &style : ArrowItem::STYLES) {
+            arrow.set_arrow_style(style);
+            QVERIFY2(arrow.shape().contains(QPointF(260, 150)), qPrintable(style));
+            QVERIFY2(arrow.shape().contains(QPointF(80, 160)), qPrintable(style));
+            QVERIFY(!arrow.shape().contains(QPointF(160, 160)));
+        }
+        arrow.set_arrow_style("triangle");
+        QVERIFY(arrow.path().contains(QPointF(84, 112)));
+        QVERIFY(!arrow.path().contains(QPointF(92, 104)));
+    }
+
     void arrowEndpointsAndControlPointDrag() {
         auto [scene, view] = canvas("arrow");
         auto *arrow = new ArrowItem(QPointF(100, 100), QPointF(300, 100), QPen(RED, 4));

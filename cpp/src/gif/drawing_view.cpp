@@ -79,11 +79,12 @@ bool GifDrawingShortcutHandler::handle_key(QInputEvent *event) {
     // Mouse events have no key (Key_unknown), so the key-only branches skip them.
     const int key = event_key(event);
     if (key == Qt::Key_Escape) {
+        if (view_->scene_obj()->cancel_pending_arrow()) return true;
         view_->request_tool("cursor");
         return true;
     }
     if (match(event, "inapp_undo")) {
-        view_->undo_stack()->undo();
+        view_->scene_obj()->undo();
         return true;
     }
     if (match(event, "inapp_redo")) {
@@ -155,6 +156,7 @@ void GifDrawingView::set_passthrough(bool enable) {
 }
 
 void GifDrawingView::clear_all() {
+    gif_scene_->cancel_pending_arrow();
     // Only annotations (top-level tracked items) go; tool helpers such as the brush indicator stay
     // because their tools keep using them. References keep the removed items alive until the
     // undo stack lets go of its own.

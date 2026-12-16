@@ -199,6 +199,7 @@ void EditItemCommand::apply_state(const QVariantMap &state) {
             if (bends.size() == 2 && is_point(bends[0]) && is_point(bends[1])) arrow->_bend_points = std::array<QPointF, 2>{{bends[0].toPointF(), bends[1].toPointF()}};
             else arrow->_bend_points.reset();
         }
+        if (state.contains("corners")) arrow->corners = state.value("corners").value<QPolygonF>();
         const auto style = state.value("arrow_style"); if (style.isValid() && !style.isNull()) arrow->_arrow_style = style.toString();
     }
     if (auto *line = dynamic_cast<LineItem *>(item)) {
