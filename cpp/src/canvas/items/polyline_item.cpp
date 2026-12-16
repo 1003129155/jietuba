@@ -28,13 +28,7 @@ void PolylineItem::remove_point(qsizetype index) {
     update_geometry();
 }
 
-void PolylineItem::update_geometry() {
-    QPainterPath filled;
-    const auto outline = arrow_shape::polyline_path(points_, _arrow_style, base_width, &filled);
-    if (filled.isEmpty()) hit_path_.reset();
-    else hit_path_ = filled;
-    setPath(outline);
-}
+void PolylineItem::update_geometry() { set_body(arrow_shape::polyline_body(points_, _arrow_style, base_width)); }
 
 void PolylineItem::write_geometry(QVariantMap &state) const {
     QVariantList list;

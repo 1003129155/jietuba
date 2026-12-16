@@ -1412,11 +1412,9 @@ private slots:
         QTest::addColumn<QString>("style");
         QTest::addColumn<QPointF>("control");
         QTest::addColumn<double>("tolerance");
-        // A lopsided bend is tight near one end, where the single bend's quadratic edges run
-        // thin; the stored curve keeps the full width there.
         for (const char *style : {"single", "double", "line_double", "bar_arrow"}) {
             QTest::newRow(qPrintable(QString("%1 even").arg(style))) << QString(style) << QPointF(200, 60) << .5;
-            QTest::newRow(qPrintable(QString("%1 lopsided").arg(style))) << QString(style) << QPointF(110, 70) << 2.0;
+            QTest::newRow(qPrintable(QString("%1 lopsided").arg(style))) << QString(style) << QPointF(110, 70) << .5;
         }
     }
 
@@ -1429,7 +1427,7 @@ private slots:
         ArrowItem stored(QPointF(40, 150), QPointF(360, 150), QPen(RED, 6), style);
         stored.set_control_point(control);
         const auto bends = stored.bend_points();
-        // Offered on the drawn shaft, not on the curve the heads are trimmed from.
+        // Offered on the drawn shaft.
         QVERIFY(single.path().contains(bends[0]));
         QVERIFY(single.path().contains(bends[1]));
         stored.set_bend_point(0, bends[0]);
@@ -1913,7 +1911,8 @@ private slots:
         QVERIFY(arrow.contains(QPointF(98, 0)));
         QVERIFY(!arrow.contains(QPointF(101, 0)));
         QCOMPARE(arrow, ArrowItem(QPointF(14, 0), QPointF(100, 0), QPen(RED, 4), "single").path());
-        QCOMPARE(number.boundingRect().right(), 100 + NumberItem::CLICK_MARGIN);
+        // The head's rounded tip reaches the tip to within a few hundredths of a pixel.
+        QVERIFY(qAbs(number.boundingRect().right() - (100 + NumberItem::CLICK_MARGIN)) < .05);
         QVERIFY(number.shape().contains(QPointF(60, 0)));
         number.apply_extras_state({{"arrow_style", "line"}});
         QCOMPARE(number.arrow_style(), QString("line"));

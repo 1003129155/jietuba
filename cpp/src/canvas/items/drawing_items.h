@@ -1,5 +1,6 @@
 #pragma once
 #include "canvas/items/annotation_kind.h"
+#include "canvas/items/arrow_shape.h"
 #include "canvas/items/item_reference.h"
 #include <QGraphicsPathItem>
 #include <QGraphicsRectItem>
@@ -164,7 +165,8 @@ public:
     // Turns the pointer off and remembers it, or back on where it was last (pointing away from the label at first).
     void toggle_arrow();
     // Outline of the pointer, before the circle is drawn over its root.
-    QPainterPath pointer_path() const;
+    QPainterPath pointer_path() const { return pointer_body().outline; }
+    const arrow_shape::Body &pointer_body() const;
 
     NumberLabel *label() const { return label_; }
     QString label_text() const;
@@ -211,7 +213,7 @@ private:
     QString label_font_family_, arrow_style_ = ARROW_STYLES.front();
     int label_size_level_ = DEFAULT_LABEL_SIZE_LEVEL;
     bool label_outline_ = false, label_guide_ = false;
-    mutable std::optional<QPainterPath> pointer_cache_;
+    mutable std::optional<arrow_shape::Body> pointer_cache_;
 };
 
 // Text a number carries beside it. A child of the number, so it moves, hides and goes with it;

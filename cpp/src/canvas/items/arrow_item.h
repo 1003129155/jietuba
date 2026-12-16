@@ -29,10 +29,5 @@ public:
 private:
     struct Frame { QPointF start, end, mid, u_start, u_end; qreal length; };
     std::optional<Frame> frame() const;
-    static QPainterPath shaft_path(const QPointF &a, const QPointF &b, const QPointF &mid,
-        const QPointF &u_a, const QPointF &u_b, qreal w_a, qreal w_b, const QPointF &chord);
-    std::pair<QPointF, QPointF> bend_tangents(const Frame &, qreal trim_start, qreal trim_end) const;
-    static QPainterPath bend_shaft_path(const QPointF &a, const QPointF &b, const QPointF &mid, const std::array<QPointF, 2> &bends,
-        const QPointF &u_a, const QPointF &u_b, qreal w_a, qreal w_b);
 };
 }
