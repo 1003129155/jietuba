@@ -38,6 +38,8 @@ bool PolylineDraft::press(const QPointF &pos, Qt::MouseButton button, const QPen
     if (button != Qt::LeftButton) return true;
     nodes_ = {pos};
     cursor_ = pos;
+    // Shift let go between lines never reaches the tool; a new line starts from the key's state.
+    snap_ = false;
     snap_step_ = shift_line_angle(ctx);
     item_ = new PolylineItem({pos, pos}, pen, style);
     ctx.scene->addItem(item_);

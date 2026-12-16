@@ -1272,6 +1272,36 @@ private slots:
         QCOMPARE(items_of<RectItem>(scene).size(), 1);
     }
 
+    // Shift pressed during a drag and let go after the mouse leaves the next arrow unsnapped.
+    void shiftLetGoAfterAnArrowDoesNotSnapTheNextOne() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        const int angle = config_->get_shift_line_angle();
+        const auto restore_angle = qScopeGuard([this, angle] { config_->set_shift_line_angle(angle); });
+        config_->set_shift_line_angle(90);
+        auto [scene, view] = polyline_canvas();
+        const auto shift = [view = view](bool down) {
+            QKeyEvent event(down ? QEvent::KeyPress : QEvent::KeyRelease, Qt::Key_Shift, down ? Qt::ShiftModifier : Qt::NoModifier);
+            QApplication::sendEvent(view, &event);
+        };
+        send(view, QEvent::MouseButtonPress, QPointF(70, 200));
+        send(view, QEvent::MouseMove, QPointF(150, 210));
+        send(view, QEvent::MouseMove, QPointF(220, 215));
+        shift(true);
+        send(view, QEvent::MouseButtonRelease, QPointF(220, 215), Qt::NoButton);
+        shift(false);
+        QCOMPARE(items_of<PolylineItem>(scene).size(), 1);
+        QCOMPARE(items_of<PolylineItem>(scene).first()->points(), (QList<QPointF>{{70, 200}, {220, 200}}));
+        send(view, QEvent::MouseButtonPress, QPointF(70, 100));
+        send(view, QEvent::MouseMove, QPointF(150, 110));
+        send(view, QEvent::MouseMove, QPointF(220, 130));
+        send(view, QEvent::MouseButtonRelease, QPointF(220, 130), Qt::NoButton);
+        QCOMPARE(items_of<PolylineItem>(scene).size(), 2);
+        bool found = false;
+        for (auto *line : items_of<PolylineItem>(scene))
+            found = found || line->points() == QList<QPointF>{{70, 100}, {220, 130}};
+        QVERIFY(found);
+    }
+
     // A drag shorter than the minimum is dropped; a click that wobbles a pixel is still a click.
     void aShortPolylineDragIsDroppedAndAClickToleratesJitter() {
         const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
