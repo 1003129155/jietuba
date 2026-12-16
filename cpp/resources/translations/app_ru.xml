@@ -7917,7 +7917,7 @@ Make sure gifrecorder is installed correctly.</source>
         </message>
         <message>
             <source>Release Text Recognition Models When Idle</source>
-            <translation>Выгружать модели распознавания текста в простое</translation>
+            <translation>Выгружать модели OCR в простое</translation>
         </message>
         <message>
             <source>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</source>
