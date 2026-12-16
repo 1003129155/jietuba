@@ -21,9 +21,10 @@ struct LayoutProfile {
     QSet<QString> default_more;
     QSet<QString> locked;
     QString setting_key;
+    QSet<QString> reorder_only = {};  // Always visible, but movable in the layout dialog.
     QString default_mode(const QString &key) const { return default_more.contains(key) ? MORE : SHOW; }
 };
-// Confirm is always shown and not adjustable: a capture must always have a way to finish.
+// Confirm can move but must stay on the toolbar so a capture always has a way to finish.
 extern const LayoutProfile SCREENSHOT;
 // Pins have none of the capture-only buttons (long screenshot, recording, cancel, pin, confirm) and add copy.
 // The buttons shown by default and their order match the capture default, so a button is found in the same place.

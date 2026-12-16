@@ -68,8 +68,12 @@ ToolbarLayoutDialog::ToolbarLayoutDialog(const QJsonArray &layout, const QMap<QS
     setStaysOnTop();
     list_ = new ReorderableRowList(body());
     // Locked buttons get no disabled row; only adjustable buttons have one.
-    for (const auto &key : profile.order)
-        if (!profile.locked.contains(key)) rows_[key] = new ToolbarLayoutRow(key, icons.value(key));
+    for (const auto &key : profile.order) {
+        if (profile.locked.contains(key)) continue;
+        auto *row = new ToolbarLayoutRow(key, icons.value(key));
+        if (profile.reorder_only.contains(key)) row->combo->setEnabled(false);
+        rows_[key] = row;
+    }
     bodyLayout()->addWidget(list_, 1);
     bodyLayout()->addSpacing(dialog_scaled(8));
     bodyLayout()->addWidget(dialog_hint(body(), tld_tr("Drag the handle to reorder. Use the drop-down to change visibility.")));
@@ -99,7 +103,7 @@ QJsonArray ToolbarLayoutDialog::entries() const {
 void ToolbarLayoutDialog::fill(const QJsonArray &layout) {
     const auto normalized = toolbar_layout::normalize_layout(layout, profile_);
     locked_slots_.clear();
-    int editable_index = 0;
+    QList<DraggableRow *> rows;
     for (int index = 0; index < normalized.size(); ++index) {
         const auto entry = normalized[index].toArray();
         const auto key = entry[0].toString();
@@ -108,9 +112,10 @@ void ToolbarLayoutDialog::fill(const QJsonArray &layout) {
             continue;
         }
         auto *row = rows_[key];
-        list_->add_row(row, editable_index++);
+        rows.append(row);
         row->set_mode(entry[1].toString());
     }
+    list_->set_rows(rows);
 }
 
 void ToolbarLayoutDialog::fit_height_to_rows() {

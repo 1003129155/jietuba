@@ -887,8 +887,7 @@ void Toolbar::position_near_rect(const QRectF &rect, QWidget *parent_widget) {
     const int panel_extra = max_panel_height();
     const auto screen_rect = screen_by_center(global_rect)->geometry();
     const int margin = scaled(10);
-    // Below, aligned to the right edge of "Confirm" rather than the whole toolbar, so
-    // the pointer still lands on "Confirm" on release.
+    // Align the last visible action (Confirm by default), excluding the "..." handle.
     const int more_w = button_widths_.value("more", 0);
     int x = global_rect.right() - toolbar_w + more_w + scaled(BASE_RIGHT_NUDGE);
     int y = global_rect.bottom() + margin;

@@ -52,7 +52,7 @@ const QStringList &default_order() {
     return order;
 }
 // Later, rarely used features are folded by default so the default toolbar does not keep growing.
-const LayoutProfile SCREENSHOT{default_order(), {"quick_save", "upload", "scan_code", "formula_recognize", "spotlight", "watermark"}, {"confirm"}, SETTING_KEY};
+const LayoutProfile SCREENSHOT{default_order(), {"quick_save", "upload", "scan_code", "formula_recognize", "spotlight", "watermark"}, {}, SETTING_KEY, {"confirm"}};
 const LayoutProfile PIN{
     {"save", "quick_save", "upload", "copy", "screenshot_translate",
      "pen", "highlighter", "mosaic", "spotlight", "watermark", "arrow", "number", "rect", "ellipse", "text",
@@ -91,7 +91,7 @@ QJsonArray normalize_layout(const QJsonValue &entries, const LayoutProfile &prof
         if (!order.contains(key) || seen.contains(key)) continue;
         seen.insert(key);
         auto mode = entry[1].toString();
-        if (profile.locked.contains(key)) mode = SHOW;
+        if (profile.locked.contains(key) || profile.reorder_only.contains(key)) mode = SHOW;
         else if (mode != SHOW && mode != MORE && mode != HIDE) mode = profile.default_mode(key);
         result.append(QJsonArray{key, mode});
     }
