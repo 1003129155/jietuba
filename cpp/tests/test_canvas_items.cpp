@@ -4,6 +4,7 @@
 #include "canvas/items/arrow_item.h"
 #include "canvas/items/background_item.h"
 #include "canvas/items/drawing_items.h"
+#include "canvas/items/item_clone.h"
 #include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
 #include "canvas/items/polyline_item.h"
@@ -1141,6 +1142,21 @@ private slots:
         QVERIFY(item.set_visual_opacity(.5));
         QVERIFY(std::abs(item.get_visual_opacity().value_or(0) - .5) < .01);
         QCOMPARE(PolylineItem({{0, 0}, {10, 0}}, QPen(Qt::red, 4), "nonsense").arrow_style(), ArrowItem::STYLE_SINGLE);
+    }
+
+    void aCopiedArrowKeepsAScaledWidth() {
+        QGraphicsScene scene;
+        ArrowItem arrow({0, 0}, {100, 0}, QPen(Qt::red, 3));
+        PolylineItem polyline({{0, 0}, {100, 0}, {100, 100}}, QPen(Qt::red, 3));
+        for (ArrowStyledItem *item : std::initializer_list<ArrowStyledItem *>{&arrow, &polyline}) {
+            item->scale_stroke_width(1.25);
+            QCOMPARE(item->base_width, 3.75);
+            std::unique_ptr<QGraphicsItem> copy(clone_graphics_item(item, &scene));
+            auto *styled = dynamic_cast<ArrowStyledItem *>(copy.get());
+            QVERIFY(styled);
+            QCOMPARE(styled->base_width, 3.75);
+            QCOMPARE(styled->path(), item->path());
+        }
     }
 
     void aHoveredPolylineShowsADashedLineThroughItsPoints() {

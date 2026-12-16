@@ -44,13 +44,18 @@ QGraphicsItem *clone_graphics_item(QGraphicsItem *item, QGraphicsScene *target_s
         const QPen pen(QColor(arrow->color), arrow->base_width);
         const auto arrow_style = arrow->_arrow_style.isEmpty() ? QString("single") : arrow->_arrow_style;
         auto *cloned = new ArrowItem(arrow->start_pos, arrow->end_pos, pen, arrow_style);
+        // A pen carries a rounded width; a toolbar-scaled arrow has a fractional one.
+        cloned->set_stroke_width(arrow->base_width);
         // Only a moved control point carries a curve.
         if (arrow->_control_modified) cloned->set_control_point(arrow->control_pos());
         if (arrow->has_bend_points()) cloned->set_bend_points(arrow->_bend_points);
         return cloned;
     }
-    if (auto *polyline = dynamic_cast<PolylineItem *>(item))
-        return new PolylineItem(polyline->points(), QPen(QColor(polyline->color), polyline->base_width), polyline->_arrow_style);
+    if (auto *polyline = dynamic_cast<PolylineItem *>(item)) {
+        auto *cloned = new PolylineItem(polyline->points(), QPen(QColor(polyline->color), polyline->base_width), polyline->_arrow_style);
+        cloned->set_stroke_width(polyline->base_width);
+        return cloned;
+    }
     if (auto *text = dynamic_cast<TextItem *>(item)) {
         auto *cloned = new TextItem(text->toPlainText(), text->pos(), QFont(text->font()), QColor(text->defaultTextColor()), text->always_on_top);
         // The source's layout width, so the text does not unfold into one line.
