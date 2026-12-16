@@ -322,7 +322,7 @@ Text recognition management with two engines: the OCR built into the Windows Sni
 ocr/
 ├── ocr_manager.h/.cpp        # OCRManager — engine choice, loading, release, unified recognition interface
 ├── ocr_line_geometry.h/.cpp  # Reading frame and character positions of a recognized line, estimated from character widths when the engine gives none
-├── formula_recognizer.h/.cpp # On-demand formula recognition thread and idle model release
+├── formula_recognizer.h/.cpp # On-demand formula recognition thread; loads the model per request and unloads it afterwards
 ├── ppocr_models.h/.cpp       # OCR models, built-in catalog, import, removal and download via the updater
 ├── snipping_tool_ocr.h/.cpp  # SnippingToolOcr — locate the Snipping Tool, copy its OCR files, pad and recognize
 └── bundled_runtime.h/.cpp    # bundled_runtime — the onnxruntime.dll embedded in the Full exe, written into models/ at startup when missing or unusable
@@ -334,7 +334,7 @@ ocr/
 - Settings offer Auto / Windows Snipping Tool / PP-OCR; Auto uses the Snipping Tool when it is installed, otherwise PP-OCR
 - Snipping Tool OCR: calls the recognition components bundled with Windows 11 Snipping Tool, with languages including Korean, Russian and Thai; requires working local Snipping Tool OCR components
 - PP-OCR: the ppocr_rust engine (Rust + ONNX Runtime, PP-OCR det + rec), independent of the system Snipping Tool; Full includes the runtime and default models, while Lite can download them in Settings
-- Pix2Text-MFR INT8 runs on demand with ONNX Runtime and a per-image KV cache. The worker exits and releases its model sessions after about 30 seconds of inactivity.
+- Pix2Text-MFR INT8 runs on demand with ONNX Runtime and a per-image KV cache. Each recognition loads the model and releases it as soon as the result is ready.
 - PP-OCR models: the Full package includes PP-OCRv6 small; Manage OCR Models in the settings downloads others from a built-in catalog (PP-OCRv6 tiny/medium, PP-OCRv5, and Korean, Latin, Cyrillic, Thai, and Greek recognition) with fixed SHA-256 hashes, or adds local ONNX models after a test recognition. Models live in `models/` next to the program; a selected model that is missing is reported, not replaced by another
 - Recognition and release are mutually exclusive; switching engines releases the old one, and the new one loads on the next recognition
 - Singleton pattern, unified recognition interface
@@ -742,7 +742,7 @@ tests/
 ├── test_logger.cpp                # Logging
 ├── test_main_app.cpp              # Main app: tray, hotkeys, capture flow and global input (desktop test)
 ├── test_msaa_element_finder.cpp   # Point query and first-frame selection
-├── test_formula_recognizer.cpp    # Formula recognition, cancellation and idle thread expiry
+├── test_formula_recognizer.cpp    # Formula recognition, cancellation, timeout and per-request model unload
 ├── test_ocr_manager.cpp           # OCR engine and model management
 ├── test_parity.cpp                # Selection state, last region, toolbar layout, scale rounding, setting defaults and persistence
 ├── test_pin.cpp                   # Pin: rotation, OCR coordinate mapping and window behaviour
