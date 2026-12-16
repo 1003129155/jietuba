@@ -2373,9 +2373,10 @@ private slots:
                         QVERIFY2(card->contentLabel->height() >= card->contentLabel->heightForWidth(card->contentLabel->width()), qPrintable(where + ": the caption is cut"));
                         for (auto *combo : card->findChildren<ComboBox *>()) {
                             const QFontMetrics metrics(combo->font());
+                            const int field = combo->text_rect().width();
                             for (int index = 0; index < combo->count(); ++index) {
-                                const int needs = metrics.horizontalAdvance(combo->itemText(index)) + widget_scaled(combo, 2 * INPUT_PADDING_H + 18);
-                                QVERIFY2(combo->width() >= needs, qPrintable(QString("%1: %2 needs %3, has %4").arg(where, combo->itemText(index)).arg(needs).arg(combo->width())));
+                                const int needs = metrics.horizontalAdvance(combo->itemText(index));
+                                QVERIFY2(field >= needs, qPrintable(QString("%1: %2 needs %3, has %4").arg(where, combo->itemText(index)).arg(needs).arg(field)));
                             }
                         }
                         for (auto *slider : card->findChildren<ValueSlider *>()) {
@@ -4555,14 +4556,61 @@ private slots:
                 QVERIFY(card);
                 if (combo->width() < combo->sizeHint().width())
                     problems << QString("%1: the dropdown is %2 wide, needs %3").arg(where).arg(combo->width()).arg(combo->sizeHint().width());
+                const int field = static_cast<ComboBox *>(combo)->text_rect().width();
                 const QFontMetrics metrics(combo->font());
                 for (int i = 0; i < combo->count(); ++i)
-                    if (metrics.horizontalAdvance(combo->itemText(i)) > combo->width()) problems << where + ": " + combo->itemText(i) + " does not fit the dropdown";
+                    if (metrics.elidedText(combo->itemText(i), Qt::ElideRight, field) != combo->itemText(i))
+                        problems << QString("%1: %2 is cut in a %3 px field").arg(where, combo->itemText(i)).arg(field);
                 if (card->titleLabel->width() < card->titleLabel->sizeHint().width()) problems << where + ": the title is cut";
                 if (card->layout()->totalMinimumSize().width() > card->width()) problems << where + ": the card needs more width than it has";
                 if (dialog.width() != dialog.minimumWidth()) problems << where + ": the window grew";
             }
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    // A dropdown as wide as it asks for shows each of its entries whole, in every language and window scale:
+    // the entries ending in a full-width bracket are wider than their ink, by which Qt sizes the box.
+    void dropdownsShowEachEntryWholeInEveryLanguage() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        auto &scale = get_dialog_scale();
+        const int percent_before = scale.percent();
+        const QString language = I18nManager::get_current_language();
+        const auto restore = qScopeGuard([&scale, percent_before, language] {
+            scale.set_percent(percent_before);
+            I18nManager::load_language(language);
+        });
+        const std::pair<int, const char *> pages[] = {{1, "capture"}, {11, "pin"}, {12, "screen_annotation"}, {2, "clipboard"}, {4, "translation"},
+                                                      {3, "appearance"}, {13, "tray"}, {5, "log"}, {6, "other"}, {8, "about"}, {10, "mouse"}, {9, "hotkey"}};
+        QStringList problems;
+        int checked = 0;
+        for (const int percent : {100, 150, 200})
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+                scale.set_percent(percent);
+                QVERIFY(I18nManager::load_language(code));
+                SettingsDialog dialog(config_, config_->get_hotkey());
+                dialog.fit_to_available({4000, dialog.height()});
+                dialog.build_all_pages();
+                dialog.resize(0, dialog.height());
+                dialog.show();
+                for (const auto &[index, route] : pages) {
+                    dialog.on_nav_changed(index, route);
+                    QApplication::processEvents();
+                    for (auto *combo : dialog.content_stack->currentWidget()->findChildren<ComboBox *>()) {
+                        // Narrower boxes, as on the mouse page, are sized by their column and elide by design.
+                        if (!combo->isVisible() || !combo->chevronVisible() || combo->width() < combo->sizeHint().width()) continue;
+                        ++checked;
+                        const QFontMetrics metrics(combo->font());
+                        const int field = combo->text_rect().width();
+                        for (int i = 0; i < combo->count(); ++i)
+                            if (metrics.horizontalAdvance(combo->itemText(i)) > field)
+                                problems << QString("%1 at %2%, %3: %4 needs %5, has %6").arg(code).arg(percent).arg(route, combo->itemText(i))
+                                                .arg(metrics.horizontalAdvance(combo->itemText(i))).arg(field);
+                    }
+                }
+            }
+        QVERIFY(checked > 0);
+        problems.removeDuplicates();
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.mid(0, 20).join('\n')));
     }
 
     // With control detection the excluded programs card and its switch keep their texts whole in every language,

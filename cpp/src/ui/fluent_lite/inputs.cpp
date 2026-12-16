@@ -187,6 +187,15 @@ void ComboBox::setChevronVisible(bool visible) {
     update();
 }
 
+QRect ComboBox::text_rect() const {
+    QStyleOptionComboBox option;
+    initStyleOption(&option);
+    // Qt sizes the box by the ink of the longest entry. Its advance can be wider by the side bearings, up to half a
+    // character for a closing full-width bracket, so the entry may run into the padding before the chevron.
+    const auto field = style()->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, this);
+    return field.adjusted(0, 0, widget_scaled(this, INPUT_PADDING_H), 0);
+}
+
 void ComboBox::paintEvent(QPaintEvent *) {
     QStylePainter painter(this);
     QStyleOptionComboBox option;
@@ -203,7 +212,7 @@ void ComboBox::paintEvent(QPaintEvent *) {
         return;
     }
     if (!text.isEmpty()) {
-        const auto field = style()->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, this);
+        const auto field = text_rect();
         painter.setPen(color);
         painter.drawText(field, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, fontMetrics().elidedText(text, Qt::ElideRight, field.width()));
     }
