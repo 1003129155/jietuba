@@ -118,6 +118,8 @@ public:
     // Mouse clicks opt into toggling back to the cursor; keyboard shortcuts are idempotent.
     void select_tool(const QString &tool_id, bool toggle = false);
     void hide_all_panels();
+    // The strip between the toolbar and an open panel or the "..." popup, which the mouse crosses on its way over.
+    bool in_panel_gap(const QPoint &global_pos) const;
     // A translation is laid over the capture, or no longer: the translate button stays lit
     // and the translation panel takes the place a tool's panel would have.
     void set_translation_shown(bool shown);

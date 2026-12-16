@@ -988,6 +988,22 @@ void Toolbar::showEvent(QShowEvent *event) {
     if (translation_shown_) QTimer::singleShot(0, this, [this] { sync_translation_panel(); });
 }
 
+bool Toolbar::in_panel_gap(const QPoint &global_pos) const {
+    if (!isVisible()) return false;
+    const QRect bar(mapToGlobal(QPoint(0, 0)), size());
+    auto open = panels();
+    if (more_popup_) open.append(more_popup_);
+    for (const QWidget *panel : open) {
+        if (!panel->isVisible()) continue;
+        const QRect rect(panel->mapToGlobal(QPoint(0, 0)), panel->size());
+        const int left = std::max(bar.left(), rect.left()), right = std::min(bar.right(), rect.right());
+        const int top = rect.top() > bar.bottom() ? bar.bottom() + 1 : rect.bottom() + 1;
+        const int bottom = rect.top() > bar.bottom() ? rect.top() - 1 : bar.top() - 1;
+        if (QRect(QPoint(left, top), QPoint(right, bottom)).contains(global_pos)) return true;
+    }
+    return false;
+}
+
 void Toolbar::sync_all_panels_position() {
     for (auto *panel : panels())
         if (panel->isVisible()) sync_panel_position(panel);

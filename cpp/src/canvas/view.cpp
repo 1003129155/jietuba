@@ -994,6 +994,14 @@ void CanvasView::mouseMoveEvent(QMouseEvent *event) {
         apply_tool_cursor();
         return;
     }
+    // Crossing to a toolbar panel counts as off the canvas, or the magnifier flashes in the gap.
+    if (event->buttons() == Qt::NoButton) {
+        if (auto *toolbar = get_active_toolbar(); toolbar && toolbar->in_panel_gap(event->globalPosition().toPoint())) {
+            clear_magnifier_overlay();
+            if (smart_edit_controller) smart_edit_controller->clear_hover();
+            return;
+        }
+    }
     if (text_drag->active) { handle_text_drag_move(scene_pos); return; }
     if (canvas_scene->selection_model->is_confirmed()) { handle_edit_mode_move(event, scene_pos); return; }
     handle_hover_preview(scene_pos);

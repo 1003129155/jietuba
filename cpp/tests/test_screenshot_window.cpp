@@ -2052,6 +2052,28 @@ private slots:
         QVERIFY(toolbar->isVisible());
     }
 
+    // The mouse crosses the gap on its way from the toolbar to the "..." popup; the magnifier stays hidden there.
+    void theMagnifierStaysHiddenInTheGapToTheMorePopup() {
+        auto *window = open_with_selection();
+        auto *toolbar = window->toolbar;
+        auto *magnifier = window->magnifier_overlay;
+        auto *viewport = window->view->viewport();
+        toolbar->more_btn->click();
+        auto *popup = toolbar->more_popup();
+        QVERIFY(popup && popup->isVisible());
+        const QRect bar(toolbar->mapToGlobal(QPoint(0, 0)), toolbar->size());
+        const QRect box(popup->mapToGlobal(QPoint(0, 0)), popup->size());
+        const int gap_y = box.top() > bar.bottom() ? (bar.bottom() + box.top()) / 2 : (box.bottom() + bar.top()) / 2;
+        const QPoint gap = viewport->mapFromGlobal(QPoint(box.center().x(), gap_y));
+        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(120, 100), Qt::NoButton);
+        QVERIFY(magnifier->cursor_scene_pos && magnifier->should_render());
+        send_mouse(window, QEvent::MouseMove, Qt::NoButton, gap, Qt::NoButton);
+        QVERIFY(!magnifier->cursor_scene_pos);
+        // Beside the popup is still the canvas.
+        send_mouse(window, QEvent::MouseMove, Qt::NoButton, viewport->mapFromGlobal(QPoint(bar.left() - 20, gap_y)), Qt::NoButton);
+        QVERIFY(magnifier->cursor_scene_pos);
+    }
+
     // With cross-tool selection on, Ctrl+click takes an item of another tool: the toolbar switches
     // to that tool and shows the item's style.
     void ctrlClickEditsItemsOfOtherTools() {
