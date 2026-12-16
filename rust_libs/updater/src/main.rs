@@ -388,6 +388,7 @@ fn run(command: &str, args: &HashMap<String, String>, id: &str) -> Result<()> {
                 &release.artifact,
                 &zip,
                 &flag,
+                None,
                 |received, total, source| {
                     protocol::emit(
                         "progress",

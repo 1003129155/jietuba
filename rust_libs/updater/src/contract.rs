@@ -108,7 +108,9 @@ pub fn validate_url(url: &str) -> Result<()> {
         code: "source",
         message: "下载地址无效".into(),
     })?;
-    if parsed.scheme() != "https"
+    // 测试用本机的假下载源。
+    let local_test_source = cfg!(test) && parsed.scheme() == "http" && parsed.host_str() == Some("127.0.0.1");
+    if (parsed.scheme() != "https" && !local_test_source)
         || parsed.host_str().is_none()
         || !parsed.username().is_empty()
         || parsed.password().is_some()
