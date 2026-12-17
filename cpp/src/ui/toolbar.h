@@ -20,6 +20,7 @@ class BusyRing;
 class CursorManager;
 class MosaicSettingsPanel;
 class NumberSettingsPanel;
+class OverlayTranslationSession;
 class PaintSettingsPanel;
 class ShapeSettingsPanel;
 class TextSettingsPanel;
@@ -124,9 +125,9 @@ public:
     // and the translation panel takes the place a tool's panel would have.
     void set_translation_shown(bool shown);
     bool translation_shown() const { return translation_shown_; }
-    // The translate button pressed while a translation is shown: closes or reopens its
-    // panel, and takes the place back from a drawing tool's.
-    void toggle_translation_panel();
+    // The translate button and its panel follow session from now on, and the panel's choices go to
+    // it; the capture and the pin each bind their own, once.
+    void bind_translation(OverlayTranslationSession *session);
     TranslationPanel *ensure_translation_panel();
     // The translation is still being worked on: a ring goes around the translate button.
     void set_translation_busy(bool busy);
@@ -226,9 +227,11 @@ protected:
     // Lays keys out in a row right of the handle, hiding every other button; the toolbar shrinks to fit.
     void arrange(const QStringList &keys);
     void sync_all_panels_position();
-    // Shows the translation panel when a translation is shown, the user has not closed the
-    // panel and no tool's panel is in its place; hides it otherwise.
+    // Shows the translation panel when a translation is shown and no tool's panel is in its
+    // place; hides it otherwise.
     void sync_translation_panel();
+    // The button and the panel as the bound session is.
+    void sync_translation();
     // Same side as the toolbar (away from the selection) when there is room, else the other side.
     // Left-aligned with the toolbar; align_right for the "..." popup at the right end.
     void sync_panel_position(QWidget *panel, bool align_right = false);
@@ -245,7 +248,7 @@ protected:
     QStringList folded_keys_;
     bool manual_positioned_ = false;
     bool translation_shown_ = false;
-    bool translation_panel_wanted_ = false;
+    QPointer<OverlayTranslationSession> translation_session_;
     bool dragging_ = false;
     QPoint drag_offset_;
     bool toolbar_below_selection_ = true;

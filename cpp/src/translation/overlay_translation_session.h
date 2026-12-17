@@ -46,10 +46,12 @@ public:
     ~OverlayTranslationSession() override;
 
     // Lays the translation of selection (scene coordinates) over it. Another selection
-    // than the last starts over; the same one only asks for what is still missing. False
-    // when the selection has no pixels.
+    // than the last starts over; the same one only asks for what is still missing. While the
+    // original is shown it stays shown, and the translation is ready behind it. False when the
+    // selection has no pixels.
     bool show(const QRectF &selection);
-    // Takes the layer off and stops the requests. What is translated stays for show().
+    // Takes the layer off and stops the requests. What is translated stays for show(), which
+    // shows the translation rather than the original.
     void hide();
     // The selection is moving: the layer comes off and the run stops, but the translation stays
     // on, for the show() that follows where the selection ends.
@@ -70,6 +72,9 @@ public:
     // Saved as the setting, then everything is translated again; nothing when unchanged.
     void set_target_language(const QString &code);
     void set_provider(const QString &provider_id);
+    // The setting's service and target language, as the panel shows them.
+    QString provider() const;
+    QString target_language() const;
 
     // The selection in background pixels that the layer covers; empty before show().
     QRect region() const { return region_; }
@@ -97,6 +102,7 @@ signals:
     // The layer was drawn again.
     void layer_changed();
     void shown_changed(bool shown);
+    void original_shown_changed(bool shown);
     void busy_changed(bool busy);
     // waiting() may have changed.
     void waiting_changed();

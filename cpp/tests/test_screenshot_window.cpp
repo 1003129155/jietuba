@@ -7,6 +7,7 @@
 #include "canvas/items/drawing_items.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/items/arrow_item.h"
+#include "canvas/items/background_item.h"
 #include "canvas/items/polyline_item.h"
 #include "canvas/items/watermark_item.h"
 #include "canvas/scene.h"
@@ -58,6 +59,7 @@
 #include "ui/toast.h"
 #include "ui/toolbar_layout.h"
 #include "ui/toolbar_layout_dialog.h"
+#include "ui/segmented_toggle.h"
 #include "ui/translation_panel.h"
 #include "barcode/result_window.h"
 #include "text_recognition/recognizer.h"
@@ -1327,6 +1329,94 @@ private slots:
         QCOMPARE(differing(), 0);
         QCOMPARE(asked.load(), 1);
         QVERIFY(wait_for_clipboard_writes(10.0));
+    }
+
+    // The translate button takes a shown translation off with its panel; the selection moved afterwards is
+    // not translated until the button turns the translation on again.
+    void theTranslateButtonTurnsTheTranslationOff() {
+        config_->set_screenshot_translate_mode("overlay");
+        std::atomic_int recognitions = 0;
+        set_recognizer_for_test([&recognitions](const QImage &) {
+            ++recognitions;
+            OcrResult result;
+            result.data = {OcrLine{{QPointF(20, 20), QPointF(170, 20), QPointF(170, 44), QPointF(20, 44)}, "Settings"}};
+            return result;
+        });
+        const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
+        auto *window = open_with_selection();
+        auto *session = window->action_handler->overlay_translation();
+        session->make_service = [] { return scripted_service([](const QString &text) { return translated_as(QString::fromUtf8("译") + text); }); };
+        auto *button = window->toolbar->screenshot_translate_btn;
+        button->click();
+        QTRY_VERIFY(!session->busy());
+        auto *panel = window->toolbar->translation_panel;
+        QVERIFY(panel && panel->isVisible());
+        QVERIFY(window->scene->background->overlay_visible());
+        button->click();
+        QVERIFY(!session->shown());
+        QVERIFY(!window->scene->background->overlay_visible());
+        QVERIFY(!panel->isVisible());
+        QVERIFY(!button->isChecked());
+        send_mouse(window, QEvent::MouseButtonPress, Qt::LeftButton, QPoint(150, 115), Qt::LeftButton);
+        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(170, 125), Qt::LeftButton);
+        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(190, 135), Qt::LeftButton);
+        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, QPoint(190, 135), Qt::NoButton);
+        const QRectF moved(90, 60, 200, 150);
+        QCOMPARE(window->scene->selection_model->rect(), moved);
+        QTest::qWait(300);
+        QVERIFY(!session->busy());
+        QCOMPARE(recognitions.load(), 1);
+        QVERIFY(!window->scene->background->overlay_visible());
+        QVERIFY(!panel->isVisible());
+        button->click();
+        QTRY_VERIFY(!session->busy());
+        QVERIFY(session->shown());
+        QCOMPARE(recognitions.load(), 2);
+        QCOMPARE(session->region(), session->region_of(moved));
+        QVERIFY(window->scene->background->overlay_visible());
+        QVERIFY(panel->isVisible());
+        QVERIFY(button->isChecked());
+    }
+
+    // Switched to the original, the capture keeps showing it when the selection moves: the new selection is
+    // translated behind it, and switching back shows that translation.
+    void theOriginalStaysShownWhenTheSelectionMoves() {
+        config_->set_screenshot_translate_mode("overlay");
+        std::atomic_int recognitions = 0;
+        set_recognizer_for_test([&recognitions](const QImage &) {
+            ++recognitions;
+            OcrResult result;
+            result.data = {OcrLine{{QPointF(20, 20), QPointF(170, 20), QPointF(170, 44), QPointF(20, 44)}, "Settings"}};
+            return result;
+        });
+        const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
+        auto *window = open_with_selection();
+        auto *session = window->action_handler->overlay_translation();
+        session->make_service = [] { return scripted_service([](const QString &text) { return translated_as(QString::fromUtf8("译") + text); }); };
+        window->toolbar->screenshot_translate_btn->click();
+        QTRY_VERIFY(!session->busy());
+        auto *panel = window->toolbar->translation_panel;
+        QVERIFY(panel && panel->isVisible());
+        QTest::mouseClick(panel->view_toggle, Qt::LeftButton, {}, panel->view_toggle->segment_rect(1).center());
+        QVERIFY(session->original_shown());
+        QVERIFY(!window->scene->background->overlay_visible());
+        send_mouse(window, QEvent::MouseButtonPress, Qt::LeftButton, QPoint(150, 115), Qt::LeftButton);
+        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(170, 125), Qt::LeftButton);
+        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(190, 135), Qt::LeftButton);
+        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, QPoint(190, 135), Qt::NoButton);
+        const QRectF moved(90, 60, 200, 150);
+        QCOMPARE(window->scene->selection_model->rect(), moved);
+        QTRY_COMPARE(recognitions.load(), 2);
+        QTRY_VERIFY(!session->busy());
+        QCOMPARE(session->region(), session->region_of(moved));
+        QVERIFY(session->original_shown());
+        QVERIFY(!window->scene->background->overlay_visible());
+        QTRY_VERIFY(panel->isVisible());
+        QVERIFY(panel->original_shown());
+        QTest::mouseClick(panel->view_toggle, Qt::LeftButton, {}, panel->view_toggle->segment_rect(0).center());
+        QVERIFY(!session->original_shown());
+        QVERIFY(window->scene->background->overlay_visible());
+        QCOMPARE(session->blocks().first().translated, QString::fromUtf8("译Settings"));
     }
 
     // A number outside the selection whose label is inside comes along to the pin, once, label and guide line included.

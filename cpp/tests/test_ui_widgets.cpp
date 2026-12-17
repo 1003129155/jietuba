@@ -814,7 +814,7 @@ private slots:
     }
 
     // While a translation is shown its panel sits where a tool's panel would, and gives the
-    // place up to one: the translate button brings it back.
+    // place up to one until the tool is put down.
     void theTranslationPanelSharesTheToolPanelsPlace() {
         Toolbar toolbar;
         toolbar.show();
@@ -827,29 +827,17 @@ private slots:
         QVERIFY(toolbar.paint_panel->isVisible());
         toolbar.select_tool("cursor");
         QVERIFY(toolbar.translation_panel->isVisible());
-        // The button closes and reopens the panel; it stays lit, since the translation is still there.
-        toolbar.toggle_translation_panel();
-        QVERIFY(!toolbar.translation_panel->isVisible());
         QVERIFY(toolbar.screenshot_translate_btn->isChecked());
         toolbar.select_tool("pen");
+        toolbar.set_translation_shown(false);
         toolbar.select_tool("cursor");
         QVERIFY(!toolbar.translation_panel->isVisible());
-        toolbar.toggle_translation_panel();
-        QVERIFY(toolbar.translation_panel->isVisible());
-        toolbar.select_tool("pen");
-        toolbar.toggle_translation_panel();
-        QVERIFY(toolbar.translation_panel->isVisible());
-        QVERIFY(!toolbar.current_tool);
-        toolbar.set_translation_shown(false);
-        QVERIFY(!toolbar.translation_panel->isVisible());
         QVERIFY(!toolbar.screenshot_translate_btn->isCheckable());
-        toolbar.toggle_translation_panel();
-        QVERIFY(!toolbar.translation_panel->isVisible());
         toolbar.hide();
     }
 
     // The capture hides the toolbar while the selection is dragged: the translation panel goes
-    // with it and comes back under it, unless the translate button had closed it.
+    // with it and comes back under it, unless the translation was turned off meanwhile.
     void theTranslationPanelHidesAndShowsWithTheToolbar() {
         Toolbar toolbar;
         toolbar.show();
@@ -862,9 +850,8 @@ private slots:
         toolbar.show();
         QTRY_VERIFY(panel->isVisible());
         QCOMPARE(panel->mapToGlobal(QPoint(0, 0)).x(), toolbar.mapToGlobal(QPoint(0, 0)).x());
-        toolbar.toggle_translation_panel();
-        QVERIFY(!panel->isVisible());
         toolbar.hide();
+        toolbar.set_translation_shown(false);
         toolbar.show();
         QTest::qWait(30);
         QVERIFY(!panel->isVisible());

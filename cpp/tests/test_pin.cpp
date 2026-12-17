@@ -4552,6 +4552,59 @@ private slots:
         QVERIFY(same_pixels(going_on->get_current_image(), original));
     }
 
+    // The translate button takes a shown translation off the pin, and puts it back as it was without asking
+    // for anything again; the panel shows whichever of the original and the translation the pin does.
+    void theTranslateButtonTakesAPinTranslationOffAndBack() {
+        config_->set_screenshot_translate_mode("overlay");
+        std::atomic_int runs = 0;
+        StandInEngine engine([&runs](const QImage &) {
+            ++runs;
+            return ocr_result({{box(20, 20, 160, 24), "Settings", 0.9}});
+        });
+        std::atomic_int asked = 0;
+        auto *pin = make_pin(QSize(240, 120));
+        pin->show();
+        auto *translation = pin->ensure_overlay_translation();
+        translation->session()->make_service = [&asked] {
+            return scripted_service([&asked](const QString &text) {
+                ++asked;
+                return translated_as(QString::fromUtf8("译") + text);
+            });
+        };
+        const auto original = pin->get_current_image();
+        pin->show_toolbar();
+        auto *button = pin->toolbar->screenshot_translate_btn;
+        button->click();
+        QTRY_VERIFY(translation->shown() && !translation->busy());
+        const auto translated = pin->get_current_image();
+        QVERIFY(!same_pixels(translated, original));
+        QVERIFY(pin->text_selection());
+        QCOMPARE(pin->text_selection()->layout().all_text("\n"), QString::fromUtf8("译Settings"));
+        auto *panel = pin->toolbar->translation_panel;
+        QTRY_VERIFY(panel && panel->isVisible());
+        pin_menu(pin, "Show original image");
+        QVERIFY(panel->original_shown());
+
+        button->click();
+        QVERIFY(!translation->shown());
+        QVERIFY(same_pixels(pin->get_current_image(), original));
+        QCOMPARE(pin->text_selection()->layout().all_text("\n"), QString("Settings"));
+        QVERIFY(!panel->isVisible());
+        QVERIFY(!button->isChecked());
+        QVERIFY(pin_menu(pin).contains("Translate (Text Recognition)"));
+
+        button->click();
+        QVERIFY(translation->shown());
+        QVERIFY(!translation->busy());
+        QVERIFY(!translation->original_shown());
+        QVERIFY(!panel->original_shown());
+        QVERIFY(button->isChecked());
+        QVERIFY(same_pixels(pin->get_current_image(), translated));
+        QCOMPARE(pin->text_selection()->layout().all_text("\n"), QString::fromUtf8("译Settings"));
+        QCOMPARE(runs.load(), 1);
+        QCOMPARE(asked.load(), 1);
+    }
+
     // Closing a pin mid-translation stops it at once and takes the sweep with it.
     void closingAPinStopsItsTranslation() {
         config_->set_screenshot_translate_mode("overlay");

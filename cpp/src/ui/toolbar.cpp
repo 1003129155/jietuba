@@ -23,6 +23,7 @@
 #include "ui/toolbar_layout.h"
 #include "ui/toolbar_layout_dialog.h"
 #include "ui/watermark_input_dialog.h"
+#include "translation/overlay_translation_session.h"
 #include "ui/translation_panel.h"
 #include "ui/busy_ring.h"
 #include "ui/watermark_settings_panel.h"
@@ -678,7 +679,6 @@ TranslationPanel *Toolbar::ensure_translation_panel() {
 
 void Toolbar::set_translation_shown(bool shown) {
     translation_shown_ = shown;
-    translation_panel_wanted_ = shown;
     if (screenshot_translate_btn) {
         screenshot_translate_btn->setCheckable(shown);
         screenshot_translate_btn->setChecked(shown);
@@ -700,21 +700,40 @@ void Toolbar::set_translation_progress(int done, int total) {
     translation_busy_ring->set_progress(done, total);
 }
 
-void Toolbar::toggle_translation_panel() {
-    if (!translation_shown_) return;
-    if (current_tool) {
-        translation_panel_wanted_ = true;
-        select_tool("cursor");
-    } else {
-        translation_panel_wanted_ = !translation_panel_wanted_;
-        sync_translation_panel();
+void Toolbar::bind_translation(OverlayTranslationSession *session) {
+    if (!session || translation_session_ == session) return;
+    translation_session_ = session;
+    auto *panel = ensure_translation_panel();
+    connect(panel, &TranslationPanel::original_shown_changed, session, &OverlayTranslationSession::set_original_shown);
+    connect(panel, &TranslationPanel::target_language_changed, session, &OverlayTranslationSession::set_target_language);
+    connect(panel, &TranslationPanel::provider_changed, session, &OverlayTranslationSession::set_provider);
+    connect(session, &OverlayTranslationSession::original_shown_changed, panel, &TranslationPanel::set_original_shown);
+    connect(session, &OverlayTranslationSession::shown_changed, this, &Toolbar::sync_translation);
+    connect(session, &OverlayTranslationSession::busy_changed, this, &Toolbar::set_translation_busy);
+    connect(session, &OverlayTranslationSession::waiting_changed, this, [this, session] {
+        const auto [done, total] = session->progress();
+        set_translation_progress(done, total);
+    });
+    sync_translation();
+}
+
+void Toolbar::sync_translation() {
+    auto *session = translation_session_.data();
+    if (!session) return;
+    if (session->shown()) {
+        auto *panel = ensure_translation_panel();
+        panel->set_original_shown(session->original_shown());
+        panel->set_providers(session->providers(), session->provider());
+        panel->set_target_language(session->target_language());
     }
-    // The click toggled the button itself; lit means a translation is shown.
-    screenshot_translate_btn->setChecked(true);
+    set_translation_shown(session->shown());
+    set_translation_busy(session->busy());
+    const auto [done, total] = session->progress();
+    set_translation_progress(done, total);
 }
 
 void Toolbar::sync_translation_panel() {
-    if (!translation_shown_ || !translation_panel_wanted_ || current_tool || !isVisible()) {
+    if (!translation_shown_ || current_tool || !isVisible()) {
         if (translation_panel) translation_panel->hide();
         return;
     }
