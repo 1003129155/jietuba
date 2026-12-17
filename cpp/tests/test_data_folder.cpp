@@ -1,5 +1,6 @@
 #include "core/constants.h"
 #include "core/data_location.h"
+#include "core/i18n.h"
 #include "core/package_identity.h"
 #include "core/platform_utils.h"
 #include "settings/data_folder.h"
@@ -15,6 +16,7 @@
 #include <QTest>
 #include <optional>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <windows.h>
 
@@ -315,6 +317,117 @@ private slots:
         QCOMPARE(fix(true, true, std::nullopt, std::nullopt), Fix(false, true));
         QCOMPARE(fix(true, true, other, std::nullopt), Fix(false, std::nullopt));
         for (const auto &task : {program, other, gone, QString()}) QCOMPARE(fix(true, true, std::nullopt, task), Fix(true, std::nullopt));
+    }
+
+    // An entry running an older copy still on disk moves to this program, but only in a distributed build.
+    void anOlderCopyLosesTheRunEntry() {
+        QTemporaryDir dir;
+        const QString program = QDir(dir.path()).filePath("new/jietuba.exe"), other = QDir(dir.path()).filePath("old/jietuba.exe");
+        write_file(other, "exe");
+        const QString gone = QDir(dir.path()).filePath("gone/jietuba.exe");
+        using Fix = std::tuple<bool, std::optional<bool>, bool>;
+        const QVersionNumber current{2, 2, 7, 0};
+        const auto fix = [&](bool autostart, bool admin, std::optional<QString> run, std::optional<QVersionNumber> version, std::optional<QString> task = std::nullopt,
+                             bool takes_over = true) {
+            const auto result = data_folder::fix_startup(autostart, admin, program, {std::move(run), std::move(task), std::move(version)}, {current, takes_over});
+            return Fix{result.run_as_admin, result.run_entry, result.replaces_older};
+        };
+        // Older, whatever the number of segments.
+        QCOMPARE(fix(true, false, other, QVersionNumber{2, 2, 6, 0}), Fix(false, true, true));
+        QCOMPARE(fix(true, false, other, QVersionNumber{2, 2, 6, 9}), Fix(false, true, true));
+        QCOMPARE(fix(true, false, other, QVersionNumber(2, 1)), Fix(false, true, true));
+        // An old build without a version resource, such as the Python version's.
+        QCOMPARE(fix(true, false, other, std::nullopt), Fix(false, true, true));
+        // The same version or a newer one keeps its entry.
+        QCOMPARE(fix(true, false, other, QVersionNumber{2, 2, 7, 0}), Fix(false, std::nullopt, false));
+        QCOMPARE(fix(true, false, other, QVersionNumber(2, 2, 7)), Fix(false, std::nullopt, false));
+        QCOMPARE(fix(true, false, other, QVersionNumber{2, 2, 7, 1}), Fix(false, std::nullopt, false));
+        QCOMPARE(fix(true, false, other, QVersionNumber{2, 3, 0, 0}), Fix(false, std::nullopt, false));
+        QCOMPARE(fix(true, false, other, QVersionNumber{10, 0, 0, 0}), Fix(false, std::nullopt, false));
+        // A development build never takes an entry over.
+        QCOMPARE(fix(true, false, other, QVersionNumber{2, 2, 6, 0}, std::nullopt, false), Fix(false, std::nullopt, false));
+        QCOMPARE(fix(true, false, other, std::nullopt, std::nullopt, false), Fix(false, std::nullopt, false));
+        // Switched off, an older copy's entry is not this program's to delete.
+        QCOMPARE(fix(false, false, other, QVersionNumber{2, 2, 6, 0}), Fix(false, std::nullopt, false));
+        QCOMPARE(fix(false, false, other, std::nullopt), Fix(false, std::nullopt, false));
+        // An entry that could not be read, this program's own, and a missing or dangling one.
+        QCOMPARE(fix(true, false, QString(), std::nullopt), Fix(false, std::nullopt, false));
+        QCOMPARE(fix(true, false, QDir::toNativeSeparators(program), std::nullopt), Fix(false, std::nullopt, false));
+        QCOMPARE(fix(true, false, std::nullopt, std::nullopt), Fix(false, true, false));
+        QCOMPARE(fix(true, false, gone, std::nullopt), Fix(false, true, false));
+        // The administrator task is never replaced; without it admin mode goes off and the Run entry follows the rule.
+        QCOMPARE(fix(true, true, other, QVersionNumber{2, 2, 6, 0}, other), Fix(true, std::nullopt, false));
+        QCOMPARE(fix(true, true, other, QVersionNumber{2, 2, 6, 0}), Fix(false, true, true));
+        QCOMPARE(fix(true, true, other, QVersionNumber{2, 2, 7, 0}), Fix(false, std::nullopt, false));
+        // A build without a version of its own takes nothing over.
+        const auto unversioned = data_folder::fix_startup(true, false, program, {other, std::nullopt, std::nullopt}, {QVersionNumber(), true});
+        QVERIFY(!unversioned.run_entry);
+    }
+
+    void takingOverTheRunEntryIsLogged() {
+        QTemporaryDir dir;
+        QSettings qs(QDir(dir.path()).filePath("settings.ini"), QSettings::IniFormat);
+        ToolSettingsManager config(qs);
+        config.set_autostart_enabled(true);
+        const QString program = QDir::toNativeSeparators(QDir(dir.path()).filePath("new/jietuba.exe"));
+        const QString other = QDir::toNativeSeparators(QDir(dir.path()).filePath("old/jietuba.exe"));
+        write_file(other, "exe");
+        StartupEntries entries{other, std::nullopt, QVersionNumber{2, 2, 6, 0}};
+        QList<bool> writes;
+        const auto read = [&](bool) { return entries; };
+        const auto write = [&](bool enabled) {
+            writes.append(enabled);
+            entries.run_entry = enabled ? std::optional<QString>(program) : std::nullopt;
+        };
+        // Log lines are English unless the interface is Chinese.
+        const QString language = I18nManager::get_current_language();
+        const QString expected = language == "zh" || language == "zh_TW"
+                                     ? QString::fromUtf8("开机自启原先启动的是旧版本 ") + other + QString::fromUtf8("，已改为启动当前程序")
+                                     : "Autostart used to start the older version " + other + "; it now starts the current program";
+        // A development build leaves it.
+        data_folder::align_startup(config, program, read, write, {QVersionNumber(2, 2, 7), false});
+        QVERIFY(writes.isEmpty());
+        QVERIFY(!data_folder::deferred_log_text().contains(expected));
+        // The same version leaves it.
+        data_folder::align_startup(config, program, read, write, {QVersionNumber(2, 2, 6), true});
+        QVERIFY(writes.isEmpty());
+        // A distributed build writes its own path and says which copy it replaced.
+        data_folder::align_startup(config, program, read, write, {QVersionNumber(2, 2, 7), true});
+        QCOMPARE(writes, QList<bool>{true});
+        QVERIFY2(data_folder::deferred_log_text().contains(expected), qPrintable(data_folder::deferred_log_text().join('\n')));
+        // Now it runs this program: nothing more to do.
+        data_folder::align_startup(config, program, read, write, {QVersionNumber(2, 2, 7), true});
+        QCOMPARE(writes.size(), 1);
+        // Switched off, the older copy's entry stays.
+        entries = {other, std::nullopt, std::nullopt};
+        config.set_autostart_enabled(false);
+        data_folder::align_startup(config, program, read, write, {QVersionNumber(2, 2, 7), true});
+        QCOMPARE(writes.size(), 1);
+    }
+
+    void theFileVersionComesFromTheVersionResource() {
+        QTemporaryDir dir;
+        const QString text = QDir(dir.path()).filePath("not_a_program.exe");
+        write_file(text, "MZ this is only text");
+        QVERIFY(!file_version(text));
+        QVERIFY(!file_version(QDir(dir.path()).filePath("missing.exe")));
+        QVERIFY(!file_version(QString()));
+        // A system file that always carries a version resource: its major number is 10 on Windows 10 and 11.
+        const auto kernel32 = file_version(qEnvironmentVariable("SystemRoot", "C:\\Windows") + "/System32/kernel32.dll");
+        QVERIFY(kernel32.has_value());
+        QCOMPARE(kernel32->segmentCount(), 4);
+        QVERIFY(kernel32->majorVersion() >= 10);
+    }
+
+    // Reads the real Run entry and writes nothing: the version is the one of the program it names.
+    void theStartupEntriesCarryTheVersionOfTheRunEntry() {
+        const auto entries = data_folder::read_startup_entries(false);
+        QVERIFY(!entries.admin_task);
+        if (!entries.run_entry || entries.run_entry->isEmpty()) QVERIFY(!entries.run_entry_version);
+        else QCOMPARE(entries.run_entry_version, file_version(*entries.run_entry));
+        const auto build = data_folder::this_build();
+        QVERIFY(build.version.segmentCount() >= 3);
+        QVERIFY(build.version.majorVersion() >= 2);
     }
 
     // The Run entry quotes the program, so a path with spaces is not started as a shorter

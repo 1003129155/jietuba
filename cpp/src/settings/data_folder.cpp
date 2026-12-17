@@ -1,8 +1,10 @@
 #include "settings/data_folder.h"
+#include "app_version.h"
 #include "core/constants.h"
 #include "core/elevation.h"
 #include "core/logger.h"
 #include "core/package_identity.h"
+#include "core/updater_process.h"
 #include "settings/tool_settings.h"
 #include <QDir>
 #include <QFile>
@@ -155,7 +157,7 @@ void migrate(const DataLocation &target, const QList<Source> &sources) {
     }
 }
 
-StartupFix fix_startup(bool autostart, bool run_as_admin, const QString &program, const StartupEntries &entries) {
+StartupFix fix_startup(bool autostart, bool run_as_admin, const QString &program, const StartupEntries &entries, const CurrentBuild &build) {
     StartupFix fix{run_as_admin, std::nullopt};
     const auto &run = entries.run_entry;
     if (!autostart) {
@@ -166,30 +168,42 @@ StartupFix fix_startup(bool autostart, bool run_as_admin, const QString &program
         if (entries.admin_task) return fix;
         fix.run_as_admin = false;
     }
-    const bool dangling = run && !run->isEmpty() && !same_file(*run, program) && !QFileInfo::exists(*run);
-    if (!run || dangling) fix.run_entry = true;
+    const bool other_copy = run && !run->isEmpty() && !same_file(*run, program);
+    const bool dangling = other_copy && !QFileInfo::exists(*run);
+    // A copy without version information is older than any build that has it.
+    const bool older = other_copy && !dangling && build.takes_over && !build.version.isNull() &&
+                       (!entries.run_entry_version || entries.run_entry_version->normalized() < build.version.normalized());
+    if (!run || dangling || older) fix.run_entry = true;
+    fix.replaces_older = older;
     return fix;
 }
 
 StartupEntries read_startup_entries(bool run_as_admin) {
-    return {get_autostart_program(), run_as_admin ? elevation::query_task_command() : std::nullopt};
+    auto run = get_autostart_program();
+    std::optional<QVersionNumber> version;
+    if (run && !run->isEmpty()) version = file_version(*run);
+    return {std::move(run), run_as_admin ? elevation::query_task_command() : std::nullopt, std::move(version)};
 }
 
+CurrentBuild this_build() { return {QVersionNumber::fromString(QStringLiteral(JIETUBA_APP_VERSION)), updater_bundled()}; }
+
 void align_startup(ToolSettingsManager &config, const QString &program, const std::function<StartupEntries(bool)> &read_entries,
-                   const std::function<void(bool)> &write_run_entry) {
+                   const std::function<void(bool)> &write_run_entry, const CurrentBuild &build) {
     // Until the welcome wizard or the settings page stores the switch, its default decides nothing.
     // The Store build has no Run entry: Windows keeps its startup task.
     if (is_packaged() || !config.qsettings.contains(ToolSettingsManager::app_setting_path("autostart_enabled"))) return;
     const bool autostart = config.get_autostart_enabled();
     const bool run_as_admin = config.get_run_as_admin();
-    const auto fix = fix_startup(autostart, run_as_admin, program, read_entries(autostart && run_as_admin));
+    const auto entries = read_entries(autostart && run_as_admin);
+    const auto fix = fix_startup(autostart, run_as_admin, program, entries, build);
     if (fix.run_as_admin != run_as_admin) {
         config.set_run_as_admin(fix.run_as_admin);
         defer(LogLevel::Info, T("这台电脑上没有管理员启动的计划任务，管理员启动已关闭"));
     }
     if (fix.run_entry) {
         write_run_entry(*fix.run_entry);
-        defer(LogLevel::Info, *fix.run_entry ? T("开机自启已改为启动当前位置的程序") : T("开机自启已关闭，已删除启动项"));
+        if (fix.replaces_older) defer(LogLevel::Info, T("开机自启原先启动的是旧版本 {path}，已改为启动当前程序", {{"path", shown(*entries.run_entry)}}));
+        else defer(LogLevel::Info, *fix.run_entry ? T("开机自启已改为启动当前位置的程序") : T("开机自启已关闭，已删除启动项"));
     }
 }
 

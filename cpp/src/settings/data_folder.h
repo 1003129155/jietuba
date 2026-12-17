@@ -4,6 +4,7 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include <QVersionNumber>
 #include <functional>
 #include <optional>
 
@@ -34,30 +35,43 @@ QList<Source> default_sources(const DataLocation &target);
 void migrate(const DataLocation &target, const QList<Source> &sources);
 
 // The programs the startup entries of this computer run; nullopt for a missing entry, an empty
-// path for one that could not be read.
+// path for one that could not be read. run_entry_version is the file version of the program the Run
+// entry runs; nullopt when that file has none or cannot be read.
 struct StartupEntries {
     std::optional<QString> run_entry;
     std::optional<QString> admin_task;
+    std::optional<QVersionNumber> run_entry_version;
+};
+// The running program as a candidate to take over an older copy's Run entry. Only a distributed
+// build does (takes_over): a development build must not move the entry of an installed copy.
+struct CurrentBuild {
+    QVersionNumber version;
+    bool takes_over = false;
 };
 struct StartupFix {
     bool run_as_admin;
     // The Run entry to write (true) or delete (false); nullopt leaves it.
     std::optional<bool> run_entry;
+    // The entry is written because it ran an older copy still on disk.
+    bool replaces_older = false;
 };
 // Makes the startup entries match the switch, so what the settings page shows is what happens at
-// sign-in. An entry that runs another copy still on disk belongs to that copy and
-// stays either way. With autostart on, a missing or dangling entry is made to run program; with
-// it off, only an entry running program is deleted. A missing admin task needs elevation to
-// create, so admin mode goes off until the settings page turns it on again; a dangling task is
-// repointed by the elevated start (bootstrap).
-StartupFix fix_startup(bool autostart, bool run_as_admin, const QString &program, const StartupEntries &entries);
+// sign-in. With autostart on, a missing or dangling entry is made to run program, and so is one
+// running another copy still on disk when build takes over and that copy is older (or has no
+// version); a copy of the same or a newer version keeps its entry. With it off, only an entry
+// running program is deleted. A missing admin task needs elevation to create, so admin mode goes
+// off until the settings page turns it on again; a dangling task is repointed by the elevated
+// start (bootstrap), and an admin task is never replaced.
+StartupFix fix_startup(bool autostart, bool run_as_admin, const QString &program, const StartupEntries &entries, const CurrentBuild &build = {});
 // The admin task is only queried for run_as_admin.
 StartupEntries read_startup_entries(bool run_as_admin);
+// This program: the version of APP_VERSION, and whether this build bundles the updater helper.
+CurrentBuild this_build();
 // Every start: once the switch is stored (the welcome wizard decides it), the startup entries
 // follow fix_startup.
 void align_startup(ToolSettingsManager &config, const QString &program,
                    const std::function<StartupEntries(bool)> &read_entries = read_startup_entries,
-                   const std::function<void(bool)> &write_run_entry = set_autostart);
+                   const std::function<void(bool)> &write_run_entry = set_autostart, const CurrentBuild &build = this_build());
 
 // Green mode: the settings file beside the program, so copying the program's folder takes the
 // settings along; otherwise it is in roaming_dir\Jietuba. Moves the file there, removes the old
