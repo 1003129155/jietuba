@@ -189,6 +189,14 @@ private slots:
         QCOMPARE(placed("last_position").center(), AVAILABLE.center());
         QCOMPARE(placed("last_position", SIDE, std::nullopt, std::nullopt, QPoint(3000, 700)).center(), QPoint(3000, 700));
     }
+    void keptSizes() {
+        QCOMPARE(parse_size("800,640"), std::optional<QSize>(QSize(800, 640)));
+        QCOMPARE(parse_size(" 800 , 640 "), std::optional<QSize>(QSize(800, 640)));
+        for (const QString text : {"", "800", "800,", ",640", "800,640,1", "800;640", "a,b", "0,640", "800,-1", "8.5,640"})
+            QVERIFY2(!parse_size(text), qPrintable(text));
+        QCOMPARE(format_size(QSize(800, 640)), QString("800,640"));
+        QCOMPARE(parse_size(format_size(QSize(1105, 579))), std::optional<QSize>(QSize(1105, 579)));
+    }
     void multiMonitorLayouts() {
         const auto left = screen_area(-1920, 0, 1920, 1080), above = screen_area(0, -1080, 1920, 1080), portrait = screen_area(-3000, -420, 1080, 1920);
         const std::vector<ScreenArea> layout = {MAIN, SIDE, left, above, portrait};

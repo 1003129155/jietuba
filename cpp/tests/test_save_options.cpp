@@ -10,11 +10,21 @@
 #include <QPainter>
 #include <QRandomGenerator>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSemaphore>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 #include <QtEndian>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <sddl.h>
+#undef near
+#endif
 
 using namespace jietuba;
 
@@ -189,6 +199,60 @@ private slots:
         QCOMPARE(config_->get_save_dialog_quality(), 1);
     }
 
+    // "Copy and save" saves with auto-save off and leaves the switch as it was; "capture" still follows it.
+    void copyAndSaveWritesOnceWhateverAutoSaveSays() {
+        const auto image = screenshot_like();
+        config_->set_screenshot_save_enabled(false);
+        QDir(dir_.filePath("shots")).removeRecursively();
+        QVERIFY(!deliver_screenshot(image, config_, false, "capture"));
+        const auto delivery = deliver_screenshot(image, config_, false, "copy_save");
+        QVERIFY(delivery && delivery->join(10.0));
+        const auto path = only_file(dir_.filePath("shots"));
+        QVERIFY(!path.isEmpty());
+        QCOMPARE(QImage(path).convertToFormat(image.format()), image);
+        QVERIFY(!config_->get_screenshot_save_enabled());
+    }
+
+    // A background save that writes no file is reported on the main thread with why; one that writes is not.
+    void aBackgroundSaveThatWritesNoFileIsReported() {
+        QList<int> reported;
+        bool off_main_thread = false;
+        set_save_failure_handler([&](SaveFailure failure) {
+            off_main_thread |= QThread::currentThread() != QCoreApplication::instance()->thread();
+            reported << static_cast<int>(failure);
+        });
+        const auto restore = qScopeGuard([] { set_save_failure_handler({}); });
+        const auto image = screenshot_like();
+        const auto service = std::make_shared<SaveService>(*config_);
+        // A file where the folder should be: the folder cannot be made.
+        QFile blocker(dir_.filePath("blocker"));
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        blocker.close();
+        const auto save = [&](const QString &directory, const QString &format) {
+            const auto delivery = deliver_image_async(image, false, service, {.directory = directory, .image_format = format});
+            return delivery && delivery->join(10.0);
+        };
+        QVERIFY(save(dir_.filePath("shots"), "PNG"));
+        QVERIFY(save(dir_.filePath("blocker/shots"), "PNG"));
+        QVERIFY(save(dir_.filePath("shots"), "INVALID"));
+        QList<int> expected{static_cast<int>(SaveFailure::Folder), static_cast<int>(SaveFailure::Write)};
+#ifdef Q_OS_WIN
+        // A folder that is there but takes no new files is a write failure, not a missing folder.
+        PSECURITY_DESCRIPTOR descriptor = nullptr;
+        QVERIFY(ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:(D;;0x2;;;WD)(A;OICI;FA;;;WD)", SDDL_REVISION_1, &descriptor, nullptr));
+        const auto free_descriptor = qScopeGuard([descriptor] { LocalFree(descriptor); });
+        SECURITY_ATTRIBUTES attributes{sizeof(attributes), descriptor, FALSE};
+        const auto closed = dir_.filePath("closed");
+        QVERIFY(CreateDirectoryW(reinterpret_cast<const wchar_t *>(QDir::toNativeSeparators(closed).utf16()), &attributes));
+        QVERIFY(!QFile(QDir(closed).filePath("probe")).open(QIODevice::WriteOnly));
+        QVERIFY(save(closed, "PNG"));
+        expected << static_cast<int>(SaveFailure::Write);
+#endif
+        QTRY_COMPARE(reported, expected);
+        QVERIFY(!off_main_thread);
+        QCOMPARE(QDir(dir_.filePath("shots")).entryList(QDir::Files).size(), 1);
+    }
+
     // Auto-save writes JPG with the quality the settings hold, not Qt's default.
     void autoSaveUsesTheSettingsQuality() {
         const auto image = screenshot_like();
@@ -241,6 +305,29 @@ private slots:
         QVERIFY(async_path);
         QVERIFY(done.tryAcquire(1, 10000));
         QCOMPARE(file_bytes(*async_path), SaveService::encode_image(image, "WEBP", with_quality(25)));
+    }
+
+    // A long screenshot past what WebP can hold is saved as PNG, as the auto-save does.
+    void serviceSavesFallBackToPngPastTheFormatLimit() {
+        QImage image(40, 16384, QImage::Format_RGB32);
+        image.fill(Qt::darkCyan);
+        const SaveService service(*config_);
+        const auto [saved, path] = service.save_qimage(image, dir_.filePath("long"), "pinned", {}, "WEBP", service.options());
+        QVERIFY(saved && path);
+        QVERIFY(path->endsWith(".png"));
+        QCOMPARE(QImage(*path).size(), image.size());
+        QSemaphore done;
+        bool ok = false;
+        const auto async_path = service.save_qimage_async(image, dir_.filePath("long"), "long", "", "WEBP", service.options(), [&](bool success, QString) {
+            ok = success;
+            done.release();
+        });
+        QVERIFY(async_path && async_path->endsWith(".png"));
+        QVERIFY(done.tryAcquire(1, 10000));
+        QVERIFY(ok);
+        // Within the limit the chosen format stays.
+        const auto [kept, webp] = service.save_qimage(image.copy(0, 0, 40, 16383), dir_.filePath("long"), "pinned", {}, "WEBP", service.options());
+        QVERIFY(kept && webp && webp->endsWith(".webp"));
     }
 
     // QImageWriter reads a PNG compression c as zlib level c * 9 / 91, so the levels 1, 6 and 9 are asked for as 11, 61 and 91.
@@ -302,6 +389,98 @@ private slots:
         QCOMPARE(saved.size(), SaveService::encode_image(image, "PDF", options).size());
         QVERIFY(!SaveService::save_qimage_to_path(image, dir_.filePath("x.bad"), "INVALID", {}));
     }
+
+    void pdfRejectsShortWrites() {
+        class LimitedDevice final : public QIODevice {
+        public:
+            qint64 remaining = 128;
+            qint64 readData(char *, qint64) override { return -1; }
+            qint64 writeData(const char *, qint64 size) override {
+                const auto count = qMin(size, remaining);
+                remaining -= count;
+                return count;
+            }
+        } device;
+        const auto image = screenshot_like(90, 2000);
+        const auto options = pdf_options(SaveOptions::PdfPageSize::A4Portrait);
+        QVERIFY(!SaveService::write_pdf(image, device, options));
+        QVERIFY(device.open(QIODevice::WriteOnly));
+        QVERIFY(!SaveService::write_pdf(image, device, options));
+        QCOMPARE(device.remaining, qint64(0));
+    }
+
+    void failedImageSaveCleansOnlyItsReservation() {
+        const auto image = screenshot_like();
+        QFile empty(dir_.filePath("existing.bad"));
+        QVERIFY(empty.open(QIODevice::WriteOnly));
+        empty.close();
+        QVERIFY(!SaveService::save_qimage_to_path(image, empty.fileName(), "INVALID", {}));
+        QVERIFY(empty.exists());
+        QVERIFY(empty.open(QIODevice::WriteOnly));
+        QCOMPARE(empty.write("previous"), qint64(8));
+        empty.close();
+        QVERIFY(!SaveService::save_qimage_to_path(image, empty.fileName(), "INVALID", {}));
+        QCOMPARE(file_bytes(empty.fileName()), QByteArray("previous"));
+        const auto [saved, path] = SaveService(*config_).save_qimage(image, {}, {}, {}, "INVALID", {});
+        QVERIFY(!saved && path);
+        QVERIFY(!QFile::exists(*path));
+    }
+
+    void animationCopyReplacesOnlyAfterReadingTheWholeFile() {
+        const auto path = dir_.filePath("previous.gif");
+        const auto source = dir_.filePath("new.gif");
+        QVERIFY(SaveService::save_encoded_file("previous", path));
+        QVERIFY(!SaveService::copy_animation_file(source, path));
+        QCOMPARE(file_bytes(path), QByteArray("previous"));
+        const QByteArray bytes(1024 * 1024 + 19, 'X');
+        QVERIFY(SaveService::save_encoded_file(bytes, source));
+        QVERIFY(SaveService::copy_animation_file(source, path));
+        QCOMPARE(file_bytes(path), bytes);
+    }
+
+#ifdef Q_OS_WIN
+    void failedCommitPreservesExistingFile() {
+        const auto image = screenshot_like();
+        const auto path = dir_.filePath("locked.png");
+        const auto source = dir_.filePath("source.gif");
+        QVERIFY(SaveService::save_encoded_file("previous", path));
+        QVERIFY(SaveService::save_encoded_file("animation", source));
+        // Allow in-place writes but deny replacement, so the failure occurs at commit.
+        HANDLE handle = CreateFileW(QDir::toNativeSeparators(path).toStdWString().c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                    nullptr, OPEN_EXISTING, 0, nullptr);
+        QVERIFY(handle != INVALID_HANDLE_VALUE);
+        const auto close = qScopeGuard([handle] { CloseHandle(handle); });
+        QVERIFY(!SaveService::save_qimage_to_path(image, path, "PNG", {}));
+        QVERIFY(!SaveService::save_qimage_to_path(image, path, "PDF", {}));
+        QVERIFY(!SaveService::save_encoded_file("replacement", path));
+        QVERIFY(!SaveService::copy_animation_file(source, path));
+        QCOMPARE(file_bytes(path), QByteArray("previous"));
+    }
+
+    void aReservedFileOpenElsewhereIsStillWritten() {
+        const auto image = screenshot_like();
+        const SaveService service(*config_);
+        const auto path = service.reserve_save_path(dir_.path(), {}, {}, "PNG");
+        const auto animation = service.reserve_save_path(dir_.path(), "pinned", {}, "GIF");
+        const auto source = dir_.filePath("source.gif");
+        QVERIFY(SaveService::save_encoded_file("animation", source));
+        // As a program the file path was pasted into, which does not allow the file to be replaced.
+        const auto hold = [](const QString &file) {
+            return CreateFileW(QDir::toNativeSeparators(file).toStdWString().c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                               0, nullptr);
+        };
+        HANDLE held = hold(path), held_animation = hold(animation);
+        QVERIFY(held != INVALID_HANDLE_VALUE && held_animation != INVALID_HANDLE_VALUE);
+        const auto close = qScopeGuard([&] {
+            CloseHandle(held);
+            CloseHandle(held_animation);
+        });
+        QVERIFY(SaveService::save_reserved_image(image, path, "PNG", {}));
+        QVERIFY(SaveService::copy_animation_file(source, animation));
+        QCOMPARE(QImage(path).size(), image.size());
+        QCOMPARE(file_bytes(animation), QByteArray("animation"));
+    }
+#endif
 
     void optionsReadThePngLevelAndThePdfPage() {
         QCOMPARE(SaveOptions::from_settings(*config_).png, SaveOptions::PngCompression::Medium);

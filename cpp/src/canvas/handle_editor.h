@@ -17,11 +17,12 @@ class QUndoStack;
 
 namespace jietuba {
 class NumberItem;
+class PolylineItem;
 enum class HandleType {
     CORNER_TL, CORNER_TR, CORNER_BR, CORNER_BL, EDGE_T, EDGE_R, EDGE_B, EDGE_L,
     ROTATE, ARROW_START, ARROW_END, ARROW_CONTROL, CORNER_RADIUS,
     NUMBER_INCREMENT, NUMBER_DECREMENT, NUMBER_DELETE, ITEM_DELETE, TEXT_SCALE, ARROW_BEND,
-    NUMBER_ARROW, NUMBER_LABEL, NUMBER_ARROW_TIP
+    NUMBER_ARROW, NUMBER_LABEL, NUMBER_ARROW_TIP, POLYLINE_POINT, POLYLINE_INSERT
 };
 QString handle_type_name(HandleType type);
 
@@ -69,6 +70,12 @@ public:
     static constexpr double FUNCTIONAL_GLYPH_RATIO = .24;
     // Screen distance every pair of neighbouring arrow handles needs before the bend handles appear.
     static constexpr int ARROW_BEND_SPACING = 28;
+    // Handle ids of a polyline: its points count up from the first, the insert handle of each segment
+    // from the other (the segment after the point of the same index).
+    static constexpr int POLYLINE_POINT_FIRST_ID = 300, POLYLINE_INSERT_FIRST_ID = 600;
+    // Side of a polyline point handle; a point dropped within this of a neighbour merges into it.
+    static constexpr int POLYLINE_POINT_SIZE = HANDLE_SIZE + 2;
+    static constexpr int POLYLINE_INSERT_SIZE = 8;
     static constexpr int NUMBER_BUTTON_SIZE = 14;
     static constexpr int NUMBER_BUTTON_GAP = 4;
     static inline const QColor NUMBER_BUTTON_COLOR = QColor(220, 45, 35);
@@ -144,6 +151,7 @@ public:
 private:
     std::vector<EditHandle> generate_number_handles(const NumberItem *number) const;
     std::vector<EditHandle> generate_arrow_handles(QGraphicsItem *layer) const;
+    std::vector<EditHandle> generate_polyline_handles(PolylineItem *polyline) const;
     std::vector<EditHandle> generate_rect_handles(const QRectF &rect, QGraphicsItem *layer);
     void append_corner_radius_handles(std::vector<EditHandle> &handles, QGraphicsItem *layer) const;
     std::optional<QRectF> local_bounds(QGraphicsItem *layer) const;
@@ -156,6 +164,9 @@ private:
     void apply_stroke_item_drag(QGraphicsItem *layer, const EditHandle &handle, const QPointF &delta_scene, bool keep_ratio);
     void capture_arrow_base_geometry(QGraphicsItem *layer);
     void apply_arrow_item_drag(QGraphicsItem *layer, const EditHandle &handle, const QPointF &delta_scene);
+    void apply_polyline_drag(PolylineItem *polyline, const EditHandle &handle, const QPointF &delta_scene, bool snap);
+    // Drops the dragged point when it was moved onto a neighbour, so the line can lose a corner.
+    void merge_dragged_polyline_point(PolylineItem *polyline);
     void render_functional_handle(QPainter *painter, const EditHandle &handle) const;
     void draw_handle_glyph(QPainter *painter, const EditHandle &handle, const QPointF &center, const QColor &ink) const;
     std::optional<QVariantMap> copy_layer_state(QGraphicsItem *layer) const;
@@ -180,5 +191,9 @@ private:
     std::optional<std::array<QPointF, 2>> arrow_base_bend_points_, arrow_base_bend_scene_;
     std::optional<double> base_corner_radius_, base_font_point_size_;
     std::optional<QPointF> base_arrow_tip_scene_;
+    // The item's own geometry (DrawingItemMixin::write_geometry) when the drag began.
+    std::optional<QVariantMap> base_geometry_;
+    // The point an insert handle added when the drag began.
+    std::optional<qsizetype> inserted_point_;
 };
 }

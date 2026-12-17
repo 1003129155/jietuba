@@ -7,6 +7,24 @@
 <!-- ========== Settings Navigation ========== -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>%1 Hotkeys</source><translation>%1 단축키</translation></message>
+    <message><source>Full-Screen Capture</source><translation>전체 화면 캡처</translation></message>
+    <message><source>After Capture</source><translation>캡처 후 동작</translation></message>
+    <message><source>Copy (Follow Auto-Save)</source><translation>복사(자동 저장 따름)</translation></message>
+    <message><source>Copy Only</source><translation>복사만</translation></message>
+    <message><source>Copy and Save</source><translation>복사 및 저장</translation></message>
+    <message><source>Open in Editor</source><translation>편집기에서 열기</translation></message>
+    <message><source>Play a Sound</source><translation>알림음</translation></message>
+    <message><source>Show a Message</source><translation>알림 문구</translation></message>
+    <message><source>Keep Working While Gaming</source><translation>게임 중에도 사용</translation></message>
+    <message><source>Close</source><translation>닫기</translation></message>
+    <message><source>Click the Tray Icon</source><translation>트레이 아이콘 클릭</translation></message>
+    <message><source>Middle-Click the Tray Icon</source><translation>트레이 아이콘 가운데 클릭</translation></message>
+    <message><source>Tray</source><translation>트레이</translation></message>
+    <message><source>Menu</source><translation>메뉴</translation></message>
+    <message><source>Show Only When On</source><translation>켜져 있을 때만 표시</translation></message>
+    <message><source>Divider</source><translation>구분선</translation></message>
+    <message><source>Add Divider</source><translation>구분선 추가</translation></message>
     <message>
         <source>Side-by-side window</source>
         <translation>좌우 대조 창</translation>
@@ -38,6 +56,14 @@
     <message>
         <source>Region Text Recognition</source>
         <translation>영역 텍스트 인식</translation>
+    </message>
+    <message>
+        <source>Region Formula Recognition</source>
+        <translation>영역 수식 인식</translation>
+    </message>
+    <message>
+        <source>Recognize formula</source>
+        <translation>수식 인식</translation>
     </message>
     <message>
         <source>Region Translation</source>
@@ -107,8 +133,8 @@
         <translation>스마트 선택</translation>
     </message>
     <message>
-        <source>Saving</source>
-        <translation>저장</translation>
+        <source>Image Saving</source>
+        <translation>이미지 저장</translation>
     </message>
     <message>
         <source>Text Recognition</source>
@@ -420,10 +446,6 @@ Replace it?</source>
     
     <!-- Long Screenshot Page -->
     <message>
-        <source>Stitching Engine</source>
-        <translation>이어 붙이기 엔진</translation>
-    </message>
-    <message>
         <source>Capture Engine</source>
         <translation>캡처 엔진</translation>
     </message>
@@ -472,6 +494,14 @@ Replace it?</source>
     <message>
         <source>Keep text above other annotations, including ones drawn later.</source>
         <translation>나중에 그린 항목을 포함해 텍스트를 다른 주석보다 위에 유지합니다.</translation>
+    </message>
+    <message>
+        <source>Click Away to Start New Text</source>
+        <translation>클릭으로 다음 텍스트 시작</translation>
+    </message>
+    <message>
+        <source>While typing with the text tool, a click elsewhere starts the next text there. When off, that click only finishes the current text.</source>
+        <translation>텍스트 도구로 입력하는 중 다른 곳을 클릭하면 현재 텍스트를 마치고 그 위치에서 다음 입력을 시작합니다. 끄면 현재 텍스트만 마칩니다.</translation>
     </message>
     <message>
         <source>Select After Drawing</source>
@@ -541,6 +571,22 @@ Replace it?</source>
     <message>
         <source>Slide the selection when it moves from one window or control to another.</source>
         <translation>선택 영역이 창이나 컨트롤 사이를 이동할 때 미끄러지듯 전환합니다.</translation>
+    </message>
+    <message>
+        <source>Excluded Programs</source>
+        <translation>제외 목록</translation>
+    </message>
+    <message>
+        <source>Control detection selects only the windows of these programs.</source>
+        <translation>목록에 있는 프로그램은 컨트롤을 감지하지 않고 창 단위로 선택합니다.</translation>
+    </message>
+    <message>
+        <source>Exclude Automatically</source>
+        <translation>자동으로 제외</translation>
+    </message>
+    <message>
+        <source>Adds programs that crash or freeze while their controls are read.</source>
+        <translation>컨트롤을 읽는 중 충돌하거나 멈춘 프로그램을 목록에 추가합니다.</translation>
     </message>
     <message>
         <source>💡 How to use:</source>
@@ -628,6 +674,26 @@ Replace it?</source>
         <source>Select Screenshot Save Folder</source>
         <translation>스크린샷 저장 폴더 선택</translation>
     </message>
+    <message>
+        <source>Save Location</source>
+        <translation>저장 위치</translation>
+    </message>
+    <message>
+        <source>Same as Images</source>
+        <translation>이미지와 같은 위치</translation>
+    </message>
+    <message>
+        <source>Ask Every Time</source>
+        <translation>매번 묻기</translation>
+    </message>
+    <message>
+        <source>Custom…</source>
+        <translation>사용자 지정…</translation>
+    </message>
+    <message>
+        <source>Select Recording Save Folder</source>
+        <translation>녹화 저장 폴더 선택</translation>
+    </message>
     
     <!-- OCR Page -->
     <message>
@@ -667,8 +733,8 @@ Replace it?</source>
         <translation>OCR 결과 창 위치</translation>
     </message>
     <message>
-        <source>Where the text recognition result window appears.</source>
-        <translation>텍스트 인식 결과 창이 표시되는 위치입니다.</translation>
+        <source>Where text and formula recognition results appear.</source>
+        <translation>문자 및 수식 인식 결과 창이 표시되는 위치입니다.</translation>
     </message>
     <message>
         <source>Capture display center</source>
@@ -699,8 +765,12 @@ Replace it?</source>
         <translation>Windows 캡처 도구</translation>
     </message>
     <message>
-        <source>OCR unavailable: install the Snipping Tool from the Microsoft Store, or download the full version</source>
-        <translation>OCR을 사용할 수 없음: Microsoft Store에서 캡처 도구를 설치하거나 전체 버전을 다운로드하세요</translation>
+        <source>Text recognition unavailable</source>
+        <translation>텍스트 인식을 사용할 수 없음</translation>
+    </message>
+    <message>
+        <source>Install the Snipping Tool from the Microsoft Store or download the full version.</source>
+        <translation>Microsoft Store에서 캡처 도구를 설치하거나 전체 버전을 다운로드하세요.</translation>
     </message>
     <message>
         <source>Auto language detection: Supports Chinese, Japanese, English mixed recognition</source>
@@ -1783,6 +1853,9 @@ Replace it?</source>
         <source>Saved: %1</source>
         <translation>저장됨: %1</translation>
     </message>
+    <message><source>Screenshot copied</source><translation>스크린샷을 복사했습니다</translation></message>
+    <message><source>Screenshot copied and saved</source><translation>스크린샷을 복사하고 저장했습니다</translation></message>
+    <message><source>Screenshot saved</source><translation>스크린샷을 저장했습니다</translation></message>
 </context>
 
 <context>
@@ -1800,6 +1873,10 @@ Replace it?</source>
 <!-- ========== Toolbar ========== -->
 <context>
     <name>Toolbar</name>
+    <message>
+        <source>Recognize formula</source>
+        <translation>수식 인식</translation>
+    </message>
     <message>
         <source>More</source>
         <translation>더보기</translation>
@@ -2439,7 +2516,19 @@ Replace it?</source>
 
 <!-- ========== System Tray ========== -->
 <context>
+    <name>TrayClickAction</name>
+    <message><source>Pin Clipboard Image</source><translation>고정 이미지 만들기</translation></message>
+</context>
+<context>
     <name>SystemTray</name>
+    <message><source>Show or Hide All Pins</source><translation>고정 창 표시/숨기기</translation></message>
+    <message><source>Pin Clipboard Image</source><translation>고정 이미지 만들기</translation></message>
+    <message><source>Region Text Recognition</source><translation>영역 텍스트 인식</translation></message>
+    <message><source>Region Translation</source><translation>영역 번역</translation></message>
+    <message><source>Scan Code</source><translation>코드 스캔</translation></message>
+    <message><source>Long Screenshot</source><translation>스크롤 캡처</translation></message>
+    <message><source>Capture and Pin</source><translation>캡처 후 고정</translation></message>
+    <message><source>Pin Submenu</source><translation>고정 창 하위 메뉴</translation></message>
     <message>
         <source>jietuba - Click to screenshot</source>
         <translation>jietuba - 클릭하여 캡처</translation>
@@ -2477,6 +2566,10 @@ Replace it?</source>
         <translation>클립보드 내용 기록</translation>
     </message>
     <message>
+        <source>Copy Scanned Code Directly</source>
+        <translation>스캔한 코드 바로 복사</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>설정</translation>
     </message>
@@ -2504,6 +2597,13 @@ Replace it?</source>
 <!-- ========== Main App (Tray Menu) ========== -->
 <context>
     <name>MainApp</name>
+    <message><source>Not saved: cannot create the save folder</source><translation>저장하지 못했습니다: 저장 폴더를 만들 수 없습니다</translation></message>
+    <message><source>Not saved: cannot write the file</source><translation>저장하지 못했습니다: 파일을 쓸 수 없습니다</translation></message>
+    <message>
+        <source>Recognize formula</source>
+        <translation>수식 인식</translation>
+    </message>
+    <message><source>Full-Screen Capture</source><translation>전체 화면 캡처</translation></message>
     <message>
         <source>jietuba</source>
         <translation>jietuba</translation>
@@ -4419,6 +4519,10 @@ This action cannot be undone.</source>
         <translation>외곽선 화살표</translation>
     </message>
     <message>
+        <source>No Arrowhead</source>
+        <translation>화살촉 없음</translation>
+    </message>
+    <message>
         <source>Line Arrow</source>
         <translation>선 화살표</translation>
     </message>
@@ -4445,6 +4549,14 @@ This action cannot be undone.</source>
     <message>
         <source>Arrow Style</source>
         <translation>화살표 스타일</translation>
+    </message>
+    <message>
+        <source>Single Arrow</source>
+        <translation>단일 화살표</translation>
+    </message>
+    <message>
+        <source>Polyline Arrow</source>
+        <translation>꺾은선 화살표</translation>
     </message>
     <message>
         <source>Line Width</source>
@@ -5659,6 +5771,10 @@ Items in the group will be moved back to clipboard history.</source>
         <source>OK</source>
         <translation>확인</translation>
     </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
 </context>
 
 <!-- ========== Clipboard Preview ========== -->
@@ -5694,7 +5810,9 @@ Replace: move the current data there; the data already in that folder will be de
     <message><source>Use That Data</source><translation>해당 데이터 사용</translation></message>
     <message><source>Replace</source><translation>교체</translation></message>
     <message><source>Cannot open the clipboard data in the selected folder. The current data is still in use.</source><translation>선택한 폴더의 클립보드 데이터를 열 수 없습니다. 현재 데이터를 계속 사용합니다.</translation></message>
+    <message><source>Cannot open the clipboard data in the selected folder.</source><translation>선택한 폴더의 클립보드 데이터를 열 수 없습니다.</translation></message>
     <message><source>Failed to close the current clipboard database.</source><translation>현재 클립보드 데이터베이스를 닫지 못했습니다.</translation></message>
+    <message><source>Clipboard content is still being saved. Try again in a moment.</source><translation>클립보드 내용을 아직 저장하는 중입니다. 잠시 후 다시 시도하세요.</translation></message>
     <message><source>Preparing migration...</source><translation>이동을 준비하는 중...</translation></message>
     <message><source>Moving Clipboard Data</source><translation>클립보드 데이터 이동 중</translation></message>
     <message><source>Finalizing migration...</source><translation>이동을 마무리하는 중...</translation></message>
@@ -5820,6 +5938,10 @@ Replace: move the current data there; the data already in that folder will be de
         <source>Change Number Style</source>
         <translation>번호 스타일 변경</translation>
     </message>
+    <message>
+        <source>Change Arrow Style</source>
+        <translation>화살표 스타일 변경</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyEdit</name>
@@ -5830,6 +5952,10 @@ Replace: move the current data there; the data already in that folder will be de
 </context>
 <context>
     <name>ToolbarLayoutDialog</name>
+    <message>
+        <source>Recognize formula</source>
+        <translation>수식 인식</translation>
+    </message>
     <message>
         <source>Customize Toolbar</source>
         <translation>도구 모음 사용자 지정</translation>
@@ -6184,12 +6310,12 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>주석</translation>
     </message>
     <message>
-        <source>Copy Recognized Text Directly</source>
-        <translation>인식한 텍스트 바로 복사</translation>
+        <source>Copy Text or Formula Results Directly</source>
+        <translation>텍스트·수식 인식 결과 바로 복사</translation>
     </message>
     <message>
-        <source>Copy the recognized text straight to the clipboard instead of opening the result window.</source>
-        <translation>결과 창을 열지 않고 인식한 텍스트를 바로 클립보드에 복사합니다.</translation>
+        <source>Copy recognized text or LaTeX to the clipboard without opening the result window.</source>
+        <translation>결과 창을 열지 않고 인식한 텍스트 또는 LaTeX를 클립보드에 복사합니다.</translation>
     </message>
     <message>
         <source>Copy a Single Code Directly</source>
@@ -6245,6 +6371,26 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Table</source>
         <translation>표</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>수식</translation>
+    </message>
+    <message>
+        <source>Formula model failed to load.</source>
+        <translation>수식 모델을 불러오지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>No formula recognized.</source>
+        <translation>수식을 인식하지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>Install ONNX Runtime in Manage OCR Models.</source>
+        <translation>「OCR 모델 관리」에서 ONNX Runtime을 설치하세요.</translation>
+    </message>
+    <message>
+        <source>Formula recognition is busy. Try again in a moment.</source>
+        <translation>다른 수식을 인식하고 있습니다. 잠시 후 다시 시도하세요.</translation>
     </message>
     <message>
         <source>%1 rows × %2 columns</source>
@@ -6317,6 +6463,22 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Original image</source>
         <translation>원본 이미지</translation>
+    </message>
+    <message>
+        <source>Translation</source>
+        <translation>번역</translation>
+    </message>
+    <message>
+        <source>Translate again</source>
+        <translation>다시 번역</translation>
+    </message>
+    <message>
+        <source>Translation below</source>
+        <translation>번역을 아래에 표시</translation>
+    </message>
+    <message>
+        <source>Translation on the right</source>
+        <translation>번역을 오른쪽에 표시</translation>
     </message>
     <message>
         <source>Zoom in</source>
@@ -6412,6 +6574,14 @@ Replace: move the current data there; the data already in that folder will be de
 </context>
 <context>
     <name>ScreenshotWindow</name>
+    <message>
+        <source>Download %1 under Settings → Screenshot → Manage OCR Models.</source>
+        <translation>설정 → 스크린샷 → OCR 모델 관리에서 %1을 다운로드하세요.</translation>
+    </message>
+    <message>
+        <source>Go to Download</source>
+        <translation>다운로드로 이동</translation>
+    </message>
     <message>
         <source>Warning</source>
         <translation>경고</translation>
@@ -7232,12 +7402,12 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <translation>라틴 문자 언어</translation>
     </message>
     <message>
-        <source>Manage PP-OCR Models</source>
-        <translation>PP-OCR 모델 관리</translation>
+        <source>Manage OCR Models</source>
+        <translation>OCR 모델 관리</translation>
     </message>
     <message>
-        <source>Models are stored in the models folder next to the program. Recognition uses the model selected on the settings page.</source>
-        <translation>모델은 프로그램 옆의 models 폴더에 저장되며, 인식에는 설정 화면에서 선택한 모델을 사용합니다.</translation>
+        <source>Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
+        <translation>모델은 프로그램 옆의 models 폴더에 저장됩니다. 수식 인식에는 텍스트 인식 엔진 설정과 관계없이 Pix2Text를 사용합니다.</translation>
     </message>
     <message>
         <source>Name</source>
@@ -7279,12 +7449,12 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <translation>%1 (설치되지 않음)</translation>
     </message>
     <message>
-        <source>Download models for other languages or speeds, or add your own.</source>
-        <translation>다른 언어나 속도에 맞는 모델을 다운로드하거나 직접 모델을 추가합니다.</translation>
+        <source>Download text and formula models or add your own PP-OCR model.</source>
+        <translation>텍스트 및 수식 인식 모델을 다운로드하거나 사용자 PP-OCR 모델을 추가합니다.</translation>
     </message>
     <message>
-        <source>Release OCR Models When Idle</source>
-        <translation>사용하지 않을 때 OCR 모델 해제</translation>
+        <source>Release Text Recognition Models When Idle</source>
+        <translation>사용하지 않을 때 문자 인식 모델 해제</translation>
     </message>
     <message>
         <source>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</source>
@@ -7333,15 +7503,23 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <source>Manage PP-OCR Models</source>
-        <translation>PP-OCR 모델 관리</translation>
+        <source>Manage OCR Models</source>
+        <translation>OCR 모델 관리</translation>
     </message>
 </context>
 <context>
     <name>PpocrModelDialog</name>
     <message>
-        <source>Needed by PP-OCR</source>
-        <translation>PP-OCR에 필요</translation>
+        <source>Move the existing folder before downloading: %1</source>
+        <translation>다운로드하기 전에 기존 폴더를 옮겨 주세요: %1</translation>
+    </message>
+    <message>
+        <source>Needed by PP-OCR and Pix2Text</source>
+        <translation>PP-OCR 및 Pix2Text에 필요</translation>
+    </message>
+    <message>
+        <source>Formula recognition</source>
+        <translation>수식 인식</translation>
     </message>
     <message>
         <source>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</source>
@@ -7822,6 +8000,49 @@ Replace it?</source>
     <message>
         <source>Leave out the file extension; it is added automatically.</source>
         <translation>확장자는 저장할 때 자동으로 추가되므로 입력하지 마세요.</translation>
+    </message>
+</context>
+<context>
+    <name>ExcludedProgramsDialog</name>
+    <message>
+        <source>Excluded Programs</source>
+        <translation>제외 목록</translation>
+    </message>
+    <message>
+        <source>No programs yet.</source>
+        <translation>프로그램이 없습니다</translation>
+    </message>
+    <message>
+        <source>Program file name, such as app.exe</source>
+        <translation>프로그램 파일 이름(예: app.exe)</translation>
+    </message>
+    <message>
+        <source>Browse...</source>
+        <translation>찾아보기...</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>추가</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>제거</translation>
+    </message>
+    <message>
+        <source>Choose a Program</source>
+        <translation>프로그램 선택</translation>
+    </message>
+    <message>
+        <source>Programs (*.exe)</source>
+        <translation>프로그램 (*.exe)</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>확인</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
     </message>
 </context>
 <context>

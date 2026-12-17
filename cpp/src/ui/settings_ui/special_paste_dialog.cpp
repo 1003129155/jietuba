@@ -1,13 +1,9 @@
 #include "ui/settings_ui/special_paste_dialog.h"
 #include "core/i18n.h"
 #include "core/ui_scale.h"
-#include "ui/fluent_lite/buttons.h"
-#include "ui/fluent_lite/labels.h"
-#include "ui/fluent_lite/segmented.h"
-#include "ui/fluent_lite/theme.h"
+#include "ui/fluent_lite/fluent_lite.h"
 #include "ui/reorderable_rows.h"
 #include <QApplication>
-#include <QCheckBox>
 #include <QHBoxLayout>
 #include <QScreen>
 #include <QStackedWidget>
@@ -22,7 +18,7 @@ QString menu_tr(const char *text) { return i18n_tr(text, "ClipboardWindow"); }
 class PasteOptionRow : public DraggableRow {
 public:
     PasteOptionRow(const special_paste::PasteOption &option, bool enabled, QWidget *parent = nullptr) : DraggableRow(parent), key(option.key) {
-        check = new QCheckBox(this);
+        check = new CheckBox({}, this);
         check->setChecked(enabled);
         check->setAccessibleName(menu_tr(option.label));
         auto *name = new BodyLabel(menu_tr(option.label), this);
@@ -39,7 +35,7 @@ public:
         layout->addLayout(column, 1);
     }
     QString key;
-    QCheckBox *check;
+    CheckBox *check;
 };
 }
 

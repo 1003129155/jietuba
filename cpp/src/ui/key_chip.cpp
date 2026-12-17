@@ -45,6 +45,62 @@ QString format_shortcut_text(const QString &value) {
     return parts.join(" + ") + (pending ? " +" : "");
 }
 
+QFont key_chip_font(const QFont &base) {
+    QFont font(base);
+    font.setPixelSize(dialog_scaled(13));
+    return font;
+}
+
+double paint_shortcut_parts(QPainter &painter, double x, double baseline, const QString &value, const QColor &text_color, const QColor &sep_color) {
+    const auto [parts, pending] = shortcut_display_parts(value);
+    const QFontMetrics metrics(painter.font());
+    const QString sep = " + ";
+    for (int index = 0; index < parts.size(); ++index) {
+        if (index) {
+            painter.setPen(sep_color);
+            painter.drawText(QPointF(x, baseline), sep);
+            x += metrics.horizontalAdvance(sep);
+        }
+        painter.setPen(text_color);
+        painter.drawText(QPointF(x, baseline), parts[index]);
+        x += metrics.horizontalAdvance(parts[index]);
+    }
+    if (pending) {
+        painter.setPen(sep_color);
+        painter.drawText(QPointF(x, baseline), " +");
+        x += metrics.horizontalAdvance(" +");
+    }
+    return x;
+}
+
+namespace {
+// Left padding, then the plus and its gap before the text.
+int add_chip_pad() { return dialog_scaled(12); }
+int add_chip_text_offset() { return dialog_scaled(16); }
+}
+
+void paint_add_shortcut_chip(QPainter &painter, const QRectF &rect, const QColor &muted) {
+    const QFontMetrics metrics(painter.font());
+    const int radius = dialog_scaled(8);
+    QColor border = muted;
+    border.setAlphaF(border.alphaF() * 0.55);
+    painter.setPen(QPen(border, 1.0, Qt::DashLine));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRoundedRect(rect, radius, radius);
+    const int pad = add_chip_pad(), half = dialog_scaled(5);
+    const QPointF center(rect.left() + pad + dialog_scaled(5), rect.center().y());
+    painter.setPen(QPen(muted, 1.5, Qt::SolidLine, Qt::RoundCap));
+    painter.drawLine(QPointF(center.x() - half, center.y()), QPointF(center.x() + half, center.y()));
+    painter.drawLine(QPointF(center.x(), center.y() - half), QPointF(center.x(), center.y() + half));
+    painter.setPen(muted);
+    const QRectF text_rect = rect.adjusted(pad + add_chip_text_offset(), 0, -pad, 0);
+    painter.drawText(text_rect, Qt::AlignVCenter | Qt::AlignLeft, metrics.elidedText(tr_text("Add shortcut"), Qt::ElideRight, static_cast<int>(text_rect.width())));
+}
+
+int add_shortcut_chip_width(const QFontMetrics &metrics) {
+    return metrics.horizontalAdvance(tr_text("Add shortcut")) + 2 * add_chip_pad() + add_chip_text_offset() + 1;
+}
+
 KeyChipLineEdit::KeyChipLineEdit(QWidget *parent) : QLineEdit(parent) {
     setMouseTracking(true);
     setCursor(Qt::PointingHandCursor);
@@ -101,8 +157,7 @@ void KeyChipLineEdit::paintEvent(QPaintEvent *) {
     const auto &t = get_ui_theme()->tokens();
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    QFont chip_font(font());
-    chip_font.setPixelSize(dialog_scaled(13));
+    const QFont chip_font = key_chip_font(font());
     painter.setFont(chip_font);
     const QFontMetrics metrics(chip_font);
 
@@ -115,15 +170,7 @@ void KeyChipLineEdit::paintEvent(QPaintEvent *) {
     const QColor muted = css_color(enabled ? t.fg_muted : t.fg_disabled);
 
     if (parts.isEmpty() && !pending && !focused) {
-        QColor border = muted;
-        border.setAlphaF(border.alphaF() * 0.55);
-        painter.setPen(QPen(border, 1.0, Qt::DashLine));
-        painter.setBrush(Qt::NoBrush);
-        painter.drawRoundedRect(rect, radius, radius);
-        paint_plus(painter, QPointF(pad + dialog_scaled(5), rect.center().y()), muted);
-        painter.setPen(muted);
-        const QRectF text_rect = rect.adjusted(pad + dialog_scaled(16), 0, -pad, 0);
-        painter.drawText(text_rect, Qt::AlignVCenter | Qt::AlignLeft, metrics.elidedText(tr_text("Add shortcut"), Qt::ElideRight, static_cast<int>(text_rect.width())));
+        paint_add_shortcut_chip(painter, rect, muted);
         return;
     }
 
@@ -161,21 +208,7 @@ void KeyChipLineEdit::paintEvent(QPaintEvent *) {
             painter.setPen(text_color);
             painter.drawText(QPointF(pad, baseline), metrics.elidedText(full, Qt::ElideRight, available));
         } else {
-            double x = pad;
-            for (int index = 0; index < parts.size(); ++index) {
-                if (index) {
-                    painter.setPen(sep_color);
-                    painter.drawText(QPointF(x, baseline), sep);
-                    x += metrics.horizontalAdvance(sep);
-                }
-                painter.setPen(text_color);
-                painter.drawText(QPointF(x, baseline), parts[index]);
-                x += metrics.horizontalAdvance(parts[index]);
-            }
-            if (pending) {
-                painter.setPen(sep_color);
-                painter.drawText(QPointF(x, baseline), " +");
-            }
+            paint_shortcut_parts(painter, pad, baseline, text(), text_color, sep_color);
         }
     }
 
@@ -188,13 +221,6 @@ void KeyChipLineEdit::paintEvent(QPaintEvent *) {
         painter.drawLine(QPointF(center.x() - half, center.y() - half), QPointF(center.x() + half, center.y() + half));
         painter.drawLine(QPointF(center.x() + half, center.y() - half), QPointF(center.x() - half, center.y() + half));
     }
-}
-
-void KeyChipLineEdit::paint_plus(QPainter &painter, const QPointF &center, const QColor &color) {
-    const int half = dialog_scaled(5);
-    painter.setPen(QPen(color, 1.5, Qt::SolidLine, Qt::RoundCap));
-    painter.drawLine(QPointF(center.x() - half, center.y()), QPointF(center.x() + half, center.y()));
-    painter.drawLine(QPointF(center.x(), center.y() - half), QPointF(center.x(), center.y() + half));
 }
 
 StatusIcon::StatusIcon(QWidget *parent) : QWidget(parent) {

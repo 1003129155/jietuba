@@ -108,11 +108,15 @@ C++(Qt6)로 구현되었으며 이미지 처리, 클립보드, PP-OCR 엔진 등
 
 자동 업데이트는 기본으로 켜져 있습니다. 프로그램이 시작되고 약 1분 뒤에 확인하고 이후 하루에 한 번 확인하며, 새 릴리스는 공개 후 이틀이 지나면 백그라운드에서 다운로드해 다음에 프로그램을 시작할 때 설치합니다. 환영 마법사나 설정의 **기타 → 업데이트**에서 끌 수 있습니다. 수동 업데이트 확인에는 이틀 대기가 적용되지 않습니다.
 
+### 수식 인식 (두 버전 모두 지원)
+
+수식 하나를 선택하면 Pix2Text-MFR이 오프라인으로 인식해 편집 가능한 LaTeX로 바꿔 줍니다(약 39 MiB, 「OCR 모델 관리」에서 다운로드).
+
 <a id="ppocr-pack"></a>
 
 ### PP-OCR 구성 요소 팩(라이트 버전)
 
-라이트 버전에는 PP-OCR의 전처리/후처리가 포함되지만 ONNX Runtime과 모델은 포함되지 않습니다. 설정의「PP-OCR 모델 관리」에서 다운로드할 수 있습니다. 모델은 ModelScope에서 가져오고, ONNX Runtime은 Microsoft가 배포하는 `onnxruntime` wheel에서 추출하며, 다운로드 소스는 PyPI와 미러를 포함합니다. 다운로드 후에는 내장 카탈로그로 파일 크기와 해시를 검증합니다. PP-OCRv6, PP-OCRv5 및 다양한 언어 인식 모델을 지원하며 로컬 ONNX 파일도 추가할 수 있습니다. 다운로드, 추가, 전환 모두 다시 시작할 필요가 없습니다.
+라이트 버전에는 PP-OCR의 전처리/후처리가 포함되지만 ONNX Runtime과 모델은 포함되지 않습니다. 설정의「OCR 모델 관리」에서 다운로드할 수 있습니다. 모델은 ModelScope에서 가져오고, ONNX Runtime은 Microsoft가 배포하는 `onnxruntime` wheel에서 추출하며, 다운로드 소스는 PyPI와 미러를 포함합니다. 다운로드 후에는 내장 카탈로그로 파일 크기와 해시를 검증합니다. PP-OCRv6, PP-OCRv5 및 다양한 언어 인식 모델을 지원하며 로컬 ONNX 파일도 추가할 수 있습니다. 다운로드, 추가, 전환 모두 다시 시작할 필요가 없습니다.
 
 exe 옆의 `models/` 폴더에 직접 넣을 수도 있습니다. `PP-OCRv6_det_small.onnx`, `PP-OCRv6_rec_small.onnx`(저장소의 [models/](models/)에 있음)와 ONNX Runtime 1.24 이상의 CPU 전용 `onnxruntime.dll`입니다.
 
@@ -134,7 +138,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 - 일상적인 스크린샷, OCR 인식, 클립보드 기록에는 콘텐츠 업로드가 필요하지 않습니다. PP-OCR을 사용하려면 로컬 모델과 런타임을 준비해야 합니다.
 - 번역 시 번역할 텍스트는 설정에서 선택한 서비스로 전송되며, 직접 구성한 자격 증명이 사용됩니다. 해당 서비스의 개인정보 처리방침이 적용됩니다. 사용자 지정 OpenAI 호환 인터페이스는 이 PC의 서비스를 가리킬 수도 있으며, 이 경우 텍스트는 해당 로컬 엔드포인트로 전송됩니다.
 - 자동 업데이트가 켜져 있으면(기본값이며 환영 마법사나 설정의 **기타 → 업데이트**에서 끌 수 있음) 프로그램이 하루에 한 번 GitHub에 접속해 버전 정보를 읽고, 공개 후 이틀이 지난 릴리스 패키지를 다운로드합니다. **정보 → 업데이트 확인**에서 직접 확인하거나 설치할 때도 GitHub에 접속합니다.
-- 「PP-OCR 모델 관리」에서 모델이나 런타임을 다운로드하면 ModelScope, PyPI 또는 내장 카탈로그의 미러에 접속합니다. 이 요청은 구성 요소를 다운로드하기 위한 것이며 인식할 이미지를 업로드하지 않습니다.
+- 「OCR 모델 관리」에서 모델이나 런타임을 다운로드하면 ModelScope, Hugging Face, hf-mirror.com, PyPI 또는 내장 카탈로그의 미러에 접속합니다. 이 요청은 구성 요소를 다운로드하기 위한 것이며 인식할 이미지를 업로드하지 않습니다.
 - 번역 설정에서 연결을 테스트하거나 모델 목록을 가져오면 구성한 서비스 엔드포인트에 요청합니다. 연결 테스트는 고정된 샘플 텍스트를 보내고, 모델 목록 조회는 클립보드 콘텐츠를 보내지 않습니다.
 
 ---
@@ -220,7 +224,7 @@ ctest --test-dir build\msvc -C Release --output-on-failure -E "_desktop$|_window
 │   ├── gifrecorder/         # GIF 프레임 저장, 재생, 합성 인코딩
 │   ├── longstitch/          # 긴 스크린샷 이어 붙이기 알고리즘
 │   ├── pyclipboard/         # 클립보드 저수준 작업
-│   ├── ppocr_rust/          # PP-OCR(PaddleOCR) ONNX 인식 엔진
+│   ├── ppocr_rust/          # PP-OCR(PaddleOCR) + Pix2Text-MFR ONNX 인식 엔진
 │   ├── hdrcapture/          # HDR 데스크톱 캡처
 │   ├── updater/             # 메인 EXE만 교체하는 독립 업데이터
 │   └── video_recorder/      # Media Foundation 녹화 및 WASAPI 시스템 사운드 캡처

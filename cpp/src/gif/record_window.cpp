@@ -1,5 +1,4 @@
 #include "gif/record_window.h"
-#include "canvas/items/arrow_item.h"
 #include "canvas/smart_edit_controller.h"
 #include "core/i18n.h"
 #include "core/logger.h"
@@ -100,7 +99,8 @@ GifRecordWindow::GifRecordWindow(const QRect &capture_rect, QObject *parent) : Q
 }
 
 bool GifRecordWindow::video_busy() const {
-    return save_dialog_ || pending_video_ || video_->active() || (countdown_action_ && record_toolbar_ && record_toolbar_->get_recording_mode() == "mp4");
+    return playback_->exporting() || save_dialog_ || pending_video_ || video_->active() ||
+           (countdown_action_ && record_toolbar_ && record_toolbar_->get_recording_mode() == "mp4");
 }
 
 bool GifRecordWindow::overlay_visible() const { return overlay_ && overlay_->isVisible(); }
@@ -445,8 +445,18 @@ void GifRecordWindow::cancel_countdown() {
 
 void GifRecordWindow::start_video() {
     if (video_busy()) return;
-    const QString folder = get_tool_settings_manager()->get_screenshot_save_path();
-    const QString filename = file_names::stem(*get_tool_settings_manager(), file_names::Video) + ".mp4";
+    auto *config = get_tool_settings_manager();
+    const QString folder = recording_save_folder(config);
+    const QString stem = file_names::stem(*config, file_names::Video);
+    // A folder that cannot be made asks for the file after all.
+    if (!recording_asks_for_file(config)) {
+        if (QDir().mkpath(folder)) {
+            start_video_at(first_free_path(folder, stem, ".mp4"));
+            return;
+        }
+        log_warning(T("无法创建录制保存文件夹: {folder}", {{"folder", folder}}), "Video");
+    }
+    const QString filename = stem + ".mp4";
     // The asynchronous file dialog enters no nested event loop; this stage belongs to the recording session too.
     auto *dialog = new QFileDialog(record_toolbar_, tr_text("保存 MP4 视频"));
     dialog->setAcceptMode(QFileDialog::AcceptSave);
@@ -487,6 +497,10 @@ void GifRecordWindow::on_video_path_selected() {
         record_toolbar_->reset_state();
         return;
     }
+    start_video_at(path);
+}
+
+void GifRecordWindow::start_video_at(const QString &path) {
     if (!gif_release_) gif_release_ = recorder_->release();
     recorder_->reset_data();
     pending_video_ = PendingVideo{path, record_toolbar_->get_video_options(), std::chrono::steady_clock::now()};
@@ -655,11 +669,7 @@ void GifRecordWindow::on_drawing_width_changed(int width) {
 void GifRecordWindow::on_drawing_opacity_changed(int opacity) { drawing_view_->scene_obj()->update_style(std::nullopt, std::nullopt, opacity / 255.0); }
 
 void GifRecordWindow::on_drawing_arrow_style_changed(const QString &style) {
-    if (!drawing_view_->smart_edit_controller) return;
-    if (auto *item = dynamic_cast<ArrowItem *>(drawing_view_->smart_edit_controller->selected_item())) {
-        item->set_arrow_style(style);
-        item->update();
-    }
+    drawing_view_->apply_arrow_style_change_to_selection(style);
 }
 
 // ── Recording to playback ──
@@ -695,6 +705,10 @@ void GifRecordWindow::on_rerecord() {
 // ── Closing ──
 
 void GifRecordWindow::close_all() {
+    if (playback_->exporting()) {
+        playback_->close_after_export();
+        return;
+    }
     cancel_countdown();
     release_timer_.stop();
     // A stop still waiting on the capture thread continues in on_stop_finished(), which finds no

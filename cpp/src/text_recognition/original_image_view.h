@@ -25,6 +25,7 @@ public:
 
     explicit OriginalImageView(const QImage &image, QWidget *parent = nullptr);
     ~OriginalImageView() override;
+    const QImage &image() const { return image_; }
     // The recognized text, in the image's pixels.
     void set_text(OcrTextLayout layout);
     // Areas in image pixels shaded as the result side's selection; scrolled to when all of them

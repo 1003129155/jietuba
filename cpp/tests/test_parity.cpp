@@ -120,6 +120,7 @@ private slots:
                     continue;
                 }
                 expected.append(entry);
+                if (entry.toArray()[0].toString() == "scan_code") expected.append(QJsonArray{"formula_recognize", "more"});
                 if (entry.toArray()[0].toString() != "save") continue;
                 expected.append(QJsonArray{"quick_save", "more"});
                 expected.append(QJsonArray{"upload", "more"});
@@ -393,7 +394,7 @@ private slots:
         QVERIFY(original);
         QVERIFY(original->endsWith("_original.png"));
         const auto placeholder = SaveService::claim_first_free(temp.filePath("bad"), ".bad");
-        QVERIFY(!SaveService::save_qimage_to_path(image, placeholder, "INVALID", {}));
+        QVERIFY(!SaveService::save_reserved_image(image, placeholder, "INVALID", {}));
         QVERIFY(!QFile::exists(placeholder));
         QFile keep(temp.filePath("nonempty.bad"));
         QVERIFY(keep.open(QIODevice::WriteOnly));

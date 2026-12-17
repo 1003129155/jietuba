@@ -600,6 +600,69 @@ private slots:
         QVERIFY(!manager_->register_hotkey("f18", [] {}));
     }
 
+    // Hook first: the hook takes the key even though the system registered it as well, so it fires
+    // once. Working in games, it stays through the game pause but not the user's.
+    void aHookFirstHotkeyWorksInGamesUntilTheUserPauses() {
+        int fired = 0, plain = 0;
+        QVERIFY(manager_->register_hotkey("ctrl+alt+shift+f15", [&fired] { ++fired; }, {.hook_first = true, .works_in_games = true}));
+        QVERIFY(!system_can_register(HYPER, VK_F15));
+        QTRY_VERIFY(input_hub()->native->hooks_installed());
+        press_combo({VK_CONTROL, VK_MENU, VK_SHIFT, VK_F15});
+        QTRY_COMPARE(fired, 1);
+        QTest::qWait(100);
+        QCOMPARE(fired, 1);
+        QVERIFY(manager_->register_hotkey("ctrl+alt+shift+f14", [&plain] { ++plain; }));
+        QSignalSpy paused(manager_, &ShortcutManager::global_hotkeys_paused_changed);
+        manager_->set_game_mode_suppressed(true);
+        QCOMPARE(paused.size(), 1);
+        QVERIFY(system_can_register(HYPER, VK_F14));
+        QVERIFY(!system_can_register(HYPER, VK_F15));
+        QVERIFY(input_hub()->native->hooks_installed());
+        press_combo({VK_CONTROL, VK_MENU, VK_SHIFT, VK_F15});
+        QTRY_COMPARE(fired, 2);
+        manager_->set_global_hotkeys_suppressed(true);
+        QCOMPARE(paused.size(), 1);
+        QVERIFY(system_can_register(HYPER, VK_F15));
+        QTRY_VERIFY(!input_hub()->native->hooks_installed());
+        // Queued before the pause, it still arrives and is dropped.
+        emit input_hub()->hotkey(QString("hotkey-%1").arg(hotkey_id_of("ctrl+alt+shift+f15")));
+        QTest::qWait(50);
+        QCOMPARE(fired, 2);
+        manager_->set_global_hotkeys_suppressed(false);
+        QVERIFY(!system_can_register(HYPER, VK_F15));
+        QTRY_VERIFY(input_hub()->native->hooks_installed());
+        press_combo({VK_CONTROL, VK_MENU, VK_SHIFT, VK_F15});
+        QTRY_COMPARE(fired, 3);
+        manager_->set_game_mode_suppressed(false);
+        press_combo({VK_CONTROL, VK_MENU, VK_SHIFT, VK_F14});
+        QTRY_COMPARE(plain, 1);
+        // Registered during a game pause, it is held at once.
+        manager_->set_game_mode_suppressed(true);
+        QVERIFY(manager_->register_hotkey("ctrl+alt+shift+f12", [] {}, {.hook_first = true, .works_in_games = true}));
+        QVERIFY(!system_can_register(HYPER, VK_F12));
+    }
+
+    // Hook first, a function key alone binds in the hook too, so one another program holds is still
+    // taken, and first: this program fires and the other does not.
+    void aHookFirstFunctionKeyAloneIsTakenFromItsHolder() {
+        int fired = 0;
+        OtherProgram other(0, VK_F22);
+        QVERIFY(other.registered());
+        QVERIFY(manager_->register_hotkey("f22", [&fired] { ++fired; }, {.hook_first = true}));
+        QTRY_VERIFY(input_hub()->native->hooks_installed());
+        press_combo({VK_F22});
+        QTRY_COMPARE(fired, 1);
+        QTest::qWait(100);
+        QCOMPARE(other.hits.load(), 0);
+        // Not with a modifier held: the binding is that key alone.
+        press_combo({VK_SHIFT, VK_F22});
+        QTest::qWait(100);
+        QCOMPARE(fired, 1);
+        // Without working in games, a game pause releases it like any other.
+        manager_->set_game_mode_suppressed(true);
+        QTRY_VERIFY(!input_hub()->native->hooks_installed());
+    }
+
     // The game monitor checks at once on start, reports only changes, and on stop reports a game it saw as gone.
     void theGameMonitorReportsOnlyChanges() {
         GameModeMonitor monitor;
@@ -672,6 +735,21 @@ private slots:
         QVERIFY(!edit.taken_over());
         QCOMPARE(edit.status_icon->toolTip(), tip("Already in use by another app."));
         QVERIFY(!edit.validate_now());
+    }
+
+    // For a hook-first function, a function key alone that another app holds is taken over too.
+    void aHookFirstEditorTakesOverAFunctionKeyAlone() {
+        OtherProgram alone(0, VK_F23);
+        QVERIFY(alone.registered());
+        HotkeyEdit edit;
+        edit.set_hook_first(true);
+        edit.setText("f23");
+        QCOMPARE(edit.status_state(), QString("ok"));
+        QVERIFY(edit.taken_over());
+        QVERIFY(edit.validate_now());
+        edit.set_hook_first(false);
+        QCOMPARE(edit.status_state(), QString("error"));
+        QVERIFY(!edit.taken_over());
     }
 
     // A side button has nothing for the system to hold: it is available at once and again after the

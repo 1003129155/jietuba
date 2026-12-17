@@ -1,4 +1,6 @@
 #include "canvas/items/selection_item.h"
+#include "canvas/items/annotation_kind.h"
+#include "canvas/items/drawing_items.h"
 #include "canvas/selection_model.h"
 #include "core/logger.h"
 #include "core/theme.h"
@@ -15,6 +17,12 @@ namespace {
 bool is_corner(int handle) {
     return handle == SelectionItem::HANDLE_TOP_LEFT || handle == SelectionItem::HANDLE_TOP_RIGHT
         || handle == SelectionItem::HANDLE_BOTTOM_LEFT || handle == SelectionItem::HANDLE_BOTTOM_RIGHT;
+}
+
+bool covers_copied_annotation(const QGraphicsScene *scene, const QPointF &scene_pos) {
+    for (auto *item : scene->items(scene_pos))
+        if (const auto *info = annotation_info(annotation_owner(item)); info && info->copied_by_alt()) return true;
+    return false;
 }
 }
 
@@ -117,6 +125,12 @@ void SelectionItem::update_bounds() {
 void SelectionItem::hoverMoveEvent(QGraphicsSceneHoverEvent *event) {
     if (!acceptHoverEvents()) { event->ignore(); return; }
     if (model_->is_empty()) { QGraphicsItem::hoverMoveEvent(event); return; }
+    // Alt over an annotation means a press copies it, and the annotation shows the copy cursor.
+    if ((event->modifiers() & Qt::AltModifier) && model_->is_confirmed() && covers_copied_annotation(scene(), event->scenePos())) {
+        unsetCursor();
+        QGraphicsItem::hoverMoveEvent(event);
+        return;
+    }
     // Text items handle their own editing and get no resize cursors.
     if (should_delegate_to_text(event->scenePos())) {
         unsetCursor();

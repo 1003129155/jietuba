@@ -14,13 +14,16 @@
 #include "ui/settings_ui/color_format_dialog.h"
 #include "ui/settings_ui/components.h"
 #include "ui/settings_ui/dialog.h"
+#include "ui/settings_ui/excluded_programs_dialog.h"
 #include "ui/settings_ui/pages.h"
 #include "ui/settings_ui/ppocr_model_dialog.h"
 #include <QHash>
 #include <QDir>
 #include <QJsonArray>
 #include <QStandardItemModel>
+#include <QTimer>
 #include <algorithm>
+#include <tuple>
 
 namespace jietuba {
 namespace {
@@ -81,9 +84,15 @@ void build_appearance_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
 // Opens the model manager; file changes take effect at once, and the OCR list is refilled
 // afterwards with the item that was selected before.
 void open_model_manager(SettingsDialog *dialog) {
+    if (auto *open = dialog->attr<PpocrModelDialog>("_ppocr_model_dialog")) {
+        open->raise();
+        open->activateWindow();
+        return;
+    }
     auto *combo = dialog->attr<QComboBox>("ocr_engine_combo");
     GuardedDialog<PpocrModelDialog> guarded(dialog);
     auto *window = guarded.get();
+    dialog->set_attr("_ppocr_model_dialog", window);
     QObject::connect(window, &PpocrModelDialog::model_removed, dialog, [dialog, window](const QString &model_id) { on_model_removed(dialog, window, model_id); });
     QObject::connect(window, &PpocrModelDialog::models_changed, dialog, dialog->ocr_refresh);
     exec_dialog(window);
@@ -101,11 +110,18 @@ void on_ocr_engine_activated(SettingsDialog *dialog) {
     else combo->setProperty("selected", data);
 }
 
-SwitchSettingCard *switch_card(SettingsDialog *dialog, SettingsCardGroup *group, FluentIcon icon, const char *title, const char *content, bool checked, const QString &attr) {
+SwitchSettingCard *switch_card(SettingsDialog *dialog, SettingsCardGroup *group, FluentIcon icon, const char *title, const char *content, bool checked,
+                               const QString &attr, void (ToolSettingsManager::*changed)(bool) = nullptr) {
     auto *card = new SwitchSettingCard(icon, dialog->tr_text(title), dialog->tr_text(content), group);
     card->setChecked(checked);
     dialog->set_attr(attr, card);
     group->addSettingCard(card);
+    // A change made elsewhere moves this card and its saved state only: a pending save neither undoes it nor drops other edits.
+    if (changed) QObject::connect(dialog->config_manager, changed, card, [dialog, card, attr](bool on) {
+        const QSignalBlocker blocker(card);
+        card->setChecked(on);
+        dialog->update_snapshot(attr, on);
+    });
     return card;
 }
 
@@ -127,6 +143,18 @@ void apply_ocr_install_state(SettingsDialog *dialog) {
     }
     if (auto *toggle = dialog->attr_widget("ocr_enable_toggle")) toggle->setEnabled(available);
 }
+}
+
+void show_recording_folder(SettingsDialog *dialog) {
+    auto *card = dialog->attr<SettingCard>("recording_location_card");
+    auto *combo = dialog->attr<QComboBox>("recording_location_combo");
+    if (!card || !combo || !dialog->recording_save_folder) return;
+    card->setContent(combo->currentData().toString() == "custom" ? *dialog->recording_save_folder : QString());
+    if (auto *group = dialog->attr<SettingsCardGroup>("recording_group")) group->refreshHeight();
+}
+
+void open_ocr_model_manager(SettingsDialog *dialog) {
+    if (dialog->has_attr("ocr_engine_combo")) open_model_manager(dialog);
 }
 
 void ensure_ocr_refresh(SettingsDialog *dialog) {
@@ -181,8 +209,8 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     layout->addWidget(grp_engine);
     co_await next_piece;
 
-    // ── Saving ──
-    auto *grp_save = new SettingsCardGroup(dialog->tr_text("Saving"), view, "capture");
+    // ── Image saving ──
+    auto *grp_save = new SettingsCardGroup(dialog->tr_text("Image Saving"), view, "capture");
     // Auto-save has one switch per moment under this title card; deliver_screenshot decides.
     grp_save->addSettingCard(new SettingCard(FluentIcon::Save, dialog->tr_text("Auto-save"),
                                              dialog->tr_text("Screenshots are saved to the save folder automatically when the actions below finish."), grp_save));
@@ -308,6 +336,33 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     dialog->set_attr("smart_mode_combo", smart_mode_combo);
     mode_card->addControl(smart_mode_combo);
     grp_smart->addSettingCard(mode_card);
+    // Only control detection reads other programs, so the list shows with it.
+    dialog->smart_selection_excluded_programs = config->get_smart_selection_excluded_programs();
+    auto *excluded_card = new SettingCard(FluentIcon::Application, dialog->tr_text("Excluded Programs"),
+                                          dialog->tr_text("Control detection selects only the windows of these programs."), grp_smart);
+    auto *excluded_button = new PushButton(dialog->tr_text("Manage"), excluded_card->controlContainer);
+    dialog->set_attr("smart_excluded_button", excluded_button);
+    QObject::connect(excluded_button, &QPushButton::clicked, dialog, [dialog] {
+        GuardedDialog<ExcludedProgramsDialog> editor(*dialog->smart_selection_excluded_programs, dialog);
+        if (exec_dialog(editor.get())) {
+            dialog->smart_selection_excluded_programs = editor->programs();
+            dialog->schedule_save();
+        }
+    });
+    excluded_card->addControl(excluded_button);
+    grp_smart->addSettingCard(excluded_card);
+    auto *auto_exclude_card = new SubSwitchSettingCard(dialog->tr_text("Exclude Automatically"),
+                                                       dialog->tr_text("Adds programs that crash or freeze while their controls are read."), grp_smart);
+    auto_exclude_card->setChecked(config->get_smart_selection_auto_exclude());
+    dialog->set_attr("smart_auto_exclude_toggle", auto_exclude_card);
+    grp_smart->addSettingCard(auto_exclude_card);
+    const auto show_exclusions = [grp_smart, excluded_card, auto_exclude_card, smart_mode_combo] {
+        const bool element = smart_mode_combo->currentData().toString() == "element";
+        grp_smart->setCardVisible(excluded_card, element);
+        grp_smart->setCardVisible(auto_exclude_card, element);
+    };
+    QObject::connect(smart_mode_combo, &QComboBox::currentIndexChanged, grp_smart, show_exclusions);
+    show_exclusions();
     switch_card(dialog, grp_smart, FluentIcon::Sync, "Selection Switch Animation", "Slide the selection when it moves from one window or control to another.",
                 config->get_smart_selection_animation(), "smart_animation_toggle");
     layout->addWidget(grp_smart);
@@ -359,13 +414,13 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     // The PP-OCR code is always built in; only models/ and onnxruntime.dll may be missing, so the
     // manager card always shows (the reference shows it whenever ppocr_rust is installed).
     // "Download more models..." at the end of the combo opens the same window.
-    auto *manage_card = new SettingCard(FluentIcon::Download, dialog->tr_text("Manage PP-OCR Models"),
-                                        dialog->tr_text("Download models for other languages or speeds, or add your own."), grp_ocr);
+    auto *manage_card = new SettingCard(FluentIcon::Download, dialog->tr_text("Manage OCR Models"),
+                                        dialog->tr_text("Download text and formula models or add your own PP-OCR model."), grp_ocr);
     auto *manage_models_btn = new PushButton(dialog->tr_text("Manage Models"), manage_card->controlContainer);
     QObject::connect(manage_models_btn, &QPushButton::clicked, dialog, [dialog] { open_model_manager(dialog); });
     manage_card->addControl(manage_models_btn);
     grp_ocr->addSettingCard(manage_card);
-    auto *release_card = new SwitchSettingCard(FluentIcon::StopWatch, dialog->tr_text("Release OCR Models When Idle"),
+    auto *release_card = new SwitchSettingCard(FluentIcon::StopWatch, dialog->tr_text("Release Text Recognition Models When Idle"),
                                                dialog->tr_text("Frees the models after 30 minutes without text recognition to use less memory. "
                                                                "The next recognition then takes a little longer."),
                                                grp_ocr);
@@ -373,7 +428,7 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     dialog->behavior_controls.emplace_back("ocr_release_when_idle", release_card);
     grp_ocr->addSettingCard(release_card);
 
-    auto *ocr_position_card = new SettingCard(FluentIcon::Layout, dialog->tr_text("OCR Result Window Position"), dialog->tr_text("Where the text recognition result window appears."), grp_ocr);
+    auto *ocr_position_card = new SettingCard(FluentIcon::Layout, dialog->tr_text("OCR Result Window Position"), dialog->tr_text("Where text and formula recognition results appear."), grp_ocr);
     auto *position_combo = new ComboBox(ocr_position_card->controlContainer);
     // The labels follow OCR_RESULT_POSITIONS.
     const char *position_labels[] = {"Capture display center", "Primary display center", "Beside capture area", "Near cursor", "Last position"};
@@ -382,15 +437,15 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     dialog->set_attr("ocr_result_position_combo", position_combo);
     ocr_position_card->addControl(position_combo);
     grp_ocr->addSettingCard(ocr_position_card);
-    // The result windows' check boxes write the same keys: once checked there the window stops
-    // appearing and only this page turns it back, so each description says what happens while it is on.
-    switch_card(dialog, grp_ocr, FluentIcon::Document, "Copy Recognized Text Directly",
-                "Copy the recognized text straight to the clipboard instead of opening the result window.",
-                config->get_ocr_copy_directly_enabled(), "ocr_copy_directly_toggle");
+    // The result windows turn these on as well, and from then on stay away, so each description says what happens while it is on.
+    switch_card(dialog, grp_ocr, FluentIcon::Document, "Copy Text or Formula Results Directly",
+                "Copy recognized text or LaTeX to the clipboard without opening the result window.",
+                config->get_ocr_copy_directly_enabled(), "ocr_copy_directly_toggle", &ToolSettingsManager::ocr_copy_directly_enabled_changed);
     switch_card(dialog, grp_ocr, FluentIcon::Search, "Copy a Single Code Directly",
                 "When only one QR code or barcode is found, copy its content instead of opening the result window. Multiple codes still open it.",
-                config->get_barcode_copy_single_enabled(), "barcode_copy_single_toggle");
-    auto *unavailable_card = new SettingCard(FluentIcon::Info, dialog->tr_text("OCR unavailable: install the Snipping Tool from the Microsoft Store, or download the full version"), {}, grp_ocr);
+                config->get_barcode_copy_single_enabled(), "barcode_copy_single_toggle", &ToolSettingsManager::barcode_copy_single_enabled_changed);
+    auto *unavailable_card = new SettingCard(FluentIcon::Info, dialog->tr_text("Text recognition unavailable"),
+                                             dialog->tr_text("Install the Snipping Tool from the Microsoft Store or download the full version."), grp_ocr);
     dialog->set_attr("ocr_unavailable_card", unavailable_card);
     grp_ocr->addSettingCard(unavailable_card);
     grp_ocr->setCardVisible(unavailable_card, false);
@@ -400,6 +455,44 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
 
     // ── Recording ──
     auto *grp_record = new SettingsCardGroup(dialog->tr_text("Screen Recording"), view, "capture");
+    dialog->set_attr("recording_group", grp_record);
+    auto *location_card = new SettingCard(FluentIcon::Folder, dialog->tr_text("Save Location"), QString(), grp_record);
+    auto *location_combo = choice_combo(dialog, location_card, "recording_save_location",
+                                        {{dialog->tr_text("Same as Images"), QString("screenshot")}, {dialog->tr_text("Ask Every Time"), QString("ask")},
+                                         {dialog->tr_text("Custom…"), QString("custom")}});
+    dialog->recording_save_folder = config->get_recording_save_path();
+    dialog->set_attr("recording_location_card", location_card);
+    dialog->set_attr("recording_location_combo", location_combo);
+    location_combo->setProperty("shown", location_combo->currentData());
+    QObject::connect(location_combo, &QComboBox::currentIndexChanged, dialog, [dialog, location_combo] {
+        location_combo->setProperty("before", location_combo->property("shown"));
+        location_combo->setProperty("shown", location_combo->currentData());
+        // A person's pick is followed at once by activated, which tells switching to Custom from picking it again.
+        location_combo->setProperty("switched", true);
+        QTimer::singleShot(0, location_combo, [location_combo] { location_combo->setProperty("switched", false); });
+        show_recording_folder(dialog);
+    });
+    // Custom asks for the folder each time it is picked; cancelling a switch to it goes back to the choice before.
+    QObject::connect(location_combo, &QComboBox::activated, dialog, [dialog, location_combo](int index) {
+        if (location_combo->itemData(index).toString() != "custom") return;
+        const bool switched = location_combo->property("switched").toBool();
+        const QString current = *dialog->recording_save_folder;
+        const QPointer<QComboBox> alive(location_combo);
+        const QString folder = get_existing_directory(dialog, dialog->tr_text("Select Recording Save Folder"),
+                                                      current.isEmpty() ? dialog->config_manager->get_screenshot_save_path() : current);
+        // The settings window can go while the folder dialog is open.
+        if (!alive) return;
+        if (!folder.isEmpty()) {
+            dialog->recording_save_folder = QDir::toNativeSeparators(folder);
+            show_recording_folder(dialog);
+            dialog->schedule_save();
+        } else if (switched || current.isEmpty()) {
+            const int before = location_combo->findData(location_combo->property("before"));
+            location_combo->setCurrentIndex(before >= 0 && before != index ? before : location_combo->findData(QString("screenshot")));
+        }
+    });
+    grp_record->addSettingCard(location_card);
+    show_recording_folder(dialog);
     auto *record_hide_card = new SwitchSettingCard(FluentIcon::Camera, dialog->tr_text("Toolbar Invisible to Screen Capture"),
                                                    dialog->tr_text("Keeps the recording toolbar, its panels and menus out of the recording while they sit inside the recording area, such as when recording the full screen; you still see them. Turn off to record them too."),
                                                    grp_record);
@@ -416,6 +509,29 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
                 "with the time updated; otherwise none is added. Screenshots taken with mouse shortcuts follow the same rule.",
                 config->get_screenshot_watermark_auto(), "watermark_auto_toggle");
     layout->addWidget(grp_watermark);
+    co_await next_piece;
+
+    // ── Full-screen capture ── (its hotkey is on the hotkey page)
+    auto *grp_full = new SettingsCardGroup(dialog->tr_text("Full-Screen Capture"), view, "capture");
+    auto *full_action = new SettingCard(FluentIcon::Camera, dialog->tr_text("After Capture"), QString(), grp_full);
+    choice_combo(dialog, full_action, "fullscreen_capture_action",
+                 {{dialog->tr_text("Copy (Follow Auto-Save)"), QString("copy")}, {dialog->tr_text("Copy Only"), QString("copy_only")},
+                  {dialog->tr_text("Save to File"), QString("quick_save")},
+                  {dialog->tr_text("Copy and Save"), QString("copy_save")}, {dialog->tr_text("Pin to Screen"), QString("pin")},
+                  {dialog->tr_text("Open in Editor"), QString("edit")}});
+    grp_full->addSettingCard(full_action);
+    const std::tuple<FluentIcon, const char *, QString, bool> full_switches[] = {
+        {FluentIcon::Volume, "Play a Sound", "fullscreen_capture_sound", config->get_fullscreen_capture_sound()},
+        {FluentIcon::Message, "Show a Message", "fullscreen_capture_toast", config->get_fullscreen_capture_toast()},
+        {FluentIcon::Game, "Keep Working While Gaming", "fullscreen_capture_in_games", config->get_fullscreen_capture_in_games()},
+    };
+    for (const auto &[icon, title, key, checked] : full_switches) {
+        auto *card = new SwitchSettingCard(icon, dialog->tr_text(title), QString(), grp_full);
+        card->setChecked(checked);
+        dialog->behavior_controls.emplace_back(key, card);
+        grp_full->addSettingCard(card);
+    }
+    layout->addWidget(grp_full);
     co_await next_piece;
     layout->addStretch();
     scroll->setWidget(view);

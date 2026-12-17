@@ -23,6 +23,7 @@
 #include "ui/toolbar_layout.h"
 #include "ui/toolbar_layout_dialog.h"
 #include "ui/watermark_input_dialog.h"
+#include "translation/overlay_translation_session.h"
 #include "ui/translation_panel.h"
 #include "ui/busy_ring.h"
 #include "ui/watermark_settings_panel.h"
@@ -193,6 +194,8 @@ void Toolbar::init_ui() {
     screenshot_translate_btn = add_button("screenshot_translate", QString::fromUtf8("svg/翻译.svg"), "Translate screenshot", wide,
                                           [this] { emit screenshot_translate_clicked(); });
     text_recognize_btn = add_button("text_recognize", QString::fromUtf8("svg/文字识别.svg"), "Recognize text", wide, [this] { emit text_recognize_clicked(); });
+    if (layout_profile.order.contains(QStringLiteral("formula_recognize")))
+        formula_recognize_btn = add_button("formula_recognize", "svg/formula.svg", "Recognize formula", wide, [this] { emit formula_recognize_clicked(); });
     scan_code_btn = add_button("scan_code", QString::fromUtf8("svg/扫码.svg"), "Scan code", wide, [this] { emit scan_code_clicked(); });
     gif_btn = add_button("gif", "svg/gif.svg", "Screen recording", wide, [this] { emit gif_record_clicked(); });
     // Copy is laid out only in pin windows; the capture layout has no copy button.
@@ -453,6 +456,7 @@ QWidget *Toolbar::ensure_panel_for_tool(const QString &tool_id) {
         connect(arrow_panel, &ArrowSettingsPanel::size_changed, this, &Toolbar::stroke_width_changed);
         connect(arrow_panel, &ArrowSettingsPanel::opacity_changed, this, &Toolbar::opacity_changed);
         connect(arrow_panel, &ArrowSettingsPanel::arrow_style_changed, this, &Toolbar::on_arrow_style_changed);
+        connect(arrow_panel, &ArrowSettingsPanel::draw_mode_changed, this, &Toolbar::on_draw_mode_changed);
         arrow_panel->hide();
         created = true;
     }
@@ -558,6 +562,7 @@ void Toolbar::sync_panel_from_settings(const QString &tool_id) {
         shape_panel->set_line_style(settings->get("line_style").toString());
     } else if (tool_id == "arrow") {
         arrow_panel->set_arrow_style(settings->get("arrow_style").toString());
+        arrow_panel->set_draw_mode(settings->get("draw_mode").toString());
     } else if (tool_id == "number") {
         number_panel->set_style(settings->get("style").toString());
     } else if (tool_id == "mosaic") {
@@ -575,6 +580,7 @@ void Toolbar::set_temporary_edit_active(bool active) {
     temporary_edit_active = active;
     const bool enabled = !temporary_edit_active;
     if (paint_panel && paint_panel->mode_widget) paint_panel->mode_widget->setEnabled(enabled);
+    if (arrow_panel && arrow_panel->mode_widget) arrow_panel->mode_widget->setEnabled(enabled);
     if (number_panel) {
         for (auto *button : {number_panel->next_up_btn, number_panel->next_down_btn})
             if (button) button->setEnabled(enabled);
@@ -673,7 +679,6 @@ TranslationPanel *Toolbar::ensure_translation_panel() {
 
 void Toolbar::set_translation_shown(bool shown) {
     translation_shown_ = shown;
-    translation_panel_wanted_ = shown;
     if (screenshot_translate_btn) {
         screenshot_translate_btn->setCheckable(shown);
         screenshot_translate_btn->setChecked(shown);
@@ -695,21 +700,40 @@ void Toolbar::set_translation_progress(int done, int total) {
     translation_busy_ring->set_progress(done, total);
 }
 
-void Toolbar::toggle_translation_panel() {
-    if (!translation_shown_) return;
-    if (current_tool) {
-        translation_panel_wanted_ = true;
-        select_tool("cursor");
-    } else {
-        translation_panel_wanted_ = !translation_panel_wanted_;
-        sync_translation_panel();
+void Toolbar::bind_translation(OverlayTranslationSession *session) {
+    if (!session || translation_session_ == session) return;
+    translation_session_ = session;
+    auto *panel = ensure_translation_panel();
+    connect(panel, &TranslationPanel::original_shown_changed, session, &OverlayTranslationSession::set_original_shown);
+    connect(panel, &TranslationPanel::target_language_changed, session, &OverlayTranslationSession::set_target_language);
+    connect(panel, &TranslationPanel::provider_changed, session, &OverlayTranslationSession::set_provider);
+    connect(session, &OverlayTranslationSession::original_shown_changed, panel, &TranslationPanel::set_original_shown);
+    connect(session, &OverlayTranslationSession::shown_changed, this, &Toolbar::sync_translation);
+    connect(session, &OverlayTranslationSession::busy_changed, this, &Toolbar::set_translation_busy);
+    connect(session, &OverlayTranslationSession::waiting_changed, this, [this, session] {
+        const auto [done, total] = session->progress();
+        set_translation_progress(done, total);
+    });
+    sync_translation();
+}
+
+void Toolbar::sync_translation() {
+    auto *session = translation_session_.data();
+    if (!session) return;
+    if (session->shown()) {
+        auto *panel = ensure_translation_panel();
+        panel->set_original_shown(session->original_shown());
+        panel->set_providers(session->providers(), session->provider());
+        panel->set_target_language(session->target_language());
     }
-    // The click toggled the button itself; lit means a translation is shown.
-    screenshot_translate_btn->setChecked(true);
+    set_translation_shown(session->shown());
+    set_translation_busy(session->busy());
+    const auto [done, total] = session->progress();
+    set_translation_progress(done, total);
 }
 
 void Toolbar::sync_translation_panel() {
-    if (!translation_shown_ || !translation_panel_wanted_ || current_tool || !isVisible()) {
+    if (!translation_shown_ || current_tool || !isVisible()) {
         if (translation_panel) translation_panel->hide();
         return;
     }
@@ -761,7 +785,7 @@ CursorManager *Toolbar::host_cursor_manager() const {
 
 void Toolbar::on_draw_mode_changed(const QString &mode) {
     const QString tool_id = current_tool.value_or(QString());
-    if (tool_id != "pen" && tool_id != "highlighter") return;
+    if (tool_id != "pen" && tool_id != "highlighter" && tool_id != "arrow") return;
     if (tool_id == "highlighter") emit highlighter_mode_changed(mode);
     if (temporary_edit_active) return;
     get_tool_settings_manager()->update_settings(tool_id, {{"draw_mode", mode}});
@@ -885,8 +909,8 @@ void Toolbar::position_near_rect(const QRectF &rect, QWidget *parent_widget) {
     const int panel_extra = max_panel_height();
     const auto screen_rect = screen_by_center(global_rect)->geometry();
     const int margin = scaled(10);
-    // Below, aligned to the right edge of "Confirm" rather than the whole toolbar, so
-    // the pointer still lands on "Confirm" on release.
+    // Below, aligned to the right edge of the last button ("Confirm" by default) rather than
+    // the whole toolbar, so the pointer still lands on it on release.
     const int more_w = button_widths_.value("more", 0);
     int x = global_rect.right() - toolbar_w + more_w + scaled(BASE_RIGHT_NUDGE);
     int y = global_rect.bottom() + margin;
@@ -981,6 +1005,22 @@ void Toolbar::showEvent(QShowEvent *event) {
     QWidget::showEvent(event);
     // Queued: the host places the bar right after showing it, and the panel goes under it there.
     if (translation_shown_) QTimer::singleShot(0, this, [this] { sync_translation_panel(); });
+}
+
+bool Toolbar::in_panel_gap(const QPoint &global_pos) const {
+    if (!isVisible()) return false;
+    const QRect bar(mapToGlobal(QPoint(0, 0)), size());
+    auto open = panels();
+    if (more_popup_) open.append(more_popup_);
+    for (const QWidget *panel : open) {
+        if (!panel->isVisible()) continue;
+        const QRect rect(panel->mapToGlobal(QPoint(0, 0)), panel->size());
+        const int left = std::max(bar.left(), rect.left()), right = std::min(bar.right(), rect.right());
+        const int top = rect.top() > bar.bottom() ? bar.bottom() + 1 : rect.bottom() + 1;
+        const int bottom = rect.top() > bar.bottom() ? rect.top() - 1 : bar.top() - 1;
+        if (QRect(QPoint(left, top), QPoint(right, bottom)).contains(global_pos)) return true;
+    }
+    return false;
 }
 
 void Toolbar::sync_all_panels_position() {

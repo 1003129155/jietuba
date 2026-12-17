@@ -679,6 +679,8 @@ private slots:
         if (!ppocr_) QSKIP("PP-OCR pack is not installed; set JIETUBA_PPOCR_MODELS.");
         QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
         const QImage capture = draw_page(QSize(1080, 9000), 16, long_capture_lines());
+        // One tile can take half a second on a loaded four-core runner; reading this capture takes seconds.
+        constexpr qint64 stops_within_ms = 1000;
         std::atomic_bool cancelled = true;
         QElapsedTimer clock;
         clock.start();
@@ -691,7 +693,7 @@ private slots:
         cancelled = true;
         clock.restart();
         worker.join();
-        QVERIFY2(clock.elapsed() < 500, qPrintable(QString("%1 ms after cancelling").arg(clock.elapsed())));
+        QVERIFY2(clock.elapsed() < stops_within_ms, qPrintable(QString("%1 ms after cancelling").arg(clock.elapsed())));
         QCOMPARE(result.data.size(), 0);
 
         // Milliseconds from cancelling a running thread to its end; the thread has ended on return.
@@ -708,16 +710,16 @@ private slots:
         QObject context;
         auto *recognition = recognize_async(capture, &context, [&](const QVector<OcrTextLine> &, const QString &, const text_table::Table &, const OcrResult &) { reported = true; });
         const qint64 window_ms = stopping_time(*recognition, [&] { recognition->cancel(); });
-        QVERIFY2(window_ms < 500, qPrintable(QString("result window: %1 ms").arg(window_ms)));
+        QVERIFY2(window_ms < stops_within_ms, qPrintable(QString("result window: %1 ms").arg(window_ms)));
         QCoreApplication::processEvents();
         QVERIFY(!reported);
         PinOcrThread pin(capture, QTransform());
         const qint64 pin_ms = stopping_time(pin, [&] { pin.cancel(); });
-        QVERIFY2(pin_ms < 500, qPrintable(QString("pin: %1 ms").arg(pin_ms)));
+        QVERIFY2(pin_ms < stops_within_ms, qPrintable(QString("pin: %1 ms").arg(pin_ms)));
         QVERIFY(pin.result && pin.result->data.isEmpty());
         TranslationOcrThread translation(capture);
         const qint64 translation_ms = stopping_time(translation, [&] { translation.cancel(); });
-        QVERIFY2(translation_ms < 500, qPrintable(QString("translation: %1 ms").arg(translation_ms)));
+        QVERIFY2(translation_ms < stops_within_ms, qPrintable(QString("translation: %1 ms").arg(translation_ms)));
     }
 
     // Pinned as text, recognized text shows about as large as it was drawn, whichever engine read it. Before

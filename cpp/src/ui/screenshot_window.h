@@ -155,7 +155,6 @@ private:
     // The translate button: side by side ends the capture; in place lays the translation over
     // the selection and opens its panel, or toggles the panel when it is already there.
     void on_screenshot_translate();
-    bool translation_panel_bound_ = false;
     // Leaving without a selection is not a capture and changes nothing remembered.
     void remember_watermark();
     void on_number_next_changed(int next_value);
@@ -167,7 +166,6 @@ private:
     void on_mosaic_style_changed(const QString &style);
     void on_mosaic_block_size_changed(int block_size);
     void on_line_style_changed(const QString &style);
-    QVariantMap capture_arrow_state(QGraphicsItem *item) const;
     void on_undo();
     void on_redo();
 

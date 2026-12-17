@@ -298,6 +298,19 @@ private slots:
         QCOMPARE(service.calls.size(), 2);
     }
 
+    // Numbers, dates, amounts, links and addresses read alike in every language; words around
+    // them, even right against them as in Chinese and Japanese, make the paragraph worth sending.
+    void onlyParagraphsThatReadTheSameInEveryLanguageAreNotTranslatable() {
+        for (const QString &text : {QString(), QString("  "), QString("12"), QString("7.5"), QString("-12%"), QString("2024-12-09"), QString("$ 3.50"),
+                                    QString("https://example.org/a?b=1"), QString(" www.example.com "), QString("mail@example.org"),
+                                    QString::fromUtf8("2026年12月9日"), QString::fromUtf8("2026年12月"), QString("USD 12.50"), QString("eur -3,5")})
+            QVERIFY2(!is_translatable(text), qPrintable(text));
+        for (const QString &text : {QString("Settings"), QString("Total: 12"), QString("12 kg"), QString::fromUtf8("请发送简历至hr@abc.com"),
+                                    QString::fromUtf8("www.example.com是官网"), QString::fromUtf8("詳細はhttps://example.jpへ"), QString::fromUtf8("感谢@小明的分享"),
+                                    QString::fromUtf8("2026年12月9日截止")})
+            QVERIFY2(is_translatable(text), qPrintable(text));
+    }
+
     void withoutAProviderNothingIsTranslated() {
         const auto result = translate_paragraphs({"a", "b"}, {}, PROTOTYPE);
         QVERIFY(result.fatal);

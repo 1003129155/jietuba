@@ -117,7 +117,8 @@ void SwitchButton::leaveEvent(QEvent *event) {
 LabeledSwitch::LabeledSwitch(const QString &text, QWidget *parent) : QAbstractButton(parent), switch_(new SwitchButton(this)) {
     setText(text);
     setCheckable(true);
-    setFocusPolicy(Qt::StrongFocus);
+    // Focus only from the keyboard: a click would leave the focus frame drawn after it.
+    setFocusPolicy(Qt::TabFocus);
     setCursor(Qt::PointingHandCursor);
     setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
     switch_->setCompact(true);

@@ -7,6 +7,7 @@
 #include <QImage>
 #include <QPointer>
 #include <QRect>
+#include <functional>
 #include <map>
 #include <optional>
 
@@ -18,9 +19,11 @@ class QTimer;
 
 namespace jietuba {
 class CaptionLabel;
+class FormulaRecognizer;
 class LabeledSwitch;
 class OriginalImageView;
 class RecognitionStatusIcon;
+class RecognitionTranslationView;
 class RecognizeThread;
 class RecognizedTableView;
 class ResultZoom;
@@ -38,6 +41,19 @@ protected:
     void paintEvent(QPaintEvent *event) override;
 private:
     bool menu_;
+};
+
+// Copy, which shows "Copied" for a moment after a copy; as wide as the longer of the two.
+class RecognitionCopyButton : public RecognitionCommandButton {
+    Q_OBJECT
+public:
+    explicit RecognitionCopyButton(QWidget *parent = nullptr);
+    QSize sizeHint() const override;
+    // Never narrower than both words, once the window's scale is applied.
+    void fix_width() { setMinimumWidth(sizeHint().width()); }
+    void show_copied();
+private:
+    QTimer *restore_timer_;
 };
 
 // Text recognition result: the recognized text in an editable box with a copy button.
@@ -58,6 +74,12 @@ private:
 // selection and the other way round. Copy and the status take whichever selection there is,
 // and everything without one.
 //
+// The Translate switch puts the translation under the result, splitting the result side's
+// height. It starts off in every window, so nothing is sent unasked; while it is on, a view
+// shown for the first time is translated, and edits are translated again only from the button
+// beside the target language. Selecting translated text shades nothing on the image, since it comes from
+// no place there; a translated cell shades its source cell.
+//
 // When the lines form a table, a Text | Table switch appears in the title bar. The table
 // view keeps its own edits and undo stack; Copy and copy-on-close take whichever view is
 // showing. The view last chosen opens next time a table is found.
@@ -70,24 +92,32 @@ public:
     static constexpr int HEIGHT = 580;
     // The result side's width when the window opens with the original image beside it.
     static constexpr int RESULT_WIDTH_BESIDE_IMAGE = 598;
-    // image is the selection's base image; recognition starts on construction.
-    explicit TextRecognitionWindow(const QImage &image, QWidget *parent = nullptr, const std::optional<QRect> &anchor = std::nullopt);
+    enum class Mode { Text, Formula };
+    explicit TextRecognitionWindow(const QImage &image, QWidget *parent = nullptr, const std::optional<QRect> &anchor = std::nullopt,
+                                   Mode mode = Mode::Text);
+    ~TextRecognitionWindow() override;
     TitleBarPinButton *pin_button;
     CaptionLabel *status_label;
     TextEdit *text_edit;
     RecognitionCommandButton *layout_button;
-    RecognitionCommandButton *copy_button;
+    RecognitionCopyButton *copy_button;
     LabeledSwitch *copy_directly_switch;
     // When enabled, Copy also closes the window.
     LabeledSwitch *close_after_copy_switch;
-    // Hidden unless a table is found.
+    // 仅从公式入口打开时创建，独立保留编辑和撤销记录。
+    TextEdit *formula_edit = nullptr;
     SegmentedWidget *view_switch;
     RecognizedTableView *table_view;
     // Both null without an image.
     LabeledSwitch *original_switch = nullptr;
     OriginalImageView *original_view = nullptr;
     QSplitter *splitter;
+    LabeledSwitch *translate_switch;
+    RecognitionTranslationView *translation;
+    // The result's column, then the translation below it or beside it.
+    QSplitter *result_splitter;
     bool showing_table() const;
+    bool showing_formula() const;
     // Shows a recognition result: what the recognition thread reports. reason is empty on
     // success; table is empty unless the lines form one; result places the text on the image.
     void on_recognized(const QVector<OcrTextLine> &lines, const QString &reason, const text_table::Table &table, const OcrResult &result = {});
@@ -95,11 +125,16 @@ protected:
     void showEvent(QShowEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
+    // Dragging an edge ends with the new size kept for the next window.
+    bool nativeEvent(const QByteArray &event_type, void *message, qintptr *result) override;
 private:
     void apply_theme();
     void apply_text_theme();
-    // Places by the configured position, shrinking on small screens.
+    // Places by the configured position at the size last dragged, else the default, shrinking on small screens.
     void place();
+    // Keeps the size for the window opened the same way (with the original image beside the result or without).
+    void remember_size() const;
+    bool resized_by_edge_ = false;
     void on_toggle_pin(bool checked);
     void update_pin_tooltip();
     void show_layout_menu();
@@ -114,8 +149,24 @@ private:
     void show_result(const QString &text);
     // chosen: the user picked the view, which then opens next time.
     void set_view(const QString &view, bool chosen);
+    void start_text_recognition(const QImage &image);
+    void open_formula();
+    void on_formula_recognized(const QString &latex);
+    void trim_after_close();
+    TextEdit *current_editor() const { return showing_formula() ? formula_edit : text_edit; }
     void update_status();
     void set_original_visible(bool visible);
+    void set_translation_visible(bool visible);
+    // Translates the view showing, unless it is already translated and again is false.
+    void translate_view(bool again);
+    bool translation_shown() const;
+    void on_translation_selection_changed();
+    // The result's share as last dragged.
+    void apply_translation_split();
+    // The share stays as it was; the window widens only where the controls need it.
+    void set_translation_beside(bool beside);
+    // After the window grew to its minimum.
+    void stay_on_screen();
     // Shades on the image what the text or table selection came from.
     void update_highlight();
     bool result_has_selection() const;
@@ -129,10 +180,17 @@ private:
     // Widens the window once so the table fits, up to most of the screen.
     void fit_table_width();
     void copy();
+    // The translation's own Copy: its selection, or all of it.
+    void copy_translation();
+    void put_translation_on_clipboard();
+    // Closes after a copy when so set, otherwise says Copied on the button.
+    void after_copy(RecognitionCopyButton *button);
 
     std::optional<QRect> anchor_;
     QVector<OcrTextLine> lines_;
     bool recognized_ = false;
+    QString text_error_;
+    QPointer<FormulaRecognizer> pending_formula_;
     // Per UTF-16 unit of the text box, the recognized character it shows.
     QVector<OcrCharSource> text_sources_;
     bool filling_text_ = false;
@@ -147,11 +205,17 @@ private:
     QStackedWidget *pages_ = nullptr;
     QFrame *table_card_ = nullptr;
     RecognitionStatusIcon *status_icon_ = nullptr;
-    QTimer *copy_feedback_timer_ = nullptr;
     ResultZoom *text_zoom_ = nullptr;
     bool table_fitted_ = false;
     // Closing from Copy: the clipboard already holds the result.
     bool closing_after_copy_ = false;
+    // The last copy took the translation, which copy-on-close leaves on the clipboard.
+    bool translation_copied_ = false;
+    // Release working pages after a translation or formula result window closes.
+    bool trim_on_destroy_ = false;
+    // The translation had the focus last, so Copy without a selection takes it.
+    bool translation_focused_ = false;
+    bool syncing_scroll_ = false;
 };
 
 // Shows "Recognizing..." while recognizing, then copies the result and shows the
@@ -167,7 +231,14 @@ private:
 // Recognizes image and opens the result window; the screenshot toolbar's text
 // recognition button. anchor is the recognized region on screen (global), which
 // the window position setting refers to.
-TextRecognitionWindow *show_text_recognition(const QImage &image, const std::optional<QRect> &anchor = std::nullopt);
+TextRecognitionWindow *show_text_recognition(const QImage &image, const std::optional<QRect> &anchor = std::nullopt,
+                                             TextRecognitionWindow::Mode mode = TextRecognitionWindow::Mode::Text);
+// 取图前检查，缺少模型时让用户保留当前选区。提示里的「去下载」先调 leaving（截图借此关掉自己），
+// 再打开模型管理。
+bool check_formula_model(QWidget *parent, std::function<void()> leaving = {});
+// 打开「管理 OCR 模型」；由 MainApp 设置，截图和钉图够不到设置窗口。未设置时按钮什么也不做。
+void set_formula_model_opener(std::function<void()> opener);
+void recognize_formula_image(const QImage &image, bool copy_directly, const std::optional<QRect> &anchor = std::nullopt);
 // Recognizes image and copies the text, reporting only next to the cursor; used
 // when the "copy recognized text directly" shortcut behaviour is on. A table is copied
 // instead when the table view was the last one chosen.

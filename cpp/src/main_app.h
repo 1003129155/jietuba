@@ -75,8 +75,12 @@ public:
     // Starts or stops watching for games as pause_hotkeys_in_games says.
     void sync_game_mode_monitor();
     void setup_tray();
+    // Builds the tray menu again from the settings, hotkeys and pins.
+    void update_tray_menu();
     void start_screenshot();
     void start_delayed_screenshot();
+    // The screen under the cursor, copied and saved like a finished capture, with the sound or message the settings ask for.
+    void capture_full_screen();
     // A capture whose selection opens the recording window.
     void start_screen_recording();
     // A capture with the command line's options (--capture=<action>, --full, --region, --delay).
@@ -163,10 +167,10 @@ private:
     void on_about_to_quit();
     void on_language_changed(const QString &lang_code);
     void on_ui_theme_changed(const UIThemeTokens &tokens);
-    void update_tray_menu();
     void on_game_mode_changed(bool active);
     void show_hotkey_error(const std::vector<std::pair<QString, QString>> &failed_hotkeys);
     void on_tray_activated(QSystemTrayIcon::ActivationReason reason);
+    QString tray_tooltip() const;
     // While an application-modal window exists no capture layer is created that could
     // not take input; the modal window comes to the front instead.
     bool activate_blocking_modal();
@@ -177,7 +181,7 @@ private:
     void request_screenshot(const CaptureRequest &request);
     void capture_and_prepare_window();
     // Full and Region: taken at once and handed to the action, with no capture window unless the action needs one.
-    void capture_area(const CaptureRequest &request);
+    void capture_area(const CaptureRequest &request, bool full_screen = false);
     // The settings window asks for the wizard: hide it and unregister hotkeys while the wizard runs.
     void on_wizard_requested();
     // Rebuilds the cached settings UI after a process-wide UI setting changes. reopen unset

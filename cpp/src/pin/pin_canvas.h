@@ -49,13 +49,8 @@ public:
     CanvasScene *scene = nullptr;
     CommandUndoStack *undo_stack = nullptr;
     ToolController *tool_controller = nullptr;
-    // An arrow's editable geometry and style, for EditItemCommand; the screen annotation uses it too.
-    static QVariantMap capture_arrow_state(QGraphicsItem *item);
 private:
     void sync_number_next(int number_next);
-    QGraphicsItem *clone_graphics_item(QGraphicsItem *item);
-    // Position, Z value and opacity from drawing time.
-    void apply_static_item_state(QGraphicsItem *source, QGraphicsItem *cloned, double offset_x, double offset_y);
     static QVariantMap capture_item_state(QGraphicsItem *item);
     static QVariantMap build_final_state(QGraphicsItem *source, const QVariantMap &base_state);
     void initialize_selection();

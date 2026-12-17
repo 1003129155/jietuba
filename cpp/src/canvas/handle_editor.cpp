@@ -2,6 +2,7 @@
 #include "canvas/items/arrow_item.h"
 #include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
+#include "canvas/items/polyline_item.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/items/text_item.h"
 #include "canvas/undo.h"
@@ -25,9 +26,9 @@
 
 namespace jietuba {
 QString handle_type_name(HandleType type) {
-    static const std::array<const char *, 22> names = {{"corner_tl", "corner_tr", "corner_br", "corner_bl", "edge_t", "edge_r", "edge_b", "edge_l",
+    static const std::array<const char *, 24> names = {{"corner_tl", "corner_tr", "corner_br", "corner_bl", "edge_t", "edge_r", "edge_b", "edge_l",
         "rotate", "arrow_start", "arrow_end", "arrow_control", "corner_radius", "number_increment", "number_decrement", "number_delete", "item_delete", "text_scale",
-        "arrow_bend", "number_arrow", "number_label", "number_arrow_tip"}};
+        "arrow_bend", "number_arrow", "number_label", "number_arrow_tip", "polyline_point", "polyline_insert"}};
     return QString::fromLatin1(names.at(static_cast<size_t>(type)));
 }
 
@@ -48,6 +49,8 @@ bool is_arrow_item(QGraphicsItem *layer) { return dynamic_cast<ArrowItem *>(laye
 bool is_arrow_handle(HandleType type) {
     return type == HandleType::ARROW_START || type == HandleType::ARROW_END || type == HandleType::ARROW_CONTROL || type == HandleType::ARROW_BEND;
 }
+// Handles that sit close together on a line: the nearest one is hit, not the first listed.
+bool crowds_with_neighbours(HandleType type) { return is_arrow_handle(type) || type == HandleType::POLYLINE_POINT; }
 // Ids of the two bend handles, in curve order.
 constexpr int ARROW_BEND_FIRST_ID = 103;
 bool is_freehand_mosaic_item(QGraphicsItem *layer) {
@@ -180,6 +183,8 @@ void LayerEditor::stop_edit() {
     base_corner_radius_.reset();
     base_font_point_size_.reset();
     base_arrow_tip_scene_.reset();
+    base_geometry_.reset();
+    inserted_point_.reset();
 }
 
 void LayerEditor::refresh_handles() {
@@ -194,6 +199,7 @@ std::vector<EditHandle> LayerEditor::generate_handles(QGraphicsItem *layer) {
         auto arrow_handles = generate_arrow_handles(layer);
         if (!arrow_handles.empty()) return arrow_handles;
     }
+    if (auto *polyline = dynamic_cast<PolylineItem *>(layer)) return generate_polyline_handles(polyline);
     // A line has only its two end points, shared with the arrow's.
     if (auto *line = dynamic_cast<LineItem *>(layer)) {
         const int size = HANDLE_SIZE + 2;
@@ -249,6 +255,23 @@ std::vector<EditHandle> LayerEditor::generate_arrow_handles(QGraphicsItem *layer
     }
     for (int i = 0; i < 2; ++i)
         result.push_back({ARROW_BEND_FIRST_ID + i, HandleType::ARROW_BEND, bend_scene[static_cast<size_t>(i)], QCursor(Qt::SizeAllCursor), HANDLE_SIZE, hit_padding, {}});
+    return result;
+}
+
+std::vector<EditHandle> LayerEditor::generate_polyline_handles(PolylineItem *polyline) const {
+    const auto &points = polyline->points();
+    std::vector<EditHandle> result;
+    for (qsizetype i = 0; i < points.size(); ++i)
+        result.push_back({POLYLINE_POINT_FIRST_ID + static_cast<int>(i), HandleType::POLYLINE_POINT, polyline->mapToScene(points[i]), QCursor(Qt::CrossCursor),
+                          POLYLINE_POINT_SIZE, 12, {}});
+    // A segment gets an insert handle at its middle once each half is as long as the bend handles need.
+    const auto screen = to_screen();
+    for (qsizetype i = 0; i + 1 < points.size(); ++i) {
+        const auto from = polyline->mapToScene(points[i]), to = polyline->mapToScene(points[i + 1]);
+        if (QLineF(screen.map(from), screen.map(to)).length() < 2 * ARROW_BEND_SPACING) continue;
+        result.push_back({POLYLINE_INSERT_FIRST_ID + static_cast<int>(i), HandleType::POLYLINE_INSERT, (from + to) / 2, QCursor(Qt::SizeAllCursor),
+                          POLYLINE_INSERT_SIZE, 4, {}});
+    }
     return result;
 }
 
@@ -334,21 +357,26 @@ std::optional<EditHandle> LayerEditor::hit_test(const QPointF &pos) const {
     const auto screen_pos = to_screen().map(pos);
     // A button's own square wins over the padding a neighbour has around it.
     for (const auto &handle : handles)
-        if (!is_arrow_handle(handle.handle_type) && handle.rect_at(screen_center(handle)).contains(screen_pos)) return handle;
-    const EditHandle *nearest = nullptr;
-    qreal nearest_distance = 0;
+        if (!crowds_with_neighbours(handle.handle_type) && handle.handle_type != HandleType::POLYLINE_INSERT && handle.rect_at(screen_center(handle)).contains(screen_pos))
+            return handle;
+    // Insert handles come after the points: where both are hit, the point wins.
+    const EditHandle *nearest = nullptr, *nearest_insert = nullptr;
+    qreal nearest_distance = 0, nearest_insert_distance = 0;
     for (const auto &handle : handles) {
         const auto center = screen_center(handle);
         if (!handle.hit_rect_at(center).contains(screen_pos)) continue;
         // Arrow handles crowd on short or tightly bent arrows; the closest one wins, not the first listed.
-        if (!is_arrow_handle(handle.handle_type)) return handle;
+        if (!crowds_with_neighbours(handle.handle_type) && handle.handle_type != HandleType::POLYLINE_INSERT) return handle;
         const auto distance = QLineF(center, screen_pos).length();
-        if (!nearest || distance < nearest_distance) {
-            nearest = &handle;
-            nearest_distance = distance;
+        auto &best = handle.handle_type == HandleType::POLYLINE_INSERT ? nearest_insert : nearest;
+        auto &best_distance = handle.handle_type == HandleType::POLYLINE_INSERT ? nearest_insert_distance : nearest_distance;
+        if (!best || distance < best_distance) {
+            best = &handle;
+            best_distance = distance;
         }
     }
     if (nearest) return *nearest;
+    if (nearest_insert) return *nearest_insert;
     return std::nullopt;
 }
 
@@ -458,6 +486,23 @@ void LayerEditor::start_drag(const EditHandle &handle, const QPointF &pos) {
     if (auto *rect_item = corner_radius_item(layer)) base_corner_radius_ = rect_item->get_corner_radius();
     base_arrow_tip_scene_.reset();
     if (auto *number = dynamic_cast<NumberItem *>(layer); number && number->arrow_tip()) base_arrow_tip_scene_ = number->mapToScene(*number->arrow_tip());
+    // A segment's insert handle is dragged as the new point it creates. The old state above is
+    // taken first, so one undo removes the point again.
+    inserted_point_.reset();
+    if (auto *polyline = dynamic_cast<PolylineItem *>(layer); polyline && handle.handle_type == HandleType::POLYLINE_INSERT) {
+        const auto segment = handle.id - POLYLINE_INSERT_FIRST_ID;
+        polyline->insert_point(segment + 1, polyline->mapFromScene(handle.position));
+        inserted_point_ = segment + 1;
+        dragging_handle = EditHandle{POLYLINE_POINT_FIRST_ID + segment + 1, HandleType::POLYLINE_POINT, handle.position, QCursor(Qt::CrossCursor),
+                                     POLYLINE_POINT_SIZE, 12, {}};
+        handles = generate_handles(layer);
+    }
+    base_geometry_.reset();
+    if (auto *drawing = dynamic_cast<DrawingItemMixin *>(layer)) {
+        QVariantMap geometry;
+        drawing->write_geometry(geometry);
+        if (!geometry.isEmpty()) base_geometry_ = geometry;
+    }
 }
 
 void LayerEditor::drag_to(const QPointF &pos, bool keep_ratio) {
@@ -474,6 +519,8 @@ std::pair<std::optional<QVariantMap>, std::optional<QVariantMap>> LayerEditor::e
     if (auto *number = dynamic_cast<NumberItem *>(active_layer());
         number && dragging_handle && dragging_handle->handle_type == HandleType::NUMBER_ARROW_TIP && number->pointer_path().isEmpty())
         number->set_arrow_tip(std::nullopt);
+    if (auto *polyline = dynamic_cast<PolylineItem *>(active_layer()); polyline && dragging_handle && dragging_handle->handle_type == HandleType::POLYLINE_POINT)
+        merge_dragged_polyline_point(polyline);
     const auto old_state = initial_layer_state;
     const auto new_state = copy_layer_state(active_layer());
     dragging_handle.reset();
@@ -488,6 +535,8 @@ std::pair<std::optional<QVariantMap>, std::optional<QVariantMap>> LayerEditor::e
     base_corner_radius_.reset();
     base_font_point_size_.reset();
     base_arrow_tip_scene_.reset();
+    base_geometry_.reset();
+    inserted_point_.reset();
     if (undo_stack && old_state && new_state && active_layer() && *old_state != *new_state) {
         if (auto *tracked = dynamic_cast<TrackedItem *>(active_layer()))
             undo_stack->push(new EditItemCommand(ItemReference(tracked), *old_state, *new_state));
@@ -502,6 +551,10 @@ void LayerEditor::apply_handle_drag(QGraphicsItem *layer, const EditHandle &hand
     if (handle.handle_type == HandleType::CORNER_RADIUS) { apply_corner_radius_drag(layer, handle, delta_scene); return; }
     if (handle.handle_type == HandleType::NUMBER_ARROW_TIP) {
         if (auto *number = dynamic_cast<NumberItem *>(layer); number && base_arrow_tip_scene_) number->set_arrow_tip(number->mapFromScene(*base_arrow_tip_scene_ + delta_scene));
+        return;
+    }
+    if (auto *polyline = dynamic_cast<PolylineItem *>(layer); polyline && handle.handle_type == HandleType::POLYLINE_POINT) {
+        apply_polyline_drag(polyline, handle, delta_scene, keep_ratio);
         return;
     }
     if (auto *line = dynamic_cast<LineItem *>(layer)) {
@@ -669,6 +722,46 @@ void LayerEditor::apply_arrow_item_drag(QGraphicsItem *layer, const EditHandle &
     arrow->update();
 }
 
+void LayerEditor::apply_polyline_drag(PolylineItem *polyline, const EditHandle &handle, const QPointF &delta_scene, bool snap) {
+    // The base geometry is back in place, so the point is still where the drag began.
+    const auto &points = polyline->points();
+    const auto index = handle.id - POLYLINE_POINT_FIRST_ID;
+    if (index < 0 || index >= points.size()) return;
+    auto target = polyline->mapToScene(points[index]) + delta_scene;
+    // Shift snaps against the previous point, or the next one for the first.
+    if (snap && points.size() > 1) {
+        const auto anchor = polyline->mapToScene(points[index > 0 ? index - 1 : 1]);
+        target = snap_line_end(anchor, target, get_tool_settings_manager()->get_shift_line_angle());
+    }
+    polyline->set_point(index, polyline->mapFromScene(target));
+}
+
+void LayerEditor::merge_dragged_polyline_point(PolylineItem *polyline) {
+    const auto index = dragging_handle->id - POLYLINE_POINT_FIRST_ID;
+    const auto &points = polyline->points();
+    if (points.size() < 3 || index < 0 || index >= points.size()) return;
+    // A point that was only clicked stays, even where it already sits close to a neighbour; a click
+    // on an insert handle takes its new point away again, leaving nothing to undo.
+    QVariantMap geometry;
+    polyline->write_geometry(geometry);
+    if (base_geometry_ && geometry == *base_geometry_) {
+        if (inserted_point_) {
+            polyline->remove_point(*inserted_point_);
+            handles = generate_handles(polyline);
+        }
+        return;
+    }
+    const auto screen = to_screen();
+    const auto dropped = screen.map(polyline->mapToScene(points[index]));
+    for (const auto neighbour : {index - 1, index + 1}) {
+        if (neighbour < 0 || neighbour >= points.size()) continue;
+        if (QLineF(dropped, screen.map(polyline->mapToScene(points[neighbour]))).length() > POLYLINE_POINT_SIZE) continue;
+        polyline->remove_point(index);
+        handles = generate_handles(polyline);
+        return;
+    }
+}
+
 QRectF LayerEditor::screen_bounds() {
     if (!is_editing()) return {};
     refresh_handles();
@@ -684,7 +777,7 @@ void LayerEditor::render(QPainter *painter) {
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, true);
     // NumberItem draws its own frame; only handles are drawn here.
-    std::vector<const EditHandle *> functional, normal, control, radius, on_top;
+    std::vector<const EditHandle *> functional, normal, control, radius, on_top, inserts;
     for (const auto &handle : handles) {
         switch (handle.handle_type) {
         case HandleType::ROTATE: case HandleType::NUMBER_INCREMENT: case HandleType::NUMBER_DECREMENT:
@@ -692,9 +785,19 @@ void LayerEditor::render(QPainter *painter) {
             functional.push_back(&handle); break;
         case HandleType::ARROW_CONTROL: case HandleType::ARROW_BEND: control.push_back(&handle); break;
         case HandleType::NUMBER_ARROW_TIP: on_top.push_back(&handle); break;
+        case HandleType::POLYLINE_INSERT: inserts.push_back(&handle); break;
         case HandleType::CORNER_RADIUS: radius.push_back(&handle); break;
         default: normal.push_back(&handle); break;
         }
+    }
+    // Faint dots between the points, under them: the line can be grabbed there to add a corner.
+    for (const auto *h : inserts) {
+        const bool hovered = is_hovered(*h);
+        auto faint = HANDLE_FILL;
+        faint.setAlpha(190);
+        painter->setPen(QPen(hovered ? HOVER_COLOR : HANDLE_COLOR, 1.5));
+        painter->setBrush(hovered ? HOVER_FILL : faint);
+        painter->drawEllipse(screen_center(*h), h->size / 2.0, h->size / 2.0);
     }
     for (const auto *h : normal) {
         if (is_hovered(*h)) {
@@ -842,6 +945,7 @@ std::optional<QVariantMap> LayerEditor::copy_layer_state(QGraphicsItem *layer) c
         state["end"] = line->end_pos;
     }
     if (auto *rect_item = corner_radius_item(layer)) state["corner_radius"] = rect_item->get_corner_radius();
+    if (auto *drawing = dynamic_cast<DrawingItemMixin *>(layer)) drawing->write_geometry(state);
     if (auto *number = dynamic_cast<NumberItem *>(layer)) {
         state["number"] = std::max(1, number->number);
         state.insert(number->extras_state());
@@ -864,6 +968,8 @@ void LayerEditor::restore_base_state(QGraphicsItem *layer) {
     }
     if (auto *line = dynamic_cast<LineItem *>(layer); line && arrow_base_start_local_ && arrow_base_end_local_)
         line->set_positions(*arrow_base_start_local_, *arrow_base_end_local_);
+    if (base_geometry_)
+        if (auto *drawing = dynamic_cast<DrawingItemMixin *>(layer)) drawing->read_geometry(*base_geometry_);
     if (base_corner_radius_)
         if (auto *rect_item = corner_radius_item(layer)) rect_item->set_corner_radius(*base_corner_radius_);
 }

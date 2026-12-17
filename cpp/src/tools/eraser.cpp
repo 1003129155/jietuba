@@ -1,5 +1,5 @@
 #include "tools/eraser.h"
-#include "canvas/items/arrow_item.h"
+#include "canvas/items/arrow_styled_item.h"
 #include "canvas/items/background_item.h"
 #include "canvas/items/mosaic_item.h"
 #include "canvas/items/selection_item.h"
@@ -63,7 +63,7 @@ void EraserTool::try_erase_item(QGraphicsItem *item) {
     item = annotation_owner(item);
     if (dynamic_cast<BackgroundItem *>(item) || dynamic_cast<SelectionItem *>(item)) return;
     const bool erasable = dynamic_cast<StrokeItem *>(item) || dynamic_cast<RectItem *>(item) || dynamic_cast<EllipseItem *>(item)
-        || dynamic_cast<ArrowItem *>(item) || dynamic_cast<TextItem *>(item) || dynamic_cast<NumberItem *>(item)
+        || dynamic_cast<ArrowStyledItem *>(item) || dynamic_cast<TextItem *>(item) || dynamic_cast<NumberItem *>(item)
         || dynamic_cast<MosaicItem *>(item);
     if (!erasable || erased_set_.contains(item)) return;
     erased_set_.insert(item);

@@ -1,11 +1,16 @@
 #include "canvas/handle_editor.h"
 #include "canvas/items/arrow_item.h"
+#include "canvas/items/arrow_styled_item.h"
+#include "canvas/items/background_item.h"
 #include "canvas/items/drawing_items.h"
 #include "canvas/items/line_item.h"
+#include "canvas/items/polyline_item.h"
 #include <QInputMethodEvent>
 #include <QTextCursor>
 #include "canvas/items/watermark_item.h"
 #include "canvas/items/mosaic_item.h"
+#include "canvas/items/smart_erase_fill.h"
+#include "canvas/items/polyline_item.h"
 #include "canvas/items/spotlight_item.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/items/text_item.h"
@@ -16,11 +21,13 @@
 #include "canvas/view.h"
 #include "settings/tool_settings.h"
 #include "tools/controller.h"
+#include "tools/cursor_manager.h"
 #include "tools/highlighter.h"
 #include "tools/mosaic.h"
 #include <QApplication>
 #include <QDir>
 #include <QFontDatabase>
+#include <QKeyEvent>
 #include <QGraphicsRectItem>
 #include <QGraphicsScene>
 #include <QMouseEvent>
@@ -29,9 +36,11 @@
 #include <QPointer>
 #include <QScopeGuard>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <cmath>
+#include <typeinfo>
 
 using namespace jietuba;
 
@@ -128,6 +137,19 @@ QList<T *> items_of(QGraphicsScene *scene) {
 
 void wheel(CanvasView *view, int delta, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
     QTest::wheelEvent(view->windowHandle(), QPointF(view->viewport()->rect().center()), QPoint(0, delta), QPoint(), modifiers);
+}
+
+PolylineItem *put_polyline(CanvasScene *scene, const QList<QPointF> &points, const QString &style = "single") {
+    auto *item = new PolylineItem(points, QPen(RED, 4), style);
+    scene->addItem(item);
+    scene->undo_stack->push(new AddItemCommand(scene, ItemReference(item)));
+    return item;
+}
+
+EditHandle polyline_handle(LayerEditor &editor, int id) {
+    for (const auto &handle : editor.handles)
+        if (handle.id == id) return handle;
+    return {};
 }
 
 // Every cursor a widget takes, in order: Windows shows each one as it is set.
@@ -821,6 +843,566 @@ private slots:
         QCOMPARE(config_->get_setting("rect", "corner_radius").toLongLong(), 0);
     }
 
+    // ---- Polyline drawing ----
+private:
+    static void press_or_release(CanvasView *view, QEvent::Type type, const QPointF &scene_pos, Qt::MouseButton button) {
+        const QPointF view_pos = view->mapFromScene(scene_pos);
+        const bool up = type == QEvent::MouseButtonRelease;
+        QMouseEvent event(type, view_pos, QPointF(view->viewport()->mapToGlobal(view_pos.toPoint())), button, up ? Qt::NoButton : button, Qt::NoModifier);
+        QApplication::sendEvent(view->viewport(), &event);
+        QApplication::processEvents();
+    }
+
+    static void click_at(CanvasView *view, const QPointF &scene_pos, Qt::MouseButton button = Qt::LeftButton) {
+        press_or_release(view, QEvent::MouseButtonPress, scene_pos, button);
+        press_or_release(view, QEvent::MouseButtonRelease, scene_pos, button);
+    }
+
+    // What Windows sends for two quick clicks: the second press arrives as a double click.
+    static void double_click_at(CanvasView *view, const QPointF &scene_pos) {
+        click_at(view, scene_pos);
+        press_or_release(view, QEvent::MouseButtonDblClick, scene_pos, Qt::LeftButton);
+        press_or_release(view, QEvent::MouseButtonRelease, scene_pos, Qt::LeftButton);
+    }
+
+    static void hover_at(CanvasView *view, const QPointF &scene_pos) { send(view, QEvent::MouseMove, scene_pos, Qt::NoButton); }
+
+    std::pair<CanvasScene *, CanvasView *> polyline_canvas(const QString &mode = "polyline") {
+        config_->update_settings("arrow", {{"draw_mode", mode}});
+        return canvas("arrow");
+    }
+
+    static bool placing(CanvasScene *scene) { return scene->tool_controller->is_placing(); }
+
+private slots:
+    void clicksPlaceNodesAndADoubleClickEnds() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto [scene, view] = polyline_canvas();
+        auto *controller = view->smart_edit_controller.get();
+        const int base = scene->undo_stack->count();
+        click_at(view, QPointF(100, 100));
+        QVERIFY(placing(scene));
+        click_at(view, QPointF(200, 100));
+        click_at(view, QPointF(200, 200));
+        hover_at(view, QPointF(260, 230));
+        QCOMPARE(items_of<PolylineItem>(scene).size(), 1);
+        auto *line = items_of<PolylineItem>(scene).first();
+        QCOMPARE(line->points(), QList<QPointF>({QPointF(100, 100), QPointF(200, 100), QPointF(200, 200), QPointF(260, 230)}));
+        // While it is placed the line is only a drawing: nothing hovers, selects or handles it.
+        hover_at(view, QPointF(150, 100));
+        QVERIFY(!controller->hovered_item.get());
+        QVERIFY(!controller->selected_item());
+        QVERIFY(!line->selection_frame_style());
+        QVERIFY(controller->layer_editor->handles.empty());
+        QCOMPARE(scene->undo_stack->count(), base);
+
+        double_click_at(view, QPointF(300, 200));
+        QVERIFY(!placing(scene));
+        QCOMPARE(items_of<PolylineItem>(scene).size(), 1);
+        QCOMPARE(line->points(), QList<QPointF>({QPointF(100, 100), QPointF(200, 100), QPointF(200, 200), QPointF(300, 200)}));
+        QCOMPARE(scene->undo_stack->count(), base + 1);
+        QCOMPARE(controller->selected_item(), line);
+        scene->undo_stack->undo();
+        QVERIFY(items_of<PolylineItem>(scene).isEmpty());
+        scene->undo_stack->redo();
+        QCOMPARE(items_of<PolylineItem>(scene).size(), 1);
+        QCOMPARE(items_of<PolylineItem>(scene).first()->points().size(), qsizetype(4));
+    }
+
+    void aRightClickEndsTheLineWithoutAddingAPoint() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto [scene, view] = polyline_canvas();
+        const int base = scene->undo_stack->count();
+        click_at(view, QPointF(100, 100));
+        click_at(view, QPointF(200, 100));
+        hover_at(view, QPointF(250, 160));
+        click_at(view, QPointF(300, 300), Qt::RightButton);
+        QVERIFY(!placing(scene));
+        QCOMPARE(items_of<PolylineItem>(scene).size(), 1);
+        QCOMPARE(items_of<PolylineItem>(scene).first()->points(), QList<QPointF>({QPointF(100, 100), QPointF(200, 100)}));
+        QCOMPARE(scene->undo_stack->count(), base + 1);
+        QCOMPARE(view->smart_edit_controller->selected_item(), items_of<PolylineItem>(scene).first());
+
+        // The right click was the tool's: its release opens no menu and runs no action. A right
+        // click Windows reports as a double click ends the line the same way.
+        scene->undo_stack->undo();
+        click_at(view, QPointF(100, 100));
+        click_at(view, QPointF(200, 100));
+        press_or_release(view, QEvent::MouseButtonPress, QPointF(300, 300), Qt::RightButton);
+        QVERIFY(view->consume_tool_right_press());
+        QVERIFY(!view->consume_tool_right_press());
+        scene->undo_stack->undo();
+        click_at(view, QPointF(100, 100));
+        click_at(view, QPointF(200, 100));
+        press_or_release(view, QEvent::MouseButtonDblClick, QPointF(300, 300), Qt::RightButton);
+        QVERIFY(!placing(scene));
+        QCOMPARE(items_of<PolylineItem>(scene).first()->points(), QList<QPointF>({QPointF(100, 100), QPointF(200, 100)}));
+        QVERIFY(view->consume_tool_right_press());
+    }
+
+    void enterAndEscEndTheLineAndAreNotPassedOn_data() {
+        QTest::addColumn<int>("key");
+        QTest::newRow("Return") << int(Qt::Key_Return);
+        QTest::newRow("Enter") << int(Qt::Key_Enter);
+        QTest::newRow("Esc") << int(Qt::Key_Escape);
+    }
+
+    void enterAndEscEndTheLineAndAreNotPassedOn() {
+        QFETCH(int, key);
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto [scene, view] = polyline_canvas();
+        const int base = scene->undo_stack->count();
+        click_at(view, QPointF(100, 100));
+        click_at(view, QPointF(200, 100));
+        hover_at(view, QPointF(250, 160));
+        QKeyEvent event(QEvent::KeyPress, key, Qt::NoModifier);
+        // The first press is the tool's; the second finds nothing to end and goes to the window.
+        QVERIFY(view->route_key_to_tool(&event));
+        QVERIFY(!placing(scene));
+        QCOMPARE(items_of<PolylineItem>(scene).first()->points(), QList<QPointF>({QPointF(100, 100), QPointF(200, 100)}));
+        QCOMPARE(scene->undo_stack->count(), base + 1);
+        QVERIFY(!view->route_key_to_tool(&event));
+    }
+
+    void backspaceAndTheUndoKeyDropNodesAndTheLastOneCancelsTheLine() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto [scene, view] = polyline_canvas();
+        put_rect(scene);
+        const int base = scene->undo_stack->count();
+        click_at(view, QPointF(100, 100));
+        click_at(view, QPointF(200, 100));
+        click_at(view, QPointF(200, 200));
+        hover_at(view, QPointF(300, 220));
+        auto *line = items_of<PolylineItem>(scene).first();
+        QTest::keyClick(view, Qt::Key_Backspace);
+        QCOMPARE(line->points(), QList<QPointF>({QPointF(100, 100), QPointF(200, 100), QPointF(300, 220)}));
+        // The window's undo key, whatever it is bound to, is the tool's too: the rectangle drawn before stays.
+        QKeyEvent bound_undo(QEvent::KeyPress, Qt::Key_U, Qt::AltModifier);
+        QVERIFY(view->route_key_to_tool(&bound_undo, true));
+        QCOMPARE(line->points(), QList<QPointF>({QPointF(100, 100), QPointF(300, 220)}));
+        QCOMPARE(scene->undo_stack->index(), base);
+        QVERIFY(placing(scene));
+        QTest::keyClick(view, Qt::Key_Backspace);
+        QVERIFY(!placing(scene));
+        QVERIFY(items_of<PolylineItem>(scene).isEmpty());
+        QCOMPARE(scene->undo_stack->count(), base);
+        QCOMPARE(scene->undo_stack->index(), base);
+        QCOMPARE(items_of<RectItem>(scene).size(), 1);
+        // Nothing is left to take the key: the window's undo takes back the rectangle as before.
+        QVERIFY(!view->route_key_to_tool(&bound_undo, true));
+    }
+
+    void aDragMakesOneSegmentAndATinyOneIsDropped() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto [scene, view] = polyline_canvas();
+        const int base = scene->undo_stack->count();
+        gesture(view, QPointF(100, 100), QPointF(200, 160), 4);
+        QVERIFY(!placing(scene));
+        QCOMPARE(items_of<PolylineItem>(scene).size(), 1);
+        QCOMPARE(items_of<PolylineItem>(scene).first()->points(), QList<QPointF>({QPointF(100, 100), QPointF(200, 160)}));
+        QCOMPARE(scene->undo_stack->count(), base + 1);
+        QCOMPARE(view->smart_edit_controller->selected_item(), items_of<PolylineItem>(scene).first());
+
+        // 8 px is a drag (past 4) but shorter than the minimum 10.
+        scene->undo_stack->undo();
+        gesture(view, QPointF(100, 100), QPointF(108, 100), 2);
+        QVERIFY(!placing(scene));
+        QVERIFY(items_of<PolylineItem>(scene).isEmpty());
+        QCOMPARE(scene->undo_stack->count(), base + 1);
+        QCOMPARE(scene->undo_stack->index(), base);
+    }
+
+    void aLineOfOneNodeLeavesNothing() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto [scene, view] = polyline_canvas();
+        const int base = scene->undo_stack->count();
+        // A click that moved less than 4 px starts placing; clicking the same spot again ends it.
+        click_at(view, QPointF(100, 100));
+        QVERIFY(placing(scene));
+        click_at(view, QPointF(102, 101));
+        QVERIFY(!placing(scene));
+        QVERIFY(items_of<PolylineItem>(scene).isEmpty());
+        QCOMPARE(scene->undo_stack->count(), base);
+        click_at(view, QPointF(100, 100));
+        QTest::keyClick(view, Qt::Key_Return);
+        QVERIFY(items_of<PolylineItem>(scene).isEmpty());
+        QCOMPARE(scene->undo_stack->count(), base);
+    }
+
+    void aClickOnTheLastNodeEndsTheLine() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto [scene, view] = polyline_canvas();
+        click_at(view, QPointF(100, 100));
+        click_at(view, QPointF(200, 100));
+        click_at(view, QPointF(204, 100));
+        QVERIFY(!placing(scene));
+        QCOMPARE(items_of<PolylineItem>(scene).first()->points(), QList<QPointF>({QPointF(100, 100), QPointF(200, 100)}));
+        // 5 px away is a new node.
+        scene->undo_stack->undo();
+        click_at(view, QPointF(100, 100));
+        click_at(view, QPointF(200, 100));
+        click_at(view, QPointF(205, 100));
+        QVERIFY(placing(scene));
+        QCOMPARE(items_of<PolylineItem>(scene).first()->points(), QList<QPointF>({QPointF(100, 100), QPointF(200, 100), QPointF(205, 100), QPointF(205, 100)}));
+    }
+
+    void shiftSnapsTheLiveEndAndTheNodesPlaced() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        const int angle = config_->get_shift_line_angle();
+        const auto restore_angle = qScopeGuard([this, angle] { config_->set_shift_line_angle(angle); });
+        config_->set_shift_line_angle(45);
+        auto [scene, view] = polyline_canvas();
+        const auto shift = [view = view](bool down) {
+            QKeyEvent event(down ? QEvent::KeyPress : QEvent::KeyRelease, Qt::Key_Shift, down ? Qt::ShiftModifier : Qt::NoModifier);
+            QApplication::sendEvent(view, &event);
+        };
+        click_at(view, QPointF(100, 100));
+        hover_at(view, QPointF(300, 180));
+        auto *line = items_of<PolylineItem>(scene).first();
+        QCOMPARE(line->points().last(), QPointF(300, 180));
+        // Shift going down while the mouse rests snaps at once, around the last node.
+        shift(true);
+        QVERIFY(placing(scene));
+        QCOMPARE(line->points().last(), QPointF(300, 100));
+        shift(false);
+        QCOMPARE(line->points().last(), QPointF(300, 180));
+        shift(true);
+        click_at(view, QPointF(300, 180));
+        QCOMPARE(line->points(), QList<QPointF>({QPointF(100, 100), QPointF(300, 100), QPointF(300, 100)}));
+        // The next segment snaps around (300, 100): (380, 190) is nearer the diagonal than the vertical.
+        hover_at(view, QPointF(380, 190));
+        QCOMPARE(line->points().last(), QPointF(385, 185));
+        shift(false);
+        QCOMPARE(line->points().last(), QPointF(380, 190));
+    }
+
+    void leavingTheToolTheCanvasOrTheWindowEndsTheLine_data() {
+        QTest::addColumn<QString>("how");
+        QTest::newRow("another tool") << "tool";
+        QTest::newRow("mouse leaves") << "leave";
+        QTest::newRow("window loses focus") << "deactivate";
+        QTest::newRow("single mode chosen") << "single";
+        QTest::newRow("view closed") << "close";
+    }
+
+    void leavingTheToolTheCanvasOrTheWindowEndsTheLine() {
+        QFETCH(QString, how);
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto [scene, view] = polyline_canvas();
+        const int base = scene->undo_stack->count();
+        click_at(view, QPointF(100, 100));
+        click_at(view, QPointF(200, 100));
+        hover_at(view, QPointF(250, 160));
+        QVERIFY(placing(scene));
+        if (how == "tool") {
+            scene->tool_controller->activate("pen");
+        } else if (how == "leave") {
+            QEvent leave(QEvent::Leave);
+            QApplication::sendEvent(view, &leave);
+        } else if (how == "deactivate") {
+            QEvent deactivate(QEvent::WindowDeactivate);
+            QApplication::sendEvent(view->viewport(), &deactivate);
+        } else if (how == "close") {
+            view->cleanup();
+        } else {
+            config_->update_settings("arrow", {{"draw_mode", "single"}});
+        }
+        QVERIFY(!placing(scene));
+        QCOMPARE(items_of<PolylineItem>(scene).size(), 1);
+        QCOMPARE(items_of<PolylineItem>(scene).first()->points(), QList<QPointF>({QPointF(100, 100), QPointF(200, 100)}));
+        QCOMPARE(scene->undo_stack->count(), base + 1);
+        // A closed view shows no selection.
+        if (how == "close") QVERIFY(!view->smart_edit_controller->selected_item());
+    }
+
+    void aLineBeingPlacedFollowsTheWidthAndOpacityWheels() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto [scene, view] = polyline_canvas();
+        scene->update_style(std::nullopt, 12);
+        click_at(view, QPointF(100, 100));
+        click_at(view, QPointF(200, 100));
+        auto *line = items_of<PolylineItem>(scene).first();
+        QCOMPARE(line->base_width, 12.0);
+        wheel(view, 120);
+        QCOMPARE(line->base_width, 13.0);
+        wheel(view, -120);
+        wheel(view, -120);
+        QCOMPARE(line->base_width, 11.0);
+        QVERIFY(placing(scene));
+        wheel(view, -120, Qt::ControlModifier);
+        QVERIFY(std::abs(line->color.alphaF() - 0.95) < 1e-3);
+        QVERIFY(placing(scene));
+        QTest::keyClick(view, Qt::Key_Return);
+        QCOMPARE(items_of<PolylineItem>(scene).first()->base_width, 11.0);
+        QVERIFY(std::abs(items_of<PolylineItem>(scene).first()->color.alphaF() - 0.95) < 1e-3);
+    }
+
+    void aLineBeingPlacedTakesANewArrowStyle() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto [scene, view] = polyline_canvas();
+        click_at(view, QPointF(100, 100));
+        click_at(view, QPointF(200, 100));
+        auto *line = items_of<PolylineItem>(scene).first();
+        config_->update_settings("arrow", {{"arrow_style", ArrowItem::STYLE_TRIANGLE}});
+        QVERIFY(placing(scene));
+        QCOMPARE(line->arrow_style(), ArrowItem::STYLE_TRIANGLE);
+    }
+
+    void pressesWhilePlacingNeverSelectOtherDrawings() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto [scene, view] = polyline_canvas();
+        auto *arrow = new ArrowItem(QPointF(100, 300), QPointF(400, 300), QPen(RED, 6));
+        scene->addItem(arrow);
+        scene->undo_stack->push(new AddItemCommand(scene, ItemReference(arrow)));
+        click_at(view, QPointF(100, 100));
+        click_at(view, QPointF(250, 300));
+        // The click landed on the arrow with the arrow tool, which would select it: it is a node.
+        QVERIFY(!view->smart_edit_controller->selected_item());
+        QCOMPARE(items_of<PolylineItem>(scene).first()->points().size(), qsizetype(3));
+        QVERIFY(placing(scene));
+    }
+
+    void otherDrawModesKeepDrawingOneArrow_data() {
+        QTest::addColumn<QString>("mode");
+        QTest::newRow("single") << "single";
+        QTest::newRow("unknown") << "zigzag";
+        QTest::newRow("empty") << "";
+    }
+
+    void otherDrawModesKeepDrawingOneArrow() {
+        QFETCH(QString, mode);
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto [scene, view] = polyline_canvas(mode);
+        gesture(view, QPointF(100, 100), QPointF(250, 160), 4);
+        QVERIFY(!placing(scene));
+        QCOMPARE(items_of<ArrowItem>(scene).size(), 1);
+        QVERIFY(items_of<PolylineItem>(scene).isEmpty());
+        QCOMPARE(scene->undo_stack->count(), 1);
+        // A click that drags nowhere is no node.
+        click_at(view, QPointF(300, 300));
+        QVERIFY(!placing(scene));
+    }
+
+    // Placed by clicks, a polyline is one item with one undo step, and its points are edited afterwards.
+    void aClickedPolylineIsOneEditableItemWithOneUndoStep() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto [scene, view] = polyline_canvas();
+        const QPointF a(70, 60), b(220, 60), c(220, 160), d(340, 160), e(340, 290);
+        click_at(view, a);
+        QVERIFY(placing(scene));
+        for (const auto &point : {b, c, d, e}) {
+            hover_at(view, point);
+            click_at(view, point);
+        }
+        QCOMPARE(scene->undo_stack->count(), 0);
+        QCOMPARE(items_of<PolylineItem>(scene).size(), 1);
+        auto *line = items_of<PolylineItem>(scene).first();
+        // The live end follows the cursor, and the right click that ends the line adds no point of its own.
+        hover_at(view, QPointF(430, 290));
+        QVERIFY(line->path().contains(QPointF(380, 290)));
+        click_at(view, QPointF(430, 290), Qt::RightButton);
+        QVERIFY(!placing(scene));
+        QCOMPARE(scene->undo_stack->count(), 1);
+        QCOMPARE(line->points(), (QList<QPointF>{a, b, c, d, e}));
+        const auto path = line->path();
+        for (const auto &point : {QPointF(140, 60), QPointF(220, 120), QPointF(270, 160), QPointF(340, 200)}) QVERIFY(path.contains(point));
+        QVERIFY(!path.contains(QPointF(380, 290)));
+        QVERIFY(!line->shape().contains(QPointF(160, 130)));
+
+        // Its points are handles; the arrow's own handles are not there.
+        auto *editor = view->smart_edit_controller->layer_editor.get();
+        QCOMPARE(handles_of(*editor, HandleType::POLYLINE_POINT).size(), size_t(5));
+        for (const auto type : {HandleType::ARROW_START, HandleType::ARROW_END, HandleType::ARROW_CONTROL, HandleType::ARROW_BEND}) QVERIFY(!handle_of(*editor, type));
+        const QPointF moved(170, 225);
+        gesture(view, handle_point(view, polyline_handle(*editor, 302)), moved);
+        QCOMPARE(line->points()[2], moved);
+        QVERIFY(line->path().contains(moved));
+        QCOMPARE(scene->undo_stack->count(), 2);
+        scene->undo_stack->undo();
+        QCOMPARE(line->path(), path);
+        scene->undo_stack->undo();
+        QVERIFY(items_of<PolylineItem>(scene).isEmpty());
+        scene->undo_stack->redo();
+        scene->undo_stack->redo();
+        QCOMPARE(line->points()[2], moved);
+
+        // Either end moves without touching the points between.
+        view->smart_edit_controller->select_item(line);
+        gesture(view, handle_point(view, polyline_handle(*editor, 304)), e + QPointF(30, 0));
+        QCOMPARE(line->points().last(), e + QPointF(30, 0));
+        gesture(view, handle_point(view, polyline_handle(*editor, 300)), a + QPointF(0, 30));
+        QCOMPARE(line->points().first(), a + QPointF(0, 30));
+        QCOMPARE(line->points()[1], b);
+        QCOMPARE(line->points()[2], moved);
+        QCOMPARE(line->points()[3], d);
+    }
+
+    // Shift snaps each clicked node around the one before, and an undo while placing takes back nodes only.
+    void shiftSnapsClickedNodesAndUndoLeavesTheCanvas() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        const int angle = config_->get_shift_line_angle();
+        const auto restore_angle = qScopeGuard([this, angle] { config_->set_shift_line_angle(angle); });
+        config_->set_shift_line_angle(90);
+        auto [scene, view] = polyline_canvas();
+        put_rect(scene);
+        const int base = scene->undo_stack->count();
+        const auto shift = [view = view](bool down) {
+            QKeyEvent event(down ? QEvent::KeyPress : QEvent::KeyRelease, Qt::Key_Shift, down ? Qt::ShiftModifier : Qt::NoModifier);
+            QApplication::sendEvent(view, &event);
+        };
+        click_at(view, QPointF(70, 200));
+        // The mouse has moved over the view by now, which is what makes it watch for Shift.
+        hover_at(view, QPointF(150, 210));
+        shift(true);
+        click_at(view, QPointF(220, 215));
+        click_at(view, QPointF(235, 300));
+        auto *line = items_of<PolylineItem>(scene).first();
+        QCOMPARE(line->points(), (QList<QPointF>{{70, 200}, {220, 200}, {220, 300}, {220, 300}}));
+        // The undo key takes back the last node only; the live end stays snapped around the one before.
+        QKeyEvent undo_key(QEvent::KeyPress, Qt::Key_Z, Qt::ControlModifier);
+        QVERIFY(view->route_key_to_tool(&undo_key, true));
+        QCOMPARE(line->points(), (QList<QPointF>{{70, 200}, {220, 200}, {220, 300}}));
+        hover_at(view, QPointF(250, 340));
+        QCOMPARE(line->points().last(), QPointF(220, 340));
+        QCOMPARE(scene->undo_stack->index(), base);
+        // Leaving the tool keeps the nodes placed, as one step on top of the rectangle.
+        scene->tool_controller->activate("pen");
+        shift(false);
+        QVERIFY(!placing(scene));
+        QCOMPARE(items_of<PolylineItem>(scene).size(), 1);
+        QCOMPARE(line->points(), (QList<QPointF>{{70, 200}, {220, 200}}));
+        QCOMPARE(scene->undo_stack->index(), base + 1);
+        scene->undo_stack->undo();
+        QVERIFY(items_of<PolylineItem>(scene).isEmpty());
+        QCOMPARE(items_of<RectItem>(scene).size(), 1);
+    }
+
+    // Shift pressed during a drag and let go after the mouse leaves the next arrow unsnapped.
+    void shiftLetGoAfterAnArrowDoesNotSnapTheNextOne() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        const int angle = config_->get_shift_line_angle();
+        const auto restore_angle = qScopeGuard([this, angle] { config_->set_shift_line_angle(angle); });
+        config_->set_shift_line_angle(90);
+        auto [scene, view] = polyline_canvas();
+        const auto shift = [view = view](bool down) {
+            QKeyEvent event(down ? QEvent::KeyPress : QEvent::KeyRelease, Qt::Key_Shift, down ? Qt::ShiftModifier : Qt::NoModifier);
+            QApplication::sendEvent(view, &event);
+        };
+        send(view, QEvent::MouseButtonPress, QPointF(70, 200));
+        send(view, QEvent::MouseMove, QPointF(150, 210));
+        send(view, QEvent::MouseMove, QPointF(220, 215));
+        shift(true);
+        send(view, QEvent::MouseButtonRelease, QPointF(220, 215), Qt::NoButton);
+        shift(false);
+        QCOMPARE(items_of<PolylineItem>(scene).size(), 1);
+        QCOMPARE(items_of<PolylineItem>(scene).first()->points(), (QList<QPointF>{{70, 200}, {220, 200}}));
+        send(view, QEvent::MouseButtonPress, QPointF(70, 100));
+        send(view, QEvent::MouseMove, QPointF(150, 110));
+        send(view, QEvent::MouseMove, QPointF(220, 130));
+        send(view, QEvent::MouseButtonRelease, QPointF(220, 130), Qt::NoButton);
+        QCOMPARE(items_of<PolylineItem>(scene).size(), 2);
+        bool found = false;
+        for (auto *line : items_of<PolylineItem>(scene))
+            found = found || line->points() == QList<QPointF>{{70, 100}, {220, 130}};
+        QVERIFY(found);
+    }
+
+    // A drag shorter than the minimum is dropped; a click that wobbles a pixel is still a click.
+    void aShortPolylineDragIsDroppedAndAClickToleratesJitter() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto [scene, view] = polyline_canvas();
+        const QPointF a(70, 60);
+        gesture(view, a, a + QPointF(9, 0), 5);
+        QVERIFY(!placing(scene));
+        QVERIFY(items_of<PolylineItem>(scene).isEmpty());
+        QCOMPARE(scene->undo_stack->count(), 0);
+        gesture(view, a, a + QPointF(1, 0));
+        QVERIFY(placing(scene));
+        QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        QVERIFY(view->route_key_to_tool(&esc));
+        QVERIFY(!placing(scene));
+        QVERIFY(items_of<PolylineItem>(scene).isEmpty());
+        QCOMPARE(scene->undo_stack->count(), 0);
+    }
+
+    // A fast drag may reach Qt with no move between press and release. Qt sends the move itself before
+    // the release, so through the window the length still decides between a dropped drag and a line.
+    void aDragReleasedWithoutMovesIsMeasuredAtTheRelease_data() {
+        QTest::addColumn<int>("length");
+        QTest::newRow("9 px is dropped") << 9;
+        QTest::newRow("10 px is kept") << 10;
+    }
+
+    void aDragReleasedWithoutMovesIsMeasuredAtTheRelease() {
+        QFETCH(int, length);
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto [scene, view] = polyline_canvas();
+        const QPointF a(70, 60);
+        const auto at = [view](const QPointF &scene_pos) { return view->viewport()->mapTo(view->window(), view->mapFromScene(scene_pos)); };
+        QTest::mousePress(view->window()->windowHandle(), Qt::LeftButton, {}, at(a));
+        QTest::mouseRelease(view->window()->windowHandle(), Qt::LeftButton, {}, at(a + QPointF(length, 0)));
+        QApplication::processEvents();
+        QVERIFY(!placing(scene));
+        QCOMPARE(scene->undo_stack->count(), length >= 10 ? 1 : 0);
+        QCOMPARE(items_of<PolylineItem>(scene).size(), length >= 10 ? 1 : 0);
+        if (length >= 10) QCOMPARE(items_of<PolylineItem>(scene).first()->points(), (QList<QPointF>{a, a + QPointF(length, 0)}));
+    }
+
+    // However it ends, a line with nothing placed beyond its start leaves no item and no undo step.
+    void anUnfinishedPolylineLeavesNoItemOrUndoStep() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto [scene, view] = polyline_canvas();
+        const QPointF a(60, 60), b(240, 110);
+        for (int i = 0; i < 12; ++i) {
+            click_at(view, a);
+            hover_at(view, b);
+            QCOMPARE(items_of<PolylineItem>(scene).size(), 1);
+            switch (i % 4) {
+            case 0: {
+                QKeyEvent undo_key(QEvent::KeyPress, Qt::Key_Z, Qt::ControlModifier);
+                QVERIFY(view->route_key_to_tool(&undo_key, true));
+                break;
+            }
+            case 1: click_at(view, b, Qt::RightButton); break;
+            case 2: {
+                QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+                QVERIFY(view->route_key_to_tool(&esc));
+                break;
+            }
+            default: press_or_release(view, QEvent::MouseButtonDblClick, a, Qt::LeftButton); break;
+            }
+            QVERIFY(!placing(scene));
+            QVERIFY(items_of<PolylineItem>(scene).isEmpty());
+            QCOMPARE(scene->undo_stack->count(), 0);
+        }
+        // Dragged out and brought back to the start is a short drag, not the start of a line.
+        send(view, QEvent::MouseButtonPress, a);
+        send(view, QEvent::MouseMove, b);
+        send(view, QEvent::MouseButtonRelease, a, Qt::NoButton);
+        QVERIFY(!placing(scene));
+        QVERIFY(items_of<PolylineItem>(scene).isEmpty());
+        gesture(view, a, b);
+        QCOMPARE(scene->undo_stack->count(), 1);
+        QVERIFY(!placing(scene));
+        QCOMPARE(items_of<PolylineItem>(scene).first()->points().size(), qsizetype(2));
+    }
+
+    // Whatever the style, the body covers every segment and the head sits on the last one.
+    void everyPolylineStyleCoversEverySegment() {
+        PolylineItem line({{80, 100}, {260, 100}, {260, 230}, {80, 230}}, QPen(RED, 4));
+        for (const auto &style : ArrowItem::STYLES) {
+            line.set_arrow_style(style);
+            QVERIFY2(line.shape().contains(QPointF(170, 100)), qPrintable(style));
+            QVERIFY2(line.shape().contains(QPointF(260, 165)), qPrintable(style));
+            QVERIFY2(line.shape().contains(QPointF(170, 230)), qPrintable(style));
+            QVERIFY2(!line.shape().contains(QPointF(170, 165)), qPrintable(style));
+        }
+        // Back to where it began, the last segment runs up and the triangle's tip points up along it.
+        PolylineItem loop({{80, 100}, {260, 100}, {260, 230}, {80, 230}, {80, 100}}, QPen(RED, 4), ArrowItem::STYLE_TRIANGLE);
+        QVERIFY(loop.path().contains(QPointF(84, 112)));
+        QVERIFY(!loop.path().contains(QPointF(92, 104)));
+    }
+
     void arrowEndpointsAndControlPointDrag() {
         auto [scene, view] = canvas("arrow");
         auto *arrow = new ArrowItem(QPointF(100, 100), QPointF(300, 100), QPen(RED, 4));
@@ -1055,11 +1637,9 @@ private slots:
         QTest::addColumn<QString>("style");
         QTest::addColumn<QPointF>("control");
         QTest::addColumn<double>("tolerance");
-        // A lopsided bend is tight near one end, where the single bend's quadratic edges run
-        // thin; the stored curve keeps the full width there.
         for (const char *style : {"single", "double", "line_double", "bar_arrow"}) {
             QTest::newRow(qPrintable(QString("%1 even").arg(style))) << QString(style) << QPointF(200, 60) << .5;
-            QTest::newRow(qPrintable(QString("%1 lopsided").arg(style))) << QString(style) << QPointF(110, 70) << 2.0;
+            QTest::newRow(qPrintable(QString("%1 lopsided").arg(style))) << QString(style) << QPointF(110, 70) << .5;
         }
     }
 
@@ -1072,7 +1652,7 @@ private slots:
         ArrowItem stored(QPointF(40, 150), QPointF(360, 150), QPen(RED, 6), style);
         stored.set_control_point(control);
         const auto bends = stored.bend_points();
-        // Offered on the drawn shaft, not on the curve the heads are trimmed from.
+        // Offered on the drawn shaft.
         QVERIFY(single.path().contains(bends[0]));
         QVERIFY(single.path().contains(bends[1]));
         stored.set_bend_point(0, bends[0]);
@@ -1146,6 +1726,310 @@ private slots:
         scene->undo_stack->undo();
         QCOMPARE(arrow->arrow_style(), QString("single"));
         QVERIFY(arrow->has_bend_points());
+    }
+
+    // ---- Polyline editing ----
+
+    void polylineHandlesMarkPointsAndLongSegments() {
+        auto [scene, view] = canvas("arrow");
+        auto *poly = put_polyline(scene, {{60, 60}, {90, 60}, {250, 60}, {250, 200}});
+        view->smart_edit_controller->select_item(poly);
+        auto *editor = view->smart_edit_controller->layer_editor.get();
+        QCOMPARE(handle_type_name(HandleType::POLYLINE_POINT), QString("polyline_point"));
+        QCOMPARE(handle_type_name(HandleType::POLYLINE_INSERT), QString("polyline_insert"));
+        const auto points = handles_of(*editor, HandleType::POLYLINE_POINT);
+        QCOMPARE(points.size(), size_t(4));
+        for (size_t i = 0; i < points.size(); ++i) {
+            QCOMPARE(points[i].id, 300 + int(i));
+            QCOMPARE(points[i].position, poly->points()[qsizetype(i)]);
+        }
+        // Only the segments of at least 56 screen pixels (twice the bend spacing) get a middle handle: not the 30 long one.
+        const auto inserts = handles_of(*editor, HandleType::POLYLINE_INSERT);
+        QCOMPARE(inserts.size(), size_t(2));
+        QCOMPARE(inserts[0].id, 601);
+        QCOMPARE(inserts[0].position, QPointF(170, 60));
+        QCOMPARE(inserts[1].id, 602);
+        QCOMPARE(inserts[1].position, QPointF(250, 130));
+        QVERIFY(inserts[0].size < points[0].size);
+
+        // Zoomed out the same segments are shorter on screen: at 0.5 the 160 and 140 long ones are 80 and 70, at 0.37 they are 59 and 52.
+        editor->screen_transform = [] { return QTransform::fromScale(.5, .5); };
+        editor->refresh_handles();
+        QCOMPARE(handles_of(*editor, HandleType::POLYLINE_INSERT).size(), size_t(2));
+        editor->screen_transform = [] { return QTransform::fromScale(.37, .37); };
+        editor->refresh_handles();
+        const auto left = handles_of(*editor, HandleType::POLYLINE_INSERT);
+        QCOMPARE(left.size(), size_t(1));
+        QCOMPARE(left[0].id, 601);
+    }
+
+    // Points are squares with a blue edge like a line's ends; the middle handles are small dots that fill in under the mouse.
+    void polylineHandlesAreDrawnAsSquaresAndDots() {
+        auto [scene, view] = canvas("arrow");
+        auto *poly = put_polyline(scene, {{60, 60}, {250, 60}});
+        view->smart_edit_controller->select_item(poly);
+        auto *editor = view->smart_edit_controller->layer_editor.get();
+        const auto blue = [](const QColor &c) { return c.blue() > 200 && c.red() < 120; };
+        const auto paint = [&] {
+            QImage image(W, H, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::white);
+            QPainter painter(&image);
+            editor->render(&painter);
+            return image;
+        };
+        auto image = paint();
+        QVERIFY(blue(image.pixelColor(60 + 6, 60)));
+        QVERIFY(blue(image.pixelColor(250, 60 - 6)));
+        QVERIFY(blue(image.pixelColor(155 + 4, 60)));
+        QCOMPARE(image.pixelColor(155, 60).rgb(), QColor(Qt::white).rgb());
+        // Under the mouse the middle dot is filled.
+        editor->set_hovered_handle(polyline_handle(*editor, 600));
+        image = paint();
+        QCOMPARE(image.pixelColor(155, 60).rgb(), LayerEditor::HOVER_FILL.rgb());
+    }
+
+    void aPolylinePointDragsAsOneUndoStep() {
+        auto [scene, view] = canvas("arrow");
+        const QList<QPointF> original{{60, 60}, {200, 60}, {200, 200}, {350, 200}};
+        auto *poly = put_polyline(scene, original);
+        view->smart_edit_controller->select_item(poly);
+        auto *editor = view->smart_edit_controller->layer_editor.get();
+        const int before = scene->undo_stack->count();
+        const auto grab = handle_point(view, polyline_handle(*editor, 301));
+        gesture(view, grab, grab + QPointF(30, 40), 4);
+        QCOMPARE(poly->points(), (QList<QPointF>{{60, 60}, {230, 100}, {200, 200}, {350, 200}}));
+        QCOMPARE(scene->undo_stack->count() - before, 1);
+        QCOMPARE(polyline_handle(*editor, 301).position, QPointF(230, 100));
+        scene->undo_stack->undo();
+        QCOMPARE(poly->points(), original);
+        scene->undo_stack->redo();
+        QCOMPARE(poly->points()[1], QPointF(230, 100));
+        scene->undo_stack->undo();
+        // The state a drag records carries the points, so an undo anywhere restores them.
+        const auto state = editor->capture_state(poly);
+        QVERIFY(state && state->value("points").toList().size() == 4);
+        // A point only clicked changes nothing and records nothing.
+        const int count = scene->undo_stack->count();
+        const auto first = handle_point(view, polyline_handle(*editor, 300));
+        gesture(view, first, first, 1);
+        QCOMPARE(scene->undo_stack->count(), count);
+        QCOMPARE(poly->points(), original);
+    }
+
+    void shiftSnapsAPolylinePointAroundItsNeighbour() {
+        config_->set_shift_line_angle(45);
+        auto [scene, view] = canvas("arrow");
+        auto *poly = put_polyline(scene, {{60, 60}, {200, 60}, {200, 200}, {350, 200}});
+        view->smart_edit_controller->select_item(poly);
+        auto *editor = view->smart_edit_controller->layer_editor.get();
+        const auto near = [](const QPointF &a, const QPointF &b) { return QLineF(a, b).length() < 1e-6; };
+        // The second point snaps around the first: (230, 70) is 3 degrees off horizontal.
+        gesture(view, handle_point(view, polyline_handle(*editor, 301)), QPointF(230, 70), 3, Qt::ShiftModifier);
+        QVERIFY(near(poly->points()[1], QPointF(230, 60)));
+        scene->undo_stack->undo();
+        // The first point has no earlier neighbour and snaps around the second: (50, 80) is 7 degrees off.
+        gesture(view, handle_point(view, polyline_handle(*editor, 300)), QPointF(50, 80), 3, Qt::ShiftModifier);
+        QVERIFY(near(poly->points()[0], QPointF(50, 60)));
+        scene->undo_stack->undo();
+        // Without Shift the point goes where the mouse does; at "any angle" Shift snaps nothing.
+        gesture(view, handle_point(view, polyline_handle(*editor, 301)), QPointF(230, 70), 3);
+        QCOMPARE(poly->points()[1], QPointF(230, 70));
+        scene->undo_stack->undo();
+        config_->set_shift_line_angle(0);
+        gesture(view, handle_point(view, polyline_handle(*editor, 301)), QPointF(230, 70), 3, Qt::ShiftModifier);
+        QCOMPARE(poly->points()[1], QPointF(230, 70));
+    }
+
+    void draggingAnInsertHandleAddsAPointAsOneUndoStep() {
+        auto [scene, view] = canvas("arrow");
+        const QList<QPointF> original{{60, 60}, {200, 60}, {200, 200}, {350, 200}};
+        auto *poly = put_polyline(scene, original);
+        view->smart_edit_controller->select_item(poly);
+        auto *editor = view->smart_edit_controller->layer_editor.get();
+        const int before = scene->undo_stack->count();
+        const auto grab = handle_point(view, polyline_handle(*editor, 600));
+        QCOMPARE(grab, QPointF(130, 60));
+        gesture(view, grab, grab + QPointF(0, 40), 4);
+        QCOMPARE(poly->points(), (QList<QPointF>{{60, 60}, {130, 100}, {200, 60}, {200, 200}, {350, 200}}));
+        QCOMPARE(scene->undo_stack->count() - before, 1);
+        // The new point is an ordinary one now, and the segments around it have their own middle handles.
+        QCOMPARE(handles_of(*editor, HandleType::POLYLINE_POINT).size(), size_t(5));
+        QVERIFY(!handles_of(*editor, HandleType::POLYLINE_INSERT).empty());
+        scene->undo_stack->undo();
+        QCOMPARE(poly->points(), original);
+        scene->undo_stack->redo();
+        QCOMPARE(poly->points().size(), qsizetype(5));
+        scene->undo_stack->undo();
+        // Only clicked, the middle handle leaves the line as it was, with nothing to undo.
+        const int index = scene->undo_stack->index();
+        gesture(view, grab, grab, 1);
+        QCOMPARE(poly->points(), original);
+        QCOMPARE(scene->undo_stack->index(), index);
+        QCOMPARE(handles_of(*editor, HandleType::POLYLINE_POINT).size(), size_t(4));
+    }
+
+    void aPolylinePointDroppedOnANeighbourMerges() {
+        auto [scene, view] = canvas("arrow");
+        const QList<QPointF> original{{60, 60}, {200, 60}, {200, 200}, {350, 200}};
+        auto *poly = put_polyline(scene, original);
+        view->smart_edit_controller->select_item(poly);
+        auto *editor = view->smart_edit_controller->layer_editor.get();
+        const int before = scene->undo_stack->count();
+        // Within a handle's side of the next point: the dragged one is gone.
+        gesture(view, handle_point(view, polyline_handle(*editor, 301)), QPointF(200, 192), 4);
+        QCOMPARE(poly->points(), (QList<QPointF>{{60, 60}, {200, 200}, {350, 200}}));
+        QCOMPARE(handles_of(*editor, HandleType::POLYLINE_POINT).size(), size_t(3));
+        QCOMPARE(scene->undo_stack->count() - before, 1);
+        scene->undo_stack->undo();
+        QCOMPARE(poly->points(), original);
+        // A last point dropped on the one before it goes too.
+        gesture(view, handle_point(view, polyline_handle(*editor, 303)), QPointF(205, 205), 4);
+        QCOMPARE(poly->points(), (QList<QPointF>{{60, 60}, {200, 60}, {200, 200}}));
+        scene->undo_stack->undo();
+        // Just outside the handle's side, nothing merges.
+        gesture(view, handle_point(view, polyline_handle(*editor, 301)), QPointF(200, 180), 4);
+        QCOMPARE(poly->points().size(), qsizetype(4));
+        scene->undo_stack->undo();
+        // A point only clicked stays even where it sits close to its neighbour already.
+        auto *tight = put_polyline(scene, {{60, 300}, {66, 300}, {250, 300}});
+        view->smart_edit_controller->select_item(tight);
+        const int count = scene->undo_stack->count();
+        const auto crowded = handle_point(view, polyline_handle(*editor, 301));
+        gesture(view, crowded, crowded, 1);
+        QCOMPARE(tight->points().size(), qsizetype(3));
+        QCOMPARE(scene->undo_stack->count(), count);
+    }
+
+    void aTwoPointPolylineKeepsBothPoints() {
+        auto [scene, view] = canvas("arrow");
+        auto *poly = put_polyline(scene, {{60, 60}, {200, 60}});
+        view->smart_edit_controller->select_item(poly);
+        auto *editor = view->smart_edit_controller->layer_editor.get();
+        gesture(view, handle_point(view, polyline_handle(*editor, 301)), QPointF(62, 60), 3);
+        QCOMPARE(poly->points(), (QList<QPointF>{{60, 60}, {62, 60}}));
+        QCOMPARE(handles_of(*editor, HandleType::POLYLINE_POINT).size(), size_t(2));
+    }
+
+    void aPolylinePointWinsOverTheMiddleHandleBeside() {
+        auto [scene, view] = canvas("arrow");
+        auto *poly = put_polyline(scene, {{100, 100}, {140, 140}});
+        view->smart_edit_controller->select_item(poly);
+        auto *editor = view->smart_edit_controller->layer_editor.get();
+        QCOMPARE(handles_of(*editor, HandleType::POLYLINE_INSERT).size(), size_t(1));
+        // 15 pixels from the first point and 7 from the middle one: both hit areas cover it.
+        QCOMPARE(editor->hit_test(QPointF(115, 115))->handle_type, HandleType::POLYLINE_POINT);
+        QCOMPARE(editor->hit_test(QPointF(120, 120))->handle_type, HandleType::POLYLINE_INSERT);
+        // Crowded points: the nearer one wins.
+        poly->set_points({{100, 100}, {108, 100}});
+        editor->refresh_handles();
+        QCOMPARE(editor->hit_test(QPointF(107, 100))->id, 301);
+        QCOMPARE(editor->hit_test(QPointF(101, 100))->id, 300);
+    }
+
+    void theArrowToolPicksPolylinesAndArrowsButThePenDoesNot() {
+        auto [scene, view] = canvas("arrow");
+        auto *poly = put_polyline(scene, {{60, 60}, {200, 60}, {200, 200}});
+        auto *arrow = new ArrowItem(QPointF(260, 300), QPointF(420, 300), QPen(RED, 4));
+        scene->addItem(arrow);
+        auto *controller = view->smart_edit_controller.get();
+        QVERIFY(controller->can_select_item(poly, Qt::NoModifier));
+        QVERIFY(controller->can_select_item(arrow, Qt::NoModifier));
+        send(view, QEvent::MouseButtonPress, QPointF(130, 60));
+        send(view, QEvent::MouseButtonRelease, QPointF(130, 60), Qt::NoButton);
+        QCOMPARE(controller->selected_item(), poly);
+        send(view, QEvent::MouseButtonPress, QPointF(340, 300));
+        send(view, QEvent::MouseButtonRelease, QPointF(340, 300), Qt::NoButton);
+        QCOMPARE(controller->selected_item(), arrow);
+        // The pen takes neither with a plain press.
+        scene->tool_controller->activate("pen");
+        QVERIFY(!controller->can_select_item(poly, Qt::NoModifier));
+        QVERIFY(!controller->can_select_item(arrow, Qt::NoModifier));
+    }
+
+    void switchingTheDrawModeKeepsASelectedPolyline() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        auto [scene, view] = canvas("arrow");
+        auto *poly = put_polyline(scene, {{60, 60}, {200, 60}, {200, 200}});
+        auto *arrow = new ArrowItem(QPointF(260, 300), QPointF(420, 300), QPen(RED, 4));
+        scene->addItem(arrow);
+        auto *controller = view->smart_edit_controller.get();
+        controller->select_item(poly);
+        for (const char *mode : {"polyline", "single", "polyline"}) {
+            config_->update_settings("arrow", {{"draw_mode", mode}});
+            QCOMPARE(controller->selected_item(), poly);
+            QVERIFY(controller->layer_editor->is_editing());
+        }
+        controller->select_item(arrow);
+        config_->update_settings("arrow", {{"draw_mode", "single"}});
+        QCOMPARE(controller->selected_item(), arrow);
+    }
+
+    void anArrowStyleChangeIsOneUndoStepForArrowsAndPolylines() {
+        auto [scene, view] = canvas("arrow");
+        auto *poly = put_polyline(scene, {{60, 60}, {200, 60}, {200, 200}});
+        auto *arrow = new ArrowItem(QPointF(260, 300), QPointF(420, 300), QPen(RED, 4));
+        scene->addItem(arrow);
+        scene->undo_stack->push(new AddItemCommand(scene, ItemReference(arrow)));
+        auto *controller = view->smart_edit_controller.get();
+        // Nothing selected: nothing to change.
+        const int base = scene->undo_stack->count();
+        view->apply_arrow_style_change_to_selection("double");
+        QCOMPARE(scene->undo_stack->count(), base);
+
+        controller->select_item(poly);
+        const auto before_path = poly->path();
+        view->apply_arrow_style_change_to_selection("double");
+        QCOMPARE(poly->arrow_style(), QString("double"));
+        QVERIFY(poly->path() != before_path);
+        QCOMPARE(scene->undo_stack->count() - base, 1);
+        // The same style and a style that does not exist record nothing.
+        view->apply_arrow_style_change_to_selection("double");
+        view->apply_arrow_style_change_to_selection("no-such-style");
+        QCOMPARE(poly->arrow_style(), QString("double"));
+        QCOMPARE(scene->undo_stack->count() - base, 1);
+        scene->undo_stack->undo();
+        QCOMPARE(poly->arrow_style(), QString("single"));
+        QCOMPARE(poly->path(), before_path);
+        scene->undo_stack->redo();
+        QCOMPARE(poly->arrow_style(), QString("double"));
+        // The points survive the style steps.
+        QCOMPARE(poly->points().size(), qsizetype(3));
+
+        controller->select_item(arrow);
+        view->apply_arrow_style_change_to_selection("bar");
+        QCOMPARE(arrow->arrow_style(), QString("bar"));
+        scene->undo_stack->undo();
+        QCOMPARE(arrow->arrow_style(), QString("single"));
+        QCOMPARE(ArrowStyleCommand(ItemReference(arrow), "single", "bar").text(), QString("Change Arrow Style"));
+    }
+
+    void theEraserErasesAPolylineAsOneUndoStep() {
+        auto [scene, view] = canvas("eraser");
+        auto *poly = put_polyline(scene, {{60, 60}, {200, 60}, {200, 200}});
+        const int before = scene->undo_stack->count();
+        gesture(view, QPointF(130, 45), QPointF(130, 75), 4);
+        QVERIFY(!poly->scene());
+        QCOMPARE(scene->undo_stack->count() - before, 1);
+        scene->undo_stack->undo();
+        QCOMPARE(poly->scene(), scene);
+        QCOMPARE(poly->points().size(), qsizetype(3));
+    }
+
+    void aColourChangeReachesASelectedPolyline() {
+        auto [scene, view] = canvas("rect", true);
+        auto *poly = put_polyline(scene, {{60, 60}, {200, 60}, {200, 200}});
+        poly->set_visual_opacity(0.5);
+        view->smart_edit_controller->select_item(poly);
+        QVERIFY(view->smart_edit_controller->is_cross_tool_selection());
+        const auto applied = view->apply_cross_tool_selection_style(QColor("#00AA55"));
+        QVERIFY(applied && *applied);
+        QCOMPARE(poly->color.rgb(), QColor("#00AA55").rgb());
+        // The opacity chosen before stays.
+        QCOMPARE(poly->color.alpha(), 128);
+        QVERIFY(view->apply_cross_tool_selection_style(std::nullopt, 8.0).value());
+        QCOMPARE(poly->base_width, 8.0);
+        QVERIFY(view->apply_cross_tool_selection_style(std::nullopt, std::nullopt, 1.0).value());
+        QCOMPARE(poly->color.alpha(), 255);
     }
 
     void crowdedArrowHandlesPickTheNearest() {
@@ -1252,7 +2136,8 @@ private slots:
         QVERIFY(arrow.contains(QPointF(98, 0)));
         QVERIFY(!arrow.contains(QPointF(101, 0)));
         QCOMPARE(arrow, ArrowItem(QPointF(14, 0), QPointF(100, 0), QPen(RED, 4), "single").path());
-        QCOMPARE(number.boundingRect().right(), 100 + NumberItem::CLICK_MARGIN);
+        // The head's rounded tip reaches the tip to within a few hundredths of a pixel.
+        QVERIFY(qAbs(number.boundingRect().right() - (100 + NumberItem::CLICK_MARGIN)) < .05);
         QVERIFY(number.shape().contains(QPointF(60, 0)));
         number.apply_extras_state({{"arrow_style", "line"}});
         QCOMPARE(number.arrow_style(), QString("line"));
@@ -2111,6 +2996,78 @@ private slots:
         QCOMPARE(items_of<TextItem>(scene).size(), texts);
     }
 
+    // With "Click Away to Start New Text" on, the left click that ends an edit starts the next
+    // text where it landed; a text left empty follows the click, and other text is still switched to.
+    void clickingAwayStartsTheNextTextWhenTurnedOn() {
+        config_->set_text_click_starts_new(true);
+        auto [scene, view] = canvas("text");
+        const int before = scene->undo_stack->count();
+        auto *first = write_text(scene, view, "first");
+        QVERIFY(first && first->is_editing());
+        const auto other_than_first = [scene, first]() -> TextItem * {
+            const auto texts = items_of<TextItem>(scene);
+            if (texts.size() != 2) return nullptr;
+            return texts.first() == first ? texts.last() : texts.first();
+        };
+        gesture(view, QPointF(300, 220), QPointF(300, 220), 1);
+        QVERIFY(!first->is_editing());
+        QCOMPARE(first->toPlainText(), QString("first"));
+        QCOMPARE(scene->undo_stack->count() - before, 1);
+        QPointer<TextItem> second = other_than_first();
+        QVERIFY(second && second->is_editing());
+        QCOMPARE(second->pos() - first->pos(), QPointF(180, 100));
+        QCOMPARE(view->smart_edit_controller->selected_item(), static_cast<QGraphicsItem *>(second.data()));
+
+        gesture(view, QPointF(400, 300), QPointF(400, 300), 1);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!second);
+        QCOMPARE(scene->undo_stack->count() - before, 1);
+        QPointer<TextItem> third = other_than_first();
+        QVERIFY(third && third->is_editing());
+        QCOMPARE(third->pos() - first->pos(), QPointF(280, 180));
+
+        // A right click only ends the edit.
+        third->setPlainText("third");
+        QApplication::processEvents();
+        const QPointF away = view->mapFromScene(QPointF(60, 320));
+        for (const auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+            QMouseEvent event(type, away, QPointF(view->viewport()->mapToGlobal(away.toPoint())), Qt::RightButton,
+                              type == QEvent::MouseButtonPress ? Qt::RightButton : Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(view->viewport(), &event);
+        }
+        QApplication::processEvents();
+        QVERIFY(!third->is_editing());
+        QCOMPARE(items_of<TextItem>(scene).size(), 2);
+
+        // A click on other text takes that text rather than starting one over it.
+        gesture(view, QPointF(60, 320), QPointF(60, 320), 1);
+        QCOMPARE(items_of<TextItem>(scene).size(), 3);
+        const auto target = first->mapToScene(first->boundingRect().center());
+        gesture(view, target, target, 1);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QCOMPARE(items_of<TextItem>(scene).size(), 2);
+        QCOMPARE(view->smart_edit_controller->selected_item(), static_cast<QGraphicsItem *>(first));
+    }
+
+    // A number's label is not the text tool's: the click that ends its edit goes no further,
+    // so the number stays selected and no number is placed.
+    void clickingAwayFromANumberLabelOnlyEndsItsEdit() {
+        config_->set_text_click_starts_new(true);
+        auto [scene, view] = canvas("number");
+        auto *number = new NumberItem(1, QPointF(200, 200), 20.0, RED);
+        scene->addItem(number);
+        scene->undo_stack->push(new AddItemCommand(scene, ItemReference(number)));
+        view->smart_edit_controller->select_item(number);
+        const auto button = handle_point(view, *handle_of(*view->smart_edit_controller->layer_editor, HandleType::NUMBER_LABEL));
+        send(view, QEvent::MouseButtonPress, button);
+        send(view, QEvent::MouseButtonRelease, button, Qt::NoButton);
+        QCOMPARE(view->get_active_text_item(), number->label());
+        gesture(view, QPointF(60, 60), QPointF(60, 60), 1);
+        QVERIFY(!view->is_text_editing());
+        QCOMPARE(view->smart_edit_controller->selected_item(), static_cast<QGraphicsItem *>(number));
+        QCOMPARE(items_of<NumberItem>(scene).size(), 1);
+    }
+
     // A text the tool started and that was left empty is destroyed, not kept outside the scene.
     void anAbandonedEmptyTextIsDestroyed() {
         auto [scene, view] = canvas("text");
@@ -2145,6 +3102,781 @@ private slots:
         scene->undo_stack->undo();
         QCOMPARE(boxes().size(), 0);
         config_->update_settings("highlighter", {{"draw_mode", "freehand"}});
+    }
+
+    // ---- Alt + drag copies an annotation ----
+
+    NumberItem *put_number(CanvasScene *scene, int number, const QPointF &pos) {
+        auto *item = new NumberItem(number, pos, 14, RED);
+        scene->addItem(item);
+        NumberSequence::assign_number_order(scene, item);
+        scene->undo_stack->push(new AddItemCommand(scene, ItemReference(item)));
+        return item;
+    }
+
+    void alt_key(CanvasView *view, QEvent::Type type) {
+        QKeyEvent event(type, Qt::Key_Alt, type == QEvent::KeyPress ? Qt::AltModifier : Qt::NoModifier);
+        QApplication::sendEvent(view, &event);
+    }
+
+    void anAltDragCopiesWithAnyToolAndNeitherDrawsNorSelects_data() {
+        QTest::addColumn<QString>("tool");
+        for (const char *tool : {"cursor", "rect", "pen", "text", "number", "mosaic", "arrow"}) QTest::newRow(tool) << QString(tool);
+    }
+
+    void anAltDragCopiesWithAnyToolAndNeitherDrawsNorSelects() {
+        QFETCH(QString, tool);
+        auto [scene, view] = canvas(tool);
+        auto *number = put_number(scene, 1, QPointF(300, 200));
+        QApplication::processEvents();
+        const int items = scene->items().size();
+        const int steps = scene->undo_stack->count();
+        send(view, QEvent::MouseButtonPress, QPointF(300, 200), Qt::LeftButton, Qt::AltModifier);
+        QVERIFY(!view->smart_edit_controller->selected_item());
+        QCOMPARE(scene->items().size(), items);
+        QVERIFY(view->viewport()->cursor() == view->cursor_manager->copy_cursor());
+        for (int i = 1; i <= 5; ++i) {
+            send(view, QEvent::MouseMove, QPointF(300, 200) + QPointF(20, 10) * i, Qt::LeftButton, Qt::AltModifier);
+            QVERIFY(view->viewport()->cursor() == view->cursor_manager->copy_cursor());
+        }
+        send(view, QEvent::MouseButtonRelease, QPointF(400, 250), Qt::NoButton, Qt::AltModifier);
+        const auto numbers = items_of<NumberItem>(scene);
+        QCOMPARE(numbers.size(), 2);
+        QCOMPARE(number->pos(), QPointF(300, 200));
+        auto *copy = numbers.first() == number ? numbers.last() : numbers.first();
+        QCOMPARE(copy->pos(), QPointF(400, 250));
+        QCOMPARE(copy->number, 1);
+        // Nothing drawn, nothing selected, one step.
+        QCOMPARE(scene->items().size(), items + 1);
+        QVERIFY(!view->smart_edit_controller->selected_item());
+        QVERIFY(!view->is_text_editing());
+        QCOMPARE(scene->undo_stack->count(), steps + 1);
+        QCOMPARE(scene->tool_controller->current_tool_id(), tool);
+    }
+
+    void anAltClickThatDoesNotDragDoesNothing() {
+        auto [scene, view] = canvas("rect");
+        auto *rect = put_rect(scene);
+        const int items = scene->items().size();
+        const int steps = scene->undo_stack->count();
+        const QPointF on_border(60, 105);
+        send(view, QEvent::MouseButtonPress, on_border, Qt::LeftButton, Qt::AltModifier);
+        send(view, QEvent::MouseMove, on_border, Qt::LeftButton, Qt::AltModifier);
+        send(view, QEvent::MouseButtonRelease, on_border, Qt::NoButton, Qt::AltModifier);
+        QCOMPARE(scene->items().size(), items);
+        QCOMPARE(scene->undo_stack->count(), steps);
+        QVERIFY(!view->smart_edit_controller->selected_item());
+        QCOMPARE(rect->pos(), QPointF(0, 0));
+    }
+
+    void theCopyAppearsOnTheFirstPixelOfTheDrag() {
+        auto [scene, view] = canvas("rect");
+        auto *rect = put_rect(scene);
+        const int items = scene->items().size();
+        const QPointF on_border(60, 105);
+        send(view, QEvent::MouseButtonPress, on_border, Qt::LeftButton, Qt::AltModifier);
+        send(view, QEvent::MouseMove, on_border + QPointF(1, 0), Qt::LeftButton, Qt::AltModifier);
+        QCOMPARE(scene->items().size(), items + 1);
+        auto *copy = view->item_copy->copy();
+        QVERIFY(copy && copy != rect);
+        QCOMPARE(copy->pos(), rect->pos() + QPointF(1, 0));
+        send(view, QEvent::MouseButtonRelease, on_border + QPointF(1, 0), Qt::NoButton, Qt::AltModifier);
+        QCOMPARE(rect->pos(), QPointF(0, 0));
+    }
+
+    void aSelectedSourceHandsItsSelectionToTheCopy() {
+        auto [scene, view] = canvas("rect");
+        auto *rect = put_rect(scene);
+        auto *controller = view->smart_edit_controller.get();
+        controller->select_item(rect);
+        const auto corner_before = handle_of(*controller->layer_editor, HandleType::CORNER_BR)->position;
+        send(view, QEvent::MouseButtonPress, QPointF(60, 105), Qt::LeftButton, Qt::AltModifier);
+        QCOMPARE(controller->selected_item(), rect);
+        send(view, QEvent::MouseMove, QPointF(110, 135), Qt::LeftButton, Qt::AltModifier);
+        auto *copy = view->item_copy->copy();
+        QVERIFY(copy && copy != rect);
+        // From the copy's first move the handles are on it.
+        QCOMPARE(controller->selected_item(), copy);
+        QCOMPARE(controller->layer_editor->active_layer(), copy);
+        send(view, QEvent::MouseMove, QPointF(160, 165), Qt::LeftButton, Qt::AltModifier);
+        send(view, QEvent::MouseButtonRelease, QPointF(160, 165), Qt::NoButton, Qt::AltModifier);
+        QCOMPARE(controller->selected_item(), copy);
+        QCOMPARE(controller->layer_editor->active_layer(), copy);
+        QVERIFY(!controller->layer_editor->is_moving_item());
+        QCOMPARE(copy->pos(), QPointF(100, 60));
+        QCOMPARE(rect->pos(), QPointF(0, 0));
+        // The handles stand where the copy is.
+        QCOMPARE(handle_of(*controller->layer_editor, HandleType::CORNER_BR)->position, corner_before + QPointF(100, 60));
+    }
+
+    void anUnselectedSourceLeavesTheSelectionAsItWas() {
+        auto [scene, view] = canvas("rect");
+        auto *selected = put_rect(scene);
+        auto *other = new RectItem(QRectF(260, 220, 100, 60), QPen(RED, 4));
+        scene->addItem(other);
+        auto *controller = view->smart_edit_controller.get();
+        controller->select_item(selected);
+        send(view, QEvent::MouseButtonPress, QPointF(260, 250), Qt::LeftButton, Qt::AltModifier);
+        send(view, QEvent::MouseMove, QPointF(240, 230), Qt::LeftButton, Qt::AltModifier);
+        QVERIFY(view->item_copy->copy());
+        QCOMPARE(controller->selected_item(), selected);
+        QCOMPARE(controller->layer_editor->active_layer(), selected);
+        send(view, QEvent::MouseMove, QPointF(220, 210), Qt::LeftButton, Qt::AltModifier);
+        send(view, QEvent::MouseButtonRelease, QPointF(220, 210), Qt::NoButton, Qt::AltModifier);
+        QCOMPARE(items_of<RectItem>(scene).size(), 3);
+        QCOMPARE(controller->selected_item(), selected);
+        QCOMPARE(controller->layer_editor->active_layer(), selected);
+        // With nothing selected, nothing gets selected.
+        controller->clear_selection(true);
+        gesture(view, QPointF(260, 250), QPointF(300, 300), 5, Qt::AltModifier);
+        QCOMPARE(items_of<RectItem>(scene).size(), 4);
+        QVERIFY(!controller->selected_item());
+        QVERIFY(!controller->layer_editor->is_editing());
+    }
+
+    void theHoverAfterACopyFollowsTheUsualRules() {
+        // Rectangles are the rect tool's: without Alt the copy under the mouse shows the move cursor.
+        {
+            auto [scene, view] = canvas("rect");
+            auto *rect = put_rect(scene);
+            send(view, QEvent::MouseButtonPress, QPointF(60, 105), Qt::LeftButton, Qt::AltModifier);
+            send(view, QEvent::MouseMove, QPointF(110, 125), Qt::LeftButton, Qt::AltModifier);
+            send(view, QEvent::MouseMove, QPointF(160, 145), Qt::LeftButton);
+            send(view, QEvent::MouseButtonRelease, QPointF(160, 145), Qt::NoButton);
+            auto *copy = view->smart_edit_controller->hovered_item.get();
+            QVERIFY(copy && copy != rect);
+            QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeAllCursor);
+            QVERIFY(is_dashed(*static_cast<RectItem *>(copy)->selection_frame_pen()));
+        }
+        // Still holding Alt, the copy shows the copy cursor.
+        {
+            auto [scene, view] = canvas("rect");
+            auto *rect = put_rect(scene);
+            gesture(view, QPointF(60, 105), QPointF(160, 145), 4, Qt::AltModifier);
+            auto *copy = view->smart_edit_controller->hovered_item.get();
+            QVERIFY(copy && copy != rect);
+            QVERIFY(view->viewport()->cursor() == view->cursor_manager->copy_cursor());
+        }
+        // The pen does not pick rectangles: without Alt the pen's cursor comes back.
+        {
+            auto [scene, view] = canvas("pen");
+            put_rect(scene);
+            send(view, QEvent::MouseButtonPress, QPointF(60, 105), Qt::LeftButton, Qt::AltModifier);
+            send(view, QEvent::MouseMove, QPointF(110, 125), Qt::LeftButton, Qt::AltModifier);
+            send(view, QEvent::MouseMove, QPointF(160, 145), Qt::LeftButton);
+            send(view, QEvent::MouseButtonRelease, QPointF(160, 145), Qt::NoButton);
+            QVERIFY(!view->smart_edit_controller->hovered_item.get());
+            QVERIFY(view->viewport()->cursor() == *view->cursor_manager->current_cursor);
+        }
+    }
+
+    void copyingAnotherToolsItemKeepsTheTool() {
+        auto [scene, view] = canvas("rect", true);
+        auto *arrow = new ArrowItem(QPointF(40, 200), QPointF(240, 200), QPen(RED, 6));
+        scene->addItem(arrow);
+        gesture(view, QPointF(140, 200), QPointF(140, 260), 5, Qt::AltModifier);
+        QCOMPARE(items_of<ArrowItem>(scene).size(), 2);
+        QCOMPARE(scene->tool_controller->current_tool_id(), QString("rect"));
+        // Ctrl with Alt copies too, without switching.
+        gesture(view, QPointF(140, 200), QPointF(140, 320), 5, Qt::AltModifier | Qt::ControlModifier);
+        QCOMPARE(items_of<ArrowItem>(scene).size(), 3);
+        QCOMPARE(scene->tool_controller->current_tool_id(), QString("rect"));
+    }
+
+    void theSourceLosesItsHoverFrameOnceTheCopyLeaves() {
+        auto [scene, view] = canvas("rect");
+        auto *rect = put_rect(scene);
+        QApplication::processEvents();
+        send(view, QEvent::MouseMove, QPointF(60, 105), Qt::NoButton, Qt::AltModifier);
+        QVERIFY(rect->selection_frame_pen() && is_dashed(*rect->selection_frame_pen()));
+        send(view, QEvent::MouseButtonPress, QPointF(60, 105), Qt::LeftButton, Qt::AltModifier);
+        send(view, QEvent::MouseMove, QPointF(120, 145), Qt::LeftButton, Qt::AltModifier);
+        auto *copy = static_cast<RectItem *>(view->item_copy->copy());
+        QVERIFY(copy);
+        QVERIFY(!rect->selection_frame_pen());
+        QVERIFY(!copy->selection_frame_pen());
+        send(view, QEvent::MouseButtonRelease, QPointF(120, 145), Qt::NoButton, Qt::AltModifier);
+    }
+
+    void aCopyIsOneUndoStep() {
+        auto [scene, view] = canvas("rect");
+        auto *rect = put_rect(scene);
+        auto *controller = view->smart_edit_controller.get();
+        controller->select_item(rect);
+        const int steps = scene->undo_stack->count();
+        gesture(view, QPointF(60, 105), QPointF(160, 165), 6, Qt::AltModifier);
+        QCOMPARE(scene->undo_stack->count(), steps + 1);
+        auto *copy = controller->selected_item();
+        QVERIFY(copy && copy != rect);
+        scene->undo_stack->undo();
+        QVERIFY(!copy->scene());
+        QCOMPARE(rect->scene(), scene);
+        // Undoing the selected copy drops the selection, as undoing any selected item does.
+        QVERIFY(!controller->selected_item());
+        scene->undo_stack->redo();
+        QCOMPARE(copy->scene(), scene);
+        QCOMPARE(copy->pos(), QPointF(100, 60));
+        QCOMPARE(items_of<RectItem>(scene).size(), 2);
+    }
+
+    void aCopiedNumberKeepsItsNumberAndTheNextOne() {
+        auto [scene, view] = canvas("number");
+        for (int i = 1; i <= 3; ++i) put_number(scene, i, QPointF(80 * i, 100));
+        QCOMPARE(NumberSequence::get_next_number(scene), 4);
+        gesture(view, QPointF(160, 100), QPointF(160, 250), 5, Qt::AltModifier);
+        QCOMPARE(items_of<NumberItem>(scene).size(), 4);
+        int twos = 0;
+        for (auto *number : items_of<NumberItem>(scene)) twos += number->number == 2;
+        QCOMPARE(twos, 2);
+        QCOMPARE(NumberSequence::get_next_number(scene), 4);
+        scene->undo_stack->undo();
+        QCOMPARE(items_of<NumberItem>(scene).size(), 3);
+        QCOMPARE(NumberSequence::get_next_number(scene), 4);
+        scene->undo_stack->redo();
+        QCOMPARE(items_of<NumberItem>(scene).size(), 4);
+        QCOMPARE(NumberSequence::get_next_number(scene), 4);
+        // Each number has its own place in the order the numbers were made.
+        QSet<int> orders;
+        for (auto *number : items_of<NumberItem>(scene)) orders.insert(number->number_order.value_or(-1));
+        QCOMPARE(orders.size(), 4);
+    }
+
+    void escDropsTheCopyBeingDragged() {
+        auto [scene, view] = canvas("rect");
+        auto *rect = put_rect(scene);
+        auto *controller = view->smart_edit_controller.get();
+        controller->select_item(rect);
+        const int steps = scene->undo_stack->count();
+        send(view, QEvent::MouseButtonPress, QPointF(60, 105), Qt::LeftButton, Qt::AltModifier);
+        send(view, QEvent::MouseMove, QPointF(120, 145), Qt::LeftButton, Qt::AltModifier);
+        QCOMPARE(items_of<RectItem>(scene).size(), 2);
+        QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        QApplication::sendEvent(view, &esc);
+        QVERIFY(esc.isAccepted());
+        QCOMPARE(items_of<RectItem>(scene).size(), 1);
+        QCOMPARE(controller->selected_item(), rect);
+        // The rest of the press does nothing.
+        send(view, QEvent::MouseMove, QPointF(180, 185), Qt::LeftButton, Qt::AltModifier);
+        send(view, QEvent::MouseButtonRelease, QPointF(180, 185), Qt::NoButton, Qt::AltModifier);
+        QCOMPARE(items_of<RectItem>(scene).size(), 1);
+        QCOMPARE(rect->pos(), QPointF(0, 0));
+        QCOMPARE(scene->undo_stack->count(), steps);
+        // A dropped number leaves the sequence where it was.
+        put_number(scene, 1, QPointF(300, 250));
+        send(view, QEvent::MouseButtonPress, QPointF(300, 250), Qt::LeftButton, Qt::AltModifier);
+        send(view, QEvent::MouseMove, QPointF(340, 290), Qt::LeftButton, Qt::AltModifier);
+        QCOMPARE(items_of<NumberItem>(scene).size(), 2);
+        QApplication::sendEvent(view, &esc);
+        send(view, QEvent::MouseButtonRelease, QPointF(340, 290), Qt::NoButton, Qt::AltModifier);
+        QCOMPARE(items_of<NumberItem>(scene).size(), 1);
+        QCOMPARE(NumberSequence::get_next_number(scene), 2);
+    }
+
+    void altPressedOnceTheDragHasStartedStillMoves() {
+        auto [scene, view] = canvas("rect");
+        auto *rect = put_rect(scene);
+        send(view, QEvent::MouseButtonPress, QPointF(60, 105), Qt::LeftButton);
+        send(view, QEvent::MouseMove, QPointF(80, 115), Qt::LeftButton);
+        send(view, QEvent::MouseMove, QPointF(120, 135), Qt::LeftButton, Qt::AltModifier);
+        send(view, QEvent::MouseButtonRelease, QPointF(120, 135), Qt::NoButton, Qt::AltModifier);
+        QCOMPARE(items_of<RectItem>(scene).size(), 1);
+        QCOMPARE(rect->pos(), QPointF(60, 30));
+    }
+
+    void releasingAltKeepsTheCopyGoing() {
+        auto [scene, view] = canvas("rect");
+        auto *rect = put_rect(scene);
+        send(view, QEvent::MouseButtonPress, QPointF(60, 105), Qt::LeftButton, Qt::AltModifier);
+        send(view, QEvent::MouseMove, QPointF(80, 115), Qt::LeftButton, Qt::AltModifier);
+        send(view, QEvent::MouseMove, QPointF(120, 135), Qt::LeftButton);
+        send(view, QEvent::MouseMove, QPointF(160, 165), Qt::LeftButton);
+        send(view, QEvent::MouseButtonRelease, QPointF(160, 165), Qt::NoButton);
+        const auto rects = items_of<RectItem>(scene);
+        QCOMPARE(rects.size(), 2);
+        QCOMPARE(rect->pos(), QPointF(0, 0));
+        auto *copy = rects.first() == rect ? rects.last() : rects.first();
+        QCOMPARE(copy->pos(), QPointF(100, 60));
+    }
+
+    void textBeingEditedKeepsAlt() {
+        auto [scene, view] = canvas("text");
+        auto *text = write_text(scene, view);
+        QVERIFY(text && view->is_text_editing());
+        auto *rect = new RectItem(QRectF(300, 250, 100, 60), QPen(RED, 4));
+        scene->addItem(rect);
+        // On the text being edited: no copy, still editing.
+        const auto inside = text->mapToScene(text->boundingRect().center());
+        gesture(view, inside, inside + QPointF(40, 40), 5, Qt::AltModifier);
+        QCOMPARE(items_of<TextItem>(scene).size(), 1);
+        QVERIFY(view->is_text_editing());
+        // Elsewhere the press ends the editing, as any press does, and copies nothing.
+        gesture(view, QPointF(300, 280), QPointF(340, 330), 5, Qt::AltModifier);
+        QCOMPARE(items_of<RectItem>(scene).size(), 1);
+        QCOMPARE(items_of<TextItem>(scene).size(), 1);
+        QVERIFY(!view->is_text_editing());
+        // On another text, the press moves the editing over to it and copies nothing either.
+        auto [scene2, view2] = canvas("text");
+        QVERIFY(write_text(scene2, view2) && view2->is_text_editing());
+        auto *other = new_text("other", QPointF(300, 250));
+        scene2->addItem(other);
+        const auto on_other = other->mapToScene(other->boundingRect().center());
+        gesture(view2, on_other, on_other + QPointF(40, 40), 5, Qt::AltModifier);
+        QCOMPARE(items_of<TextItem>(scene2).size(), 2);
+    }
+
+    void altOnAHandleCopiesTheItem() {
+        auto [scene, view] = canvas("rect");
+        auto *rect = put_rect(scene);
+        auto *controller = view->smart_edit_controller.get();
+        controller->select_item(rect);
+        auto *editor = controller->layer_editor.get();
+        // The outer edge of the rotate handle's reach, where a press reaches no annotation.
+        const auto rotate = handle_of(*editor, HandleType::ROTATE);
+        QVERIFY(rotate);
+        const auto at = handle_point(view, *rotate) - QPointF(12, 12);
+        QCOMPARE(editor->hit_test(at)->handle_type, HandleType::ROTATE);
+        QVERIFY(scene->items(at).size() == 0 || !rect->contains(rect->mapFromScene(at)));
+        gesture(view, at, at + QPointF(60, 40), 5, Qt::AltModifier);
+        const auto rects = items_of<RectItem>(scene);
+        QCOMPARE(rects.size(), 2);
+        QCOMPARE(rect->rect(), QRectF(60, 60, 140, 90));
+        QCOMPARE(rect->pos(), QPointF(0, 0));
+        auto *copy = rects.first() == rect ? rects.last() : rects.first();
+        QCOMPARE(copy->rect(), QRectF(60, 60, 140, 90));
+        QCOMPARE(copy->pos(), QPointF(60, 40));
+        QCOMPARE(controller->selected_item(), copy);
+    }
+
+    void altOverWhatIsNoAnnotationCopiesNothing() {
+        auto [scene, view] = canvas();
+        auto *watermark = new WatermarkItem("w", WatermarkStyle{});
+        scene->addItem(watermark);
+        const auto on_watermark = watermark->sceneBoundingRect().center();
+        const int items = scene->items().size();
+        gesture(view, on_watermark, on_watermark + QPointF(40, 40), 5, Qt::AltModifier);
+        gesture(view, QPointF(20, 20), QPointF(60, 60), 5, Qt::AltModifier);
+        QCOMPARE(scene->items().size(), items);
+        QCOMPARE(items_of<WatermarkItem>(scene).size(), 1);
+    }
+
+    // Pen and mosaic strokes are drawn again, not copied: Alt over one copies what lies under it, or nothing.
+    void altLeavesPenAndMosaicStrokes() {
+        auto [scene, view] = canvas();
+        const QImage background = scene->background->image();
+        const QImage reduced = background.scaled(background.width() / 8, background.height() / 8);
+        QPainterPath zigzag(QPointF(0, 0));
+        zigzag.lineTo(40, 10);
+        zigzag.lineTo(80, 0);
+        auto *pen = new StrokeItem(zigzag, QPen(RED, 6), false);
+        auto *mosaic = new MosaicItem(zigzag, 20, 8, reduced, scene->sceneRect());
+        auto *highlighter = new StrokeItem(zigzag, QPen(Qt::yellow, 14), true);
+        QGraphicsItem *strokes[] = {pen, mosaic, highlighter};
+        for (int i = 0; i < 3; ++i) {
+            scene->addItem(strokes[i]);
+            strokes[i]->setPos(300, 60 + 100 * i);
+        }
+        QApplication::processEvents();
+        const auto &copy_cursor = view->cursor_manager->copy_cursor();
+        const int steps = scene->undo_stack->count();
+        // On the zigzag, in each stroke's own coordinates.
+        const QPointF grab(20, 5);
+        for (auto *stroke : {static_cast<QGraphicsItem *>(pen), static_cast<QGraphicsItem *>(mosaic)}) {
+            const auto at = stroke->mapToScene(grab);
+            send(view, QEvent::MouseMove, at, Qt::NoButton, Qt::AltModifier);
+            QVERIFY(view->viewport()->cursor() != copy_cursor);
+            gesture(view, at, at + QPointF(60, 40), 5, Qt::AltModifier);
+            QCOMPARE(stroke->pos(), QPointF(300, stroke == pen ? 60 : 160));
+        }
+        QCOMPARE(items_of<StrokeItem>(scene).size(), 2);
+        QCOMPARE(items_of<MosaicItem>(scene).size(), 1);
+        QCOMPARE(scene->undo_stack->count(), steps);
+        // A highlighter stroke is copied.
+        const auto on_highlighter = highlighter->mapToScene(grab);
+        send(view, QEvent::MouseMove, on_highlighter, Qt::NoButton, Qt::AltModifier);
+        QVERIFY(view->viewport()->cursor() == copy_cursor);
+        gesture(view, on_highlighter, on_highlighter + QPointF(60, 40), 5, Qt::AltModifier);
+        QCOMPARE(items_of<StrokeItem>(scene).size(), 3);
+        // A pen stroke across a rectangle's border leaves the rectangle to be copied.
+        auto *rect = put_rect(scene);
+        QPainterPath line(QPointF(40, 105));
+        line.lineTo(80, 105);
+        auto *across = new StrokeItem(line, QPen(RED, 8), false);
+        across->setZValue(rect->zValue() + 1);
+        scene->addItem(across);
+        QVERIFY(scene->items(QPointF(60, 105)).indexOf(across) < scene->items(QPointF(60, 105)).indexOf(rect));
+        gesture(view, QPointF(60, 105), QPointF(100, 145), 5, Qt::AltModifier);
+        QCOMPARE(items_of<RectItem>(scene).size(), 2);
+        QCOMPARE(items_of<StrokeItem>(scene).size(), 4);
+        QCOMPARE(rect->pos(), QPointF());
+    }
+
+    // A source raised above its layer still has its copy above it.
+    void aCopyNeverGoesUnderItsSource() {
+        auto [scene, view] = canvas();
+        auto *rect = put_rect(scene);
+        rect->setZValue(30.5);
+        gesture(view, QPointF(60, 105), QPointF(80, 125), 5, Qt::AltModifier);
+        const auto rects = items_of<RectItem>(scene);
+        QCOMPARE(rects.size(), 2);
+        auto *copy = rects.first() == rect ? rects.last() : rects.first();
+        QCOMPARE(copy->zValue(), rect->zValue());
+        const auto stack = scene->items(Qt::DescendingOrder);
+        QVERIFY(stack.indexOf(copy) < stack.indexOf(rect));
+    }
+
+    // Everything that decides how an annotation looks, apart from where it is.
+    static QVariantMap look_of(QGraphicsItem *item) {
+        QVariantMap look{{"class", QString(typeid(*item).name())}, {"z", item->zValue()}, {"opacity", item->opacity()}, {"rotation", item->rotation()},
+                         {"scale", item->scale()}, {"transform", item->transform()}, {"origin", item->transformOriginPoint()}};
+        if (auto *line = dynamic_cast<LineItem *>(item)) {
+            look["start"] = line->start_pos;
+            look["end"] = line->end_pos;
+        }
+        if (auto *stroke = dynamic_cast<StrokeItem *>(item)) {
+            look["path"] = QVariant::fromValue(stroke->path());
+            look["pen"] = stroke->pen();
+            look["highlighter"] = stroke->is_highlighter;
+        }
+        if (auto *spotlight = dynamic_cast<SpotlightItem *>(item)) look["curtain"] = SpotlightCurtain::of(item->scene())->opacity();
+        if (auto *rect = dynamic_cast<RectItem *>(item)) {
+            look["rect"] = rect->rect();
+            look["pen"] = rect->pen();
+            look["brush"] = rect->brush();
+            look["radius"] = rect->get_corner_radius();
+            look["highlighter"] = rect->is_highlighter_rect;
+        }
+        if (auto *ellipse = dynamic_cast<EllipseItem *>(item)) {
+            look["rect"] = ellipse->rect();
+            look["pen"] = ellipse->pen();
+        }
+        if (auto *styled = dynamic_cast<ArrowStyledItem *>(item)) {
+            look["color"] = styled->color;
+            look["width"] = styled->base_width;
+            look["style"] = styled->arrow_style();
+        }
+        if (auto *arrow = dynamic_cast<ArrowItem *>(item)) {
+            look["start"] = arrow->start_pos;
+            look["end"] = arrow->end_pos;
+            look["curved"] = arrow->is_curved();
+            look["control"] = arrow->control_pos();
+            look["bent"] = arrow->has_bend_points();
+            if (arrow->has_bend_points()) look["bends"] = QVariantList{arrow->bend_points()[0], arrow->bend_points()[1]};
+        }
+        if (auto *polyline = dynamic_cast<PolylineItem *>(item)) {
+            QVariantList points;
+            for (const auto &point : polyline->points()) points << point;
+            look["points"] = points;
+        }
+        if (auto *text = dynamic_cast<TextItem *>(item)) {
+            look["text"] = text->toPlainText();
+            look["font"] = text->font();
+            look["color"] = text->defaultTextColor();
+            look["width"] = text->textWidth();
+            look["outline"] = QVariantList{text->has_outline, text->outline_color, text->outline_width};
+            look["shadow"] = QVariantList{text->has_shadow, text->shadow_color};
+            look["background"] = QVariantList{text->has_background, text->background_color};
+            look["interaction"] = int(text->textInteractionFlags());
+        }
+        if (auto *number = dynamic_cast<NumberItem *>(item)) {
+            look["number"] = number->number;
+            look["radius"] = number->radius;
+            look["color"] = number->color;
+            look["style"] = number->style;
+            look["extras"] = number->extras_state();
+        }
+        if (auto *mosaic = dynamic_cast<MosaicItem *>(item)) {
+            look["path"] = QVariant::fromValue(mosaic->path());
+            look["width"] = mosaic->brush_width();
+            look["block"] = mosaic->block_size();
+            look["box"] = mosaic->fill_mode();
+            look["kind"] = int(mosaic->kind());
+        }
+        return look;
+    }
+
+    // The item drawn alone at its place, with what it covers.
+    static QImage picture_of(QGraphicsScene *scene, QGraphicsItem *item) {
+        const auto area = item->mapToScene(item->boundingRect() | item->childrenBoundingRect()).boundingRect().toAlignedRect().adjusted(-3, -3, 3, 3);
+        QImage image(area.size(), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        scene->render(&painter, QRectF(QPointF(0, 0), area.size()), area);
+        return image;
+    }
+
+    void aCopyLooksExactlyLikeItsSource_data() {
+        QTest::addColumn<QString>("kind");
+        for (const char *kind : {"highlighter", "pen line", "highlighter line", "rect", "highlighter rect", "ellipse", "arrow", "polyline", "text",
+                                 "text among drawings", "number", "blur box", "smart erase", "spotlight"})
+            QTest::newRow(kind) << QString(kind);
+    }
+
+    void aCopyLooksExactlyLikeItsSource() {
+        QFETCH(QString, kind);
+        auto [scene, view] = canvas();
+        const QImage background = scene->background->image();
+        const QImage reduced = background.scaled(background.width() / 8, background.height() / 8);
+        QPainterPath zigzag(QPointF(0, 0));
+        zigzag.lineTo(40, 10);
+        zigzag.lineTo(80, 0);
+        QPainterPath box;
+        box.addRect(QRectF(0, 0, 70, 50));
+        QGraphicsItem *source = nullptr;
+        // Where a press takes it, in its own coordinates.
+        QPointF grab(20, 5);
+        if (kind == "highlighter") {
+            source = new StrokeItem(zigzag, QPen(QColor(20, 90, 200), 14, Qt::DashLine, Qt::RoundCap, Qt::RoundJoin), true);
+        } else if (kind.endsWith("line")) {
+            source = new LineItem(QPointF(0, 0), QPointF(80, 20), QPen(QColor(20, 160, 60), 6), kind.startsWith("highlighter"));
+        } else if (kind == "rect") {
+            source = new RectItem(QRectF(0, 0, 90, 50), QPen(RED, 4, Qt::DotLine), 8);
+            grab = QPointF(0, 25);
+        } else if (kind == "highlighter rect") {
+            auto *rect = new RectItem(QRectF(0, 0, 90, 30), QPen(Qt::yellow, 2));
+            rect->setBrush(QColor(255, 255, 0, 120));
+            rect->is_highlighter = rect->is_highlighter_rect = true;
+            rect->setZValue(10);
+            source = rect;
+            grab = QPointF(45, 15);
+        } else if (kind == "ellipse") {
+            source = new EllipseItem(QRectF(0, 0, 90, 50), QPen(QColor(120, 0, 200), 5));
+            grab = QPointF(0, 25);
+        } else if (kind == "arrow") {
+            auto *arrow = new ArrowItem(QPointF(0, 0), QPointF(120, 30), QPen(QColor(200, 0, 120), 5), "double");
+            arrow->set_control_point(QPointF(60, -20));
+            arrow->set_bend_point(1, QPointF(100, 40));
+            source = arrow;
+            grab = QPointF(0, 0);
+        } else if (kind == "polyline") {
+            source = new PolylineItem({{0, 0}, {50, 30}, {100, 0}}, QPen(QColor(0, 120, 120), 6), "hollow");
+            grab = QPointF(0, 0);
+        } else if (kind.startsWith("text")) {
+            auto font = text_font(18);
+            font.setUnderline(true);
+            auto *text = new TextItem("copy me", QPointF(0, 0), font, QColor(30, 30, 160), kind == "text");
+            text->setTextWidth(110);
+            text->set_outline(true, QColor(Qt::white), QVariant(0.12));
+            text->set_shadow(true, QColor(0, 0, 0, 90));
+            text->set_background(true, QColor(Qt::yellow), 180);
+            text->setTextInteractionFlags(Qt::NoTextInteraction);
+            source = text;
+            grab = text->boundingRect().center();
+        } else if (kind == "number") {
+            auto *number = new NumberItem(7, QPointF(0, 0), 16, QColor(0, 110, 220), NumberItem::STYLE_HOLLOW_BG);
+            number->set_label("label");
+            number->set_arrow_tip(QPointF(-40, 30));
+            source = number;
+            grab = QPointF(0, 0);
+        } else if (kind == "blur box") {
+            source = new MosaicItem(box, 20, 8, reduced, scene->sceneRect(), true, MosaicKind::Blur);
+            grab = QPointF(35, 25);
+        } else if (kind == "smart erase") {
+            source = new MosaicItem(box, 20, 8, reduced, scene->sceneRect(), true, MosaicKind::SmartErase);
+            grab = QPointF(35, 25);
+        } else if (kind == "spotlight") {
+            source = new SpotlightItem(QRectF(0, 0, 80, 50), 6);
+            grab = QPointF(40, 25);
+        }
+        QVERIFY(source);
+        scene->addItem(source);
+        source->setPos(70, 60);
+        // Turned and faded where the kind allows; a spotlight's darkness is the curtain's.
+        source->setTransformOriginPoint(source->boundingRect().center());
+        source->setRotation(15);
+        if (kind == "spotlight") SpotlightCurtain::of(scene)->setOpacity(.55);
+        else if (!kind.startsWith("highlighter")) source->setOpacity(.7);
+        const auto source_look = look_of(source);
+        const auto from = source->mapToScene(grab);
+        const QPointF offset(230, 170);
+        gesture(view, from, from + offset, 6, Qt::AltModifier);
+        // Away from both, so neither shows a hover frame.
+        send(view, QEvent::MouseMove, QPointF(495, 375), Qt::NoButton);
+        QGraphicsItem *copy = nullptr;
+        for (auto *item : scene->items())
+            if (item != source && annotation_info(item)) copy = item;
+        QVERIFY2(copy, qPrintable(kind));
+        QCOMPARE(copy->pos(), source->pos() + offset);
+        QCOMPARE(source->pos(), QPointF(70, 60));
+        const auto copy_look = look_of(copy);
+        for (auto it = source_look.begin(); it != source_look.end(); ++it)
+            QVERIFY2(copy_look.value(it.key()) == it.value(), qPrintable(kind + ": " + it.key()));
+        // On top of the annotations of its layer.
+        const auto stack = scene->items(Qt::DescendingOrder);
+        QVERIFY(stack.indexOf(copy) < stack.indexOf(source));
+        if (auto *mosaic = dynamic_cast<MosaicItem *>(copy); mosaic && mosaic->kind() == MosaicKind::SmartErase) {
+            // Rebuilt for where the copy is, not taken over from the source.
+            auto *original = static_cast<MosaicItem *>(source);
+            QTRY_VERIFY(original->smart_erase_fill()->ready() && mosaic->smart_erase_fill()->ready());
+            QVERIFY(original->smart_erase_fill()->patch() && mosaic->smart_erase_fill()->patch());
+            QCOMPARE(mosaic->smart_erase_fill()->patch()->scene_rect, original->smart_erase_fill()->patch()->scene_rect.translated(offset));
+        }
+        QCOMPARE(picture_of(scene, copy), picture_of(scene, source));
+    }
+
+    // Dropped after a pause mid-drag, the copy rebuilds at once instead of waiting out the edit delay.
+    void aSmartEraseCopyRebuildsAsSoonAsItIsDropped() {
+        auto [scene, view] = canvas();
+        const QImage background = scene->background->image();
+        QPainterPath box;
+        box.addRect(QRectF(0, 0, 70, 50));
+        auto *source = new MosaicItem(box, 20, 8, background.scaled(background.size() / 8), scene->sceneRect(), true, MosaicKind::SmartErase);
+        scene->addItem(source);
+        source->setPos(70, 60);
+        send(view, QEvent::MouseButtonPress, QPointF(105, 85), Qt::LeftButton, Qt::AltModifier);
+        send(view, QEvent::MouseMove, QPointF(165, 125), Qt::LeftButton, Qt::AltModifier);
+        auto *copy = dynamic_cast<MosaicItem *>(view->item_copy->copy());
+        QVERIFY(copy);
+        QTRY_VERIFY(copy->smart_erase_fill()->ready());
+        send(view, QEvent::MouseMove, QPointF(205, 145), Qt::LeftButton, Qt::AltModifier);
+        QVERIFY(!copy->smart_erase_fill()->ready() && !copy->smart_erase_fill()->running());
+        send(view, QEvent::MouseButtonRelease, QPointF(205, 145), Qt::NoButton, Qt::AltModifier);
+        QVERIFY(copy->smart_erase_fill()->running() || copy->smart_erase_fill()->ready());
+    }
+
+    void altShowsTheCopyCursorOverAnnotationsOnly() {
+        auto [scene, view] = canvas("pen");
+        put_rect(scene);
+        QApplication::processEvents();
+        const auto &copy_cursor = view->cursor_manager->copy_cursor();
+        const QPointF on_border(60, 105);
+        send(view, QEvent::MouseMove, on_border, Qt::NoButton, Qt::AltModifier);
+        QVERIFY(view->viewport()->cursor() == copy_cursor);
+        send(view, QEvent::MouseMove, QPointF(300, 300), Qt::NoButton, Qt::AltModifier);
+        QVERIFY(view->viewport()->cursor() == *view->cursor_manager->current_cursor);
+        send(view, QEvent::MouseMove, on_border, Qt::NoButton);
+        QVERIFY(view->viewport()->cursor() == *view->cursor_manager->current_cursor);
+        // Over a number's label too: the label belongs to the number.
+        auto *number = put_number(scene, 1, QPointF(300, 200));
+        number->set_label("label");
+        const auto on_label = number->label()->mapToScene(number->label()->boundingRect().center());
+        send(view, QEvent::MouseMove, on_label, Qt::NoButton, Qt::AltModifier);
+        QVERIFY(view->viewport()->cursor() == copy_cursor);
+        QCOMPARE(view->smart_edit_controller->hovered_item.get(), number);
+        // The label shows it too, so moving over it never flashes the move cursor.
+        CursorLog log(view->viewport());
+        for (int i = 1; i <= 3; ++i) send(view, QEvent::MouseMove, on_label + QPointF(i, 0), Qt::NoButton, Qt::AltModifier);
+        QVERIFY(view->viewport()->cursor() == copy_cursor);
+        QVERIFY2(!log.shapes.contains(Qt::SizeAllCursor), qPrintable(log.describe()));
+        // Pressing there copies the number, label and all.
+        gesture(view, on_label, on_label + QPointF(0, 60), 5, Qt::AltModifier);
+        QCOMPARE(items_of<NumberItem>(scene).size(), 2);
+    }
+
+    void altWithTheMouseAtRestSwitchesTheCursor() {
+        auto [scene, view] = canvas("pen");
+        put_rect(scene);
+        QApplication::processEvents();
+        const QPointF on_border(60, 105);
+        QCursor::setPos(view->viewport()->mapToGlobal(view->mapFromScene(on_border)));
+        send(view, QEvent::MouseMove, on_border, Qt::NoButton);
+        const auto tool_cursor = view->viewport()->cursor();
+        QVERIFY(tool_cursor == *view->cursor_manager->current_cursor);
+        alt_key(view, QEvent::KeyPress);
+        QVERIFY(view->viewport()->cursor() == view->cursor_manager->copy_cursor());
+        alt_key(view, QEvent::KeyRelease);
+        QVERIFY(view->viewport()->cursor() == tool_cursor);
+    }
+
+    void altShowsTheHoverFrameOnItemsTheToolDoesNotPick() {
+        auto [scene, view] = canvas("pen");
+        auto *rect = put_rect(scene);
+        QApplication::processEvents();
+        const QPointF on_border(60, 105);
+        send(view, QEvent::MouseMove, on_border, Qt::NoButton);
+        QVERIFY(!rect->selection_frame_pen());
+        send(view, QEvent::MouseMove, on_border + QPointF(1, 0), Qt::NoButton, Qt::AltModifier);
+        QVERIFY(rect->selection_frame_pen() && is_dashed(*rect->selection_frame_pen()));
+        send(view, QEvent::MouseMove, on_border, Qt::NoButton);
+        QVERIFY(!rect->selection_frame_pen());
+    }
+
+    // Without a tool the selection takes the hover; with Alt over an annotation it stands aside, so the
+    // cursor goes straight to the copy cursor.
+    void altOverAnAnnotationOutranksTheSelectionCursor() {
+        auto [scene, view] = canvas();
+        auto *rect = put_rect(scene);
+        QApplication::processEvents();
+        const QPointF on_border(60, 105);
+        send(view, QEvent::MouseMove, on_border, Qt::NoButton);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeAllCursor);
+        send(view, QEvent::MouseMove, on_border + QPointF(1, 0), Qt::NoButton, Qt::AltModifier);
+        QVERIFY(view->viewport()->cursor() == view->cursor_manager->copy_cursor());
+        QVERIFY(rect->selection_frame_pen() && is_dashed(*rect->selection_frame_pen()));
+        // Moving on, the selection's move cursor never comes back between the copy cursors.
+        CursorLog log(view->viewport());
+        for (int i = 2; i <= 4; ++i) send(view, QEvent::MouseMove, on_border + QPointF(i, 0), Qt::NoButton, Qt::AltModifier);
+        QVERIFY(view->viewport()->cursor() == view->cursor_manager->copy_cursor());
+        QVERIFY2(!log.shapes.contains(Qt::SizeAllCursor), qPrintable(log.describe()));
+    }
+
+    // Two black arrows with white borders, the front one down and to the right; the hot spot is its tip.
+    void theCopyCursorIsTwoArrowsPointingAtTheFrontTip() {
+        auto [scene, view] = canvas();
+        const auto cursor = view->cursor_manager->copy_cursor();
+        QCOMPARE(cursor.shape(), Qt::BitmapCursor);
+        const auto pixmap = cursor.pixmap();
+        QCOMPARE(pixmap.deviceIndependentSize(), QSizeF(32, 32));
+        QCOMPARE(cursor.hotSpot(), QPoint(1, 1));
+        const auto image = pixmap.toImage();
+        const auto black = [&image](int x, int y) { const auto c = image.pixelColor(x, y); return c.alpha() > 200 && c.lightness() < 60; };
+        const auto white = [&image](int x, int y) { const auto c = image.pixelColor(x, y); return c.alpha() > 200 && c.lightness() > 200; };
+        // A black arrow from the hot spot, and a white one behind it showing to its right.
+        QVERIFY(black(3, 9));
+        QVERIFY(black(2, 14));
+        QVERIFY(white(14, 12));
+        QVERIFY(white(13, 10));
+        QVERIFY(!white(3, 9));
+        // Nothing beyond the arrows.
+        QCOMPARE(image.pixelColor(28, 4).alpha(), 0);
+        QCOMPARE(image.pixelColor(4, 30).alpha(), 0);
+        QCOMPARE(image.pixelColor(30, 30).alpha(), 0);
+        // Drawn once and reused.
+        QCOMPARE(view->cursor_manager->copy_cursor().pixmap().cacheKey(), pixmap.cacheKey());
+    }
+
+    // ---- Ctrl shows the arrow off what it would pick ----
+
+    void ctrlShowsTheArrowOffWhatItWouldPick() {
+        auto [scene, view] = canvas("pen", true);
+        auto *arrow = new ArrowItem(QPointF(40, 200), QPointF(240, 200), QPen(RED, 6));
+        scene->addItem(arrow);
+        QApplication::processEvents();
+        const auto &tool_cursor = *view->cursor_manager->current_cursor;
+        send(view, QEvent::MouseMove, QPointF(300, 300), Qt::NoButton);
+        QVERIFY(view->viewport()->cursor() == tool_cursor);
+        send(view, QEvent::MouseMove, QPointF(302, 300), Qt::NoButton, Qt::ControlModifier);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::ArrowCursor);
+        send(view, QEvent::MouseMove, QPointF(140, 200), Qt::NoButton, Qt::ControlModifier);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeAllCursor);
+        send(view, QEvent::MouseMove, QPointF(300, 300), Qt::NoButton, Qt::ControlModifier);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::ArrowCursor);
+        send(view, QEvent::MouseMove, QPointF(302, 300), Qt::NoButton);
+        QVERIFY(view->viewport()->cursor() == tool_cursor);
+    }
+
+    void releasingCtrlAtRestBringsBackTheToolCursor() {
+        auto [scene, view] = canvas("rect", true);
+        QApplication::processEvents();
+        const QPointF blank(300, 300);
+        QCursor::setPos(view->viewport()->mapToGlobal(view->mapFromScene(blank)));
+        send(view, QEvent::MouseMove, blank, Qt::NoButton);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::CrossCursor);
+        const auto key = [view](QEvent::Type type, Qt::KeyboardModifiers modifiers) {
+            QKeyEvent event(type, Qt::Key_Control, modifiers);
+            QApplication::sendEvent(view, &event);
+        };
+        key(QEvent::KeyPress, Qt::ControlModifier);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::ArrowCursor);
+        key(QEvent::KeyRelease, Qt::NoModifier);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::CrossCursor);
+    }
+
+    void ctrlKeepsTheToolCursorWithoutCrossToolSelection() {
+        auto [scene, view] = canvas("pen", false);
+        QApplication::processEvents();
+        send(view, QEvent::MouseMove, QPointF(300, 300), Qt::NoButton, Qt::ControlModifier);
+        QVERIFY(view->viewport()->cursor() == *view->cursor_manager->current_cursor);
+        QCOMPARE(view->viewport()->cursor().shape(), Qt::BitmapCursor);
     }
 };
 

@@ -1,7 +1,8 @@
 #include "canvas/smart_edit_controller.h"
 #include "canvas/canvas_host.h"
 #include "canvas/items/annotation_kind.h"
-#include "canvas/items/arrow_item.h"
+#include "canvas/items/arrow_styled_item.h"
+#include "canvas/items/polyline_item.h"
 #include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
 #include "canvas/items/text_item.h"
@@ -19,6 +20,8 @@
 
 namespace jietuba {
 namespace {
+bool follows_live_shift(QGraphicsItem *item) { return dynamic_cast<LineItem *>(item) || dynamic_cast<PolylineItem *>(item); }
+
 QString draw_mode_of(const QString &tool_id) {
     auto *manager = get_tool_settings_manager();
     auto *settings = manager ? manager->get_tool_settings(tool_id) : nullptr;
@@ -97,7 +100,7 @@ bool SmartEditController::can_select_item(QGraphicsItem *item, Qt::KeyboardModif
 
 bool SmartEditController::can_show_hover_cursor(QGraphicsItem *item) const {
     // What a press where the mouse rests would take, while it still would.
-    return item && item == hovered_item.get() && (item == selected_item() || can_select_item(item, hover_modifiers));
+    return item && item == hovered_item.get() && (copy_hover_ || item == selected_item() || can_select_item(item, hover_modifiers));
 }
 
 std::pair<QGraphicsItem *, qsizetype> SmartEditController::pick(const QList<QGraphicsItem *> &annotations, Qt::KeyboardModifiers modifiers) const {
@@ -116,14 +119,30 @@ bool SmartEditController::handle_hover(const QPointF &, const QPointF &scene_pos
 
 void SmartEditController::clear_hover() { set_hovered_item(nullptr); }
 
-void SmartEditController::set_hovered_item(QGraphicsItem *item) {
+QGraphicsItem *SmartEditController::copy_target(const QPointF &scene_pos) const {
+    if (!scene) return nullptr;
+    const auto copied = [](const QGraphicsItem *item) {
+        const auto *info = annotation_info(item);
+        return info && info->copied_by_alt();
+    };
+    if (auto *item = selected_item(); item && copied(item) && layer_editor && layer_editor->is_editing() && layer_editor->hit_test(scene_pos)) return item;
+    // Looks down past strokes that are not copied.
+    for (auto *item : annotations_at(scene, scene_pos))
+        if (copied(item)) return item;
+    return nullptr;
+}
+
+void SmartEditController::set_hovered_item(QGraphicsItem *item, bool copy) {
     auto *previous = hovered_item.get();
-    if (previous == item) return;
+    copy = copy && item;
+    if (previous == item && copy_hover_ == copy) return;
     hovered_item.reset(item);
+    copy_hover_ = copy;
     // Qt sends hover events to the topmost item only, which may not be either of these.
-    for (auto *changed : {previous, item})
-        if (auto *drawing = dynamic_cast<DrawingItemMixin *>(changed)) drawing->refresh_hover();
-    emit hover_changed(item);
+    if (previous != item)
+        if (auto *drawing = dynamic_cast<DrawingItemMixin *>(previous)) drawing->refresh_hover();
+    if (auto *drawing = dynamic_cast<DrawingItemMixin *>(item)) drawing->refresh_hover();
+    if (previous != item) emit hover_changed(item);
 }
 
 bool SmartEditController::handle_press(const QPointF &, const QPointF &scene_pos, Qt::MouseButton button, Qt::KeyboardModifiers modifiers) {
@@ -208,7 +227,7 @@ void SmartEditController::select_item(QGraphicsItem *item, bool auto_select) {
         layer_editor->start_edit(item);
         repaint_handles();
     }
-    if (dynamic_cast<ArrowItem *>(item)) sync_arrow_panel_state(item);
+    if (dynamic_cast<ArrowStyledItem *>(item)) sync_arrow_panel_state(item);
     sync_number_panel_state();
 }
 
@@ -310,8 +329,8 @@ bool SmartEditController::handle_edit_move(const QPointF &scene_pos) {
     // Only the item's own swept area is invalidated; handles belong to the overlay.
     const auto old_rect = layer_editor->get_scene_rect(selected_item());
     handle_drag_pos = scene_pos;
-    // A box keeps the choice made at the press; a line end follows Shift as it is now.
-    const bool constrain = dynamic_cast<LineItem *>(selected_item()) ? hover_modifiers.testFlag(Qt::ShiftModifier) : keep_ratio;
+    // A box keeps the choice made at the press; a line end or a polyline point follows Shift as it is now.
+    const bool constrain = follows_live_shift(selected_item()) ? hover_modifiers.testFlag(Qt::ShiftModifier) : keep_ratio;
     layer_editor->drag_to(scene_pos, constrain);
     const auto new_rect = layer_editor->get_scene_rect(selected_item());
     if (old_rect && new_rect) scene->update(old_rect->united(*new_rect));
@@ -323,7 +342,7 @@ bool SmartEditController::handle_edit_move(const QPointF &scene_pos) {
 void SmartEditController::handle_shift_changed(bool held) {
     if (hover_modifiers.testFlag(Qt::ShiftModifier) == held) return;
     hover_modifiers.setFlag(Qt::ShiftModifier, held);
-    if (mode == SelectionMode::DRAGGING_HANDLE && dynamic_cast<LineItem *>(selected_item())) handle_edit_move(handle_drag_pos);
+    if (mode == SelectionMode::DRAGGING_HANDLE && follows_live_shift(selected_item())) handle_edit_move(handle_drag_pos);
 }
 
 bool SmartEditController::handle_edit_release(const QPointF &scene_pos, Qt::MouseButton button) {
@@ -394,7 +413,7 @@ void SmartEditController::on_undo_index_changed() {
     } else if (layer_editor) {
         layer_editor->start_edit(item);
         // The undone value may be what the panel shows (arrow style, font size).
-        if (dynamic_cast<ArrowItem *>(item)) sync_arrow_panel_state(item);
+        if (dynamic_cast<ArrowStyledItem *>(item)) sync_arrow_panel_state(item);
         else if (dynamic_cast<TextItem *>(item)) sync_text_panel_state(item);
         repaint_handles();
     }
@@ -405,7 +424,7 @@ void SmartEditController::sync_arrow_panel_state(QGraphicsItem *item) {
     // Pin windows may hide panels, so a missing one is silently skipped.
     auto *host = canvas_host_of_scene(scene);
     auto *toolbar = host ? host->canvas_toolbar() : nullptr;
-    if (toolbar && toolbar->arrow_panel) toolbar->arrow_panel->set_arrow_style(static_cast<ArrowItem *>(item)->_arrow_style);
+    if (toolbar && toolbar->arrow_panel) toolbar->arrow_panel->set_arrow_style(static_cast<ArrowStyledItem *>(item)->_arrow_style);
 }
 
 void SmartEditController::sync_number_panel_state() {

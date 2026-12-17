@@ -3,11 +3,13 @@
 #include "annotation/cursor_highlight.h"
 #include "annotation/screen_annotation.h"
 #include "canvas/items/drawing_items.h"
+#include "canvas/items/polyline_item.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/items/text_item.h"
 #include "canvas/smart_edit_controller.h"
 #include "capture/capture_service.h"
 #include "core/input_hub.h"
+#include "gif/drawing_view.h"
 #include "gif/frame_recorder.h"
 #include "gif/gifrecorder.h"
 #include "gif/video_recorder.h"
@@ -36,6 +38,7 @@
 #include <QPainterPath>
 #include <QPointer>
 #include <QRandomGenerator>
+#include <QScopeGuard>
 #include <QScreen>
 #include <QSettings>
 #include <QSignalSpy>
@@ -463,6 +466,73 @@ private slots:
         QVERIFY(!toolbar->pen_btn->isVisible());
         QCOMPARE(toolbar_layout::load_layout(*get_tool_settings_manager(), toolbar_layout::PIN), toolbar_layout::default_layout(toolbar_layout::PIN));
         get_tool_settings_manager()->set_app_setting("annotation_toolbar_layout", "");
+    }
+
+    // Clear Drawings is a toolbar button, a window of its own: the pointer leaves the board on the way,
+    // which ends the line, so the clear takes it as a finished line and one undo brings everything back.
+    void clearingTheBoardTakesThePolylineEndedOnTheWayToTheToolbar() {
+        const auto restore = qScopeGuard([] { get_tool_settings_manager()->reset_tool("arrow"); });
+        get_tool_settings_manager()->update_settings("arrow", {{"draw_mode", "polyline"}});
+        auto &annotation = start();
+        annotation.select_tool("arrow");
+        auto *view = annotation.view();
+        draw_stroke(view);
+        QCOMPARE(drawing_count(view), 1);
+        auto *viewport = view->viewport();
+        for (const QPoint node : {QPoint(110, 230), QPoint(320, 230)}) {
+            send_mouse(viewport, QEvent::MouseButtonPress, node, Qt::LeftButton);
+            send_mouse(viewport, QEvent::MouseButtonRelease, node, Qt::NoButton);
+        }
+        send_mouse(viewport, QEvent::MouseMove, QPoint(400, 300), Qt::NoButton);
+        QVERIFY(view->tool_controller()->is_placing());
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(view, &leave);
+        QVERIFY(!view->tool_controller()->is_placing());
+        QCOMPARE(drawing_count(view), 2);
+        QTest::mouseClick(annotation.toolbar()->clear_btn, Qt::LeftButton);
+        QCOMPARE(drawing_count(view), 0);
+        annotation.undo();
+        QCOMPARE(drawing_count(view), 2);
+        annotation.undo();
+        QCOMPARE(drawing_count(view), 1);
+        annotation.undo();
+        QCOMPARE(drawing_count(view), 0);
+        QVERIFY(!annotation.can_undo());
+    }
+
+    // Clearing without the pointer leaving first: the line is ended and cleared with the rest, so nothing
+    // goes on placing into a removed line.
+    void clearingEndsALineStillBeingPlaced() {
+        const auto restore = qScopeGuard([] { get_tool_settings_manager()->reset_tool("arrow"); });
+        get_tool_settings_manager()->update_settings("arrow", {{"draw_mode", "polyline"}});
+        auto &annotation = start();
+        annotation.select_tool("arrow");
+        auto *view = annotation.view();
+        auto *viewport = view->viewport();
+        const auto place_line = [view, viewport](int y) {
+            for (const QPoint node : {QPoint(110, y), QPoint(320, y)}) {
+                send_mouse(viewport, QEvent::MouseButtonPress, node, Qt::LeftButton);
+                send_mouse(viewport, QEvent::MouseButtonRelease, node, Qt::NoButton);
+            }
+            send_mouse(viewport, QEvent::MouseMove, QPoint(400, y + 70), Qt::NoButton);
+            return view->tool_controller()->is_placing();
+        };
+        // The board's undoable clear.
+        QVERIFY(place_line(230));
+        annotation.clear_drawings();
+        QVERIFY(!view->tool_controller()->is_placing());
+        QCOMPARE(drawing_count(view), 0);
+        send_mouse(viewport, QEvent::MouseMove, QPoint(420, 320), Qt::NoButton);
+        QCOMPARE(drawing_count(view), 0);
+        annotation.undo();
+        QCOMPARE(drawing_count(view), 1);
+        // The layer's own clear, which a recording starting over uses.
+        QVERIFY(place_line(380));
+        view->clear_all();
+        QVERIFY(!view->tool_controller()->is_placing());
+        send_mouse(viewport, QEvent::MouseMove, QPoint(420, 320), Qt::NoButton);
+        QCOMPARE(drawing_count(view), 0);
+        QVERIFY(!annotation.can_undo());
     }
 
     void toolSelectionStartsDrawing() {
@@ -1185,6 +1255,72 @@ private slots:
         QVERIFY(press(Qt::Key_Escape));
         QCOMPARE(annotation.mode(), ScreenAnnotation::Mode::PassThrough);
         QVERIFY(!view->is_text_editing());
+    }
+
+    // A polyline being placed takes Esc and Enter itself; with nothing to end they act as before.
+    void escAndEnterEndAPolylineBeforeTheyReachTheSession() {
+        const auto restore = qScopeGuard([] { get_tool_settings_manager()->reset_tool("arrow"); });
+        get_tool_settings_manager()->update_settings("arrow", {{"draw_mode", "polyline"}});
+        auto &annotation = start();
+        ScreenAnnotationShortcutHandler handler(&annotation);
+        annotation.select_tool("arrow");
+        auto *view = annotation.view();
+        auto *viewport = view->viewport();
+        const auto click = [viewport](const QPoint &pos) {
+            send_mouse(viewport, QEvent::MouseButtonPress, pos, Qt::LeftButton);
+            send_mouse(viewport, QEvent::MouseButtonRelease, pos, Qt::NoButton);
+        };
+        click(QPoint(100, 100));
+        click(QPoint(220, 100));
+        click(QPoint(220, 180));
+        QVERIFY(view->tool_controller()->is_placing());
+        QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        QVERIFY(handler.handle_key(&esc));
+        QVERIFY(!view->tool_controller()->is_placing());
+        QCOMPARE(annotation.mode(), ScreenAnnotation::Mode::Drawing);
+        QCOMPARE(view->tool_controller()->current_tool_id(), QString("arrow"));
+        QCOMPARE(drawing_count(view), 1);
+
+        click(QPoint(100, 220));
+        click(QPoint(240, 230));
+        QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+        QVERIFY(handler.handle_key(&enter));
+        QCOMPARE(annotation.mode(), ScreenAnnotation::Mode::Drawing);
+        QCOMPARE(drawing_count(view), 2);
+        QVERIFY(handler.handle_key(&esc));
+        QCOMPARE(annotation.mode(), ScreenAnnotation::Mode::PassThrough);
+    }
+
+    // The recording layer's own key handler gives a polyline being placed its keys first as well.
+    void theRecordingLayerLetsAPolylineTakeEscAndEnter() {
+        const auto restore = qScopeGuard([] { get_tool_settings_manager()->reset_tool("arrow"); });
+        get_tool_settings_manager()->update_settings("arrow", {{"draw_mode", "polyline"}});
+        GifDrawingView layer(QRect(0, 0, 400, 300));
+        layer.set_passthrough(false);
+        layer.show();
+        layer.activate_tool("arrow");
+        auto *viewport = layer.viewport();
+        const auto click = [viewport](const QPoint &pos) {
+            send_mouse(viewport, QEvent::MouseButtonPress, pos, Qt::LeftButton);
+            send_mouse(viewport, QEvent::MouseButtonRelease, pos, Qt::NoButton);
+        };
+        click(QPoint(60, 60));
+        click(QPoint(200, 60));
+        QVERIFY(layer.tool_controller()->is_placing());
+        QTest::keyClick(&layer, Qt::Key_Escape);
+        QVERIFY(!layer.tool_controller()->is_placing());
+        QCOMPARE(layer.tool_controller()->current_tool_id(), QString("arrow"));
+        click(QPoint(60, 120));
+        click(QPoint(200, 140));
+        QTest::keyClick(&layer, Qt::Key_Return);
+        QVERIFY(!layer.tool_controller()->is_placing());
+        QCOMPARE(layer.tool_controller()->current_tool_id(), QString("arrow"));
+        int lines = 0;
+        for (auto *item : layer.scene_obj()->items()) lines += dynamic_cast<PolylineItem *>(item) != nullptr;
+        QCOMPARE(lines, 2);
+        // With nothing to end, Esc leaves the tool as before.
+        QTest::keyClick(&layer, Qt::Key_Escape);
+        QCOMPARE(layer.tool_controller()->current_tool_id(), QString("cursor"));
     }
 
     // Switching to another program hands the mouse back; coming back changes nothing, and outside

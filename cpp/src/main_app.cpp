@@ -7,6 +7,7 @@
 #include "annotation/screen_annotation.h"
 #include "gif/composer.h"
 #include "gif/record_window.h"
+#include "ocr/formula_recognizer.h"
 #include "pin/pin_manager.h"
 #include "core/auto_update.h"
 #include "core/constants.h"
@@ -18,9 +19,11 @@
 #include "core/pin_request_queue.h"
 #include "core/game_mode_monitor.h"
 #include "ui/settings_ui/dialog.h"
+#include "ui/settings_ui/pages.h"
 #include "ui/welcome/wizard.h"
 #include "capture/capture_service.h"
 #include "capture/display_watcher.h"
+#include "capture/msaa_element_finder.h"
 #include "capture/quick_capture_controller.h"
 #include "capture/system_cursor.h"
 #include "core/background_tasks.h"
@@ -40,6 +43,7 @@
 #include "settings/data_folder.h"
 #include "settings/tool_settings.h"
 #include "text_recognition/recognizer.h"
+#include "text_recognition/result_window.h"
 #include "translation/setup_prompt.h"
 #include "translation/smart_translation_controller.h"
 #include "translation/translation_manager.h"
@@ -159,7 +163,24 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     setup_logger(config_manager);
     data_folder::write_deferred_log();
     connect(app.get(), &QCoreApplication::aboutToQuit, this, &MainApp::on_about_to_quit);
+    // Every save to the save folder that runs after the capture has closed: copy and save, auto-save, the
+    // full-screen save. In the corner, where it takes no focus, from a game too.
+    set_save_failure_handler([](SaveFailure failure) {
+        auto *screen = QGuiApplication::screenAt(QCursor::pos());
+        if (!screen) screen = QGuiApplication::primaryScreen();
+        if (!screen) return;
+        show_corner_toast(tr_text(failure == SaveFailure::Folder ? "Not saved: cannot create the save folder" : "Not saved: cannot write the file"),
+                          screen->availableGeometry());
+    });
     set_translation_settings_opener([this] { open_settings_page(4, "translation"); });
+    set_formula_model_opener([this] {
+        open_settings_page(1, "capture");
+        // After the page shown with the window has been laid out.
+        if (settings_window && settings_window->isVisible())
+            QTimer::singleShot(0, settings_window, [window = settings_window] {
+                if (window) open_ocr_model_manager(window);
+            });
+    });
 
     // Windows without an icon of their own use it in the title bar and on the taskbar. Without it
     // Qt looks for an icon named IDI_ICON1 in the exe, which only has icon 1, and shows the
@@ -212,13 +233,20 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     app->setProperty("_auto_updater", QVariant::fromValue<QObject *>(auto_updater));
     connect(auto_updater, &AutoUpdater::update_ready, this, &MainApp::notify_update_ready);
 
-    set_trim_busy_check([this] { return capture_busy(); });
+    set_trim_busy_check([this] { return capture_busy() || formula_recognition_active(); });
 
     // After plugging monitors, changing resolution or toggling HDR the capture session is
     // rebuilt in the background instead of on the next capture.
     display_watcher_ = new DisplayChangeWatcher([this] { on_display_changed(); }, this);
 
     pin_requests_ = new PinRequestQueue([](const QStringList &files) { clipboard::pin_explorer_files(files, QCursor::pos()); }, PinRequestQueue::QUIET_MS, this);
+
+    // A program that crashed or froze while its controls were read gets only window detection from then on.
+    connect(&ElementExclusions::instance(), &ElementExclusions::troubled, this, [this](const QString &program) {
+        if (!config_manager->get_smart_selection_auto_exclude() || !config_manager->add_smart_selection_excluded_program(program)) return;
+        ElementExclusions::instance().set_programs(config_manager->get_smart_selection_excluded_programs());
+        log_info(T("{program} 在读取控件时崩溃或卡住，智能选区以后只按窗口选它", {{"program", program}}), "SmartSelection");
+    });
 
     smart_translation_controller = new SmartTranslationController(this);
     smart_translation_controller->clipboard_monitor_available = [this] { return clipboard_manager && clipboard_manager->is_available() && clipboard_manager->is_monitoring(); };
@@ -249,6 +277,7 @@ bool MainApp::starting_up() const { return preloader_ && !preloader_->finished()
 
 MainApp::~MainApp() {
     set_translation_settings_opener({});
+    set_formula_model_opener({});
     delete screenshot_countdown_.data();
     // The watcher calls back into this object; stopping joins its thread.
     if (clipboard_manager && clipboard_manager->is_available()) {
@@ -333,7 +362,7 @@ void MainApp::setup_pin_tray_updates() {
 
 void MainApp::update_tray_menu() {
     if (!tray_icon) return;
-    tray_icon->setToolTip(tr_text("jietuba - Click to screenshot"));
+    tray_icon->setToolTip(tray_tooltip());
     auto *old_menu = tray_icon->contextMenu();
     tray_icon->setContextMenu(create_tray_menu(this));
     // QSystemTrayIcon does not own its menu.
@@ -353,14 +382,17 @@ void MainApp::update_hotkey(bool show_error) {
     // Pinning prefers the system clipboard's image, so it is useful with history turned off.
     functions.emplace_back("pin_clipboard", tr_text("Pin Clipboard Image"), [this] { pin_clipboard_image(); });
     functions.emplace_back("screen_annotation", tr_text("Screen Annotation"), [this] { toggle_screen_annotation(); });
+    functions.emplace_back("fullscreen_capture", tr_text("Full-Screen Capture"), [this] { capture_full_screen(); });
 
     std::vector<std::pair<QString, QString>> failed_hotkeys;
     for (const auto &[function, label, callback] : functions) {
         const auto hotkeys = config_manager->get_global_hotkeys(function);
+        // Meant for games, which may block registered hotkeys or pause them all.
+        const HotkeyOptions options = function == "fullscreen_capture" ? HotkeyOptions{true, config_manager->get_fullscreen_capture_in_games()} : HotkeyOptions{};
         for (int slot = 0; slot < static_cast<int>(hotkeys.size()); ++slot) {
             const QString &hotkey = hotkeys[slot];
             if (hotkey.isEmpty()) continue;
-            if (hotkey_system->register_hotkey(hotkey, callback)) {
+            if (hotkey_system->register_hotkey(hotkey, callback, options)) {
                 log_info(T("全局热键已注册: {function} 第 {slot} 个 = {hotkey}", {{"function", function}, {"slot", slot + 1}, {"hotkey", hotkey}}),
                          "Hotkey");
             } else {
@@ -428,7 +460,7 @@ void MainApp::setup_tray() {
     if (!QSystemTrayIcon::isSystemTrayAvailable()) show_error_dialog(nullptr, tr_text("Error"), tr_text("System tray not available"));
     tray_icon = new QSystemTrayIcon(this);
     tray_icon->setIcon(create_app_icon());
-    tray_icon->setToolTip(tr_text("jietuba - Click to screenshot"));
+    tray_icon->setToolTip(tray_tooltip());
     tray_icon->setContextMenu(create_tray_menu(this));
     connect(tray_icon, &QSystemTrayIcon::activated, this, &MainApp::on_tray_activated);
     connect(tray_icon, &QSystemTrayIcon::messageClicked, this, [this] {
@@ -476,7 +508,16 @@ void MainApp::notify_update_ready(const ReleaseInfo &release) {
 }
 
 void MainApp::on_tray_activated(QSystemTrayIcon::ActivationReason reason) {
-    if (reason == QSystemTrayIcon::Trigger) start_screenshot();
+    const auto &defaults = config_manager->app_defaults();
+    if (reason == QSystemTrayIcon::Trigger)
+        run_tray_click(this, config_manager->get_tray_click_action(), defaults.value("tray_click_action").toString());
+    else if (reason == QSystemTrayIcon::MiddleClick)
+        run_tray_click(this, config_manager->get_tray_middle_click_action(), defaults.value("tray_middle_click_action").toString());
+}
+
+QString MainApp::tray_tooltip() const {
+    // The tip names the click only while the click takes a screenshot.
+    return config_manager->get_tray_click_action() == "screenshot" ? tr_text("jietuba - Click to screenshot") : tr_text("jietuba");
 }
 
 bool MainApp::activate_blocking_modal() {
@@ -597,7 +638,16 @@ void MainApp::capture_and_prepare_window() {
     if (screenshot_window && screenshot_window->session_active()) screenshot_window->set_action_after_selection(pending->request.action);
 }
 
-void MainApp::capture_area(const CaptureRequest &request) {
+void MainApp::capture_full_screen() {
+    // Only "edit" opens a capture window; the rest bring no window of this program over a game.
+    if (pending_capture_) return;
+    static const QStringList actions{"copy", "copy_only", "quick_save", "copy_save", "pin", "edit"};
+    QString action = config_manager->get_fullscreen_capture_action();
+    if (!actions.contains(action)) action = "copy";
+    capture_area({.action = action, .area = CaptureRequest::Area::Full}, true);
+}
+
+void MainApp::capture_area(const CaptureRequest &request, bool full_screen) {
     QRect region = request.region.intersected(desktop_bounds());
     if (request.area == CaptureRequest::Area::Full) {
         auto *screen = QGuiApplication::screenAt(QCursor::pos());
@@ -608,7 +658,7 @@ void MainApp::capture_area(const CaptureRequest &request) {
         log_warning(T("截图区域不在屏幕上，不截图"), "MainApp");
         return;
     }
-    quick_capture->capture_area(region, request.action.isEmpty() ? QString("copy") : request.action);
+    quick_capture->capture_area(region, request.action.isEmpty() ? QString("copy") : request.action, full_screen);
 }
 
 void MainApp::on_capture_ready(const QImage &image, const QRectF &rect, std::shared_ptr<SystemCursor> cursor) {
@@ -646,9 +696,11 @@ void MainApp::on_settings_accepted(SettingsDialog *accepted_window) {
     // warming the capture engine on each toggle would repeat their work and their warnings.
     const auto &saved = accepted_window->saved_keys();
     if (saved.contains("clipboard_enabled_toggle")) set_clipboard_monitoring_enabled(config_manager->get_clipboard_enabled());
-    if (accepted_window->hotkeys_saved()) update_hotkey(true);
+    if (accepted_window->hotkeys_saved() || saved.contains("fullscreen_capture_in_games")) update_hotkey(true);
     if (saved.contains("capture_engine_combo")) apply_capture_engine(config_manager->get_capture_engine());
     if (saved.contains("explorer_context_menu")) sync_explorer_menu();
+    // The tip names the click action.
+    if (saved.contains("tray_menu_editor") || saved.contains("tray_click_action")) update_tray_menu();
     if (saved.contains("translation_target_combo") && TranslationManager::has_instance())
         TranslationManager::instance()->apply_target_lang(config_manager->get_translation_target_lang());
     if (clipboard_window) {
@@ -763,7 +815,9 @@ bool MainApp::set_clipboard_monitoring_enabled(bool enabled) {
             clipboard_manager = manager;
         }
         if (!manager->is_available()) {
-            log_warning(T("剪贴板管理器不可用（pyclipboard 未安装）"), "Clipboard");
+            log_warning(T("剪贴板管理器不可用（数据库未能打开）"), "Clipboard");
+            // Settings can reopen the database later; monitoring starts then.
+            manager->set_recovered_handler([this] { set_clipboard_monitoring_enabled(config_manager->get_clipboard_enabled()); });
             return false;
         }
         clipboard::seed_starter_groups(*manager, get_tool_settings_manager(), [](const char *text) { return i18n_tr(text, "ClipboardWindow"); });
@@ -867,7 +921,7 @@ void MainApp::toggle_screen_annotation() {
 }
 
 QString MainApp::update_busy_reason() {
-    if (background_tasks::busy() || capture_busy() || (clipboard_manager && clipboard_manager->pending_writes()))
+    if (background_tasks::busy() || capture_busy() || formula_recognition_active() || (clipboard_manager && clipboard_manager->pending_writes()))
         return tr_text("Finish capturing or saving before updating. The download has been kept.");
     // Preserve unexported recordings and scrolling captures until the user closes their windows.
     if (active_gif_window() || app->property("_scroll_window").value<QObject *>())

@@ -3,11 +3,9 @@
 #include "core/logger.h"
 #include "ui/dialogs.h"
 #include "ui/wait_bar.h"
-#include <QApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QScreen>
 #include <QTemporaryFile>
 
 namespace jietuba {
@@ -20,12 +18,6 @@ ComposeWorker::ComposeWorker(ComposeOptions options) : options_(std::move(option
 void ComposeWorker::cancel() {
     cancel_ = true;
     if (options_.store) options_.store->cancel_export();
-}
-
-void ComposeWorker::release_inputs() {
-    options_.store.reset();
-    options_.cursor_sprites.reset();
-    options_.cursor_infos.reset();
 }
 
 void ComposeWorker::run() {
@@ -111,21 +103,8 @@ ComposerProgressDialog::ComposerProgressDialog(QWidget *) : QFrame(nullptr) {
     setFixedSize(bar_->size());
 }
 
-void ComposerProgressDialog::center_on(QWidget *parent, std::optional<QPoint> center_pos) {
-    if (center_pos) {
-        move(center_pos->x() - width() / 2, center_pos->y() - height() / 2);
-        return;
-    }
-    if (parent) {
-        const auto c = parent->geometry().center();
-        move(c.x() - width() / 2, c.y() - height() / 2);
-        return;
-    }
-    const auto screen = QApplication::primaryScreen()->geometry();
-    move(screen.center().x() - width() / 2, screen.center().y() - height() / 2);
-}
-
-void ComposerProgressDialog::start(ComposeOptions options) {
+void ComposerProgressDialog::start(ComposeOptions options, QPoint center) {
+    move(center.x() - width() / 2, center.y() - height() / 2);
     qRegisterMetaType<ComposeResult>();
     auto *thread = new QThread;
     auto *worker = new ComposeWorker(std::move(options));
@@ -136,39 +115,22 @@ void ComposerProgressDialog::start(ComposeOptions options) {
     connect(worker, &ComposeWorker::progress, bar_, &WaitBar::set_progress);
     connect(worker, &ComposeWorker::finished, this, &ComposerProgressDialog::on_finished);
     thread_ = thread;
-    worker_ = worker;
     thread->start();
+    show();
 }
 
 void ComposerProgressDialog::on_finished(bool ok, const ComposeResult &result, bool unavailable) {
-    ok_ = ok;
-    result_ = result;
-    // Drops the worker's store reference first so the native store is not kept alive longer.
-    if (worker_) worker_->release_inputs();
     if (thread_) {
         thread_->quit();
         thread_->wait();
         thread_->deleteLater();
         thread_ = nullptr;
     }
-    worker_ = nullptr;
     hide();
-    loop_.quit();
     if (!ok && unavailable)
-        show_warning_dialog(nullptr, tr_text("gifrecorder unavailable"),
+        show_modeless_warning_dialog(nullptr, tr_text("gifrecorder unavailable"),
                             tr_text("The gifrecorder module was not found, so the GIF cannot be exported.\n\nMake sure gifrecorder is installed correctly."));
-}
-
-ComposeResult ComposerProgressDialog::run_compose(ComposeOptions options, QWidget *parent, std::optional<QPoint> center_pos) {
-    auto *dialog = new ComposerProgressDialog(parent);
-    dialog->center_on(parent, center_pos);
-    dialog->start(std::move(options));
-    dialog->show();
-    QApplication::processEvents();
-    // A composition that finished during processEvents already quit the loop, which
-    // exec() would not see.
-    if (dialog->thread_) dialog->loop_.exec();
-    dialog->deleteLater();
-    return dialog->ok_ ? dialog->result_ : ComposeResult();
+    deleteLater();
+    emit composed(ok ? result : ComposeResult());
 }
 }

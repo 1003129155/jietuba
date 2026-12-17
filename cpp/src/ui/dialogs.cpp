@@ -5,17 +5,15 @@
 #include "core/qt_utils.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
-#include "ui/fluent_lite/inputs.h"
-#include "ui/fluent_lite/theme.h"
-#include "ui/fluent_lite/titlebar.h"
+#include "ui/fluent_lite/fluent_lite.h"
 #include <QApplication>
-#include <QCheckBox>
 #include <QDesktopServices>
 #include <QFileDialog>
 #include <QPointer>
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWindow>
@@ -184,8 +182,9 @@ bool show_confirm_dialog(QWidget *parent, const QString &title, const QString &m
 std::pair<bool, bool> show_confirm_checkbox_dialog(QWidget *parent, const QString &title, const QString &message, const QString &checkbox_text, bool checkbox_checked) {
     GuardedDialog<StandardDialog> guarded(parent, title, message);
     auto *dialog = guarded.get();
-    auto *checkbox = new QCheckBox(checkbox_text, dialog);
+    auto *checkbox = new CheckBox(checkbox_text, dialog);
     checkbox->setChecked(checkbox_checked);
+    configure_dialog_control(*checkbox);
     dialog->content_layout()->addWidget(checkbox);
     auto *yes_button = dialog->button_box->addButton(dialog_tr("Yes"), QDialogButtonBox::YesRole);
     auto *no_button = dialog->button_box->addButton(dialog_tr("No"), QDialogButtonBox::NoRole);
@@ -279,11 +278,22 @@ void show_update_dialog(QWidget *parent, const QString &title, const QString &co
     exec_dialog(dialog);
 }
 
-QDialog *show_modeless_warning_dialog(QWidget *parent, const QString &title, const QString &message, bool single_line) {
+QDialog *show_modeless_warning_dialog(QWidget *parent, const QString &title, const QString &message, bool single_line,
+                                      const QString &action_text, std::function<void()> action) {
     auto *dialog = new StandardDialog(parent, title, message);
     dialog->setAttribute(Qt::WA_DeleteOnClose, true);
     dialog->setAttribute(Qt::WA_ShowWithoutActivating, true);
-    auto *ok_button = dialog->button_box->addButton(dialog_tr("OK"), QDialogButtonBox::AcceptRole);
+    if (!action_text.isEmpty()) {
+        auto *action_button = dialog->button_box->addButton(action_text, QDialogButtonBox::AcceptRole);
+        QObject::connect(action_button, &QPushButton::clicked, dialog, [dialog, action = std::move(action)] {
+            dialog->accept();
+            QTimer::singleShot(0, [action] {
+                if (action) action();
+            });
+        });
+    }
+    auto *ok_button = action_text.isEmpty() ? dialog->button_box->addButton(dialog_tr("OK"), QDialogButtonBox::AcceptRole)
+                                            : dialog->button_box->addButton(dialog_tr("Cancel"), QDialogButtonBox::RejectRole);
     QObject::connect(ok_button, &QPushButton::clicked, dialog, &QDialog::accept);
     if (single_line) {
         // Paths stay on one line; beyond the screen width they scroll and can still be copied.

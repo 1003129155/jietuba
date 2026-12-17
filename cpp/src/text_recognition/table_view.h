@@ -26,6 +26,12 @@ public:
     explicit RecognizedTableView(QWidget *parent = nullptr);
     // undoable: one Ctrl+Z brings the previous table back; a fresh result is not undoable.
     void set_table(const text_table::Table &table, bool undoable);
+    // Only selects and copies: no editing, and the menu offers copying alone. For the translation.
+    void set_read_only(bool read_only);
+    bool read_only() const { return read_only_; }
+    // Shows table without an undo step, keeping columns sized by hand and fitting the rest to the
+    // new text: a translation filling in.
+    void update_table(const text_table::Table &table);
     const text_table::Table &table() const { return table_; }
     // The selected cells' bounding rectangle, merged cells cut to it; the current cell
     // without a selection.
@@ -64,6 +70,8 @@ public:
 signals:
     void table_changed();
     void zoom_changed();
+    // Selected cells went to the clipboard.
+    void copied();
     // From the context menu, for remembering.
     void headers_visibility_chosen(bool visible);
 protected:
@@ -101,5 +109,6 @@ private:
     QColor grid_color_;
     bool showing_ = false;
     bool spreading_ = false;
+    bool read_only_ = false;
 };
 }

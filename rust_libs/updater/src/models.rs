@@ -15,6 +15,11 @@ use std::{
 /// 单个文件的大小上限，和应用更新包一致。
 const MAX_FILE: u64 = 2 * 1024 * 1024 * 1024;
 
+/// 协议、主机和端口相同算同一个源。
+fn origin(url: &str) -> Option<String> {
+    reqwest::Url::parse(url).ok().map(|url| url.origin().ascii_serialization())
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModelRequest {
@@ -126,25 +131,34 @@ pub async fn download(
     let total: u64 = request.files.iter().map(download_size).sum();
     let result = async {
         let mut done = 0;
+        // 同一次下载里，上一个文件下成功的源排到后面文件的最前：首选源不通时只有第一个文件白等。
+        let mut served_by: Option<String> = None;
         for file in &request.files {
             let target = safe_join(&staging, &file.name)?;
             let downloaded = match &file.archive {
                 Some(_) => safe_join(&staging, &format!("{}.zip", file.name))?,
                 None => target.clone(),
             };
-            let artifact = DownloadArtifact { urls: file.urls.clone(), size: Some(download_size(file)) };
-            download::download_file(&artifact, &downloaded, flag, |received, _, source| progress(done + received, total, source)).await?;
+            let mut urls = file.urls.clone();
+            if let Some(i) = served_by.as_ref().and_then(|served| urls.iter().position(|url| origin(url).as_ref() == Some(served))) {
+                let url = urls.remove(i);
+                urls.insert(0, url);
+            }
+            let artifact = DownloadArtifact { urls, size: Some(download_size(file)) };
+            let expected = match &file.archive {
+                Some(archive) => download::Expected { size: archive.size, sha256: &archive.sha256 },
+                None => download::Expected { size: file.size, sha256: &file.sha256 },
+            };
+            let used = download::download_file(&artifact, &downloaded, flag, Some(expected), |received, _, source| progress(done + received, total, source)).await?;
+            served_by = origin(&used);
             if flag.load(Ordering::Acquire) {
                 return fail("cancelled", "下载已取消");
             }
             if let Some(archive) = &file.archive {
-                if fs::metadata(&downloaded)?.len() != archive.size || hash_file(&downloaded)? != archive.sha256 {
-                    return fail("hash", format!("下载的压缩包校验失败: {}", file.name));
-                }
                 extract_member(&downloaded, &archive.member, &target, file.size)?;
                 fs::remove_file(&downloaded)?;
+                verify(&target, file)?;
             }
-            verify(&target, file)?;
             done += download_size(file);
         }
         Ok(())
@@ -222,6 +236,61 @@ mod tests {
         assert_eq!(extract_member(&archive, "missing.dll", &dir.join("m.dll"), 3).unwrap_err().code, "archive");
         assert_eq!(extract_member(&archive, "onnxruntime/capi/other.dll", &dir.join("o.dll"), 3).unwrap_err().code, "archive");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn each_file_comes_from_the_first_source_that_has_it() {
+        use crate::download::fake_source::{block_on, sha256, Reply, Source};
+        use std::io::Write;
+        let mut wheel = Vec::new();
+        {
+            let mut zip = zip::ZipWriter::new(std::io::Cursor::new(&mut wheel));
+            zip.start_file("onnxruntime/capi/onnxruntime.dll", zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(b"abc").unwrap();
+            zip.finish().unwrap();
+        }
+        let source = Source::start(vec![
+            ("/mirror/a.onnx", Reply::Body(b"abd".to_vec())),
+            ("/origin/a.onnx", Reply::Body(b"abc".to_vec())),
+            ("/mirror/pkg.whl", Reply::Body(vec![0; wheel.len()])),
+            ("/origin/pkg.whl", Reply::Body(wheel.clone())),
+        ]);
+        let urls = |name: &str| vec![source.url(&format!("/mirror/{name}")), source.url(&format!("/origin/{name}"))];
+        let model = ModelFile { urls: urls("a.onnx"), ..file("a.onnx") };
+        let mut runtime = ModelFile { urls: urls("pkg.whl"), ..archived("onnxruntime/capi/onnxruntime.dll") };
+        let archive = runtime.archive.as_mut().unwrap();
+        (archive.size, archive.sha256) = (wheel.len() as u64, sha256(&wheel));
+
+        let root = std::env::temp_dir().join(format!("updater-model-sources-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let request = ModelRequest { staging: "x".into(), files: vec![model, runtime] };
+        let staging = block_on(download(&request, &root, &AtomicBool::new(false), |_, _, _| Ok(()))).unwrap();
+        assert_eq!(fs::read(staging.join("a.onnx")).unwrap(), b"abc");
+        assert_eq!(fs::read(staging.join("onnxruntime.dll")).unwrap(), b"abc");
+        assert!(!staging.join("onnxruntime.dll.zip").exists());
+        assert_eq!([source.hits("/mirror/a.onnx"), source.hits("/mirror/pkg.whl")], [1, 1]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_rest_of_a_download_starts_from_the_source_that_served_the_last_file() {
+        use crate::download::fake_source::{block_on, Reply, Source};
+        let names = ["a.onnx", "b.onnx", "c.onnx"];
+        let paths = names.map(|name| format!("/{name}"));
+        let dead = Source::start(vec![]);
+        let good = Source::start(paths.iter().map(|path| (path.as_str(), Reply::Body(b"abc".to_vec()))).collect());
+        let files = names.map(|name| ModelFile { urls: vec![dead.url(&format!("/{name}")), good.url(&format!("/{name}"))], ..file(name) });
+
+        let root = std::env::temp_dir().join(format!("updater-model-served-by-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let request = ModelRequest { staging: "x".into(), files: files.into() };
+        let staging = block_on(download(&request, &root, &AtomicBool::new(false), |_, _, _| Ok(()))).unwrap();
+        for name in names {
+            assert_eq!(fs::read(staging.join(name)).unwrap(), b"abc");
+        }
+        // 只有第一个文件试过不通的源（网络错误试两次），后面的文件直接从下成功的源开始。
+        assert_eq!(paths.map(|path| dead.hits(&path)), [2, 0, 0]);
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

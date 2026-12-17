@@ -8,6 +8,24 @@
 <!-- ========== Settings Navigation ========== -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>%1 Hotkeys</source><translation>%1 Hotkeys</translation></message>
+    <message><source>Full-Screen Capture</source><translation>Full-Screen Capture</translation></message>
+    <message><source>After Capture</source><translation>After Capture</translation></message>
+    <message><source>Copy (Follow Auto-Save)</source><translation>Copy (Follow Auto-Save)</translation></message>
+    <message><source>Copy Only</source><translation>Copy Only</translation></message>
+    <message><source>Copy and Save</source><translation>Copy and Save</translation></message>
+    <message><source>Open in Editor</source><translation>Open in Editor</translation></message>
+    <message><source>Play a Sound</source><translation>Play a Sound</translation></message>
+    <message><source>Show a Message</source><translation>Show a Message</translation></message>
+    <message><source>Keep Working While Gaming</source><translation>Keep Working While Gaming</translation></message>
+    <message><source>Close</source><translation>Close</translation></message>
+    <message><source>Click the Tray Icon</source><translation>Click the Tray Icon</translation></message>
+    <message><source>Middle-Click the Tray Icon</source><translation>Middle-Click the Tray Icon</translation></message>
+    <message><source>Tray</source><translation>Tray</translation></message>
+    <message><source>Menu</source><translation>Menu</translation></message>
+    <message><source>Show Only When On</source><translation>Only When On</translation></message>
+    <message><source>Divider</source><translation>Divider</translation></message>
+    <message><source>Add Divider</source><translation>Add Divider</translation></message>
     <message>
         <source>Side-by-side window</source>
         <translation>Side-by-side window</translation>
@@ -39,6 +57,14 @@
     <message>
         <source>Region Text Recognition</source>
         <translation>Region Text Recognition</translation>
+    </message>
+    <message>
+        <source>Region Formula Recognition</source>
+        <translation>Region Formula Recognition</translation>
+    </message>
+    <message>
+        <source>Recognize formula</source>
+        <translation>Recognize formula</translation>
     </message>
     <message>
         <source>Region Translation</source>
@@ -108,8 +134,8 @@
         <translation>Smart Selection</translation>
     </message>
     <message>
-        <source>Saving</source>
-        <translation>Saving</translation>
+        <source>Image Saving</source>
+        <translation>Image Saving</translation>
     </message>
     <message>
         <source>Text Recognition</source>
@@ -421,10 +447,6 @@ Replace it?</translation>
     
     <!-- Long Screenshot Page -->
     <message>
-        <source>Stitching Engine</source>
-        <translation>Stitching Engine</translation>
-    </message>
-    <message>
         <source>Capture Engine</source>
         <translation>Capture Engine</translation>
     </message>
@@ -473,6 +495,14 @@ Replace it?</translation>
     <message>
         <source>Keep text above other annotations, including ones drawn later.</source>
         <translation>Keep text above other annotations, including ones drawn later.</translation>
+    </message>
+    <message>
+        <source>Click Away to Start New Text</source>
+        <translation>Click Away to Start New Text</translation>
+    </message>
+    <message>
+        <source>While typing with the text tool, a click elsewhere starts the next text there. When off, that click only finishes the current text.</source>
+        <translation>While typing with the text tool, a click elsewhere starts the next text there. When off, that click only finishes the current text.</translation>
     </message>
     <message>
         <source>Select After Drawing</source>
@@ -542,6 +572,22 @@ Replace it?</translation>
     <message>
         <source>Slide the selection when it moves from one window or control to another.</source>
         <translation>Slide the selection when it moves from one window or control to another.</translation>
+    </message>
+    <message>
+        <source>Excluded Programs</source>
+        <translation>Excluded Programs</translation>
+    </message>
+    <message>
+        <source>Control detection selects only the windows of these programs.</source>
+        <translation>Control detection selects only the windows of these programs.</translation>
+    </message>
+    <message>
+        <source>Exclude Automatically</source>
+        <translation>Exclude Automatically</translation>
+    </message>
+    <message>
+        <source>Adds programs that crash or freeze while their controls are read.</source>
+        <translation>Adds programs that crash or freeze while their controls are read.</translation>
     </message>
     <message>
         <source>💡 How to use:</source>
@@ -629,6 +675,26 @@ Replace it?</translation>
         <source>Select Screenshot Save Folder</source>
         <translation>Select Screenshot Save Folder</translation>
     </message>
+    <message>
+        <source>Save Location</source>
+        <translation>Save Location</translation>
+    </message>
+    <message>
+        <source>Same as Images</source>
+        <translation>Same as Images</translation>
+    </message>
+    <message>
+        <source>Ask Every Time</source>
+        <translation>Ask Every Time</translation>
+    </message>
+    <message>
+        <source>Custom…</source>
+        <translation>Custom…</translation>
+    </message>
+    <message>
+        <source>Select Recording Save Folder</source>
+        <translation>Select Recording Save Folder</translation>
+    </message>
     
     <!-- OCR Page -->
     <message>
@@ -668,8 +734,8 @@ Replace it?</translation>
         <translation>OCR Result Window Position</translation>
     </message>
     <message>
-        <source>Where the text recognition result window appears.</source>
-        <translation>Where the text recognition result window appears.</translation>
+        <source>Where text and formula recognition results appear.</source>
+        <translation>Where text and formula recognition results appear.</translation>
     </message>
     <message>
         <source>Capture display center</source>
@@ -700,8 +766,12 @@ Replace it?</translation>
         <translation>Windows Snipping Tool</translation>
     </message>
     <message>
-        <source>OCR unavailable: install the Snipping Tool from the Microsoft Store, or download the full version</source>
-        <translation>OCR unavailable: install the Snipping Tool from the Microsoft Store, or download the full version</translation>
+        <source>Text recognition unavailable</source>
+        <translation>Text recognition unavailable</translation>
+    </message>
+    <message>
+        <source>Install the Snipping Tool from the Microsoft Store or download the full version.</source>
+        <translation>Install the Snipping Tool from the Microsoft Store or download the full version.</translation>
     </message>
     <message>
         <source>Auto language detection: Supports Chinese, Japanese, English mixed recognition</source>
@@ -1724,6 +1794,9 @@ Replace it?</translation>
         <source>Saved: %1</source>
         <translation>Saved: %1</translation>
     </message>
+    <message><source>Screenshot copied</source><translation>Screenshot copied</translation></message>
+    <message><source>Screenshot copied and saved</source><translation>Screenshot copied and saved</translation></message>
+    <message><source>Screenshot saved</source><translation>Screenshot saved</translation></message>
 </context>
 
 <context>
@@ -1741,6 +1814,10 @@ Replace it?</translation>
 <!-- ========== Toolbar ========== -->
 <context>
     <name>Toolbar</name>
+    <message>
+        <source>Recognize formula</source>
+        <translation>Recognize formula</translation>
+    </message>
     <message>
         <source>More</source>
         <translation>More</translation>
@@ -2380,7 +2457,19 @@ Replace it?</translation>
 
 <!-- ========== System Tray ========== -->
 <context>
+    <name>TrayClickAction</name>
+    <message><source>Pin Clipboard Image</source><translation>Pin Clipboard Image</translation></message>
+</context>
+<context>
     <name>SystemTray</name>
+    <message><source>Show or Hide All Pins</source><translation>Show or Hide All Pins</translation></message>
+    <message><source>Pin Clipboard Image</source><translation>Pin Clipboard Image</translation></message>
+    <message><source>Region Text Recognition</source><translation>Region Text Recognition</translation></message>
+    <message><source>Region Translation</source><translation>Region Translation</translation></message>
+    <message><source>Scan Code</source><translation>Scan Code</translation></message>
+    <message><source>Long Screenshot</source><translation>Long Screenshot</translation></message>
+    <message><source>Capture and Pin</source><translation>Capture and Pin</translation></message>
+    <message><source>Pin Submenu</source><translation>Pin Submenu</translation></message>
     <message>
         <source>jietuba - Click to screenshot</source>
         <translation>jietuba - Click to screenshot</translation>
@@ -2418,6 +2507,10 @@ Replace it?</translation>
         <translation>Record Clipboard</translation>
     </message>
     <message>
+        <source>Copy Scanned Code Directly</source>
+        <translation>Copy Scanned Code Directly</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>Settings</translation>
     </message>
@@ -2445,6 +2538,13 @@ Replace it?</translation>
 <!-- ========== Main App (Tray Menu) ========== -->
 <context>
     <name>MainApp</name>
+    <message><source>Not saved: cannot create the save folder</source><translation>Not saved: cannot create the save folder</translation></message>
+    <message><source>Not saved: cannot write the file</source><translation>Not saved: cannot write the file</translation></message>
+    <message>
+        <source>Recognize formula</source>
+        <translation>Recognize formula</translation>
+    </message>
+    <message><source>Full-Screen Capture</source><translation>Full-Screen Capture</translation></message>
     <message>
         <source>jietuba</source>
         <translation>jietuba</translation>
@@ -4345,6 +4445,10 @@ This action cannot be undone.</translation>
         <translation>Outlined Arrow</translation>
     </message>
     <message>
+        <source>No Arrowhead</source>
+        <translation>No Arrowhead</translation>
+    </message>
+    <message>
         <source>Line Arrow</source>
         <translation>Line Arrow</translation>
     </message>
@@ -4371,6 +4475,14 @@ This action cannot be undone.</translation>
     <message>
         <source>Arrow Style</source>
         <translation>Arrow Style</translation>
+    </message>
+    <message>
+        <source>Single Arrow</source>
+        <translation>Single Arrow</translation>
+    </message>
+    <message>
+        <source>Polyline Arrow</source>
+        <translation>Polyline Arrow</translation>
     </message>
     <message>
         <source>Line Width</source>
@@ -5585,6 +5697,10 @@ Items in the group will be moved back to clipboard history.</translation>
         <source>OK</source>
         <translation>OK</translation>
     </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
 </context>
 
 <!-- ========== Clipboard Preview ========== -->
@@ -5620,7 +5736,9 @@ Replace: move the current data there; the data already in that folder will be de
     <message><source>Use That Data</source><translation>Use That Data</translation></message>
     <message><source>Replace</source><translation>Replace</translation></message>
     <message><source>Cannot open the clipboard data in the selected folder. The current data is still in use.</source><translation>Cannot open the clipboard data in the selected folder. The current data is still in use.</translation></message>
+    <message><source>Cannot open the clipboard data in the selected folder.</source><translation>Cannot open the clipboard data in the selected folder.</translation></message>
     <message><source>Failed to close the current clipboard database.</source><translation>Failed to close the current clipboard database.</translation></message>
+    <message><source>Clipboard content is still being saved. Try again in a moment.</source><translation>Clipboard content is still being saved. Try again in a moment.</translation></message>
     <message><source>Preparing migration...</source><translation>Preparing migration...</translation></message>
     <message><source>Moving Clipboard Data</source><translation>Moving Clipboard Data</translation></message>
     <message><source>Finalizing migration...</source><translation>Finalizing migration...</translation></message>
@@ -5750,6 +5868,10 @@ Replace: move the current data there; the data already in that folder will be de
         <source>Change Number Style</source>
         <translation>Change Number Style</translation>
     </message>
+    <message>
+        <source>Change Arrow Style</source>
+        <translation>Change Arrow Style</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyEdit</name>
@@ -5760,6 +5882,10 @@ Replace: move the current data there; the data already in that folder will be de
 </context>
 <context>
     <name>ToolbarLayoutDialog</name>
+    <message>
+        <source>Recognize formula</source>
+        <translation>Recognize formula</translation>
+    </message>
     <message>
         <source>Customize Toolbar</source>
         <translation>Customize Toolbar</translation>
@@ -6107,12 +6233,12 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>Annotation</translation>
     </message>
     <message>
-        <source>Copy Recognized Text Directly</source>
-        <translation>Copy Recognized Text Directly</translation>
+        <source>Copy Text or Formula Results Directly</source>
+        <translation>Copy Text or Formula Results Directly</translation>
     </message>
     <message>
-        <source>Copy the recognized text straight to the clipboard instead of opening the result window.</source>
-        <translation>Copy the recognized text straight to the clipboard instead of opening the result window.</translation>
+        <source>Copy recognized text or LaTeX to the clipboard without opening the result window.</source>
+        <translation>Copy recognized text or LaTeX to the clipboard without opening the result window.</translation>
     </message>
     <message>
         <source>Copy a Single Code Directly</source>
@@ -6168,6 +6294,26 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Table</source>
         <translation>Table</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>Formula</translation>
+    </message>
+    <message>
+        <source>Formula model failed to load.</source>
+        <translation>Formula model failed to load.</translation>
+    </message>
+    <message>
+        <source>No formula recognized.</source>
+        <translation>No formula recognized.</translation>
+    </message>
+    <message>
+        <source>Install ONNX Runtime in Manage OCR Models.</source>
+        <translation>Install ONNX Runtime in Manage OCR Models.</translation>
+    </message>
+    <message>
+        <source>Formula recognition is busy. Try again in a moment.</source>
+        <translation>Formula recognition is busy. Try again in a moment.</translation>
     </message>
     <message>
         <source>%1 rows × %2 columns</source>
@@ -6240,6 +6386,22 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Original image</source>
         <translation>Original image</translation>
+    </message>
+    <message>
+        <source>Translation</source>
+        <translation>Translation</translation>
+    </message>
+    <message>
+        <source>Translate again</source>
+        <translation>Translate again</translation>
+    </message>
+    <message>
+        <source>Translation below</source>
+        <translation>Translation below</translation>
+    </message>
+    <message>
+        <source>Translation on the right</source>
+        <translation>Translation on the right</translation>
     </message>
     <message>
         <source>Zoom in</source>
@@ -6335,6 +6497,14 @@ Replace: move the current data there; the data already in that folder will be de
 </context>
 <context>
     <name>ScreenshotWindow</name>
+    <message>
+        <source>Download %1 under Settings → Screenshot → Manage OCR Models.</source>
+        <translation>Download %1 under Settings → Screenshot → Manage OCR Models.</translation>
+    </message>
+    <message>
+        <source>Go to Download</source>
+        <translation>Go to Download</translation>
+    </message>
     <message>
         <source>Warning</source>
         <translation>Warning</translation>
@@ -7182,12 +7352,12 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>Latin-script languages</translation>
     </message>
     <message>
-        <source>Manage PP-OCR Models</source>
-        <translation>Manage PP-OCR Models</translation>
+        <source>Manage OCR Models</source>
+        <translation>Manage OCR Models</translation>
     </message>
     <message>
-        <source>Models are stored in the models folder next to the program. Recognition uses the model selected on the settings page.</source>
-        <translation>Models are stored in the models folder next to the program. Recognition uses the model selected on the settings page.</translation>
+        <source>Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
+        <translation>Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.</translation>
     </message>
     <message>
         <source>Name</source>
@@ -7229,12 +7399,12 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>%1 (not installed)</translation>
     </message>
     <message>
-        <source>Download models for other languages or speeds, or add your own.</source>
-        <translation>Download models for other languages or speeds, or add your own.</translation>
+        <source>Download text and formula models or add your own PP-OCR model.</source>
+        <translation>Download text and formula models or add your own PP-OCR model.</translation>
     </message>
     <message>
-        <source>Release OCR Models When Idle</source>
-        <translation>Release OCR Models When Idle</translation>
+        <source>Release Text Recognition Models When Idle</source>
+        <translation>Release Text Recognition Models When Idle</translation>
     </message>
     <message>
         <source>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</source>
@@ -7283,15 +7453,23 @@ Make sure gifrecorder is installed correctly.</translation>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <source>Manage PP-OCR Models</source>
-        <translation>Manage PP-OCR Models</translation>
+        <source>Manage OCR Models</source>
+        <translation>Manage OCR Models</translation>
     </message>
 </context>
 <context>
     <name>PpocrModelDialog</name>
     <message>
-        <source>Needed by PP-OCR</source>
-        <translation>Needed by PP-OCR</translation>
+        <source>Move the existing folder before downloading: %1</source>
+        <translation>Move the existing folder before downloading: %1</translation>
+    </message>
+    <message>
+        <source>Needed by PP-OCR and Pix2Text</source>
+        <translation>Needed by PP-OCR and Pix2Text</translation>
+    </message>
+    <message>
+        <source>Formula recognition</source>
+        <translation>Formula recognition</translation>
     </message>
     <message>
         <source>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</source>
@@ -7772,6 +7950,49 @@ Replace it?</translation>
     <message>
         <source>Leave out the file extension; it is added automatically.</source>
         <translation>Leave out the file extension; it is added automatically.</translation>
+    </message>
+</context>
+<context>
+    <name>ExcludedProgramsDialog</name>
+    <message>
+        <source>Excluded Programs</source>
+        <translation>Excluded Programs</translation>
+    </message>
+    <message>
+        <source>No programs yet.</source>
+        <translation>No programs yet.</translation>
+    </message>
+    <message>
+        <source>Program file name, such as app.exe</source>
+        <translation>Program file name, such as app.exe</translation>
+    </message>
+    <message>
+        <source>Browse...</source>
+        <translation>Browse...</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Add</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Remove</translation>
+    </message>
+    <message>
+        <source>Choose a Program</source>
+        <translation>Choose a Program</translation>
+    </message>
+    <message>
+        <source>Programs (*.exe)</source>
+        <translation>Programs (*.exe)</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
     </message>
 </context>
 <context>

@@ -1,11 +1,14 @@
 #pragma once
 #include <QObject>
 #include <QPoint>
+#include <QSet>
 #include <QSize>
+#include <QStringList>
 #include <QTimer>
 #include <array>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <vector>
 
@@ -18,6 +21,24 @@ struct MSAAElementSnapshot {
 using MSAAQuery = std::function<std::vector<MSAAElementSnapshot>(quintptr, int, int, bool)>;
 struct MSAASession;
 void prepare_point_detection();
+
+// Programs, by executable file name, whose windows are answered from window rectangles without reading
+// their controls; and the report of a program that crashed, or kept a query waiting for seconds, while
+// its controls were read.
+class ElementExclusions : public QObject {
+    Q_OBJECT
+public:
+    static ElementExclusions &instance();
+    void set_programs(const QStringList &programs);
+    bool excludes(const QString &program) const;
+signals:
+    // Emitted on a query thread.
+    void troubled(const QString &program);
+private:
+    ElementExclusions() = default;
+    mutable std::mutex lock_;
+    QSet<QString> programs_;
+};
 
 // One query is in flight at a time; points arriving meanwhile only replace the next
 // one. A reply is kept even if the pointer has moved since, so the answer keeps up

@@ -21,6 +21,13 @@ bool Tool::on_press(const QPointF &, Qt::MouseButton, ToolContext &) { return tr
 void Tool::on_move(const QPointF &, ToolContext &) {}
 void Tool::on_release(const QPointF &, ToolContext &) {}
 void Tool::on_shift_changed(bool, ToolContext &) {}
+void Tool::on_hover(const QPointF &, ToolContext &) {}
+bool Tool::on_double_click(const QPointF &, ToolContext &) { return false; }
+bool Tool::on_key(int, Qt::KeyboardModifiers, ToolContext &) { return false; }
+bool Tool::on_undo(ToolContext &) { return false; }
+void Tool::finish_placing(ToolContext &) {}
+void Tool::on_style_changed(ToolContext &) {}
+void Tool::on_settings_changed(const QVariantMap &, ToolContext &) {}
 
 void Tool::on_activate(ToolContext &ctx) {
     if (ctx.settings_manager) load_settings(ctx);

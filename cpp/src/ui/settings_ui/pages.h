@@ -47,12 +47,19 @@ void refresh_upload_group(SettingsDialog *dialog);
 PageBuild create_mouse_page(SettingsDialog *dialog);
 PageBuild create_pin_page(SettingsDialog *dialog);
 PageBuild create_screen_annotation_page(SettingsDialog *dialog);
+PageBuild create_tray_page(SettingsDialog *dialog);
+extern const std::set<QString> TRAY_BEHAVIOR_KEYS;
 
 // page_clipboard: asks for a folder and moves the clipboard data there, or opens the data already
 // in it; on_changed gets the new database path once it is open. Also used by the welcome wizard.
 // Returns the thread moving the files, if one started.
 QThread *change_clipboard_data_location(QWidget *parent, std::function<void(const QString &)> on_changed);
 
+// page_capture: the custom recording folder under its card's title while Custom is the choice.
+void show_recording_folder(SettingsDialog *dialog);
+// page_capture: opens the model manager over the screenshot page, or raises the one already open.
+// Does nothing until that page is built.
+void open_ocr_model_manager(SettingsDialog *dialog);
 // page_capture: refills the PP-OCR model combo from models/ and selects `selected`; a selected
 // model that is not installed stays listed and marked instead of being swapped for another.
 // An OCR combo item as (engine, PP-OCR model id); the model is nullopt unless the item is a PP-OCR model.

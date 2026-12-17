@@ -62,7 +62,7 @@ const QStringList &default_inapp_keys() {
         "inapp_copy_pin", "inapp_copy_pin_text", "inapp_pin_reset_size",
         "inapp_thumbnail", "inapp_toggle_toolbar", "inapp_pin_hide_annotations", "inapp_pin_lock", "inapp_pin_text_mode", "inapp_pin_text_selection",
         "inapp_zoom_in", "inapp_zoom_out", "inapp_translate",
-        "inapp_text_recognize", "inapp_save", "inapp_quick_save", "inapp_upload",
+        "inapp_text_recognize", "inapp_formula_recognize", "inapp_save", "inapp_quick_save", "inapp_upload",
     };
     return keys;
 }
@@ -169,12 +169,14 @@ void ShortcutManager::set_global_hotkeys_suppressed(bool suppressed) { set_pause
 void ShortcutManager::set_game_mode_suppressed(bool suppressed) { set_paused(user_paused_, suppressed); }
 
 void ShortcutManager::set_paused(bool user, bool game) {
+    if (user == user_paused_ && game == game_paused_) return;
     const bool was_paused = global_hotkeys_suppressed();
     user_paused_ = user;
     game_paused_ = game;
+    // Also when the overall state stays: a hotkey that works in games follows the user's pause alone.
+    apply_registrations();
     const bool paused = global_hotkeys_suppressed();
     if (paused == was_paused) return;
-    apply_registrations();
     sync_side_buttons();
     emit global_hotkeys_paused_changed(paused);
 }
@@ -283,7 +285,7 @@ bool ShortcutManager::on_wm_hotkey(int hotkey_id) {
     // A copy: the callback may re-register every hotkey.
     const auto callback = it->callback;
     // Messages posted before the pause still arrive; the handler chain gets no chance to intercept either.
-    if (global_hotkeys_suppressed()) {
+    if (!active(*it)) {
         log_debug(T("系统热键已临时禁用，忽略回调 (id={hotkey_id})", {{"hotkey_id", hotkey_id}}), "Shortcut");
         return true;
     }
@@ -343,7 +345,7 @@ void ShortcutManager::on_mouse_button_triggered(const QString &token) {
     }
 }
 
-bool ShortcutManager::register_hotkey(const QString &hotkey_str, std::function<void()> callback) {
+bool ShortcutManager::register_hotkey(const QString &hotkey_str, std::function<void()> callback, HotkeyOptions options) {
     const auto kind = global_hotkey::route(hotkey_str);
     if (kind == global_hotkey::Route::Mouse) return register_mouse_hotkey(hotkey_str.trimmed().toLower(), std::move(callback));
     if (kind != global_hotkey::Route::Register && kind != global_hotkey::Route::Hook) return false;
@@ -353,26 +355,27 @@ bool ShortcutManager::register_hotkey(const QString &hotkey_str, std::function<v
     if (registered_keys_global_.contains({mods, vk})) return false;
     const int hid = next_hotkey_id_++;
     registered_keys_global_.insert({mods, vk});
-    registrations_.insert(hid, {mods, vk, kind, std::move(callback)});
+    Registration registration{mods, vk, kind, std::move(callback)};
+    registration.options = options;
+    registrations_.insert(hid, std::move(registration));
     apply_registrations();
-    if (global_hotkeys_suppressed()) return true;
+    if (!active(registrations_.value(hid))) return true;
     return registrations_.value(hid).registered || bound_hook_hotkeys_.contains(hook_name(hid));
 }
 
 void ShortcutManager::apply_registrations() {
-    const bool paused = global_hotkeys_suppressed();
     for (auto it = registrations_.begin(); it != registrations_.end(); ++it) {
-        if (paused && it->registered) {
+        const bool on = active(*it);
+        if (!on && it->registered) {
             UnregisterHotKey(nullptr, it.key());
             it->registered = false;
-        } else if (!paused && !it->registered) {
+        } else if (on && !it->registered) {
             it->registered = RegisterHotKey(nullptr, it.key(), static_cast<UINT>(it->mods), static_cast<UINT>(it->vk));
         }
     }
     sync_hook_hotkeys();
-    if (paused) return;
     for (auto it = registrations_.begin(); it != registrations_.end(); ++it) {
-        if (it->route != global_hotkey::Route::Register) continue;
+        if (it->route != global_hotkey::Route::Register || it->options.hook_first || !active(*it)) continue;
         const bool hooked = !it->registered && bound_hook_hotkeys_.contains(hook_name(it.key()));
         if (hooked && !it->hooked) {
             const auto text = global_hotkey::format_hotkey(it->mods, it->vk).value_or(QString::number(it->vk));
@@ -423,12 +426,14 @@ void ShortcutManager::sync_side_buttons() {
 
 void ShortcutManager::sync_hook_hotkeys() {
     // The hook swallows a key before the system sees it, so with both in place it fires once; the
-    // registration of a hook-route key is a backstop for an elevated foreground window or a hook
-    // the system removed. A register-route key goes to the hook only while the system refuses it.
+    // registration of a hook-route or hook-first key is a backstop for an elevated foreground window
+    // or a hook the system removed. A register-route key goes to the hook only while the system refuses it.
     QMap<QString, std::pair<int, int>> wanted;
-    if (!global_hotkeys_suppressed())
-        for (auto it = registrations_.cbegin(); it != registrations_.cend(); ++it)
-            if (it->route == global_hotkey::Route::Hook || !it->registered) wanted[hook_name(it.key())] = {it->mods, it->vk};
+    for (auto it = registrations_.cbegin(); it != registrations_.cend(); ++it) {
+        const bool hook_first = it->route == global_hotkey::Route::Hook || it->options.hook_first;
+        if (active(*it) && (hook_first || !it->registered) && global_hotkey::hook_can_bind(it->mods, it->vk, it->options.hook_first))
+            wanted[hook_name(it.key())] = {it->mods, it->vk};
+    }
     try {
         auto *hub = !wanted.isEmpty() ? input_hub() : existing_input_hub();
         if (!hub) return;
@@ -450,12 +455,11 @@ void ShortcutManager::sync_hook_hotkeys() {
 }
 
 void ShortcutManager::on_hook_hotkey(const QString &name) {
-    // Events queued before the pause still arrive.
-    if (global_hotkeys_suppressed()) return;
     int hid = 0;
     for (auto it = registrations_.cbegin(); it != registrations_.cend() && !hid; ++it)
         if (hook_name(it.key()) == name) hid = it.key();
-    if (!hid) return;
+    // Events queued before the pause still arrive.
+    if (!hid || !active(registrations_.value(hid))) return;
     // A copy: the callback may re-register every hotkey.
     const auto callback = registrations_.value(hid).callback;
     // Through the handler chain like WM_HOTKEY (a pin intercepts the translation hotkey, for one).

@@ -28,6 +28,14 @@ public:
     void on_move(const QPointF &pos);
     void on_release(const QPointF &pos);
     void on_shift_changed(bool held);
+    bool is_placing() const { return current_tool && current_tool->is_placing(); }
+    void on_hover(const QPointF &pos);
+    bool on_double_click(const QPointF &pos);
+    bool on_key(int key, Qt::KeyboardModifiers modifiers);
+    bool on_undo();
+    void finish_placing();
+    // Settings saved under tool_id; only the current tool hears of its own.
+    void on_settings_changed(const QString &tool_id, const QVariantMap &settings);
     void update_style(const std::optional<QColor> &color = std::nullopt, const std::optional<double> &width = std::nullopt,
                       const std::optional<double> &opacity = std::nullopt);
 private:

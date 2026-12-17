@@ -6,7 +6,9 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <list>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <thread>
@@ -92,7 +94,8 @@ public:
             slow = session->slow_windows.count(request.hwnd) != 0;
             first = session->checked_windows.insert(request.hwnd).second;
         }
-        if (slow || IsHungAppWindow(hwnd)) return native_chain(hwnd, request.x, request.y);
+        if (slow || IsHungAppWindow(hwnd) || over_scroll_bar_control(hwnd, request.x, request.y))
+            return native_chain(hwnd, request.x, request.y);
         if (first) {
             DWORD_PTR reply = 0;
             if (!SendMessageTimeoutW(hwnd, WM_NULL, 0, 0, SMTO_BLOCK | SMTO_ABORTIFHUNG, 50, &reply)) {
@@ -146,6 +149,26 @@ public:
         } catch (const std::exception &) {
             result = native_chain(hwnd, request.x, request.y);
         }
+        return result;
+    }
+    // Window rectangles under the point, innermost first; asks the windows' owners nothing.
+    static Elements native_chain(HWND hwnd, int x, int y) {
+        Elements result;
+        std::set<HWND> seen;
+        for (int depth = 0; depth < MAX_DEPTH; ++depth) {
+            if (!seen.insert(hwnd).second) break;
+            RECT rect{};
+            if (!GetWindowRect(hwnd, &rect)) break;
+            Rect bounds{rect.left, rect.top, rect.right, rect.bottom};
+            if (contains(bounds, x, y)) result.push_back({bounds, 0});
+            POINT point{x, y};
+            if (!ScreenToClient(hwnd, &point)) break;
+            const auto child = ChildWindowFromPointEx(hwnd, point, CWP_SKIPINVISIBLE | CWP_SKIPTRANSPARENT);
+            if (!child || child == hwnd) break;
+            hwnd = child;
+        }
+        std::reverse(result.begin(), result.end());
+        for (int i = 0; i < static_cast<int>(result.size()); ++i) result[i].order = i;
         return result;
     }
 private:
@@ -208,24 +231,20 @@ private:
         }
         return result;
     }
-    static Elements native_chain(HWND hwnd, int x, int y) {
-        Elements result;
+    // MSAA reads a scroll bar control through USER32's GetScrollBarInfo(OBJID_CLIENT), which follows a pointer
+    // valid only in the control's own process: for another process's control the read faults in this one.
+    // RealGetWindowClass also names a scroll bar superclassed under another class name.
+    static bool over_scroll_bar_control(HWND hwnd, int x, int y) {
         std::set<HWND> seen;
-        for (int depth = 0; depth < MAX_DEPTH; ++depth) {
-            if (!seen.insert(hwnd).second) break;
-            RECT rect{};
-            if (!GetWindowRect(hwnd, &rect)) break;
-            Rect bounds{rect.left, rect.top, rect.right, rect.bottom};
-            if (contains(bounds, x, y)) result.push_back({bounds, 0});
+        for (int depth = 0; depth < MAX_DEPTH && hwnd && seen.insert(hwnd).second; ++depth) {
+            wchar_t name[16]{};
+            RealGetWindowClassW(hwnd, name, 16);
+            if (QString::fromWCharArray(name) == "ScrollBar") return true;
             POINT point{x, y};
             if (!ScreenToClient(hwnd, &point)) break;
-            const auto child = ChildWindowFromPointEx(hwnd, point, CWP_SKIPINVISIBLE | CWP_SKIPTRANSPARENT);
-            if (!child || child == hwnd) break;
-            hwnd = child;
+            hwnd = ChildWindowFromPointEx(hwnd, point, CWP_SKIPINVISIBLE);
         }
-        std::reverse(result.begin(), result.end());
-        for (int i = 0; i < static_cast<int>(result.size()); ++i) result[i].order = i;
-        return result;
+        return false;
     }
     static bool is_renderer(HWND hwnd, const Rect &coarse) {
         wchar_t name[256]{};
@@ -308,6 +327,33 @@ private:
     ComPtr<IUIAutomation> automation_;
     std::set<HWND> woken_;
 };
+// The process owning a window: its executable's file name, and whether it has crashed since. This
+// process is left unnamed, so its own windows are never excluded or reported.
+struct TargetProcess {
+    explicit TargetProcess(DWORD id) {
+        if (!id || id == GetCurrentProcessId()) return;
+        handle = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id);
+        std::array<wchar_t, 1024> path{};
+        DWORD size = static_cast<DWORD>(path.size());
+        if (handle && QueryFullProcessImageNameW(handle, 0, path.data(), &size))
+            program = QString::fromWCharArray(path.data(), static_cast<int>(size)).section('\\', -1);
+    }
+    ~TargetProcess() {
+        if (handle) CloseHandle(handle);
+    }
+    TargetProcess(const TargetProcess &) = delete;
+    TargetProcess &operator=(const TargetProcess &) = delete;
+    // Ended with an exception status, as a crash leaves it; a normal exit or a kill does not count, nor -1,
+    // which programs exit with on their own. A call into a process that ends can return before the process is
+    // signalled; its window is gone by then.
+    bool crashed(HWND window) const {
+        DWORD code = 0;
+        if (!handle || WaitForSingleObject(handle, IsWindow(window) ? 0 : 200) != WAIT_OBJECT_0 || !GetExitCodeProcess(handle, &code)) return false;
+        return ((code & 0xC0000000) == 0xC0000000 && code != 0xFFFFFFFF) || code == STATUS_BREAKPOINT;
+    }
+    HANDLE handle = nullptr;
+    QString program;
+};
 #endif
 
 class PointService {
@@ -330,8 +376,41 @@ public:
         condition_.notify_one();
     }
 private:
+    // Cross-process accessibility calls have no timeout. A call outlasting STALL is answered from window
+    // rectangles, its process gets no further calls until it returns, and another thread takes its place.
+    // One outlasting TROUBLE has held the program's interface that long, and the program is reported.
+    static constexpr auto STALL = std::chrono::milliseconds(500);
+    static constexpr auto TROUBLE = std::chrono::seconds(5);
+    static constexpr int THREADS = 2, MAX_THREADS = 8;
+    struct Call {
+        MSAARequest request;
+        quint32 process = 0;
+        QString program;
+        Clock::time_point begin;
+        bool stalled = false, reported = false;
+        bool watched() const { return !stalled || (!reported && !program.isEmpty()); }
+    };
     PointService() {
-        for (int i = 0; i < 2; ++i) std::thread([this] { run(); }).detach();
+        std::lock_guard guard(lock_);
+        for (int i = 0; i < THREADS; ++i) start_thread();
+#ifdef Q_OS_WIN
+        std::thread([this] { watch(); }).detach();
+#endif
+    }
+    void start_thread() {
+        ++threads_;
+        std::thread([this] { run(); }).detach();
+    }
+    int stalled_calls() const {
+        return static_cast<int>(std::count_if(calls_.begin(), calls_.end(), [](const Call &call) { return call.stalled; }));
+    }
+    static void deliver(MSAARequest request, Elements answer, QString error) {
+        auto session = request.session;
+        std::lock_guard guard(session->lock);
+        if (!session->cancelled && request.sequence == session->latest) {
+            session->replies.push_back({std::move(request), std::move(answer), std::move(error)});
+            if (session->notify) session->notify();
+        }
     }
     void run() {
 #ifdef Q_OS_WIN
@@ -351,30 +430,117 @@ private:
             Elements answer;
             QString error;
             const auto begin = Clock::now();
+            std::optional<std::list<Call>::iterator> call;
+#ifdef Q_OS_WIN
+            std::optional<TargetProcess> target;
+#endif
             try {
                 if (session->query) answer = session->query(request.hwnd, request.x, request.y, request.parents);
 #ifdef Q_OS_WIN
                 else {
-                    if (!backend) backend = std::make_unique<MSAABackend>();
-                    answer = backend->query(request);
+                    const auto hwnd = reinterpret_cast<HWND>(request.hwnd);
+                    DWORD process = 0;
+                    GetWindowThreadProcessId(hwnd, &process);
+                    target.emplace(process);
+                    bool window_only = ElementExclusions::instance().excludes(target->program);
+                    if (!window_only) {
+                        std::lock_guard guard(lock_);
+                        window_only = process && std::any_of(calls_.begin(), calls_.end(), [&](const Call &other) {
+                            return other.stalled && other.process == process;
+                        });
+                        if (!window_only) call = calls_.insert(calls_.end(), {request, static_cast<quint32>(process), target->program, begin});
+                    }
+                    if (call) watched_.notify_one();
+                    if (window_only) answer = MSAABackend::native_chain(hwnd, request.x, request.y);
+                    else {
+                        if (!backend) backend = std::make_unique<MSAABackend>();
+                        answer = backend->query(request);
+                    }
                 }
 #endif
             } catch (const std::exception &e) { error = QString::fromUtf8(e.what()); }
             request.elapsed_ms = std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
-            std::lock_guard guard(session->lock);
-            if (!session->cancelled && request.sequence == session->latest) {
-                session->replies.push_back({std::move(request), std::move(answer), std::move(error)});
-                if (session->notify) session->notify();
+            if (call) {
+                bool answered = false, reported = false;
+                {
+                    std::lock_guard guard(lock_);
+                    answered = (*call)->stalled;
+                    reported = (*call)->reported;
+                    calls_.erase(*call);
+                }
+#ifdef Q_OS_WIN
+                if (!reported && !target->program.isEmpty() && target->crashed(reinterpret_cast<HWND>(request.hwnd))) emit ElementExclusions::instance().troubled(target->program);
+#endif
+                if (answered) {
+                    std::lock_guard guard(lock_);
+                    if (threads_ - stalled_calls() > THREADS) {
+                        --threads_;
+                        return;
+                    }
+                    continue;
+                }
             }
+            deliver(std::move(request), std::move(answer), std::move(error));
         }
     }
+#ifdef Q_OS_WIN
+    void watch() {
+        std::unique_lock guard(lock_);
+        while (true) {
+            watched_.wait(guard, [this] { return std::any_of(calls_.begin(), calls_.end(), [](const Call &call) { return call.watched(); }); });
+            watched_.wait_for(guard, STALL / 5);
+            const auto now = Clock::now();
+            std::vector<MSAARequest> overdue;
+            QStringList troubled;
+            for (auto &call : calls_) {
+                if (!call.reported && !call.program.isEmpty() && now - call.begin >= TROUBLE) {
+                    call.reported = true;
+                    troubled.append(call.program);
+                }
+                if (call.stalled || now - call.begin < STALL) continue;
+                call.stalled = true;
+                overdue.push_back(call.request);
+                overdue.back().elapsed_ms = std::chrono::duration<double, std::milli>(now - call.begin).count();
+            }
+            while (threads_ - stalled_calls() < THREADS && threads_ < MAX_THREADS) start_thread();
+            guard.unlock();
+            for (auto &request : overdue) {
+                const auto hwnd = reinterpret_cast<HWND>(request.hwnd);
+                const int x = request.x, y = request.y;
+                deliver(std::move(request), MSAABackend::native_chain(hwnd, x, y), {});
+            }
+            for (const auto &program : troubled) emit ElementExclusions::instance().troubled(program);
+            guard.lock();
+        }
+    }
+#endif
     std::mutex lock_;
-    std::condition_variable condition_;
+    std::condition_variable condition_, watched_;
     std::deque<MSAARequest> queue_;
+    std::list<Call> calls_;
+    int threads_ = 0;
 };
 }
 
 void prepare_point_detection() { PointService::instance(); }
+
+ElementExclusions &ElementExclusions::instance() {
+    // Query threads outlive static destruction.
+    static auto *exclusions = new ElementExclusions;
+    return *exclusions;
+}
+void ElementExclusions::set_programs(const QStringList &programs) {
+    QSet<QString> names;
+    for (const auto &program : programs)
+        if (!program.trimmed().isEmpty()) names.insert(program.trimmed().toLower());
+    std::lock_guard guard(lock_);
+    programs_ = std::move(names);
+}
+bool ElementExclusions::excludes(const QString &program) const {
+    if (program.isEmpty()) return false;
+    std::lock_guard guard(lock_);
+    return programs_.contains(program.toLower());
+}
 
 MSAAElementFinder::MSAAElementFinder(QObject *parent, MSAAQuery query) : QObject(parent), session_(std::make_shared<MSAASession>()) {
     session_->query = std::move(query);

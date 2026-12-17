@@ -50,17 +50,32 @@ void set_models_root_for_test(const QString &root) { test_root() = root; }
 
 QString fallback_runtime_path() { return QDir(get_app_data_dir()).filePath(QString("runtime/%1/onnxruntime.dll").arg(ARCH)); }
 
-QString runtime_path() {
+QString supported_runtime_path() {
     const QString primary = QDir(models_root()).filePath("onnxruntime.dll");
     if (QFileInfo::exists(primary) && ppocr_runtime_supported(primary)) return primary;
     const QString fallback = fallback_runtime_path();
-    return QFileInfo::exists(fallback) && ppocr_runtime_supported(fallback) ? fallback : primary;
+    return QFileInfo::exists(fallback) && ppocr_runtime_supported(fallback) ? fallback : QString();
+}
+
+QString runtime_path() {
+    const QString path = supported_runtime_path();
+    return path.isEmpty() ? QDir(models_root()).filePath("onnxruntime.dll") : path;
 }
 
 QJsonObject catalog() { return take_json(jb_ppocr_models_catalog()).object(); }
 
+QString formula_dir() {
+    static const QString id = catalog().value("formula").toObject().value("id").toString();
+    return QDir(models_root()).filePath(id);
+}
+
+bool formula_installed() { return jb_ppocr_formula_installed(native_path(models_root()).constData()); }
+
 std::optional<QJsonObject> catalog_entry(const QString &catalog_id) {
-    for (const auto &value : catalog().value("models").toArray())
+    const auto entries = catalog();
+    const auto formula = entries.value("formula").toObject();
+    if (formula.value("id").toString() == catalog_id) return formula;
+    for (const auto &value : entries.value("models").toArray())
         if (value.toObject().value("id").toString() == catalog_id) return value.toObject();
     return std::nullopt;
 }
@@ -257,7 +272,7 @@ void ModelDownloads::on_progress(qint64 received, qint64 total) {
 
 void ModelDownloads::on_downloaded(const QJsonObject &) {
     ready_ = true;
-    runtime_next_ = !cancelled_ && error_.isEmpty() && download_->catalog_id() != ModelDownload::RUNTIME && ppocr_models::runtime_entry() && !ppocr_runtime_supported(ppocr_models::runtime_path());
+    runtime_next_ = !cancelled_ && error_.isEmpty() && download_->catalog_id() != ModelDownload::RUNTIME && ppocr_models::runtime_entry() && ppocr_models::supported_runtime_path().isEmpty();
     emit changed();
     emit models_changed();
 }

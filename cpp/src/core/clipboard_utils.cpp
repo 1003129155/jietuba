@@ -8,6 +8,8 @@
 #include <QBuffer>
 #include <QClipboard>
 #include <QDir>
+#include <QEventLoopLocker>
+#include <QFileInfo>
 #include <QMetaObject>
 #include <QThread>
 #include <atomic>
@@ -176,6 +178,18 @@ void enqueue_clipboard_job(std::function<void()> job) {
     }
 }
 
+// Set and called on the main thread only.
+std::function<void(SaveFailure)> save_failure_handler;
+
+void report_save_failure(SaveFailure failure) {
+    auto *app = QCoreApplication::instance();
+    if (!app) return;
+    // A capture-once process would otherwise end with this thread, before the message is up.
+    QMetaObject::invokeMethod(app, [failure, hold = std::make_shared<QEventLoopLocker>()] {
+        if (save_failure_handler) save_failure_handler(failure);
+    }, Qt::QueuedConnection);
+}
+
 void start_save(const std::shared_ptr<Delivery> &delivery, const QImage &image, const std::shared_ptr<SaveService> &save_service,
                 const SaveKwargs &save_kwargs, const SaveOptions &options, const QString &target_path, const QImage &original) {
     const auto original_suffix = file_names::load(save_service->config_manager).at(file_names::OriginalSuffix);
@@ -184,6 +198,9 @@ void start_save(const std::shared_ptr<Delivery> &delivery, const QImage &image, 
         try {
             const auto [save_ok, saved_path] = save_service->save_qimage(image, save_kwargs.directory, save_kwargs.prefix, {},
                                                                          save_kwargs.image_format, options, target_path);
+            // No path comes back when no name could be reserved, which an existing but unwritable folder also causes.
+            if (!save_ok)
+                report_save_failure(saved_path || QFileInfo(save_service->save_folder(save_kwargs.directory)).isDir() ? SaveFailure::Write : SaveFailure::Folder);
             if (save_ok && !original.isNull() && saved_path) SaveService::save_beside(original, *saved_path, original_suffix, options);
             log_debug(T("图像投递: 后台保存完成 save={save_ok} {ms:.1f}ms",
                         {{"save_ok", save_ok}, {"ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count()}}), "Clipboard");
@@ -199,14 +216,16 @@ void start_save(const std::shared_ptr<Delivery> &delivery, const QImage &image, 
         delivery->part_done();
     }
 }
+}
 
 bool auto_save_enabled(ToolSettingsManager *config_manager, const QString &trigger) {
     if (!config_manager) return false;
-    if (config_manager->save_folder_overridden()) return true;
+    // copy_save is chosen for one capture and saves whatever the switches say.
+    if (trigger == "copy_save" || config_manager->save_folder_overridden()) return true;
     if (trigger == "capture") return config_manager->get_screenshot_save_enabled();
     if (trigger == "pin") return config_manager->get_screenshot_pin_save_enabled();
+    if (trigger == "none") return false;
     throw std::invalid_argument(trigger.toStdString());
-}
 }
 
 void copy_image_to_clipboard(const QImage &image, const QString &file_reference) {
@@ -244,6 +263,8 @@ bool Delivery::is_alive() {
     std::lock_guard guard(lock_);
     return pending_ > 0;
 }
+
+void set_save_failure_handler(std::function<void(SaveFailure)> handler) { save_failure_handler = std::move(handler); }
 
 void ensure_main_thread_clipboard() {
     // Created on the main thread at the first delivery; background threads only post to it.
@@ -306,6 +327,24 @@ std::shared_ptr<Delivery> deliver_image_async(const QImage &image, bool copy_to_
 
 bool wait_for_clipboard_writes(std::optional<double> timeout_seconds) {
     std::unique_lock guard(clipboard_jobs_lock);
+#ifdef Q_OS_WIN
+    // Emptying the clipboard sends a message to its owner and waits for the reply. When the owner is
+    // our window on this thread, sent messages are answered between short waits; posted ones stay queued.
+    const HWND owner = clipboard_owner_window.load();
+    if (owner && GetWindowThreadProcessId(owner, nullptr) == GetCurrentThreadId()) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                                                                      std::chrono::duration<double>(timeout_seconds.value_or(0.0)));
+        while (!clipboard_idle) {
+            if (timeout_seconds && std::chrono::steady_clock::now() >= deadline) return false;
+            guard.unlock();
+            MSG message;
+            PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+            guard.lock();
+            clipboard_idle_cv.wait_for(guard, std::chrono::milliseconds(5), [] { return clipboard_idle; });
+        }
+        return true;
+    }
+#endif
     if (!timeout_seconds) {
         clipboard_idle_cv.wait(guard, [] { return clipboard_idle; });
         return true;

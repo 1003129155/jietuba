@@ -21,11 +21,15 @@
 #include "pin/pin_manager.h"
 #include "pin/pin_window.h"
 #include "settings/tool_settings.h"
+#include "ui/tray_layout.h"
 #include "stitch/scroll_window.h"
 #include "translation/translation_manager.h"
 #include "ui/screenshot_countdown.h"
 #include "ui/screenshot_window.h"
 #include "ui/settings_ui/dialog.h"
+#include "ui/fluent_lite/cards.h"
+#include "ui/toast.h"
+#include "core/clipboard_utils.h"
 #include "ui/toolbar.h"
 #include "ui/update_dialog.h"
 #include "ui/welcome/wizard.h"
@@ -41,8 +45,10 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QPixmap>
+#include <QPointer>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QJsonArray>
 #include <QSystemTrayIcon>
 #include <QTemporaryDir>
 #include <QScreen>
@@ -187,6 +193,100 @@ private slots:
         QCOMPARE(main_app_->tray_icon, icon);
         QVERIFY(!create_fallback_app_icon().isNull());
         QVERIFY(!create_app_icon().isNull());
+    }
+
+    // The tray menu is the stored layout. By default it is the menu from before it could be arranged;
+    // otherwise hidden items are left out, a switch shown only while on follows the switch, leftover lines
+    // collapse, and Settings and Exit always end it.
+    void theTrayMenuFollowsItsLayout() {
+        auto *config = main_app_->config_manager;
+        const auto restore = qScopeGuard([this, config] {
+            config->set_tray_menu_layout(QString());
+            main_app_->set_pause_hotkeys_in_games(false);
+            main_app_->update_tray_menu();
+        });
+        main_app_->setup_tray();
+        config->set_tray_menu_layout(QString());
+        config->set_ocr_copy_directly_enabled(false);
+        config->set_barcode_copy_single_enabled(false);
+        main_app_->set_pause_hotkeys_in_games(false);
+        main_app_->update_tray_menu();
+        // An entry's text without its hotkey, "(hidden)" while not shown, "|" for a line and "pins" for the submenu.
+        const auto entries = [this] {
+            QStringList result;
+            for (auto *action : main_app_->tray_icon->contextMenu()->actions()) {
+                if (action->isSeparator()) result << "|";
+                else if (action->menu()) result << "pins";
+                else result << action->text().section('\t', 0, 0) + (action->isVisible() ? "" : " (hidden)");
+            }
+            return result;
+        };
+        const auto tray = [](const char *text) { return i18n_tr(text, "SystemTray"); };
+        QCOMPARE(entries(), (QStringList{tray("Screenshot"), tray("Delayed Screenshot"), tray("Screen Recording"), tray("Clipboard"), tray("Translation"),
+                                         tray("Screen Annotation"), "|", tray("Disable Global Hotkeys"), tray("Pause Hotkeys While Gaming"),
+                                         tray("Record Clipboard"), i18n_tr("Copy Text or Formula Results Directly", "SettingsDialog") + " (hidden)",
+                                         tray("Copy Scanned Code Directly") + " (hidden)", "|", "pins", "|", tray("Settings"), "|", tray("Exit")}));
+
+        QJsonArray layout{QJsonArray{"separator"}, QJsonArray{"pins", "show"}, QJsonArray{"separator"}, QJsonArray{"separator"},
+                          QJsonArray{"capture_ocr", "show"}, QJsonArray{"screenshot", "hide"}, QJsonArray{"pause_hotkeys_in_games", "when_on"}};
+        for (const auto &key : tray_layout::item_keys())
+            if (!QStringList{"pins", "capture_ocr", "screenshot", "pause_hotkeys_in_games"}.contains(key)) layout.append(QJsonArray{key, "hide"});
+        layout.append(QJsonArray{"separator"});
+        tray_layout::save(*config, layout);
+        main_app_->update_tray_menu();
+        // Disable Global Hotkeys is switched only here, so "hide" reads as shown while on.
+        QCOMPARE(entries(), (QStringList{"pins", "|", tray("Region Text Recognition"), tray("Pause Hotkeys While Gaming") + " (hidden)",
+                                         tray("Disable Global Hotkeys") + " (hidden)", "|", tray("Settings"), "|", tray("Exit")}));
+        QVERIFY(main_app_->tray_icon->contextMenu()->separatorsCollapsible());
+
+        // Turned on elsewhere, the switch shows the next time the menu opens; turned off there, it goes.
+        auto *menu = main_app_->tray_icon->contextMenu();
+        QAction *pause = nullptr;
+        for (auto *action : menu->actions())
+            if (action->text() == tray("Pause Hotkeys While Gaming")) pause = action;
+        QVERIFY(pause);
+        config->set_pause_hotkeys_in_games(true);
+        emit menu->aboutToShow();
+        QVERIFY(pause->isVisible() && pause->isChecked());
+        pause->trigger();
+        QVERIFY(!config->get_pause_hotkeys_in_games());
+        QVERIFY(!pause->isVisible() && !pause->isChecked());
+    }
+
+    // A click on the tray icon runs the left or middle click's action, and the tip names the click only while
+    // it takes a screenshot; a value this version does not know runs the default.
+    void clicksOnTheTrayIconRunTheirAction() {
+        auto *config = main_app_->config_manager;
+        auto *pins = PinManager::instance();
+        const auto restore = qScopeGuard([this, config, pins] {
+            config->set_tray_click_action("screenshot");
+            config->set_tray_middle_click_action("none");
+            pins->close_all();
+            main_app_->update_tray_menu();
+        });
+        main_app_->setup_tray();
+        pins->create_pin(solid(QSize(60, 40)), QPoint(100, 100), config);
+        QVERIFY(!pins->all_hidden());
+        config->set_tray_middle_click_action("toggle_pins");
+        emit main_app_->tray_icon->activated(QSystemTrayIcon::MiddleClick);
+        QVERIFY(pins->all_hidden());
+        emit main_app_->tray_icon->activated(QSystemTrayIcon::MiddleClick);
+        QVERIFY(!pins->all_hidden());
+        // Unknown: the middle click's default, nothing.
+        config->set_tray_middle_click_action("from_a_later_version");
+        emit main_app_->tray_icon->activated(QSystemTrayIcon::MiddleClick);
+        QVERIFY(!pins->all_hidden());
+        config->set_tray_click_action("toggle_pins");
+        emit main_app_->tray_icon->activated(QSystemTrayIcon::Trigger);
+        QVERIFY(pins->all_hidden());
+        pins->set_all_hidden(false);
+
+        config->set_tray_click_action("none");
+        main_app_->update_tray_menu();
+        QCOMPARE(main_app_->tray_icon->toolTip(), i18n_tr("jietuba", "MainApp"));
+        config->set_tray_click_action("screenshot");
+        main_app_->update_tray_menu();
+        QCOMPARE(main_app_->tray_icon->toolTip(), i18n_tr("jietuba - Click to screenshot", "MainApp"));
     }
 
     // A release downloaded in the background is announced in the tray; clicking that balloon, and
@@ -473,20 +573,205 @@ private slots:
         auto *config = main_app_->config_manager;
         config->set_app_setting("global_hotkeys_disabled", false);
         config->set_global_hotkeys("pin_clipboard", {"ctrl+alt+shift+f15", "", "", ""});
+        config->set_global_hotkeys("screen_annotation", {"", "ctrl+alt+shift+f16", "", ""});
         main_app_->update_hotkey();
         QVERIFY(ShortcutManager::instance()->has_registered_hotkeys());
         QVERIFY(!system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F15));
+        QVERIFY(!system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F16));
         main_app_->set_global_hotkeys_disabled(true);
         QVERIFY(config->get_app_setting("global_hotkeys_disabled").toBool());
         QVERIFY(ShortcutManager::instance()->global_hotkeys_suppressed());
         QVERIFY(system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F15));
+        QVERIFY(system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F16));
         // Kept to be applied again, so turning the switch off needs no re-registration.
         QVERIFY(ShortcutManager::instance()->has_registered_hotkeys());
         main_app_->set_global_hotkeys_disabled(false);
         QVERIFY(!ShortcutManager::instance()->global_hotkeys_suppressed());
         QVERIFY(!system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F15));
+        QVERIFY(!system_can_register(MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F16));
+        config->set_global_hotkeys("screen_annotation", {"", "", "", ""});
         config->set_global_hotkeys("pin_clipboard", {"", "", "", ""});
         main_app_->update_hotkey();
+    }
+
+    // The full-screen hotkey is taken by the hook first and, while its switch is on, stays through a
+    // game pause; the switch saved from the settings re-registers it, and the user's pause still stops it.
+    void theFullScreenHotkeyWorksInGamesAsItsSwitchSays() {
+        auto *config = main_app_->config_manager;
+        constexpr UINT HYPER = MOD_CONTROL | MOD_ALT | MOD_SHIFT;
+        const auto restore = qScopeGuard([this, config] {
+            main_app_->hotkey_system->set_game_mode_suppressed(false);
+            config->set_fullscreen_capture_in_games(true);
+            config->set_global_hotkeys("fullscreen_capture", {"", "", "", ""});
+            main_app_->update_hotkey();
+        });
+        config->set_global_hotkeys("fullscreen_capture", {"", "", "ctrl+alt+shift+f17", ""});
+        main_app_->update_hotkey();
+        QVERIFY(!system_can_register(HYPER, VK_F17));
+        QTRY_VERIFY(input_hub()->native->hooks_installed());
+        main_app_->hotkey_system->set_game_mode_suppressed(true);
+        QVERIFY(!system_can_register(HYPER, VK_F17));
+        QVERIFY(input_hub()->native->hooks_installed());
+        main_app_->set_global_hotkeys_disabled(true);
+        QVERIFY(system_can_register(HYPER, VK_F17));
+        main_app_->set_global_hotkeys_disabled(false);
+        QVERIFY(!system_can_register(HYPER, VK_F17));
+        main_app_->preload_settings();
+        auto *window = main_app_->settings_window.data();
+        window->build_all_pages();
+        auto *toggle = qobject_cast<SwitchSettingCard *>(window->behavior_control("fullscreen_capture_in_games"));
+        QVERIFY(toggle);
+        toggle->setChecked(false);
+        window->apply_settings();
+        QVERIFY(!config->get_fullscreen_capture_in_games());
+        QVERIFY(system_can_register(HYPER, VK_F17));
+        toggle->setChecked(true);
+        window->apply_settings();
+        QVERIFY(!system_can_register(HYPER, VK_F17));
+    }
+
+    // The full-screen hotkey runs the action chosen on the capture page: only "copy" saves as auto-save
+    // says; "copy only" and "pin" never save, "copy and save" and "save" always do, and "edit" opens the
+    // capture over the screen. Only the edit has no sound; a value nobody chose copies.
+    void theFullScreenHotkeyRunsTheChosenAction() {
+        auto *config = main_app_->config_manager;
+        std::atomic<int> sounds{0};
+        set_capture_sound_for_test([&sounds] { ++sounds; });
+        const QString folder = config->get_screenshot_save_path();
+        const auto restore = qScopeGuard([config, folder] {
+            set_capture_sound_for_test({});
+            config->set_fullscreen_capture_action("copy");
+            config->set_fullscreen_capture_toast(false);
+            config->set_screenshot_save_enabled(false);
+            config->set_screenshot_pin_save_enabled(false);
+            config->set_screenshot_save_path(folder);
+        });
+        QVERIFY(!config->get_screenshot_save_enabled());
+        QDir(config->get_screenshot_save_path()).removeRecursively();
+        const auto saved = [config] { return QDir(config->get_screenshot_save_path()).entryList(QDir::Files).size(); };
+        const auto run = [this, config](const QString &action) {
+            config->set_fullscreen_capture_action(action);
+            main_app_->capture_full_screen();
+        };
+        const auto copy = [&](const QString &action, qsizetype files) {
+            run(action);
+            QTRY_VERIFY(!main_app_->quick_capture->busy());
+            QVERIFY(wait_for_clipboard_writes(5.0));
+            QTRY_COMPARE(saved(), files);
+            QCOMPARE(PinManager::instance()->count(), 0);
+        };
+        copy("copy", 0);
+        copy("unknown", 0);
+        copy("copy_only", 0);
+        copy("copy_save", 1);
+        QVERIFY(!config->get_screenshot_save_enabled());
+        config->set_screenshot_save_enabled(true);
+        config->set_screenshot_pin_save_enabled(true);
+        copy("copy", 2);
+        copy("copy_only", 2);
+        // With its message on, the save is reported in the screen's bottom right, as the copies are,
+        // not beside the cursor.
+        auto *screen = QGuiApplication::screenAt(QCursor::pos());
+        QVERIFY(screen);
+        const QRect area = screen->availableGeometry();
+        QCursor::setPos(area.topLeft() + QPoint(40, 40));
+        config->set_fullscreen_capture_toast(true);
+        run("quick_save");
+        QTRY_VERIFY(!main_app_->quick_capture->busy());
+        QTRY_COMPARE(saved(), 3);
+        const auto saved_toast = [] {
+            for (auto *widget : QApplication::topLevelWidgets())
+                if (auto *toast = qobject_cast<Toast *>(widget); toast && toast->isVisible()) return toast;
+            return static_cast<Toast *>(nullptr);
+        };
+        QTRY_VERIFY(saved_toast());
+        QCOMPARE(saved_toast()->label->text(), i18n_tr("Screenshot saved", "ActionTools"));
+        const auto in_the_corner = [&](Toast *toast) {
+            return area.contains(toast->geometry()) && toast->geometry().right() > area.center().x() && toast->geometry().bottom() > area.center().y();
+        };
+        QVERIFY(in_the_corner(saved_toast()));
+        config->set_fullscreen_capture_toast(false);
+        // A save that writes nothing is reported in the same corner whatever the message switch says, and asks nothing.
+        QFile blocker(QDir(folder).filePath("blocker"));
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        blocker.close();
+        config->set_screenshot_save_path(blocker.fileName() + "/shots");
+        run("quick_save");
+        QTRY_VERIFY(!main_app_->quick_capture->busy());
+        const QString not_saved = i18n_tr("Not saved: cannot create the save folder", "MainApp");
+        QTRY_VERIFY(saved_toast() && saved_toast()->label->text() == not_saved);
+        QVERIFY(in_the_corner(saved_toast()));
+        QVERIFY(!QApplication::activeModalWidget());
+        // Not left for the next test, which counts the messages shown.
+        saved_toast()->close();
+        config->set_screenshot_save_path(folder);
+        QVERIFY(blocker.remove());
+        run("pin");
+        QTRY_COMPARE(PinManager::instance()->count(), 1);
+        QTRY_VERIFY(!main_app_->quick_capture->busy());
+        QTest::qWait(300);
+        QCOMPARE(saved(), 3);
+        QCOMPARE(sounds.load(), 9);
+        run("edit");
+        QTRY_VERIFY(main_app_->screenshot_window && main_app_->screenshot_window->session_active());
+        QCOMPARE(sounds.load(), 9);
+    }
+
+    // Taken at once with no capture window and copied; the sound plays as the screen is taken and the
+    // message, when on, sits in the captured screen's bottom right.
+    void theFullScreenHotkeyCopiesWithItsSoundAndMessage() {
+        auto *config = main_app_->config_manager;
+        std::atomic<int> sounds{0};
+        set_capture_sound_for_test([&sounds] { ++sounds; });
+        const auto restore = qScopeGuard([config] {
+            set_capture_sound_for_test({});
+            config->set_fullscreen_capture_sound(true);
+            config->set_fullscreen_capture_toast(false);
+        });
+        const auto toasts = [] {
+            QList<Toast *> visible;
+            for (auto *widget : QApplication::topLevelWidgets())
+                if (auto *toast = qobject_cast<Toast *>(widget); toast && toast->isVisible()) visible << toast;
+            return visible;
+        };
+        QVERIFY(config->get_fullscreen_capture_sound());
+        QVERIFY(!config->get_fullscreen_capture_toast());
+        const DWORD before = GetClipboardSequenceNumber();
+        main_app_->capture_full_screen();
+        QVERIFY(!main_app_->screenshot_window);
+        QTRY_COMPARE(sounds.load(), 1);
+        QTRY_VERIFY(!main_app_->quick_capture->busy());
+        QVERIFY(!main_app_->screenshot_window);
+        QVERIFY(toasts().isEmpty());
+        config->set_fullscreen_capture_sound(false);
+        config->set_fullscreen_capture_toast(true);
+        main_app_->capture_full_screen();
+        QTRY_COMPARE(toasts().size(), 1);
+        QTRY_VERIFY(!main_app_->quick_capture->busy());
+        QCOMPARE(sounds.load(), 1);
+        auto *toast = toasts().first();
+        QCOMPARE(toast->label->text(), i18n_tr("Screenshot copied", "ActionTools"));
+        auto *screen = QGuiApplication::screenAt(QCursor::pos());
+        QVERIFY(screen);
+        const QRect area = screen->availableGeometry();
+        QVERIFY(area.contains(toast->geometry()));
+        QVERIFY(toast->geometry().right() > area.center().x() && toast->geometry().bottom() > area.center().y());
+        // Pressed again while it shows, the message is closed before the screen is taken and shown again after.
+        QPointer<Toast> shown(toast);
+        main_app_->capture_full_screen();
+        QVERIFY(!shown || !shown->isVisible());
+        QTRY_VERIFY(!main_app_->quick_capture->busy());
+        QTRY_COMPARE(toasts().size(), 1);
+        QVERIFY(wait_for_clipboard_writes(5.0));
+        const QImage copied = QApplication::clipboard()->image();
+        QVERIFY(GetClipboardSequenceNumber() != before);
+        const QSize pixels = (QSizeF(screen->geometry().size()) * screen->devicePixelRatio()).toSize();
+        QVERIFY2(std::abs(copied.width() - pixels.width()) <= 1 && std::abs(copied.height() - pixels.height()) <= 1, qPrintable(QString("%1x%2").arg(copied.width()).arg(copied.height())));
+        // A normal capture started while it shows closes it before the screen is taken.
+        shown = toasts().first();
+        main_app_->start_screenshot();
+        QVERIFY(!shown || !shown->isVisible());
+        QTRY_VERIFY(main_app_->screenshot_window && main_app_->screenshot_window->session_active());
     }
 
     void settingsArePreloadedOnceAndApplyingKeepsTheWindow() {
@@ -966,6 +1251,16 @@ private slots:
         const QString text = QString::fromUtf8(crash_log.readAll());
         QVERIFY(text.contains("ThrowingTask"));
         QVERIFY(text.contains("thrown by a background task"));
+    }
+
+    // Quitting waits for the last copy on this thread, which owns the clipboard after the copy before
+    // it; the write needs that owner to answer while the wait goes on.
+    void theLastCopyLandsWhileQuittingWaitsForIt() {
+        QVERIFY(deliver_image_async(solid(QSize(12, 9)), true));
+        QVERIFY(wait_for_clipboard_writes(5.0));
+        QVERIFY(deliver_image_async(solid(QSize(16, 10)), true));
+        QVERIFY(wait_for_clipboard_writes(5.0));
+        QCOMPARE(QApplication::clipboard()->image().size(), QSize(16, 10));
     }
 
     // The screen annotation: its hotkey registers, the tray entry starts and ends it and shows whether it

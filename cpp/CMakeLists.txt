@@ -31,7 +31,7 @@ set_target_properties(jietuba_lib PROPERTIES AUTORCC ON)
 # The interface catalogs are embedded as they are edited; XmlTranslator reads them.
 file(GLOB JIETUBA_TRANSLATION_FILES CONFIGURE_DEPENDS resources/translations/*.xml)
 qt_add_resources(jietuba_lib "jietuba_runtime_resources" PREFIX "/" BASE resources
-    FILES resources/core/log_translations.json ${JIETUBA_TRANSLATION_FILES})
+    FILES resources/core/log_translations.json resources/sounds/shutter.wav ${JIETUBA_TRANSLATION_FILES})
 # The repository's svg/ is embedded as :/svg.
 file(GLOB_RECURSE JIETUBA_SVG_FILES CONFIGURE_DEPENDS ${JIETUBA_REPO_ROOT}/svg/*.svg ${JIETUBA_REPO_ROOT}/svg/*.json)
 qt_add_resources(jietuba_lib "jietuba_svg_resources" PREFIX "/" BASE ${JIETUBA_REPO_ROOT}
@@ -41,7 +41,7 @@ target_include_directories(jietuba_lib PUBLIC src)
 target_compile_definitions(jietuba_lib PUBLIC NOMINMAX)
 target_link_libraries(jietuba_lib PUBLIC Qt6::Widgets Qt6::Svg)
 if(WIN32)
-    target_link_libraries(jietuba_lib PUBLIC user32 gdi32 shell32 shcore dwmapi dwrite ole32 oleaut32 oleacc winhttp version secur32)
+    target_link_libraries(jietuba_lib PUBLIC user32 gdi32 shell32 shcore dwmapi dwrite ole32 oleaut32 oleacc winhttp version secur32 winmm)
     # The Windows Runtime activation the C++/WinRT headers in the Windows SDK call (core/startup_task).
     target_link_libraries(jietuba_lib PUBLIC runtimeobject)
 endif()
@@ -113,7 +113,7 @@ add_custom_command(OUTPUT ${JIETUBA_NATIVE_LIB}
     COMMAND ${CARGO_EXECUTABLE} build --release --locked ${JIETUBA_NATIVE_CARGO_TARGET}
         --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/native/Cargo.toml
         --target-dir ${JIETUBA_NATIVE_TARGET_DIR}
-    DEPENDS ${JIETUBA_NATIVE_INPUTS}
+    DEPENDS ${JIETUBA_NATIVE_INPUTS} ${JIETUBA_RUST_LIBS}/ppocr_rust/catalog.json
     COMMENT "Building native Rust libraries"
     VERBATIM)
 add_custom_target(jietuba_native DEPENDS ${JIETUBA_NATIVE_LIB})
@@ -438,7 +438,9 @@ if(BUILD_TESTING)
                  wizardMouseGridFitsEveryLanguage wizardFinishPageFitsEveryLanguage
                  longScreenshotMousePageFitsEveryLanguage fileNameDialogFitsEveryLanguageAndFollowsWindowScale fileNameDialogDoesNotMoveWhileTyping
                  fileNameDialogErrorsStayVisibleAndKeepPastedText choiceCardsFitEveryLanguage explorerMenuCardFitsEveryLanguageAtEveryScale
-                 settingsStyleDialogsFitEveryLanguage autostartCardFitsEveryLanguage theEngineStatusDotIsCentredOnItsText)
+                 settingsStyleDialogsFitEveryLanguage autostartCardFitsEveryLanguage theEngineStatusDotIsCentredOnItsText
+                 globalHotkeyRowsAndDialogFitEveryLanguage smartSelectionExclusionFitsEveryLanguage
+                 fullScreenCaptureActionFitsEveryLanguageAtEveryScale dropdownsShowEachEntryWholeInEveryLanguage)
         set_tests_properties(settings_window_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
         add_test(NAME settings_nav_desktop COMMAND jietuba_settings_window_tests -o ${JIETUBA_TEST_REPORTS}/settings_nav_desktop.txt,txt -platform windows
                  navigationFitsEveryLanguageAtEveryScale)
@@ -509,6 +511,9 @@ if(BUILD_TESTING)
         # The translation bar's words in every language, measured with the desktop's fonts.
         add_test(NAME translation_panel_desktop COMMAND jietuba_ui_widgets_tests -o ${JIETUBA_TEST_REPORTS}/translation_panel_desktop.txt,txt -platform windows theTranslationBarFitsEveryLanguage)
         set_tests_properties(translation_panel_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
+        # The save messages' corner toast in every language, measured with the desktop's fonts.
+        add_test(NAME save_toast_desktop COMMAND jietuba_ui_widgets_tests -o ${JIETUBA_TEST_REPORTS}/save_toast_desktop.txt,txt -platform windows saveMessagesFitTheToastInEveryLanguage)
+        set_tests_properties(save_toast_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
     endif()
     qt_add_executable(jietuba_save_image_dialog_tests tests/test_save_image_dialog.cpp)
     target_link_libraries(jietuba_save_image_dialog_tests PRIVATE jietuba_lib Qt6::Test)
@@ -556,6 +561,9 @@ if(BUILD_TESTING)
     target_link_libraries(jietuba_ocr_bands_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME ocr_bands COMMAND jietuba_ocr_bands_tests -o ${JIETUBA_TEST_REPORTS}/ocr_bands.txt,txt)
     set_tests_properties(ocr_bands PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    qt_add_executable(jietuba_formula_tests tests/test_formula_recognizer.cpp)
+    target_link_libraries(jietuba_formula_tests PRIVATE jietuba_lib Qt6::Test)
+    add_test(NAME formula_recognizer COMMAND jietuba_formula_tests -o ${JIETUBA_TEST_REPORTS}/formula_recognizer.txt,txt)
     qt_add_executable(jietuba_ppocr_models_tests tests/test_ppocr_models.cpp)
     target_link_libraries(jietuba_ppocr_models_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME ppocr_models COMMAND jietuba_ppocr_models_tests -o ${JIETUBA_TEST_REPORTS}/ppocr_models.txt,txt)
@@ -674,6 +682,10 @@ if(BUILD_TESTING)
         if(target MATCHES "_tests$" OR target STREQUAL "jietuba_paragraph_tool" OR target STREQUAL "jietuba_table_tool" OR target STREQUAL "jietuba_ui_gallery")
             target_link_libraries(${target} PRIVATE jietuba_test_sandbox)
             add_dependencies(${target} jietuba_native)
+            if(MSVC)
+                # Without optimisation (the coverage build) the larger test files pass the default section limit.
+                target_compile_options(${target} PRIVATE /bigobj)
+            endif()
             if(WIN32)
                 set_target_properties(${target} PROPERTIES TEST_LAUNCHER "$<TARGET_FILE:jietuba_test_launcher>")
                 add_dependencies(${target} jietuba_test_launcher)

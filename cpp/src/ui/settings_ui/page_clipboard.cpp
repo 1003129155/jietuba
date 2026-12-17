@@ -1,4 +1,5 @@
 #include "clipboard/core/manager.h"
+#include "clipboard/core/storage_move.h"
 #include "clipboard/ui/theme/themes.h"
 #include "clipboard/ui/windows/clipboard_window.h"
 #include "core/logger.h"
@@ -18,7 +19,6 @@
 #include <QApplication>
 #include <QDesktopServices>
 #include <QDir>
-#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QMenu>
@@ -69,13 +69,18 @@ QString calc_clipboard_storage_size() {
     return format_size(total);
 }
 
-QString get_clipboard_db_path(SettingsDialog *dialog) {
+// The open database's path; while it is unavailable, the path it fails to open.
+QString clipboard_db_path() {
     auto &cm = ClipboardManager::instance();
-    if (cm.is_available()) {
-        const QString path = cm.get_db_path().value_or(QString());
+    return cm.get_db_path().value_or(cm.configured_db_path());
+}
+
+QString get_clipboard_db_path(SettingsDialog *dialog) {
+    if (ClipboardManager::instance().is_available()) {
+        const QString path = clipboard_db_path();
         return path.isEmpty() ? dialog->tr_text("Unknown") : path;
     }
-    return dialog->tr_text("Clipboard module not available");
+    return QString("%1 (%2)").arg(clipboard_db_path(), dialog->tr_text("Clipboard module not available"));
 }
 
 void manage_special_paste(SettingsDialog *dialog) {
@@ -128,161 +133,20 @@ void refresh_open_clipboard_windows() {
         if (auto *window = qobject_cast<clipboard::ClipboardWindow *>(widget)) window->request_data_refresh("Clipboard storage");
 }
 
-bool remove_path_if_exists(const QString &path) {
-    const QFileInfo info(path);
-    if (info.isDir() && !info.isSymLink()) return QDir(path).removeRecursively();
-    if (info.exists() || info.isSymLink()) return QFile::remove(path);
-    return true;
+// The old files stay available until the backend and its saved location agree.
+bool activate_moved_storage(const QString &path) {
+    auto &cm = ClipboardManager::instance();
+    if (!cm.reset_storage(path)) return false;
+    auto *config = get_tool_settings_manager();
+    const auto previous = config->get_clipboard_db_path();
+    config->set_clipboard_db_path(path);
+    if (config->qsettings.sync() && config->get_clipboard_db_path() == path) return true;
+    config->set_clipboard_db_path(previous);
+    config->qsettings.sync();
+    cm.release_storage();
+    return false;
 }
 
-struct MoveTexts {
-    QString finalizing, complete, no_files, moving;
-};
-
-// Copies the database and images into a staging folder under the target, swaps them in
-// (restoring what was there on failure) and removes the source. Runs on a worker thread;
-// progress(percent, text) is called from it.
-class ClipboardStorageMover {
-public:
-    ClipboardStorageMover(const QString &source_db_path, const QString &target_dir, MoveTexts texts)
-        : source_db_path_(absolute_path(source_db_path)), target_dir_(absolute_path(target_dir)), texts_(std::move(texts)) {}
-
-    std::function<void(int, const QString &)> progress;
-    // (new database path, cleanup error) on success; the message on failure.
-    std::function<void(const QString &, const QString &)> completed;
-    std::function<void(const QString &)> failed;
-
-    void run() {
-        const QString staging_dir = path_join(target_dir_, ".clipboard_migration_tmp");
-        const QString target_db_path = path_join(target_dir_, "clipboard.db");
-        try {
-            const auto payload = collect_payload();
-            qint64 total_bytes = 0;
-            for (const auto &entry : payload) total_bytes += entry.size;
-            qint64 copied = 0;
-            if (QFileInfo::exists(staging_dir)) QDir(staging_dir).removeRecursively();
-            if (!QDir().mkpath(staging_dir)) throw std::runtime_error(("Cannot create " + staging_dir).toStdString());
-            for (const auto &entry : payload) copied += copy_file(entry.source, path_join(staging_dir, entry.relative_target), total_bytes, copied, entry.size);
-
-            progress(99, texts_.finalizing);
-            replace_target_from_staging(staging_dir);
-            QString cleanup_error;
-            try {
-                remove_source_payload();
-            } catch (const std::exception &e) {
-                cleanup_error = QString::fromUtf8(e.what());
-            }
-            progress(100, texts_.complete);
-            completed(target_db_path, cleanup_error);
-        } catch (const std::exception &e) {
-            if (QFileInfo::exists(staging_dir)) QDir(staging_dir).removeRecursively();
-            failed(QString::fromUtf8(e.what()));
-        }
-    }
-
-private:
-    struct Entry {
-        QString source;
-        QString relative_target;
-        qint64 size;
-    };
-
-    QList<Entry> collect_payload() const {
-        QList<Entry> payload;
-        for (const char *suffix : {"", "-wal", "-shm"}) {
-            const QFileInfo info(source_db_path_ + suffix);
-            if (info.isFile()) payload.append({info.filePath(), QString("clipboard.db") + suffix, info.size()});
-        }
-        const QString images_dir = path_join(parent_dir(source_db_path_), "images");
-        if (QFileInfo(images_dir).isDir()) {
-            QDirIterator it(images_dir, QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
-            while (it.hasNext()) {
-                const QFileInfo info(it.next());
-                const QString rel = QDir::toNativeSeparators(QDir(images_dir).relativeFilePath(info.filePath()));
-                payload.append({QDir::toNativeSeparators(info.filePath()), path_join("images", rel), info.size()});
-            }
-        }
-        if (payload.isEmpty()) throw std::runtime_error(texts_.no_files.toStdString());
-        return payload;
-    }
-
-    qint64 copy_file(const QString &source, const QString &destination, qint64 total_bytes, qint64 copied_before, qint64 file_size) {
-        QDir().mkpath(parent_dir(destination));
-        QFile src(source), dst(destination);
-        if (!src.open(QIODevice::ReadOnly)) throw std::runtime_error((src.errorString() + ": " + source).toStdString());
-        if (!dst.open(QIODevice::WriteOnly | QIODevice::Truncate)) throw std::runtime_error((dst.errorString() + ": " + destination).toStdString());
-        qint64 copied_file = 0;
-        while (true) {
-            const QByteArray chunk = src.read(1024 * 1024);
-            if (chunk.isEmpty()) break;
-            if (dst.write(chunk) != chunk.size()) throw std::runtime_error((dst.errorString() + ": " + destination).toStdString());
-            copied_file += chunk.size();
-            const qint64 done = copied_before + copied_file;
-            const int percent = total_bytes ? static_cast<int>(done * 98 / total_bytes) : 98;
-            progress(std::max(0, std::min(percent, 98)), QString(texts_.moving).replace("{done}", format_size(done)).replace("{total}", format_size(total_bytes)));
-        }
-        dst.close();
-        // shutil.copystat: keep the times
-        QFile stamped(destination);
-        if (stamped.open(QIODevice::ReadWrite)) {
-            const QFileInfo info(source);
-            stamped.setFileTime(info.lastModified(), QFileDevice::FileModificationTime);
-            stamped.setFileTime(info.lastRead(), QFileDevice::FileAccessTime);
-        }
-        return file_size;
-    }
-
-    void replace_target_from_staging(const QString &staging_dir) {
-        QDir().mkpath(target_dir_);
-        const QString backup_dir = path_join(target_dir_, ".clipboard_migration_backup");
-        const QStringList target_names{"clipboard.db", "clipboard.db-wal", "clipboard.db-shm", "images"};
-        const QStringList staging_names = QDir(staging_dir).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
-        if (QFileInfo::exists(backup_dir)) QDir(backup_dir).removeRecursively();
-        QDir().mkpath(backup_dir);
-        auto cleanup = [&] {
-            QDir(staging_dir).removeRecursively();
-            QDir(backup_dir).removeRecursively();
-        };
-        try {
-            for (const auto &name : target_names) {
-                const QString path = path_join(target_dir_, name);
-                if (QFileInfo::exists(path) && !QDir().rename(path, path_join(backup_dir, name)))
-                    throw std::runtime_error(("Cannot move " + path).toStdString());
-            }
-            try {
-                for (const auto &name : staging_names)
-                    if (!QDir().rename(path_join(staging_dir, name), path_join(target_dir_, name)))
-                        throw std::runtime_error(("Cannot move " + path_join(staging_dir, name)).toStdString());
-            } catch (...) {
-                for (const auto &name : staging_names) remove_path_if_exists(path_join(target_dir_, name));
-                for (const auto &name : QDir(backup_dir).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System))
-                    QDir().rename(path_join(backup_dir, name), path_join(target_dir_, name));
-                throw;
-            }
-        } catch (...) {
-            cleanup();
-            throw;
-        }
-        cleanup();
-    }
-
-    void remove_source_payload() {
-        const QString source_dir = parent_dir(source_db_path_);
-        if (target_dir_.compare(absolute_path(source_dir), Qt::CaseInsensitive) == 0) return;
-        for (const char *suffix : {"", "-wal", "-shm"}) {
-            const QString path = source_db_path_ + suffix;
-            if (QFileInfo::exists(path) && !QFile::remove(path)) throw std::runtime_error(("Cannot remove " + path).toStdString());
-        }
-        const QString images_dir = path_join(source_dir, "images");
-        if (QFileInfo(images_dir).isDir() && !QDir(images_dir).removeRecursively()) throw std::runtime_error(("Cannot remove " + images_dir).toStdString());
-    }
-
-    QString source_db_path_;
-    QString target_dir_;
-    MoveTexts texts_;
-};
-
-// The storage is reopened even when the window that asked is gone, so the clipboard is never left released.
 void on_clipboard_move_completed(QWidget *parent, QProgressDialog *progress, const QString &new_db_path, const QString &cleanup_error,
                                  const std::function<void(const QString &)> &on_changed) {
     if (progress) {
@@ -290,20 +154,14 @@ void on_clipboard_move_completed(QWidget *parent, QProgressDialog *progress, con
         progress->close();
         progress->deleteLater();
     }
-    get_tool_settings_manager()->set_clipboard_db_path(new_db_path);
-    const bool reopened = ClipboardManager::instance().reset_storage(new_db_path);
-    if (reopened) refresh_open_clipboard_windows();
+    refresh_open_clipboard_windows();
     if (!parent) return;
-    if (reopened) {
-        on_changed(new_db_path);
-        if (!cleanup_error.isEmpty())
-            show_warning_dialog(parent, settings_tr("Success"),
-                                settings_tr("Clipboard data location changed successfully, but the old files are still in use and could not be deleted. You "
-                                            "can remove them after restarting the app.\n{error}")
-                                    .replace("{error}", cleanup_error));
-    } else {
-        show_warning_dialog(parent, settings_tr("Error"), settings_tr("Clipboard data moved, but reopening the database failed. Please restart the app."));
-    }
+    on_changed(new_db_path);
+    if (!cleanup_error.isEmpty())
+        show_warning_dialog(parent, settings_tr("Success"),
+                            settings_tr("Clipboard data location changed successfully, but the old files are still in use and could not be deleted. You "
+                                        "can remove them after restarting the app.\n{error}")
+                                .replace("{error}", cleanup_error));
 }
 
 void on_clipboard_move_failed(QWidget *parent, QProgressDialog *progress, const QString &old_db_path, const QString &message) {
@@ -315,12 +173,17 @@ void on_clipboard_move_failed(QWidget *parent, QProgressDialog *progress, const 
     if (parent) show_warning_dialog(parent, settings_tr("Error"), message);
 }
 
-// Opens the database already in the target folder; nothing is copied or deleted on either side.
+// Opens the database already in the target folder (a new one when it holds none); nothing is copied or deleted
+// on either side. An empty current_db_path means no database was open, so there is nothing to restore.
 void switch_clipboard_data_location(QWidget *parent, const QString &current_db_path, const QString &target_dir,
                                     const std::function<void(const QString &)> &on_changed) {
     auto &cm = ClipboardManager::instance();
     const QString new_db_path = path_join(absolute_path(target_dir), "clipboard.db");
     if (!cm.reset_storage(new_db_path)) {
+        if (current_db_path.isEmpty()) {
+            show_warning_dialog(parent, settings_tr("Error"), settings_tr("Cannot open the clipboard data in the selected folder."));
+            return;
+        }
         cm.reset_storage(current_db_path);
         show_warning_dialog(parent, settings_tr("Error"), settings_tr("Cannot open the clipboard data in the selected folder. The current data is still in use."));
         return;
@@ -334,7 +197,9 @@ void switch_clipboard_data_location(QWidget *parent, const QString &current_db_p
 QThread *change_clipboard_data_location(QWidget *parent, std::function<void(const QString &)> on_changed) {
     auto &cm = ClipboardManager::instance();
     if (!cm.is_available()) {
-        show_warning_dialog(parent, settings_tr("Error"), settings_tr("Clipboard module not available"));
+        // The database failed to open: there is no data to move, so the chosen folder is simply opened.
+        const QString target_dir = get_existing_directory(parent, settings_tr("Choose Clipboard Data Folder"), parent_dir(cm.configured_db_path()));
+        if (!target_dir.isEmpty()) switch_clipboard_data_location(parent, {}, target_dir, on_changed);
         return nullptr;
     }
     const QString current_db_path = cm.get_db_path().value_or(QString());
@@ -374,6 +239,11 @@ QThread *change_clipboard_data_location(QWidget *parent, std::function<void(cons
         if (choice.toString() != "replace") return nullptr;
     }
 
+    // A capture still being written would be cut off by the copy; one arriving before the watcher stops is dropped.
+    if (!cm.pause_for_update()) {
+        show_warning_dialog(parent, settings_tr("Error"), settings_tr("Clipboard content is still being saved. Try again in a moment."));
+        return nullptr;
+    }
     close_open_clipboard_windows();
     if (!cm.release_storage()) {
         show_warning_dialog(parent, settings_tr("Error"), settings_tr("Failed to close the current clipboard database."));
@@ -389,32 +259,35 @@ QThread *change_clipboard_data_location(QWidget *parent, std::function<void(cons
     progress->setMinimumDuration(0);
     progress->show();
 
-    auto mover = std::make_shared<ClipboardStorageMover>(
-        current_db_path, target_dir,
-        MoveTexts{settings_tr("Finalizing migration..."), settings_tr("Migration complete."), settings_tr("No clipboard data files were found to move."),
-                  settings_tr("Moving clipboard data... {done} / {total}")});
-    QPointer<QProgressDialog> progress_guard(progress);
-    QPointer<QWidget> parent_guard(parent);
-    // The worker's calls are queued to the application object and run on the GUI thread.
-    mover->progress = [progress_guard](int value, const QString &text) {
-        QMetaObject::invokeMethod(qApp, [progress_guard, value, text] {
+    const QPointer<QProgressDialog> progress_guard(progress);
+    const QPointer<QWidget> parent_guard(parent);
+    const auto moving = settings_tr("Moving clipboard data... {done} / {total}");
+    const auto finalizing = settings_tr("Finalizing migration...");
+    const auto report = [progress_guard, moving, finalizing](qint64 done, qint64 total) {
+        const int percent = done >= total ? 99 : static_cast<int>(98.0 * done / total);
+        const QString text = done >= total ? finalizing : QString(moving).replace("{done}", format_size(done)).replace("{total}", format_size(total));
+        QMetaObject::invokeMethod(qApp, [progress_guard, percent, text] {
             if (!progress_guard) return;
-            progress_guard->setValue(value);
             progress_guard->setLabelText(text);
+            progress_guard->setValue(percent);
         }, Qt::QueuedConnection);
     };
-    mover->completed = [parent_guard, progress_guard, on_changed](const QString &new_path, const QString &cleanup_error) {
-        QMetaObject::invokeMethod(qApp, [parent_guard, progress_guard, new_path, cleanup_error, on_changed] {
-            on_clipboard_move_completed(parent_guard, progress_guard, new_path, cleanup_error, on_changed);
-        }, Qt::QueuedConnection);
+    // Only the GUI thread owns the settings and watcher. The worker must know
+    // whether to roll back before either the backups or the source can be removed.
+    const auto activate = [](const QString &path) {
+        bool ok = false;
+        QMetaObject::invokeMethod(qApp, [&] { ok = activate_moved_storage(path); }, Qt::BlockingQueuedConnection);
+        return ok;
     };
-    mover->failed = [parent_guard, progress_guard, current_db_path](const QString &message) {
-        QMetaObject::invokeMethod(qApp, [parent_guard, progress_guard, current_db_path, message] {
-            on_clipboard_move_failed(parent_guard, progress_guard, current_db_path, message);
+    QThread *worker = QThread::create([=] {
+        const auto result = clipboard::move_storage(current_db_path, target_dir_norm, activate, report);
+        QMetaObject::invokeMethod(qApp, [=] {
+            if (result.committed)
+                on_clipboard_move_completed(parent_guard, progress_guard, path_join(target_dir_norm, "clipboard.db"), result.error, on_changed);
+            else
+                on_clipboard_move_failed(parent_guard, progress_guard, current_db_path, result.error);
         }, Qt::QueuedConnection);
-    };
-    // Not parented to the window: destroying a running thread with it would abort the process.
-    QThread *worker = QThread::create([mover] { mover->run(); });
+    });
     QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
     worker->start();
     return worker;
@@ -638,7 +511,7 @@ PageBuild create_clipboard_page(SettingsDialog *dialog) {
         });
     });
     auto *open_folder_btn = new PushButton(dialog->tr_text("Open"), storage_card->controlContainer);
-    QObject::connect(open_folder_btn, &QPushButton::clicked, dialog, [dialog] { open_clipboard_data_folder(dialog, get_clipboard_db_path(dialog)); });
+    QObject::connect(open_folder_btn, &QPushButton::clicked, dialog, [dialog] { open_clipboard_data_folder(dialog, clipboard_db_path()); });
     storage_card->addControl(change_folder_btn);
     storage_card->addControl(open_folder_btn);
     grp_data->addSettingCard(storage_card);

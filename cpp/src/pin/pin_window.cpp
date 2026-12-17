@@ -1235,19 +1235,22 @@ void PinWindow::stop_overlay_translation() {
     if (overlay_translation_) overlay_translation_->stop();
 }
 
+bool PinWindow::annotations_shown() const {
+    auto *background = canvas && canvas->scene ? canvas->scene->background : nullptr;
+    if (!background || annotations_hidden_) return false;
+    const auto items = canvas->scene->items();
+    return std::any_of(items.cbegin(), items.cend(), [background](QGraphicsItem *item) { return item != background && item->isVisible(); });
+}
+
 QImage PinWindow::recognition_image() {
     auto *background = canvas && canvas->scene ? canvas->scene->background : nullptr;
     // With nothing drawn over the picture it is what the pin shows: shared rather than drawn again,
     // which on a long image costs a full-size copy and time on the UI thread.
     const double dpr = devicePixelRatioF();
     const QSize drawn(static_cast<int>(orig_size_.width() * dpr), static_cast<int>(orig_size_.height() * dpr));
-    if (background && !text_content_ && !file_card_ && !animation_ && background->image_size() == drawn) {
-        const auto items = canvas->scene->items();
-        const bool alone = annotations_hidden_ || std::none_of(items.cbegin(), items.cend(), [background](QGraphicsItem *item) { return item != background && item->isVisible(); });
-        if (alone) {
-            const auto image = background->image();
-            return image_transform_ ? image_transform_->transform_image(image) : image;
-        }
+    if (background && !text_content_ && !file_card_ && !animation_ && background->image_size() == drawn && !annotations_shown()) {
+        const auto image = background->image();
+        return image_transform_ ? image_transform_->transform_image(image) : image;
     }
     const bool layered = background && background->overlay_visible();
     if (layered) background->set_overlay_visible(false);
@@ -1451,7 +1454,7 @@ void PinWindow::reset_image_transform() {
     image_transform_->apply_to_window(this);
 }
 
-QImage PinWindow::get_current_image() {
+QImage PinWindow::get_current_image(bool image_only) {
     const double dpr = devicePixelRatioF();
     // The original's resolution whatever the zoom: the background shows it, instead of the copy sized
     // for the screen, while the scene is drawn.
@@ -1464,7 +1467,7 @@ QImage PinWindow::get_current_image() {
         if (!original.isNull()) background->set_display_pixmap(shown, shown_transform);
     });
     QImage img;
-    if (canvas && annotations_hidden_) {
+    if (canvas && (annotations_hidden_ || image_only)) {
         // What the pin shows: the image alone.
         img = QImage(static_cast<int>(orig_size_.width() * dpr), static_cast<int>(orig_size_.height() * dpr), QImage::Format_ARGB32_Premultiplied);
         img.fill(Qt::transparent);
@@ -1568,17 +1571,21 @@ void PinWindow::quick_save_image() {
             path = SaveService(config).reserve_save_path(config.get_screenshot_save_path(), "pinned", {}, QString::fromLatin1(source.format));
         } catch (const std::exception &) {
         }
-        // The reserved name is an empty placeholder; the copy takes its place.
-        const bool copied = path && QFile::remove(*path) && QFile::copy(source.path(), *path);
+        const bool copied = path && SaveService::copy_animation_file(source.path(), *path);
         if (path && !copied) SaveService::cleanup_failed_placeholder(*path);
         report(copied, path);
         return;
     }
     when_pixels_ready([this, &config, report] {
         QImage image;
-        with_edit_paused([this, &image] { image = get_current_image(); });
+        QImage original;
+        with_edit_paused([this, &image, &original, &config] {
+            image = get_current_image();
+            if (annotations_shown() && config.get_screenshot_save_original_enabled()) original = get_current_image(true);
+        });
         const SaveService save_service(config);
         const auto [success, path] = save_service.save_qimage(image, config.get_screenshot_save_path(), "pinned", {}, config.get_screenshot_format(), save_service.options());
+        if (success) save_service.save_original_beside(original, *path);
         report(success, path);
     });
 }
@@ -1619,9 +1626,7 @@ void PinWindow::save_animation() {
         get_save_file_name(this, pin_tr("Save Animation"), save_service.suggest_path(name), QString("%1 (*.%2)").arg(suffix.toUpper(), suffix));
     if (file_path.isEmpty()) return;
     if (QFileInfo(file_path).suffix().isEmpty()) file_path += "." + suffix;
-    // The dialog has asked about replacing it.
-    QFile::remove(file_path);
-    if (QFile::copy(source.path(), file_path)) log_info(T("保存成功: {file_path}", {{"file_path", file_path}}), "PinWindow");
+    if (SaveService::copy_animation_file(source.path(), file_path)) log_info(T("保存成功: {file_path}", {{"file_path", file_path}}), "PinWindow");
     else log_error(T("保存失败: {file_path}", {{"file_path", file_path}}), "PinWindow");
 }
 

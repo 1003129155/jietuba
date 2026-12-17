@@ -57,6 +57,11 @@ void HotkeyLineEdit::capture_key(QKeyEvent *event) {
     const int key = event->key();
     const auto modifiers = event->modifiers();
     event->accept();
+    // Esc alone binds nothing, so it ends recording; pressed again it reaches the window and closes a dialog.
+    if (key == Qt::Key_Escape && !(modifiers & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier | Qt::MetaModifier))) {
+        clearFocus();
+        return;
+    }
 
     QStringList parts = modifier_parts(modifiers);
     // The pressed key may itself be a modifier whose flag lags behind.
@@ -211,11 +216,17 @@ bool HotkeyEdit::check_availability_now() {
         // Held by another app: the hook takes it over while running, if it can bind the key.
         const bool registrable = hotkey_system_.check_hotkey_availability(hotkey);
         const auto [mods, vk] = global_hotkey::parse_hotkey(hotkey);
-        taken_over_ = !registrable && global_hotkey::hook_can_bind(mods, vk);
+        taken_over_ = !registrable && global_hotkey::hook_can_bind(mods, vk, hook_first_);
         system_available_ = registrable || taken_over_;
     }
     render_status();
     return *system_available_;
+}
+
+void HotkeyEdit::set_hook_first(bool hook_first) {
+    if (hook_first_ == hook_first) return;
+    hook_first_ = hook_first;
+    if (system_available_) check_availability_now();
 }
 
 void HotkeyEdit::render_status() {
@@ -235,6 +246,7 @@ void HotkeyEdit::render_status() {
     status_icon->setState(state, tip);
     edit->setErrorState(state == "error");
     edit->setToolTip(state == "error" || taken_over_ ? tip : QString());
+    emit statusChanged();
 }
 
 void HotkeyEdit::set_validation_error(const QString &message) {
@@ -247,13 +259,13 @@ bool HotkeyEdit::validate_now() {
     return check_availability_now();
 }
 
-bool validate_hotkey_group(const std::vector<HotkeyEdit *> &edits, bool check_system) {
+bool validate_hotkey_group(const std::vector<HotkeyEdit *> &edits, bool check_system, const QSet<QString> &hidden_ids) {
     std::map<QString, std::vector<HotkeyEdit *>> by_identity;
     for (auto *edit : edits)
         if (const auto identity = hotkey_identity(edit->text())) by_identity[*identity].push_back(edit);
     std::set<HotkeyEdit *> duplicated;
     for (const auto &[identity, same_key_edits] : by_identity)
-        if (same_key_edits.size() > 1) duplicated.insert(same_key_edits.begin(), same_key_edits.end());
+        if (same_key_edits.size() > 1 || hidden_ids.contains(identity)) duplicated.insert(same_key_edits.begin(), same_key_edits.end());
     const QString conflict_message = tr_text("This hotkey is assigned more than once.");
     for (auto *edit : edits) edit->set_validation_error(duplicated.count(edit) ? conflict_message : QString());
     if (!check_system) return duplicated.empty();

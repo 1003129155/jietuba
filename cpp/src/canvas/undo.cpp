@@ -1,6 +1,7 @@
 #include "canvas/undo.h"
 #include "core/logger.h"
 #include "canvas/items/arrow_item.h"
+#include "canvas/items/arrow_styled_item.h"
 #include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
 #include "canvas/items/stroke_item.h"
@@ -160,6 +161,10 @@ NumberStyleCommand::NumberStyleCommand(ItemReference item, QString old_style, QS
     : QUndoCommand(text.isEmpty() ? QCoreApplication::translate("UndoCommands", "Change Number Style") : text), item_(std::move(item)), old_(std::move(old_style)), next_(std::move(new_style)) {}
 void NumberStyleCommand::undo() { if (auto *number = item_.as<NumberItem>()) number->set_style(old_); }
 void NumberStyleCommand::redo() { if (auto *number = item_.as<NumberItem>()) number->set_style(next_); }
+ArrowStyleCommand::ArrowStyleCommand(ItemReference item, QString old_style, QString new_style, const QString &text)
+    : QUndoCommand(text.isEmpty() ? QCoreApplication::translate("UndoCommands", "Change Arrow Style") : text), item_(std::move(item)), old_(std::move(old_style)), next_(std::move(new_style)) {}
+void ArrowStyleCommand::undo() { if (auto *arrow = item_.as<ArrowStyledItem>()) arrow->set_arrow_style(old_); }
+void ArrowStyleCommand::redo() { if (auto *arrow = item_.as<ArrowStyledItem>()) arrow->set_arrow_style(next_); }
 EditItemCommand::EditItemCommand(ItemReference item, QVariantMap old_state, QVariantMap new_state, const QString &text)
     : QUndoCommand(text), item_(std::move(item)), old_state_(std::move(old_state)), new_state_(std::move(new_state)) {}
 void EditItemCommand::apply_state(const QVariantMap &state) {
@@ -201,6 +206,8 @@ void EditItemCommand::apply_state(const QVariantMap &state) {
         }
         const auto style = state.value("arrow_style"); if (style.isValid() && !style.isNull()) arrow->_arrow_style = style.toString();
     }
+    // Items that keep their own geometry (polylines) read it back here.
+    if (auto *drawing = dynamic_cast<DrawingItemMixin *>(item)) drawing->read_geometry(state);
     if (auto *line = dynamic_cast<LineItem *>(item)) {
         const auto start = state.value("start"), end = state.value("end");
         if (start.metaType().id() == QMetaType::QPointF && end.metaType().id() == QMetaType::QPointF) line->set_positions(start.toPointF(), end.toPointF());

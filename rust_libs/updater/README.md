@@ -32,7 +32,7 @@ C++ 版的单文件构建（`cpp/CMakeLists.txt`）自动构建并内嵌更新�
 标准输入接受 `{"protocol":1,"transaction":"...","command":"cancel"}` 或 `go`。
 收到 `ready` 后才能发送 `go`；交接前断连视为取消。收到 `handed_off` 后应用正常退出，worker 独立等待已确认的应用及 onefile 父进程退出，最多 60 秒，不强杀。
 
-`DownloadArtifact` / `download_file` 支持候选源、重试、进度和取消；`ReleaseSource`、`ModelArtifact` 预留镜像和独立模型下载接口，当前仅启用 GitHub。
+`DownloadArtifact` / `download_file` 支持候选源、重试、进度和取消；给了期望的大小和 SHA-256 时，某个源的内容对不上就不再重试它，直接换下一个源。连上后 30 秒收不到数据也算失败。`ReleaseSource`、`ModelArtifact` 预留镜像接口，应用更新目前只用 GitHub。
 
 ## 恢复与限制
 

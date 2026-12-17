@@ -11,11 +11,43 @@
 #include <QGraphicsEllipseItem>
 #include <QPainter>
 #include <QPixmap>
+#include <QScreen>
 #include <QStyleOptionGraphicsItem>
 #include <algorithm>
 #include <cmath>
 
 namespace jietuba {
+namespace {
+// In units of a 32-pixel cursor at 96 DPI. The front arrow's tip is the hot spot; a white arrow stands
+// behind it, shifted right by half an arrow, so the pair reads as two.
+constexpr QPointF COPY_CURSOR_FRONT(1, 1), COPY_CURSOR_BACK(7.5, 2);
+constexpr qreal COPY_CURSOR_SIZE = 32;
+
+QCursor create_copy_cursor(qreal scale) {
+    const int side = static_cast<int>(std::ceil(COPY_CURSOR_SIZE * scale));
+    QPixmap pixmap(side, side);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.scale(scale, scale);
+    const QPolygonF arrow({{0, 0}, {0, 16}, {4, 12.5}, {7, 18.5}, {9.5, 17.5}, {6.5, 11.5}, {11, 11.5}});
+    painter.setPen(QPen(Qt::black, 1.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setBrush(Qt::white);
+    painter.drawPolygon(arrow.translated(COPY_CURSOR_BACK));
+    // The front arrow is black with a white border, which parts it from the back one.
+    const auto front = arrow.translated(COPY_CURSOR_FRONT);
+    painter.setPen(QPen(Qt::white, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawPolygon(front);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(Qt::black);
+    painter.drawPolygon(front);
+    painter.end();
+    const QPoint hot_spot = (COPY_CURSOR_FRONT * scale).toPoint();
+    return QCursor(pixmap, hot_spot.x(), hot_spot.y());
+}
+}
+
 CursorManager::CursorManager(CanvasView *v) : view(v), scene(v->scene()) {}
 
 ToolController *CursorManager::tool_controller() const { return view ? view->tool_controller() : nullptr; }
@@ -215,6 +247,18 @@ void CursorManager::update_view_scale(double scale) {
         current_brush_size.reset();
         set_tool_cursor(current_tool_id);
     }
+}
+
+const QCursor &CursorManager::copy_cursor() {
+    // Qt's own scaling is off in the app, so a screen above 96 DPI shows through the logical DPI; the
+    // cursor grows with it like the system's.
+    const auto *screen = view ? view->screen() : nullptr;
+    const qreal scale = screen ? std::max(1.0, screen->logicalDotsPerInch() / 96.0) : 1.0;
+    if (!copy_cursor_ || scale != copy_cursor_scale_) {
+        copy_cursor_ = create_copy_cursor(scale);
+        copy_cursor_scale_ = scale;
+    }
+    return *copy_cursor_;
 }
 
 void CursorManager::apply_cursor(const QCursor &cursor) {

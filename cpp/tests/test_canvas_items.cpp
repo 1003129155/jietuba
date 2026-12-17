@@ -2,9 +2,12 @@
 #include "canvas/handle_editor.h"
 #include "canvas/items/annotation_kind.h"
 #include "canvas/items/arrow_item.h"
+#include "canvas/items/background_item.h"
 #include "canvas/items/drawing_items.h"
+#include "canvas/items/item_clone.h"
 #include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
+#include "canvas/items/polyline_item.h"
 #include "canvas/items/selection_item.h"
 #include "canvas/items/smart_erase_fill.h"
 #include "canvas/items/spotlight_item.h"
@@ -18,6 +21,7 @@
 #include "core/theme.h"
 #include "settings/tool_settings.h"
 #include "tools/controller.h"
+#include "tools/highlighter.h"
 #include "tools/mosaic.h"
 #include "tools/watermark.h"
 #include "ui/watermark_input_dialog.h"
@@ -28,12 +32,14 @@
 #include <QGraphicsSceneMouseEvent>
 #include <QGraphicsView>
 #include <QPainter>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
 #include <cmath>
+#include <numbers>
 #include <set>
 #include <typeinfo>
 
@@ -802,6 +808,7 @@ private slots:
             {new RectItem(QRectF(0, 0, 20, 10), pen), AnnotationKind::Rect, "rect"},
             {new EllipseItem(QRectF(0, 0, 20, 10), pen), AnnotationKind::Ellipse, "ellipse"},
             {new ArrowItem(QPointF(0, 0), QPointF(20, 10), pen), AnnotationKind::Arrow, "arrow"},
+            {new PolylineItem({{0, 0}, {20, 10}, {40, 0}}, pen), AnnotationKind::Polyline, "arrow"},
             {new TextItem("a", QPointF(), QFont(), Qt::red), AnnotationKind::Text, "text"},
             {new NumberItem(1, QPointF(), 10, Qt::red), AnnotationKind::Number, "number"},
             {new MosaicItem(path, 8, 8, gradient(4, 4), QRectF(0, 0, 64, 64), false), AnnotationKind::MosaicStroke, "mosaic"},
@@ -830,6 +837,9 @@ private slots:
         QVERIFY(!draws_freehand("mosaic", "rect"));
         QVERIFY(!draws_freehand("rect", QString()));
         QVERIFY(!draws_freehand("arrow", "freehand"));
+        for (const char *mode : {"single", "polyline", "anything"}) QVERIFY2(!draws_freehand("arrow", mode), mode);
+        QVERIFY(!draws_freehand("arrow", QString()));
+        QVERIFY(draws_freehand("pen", "anything"));
 
         const QPen pen(QColor(255, 0, 0), 3);
         QGraphicsScene scene;
@@ -852,6 +862,349 @@ private slots:
                 QVERIFY2(!controller.can_select_item(other, Qt::ControlModifier), tool);
             }
         }
+    }
+
+    // ---- Polyline arrows ----
+
+    void theHeadFollowsTheLastSegment() {
+        // Down the last segment from (100, 0) to its tip at (100, 100). A 4 wide pen draws a 3.6 wide line; its
+        // triangle is 12.6 long and 12.6 across, with corners rounded so that the tip and the barbs keep their reach.
+        PolylineItem item({{0, 0}, {100, 0}, {100, 100}}, QPen(Qt::red, 4), ArrowItem::STYLE_TRIANGLE);
+        const auto path = item.path();
+        QVERIFY(std::abs(path.boundingRect().bottom() - 100) < .06);
+        QVERIFY(std::abs(path.boundingRect().right() - 106.3) < .1);
+        QVERIFY(path.contains(QPointF(100, 99.5)));
+        QVERIFY(path.contains(QPointF(104, 90)));
+        QVERIFY(!path.contains(QPointF(104, 80)));
+        QVERIFY(path.contains(QPointF(50, 0)));
+        QVERIFY(!path.contains(QPointF(50, 2.5)));
+        // The bare start is a half circle round the end point.
+        QVERIFY(path.contains(QPointF(-1.5, 0)));
+        QVERIFY(!path.contains(QPointF(-2, 0)));
+        QVERIFY(std::abs(path.boundingRect().left() + 1.8) < .06);
+    }
+
+    void theHeadOfAStartingSegmentPointsBackAlongIt() {
+        // The double style has a head at each end; the first one points right, back along the first segment. Its
+        // arms are 3.6 wide with round ends, 10.8 long from the middle of the round tip and 30 degrees off the line.
+        PolylineItem item({{200, 100}, {100, 100}, {100, 0}}, QPen(Qt::red, 4), ArrowItem::STYLE_LINE_DOUBLE);
+        const auto path = item.path();
+        QVERIFY(std::abs(path.boundingRect().right() - 200) < .06);
+        QVERIFY(std::abs(path.boundingRect().top()) < .06);
+        const QPointF center(198.2, 100);
+        const QPointF arm(-std::cos(std::numbers::pi / 6), std::sin(std::numbers::pi / 6));
+        QVERIFY(path.contains(center + arm * 5));
+        QVERIFY(path.contains(center + QPointF(arm.x(), -arm.y()) * 5));
+        QVERIFY(path.contains(center + arm * 12.5));
+        QVERIFY(!path.contains(center + arm * 13));
+        QVERIFY(!path.contains(QPointF(188.9, 102.5)));
+        QVERIFY(!path.contains(QPointF(150, 110)));
+    }
+
+    void theCornersAreRounded() {
+        PolylineItem item({{0, 0}, {100, 0}, {100, 100}, {200, 100}}, QPen(Qt::red, 10), ArrowItem::STYLE_LINE);
+        const auto path = item.path();
+        // The line is 9 wide, so the corner circle has radius 4.5; a mitre would reach (104.5, -4.5).
+        const QPointF corner(100, 0), diagonal(std::sqrt(.5), -std::sqrt(.5));
+        QVERIFY(path.contains(corner));
+        QVERIFY(path.contains(corner + diagonal * 4));
+        QVERIFY(!path.contains(corner + diagonal * 5));
+    }
+
+    void aShortLastSegmentKeepsTheHeadBeforeTheCorner() {
+        // A head is 12.6 long and 6.3 to a side; on a last segment 10 long it may reach back 9, so it shrinks by 9 / 12.6.
+        PolylineItem item({{0, 0}, {200, 0}, {200, 10}}, QPen(Qt::red, 4), ArrowItem::STYLE_TRIANGLE);
+        const auto path = item.path();
+        QVERIFY(std::abs(path.boundingRect().right() - 204.5) < .1);
+        QVERIFY(std::abs(path.boundingRect().bottom() - 10) < .06);
+        QVERIFY(path.contains(QPointF(202.5, 3)));
+        QVERIFY(!path.contains(QPointF(205, -1)));
+        // The head of a long last segment stays full size.
+        PolylineItem long_last({{0, 0}, {200, 0}, {200, 100}}, QPen(Qt::red, 4), ArrowItem::STYLE_TRIANGLE);
+        QVERIFY(std::abs(long_last.path().boundingRect().right() - 206.3) < .1);
+    }
+
+    void aVeryShortLastSegmentKeepsAHeadTwiceTheLineWidth() {
+        // Fitted to a last segment 3 long the head would be 2.7 across, under the 3.6 wide line. It stops at 7.2
+        // across (scale 3.6 / 6.3), 7.2 long, and reaches back past the corner; rounding its barbs pulls their back
+        // face 0.27 further.
+        PolylineItem item({{0, 0}, {200, 0}, {200, 3}}, QPen(Qt::red, 4), ArrowItem::STYLE_TRIANGLE);
+        const auto bounds = item.path().boundingRect();
+        QVERIFY(std::abs(bounds.right() - 203.67) < .06);
+        QVERIFY(std::abs(bounds.top() - (3 - 7.2 - .27)) < .06);
+        QVERIFY(std::abs(bounds.bottom() - 3) < .06);
+    }
+
+    void repeatedPointsAreIgnored() {
+        const QPen pen(Qt::red, 4);
+        PolylineItem plain({{0, 0}, {100, 0}, {100, 50}}, pen, ArrowItem::STYLE_SINGLE);
+        PolylineItem repeated({{0, 0}, {0.2, 0}, {100, 0}, {100.3, 0.1}, {100, 50}}, pen, ArrowItem::STYLE_SINGLE);
+        QCOMPARE(repeated.path(), plain.path());
+        QVERIFY(PolylineItem({{5, 5}}, pen).path().isEmpty());
+        QVERIFY(PolylineItem({{5, 5}, {5.1, 5}, {5.2, 5.1}}, pen).path().isEmpty());
+        QVERIFY(PolylineItem({}, pen).path().isEmpty());
+    }
+
+    void aPlainStyleIsTheLineWithRoundEnds() {
+        // The line is 0.9 of the pen width and ends in half circles: nothing else reaches past the ends or beside them.
+        const auto near = [](const QRectF &a, const QRectF &b) {
+            return qAbs(a.left() - b.left()) < .06 && qAbs(a.top() - b.top()) < .06 && qAbs(a.right() - b.right()) < .06 && qAbs(a.bottom() - b.bottom()) < .06;
+        };
+        const QPen pen(Qt::red, 10);
+        const ArrowItem arrow(QPointF(0, 0), QPointF(200, 0), pen, ArrowItem::STYLE_PLAIN);
+        QVERIFY(near(arrow.path().boundingRect(), QRectF(-4.5, -4.5, 209, 9)));
+        QVERIFY(arrow.path().contains(QPointF(-4, 0)));
+        QVERIFY(!arrow.path().contains(QPointF(-4, 4)));
+        // The corner is a circle of radius 4.5 round the turning point, and so is the end at y 120.
+        const PolylineItem polyline({{0, 0}, {200, 0}, {200, 120}}, pen, ArrowItem::STYLE_PLAIN);
+        QVERIFY(near(polyline.path().boundingRect(), QRectF(-4.5, -4.5, 209, 129)));
+    }
+
+    void everyArrowStyleMakesAPolylineOutline() {
+        QCOMPARE(ArrowItem::STYLES.size(), 10);
+        for (const auto &style : ArrowItem::STYLES)
+            for (const qreal width : {1., 3., 9., 20.}) {
+                PolylineItem item({{10, 10}, {150, 20}, {60, 120}, {200, 150}}, QPen(Qt::red, static_cast<int>(width)), style);
+                const auto bounds = item.path().boundingRect();
+                QVERIFY2(!item.path().isEmpty(), qPrintable(style));
+                QVERIFY2(bounds.adjusted(-.01, -.01, .01, .01).contains(QPointF(200, 150)), qPrintable(style));
+                QVERIFY2(bounds.adjusted(-.01, -.01, .01, .01).contains(QPointF(150, 20)), qPrintable(QString("%1 %2").arg(style).arg(width)));
+                QVERIFY2(!item.shape().isEmpty(), qPrintable(style));
+            }
+    }
+
+    void aTaperingStyleKeepsOneWidthAlongAPolyline() {
+        // The single style is as wide as its head's neck, 17.6, from the tail on; the corner is a circle of radius 8.8.
+        PolylineItem item({{0, 50}, {100, 50}, {100, 150}}, QPen(Qt::red, 10), ArrowItem::STYLE_SINGLE);
+        const auto path = item.path();
+        QVERIFY(path.contains(QPointF(1, 58)));
+        QVERIFY(!path.contains(QPointF(1, 59.5)));
+        QVERIFY(path.contains(QPointF(50, 41.5)));
+        QVERIFY(!path.contains(QPointF(50, 40.5)));
+        QVERIFY(path.contains(QPointF(108, 80)));
+        QVERIFY(!path.contains(QPointF(109.5, 80)));
+        QVERIFY(path.contains(QPointF(106, 44)));
+        QVERIFY(!path.contains(QPointF(106.5, 43.5)));
+    }
+
+    void aHollowPolylineIsOnlyItsOutline() {
+        PolylineItem item({{0, 50}, {100, 50}, {100, 150}}, QPen(Qt::red, 20), ArrowItem::STYLE_HOLLOW);
+        QVERIFY(item.shape().contains(QPointF(60, 50)));
+        // The shaft is 35.2 wide and the outline 6.8 deep inside it: 7 off the axis is left clear, 15 is painted.
+        QImage image(200, 200, QImage::Format_ARGB32_Premultiplied);
+        image.fill(WHITE);
+        QPainter painter(&image);
+        item.paint(&painter, nullptr, nullptr);
+        painter.end();
+        QCOMPARE(image.pixelColor(60, 50), WHITE);
+        QCOMPARE(image.pixelColor(60, 57), WHITE);
+        QCOMPARE(image.pixelColor(60, 65), QColor(Qt::red));
+        QCOMPARE(image.pixelColor(60, 36), QColor(Qt::red));
+        QCOMPARE(image.pixelColor(60, 30), WHITE);
+        // The band is as deep at the corner, where the shaft's two sides meet the round join.
+        QCOMPARE(image.pixelColor(100, 50), WHITE);
+        QCOMPARE(image.pixelColor(110, 40), QColor(Qt::red));
+    }
+
+    void anArrowKeepsItsHeadsWhileAnEndIsDragged() {
+        // A swept head's neck lies on the shaft's sides, where joining the two by a boolean operation dropped
+        // pieces of the arrow for some angles. Every point of the axis and both barbs stay inside at every angle.
+        // A head is 13.2 to a side and reaches back 1.96 times that, but at most 34 % of the length.
+        for (int degrees = 0; degrees < 360; ++degrees)
+            for (const qreal length : {60., 150.}) {
+                const auto half = std::min(13.2, length * .34 / 1.96), depth = half * 1.96;
+                const auto a = degrees * std::numbers::pi / 180;
+                const QPointF out(std::cos(a), std::sin(a)), side(-out.y(), out.x()), start(300, 300), end = start + out * length;
+                const ArrowItem arrow(start, end, QPen(Qt::red, 6), "double");
+                const auto path = arrow.path();
+                const auto at = QString("%1 degrees, %2 long").arg(degrees).arg(length);
+                for (qreal t = 1; t < length - 1; t += 2) QVERIFY2(path.contains(start + out * t), qPrintable(at));
+                for (const auto &[tip, back] : {std::pair{end, -out}, std::pair{start, out}})
+                    for (const qreal s : {-1., 1.}) QVERIFY2(path.contains(tip + back * (depth * .87) + side * (s * half * .65)), qPrintable(at));
+                QCOMPARE(arrow.body().outline.toSubpathPolygons().size(), 1);
+            }
+    }
+
+    void aCurvedShaftFollowsTheDrawnCurve() {
+        // The quadratic from (0, 0) through (60, 40) to (120, 0) has its control point at (60, 80): it passes
+        // (30, 30) heading along (120, 80) and (60, 40) heading along x. The shaft is 7.2 wide.
+        ArrowItem arrow(QPointF(0, 0), QPointF(120, 0), QPen(Qt::red, 8), "triangle_double");
+        arrow.set_control_point(QPointF(60, 40));
+        const auto path = arrow.path();
+        const QPointF normal(-80 / std::hypot(120., 80.), 120 / std::hypot(120., 80.));
+        for (const auto &on : {QPointF(30, 30), QPointF(60, 40), QPointF(90, 30), QPointF(30, 30) + normal * 3, QPointF(30, 30) - normal * 3})
+            QVERIFY(path.contains(on));
+        for (const auto &off : {QPointF(60, 46), QPointF(60, 34), QPointF(30, 30) + normal * 6, QPointF(30, 30) - normal * 6})
+            QVERIFY(!path.contains(off));
+        // The heads point along the curve at its ends, (0.6, 0.8) out of the start: 3 past the tip is clear.
+        QVERIFY(path.contains(QPointF(6, 8)));
+        QVERIFY(!path.contains(QPointF(-1.8, -2.4)));
+    }
+
+    void aBendTighterThanTheShaftIsFilledAndOutlinedAlike() {
+        // Out of the start the curve doubles back round the first bend point, much tighter than the 13.5 wide shaft,
+        // which folds over itself there. Its outline still holds everything filled.
+        ArrowItem arrow(QPointF(250, 400), QPointF(410, 400), QPen(Qt::red, 15), "bar");
+        arrow.set_control_point(QPointF(330, 352));
+        arrow.set_bend_points(std::array<QPointF, 2>{{QPointF(230, 412), QPointF(378, 368)}});
+        const auto &body = arrow.body();
+        for (const auto &on : {QPointF(250, 400), QPointF(230, 412), QPointF(330, 352), QPointF(378, 368), QPointF(410, 400)}) {
+            QVERIFY(body.fill.contains(on));
+            QVERIFY(body.outline.contains(on));
+            QVERIFY(arrow.shape().contains(on));
+        }
+        for (const auto &off : {QPointF(300, 420), QPointF(330, 400), QPointF(330, 330)}) QVERIFY(!body.fill.contains(off));
+        // Away from the edge, inside the fill and inside the outline agree.
+        const auto box = body.fill.boundingRect();
+        for (qreal y = box.top(); y < box.bottom(); y += 1.5)
+            for (qreal x = box.left(); x < box.right(); x += 1.5) {
+                const QPointF p(x, y);
+                const auto inside = body.fill.contains(p);
+                bool near_edge = false;
+                for (const auto &d : {QPointF(1.5, 0), QPointF(-1.5, 0), QPointF(0, 1.5), QPointF(0, -1.5)}) near_edge = near_edge || body.fill.contains(p + d) != inside;
+                if (!near_edge) QVERIFY2(body.outline.contains(p) == inside, qPrintable(QString("%1, %2").arg(x).arg(y)));
+            }
+    }
+
+    void aTranslucentPolylineThatCrossesItselfIsFilledOnce() {
+        QColor red(255, 0, 0, 128);
+        PolylineItem item({{10, 10}, {110, 110}, {110, 10}, {10, 110}}, QPen(red, 6), ArrowItem::STYLE_LINE);
+        QVERIFY(item.path().contains(QPointF(60, 60)));
+        QVERIFY(item.path().contains(QPointF(60.5, 59.5)));
+        QImage image(130, 130, QImage::Format_ARGB32_Premultiplied);
+        image.fill(WHITE);
+        QPainter painter(&image);
+        item.paint(&painter, nullptr, nullptr);
+        painter.end();
+        const auto crossing = image.pixelColor(60, 60), along = image.pixelColor(35, 35);
+        QVERIFY(crossing != WHITE);
+        QCOMPARE(crossing, along);
+    }
+
+    void aPolylineWritesAndReadsItsPoints() {
+        const QPen pen(Qt::red, 4);
+        PolylineItem item({{0, 0}, {10, 20}, {30, 5}}, pen, ArrowItem::STYLE_LINE);
+        QVariantMap state;
+        item.write_geometry(state);
+        QCOMPARE(state.value("points").toList().size(), 3);
+        PolylineItem other({{0, 0}, {50, 0}}, pen, ArrowItem::STYLE_LINE);
+        QVERIFY(other.read_geometry(state));
+        QCOMPARE(other.points(), item.points());
+        QCOMPARE(other.path(), item.path());
+        // Anything that is not two or more points is refused and leaves the item as it was.
+        QVERIFY(!other.read_geometry({}));
+        QVERIFY(!other.read_geometry({{"points", QVariantList{QPointF(1, 1)}}}));
+        QVERIFY(!other.read_geometry({{"points", QVariantList{QPointF(1, 1), QString("x")}}}));
+        QCOMPARE(other.points(), item.points());
+        // The other annotations keep their geometry in their own fields.
+        ArrowItem arrow(QPointF(0, 0), QPointF(20, 10), pen);
+        QVariantMap untouched;
+        arrow.write_geometry(untouched);
+        QVERIFY(untouched.isEmpty());
+        QVERIFY(!arrow.read_geometry(state));
+    }
+
+    void thePointsCanBeEditedButTwoStay() {
+        PolylineItem item({{0, 0}, {40, 0}, {40, 40}}, QPen(Qt::red, 4), ArrowItem::STYLE_LINE);
+        const auto before = item.path();
+        item.set_point(1, QPointF(80, 0));
+        QVERIFY(item.path() != before);
+        QCOMPARE(item.points().at(1), QPointF(80, 0));
+        item.set_point(7, QPointF(1, 1));
+        item.set_point(-1, QPointF(1, 1));
+        QCOMPARE(item.points().size(), 3);
+        item.insert_point(1, QPointF(20, 20));
+        QCOMPARE(item.points(), (QList<QPointF>{{0, 0}, {20, 20}, {80, 0}, {40, 40}}));
+        item.insert_point(99, QPointF(1, 2));
+        QCOMPARE(item.points().last(), QPointF(1, 2));
+        item.remove_point(4);
+        item.remove_point(9);
+        QCOMPARE(item.points().size(), 4);
+        item.remove_point(1);
+        item.remove_point(1);
+        QCOMPARE(item.points(), (QList<QPointF>{{0, 0}, {40, 40}}));
+        item.remove_point(0);
+        QCOMPARE(item.points().size(), 2);
+        item.set_points({{0, 0}, {30, 0}});
+        QVERIFY(item.path().boundingRect().right() > 29);
+    }
+
+    void aPolylineFollowsItsStyleWidthAndOpacity() {
+        PolylineItem item({{0, 0}, {100, 0}, {100, 100}}, QPen(Qt::red, 4), ArrowItem::STYLE_LINE);
+        const auto thin = item.path().boundingRect();
+        item.set_stroke_width(12);
+        QVERIFY(item.path().boundingRect().width() > thin.width());
+        QCOMPARE(item.get_stroke_width().value_or(0), 12.);
+        item.set_arrow_style("unknown");
+        QCOMPARE(item.arrow_style(), ArrowItem::STYLE_LINE);
+        item.set_arrow_style(ArrowItem::STYLE_DOUBLE);
+        QCOMPARE(item.arrow_style(), ArrowItem::STYLE_DOUBLE);
+        QVERIFY(item.set_visual_opacity(.5));
+        QVERIFY(std::abs(item.get_visual_opacity().value_or(0) - .5) < .01);
+        QCOMPARE(PolylineItem({{0, 0}, {10, 0}}, QPen(Qt::red, 4), "nonsense").arrow_style(), ArrowItem::STYLE_SINGLE);
+    }
+
+    void aCopiedArrowKeepsAScaledWidth() {
+        QGraphicsScene scene;
+        ArrowItem arrow({0, 0}, {100, 0}, QPen(Qt::red, 3));
+        PolylineItem polyline({{0, 0}, {100, 0}, {100, 100}}, QPen(Qt::red, 3));
+        for (ArrowStyledItem *item : std::initializer_list<ArrowStyledItem *>{&arrow, &polyline}) {
+            item->scale_stroke_width(1.25);
+            QCOMPARE(item->base_width, 3.75);
+            std::unique_ptr<QGraphicsItem> copy(clone_graphics_item(item, &scene));
+            auto *styled = dynamic_cast<ArrowStyledItem *>(copy.get());
+            QVERIFY(styled);
+            QCOMPARE(styled->base_width, 3.75);
+            QCOMPARE(styled->path(), item->path());
+        }
+    }
+
+    void aHoveredPolylineShowsADashedLineThroughItsPoints() {
+        struct HoverView : QGraphicsView, DrawingEditContext {
+            using QGraphicsView::QGraphicsView;
+            QGraphicsItem *selected_drawing_item() const override { return nullptr; }
+            bool hovering = false;
+            bool can_show_hover_cursor(QGraphicsItem *) const override { return hovering; }
+        };
+        QGraphicsScene scene(0, 0, 220, 120);
+        HoverView view(&scene);
+        auto *item = new PolylineItem({{10, 60}, {110, 60}, {110, 20}}, QPen(Qt::red, 12), ArrowItem::STYLE_LINE);
+        scene.addItem(item);
+        const auto bluish = [&] {
+            QImage image(220, 120, QImage::Format_ARGB32_Premultiplied);
+            image.fill(WHITE);
+            QPainter painter(&image);
+            item->paint(&painter, nullptr, nullptr);
+            painter.end();
+            int count = 0;
+            for (int x = 0; x < image.width(); ++x)
+                for (int y = 0; y < image.height(); ++y)
+                    if (image.pixelColor(x, y).blue() > image.pixelColor(x, y).red() + 40) ++count;
+            return count;
+        };
+        QCOMPARE(bluish(), 0);
+        view.hovering = true;
+        item->hover_enter(nullptr);
+        QVERIFY(bluish() > 50);
+        view.hovering = false;
+        item->hover_leave(nullptr);
+        QCOMPARE(bluish(), 0);
+    }
+
+    void theArrowToolPicksPolylinesButThePenToolDoesNot() {
+        QGraphicsScene scene;
+        SmartEditController controller(&scene);
+        auto *polyline = new PolylineItem({{0, 0}, {20, 10}, {40, 0}}, QPen(Qt::red, 3));
+        auto *arrow = new ArrowItem(QPointF(0, 0), QPointF(20, 10), QPen(Qt::red, 3));
+        scene.addItem(polyline);
+        scene.addItem(arrow);
+        controller.set_tool("arrow");
+        QVERIFY(controller.can_select_item(polyline, Qt::NoModifier));
+        QVERIFY(controller.can_select_item(arrow, Qt::NoModifier));
+        controller.set_tool("pen");
+        QVERIFY(!controller.can_select_item(polyline, Qt::NoModifier));
+        QVERIFY(!controller.can_select_item(polyline, Qt::ControlModifier));
+        QCOMPARE(controller.get_item_tool_id(polyline).value_or(QString()), QString("arrow"));
     }
 
     void spotlightSelectionAndRoundedHoles() {

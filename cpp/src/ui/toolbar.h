@@ -20,6 +20,7 @@ class BusyRing;
 class CursorManager;
 class MosaicSettingsPanel;
 class NumberSettingsPanel;
+class OverlayTranslationSession;
 class PaintSettingsPanel;
 class ShapeSettingsPanel;
 class TextSettingsPanel;
@@ -118,13 +119,15 @@ public:
     // Mouse clicks opt into toggling back to the cursor; keyboard shortcuts are idempotent.
     void select_tool(const QString &tool_id, bool toggle = false);
     void hide_all_panels();
+    // The strip between the toolbar and an open panel or the "..." popup, which the mouse crosses on its way over.
+    bool in_panel_gap(const QPoint &global_pos) const;
     // A translation is laid over the capture, or no longer: the translate button stays lit
     // and the translation panel takes the place a tool's panel would have.
     void set_translation_shown(bool shown);
     bool translation_shown() const { return translation_shown_; }
-    // The translate button pressed while a translation is shown: closes or reopens its
-    // panel, and takes the place back from a drawing tool's.
-    void toggle_translation_panel();
+    // The translate button and its panel follow session from now on, and the panel's choices go to
+    // it; the capture and the pin each bind their own, once.
+    void bind_translation(OverlayTranslationSession *session);
     TranslationPanel *ensure_translation_panel();
     // The translation is still being worked on: a ring goes around the translate button.
     void set_translation_busy(bool busy);
@@ -146,7 +149,7 @@ public:
     QColor current_color = QColor(255, 0, 0);
     ToolbarDragHandle *drag_handle = nullptr;
     QPushButton *long_screenshot_btn = nullptr, *save_btn = nullptr, *quick_save_btn = nullptr, *upload_btn = nullptr, *screenshot_translate_btn = nullptr;
-    QPushButton *text_recognize_btn = nullptr, *scan_code_btn = nullptr, *gif_btn = nullptr, *copy_btn = nullptr;
+    QPushButton *text_recognize_btn = nullptr, *scan_code_btn = nullptr, *formula_recognize_btn = nullptr, *gif_btn = nullptr, *copy_btn = nullptr;
     QPushButton *pen_btn = nullptr, *highlighter_btn = nullptr, *mosaic_btn = nullptr, *spotlight_btn = nullptr;
     QPushButton *watermark_btn = nullptr, *arrow_btn = nullptr, *number_btn = nullptr, *rect_btn = nullptr;
     QPushButton *ellipse_btn = nullptr, *text_btn = nullptr, *eraser_btn = nullptr;
@@ -180,6 +183,7 @@ signals:
     void screenshot_translate_clicked();
     void text_recognize_clicked();
     void scan_code_clicked();
+    void formula_recognize_clicked();
     void gif_record_clicked();
     void color_changed(const QColor &color);
     void number_style_changed(const QString &style);
@@ -223,9 +227,11 @@ protected:
     // Lays keys out in a row right of the handle, hiding every other button; the toolbar shrinks to fit.
     void arrange(const QStringList &keys);
     void sync_all_panels_position();
-    // Shows the translation panel when a translation is shown, the user has not closed the
-    // panel and no tool's panel is in its place; hides it otherwise.
+    // Shows the translation panel when a translation is shown and no tool's panel is in its
+    // place; hides it otherwise.
     void sync_translation_panel();
+    // The button and the panel as the bound session is.
+    void sync_translation();
     // Same side as the toolbar (away from the selection) when there is room, else the other side.
     // Left-aligned with the toolbar; align_right for the "..." popup at the right end.
     void sync_panel_position(QWidget *panel, bool align_right = false);
@@ -242,7 +248,7 @@ protected:
     QStringList folded_keys_;
     bool manual_positioned_ = false;
     bool translation_shown_ = false;
-    bool translation_panel_wanted_ = false;
+    QPointer<OverlayTranslationSession> translation_session_;
     bool dragging_ = false;
     QPoint drag_offset_;
     bool toolbar_below_selection_ = true;

@@ -20,7 +20,7 @@ QString tld_tr(const char *text) { return i18n_tr(text, "ToolbarLayoutDialog"); 
 const char *button_name(const QString &key) {
     static const QMap<QString, const char *> names = {
         {"long_screenshot", "Long screenshot"}, {"save", "Save"}, {"quick_save", "Quick save"}, {"upload", "Upload"}, {"copy", "Copy"}, {"screenshot_translate", "Screenshot translate"},
-        {"text_recognize", "Recognize text"}, {"scan_code", "Scan code"}, {"gif", "Screen recording"},
+        {"text_recognize", "Recognize text"}, {"scan_code", "Scan code"}, {"formula_recognize", "Recognize formula"}, {"gif", "Screen recording"},
         {"pen", "Pen"}, {"highlighter", "Highlighter"}, {"mosaic", "Mosaic"}, {"spotlight", "Spotlight"},
         {"watermark", "Watermark"}, {"arrow", "Arrow"}, {"number", "Number"}, {"rect", "Rectangle"},
         {"ellipse", "Ellipse"}, {"text", "Text"}, {"eraser", "Eraser"}, {"undo", "Undo"}, {"redo", "Redo"},
@@ -67,9 +67,11 @@ ToolbarLayoutDialog::ToolbarLayoutDialog(const QJsonArray &layout, const QMap<QS
     // Opened from the full-screen topmost capture window, so it stays on top too.
     setStaysOnTop();
     list_ = new ReorderableRowList(body());
-    // Locked buttons get no disabled row; only adjustable buttons have one.
-    for (const auto &key : profile.order)
-        if (!profile.locked.contains(key)) rows_[key] = new ToolbarLayoutRow(key, icons.value(key));
+    // A locked button can be moved but stays shown, so its visibility combo is disabled.
+    for (const auto &key : profile.order) {
+        rows_[key] = new ToolbarLayoutRow(key, icons.value(key));
+        rows_[key]->combo->setEnabled(!profile.locked.contains(key));
+    }
     bodyLayout()->addWidget(list_, 1);
     bodyLayout()->addSpacing(dialog_scaled(8));
     bodyLayout()->addWidget(dialog_hint(body(), tld_tr("Drag the handle to reorder. Use the drop-down to change visibility.")));
@@ -92,23 +94,15 @@ QJsonArray ToolbarLayoutDialog::entries() const {
         auto *layout_row = static_cast<ToolbarLayoutRow *>(row);
         entries.append(QJsonArray{layout_row->key, layout_row->mode()});
     }
-    for (const auto &[index, key] : locked_slots_) entries.insert(std::min(index, static_cast<int>(entries.size())), QJsonArray{key, toolbar_layout::SHOW});
     return toolbar_layout::normalize_layout(entries, profile_);
 }
 
 void ToolbarLayoutDialog::fill(const QJsonArray &layout) {
     const auto normalized = toolbar_layout::normalize_layout(layout, profile_);
-    locked_slots_.clear();
-    int editable_index = 0;
     for (int index = 0; index < normalized.size(); ++index) {
         const auto entry = normalized[index].toArray();
-        const auto key = entry[0].toString();
-        if (profile_.locked.contains(key)) {
-            locked_slots_.emplace_back(index, key);
-            continue;
-        }
-        auto *row = rows_[key];
-        list_->add_row(row, editable_index++);
+        auto *row = rows_[entry[0].toString()];
+        list_->add_row(row, index);
         row->set_mode(entry[1].toString());
     }
 }

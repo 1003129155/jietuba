@@ -325,10 +325,14 @@ void TranslationManager::start_translation(const QString &text, const QString &t
     const TranslationRequest request(text, target_lang, source_lang, preserve_formatting_, 10, {{"split_sentences", split_sentences_}});
     auto *thread = new TranslationWorker(*translation_service_, request, {}, provider_overrides());
     thread_ = thread;
-    threads_.insert(thread);
     connect(thread, &TranslationWorker::finished_signal, this, [this, thread, token](const TranslationResult &result) {
         on_thread_result(thread, token, result.success, result.translated_text, result.error_message, result.detected_source_lang);
     });
+    start_worker(thread);
+}
+
+void TranslationManager::start_worker(TranslationWorker *thread) {
+    threads_.insert(thread);
     connect(thread, &QThread::finished, this, [this, thread] { release_thread(thread); });
     thread->start();
 }
@@ -341,6 +345,16 @@ void TranslationManager::stop_current_thread() {
     thread_ = nullptr;
     // Its result would be ignored anyway; aborting frees the thread now rather than at the timeout.
     if (thread && thread->isRunning()) thread->abort();
+    // A recognition the window still waits for is abandoned with the request.
+    if (ocr_ticket_) {
+        ocr_ticket_.reset();
+        pending_pixmap_ = QPixmap();
+        if (ocr_thread_ && ocr_thread_->isRunning()) ocr_thread_->cancel();
+        if (is_dialog_valid()) {
+            dialog_->source_edit->clear();
+            dialog_->set_recognizing(false);
+        }
+    }
 }
 
 void TranslationManager::on_thread_result(TranslationWorker *thread, int token, bool success, const QString &translated_text, const QString &error,
@@ -444,19 +458,20 @@ void TranslationManager::shutdown(std::optional<int> timeout_ms, int ocr_timeout
 bool TranslationManager::is_dialog_open() const { return is_dialog_valid() && dialog_->isVisible(); }
 
 void TranslationManager::translate_from_image(const QPixmap &pixmap, const QVariantMap &params) {
-    begin_ocr_translation(std::nullopt, params);
+    const int ticket = begin_ocr_translation(std::nullopt, params);
     // Keeps the image until the OCR thread is done.
     pending_pixmap_ = pixmap;
-    start_ocr_thread(pixmap);
+    start_ocr_thread(pixmap, ticket);
 }
 
-void TranslationManager::begin_ocr_translation(std::optional<QPoint> position, const QVariantMap &params) {
+int TranslationManager::begin_ocr_translation(std::optional<QPoint> position, const QVariantMap &params) {
     resolve_api_key(params);
     apply_request_params(params);
     const auto target_lang = params.value("target_lang", "ZH").toString();
     // Used once OCR completes.
     pending_target_lang_ = target_lang;
     stop_current_thread();
+    ocr_ticket_ = request_token_;
     activate_surface("dialog");
 
     log_info(T("OCR 翻译模式：显示窗口并等待识别结果"), "Translation");
@@ -464,12 +479,12 @@ void TranslationManager::begin_ocr_translation(std::optional<QPoint> position, c
 
     if (is_dialog_valid()) {
         dialog_->source_edit->setPlainText(i18n_tr("Recognizing...", "TranslationLoadingDialog"));
-        // No editing while recognizing.
-        dialog_->source_edit->setEnabled(false);
+        dialog_->set_recognizing(true);
     }
+    return *ocr_ticket_;
 }
 
-void TranslationManager::start_ocr_thread(const QPixmap &pixmap) {
+void TranslationManager::start_ocr_thread(const QPixmap &pixmap, int ticket) {
     // QPixmap must stay on the GUI thread; the worker gets a deep-copied QImage.
     if (pixmap.isNull()) {
         log_debug(T("传入 pixmap 为空，跳过OCR"), "Translation");
@@ -480,21 +495,22 @@ void TranslationManager::start_ocr_thread(const QPixmap &pixmap) {
         log_debug(T("QImage 转换失败，跳过OCR"), "Translation");
         return;
     }
-    // An older thread's result is dropped by disconnecting it; it is left to finish
-    // in the background, never terminated or waited for.
-    if (ocr_thread_ && ocr_thread_->isRunning()) {
-        ocr_thread_->cancel();
-        disconnect(ocr_thread_, &TranslationOcrThread::finished_signal, nullptr, nullptr);
-    }
+    // An older thread was cancelled by the request that replaced it; it finishes in the background,
+    // never terminated or waited for, and its result is dropped by its ticket.
     auto *thread = new TranslationOcrThread(image);
     connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    connect(thread, &TranslationOcrThread::finished_signal, this, &TranslationManager::on_ocr_finished);
+    connect(thread, &TranslationOcrThread::finished_signal, this, [this, ticket](bool success, const QString &result) { on_ocr_finished(ticket, success, result); });
     ocr_thread_ = thread;
     thread->start();
     log_debug(T("OCR线程已启动"), "Translation");
 }
 
-void TranslationManager::on_ocr_finished(bool success, const QString &result) {
+void TranslationManager::on_ocr_finished(int ticket, bool success, const QString &result) {
+    if (ticket != ocr_ticket_) {
+        log_debug(T("忽略已被新请求替代的识别结果"), "Translation");
+        return;
+    }
+    ocr_ticket_.reset();
     log_debug(T("OCR完成: success={success}, result_len={result_len}", {{"success", success}, {"result_len", static_cast<int>(result.toUcs4().size())}}),
               "Translation");
     pending_pixmap_ = QPixmap();
@@ -504,11 +520,12 @@ void TranslationManager::on_ocr_finished(bool success, const QString &result) {
         log_debug(T("翻译窗口已关闭，忽略OCR结果"), "Translation");
         return;
     }
-    dialog_->source_edit->setEnabled(true);
+    dialog_->set_recognizing(false);
     if (success && !result.isEmpty()) {
         dialog_->source_edit->setPlainText(result);
         log_info(T("OCR识别成功: {result_preview}...", {{"result_preview", preview(result)}}), "Translation");
         const auto chosen = dialog_->get_target_lang();
+        dialog_->set_loading();
         start_translation(result, chosen.isEmpty() ? pending_target_lang_ : chosen, QString("auto"), "dialog");
     } else {
         dialog_->source_edit->setPlainText("");

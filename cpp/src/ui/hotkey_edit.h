@@ -1,6 +1,7 @@
 #pragma once
 #include "core/shortcut_manager.h"
 #include "ui/key_chip.h"
+#include <QSet>
 #include <QTimer>
 #include <QWidget>
 #include <memory>
@@ -83,10 +84,16 @@ public:
     bool validate_now();
     // Whether the value is taken over from Windows or another app that uses this key too.
     bool taken_over() const { return system_available_.value_or(false) && taken_over_; }
+    // For a function registered hook first (see HotkeyOptions), where a function key alone that
+    // another app holds is still taken over.
+    void set_hook_first(bool hook_first);
+    bool hook_first() const { return hook_first_; }
     HotkeyLineEdit *edit;
     StatusIcon *status_icon;
 signals:
     void textChanged(const QString &text);
+    // The status icon or the validation error changed.
+    void statusChanged();
 private:
     void on_text_changed(const QString &text);
     bool check_availability_now();
@@ -95,6 +102,7 @@ private:
     std::optional<bool> system_available_;
     global_hotkey::Route route_ = global_hotkey::Route::Unset;
     bool taken_over_ = false;
+    bool hook_first_ = false;
     QString validation_error_;
     QHBoxLayout *layout_;
     HotkeySystem hotkey_system_;
@@ -106,5 +114,5 @@ private:
 // (RegisterHotKey refuses duplicates, the side-button table refuses them too). Empty
 // values and unfinished prefixes are skipped. check_system also runs the system check,
 // bypassing the 200 ms debounce before saving. Returns whether the whole group is usable.
-bool validate_hotkey_group(const std::vector<HotkeyEdit *> &edits, bool check_system = false);
+bool validate_hotkey_group(const std::vector<HotkeyEdit *> &edits, bool check_system = false, const QSet<QString> &hidden_ids = {});
 }

@@ -31,6 +31,8 @@ public:
     void update_view_scale(double scale);
     // Applied to view and viewport; an active override cursor is updated too.
     void apply_cursor(const QCursor &cursor);
+    // Shown while Alt over an annotation means a press drags out a copy of it. Drawn once per screen scale.
+    const QCursor &copy_cursor();
 
     CanvasView *view = nullptr;
     QGraphicsScene *scene = nullptr;
@@ -44,5 +46,7 @@ private:
     QCursor create_crosshair_cursor(double brush_size, const QColor &color) const;
     QCursor create_number_cursor(double brush_size) const;
     double view_scale_ = 1.0;
+    std::optional<QCursor> copy_cursor_;
+    qreal copy_cursor_scale_ = 0;
 };
 }

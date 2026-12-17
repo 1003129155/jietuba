@@ -8,7 +8,7 @@
 //           registry rather than the settings file (SettingsStore) and never imported;
 //           Internal: no settings page shows it, so imports leave it out
 //   getter  Gen: generated; Own: written by hand in ToolSettingsManager
-//   setter  Gen: generated; Trim: generated, stores the text trimmed; Own: by hand; None: read-only
+//   setter  Gen: generated; Notify: also signals changes; Trim: stores the text trimmed; Own: by hand; None: read-only
 // Ctrl+1 to Ctrl+5 in the order the hotkey page lists them. Settings from before 2.2.2 keep
 // the older defaults (see keep_older_hotkey_defaults).
 SETTING(hotkey, "app/hotkey", QString, "ctrl+1", Import, Gen, Gen)
@@ -31,6 +31,16 @@ SETTING(screen_annotation_hotkey, "app/screen_annotation_hotkey", QString, "ctrl
 SETTING(screen_annotation_hotkey_2, "app/screen_annotation_hotkey_2", QString, "", Import, Gen, Gen)
 SETTING(screen_annotation_hotkey_3, "app/screen_annotation_hotkey_3", QString, "", Import, Gen, Gen)
 SETTING(screen_annotation_hotkey_4, "app/screen_annotation_hotkey_4", QString, "", Import, Gen, Gen)
+SETTING(fullscreen_capture_hotkey, "app/fullscreen_capture_hotkey", QString, "", Import, Gen, Gen)
+SETTING(fullscreen_capture_hotkey_2, "app/fullscreen_capture_hotkey_2", QString, "", Import, Gen, Gen)
+SETTING(fullscreen_capture_hotkey_3, "app/fullscreen_capture_hotkey_3", QString, "", Import, Gen, Gen)
+SETTING(fullscreen_capture_hotkey_4, "app/fullscreen_capture_hotkey_4", QString, "", Import, Gen, Gen)
+// What the full-screen capture hotkey does with the screen: copy, copy_only, quick_save, copy_save, pin or edit.
+SETTING(fullscreen_capture_action, "app/fullscreen_capture_action", QString, "copy", Import, Gen, Gen)
+// What the full-screen capture hotkey reports on success, and whether a game in front pauses it.
+SETTING(fullscreen_capture_sound, "app/fullscreen_capture_sound", bool, true, Import, Gen, Gen)
+SETTING(fullscreen_capture_toast, "app/fullscreen_capture_toast", bool, false, Import, Gen, Gen)
+SETTING(fullscreen_capture_in_games, "app/fullscreen_capture_in_games", bool, true, Import, Gen, Gen)
 SETTING(global_hotkeys_disabled, "app/global_hotkeys_disabled", bool, false, Internal, Gen, Gen)
 // 2 once the settings are known to hold the hotkey defaults they started with.
 SETTING(hotkey_defaults_version, "app/hotkey_defaults_version", int, 0, Internal, Gen, Gen)
@@ -43,6 +53,7 @@ SETTING(quick_capture_translate, "app/quick_capture_translate", QString, "", Imp
 SETTING(quick_capture_scan_code, "app/quick_capture_scan_code", QString, "", Import, Gen, Gen)
 SETTING(quick_capture_edit, "app/quick_capture_edit", QString, "", Import, Gen, Gen)
 SETTING(quick_capture_long_screenshot, "app/quick_capture_long_screenshot", QString, "", Import, Gen, Gen)
+SETTING(quick_capture_formula_recognize, "app/quick_capture_formula_recognize", QString, "", Import, Gen, Gen)
 SETTING(inapp_confirm, "inapp/inapp_confirm", QString, "ctrl+c", Import, Gen, Gen)
 SETTING(inapp_pin, "inapp/inapp_pin", QString, "mousemiddle", Import, Gen, Gen)
 SETTING(inapp_undo, "inapp/inapp_undo", QString, "ctrl+z", Import, Gen, Gen)
@@ -62,6 +73,7 @@ SETTING(inapp_zoom_in, "inapp/inapp_zoom_in", QString, "pageup", Import, Gen, Ge
 SETTING(inapp_zoom_out, "inapp/inapp_zoom_out", QString, "pagedown", Import, Gen, Gen)
 SETTING(inapp_translate, "inapp/inapp_translate", QString, "shift+c", Import, Gen, Gen)
 SETTING(inapp_text_recognize, "inapp/inapp_text_recognize", QString, "shift+t", Import, Gen, Gen)
+SETTING(inapp_formula_recognize, "inapp/inapp_formula_recognize", QString, "", Import, Gen, Gen)
 SETTING(inapp_save, "inapp/inapp_save", QString, "ctrl+s", Import, Gen, Gen)
 SETTING(inapp_quick_save, "inapp/inapp_quick_save", QString, "ctrl+shift+s", Import, Gen, Gen)
 SETTING(inapp_upload, "inapp/inapp_upload", QString, "", Import, Gen, Gen)
@@ -90,6 +102,7 @@ SETTING(mouse_capture_pin, "app/mouse_capture_pin", QString, "", Import, Gen, Ge
 SETTING(mouse_capture_save, "app/mouse_capture_save", QString, "", Import, Gen, Gen)
 SETTING(mouse_capture_quick_save, "app/mouse_capture_quick_save", QString, "", Import, Gen, Gen)
 SETTING(mouse_capture_close, "app/mouse_capture_close", QString, "right", Import, Gen, Gen)
+SETTING(mouse_capture_formula_recognize, "app/mouse_capture_formula_recognize", QString, "", Import, Gen, Gen)
 SETTING(mouse_long_copy, "app/mouse_long_copy", QString, "", Import, Gen, Gen)
 SETTING(mouse_long_pin, "app/mouse_long_pin", QString, "", Import, Gen, Gen)
 SETTING(mouse_long_save, "app/mouse_long_save", QString, "", Import, Gen, Gen)
@@ -130,12 +143,16 @@ SETTING(screen_annotation_highlight_size, "app/screen_annotation_highlight_size"
 SETTING(screen_annotation_click_ripples, "app/screen_annotation_click_ripples", bool, true, Import, Gen, Gen)
 SETTING(screen_annotation_hide_toolbar_in_captures, "app/screen_annotation_hide_toolbar_in_captures", bool, true, Import, Gen, Gen)
 SETTING(screen_annotation_cursor_highlight, "app/screen_annotation_cursor_highlight", bool, false, Import, Gen, Gen)
-SETTING_AS(ocr_copy_directly_enabled, ocr_copy_directly, "app/ocr_copy_directly", bool, false, Import, Gen, Gen)
-SETTING_AS(barcode_copy_single_enabled, barcode_copy_single, "app/barcode_copy_single", bool, false, Import, Gen, Gen)
+SETTING_AS(ocr_copy_directly_enabled, ocr_copy_directly, "app/ocr_copy_directly", bool, false, Import, Gen, Notify)
+SETTING_AS(barcode_copy_single_enabled, barcode_copy_single, "app/barcode_copy_single", bool, false, Import, Gen, Notify)
 SETTING(clipboard_take_over_win_v, "app/clipboard_take_over_win_v", bool, true, Import, Gen, Gen)
 SETTING(smart_selection, "app/smart_selection", bool, true, Import, Gen, Gen)
 SETTING(smart_selection_mode, "app/smart_selection_mode", QString, "window", Import, Own, Own)
 SETTING(smart_selection_animation, "app/smart_selection_animation", bool, true, Import, Gen, Gen)
+// Programs whose controls control detection leaves alone, by executable file name; the switch adds
+// those that crash or freeze while being read.
+SETTING(smart_selection_auto_exclude, "app/smart_selection_auto_exclude", bool, true, Import, Gen, Gen)
+SETTING(smart_selection_excluded_programs, "app/smart_selection_excluded_programs", QStringList, {}, Import, Gen, Gen)
 SETTING(screenshot_save_enabled, "app/screenshot_save_enabled", bool, true, Import, Gen, Gen)
 SETTING(screenshot_pin_save_enabled, "app/screenshot_pin_save_enabled", bool, false, Import, Gen, Gen)
 SETTING(screenshot_save_original_enabled, "app/screenshot_save_original_enabled", bool, false, Import, Gen, Gen)
@@ -185,6 +202,10 @@ SETTING(video_record_system_audio, "app/video_record_system_audio", bool, true, 
 SETTING(video_record_hardware, "app/video_record_hardware", bool, true, Internal, Gen, Gen)
 SETTING(video_record_cursor, "app/video_record_cursor", bool, true, Internal, Gen, Gen)
 SETTING(recording_hide_toolbar_in_captures, "app/recording_hide_toolbar_in_captures", bool, true, Import, Gen, Gen)
+// Where recordings are saved: "screenshot" (the screenshot save folder), "ask" (MP4 asks before each recording)
+// or "custom" (recording_save_path).
+SETTING(recording_save_location, "app/recording_save_location", QString, "screenshot", Import, Gen, Gen)
+SETTING(recording_save_path, "app/recording_save_path", QString, "", Local, Gen, Gen)
 SETTING(gif_fps_options, "app/gif_fps_options", QVariantList, (QVariantList{5, 10, 16, 24}), Internal, Own, None)
 SETTING(ocr_enabled, "app/ocr_enabled", bool, true, Import, Gen, Gen)
 SETTING(ocr_engine, "app/ocr_engine", QString, "auto", Import, Own, Own)
@@ -201,6 +222,14 @@ SETTING(ocr_close_after_copy, "app/ocr_close_after_copy", bool, false, Internal,
 SETTING(ocr_result_view, "app/ocr_result_view", QString, "text", Internal, Gen, Gen)
 // Whether the result window shows the original image beside the result.
 SETTING(ocr_show_original, "app/ocr_show_original", bool, true, Internal, Gen, Gen)
+// The result window's size as last dragged, "width,height" before window scaling; kept apart for opening
+// without and with the original image beside the result.
+SETTING(ocr_result_size, "app/ocr_result_size", QString, "", Internal, Gen, Gen)
+SETTING(ocr_result_size_with_original, "app/ocr_result_size_with_original", QString, "", Internal, Gen, Gen)
+// The result's share, in percent, of the height with the translation below it or of the width beside it.
+SETTING(ocr_translation_split, "app/ocr_translation_split", int, 50, Internal, Gen, Gen)
+// Whether the result window's translation shows beside the result rather than below it.
+SETTING(ocr_translation_beside, "app/ocr_translation_beside", bool, false, Internal, Gen, Gen)
 // Whether the result window's table shows lettered columns and numbered rows.
 SETTING(ocr_table_headers, "app/ocr_table_headers", bool, true, Internal, Gen, Gen)
 SETTING_AS(ocr_grayscale_enabled, ocr_grayscale, "app/ocr_grayscale", bool, false, Internal, Gen, Gen)
@@ -397,6 +426,7 @@ SETTING(pin_text_formatting, "pin/text_formatting", bool, true, Import, Gen, Gen
 // Pinning what an open pin already shows shakes that pin instead of opening another.
 SETTING(pin_point_out_repeats, "pin/point_out_repeats", bool, true, Import, Gen, Gen)
 SETTING(capture_engine, "app/capture_engine", QString, "auto", Import, Own, Own)
+// Nothing reads these two; the rows stay because the parity fixture lists them.
 SETTING(long_stitch_engine, "app/long_stitch_engine", QString, "hash_rust", Import, Gen, Gen)
 SETTING(long_stitch_debug, "app/long_stitch_debug", bool, false, Internal, Gen, Gen)
 SETTING(long_stitch_ignore_top_pixels, "screenshot/long_stitch_ignore_top_pixels", int, 0, Import, Gen, Gen)
@@ -407,3 +437,10 @@ SETTING(preload_ocr, "app/preload_ocr", bool, true, Import, Gen, Gen)
 SETTING(preload_settings, "app/preload_settings", bool, false, Import, Gen, Gen)
 SETTING(preload_clipboard, "app/preload_clipboard", bool, true, Import, Gen, Gen)
 SETTING(screenshot_info_hide_on_drag, "app/screenshot_info_hide_on_drag", bool, false, Import, Gen, Gen)
+// The tray menu's items, order and separators as tray_layout JSON; empty for the default.
+SETTING(tray_menu_layout, "tray/menu_layout", QString, "", Import, Gen, Gen)
+// What clicking the tray icon runs: one of tray_layout::click_actions().
+SETTING(tray_click_action, "tray/click_action", QString, "screenshot", Import, Gen, Gen)
+SETTING(tray_middle_click_action, "tray/middle_click_action", QString, "none", Import, Gen, Gen)
+// With the text tool, a click away from the text being edited starts the next one there.
+SETTING(text_click_starts_new, "app/text_click_starts_new", bool, false, Import, Gen, Gen)

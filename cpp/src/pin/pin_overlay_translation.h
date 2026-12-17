@@ -23,8 +23,7 @@ public:
     static constexpr int LARGE_FLUSH_MS = 200;
     PinOverlayTranslation(PinWindow *pin, ToolSettingsManager *config);
     ~PinOverlayTranslation() override;
-    // Lays the translation over the pin; shown already, retries what failed or opens and closes
-    // the toolbar's panel.
+    // Lays the translation over the pin; shown already, takes it off.
     void translate();
     // A translation made on the capture the pin comes from, in the pin's pixels; with go_on the
     // paragraphs still missing are asked for.
@@ -50,14 +49,12 @@ private:
     void recognize(const std::function<void(const QVector<OverlayTextBlock> &, const QString &)> &done);
     void on_busy_changed(bool busy);
     void sync_wait();
-    void sync_toolbar();
     void sync_tools();
     void place_sweep();
     void report(const QString &message);
     QRectF whole() const;
 
     PinWindow *pin_;
-    ToolSettingsManager *config_;
     OverlayTranslationSession *session_ = nullptr;
     QPointer<TranslationSweepWindow> sweep_;
     QPointer<PinToolbar> toolbar_;

@@ -17,6 +17,7 @@
 #include "ui/dialogs.h"
 #include "ui/fluent_lite/buttons.h"
 #include "ui/fluent_lite/cards.h"
+#include "ui/fluent_lite/fluent_lite.h"
 #include "ui/fluent_lite/inputs.h"
 #include "ui/fluent_lite/labels.h"
 #include "ui/fluent_lite/switch.h"
@@ -24,6 +25,7 @@
 #include "ui/hotkey_edit.h"
 #include "ui/mosaic_settings_panel.h"
 #include "ui/arrow_settings_panel.h"
+#include "canvas/items/arrow_item.h"
 #include "ui/paint_settings_panel.h"
 #include "ui/shape_settings_panel.h"
 #include "ui/color_picker_button.h"
@@ -40,6 +42,7 @@
 #include "ui/settings_ui/color_format_dialog.h"
 #include "ui/settings_ui/components.h"
 #include "ui/settings_ui/dialog.h"
+#include "ui/toast.h"
 #include "ui/toolbar.h"
 #include "ui/toolbar_layout.h"
 #include "ui/toolbar_layout_dialog.h"
@@ -137,7 +140,7 @@ QStringList toolbar_row(Toolbar &toolbar) {
     const QList<std::pair<QString, QWidget *>> buttons = {
         {"long_screenshot", toolbar.long_screenshot_btn}, {"save", toolbar.save_btn}, {"copy", toolbar.copy_btn},
         {"screenshot_translate", toolbar.screenshot_translate_btn}, {"text_recognize", toolbar.text_recognize_btn},
-        {"scan_code", toolbar.scan_code_btn}, {"gif", toolbar.gif_btn}, {"pen", toolbar.pen_btn},
+        {"scan_code", toolbar.scan_code_btn}, {"formula_recognize", toolbar.formula_recognize_btn}, {"gif", toolbar.gif_btn}, {"pen", toolbar.pen_btn},
         {"highlighter", toolbar.highlighter_btn}, {"mosaic", toolbar.mosaic_btn}, {"spotlight", toolbar.spotlight_btn},
         {"watermark", toolbar.watermark_btn}, {"arrow", toolbar.arrow_btn}, {"number", toolbar.number_btn},
         {"rect", toolbar.rect_btn}, {"ellipse", toolbar.ellipse_btn}, {"text", toolbar.text_btn},
@@ -145,7 +148,7 @@ QStringList toolbar_row(Toolbar &toolbar) {
         {"cancel", toolbar.cancel_btn}, {"pin", toolbar.pin_btn}, {"confirm", toolbar.confirm_btn}, {"more", toolbar.more_btn}};
     QList<std::pair<int, QString>> shown;
     for (const auto &[key, button] : buttons)
-        if (button->parentWidget() == &toolbar && !button->isHidden()) shown.append({button->x(), key});
+        if (button && button->parentWidget() == &toolbar && !button->isHidden()) shown.append({button->x(), key});
     std::sort(shown.begin(), shown.end());
     QStringList row;
     for (const auto &entry : shown) row << entry.second;
@@ -393,12 +396,17 @@ private slots:
         on_next_modal([](QWidget *modal) { button_with_text(modal, "Save")->click(); });
         QCOMPARE(show_custom_confirm_dialog(&parent, "Save", "Save changes?", buttons), QVariant("save"));
 
-        on_next_modal([](QWidget *modal) {
-            modal->findChild<QCheckBox *>()->setChecked(true);
+        bool fluent_box = false;
+        on_next_modal([&fluent_box](QWidget *modal) {
+            auto *box = modal->findChild<QCheckBox *>();
+            fluent_box = qobject_cast<CheckBox *>(box);
+            box->setChecked(true);
             button_with_text(modal, "Yes")->click();
         });
         const auto [confirmed, checked] = show_confirm_checkbox_dialog(&parent, "Quit", "Quit now?", "Don't ask again");
         QVERIFY(confirmed && checked);
+        // The system style draws its tick off-centre.
+        QVERIFY(fluent_box);
     }
 
     void messageDialogsShowTheirTextAndClose() {
@@ -575,13 +583,22 @@ private slots:
         QCOMPARE(modes["save"], tl::SCREENSHOT.default_mode("save"));
         // Confirm is always on the toolbar.
         QCOMPARE(modes["confirm"], tl::SHOW);
+        // It keeps the place it is given, with its visibility forced, and stores that way.
+        QCOMPARE(tl::default_order().last(), QString("confirm"));
+        const auto moved = tl::save_layout(*config_, layout_with("confirm", {{"confirm", tl::MORE}}));
+        QCOMPARE(moved, layout_with("confirm"));
+        QCOMPARE(tl::load_layout(*config_), moved);
         // A button missing from an old layout comes back after its default neighbour, in its default mode.
         QJsonArray old;
         for (const auto &key : tl::default_order())
-            if (key != "scan_code") old.append(QJsonArray{key, tl::SHOW});
+            if (key != "scan_code" && key != "formula_recognize") old.append(QJsonArray{key, tl::SHOW});
         const auto upgraded = tl::normalize_layout(old);
         QStringList upgraded_keys;
         for (const auto &entry : upgraded) upgraded_keys << entry.toArray()[0].toString();
+        QCOMPARE(upgraded_keys.indexOf("formula_recognize"), upgraded_keys.indexOf("scan_code") + 1);
+        QCOMPARE(mode_in(upgraded, "formula_recognize"), tl::MORE);
+        QVERIFY(!tl::PIN.order.contains("formula_recognize"));
+        QVERIFY(!tl::ANNOTATION.order.contains("formula_recognize"));
         QCOMPARE(upgraded_keys.indexOf("scan_code"), upgraded_keys.indexOf("text_recognize") + 1);
         QCOMPARE(upgraded[upgraded_keys.indexOf("scan_code")].toArray()[1].toString(), tl::MORE);
         const auto custom = layout_with("pin", {{"text", tl::HIDE}, {"mosaic", tl::MORE}});
@@ -679,6 +696,10 @@ private slots:
         QCOMPARE(toolbar.long_screenshot_btn->toolTip(), QStringLiteral("长截图"));
         QCOMPARE(toolbar.quick_save_btn->toolTip(), QStringLiteral("快捷保存（不弹窗）"));
         QCOMPARE(toolbar.screenshot_translate_btn->toolTip(), QStringLiteral("截图翻译"));
+        QVERIFY(toolbar.formula_recognize_btn);
+        QVERIFY(!pin_toolbar.formula_recognize_btn);
+        QVERIFY(!annotation_toolbar.formula_recognize_btn);
+        QCOMPARE(toolbar.formula_recognize_btn->toolTip(), QStringLiteral("公式识别"));
         QCOMPARE(toolbar.scan_code_btn->toolTip(), QStringLiteral("扫码"));
         QCOMPARE(toolbar.gif_btn->toolTip(), QStringLiteral("录屏"));
         QCOMPARE(annotation_toolbar.board_btn->toolTip(), QStringLiteral("切换白板"));
@@ -691,6 +712,13 @@ private slots:
         QCOMPARE(toolbar.confirm_btn->toolTip(), QStringLiteral("Confirm"));
         // Low-frequency buttons start folded into "...".
         QVERIFY(toolbar.scan_code_btn->parentWidget() != &toolbar || toolbar.scan_code_btn->isHidden());
+        QVERIFY(toolbar.formula_recognize_btn->parentWidget() != &toolbar || toolbar.formula_recognize_btn->isHidden());
+        QSignalSpy formula(&toolbar, &Toolbar::formula_recognize_clicked);
+        toolbar.more_btn->click();
+        QVERIFY(toolbar.formula_recognize_btn->isVisible());
+        toolbar.formula_recognize_btn->click();
+        QCOMPARE(formula.count(), 1);
+        QVERIFY(!toolbar.more_popup()->isVisible());
         QVERIFY(toolbar.copy_btn->isHidden());
         QCOMPARE(toolbar.more_btn->width(), toolbar.drag_handle->width());
         QCOMPARE(toolbar.more_btn->geometry().right(), toolbar.rect().right());
@@ -698,6 +726,7 @@ private slots:
         const QMap<QString, QString> folded = {{"text_recognize", tl::MORE}, {"scan_code", tl::MORE}, {"spotlight", tl::MORE}, {"watermark", tl::MORE}};
         tl::save_layout(*config_, layout_with("pin", folded));
         toolbar.reload_layout();
+        QVERIFY(toolbar_row(toolbar).contains("formula_recognize"));
         const int baseline_width = toolbar.width();
         auto fewer = folded;
         fewer["mosaic"] = tl::MORE;
@@ -707,6 +736,11 @@ private slots:
         QVERIFY(toolbar.width() < baseline_width);
         QVERIFY(toolbar.text_btn->isHidden() || toolbar.text_btn->parentWidget() != &toolbar);
         QVERIFY(toolbar.pin_btn->x() < toolbar.pen_btn->x());
+        // Confirm takes the position it was given, here ahead of save.
+        tl::save_layout(*config_, layout_with("confirm", fewer));
+        toolbar.reload_layout();
+        QVERIFY(toolbar.confirm_btn->isVisible());
+        QVERIFY(toolbar.confirm_btn->x() < toolbar.save_btn->x());
         // A hidden tool still works when selected another way.
         toolbar.select_tool("text");
         QCOMPARE(toolbar.current_tool, std::optional<QString>("text"));
@@ -780,7 +814,7 @@ private slots:
     }
 
     // While a translation is shown its panel sits where a tool's panel would, and gives the
-    // place up to one: the translate button brings it back.
+    // place up to one until the tool is put down.
     void theTranslationPanelSharesTheToolPanelsPlace() {
         Toolbar toolbar;
         toolbar.show();
@@ -793,29 +827,17 @@ private slots:
         QVERIFY(toolbar.paint_panel->isVisible());
         toolbar.select_tool("cursor");
         QVERIFY(toolbar.translation_panel->isVisible());
-        // The button closes and reopens the panel; it stays lit, since the translation is still there.
-        toolbar.toggle_translation_panel();
-        QVERIFY(!toolbar.translation_panel->isVisible());
         QVERIFY(toolbar.screenshot_translate_btn->isChecked());
         toolbar.select_tool("pen");
+        toolbar.set_translation_shown(false);
         toolbar.select_tool("cursor");
         QVERIFY(!toolbar.translation_panel->isVisible());
-        toolbar.toggle_translation_panel();
-        QVERIFY(toolbar.translation_panel->isVisible());
-        toolbar.select_tool("pen");
-        toolbar.toggle_translation_panel();
-        QVERIFY(toolbar.translation_panel->isVisible());
-        QVERIFY(!toolbar.current_tool);
-        toolbar.set_translation_shown(false);
-        QVERIFY(!toolbar.translation_panel->isVisible());
         QVERIFY(!toolbar.screenshot_translate_btn->isCheckable());
-        toolbar.toggle_translation_panel();
-        QVERIFY(!toolbar.translation_panel->isVisible());
         toolbar.hide();
     }
 
     // The capture hides the toolbar while the selection is dragged: the translation panel goes
-    // with it and comes back under it, unless the translate button had closed it.
+    // with it and comes back under it, unless the translation was turned off meanwhile.
     void theTranslationPanelHidesAndShowsWithTheToolbar() {
         Toolbar toolbar;
         toolbar.show();
@@ -828,9 +850,8 @@ private slots:
         toolbar.show();
         QTRY_VERIFY(panel->isVisible());
         QCOMPARE(panel->mapToGlobal(QPoint(0, 0)).x(), toolbar.mapToGlobal(QPoint(0, 0)).x());
-        toolbar.toggle_translation_panel();
-        QVERIFY(!panel->isVisible());
         toolbar.hide();
+        toolbar.set_translation_shown(false);
         toolbar.show();
         QTest::qWait(30);
         QVERIFY(!panel->isVisible());
@@ -956,6 +977,34 @@ private slots:
 
     // Every language's words fit the translation bar at every panel scale, measured with the
     // desktop's fonts: both segments of the toggle, "To", and the longest language name.
+    // The save messages in the corner toast, in every language at every window scale: one line, never elided.
+    void saveMessagesFitTheToastInEveryLanguage() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        const QString language = I18nManager::get_current_language();
+        const auto restore = qScopeGuard([language] {
+            get_dialog_scale().set_percent(100);
+            I18nManager::load_language(language);
+        });
+        const QRect area(0, 0, 1280, 720);
+        for (const int percent : {100, 150, 200}) {
+            get_dialog_scale().set_percent(percent);
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+                QVERIFY(I18nManager::load_language(code));
+                for (const auto &[source, context] : {std::pair{"Not saved: cannot create the save folder", "MainApp"},
+                                                      std::pair{"Not saved: cannot write the file", "MainApp"}, std::pair{"Screenshot saved", "ActionTools"}}) {
+                    const QString message = i18n_tr(source, context);
+                    const auto where = [&](const QString &what) { return QString("%1 at %2%: %3").arg(code).arg(percent).arg(what); };
+                    if (QString(code) != "en") QVERIFY2(message != QString(source), qPrintable(where("not translated")));
+                    QPointer<Toast> toast = new Toast(message, area);
+                    const auto close = qScopeGuard([&toast] {
+                        if (toast) toast->close();
+                    });
+                    QVERIFY2(toast->label->text() == message, qPrintable(where(toast->label->text())));
+                }
+            }
+        }
+    }
+
     void theTranslationBarFitsEveryLanguage() {
         if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
         const QString language = I18nManager::get_current_language();
@@ -1099,7 +1148,7 @@ private slots:
 
     void toolbarPlacementFollowsTheSelectionAndScreen() {
         // The default capture toolbar is about as wide as the 800 px offscreen screen; fold a few so it has room to line up.
-        tl::save_layout(*config_, layout_with({}, {{"quick_save", tl::MORE}, {"upload", tl::MORE}, {"scan_code", tl::MORE}, {"spotlight", tl::MORE},
+        tl::save_layout(*config_, layout_with({}, {{"quick_save", tl::MORE}, {"upload", tl::MORE}, {"scan_code", tl::MORE}, {"formula_recognize", tl::MORE}, {"spotlight", tl::MORE},
                                                    {"watermark", tl::MORE}, {"highlighter", tl::MORE}, {"mosaic", tl::MORE}}));
         Toolbar toolbar;
         toolbar.show();
@@ -1111,6 +1160,19 @@ private slots:
         // Aligned by "Confirm", so the pointer lands on it after the drag.
         const int confirm_right = toolbar.x() + toolbar.confirm_btn->geometry().right();
         QVERIFY2(std::abs(confirm_right - selection.right()) <= 6, qPrintable(QString("%1 vs %2").arg(confirm_right).arg(selection.right())));
+        // Moving Save after Confirm keeps the toolbar in place and puts Save by the selection.
+        const auto original = toolbar.geometry();
+        auto layout = tl::load_layout(*config_);
+        layout.append(layout.takeAt(tl::default_order().indexOf("save")));
+        tl::save_layout(*config_, layout);
+        toolbar.reload_layout();
+        toolbar.position_near_rect(selection);
+        QCOMPARE(toolbar.geometry(), original);
+        QVERIFY(toolbar.confirm_btn->x() < toolbar.save_btn->x());
+        QCOMPARE(toolbar.x() + toolbar.save_btn->geometry().right(), confirm_right);
+        QSignalSpy confirmed(&toolbar, &Toolbar::confirm_clicked);
+        toolbar.confirm_btn->click();
+        QCOMPARE(confirmed.count(), 1);
         // No room below: above.
         const QRectF bottom(selection.x(), screen.bottom() - 30, 200, 30);
         toolbar.position_near_rect(bottom);
@@ -1154,17 +1216,21 @@ private slots:
         QVERIFY(list);
         QMap<QString, ToolbarLayoutRow *> rows;
         for (auto *row : list->rows()) rows[static_cast<ToolbarLayoutRow *>(row)->key] = static_cast<ToolbarLayoutRow *>(row);
-        // Confirm is locked and not listed.
-        QVERIFY(!rows.contains("confirm"));
-        QCOMPARE(rows.size(), tl::default_order().size() - 1);
+        QCOMPARE(rows.size(), tl::default_order().size());
+        // Confirm is listed: its visibility is fixed, its place is not.
+        QVERIFY(rows.contains("confirm"));
+        QCOMPARE(rows["confirm"]->mode(), tl::SHOW);
+        QVERIFY(!rows["confirm"]->combo->isEnabled());
+        QVERIFY(rows["confirm"]->grip->isEnabled());
+        drag_grip(rows["confirm"], rows["save"]->mapToGlobal(QPoint(0, 1)).y());
         drag_grip(rows["pin"], list->rows().first()->mapToGlobal(QPoint(0, 1)).y());
         rows["mosaic"]->set_mode(tl::MORE);
         QCOMPARE(rows["mosaic"]->mode(), tl::MORE);
         const auto entries = dialog.entries();
         QStringList keys;
         for (const auto &entry : entries) keys << entry.toArray()[0].toString();
-        keys.removeAll("confirm");
         QCOMPARE(keys.first(), QString("pin"));
+        QCOMPARE(keys.indexOf("confirm") + 1, keys.indexOf("save"));
         QCOMPARE(entries.size(), tl::default_order().size());
         // The dialog fits its rows on screen.
         QVERIFY(dialog.height() <= QGuiApplication::primaryScreen()->availableGeometry().height());
@@ -1174,8 +1240,33 @@ private slots:
         QCOMPARE(dialog.entries(), tl::default_layout());
     }
 
+    // A button that must stay on the toolbar can still be moved: only its visibility is fixed.
+    void alwaysShownButtonsCanBeReordered() {
+        const QList<std::pair<const tl::LayoutProfile *, QString>> cases = {{&tl::SCREENSHOT, "confirm"}, {&tl::ANNOTATION, "annotation_exit"}};
+        for (const auto &[profile, key] : cases) {
+            QMap<QString, QIcon> icons;
+            for (const auto &name : profile->order) icons[name] = QIcon();
+            ToolbarLayoutDialog dialog(tl::default_layout(*profile), icons, nullptr, *profile);
+            dialog.show();
+            QApplication::processEvents();
+            auto *list = dialog.findChild<ReorderableRowList *>();
+            const auto rows = dialog_rows(dialog);
+            QVERIFY2(rows.contains(key), qPrintable(key));
+            auto *row = rows[key];
+            QVERIFY(!row->combo->isEnabled());
+            QCOMPARE(row->mode(), tl::SHOW);
+            QVERIFY(rows[profile->order.first()]->combo->isEnabled());
+            drag_grip(row, list->rows().first()->mapToGlobal(QPoint(0, 1)).y());
+            const auto entries = dialog.entries();
+            QCOMPARE(entries.first().toArray(), (QJsonArray{key, tl::SHOW}));
+            QCOMPARE(entries.size(), profile->order.size());
+            button_with_text(&dialog, "Restore defaults")->click();
+            QCOMPARE(dialog.entries(), tl::default_layout(*profile));
+        }
+    }
+
     void everyConfigurableButtonHasARowName() {
-        for (const auto *profile : {&tl::SCREENSHOT, &tl::PIN}) {
+        for (const auto *profile : {&tl::SCREENSHOT, &tl::PIN, &tl::ANNOTATION}) {
             QMap<QString, QIcon> icons;
             for (const auto &key : profile->order) icons[key] = QIcon();
             ToolbarLayoutDialog dialog(tl::default_layout(*profile), icons, nullptr, *profile);
@@ -1747,10 +1838,76 @@ private slots:
         emit panel.color_btn->color_changed(faint);
         QCOMPARE(colour.size(), 2);
         QCOMPARE(panel.opacity_spin->value(), 50);
+        // Every style is listed with its name as the tooltip, all of them visible at once.
+        QCOMPARE(panel.arrow_style_combo->count(), ArrowItem::STYLES.size());
+        QCOMPARE(panel.arrow_style_combo->maxVisibleItems(), panel.arrow_style_combo->count());
+        QSet<QString> names;
+        for (int i = 0; i < panel.arrow_style_combo->count(); ++i) names.insert(panel.arrow_style_combo->itemData(i, Qt::ToolTipRole).toString());
+        QVERIFY(!names.contains(QString()));
+        QCOMPARE(names.size(), panel.arrow_style_combo->count());
         panel.arrow_style_combo->showPopup();
         QApplication::processEvents();
         QVERIFY(!panel.arrow_style_combo->view()->grab().isNull());
         panel.arrow_style_combo->hidePopup();
+    }
+
+    // The arrow panel starts with the single and polyline buttons: a click saves nothing itself but
+    // says the mode; setting one from outside is silent.
+    void arrowPanelSwitchesBetweenSingleAndPolylineDrawing() {
+        ArrowSettingsPanel panel;
+        panel.show();
+        QSignalSpy modes(&panel, &ArrowSettingsPanel::draw_mode_changed);
+        QCOMPARE(panel.draw_mode(), QString("single"));
+        QVERIFY(panel.single_btn->isChecked() && !panel.polyline_btn->isChecked());
+        QVERIFY(!panel.single_btn->toolTip().isEmpty());
+        QVERIFY(panel.polyline_btn->toolTip() != panel.single_btn->toolTip());
+        // Leftmost on the panel, before the style list.
+        QVERIFY(panel.mode_widget->geometry().right() < panel.arrow_style_combo->geometry().left());
+        panel.polyline_btn->click();
+        QCOMPARE(modes.size(), 1);
+        QCOMPARE(modes.last().first().toString(), QString("polyline"));
+        QCOMPARE(panel.draw_mode(), QString("polyline"));
+        QVERIFY(!panel.single_btn->isChecked());
+        panel.single_btn->click();
+        QCOMPARE(modes.size(), 2);
+        QCOMPARE(modes.last().first().toString(), QString("single"));
+        panel.set_draw_mode("polyline");
+        QVERIFY(panel.polyline_btn->isChecked() && !panel.single_btn->isChecked());
+        QCOMPARE(panel.draw_mode(), QString("polyline"));
+        panel.set_draw_mode("no-such-mode");
+        QVERIFY(panel.single_btn->isChecked() && !panel.polyline_btn->isChecked());
+        QCOMPARE(modes.size(), 2);
+        // The new icon is a real drawing.
+        QVERIFY(!panel.polyline_btn->icon().pixmap(QSize(22, 22)).toImage().isNull());
+        QVERIFY(!panel.polyline_btn->icon().isNull());
+    }
+
+    // The buttons are panel parts: the toolbar-and-panel scale resizes them, the window scale does not.
+    void arrowPanelModeButtonsFollowThePanelScaleOnly() {
+        const auto restore = qScopeGuard([] {
+            get_dialog_scale().set_percent(100);
+            get_ui_scale().set_percent(100);
+        });
+        get_dialog_scale().set_percent(100);
+        get_ui_scale().set_percent(100);
+        ArrowSettingsPanel normal;
+        QCOMPARE(normal.single_btn->size(), QSize(27, 27));
+        QCOMPARE(normal.polyline_btn->size(), QSize(27, 27));
+        QCOMPARE(normal.polyline_btn->iconSize(), QSize(22, 22));
+        get_dialog_scale().set_percent(150);
+        ArrowSettingsPanel window_scaled;
+        QCOMPARE(window_scaled.single_btn->size(), QSize(27, 27));
+        get_dialog_scale().set_percent(100);
+        get_ui_scale().set_percent(150);
+        ArrowSettingsPanel panel_scaled;
+        // 27 * 1.5 = 40.5, rounded half to even.
+        QCOMPARE(panel_scaled.single_btn->size(), QSize(40, 40));
+        QCOMPARE(panel_scaled.polyline_btn->size(), QSize(40, 40));
+        QCOMPARE(panel_scaled.polyline_btn->iconSize(), QSize(33, 33));
+        // Rescaling an open panel resizes the buttons too.
+        get_ui_scale().set_percent(100);
+        panel_scaled.apply_scale();
+        QCOMPARE(panel_scaled.single_btn->size(), QSize(27, 27));
     }
 
     // Each font menu: installed common fonts, a separator, then every installed family once.
@@ -2426,7 +2583,7 @@ private slots:
         auto *title = dialog.findChild<QLabel *>("SettingsPageTitle");
         QVERIFY(title);
         const auto buttons = dialog.findChildren<QPushButton *>("FluentLiteNavItem");
-        QCOMPARE(buttons.size(), 11);
+        QCOMPARE(buttons.size(), 12);
         for (auto *button : buttons) {
             button->click();
             QCOMPARE(title->text(), button->text());
@@ -2603,7 +2760,7 @@ private slots:
         auto *second = new SubSwitchSettingCard("When pinned", "", &group);
         group.addSettingCard(first);
         group.addSettingCard(second);
-        auto *plain = new SettingCard(IconSource{}, "Other", {}, &group);
+        auto *plain = new SwitchSettingCard(IconSource{}, "Other", {}, &group);
         group.addSettingCard(plain);
         group.resize(700, 600);
         group.show();
@@ -2613,11 +2770,11 @@ private slots:
         QVERIFY(expander->isExpanded());
         QVERIFY(first->isVisible() && second->isVisible());
         QVERIFY(!qobject_cast<SettingExpander *>(plain->parentWidget()));
-        // Rows align with the title of the header, and their controls with each other and clear of the arrow.
+        // Rows align with the title of the header, and their switches with those of other cards.
         QCOMPARE(first->titleLabel->mapTo(&group, QPoint()).x(), header->titleLabel->mapTo(&group, QPoint()).x());
         const auto switch_right = [&](SwitchSettingCard *card) { return card->switchButton->mapTo(&group, QPoint(card->switchButton->width(), 0)).x(); };
-        QCOMPARE(switch_right(first), switch_right(second));
-        QVERIFY(switch_right(first) <= expander->arrow()->mapTo(&group, QPoint()).x());
+        QCOMPARE(switch_right(first), switch_right(plain));
+        QCOMPARE(switch_right(second), switch_right(plain));
         QCOMPARE(first->minimumHeight(), 52);
         const int open_height = group.cardLayout->heightForWidth(group.width());
         QTest::mouseClick(expander->arrow(), Qt::LeftButton);
@@ -2755,6 +2912,25 @@ private slots:
         combo->setChevronVisible(false);
         QVERIFY(!combo->chevronVisible());
         QCOMPARE(ink_in_chevron_column(), 0);
+    }
+
+    // The corner toast sits at its area's bottom right; shown again while on screen it updates in place,
+    // and once faded out it is gone, so the next one is new.
+    void aCornerToastUpdatesInPlaceUntilItGoes() {
+        const QRect area(100, 50, 800, 600);
+        QPointer<Toast> first = show_corner_toast("one", area);
+        QVERIFY(first && first->isVisible());
+        const int offset = dialog_scaled(16);
+        QCOMPARE(first->geometry().right(), area.right() - offset);
+        QCOMPARE(first->geometry().bottom(), area.bottom() - offset);
+        const QRect other(900, 50, 400, 300);
+        QCOMPARE(show_corner_toast("two", other), first.data());
+        QCOMPARE(first->label->text(), QString("two"));
+        QCOMPARE(first->geometry().bottomRight(), other.bottomRight() - QPoint(offset, offset));
+        QTRY_VERIFY_WITH_TIMEOUT(!first, Toast::HOLD_MS + 3000);
+        QPointer<Toast> next = show_corner_toast("three", area);
+        QVERIFY(next && next->isVisible());
+        next->close();
     }
 
     // An overlay of the capture, so it follows the panel scale and ignores the window scale.

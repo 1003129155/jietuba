@@ -165,9 +165,6 @@ void SettingCard::_apply_theme() {
 
 void SettingCard::setEmbedded(bool embedded) {
     embedded_ = embedded;
-    auto margins = hBoxLayout->contentsMargins();
-    margins.setRight(card_right_margin() + (embedded ? expander_gutter() : 0));
-    hBoxLayout->setContentsMargins(margins);
     _apply_theme();
 }
 

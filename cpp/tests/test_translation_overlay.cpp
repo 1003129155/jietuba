@@ -798,6 +798,66 @@ private slots:
         QCOMPARE(run([](const QString &) { return translated_as(QString()); }), QString("The translation service returned no text."));
     }
 
+    // Numbers, dates, amounts, links and addresses read alike in every language: they are not
+    // sent, and the capture keeps them as they are while the other paragraphs are translated.
+    void theWorkerDoesNotSendParagraphsThatReadTheSameInEveryLanguage() {
+        const QVector<QPair<QString, QRectF>> texts{{"Settings", QRectF(20, 10, 220, 24)},
+                                                    {QString::fromUtf8("2026年12月9日"), QRectF(20, 50, 220, 24)},
+                                                    {"12.50", QRectF(20, 90, 220, 24)},
+                                                    {"https://example.org", QRectF(20, 130, 220, 24)},
+                                                    {"hr@abc.com", QRectF(20, 170, 220, 24)}};
+        const auto source = page(QSize(320, 210), Qt::white, Qt::black, texts);
+        QVector<OverlayTextBlock> blocks;
+        for (const auto &text : texts) blocks << line_block(text.first, QString(), text.second);
+        QStringList asked;
+        std::mutex mutex;
+        const auto service = scripted_service([&](const QString &text) {
+            const std::lock_guard lock(mutex);
+            asked << text;
+            return translated_as(QString::fromUtf8("设置"));
+        });
+        OverlayTranslationWorker worker(source, {{"target_lang", "zh-Hans"}}, service);
+        worker.set_blocks(blocks);
+        QSignalSpy finished(&worker, &OverlayTranslationWorker::finished_signal);
+        QSignalSpy settled(&worker, &OverlayTranslationWorker::block_translated);
+        worker.start();
+        QVERIFY(finished.wait(10000));
+        QVERIFY(worker.wait(5000));
+        QVERIFY2(finished.first().first().toBool(), qPrintable(worker.error_text()));
+        QCOMPARE(asked, QStringList{"Settings"});
+        QCOMPARE(worker.failed_blocks(), 0);
+        QCOMPARE(worker.translated_chars(), qint64(8));
+        QCOMPARE(settled.count(), 5);
+        QCOMPARE(worker.blocks().at(0).translated, QString::fromUtf8("设置"));
+        for (int index = 1; index < texts.size(); ++index) QCOMPARE(worker.blocks().at(index).translated, texts[index].first);
+        // What was kept has nothing to repaint.
+        QVERIFY(plan_overlay_block(source, worker.blocks(), 0, "zh-Hans").has_value());
+        for (int index = 1; index < texts.size(); ++index) QVERIFY(!plan_overlay_block(source, worker.blocks(), index, "zh-Hans").has_value());
+    }
+
+    void aCaptureOfNothingButNumbersAndLinksAsksForNoTranslation() {
+        const QVector<QPair<QString, QRectF>> texts{{"2026-12-09", QRectF(20, 10, 220, 24)}, {"www.example.com", QRectF(20, 50, 220, 24)}};
+        const auto source = page(QSize(320, 90), Qt::white, Qt::black, texts);
+        QVector<OverlayTextBlock> blocks;
+        for (const auto &text : texts) blocks << line_block(text.first, QString(), text.second);
+        std::atomic_int asked = 0;
+        // A service that would refuse everything: with nothing sent, the capture still succeeds.
+        const auto service = scripted_service([&](const QString &) {
+            ++asked;
+            return TranslationResult::failure(TranslationErrorCode::AUTH_FAILED, "invalid key");
+        });
+        OverlayTranslationWorker worker(source, {{"target_lang", "zh-Hans"}}, service);
+        worker.set_blocks(blocks);
+        QSignalSpy finished(&worker, &OverlayTranslationWorker::finished_signal);
+        worker.start();
+        QVERIFY(finished.wait(10000));
+        QVERIFY(worker.wait(5000));
+        QVERIFY2(finished.first().first().toBool(), qPrintable(worker.error_text()));
+        QCOMPARE(asked.load(), 0);
+        QCOMPARE(worker.blocks().at(0).translated, QString("2026-12-09"));
+        QCOMPARE(worker.blocks().at(1).translated, QString("www.example.com"));
+    }
+
     // A block with less than two pixels of the image to paint in is left as it was, and the others
     // are still translated.
     void aBlockWithNoRoomAtAllIsLeftAsItWas() {

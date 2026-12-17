@@ -2,6 +2,7 @@
 #include <QImage>
 #include <QString>
 #include <condition_variable>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -34,6 +35,17 @@ struct SaveKwargs {
     QString image_format = "PNG";
 };
 
+// Why a background save wrote no file.
+enum class SaveFailure {
+    // The save folder is not there and could not be made.
+    Folder,
+    // No file could be written in the folder, as on a full disk or without permission.
+    Write,
+};
+// Told on the main thread of every background save that wrote no file. The capture is gone by then, so only
+// the application can show it; the core stays without UI.
+void set_save_failure_handler(std::function<void(SaveFailure)> handler);
+
 // Copies and/or saves in the background so callers never wait for encoding.
 // Clipboard writes share one queue, so consecutive captures leave the last one.
 // With both copy and save, the save path is reserved first (an empty file) so
@@ -43,7 +55,10 @@ std::shared_ptr<Delivery> deliver_image_async(const QImage &image, bool copy_to_
                                               const SaveKwargs &save_kwargs = {}, bool write_file_reference = true, const QImage &original = QImage());
 // Waits for queued clipboard writes; called before exit so the last capture lands.
 bool wait_for_clipboard_writes(std::optional<double> timeout_seconds = std::nullopt);
-// The exit of every capture. trigger is the auto-save moment: "capture" or "pin".
+// Whether deliver_screenshot saves to the save folder at this moment ("capture" or "pin").
+bool auto_save_enabled(ToolSettingsManager *config_manager, const QString &trigger);
+// The exit of every capture. trigger is the auto-save moment: "capture" or "pin", "copy_save" to always save,
+// or "none" to save only under the command line's save folder.
 // original is the image before annotations or watermark, saved too when enabled.
 std::shared_ptr<Delivery> deliver_screenshot(const QImage &image, ToolSettingsManager *config_manager, bool copy_to_clipboard = true,
                                              const QString &trigger = "capture", const QString &file_prefix = {}, const QImage &original = QImage(),

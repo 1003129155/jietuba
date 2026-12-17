@@ -5,6 +5,24 @@
     <!-- ========== Settings Navigation ========== -->
     <context>
         <name>SettingsDialog</name>
+    <message><source>%1 Hotkeys</source><translation>Клавиши: %1</translation></message>
+    <message><source>Full-Screen Capture</source><translation>Снимок всего экрана</translation></message>
+    <message><source>After Capture</source><translation>После снимка</translation></message>
+    <message><source>Copy (Follow Auto-Save)</source><translation>Буфер, автосохранение</translation></message>
+    <message><source>Copy Only</source><translation>Только копировать</translation></message>
+    <message><source>Copy and Save</source><translation>В буфер и в файл</translation></message>
+    <message><source>Open in Editor</source><translation>Открыть в редакторе</translation></message>
+    <message><source>Play a Sound</source><translation>Звуковой сигнал</translation></message>
+    <message><source>Show a Message</source><translation>Сообщение на экране</translation></message>
+    <message><source>Keep Working While Gaming</source><translation>Работать во время игр</translation></message>
+    <message><source>Close</source><translation>Закрыть</translation></message>
+        <message><source>Click the Tray Icon</source><translation>Щелчок по значку в трее</translation></message>
+        <message><source>Middle-Click the Tray Icon</source><translation>Средний щелчок по значку в трее</translation></message>
+        <message><source>Tray</source><translation>Трей</translation></message>
+        <message><source>Menu</source><translation>Меню</translation></message>
+        <message><source>Show Only When On</source><translation>Только когда включено</translation></message>
+        <message><source>Divider</source><translation>Разделитель</translation></message>
+        <message><source>Add Divider</source><translation>Добавить разделитель</translation></message>
         <message>
             <source>Side-by-side window</source>
             <translation>Окно сравнения</translation>
@@ -36,6 +54,14 @@
         <message>
             <source>Region Text Recognition</source>
             <translation>Текст из области</translation>
+        </message>
+        <message>
+            <source>Region Formula Recognition</source>
+            <translation>Распознать формулу в области</translation>
+        </message>
+        <message>
+            <source>Recognize formula</source>
+            <translation>Распознать формулу</translation>
         </message>
         <message>
             <source>Region Translation</source>
@@ -104,8 +130,8 @@
             <translation>Умное выделение</translation>
         </message>
         <message>
-            <source>Saving</source>
-            <translation>Сохранение</translation>
+            <source>Image Saving</source>
+            <translation>Сохранение изображений</translation>
         </message>
         <message>
             <source>Text Recognition</source>
@@ -444,10 +470,6 @@ Replace it?</source>
         </message>
         <!-- Long Screenshot Page -->
         <message>
-            <source>Stitching Engine</source>
-            <translation>Модуль склейки</translation>
-        </message>
-        <message>
             <source>Capture Engine</source>
             <translation>Модуль снимков</translation>
         </message>
@@ -495,6 +517,14 @@ Replace it?</source>
         <message>
             <source>Keep text above other annotations, including ones drawn later.</source>
             <translation>Текст остаётся поверх всех аннотаций, даже добавленных позже.</translation>
+        </message>
+        <message>
+            <source>Click Away to Start New Text</source>
+            <translation>Новый текст по щелчку</translation>
+        </message>
+        <message>
+            <source>While typing with the text tool, a click elsewhere starts the next text there. When off, that click only finishes the current text.</source>
+            <translation>При вводе инструментом «Текст» щелчок в другом месте завершает текущий текст и сразу начинает новый. Если выключено, щелчок только завершает текущий текст.</translation>
         </message>
         <message>
             <source>Select After Drawing</source>
@@ -564,6 +594,22 @@ Replace it?</source>
         <message>
             <source>Slide the selection when it moves from one window or control to another.</source>
             <translation>Плавно перемещать рамку при смене окна или элемента.</translation>
+        </message>
+        <message>
+            <source>Excluded Programs</source>
+            <translation>Исключённые программы</translation>
+        </message>
+        <message>
+            <source>Control detection selects only the windows of these programs.</source>
+            <translation>У этих программ выделяется только окно, без поиска элементов.</translation>
+        </message>
+        <message>
+            <source>Exclude Automatically</source>
+            <translation>Исключать автоматически</translation>
+        </message>
+        <message>
+            <source>Adds programs that crash or freeze while their controls are read.</source>
+            <translation>Добавляет программы, которые аварийно завершаются или зависают при чтении их элементов.</translation>
         </message>
         <message>
             <source>💡 How to use:</source>
@@ -650,6 +696,26 @@ Replace it?</source>
             <source>Select Screenshot Save Folder</source>
             <translation>Выберите папку для снимков</translation>
         </message>
+        <message>
+            <source>Save Location</source>
+            <translation>Место сохранения</translation>
+        </message>
+        <message>
+            <source>Same as Images</source>
+            <translation>Как для изображений</translation>
+        </message>
+        <message>
+            <source>Ask Every Time</source>
+            <translation>Спрашивать каждый раз</translation>
+        </message>
+        <message>
+            <source>Custom…</source>
+            <translation>Своя папка…</translation>
+        </message>
+        <message>
+            <source>Select Recording Save Folder</source>
+            <translation>Выберите папку для записей</translation>
+        </message>
         <!-- OCR Page -->
         <message>
             <source>No OCR Version / OCR module not found</source>
@@ -688,8 +754,8 @@ Replace it?</source>
             <translation>Положение окна OCR</translation>
         </message>
         <message>
-            <source>Where the text recognition result window appears.</source>
-            <translation>Где показывать распознанный текст.</translation>
+            <source>Where text and formula recognition results appear.</source>
+            <translation>Где показывать результаты распознавания текста и формул.</translation>
         </message>
         <message>
             <source>Capture display center</source>
@@ -720,8 +786,12 @@ Replace it?</source>
             <translation>Ножницы Windows</translation>
         </message>
         <message>
-            <source>OCR unavailable: install the Snipping Tool from the Microsoft Store, or download the full version</source>
-            <translation>OCR недоступно. Установите «Ножницы» из Microsoft Store или скачайте полную версию.</translation>
+            <source>Text recognition unavailable</source>
+            <translation>Распознавание текста недоступно</translation>
+        </message>
+        <message>
+            <source>Install the Snipping Tool from the Microsoft Store or download the full version.</source>
+            <translation>Установите «Ножницы» из Microsoft Store или скачайте полную версию.</translation>
         </message>
         <message>
             <source>Auto language detection: Supports Chinese, Japanese, English mixed recognition</source>
@@ -1749,6 +1819,9 @@ Replace it?</source>
             <source>Saved: %1</source>
             <translation>Сохранено: %1</translation>
         </message>
+        <message><source>Screenshot copied</source><translation>Снимок скопирован</translation></message>
+        <message><source>Screenshot copied and saved</source><translation>Снимок скопирован и сохранён</translation></message>
+        <message><source>Screenshot saved</source><translation>Снимок сохранён</translation></message>
     </context>
     <context>
         <name>PinTranslationHelper</name>
@@ -1764,6 +1837,10 @@ Replace it?</source>
     <!-- ========== Toolbar ========== -->
     <context>
         <name>Toolbar</name>
+        <message>
+            <source>Recognize formula</source>
+            <translation>Распознать формулу</translation>
+        </message>
         <message>
             <source>More</source>
             <translation>Ещё</translation>
@@ -2399,7 +2476,19 @@ Replace it?</source>
     </context>
     <!-- ========== System Tray ========== -->
     <context>
+        <name>TrayClickAction</name>
+        <message><source>Pin Clipboard Image</source><translation>Закрепить из буфера</translation></message>
+    </context>
+    <context>
         <name>SystemTray</name>
+        <message><source>Show or Hide All Pins</source><translation>Скрыть/показать окна</translation></message>
+        <message><source>Pin Clipboard Image</source><translation>Закрепить изображение из буфера</translation></message>
+        <message><source>Region Text Recognition</source><translation>Текст из области</translation></message>
+        <message><source>Region Translation</source><translation>Перевести область</translation></message>
+        <message><source>Scan Code</source><translation>Сканировать код</translation></message>
+        <message><source>Long Screenshot</source><translation>Снимок с прокруткой</translation></message>
+        <message><source>Capture and Pin</source><translation>Снять и закрепить</translation></message>
+        <message><source>Pin Submenu</source><translation>Подменю закреплённых окон</translation></message>
         <message>
             <source>jietuba - Click to screenshot</source>
             <translation>jietuba — нажмите для снимка</translation>
@@ -2435,6 +2524,10 @@ Replace it?</source>
         <message>
             <source>Record Clipboard</source>
             <translation>Записывать историю буфера</translation>
+        </message>
+        <message>
+            <source>Copy Scanned Code Directly</source>
+            <translation>Сразу копировать отсканированный код</translation>
         </message>
         <message>
             <source>Settings</source>
@@ -2496,6 +2589,13 @@ Replace it?</source>
     <!-- ========== Main App (Tray Menu) ========== -->
     <context>
         <name>MainApp</name>
+        <message><source>Not saved: cannot create the save folder</source><translation>Не сохранено: не удалось создать папку</translation></message>
+        <message><source>Not saved: cannot write the file</source><translation>Не сохранено: не удалось записать файл</translation></message>
+        <message>
+            <source>Recognize formula</source>
+            <translation>Распознать формулу</translation>
+        </message>
+        <message><source>Full-Screen Capture</source><translation>Снимок всего экрана</translation></message>
         <message>
             <source>jietuba</source>
             <translation>jietuba</translation>
@@ -4495,6 +4595,10 @@ This action cannot be undone.</source>
             <translation>Контурная стрелка</translation>
         </message>
         <message>
+            <source>No Arrowhead</source>
+            <translation>Без наконечника</translation>
+        </message>
+        <message>
             <source>Line Arrow</source>
             <translation>Линейная стрелка</translation>
         </message>
@@ -4521,6 +4625,14 @@ This action cannot be undone.</source>
         <message>
             <source>Arrow Style</source>
             <translation>Стиль стрелки</translation>
+        </message>
+        <message>
+            <source>Single Arrow</source>
+            <translation>Одиночная стрелка</translation>
+        </message>
+        <message>
+            <source>Polyline Arrow</source>
+            <translation>Ломаная стрелка</translation>
         </message>
         <message>
             <source>Line Width</source>
@@ -6023,6 +6135,10 @@ Items in the group will be moved back to clipboard history.</source>
             <source>OK</source>
             <translation>ОК</translation>
         </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Отмена</translation>
+        </message>
     </context>
     <!-- ========== Clipboard Preview ========== -->
     <context>
@@ -6087,8 +6203,16 @@ Replace: move the current data there; the data already in that folder will be de
             <translation>Невозможно открыть данные буфера обмена в выбранной папке. Текущие данные всё ещё используются.</translation>
         </message>
         <message>
+            <source>Cannot open the clipboard data in the selected folder.</source>
+            <translation>Невозможно открыть данные буфера обмена в выбранной папке.</translation>
+        </message>
+        <message>
             <source>Failed to close the current clipboard database.</source>
             <translation>Не удалось закрыть текущую базу данных буфера обмена.</translation>
+        </message>
+        <message>
+            <source>Clipboard content is still being saved. Try again in a moment.</source>
+            <translation>Содержимое буфера обмена ещё сохраняется. Повторите попытку чуть позже.</translation>
         </message>
         <message>
             <source>Preparing migration...</source>
@@ -6263,6 +6387,10 @@ Replace: move the current data there; the data already in that folder will be de
             <source>Change Number Style</source>
             <translation>Изменить стиль номера</translation>
         </message>
+        <message>
+            <source>Change Arrow Style</source>
+            <translation>Изменить стиль стрелки</translation>
+        </message>
     </context>
     <context>
         <name>HotkeyEdit</name>
@@ -6273,6 +6401,10 @@ Replace: move the current data there; the data already in that folder will be de
     </context>
     <context>
         <name>ToolbarLayoutDialog</name>
+        <message>
+            <source>Recognize formula</source>
+            <translation>Распознать формулу</translation>
+        </message>
         <message>
             <source>Customize Toolbar</source>
             <translation>Настроить панель</translation>
@@ -6505,7 +6637,7 @@ Replace: move the current data there; the data already in that folder will be de
         </message>
         <message>
             <source>Layout</source>
-            <translation>Расположение</translation>
+            <translation>Формат</translation>
         </message>
         <message>
             <source>Auto</source>
@@ -6635,12 +6767,12 @@ Replace: move the current data there; the data already in that folder will be de
             <translation>Аннотация</translation>
         </message>
         <message>
-            <source>Copy Recognized Text Directly</source>
-            <translation>Сразу копировать текст</translation>
+            <source>Copy Text or Formula Results Directly</source>
+            <translation>Сразу копировать текст или формулу</translation>
         </message>
         <message>
-            <source>Copy the recognized text straight to the clipboard instead of opening the result window.</source>
-            <translation>Копировать распознанный текст сразу в буфер обмена, без окна результата.</translation>
+            <source>Copy recognized text or LaTeX to the clipboard without opening the result window.</source>
+            <translation>Копировать распознанный текст или LaTeX в буфер обмена, не открывая окно результата.</translation>
         </message>
         <message>
             <source>Copy a Single Code Directly</source>
@@ -6696,6 +6828,26 @@ Replace: move the current data there; the data already in that folder will be de
         <message>
             <source>Table</source>
             <translation>Таблица</translation>
+        </message>
+        <message>
+            <source>Formula</source>
+            <translation>Формула</translation>
+        </message>
+        <message>
+            <source>Formula model failed to load.</source>
+            <translation>Не удалось загрузить модель формул.</translation>
+        </message>
+        <message>
+            <source>No formula recognized.</source>
+            <translation>Формула не распознана.</translation>
+        </message>
+        <message>
+            <source>Install ONNX Runtime in Manage OCR Models.</source>
+            <translation>Установите ONNX Runtime в разделе «Управление моделями OCR».</translation>
+        </message>
+        <message>
+            <source>Formula recognition is busy. Try again in a moment.</source>
+            <translation>Идёт распознавание другой формулы. Повторите попытку чуть позже.</translation>
         </message>
         <message>
             <source>%1 rows × %2 columns</source>
@@ -6767,7 +6919,23 @@ Replace: move the current data there; the data already in that folder will be de
         </message>
         <message>
             <source>Original image</source>
-            <translation>Исходное изображение</translation>
+            <translation>Оригинал</translation>
+        </message>
+        <message>
+            <source>Translation</source>
+            <translation>Перевод</translation>
+        </message>
+        <message>
+            <source>Translate again</source>
+            <translation>Перевести заново</translation>
+        </message>
+        <message>
+            <source>Translation below</source>
+            <translation>Перевод снизу</translation>
+        </message>
+        <message>
+            <source>Translation on the right</source>
+            <translation>Перевод справа</translation>
         </message>
         <message>
             <source>Zoom in</source>
@@ -6865,6 +7033,14 @@ Replace: move the current data there; the data already in that folder will be de
     </context>
     <context>
         <name>ScreenshotWindow</name>
+        <message>
+            <source>Download %1 under Settings → Screenshot → Manage OCR Models.</source>
+            <translation>Скачайте %1 в разделе «Настройки → Снимок экрана → Управление моделями OCR».</translation>
+        </message>
+        <message>
+            <source>Go to Download</source>
+            <translation>Перейти к загрузке</translation>
+        </message>
         <message>
             <source>Warning</source>
             <translation>Внимание</translation>
@@ -7712,12 +7888,12 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Языки на латинице</translation>
         </message>
         <message>
-            <source>Manage PP-OCR Models</source>
-            <translation>Управление моделями PP-OCR</translation>
+            <source>Manage OCR Models</source>
+            <translation>Управление моделями OCR</translation>
         </message>
         <message>
-            <source>Models are stored in the models folder next to the program. Recognition uses the model selected on the settings page.</source>
-            <translation>Модели хранятся в папке models рядом с программой. Для распознавания используется модель, выбранная в настройках.</translation>
+            <source>Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
+            <translation>Модели хранятся в папке models рядом с программой. Для распознавания формул используется Pix2Text независимо от выбранного движка OCR.</translation>
         </message>
         <message>
             <source>Name</source>
@@ -7759,11 +7935,11 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>%1 (не установлен)</translation>
         </message>
         <message>
-            <source>Download models for other languages or speeds, or add your own.</source>
-            <translation>Скачать модели для других языков или скоростей, или добавить свои.</translation>
+            <source>Download text and formula models or add your own PP-OCR model.</source>
+            <translation>Скачайте модели распознавания текста и формул или добавьте свою модель PP-OCR.</translation>
         </message>
         <message>
-            <source>Release OCR Models When Idle</source>
+            <source>Release Text Recognition Models When Idle</source>
             <translation>Выгружать модели OCR в простое</translation>
         </message>
         <message>
@@ -7813,15 +7989,23 @@ Make sure gifrecorder is installed correctly.</source>
     <context>
         <name>SettingsDialog</name>
         <message>
-            <source>Manage PP-OCR Models</source>
-            <translation>Управление моделями PP-OCR</translation>
+            <source>Manage OCR Models</source>
+            <translation>Управление моделями OCR</translation>
         </message>
     </context>
     <context>
         <name>PpocrModelDialog</name>
         <message>
-            <source>Needed by PP-OCR</source>
-            <translation>Необходим для PP-OCR</translation>
+            <source>Move the existing folder before downloading: %1</source>
+            <translation>Перед загрузкой переместите существующую папку: %1</translation>
+        </message>
+        <message>
+            <source>Needed by PP-OCR and Pix2Text</source>
+            <translation>Требуется для PP-OCR и Pix2Text</translation>
+        </message>
+        <message>
+            <source>Formula recognition</source>
+            <translation>Распознавание формул</translation>
         </message>
         <message>
             <source>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</source>
@@ -8319,6 +8503,49 @@ Replace it?</source>
         <message>
             <source>Leave out the file extension; it is added automatically.</source>
             <translation>Расширение добавляется автоматически.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ExcludedProgramsDialog</name>
+        <message>
+            <source>Excluded Programs</source>
+            <translation>Исключённые программы</translation>
+        </message>
+        <message>
+            <source>No programs yet.</source>
+            <translation>Список пуст</translation>
+        </message>
+        <message>
+            <source>Program file name, such as app.exe</source>
+            <translation>Имя файла, например app.exe</translation>
+        </message>
+        <message>
+            <source>Browse...</source>
+            <translation>Обзор...</translation>
+        </message>
+        <message>
+            <source>Add</source>
+            <translation>Добавить</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>Удалить</translation>
+        </message>
+        <message>
+            <source>Choose a Program</source>
+            <translation>Выбор программы</translation>
+        </message>
+        <message>
+            <source>Programs (*.exe)</source>
+            <translation>Программы (*.exe)</translation>
+        </message>
+        <message>
+            <source>OK</source>
+            <translation>ОК</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Отмена</translation>
         </message>
     </context>
     <context>

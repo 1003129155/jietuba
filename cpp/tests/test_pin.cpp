@@ -5,6 +5,7 @@
 #include "canvas/items/arrow_item.h"
 #include "canvas/items/drawing_items.h"
 #include "canvas/items/mosaic_item.h"
+#include "canvas/items/polyline_item.h"
 #include "canvas/items/smart_erase_fill.h"
 #include "pool_block.h"
 #include "canvas/items/spotlight_item.h"
@@ -13,6 +14,7 @@
 #include "canvas/scene.h"
 #include "canvas/smart_edit_controller.h"
 #include "tools/controller.h"
+#include "tools/cursor_manager.h"
 #include "tools/number.h"
 #include "translation/overlay_translation.h"
 #include "translation/overlay_translation_session.h"
@@ -2026,6 +2028,34 @@ private slots:
         QVERIFY(alive && alive->isVisible());
     }
 
+    // As the capture's quick save: the image without the annotations goes beside, and only while they show.
+    void anAnnotatedPinQuickSaveKeepsTheOriginalBeside() {
+        const QDir folder(dir_.filePath("annotated"));
+        config_->set_screenshot_save_path(folder.path());
+        config_->set_screenshot_save_original_enabled(true);
+        const auto saved = [&folder] { return folder.entryList(QDir::Files, QDir::Name); };
+        auto *pin = make_pin(QSize(120, 80));
+        pin->canvas->scene->addItem(new RectItem(QRectF(10, 10, 60, 40), QPen(Qt::red, 6)));
+        pin->quick_save_image();
+        QTRY_COMPARE(saved().size(), 2);
+        const QString original_name = saved().filter("_original").value(0);
+        QVERIFY2(!original_name.isEmpty(), qPrintable(saved().join(", ")));
+        const QImage original(folder.filePath(original_name));
+        const QImage annotated(folder.filePath(saved().first() == original_name ? saved().last() : saved().first()));
+        QCOMPARE(original.size(), QSize(120, 80));
+        QCOMPARE(annotated.size(), QSize(120, 80));
+        QCOMPARE(original.pixel(10, 30), 0xFF336699u);
+        QVERIFY(annotated.pixel(10, 30) != 0xFF336699u);
+
+        pin->set_annotations_hidden(true);
+        pin->quick_save_image();
+        QCOMPARE(saved().size(), 3);
+        QTest::qWait(300);
+        QCOMPARE(saved().size(), 3);
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (qobject_cast<Toast *>(widget)) widget->close();
+    }
+
     void aThumbnailMenuKeepsOnlySevenEntries() {
         auto *pin = make_pin();
         QCursor::setPos(0, 0);
@@ -2287,6 +2317,62 @@ private slots:
         press_key(pin, Qt::Key_Escape);
         press_key(pin, Qt::Key_Escape);
         QVERIFY(pin->is_closed());
+    }
+
+    // A polyline being placed takes Esc and Enter itself: the first ends it, the next leaves editing,
+    // and the pin stays open throughout.
+    void escAndEnterEndAPolylineBeforeTheyReachThePin() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        config_->update_settings("arrow", {{"draw_mode", "polyline"}});
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        QCursor::setPos(pin->mapToGlobal(QPoint(150, 100)));
+        PinShortcutController::instance()->reload_bindings();
+        pin->show_toolbar();
+        auto *canvas = pin->canvas;
+        pin->toolbar->select_tool("arrow");
+        const auto place = [&](const QList<QPoint> &nodes) {
+            for (const auto &node : nodes) click(pin, node, Qt::LeftButton);
+        };
+        place({QPoint(40, 40), QPoint(140, 40), QPoint(140, 110)});
+        QVERIFY(canvas->tool_controller->is_placing());
+        press_key(pin, Qt::Key_Escape);
+        QVERIFY(!canvas->tool_controller->is_placing());
+        QCOMPARE(items_of<PolylineItem>(canvas->scene).size(), 1);
+        QCOMPARE(items_of<PolylineItem>(canvas->scene).first()->points().size(), qsizetype(3));
+        QVERIFY(canvas->is_editing());
+        QVERIFY(!pin->is_closed());
+
+        place({QPoint(60, 150), QPoint(200, 160)});
+        press_key(pin, Qt::Key_Return);
+        QVERIFY(!canvas->tool_controller->is_placing());
+        QCOMPARE(items_of<PolylineItem>(canvas->scene).size(), 2);
+        QVERIFY(canvas->is_editing());
+        QVERIFY(!pin->is_closed());
+        // Nothing left to end: Esc leaves editing as before.
+        press_key(pin, Qt::Key_Escape);
+        QVERIFY(!canvas->is_editing());
+        QVERIFY(!pin->is_closed());
+    }
+
+    // A right click that ends a polyline being placed is the tool's: the pin's menu stays closed.
+    void aRightClickEndsAPolylineOnAPinWithoutOpeningTheMenu() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
+        config_->update_settings("arrow", {{"draw_mode", "polyline"}});
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        QCursor::setPos(pin->mapToGlobal(QPoint(150, 100)));
+        PinShortcutController::instance()->reload_bindings();
+        pin->show_toolbar();
+        pin->toolbar->select_tool("arrow");
+        auto *canvas = pin->canvas;
+        for (const auto &point : {QPoint(40, 50), QPoint(160, 50), QPoint(160, 140)}) click(pin, point, Qt::LeftButton);
+        QVERIFY(canvas->tool_controller->is_placing());
+        QVERIFY(run_menu([pin] { click(pin, QPoint(180, 140), Qt::RightButton); }).isEmpty());
+        QVERIFY(!canvas->tool_controller->is_placing());
+        QCOMPARE(items_of<PolylineItem>(canvas->scene).size(), 1);
+        QCOMPARE(items_of<PolylineItem>(canvas->scene).first()->points().size(), qsizetype(3));
+        QCOMPARE(canvas->undo_stack->count(), 1);
     }
 
     // While drawing, undo, redo and the tool keys work as in the capture window. After leaving the tool
@@ -3852,6 +3938,7 @@ private slots:
         arrow->set_control_point(QPointF(130, 120));
         arrow->set_bend_point(1, QPointF(170, 190));
         add(arrow);
+        add(new PolylineItem({{70, 20}, {120, 40}, {110, 90}, {170, 100}}, QPen(Qt::darkMagenta, 6), "hollow"));
         auto *text = new TextItem("note", QPointF(70, 200), QFont("Arial", 14), Qt::darkGreen);
         text->setTextWidth(120);
         text->set_outline(true, Qt::white, QVariant(2.0));
@@ -3884,6 +3971,14 @@ private slots:
         QVERIFY(arrows.first()->is_curved());
         QVERIFY(arrows.first()->has_bend_points());
         QCOMPARE(arrows.first()->bend_points(), arrow->bend_points());
+        // The polyline keeps its points and, like the rest, moves with the selection; colour, width and style stay.
+        const auto polylines = items_of<PolylineItem>(canvas->scene);
+        QCOMPARE(polylines.size(), 1);
+        QCOMPARE(polylines.first()->points(), (QList<QPointF>{{70, 20}, {120, 40}, {110, 90}, {170, 100}}));
+        QCOMPARE(polylines.first()->pos(), QPointF(-50, -50));
+        QCOMPARE(polylines.first()->color.rgb(), QColor(Qt::darkMagenta).rgb());
+        QCOMPARE(polylines.first()->base_width, 6.0);
+        QCOMPARE(polylines.first()->arrow_style(), QString("hollow"));
         const auto texts = items_of<TextItem>(canvas->scene);
         QCOMPARE(texts.size(), 1);
         QCOMPARE(texts.first()->toPlainText(), QString("note"));
@@ -3907,6 +4002,22 @@ private slots:
         while (canvas->undo_stack->canUndo()) canvas->undo_stack->undo();
         QCOMPARE(items_of<EllipseItem>(canvas->scene).size(), 0);
         canvas->initialize_from_items({}, QPoint());
+    }
+
+    // The copy draws the same line, and each of its points lands where the selection offset puts it.
+    void aPinnedPolylineKeepsItsPointsAndTheSelectionOffset() {
+        PolylineItem source({{60, 90}, {150, 90}, {150, 180}, {210, 180}}, QPen(Qt::red, 4), "double");
+        auto *pin = make_pin(QSize(300, 200));
+        pin->canvas->initialize_from_items({&source}, QPoint(50, 50));
+        const auto lines = items_of<PolylineItem>(pin->canvas->scene);
+        QCOMPARE(lines.size(), 1);
+        auto *copy = lines.first();
+        QCOMPARE(copy->path(), source.path());
+        QCOMPARE(copy->points(), source.points());
+        QCOMPARE(copy->arrow_style(), QString("double"));
+        QCOMPARE(copy->mapToScene(copy->points()[1]), QPointF(100, 40));
+        QCOMPARE(copy->mapToScene(copy->points().last()), QPointF(160, 130));
+        pin->canvas->initialize_from_items({}, QPoint());
     }
 
     // The pin shows the capture's smart erase at once instead of rebuilding it. Moved in the pin, it
@@ -4021,6 +4132,62 @@ private slots:
         QVERIFY(cloned_text->scene() == canvas->scene);
     }
 
+    // While a tool edits the pin, Alt + drag copies an annotation and leaves the window where it is.
+    void altDragCopiesAnAnnotationOnAPinBeingEdited() {
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *canvas = pin->canvas;
+        emit pin->toolbar->tool_changed("rect");
+        QVERIFY(canvas->is_editing());
+        drag(pin, QPoint(40, 40), QPoint(140, 110));
+        QCOMPARE(items_of<RectItem>(canvas->scene).size(), 1);
+        auto *source = items_of<RectItem>(canvas->scene).first();
+        const auto window_pos = pin->pos();
+        const auto steps = canvas->scene->undo_stack->count();
+        const QPoint from(40, 75), to(100, 125);
+        send_mouse(pin, QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton, Qt::AltModifier);
+        for (int i = 1; i <= 4; ++i) send_mouse(pin, QEvent::MouseMove, from + (to - from) * i / 4, Qt::NoButton, Qt::LeftButton, Qt::AltModifier);
+        send_mouse(pin, QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton, Qt::AltModifier);
+        const auto rects = items_of<RectItem>(canvas->scene);
+        QCOMPARE(rects.size(), 2);
+        auto *copy = rects.first() == source ? rects.last() : rects.first();
+        QCOMPARE(copy->rect(), source->rect());
+        QCOMPARE(copy->pos() - source->pos(), pin->view->mapToScene(to) - pin->view->mapToScene(from));
+        QCOMPARE(pin->pos(), window_pos);
+        QCOMPARE(canvas->scene->undo_stack->count(), steps + 1);
+        canvas->scene->undo_stack->undo();
+        QCOMPARE(items_of<RectItem>(canvas->scene).size(), 1);
+    }
+
+    // Outside editing a press moves the window, so Alt and Ctrl mark no annotation as taken.
+    void modifiersMarkNoAnnotationOnAPinNotBeingEdited() {
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *canvas = pin->canvas;
+        emit pin->toolbar->tool_changed("rect");
+        drag(pin, QPoint(40, 40), QPoint(140, 110));
+        auto *rect = items_of<RectItem>(canvas->scene).first();
+        auto *view = pin->view.data();
+        auto *controller = view->smart_edit_controller.get();
+        QVERIFY(controller->cross_tool_select_enabled);
+        canvas->deactivate_tool();
+        QVERIFY(!canvas->is_editing());
+        const QPoint on_border(40, 75);
+        for (const auto modifier : {Qt::AltModifier, Qt::ControlModifier}) {
+            send_mouse(pin, QEvent::MouseMove, on_border, Qt::NoButton, Qt::NoButton, modifier);
+            QVERIFY(!controller->hovered_item.get());
+            QVERIFY(!dynamic_cast<DrawingItemMixin *>(rect)->selection_frame_style());
+            QCOMPARE(view->viewport()->cursor().shape(), Qt::ArrowCursor);
+        }
+        // Back in editing, Alt shows the copy again.
+        emit pin->toolbar->tool_changed("rect");
+        send_mouse(pin, QEvent::MouseMove, on_border, Qt::NoButton, Qt::NoButton, Qt::AltModifier);
+        QCOMPARE(controller->hovered_item.get(), rect);
+        QVERIFY(view->viewport()->cursor() == view->cursor_manager->copy_cursor());
+    }
+
     // The pin toolbar drives the canvas: tools, styles, undo and leaving editing.
     void theToolbarEditsThePin() {
         auto *pin = make_pin(QSize(300, 200));
@@ -4078,6 +4245,19 @@ private slots:
         pin->view->smart_edit_controller->clear_selection();
         emit toolbar->arrow_style_changed("double");
         QCOMPARE(arrow->arrow_style(), old_style);
+        // A polyline takes the same one-step style change.
+        auto *polyline = new PolylineItem({{40, 30}, {120, 40}, {110, 90}}, QPen(Qt::red, 4), "single");
+        canvas->scene->addItem(polyline);
+        canvas->undo_stack->push(new AddItemCommand(canvas->scene, ItemReference(polyline)));
+        pin->view->smart_edit_controller->select_item(polyline);
+        const int steps = canvas->undo_stack->count();
+        emit toolbar->arrow_style_changed("triangle");
+        QCOMPARE(polyline->arrow_style(), QString("triangle"));
+        QCOMPARE(canvas->undo_stack->count() - steps, 1);
+        canvas->undo_stack->undo();
+        QCOMPARE(polyline->arrow_style(), QString("single"));
+        QCOMPARE(polyline->points().size(), qsizetype(3));
+        pin->view->smart_edit_controller->clear_selection();
 
         // Numbers show the next value; unknown tools are refused; the cursor leaves editing.
         emit toolbar->tool_changed("number");
@@ -4370,6 +4550,59 @@ private slots:
         QCOMPARE(asked.load(), 1);
         QVERIFY(going_on->overlay_translation()->original_shown());
         QVERIFY(same_pixels(going_on->get_current_image(), original));
+    }
+
+    // The translate button takes a shown translation off the pin, and puts it back as it was without asking
+    // for anything again; the panel shows whichever of the original and the translation the pin does.
+    void theTranslateButtonTakesAPinTranslationOffAndBack() {
+        config_->set_screenshot_translate_mode("overlay");
+        std::atomic_int runs = 0;
+        StandInEngine engine([&runs](const QImage &) {
+            ++runs;
+            return ocr_result({{box(20, 20, 160, 24), "Settings", 0.9}});
+        });
+        std::atomic_int asked = 0;
+        auto *pin = make_pin(QSize(240, 120));
+        pin->show();
+        auto *translation = pin->ensure_overlay_translation();
+        translation->session()->make_service = [&asked] {
+            return scripted_service([&asked](const QString &text) {
+                ++asked;
+                return translated_as(QString::fromUtf8("译") + text);
+            });
+        };
+        const auto original = pin->get_current_image();
+        pin->show_toolbar();
+        auto *button = pin->toolbar->screenshot_translate_btn;
+        button->click();
+        QTRY_VERIFY(translation->shown() && !translation->busy());
+        const auto translated = pin->get_current_image();
+        QVERIFY(!same_pixels(translated, original));
+        QVERIFY(pin->text_selection());
+        QCOMPARE(pin->text_selection()->layout().all_text("\n"), QString::fromUtf8("译Settings"));
+        auto *panel = pin->toolbar->translation_panel;
+        QTRY_VERIFY(panel && panel->isVisible());
+        pin_menu(pin, "Show original image");
+        QVERIFY(panel->original_shown());
+
+        button->click();
+        QVERIFY(!translation->shown());
+        QVERIFY(same_pixels(pin->get_current_image(), original));
+        QCOMPARE(pin->text_selection()->layout().all_text("\n"), QString("Settings"));
+        QVERIFY(!panel->isVisible());
+        QVERIFY(!button->isChecked());
+        QVERIFY(pin_menu(pin).contains("Translate (Text Recognition)"));
+
+        button->click();
+        QVERIFY(translation->shown());
+        QVERIFY(!translation->busy());
+        QVERIFY(!translation->original_shown());
+        QVERIFY(!panel->original_shown());
+        QVERIFY(button->isChecked());
+        QVERIFY(same_pixels(pin->get_current_image(), translated));
+        QCOMPARE(pin->text_selection()->layout().all_text("\n"), QString::fromUtf8("译Settings"));
+        QCOMPARE(runs.load(), 1);
+        QCOMPARE(asked.load(), 1);
     }
 
     // Closing a pin mid-translation stops it at once and takes the sweep with it.

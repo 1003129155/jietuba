@@ -27,6 +27,8 @@ public:
     // Off for a combo too narrow for its longest entry beside the chevron: the entry is then centred over the whole box.
     void setChevronVisible(bool visible);
     bool chevronVisible() const { return chevron_; }
+    // Where the current entry is drawn beside the chevron, and elided when it is wider.
+    QRect text_rect() const;
     // Drawn by fluent_control_style() until it needs its style sheet: the popup, editing, or
     // another sheet's rule for it. The sheet is not given up again.
     bool paints_itself() const { return painted_; }

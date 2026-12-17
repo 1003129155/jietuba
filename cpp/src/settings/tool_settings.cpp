@@ -105,9 +105,10 @@ void SettingsStore::rebind(QSettings &settings) {
     settings_ = &settings;
 }
 
-void SettingsStore::sync() const {
+bool SettingsStore::sync() const {
     settings_->sync();
     if (local_ != settings_) local_->sync();
+    return settings_->status() == QSettings::NoError && local_->status() == QSettings::NoError;
 }
 
 std::unique_ptr<QSettings> open_local_settings() {
@@ -231,6 +232,7 @@ std::optional<QVariant> ToolSettingsManager::accessor_value(const QString &name)
 
 bool ToolSettingsManager::set_accessor_value(const QString &name, const QVariant &value) {
 #define JIETUBA_SET_BY_NAME_Gen(accessor, path, Type) qsettings.setValue(QStringLiteral(path), value); return true;
+#define JIETUBA_SET_BY_NAME_Notify(accessor, path, Type) store_##accessor(value); return true;
 #define JIETUBA_SET_BY_NAME_Trim(accessor, path, Type) set_##accessor(value.toString()); return true;
 #define JIETUBA_SET_BY_NAME_Own(accessor, path, Type) set_##accessor(setting_detail::cast<Type>(value)); return true;
 #define JIETUBA_SET_BY_NAME_None(accessor, path, Type) return false;
@@ -241,6 +243,7 @@ bool ToolSettingsManager::set_accessor_value(const QString &name, const QVariant
 #undef SETTING
 #undef SETTING_AS
 #undef JIETUBA_SET_BY_NAME_Gen
+#undef JIETUBA_SET_BY_NAME_Notify
 #undef JIETUBA_SET_BY_NAME_Trim
 #undef JIETUBA_SET_BY_NAME_Own
 #undef JIETUBA_SET_BY_NAME_None
@@ -254,6 +257,7 @@ const std::vector<GlobalHotkeyFunction> &GLOBAL_HOTKEY_FUNCTIONS() {
         {"pin_clipboard", "pin_clipboard_hotkey", "clipboard/pin_hotkey"},
         {"translation", "translation_hotkey", "app/translation_hotkey"},
         {"screen_annotation", "screen_annotation_hotkey", "app/screen_annotation_hotkey"},
+        {"fullscreen_capture", "fullscreen_capture_hotkey", "app/fullscreen_capture_hotkey"},
     };
     return functions;
 }
@@ -422,6 +426,7 @@ const std::vector<MouseAction> &CAPTURE_MOUSE_ACTIONS() {
         {"save", "Save to File", "", "capture"},
         {"quick_save", "Quick Save", "", "capture"},
         {"close", "Close Screenshot", "right", "capture"},
+        {"formula_recognize", "Recognize formula", "", "capture"},
     };
     return actions;
 }
@@ -475,6 +480,7 @@ const std::vector<MouseAction> &QUICK_CAPTURE_ACTIONS() {
         {"scan_code", "Scan QR code / barcode", "", "global"},
         {"edit", "Capture and Edit", "", "global"},
         {"long_screenshot", "Long Screenshot", "", "global"},
+        {"formula_recognize", "Region Formula Recognition", "", "global"},
     };
     return actions;
 }
@@ -572,6 +578,14 @@ void ToolSettingsManager::set_smart_selection_mode(const QString &value) {
     const auto mode = choice_or_default(value.isEmpty() ? QString("off") : value, default_smart_selection_mode(), SMART_SELECTION_MODES);
     if (mode != "off") store_smart_selection_mode(mode);
     set_smart_selection(mode != "off");
+}
+
+bool ToolSettingsManager::add_smart_selection_excluded_program(const QString &program) {
+    auto programs = get_smart_selection_excluded_programs();
+    if (program.isEmpty() || programs.contains(program, Qt::CaseInsensitive)) return false;
+    programs.append(program);
+    set_smart_selection_excluded_programs(programs);
+    return true;
 }
 
 QString ToolSettingsManager::get_png_compression() const { return choice_value(stored_png_compression(), default_png_compression(), PNG_COMPRESSIONS); }

@@ -13,6 +13,7 @@
 #include <QPainter>
 #include <QPageLayout>
 #include <QPdfWriter>
+#include <QSaveFile>
 #include <QDebug>
 #include <stdexcept>
 #include <filesystem>
@@ -55,6 +56,44 @@ bool write_raster(QImageWriter &writer, const QImage &image, const QString &form
     return writer.write(image);
 }
 
+// Only a file with content is replaced through a temporary file, so a failed save keeps it. A new or
+// reserved empty file is written in place: the final rename would fail while another program has it open.
+// A failed save leaves the path as it was.
+template <typename Write>
+bool write_file(const QString &path, Write write) {
+    const QFileInfo info(path);
+    if (info.size() > 0) {
+        QSaveFile file(path);
+        file.setDirectWriteFallback(false);
+        return file.open(QIODevice::WriteOnly) && write(file) && file.commit();
+    }
+    const bool existed = info.exists();
+    QFile file(path);
+    bool ok = file.open(QIODevice::WriteOnly) && write(file) && file.flush();
+    file.close();
+    ok = ok && file.error() == QFileDevice::NoError;
+    if (!ok && existed) QFile::resize(path, 0);
+    else if (!ok) QFile::remove(path);
+    return ok;
+}
+
+// The PDF paint engine ignores failed writes, and QFile clears its error on the next one.
+class PdfOutput final : public QIODevice {
+public:
+    explicit PdfOutput(QIODevice &destination) : destination_(destination) { open(WriteOnly | Unbuffered); }
+    bool failed = false;
+private:
+    qint64 readData(char *, qint64) override { return -1; }
+    qint64 writeData(const char *data, qint64 size) override {
+        if (failed || destination_.write(data, size) != size) {
+            failed = true;
+            return -1;
+        }
+        return size;
+    }
+    QIODevice &destination_;
+};
+
 constexpr double POINTS_PER_MM = 72.0 / 25.4;
 constexpr double A4_SHORT_SIDE = 210 * POINTS_PER_MM;
 constexpr double A4_LONG_SIDE = 297 * POINTS_PER_MM;
@@ -65,6 +104,9 @@ constexpr double LAYOUT_EPSILON = 1e-6;
 }
 
 QString SaveService::get_default_directory() const { return config_manager.get_screenshot_save_path(); }
+QString SaveService::save_folder(const QString &directory) const {
+    return directory.isEmpty() || !ToolSettingsManager::is_absolute_save_path(directory) ? get_default_directory() : directory;
+}
 
 // Given only a file name, the dialog opens in the process working directory (the install directory when packaged).
 QString SaveService::suggest_path(const QString &filename) const {
@@ -115,7 +157,7 @@ QString SaveService::claim_first_free(const QString &stem, const QString &ext) {
     throw std::runtime_error("No free screenshot filename after 10000 attempts");
 }
 QString SaveService::compose_path(QString directory, const QString &prefix, const QString &suffix, const QString &format) const {
-    if (directory.isEmpty() || !ToolSettingsManager::is_absolute_save_path(directory)) directory = get_default_directory();
+    directory = save_folder(directory);
     if (!QDir().mkpath(directory)) throw std::runtime_error("Unable to create screenshot directory");
     const auto kind = prefix == "pinned" ? file_names::Pin : prefix.isEmpty() ? file_names::Screenshot : file_names::LongScreenshot;
     const auto filename = file_names::stem(config_manager, kind, prefix) + (suffix.isEmpty() ? QString() : "_" + suffix) + "." + normalize_format(format).toLower();
@@ -136,6 +178,7 @@ QImage SaveService::flatten_for_pdf(const QImage &image, int first_row, int rows
     const QRect band(0, first_row, image.width(), rows < 0 ? image.height() - first_row : rows);
     if (!image.hasAlphaChannel()) return (band == image.rect() ? image : image.copy(band)).convertToFormat(QImage::Format_RGB32);
     QImage flattened(band.size(), QImage::Format_RGB32);
+    if (flattened.isNull()) return {};
     flattened.fill(0xffffffff);
     QPainter painter(&flattened);
     painter.drawImage(QPoint(0, 0), image, band);
@@ -169,37 +212,42 @@ QList<PdfPageSlice> SaveService::pdf_layout(const QSize &size, const SaveOptions
     }
     return pages;
 }
-bool SaveService::save_pdf(const QImage &image, QIODevice *device, const SaveOptions &options) {
+bool SaveService::write_pdf(const QImage &image, QIODevice &device, const SaveOptions &options) {
     const auto pages = pdf_layout(image.size(), options);
-    if (pages.isEmpty()) return false;
-    QPdfWriter writer(device);
+    if (pages.isEmpty() || !device.isWritable()) return false;
+    PdfOutput output(device);
+    QPdfWriter writer(&output);
     const int dpi = std::max(72, options.pdf_dpi);
     const bool image_sized = options.pdf_page == SaveOptions::PdfPageSize::Image;
     writer.setResolution(dpi);
     if (image_sized) {
-        writer.setPageSize(QPageSize(pages.first().page, QPageSize::Point, "Screenshot"));
-        writer.setPageMargins(QMarginsF(0, 0, 0, 0), QPageLayout::Point);
+        if (!writer.setPageSize(QPageSize(pages.first().page, QPageSize::Point, "Screenshot")) ||
+            !writer.setPageMargins(QMarginsF(0, 0, 0, 0), QPageLayout::Point)) return false;
     } else {
         const bool landscape = options.pdf_page == SaveOptions::PdfPageSize::A4Landscape;
-        writer.setPageLayout(QPageLayout(QPageSize(QPageSize::A4), landscape ? QPageLayout::Landscape : QPageLayout::Portrait, QMarginsF(0, 0, 0, 0)));
+        if (!writer.setPageLayout(QPageLayout(QPageSize(QPageSize::A4), landscape ? QPageLayout::Landscape : QPageLayout::Portrait,
+                                              QMarginsF(0, 0, 0, 0)))) return false;
     }
     writer.setCreator("jietuba");
     QPainter painter(&writer);
+    if (!painter.isActive() || output.failed) return false;
     painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
     // Without it a colour image is embedded as JPEG, which blurs the text of a screenshot.
     painter.setRenderHint(QPainter::LosslessImageRendering);
     const double dots_per_point = dpi / 72.0;
     for (int index = 0; index < pages.size(); ++index) {
-        if (index > 0) writer.newPage();
+        if (index > 0 && (!writer.newPage() || output.failed)) return false;
         const auto &slice = pages.at(index);
         const QRectF target = image_sized ? QRectF(0, 0, writer.width(), writer.height())
                                           : QRectF(slice.target.x() * dots_per_point, slice.target.y() * dots_per_point,
                                                    slice.target.width() * dots_per_point, slice.target.height() * dots_per_point);
         // Flattened a page at a time: a long image is not copied whole for its pages.
-        painter.drawImage(target, flatten_for_pdf(image, slice.source_y, slice.source_rows));
+        const auto band = flatten_for_pdf(image, slice.source_y, slice.source_rows);
+        if (band.isNull()) return false;
+        painter.drawImage(target, band);
+        if (output.failed) return false;
     }
-    painter.end();
-    return true;
+    return painter.end() && !output.failed;
 }
 bool SaveService::save_qimage_to_path(const QImage &image, const QString &path, QString format, const SaveOptions &options) {
     if (image.isNull()) return false;
@@ -208,21 +256,35 @@ bool SaveService::save_qimage_to_path(const QImage &image, const QString &path, 
         format = dot < 0 ? "PNG" : QFileInfo(path).fileName().mid(dot);
     }
     format = normalize_format(format);
-    if (format == "PDF") {
-        QFile file(path);
-        const bool success = file.open(QIODevice::WriteOnly) && save_pdf(image, &file, options);
-        file.close();
-        if (!success) cleanup_failed_placeholder(path);
-        return success;
-    }
-    bool success;
-    {
-        // Closed before the cleanup below, which cannot remove a file the writer still holds.
-        QImageWriter writer(path, format.toLatin1());
-        success = write_raster(writer, image, format, options);
-    }
+    return write_file(path, [&](QIODevice &file) {
+        if (format == "PDF") return write_pdf(image, file, options);
+        QImageWriter writer(&file, format.toLatin1());
+        return write_raster(writer, image, format, options);
+    });
+}
+bool SaveService::save_reserved_image(const QImage &image, const QString &path, QString format, const SaveOptions &options) {
+    const bool success = save_qimage_to_path(image, path, format, options);
     if (!success) cleanup_failed_placeholder(path);
     return success;
+}
+bool SaveService::save_encoded_file(const QByteArray &bytes, const QString &path) {
+    return !bytes.isEmpty() && write_file(path, [&](QIODevice &file) { return file.write(bytes) == bytes.size(); });
+}
+bool SaveService::copy_animation_file(const QString &source_path, const QString &path) {
+    QFile source(source_path);
+    if (!source.open(QIODevice::ReadOnly)) return false;
+    const qint64 size = source.size();
+    if (size <= 0) return false;
+    return write_file(path, [&](QIODevice &file) {
+        QByteArray buffer(1024 * 1024, Qt::Uninitialized);
+        qint64 copied = 0;
+        while (copied < size) {
+            const auto count = source.read(buffer.data(), std::min<qint64>(buffer.size(), size - copied));
+            if (count <= 0 || file.write(buffer.constData(), count) != count) return false;
+            copied += count;
+        }
+        return source.error() == QFileDevice::NoError && source.atEnd();
+    });
 }
 QByteArray SaveService::encode_image(const QImage &image, QString format, const SaveOptions &options) {
     if (image.isNull()) return {};
@@ -232,7 +294,7 @@ QByteArray SaveService::encode_image(const QImage &image, QString format, const 
     buffer.open(QIODevice::WriteOnly);
     bool success;
     if (format == "PDF") {
-        success = save_pdf(image, &buffer, options);
+        success = write_pdf(image, buffer, options);
     } else {
         QImageWriter writer(&buffer, format.toLatin1());
         success = write_raster(writer, image, format, options);
@@ -274,6 +336,7 @@ std::pair<bool, std::optional<QString>> SaveService::save_qimage(const QImage &i
     QString prefix, QString suffix, QString format, const SaveOptions &options, QString target) const {
     if (image.isNull()) return {false, std::nullopt};
     if (target.isEmpty()) {
+        format = format_for_size(format, image.width(), image.height(), options);
         // An unwritable folder or an exhausted name pool is a failed save, not a crash:
         // finish() runs synchronously from the confirm button and nothing above catches.
         try {
@@ -283,11 +346,12 @@ std::pair<bool, std::optional<QString>> SaveService::save_qimage(const QImage &i
             return {false, std::nullopt};
         }
     }
-    return {save_qimage_to_path(image, target, format, options), target};
+    return {save_reserved_image(image, target, format, options), target};
 }
 std::optional<QString> SaveService::save_qimage_async(const QImage &image, QString directory, QString prefix,
     QString suffix, QString format, const SaveOptions &options, std::function<void(bool, QString)> callback) const {
     if (image.isNull()) return std::nullopt;
+    format = format_for_size(format, image.width(), image.height(), options);
     QString path;
     try {
         path = compose_path(directory, prefix, suffix, format);
@@ -304,7 +368,7 @@ std::optional<QString> SaveService::save_qimage_async(const QImage &image, QStri
     try {
         background_tasks::start_thread([image, path, format, options, callback = std::move(callback)] {
             try {
-                const auto success = save_qimage_to_path(image, path, format, options);
+                const auto success = save_reserved_image(image, path, format, options);
                 if (callback) callback(success, path);
             } catch (...) {
                 // Python's background-task wrapper captures worker exceptions.
@@ -334,6 +398,12 @@ std::optional<QString> SaveService::save_beside(const QImage &image, const QStri
         log_warning(T("保存失败: 无法为原图确定文件名 ({e})", {{"e", QString::fromUtf8(error.what())}}), "Save");
         return std::nullopt;
     }
-    return save_qimage_to_path(image, target, {}, options) ? std::optional<QString>(target) : std::nullopt;
+    return save_reserved_image(image, target, {}, options) ? std::optional<QString>(target) : std::nullopt;
+}
+
+void SaveService::save_original_beside(const QImage &original, const QString &saved_path) const {
+    if (original.isNull() || saved_path.isEmpty() || !config_manager.get_screenshot_save_original_enabled()) return;
+    const auto suffix = file_names::load(config_manager).at(file_names::OriginalSuffix);
+    background_tasks::start_thread([original, saved_path, suffix, options = options()] { save_beside(original, saved_path, suffix, options); }, "SaveOriginal");
 }
 }

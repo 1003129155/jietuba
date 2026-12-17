@@ -9,6 +9,24 @@
 <!-- ========== Settings Navigation ========== -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>%1 Hotkeys</source><translation>%1のホットキー</translation></message>
+    <message><source>Full-Screen Capture</source><translation>全画面キャプチャ</translation></message>
+    <message><source>After Capture</source><translation>キャプチャ後の動作</translation></message>
+    <message><source>Copy (Follow Auto-Save)</source><translation>コピー(自動保存に従う)</translation></message>
+    <message><source>Copy Only</source><translation>コピーのみ</translation></message>
+    <message><source>Copy and Save</source><translation>コピーして保存</translation></message>
+    <message><source>Open in Editor</source><translation>編集画面を開く</translation></message>
+    <message><source>Play a Sound</source><translation>効果音</translation></message>
+    <message><source>Show a Message</source><translation>完了メッセージ</translation></message>
+    <message><source>Keep Working While Gaming</source><translation>ゲーム中も有効</translation></message>
+    <message><source>Close</source><translation>閉じる</translation></message>
+    <message><source>Click the Tray Icon</source><translation>トレイアイコンをクリック</translation></message>
+    <message><source>Middle-Click the Tray Icon</source><translation>トレイアイコンを中クリック</translation></message>
+    <message><source>Tray</source><translation>トレイ</translation></message>
+    <message><source>Menu</source><translation>メニュー</translation></message>
+    <message><source>Show Only When On</source><translation>オンのときだけ表示</translation></message>
+    <message><source>Divider</source><translation>区切り線</translation></message>
+    <message><source>Add Divider</source><translation>区切り線を追加</translation></message>
     <message>
         <source>Side-by-side window</source>
         <translation>左右対照ウィンドウ</translation>
@@ -40,6 +58,14 @@
     <message>
         <source>Region Text Recognition</source>
         <translation>範囲の文字認識</translation>
+    </message>
+    <message>
+        <source>Region Formula Recognition</source>
+        <translation>範囲の数式認識</translation>
+    </message>
+    <message>
+        <source>Recognize formula</source>
+        <translation>数式を認識</translation>
     </message>
     <message>
         <source>Region Translation</source>
@@ -110,8 +136,8 @@
         <translation>スマート選択</translation>
     </message>
     <message>
-        <source>Saving</source>
-        <translation>保存</translation>
+        <source>Image Saving</source>
+        <translation>画像の保存</translation>
     </message>
     <message>
         <source>Text Recognition</source>
@@ -423,10 +449,6 @@ Replace it?</source>
     
     <!-- Long Screenshot Page -->
     <message>
-        <source>Stitching Engine</source>
-        <translation>結合エンジン</translation>
-    </message>
-    <message>
         <source>Capture Engine</source>
         <translation>キャプチャエンジン</translation>
     </message>
@@ -475,6 +497,14 @@ Replace it?</source>
     <message>
         <source>Keep text above other annotations, including ones drawn later.</source>
         <translation>後から描画したものを含め、テキストを他の注釈より前面に保ちます。</translation>
+    </message>
+    <message>
+        <source>Click Away to Start New Text</source>
+        <translation>クリックで次のテキストを開始</translation>
+    </message>
+    <message>
+        <source>While typing with the text tool, a click elsewhere starts the next text there. When off, that click only finishes the current text.</source>
+        <translation>テキストツールで入力中に別の場所をクリックすると、現在のテキストを確定し、その位置で次の入力を始めます。オフの場合は確定のみ行います。</translation>
     </message>
     <message>
         <source>Select After Drawing</source>
@@ -543,6 +573,22 @@ Replace it?</source>
     <message>
         <source>Slide the selection when it moves from one window or control to another.</source>
         <translation>選択範囲がウィンドウやコントロール間を移動するときにスライドします。</translation>
+    </message>
+    <message>
+        <source>Excluded Programs</source>
+        <translation>除外リスト</translation>
+    </message>
+    <message>
+        <source>Control detection selects only the windows of these programs.</source>
+        <translation>リスト内のプログラムはコントロールを検出せず、ウィンドウ単位で選択します。</translation>
+    </message>
+    <message>
+        <source>Exclude Automatically</source>
+        <translation>自動で除外</translation>
+    </message>
+    <message>
+        <source>Adds programs that crash or freeze while their controls are read.</source>
+        <translation>コントロールの読み取り中にクラッシュまたはフリーズしたプログラムをリストに追加します。</translation>
     </message>
     <message>
         <source>💡 How to use:</source>
@@ -630,6 +676,26 @@ Replace it?</source>
         <source>Select Screenshot Save Folder</source>
         <translation>スクリーンショットの保存フォルダを選択</translation>
     </message>
+    <message>
+        <source>Save Location</source>
+        <translation>保存場所</translation>
+    </message>
+    <message>
+        <source>Same as Images</source>
+        <translation>画像の保存先と同じ</translation>
+    </message>
+    <message>
+        <source>Ask Every Time</source>
+        <translation>毎回確認</translation>
+    </message>
+    <message>
+        <source>Custom…</source>
+        <translation>カスタム…</translation>
+    </message>
+    <message>
+        <source>Select Recording Save Folder</source>
+        <translation>録画の保存フォルダを選択</translation>
+    </message>
     
     <!-- OCR Page -->
     <message>
@@ -669,8 +735,8 @@ Replace it?</source>
         <translation>OCR 結果ウィンドウの位置</translation>
     </message>
     <message>
-        <source>Where the text recognition result window appears.</source>
-        <translation>文字認識の結果ウィンドウを表示する位置です。</translation>
+        <source>Where text and formula recognition results appear.</source>
+        <translation>文字認識と数式認識の結果ウィンドウを表示する位置です。</translation>
     </message>
     <message>
         <source>Capture display center</source>
@@ -701,8 +767,12 @@ Replace it?</source>
         <translation>Windows Snipping Tool</translation>
     </message>
     <message>
-        <source>OCR unavailable: install the Snipping Tool from the Microsoft Store, or download the full version</source>
-        <translation>OCR を利用できません：Microsoft Store から Snipping Tool をインストールするか、フル版をダウンロードしてください</translation>
+        <source>Text recognition unavailable</source>
+        <translation>文字認識を利用できません</translation>
+    </message>
+    <message>
+        <source>Install the Snipping Tool from the Microsoft Store or download the full version.</source>
+        <translation>Microsoft Store から Snipping Tool をインストールするか、フル版をダウンロードしてください。</translation>
     </message>
     <message>
         <source>Auto language detection: Supports Chinese, Japanese, English mixed recognition</source>
@@ -1809,6 +1879,9 @@ Replace it?</source>
         <source>Saved: %1</source>
         <translation>保存しました：%1</translation>
     </message>
+    <message><source>Screenshot copied</source><translation>スクリーンショットをコピーしました</translation></message>
+    <message><source>Screenshot copied and saved</source><translation>スクリーンショットをコピーして保存しました</translation></message>
+    <message><source>Screenshot saved</source><translation>スクリーンショットを保存しました</translation></message>
 </context>
 
 <context>
@@ -1826,6 +1899,10 @@ Replace it?</source>
 <!-- ========== Toolbar ========== -->
 <context>
     <name>Toolbar</name>
+    <message>
+        <source>Recognize formula</source>
+        <translation>数式を認識</translation>
+    </message>
     <message>
         <source>More</source>
         <translation>その他</translation>
@@ -2467,7 +2544,19 @@ Replace it?</source>
 
 <!-- ========== System Tray ========== -->
 <context>
+    <name>TrayClickAction</name>
+    <message><source>Pin Clipboard Image</source><translation>ピン留めを作成</translation></message>
+</context>
+<context>
     <name>SystemTray</name>
+    <message><source>Show or Hide All Pins</source><translation>ピン留めの表示/非表示</translation></message>
+    <message><source>Pin Clipboard Image</source><translation>クリップボードをピン留め</translation></message>
+    <message><source>Region Text Recognition</source><translation>範囲の文字認識</translation></message>
+    <message><source>Region Translation</source><translation>範囲翻訳</translation></message>
+    <message><source>Scan Code</source><translation>コードをスキャン</translation></message>
+    <message><source>Long Screenshot</source><translation>スクロールキャプチャ</translation></message>
+    <message><source>Capture and Pin</source><translation>キャプチャしてピン留め</translation></message>
+    <message><source>Pin Submenu</source><translation>ピン留めのサブメニュー</translation></message>
     <message>
         <source>jietuba - Click to screenshot</source>
         <translation>jietuba - クリックでスクリーンショット</translation>
@@ -2505,6 +2594,10 @@ Replace it?</source>
         <translation>クリップボードを記録</translation>
     </message>
     <message>
+        <source>Copy Scanned Code Directly</source>
+        <translation>スキャンしたコードを直接コピー</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>設定</translation>
     </message>
@@ -2532,6 +2625,13 @@ Replace it?</source>
 <!-- ========== Main App (Tray Menu) ========== -->
 <context>
     <name>MainApp</name>
+    <message><source>Not saved: cannot create the save folder</source><translation>保存できませんでした：保存フォルダを作成できません</translation></message>
+    <message><source>Not saved: cannot write the file</source><translation>保存できませんでした：ファイルに書き込めません</translation></message>
+    <message>
+        <source>Recognize formula</source>
+        <translation>数式を認識</translation>
+    </message>
+    <message><source>Full-Screen Capture</source><translation>全画面キャプチャ</translation></message>
     <message>
         <source>jietuba</source>
         <translation>jietuba</translation>
@@ -4431,6 +4531,10 @@ This action cannot be undone.</source>
         <translation>中抜き矢印</translation>
     </message>
     <message>
+        <source>No Arrowhead</source>
+        <translation>矢印なし</translation>
+    </message>
+    <message>
         <source>Line Arrow</source>
         <translation>線の矢印</translation>
     </message>
@@ -4457,6 +4561,14 @@ This action cannot be undone.</source>
     <message>
         <source>Arrow Style</source>
         <translation>矢印スタイル</translation>
+    </message>
+    <message>
+        <source>Single Arrow</source>
+        <translation>単一矢印</translation>
+    </message>
+    <message>
+        <source>Polyline Arrow</source>
+        <translation>折れ線矢印</translation>
     </message>
     <message>
         <source>Line Width</source>
@@ -5666,6 +5778,10 @@ Items in the group will be moved back to clipboard history.</source>
         <source>OK</source>
         <translation>OK</translation>
     </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
 </context>
 
 <!-- ========== Clipboard Preview ========== -->
@@ -5701,7 +5817,9 @@ Replace: move the current data there; the data already in that folder will be de
     <message><source>Use That Data</source><translation>そのデータを使用</translation></message>
     <message><source>Replace</source><translation>置換</translation></message>
     <message><source>Cannot open the clipboard data in the selected folder. The current data is still in use.</source><translation>選択したフォルダーのクリップボードデータを開けません。現在のデータを引き続き使用します。</translation></message>
+    <message><source>Cannot open the clipboard data in the selected folder.</source><translation>選択したフォルダーのクリップボードデータを開けません。</translation></message>
     <message><source>Failed to close the current clipboard database.</source><translation>現在のクリップボードデータベースを閉じられませんでした。</translation></message>
+    <message><source>Clipboard content is still being saved. Try again in a moment.</source><translation>クリップボードの内容を保存しています。しばらくしてからもう一度お試しください。</translation></message>
     <message><source>Preparing migration...</source><translation>移行を準備しています…</translation></message>
     <message><source>Moving Clipboard Data</source><translation>クリップボードデータを移動中</translation></message>
     <message><source>Finalizing migration...</source><translation>移行を完了しています…</translation></message>
@@ -5831,6 +5949,10 @@ Replace: move the current data there; the data already in that folder will be de
         <source>Change Number Style</source>
         <translation>番号スタイルを変更</translation>
     </message>
+    <message>
+        <source>Change Arrow Style</source>
+        <translation>矢印スタイルを変更</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyEdit</name>
@@ -5841,6 +5963,10 @@ Replace: move the current data there; the data already in that folder will be de
 </context>
 <context>
     <name>ToolbarLayoutDialog</name>
+    <message>
+        <source>Recognize formula</source>
+        <translation>数式を認識</translation>
+    </message>
     <message>
         <source>Customize Toolbar</source>
         <translation>ツールバーのカスタマイズ</translation>
@@ -6195,12 +6321,12 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>注釈</translation>
     </message>
     <message>
-        <source>Copy Recognized Text Directly</source>
-        <translation>認識したテキストを直接コピー</translation>
+        <source>Copy Text or Formula Results Directly</source>
+        <translation>文字・数式の認識結果を直接コピー</translation>
     </message>
     <message>
-        <source>Copy the recognized text straight to the clipboard instead of opening the result window.</source>
-        <translation>結果ウィンドウを開かずに、認識したテキストをそのままクリップボードへコピーします。</translation>
+        <source>Copy recognized text or LaTeX to the clipboard without opening the result window.</source>
+        <translation>結果ウィンドウを開かずに、認識したテキストまたは LaTeX をクリップボードにコピーします。</translation>
     </message>
     <message>
         <source>Copy a Single Code Directly</source>
@@ -6256,6 +6382,26 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Table</source>
         <translation>表</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>数式</translation>
+    </message>
+    <message>
+        <source>Formula model failed to load.</source>
+        <translation>数式モデルを読み込めませんでした。</translation>
+    </message>
+    <message>
+        <source>No formula recognized.</source>
+        <translation>数式を認識できませんでした。</translation>
+    </message>
+    <message>
+        <source>Install ONNX Runtime in Manage OCR Models.</source>
+        <translation>「OCR モデルの管理」で ONNX Runtime をインストールしてください。</translation>
+    </message>
+    <message>
+        <source>Formula recognition is busy. Try again in a moment.</source>
+        <translation>別の数式を認識中です。しばらくしてからもう一度お試しください。</translation>
     </message>
     <message>
         <source>%1 rows × %2 columns</source>
@@ -6328,6 +6474,22 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Original image</source>
         <translation>元画像</translation>
+    </message>
+    <message>
+        <source>Translation</source>
+        <translation>翻訳</translation>
+    </message>
+    <message>
+        <source>Translate again</source>
+        <translation>再翻訳</translation>
+    </message>
+    <message>
+        <source>Translation below</source>
+        <translation>訳文を下に表示</translation>
+    </message>
+    <message>
+        <source>Translation on the right</source>
+        <translation>訳文を右に表示</translation>
     </message>
     <message>
         <source>Zoom in</source>
@@ -6423,6 +6585,14 @@ Replace: move the current data there; the data already in that folder will be de
 </context>
 <context>
     <name>ScreenshotWindow</name>
+    <message>
+        <source>Download %1 under Settings → Screenshot → Manage OCR Models.</source>
+        <translation>「設定 → スクリーンショット → OCR モデルの管理」から %1 をダウンロードしてください。</translation>
+    </message>
+    <message>
+        <source>Go to Download</source>
+        <translation>ダウンロードへ</translation>
+    </message>
     <message>
         <source>Warning</source>
         <translation>警告</translation>
@@ -7243,12 +7413,12 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>ラテン文字の言語</translation>
     </message>
     <message>
-        <source>Manage PP-OCR Models</source>
-        <translation>PP-OCR モデルの管理</translation>
+        <source>Manage OCR Models</source>
+        <translation>OCR モデルの管理</translation>
     </message>
     <message>
-        <source>Models are stored in the models folder next to the program. Recognition uses the model selected on the settings page.</source>
-        <translation>モデルはプログラムと同じ場所の models フォルダーに保存されます。認識には設定画面で選んだモデルを使います。</translation>
+        <source>Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
+        <translation>モデルはプログラムと同じ場所の models フォルダーに保存されます。数式認識には文字認識エンジンの設定に関係なく Pix2Text を使用します。</translation>
     </message>
     <message>
         <source>Name</source>
@@ -7290,12 +7460,12 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>%1（未インストール）</translation>
     </message>
     <message>
-        <source>Download models for other languages or speeds, or add your own.</source>
-        <translation>他の言語や速度向けのモデルをダウンロードするか、独自のモデルを追加します。</translation>
+        <source>Download text and formula models or add your own PP-OCR model.</source>
+        <translation>文字・数式認識モデルをダウンロードするか、独自の PP-OCR モデルを追加します。</translation>
     </message>
     <message>
-        <source>Release OCR Models When Idle</source>
-        <translation>未使用時に OCR モデルを解放</translation>
+        <source>Release Text Recognition Models When Idle</source>
+        <translation>未使用時に文字認識モデルを解放</translation>
     </message>
     <message>
         <source>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</source>
@@ -7344,15 +7514,23 @@ gifrecorder が正しくインストールされているか確認してくだ�
 <context>
     <name>SettingsDialog</name>
     <message>
-        <source>Manage PP-OCR Models</source>
-        <translation>PP-OCR モデルの管理</translation>
+        <source>Manage OCR Models</source>
+        <translation>OCR モデルの管理</translation>
     </message>
 </context>
 <context>
     <name>PpocrModelDialog</name>
     <message>
-        <source>Needed by PP-OCR</source>
-        <translation>PP-OCR に必要</translation>
+        <source>Move the existing folder before downloading: %1</source>
+        <translation>ダウンロードする前に既存のフォルダーを移動してください：%1</translation>
+    </message>
+    <message>
+        <source>Needed by PP-OCR and Pix2Text</source>
+        <translation>PP-OCR と Pix2Text に必要</translation>
+    </message>
+    <message>
+        <source>Formula recognition</source>
+        <translation>数式認識</translation>
     </message>
     <message>
         <source>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</source>
@@ -7833,6 +8011,49 @@ Replace it?</source>
     <message>
         <source>Leave out the file extension; it is added automatically.</source>
         <translation>拡張子は自動で付くため、入力しないでください。</translation>
+    </message>
+</context>
+<context>
+    <name>ExcludedProgramsDialog</name>
+    <message>
+        <source>Excluded Programs</source>
+        <translation>除外リスト</translation>
+    </message>
+    <message>
+        <source>No programs yet.</source>
+        <translation>プログラムはありません</translation>
+    </message>
+    <message>
+        <source>Program file name, such as app.exe</source>
+        <translation>プログラムのファイル名（例: app.exe）</translation>
+    </message>
+    <message>
+        <source>Browse...</source>
+        <translation>参照…</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>追加</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>削除</translation>
+    </message>
+    <message>
+        <source>Choose a Program</source>
+        <translation>プログラムを選択</translation>
+    </message>
+    <message>
+        <source>Programs (*.exe)</source>
+        <translation>プログラム (*.exe)</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
     </message>
 </context>
 <context>

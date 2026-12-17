@@ -8,6 +8,24 @@
 <!-- ========== Settings Navigation ========== -->
 <context>
     <name>SettingsDialog</name>
+    <message><source>%1 Hotkeys</source><translation>%1快捷键</translation></message>
+    <message><source>Full-Screen Capture</source><translation>全屏截图</translation></message>
+    <message><source>After Capture</source><translation>截图后</translation></message>
+    <message><source>Copy (Follow Auto-Save)</source><translation>复制（按自动保存设置）</translation></message>
+    <message><source>Copy Only</source><translation>仅复制</translation></message>
+    <message><source>Copy and Save</source><translation>复制并保存</translation></message>
+    <message><source>Open in Editor</source><translation>进入编辑</translation></message>
+    <message><source>Play a Sound</source><translation>提示音</translation></message>
+    <message><source>Show a Message</source><translation>提示文字</translation></message>
+    <message><source>Keep Working While Gaming</source><translation>玩游戏时照常可用</translation></message>
+    <message><source>Close</source><translation>关闭</translation></message>
+    <message><source>Click the Tray Icon</source><translation>单击托盘图标</translation></message>
+    <message><source>Middle-Click the Tray Icon</source><translation>中键单击托盘图标</translation></message>
+    <message><source>Tray</source><translation>托盘</translation></message>
+    <message><source>Menu</source><translation>菜单</translation></message>
+    <message><source>Show Only When On</source><translation>仅开启时显示</translation></message>
+    <message><source>Divider</source><translation>分隔线</translation></message>
+    <message><source>Add Divider</source><translation>添加分隔线</translation></message>
     <message>
         <source>Side-by-side window</source>
         <translation>左右对照窗口</translation>
@@ -39,6 +57,14 @@
     <message>
         <source>Region Text Recognition</source>
         <translation>区域识别文字</translation>
+    </message>
+    <message>
+        <source>Region Formula Recognition</source>
+        <translation>区域识别公式</translation>
+    </message>
+    <message>
+        <source>Recognize formula</source>
+        <translation>公式识别</translation>
     </message>
     <message>
         <source>Region Translation</source>
@@ -108,8 +134,8 @@
         <translation>智能选区</translation>
     </message>
     <message>
-        <source>Saving</source>
-        <translation>保存</translation>
+        <source>Image Saving</source>
+        <translation>图片保存</translation>
     </message>
     <message>
         <source>Text Recognition</source>
@@ -421,10 +447,6 @@ Replace it?</source>
     
     <!-- Long Screenshot Page -->
     <message>
-        <source>Stitching Engine</source>
-        <translation>拼接引擎</translation>
-    </message>
-    <message>
         <source>Capture Engine</source>
         <translation>截图引擎</translation>
     </message>
@@ -473,6 +495,14 @@ Replace it?</source>
     <message>
         <source>Keep text above other annotations, including ones drawn later.</source>
         <translation>让文字保持在其他标注上方，包括之后绘制的标注。</translation>
+    </message>
+    <message>
+        <source>Click Away to Start New Text</source>
+        <translation>点击别处直接新建文字</translation>
+    </message>
+    <message>
+        <source>While typing with the text tool, a click elsewhere starts the next text there. When off, that click only finishes the current text.</source>
+        <translation>用文字工具输入时，点击别处会结束当前文字，并在该处开始下一段。关闭时，这次点击只结束当前文字。</translation>
     </message>
     <message>
         <source>Select After Drawing</source>
@@ -541,6 +571,22 @@ Replace it?</source>
     <message>
         <source>Slide the selection when it moves from one window or control to another.</source>
         <translation>选区在窗口或控件之间移动时滑动过渡。</translation>
+    </message>
+    <message>
+        <source>Excluded Programs</source>
+        <translation>排除名单</translation>
+    </message>
+    <message>
+        <source>Control detection selects only the windows of these programs.</source>
+        <translation>名单里的程序不检测控件，只按窗口选取。</translation>
+    </message>
+    <message>
+        <source>Exclude Automatically</source>
+        <translation>自动排除</translation>
+    </message>
+    <message>
+        <source>Adds programs that crash or freeze while their controls are read.</source>
+        <translation>读取控件时崩溃或卡住的程序，自动加入名单。</translation>
     </message>
     <message>
         <source>💡 How to use:</source>
@@ -628,6 +674,26 @@ Replace it?</source>
         <source>Select Screenshot Save Folder</source>
         <translation>选择截图保存文件夹</translation>
     </message>
+    <message>
+        <source>Save Location</source>
+        <translation>保存位置</translation>
+    </message>
+    <message>
+        <source>Same as Images</source>
+        <translation>与图片保存相同</translation>
+    </message>
+    <message>
+        <source>Ask Every Time</source>
+        <translation>每次询问</translation>
+    </message>
+    <message>
+        <source>Custom…</source>
+        <translation>自定义…</translation>
+    </message>
+    <message>
+        <source>Select Recording Save Folder</source>
+        <translation>选择录屏保存文件夹</translation>
+    </message>
     
     <!-- OCR Page -->
     <message>
@@ -667,8 +733,8 @@ Replace it?</source>
         <translation>OCR 结果窗口位置</translation>
     </message>
     <message>
-        <source>Where the text recognition result window appears.</source>
-        <translation>文字识别结果窗口出现的位置。</translation>
+        <source>Where text and formula recognition results appear.</source>
+        <translation>文字和公式识别结果窗口的显示位置。</translation>
     </message>
     <message>
         <source>Capture display center</source>
@@ -699,8 +765,12 @@ Replace it?</source>
         <translation>Windows 截图工具</translation>
     </message>
     <message>
-        <source>OCR unavailable: install the Snipping Tool from the Microsoft Store, or download the full version</source>
-        <translation>OCR 不可用：请从 Microsoft Store 安装截图工具，或下载完整版</translation>
+        <source>Text recognition unavailable</source>
+        <translation>文字识别不可用</translation>
+    </message>
+    <message>
+        <source>Install the Snipping Tool from the Microsoft Store or download the full version.</source>
+        <translation>请从 Microsoft Store 安装截图工具，或下载完整版。</translation>
     </message>
     <message>
         <source>Auto language detection: Supports Chinese, Japanese, English mixed recognition</source>
@@ -1739,6 +1809,9 @@ Replace it?</source>
         <source>Saved: %1</source>
         <translation>已保存：%1</translation>
     </message>
+    <message><source>Screenshot copied</source><translation>已截图</translation></message>
+    <message><source>Screenshot copied and saved</source><translation>已截图并保存</translation></message>
+    <message><source>Screenshot saved</source><translation>截图已保存</translation></message>
     <message>
         <source>Cannot create the save folder or reserve a file name.</source>
         <translation>无法创建保存目录或分配文件名，请检查设置里的保存路径。</translation>
@@ -1760,6 +1833,10 @@ Replace it?</source>
 <!-- ========== Toolbar ========== -->
 <context>
     <name>Toolbar</name>
+    <message>
+        <source>Recognize formula</source>
+        <translation>公式识别</translation>
+    </message>
     <message>
         <source>More</source>
         <translation>更多</translation>
@@ -2400,7 +2477,19 @@ Replace it?</source>
 
 <!-- ========== System Tray ========== -->
 <context>
+    <name>TrayClickAction</name>
+    <message><source>Pin Clipboard Image</source><translation>生成钉图</translation></message>
+</context>
+<context>
     <name>SystemTray</name>
+    <message><source>Show or Hide All Pins</source><translation>显示/隐藏所有钉图</translation></message>
+    <message><source>Pin Clipboard Image</source><translation>生成钉图</translation></message>
+    <message><source>Region Text Recognition</source><translation>区域识别文字</translation></message>
+    <message><source>Region Translation</source><translation>区域翻译</translation></message>
+    <message><source>Scan Code</source><translation>扫码</translation></message>
+    <message><source>Long Screenshot</source><translation>长截图</translation></message>
+    <message><source>Capture and Pin</source><translation>截图后钉图</translation></message>
+    <message><source>Pin Submenu</source><translation>钉图子菜单</translation></message>
     <message>
         <source>jietuba - Click to screenshot</source>
         <translation>截图吧 - 单击截图</translation>
@@ -2438,6 +2527,10 @@ Replace it?</source>
         <translation>记录剪贴板</translation>
     </message>
     <message>
+        <source>Copy Scanned Code Directly</source>
+        <translation>扫码直接复制</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>设置</translation>
     </message>
@@ -2465,6 +2558,13 @@ Replace it?</source>
 <!-- ========== Main App (Tray Menu) ========== -->
 <context>
     <name>MainApp</name>
+    <message><source>Not saved: cannot create the save folder</source><translation>保存失败：无法创建保存文件夹</translation></message>
+    <message><source>Not saved: cannot write the file</source><translation>保存失败：无法写入文件</translation></message>
+    <message>
+        <source>Recognize formula</source>
+        <translation>公式识别</translation>
+    </message>
+    <message><source>Full-Screen Capture</source><translation>全屏截图</translation></message>
     <message>
         <source>jietuba</source>
         <translation>截图吧</translation>
@@ -4411,6 +4511,10 @@ This action cannot be undone.</source>
         <translation>空心箭头</translation>
     </message>
     <message>
+        <source>No Arrowhead</source>
+        <translation>无箭头</translation>
+    </message>
+    <message>
         <source>Line Arrow</source>
         <translation>线条箭头</translation>
     </message>
@@ -4437,6 +4541,14 @@ This action cannot be undone.</source>
     <message>
         <source>Arrow Style</source>
         <translation>箭头样式</translation>
+    </message>
+    <message>
+        <source>Single Arrow</source>
+        <translation>单段箭头</translation>
+    </message>
+    <message>
+        <source>Polyline Arrow</source>
+        <translation>折线箭头</translation>
     </message>
     <message>
         <source>Line Width</source>
@@ -5656,6 +5768,10 @@ Items in the group will be moved back to clipboard history.</source>
         <source>OK</source>
         <translation>确定</translation>
     </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
 </context>
 
 <!-- ========== Clipboard Preview ========== -->
@@ -5691,7 +5807,9 @@ Replace: move the current data there; the data already in that folder will be de
     <message><source>Use That Data</source><translation>改用该数据</translation></message>
     <message><source>Replace</source><translation>替换</translation></message>
     <message><source>Cannot open the clipboard data in the selected folder. The current data is still in use.</source><translation>无法打开所选文件夹中的剪贴板数据，仍在使用当前数据。</translation></message>
+    <message><source>Cannot open the clipboard data in the selected folder.</source><translation>无法打开所选文件夹中的剪贴板数据。</translation></message>
     <message><source>Failed to close the current clipboard database.</source><translation>关闭当前剪贴板数据库失败。</translation></message>
+    <message><source>Clipboard content is still being saved. Try again in a moment.</source><translation>剪贴板内容还在保存，请稍后再试。</translation></message>
     <message><source>Preparing migration...</source><translation>正在准备迁移...</translation></message>
     <message><source>Moving Clipboard Data</source><translation>正在移动剪贴板数据</translation></message>
     <message><source>Finalizing migration...</source><translation>正在完成迁移...</translation></message>
@@ -5821,6 +5939,10 @@ Replace: move the current data there; the data already in that folder will be de
         <source>Change Number Style</source>
         <translation>更改序号样式</translation>
     </message>
+    <message>
+        <source>Change Arrow Style</source>
+        <translation>更改箭头样式</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyEdit</name>
@@ -5831,6 +5953,10 @@ Replace: move the current data there; the data already in that folder will be de
 </context>
 <context>
     <name>ToolbarLayoutDialog</name>
+    <message>
+        <source>Recognize formula</source>
+        <translation>公式识别</translation>
+    </message>
     <message>
         <source>Customize Toolbar</source>
         <translation>自定义工具栏</translation>
@@ -6185,12 +6311,12 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>标注</translation>
     </message>
     <message>
-        <source>Copy Recognized Text Directly</source>
-        <translation>文字识别直接复制</translation>
+        <source>Copy Text or Formula Results Directly</source>
+        <translation>文字／公式识别直接复制</translation>
     </message>
     <message>
-        <source>Copy the recognized text straight to the clipboard instead of opening the result window.</source>
-        <translation>识别完成后把文字直接复制到剪贴板，不弹出结果窗口。</translation>
+        <source>Copy recognized text or LaTeX to the clipboard without opening the result window.</source>
+        <translation>识别完成后直接复制文字或 LaTeX 到剪贴板，不弹出结果窗口。</translation>
     </message>
     <message>
         <source>Copy a Single Code Directly</source>
@@ -6246,6 +6372,26 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Table</source>
         <translation>表格</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>公式</translation>
+    </message>
+    <message>
+        <source>Formula model failed to load.</source>
+        <translation>公式模型加载失败。</translation>
+    </message>
+    <message>
+        <source>No formula recognized.</source>
+        <translation>未识别到公式。</translation>
+    </message>
+    <message>
+        <source>Install ONNX Runtime in Manage OCR Models.</source>
+        <translation>请在「管理 OCR 模型」中安装 ONNX Runtime。</translation>
+    </message>
+    <message>
+        <source>Formula recognition is busy. Try again in a moment.</source>
+        <translation>正在识别其他公式，请稍后重试。</translation>
     </message>
     <message>
         <source>%1 rows × %2 columns</source>
@@ -6318,6 +6464,22 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Original image</source>
         <translation>原图</translation>
+    </message>
+    <message>
+        <source>Translation</source>
+        <translation>翻译</translation>
+    </message>
+    <message>
+        <source>Translate again</source>
+        <translation>重新翻译</translation>
+    </message>
+    <message>
+        <source>Translation below</source>
+        <translation>译文在下方</translation>
+    </message>
+    <message>
+        <source>Translation on the right</source>
+        <translation>译文在右侧</translation>
     </message>
     <message>
         <source>Zoom in</source>
@@ -6410,6 +6572,14 @@ Replace: move the current data there; the data already in that folder will be de
 </context>
 <context>
     <name>ScreenshotWindow</name>
+    <message>
+        <source>Download %1 under Settings → Screenshot → Manage OCR Models.</source>
+        <translation>请在「设置 → 截图 → 管理 OCR 模型」中下载 %1。</translation>
+    </message>
+    <message>
+        <source>Go to Download</source>
+        <translation>去下载</translation>
+    </message>
     <message>
         <source>Warning</source>
         <translation>警告</translation>
@@ -7230,12 +7400,12 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>拉丁字母语言</translation>
     </message>
     <message>
-        <source>Manage PP-OCR Models</source>
-        <translation>管理 PP-OCR 模型</translation>
+        <source>Manage OCR Models</source>
+        <translation>管理 OCR 模型</translation>
     </message>
     <message>
-        <source>Models are stored in the models folder next to the program. Recognition uses the model selected on the settings page.</source>
-        <translation>模型存放在程序旁边的 models 文件夹里，识别时使用设置页里选中的模型。</translation>
+        <source>Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
+        <translation>模型存放在程序旁边的 models 文件夹里。公式识别单独使用 Pix2Text，不受文字识别引擎设置影响。</translation>
     </message>
     <message>
         <source>Name</source>
@@ -7277,12 +7447,12 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>%1（未安装）</translation>
     </message>
     <message>
-        <source>Download models for other languages or speeds, or add your own.</source>
-        <translation>下载适合其他语言或速度的模型，或添加自己的模型。</translation>
+        <source>Download text and formula models or add your own PP-OCR model.</source>
+        <translation>下载文字和公式识别模型，或添加自己的 PP-OCR 模型。</translation>
     </message>
     <message>
-        <source>Release OCR Models When Idle</source>
-        <translation>闲置时释放 OCR 模型</translation>
+        <source>Release Text Recognition Models When Idle</source>
+        <translation>闲置时释放文字识别模型</translation>
     </message>
     <message>
         <source>Frees the models after 30 minutes without text recognition to use less memory. The next recognition then takes a little longer.</source>
@@ -7331,15 +7501,23 @@ Make sure gifrecorder is installed correctly.</source>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <source>Manage PP-OCR Models</source>
-        <translation>管理 PP-OCR 模型</translation>
+        <source>Manage OCR Models</source>
+        <translation>管理 OCR 模型</translation>
     </message>
 </context>
 <context>
     <name>PpocrModelDialog</name>
     <message>
-        <source>Needed by PP-OCR</source>
-        <translation>PP-OCR 需要</translation>
+        <source>Move the existing folder before downloading: %1</source>
+        <translation>请先移走已有目录，再下载模型：%1</translation>
+    </message>
+    <message>
+        <source>Needed by PP-OCR and Pix2Text</source>
+        <translation>PP-OCR 和 Pix2Text 需要</translation>
+    </message>
+    <message>
+        <source>Formula recognition</source>
+        <translation>公式识别</translation>
     </message>
     <message>
         <source>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</source>
@@ -7820,6 +7998,49 @@ Replace it?</source>
     <message>
         <source>Leave out the file extension; it is added automatically.</source>
         <translation>请去掉扩展名，保存时会自动添加。</translation>
+    </message>
+</context>
+<context>
+    <name>ExcludedProgramsDialog</name>
+    <message>
+        <source>Excluded Programs</source>
+        <translation>排除名单</translation>
+    </message>
+    <message>
+        <source>No programs yet.</source>
+        <translation>名单为空</translation>
+    </message>
+    <message>
+        <source>Program file name, such as app.exe</source>
+        <translation>程序文件名，例如 app.exe</translation>
+    </message>
+    <message>
+        <source>Browse...</source>
+        <translation>浏览...</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>添加</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Choose a Program</source>
+        <translation>选择程序</translation>
+    </message>
+    <message>
+        <source>Programs (*.exe)</source>
+        <translation>程序 (*.exe)</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>确定</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
     </message>
 </context>
 <context>

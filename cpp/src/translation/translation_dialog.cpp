@@ -416,6 +416,10 @@ void TranslationDialog::build_ui() {
     set_combo_data(source_language, source_lang, "auto");
     set_combo_data(target_language, target_lang, "ZH");
     connect(target_language, &QComboBox::currentIndexChanged, this, &TranslationDialog::on_target_lang_changed);
+    // A language picked while translating asks again; the result in the old one is dropped.
+    connect(target_language, &QComboBox::activated, this, [this] {
+        if (target_edit->property("loading").toBool() && source_edit->isEnabled() && get_target_lang() != loading_target_) request_translation();
+    });
 
     // An SVG rather than ⇄, which is not in the UI fonts and falls back differently on each Windows version.
     swap_button = new QPushButton;
@@ -714,6 +718,7 @@ void TranslationDialog::set_translation_error(const QString &error_msg) {
 }
 
 void TranslationDialog::set_loading() {
+    loading_target_ = get_target_lang();
     stop_speaking();
     set_target_state(false, true);
     target_edit->setPlainText(tr_text("Translating..."));
@@ -725,6 +730,11 @@ void TranslationDialog::set_loading() {
 void TranslationDialog::set_busy(bool busy) {
     translate_button->setDisabled(busy);
     translate_button->retranslate(busy);
+}
+
+void TranslationDialog::set_recognizing(bool recognizing) {
+    source_edit->setEnabled(!recognizing);
+    translate_button->setEnabled(!recognizing);
 }
 
 void TranslationDialog::on_translation_finished(bool success, const QString &text, const QString &error, const QString &detected_lang) {

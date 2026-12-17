@@ -33,7 +33,9 @@
 #include "ui/settings_ui/page_outline.h"
 #include "ui/settings_ui/pages.h"
 #include "ui/settings_ui/search.h"
+#include "ui/settings_ui/tray_menu_editor.h"
 #include "ui/toolbar_layout.h"
+#include "ui/tray_layout.h"
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QCursor>
@@ -79,6 +81,7 @@ PageBuild (*const PAGE_BUILDERS[])(SettingsDialog *) = {
     create_mouse_page,          // 10
     create_pin_page,            // 11
     create_screen_annotation_page,  // 12
+    create_tray_page,               // 13
 };
 constexpr int PAGE_COUNT = static_cast<int>(std::size(PAGE_BUILDERS));
 
@@ -191,6 +194,7 @@ std::vector<NavItem> nav_items() {
         {"clipboard", FluentIcon::Paste, "Clipboard", 2, NavigationItemPosition::TOP},
         {"translation", FluentIcon::Language, "Translation", 4, NavigationItemPosition::TOP},
         {"appearance", FluentIcon::Brush, "Interface", 3, NavigationItemPosition::TOP},
+        {"tray", FluentIcon::DockBottom, "Tray", 13, NavigationItemPosition::TOP},
         {"log", FluentIcon::History, "Log", 5, NavigationItemPosition::TOP},
         {"other", FluentIcon::Application, "Other", 6, NavigationItemPosition::TOP},
         {"about", FluentIcon::Info, "About", 8, NavigationItemPosition::BOTTOM},
@@ -733,6 +737,7 @@ void SettingsDialog::reset_current_page() {
     case 10: reset_mouse_page(); break;
     case 11: reset_pin_page(); break;
     case 12: reset_screen_annotation_page(); break;
+    case 13: reset_tray_page(); break;
     default: break;
     }
 }
@@ -756,10 +761,18 @@ void SettingsDialog::show_pin_shortcuts(bool mouse) {
 
 void SettingsDialog::reset_screen_annotation_page() { refresh_behavior_controls(true, {}, SCREEN_ANNOTATION_BEHAVIOR_KEYS); }
 
+void SettingsDialog::reset_tray_page() {
+    refresh_behavior_controls(true, {}, TRAY_BEHAVIOR_KEYS);
+    if (auto *editor = attr<TrayMenuEditor>("tray_menu_editor")) editor->set_entries(tray_layout::default_layout());
+}
+
 void SettingsDialog::show_hotkey_row(const QString &attr) {
     on_nav_changed(0, "shortcuts");
     auto *scroll = qobject_cast<QScrollArea *>(content_stack->currentWidget());
-    QPointer<QWidget> edit(attr_widget(attr));
+    QWidget *target = attr_widget(attr);
+    // Global hotkey editors are hidden under their row's chips.
+    while (target && scroll && !target->isVisibleTo(scroll)) target = target->parentWidget();
+    QPointer<QWidget> edit(target);
     if (!scroll || !edit) return;
     // The page may be new; scroll after layout.
     QPointer<QScrollArea> guarded_scroll(scroll);
@@ -862,7 +875,6 @@ void SettingsDialog::reset_hotkey_page() {
 // Resets the developer options page.
 void SettingsDialog::reset_long_screenshot_page() {
     const auto &defaults = config_manager->app_defaults();
-    select_data(attr<QComboBox>("engine_combo"), defaults.value("long_stitch_engine"));
     if (auto *spin = attr<QSpinBox>("ignore_top_pixels_spinbox")) spin->setValue(defaults.value("long_stitch_ignore_top_pixels").toInt());
     for (const char *key : {"preload_screenshot", "preload_toolbar", "preload_ocr", "preload_settings", "preload_clipboard"})
         if (auto *toggle = attr_widget(QString(key) + "_toggle")) set_checked(toggle, defaults.value(key).toBool());
@@ -883,7 +895,7 @@ void SettingsDialog::reset_appearance_page() {
 }
 
 void SettingsDialog::reset_quick_actions_page() {
-    std::set<QString> keys{"capture_fullscreen_crosshair", "capture_include_cursor"};
+    std::set<QString> keys{"capture_fullscreen_crosshair", "capture_include_cursor", "text_click_starts_new"};
     for (const auto &tool : AUTO_SELECT_TOOLS) keys.insert(auto_select_setting(tool.tool_id));
     refresh_behavior_controls(true, {}, keys);
     const auto &defaults = config_manager->app_defaults();
@@ -896,11 +908,14 @@ void SettingsDialog::reset_quick_actions_page() {
 void SettingsDialog::reset_screenshot_settings_page() {
     const auto &defaults = config_manager->app_defaults();
     // Targets and the default are not reset: they hold keys that would be lost.
-    refresh_behavior_controls(true, {}, std::set<QString>{"recording_hide_toolbar_in_captures", "upload_link_format", "ocr_release_when_idle"});
+    refresh_behavior_controls(true, {}, std::set<QString>{"recording_hide_toolbar_in_captures", "recording_save_location", "upload_link_format", "ocr_release_when_idle",
+                                                          "fullscreen_capture_action", "fullscreen_capture_sound", "fullscreen_capture_toast", "fullscreen_capture_in_games"});
     if (auto *combo = attr<QComboBox>("capture_engine_combo")) combo->setCurrentIndex(CAPTURE_ENGINE_CHOICES.indexOf(defaults.value("capture_engine").toString()));
     if (auto *combo = attr<QComboBox>("smart_mode_combo"))
         combo->setCurrentIndex(SMART_SELECTION_MODES.indexOf(defaults.value("smart_selection").toBool() ? defaults.value("smart_selection_mode").toString() : QString("off")));
-    for (const auto &[attr_name, key] : {std::make_pair("smart_animation_toggle", "smart_selection_animation"), std::make_pair("save_toggle", "screenshot_save_enabled"),
+    // The excluded programs are kept: they hold programs learned on this computer.
+    for (const auto &[attr_name, key] : {std::make_pair("smart_animation_toggle", "smart_selection_animation"),
+                                         std::make_pair("smart_auto_exclude_toggle", "smart_selection_auto_exclude"), std::make_pair("save_toggle", "screenshot_save_enabled"),
                                          std::make_pair("screenshot_pin_save_toggle", "screenshot_pin_save_enabled"),
                                          std::make_pair("screenshot_save_original_toggle", "screenshot_save_original_enabled"),
                                          std::make_pair("clipboard_file_reference_toggle", "clipboard_file_reference_enabled"),
@@ -1055,6 +1070,9 @@ void SettingsDialog::save_changes(QSet<QString> changed) {
     if (auto *toggle = attr_widget("text_always_on_top_toggle"); toggle && has("text_always_on_top_toggle")) config_manager->set_text_always_on_top_enabled(checked_of(toggle));
     if (auto *combo = attr<QComboBox>("smart_mode_combo"); combo && has("smart_mode_combo")) config_manager->set_smart_selection_mode(combo->currentData().toString());
     if (auto *toggle = attr_widget("smart_animation_toggle"); toggle && has("smart_animation_toggle")) config_manager->set_smart_selection_animation(checked_of(toggle));
+    if (auto *toggle = attr_widget("smart_auto_exclude_toggle"); toggle && has("smart_auto_exclude_toggle")) config_manager->set_smart_selection_auto_exclude(checked_of(toggle));
+    // Saved only when edited here, so a program learned while the window is open stays.
+    if (has("smart_selection_excluded_programs")) config_manager->set_smart_selection_excluded_programs(*smart_selection_excluded_programs);
 
     // 2. Logging.
     if (auto *toggle = attr_widget("log_toggle"); toggle && has("log_toggle")) {
@@ -1103,7 +1121,9 @@ void SettingsDialog::save_changes(QSet<QString> changed) {
                                          std::make_pair("magnifier_selection_toggle", "magnifier_selection"), std::make_pair("magnifier_hint_toggle", "magnifier_hint")})
         if (auto *toggle = attr_widget(attr_name); toggle && has(attr_name)) config_manager->set_app_setting(key, checked_of(toggle));
     if (has("save_filename_patterns")) config_manager->set_save_filename_patterns(*save_filename_patterns);
+    if (has("recording_save_path")) config_manager->set_recording_save_path(*recording_save_folder);
     if (has("magnifier_color_formats")) save_magnifier_color_formats();
+    if (auto *editor = attr<TrayMenuEditor>("tray_menu_editor"); editor && has("tray_menu_editor")) tray_layout::save(*config_manager, editor->entries());
 
     // 4. OCR.
     if (auto *toggle = attr_widget("ocr_enable_toggle"); toggle && has("ocr_enable_toggle")) config_manager->set_ocr_enabled(checked_of(toggle));
@@ -1196,7 +1216,6 @@ void SettingsDialog::save_changes(QSet<QString> changed) {
 
     // 8. Long screenshot / developer.
     if (auto *combo = attr<QComboBox>("capture_engine_combo"); combo && has("capture_engine_combo")) config_manager->set_capture_engine(combo->currentData().toString());
-    if (auto *combo = attr<QComboBox>("engine_combo"); combo && has("engine_combo")) config_manager->set_long_stitch_engine(combo->currentData().toString());
     if (auto *spin = attr<QSpinBox>("ignore_top_pixels_spinbox"); spin && has("ignore_top_pixels_spinbox")) config_manager->set_long_stitch_ignore_top_pixels(spin->value());
 
     // 9. Preload switches (effective after restart).
@@ -1432,7 +1451,7 @@ QVariantMap SettingsDialog::snapshot_settings() const {
     if (has_attr("speech_group")) snap["speech_voice_combos"] = speech_voice_choices(this);
     // Switches.
     for (const char *name : {"ocr_copy_directly_toggle", "barcode_copy_single_toggle", "cross_tool_selection_toggle", "text_always_on_top_toggle", "smart_animation_toggle",
-                             "save_toggle", "screenshot_pin_save_toggle", "clipboard_file_reference_toggle", "screenshot_save_original_toggle", "watermark_auto_toggle",
+                             "smart_auto_exclude_toggle", "save_toggle", "screenshot_pin_save_toggle", "clipboard_file_reference_toggle", "screenshot_save_original_toggle", "watermark_auto_toggle",
                              "magnifier_enabled_toggle", "magnifier_grid_toggle", "magnifier_selection_toggle", "magnifier_hint_toggle", "ocr_enable_toggle", "ocr_grayscale_toggle",
                              "ocr_upscale_toggle", "split_sentences_toggle", "preserve_formatting_toggle", "translation_auto_close_toggle", "log_toggle", "clipboard_enabled_toggle",
                              "autostart_toggle", "run_as_admin_toggle", "show_main_window_toggle", "auto_update_toggle", "pin_auto_toolbar_toggle", "info_hide_on_drag_toggle",
@@ -1440,7 +1459,7 @@ QVariantMap SettingsDialog::snapshot_settings() const {
         if (auto *widget = attr_widget(name)) snap[name] = checked_of(widget);
     // Combos.
     for (const char *name : {"screenshot_format_combo", "png_compression_combo", "pdf_page_size_combo", "save_dialog_style_combo", "shift_line_angle_combo", "ocr_result_position_combo", "translation_provider_combo", "translation_target_combo",
-                             "screenshot_translate_mode_combo", "log_level_combo", "language_combo", "engine_combo", "cursor_move_combo", "clipboard_pick_combo", "log_retention_combo", "_ui_theme_combo",
+                             "screenshot_translate_mode_combo", "log_level_combo", "language_combo", "cursor_move_combo", "clipboard_pick_combo", "log_retention_combo", "_ui_theme_combo",
                              "_ui_scale_combo", "_dialog_scale_combo", "_selection_border_combo", "_selection_handle_combo", "_selection_handle_size_combo",
                              "_color_picker_style_combo", "smart_mode_combo", "capture_engine_combo"})
         if (auto *combo = attr<QComboBox>(name)) snap[name] = combo->currentIndex();
@@ -1458,6 +1477,8 @@ QVariantMap SettingsDialog::snapshot_settings() const {
     if (appearance_theme_color) snap["theme_color"] = appearance_theme_color->name();
     if (appearance_mask_color) snap["mask_color"] = appearance_mask_color->name();
     if (save_filename_patterns) snap["save_filename_patterns"] = *save_filename_patterns;
+    if (recording_save_folder) snap["recording_save_path"] = *recording_save_folder;
+    if (smart_selection_excluded_programs) snap["smart_selection_excluded_programs"] = *smart_selection_excluded_programs;
     // Colour formats are edited in their own window, with no control to read.
     if (magnifier_color_formats) {
         QVariantList formats;
@@ -1465,6 +1486,7 @@ QVariantMap SettingsDialog::snapshot_settings() const {
         snap["magnifier_color_formats"] = formats;
     }
     if (has_attr("clipboard_separator_combo")) snap["clipboard_separator"] = clipboard_separator_value(this);
+    if (auto *editor = attr<TrayMenuEditor>("tray_menu_editor")) snap["tray_menu_editor"] = tray_layout::serialize(editor->entries());
     if (clipboard_special_paste_entries) {
         QVariantList entries;
         for (const auto &[key, enabled] : *clipboard_special_paste_entries) entries.append(QVariant(QVariantList{key, enabled}));
@@ -1576,10 +1598,11 @@ void SettingsDialog::refresh_settings() {
     select_data(attr<QComboBox>("clipboard_pick_combo"), config_manager->get_inapp_clipboard_pick_mode());
     if (auto *combo = attr<QComboBox>("capture_engine_combo")) combo->setCurrentIndex(CAPTURE_ENGINE_CHOICES.indexOf(config_manager->get_capture_engine()));
 
-    select_data(attr<QComboBox>("engine_combo"), config_manager->get_long_stitch_engine());
     if (auto *spin = attr<QSpinBox>("ignore_top_pixels_spinbox")) spin->setValue(static_cast<int>(config_manager->get_long_stitch_ignore_top_pixels()));
     if (auto *combo = attr<QComboBox>("smart_mode_combo")) combo->setCurrentIndex(SMART_SELECTION_MODES.indexOf(config_manager->get_smart_selection_mode()));
     if (auto *toggle = attr_widget("smart_animation_toggle")) set_checked(toggle, config_manager->get_smart_selection_animation());
+    if (auto *toggle = attr_widget("smart_auto_exclude_toggle")) set_checked(toggle, config_manager->get_smart_selection_auto_exclude());
+    if (smart_selection_excluded_programs) smart_selection_excluded_programs = config_manager->get_smart_selection_excluded_programs();
     if (auto *toggle = attr_widget("ocr_copy_directly_toggle")) set_checked(toggle, config_manager->get_ocr_copy_directly_enabled());
     if (auto *toggle = attr_widget("barcode_copy_single_toggle")) set_checked(toggle, config_manager->get_barcode_copy_single_enabled());
     if (auto *toggle = attr_widget("cross_tool_selection_toggle")) set_checked(toggle, config_manager->get_cross_tool_selection_enabled());
@@ -1603,7 +1626,12 @@ void SettingsDialog::refresh_settings() {
                                          std::make_pair("magnifier_selection_toggle", "magnifier_selection"), std::make_pair("magnifier_hint_toggle", "magnifier_hint")})
         if (auto *toggle = attr_widget(attr_name)) set_checked(toggle, config_manager->get_app_setting(key).toBool());
     if (save_filename_patterns) save_filename_patterns = file_names::load(*config_manager);
+    if (recording_save_folder) {
+        recording_save_folder = config_manager->get_recording_save_path();
+        show_recording_folder(this);
+    }
     if (magnifier_color_formats) magnifier_color_formats = color_formats::load(config_manager);
+    if (auto *editor = attr<TrayMenuEditor>("tray_menu_editor")) editor->set_entries(tray_layout::load(*config_manager));
     if (auto *toggle = attr_widget("ocr_enable_toggle")) set_checked(toggle, config_manager->get_ocr_enabled());
     fill_ocr_engines(this, config_manager->get_ocr_engine(), config_manager->get_ppocr_model());
     select_data(attr<QComboBox>("ocr_result_position_combo"), config_manager->get_ocr_result_position());

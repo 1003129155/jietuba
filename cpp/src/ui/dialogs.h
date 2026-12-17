@@ -6,6 +6,7 @@
 #include <QPointer>
 #include <QString>
 #include <QVariant>
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -81,7 +82,9 @@ void show_text_dialog(QWidget *parent, const QString &title, const QString &cont
 void show_update_dialog(QWidget *parent, const QString &title, const QString &content, const QString &download_caption,
                         const QString &download_url, const QString &download_button_text);
 // For flows such as capture that must not block; single_line shows the message
-// in a scrollable read-only field (paths).
-QDialog *show_modeless_warning_dialog(QWidget *parent, const QString &title, const QString &message, bool single_line = false);
+// in a scrollable read-only field (paths). action_text adds a primary button that closes the
+// dialog and then runs action, outside the dialog, so it may close the owner; OK becomes Cancel.
+QDialog *show_modeless_warning_dialog(QWidget *parent, const QString &title, const QString &message, bool single_line = false,
+                                      const QString &action_text = {}, std::function<void()> action = {});
 void show_error_dialog(QWidget *parent, const QString &title, const QString &message);
 }

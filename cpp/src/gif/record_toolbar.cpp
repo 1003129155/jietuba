@@ -10,11 +10,11 @@
 #include "ui/arrow_settings_panel.h"
 #include "ui/base_settings_panel.h"
 #include "ui/dialogs.h"
+#include "ui/fluent_lite/fluent_lite.h"
 #include "ui/paint_settings_panel.h"
 #include "ui/shape_settings_panel.h"
 #include "ui/text_settings_panel.h"
 #include <QApplication>
-#include <QCheckBox>
 #include <QComboBox>
 #include <QCursor>
 #include <QDialog>
@@ -358,6 +358,7 @@ void RecordToolbar::init_settings_panels() {
     connect(arrow_panel, &ArrowSettingsPanel::size_changed, this, &RecordToolbar::width_changed);
     connect(arrow_panel, &ArrowSettingsPanel::opacity_changed, this, &RecordToolbar::opacity_changed);
     connect(arrow_panel, &ArrowSettingsPanel::arrow_style_changed, this, &RecordToolbar::on_arrow_style_changed);
+    connect(arrow_panel, &ArrowSettingsPanel::draw_mode_changed, this, &RecordToolbar::on_arrow_draw_mode_changed);
     arrow_panel->hide();
 
     text_panel = new TextSettingsPanel;
@@ -387,8 +388,10 @@ void RecordToolbar::load_saved_settings() {
             paint_panel->set_line_style(pen_settings->get("line_style", "solid").toString());
             paint_panel->set_draw_mode(pen_settings->get("draw_mode", "freehand").toString());
         }
-        if (auto *arrow_settings = config_->get_tool_settings("arrow"))
+        if (auto *arrow_settings = config_->get_tool_settings("arrow")) {
             arrow_panel->set_arrow_style(arrow_settings->get("arrow_style", "single").toString());
+            arrow_panel->set_draw_mode(arrow_settings->get("draw_mode", "single").toString());
+        }
         text_panel->load_from_config();
     } catch (const std::exception &e) {
         log_exception(e, T("加载绘制工具设置"));
@@ -408,6 +411,14 @@ void RecordToolbar::on_arrow_style_changed(const QString &style) {
 void RecordToolbar::on_draw_mode_changed(const QString &mode) {
     try {
         config_->update_settings("pen", {{"draw_mode", mode}});
+    } catch (const std::exception &e) {
+        log_exception(e, T("保存画法"));
+    }
+}
+
+void RecordToolbar::on_arrow_draw_mode_changed(const QString &mode) {
+    try {
+        config_->update_settings("arrow", {{"draw_mode", mode}});
     } catch (const std::exception &e) {
         log_exception(e, T("保存画法"));
     }
@@ -776,11 +787,11 @@ void RecordToolbar::show_video_settings() {
     row->addWidget(presets);
     row->addWidget(bitrate);
     form->addRow(tr_text("视频码率"), row);
-    auto *audio = new QCheckBox(tr_text("录制系统声音"), dialog);
+    auto *audio = new CheckBox(tr_text("录制系统声音"), dialog);
     audio->setChecked(video_options_.system_audio);
-    auto *hardware = new QCheckBox(tr_text("优先使用硬件编码（不可用时使用系统软件编码）"), dialog);
+    auto *hardware = new CheckBox(tr_text("优先使用硬件编码（不可用时使用系统软件编码）"), dialog);
     hardware->setChecked(video_options_.hardware);
-    auto *cursor = new QCheckBox(tr_text("录制鼠标指针"), dialog);
+    auto *cursor = new CheckBox(tr_text("录制鼠标指针"), dialog);
     cursor->setChecked(video_options_.cursor);
     for (auto *widget : {audio, hardware, cursor}) form->addRow(widget);
     auto *hint = new QLabel(tr_text("码率是目标值，实际大小随画面变化。较低码率减少文件大小和细节。系统声音不包含麦克风。"), dialog);

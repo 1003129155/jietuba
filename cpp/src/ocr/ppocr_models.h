@@ -20,10 +20,14 @@ void set_models_root_for_test(const QString &root);
 // Where the full package puts its embedded ONNX Runtime when models/ cannot be written:
 // %LOCALAPPDATA%/Jietuba/runtime/<arch>/onnxruntime.dll.
 QString fallback_runtime_path();
+// 返回已经通过版本检查的路径；两个位置都不可用时返回空串。
+QString supported_runtime_path();
 // The ONNX Runtime this build loads: models/onnxruntime.dll, or the fallback copy when only that one
 // is usable. Downloads still go to models/, so with neither usable this is the models/ path.
 QString runtime_path();
 QJsonObject catalog();
+QString formula_dir();
+bool formula_installed();
 std::optional<QJsonObject> catalog_entry(const QString &catalog_id);
 // The catalog's ONNX Runtime for this architecture; nullopt when the catalog has none.
 std::optional<QJsonObject> runtime_entry();
@@ -92,6 +96,10 @@ public:
     QString error() const { return error_; }
     bool ready() const { return ready_; }
     bool start_failed() const { return start_failed_; }
+    void notify_removed() {
+        ready_ = false;
+        emit models_changed();
+    }
     struct Progress {
         qint64 received, total;
         std::optional<double> speed;

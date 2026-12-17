@@ -292,8 +292,8 @@ private slots:
         QCOMPARE(rows.first().action, QString("Download"));
         // The size is what gets downloaded: the wheel, not the DLL inside it.
         const auto wheel = ppocr_models::runtime_entry()->value("file").toObject().value("archive").toObject();
-        QCOMPARE(rows.first().detail, QString("Needed by PP-OCR · %1 MB · Not downloaded").arg(wheel.value("size").toDouble() / 1048576.0, 0, 'f', 1));
-        QCOMPARE(rows.size(), 1 + ppocr_models::catalog().value("models").toArray().size() + 1);
+        QCOMPARE(rows.first().detail, QString("Needed by PP-OCR and Pix2Text · %1 MB · Not downloaded").arg(wheel.value("size").toDouble() / 1048576.0, 0, 'f', 1));
+        QCOMPARE(rows.size(), 2 + ppocr_models::catalog().value("models").toArray().size() + 1);
         const auto row = [&rows](const QString &title) { return *std::find_if(rows.begin(), rows.end(), [&title](const auto &r) { return r.title == title; }); };
         QCOMPARE(row("PP-OCRv6 small").action, QString("Delete"));
         QVERIFY(row("PP-OCRv6 small").detail.endsWith("Included"));
@@ -301,6 +301,51 @@ private slots:
         QVERIFY(row("PP-OCRv5 Korean").detail.contains("Korean"));
         QCOMPARE(row("local").detail, QString("Added manually"));
         QCOMPARE(row("local").action, QString("Delete"));
+    }
+
+    void formulaUsesSharedDownloadButNeverBecomesTextOcr() {
+        PpocrModelDialog dialog(nullptr, downloads_);
+        auto *runner = new FakeRunner;
+        runner->setParent(dialog.download());
+        dialog.download()->set_runner(runner);
+        QSignalSpy changed(downloads_, &ModelDownloads::models_changed);
+        const QString id = "pix2text-mfr-int8-kv";
+        const auto row = [&dialog] {
+            for (const auto &r : dialog.rows())
+                if (r.title == "Pix2Text-MFR INT8 + KV") return r;
+            return PpocrModelDialog::RowInfo{};
+        };
+        QVERIFY(!ppocr_models::formula_installed());
+        QCOMPARE(row().action, QString("Download"));
+        write_file(QDir(ppocr_models::formula_dir()).filePath("LICENSE"), 1);
+        row().button->click();
+        QVERIFY(!downloads_->busy());
+        QVERIFY(dialog.status_text().contains(id));
+        QVERIFY(QDir(ppocr_models::formula_dir()).exists("LICENSE"));
+        QVERIFY(QDir(root_).rename(id, "local-copy"));
+        row().button->click();
+        QCOMPARE(requested_staging(*runner), id);
+        stage_download(root_, id);
+        runner->event("downloaded");
+        runner->finish();
+        QVERIFY(ppocr_models::formula_installed());
+        QCOMPARE(ppocr_models::formula_dir(), QDir(root_).filePath(id));
+        QVERIFY(ppocr_models::installed().isEmpty());
+        QVERIFY(!ppocr_models::auto_choice());
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(requested_staging(*runner), QString(ModelDownload::RUNTIME));
+        install_default();
+        const auto text_model = ppocr_models::auto_choice();
+        QVERIFY(text_model && text_model->value("catalog_id").toString() == "ppocr-v6-small");
+        downloads_->cancel();
+        runner->finish();
+        QCOMPARE(row().action, QString("Delete"));
+        confirm_next_dialog();
+        row().button->click();
+        QCOMPARE(changed.size(), 2);
+        QVERIFY(!ppocr_models::formula_installed());
+        QVERIFY(ppocr_models::auto_choice() == text_model);
+        QCOMPARE(row().action, QString("Download"));
     }
 
     void dialogDownloadProgressAndCloseKeepsDownloading() {

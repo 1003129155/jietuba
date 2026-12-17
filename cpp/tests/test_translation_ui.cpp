@@ -1,6 +1,7 @@
 #include "core/ui_theme.h"
 #include "settings/tool_settings.h"
 #include "stub_input_hub.h"
+#include "translation/overlay_translation_worker.h"
 #include "translation/provider.h"
 #include "translation/providers/volcengine.h"
 #include "translation/registry.h"
@@ -26,6 +27,7 @@
 #include <QTest>
 #include <QThread>
 #include <atomic>
+#include <functional>
 
 using namespace jietuba;
 
@@ -59,17 +61,23 @@ public:
 
 std::atomic_int quota_requests = 0;
 std::atomic<QThread *> quota_request_thread = nullptr;
+// Answers QuotaProvider's requests when set.
+std::function<TranslationResult(const TranslationRequest &)> quota_script;
 
-// Volcengine with its declared quota but without a network.
+// Volcengine with its declared quota but without a network; one request at a time.
 class QuotaProvider : public TranslationProvider {
 public:
-    explicit QuotaProvider(const ProviderConfig &) { quota_limit_chars = VolcengineTranslateProvider::QUOTA_LIMIT_CHARS; }
+    explicit QuotaProvider(const ProviderConfig &) {
+        quota_limit_chars = VolcengineTranslateProvider::QUOTA_LIMIT_CHARS;
+        parallel_requests = 1;
+    }
     QString provider_id() const override { return "volcengine"; }
     QString display_name() const override { return "Volcengine"; }
     bool is_configured() const override { return true; }
-    TranslationResult translate(const TranslationRequest &) override {
+    TranslationResult translate(const TranslationRequest &request) override {
         ++quota_requests;
         quota_request_thread = QThread::currentThread();
+        if (quota_script) return quota_script(request);
         return TranslationResult{true, "hi", "zh-Hans", std::nullopt, {}};
     }
 };
@@ -229,6 +237,47 @@ private slots:
         QCOMPARE(get_tool_settings_manager()->get_translation_usage_chars("deepl"), qint64(0));
         // Both declared quotas are guarded.
         for (const QString provider_id : {"volcengine", "tencent"}) QVERIFY(service->provider(provider_id)->quota_limit_chars > 0);
+    }
+
+    // Overlay translation counts toward the engine it started with, and what was translated
+    // before it failed or was cancelled counts too.
+    void overlayTranslationCountsWhatWasTranslated() {
+        auto *settings = get_tool_settings_manager();
+        settings->set_translation_provider("volcengine");
+        const auto service = quota_service();
+        const auto translated = [](const QString &) { return TranslationResult{true, "hi", "zh-Hans", std::nullopt, {}}; };
+        const auto run = [&](const QStringList &texts, const std::function<TranslationResult(OverlayTranslationWorker &, const QString &)> &script) {
+            QVector<OverlayTextBlock> blocks;
+            for (const auto &text : texts) {
+                OverlayTextBlock block;
+                block.source = text;
+                block.line_texts = {text};
+                blocks << block;
+            }
+            const qint64 before = settings->get_translation_usage_chars("volcengine");
+            OverlayTranslationWorker worker(QImage(40, 40, QImage::Format_RGB32), {{"target_lang", "EN"}}, service);
+            worker.set_blocks(blocks);
+            quota_script = [&worker, &script](const TranslationRequest &request) { return script(worker, request.text); };
+            // Another engine picked meanwhile.
+            settings->set_translation_provider("google");
+            worker.start();
+            worker.wait(5000);
+            QCoreApplication::processEvents();
+            quota_script = nullptr;
+            settings->set_translation_provider("volcengine");
+            return settings->get_translation_usage_chars("volcengine") - before;
+        };
+        QCOMPARE(run({QString::fromUtf8("你好世界")}, [&](OverlayTranslationWorker &, const QString &text) { return translated(text); }), qint64(4));
+        QCOMPARE(run({QString::fromUtf8("你好"), QString::fromUtf8("再见了")}, [&](OverlayTranslationWorker &, const QString &text) {
+                     return text == QString::fromUtf8("你好") ? translated(text) : TranslationResult::failure(TranslationErrorCode::AUTH_FAILED, "invalid key");
+                 }),
+                 qint64(2));
+        QCOMPARE(run({QString::fromUtf8("你好"), QString::fromUtf8("再见了")}, [&](OverlayTranslationWorker &worker, const QString &text) {
+                     if (text == QString::fromUtf8("你好")) return translated(text);
+                     worker.abort();
+                     return TranslationResult::failure(TranslationErrorCode::NETWORK_ERROR, "cancelled");
+                 }),
+                 qint64(2));
     }
 
     void theWorkerBlocksAtTheLimitWithoutARequest() {
@@ -467,6 +516,65 @@ private slots:
         // Shutdown waits for the superseded worker too.
         m->shutdown(3000);
         QCOMPARE(provider_calls.load(), 2);
+    }
+
+    // A recognition overtaken by a newer request is dropped: its late result translates nothing,
+    // and the window is not left waiting for it.
+    void aRecognitionOvertakenByANewerRequestIsDropped() {
+        auto *m = manager();
+        QSignalSpy finished(m, &TranslationManager::translation_finished);
+        const int stale = m->begin_ocr_translation();
+        TranslationDialog *window = nullptr;
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (auto *found = qobject_cast<TranslationDialog *>(widget); found && found->isVisible()) window = found;
+        QVERIFY(window && !window->source_edit->isEnabled());
+        // The placeholder is not sent: nothing can be translated until the recognition ends.
+        QVERIFY(!window->translate_button->isEnabled());
+        m->translate_compact("selected");
+        QTRY_COMPARE(finished.count(), 1);
+        QCOMPARE(finished.last().at(1).toString(), QString("[zh-Hans] selected"));
+        QVERIFY(window->source_edit->isEnabled());
+        QVERIFY(window->translate_button->isEnabled());
+        QVERIFY(window->source_edit->toPlainText().isEmpty());
+        m->complete_ocr_translation(stale, true, "late text");
+        QTest::qWait(200);
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(window->source_edit->toPlainText().isEmpty());
+
+        const int current = m->begin_ocr_translation();
+        m->complete_ocr_translation(current, true, "fresh text");
+        QCOMPARE(window->source_edit->toPlainText(), QString("fresh text"));
+        QVERIFY(window->target_edit->property("loading").toBool());
+        QTRY_COMPARE(finished.count(), 2);
+        QCOMPARE(finished.last().at(1).toString(), QString("[zh-Hans] fresh text"));
+        // Its ticket is spent once used.
+        m->complete_ocr_translation(current, true, "again");
+        QCOMPARE(window->source_edit->toPlainText(), QString("fresh text"));
+    }
+
+    // A target language picked while translating asks again in it; nothing comes back in the old one.
+    void pickingAnotherLanguageWhileTranslatingAsksAgain() {
+        provider_delay_ms = 300;
+        auto *m = manager();
+        QSignalSpy finished(m, &TranslationManager::translation_finished);
+        m->translate("hello");
+        TranslationDialog *window = nullptr;
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (auto *found = qobject_cast<TranslationDialog *>(widget); found && found->isVisible()) window = found;
+        QVERIFY(window && window->target_edit->property("loading").toBool());
+        window->target_language->setFocus();
+        QTest::keyClick(window->target_language, Qt::Key_Down);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 5000);
+        QTest::qWait(500);
+        QCOMPARE(finished.count(), 1);
+        const QString result = finished.first().at(1).toString();
+        QVERIFY2(result.endsWith("] hello") && result != "[zh-Hans] hello", qPrintable(result));
+        QCOMPARE(provider_calls.load(), 2);
+        // Picking the language already asked for does not ask again.
+        m->translate("again");
+        emit window->target_language->activated(window->target_language->currentIndex());
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 2, 5000);
+        QCOMPARE(provider_calls.load(), 3);
     }
 
     void themeChangesReachOpenSurfaces() {

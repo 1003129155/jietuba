@@ -42,7 +42,8 @@ public:
     bool contains(const QString &key) const { return store(key).contains(key); }
     void setValue(const QString &key, const QVariant &value) const { store(key).setValue(key, value); }
     void remove(const QString &key) const { store(key).remove(key); }
-    void sync() const;
+    // False when either settings file could not be written.
+    bool sync() const;
     // The settings file.
     QSettings &settings() const { return *settings_; }
     // Reads and writes settings from now on; Local settings kept in the same file move with it.
@@ -155,6 +156,16 @@ private: \
 public:
 #define JIETUBA_SETTER_Gen(accessor, path, Type) \
     void set_##accessor(const Type &value) { qsettings.setValue(QStringLiteral(path), QVariant::fromValue(value)); }
+    // As Gen, and signals <accessor>_changed when the value read back changes, so controls echoing it stop there.
+#define JIETUBA_SETTER_Notify(accessor, path, Type) \
+private: \
+    void store_##accessor(const QVariant &value) { \
+        const auto before = get_##accessor(); \
+        qsettings.setValue(QStringLiteral(path), value); \
+        if (const auto after = get_##accessor(); after != before) emit accessor##_changed(after); \
+    } \
+public: \
+    void set_##accessor(const Type &value) { store_##accessor(QVariant::fromValue(value)); }
 #define JIETUBA_SETTER_Trim(accessor, path, Type) \
     void set_##accessor(const QString &value) { qsettings.setValue(QStringLiteral(path), value.trimmed()); }
 #define JIETUBA_SETTER_Own(accessor, path, Type) \
@@ -171,6 +182,7 @@ public:
 #undef JIETUBA_GETTER_Gen
 #undef JIETUBA_GETTER_Own
 #undef JIETUBA_SETTER_Gen
+#undef JIETUBA_SETTER_Notify
 #undef JIETUBA_SETTER_Trim
 #undef JIETUBA_SETTER_Own
 #undef JIETUBA_SETTER_None
@@ -186,6 +198,8 @@ public:
     // "off" when smart selection is switched off, else the stored level.
     QString get_smart_selection_mode() const;
     void set_smart_selection_mode(const QString &mode);
+    // False when the list already holds the program, in any letter case.
+    bool add_smart_selection_excluded_program(const QString &program);
     void set_screenshot_format(const QString &value) { store_screenshot_format(value.toUpper()); }
     void set_screenshot_quality(int value) { store_screenshot_quality(std::max(1, std::min(100, value))); }
     QString get_png_compression() const;
@@ -255,6 +269,8 @@ public:
     inline static const QStringList CLIPBOARD_IMAGE_SIZES = {"small", "medium", "large"};
     inline static const QStringList CLIPBOARD_MULTI_PASTE_ORDERS = {"oldest_first", "newest_first"};
 signals:
+    void ocr_copy_directly_enabled_changed(bool enabled);
+    void barcode_copy_single_enabled_changed(bool enabled);
     void settings_changed(QString tool, QVariantMap settings);
 private:
     void _load_tool_settings(ToolSettings &tool);

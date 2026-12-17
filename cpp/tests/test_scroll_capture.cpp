@@ -1251,6 +1251,23 @@ private slots:
         window->toolbar->cancel_btn->click();
     }
 
+    // The setting is read for each capture: with every row left out of matching, the next capture joins nothing.
+    void ignoredTopPixelsApplyToTheNextCapture() {
+        auto *window = open();
+        QVERIFY(window);
+        QVERIFY(scroll_in_steps({120}));
+        window->toolbar->cancel_btn->click();
+        config_->set_long_stitch_ignore_top_pixels(100000);
+        const auto restore = qScopeGuard([&] { config_->set_long_stitch_ignore_top_pixels(0); });
+        window = open();
+        QVERIFY(window);
+        const int before = window->screenshots;
+        page_window_->scroll_to(120);
+        QTRY_VERIFY_WITH_TIMEOUT(window->preview_panel->warning_label->isVisible(), 8000);
+        QCOMPARE(window->screenshots, before);
+        window->toolbar->cancel_btn->click();
+    }
+
     // The toolbar goes above the region, below it at the top of the screen, beside it when the region is full height.
     void theToolbarAvoidsTheRegion() {
         const auto available = QGuiApplication::primaryScreen()->availableGeometry();

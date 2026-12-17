@@ -51,6 +51,8 @@ public:
     static bool has_instance();
     // Clears the singleton on exit.
     static void cleanup();
+    // Runs a worker whose result another window takes: collected, and stopped on exit, like the dialog's own.
+    void start_worker(TranslationWorker *worker);
 
     // Configures the DeepL service for legacy callers. split_sentences: "0" none,
     // "1" automatic, "nonewlines" ignores line breaks.
@@ -64,10 +66,11 @@ public:
     // Shows the window at once, recognizes the image in the background, fills in the
     // source text and translates it.
     void translate_from_image(const QPixmap &pixmap, const QVariantMap &params = {});
-    // Shows the OCR translation state immediately, for internal or external OCR tasks.
-    void begin_ocr_translation(std::optional<QPoint> position = std::nullopt, const QVariantMap &params = {});
-    // Feeds any OCR task's result into the same window and translates it.
-    void complete_ocr_translation(bool success, const QString &result) { on_ocr_finished(success, result); }
+    // Shows the OCR translation state immediately, for internal or external OCR tasks. Returns the ticket
+    // complete_ocr_translation takes; any newer request voids it.
+    int begin_ocr_translation(std::optional<QPoint> position = std::nullopt, const QVariantMap &params = {});
+    // Feeds any OCR task's result into the same window and translates it; a voided ticket's result is dropped.
+    void complete_ocr_translation(int ticket, bool success, const QString &result) { on_ocr_finished(ticket, success, result); }
     void close_dialog();
     // Moves the open window and popup to the language just saved in the settings.
     void apply_target_lang(const QString &lang);
@@ -117,9 +120,9 @@ private:
     void on_translate_requested(const QString &text, const QString &source_lang, const QString &target_lang);
     void on_dialog_destroyed();
     int network_shutdown_budget_ms(const QList<TranslationWorker *> &threads) const;
-    void start_ocr_thread(const QPixmap &pixmap);
+    void start_ocr_thread(const QPixmap &pixmap, int ticket);
     // Handles screenshot and pin OCR results alike.
-    void on_ocr_finished(bool success, const QString &result);
+    void on_ocr_finished(int ticket, bool success, const QString &result);
 
     QPointer<TranslationLoadingDialog> dialog_;
     QPointer<TranslationPopup> popup_;
@@ -138,6 +141,8 @@ private:
     QString pending_target_lang_ = "ZH";
     QPixmap pending_pixmap_;
     QPointer<TranslationOcrThread> ocr_thread_;
+    // The recognition the window waits for; cleared once its result is in or a newer request starts.
+    std::optional<int> ocr_ticket_;
     std::shared_ptr<TranslationService> translation_service_;
 };
 }

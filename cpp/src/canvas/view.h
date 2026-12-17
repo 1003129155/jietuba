@@ -13,6 +13,7 @@
 #include <vector>
 
 class QGraphicsTextItem;
+class QInputEvent;
 
 namespace jietuba {
 class CanvasScene;
@@ -54,6 +55,8 @@ public:
     // DrawingEditContext, for the hover and selection frames of drawing items.
     QGraphicsItem *selected_drawing_item() const override;
     bool can_show_hover_cursor(QGraphicsItem *item) const override;
+    // The copy cursor while Alt over an annotation means a press copies it, else the move cursor.
+    QCursor hover_cursor() const override;
     virtual ToolController *tool_controller() const;
     // NumberRefreshContext: the next number shown on the host window's toolbar.
     void refresh_number_toolbar(int next_number) override;
@@ -84,6 +87,12 @@ public:
     std::optional<bool> apply_cross_tool_selection_style(const std::optional<QColor> &color = std::nullopt,
                                                          const std::optional<double> &width = std::nullopt,
                                                          const std::optional<double> &opacity = std::nullopt);
+    // A host's key handling asks this first: true when a tool placing a gesture took the key.
+    // undo_key says the key is the host's undo binding.
+    bool route_key_to_tool(QInputEvent *event, bool undo_key = false);
+    // Whether the right press that this release belongs to was taken by a tool placing a gesture
+    // (then the release must not open a menu or run an action); true once per press.
+    bool consume_tool_right_press();
     void invalidate_double_click_candidate() { double_click_candidate_.reset(); }
 
     bool is_text_editing() const { return get_active_text_item() != nullptr; }
@@ -91,6 +100,8 @@ public:
     void apply_size_change_to_selection(double scale);
     void apply_opacity_change_to_selection(double opacity);
     void apply_line_style_change_to_selection(const QString &style);
+    // Sets the arrow style of the selected arrow or polyline as one undo step.
+    void apply_arrow_style_change_to_selection(const QString &style);
     void update_magnifier_overlay(const QPointF &scene_pos);
     void clear_magnifier_overlay();
     void apply_tool_cursor();
@@ -117,6 +128,7 @@ public:
     std::unique_ptr<SelectionDrag> selection_drag;
     std::unique_ptr<TextEdgeDrag> text_drag;
     std::unique_ptr<ManualItemDrag> item_drag;
+    std::unique_ptr<ItemCopyDrag> item_copy;
     std::unique_ptr<PendingTextEdit> pending_text_edit;
 protected:
     void resizeEvent(QResizeEvent *event) override;
@@ -132,10 +144,12 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
     void inputMethodEvent(QInputMethodEvent *event) override;
     void leaveEvent(QEvent *event) override;
-    // Watches Ctrl while the mouse is over the view.
+    // Watches Ctrl and Alt while the mouse is over the view.
     bool eventFilter(QObject *watched, QEvent *event) override;
     // A drawing just made is selected, so it can be adjusted at once.
     virtual void on_item_auto_select_requested(QGraphicsItem *item);
+    // Whether a press may take an annotation; while not, none shows a hover or the copy cursor.
+    virtual bool edits_annotations() const { return true; }
     bool is_closed_ = false;
 private:
     struct DoubleClickCandidate {
@@ -168,6 +182,7 @@ private:
     static std::optional<double> extract_selection_width(QGraphicsItem *item);
     static std::optional<double> extract_selection_opacity(QGraphicsItem *item);
     bool route_capture_right_button(QMouseEvent *event, bool dispatch);
+    void place_with_tool(QMouseEvent *event);
     std::optional<DoubleClickCandidate> build_double_click_candidate(const QPointF &scene_pos, QMouseEvent *event);
     bool consume_double_click_candidate(const QPointF &scene_pos, QMouseEvent *event);
     void handle_text_drag_move(const QPointF &scene_pos);
@@ -175,6 +190,8 @@ private:
     bool handle_edit_handle_drag(const QPointF &scene_pos);
     bool handle_edit_handle_hover(QMouseEvent *event, const QPointF &scene_pos);
     bool handle_selected_item_drag(QMouseEvent *event, const QPointF &scene_pos);
+    // Alt over an annotation: it shows the hover and the copy cursor, whatever the tool picks.
+    bool handle_copy_hover(QMouseEvent *event, const QPointF &scene_pos);
     void handle_edit_hover_detection(QMouseEvent *event, const QPointF &scene_pos);
     bool forward_hover_move(QMouseEvent *event);
     void watch_modifier_keys(bool watch);
@@ -196,6 +213,7 @@ private:
     void finalize_text_edit_state(QGraphicsTextItem *text_item);
 
     std::optional<DoubleClickCandidate> double_click_candidate_;
+    bool tool_took_right_press_ = false;
     // While the mouse is over the view: a move turns it on, leaving turns it off.
     bool watching_modifier_keys_ = false;
     int smart_selection_level_ = 0;

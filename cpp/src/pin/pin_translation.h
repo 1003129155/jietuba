@@ -21,6 +21,8 @@ public:
     PinWindow *parent;
     ToolSettingsManager *config_manager;
 private:
+    // From the manager; a newer translation request voids it.
+    int ocr_ticket_ = -1;
     // Right of the pin, else left of it; kept inside the screen vertically.
     QPoint calculate_window_position() const;
     void show_error(const QString &message);

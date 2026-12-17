@@ -136,6 +136,7 @@ private:
     void init_settings_panels();
     void load_saved_settings();
     void on_arrow_style_changed(const QString &style);
+    void on_arrow_draw_mode_changed(const QString &mode);
     void on_line_style_changed(const QString &style);
     void on_draw_mode_changed(const QString &mode);
     void on_text_font_changed(const QFont &font);

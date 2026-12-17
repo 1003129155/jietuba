@@ -147,6 +147,8 @@ public:
     QString clipboard_pick_mode;
     // Edited in their own window; a change is saved like any edit.
     std::optional<QStringList> save_filename_patterns;
+    std::optional<QString> recording_save_folder;
+    std::optional<QStringList> smart_selection_excluded_programs;
     std::optional<QVector<color_formats::ColorFormat>> magnifier_color_formats;
     std::optional<QColor> appearance_theme_color;
     std::optional<QColor> appearance_mask_color;
@@ -259,6 +261,7 @@ private:
     void reset_current_page();
     void reset_pin_page();
     void reset_screen_annotation_page();
+    void reset_tray_page();
     void reset_mouse_page();
     void reset_hotkey_page();
     void reset_long_screenshot_page();

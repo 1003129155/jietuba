@@ -174,7 +174,7 @@ public:
     void configure_side_buttons(bool enabled, const std::vector<Button> &suppressed, bool capture_all);
     // vk pressed with exactly these modifiers has its press, auto-repeat and release swallowed
     // and reports once. A binding of the same name is replaced. Refused (false) without a
-    // modifier (except PrtSc: taking it alone swallows no typing) or when vk is a modifier.
+    // modifier (except PrtSc and F1 to F24: taking them alone swallows no typing) or when vk is a modifier.
     bool bind_hotkey(const std::string &name, Modifiers modifiers, uint32_t vk);
     // A key whose press was already swallowed still has its release swallowed.
     void unbind_hotkey(const std::string &name);

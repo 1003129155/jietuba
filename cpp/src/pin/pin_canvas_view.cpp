@@ -50,6 +50,8 @@ void PinCanvasView::enterEvent(QEnterEvent *event) {
     else setCursor(Qt::ArrowCursor);
 }
 
+bool PinCanvasView::edits_annotations() const { return pin_canvas->is_editing(); }
+
 void PinCanvasView::mousePressEvent(QMouseEvent *event) {
     if (!pin_canvas->is_editing()) {
         if (text_selection && text_selection->mouse_press(event)) return;
@@ -104,6 +106,10 @@ void PinCanvasView::mouseReleaseEvent(QMouseEvent *event) {
         pin_window->end_window_drag();
         const QPoint at = event->globalPosition().toPoint();
         if ((at - press_global_).manhattanLength() < QApplication::startDragDistance()) pin_window->click_file(at, event->modifiers());
+        event->accept();
+        return;
+    }
+    if (event->button() == Qt::RightButton && consume_tool_right_press()) {
         event->accept();
         return;
     }

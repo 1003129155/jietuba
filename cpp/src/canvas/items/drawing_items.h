@@ -1,10 +1,12 @@
 #pragma once
 #include "canvas/items/annotation_kind.h"
+#include "canvas/items/arrow_shape.h"
 #include "canvas/items/item_reference.h"
 #include <QGraphicsPathItem>
 #include <QGraphicsRectItem>
 #include <QGraphicsEllipseItem>
 #include <QGraphicsTextItem>
+#include <QCursor>
 #include <QGraphicsView>
 #include <QVariantMap>
 #include <QPen>
@@ -20,6 +22,8 @@ public:
     virtual ~DrawingEditContext() = default;
     virtual QGraphicsItem *selected_drawing_item() const = 0;
     virtual bool can_show_hover_cursor(QGraphicsItem *) const = 0;
+    // The cursor an item shows while can_show_hover_cursor says so.
+    virtual QCursor hover_cursor() const { return QCursor(Qt::SizeAllCursor); }
 };
 // The annotation an item belongs to: the item itself, or for a part of one (a number's label or
 // guide line) the top-level item that owns it. Lookups by point or area return the parts as well.
@@ -37,6 +41,10 @@ public:
     virtual bool set_visual_opacity(qreal) { return false; }
     virtual std::optional<qreal> get_stroke_width() const { return {}; }
     virtual std::optional<qreal> get_visual_opacity() const;
+    // An item that keeps its own geometry (handle editing and undo use it) writes it into the state and reads it
+    // back, returning whether the state held any. Items the editors know by type keep these defaults.
+    virtual void write_geometry(QVariantMap &) const {}
+    virtual bool read_geometry(const QVariantMap &) { return false; }
     // Shows the hover frame and move cursor while the edit context says so. Qt's hover events reach
     // only the topmost item, so the context also calls this for an item below.
     virtual void refresh_hover();
@@ -46,6 +54,7 @@ public:
 protected:
     DrawingEditContext *edit_controller() const;
     bool can_show_hover() const;
+    QCursor hover_cursor() const;
     QGraphicsItem *drawing_item_;
     bool hovered_ = false;
 };
@@ -156,7 +165,8 @@ public:
     // Turns the pointer off and remembers it, or back on where it was last (pointing away from the label at first).
     void toggle_arrow();
     // Outline of the pointer, before the circle is drawn over its root.
-    QPainterPath pointer_path() const;
+    QPainterPath pointer_path() const { return pointer_body().outline; }
+    const arrow_shape::Body &pointer_body() const;
 
     NumberLabel *label() const { return label_; }
     QString label_text() const;
@@ -185,6 +195,7 @@ public:
     void apply_extras_state(const QVariantMap &);
     void copy_extras_from(const NumberItem &);
     bool hover_allowed() const { return can_show_hover(); }
+    QCursor label_hover_cursor() const { return hover_cursor(); }
 protected:
     JIETUBA_DRAWING_EVENTS
 private:
@@ -202,7 +213,7 @@ private:
     QString label_font_family_, arrow_style_ = ARROW_STYLES.front();
     int label_size_level_ = DEFAULT_LABEL_SIZE_LEVEL;
     bool label_outline_ = false, label_guide_ = false;
-    mutable std::optional<QPainterPath> pointer_cache_;
+    mutable std::optional<arrow_shape::Body> pointer_cache_;
 };
 
 // Text a number carries beside it. A child of the number, so it moves, hides and goes with it;

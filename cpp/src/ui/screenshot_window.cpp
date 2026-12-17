@@ -1,5 +1,4 @@
 #include "ui/screenshot_window.h"
-#include "canvas/items/arrow_item.h"
 #include "canvas/items/background_item.h"
 #include "canvas/scene.h"
 #include "canvas/selection_model.h"
@@ -7,6 +6,7 @@
 #include "canvas/undo.h"
 #include "canvas/view.h"
 #include "capture/capture_service.h"
+#include "capture/msaa_element_finder.h"
 #include "capture/system_cursor.h"
 #include "core/i18n.h"
 #include "core/last_capture_region.h"
@@ -34,7 +34,6 @@
 #include "ui/selection_info/panel.h"
 #include "ui/selection_overlay.h"
 #include "ui/toolbar.h"
-#include "ui/translation_panel.h"
 #include "translation/overlay_translation_session.h"
 #include <QApplication>
 #include <QCursor>
@@ -62,7 +61,7 @@ ScreenshotShortcutHandler::ScreenshotShortcutHandler(ScreenshotWindow *window) :
         "inapp_confirm", "inapp_pin", "inapp_undo", "inapp_redo",
         "inapp_delete", "inapp_restore_last_region",
         "inapp_zoom_in", "inapp_zoom_out", "inapp_translate",
-        "inapp_text_recognize", "inapp_save", "inapp_quick_save", "inapp_upload",
+        "inapp_text_recognize", "inapp_formula_recognize", "inapp_save", "inapp_quick_save", "inapp_upload",
     };
     for (const auto &entry : ANNOTATION_TOOL_SHORTCUTS()) {
         tool_shortcuts_.emplace_back(entry.config_key, entry.tool_id);
@@ -116,6 +115,8 @@ bool ScreenshotShortcutHandler::handle_mouse(QMouseEvent *event) {
 bool ScreenshotShortcutHandler::handle_key(QInputEvent *event) {
     auto *w = window;
     const int key = event_key(event);
+    // A polyline being placed takes its keys first: Esc and Enter only end it, undo drops a node.
+    if (w->view && w->view->route_key_to_tool(event, match(event, "inapp_undo"))) return true;
     if (w->view) w->view->invalidate_double_click_candidate();
     const bool is_text_editing = w->is_text_editing();
     // While editing text some keys belong to the text item.
@@ -167,6 +168,8 @@ bool ScreenshotShortcutHandler::handle_key(QInputEvent *event) {
             return true;
         }
     }
+    if (!is_text_editing && match(event, "inapp_formula_recognize"))
+        return event_is_auto_repeat(event) || w->action_handler->handle_capture_action("formula_recognize");
     // Held down, the repeats are consumed: the first press already ends the capture.
     for (const auto &[cfg_key, action] : {std::pair{"inapp_save", "save"}, std::pair{"inapp_quick_save", "quick_save"}, std::pair{"inapp_upload", "upload"}}) {
         if (!match(event, cfg_key) || !w->scene || !w->scene->selection_model->is_confirmed()) continue;
@@ -284,6 +287,7 @@ ScreenshotWindow::ScreenshotWindow(ToolSettingsManager *config, const QImage &pr
     timings.append(timing_entry("Scene+View", t2 - t1));
     smart_selection_mode = configured_smart_selection_mode();
     smart_selection_enabled = smart_selection_mode != "off";
+    ElementExclusions::instance().set_programs(config_manager->get_smart_selection_excluded_programs());
     view->enable_smart_selection(smart_selection_mode);
     view->smart_selection_animated = config_manager->get_smart_selection_animation();
 
@@ -530,6 +534,9 @@ void ScreenshotWindow::connect_toolbar_signals() {
     connect(toolbar, &Toolbar::text_recognize_clicked, this, [this] {
         if (action_handler) action_handler->handle_text_recognize();
     });
+    connect(toolbar, &Toolbar::formula_recognize_clicked, this, [this] {
+        if (action_handler) action_handler->handle_capture_action("formula_recognize");
+    });
     connect(toolbar, &Toolbar::scan_code_clicked, this, [this] {
         if (action_handler) action_handler->handle_scan_code();
     });
@@ -601,7 +608,10 @@ void ScreenshotWindow::on_selection_confirmed() {
         action_after_selection_.clear();
         // Queued: leaving the capture releases the scene that is still emitting this signal.
         QTimer::singleShot(0, this, [this, action] {
-            if (!is_closing) run_action_after_selection(action);
+            if (is_closing) return;
+            // The click that confirmed the selection ran the action; a second click is not its double click.
+            view->invalidate_double_click_candidate();
+            run_action_after_selection(action);
         });
     }
     const bool overlay_translation = action == "translate" && config_manager && config_manager->get_screenshot_translate_mode() != "compare";
@@ -756,33 +766,11 @@ void ScreenshotWindow::on_screenshot_translate() {
         return;
     }
     auto *session = action_handler->overlay_translation();
-    // Shown already: the button opens and closes the panel, the translation stays.
-    if (session->shown()) {
-        toolbar->toggle_translation_panel();
-        return;
-    }
-    if (!action_handler->show_overlay_translation()) return;
-    auto *panel = toolbar->ensure_translation_panel();
-    panel->set_original_shown(false);
-    panel->set_providers(session->providers(), config_manager ? config_manager->get_translation_provider() : QString());
-    panel->set_target_language(config_manager ? config_manager->get_translation_request_params().value("target_lang").toString() : QString("ZH"));
-    if (!translation_panel_bound_) {
-        translation_panel_bound_ = true;
-        connect(panel, &TranslationPanel::original_shown_changed, session, &OverlayTranslationSession::set_original_shown);
-        connect(panel, &TranslationPanel::target_language_changed, session, &OverlayTranslationSession::set_target_language);
-        connect(panel, &TranslationPanel::provider_changed, session, &OverlayTranslationSession::set_provider);
-        connect(session, &OverlayTranslationSession::shown_changed, toolbar, &Toolbar::set_translation_shown);
-        connect(session, &OverlayTranslationSession::busy_changed, toolbar, &Toolbar::set_translation_busy);
-        connect(session, &OverlayTranslationSession::waiting_changed, toolbar, [bar = toolbar, session] {
-            const auto [done, total] = session->progress();
-            bar->set_translation_progress(done, total);
-        });
-    }
-    toolbar->set_translation_shown(true);
-    // The run began before the toolbar was listening.
-    toolbar->set_translation_busy(session->busy());
-    const auto [done, total] = session->progress();
-    toolbar->set_translation_progress(done, total);
+    toolbar->bind_translation(session);
+    // Shown already: the button takes the translation off with its panel, and it stops following the
+    // selection. What came back is kept, so turning it on over the same selection asks for nothing.
+    if (session->shown()) session->hide();
+    else action_handler->show_overlay_translation();
 }
 
 void ScreenshotWindow::remember_watermark() {
@@ -820,14 +808,8 @@ void ScreenshotWindow::on_opacity_changed(int opacity_int) {
 }
 
 void ScreenshotWindow::on_arrow_style_changed(const QString &style) {
-    if (!view || !view->smart_edit_controller) return;
-    auto *arrow = dynamic_cast<ArrowItem *>(view->smart_edit_controller->selected_item());
-    if (!arrow) return;
-    const auto old_state = capture_arrow_state(arrow);
-    arrow->set_arrow_style(style);
-    const auto new_state = capture_arrow_state(arrow);
-    if (scene->undo_stack) scene->undo_stack->push(new EditItemCommand(ItemReference(arrow), old_state, new_state, QString::fromUtf8("修改箭头样式")));
-    arrow->update();
+    if (!view) return;
+    view->apply_arrow_style_change_to_selection(style);
     log_debug(T("箭头样式已更新: {style}", {{"style", style}}), "ScreenshotWindow");
 }
 
@@ -845,18 +827,6 @@ void ScreenshotWindow::on_line_style_changed(const QString &style) {
         view->apply_line_style_change_to_selection(style);
         log_debug(T("线条样式已更新: {style}", {{"style", style}}), "ScreenshotWindow");
     }
-}
-
-QVariantMap ScreenshotWindow::capture_arrow_state(QGraphicsItem *item) const {
-    QVariantMap state;
-    if (auto *arrow = dynamic_cast<ArrowItem *>(item)) {
-        state["start"] = arrow->start_pos;
-        state["end"] = arrow->end_pos;
-        state["control"] = arrow->_control_pos;
-        state["control_modified"] = arrow->_control_modified;
-        state["arrow_style"] = arrow->_arrow_style;
-    }
-    return state;
 }
 
 void ScreenshotWindow::on_undo() {

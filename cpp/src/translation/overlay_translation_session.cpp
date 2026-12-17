@@ -79,7 +79,6 @@ bool OverlayTranslationSession::show(const QRectF &selection) {
         blocks_.clear();
         clear_translations();
     }
-    original_shown_ = false;
     if (!shown_) {
         shown_ = true;
         emit shown_changed(true);
@@ -110,23 +109,28 @@ bool OverlayTranslationSession::adopt(const QRectF &selection, const QVector<Ove
         planned_[index] = plan_overlay_block(source_, blocks_, index, target_lang_, placed);
         if (planned_[index]) placed += overlay_text_ink(*planned_[index]);
     }
+    const bool original_changed = original_shown_ != original_shown;
     original_shown_ = original_shown;
     if (!shown_) {
         shown_ = true;
         emit shown_changed(true);
     }
     apply_layer();
+    if (original_changed) emit original_shown_changed(original_shown_);
     notify();
     return true;
 }
 
 void OverlayTranslationSession::hide() {
     cancel();
+    const bool original_changed = original_shown_;
+    original_shown_ = false;
     if (scene_ && scene_->background) scene_->background->set_overlay_visible(false);
     if (shown_) {
         shown_ = false;
         emit shown_changed(false);
     }
+    if (original_changed) emit original_shown_changed(false);
     notify();
 }
 
@@ -146,6 +150,7 @@ void OverlayTranslationSession::set_original_shown(bool shown) {
     if (original_shown_ == shown) return;
     original_shown_ = shown;
     show_layer(false);
+    emit original_shown_changed(shown);
     notify();
 }
 
@@ -163,6 +168,12 @@ void OverlayTranslationSession::set_provider(const QString &provider_id) {
     clear_translations();
     if (shown_) run();
     notify();
+}
+
+QString OverlayTranslationSession::provider() const { return config_ ? config_->get_translation_provider() : QString(); }
+
+QString OverlayTranslationSession::target_language() const {
+    return config_ ? config_->get_translation_request_params().value("target_lang").toString() : QString("ZH");
 }
 
 void OverlayTranslationSession::notify() {
@@ -370,11 +381,6 @@ void OverlayTranslationSession::on_finished(OverlayTranslationWorker *worker, bo
     if (!success) {
         emit failed(worker->error_text());
         return;
-    }
-    // The monthly quota is counted here: the settings it reads belong to the GUI thread.
-    try {
-        if (service_) service_->record_usage(*service_->provider(), worker->translated_chars());
-    } catch (const std::exception &) {
     }
     const auto notice = worker->failure_notice();
     const bool drawn = std::any_of(planned_.cbegin(), planned_.cend(), [](const std::optional<OverlayPaintedBlock> &entry) { return entry.has_value(); });

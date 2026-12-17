@@ -89,7 +89,7 @@ QString ppocr_language_names(const QStringList &codes) {
 }
 
 PpocrModelDialog::PpocrModelDialog(QWidget *parent, ModelDownloads *downloads) : FluentDialog(parent), downloads_(downloads ? downloads : model_downloads()) {
-    setWindowTitle(tr_text("Manage PP-OCR Models"));
+    setWindowTitle(tr_text("Manage OCR Models"));
 
     connect(this, &PpocrModelDialog::import_done, this, &PpocrModelDialog::on_imported, Qt::QueuedConnection);
 
@@ -111,7 +111,7 @@ PpocrModelDialog::PpocrModelDialog(QWidget *parent, ModelDownloads *downloads) :
     bodyLayout()->addWidget(scroll_, 1);
     bodyLayout()->addSpacing(dialog_scaled(8));
     bodyLayout()->addWidget(status_);
-    bodyLayout()->addWidget(dialog_hint(body(), tr_text("Models are stored in the models folder next to the program. Recognition uses the model selected on the settings page.")));
+    bodyLayout()->addWidget(dialog_hint(body(), tr_text("Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.")));
 
     add_btn_ = new PushButton(tr_text("Add Local Model..."), this);
     connect(add_btn_, &QPushButton::clicked, this, &PpocrModelDialog::add_local);
@@ -171,7 +171,7 @@ void PpocrModelDialog::fill() {
             const auto file = runtime->value("file").toObject();
             const qint64 size = (file.contains("archive") ? file.value("archive").toObject() : file).value("size").toVariant().toLongLong();
             const bool downloading = downloads_->catalog_id() == ModelDownload::RUNTIME;
-            auto *row = add_row("ONNX Runtime", QStringList{tr_text("Needed by PP-OCR"), megabytes(size), downloading ? tr_text("Downloading...") : tr_text("Not downloaded")}.join(" · "),
+            auto *row = add_row("ONNX Runtime", QStringList{tr_text("Needed by PP-OCR and Pix2Text"), megabytes(size), downloading ? tr_text("Downloading...") : tr_text("Not downloaded")}.join(" · "),
                                 downloading ? QString() : tr_text("Download"), downloading);
             if (!downloading) connect(row->button, &QPushButton::clicked, this, [this] { start_download(ModelDownload::RUNTIME); });
         } else {
@@ -184,7 +184,14 @@ void PpocrModelDialog::fill() {
         const auto model = value.toObject();
         if (model.value("catalog_id").isString()) by_catalog.insert(model.value("catalog_id").toString(), model);
     }
-    for (const auto &value : ppocr_models::catalog().value("models").toArray()) {
+    // 公式模型共用下载和删除按钮，但不进入文字识别引擎列表。
+    const auto catalog = ppocr_models::catalog();
+    const auto formula = catalog.value("formula").toObject();
+    const auto formula_id = formula.value("id").toString();
+    if (ppocr_models::formula_installed()) by_catalog.insert(formula_id, formula);
+    auto entries = catalog.value("models").toArray();
+    entries.prepend(formula);
+    for (const auto &value : entries) {
         const auto entry = value.toObject();
         const QString id = entry.value("id").toString();
         QStringList languages;
@@ -204,7 +211,8 @@ void PpocrModelDialog::fill() {
             action = tr_text("Delete");
         }
         const QString name = entry.value("name").toString();
-        auto *row = add_row(name, QStringList{ppocr_language_names(languages), megabytes(files_size(entry.value("files").toArray())), state}.join(" · "), action, downloading);
+        const QString purpose = id == formula_id ? tr_text("Formula recognition") : ppocr_language_names(languages);
+        auto *row = add_row(name, QStringList{purpose, megabytes(files_size(entry.value("files").toArray())), state}.join(" · "), action, downloading);
         if (!row->button || downloading) continue;
         if (!by_catalog.contains(id)) connect(row->button, &QPushButton::clicked, this, [this, id] { start_download(id); });
         else connect(row->button, &QPushButton::clicked, this, [this, model = by_catalog.value(id)] { remove_model(model); });
@@ -273,6 +281,11 @@ void PpocrModelDialog::sync_download() {
 }
 
 void PpocrModelDialog::start_download(const QString &catalog_id) {
+    const QFileInfo formula(ppocr_models::formula_dir());
+    if (catalog_id == formula.fileName() && (formula.exists() || formula.isSymLink())) {
+        status_->setText(tr_text("Move the existing folder before downloading: %1").arg(QDir::toNativeSeparators(formula.filePath())));
+        return;
+    }
     if (!downloads_->start(catalog_id)) status_->setText(tr_text("Could not start the download."));
 }
 
@@ -323,7 +336,7 @@ void PpocrModelDialog::remove_model(const QJsonObject &model) {
     fill();
     status_->clear();
     emit model_removed(model.value("id").toString());
-    emit models_changed();
+    downloads_->notify_removed();
 }
 
 void PpocrModelDialog::open_folder() {

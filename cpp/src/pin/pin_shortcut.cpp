@@ -127,6 +127,8 @@ bool PinEditShortcutHandler::handle_key(QInputEvent *event) {
     auto *pin = find_target_pin(event);
     if (!pin || !(pin->canvas && pin->canvas->is_editing())) return false;
     const int key = event_key(event);
+    // A polyline being placed takes its keys first: Esc and Enter only end it, undo drops a node.
+    if (pin->view && pin->view->route_key_to_tool(event, match(event, "inapp_undo"))) return true;
     // Copy, copy text, toolbar (closing it also leaves editing), reset size.
     if (handle_shared(pin, event)) return true;
     if (key == Qt::Key_Escape) {

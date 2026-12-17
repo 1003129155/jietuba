@@ -91,7 +91,7 @@ const KeyTables &key_tables() {
 // Keys that bind without modifiers: function keys and keys that type nothing.
 bool binds_alone(int vk) {
     static const QSet<int> keys = {0x13, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, VK_SNAPSHOT, 0x2D};
-    return keys.contains(vk) || (0x70 <= vk && vk < 0x88);
+    return keys.contains(vk) || is_function_key(vk);
 }
 }
 
@@ -170,5 +170,9 @@ Route route_of(int mods, int vk) {
     return Route::Register;
 }
 
-bool hook_can_bind(int mods, int vk) { return (mods & (MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_WIN)) || vk == VK_SNAPSHOT; }
+bool hook_can_bind(int mods, int vk, bool hook_first) {
+    return (mods & (MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_WIN)) || vk == VK_SNAPSHOT || (hook_first && is_function_key(vk));
+}
+
+bool is_function_key(int vk) { return 0x70 <= vk && vk < 0x88; }
 }

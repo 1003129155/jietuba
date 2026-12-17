@@ -13,6 +13,10 @@ constexpr int GAP = 12;
 // Distance between the window and the cursor when placed beside it, in pixels.
 constexpr int CURSOR_OFFSET = 16;
 
+// A window size kept as "width,height"; nullopt where the text is not two positive numbers.
+std::optional<QSize> parse_size(const QString &text);
+QString format_size(const QSize &size);
+
 // A screen's full and available geometry.
 struct ScreenArea {
     QRect geometry;

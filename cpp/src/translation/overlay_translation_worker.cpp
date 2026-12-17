@@ -29,6 +29,8 @@ OverlayTranslationWorker::OverlayTranslationWorker(const QImage &image, const QV
         return;
     }
     quota_error_ = service_->check_quota(*providers_.front());
+    // Against the provider the requests go to, even when another is selected meanwhile.
+    connect(this, &OverlayTranslationWorker::usage_signal, this, [this](qint64 chars) { service_->record_usage(*providers_.front(), chars); }, Qt::QueuedConnection);
 }
 
 QString OverlayTranslationWorker::failure_notice() const {
@@ -77,6 +79,12 @@ void OverlayTranslationWorker::run() {
         QStringList texts;
         for (int index = 0; index < blocks_.size(); ++index) {
             if (!blocks_[index].translated.isEmpty()) continue;
+            // Kept as it reads; the translation equal to the source leaves the block unpainted.
+            if (!is_translatable(blocks_[index].source)) {
+                blocks_[index].translated = blocks_[index].source;
+                emit block_translated(index, blocks_[index].source);
+                continue;
+            }
             if (const auto known = known_.find(blocks_[index].source); known != known_.end()) {
                 blocks_[index].translated = known.value();
                 emit block_translated(index, known.value());
@@ -97,8 +105,10 @@ void OverlayTranslationWorker::run() {
                 emit block_translated(pending[index], translation);
                 emit progress_changed(++done, total);
             });
-            if (cancelled_ || translated.cancelled) return;
             translated_chars_ = translated.translated_chars;
+            // What was translated counts, also when the run is cancelled or fails part-way.
+            if (translated_chars_ > 0) emit usage_signal(translated_chars_);
+            if (cancelled_ || translated.cancelled) return;
             // Nothing came back at all: that is a failure to report, not a capture to leave as it is.
             if (translated.fatal || translated.failed >= total)
                 return fail(translated.error.isEmpty() ? overlay_tr("The translation service returned no text.") : translated.error);

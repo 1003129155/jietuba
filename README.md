@@ -109,11 +109,15 @@ After installing the first release containing the updater, use **About → Check
 
 Automatic updates are on by default: the program checks about a minute after it starts and then once a day, downloads a new release in the background once it has been public for two days, and installs it the next time the program starts. Turn them off in the welcome wizard or under **Other → Updates** in Settings. A manual check is not held back by the two days.
 
+### Formula recognition (both editions)
+
+Select one formula in a screenshot to get editable LaTeX, recognized offline by Pix2Text-MFR (about 39 MiB, downloaded in **Manage OCR Models**).
+
 <a id="ppocr-pack"></a>
 
 ### PP-OCR Pack (Lite)
 
-Lite includes PP-OCR's pre- and post-processing but not ONNX Runtime or models. Download them under **Manage PP-OCR Models** in Settings: models come from ModelScope; ONNX Runtime is extracted from Microsoft's `onnxruntime` wheel, using PyPI or a mirror. Downloads are checked against the sizes and hashes in the built-in catalog. Choose from PP-OCRv6, PP-OCRv5 and language-specific recognizers, or add a local ONNX file. Downloading, adding and switching need no restart.
+Lite includes PP-OCR's pre- and post-processing but not ONNX Runtime or models. Download them under **Manage OCR Models** in Settings: models come from ModelScope; ONNX Runtime is extracted from Microsoft's `onnxruntime` wheel, using PyPI or a mirror. Downloads are checked against the sizes and hashes in the built-in catalog. Choose from PP-OCRv6, PP-OCRv5 and language-specific recognizers, or add a local ONNX file. Downloading, adding and switching need no restart.
 
 You can also place the files by hand in the `models/` folder beside the exe: `PP-OCRv6_det_small.onnx` and `PP-OCRv6_rec_small.onnx` (both are in the repository's [models/](models/)), plus a CPU-only `onnxruntime.dll` of ONNX Runtime 1.24 or later.
 
@@ -135,7 +139,7 @@ Capture, OCR, annotation, recording and clipboard history are processed and stor
 - Everyday capture, OCR recognition and clipboard recording do not require uploading your content. PP-OCR needs local models and ONNX Runtime before recognition.
 - Translation sends the text to the service selected in Settings, using the credentials you configure; that service's privacy policy applies. A custom OpenAI-compatible endpoint can also point to a service on your own computer, in which case the text goes to that local endpoint.
 - With automatic updates on (the default; turn them off in the welcome wizard or under **Other → Updates** in Settings), the program contacts GitHub once a day to read release information and downloads a release package once it has been public for two days. Checking or installing under **About → Check for Updates** contacts GitHub as well.
-- Downloading models or ONNX Runtime in **Manage PP-OCR Models** contacts ModelScope, PyPI or mirrors listed in the built-in catalog. These requests download components; they do not upload images for recognition.
+- Downloading models or ONNX Runtime in **Manage OCR Models** contacts ModelScope, Hugging Face, hf-mirror.com, PyPI or mirrors listed in the built-in catalog. These requests download components; they do not upload images for recognition.
 - Testing a translation connection or fetching a model list contacts the service endpoint you configure. Connection tests send fixed sample text; fetching a model list does not send clipboard content.
 
 ---
@@ -221,7 +225,7 @@ Releases are made by [build.yml](.github/workflows/build.yml): the tag must be `
 │   ├── gifrecorder/         # GIF frame storage, playback and encoding
 │   ├── longstitch/          # Long screenshot stitching algorithm
 │   ├── pyclipboard/         # Low-level clipboard operations
-│   ├── ppocr_rust/          # PP-OCR (PaddleOCR) ONNX recognition engine
+│   ├── ppocr_rust/          # PP-OCR (PaddleOCR) + Pix2Text-MFR ONNX recognition engine
 │   ├── hdrcapture/          # HDR desktop capture
 │   ├── updater/             # Standalone updater that replaces only the application EXE
 │   └── video_recorder/      # Media Foundation recording and WASAPI system audio capture

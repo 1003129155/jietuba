@@ -71,9 +71,13 @@ bool DrawingItemMixin::is_edit_target() const {
     auto *controller = edit_controller();
     return controller && controller->selected_drawing_item() == drawing_item_;
 }
+QCursor DrawingItemMixin::hover_cursor() const {
+    auto *controller = edit_controller();
+    return controller ? controller->hover_cursor() : QCursor(Qt::SizeAllCursor);
+}
 void DrawingItemMixin::refresh_hover() {
     const bool hovered = can_show_hover();
-    if (hovered) drawing_item_->setCursor(Qt::SizeAllCursor); else drawing_item_->unsetCursor();
+    if (hovered) drawing_item_->setCursor(hover_cursor()); else drawing_item_->unsetCursor();
     if (hovered == hovered_) return;
     hovered_ = hovered; drawing_item_->update();
 }
@@ -205,15 +209,19 @@ void NumberItem::paint(QPainter *p, const QStyleOptionGraphicsItem *, QWidget *)
     paint_pointer(p); paint_circle(p, rect, color); paint_number(p, rect, color); paint_selection_frame(p, rect);
 }
 void NumberItem::paint_pointer(QPainter *p) {
-    auto path = pointer_path();
-    if (path.isEmpty()) return;
+    const auto &body = pointer_body();
+    if (body.fill.isEmpty()) return;
+    p->save();
     // Outlined and bare styles keep the inside of the circle clear.
     if (style != STYLE_SOLID) {
         const qreal inner = style == STYLE_NO_CIRCLE ? radius : radius - ring_width() / 2;
-        QPainterPath disk; disk.addEllipse(QPointF(), inner, inner);
-        path = path.subtracted(disk);
+        QPainterPath outside;
+        outside.addRect(body.fill.boundingRect().united(QRectF(-inner, -inner, inner * 2, inner * 2)).adjusted(-1, -1, 1, 1));
+        outside.addEllipse(QPointF(), inner, inner);
+        p->setClipPath(outside, Qt::IntersectClip);
     }
-    p->setPen(Qt::NoPen); p->setBrush(color); p->drawPath(path);
+    arrow_shape::paint_body(p, body, color);
+    p->restore();
 }
 void NumberItem::paint_circle(QPainter *p, const QRectF &rect, const QColor &c) {
     if (style == "no_circle") return;
@@ -268,13 +276,13 @@ void NumberItem::toggle_arrow() {
     }
     set_arrow_tip(QPointF(radius * ARROW_DEFAULT_LENGTH, 0));
 }
-QPainterPath NumberItem::pointer_path() const {
+const arrow_shape::Body &NumberItem::pointer_body() const {
     if (pointer_cache_) return *pointer_cache_;
-    QPainterPath path;
-    if (!arrow_tip_) return *(pointer_cache_ = path);
+    auto &body = pointer_cache_.emplace();
+    if (!arrow_tip_) return body;
     const auto tip = *arrow_tip_;
     const qreal length = std::hypot(tip.x(), tip.y());
-    if (length <= radius) return *(pointer_cache_ = path);
+    if (length <= radius) return body;
     const QPointF along(tip.x() / length, tip.y() / length);
     if (length <= radius * ARROW_TAIL_REACH) {
         // A bubble tail from two points of the circle.
@@ -282,13 +290,14 @@ QPainterPath NumberItem::pointer_path() const {
         const auto side = [&](qreal sign) {
             return QPointF(along.x() * cos_spread - along.y() * sin_spread * sign, along.x() * sin_spread * sign + along.y() * cos_spread) * radius;
         };
-        path.addPolygon(QPolygonF({side(1), tip, side(-1)}));
-        path.closeSubpath();
-        return *(pointer_cache_ = path);
+        body.fill.addPolygon(QPolygonF({side(1), tip, side(-1)}));
+        body.fill.closeSubpath();
+        body.outline = body.fill;
+        return body;
     }
     // Further out it is the arrow tool's arrow, starting under the circle so no seam shows at its edge.
     const ArrowItem arrow(along * (radius * .7), tip, QPen(color, std::max(2., radius * ARROW_WIDTH_RATIO)), arrow_style_);
-    return *(pointer_cache_ = arrow.path());
+    return body = arrow.body();
 }
 
 QString NumberItem::label_text() const { return label_ && label_->isVisible() ? label_->toPlainText() : QString(); }
@@ -463,7 +472,8 @@ void NumberLabel::begin_edit() {
     update();
 }
 void NumberLabel::update_cursor() {
-    if (is_editing() || number_->hover_allowed()) setCursor(Qt::SizeAllCursor);
+    if (is_editing()) setCursor(Qt::SizeAllCursor);
+    else if (number_->hover_allowed()) setCursor(number_->label_hover_cursor());
     else unsetCursor();
 }
 void NumberLabel::paint(QPainter *p, const QStyleOptionGraphicsItem *option, QWidget *widget) {

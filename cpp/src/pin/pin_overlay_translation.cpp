@@ -12,7 +12,6 @@
 #include "translation/setup_prompt.h"
 #include "ui/dialogs.h"
 #include "ui/toast.h"
-#include "ui/translation_panel.h"
 #include "ui/translation_sweep.h"
 #include <QEvent>
 #include <QGuiApplication>
@@ -48,22 +47,15 @@ OcrResult translated_text_lines(const OcrTextLayout &recognized, const QVector<s
     return result;
 }
 
-PinOverlayTranslation::PinOverlayTranslation(PinWindow *pin, ToolSettingsManager *config) : pin_(pin), config_(config) {
+PinOverlayTranslation::PinOverlayTranslation(PinWindow *pin, ToolSettingsManager *config) : pin_(pin) {
     session_ = new OverlayTranslationSession(pin->canvas ? pin->canvas->scene : nullptr, config, this);
     const auto size = pin->orig_size();
     if (static_cast<qint64>(size.width()) * size.height() > LARGE_PIXELS) session_->set_flush_interval(LARGE_FLUSH_MS);
     session_->recognize = [this](const OverlayTranslationSession::RecognizeDone &done) { recognize(done); };
     connect(session_, &OverlayTranslationSession::busy_changed, this, &PinOverlayTranslation::on_busy_changed);
-    connect(session_, &OverlayTranslationSession::waiting_changed, this, [this] {
-        sync_wait();
-        if (toolbar_) {
-            const auto [done, total] = session_->progress();
-            toolbar_->set_translation_progress(done, total);
-        }
-    });
-    connect(session_, &OverlayTranslationSession::shown_changed, this, [this](bool shown) {
-        if (toolbar_) toolbar_->set_translation_shown(shown);
-    });
+    connect(session_, &OverlayTranslationSession::waiting_changed, this, &PinOverlayTranslation::sync_wait);
+    connect(session_, &OverlayTranslationSession::shown_changed, this, &PinOverlayTranslation::sync_text_layer);
+    connect(session_, &OverlayTranslationSession::original_shown_changed, this, &PinOverlayTranslation::sync_text_layer);
     connect(session_, &OverlayTranslationSession::failed, this, [this](const QString &message) {
         // Nothing was laid over the pin: it is as before, and translating again starts over.
         if (std::none_of(session_->planned().cbegin(), session_->planned().cend(), [](const auto &entry) { return entry.has_value(); })) session_->hide();
@@ -94,37 +86,29 @@ bool PinOverlayTranslation::busy() const { return session_->busy(); }
 bool PinOverlayTranslation::original_shown() const { return session_->original_shown(); }
 
 void PinOverlayTranslation::translate() {
+    // Shown already: the button takes the translation off, as on a capture. What came back is kept,
+    // so turning it on again asks only for what failed.
     if (session_->shown()) {
-        const bool missing = std::any_of(session_->blocks().cbegin(), session_->blocks().cend(), [](const OverlayTextBlock &block) { return block.translated.isEmpty(); });
-        if (!session_->busy() && missing) session_->show(whole());
-        else if (toolbar_) toolbar_->toggle_translation_panel();
+        session_->hide();
         return;
     }
     if (!session_->configured()) {
         ask_to_set_up_translation(pin_);
         return;
     }
-    if (!session_->show(whole())) return;
-    sync_toolbar();
+    session_->show(whole());
 }
 
 void PinOverlayTranslation::adopt(const QVector<OverlayTextBlock> &blocks, bool original_shown, bool go_on) {
     if (!session_->adopt(whole(), blocks, original_shown)) return;
     if (go_on) session_->show(whole());
-    // show() always puts the translation in front; the capture may have shown the original.
-    session_->set_original_shown(original_shown);
-    sync_toolbar();
     sync_text_layer();
     pin_->refresh_translation_for_scale();
 }
 
 void PinOverlayTranslation::stop() { session_->stop(); }
 
-void PinOverlayTranslation::set_original_shown(bool shown) {
-    session_->set_original_shown(shown);
-    if (toolbar_ && toolbar_->translation_panel) toolbar_->translation_panel->set_original_shown(shown);
-    sync_text_layer();
-}
+void PinOverlayTranslation::set_original_shown(bool shown) { session_->set_original_shown(shown); }
 
 void PinOverlayTranslation::recognize(const std::function<void(const QVector<OverlayTextBlock> &, const QString &)> &done) {
     auto *ocr = pin_->ocr_manager();
@@ -143,30 +127,11 @@ void PinOverlayTranslation::recognize(const std::function<void(const QVector<Ove
 void PinOverlayTranslation::bind_toolbar(PinToolbar *toolbar) {
     if (!toolbar || toolbar_ == toolbar) return;
     toolbar_ = toolbar;
-    auto *panel = toolbar->ensure_translation_panel();
-    connect(panel, &TranslationPanel::original_shown_changed, this, [this](bool shown) { set_original_shown(shown); });
-    connect(panel, &TranslationPanel::target_language_changed, session_, &OverlayTranslationSession::set_target_language);
-    connect(panel, &TranslationPanel::provider_changed, session_, &OverlayTranslationSession::set_provider);
-    sync_toolbar();
-}
-
-void PinOverlayTranslation::sync_toolbar() {
-    if (!toolbar_) return;
-    if (session_->shown()) {
-        auto *panel = toolbar_->ensure_translation_panel();
-        panel->set_original_shown(session_->original_shown());
-        panel->set_providers(session_->providers(), config_ ? config_->get_translation_provider() : QString());
-        panel->set_target_language(config_ ? config_->get_translation_request_params().value("target_lang").toString() : QString("ZH"));
-    }
-    toolbar_->set_translation_shown(session_->shown());
-    toolbar_->set_translation_busy(session_->busy());
-    const auto [done, total] = session_->progress();
-    toolbar_->set_translation_progress(done, total);
+    toolbar->bind_translation(session_);
     sync_tools();
 }
 
 void PinOverlayTranslation::on_busy_changed(bool busy) {
-    if (toolbar_) toolbar_->set_translation_busy(busy);
     sync_tools();
     sync_text_layer();
     if (!busy) pin_->refresh_translation_for_scale();

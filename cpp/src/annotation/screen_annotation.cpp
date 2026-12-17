@@ -2,7 +2,6 @@
 #include "annotation/annotation_toolbar.h"
 #include "annotation/annotation_view.h"
 #include "annotation/cursor_highlight.h"
-#include "canvas/items/arrow_item.h"
 #include "canvas/items/drawing_items.h"
 #include "canvas/smart_edit_controller.h"
 #include "canvas/undo.h"
@@ -66,6 +65,8 @@ bool ScreenAnnotationShortcutHandler::match(QInputEvent *event, const QString &c
 bool ScreenAnnotationShortcutHandler::handle_key(QInputEvent *event) {
     auto *view = owner_->view();
     const int key = event_key(event);
+    // A polyline being placed takes its keys first: Esc and Enter only end it, undo drops a node.
+    if (view && view->route_key_to_tool(event, match(event, "inapp_undo"))) return true;
     // Esc is fixed: it ends text editing as well, since leaving the tool commits the text.
     if (key == Qt::Key_Escape) {
         owner_->select_tool("cursor");
@@ -241,14 +242,7 @@ void ScreenAnnotation::connect_toolbar() {
         });
     });
     connect(tb, &Toolbar::arrow_style_changed, this, [this](const QString &style) {
-        with_view([&style](AnnotationView *view) {
-            auto *arrow = view->smart_edit_controller ? dynamic_cast<ArrowItem *>(view->smart_edit_controller->selected_item()) : nullptr;
-            if (!arrow) return;
-            const auto old_state = PinCanvas::capture_arrow_state(arrow);
-            arrow->set_arrow_style(style);
-            view->undo_stack()->push(new EditItemCommand(ItemReference(arrow), old_state, PinCanvas::capture_arrow_state(arrow), QString::fromUtf8("修改箭头样式")));
-            arrow->update();
-        });
+        with_view([&style](AnnotationView *view) { view->apply_arrow_style_change_to_selection(style); });
     });
     connect(tb, &Toolbar::line_style_changed, this, [this](const QString &style) {
         with_view([&style](AnnotationView *view) { view->apply_line_style_change_to_selection(style); });
@@ -411,8 +405,9 @@ void ScreenAnnotation::set_drawings_visible(bool visible) {
 
 void ScreenAnnotation::clear_drawings() {
     if (!active() || !view_) return;
-    // Settled first: committing text being edited pushes a step of its own.
+    // Settled first: text being edited and a line being placed each push a step of their own.
     end_text_editing(view_);
+    view_->tool_controller()->finish_placing();
     if (view_->smart_edit_controller) view_->smart_edit_controller->clear_selection();
     auto *scene = view_->scene_obj();
     std::vector<ItemReference> items;

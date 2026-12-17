@@ -28,19 +28,25 @@
 #include "ui/fluent_lite/navigation.h"
 #include "ui/fluent_lite/segmented.h"
 #include "ui/fluent_lite/titlebar.h"
+#include "ui/fluent_lite/fluent_lite.h"
 #include "ui/hotkey_edit.h"
 #include "ui/inapp_key_edit.h"
 #include "ui/settings_ui/dialog.h"
+#include "ui/settings_ui/global_hotkeys.h"
 #include "ui/settings_ui/mouse_binding_editor.h"
 #include "ui/settings_ui/page_outline.h"
 #include "ui/settings_ui/components.h"
 #include "ui/settings_ui/pages.h"
 #include "ui/settings_ui/search.h"
 #include "ui/settings_ui/color_format_dialog.h"
+#include "ui/settings_ui/excluded_programs_dialog.h"
 #include "ui/settings_ui/ppocr_model_dialog.h"
 #include "ui/settings_ui/special_paste_dialog.h"
 #include "ui/settings_ui/upload_target_dialog.h"
 #include "ui/toolbar_layout_dialog.h"
+#include "ui/settings_ui/tray_menu_editor.h"
+#include "ui/tray_layout.h"
+#include "ui/tray_menu.h"
 #include "upload/s3_target.h"
 #include "ui/toolbar_layout.h"
 #include "ui/welcome/demo_paint.h"
@@ -78,8 +84,10 @@
 #include <QSettings>
 #include <QSemaphore>
 #include <QStackedWidget>
+#include <QStyleOptionButton>
 #include <QTemporaryDir>
 #include <QToolButton>
+#include <QToolTip>
 #include <QTest>
 #include <algorithm>
 #include <atomic>
@@ -99,16 +107,18 @@ struct PaintSpy : QObject {
 
 // Answers the next modal question: yes clicks its Yes / OK button, no rejects it. Gives up
 // after two seconds, so a question that never comes cannot catch a later one.
-void answer_next(bool yes) {
+// asked_over, if given, gets the window the question was asked over.
+void answer_next(bool yes, QWidget **asked_over = nullptr) {
     auto *timer = new QTimer;
     QElapsedTimer waited;
     waited.start();
-    QObject::connect(timer, &QTimer::timeout, [timer, yes, waited] {
+    QObject::connect(timer, &QTimer::timeout, [timer, yes, waited, asked_over] {
         auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
         if (!modal && waited.elapsed() < 2000) return;
         timer->stop();
         timer->deleteLater();
         if (!modal) return;
+        if (asked_over) *asked_over = modal->parentWidget();
         if (!yes) {
             modal->reject();
             return;
@@ -190,6 +200,23 @@ QStringList texts_of(const std::vector<HotkeyEdit *> &edits) {
     QStringList texts;
     for (auto *edit : edits) texts.append(edit ? edit->text() : QString("<missing>"));
     return texts;
+}
+
+// A key pressed while the hotkey editor records.
+void press_key(HotkeyEdit *edit, int key, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+    QKeyEvent event(QEvent::KeyPress, key, modifiers);
+    QApplication::sendEvent(edit->edit, &event);
+}
+
+constexpr Qt::KeyboardModifiers CTRL_ALT_SHIFT = Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier;
+
+// The function's hotkey dialog, opened from its row's edit button; activate makes it the active window.
+GlobalHotkeysDialog *open_hotkeys_dialog(SettingsDialog &dialog, const QString &function, bool activate = true) {
+    dialog.attr<QToolButton>(function + "_hotkey_button")->click();
+    auto *window = dialog.findChild<GlobalHotkeysDialog *>();
+    if (!window || !activate) return window;
+    window->activateWindow();
+    return QTest::qWaitForWindowActive(window) ? window : nullptr;
 }
 }
 
@@ -907,6 +934,37 @@ private slots:
         QCOMPARE(combo->currentData().toString(), QString("auto"));
     }
 
+    // 公式识别的「去下载」从设置窗口外打开模型管理：页面没建好时不打开，已经开着时不再叠一个。
+    void modelManagerOpensOnceFromOutside() {
+        QTemporaryDir models;
+        QVERIFY(models.isValid());
+        ppocr_models::set_models_root_for_test(models.path());
+        const auto restore = qScopeGuard([] { ppocr_models::set_models_root_for_test({}); });
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        open_ocr_model_manager(&dialog);
+        QVERIFY(!dialog.findChild<PpocrModelDialog *>());
+        dialog.on_nav_changed(1, "capture");
+        dialog.show();
+        int open_while_shown = 0;
+        int open_after_second_request = 0;
+        QTimer::singleShot(0, &dialog, [&] {
+            auto *first = dialog.findChild<PpocrModelDialog *>();
+            open_while_shown = first && first->isVisible() ? 1 : 0;
+            // 叠开的第二个也会进 exec；先排好关窗，测试失败时不会卡住。
+            QTimer::singleShot(0, &dialog, [&] {
+                const auto open = dialog.findChildren<PpocrModelDialog *>();
+                open_after_second_request = int(open.size());
+                for (auto *models : open) models->reject();
+            });
+            open_ocr_model_manager(&dialog);
+        });
+        open_ocr_model_manager(&dialog);
+        QCOMPARE(open_while_shown, 1);
+        QCOMPARE(open_after_second_request, 1);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!dialog.findChild<PpocrModelDialog *>());
+    }
+
     // The window is kept hidden between uses: a Snipping Tool installed or removed meanwhile is
     // listed or dropped when it comes back, and the unavailable card follows.
     void ocrListFollowsTheSnippingToolWhenShownAgain() {
@@ -922,11 +980,12 @@ private slots:
         dialog.on_nav_changed(1, "capture");
         dialog.show();
         auto *combo = dialog.attr<QComboBox>("ocr_engine_combo");
-        auto *card = dialog.attr<QWidget>("ocr_unavailable_card");
+        auto *card = dialog.attr<SettingCard>("ocr_unavailable_card");
         QVERIFY(combo && card);
         QTRY_VERIFY(combo->property("queried").toBool());
         QCOMPARE(combo->findData(OCRManager::ENGINE_ONEOCR), -1);
         QVERIFY(!card->isHidden());
+        QCOMPARE(card->titleLabel->text(), settings_tr("Text recognition unavailable"));
         dialog.on_nav_changed(11, "pin");
         auto *ocr_toggle = dialog.attr<SwitchSettingCard>("ocr_enable_toggle");
         QVERIFY(ocr_toggle);
@@ -1169,7 +1228,8 @@ private slots:
         };
         const QList<QWidget *> markers = {dialog.attr_widget("capture_engine_combo"), dialog.attr_widget("save_toggle"), dialog.attr_widget("cross_tool_selection_toggle"),
                                           dialog.attr_widget("smart_mode_combo"), dialog.attr_widget("magnifier_enabled_toggle"), dialog.attr_widget("ocr_engine_combo"),
-                                          behavior_control("recording_hide_toolbar_in_captures"), dialog.attr_widget("watermark_auto_toggle")};
+                                          behavior_control("recording_hide_toolbar_in_captures"), dialog.attr_widget("watermark_auto_toggle"),
+                                          behavior_control("fullscreen_capture_sound")};
         QList<int> positions;
         for (auto *marker : markers) {
             QVERIFY(marker);
@@ -1183,7 +1243,217 @@ private slots:
         QCOMPARE(group_of(dialog.attr_widget("ocr_copy_directly_toggle")), group_of(markers[5]));
         QCOMPARE(group_of(dialog.attr_widget("barcode_copy_single_toggle")), group_of(markers[5]));
         QCOMPARE(group_of(behavior_control("ocr_release_when_idle")), group_of(markers[5]));
+        QCOMPARE(group_of(behavior_control("fullscreen_capture_action")), group_of(markers[8]));
+        QCOMPARE(group_of(behavior_control("fullscreen_capture_toast")), group_of(markers[8]));
+        QCOMPARE(group_of(behavior_control("fullscreen_capture_in_games")), group_of(markers[8]));
         dialog.hide();
+    }
+
+    void trayDirectCopyActionsFollowTheOpenSettingsPage() {
+        const auto restore = qScopeGuard([this, ocr = config_->get_ocr_copy_directly_enabled(), code = config_->get_barcode_copy_single_enabled()] {
+            config_->set_ocr_copy_directly_enabled(ocr);
+            config_->set_barcode_copy_single_enabled(code);
+        });
+        config_->set_ocr_copy_directly_enabled(false);
+        config_->set_barcode_copy_single_enabled(true);
+        CustomTrayMenu menu;
+        menu.add_direct_copy_switch(config_, "ocr_copy_directly", tray_layout::WHEN_ON);
+        menu.add_direct_copy_switch(config_, "barcode_copy_directly", tray_layout::WHEN_ON);
+        QCOMPARE(menu.actions().size(), 2);
+        auto *ocr = menu.actions().first();
+        auto *code = menu.actions().last();
+        QCOMPARE(ocr->text(), settings_tr("Copy Text or Formula Results Directly"));
+        QCOMPARE(code->text(), QString("Copy Scanned Code Directly"));
+        {
+            // Out of the settings page the code switch has a text of its own that names scanning.
+            XmlTranslator translator;
+            QVERIFY(translator.load_from_xml(":/translations/app_ja.xml"));
+            QCoreApplication::installTranslator(&translator);
+            const auto uninstall = qScopeGuard([&translator] { QCoreApplication::removeTranslator(&translator); });
+            CustomTrayMenu translated;
+            translated.add_direct_copy_switch(config_, "barcode_copy_directly", tray_layout::WHEN_ON);
+            QCOMPARE(translated.actions().last()->text(), QString::fromUtf8("スキャンしたコードを直接コピー"));
+        }
+        QVERIFY(!ocr->isVisible() && code->isVisible() && code->isChecked());
+        code->trigger();
+        QVERIFY(!ocr->isVisible() && !code->isVisible());
+
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.on_nav_changed(1, "capture");
+        auto *ocr_card = dialog.attr<SwitchSettingCard>("ocr_copy_directly_toggle");
+        auto *code_card = dialog.attr<SwitchSettingCard>("barcode_copy_single_toggle");
+        QVERIFY(ocr_card && code_card);
+        config_->set_ocr_copy_directly_enabled(true);
+        config_->set_barcode_copy_single_enabled(true);
+        QVERIFY(ocr->isVisible() && ocr->isChecked() && ocr_card->isChecked());
+        QVERIFY(code->isVisible() && code->isChecked() && code_card->isChecked());
+        menu.setAttribute(Qt::WA_DontShowOnScreen);
+        menu.popup(QPoint(10, 10));
+        QVERIFY(menu.actionGeometry(ocr).isValid());
+        QTest::mouseClick(&menu, Qt::LeftButton, Qt::NoModifier, menu.actionGeometry(ocr).center());
+        QVERIFY(!ocr->isVisible() && !ocr->isChecked() && !ocr_card->isChecked());
+        QVERIFY(code->isVisible() && code->isChecked() && code_card->isChecked());
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(!config_->get_ocr_copy_directly_enabled());
+        QVERIFY(config_->get_barcode_copy_single_enabled());
+
+        // Turning the code switch off in the tray keeps the page's unsaved change to the text switch.
+        ocr_card->setChecked(true);
+        code->trigger();
+        QVERIFY(!code->isVisible() && !code->isChecked() && !code_card->isChecked());
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(config_->get_ocr_copy_directly_enabled());
+        QVERIFY(ocr->isVisible() && ocr->isChecked());
+        QVERIFY(!config_->get_barcode_copy_single_enabled());
+
+        // Turned off elsewhere and on again on the page: the saved state moved too, so this still counts as a change.
+        ocr->trigger();
+        ocr_card->setChecked(true);
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(config_->get_ocr_copy_directly_enabled());
+        QVERIFY(ocr->isVisible() && ocr->isChecked());
+    }
+
+    // The stored tray layout: anything unreadable is the default, unknown and repeated items go, an invalid
+    // mode becomes the item's default, items missing from it join after the item before them in the default
+    // order, and separators stay where they are.
+    void trayLayoutReadsWhatIsStored() {
+        using namespace tray_layout;
+        const auto entry = [](const char *key, const QString &mode) { return QJsonValue(QJsonArray{key, mode}); };
+        const QJsonValue line = QJsonArray{SEPARATOR};
+        const QJsonArray defaults{entry("screenshot", SHOW), entry("delayed_screenshot", SHOW), entry("screen_recording", SHOW), entry("clipboard", SHOW),
+                                  entry("translation", SHOW), entry("screen_annotation", SHOW), entry("pin_clipboard", HIDE), entry("capture_ocr", HIDE),
+                                  entry("capture_translate", HIDE), entry("capture_scan_code", HIDE), entry("capture_long_screenshot", HIDE),
+                                  entry("capture_pin", HIDE), line, entry("global_hotkeys_disabled", SHOW), entry("pause_hotkeys_in_games", SHOW),
+                                  entry("clipboard_monitor", SHOW), entry("ocr_copy_directly", WHEN_ON), entry("barcode_copy_directly", WHEN_ON), line,
+                                  entry("pins", SHOW)};
+        QCOMPARE(default_layout(), defaults);
+        for (const QString stored : {"", "not json", R"({"screenshot": "hide"})"}) QCOMPARE(parse(stored), defaults);
+        QCOMPARE(serialize(defaults), QString());
+        QVERIFY(is_switch("ocr_copy_directly") && is_switch("global_hotkeys_disabled") && !is_switch("screenshot") && !is_switch("pins"));
+        // Switches with no place but the tray cannot be hidden.
+        QVERIFY(!can_hide("global_hotkeys_disabled") && !can_hide("pause_hotkeys_in_games") && can_hide("clipboard_monitor") && can_hide("screenshot"));
+        QCOMPARE(item_text("ocr_copy_directly"), settings_tr("Copy Text or Formula Results Directly"));
+
+        const QJsonArray stored{line, entry("pins", SHOW), entry("unknown", SHOW), line, line, entry("translation", WHEN_ON),
+                                entry("clipboard_monitor", WHEN_ON), entry("global_hotkeys_disabled", HIDE), entry("pins", HIDE),
+                                entry("screenshot", "sometimes"), QJsonValue(SEPARATOR), QJsonArray{"screenshot"}};
+        const QJsonArray expected{line, entry("pins", SHOW), line, line, entry("translation", SHOW), entry("screen_annotation", SHOW),
+                                  entry("pin_clipboard", HIDE), entry("capture_ocr", HIDE), entry("capture_translate", HIDE), entry("capture_scan_code", HIDE),
+                                  entry("capture_long_screenshot", HIDE), entry("capture_pin", HIDE), entry("clipboard_monitor", WHEN_ON),
+                                  entry("ocr_copy_directly", WHEN_ON), entry("barcode_copy_directly", WHEN_ON), entry("global_hotkeys_disabled", WHEN_ON),
+                                  entry("pause_hotkeys_in_games", SHOW), entry("screenshot", SHOW), entry("delayed_screenshot", SHOW),
+                                  entry("screen_recording", SHOW), entry("clipboard", SHOW)};
+        QCOMPARE(normalize(stored), expected);
+        QVERIFY(!serialize(stored).isEmpty());
+        QCOMPARE(parse(serialize(stored)), expected);
+    }
+
+    // The tray page arranges the menu in place: a mode picked, a row dragged, a separator added or removed
+    // is saved, and Reset This Page brings the default back.
+    void trayPageArrangesTheMenu() {
+        const auto restore = qScopeGuard([this] { config_->set_tray_menu_layout(QString()); });
+        config_->set_tray_menu_layout(QString());
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        dialog.on_nav_changed(13, "tray");
+        auto *editor = dialog.attr<TrayMenuEditor>("tray_menu_editor");
+        QVERIFY(editor);
+        QCOMPARE(editor->entries(), tray_layout::default_layout());
+        // Only switches can be shown just while on, and those turned on and off only here cannot be hidden.
+        QCOMPARE(editor->item_row("screenshot")->combo->count(), 2);
+        QCOMPARE(editor->item_row("ocr_copy_directly")->combo->count(), 3);
+        auto *hotkeys = editor->item_row("global_hotkeys_disabled")->combo;
+        QCOMPARE(hotkeys->count(), 2);
+        QCOMPARE(hotkeys->findData(tray_layout::HIDE), -1);
+        QCOMPARE(editor->item_row("pause_hotkeys_in_games")->combo->count(), 2);
+        // The page scrolls, not the list: it is as tall as its rows.
+        QCOMPARE(editor->list->height(), editor->list->content_height());
+
+        editor->item_row("capture_ocr")->combo->setCurrentIndex(editor->item_row("capture_ocr")->combo->findData(tray_layout::SHOW));
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(dialog.saved_keys().contains("tray_menu_editor"));
+        QVERIFY(tray_layout::load(*config_).contains(QJsonArray{"capture_ocr", tray_layout::SHOW}));
+
+        const int rows_before = editor->list->rows().size();
+        const int height_before = editor->list->height();
+        editor->add_separator_button->click();
+        QCOMPARE(editor->list->rows().size(), rows_before + 1);
+        QVERIFY(editor->list->height() > height_before);
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(tray_layout::load(*config_).last().toArray(), QJsonArray{tray_layout::SEPARATOR});
+        auto *added = qobject_cast<TraySeparatorRow *>(editor->list->rows().last());
+        QVERIFY(added);
+        added->remove_button->click();
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(tray_layout::load(*config_).size(), tray_layout::default_layout().size());
+
+        // Dragging the first row's grip past the middle of the second row puts it second.
+        QApplication::processEvents();
+        const auto rows = editor->list->rows();
+        auto *grip = rows[0]->grip;
+        const QPointF start = grip->mapToGlobal(QPointF(grip->rect().center()));
+        const QPointF target = rows[1]->mapToGlobal(QPointF(10, rows[1]->height() / 2 + 2));
+        QMouseEvent press(QEvent::MouseButtonPress, grip->mapFromGlobal(start), start, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(grip, &press);
+        QMouseEvent move(QEvent::MouseMove, grip->mapFromGlobal(target), target, Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(grip, &move);
+        QMouseEvent release(QEvent::MouseButtonRelease, grip->mapFromGlobal(target), target, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(grip, &release);
+        QCOMPARE(static_cast<TrayItemRow *>(editor->list->rows()[1])->key, QString("screenshot"));
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(tray_layout::load(*config_)[1].toArray()[0].toString(), QString("screenshot"));
+
+        reset_page(dialog);
+        QCOMPARE(editor->entries(), tray_layout::default_layout());
+        QCOMPARE(config_->get_tray_menu_layout(), QString());
+        dialog.hide();
+    }
+
+    // The tray icon's left and middle click each run what the page picks: nothing, an item that runs
+    // something, showing or hiding the pins, or the settings; Reset This Page brings back screenshot and nothing.
+    void trayClickActionsArePickedOnThePage() {
+        const auto restore = qScopeGuard([this] {
+            config_->set_tray_click_action("screenshot");
+            config_->set_tray_middle_click_action("none");
+        });
+        QCOMPARE(tray_layout::click_actions(),
+                 (QStringList{"none", "screenshot", "delayed_screenshot", "screen_recording", "clipboard", "translation", "screen_annotation", "pin_clipboard",
+                              "capture_ocr", "capture_translate", "capture_scan_code", "capture_long_screenshot", "capture_pin", "toggle_pins", "settings"}));
+        QCOMPARE(tray_layout::click_action_text("none"), settings_tr("No Action"));
+        QCOMPARE(tray_layout::click_action_text("capture_ocr"), tray_layout::item_text("capture_ocr"));
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.on_nav_changed(13, "tray");
+        auto *click = qobject_cast<QComboBox *>(dialog.behavior_control("tray_click_action"));
+        auto *middle = qobject_cast<QComboBox *>(dialog.behavior_control("tray_middle_click_action"));
+        QVERIFY(click && middle);
+        QCOMPARE(click->count(), static_cast<int>(tray_layout::click_actions().size()));
+        QCOMPARE(click->currentData().toString(), QString("screenshot"));
+        QCOMPARE(middle->currentData().toString(), QString("none"));
+        middle->setCurrentIndex(middle->findData("toggle_pins"));
+        click->setCurrentIndex(click->findData("capture_ocr"));
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(dialog.saved_keys().contains("tray_click_action"));
+        QCOMPARE(config_->get_tray_middle_click_action(), QString("toggle_pins"));
+        QCOMPARE(config_->get_tray_click_action(), QString("capture_ocr"));
+        reset_page(dialog);
+        QCOMPARE(config_->get_tray_click_action(), QString("screenshot"));
+        QCOMPARE(config_->get_tray_middle_click_action(), QString("none"));
+    }
+
+    // The tray rows follow the window scale, not the panel scale.
+    void trayRowsFollowTheWindowScale() {
+        const auto restore = qScopeGuard([] {
+            get_dialog_scale().set_percent(100);
+            get_ui_scale().set_percent(100);
+        });
+        get_dialog_scale().set_percent(150);
+        TrayMenuEditor editor;
+        QCOMPARE(editor.item_row("screenshot")->grip->height(), 42);
+        get_ui_scale().set_percent(200);
+        TrayMenuEditor again;
+        QCOMPARE(again.item_row("screenshot")->grip->height(), 42);
     }
 
     // Releasing the OCR models when idle is off by default and imported with the settings; the switch
@@ -1218,6 +1488,112 @@ private slots:
         QVERIFY(dialog.apply_settings());
         QVERIFY(!config_->get_ocr_release_when_idle());
         QVERIFY(OCRManager::instance().release_when_idle() == std::chrono::milliseconds(0));
+    }
+
+    // The full-screen capture switches are one-line cards: sound on, message off and working in games on
+    // by default, imported with the settings, stored from the page and put back by its reset.
+    // What the full-screen hotkey does, chosen on the capture page: copying by default, stored and put back by the reset.
+    void fullScreenCaptureActionFollowsTheCapturePage() {
+        const auto restore = qScopeGuard([this] { config_->set_fullscreen_capture_action("copy"); });
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.on_nav_changed(1, "capture");
+        auto *combo = qobject_cast<QComboBox *>(dialog.behavior_control("fullscreen_capture_action"));
+        QVERIFY(combo);
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/fullscreen_capture_action"));
+        QStringList actions;
+        for (int i = 0; i < combo->count(); ++i) actions << combo->itemData(i).toString();
+        QCOMPARE(actions, (QStringList{"copy", "copy_only", "quick_save", "copy_save", "pin", "edit"}));
+        QCOMPARE(combo->currentData().toString(), QString("copy"));
+        combo->setCurrentIndex(combo->findData("edit"));
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config_->get_fullscreen_capture_action(), QString("edit"));
+        reset_page(dialog);
+        QCOMPARE(combo->currentData().toString(), QString("copy"));
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config_->get_fullscreen_capture_action(), QString("copy"));
+    }
+
+    void fullScreenCaptureSwitchesStoreAndReset() {
+        const QStringList keys{"fullscreen_capture_sound", "fullscreen_capture_toast", "fullscreen_capture_in_games"};
+        const QList<bool> defaults{true, false, true};
+        const auto restore = qScopeGuard([this] {
+            config_->set_fullscreen_capture_sound(true);
+            config_->set_fullscreen_capture_toast(false);
+            config_->set_fullscreen_capture_in_games(true);
+        });
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        QList<SwitchSettingCard *> cards;
+        for (int i = 0; i < keys.size(); ++i) {
+            QCOMPARE(config_->app_defaults().value(keys[i]).toBool(), defaults[i]);
+            QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/" + keys[i]));
+            auto *card = qobject_cast<SwitchSettingCard *>(dialog.behavior_control(keys[i]));
+            QVERIFY(card);
+            QCOMPARE(card->isChecked(), defaults[i]);
+            QVERIFY(card->contentLabel->text().isEmpty());
+            card->setChecked(!defaults[i]);
+            cards << card;
+        }
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(!config_->get_fullscreen_capture_sound());
+        QVERIFY(config_->get_fullscreen_capture_toast());
+        QVERIFY(!config_->get_fullscreen_capture_in_games());
+        dialog.on_nav_changed(1, "capture");
+        reset_page(dialog);
+        for (int i = 0; i < keys.size(); ++i) QCOMPARE(cards[i]->isChecked(), defaults[i]);
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(config_->get_fullscreen_capture_sound());
+        QVERIFY(!config_->get_fullscreen_capture_toast());
+        QVERIFY(config_->get_fullscreen_capture_in_games());
+    }
+
+    // The full-screen capture hotkey is the last global row and starts empty. Its editors, the dialog's
+    // too, are hook first, so a function key alone works there; the slots round-trip.
+    void fullScreenCaptureHotkeysAreHookFirstAndRoundTrip() {
+        QSettings settings(dir_.filePath("fullscreen-keys.ini"), QSettings::IniFormat);
+        settings.clear();
+        ToolSettingsManager config(settings);
+        SettingsDialog dialog(&config, config.get_hotkey());
+        const auto edits = slots_of(dialog, "fullscreen_capture_hotkey_edit");
+        QCOMPARE(texts_of(edits), QStringList({"", "", "", ""}));
+        for (auto *edit : edits) QVERIFY(edit->hook_first());
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/fullscreen_capture_hotkey_4"));
+        QPointer<GlobalHotkeysDialog> window = open_hotkeys_dialog(dialog, "fullscreen_capture", false);
+        QVERIFY(window);
+        QCOMPARE(window->windowTitle(), dialog.tr_text("%1 Hotkeys").arg(dialog.tr_text("Full-Screen Capture")));
+        window->add_row();
+        QVERIFY(window->rows().front()->hook_first());
+        window->rows().front()->setText("ctrl+alt+shift+f5");
+        window->close();
+        QTRY_VERIFY(!window);
+        edits[3]->setText("f12");
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config.get_global_hotkeys("fullscreen_capture"), QStringList({"ctrl+alt+shift+f5", "", "", "f12"}));
+        settings.sync();
+        QSettings reopened(settings.fileName(), QSettings::IniFormat);
+        QCOMPARE(ToolSettingsManager(reopened).get_global_hotkeys("fullscreen_capture").last(), QString("f12"));
+    }
+
+    // "Click Away to Start New Text" starts off, sits with the annotation switches, is saved from the page and reset with it.
+    void clickAwayStartsNewTextStoresAndResets() {
+        const auto restore = qScopeGuard([this] { config_->set_text_click_starts_new(false); });
+        QVERIFY(!config_->app_defaults().value("text_click_starts_new").toBool());
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/text_click_starts_new"));
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        auto *card = qobject_cast<SwitchSettingCard *>(dialog.behavior_control("text_click_starts_new"));
+        QVERIFY(card);
+        QCOMPARE(card->titleLabel->text(), settings_tr("Click Away to Start New Text"));
+        QCOMPARE(card->parentWidget(), dialog.attr_widget("text_always_on_top_toggle")->parentWidget());
+        QVERIFY(!card->isChecked());
+        card->setChecked(true);
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(config_->get_text_click_starts_new());
+        dialog.on_nav_changed(1, "capture");
+        reset_page(dialog);
+        QVERIFY(!card->isChecked());
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(!config_->get_text_click_starts_new());
     }
 
     // The picker style is an appearance choice; the theme and mask colours open the picker it names.
@@ -1365,27 +1741,186 @@ private slots:
         QVERIFY(validate_global_hotkey_edits(&dialog));
     }
 
-    // Four slots per function; the old Win+V switch shows as the third clipboard slot.
-    void globalHotkeysHaveFourSlotsInTwoColumns() {
+    // Four slots per function, shown as chips in slot order over their hidden editors; the old
+    // Win+V switch shows as the third clipboard slot.
+    void globalHotkeysShowAsChipsInSlotOrder() {
+        const auto restore = qScopeGuard([this] { config_->set_global_hotkeys("clipboard", {"", "", "", ""}); });
         config_->settings().remove("clipboard/hotkey_3");
         config_->set_app_setting("clipboard_take_over_win_v", true);
         SettingsDialog dialog(config_, config_->get_hotkey());
-        QCOMPARE(texts_of(slots_of(dialog, "clipboard_hotkey_edit")), QStringList({"", "", "win+v", ""}));
+        const auto edits = slots_of(dialog, "clipboard_hotkey_edit");
+        QCOMPARE(texts_of(edits), QStringList({"", "", "win+v", ""}));
         for (const char *first : {"hotkey_input", "pin_clipboard_hotkey_edit", "translation_hotkey_edit"})
             QVERIFY2(!texts_of(slots_of(dialog, first)).contains("<missing>"), first);
-        // Column by column, so the first two slots keep their old place.
-        const auto edits = slots_of(dialog, "hotkey_input");
-        QGridLayout *grid = nullptr;
-        auto *row = edits[0]->parentWidget()->layout();
-        for (int i = 0; i < row->count() && !grid; ++i) grid = qobject_cast<QGridLayout *>(row->itemAt(i)->layout());
-        QVERIFY(grid);
-        QList<QPair<int, int>> positions;
-        for (auto *edit : edits) {
-            int r = 0, c = 0, rs = 0, cs = 0;
-            grid->getItemPosition(grid->indexOf(edit), &r, &c, &rs, &cs);
-            positions.append({r, c});
+        for (auto *edit : edits) QVERIFY(!edit->isVisibleTo(&dialog));
+        auto *strip = dialog.attr<HotkeyChipStrip>("clipboard_hotkey_strip");
+        QVERIFY(strip);
+        strip->resize(strip->sizeHint());
+        QCOMPARE(strip->shown_values(), QStringList({"win+v"}));
+        edits[0]->setText("ctrl+alt+shift+f9");
+        strip->resize(strip->sizeHint());
+        QCOMPARE(strip->shown_values(), QStringList({"ctrl+alt+shift+f9", "win+v"}));
+        edits[0]->setText("");
+        dialog.apply_settings();
+    }
+
+    // Chips that do not fit fold into "+N", keeping at least the first; with none set the add chip shows.
+    void hotkeyChipsFoldIntoACount() {
+        std::vector<std::unique_ptr<HotkeyEdit>> owned;
+        std::vector<HotkeyEdit *> edits;
+        for (const char *value : {"ctrl+alt+shift+f6", "ctrl+alt+shift+f7", "", "ctrl+alt+shift+f8"}) {
+            owned.push_back(std::make_unique<HotkeyEdit>());
+            owned.back()->setText(value);
+            edits.push_back(owned.back().get());
         }
-        QCOMPARE(positions, (QList<QPair<int, int>>{{0, 0}, {1, 0}, {0, 1}, {1, 1}}));
+        HotkeyChipStrip strip(edits);
+        strip.show();
+        strip.resize(strip.sizeHint());
+        QCOMPARE(strip.shown_values(), QStringList({"ctrl+alt+shift+f6", "ctrl+alt+shift+f7", "ctrl+alt+shift+f8"}));
+        QCOMPARE(strip.folded_count(), 0);
+        strip.resize(strip.sizeHint().width() - 1, strip.height());
+        QCOMPARE(strip.shown_values(), QStringList({"ctrl+alt+shift+f6", "ctrl+alt+shift+f7"}));
+        QCOMPARE(strip.folded_count(), 1);
+        strip.resize(strip.minimumSizeHint());
+        QCOMPARE(strip.shown_values(), QStringList({"ctrl+alt+shift+f6"}));
+        QCOMPARE(strip.folded_count(), 2);
+        QVERIFY(!strip.grab().isNull());
+        // "+N" names the folded keys; a key no app can use is drawn red and says why.
+        const auto tooltip_at = [&strip](const QPoint &pos) {
+            QHelpEvent help(QEvent::ToolTip, pos, strip.mapToGlobal(pos));
+            QApplication::sendEvent(&strip, &help);
+            return QToolTip::isVisible() ? QToolTip::text() : QString();
+        };
+        QCOMPARE(tooltip_at({strip.width() - 2, strip.height() / 2}), format_shortcut_text("ctrl+alt+shift+f7") + "\n" + format_shortcut_text("ctrl+alt+shift+f8"));
+        edits[0]->setText("win+l");
+        strip.resize(strip.minimumSizeHint());
+        QCOMPARE(edits[0]->status_state(), QString("error"));
+        QCOMPARE(tooltip_at({2, strip.height() / 2}), edits[0]->status_icon->toolTip());
+        QVERIFY(!strip.grab().isNull());
+        QToolTip::hideText();
+        QSignalSpy activated(&strip, &HotkeyChipStrip::activated);
+        QTest::mouseClick(&strip, Qt::LeftButton, {}, strip.rect().center());
+        for (auto *edit : edits) edit->setText("");
+        strip.resize(strip.sizeHint());
+        QVERIFY(strip.shown_values().isEmpty());
+        QCOMPARE(strip.folded_count(), 0);
+        QVERIFY(!strip.grab().isNull());
+        QTest::mouseClick(&strip, Qt::LeftButton, {}, strip.rect().center());
+        QCOMPARE(activated.size(), 2);
+        QCOMPARE(activated[0][0].toBool(), false);
+        QCOMPARE(activated[1][0].toBool(), true);
+    }
+
+    // The edit button opens the hotkeys in a dialog without recording yet. A change saves at once,
+    // an emptied row goes once focus leaves it, a fourth row hides the add button and the window
+    // keeps its size; Esc ends recording first and closes the dialog next.
+    void hotkeyDialogEditsTheSlots() {
+        const auto restore = qScopeGuard([this] { config_->set_global_hotkeys("translation", {"", "", "", ""}); });
+        config_->set_global_hotkeys("translation", {"ctrl+alt+shift+f6", "", "", ""});
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.on_nav_changed(0, "shortcuts");
+        dialog.show();
+        QPointer<GlobalHotkeysDialog> window = open_hotkeys_dialog(dialog, "translation");
+        QVERIFY(window);
+        QCOMPARE(window->windowTitle(), settings_tr("%1 Hotkeys").arg(settings_tr("Translation")));
+        QCOMPARE(window->focusWidget(), window->close_button());
+        QCOMPARE(texts_of(window->rows()), QStringList({"ctrl+alt+shift+f6"}));
+        const QSize size = window->size();
+
+        window->add_button()->click();
+        QCOMPARE(window->rows().size(), size_t(2));
+        QCOMPARE(window->focusWidget(), window->rows()[1]->edit);
+        press_key(window->rows()[1], Qt::Key_F7, CTRL_ALT_SHIFT);
+        QCOMPARE(dialog.attr<HotkeyEdit>("translation_hotkey_edit_2")->text(), QString("ctrl+shift+alt+f7"));
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config_->get_global_hotkeys("translation"), QStringList({"ctrl+alt+shift+f6", "ctrl+shift+alt+f7", "", ""}));
+
+        auto *first = window->rows()[0];
+        first->edit->setFocus();
+        press_key(first, Qt::Key_Backspace);
+        QCOMPARE(dialog.attr<HotkeyEdit>("translation_hotkey_edit")->text(), QString());
+        QCOMPARE(window->rows().size(), size_t(2));
+        window->close_button()->setFocus();
+        QTRY_COMPARE(texts_of(window->rows()), QStringList({"ctrl+shift+alt+f7"}));
+        auto *strip = dialog.attr<HotkeyChipStrip>("translation_hotkey_strip");
+        QCOMPARE(strip->shown_values(), QStringList({"ctrl+shift+alt+f7"}));
+
+        for (const int key : {Qt::Key_F8, Qt::Key_F9, Qt::Key_F11}) {
+            window->add_button()->click();
+            press_key(window->rows().back(), key, CTRL_ALT_SHIFT);
+        }
+        QCOMPARE(texts_of(window->rows()), QStringList({"ctrl+shift+alt+f7", "ctrl+shift+alt+f8", "ctrl+shift+alt+f9", "ctrl+shift+alt+f11"}));
+        QVERIFY(!window->add_button()->isVisible());
+        QCOMPARE(window->size(), size);
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config_->get_global_hotkeys("translation"), QStringList({"ctrl+shift+alt+f8", "ctrl+shift+alt+f7", "ctrl+shift+alt+f9", "ctrl+shift+alt+f11"}));
+
+        auto *last = window->rows().back();
+        last->edit->setFocus();
+        press_key(last, Qt::Key_Escape);
+        QVERIFY(window->focusWidget() != last->edit);
+        QVERIFY(window->isVisible());
+        QTest::keyClick(window.data(), Qt::Key_Escape);
+        QTRY_VERIFY(!window);
+        QCOMPARE(config_->get_global_hotkeys("translation")[3], QString("ctrl+shift+alt+f11"));
+        dialog.hide();
+    }
+
+    // Another function's key asks over the dialog before moving; within one function it moves silently.
+    void hotkeyDialogMovesKeysBetweenFunctions() {
+        const auto restore = qScopeGuard([this] {
+            config_->set_global_hotkeys("translation", {"", "", "", ""});
+            config_->set_global_hotkeys("pin_clipboard", {"", "", "", ""});
+        });
+        config_->set_global_hotkeys("translation", {"ctrl+alt+shift+f6", "", "", ""});
+        config_->set_global_hotkeys("pin_clipboard", {"ctrl+alt+shift+f8", "", "", ""});
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.on_nav_changed(0, "shortcuts");
+        dialog.show();
+        QPointer<GlobalHotkeysDialog> window = open_hotkeys_dialog(dialog, "pin_clipboard");
+        QVERIFY(window);
+        window->add_button()->click();
+        auto *row = window->rows().back();
+        QWidget *asked_over = nullptr;
+        answer_next(false, &asked_over);
+        press_key(row, Qt::Key_F6, CTRL_ALT_SHIFT);
+        QCOMPARE(asked_over, window.data());
+        QCOMPARE(row->text(), QString());
+        QCOMPARE(dialog.attr<HotkeyEdit>("translation_hotkey_edit")->text(), QString("ctrl+alt+shift+f6"));
+        answer_next(true);
+        press_key(row, Qt::Key_F6, CTRL_ALT_SHIFT);
+        QCOMPARE(dialog.attr<HotkeyEdit>("translation_hotkey_edit")->text(), QString());
+        QCOMPARE(texts_of(slots_of(dialog, "pin_clipboard_hotkey_edit")), QStringList({"ctrl+alt+shift+f8", "ctrl+shift+alt+f6", "", ""}));
+
+        window->add_button()->click();
+        press_key(window->rows().back(), Qt::Key_F8, CTRL_ALT_SHIFT);
+        QCOMPARE(texts_of(slots_of(dialog, "pin_clipboard_hotkey_edit")), QStringList({"", "ctrl+shift+alt+f6", "ctrl+shift+alt+f8", ""}));
+        QCOMPARE(texts_of(window->rows()), QStringList({"ctrl+shift+alt+f6", "ctrl+shift+alt+f8"}));
+        window->close();
+        dialog.hide();
+    }
+
+    // The dialog follows the window scale, not the panel scale.
+    void hotkeyDialogFollowsTheWindowScale() {
+        const auto restore = qScopeGuard([] {
+            get_dialog_scale().set_percent(100);
+            get_ui_scale().set_percent(100);
+        });
+        HotkeyEdit first, second, third, fourth;
+        const std::vector<HotkeyEdit *> editors{&first, &second, &third, &fourth};
+        get_dialog_scale().set_percent(100);
+        GlobalHotkeysDialog normal("Hotkeys", editors);
+        QCOMPARE(normal.width(), 400);
+        QCOMPARE(normal.add_button()->height(), CHIP_HEIGHT);
+        get_dialog_scale().set_percent(150);
+        GlobalHotkeysDialog large("Hotkeys", editors);
+        QCOMPARE(large.width(), 600);
+        QCOMPARE(large.add_button()->height(), 42);
+        QVERIFY(large.height() >= normal.height() * 14 / 10);
+        get_dialog_scale().set_percent(100);
+        get_ui_scale().set_percent(200);
+        GlobalHotkeysDialog panels_scaled("Hotkeys", editors);
+        QCOMPARE(panels_scaled.size(), normal.size());
     }
 
     void applySavesEverySlotAndKeepsTheOldSwitchInStep() {
@@ -1404,6 +1939,29 @@ private slots:
         config_->set_global_hotkeys("translation", {"", "", "", ""});
         config_->set_hotkey("ctrl+alt+shift+f10");
         config_->set_global_hotkeys("clipboard", {"", "", "", ""});
+    }
+
+    void formulaShortcutsStartEmptyAndRoundTrip() {
+        QSettings settings(dir_.filePath("formula-keys.ini"), QSettings::IniFormat);
+        settings.clear();
+        ToolSettingsManager config(settings);
+        SettingsDialog dialog(&config, config.get_hotkey());
+        QVERIFY(!dialog.attr<HotkeyEdit>("formula_hotkey_edit"));
+        auto *inapp = dialog.inapp_edit("inapp_formula_recognize");
+        QVERIFY(inapp && inapp->text().isEmpty());
+        inapp->setText("ctrl+f8");
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config.get_inapp_shortcut("inapp_formula_recognize"), QString("ctrl+f8"));
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("inapp/inapp_formula_recognize"));
+        QCOMPARE(get_capture_mouse_binding(&config, "formula_recognize"), QString());
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/mouse_capture_formula_recognize"));
+        dialog.on_nav_changed(10, "mouse");
+        auto *mouse = qobject_cast<MouseBindingEditor *>(dialog.behavior_control("mouse_capture_formula_recognize"));
+        QVERIFY(mouse && mouse->currentData().isEmpty());
+        mouse->setBinding("ctrl+right");
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(get_capture_mouse_binding(&config, "formula_recognize"), QString("ctrl+right"));
+        QCOMPARE(get_capture_mouse_binding(&config, "close"), QString("right"));
     }
 
     // A global hotkey another one already uses asks before moving it; declining puts back the saved value.
@@ -1590,26 +2148,36 @@ private slots:
     }
 
     // Off by default; saved, reloaded, imported and conflict-checked like the other actions.
-    void globalMouseScanBindingPersistsAndRejectsConflicts() {
-        const auto saved = config_->get_quick_capture_scan_code();
-        const auto restore = qScopeGuard([&] { config_->set_quick_capture_scan_code(saved); });
-        config_->set_quick_capture_scan_code("");
+    void globalMouseRecognitionBindingPersistsAndRejectsConflicts_data() {
+        QTest::addColumn<QString>("action");
+        QTest::addColumn<QString>("icon");
+        QTest::newRow("scan") << QString("scan_code") << QString::fromUtf8("扫码.svg");
+        QTest::newRow("formula") << QString("formula_recognize") << QString("formula.svg");
+    }
+
+    void globalMouseRecognitionBindingPersistsAndRejectsConflicts() {
+        QFETCH(QString, action);
+        QFETCH(QString, icon);
+        const QString key = "quick_capture_" + action;
+        const auto saved = get_quick_capture_binding(config_, action);
+        const auto restore = qScopeGuard([&] { config_->set_app_setting(key, saved); });
+        settings_->remove("app/" + key);
         SettingsDialog dialog(config_, config_->get_hotkey());
         dialog.on_nav_changed(10, "mouse");
-        auto *scan = qobject_cast<MouseBindingEditor *>(dialog.behavior_control("quick_capture_scan_code"));
-        QVERIFY(scan);
-        QVERIFY(scan->currentData().isEmpty());
-        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/quick_capture_scan_code"));
-        QVERIFY(!ResourceManager::get_icon_by_name(QString::fromUtf8("扫码.svg")).isNull());
-        scan->setBinding("ctrl+alt+dragright");
+        auto *binding_editor = qobject_cast<MouseBindingEditor *>(dialog.behavior_control(key));
+        QVERIFY(binding_editor);
+        QVERIFY(binding_editor->currentData().isEmpty());
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/" + key));
+        QVERIFY(!ResourceManager::get_icon_by_name(icon).isNull());
+        binding_editor->setBinding("ctrl+alt+dragright");
         QVERIFY(dialog.apply_settings());
-        QCOMPARE(config_->get_quick_capture_scan_code(), QString("ctrl+alt+dragright"));
+        QCOMPARE(get_quick_capture_binding(config_, action), QString("ctrl+alt+dragright"));
         settings_->sync();
         QSettings reloaded(settings_->fileName(), QSettings::IniFormat);
         ToolSettingsManager fresh(reloaded);
-        QCOMPARE(get_quick_capture_binding(&fresh, "scan_code"), QString("ctrl+alt+dragright"));
+        QCOMPARE(get_quick_capture_binding(&fresh, action), QString("ctrl+alt+dragright"));
         const auto bindings = get_quick_capture_bindings(&fresh);
-        const auto found = std::find_if(bindings.begin(), bindings.end(), [](const auto &entry) { return entry.second == "scan_code"; });
+        const auto found = std::find_if(bindings.begin(), bindings.end(), [&](const auto &entry) { return entry.second == action; });
         QVERIFY(found != bindings.end());
         QCOMPARE(found->first.first, (QStringList{"alt", "ctrl"}));
         QCOMPARE(found->first.second, QString("right"));
@@ -1617,13 +2185,13 @@ private slots:
         auto *pin = qobject_cast<MouseBindingEditor *>(dialog.behavior_control("quick_capture_pin"));
         QVERIFY(pin && !pin->currentData().isEmpty());
         answer_next(true);
-        scan->setBinding(pin->currentData());
+        binding_editor->setBinding(pin->currentData());
         QVERIFY(dialog.apply_settings());
-        QCOMPARE(scan->currentData(), QString("ctrl+alt+dragright"));
-        QCOMPARE(config_->get_quick_capture_scan_code(), QString("ctrl+alt+dragright"));
-        scan->setBinding("");
+        QCOMPARE(binding_editor->currentData(), QString("ctrl+alt+dragright"));
+        QCOMPARE(get_quick_capture_binding(config_, action), QString("ctrl+alt+dragright"));
+        binding_editor->setBinding("");
         QVERIFY(dialog.apply_settings());
-        for (const auto &binding : get_quick_capture_bindings(config_)) QVERIFY(binding.second != "scan_code");
+        for (const auto &binding : get_quick_capture_bindings(config_)) QVERIFY(binding.second != action);
     }
 
     void globalLongScreenshotDefaultsPreserveOlderMouseBindings() {
@@ -1788,27 +2356,33 @@ private slots:
                 dialog.build_all_pages();
                 dialog.resize(0, dialog.height());
                 dialog.show();
-                dialog.on_nav_changed(1, "capture");
-                QApplication::processEvents();
-                for (const char *title : {"Image Quality", "PNG Compression", "PDF Page Size", "Line Snap Angle with Shift"}) {
-                    const QString where = QString("%1 at %2%%, %3").arg(code).arg(percent).arg(settings_tr(title));
-                    SettingCard *card = nullptr;
-                    for (auto *candidate : dialog.findChildren<SettingCard *>())
-                        if (candidate->titleLabel->text() == settings_tr(title)) card = candidate;
-                    QVERIFY2(card && card->isVisible(), qPrintable(where));
-                    QVERIFY2(card->width() >= card->layout()->totalMinimumSize().width(), qPrintable(where + ": the card is squeezed"));
-                    QVERIFY2(card->titleLabel->width() >= card->titleLabel->sizeHint().width(), qPrintable(where + ": the title is cut"));
-                    QVERIFY2(card->contentLabel->height() >= card->contentLabel->heightForWidth(card->contentLabel->width()), qPrintable(where + ": the caption is cut"));
-                    for (auto *combo : card->findChildren<ComboBox *>()) {
-                        const QFontMetrics metrics(combo->font());
-                        for (int index = 0; index < combo->count(); ++index) {
-                            const int needs = metrics.horizontalAdvance(combo->itemText(index)) + widget_scaled(combo, 2 * INPUT_PADDING_H + 18);
-                            QVERIFY2(combo->width() >= needs, qPrintable(QString("%1: %2 needs %3, has %4").arg(where, combo->itemText(index)).arg(needs).arg(combo->width())));
+                const std::pair<std::pair<int, const char *>, QList<const char *>> pages[] = {
+                    {{1, "capture"}, {"Image Quality", "PNG Compression", "PDF Page Size", "Line Snap Angle with Shift", "After Capture", "Save Location"}},
+                    {{13, "tray"}, {"Click the Tray Icon", "Middle-Click the Tray Icon"}}};
+                for (const auto &[page, titles] : pages) {
+                    dialog.on_nav_changed(page.first, page.second);
+                    QApplication::processEvents();
+                    for (const char *title : titles) {
+                        const QString where = QString("%1 at %2%%, %3").arg(code).arg(percent).arg(settings_tr(title));
+                        SettingCard *card = nullptr;
+                        for (auto *candidate : dialog.findChildren<SettingCard *>())
+                            if (candidate->titleLabel->text() == settings_tr(title)) card = candidate;
+                        QVERIFY2(card && card->isVisible(), qPrintable(where));
+                        QVERIFY2(card->width() >= card->layout()->totalMinimumSize().width(), qPrintable(where + ": the card is squeezed"));
+                        QVERIFY2(card->titleLabel->width() >= card->titleLabel->sizeHint().width(), qPrintable(where + ": the title is cut"));
+                        QVERIFY2(card->contentLabel->height() >= card->contentLabel->heightForWidth(card->contentLabel->width()), qPrintable(where + ": the caption is cut"));
+                        for (auto *combo : card->findChildren<ComboBox *>()) {
+                            const QFontMetrics metrics(combo->font());
+                            const int field = combo->text_rect().width();
+                            for (int index = 0; index < combo->count(); ++index) {
+                                const int needs = metrics.horizontalAdvance(combo->itemText(index));
+                                QVERIFY2(field >= needs, qPrintable(QString("%1: %2 needs %3, has %4").arg(where, combo->itemText(index)).arg(needs).arg(field)));
+                            }
                         }
-                    }
-                    for (auto *slider : card->findChildren<ValueSlider *>()) {
-                        QVERIFY2(slider->valueLabel()->width() >= slider->valueLabel()->sizeHint().width(), qPrintable(where + ": the value is cut"));
-                        QVERIFY2(slider->slider()->width() >= slider->slider()->minimumWidth(), qPrintable(where + ": the slider is squeezed"));
+                        for (auto *slider : card->findChildren<ValueSlider *>()) {
+                            QVERIFY2(slider->valueLabel()->width() >= slider->valueLabel()->sizeHint().width(), qPrintable(where + ": the value is cut"));
+                            QVERIFY2(slider->slider()->width() >= slider->slider()->minimumWidth(), qPrintable(where + ": the slider is squeezed"));
+                        }
                     }
                 }
             }
@@ -2061,6 +2635,20 @@ private slots:
         QCOMPARE(config_->get_app_setting("screenshot_toolbar_layout").toString(), screenshot_layout);
         QCOMPARE(config_->get_app_setting("pin_toolbar_layout").toString(), pin_layout);
         QVERIFY(config_->settings().contains("pin/toolbar_layout"));
+    }
+
+    // An imported tray layout fills the tray page and is saved.
+    void importedTrayLayoutFillsThePage() {
+        const auto restore = qScopeGuard([this] { config_->set_tray_menu_layout(QString()); });
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.on_nav_changed(13, "tray");
+        auto *editor = dialog.attr<TrayMenuEditor>("tray_menu_editor");
+        QVERIFY(editor);
+        const QString imported = R"([["pins", "show"], ["screenshot", "hide"]])";
+        // Keys missing from a file fall back to defaults, and another program may hold the default hotkeys.
+        dialog.load_imported_settings({{"tray/menu_layout", imported}, {"app/hotkey", config_->get_hotkey()}, {"clipboard/hotkey", QString()}});
+        QCOMPARE(editor->entries(), tray_layout::parse(imported));
+        QCOMPARE(tray_layout::load(*config_), tray_layout::parse(imported));
     }
 
     // What the clipboard window's menu sets is on the clipboard page too, saved and reset with it.
@@ -2781,6 +3369,30 @@ private slots:
         config_->set_hotkey_2("");
     }
 
+    void wizardReservesHiddenHotkeys() {
+        QSettings settings(dir_.filePath("wizard-hidden.ini"), QSettings::IniFormat);
+        settings.clear();
+        ToolSettingsManager config(settings);
+        const QStringList fullscreen{"ctrl+alt+f9", "", "", "ctrl+f10"};
+        config.set_global_hotkeys("fullscreen_capture", fullscreen);
+        config.set_hotkey_2("f1");
+        HotkeyPage page(&config);
+        auto *capture = page.findChild<HotkeyEdit *>();
+        QVERIFY(capture);
+        for (const auto &key : {"Alt+Ctrl+F9", "Ctrl+F10", "F1"}) {
+            capture->setText(key);
+            QVERIFY(!capture->validation_error().isEmpty());
+            page.save();
+            QCOMPARE(config.get_hotkey(), QString("ctrl+1"));
+        }
+        capture->setText("ctrl+f11");
+        QVERIFY(capture->validation_error().isEmpty());
+        page.save();
+        QCOMPARE(config.get_hotkey(), QString("ctrl+f11"));
+        QCOMPARE(config.get_global_hotkeys("fullscreen_capture"), fullscreen);
+        QCOMPARE(config.get_hotkey_2(), QString("f1"));
+    }
+
     // Saving off greys out the folder; the folder is written with the page.
     void wizardStoragePageSavesTheScreenshotFolder() {
         const QString folder = dir_.filePath("shots");
@@ -2857,7 +3469,7 @@ private slots:
         config_->set_app_setting("quick_capture_scan_code", "ctrl+alt+dragright");
         MouseShortcutPage page(config_);
         const auto editors = page.findChildren<MouseBindingEditor *>();
-        QCOMPARE(editors.size(), 8);
+        QCOMPARE(editors.size(), qsizetype(QUICK_CAPTURE_ACTIONS().size()));
         const auto copy = editors[0], pin = editors[1], ocr = editors[3];
         QCOMPARE(pin->currentData(), QString("win+dragleft"));
         QLabel *conflict = nullptr;
@@ -2887,7 +3499,11 @@ private slots:
         editors[5]->setBinding("alt+win+dragx1");
         editors[6]->setBinding("ctrl+win+dragx2");
         editors[7]->setBinding("ctrl+alt+dragmiddle");
+        auto *formula = page.findChild<MouseBindingEditor *>("WizardMouse_formula_recognize");
+        QVERIFY(formula && formula->currentData().isEmpty());
+        formula->setBinding("ctrl+shift+dragleft");
         page.save();
+        QCOMPARE(get_quick_capture_binding(config_, "formula_recognize"), QString("ctrl+shift+dragleft"));
         QCOMPARE(get_quick_capture_binding(config_, "copy_pin"), QString("shift+win+dragmiddle"));
         QCOMPARE(get_quick_capture_binding(config_, "scan_code"), QString("alt+win+dragx1"));
         QCOMPARE(get_quick_capture_binding(config_, "edit"), QString("ctrl+win+dragx2"));
@@ -2901,7 +3517,7 @@ private slots:
         wizard.show();
         wizard.go_to_page(2);
         const auto editors = wizard.findChildren<MouseBindingEditor *>();
-        QCOMPARE(editors.size(), 8);
+        QCOMPARE(editors.size(), qsizetype(QUICK_CAPTURE_ACTIONS().size()));
         for (auto *editor : editors) {
             QVERIFY(!editor->modifiers->chevronVisible());
             QVERIFY(!editor->gesture->chevronVisible());
@@ -2933,7 +3549,7 @@ private slots:
                 if (!out.isEmpty() && percent == 100)
                     QVERIFY(wizard.grab().save(QDir(out).filePath(QString("mouse_grid_%1.png").arg(lang))));
                 const auto editors = page->findChildren<MouseBindingEditor *>();
-                QCOMPARE(editors.size(), 8);
+                QCOMPARE(editors.size(), qsizetype(QUICK_CAPTURE_ACTIONS().size()));
                 const QPoint left = editors[0]->mapTo(page, QPoint()), right = editors[1]->mapTo(page, QPoint());
                 QCOMPARE(left.y(), right.y());
                 QVERIFY(right.x() > left.x() + editors[0]->width());
@@ -3809,7 +4425,7 @@ private slots:
         });
         // The developer page has no navigation item.
         const std::pair<int, const char *> pages[] = {{1, "capture"}, {11, "pin"}, {12, "screen_annotation"}, {2, "clipboard"}, {4, "translation"},
-                                                      {3, "appearance"}, {5, "log"}, {6, "other"}, {8, "about"}, {7, nullptr}};
+                                                      {3, "appearance"}, {13, "tray"}, {5, "log"}, {6, "other"}, {8, "about"}, {7, nullptr}};
         QStringList problems;
         for (const int percent : {100, 150, 200}) {
             scale.set_percent(percent);
@@ -3906,6 +4522,148 @@ private slots:
                     if (dialog.width() != dialog.minimumWidth()) problems << where + ": the window grew";
                 }
             }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    // At the minimum width and every window scale the full-screen capture dropdown shows each choice whole in every
+    // language, its title stays whole and the window does not grow.
+    void fullScreenCaptureActionFitsEveryLanguageAtEveryScale() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        auto &scale = get_dialog_scale();
+        const int percent_before = scale.percent();
+        const QString language = I18nManager::get_current_language();
+        const auto restore = qScopeGuard([&scale, percent_before, language] {
+            scale.set_percent(percent_before);
+            I18nManager::load_language(language);
+        });
+        QStringList problems;
+        for (const int percent : {100, 150, 200})
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+                scale.set_percent(percent);
+                QVERIFY(I18nManager::load_language(code));
+                SettingsDialog dialog(config_, config_->get_hotkey());
+                dialog.fit_to_available({4000, dialog.height()});
+                dialog.build_all_pages();
+                dialog.resize(0, dialog.height());
+                dialog.show();
+                dialog.on_nav_changed(1, "capture");
+                QApplication::processEvents();
+                const QString where = QString("%1 at %2%").arg(code).arg(percent);
+                auto *combo = qobject_cast<QComboBox *>(dialog.behavior_control("fullscreen_capture_action"));
+                QVERIFY(combo);
+                SettingCard *card = nullptr;
+                for (QWidget *w = combo; w && !card; w = w->parentWidget()) card = qobject_cast<SettingCard *>(w);
+                QVERIFY(card);
+                if (combo->width() < combo->sizeHint().width())
+                    problems << QString("%1: the dropdown is %2 wide, needs %3").arg(where).arg(combo->width()).arg(combo->sizeHint().width());
+                const int field = static_cast<ComboBox *>(combo)->text_rect().width();
+                const QFontMetrics metrics(combo->font());
+                for (int i = 0; i < combo->count(); ++i)
+                    if (metrics.elidedText(combo->itemText(i), Qt::ElideRight, field) != combo->itemText(i))
+                        problems << QString("%1: %2 is cut in a %3 px field").arg(where, combo->itemText(i)).arg(field);
+                if (card->titleLabel->width() < card->titleLabel->sizeHint().width()) problems << where + ": the title is cut";
+                if (card->layout()->totalMinimumSize().width() > card->width()) problems << where + ": the card needs more width than it has";
+                if (dialog.width() != dialog.minimumWidth()) problems << where + ": the window grew";
+            }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    // A dropdown as wide as it asks for shows each of its entries whole, in every language and window scale:
+    // the entries ending in a full-width bracket are wider than their ink, by which Qt sizes the box.
+    void dropdownsShowEachEntryWholeInEveryLanguage() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        auto &scale = get_dialog_scale();
+        const int percent_before = scale.percent();
+        const QString language = I18nManager::get_current_language();
+        const auto restore = qScopeGuard([&scale, percent_before, language] {
+            scale.set_percent(percent_before);
+            I18nManager::load_language(language);
+        });
+        const std::pair<int, const char *> pages[] = {{1, "capture"}, {11, "pin"}, {12, "screen_annotation"}, {2, "clipboard"}, {4, "translation"},
+                                                      {3, "appearance"}, {13, "tray"}, {5, "log"}, {6, "other"}, {8, "about"}, {10, "mouse"}, {9, "hotkey"}};
+        QStringList problems;
+        int checked = 0;
+        for (const int percent : {100, 150, 200})
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+                scale.set_percent(percent);
+                QVERIFY(I18nManager::load_language(code));
+                SettingsDialog dialog(config_, config_->get_hotkey());
+                dialog.fit_to_available({4000, dialog.height()});
+                dialog.build_all_pages();
+                dialog.resize(0, dialog.height());
+                dialog.show();
+                for (const auto &[index, route] : pages) {
+                    dialog.on_nav_changed(index, route);
+                    QApplication::processEvents();
+                    for (auto *combo : dialog.content_stack->currentWidget()->findChildren<ComboBox *>()) {
+                        // Narrower boxes, as on the mouse page, are sized by their column and elide by design.
+                        if (!combo->isVisible() || !combo->chevronVisible() || combo->width() < combo->sizeHint().width()) continue;
+                        ++checked;
+                        const QFontMetrics metrics(combo->font());
+                        const int field = combo->text_rect().width();
+                        for (int i = 0; i < combo->count(); ++i)
+                            if (metrics.horizontalAdvance(combo->itemText(i)) > field)
+                                problems << QString("%1 at %2%, %3: %4 needs %5, has %6").arg(code).arg(percent).arg(route, combo->itemText(i))
+                                                .arg(metrics.horizontalAdvance(combo->itemText(i))).arg(field);
+                    }
+                }
+            }
+        QVERIFY(checked > 0);
+        problems.removeDuplicates();
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.mid(0, 20).join('\n')));
+    }
+
+    // With control detection the excluded programs card and its switch keep their texts whole in every language,
+    // at every window scale and the minimum width, and the dialog's field shows its whole placeholder.
+    void smartSelectionExclusionFitsEveryLanguage() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        auto &scale = get_dialog_scale();
+        const int percent_before = scale.percent();
+        const QString language = I18nManager::get_current_language(), mode = config_->get_smart_selection_mode();
+        const auto restore = qScopeGuard([&scale, percent_before, language, mode, this] {
+            config_->set_smart_selection_mode(mode);
+            scale.set_percent(percent_before);
+            I18nManager::load_language(language);
+        });
+        config_->set_smart_selection_mode("element");
+        QStringList problems;
+        for (const int percent : {100, 150, 200}) {
+            scale.set_percent(percent);
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+                QVERIFY(I18nManager::load_language(code));
+                const QString where = QString("%1 at %2%").arg(code).arg(percent);
+                SettingsDialog dialog(config_, config_->get_hotkey());
+                dialog.fit_to_available({4000, dialog.height()});
+                dialog.build_all_pages();
+                dialog.resize(0, dialog.height());
+                dialog.show();
+                dialog.on_nav_changed(1, "capture");
+                QApplication::processEvents();
+                auto *button = dialog.attr<QPushButton>("smart_excluded_button");
+                auto *toggle = dialog.attr<SwitchSettingCard>("smart_auto_exclude_toggle");
+                QVERIFY(button && toggle);
+                SettingCard *card = nullptr;
+                for (QWidget *w = button; w && !card; w = w->parentWidget()) card = qobject_cast<SettingCard *>(w);
+                QVERIFY(card);
+                if (button->width() < button->sizeHint().width()) problems << where + ": the button is cut";
+                for (SettingCard *row : {card, static_cast<SettingCard *>(toggle)}) {
+                    if (row->titleLabel->width() < row->titleLabel->sizeHint().width()) problems << where + ": " + row->titleLabel->text() + " is cut";
+                    if (row->layout()->totalMinimumSize().width() > row->width()) problems << where + ": " + row->titleLabel->text() + " needs more width";
+                    auto *label = row->contentLabel;
+                    if (label->wordWrap() && label->height() < label->heightForWidth(label->width())) problems << where + ": " + label->text() + " loses lines";
+                }
+                if (dialog.width() != dialog.minimumWidth()) problems << where + ": the window grew";
+                if (percent == 200) continue;
+                ExcludedProgramsDialog editor({});
+                editor.setAttribute(Qt::WA_DontShowOnScreen);
+                editor.show();
+                QApplication::processEvents();
+                auto *edit = editor.findChild<QLineEdit *>("excluded_program_edit");
+                QVERIFY(edit);
+                const int text_width = edit->width() - edit->textMargins().left() - edit->textMargins().right() - dialog_scaled(16);
+                if (edit->fontMetrics().horizontalAdvance(edit->placeholderText()) > text_width) problems << where + ": the placeholder is cut";
+            }
+        }
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
@@ -4091,12 +4849,11 @@ private slots:
         emit logo->customContextMenuRequested(QPoint(2, 2));
         // The developer page is reachable only this way, and resets like the others.
         QCOMPARE(dialog.content_stack->currentIndex(), 7);
-        auto *engine = dialog.attr<QComboBox>("engine_combo");
-        QVERIFY(engine);
-        const auto engine_default = config_->app_defaults().value("long_stitch_engine");
-        engine->setCurrentIndex(engine->findData(engine_default) == 0 ? engine->count() - 1 : 0);
+        auto *ignore_top = dialog.attr<QSpinBox>("ignore_top_pixels_spinbox");
+        QVERIFY(ignore_top);
+        ignore_top->setValue(40);
         reset_page(dialog);
-        QCOMPARE(engine->currentData(), engine_default);
+        QCOMPARE(ignore_top->value(), 0);
         dialog.show_pin_shortcuts(true);
         QCOMPARE(dialog.content_stack->currentIndex(), 10);
         QVERIFY(dialog.attr_widget("mouse_pin_group"));
@@ -4158,6 +4915,69 @@ private slots:
         QCOMPARE(catcher.urls.size(), 2);
         QCOMPARE(QDir::cleanPath(catcher.urls[0].toLocalFile()), QDir::cleanPath(config_->get_screenshot_save_path()));
         QCOMPARE(QDir::cleanPath(catcher.urls[1].toLocalFile()), QDir::cleanPath(config_->get_log_dir()));
+    }
+
+    // The recording save location: Custom asks for a folder and shows it under its title. Cancelling a switch to it
+    // goes back, cancelling a later pick keeps the folder, and Reset This Page goes back to the image folder.
+    void recordingSaveLocationAsksForACustomFolder() {
+        const auto restore = qScopeGuard([this] {
+            config_->set_recording_save_location("screenshot");
+            config_->set_recording_save_path(QString());
+        });
+        QTemporaryDir chosen;
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        dialog.on_nav_changed(1, "capture");
+        auto *combo = dialog.attr<QComboBox>("recording_location_combo");
+        auto *card = dialog.attr<SettingCard>("recording_location_card");
+        QVERIFY(combo && card);
+        QCOMPARE(combo->currentData().toString(), QString("screenshot"));
+        QVERIFY(card->contentLabel->isHidden());
+        const auto answer = [&chosen](bool accept) {
+            auto *timer = new QTimer;
+            QObject::connect(timer, &QTimer::timeout, [timer, &chosen, accept] {
+                auto *picker = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+                if (!picker || !picker->isVisible()) return;
+                timer->stop();
+                timer->deleteLater();
+                if (!accept) {
+                    picker->reject();
+                    return;
+                }
+                picker->setDirectory(chosen.path());
+                if (auto *name = picker->findChild<QLineEdit *>("fileNameEdit")) name->clear();
+                static_cast<QDialog *>(picker)->accept();
+            });
+            timer->start(50);
+            QTimer::singleShot(10000, [] {
+                if (auto *picker = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) picker->reject();
+            });
+        };
+        // Down twice: Ask, then Custom, whose folder dialog is cancelled.
+        answer(false);
+        QTest::keyClick(combo, Qt::Key_Down);
+        QTest::keyClick(combo, Qt::Key_Down);
+        QCOMPARE(combo->currentData().toString(), QString("ask"));
+        QVERIFY(card->contentLabel->isHidden());
+        answer(true);
+        QTest::keyClick(combo, Qt::Key_Down);
+        QCOMPARE(combo->currentData().toString(), QString("custom"));
+        QVERIFY(card->contentLabel->isVisible());
+        QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(card->contentLabel->text())), QDir::cleanPath(chosen.path()));
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config_->get_recording_save_location(), QString("custom"));
+        QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(config_->get_recording_save_path())), QDir::cleanPath(chosen.path()));
+        // Custom picked again from its list, as the popup does it.
+        answer(false);
+        emit combo->activated(combo->currentIndex());
+        QCOMPARE(combo->currentData().toString(), QString("custom"));
+        QVERIFY(card->contentLabel->isVisible());
+        reset_page(dialog);
+        QCOMPARE(combo->currentData().toString(), QString("screenshot"));
+        QVERIFY(card->contentLabel->isHidden());
+        QCOMPARE(config_->get_recording_save_location(), QString("screenshot"));
     }
 
 
@@ -5082,6 +5902,93 @@ private slots:
         QCOMPARE(file_names::load(config)[0], QString("custom_{time}"));
     }
 
+    void excludedProgramsDialogAddsByFileNameAndRemoves() {
+        QCOMPARE(ExcludedProgramsDialog::program_name(R"( C:\Apps\Foo.exe )"), QString("Foo.exe"));
+        QCOMPARE(ExcludedProgramsDialog::program_name("D:/tools/bar"), QString("bar.exe"));
+        QCOMPARE(ExcludedProgramsDialog::program_name("tool.com"), QString("tool.com"));
+        QCOMPARE(ExcludedProgramsDialog::program_name(R"(C:\Apps\)"), QString());
+        // A name listed twice in different case shows once.
+        ExcludedProgramsDialog editor({"a.exe", "A.EXE", "b.exe"});
+        editor.setAttribute(Qt::WA_DontShowOnScreen);
+        editor.show();
+        QCOMPARE(editor.programs(), (QStringList{"a.exe", "b.exe"}));
+        auto *edit = editor.findChild<QLineEdit *>("excluded_program_edit");
+        auto *add = editor.findChild<QPushButton *>("excluded_program_add");
+        auto *empty = editor.findChild<QLabel *>("excluded_programs_empty");
+        QVERIFY(edit && add && empty);
+        QVERIFY(!add->isEnabled());
+        edit->setText("B");
+        QVERIFY(!add->isEnabled());
+        edit->setText("qgis");
+        QVERIFY(add->isEnabled());
+        // Enter adds rather than closing the dialog.
+        QTest::keyClick(edit, Qt::Key_Return);
+        QCOMPARE(editor.programs(), (QStringList{"a.exe", "b.exe", "qgis.exe"}));
+        QVERIFY(edit->text().isEmpty());
+        QVERIFY(editor.isVisible());
+        QVERIFY(empty->isHidden());
+        const auto removes = editor.findChildren<QPushButton *>("excluded_program_remove");
+        QCOMPARE(removes.size(), 3);
+        for (auto *remove : removes) remove->click();
+        QVERIFY(editor.programs().isEmpty());
+        QVERIFY(!empty->isHidden());
+    }
+
+    void excludedProgramsShowWithControlDetectionAndSave() {
+        QSettings settings(dir_.filePath("excluded-programs.ini"), QSettings::IniFormat);
+        ToolSettingsManager config(settings);
+        config.set_smart_selection_mode("window");
+        config.set_smart_selection_excluded_programs({"old.exe"});
+        QVERIFY(!config.add_smart_selection_excluded_program("OLD.EXE"));
+        SettingsDialog dialog(&config, config.get_hotkey());
+        dialog.build_all_pages();
+        auto *button = dialog.attr<QPushButton>("smart_excluded_button");
+        auto *toggle = dialog.attr<SwitchSettingCard>("smart_auto_exclude_toggle");
+        auto *combo = dialog.attr<QComboBox>("smart_mode_combo");
+        QVERIFY(button && toggle && combo);
+        SettingCard *card = nullptr;
+        for (QWidget *w = button; w && !card; w = w->parentWidget()) card = qobject_cast<SettingCard *>(w);
+        QVERIFY(card);
+        QVERIFY(card->isHidden());
+        QVERIFY(toggle->isHidden());
+        combo->setCurrentIndex(SMART_SELECTION_MODES.indexOf("element"));
+        QVERIFY(!card->isHidden());
+        QVERIFY(!toggle->isHidden());
+        QVERIFY(toggle->isChecked());
+        QTimer::singleShot(0, [] {
+            auto *modal = QApplication::activeModalWidget();
+            QVERIFY(modal);
+            modal->findChild<QLineEdit *>("excluded_program_edit")->setText("new");
+            modal->findChild<QPushButton *>("excluded_program_add")->click();
+            modal->findChild<QPushButton *>("excluded_programs_ok")->click();
+        });
+        button->click();
+        toggle->setChecked(false);
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config.get_smart_selection_excluded_programs(), (QStringList{"old.exe", "new.exe"}));
+        QVERIFY(!config.get_smart_selection_auto_exclude());
+        QTimer::singleShot(0, [] {
+            auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(modal);
+            modal->findChild<QPushButton *>("excluded_program_remove")->click();
+            modal->reject();
+        });
+        button->click();
+        // A program learned while the window is open stays when the list was not edited here.
+        QVERIFY(config.add_smart_selection_excluded_program("learned.exe"));
+        toggle->setChecked(true);
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config.get_smart_selection_excluded_programs(), (QStringList{"old.exe", "new.exe", "learned.exe"}));
+        // Resetting the page resets the switch and keeps the programs.
+        toggle->setChecked(false);
+        QVERIFY(dialog.apply_settings());
+        dialog.on_nav_changed(1, "capture");
+        reset_page(dialog);
+        QVERIFY(dialog.apply_settings());
+        QVERIFY(config.get_smart_selection_auto_exclude());
+        QCOMPARE(config.get_smart_selection_excluded_programs(), (QStringList{"old.exe", "new.exe", "learned.exe"}));
+    }
+
     void fileNameDialogPreviewsStayStableAndUseTheSaveFormat() {
         FileNameDialog editor(file_names::defaults(), nullptr, "WEBP");
         editor.show();
@@ -5436,6 +6343,7 @@ private slots:
         const std::vector<std::pair<const char *, std::function<std::unique_ptr<QDialog>()>>> dialogs = {
             {"colour formats", [] { return std::make_unique<ColorFormatDialog>(color_formats::default_formats()); }},
             {"special paste", [] { return std::make_unique<SpecialPasteDialog>(special_paste::default_entries()); }},
+            {"excluded programs", [] { return std::make_unique<ExcludedProgramsDialog>(QStringList{"example.exe"}); }},
             {"model import", [] { return std::make_unique<PpocrImportForm>(); }},
             {"toolbar layout", [icons] { return std::make_unique<ToolbarLayoutDialog>(toolbar_layout::default_layout(), icons); }},
             {"message", [] { return std::make_unique<StandardDialog>(nullptr, "Title", "Message"); }},
@@ -5451,6 +6359,43 @@ private slots:
             get_ui_scale().set_percent(100);
             get_dialog_scale().set_percent(150);
             QVERIFY2(width_of(make()) >= width * 1.49, name);
+        }
+    }
+
+    // The system style draws its tick off-centre, so these dialogs use the fluent check box, sized by the window scale
+    // also on the rows that Restore defaults builds again.
+    void settingsStyleDialogCheckBoxesDrawTheirOwnTick() {
+        const auto restore = qScopeGuard([] { get_dialog_scale().set_percent(100); });
+        const std::vector<std::pair<const char *, std::function<std::unique_ptr<QDialog>()>>> dialogs = {
+            {"ColorFormatDialog", [] { return std::make_unique<ColorFormatDialog>(color_formats::default_formats()); }},
+            {"SpecialPasteDialog", [] { return std::make_unique<SpecialPasteDialog>(special_paste::default_entries()); }},
+        };
+        const auto indicator_width = [](QCheckBox *box) {
+            box->ensurePolished();
+            QStyleOptionButton option;
+            option.initFrom(box);
+            return box->style()->subElementRect(QStyle::SE_CheckBoxIndicator, &option, box).width();
+        };
+        for (const auto &[name, make] : dialogs) {
+            get_dialog_scale().set_percent(100);
+            const auto small = make();
+            const auto first = small->findChildren<QCheckBox *>();
+            QVERIFY2(!first.isEmpty(), name);
+            const int width = indicator_width(first.first());
+            get_dialog_scale().set_percent(150);
+            const auto large = make();
+            QPushButton *reset = nullptr;
+            for (auto *button : large->findChildren<QPushButton *>())
+                if (button->text() == i18n_tr("Restore defaults", name)) reset = button;
+            QVERIFY2(reset, name);
+            reset->click();
+            QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            const auto boxes = large->findChildren<QCheckBox *>();
+            QCOMPARE(boxes.size(), first.size());
+            for (auto *box : boxes) {
+                QVERIFY2(qobject_cast<CheckBox *>(box), name);
+                QVERIFY2(indicator_width(box) >= width * 1.49, qPrintable(QString("%1: %2 -> %3").arg(name).arg(width).arg(indicator_width(box))));
+            }
         }
     }
 
@@ -5472,6 +6417,8 @@ private slots:
                 std::vector<std::unique_ptr<QDialog>> dialogs;
                 dialogs.push_back(std::make_unique<ColorFormatDialog>(color_formats::default_formats()));
                 dialogs.push_back(std::make_unique<SpecialPasteDialog>(special_paste::default_entries()));
+                dialogs.push_back(std::make_unique<ExcludedProgramsDialog>(QStringList{"example.exe"}));
+                dialogs.push_back(std::make_unique<ExcludedProgramsDialog>(QStringList{}));
                 dialogs.push_back(std::make_unique<PpocrImportForm>());
                 dialogs.push_back(std::make_unique<ToolbarLayoutDialog>(toolbar_layout::default_layout(), icons));
                 auto choice = std::make_unique<StandardDialog>(nullptr, settings_tr("Existing Clipboard Data"), settings_tr("Clipboard module not available"));
@@ -5500,6 +6447,59 @@ private slots:
                     }
                     if (dialog->width() > dialog->screen()->availableGeometry().width()) problems << where + ": wider than the screen";
                 }
+            }
+        }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    // With four long hotkeys a global row keeps its title whole and folds chips instead, and the hotkey
+    // dialog shows its title and buttons whole, in every language at the narrowest window and every scale.
+    void globalHotkeyRowsAndDialogFitEveryLanguage() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs desktop fonts");
+        const auto language = I18nManager::get_current_language();
+        const int scale = get_dialog_scale().percent();
+        const auto restore = qScopeGuard([&] {
+            get_dialog_scale().set_percent(scale);
+            I18nManager::load_language(language);
+            config_->set_global_hotkeys("screen_annotation", {"", "", "", ""});
+        });
+        const QStringList long_hotkeys{"ctrl+alt+shift+f12", "mouseforward", "ctrl+alt+shift+insert", "mouseback"};
+        config_->set_global_hotkeys("screen_annotation", long_hotkeys);
+        QStringList problems;
+        for (const int percent : {100, 150, 200}) {
+            get_dialog_scale().set_percent(percent);
+            for (const auto *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+                QVERIFY(I18nManager::load_language(code));
+                SettingsDialog dialog(config_, config_->get_hotkey());
+                dialog.fit_to_available({4000, dialog.height()});
+                dialog.on_nav_changed(0, "shortcuts");
+                dialog.resize(0, dialog.height());
+                dialog.show();
+                QApplication::processEvents();
+                const auto where = QString("%1 at %2%%").arg(code).arg(percent);
+                for (const char *function : {"screenshot", "pin_clipboard", "clipboard", "translation", "screen_annotation", "fullscreen_capture"}) {
+                    auto *strip = dialog.attr<HotkeyChipStrip>(QString(function) + "_hotkey_strip");
+                    auto *button = dialog.attr<QToolButton>(QString(function) + "_hotkey_button");
+                    auto *row = strip->parentWidget();
+                    for (auto *label : row->findChildren<QLabel *>())
+                        if (label->isVisible() && label->width() < label->sizeHint().width()) problems << where + ": " + label->text();
+                    if (strip->width() < strip->minimumSizeHint().width()) problems << where + ": " + function + " chips squeezed";
+                    if (button->geometry().right() > row->contentsRect().right()) problems << where + ": " + function + " button outside its row";
+                }
+                QPointer<GlobalHotkeysDialog> window = open_hotkeys_dialog(dialog, "screen_annotation", false);
+                QVERIFY(window);
+                // A free slot, so the add button shows too.
+                window->rows().back()->setText("");
+                QTRY_VERIFY(window->add_button()->isVisible());
+                for (auto *label : window->findChildren<QLabel *>())
+                    if (label->isVisible() && !label->text().isEmpty() && label->width() < label->sizeHint().width()) problems << where + " dialog: " + label->text();
+                for (auto *button : window->findChildren<QPushButton *>())
+                    if (button->isVisible() && button->width() < button->sizeHint().width()) problems << where + " dialog: " + button->text();
+                if (window->add_button()->width() < window->add_button()->sizeHint().width()) problems << where + " dialog: add button";
+                if (window->width() > window->screen()->availableGeometry().width()) problems << where + " dialog: wider than the screen";
+                window->close();
+                QTRY_VERIFY(!window);
+                config_->set_global_hotkeys("screen_annotation", long_hotkeys);
             }
         }
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
@@ -5810,7 +6810,7 @@ private slots:
         QStringList titles;
         for (auto *group : groups) titles << group_title_of(group);
         QCOMPARE(nav->subItemTitles("capture"), titles);
-        QCOMPARE(titles.size(), 10);
+        QCOMPARE(titles.size(), 11);
 
         // A hidden group is not listed, and comes back when shown.
         groups[1]->hide();

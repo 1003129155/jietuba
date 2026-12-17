@@ -1,10 +1,13 @@
 #pragma once
+#include <QFontMetrics>
 #include <QLineEdit>
 #include <QRectF>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
 #include <utility>
+
+class QPainter;
 
 // Key chips and status icons shared by the global and in-app shortcut editors: the
 // configuration value stays as it is ("ctrl+1", "mouseforward") and is only drawn as
@@ -18,6 +21,14 @@ constexpr int STATUS_GAP = 12;
 // Configuration value to (display name of each part, whether it is an unfinished prefix such as "ctrl+").
 std::pair<QStringList, bool> shortcut_display_parts(const QString &value);
 QString format_shortcut_text(const QString &value);
+// The font chips draw their text in, based on the widget's font.
+QFont key_chip_font(const QFont &base);
+// Draws value from x on baseline in the painter's font, the joining " + " in sep_color; returns where it ends.
+double paint_shortcut_parts(QPainter &painter, double x, double baseline, const QString &value, const QColor &text_color, const QColor &sep_color);
+// The dashed "+ Add shortcut" chip filling rect, in the painter's font; the text is elided to fit.
+void paint_add_shortcut_chip(QPainter &painter, const QRectF &rect, const QColor &muted);
+// The width paint_add_shortcut_chip needs for its whole text.
+int add_shortcut_chip_width(const QFontMetrics &metrics);
 
 // An input drawing its shortcut as a key chip. Still a QLineEdit: the shortcut manager
 // treats focus on a line edit as text input, so capture and pin shortcuts do not take
@@ -38,7 +49,6 @@ protected:
     void paintEvent(QPaintEvent *event) override;
 private:
     QRectF clear_rect() const;
-    static void paint_plus(QPainter &painter, const QPointF &center, const QColor &color);
     bool error_ = false;
     bool hover_clear_ = false;
 };

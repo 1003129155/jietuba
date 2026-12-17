@@ -16,7 +16,6 @@
 #include "settings/tool_settings.h"
 #include "stitch/auto_scroll.h"
 #include "stitch/change_watch.h"
-#include "stitch/jietuba_long_stitch_unified.h"
 #include "stitch/scroll_toolbar.h"
 #include "text_recognition/result_window.h"
 #include "tools/action.h"
@@ -58,25 +57,6 @@ void log_stitch(const LogMsg &message, bool force = false) {
     else log_debug(message, MODULE_TAG);
 }
 
-// Loads the long screenshot parameters (only hash_rust remains, so only its parameters)
-// and configures the stitch engine; once, like the reference's module import.
-void load_long_stitch_config() {
-    static bool loaded = false;
-    if (loaded) return;
-    loaded = true;
-    auto *config_mgr = get_tool_settings_manager();
-    const auto raw_engine = config_mgr->get_long_stitch_engine();
-    const auto engine = long_stitch::normalize_engine_value(raw_engine);
-    if (engine != raw_engine) {
-        config_mgr->set_long_stitch_engine(engine);
-        log_stitch(T("📖 检测到长截图引擎旧值 {raw_engine}，已自动转换为 {engine}", {{"raw_engine", raw_engine}, {"engine", engine}}));
-    }
-    const int ignore_top_pixels = static_cast<int>(config_mgr->get_long_stitch_ignore_top_pixels());
-    log_stitch(T("📖 从配置加载长截图参数: 引擎={engine}, 顶部忽略={ignore_top_pixels}px", {{"engine", engine}, {"ignore_top_pixels", ignore_top_pixels}}));
-    // verbose goes to the stitch engine and controls output on the Rust side.
-    long_stitch::configure(engine, false, std::nullopt, ignore_top_pixels);
-}
-
 const QString INPUT_WATCHER = "stitch";
 // Two grabs this far apart that match mean the picture has settled.
 constexpr int STILL_CHECK_MS = 40;
@@ -88,6 +68,8 @@ constexpr int WARNING_DELAY_MS = 600;
 const std::vector<quint32> SHIFT_KEYS = {0xA0, 0xA1};
 // The preview panel's fixed side; thumbnails are generated for it.
 constexpr int PREVIEW_SIDE = 190;
+// Columns at the right left out of matching: a scroll bar's thumb moves on its own.
+constexpr int IGNORE_RIGHT_PIXELS = 20;
 const QColor BOX_COLOR(82, 196, 26);
 constexpr int BASE_FADE = 28;
 constexpr int BASE_MARGIN = 24;
@@ -335,13 +317,11 @@ ScrollCaptureWindow::ScrollCaptureWindow(const QRect &capture_rect, QWidget *par
     mouse_watcher_ = QString("stitch-mouse-%1").arg(++next_mouse_window);
     if (auto *target = QApplication::widgetAt(capture_rect.center())) mouse_target_ = target->window();
     core_rect_ = capture_rect;
-    load_long_stitch_config();
     warning_timer_.setSingleShot(true);
     connect(&warning_timer_, &QTimer::timeout, this, &ScrollCaptureWindow::show_pending_warning);
-    const auto &stitch_config = long_stitch::config();
-    // 0 has always meant the library default of 20.
-    stitcher_ = new IncrementalStitcher(scaled(PREVIEW_SIDE), stitch_config.ignore_right_pixels ? stitch_config.ignore_right_pixels : 20,
-                                        stitch_config.ignore_top_pixels, this);
+    // Read for each capture: a change in the settings applies to the next one.
+    auto *settings = config_manager ? config_manager : get_tool_settings_manager();
+    stitcher_ = new IncrementalStitcher(scaled(PREVIEW_SIDE), IGNORE_RIGHT_PIXELS, static_cast<int>(settings->get_long_stitch_ignore_top_pixels()), this);
     connect(stitcher_, &IncrementalStitcher::frame_done, this, &ScrollCaptureWindow::on_frame_stitched, Qt::QueuedConnection);
     connect(stitcher_, &IncrementalStitcher::crop_done, this, &ScrollCaptureWindow::on_cropped, Qt::QueuedConnection);
     connect(stitcher_, &IncrementalStitcher::extension_ready, this, &ScrollCaptureWindow::on_extension_ready, Qt::QueuedConnection);
@@ -788,7 +768,6 @@ void ScrollCaptureWindow::toggle_direction() {
         toolbar->update_direction("vertical");
         log_stitch(T("🔄 切换到竖向截图模式"));
     }
-    reconfigure_stitch_engine();
     // A long image is stitched in one direction: switching starts a new one from the current view.
     stitcher_->restart();
     auto_scroller_->reset();
@@ -837,14 +816,6 @@ void ScrollCaptureWindow::on_key(const QString &watcher, int vk, bool pressed) {
     horizontal_scroll_key_pressed = true;
     log_stitch(T("⌨️ 检测到Shift按下，往右滚一格"));
     send_horizontal_scroll();
-}
-
-void ScrollCaptureWindow::reconfigure_stitch_engine() {
-    const auto &config = long_stitch::config();
-    long_stitch::configure(config.engine, true, std::nullopt, config.ignore_top_pixels);
-    if (scroll_direction == "horizontal") log_stitch(T("[OK] 拼接引擎已重新配置: 横向截图（图片旋转90度+竖向拼接）"));
-    else log_stitch(T("[OK] 拼接引擎已重新配置: 竖向截图（竖向拼接）"));
-    refresh_preview_panel();
 }
 
 void ScrollCaptureWindow::showEvent(QShowEvent *event) {
