@@ -1,5 +1,6 @@
 #pragma once
 #include "tools/base.h"
+#include <optional>
 
 namespace jietuba {
 class PolylineItem;
@@ -15,9 +16,9 @@ public:
     static constexpr double MIN_LENGTH = 10;
     // A drag starts this far from the press; a click this close to the last node ends the line.
     static constexpr double SAME_SPOT = 4;
-    bool active() const { return item_ != nullptr; }
+    bool active() const { return line_.has_value(); }
     // Nodes are being placed click by click: the gesture stays open between presses.
-    bool placing() const { return state_ == State::Placing; }
+    bool placing() const { return line_ && line_->state == State::Placing; }
     // False refuses the press.
     bool press(const QPointF &pos, Qt::MouseButton button, const QPen &pen, const QString &style, ToolContext &ctx);
     void move(const QPointF &pos);
@@ -35,18 +36,23 @@ public:
     // Keeps the line and selects it, or drops one that is too short.
     void finish(ToolContext &ctx);
     void style_changed(ToolContext &ctx);
-    PolylineItem *item() const { return item_; }
+    PolylineItem *item() const { return line_ ? line_->item : nullptr; }
 private:
-    enum class State { Idle, Held, Dragging, Placing };
+    enum class State { Held, Dragging, Placing };
+    // One line from its press to its end. Every line starts from a new one, so nothing of the last
+    // carries over.
+    struct Line {
+        PolylineItem *item = nullptr;
+        State state = State::Held;
+        // The placed nodes; the item shows them plus the live end.
+        QList<QPointF> nodes;
+        QPointF cursor;
+        bool snap = false;
+        int snap_step = 0;
+    };
     QPointF live_end() const;
     void refresh();
     void cancel(ToolContext &ctx);
-    PolylineItem *item_ = nullptr;
-    State state_ = State::Idle;
-    // The placed nodes; the item shows them plus the live end.
-    QList<QPointF> nodes_;
-    QPointF cursor_;
-    bool snap_ = false;
-    int snap_step_ = 0;
+    std::optional<Line> line_;
 };
 }
