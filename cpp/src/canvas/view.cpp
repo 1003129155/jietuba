@@ -248,6 +248,8 @@ void CanvasView::cleanup() {
     item_drag->finish(true);
     item_copy->finish();
     is_closed_ = true;
+    // A line still being placed is kept like the gestures above; with the view closed it is not selected.
+    if (canvas_scene && canvas_scene->tool_controller) canvas_scene->tool_controller->finish_placing();
     for (auto &connection : scene_connections_) QObject::disconnect(connection);
     scene_connections_.clear();
     follow_scene_for_handles(false);

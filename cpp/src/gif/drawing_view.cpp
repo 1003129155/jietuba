@@ -159,7 +159,8 @@ void GifDrawingView::set_passthrough(bool enable) {
 void GifDrawingView::clear_all() {
     // Only annotations (top-level tracked items) go; tool helpers such as the brush indicator stay
     // because their tools keep using them. References keep the removed items alive until the
-    // undo stack lets go of its own.
+    // undo stack lets go of its own. A line being placed is ended first, so the tool holds none of them.
+    gif_scene_->tool_controller->finish_placing();
     std::vector<ItemReference> removed;
     for (auto *item : gif_scene_->items()) {
         if (item->parentItem() || !gif_scene_->is_drawing(item)) continue;

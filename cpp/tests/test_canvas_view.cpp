@@ -1082,6 +1082,7 @@ private slots:
         QTest::newRow("mouse leaves") << "leave";
         QTest::newRow("window loses focus") << "deactivate";
         QTest::newRow("single mode chosen") << "single";
+        QTest::newRow("view closed") << "close";
     }
 
     void leavingTheToolTheCanvasOrTheWindowEndsTheLine() {
@@ -1101,6 +1102,8 @@ private slots:
         } else if (how == "deactivate") {
             QEvent deactivate(QEvent::WindowDeactivate);
             QApplication::sendEvent(view->viewport(), &deactivate);
+        } else if (how == "close") {
+            view->cleanup();
         } else {
             config_->update_settings("arrow", {{"draw_mode", "single"}});
         }
@@ -1108,6 +1111,8 @@ private slots:
         QCOMPARE(items_of<PolylineItem>(scene).size(), 1);
         QCOMPARE(items_of<PolylineItem>(scene).first()->points(), QList<QPointF>({QPointF(100, 100), QPointF(200, 100)}));
         QCOMPARE(scene->undo_stack->count(), base + 1);
+        // A closed view shows no selection.
+        if (how == "close") QVERIFY(!view->smart_edit_controller->selected_item());
     }
 
     void aLineBeingPlacedFollowsTheWidthAndOpacityWheels() {

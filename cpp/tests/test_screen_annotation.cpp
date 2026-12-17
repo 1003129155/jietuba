@@ -500,6 +500,41 @@ private slots:
         QVERIFY(!annotation.can_undo());
     }
 
+    // Clearing without the pointer leaving first: the line is ended and cleared with the rest, so nothing
+    // goes on placing into a removed line.
+    void clearingEndsALineStillBeingPlaced() {
+        const auto restore = qScopeGuard([] { get_tool_settings_manager()->reset_tool("arrow"); });
+        get_tool_settings_manager()->update_settings("arrow", {{"draw_mode", "polyline"}});
+        auto &annotation = start();
+        annotation.select_tool("arrow");
+        auto *view = annotation.view();
+        auto *viewport = view->viewport();
+        const auto place_line = [view, viewport](int y) {
+            for (const QPoint node : {QPoint(110, y), QPoint(320, y)}) {
+                send_mouse(viewport, QEvent::MouseButtonPress, node, Qt::LeftButton);
+                send_mouse(viewport, QEvent::MouseButtonRelease, node, Qt::NoButton);
+            }
+            send_mouse(viewport, QEvent::MouseMove, QPoint(400, y + 70), Qt::NoButton);
+            return view->tool_controller()->is_placing();
+        };
+        // The board's undoable clear.
+        QVERIFY(place_line(230));
+        annotation.clear_drawings();
+        QVERIFY(!view->tool_controller()->is_placing());
+        QCOMPARE(drawing_count(view), 0);
+        send_mouse(viewport, QEvent::MouseMove, QPoint(420, 320), Qt::NoButton);
+        QCOMPARE(drawing_count(view), 0);
+        annotation.undo();
+        QCOMPARE(drawing_count(view), 1);
+        // The layer's own clear, which a recording starting over uses.
+        QVERIFY(place_line(380));
+        view->clear_all();
+        QVERIFY(!view->tool_controller()->is_placing());
+        send_mouse(viewport, QEvent::MouseMove, QPoint(420, 320), Qt::NoButton);
+        QCOMPARE(drawing_count(view), 0);
+        QVERIFY(!annotation.can_undo());
+    }
+
     void toolSelectionStartsDrawing() {
         auto &annotation = start();
         auto *toolbar = annotation.toolbar();

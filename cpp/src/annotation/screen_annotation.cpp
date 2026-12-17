@@ -405,8 +405,9 @@ void ScreenAnnotation::set_drawings_visible(bool visible) {
 
 void ScreenAnnotation::clear_drawings() {
     if (!active() || !view_) return;
-    // Settled first: committing text being edited pushes a step of its own.
+    // Settled first: text being edited and a line being placed each push a step of their own.
     end_text_editing(view_);
+    view_->tool_controller()->finish_placing();
     if (view_->smart_edit_controller) view_->smart_edit_controller->clear_selection();
     auto *scene = view_->scene_obj();
     std::vector<ItemReference> items;
