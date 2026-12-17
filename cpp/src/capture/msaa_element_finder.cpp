@@ -343,12 +343,13 @@ struct TargetProcess {
     }
     TargetProcess(const TargetProcess &) = delete;
     TargetProcess &operator=(const TargetProcess &) = delete;
-    // Ended with an exception status, as a crash leaves it; a normal exit or a kill does not count. A call
-    // into a process that ends can return before the process is signalled; its window is gone by then.
+    // Ended with an exception status, as a crash leaves it; a normal exit or a kill does not count, nor -1,
+    // which programs exit with on their own. A call into a process that ends can return before the process is
+    // signalled; its window is gone by then.
     bool crashed(HWND window) const {
         DWORD code = 0;
         if (!handle || WaitForSingleObject(handle, IsWindow(window) ? 0 : 200) != WAIT_OBJECT_0 || !GetExitCodeProcess(handle, &code)) return false;
-        return (code & 0xC0000000) == 0xC0000000 || code == STATUS_BREAKPOINT;
+        return ((code & 0xC0000000) == 0xC0000000 && code != 0xFFFFFFFF) || code == STATUS_BREAKPOINT;
     }
     HANDLE handle = nullptr;
     QString program;

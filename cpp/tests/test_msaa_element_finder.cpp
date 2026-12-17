@@ -196,8 +196,9 @@ private slots:
         QObject context;
         QStringList reported;
         connect(&ElementExclusions::instance(), &ElementExclusions::troubled, &context, [&reported](const QString &program) { reported << program; });
-        // STATUS_ACCESS_VIOLATION, the exit status a crash leaves.
-        for (const auto &[code, expected] : {std::pair{QString("0"), QStringList{}}, std::pair{QString::number(0xC0000005u), QStringList{host_program()}}}) {
+        // -1 shares a crash's high bits; STATUS_ACCESS_VIOLATION is the exit status a crash leaves.
+        for (const auto &[code, expected] : {std::pair{QString("0"), QStringList{}}, std::pair{QString::number(0xFFFFFFFFu), QStringList{}},
+                                             std::pair{QString::number(0xC0000005u), QStringList{host_program()}}}) {
             QProcess host;
             host.start(QCoreApplication::applicationFilePath(), {"--exiting-host", code});
             QVERIFY(host.waitForReadyRead(5000));
