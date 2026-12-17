@@ -123,6 +123,15 @@ public:
     void unwatch_keys(const QString &watcher) override {
         hooks_.with_engine([&](Engine &engine, Events &) { engine.unwatch_keys(watcher.toStdString()); });
     }
+    void claim_keys(const QString &watcher, const std::vector<std::pair<QStringList, quint32>> &keys) override {
+        std::vector<std::pair<Modifiers, uint32_t>> parsed;
+        for (const auto &[names, vk] : keys) {
+            const auto modifiers = Modifiers::parse(modifier_names(names));
+            if (!modifiers) throw std::invalid_argument(("unknown modifier in " + names.join(", ")).toStdString());
+            parsed.emplace_back(*modifiers, vk);
+        }
+        hooks_.with_engine([&](Engine &engine, Events &) { engine.claim_keys(watcher.toStdString(), std::move(parsed)); });
+    }
     void watch_mouse(const QString &watcher) override {
         hooks_.with_engine([&](Engine &engine, Events &) { engine.watch_mouse(watcher.toStdString()); });
     }
@@ -210,6 +219,14 @@ InputHubEvent to_hub_event(const input::Event &event) {
         out.value = static_cast<int>(event.vk);
         out.flag = event.pressed;
         break;
+    case Event::Kind::ClaimedKey:
+        out.kind = InputHubEvent::ClaimedKey;
+        out.text = QString::fromStdString(event.text);
+        out.value = static_cast<int>(event.vk);
+        out.flag = event.pressed;
+        out.repeat = event.repeat;
+        out.modifiers = to_qt(event.modifiers.names());
+        break;
     case Event::Kind::MouseButton:
     case Event::Kind::MouseCaptured:
         out.kind = event.kind == Event::Kind::MouseCaptured ? InputHubEvent::MouseCaptured : InputHubEvent::MouseButton;
@@ -262,6 +279,7 @@ void InputHub::dispatch(const InputHubEvent &event) {
     case InputHubEvent::Hotkey: emit hotkey(event.text); break;
     case InputHubEvent::Wheel: emit wheel(event.text, event.x, event.y, event.value, event.flag); break;
     case InputHubEvent::Key: emit key(event.text, event.value, event.flag); break;
+    case InputHubEvent::ClaimedKey: emit claimed_key(event.text, event.value, event.flag, event.modifiers, event.repeat); break;
     case InputHubEvent::Foreground: emit foreground(event.hwnd); break;
     case InputHubEvent::MouseButton:
         emit mouse_button(event.text, QString(input::button_name(static_cast<input::Button>(event.value))), event.flag, event.x, event.y);

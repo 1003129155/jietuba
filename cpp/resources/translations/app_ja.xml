@@ -3183,6 +3183,10 @@ Replace it?</source>
         <translation>外側をクリックしたら閉じる</translation>
     </message>
     <message>
+        <source>Don't Take Focus</source>
+        <translation>フォーカスを奪わない</translation>
+    </message>
+    <message>
         <source>Move to Top After Paste</source>
         <translation>貼り付け後に先頭へ移動</translation>
     </message>

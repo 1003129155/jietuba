@@ -2,6 +2,7 @@
 #include "core/input_hub.h"
 #include <QPoint>
 #include <QStringList>
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -10,6 +11,11 @@
 class StubHubNative : public jietuba::InputHubNative {
 public:
     QStringList mouse_watchers;
+    QStringList foreground_watchers;
+    // The current key claim: who holds it and the (modifiers, virtual key) pairs.
+    QString key_claimant;
+    std::vector<std::pair<QStringList, quint32>> claimed_keys;
+    int claims_made = 0;
     std::optional<QPoint> pointer;
     std::optional<jietuba::InputHubEvent> next_event() override { return std::nullopt; }
     void close() override {}
@@ -28,13 +34,23 @@ public:
     void unwatch_wheel(const QString &) override {}
     void watch_keys(const QString &, const std::vector<quint32> &) override {}
     void unwatch_keys(const QString &) override {}
+    void claim_keys(const QString &watcher, const std::vector<std::pair<QStringList, quint32>> &keys) override {
+        key_claimant = keys.empty() ? QString() : watcher;
+        claimed_keys = keys;
+        if (!keys.empty()) ++claims_made;
+    }
+    bool claims(const QStringList &modifiers, quint32 vk) const {
+        return std::find(claimed_keys.begin(), claimed_keys.end(), std::make_pair(modifiers, vk)) != claimed_keys.end();
+    }
     void watch_mouse(const QString &watcher) override {
         if (!mouse_watchers.contains(watcher)) mouse_watchers << watcher;
     }
     void unwatch_mouse(const QString &watcher) override { mouse_watchers.removeAll(watcher); }
     std::optional<QPoint> take_pointer(const QString &) override { return std::exchange(pointer, std::nullopt); }
-    void watch_foreground(const QString &) override {}
-    void unwatch_foreground(const QString &) override {}
+    void watch_foreground(const QString &watcher) override {
+        if (!foreground_watchers.contains(watcher)) foreground_watchers << watcher;
+    }
+    void unwatch_foreground(const QString &watcher) override { foreground_watchers.removeAll(watcher); }
     bool hooks_installed() override { return false; }
     void set_test_marker(quintptr) override {}
 };
@@ -66,6 +82,28 @@ struct StubHub {
         event.flag = pressed;
         event.x = at.x();
         event.y = at.y();
+        hub->dispatch(event);
+    }
+    // A key the claim took; vk is a Windows virtual key.
+    void claimed_key(quint32 vk, bool pressed, const QStringList &modifiers = {}, bool repeat = false, const QString &to = {}) {
+        jietuba::InputHubEvent event;
+        event.kind = jietuba::InputHubEvent::ClaimedKey;
+        event.text = to.isEmpty() ? watcher : to;
+        event.value = static_cast<int>(vk);
+        event.flag = pressed;
+        event.modifiers = modifiers;
+        event.repeat = repeat;
+        hub->dispatch(event);
+    }
+    // A press and its release.
+    void tap(quint32 vk, const QStringList &modifiers = {}) {
+        claimed_key(vk, true, modifiers);
+        claimed_key(vk, false, modifiers);
+    }
+    void foreground(quintptr hwnd) {
+        jietuba::InputHubEvent event;
+        event.kind = jietuba::InputHubEvent::Foreground;
+        event.hwnd = hwnd;
         hub->dispatch(event);
     }
 };

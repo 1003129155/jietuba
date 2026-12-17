@@ -18,12 +18,16 @@ constexpr uint32_t RWIN = 0x5C;
 constexpr uint32_t KEY_V = 0x56;
 constexpr uint32_t KEY_S = 0x53;
 constexpr uint32_t KEY_J = 0x4A;
+constexpr uint32_t KEY_DOWN = 0x28;
+constexpr uint32_t KEY_RETURN = 0x0D;
 
 struct FakePlatform : Platform {
     std::set<uint32_t> held;
     int masks = 0;
     std::optional<std::string> mask_error;
+    bool own_foreground = false;
     bool key_held(uint32_t vk) const override { return held.count(vk) != 0; }
+    bool foreground_is_own() const override { return own_foreground; }
     std::optional<std::string> mask_menu() override {
         ++masks;
         return mask_error;
@@ -96,6 +100,17 @@ Rig hotkey_rig() {
     Rig rig;
     if (!rig.engine.bind_hotkey("clipboard", Modifiers::WIN, KEY_V)) qFatal("bind failed");
     return rig;
+}
+
+// The clipboard window's claim: Down alone and with Shift, Enter alone.
+Rig claim_rig() {
+    Rig rig;
+    rig.engine.claim_keys("clipboard", {{Modifiers(), KEY_DOWN}, {Modifiers::SHIFT, KEY_DOWN}, {Modifiers(), KEY_RETURN}});
+    return rig;
+}
+
+Event claimed(uint32_t vk, bool pressed, Modifiers modifiers = {}, bool repeat = false) {
+    return Event::claimed_key("clipboard", vk, pressed, modifiers, repeat);
 }
 
 Rig capture_rig() {
@@ -924,6 +939,120 @@ private slots:
         QVERIFY(!hub->native->dragging());
         QVERIFY(!hub->native->hooks_installed());
         jietuba::close_input_hub();
+    }
+    void claimedKeysGoToTheWindowWithTheirRepeatAndRelease() {
+        Rig rig = claim_rig();
+        QVERIFY(rig.engine.hooks_needed());
+        CHECK_RESULT(rig.key(KEY_DOWN, true), true, claimed(KEY_DOWN, true));
+        CHECK_RESULT(rig.key(KEY_DOWN, true), true, claimed(KEY_DOWN, true, {}, true));
+        CHECK_RESULT(rig.key(KEY_DOWN, false), true, claimed(KEY_DOWN, false));
+        rig.key(LSHIFT, true);
+        CHECK_RESULT(rig.key(KEY_DOWN, true), true, claimed(KEY_DOWN, true, Modifiers::SHIFT));
+        CHECK_RESULT(rig.key(KEY_DOWN, false), true, claimed(KEY_DOWN, false, Modifiers::SHIFT));
+        rig.key(LSHIFT, false);
+        // Only the exact combinations: Ctrl+Down and other keys stay with the foreground program.
+        rig.key(LCTRL, true);
+        CHECK_RESULT(rig.key(KEY_DOWN, true), false);
+        CHECK_RESULT(rig.key(KEY_DOWN, false), false);
+        rig.key(LCTRL, false);
+        CHECK_RESULT(rig.key(KEY_J, true), false);
+        CHECK_RESULT(rig.key(KEY_J, false), false);
+        rig.engine.claim_keys("clipboard", {});
+        QVERIFY(!rig.engine.hooks_needed());
+        CHECK_RESULT(rig.key(KEY_DOWN, true), false);
+    }
+
+    void theClaimTakesInjectedKeysButLeavesEarlierAndOwnKeys() {
+        Rig rig = claim_rig();
+        // Remote-control tools inject what is typed.
+        CHECK_RESULT(rig.raw_key(KeyInput{KEY_RETURN, true, true}), true, claimed(KEY_RETURN, true));
+        CHECK_RESULT(rig.raw_key(KeyInput{KEY_RETURN, false, true}), true, claimed(KEY_RETURN, false));
+        // The paste's Ctrl+V is no claimed combination.
+        rig.key(LCTRL, true);
+        CHECK_RESULT(rig.raw_key(KeyInput{KEY_V, true, true}), false);
+        CHECK_RESULT(rig.raw_key(KeyInput{KEY_V, false, true}), false);
+        rig.key(LCTRL, false);
+        // Down before the claim: its press went to the foreground program, which keeps its repeat and release.
+        rig.engine.claim_keys("clipboard", {});
+        rig.key(KEY_DOWN, true);
+        rig.engine.claim_keys("clipboard", {{Modifiers(), KEY_DOWN}});
+        CHECK_RESULT(rig.key(KEY_DOWN, true), false);
+        CHECK_RESULT(rig.key(KEY_DOWN, false), false);
+        // A window of this process in front gets its keys itself.
+        rig.platform.own_foreground = true;
+        CHECK_RESULT(rig.key(KEY_DOWN, true), false);
+        CHECK_RESULT(rig.key(KEY_DOWN, false), false);
+    }
+
+    void endingTheClaimStillSwallowsThePendingRelease() {
+        Rig rig = claim_rig();
+        CHECK_RESULT(rig.key(KEY_RETURN, true), true, claimed(KEY_RETURN, true));
+        rig.engine.claim_keys("clipboard", {});
+        QVERIFY2(rig.engine.hooks_needed(), "the release is still due");
+        CHECK_RESULT(rig.key(KEY_RETURN, true), true);
+        CHECK_RESULT(rig.key(KEY_RETURN, false), true);
+        QVERIFY(!rig.engine.hooks_needed());
+        // Failure drops the claim and anything pending.
+        Rig failing = claim_rig();
+        failing.key(KEY_DOWN, true);
+        failing.with([](Engine &engine, Events &events) { engine.fail("test", events); });
+        QVERIFY(!failing.engine.hooks_needed());
+        CHECK_RESULT(failing.key(KEY_DOWN, false), false);
+        CHECK_RESULT(failing.key(KEY_DOWN, true), false);
+    }
+
+    void hotkeysComeBeforeTheClaimAndModifiersAreNeverClaimed() {
+        Rig rig = hotkey_rig();
+        rig.engine.claim_keys("clipboard", {{Modifiers::WIN, KEY_V}, {Modifiers(), LSHIFT}, {Modifiers(), 0x10}});
+        rig.key(LWIN, true);
+        CHECK_RESULT(rig.key(KEY_V, true), true, clipboard_hotkey());
+        CHECK_RESULT(rig.key(KEY_V, false), true);
+        rig.key(LWIN, false);
+        CHECK_RESULT(rig.key(LSHIFT, true), false);
+        CHECK_RESULT(rig.key(LSHIFT, false), false);
+        rig.engine.unbind_hotkey("clipboard");
+        rig.engine.claim_keys("clipboard", {{Modifiers(), LSHIFT}});
+        QVERIFY2(!rig.engine.hooks_needed(), "a claim of modifiers alone is no claim");
+    }
+
+    void aClaimWithAltKeepsItsReleaseFromOpeningTheMenu() {
+        Rig rig;
+        rig.engine.claim_keys("clipboard", {{Modifiers::ALT, KEY_S}});
+        rig.key(LALT, true);
+        CHECK_RESULT(rig.key(KEY_S, true), true, claimed(KEY_S, true, Modifiers::ALT));
+        CHECK_RESULT(rig.key(KEY_S, false), true, claimed(KEY_S, false, Modifiers::ALT));
+        QVERIFY(!rig.key(LALT, false).first);
+        QCOMPARE(rig.platform.masks, 1);
+    }
+
+    void aClaimedKeyKeepsItsModifiersFromActingAlone() {
+        // A lone Shift or Ctrl would switch the input method of the program in front.
+        Rig rig;
+        rig.engine.claim_keys("clipboard", {{Modifiers::SHIFT, KEY_DOWN}, {Modifiers::CTRL, KEY_J}});
+        rig.key(LSHIFT, true);
+        CHECK_RESULT(rig.key(KEY_DOWN, true), true, claimed(KEY_DOWN, true, Modifiers::SHIFT));
+        CHECK_RESULT(rig.key(KEY_DOWN, false), true, claimed(KEY_DOWN, false, Modifiers::SHIFT));
+        QVERIFY(!rig.key(LSHIFT, false).first);
+        QCOMPARE(rig.platform.masks, 1);
+        rig.key(LCTRL, true);
+        rig.key(KEY_J, true);
+        rig.key(KEY_J, false);
+        QVERIFY(!rig.key(LCTRL, false).first);
+        QCOMPARE(rig.platform.masks, 2);
+        // A Shift tap of the user's own stays as it is.
+        rig.key(LSHIFT, true);
+        rig.key(LSHIFT, false);
+        QCOMPARE(rig.platform.masks, 2);
+    }
+
+    void claimedKeysReachTheHub() {
+        const auto converted = jietuba::to_hub_event(claimed(KEY_DOWN, true, Modifiers::SHIFT, true));
+        QCOMPARE(converted.kind, jietuba::InputHubEvent::ClaimedKey);
+        QCOMPARE(converted.text, QString("clipboard"));
+        QCOMPARE(converted.value, int(KEY_DOWN));
+        QVERIFY(converted.flag);
+        QVERIFY(converted.repeat);
+        QCOMPARE(converted.modifiers, QStringList{"shift"});
     }
 };
 

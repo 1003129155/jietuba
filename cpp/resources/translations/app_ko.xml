@@ -3162,6 +3162,10 @@ Replace it?</source>
         <translation>바깥 클릭 시 닫기</translation>
     </message>
     <message>
+        <source>Don't Take Focus</source>
+        <translation>포커스 가져오지 않기</translation>
+    </message>
+    <message>
         <source>Move to Top After Paste</source>
         <translation>붙여넣기 후 맨 위로 이동</translation>
     </message>

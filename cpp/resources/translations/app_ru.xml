@@ -3237,6 +3237,10 @@ Replace it?</source>
             <translation>Закрывать по клику вне окна</translation>
         </message>
         <message>
+            <source>Don't Take Focus</source>
+            <translation>Не забирать фокус</translation>
+        </message>
+        <message>
             <source>Move to Top After Paste</source>
             <translation>Поднимать после вставки</translation>
         </message>

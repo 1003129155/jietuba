@@ -32,6 +32,8 @@ public:
     std::optional<qint64> current_group_id;
     bool auto_paste_enabled = true;
     bool paste_with_html = true;
+    // The program pasted into keeps the focus while the window is open: an input method there may still be composing.
+    bool target_keeps_focus = false;
 
     void load_settings();
     void set_paste_with_html(bool enabled);

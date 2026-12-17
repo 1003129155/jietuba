@@ -10,6 +10,7 @@
 #include "clipboard/ui/widgets/item_drag.h"
 #include "clipboard/ui/widgets/selection_bar.h"
 #include "clipboard/ui/widgets/quick_edit_popup.h"
+#include "clipboard/ui/windows/no_activate.h"
 #include "core/i18n.h"
 #include "core/platform_utils.h"
 #include "core/ui_scale.h"
@@ -44,6 +45,10 @@
 #include <windows.h>
 
 using namespace clipboard_test;
+
+// Fake windows in front: the one the clipboard window opened over, and another one.
+constexpr quintptr FOCUS_HOST = 0x4242;
+constexpr quintptr OTHER_WINDOW = 0x7777;
 
 // 手势测试只记录拖动请求，避免在离屏 CI 中进入系统拖放循环。
 class DragRecorderWindow : public ClipboardWindow {
@@ -161,6 +166,16 @@ class ClipboardWindowTests : public QObject {
 
     static QList<PinWindow *> pins() { return PinManager::instance()->get_all_pins(); }
 
+    // Opened with Don't Take Focus on; host is the window in front, nullopt when none can keep the focus.
+    ClipboardWindow *open_without_focus(StubHub &stub, std::optional<quintptr> host = FOCUS_HOST) {
+        env_.config->set_clipboard_no_activate(true);
+        no_activate::set_focus_host_for_test([host] { return host; });
+        window_ = std::make_unique<ClipboardWindow>();
+        window_->set_input_hub(stub.hub.get());
+        window_->show();
+        return window_.get();
+    }
+
 private slots:
     void initTestCase() {
         QVERIFY(env_.init(this));
@@ -172,6 +187,7 @@ private slots:
         QVERIFY(env_.fresh_database());
         env_.config->set_clipboard_close_after_paste(false);
         env_.config->set_clipboard_close_on_click_outside(false);
+        env_.config->set_clipboard_no_activate(false);
         env_.config->set_clipboard_auto_paste(true);
         env_.config->set_clipboard_move_to_top_on_paste(true);
         env_.config->set_clipboard_show_metadata(true);
@@ -191,6 +207,7 @@ private slots:
         QTest::qWait(80);
         if (window_) window_->close();
         window_.reset();
+        no_activate::set_focus_host_for_test({});
         if (auto *dialog = get_existing_manage_dialog()) {
             dialog->hide();
             destroy_manage_dialog();
@@ -352,6 +369,217 @@ private slots:
         QVERIFY(stub.native->mouse_watchers.isEmpty());
         target.activateWindow();
         QTRY_VERIFY(!window->isVisible());
+    }
+
+    void withoutDontTakeFocusTheWindowOpensAsBefore() {
+        const auto ids = add_texts({"a"});
+        StubHub stub(ClipboardWindow::KEY_WATCHER);
+        no_activate::set_focus_host_for_test([] { return std::optional<quintptr>(FOCUS_HOST); });
+        window_ = std::make_unique<ClipboardWindow>();
+        window_->set_input_hub(stub.hub.get());
+        window_->show();
+        QVERIFY(!window_->shows_without_focus());
+        QTRY_VERIFY(window_->isActiveWindow());
+        QCOMPARE(stub.native->claims_made, 0);
+        QVERIFY(stub.native->mouse_watchers.isEmpty());
+        QVERIFY(stub.native->foreground_watchers.isEmpty());
+        QVERIFY(!window_->testAttribute(Qt::WA_AlwaysShowToolTips));
+        click(ids[0]);
+        QTRY_COMPARE(env_.kept_focus, QList<bool>{false});
+    }
+
+    void withNothingToKeepTheFocusTheWindowTakesIt() {
+        add_texts({"a"});
+        StubHub stub(ClipboardWindow::KEY_WATCHER);
+        // No window in front, one of this program, or one with higher rights.
+        auto *window = open_without_focus(stub, std::nullopt);
+        QVERIFY(!window->shows_without_focus());
+        window->hide();
+        // Over a capture the capture keeps its keys.
+        QWidget capture;
+        capture.show();
+        window->winId();
+        window->windowHandle()->setTransientParent(capture.windowHandle());
+        no_activate::set_focus_host_for_test([] { return std::optional<quintptr>(FOCUS_HOST); });
+        window->show();
+        QVERIFY(!window->shows_without_focus());
+        window->hide();
+        window->windowHandle()->setTransientParent(nullptr);
+        QCOMPARE(stub.native->claims_made, 0);
+    }
+
+    void theClaimHoldsTheKeysTheWindowUses() {
+        const QList<KeyBinding> bindings{{Qt::Key_F, Qt::ControlModifier}, {Qt::Key_Tab, Qt::NoModifier}, {Qt::Key_Semicolon, Qt::ControlModifier}};
+        const auto keys = no_activate::claimed_keys(bindings);
+        const auto claims = [&keys](const QStringList &modifiers, quint32 vk) {
+            return std::find(keys.begin(), keys.end(), std::make_pair(modifiers, vk)) != keys.end();
+        };
+        for (quint32 vk : {quint32(VK_UP), quint32(VK_DOWN), quint32(VK_LEFT), quint32(VK_RIGHT), quint32(VK_RETURN), quint32(VK_ESCAPE),
+                           quint32(VK_SPACE), quint32(VK_TAB), quint32(VK_DELETE), quint32(VK_BACK), quint32('A'), quint32('Z'), quint32('1'),
+                           quint32(VK_NUMPAD5), quint32(VK_OEM_COMMA)}) {
+            QVERIFY2(claims({}, vk), qPrintable(QString::number(vk, 16)));
+            QVERIFY2(claims({"shift"}, vk), qPrintable(QString::number(vk, 16)));
+        }
+        QVERIFY2(claims({"ctrl"}, 'F'), "the search key");
+        QVERIFY2(!claims({"ctrl"}, VK_OEM_1), "a binding on a key without a fixed code stays out");
+        // Function, system, modifier and media keys and other combinations stay with the program in front.
+        for (quint32 vk : {quint32(VK_F1), quint32(VK_F2), quint32(VK_SNAPSHOT), quint32(VK_LWIN), quint32(VK_SHIFT), quint32(VK_CONTROL),
+                           quint32(VK_MENU), quint32(VK_CAPITAL), quint32(VK_VOLUME_UP), quint32(VK_APPS)})
+            QVERIFY2(!claims({}, vk), qPrintable(QString::number(vk, 16)));
+        QVERIFY(!claims({"ctrl"}, 'V'));
+        QVERIFY(!claims({"alt"}, VK_TAB));
+    }
+
+    void aClaimedKeyBecomesTheEventAFocusedWindowGets() {
+        const auto down = no_activate::key_event(VK_DOWN, true, {"shift"}, true);
+        QVERIFY(down);
+        QCOMPARE(down->type(), QEvent::KeyPress);
+        QCOMPARE(down->key(), int(Qt::Key_Down));
+        QCOMPARE(down->modifiers(), Qt::KeyboardModifiers(Qt::ShiftModifier));
+        QVERIFY(down->isAutoRepeat());
+        const auto search = no_activate::key_event('F', false, {"ctrl"}, false);
+        QCOMPARE(search->type(), QEvent::KeyRelease);
+        QCOMPARE(search->key(), int(Qt::Key_F));
+        QCOMPARE(search->modifiers(), Qt::KeyboardModifiers(Qt::ControlModifier));
+        QVERIFY(search->text().isEmpty());
+        QCOMPARE(no_activate::key_event(VK_TAB, true, {"shift"}, false)->key(), int(Qt::Key_Backtab));
+        const auto keypad = no_activate::key_event(VK_NUMPAD3, true, {}, false);
+        QCOMPARE(keypad->key(), int(Qt::Key_3));
+        QCOMPARE(keypad->modifiers(), Qt::KeyboardModifiers(Qt::KeypadModifier));
+        const auto letter = no_activate::key_event('Q', true, {}, false);
+        QCOMPARE(letter->key(), int(Qt::Key_Q));
+        QVERIFY2(!letter->text().isEmpty(), "letters type in the layout of the program in front");
+        // A shifted digit is named by what it types, so it is no direct pick.
+        const auto shifted = no_activate::key_event('1', true, {"shift"}, false);
+        QCOMPARE(shifted->text().size(), 1);
+        QCOMPARE(shifted->key(), int(shifted->text().at(0).toUpper().unicode()));
+        QVERIFY(!no_activate::key_event(VK_LAUNCH_MAIL, true, {}, false));
+    }
+
+    // Desktop: the offscreen platform activates every window it shows.
+    void withDontTakeFocusTheProgramInFrontKeepsTheFocus() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        const auto ids = add_texts({"older", "newer"});
+        StubHub stub(ClipboardWindow::KEY_WATCHER);
+        const auto hide_first = qScopeGuard([this] { if (window_) window_->hide(); });
+        auto *window = open_without_focus(stub);
+        QVERIFY(window->shows_without_focus());
+        QTest::qWait(50);
+        QVERIFY(!window->isActiveWindow());
+        const auto hwnd = reinterpret_cast<HWND>(window->winId());
+        QVERIFY(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_NOACTIVATE);
+        QCOMPARE(SendMessageW(hwnd, WM_MOUSEACTIVATE, reinterpret_cast<WPARAM>(hwnd), MAKELPARAM(HTCLIENT, WM_LBUTTONDOWN)), LRESULT(MA_NOACTIVATE));
+        QVERIFY(window->testAttribute(Qt::WA_AlwaysShowToolTips));
+        QCOMPARE(stub.native->key_claimant, QString(ClipboardWindow::KEY_WATCHER));
+        QVERIFY(stub.native->claims({}, VK_DOWN));
+        QVERIFY(stub.native->claims({"ctrl"}, 'F'));
+        QVERIFY(stub.native->mouse_watchers.contains(ClipboardWindow::NO_ACTIVATE_WATCHER));
+        QVERIFY(stub.native->foreground_watchers.contains(ClipboardWindow::NO_ACTIVATE_WATCHER));
+
+        // Claimed keys work the list as typed keys do.
+        stub.tap(VK_DOWN);
+        QTRY_COMPARE(window->selection_manager->cursor_id(), std::optional<qint64>(ids[1]));
+        stub.tap(VK_DOWN);
+        QTRY_COMPARE(window->selection_manager->cursor_id(), std::optional<qint64>(ids[0]));
+        stub.tap('1', {"shift"});
+        QTest::qWait(50);
+        QVERIFY2(window->isVisible(), "Shift+1 picks nothing, as in a focused window");
+        stub.tap(VK_UP, {"shift"});
+        QTRY_VERIFY(window->selection_manager->has_marks());
+        stub.tap(VK_ESCAPE);
+        QTRY_VERIFY(!window->selection_manager->has_marks());
+        QVERIFY(window->isVisible());
+        stub.tap(VK_ESCAPE);
+        QTRY_VERIFY(!window->isVisible());
+
+        QVERIFY(!window->shows_without_focus());
+        QVERIFY(stub.native->key_claimant.isEmpty());
+        QVERIFY(!(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_NOACTIVATE));
+        QVERIFY(!window->testAttribute(Qt::WA_AlwaysShowToolTips));
+        QVERIFY(stub.native->mouse_watchers.isEmpty());
+        QVERIFY(stub.native->foreground_watchers.isEmpty());
+
+        // The program in front kept the focus, so a composition of its input method would take the paste's keys.
+        window->show();
+        stub.tap('1');
+        QTRY_COMPARE(env_.kept_focus, QList<bool>{true});
+    }
+
+    void leavingTheWindowWithoutFocusFollowsCloseWhenClickingOutside() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        add_texts({"a"});
+        StubHub stub(ClipboardWindow::KEY_WATCHER);
+        const auto hide_first = qScopeGuard([this] { if (window_) window_->hide(); });
+        auto *window = open_without_focus(stub);
+        QVERIFY(window->claims_keys());
+        const QString watcher = ClipboardWindow::NO_ACTIVATE_WATCHER;
+        const auto outside = [window] { return window->frameGeometry().bottomRight() + QPoint(30, 30); };
+        // Kept open: the keys go back to the program in front, and a click on the window takes them again.
+        stub.button(0, true, outside(), watcher);
+        QTRY_VERIFY(!window->claims_keys());
+        QVERIFY(window->isVisible());
+        QVERIFY(stub.native->key_claimant.isEmpty());
+        stub.button(0, true, window->frameGeometry().center(), watcher);
+        QTRY_VERIFY(window->claims_keys());
+        // Switching back to the program it opened over is not leaving; switching to another one is.
+        stub.foreground(FOCUS_HOST);
+        QTest::qWait(50);
+        QVERIFY(window->claims_keys());
+        stub.foreground(OTHER_WINDOW);
+        QTRY_VERIFY(!window->claims_keys());
+        QVERIFY(window->isVisible());
+
+        env_.config->set_clipboard_close_on_click_outside(true);
+        stub.button(0, true, window->frameGeometry().center(), watcher);
+        QTRY_VERIFY(window->claims_keys());
+        stub.foreground(OTHER_WINDOW);
+        QTRY_VERIFY(!window->isVisible());
+        window->show();
+        QVERIFY(window->claims_keys());
+        stub.button(0, true, outside(), watcher);
+        QTRY_VERIFY(!window->isVisible());
+        QVERIFY(stub.native->key_claimant.isEmpty());
+        QVERIFY(stub.native->mouse_watchers.isEmpty());
+    }
+
+    void typingIntoAFieldGivesTheWindowTheFocus() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        add_texts({"a"});
+        StubHub stub(ClipboardWindow::KEY_WATCHER);
+        const auto hide_first = qScopeGuard([this] { if (window_) window_->hide(); });
+        auto *window = open_without_focus(stub);
+        QVERIFY(window->shows_without_focus());
+        QVERIFY(window->controller->target_keeps_focus);
+        stub.tap('F', {"ctrl"});
+        QTRY_VERIFY(!window->shows_without_focus());
+        QVERIFY(stub.native->key_claimant.isEmpty());
+        QCOMPARE(window->focusWidget(), static_cast<QWidget *>(window->search_input));
+        QTRY_VERIFY(window->isActiveWindow());
+        QVERIFY2(!window->controller->target_keeps_focus, "the program in front lost the focus, and its composition with it");
+        // A window of this program in front never keeps the focus.
+        no_activate::set_focus_host_for_test({});
+        QVERIFY(!no_activate::focus_host());
+        no_activate::set_focus_host_for_test([] { return std::optional<quintptr>(FOCUS_HOST); });
+        window->hide();
+
+        // A click into the search box; a click beside it keeps the program in front.
+        window->show();
+        QVERIFY(window->shows_without_focus());
+        QTest::mouseClick(window->search_icon, Qt::LeftButton);
+        QTest::qWait(50);
+        QVERIFY(window->shows_without_focus());
+        QTest::mouseClick(window->search_input, Qt::LeftButton);
+        QTRY_VERIFY(!window->shows_without_focus());
+        window->hide();
+
+        // Without the hook the keys would stay with the program in front.
+        window->show();
+        QVERIFY(window->shows_without_focus());
+        jietuba::InputHubEvent failure;
+        failure.kind = jietuba::InputHubEvent::Failure;
+        failure.text = "hook removed";
+        stub.hub->dispatch(failure);
+        QTRY_VERIFY(!window->shows_without_focus());
     }
 
     void textDragExportsUtf8FileWithoutChangingHistory() {
@@ -1160,6 +1388,10 @@ private slots:
         QVERIFY(!env_.config->get_clipboard_close_on_click_outside());
         panel->close_on_click_outside_switch->click();
         QVERIFY(env_.config->get_clipboard_close_on_click_outside());
+        QVERIFY(!panel->no_activate_switch->isChecked());
+        panel->no_activate_switch->click();
+        QVERIFY(env_.config->get_clipboard_no_activate());
+        QVERIFY2(!window->shows_without_focus(), "the open window keeps how it opened");
         panel->paste_html_switch->click();
         QVERIFY(!window->controller->paste_with_html);
 

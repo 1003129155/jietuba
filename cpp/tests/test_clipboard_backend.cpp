@@ -36,6 +36,7 @@
 #endif
 #include <cstring>
 #include <windows.h>
+#include <imm.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <atomic>
@@ -780,6 +781,21 @@ private slots:
         for (qsizetype i = 0; i < events.size(); ++i) {
             QCOMPARE(std::make_pair(events[i].vk, events[i].up), order[i]);
             if (i > 0) QVERIFY2(events[i].at - events[i - 1].at >= 9, qPrintable(QString::number(events[i].at - events[i - 1].at)));
+        }
+    }
+
+    void endingACompositionKeepsTheInputMethodsState() {
+        const HWND edit = CreateWindowExW(0, L"EDIT", L"", WS_OVERLAPPEDWINDOW, 0, 0, 200, 80, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        QVERIFY(edit);
+        const auto destroy = qScopeGuard([edit] { DestroyWindow(edit); });
+        const HIMC context = ImmGetContext(edit);
+        const auto release = qScopeGuard([edit, context] { if (context) ImmReleaseContext(edit, context); });
+        if (!context) QSKIP("no input method context on this system");
+        for (const BOOL open : {TRUE, FALSE}) {
+            ImmSetOpenStatus(context, open);
+            const BOOL before = ImmGetOpenStatus(context);
+            end_composition(reinterpret_cast<Hwnd>(edit));
+            QCOMPARE(ImmGetOpenStatus(context), before);
         }
     }
 

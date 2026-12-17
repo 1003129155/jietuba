@@ -23,6 +23,11 @@ struct Win32Platform final : Platform {
         mask_requested = true;
         return std::nullopt;
     }
+    bool foreground_is_own() const override {
+        DWORD pid = 0;
+        if (HWND foreground = GetForegroundWindow()) GetWindowThreadProcessId(foreground, &pid);
+        return pid == GetCurrentProcessId();
+    }
 };
 
 // An unassigned key pressed and released keeps the next released Win/Alt from opening its

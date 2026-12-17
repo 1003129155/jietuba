@@ -10,6 +10,7 @@
 #include "clipboard/ui/widgets/item_drag.h"
 #include "clipboard/ui/widgets/preview_popup.h"
 #include "clipboard/ui/widgets/selection_bar.h"
+#include "clipboard/ui/windows/no_activate.h"
 #include "clipboard/ui/windows/pin_window.h"
 #include "core/constants.h"
 #include "core/data_location.h"
@@ -23,6 +24,7 @@
 #include "ui/dialogs.h"
 #include "ui/fluent_lite/inputs.h"
 #include "ui/fluent_lite/theme.h"
+#include <QAbstractSpinBox>
 #include <QApplication>
 #include <QCalendarWidget>
 #include <QCloseEvent>
@@ -47,6 +49,7 @@
 #include <QStyle>
 #include <QUrl>
 #include <QWheelEvent>
+#include <QWindow>
 
 namespace jietuba::clipboard {
 namespace {
@@ -204,6 +207,7 @@ ClipboardWindow::ClipboardWindow(QWidget *parent)
 }
 
 ClipboardWindow::~ClipboardWindow() {
+    end_no_activate();
     watch_outside_clicks(false);
     ShortcutManager::instance()->unregister_handler(shortcut_handler_.get());
     PreviewPopup::instance()->set_display_enabled(false);
@@ -674,6 +678,7 @@ void ClipboardWindow::show_main_menu() {
     options.image_size = config->get_clipboard_image_size();
     options.close_after_paste = config->get_clipboard_close_after_paste();
     options.close_on_click_outside = config->get_clipboard_close_on_click_outside();
+    options.no_activate = config->get_clipboard_no_activate();
     options.paste_with_html = controller->paste_with_html;
     options.on_set_theme = [](const QString &name) { get_theme_manager()->set_theme(name); };
     options.on_set_font_size = [this](int size) { set_font_size(size); };
@@ -682,6 +687,8 @@ void ClipboardWindow::show_main_menu() {
     options.on_set_image_size = [this](const QString &size) { set_image_size(size); };
     options.on_toggle_close_after_paste = [this](bool checked) { config->set_clipboard_close_after_paste(checked); };
     options.on_toggle_close_on_click_outside = [this](bool checked) { config->set_clipboard_close_on_click_outside(checked); };
+    // Applies from the next opening: the window keeps how it opened.
+    options.on_toggle_no_activate = [this](bool checked) { config->set_clipboard_no_activate(checked); };
     options.on_toggle_paste_html = [this](bool checked) { controller->set_paste_with_html(checked); };
     options.on_add_item = [this] { on_add_item_clicked(); };
     options.on_clear_history = [this] { on_clear_clicked(); };
@@ -1586,6 +1593,8 @@ void ClipboardWindow::showEvent(QShowEvent *event) {
     frameless_.reset();
     selection_manager->reset();
     controller->on_window_show();
+    controller->target_keeps_focus = false;
+    begin_no_activate();
 
     QElapsedTimer timer;
     timer.start();
@@ -1658,6 +1667,7 @@ void ClipboardWindow::position_at_cursor() {
 void ClipboardWindow::hideEvent(QHideEvent *event) {
     // The preview is disabled first: a failure below or late key and hover events in the queue must not bring it back after the window hides.
     PreviewPopup::instance()->set_display_enabled(false);
+    end_no_activate();
     if (quick_edit_popup) quick_edit_popup->close_for_focus_loss();
     frameless_.reset();
     controller->on_window_hide();
@@ -1686,8 +1696,14 @@ void ClipboardWindow::closeEvent(QCloseEvent *event) {
 void ClipboardWindow::changeEvent(QEvent *event) {
     QWidget::changeEvent(event);
     if (event->type() != QEvent::ActivationChange) return;
-    if (isActiveWindow()) watch_outside_clicks(false);
-    else QTimer::singleShot(100, this, [this] { check_and_hide(); });
+    if (isActiveWindow()) {
+        // Activated after all (a menu closed onto it, say): from here on it behaves as a focused window.
+        controller->target_keeps_focus = false;
+        end_no_activate();
+        watch_outside_clicks(false);
+    } else {
+        QTimer::singleShot(100, this, [this] { check_and_hide(); });
+    }
 }
 
 bool ClipboardWindow::owns_window(const QWidget *window) const {
@@ -1725,9 +1741,134 @@ void ClipboardWindow::watch_outside_clicks(bool on) {
 
 void ClipboardWindow::on_global_press(const QPoint &global) {
     if (!watching_clicks_ || !isVisible()) return;
+    if (!press_is_inside(global)) hide();
+}
+
+bool ClipboardWindow::press_is_inside(const QPoint &global) const {
     for (const QWidget *window : QApplication::topLevelWidgets())
-        if (window->isVisible() && window->frameGeometry().contains(global) && owns_window(window)) return;
-    hide();
+        if (window->isVisible() && window->frameGeometry().contains(global) && owns_window(window)) return true;
+    return false;
+}
+
+// ==================== Showing without the focus ====================
+
+void ClipboardWindow::begin_no_activate() {
+    if (no_activate_ || !config->get_clipboard_no_activate()) return;
+    // Over a capture the window belongs to it, and the capture keeps its keys.
+    if (windowHandle() && windowHandle()->transientParent()) return;
+    const auto host = no_activate::focus_host();
+    if (!host) return;
+    no_activate_hub_ = hub_ ? hub_ : input_hub();
+    no_activate_ = true;
+    focus_host_ = *host;
+    focus_target_ = controller->foreground_tracker().target_hwnd();
+    controller->target_keeps_focus = true;
+    // Qt shows tooltips only over the active window.
+    setAttribute(Qt::WA_AlwaysShowToolTips, true);
+    no_activate::set_style(this, true);
+    // Queued: the events come from the hub's event thread.
+    no_activate_connections_ << connect(no_activate_hub_, &InputHub::claimed_key, this,
+                                        [this](const QString &watcher, int vk, bool pressed, const QStringList &modifiers, bool repeat) {
+                                            if (watcher == KEY_WATCHER) on_claimed_key(vk, pressed, modifiers, repeat);
+                                        }, Qt::QueuedConnection)
+                             << connect(no_activate_hub_, &InputHub::mouse_button, this,
+                                        [this](const QString &watcher, const QString &, bool pressed, int x, int y) {
+                                            if (watcher == NO_ACTIVATE_WATCHER && pressed) on_no_activate_press(QPoint(x, y));
+                                        }, Qt::QueuedConnection)
+                             << connect(no_activate_hub_, &InputHub::foreground, this, [this](quintptr hwnd) { on_no_activate_foreground(hwnd); }, Qt::QueuedConnection)
+                             // Without the hook the keys stay with the program in front; the window takes the focus instead.
+                             << connect(no_activate_hub_, &InputHub::failure, this, [this] { if (no_activate_ && isVisible()) take_focus(true); }, Qt::QueuedConnection);
+    no_activate_hub_->native->watch_mouse(NO_ACTIVATE_WATCHER);
+    no_activate_hub_->native->watch_foreground(NO_ACTIVATE_WATCHER);
+    press_follower_ = std::make_unique<no_activate::PressFollower>(this, [this] { follow_focus_widget(); });
+    claim_keys(true);
+    log_debug(T("剪贴板窗口不抢焦点打开，焦点留在 {hwnd}", {{"hwnd", static_cast<qulonglong>(focus_host_)}}), "Clipboard");
+}
+
+void ClipboardWindow::end_no_activate() {
+    if (!no_activate_) return;
+    claim_keys(false);
+    no_activate_ = false;
+    for (const auto &connection : std::as_const(no_activate_connections_)) disconnect(connection);
+    no_activate_connections_.clear();
+    press_follower_.reset();
+    if (no_activate_hub_) {
+        no_activate_hub_->native->unwatch_mouse(NO_ACTIVATE_WATCHER);
+        no_activate_hub_->native->unwatch_foreground(NO_ACTIVATE_WATCHER);
+    }
+    no_activate_hub_ = nullptr;
+    no_activate::set_style(this, false);
+    setAttribute(Qt::WA_AlwaysShowToolTips, false);
+}
+
+void ClipboardWindow::claim_keys(bool on) {
+    if (!no_activate_ || keys_claimed_ == on) return;
+    keys_claimed_ = on;
+    if (!no_activate_hub_) return;
+    const auto bindings = load_inapp_bindings({QUICK_EDIT_SHORTCUT, SEARCH_SHORTCUT});
+    no_activate_hub_->native->claim_keys(KEY_WATCHER, on ? no_activate::claimed_keys(bindings.values()) : std::vector<std::pair<QStringList, quint32>>{});
+}
+
+void ClipboardWindow::on_claimed_key(int vk, bool pressed, const QStringList &modifiers, bool repeat) {
+    if (!no_activate_ || !isVisible()) return;
+    const auto event = no_activate::key_event(static_cast<quint32>(vk), pressed, modifiers, repeat);
+    if (!event) return;
+    // Where Qt would send it with the focus: an open popup first, else the focused widget.
+    QWidget *receiver = QApplication::activePopupWidget();
+    if (receiver && receiver->focusWidget()) receiver = receiver->focusWidget();
+    if (!receiver) receiver = focusWidget() ? focusWidget() : this;
+    const QPointer<ClipboardWindow> self(this);
+    QCoreApplication::sendEvent(receiver, event.get());
+    if (self) follow_focus_widget();
+}
+
+void ClipboardWindow::on_no_activate_press(const QPoint &global) {
+    if (!no_activate_ || !isVisible()) return;
+    if (!press_is_inside(global)) {
+        if (keys_claimed_) leave_without_focus();
+        return;
+    }
+    if (keys_claimed_) return;
+    // Back in the window after leaving it: the keys come back as a click would have brought the focus.
+    const auto host = no_activate::focus_host();
+    if (!host) return;
+    focus_host_ = *host;
+    focus_target_ = controller->foreground_tracker().target_hwnd();
+    claim_keys(true);
+}
+
+void ClipboardWindow::on_no_activate_foreground(quintptr hwnd) {
+    if (!no_activate_ || !keys_claimed_ || !isVisible()) return;
+    // The paste brings its target forward; menus and dialogs of this program get their keys anyway.
+    if (!hwnd || hwnd == focus_host_ || hwnd == focus_target_ || no_activate::is_own_window(hwnd)) return;
+    leave_without_focus();
+}
+
+void ClipboardWindow::leave_without_focus() {
+    if (config->get_clipboard_close_on_click_outside() && !dragging_) {
+        hide();
+        return;
+    }
+    claim_keys(false);
+}
+
+void ClipboardWindow::follow_focus_widget() {
+    if (!no_activate_ || !isVisible()) return;
+    const QWidget *focus = focusWidget();
+    if (focus && (qobject_cast<const QLineEdit *>(focus) || qobject_cast<const QAbstractSpinBox *>(focus))) take_focus();
+}
+
+void ClipboardWindow::take_focus(bool claim_lost) {
+    if (!no_activate_) return;
+    no_activate::set_style(this, false);
+    // Until the window is in front the claim keeps the typing in it.
+    if (!no_activate::bring_forward(this) && !claim_lost) {
+        no_activate::set_style(this, true);
+        return;
+    }
+    controller->target_keeps_focus = false;
+    end_no_activate();
+    activateWindow();
 }
 
 bool ClipboardWindow::is_draggable_area(QObject *widget) const { return group_bar && group_bar->bar_widget && widget == group_bar->bar_widget; }
@@ -1795,6 +1936,14 @@ void ClipboardWindow::resizeEvent(QResizeEvent *event) {
     QWidget::resizeEvent(event);
     list_widget->viewport()->update();
     if (group_bar && group_bar->bar_widget) group_bar->refresh_buttons();
+}
+
+bool ClipboardWindow::nativeEvent(const QByteArray &event_type, void *message, qintptr *result) {
+    if (no_activate_ && no_activate::is_mouse_activate(event_type, message)) {
+        *result = no_activate::mouse_activate_result();
+        return true;
+    }
+    return QWidget::nativeEvent(event_type, message, result);
 }
 
 // ==================== Mouse gestures ====================

@@ -3186,6 +3186,10 @@ Replace it?</source>
         <translation>點擊視窗外時關閉</translation>
     </message>
     <message>
+        <source>Don't Take Focus</source>
+        <translation>不搶焦點</translation>
+    </message>
+    <message>
         <source>Move to Top After Paste</source>
         <translation>貼上後移到最前</translation>
     </message>

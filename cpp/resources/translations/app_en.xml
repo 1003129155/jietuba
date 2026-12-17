@@ -3088,6 +3088,10 @@ Replace it?</translation>
         <translation>Close When Clicking Outside</translation>
     </message>
     <message>
+        <source>Don't Take Focus</source>
+        <translation>Don't Take Focus</translation>
+    </message>
+    <message>
         <source>Move to Top After Paste</source>
         <translation>Move to Top After Paste</translation>
     </message>
