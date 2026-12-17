@@ -73,17 +73,19 @@ MSAAQuery controls(int slow_x, int slow_ms) {
     };
 }
 #ifdef Q_OS_WIN
+// A coverage run under full load can take seconds to start this executable or to get its answer.
+constexpr int host_wait_ms = 15000;
 // Starts this executable as a window host and returns the handles it prints.
-QJsonObject start_host(QProcess &host, const QString &kind) {
-    host.start(QCoreApplication::applicationFilePath(), {kind});
-    return host.waitForReadyRead(5000) ? QJsonDocument::fromJson(host.readLine()).object() : QJsonObject();
+QJsonObject start_host(QProcess &host, const QStringList &arguments) {
+    host.start(QCoreApplication::applicationFilePath(), arguments);
+    return host.waitForReadyRead(host_wait_ms) ? QJsonDocument::fromJson(host.readLine()).object() : QJsonObject();
 }
 // The hosts are this executable.
 QString host_program() { return QFileInfo(QCoreApplication::applicationFilePath()).fileName(); }
 // Accessibility clients on the desktop query a new window too; a host misbehaves only once armed.
 bool arm(QProcess &host) {
     host.write("arm\n");
-    return host.waitForReadyRead(5000) && host.readLine().trimmed() == "armed";
+    return host.waitForReadyRead(host_wait_ms) && host.readLine().trimmed() == "armed";
 }
 HWND window_of(const QJsonObject &windows, const char *key) {
     return reinterpret_cast<HWND>(static_cast<quintptr>(windows[key].toDouble()));
@@ -119,7 +121,7 @@ private slots:
 #ifdef Q_OS_WIN
     void anotherProcessScrollBarIsAnsweredFromTheWindows() {
         QProcess host;
-        const auto windows = start_host(host, "--scroll-bar-host");
+        const auto windows = start_host(host, {"--scroll-bar-host"});
         const HWND frame = window_of(windows, "frame"), bar = window_of(windows, "bar");
         RECT bar_rect{};
         QVERIFY(GetWindowRect(bar, &bar_rect));
@@ -138,8 +140,8 @@ private slots:
         QStringList reported;
         connect(&ElementExclusions::instance(), &ElementExclusions::troubled, &context, [&reported](const QString &program) { reported << program; });
         QProcess stuck_host, other_host;
-        const HWND stuck = window_of(start_host(stuck_host, "--stuck-host"), "frame");
-        const HWND other = window_of(start_host(other_host, "--scroll-bar-host"), "frame");
+        const HWND stuck = window_of(start_host(stuck_host, {"--stuck-host"}), "frame");
+        const HWND other = window_of(start_host(other_host, {"--scroll-bar-host"}), "frame");
         RECT stuck_rect{}, other_rect{};
         QVERIFY(GetWindowRect(stuck, &stuck_rect) && GetWindowRect(other, &other_rect));
         const auto stuck_id = reinterpret_cast<quintptr>(stuck), other_id = reinterpret_cast<quintptr>(other);
@@ -171,7 +173,7 @@ private slots:
     }
     void excludedProgramIsAnsweredFromItsWindowWithoutBeingRead() {
         QProcess host;
-        const HWND frame = window_of(start_host(host, "--stuck-host"), "frame");
+        const HWND frame = window_of(start_host(host, {"--stuck-host"}), "frame");
         RECT r{};
         QVERIFY(GetWindowRect(frame, &r));
         const auto id = reinterpret_cast<quintptr>(frame);
@@ -200,9 +202,7 @@ private slots:
         for (const auto &[code, expected] : {std::pair{QString("0"), QStringList{}}, std::pair{QString::number(0xFFFFFFFFu), QStringList{}},
                                              std::pair{QString::number(0xC0000005u), QStringList{host_program()}}}) {
             QProcess host;
-            host.start(QCoreApplication::applicationFilePath(), {"--exiting-host", code});
-            QVERIFY(host.waitForReadyRead(5000));
-            const HWND frame = window_of(QJsonDocument::fromJson(host.readLine()).object(), "frame");
+            const HWND frame = window_of(start_host(host, {"--exiting-host", code}), "frame");
             RECT r{};
             QVERIFY(GetWindowRect(frame, &r));
             const auto id = reinterpret_cast<quintptr>(frame);
