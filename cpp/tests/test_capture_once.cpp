@@ -28,6 +28,7 @@
 #include <QTimer>
 #include <QUuid>
 #include <QWindow>
+#include <algorithm>
 #include <memory>
 
 using namespace jietuba;
@@ -198,10 +199,15 @@ private slots:
             config->set_screenshot_save_original_enabled(false);
         });
         main_app_->start_capture(area_capture("quick_save", QRect(10, 10, 90, 70)));
-        QTRY_COMPARE_WITH_TIMEOUT(QDir(folder.path()).entryList(QDir::Files).size(), 2, 10000);
-        const auto names = QDir(folder.path()).entryList(QDir::Files);
-        QCOMPARE(names.filter("_original").size(), 1);
-        for (const auto &name : names) QCOMPARE(QImage(QDir(folder.path()).filePath(name)).size(), QSize(90, 70));
+        // The original's name is taken before a background thread writes it, so wait for both to read whole.
+        const auto both_written = [&folder] {
+            const auto names = QDir(folder.path()).entryList(QDir::Files);
+            return names.size() == 2 && std::all_of(names.begin(), names.end(), [&folder](const QString &name) {
+                return QImage(QDir(folder.path()).filePath(name)).size() == QSize(90, 70);
+            });
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(both_written(), 10000);
+        QCOMPARE(QDir(folder.path()).entryList(QDir::Files).filter("_original").size(), 1);
         for (auto *toast : visible_windows<Toast>()) toast->close();
     }
 
