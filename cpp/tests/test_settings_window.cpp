@@ -2357,7 +2357,7 @@ private slots:
                 dialog.resize(0, dialog.height());
                 dialog.show();
                 const std::pair<std::pair<int, const char *>, QList<const char *>> pages[] = {
-                    {{1, "capture"}, {"Image Quality", "PNG Compression", "PDF Page Size", "Line Snap Angle with Shift", "After Capture"}},
+                    {{1, "capture"}, {"Image Quality", "PNG Compression", "PDF Page Size", "Line Snap Angle with Shift", "After Capture", "Save Location"}},
                     {{13, "tray"}, {"Click the Tray Icon", "Middle-Click the Tray Icon"}}};
                 for (const auto &[page, titles] : pages) {
                     dialog.on_nav_changed(page.first, page.second);
@@ -4915,6 +4915,69 @@ private slots:
         QCOMPARE(catcher.urls.size(), 2);
         QCOMPARE(QDir::cleanPath(catcher.urls[0].toLocalFile()), QDir::cleanPath(config_->get_screenshot_save_path()));
         QCOMPARE(QDir::cleanPath(catcher.urls[1].toLocalFile()), QDir::cleanPath(config_->get_log_dir()));
+    }
+
+    // The recording save location: Custom asks for a folder and shows it under its title. Cancelling a switch to it
+    // goes back, cancelling a later pick keeps the folder, and Reset This Page goes back to the image folder.
+    void recordingSaveLocationAsksForACustomFolder() {
+        const auto restore = qScopeGuard([this] {
+            config_->set_recording_save_location("screenshot");
+            config_->set_recording_save_path(QString());
+        });
+        QTemporaryDir chosen;
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        dialog.on_nav_changed(1, "capture");
+        auto *combo = dialog.attr<QComboBox>("recording_location_combo");
+        auto *card = dialog.attr<SettingCard>("recording_location_card");
+        QVERIFY(combo && card);
+        QCOMPARE(combo->currentData().toString(), QString("screenshot"));
+        QVERIFY(card->contentLabel->isHidden());
+        const auto answer = [&chosen](bool accept) {
+            auto *timer = new QTimer;
+            QObject::connect(timer, &QTimer::timeout, [timer, &chosen, accept] {
+                auto *picker = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+                if (!picker || !picker->isVisible()) return;
+                timer->stop();
+                timer->deleteLater();
+                if (!accept) {
+                    picker->reject();
+                    return;
+                }
+                picker->setDirectory(chosen.path());
+                if (auto *name = picker->findChild<QLineEdit *>("fileNameEdit")) name->clear();
+                static_cast<QDialog *>(picker)->accept();
+            });
+            timer->start(50);
+            QTimer::singleShot(10000, [] {
+                if (auto *picker = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) picker->reject();
+            });
+        };
+        // Down twice: Ask, then Custom, whose folder dialog is cancelled.
+        answer(false);
+        QTest::keyClick(combo, Qt::Key_Down);
+        QTest::keyClick(combo, Qt::Key_Down);
+        QCOMPARE(combo->currentData().toString(), QString("ask"));
+        QVERIFY(card->contentLabel->isHidden());
+        answer(true);
+        QTest::keyClick(combo, Qt::Key_Down);
+        QCOMPARE(combo->currentData().toString(), QString("custom"));
+        QVERIFY(card->contentLabel->isVisible());
+        QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(card->contentLabel->text())), QDir::cleanPath(chosen.path()));
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config_->get_recording_save_location(), QString("custom"));
+        QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(config_->get_recording_save_path())), QDir::cleanPath(chosen.path()));
+        // Custom picked again from its list, as the popup does it.
+        answer(false);
+        emit combo->activated(combo->currentIndex());
+        QCOMPARE(combo->currentData().toString(), QString("custom"));
+        QVERIFY(card->contentLabel->isVisible());
+        reset_page(dialog);
+        QCOMPARE(combo->currentData().toString(), QString("screenshot"));
+        QVERIFY(card->contentLabel->isHidden());
+        QCOMPARE(config_->get_recording_save_location(), QString("screenshot"));
     }
 
 

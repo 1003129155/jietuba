@@ -134,8 +134,8 @@
         <translation>Smart Selection</translation>
     </message>
     <message>
-        <source>Saving</source>
-        <translation>Saving</translation>
+        <source>Image Saving</source>
+        <translation>Image Saving</translation>
     </message>
     <message>
         <source>Text Recognition</source>
@@ -674,6 +674,26 @@ Replace it?</translation>
     <message>
         <source>Select Screenshot Save Folder</source>
         <translation>Select Screenshot Save Folder</translation>
+    </message>
+    <message>
+        <source>Save Location</source>
+        <translation>Save Location</translation>
+    </message>
+    <message>
+        <source>Same as Images</source>
+        <translation>Same as Images</translation>
+    </message>
+    <message>
+        <source>Ask Every Time</source>
+        <translation>Ask Every Time</translation>
+    </message>
+    <message>
+        <source>Custom…</source>
+        <translation>Custom…</translation>
+    </message>
+    <message>
+        <source>Select Recording Save Folder</source>
+        <translation>Select Recording Save Folder</translation>
     </message>
     
     <!-- OCR Page -->

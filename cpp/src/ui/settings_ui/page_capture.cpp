@@ -21,6 +21,7 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QStandardItemModel>
+#include <QTimer>
 #include <algorithm>
 #include <tuple>
 
@@ -144,6 +145,14 @@ void apply_ocr_install_state(SettingsDialog *dialog) {
 }
 }
 
+void show_recording_folder(SettingsDialog *dialog) {
+    auto *card = dialog->attr<SettingCard>("recording_location_card");
+    auto *combo = dialog->attr<QComboBox>("recording_location_combo");
+    if (!card || !combo || !dialog->recording_save_folder) return;
+    card->setContent(combo->currentData().toString() == "custom" ? *dialog->recording_save_folder : QString());
+    if (auto *group = dialog->attr<SettingsCardGroup>("recording_group")) group->refreshHeight();
+}
+
 void open_ocr_model_manager(SettingsDialog *dialog) {
     if (dialog->has_attr("ocr_engine_combo")) open_model_manager(dialog);
 }
@@ -200,8 +209,8 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     layout->addWidget(grp_engine);
     co_await next_piece;
 
-    // ── Saving ──
-    auto *grp_save = new SettingsCardGroup(dialog->tr_text("Saving"), view, "capture");
+    // ── Image saving ──
+    auto *grp_save = new SettingsCardGroup(dialog->tr_text("Image Saving"), view, "capture");
     // Auto-save has one switch per moment under this title card; deliver_screenshot decides.
     grp_save->addSettingCard(new SettingCard(FluentIcon::Save, dialog->tr_text("Auto-save"),
                                              dialog->tr_text("Screenshots are saved to the save folder automatically when the actions below finish."), grp_save));
@@ -446,6 +455,44 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
 
     // ── Recording ──
     auto *grp_record = new SettingsCardGroup(dialog->tr_text("Screen Recording"), view, "capture");
+    dialog->set_attr("recording_group", grp_record);
+    auto *location_card = new SettingCard(FluentIcon::Folder, dialog->tr_text("Save Location"), QString(), grp_record);
+    auto *location_combo = choice_combo(dialog, location_card, "recording_save_location",
+                                        {{dialog->tr_text("Same as Images"), QString("screenshot")}, {dialog->tr_text("Ask Every Time"), QString("ask")},
+                                         {dialog->tr_text("Custom…"), QString("custom")}});
+    dialog->recording_save_folder = config->get_recording_save_path();
+    dialog->set_attr("recording_location_card", location_card);
+    dialog->set_attr("recording_location_combo", location_combo);
+    location_combo->setProperty("shown", location_combo->currentData());
+    QObject::connect(location_combo, &QComboBox::currentIndexChanged, dialog, [dialog, location_combo] {
+        location_combo->setProperty("before", location_combo->property("shown"));
+        location_combo->setProperty("shown", location_combo->currentData());
+        // A person's pick is followed at once by activated, which tells switching to Custom from picking it again.
+        location_combo->setProperty("switched", true);
+        QTimer::singleShot(0, location_combo, [location_combo] { location_combo->setProperty("switched", false); });
+        show_recording_folder(dialog);
+    });
+    // Custom asks for the folder each time it is picked; cancelling a switch to it goes back to the choice before.
+    QObject::connect(location_combo, &QComboBox::activated, dialog, [dialog, location_combo](int index) {
+        if (location_combo->itemData(index).toString() != "custom") return;
+        const bool switched = location_combo->property("switched").toBool();
+        const QString current = *dialog->recording_save_folder;
+        const QPointer<QComboBox> alive(location_combo);
+        const QString folder = get_existing_directory(dialog, dialog->tr_text("Select Recording Save Folder"),
+                                                      current.isEmpty() ? dialog->config_manager->get_screenshot_save_path() : current);
+        // The settings window can go while the folder dialog is open.
+        if (!alive) return;
+        if (!folder.isEmpty()) {
+            dialog->recording_save_folder = QDir::toNativeSeparators(folder);
+            show_recording_folder(dialog);
+            dialog->schedule_save();
+        } else if (switched || current.isEmpty()) {
+            const int before = location_combo->findData(location_combo->property("before"));
+            location_combo->setCurrentIndex(before >= 0 && before != index ? before : location_combo->findData(QString("screenshot")));
+        }
+    });
+    grp_record->addSettingCard(location_card);
+    show_recording_folder(dialog);
     auto *record_hide_card = new SwitchSettingCard(FluentIcon::Camera, dialog->tr_text("Toolbar Invisible to Screen Capture"),
                                                    dialog->tr_text("Keeps the recording toolbar, its panels and menus out of the recording while they sit inside the recording area, such as when recording the full screen; you still see them. Turn off to record them too."),
                                                    grp_record);

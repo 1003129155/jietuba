@@ -130,8 +130,8 @@
             <translation>Умное выделение</translation>
         </message>
         <message>
-            <source>Saving</source>
-            <translation>Сохранение</translation>
+            <source>Image Saving</source>
+            <translation>Сохранение изображений</translation>
         </message>
         <message>
             <source>Text Recognition</source>
@@ -695,6 +695,26 @@ Replace it?</source>
         <message>
             <source>Select Screenshot Save Folder</source>
             <translation>Выберите папку для снимков</translation>
+        </message>
+        <message>
+            <source>Save Location</source>
+            <translation>Место сохранения</translation>
+        </message>
+        <message>
+            <source>Same as Images</source>
+            <translation>Как для изображений</translation>
+        </message>
+        <message>
+            <source>Ask Every Time</source>
+            <translation>Спрашивать каждый раз</translation>
+        </message>
+        <message>
+            <source>Custom…</source>
+            <translation>Своя папка…</translation>
+        </message>
+        <message>
+            <source>Select Recording Save Folder</source>
+            <translation>Выберите папку для записей</translation>
         </message>
         <!-- OCR Page -->
         <message>

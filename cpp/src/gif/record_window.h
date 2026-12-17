@@ -80,6 +80,7 @@ private:
     void advance_countdown();
     void cancel_countdown();
     void start_video();
+    void start_video_at(const QString &path);
     QFileDialog *take_save_dialog();
     void on_video_path_cancelled();
     void on_video_path_selected();

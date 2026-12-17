@@ -127,8 +127,8 @@
         <translation>智慧選取範圍</translation>
     </message>
     <message>
-        <source>Saving</source>
-        <translation>儲存</translation>
+        <source>Image Saving</source>
+        <translation>圖片儲存</translation>
     </message>
     <message>
         <source>Text Recognition</source>
@@ -681,6 +681,26 @@ Replace it?</source>
     <message>
         <source>Select Screenshot Save Folder</source>
         <translation>選擇截圖儲存資料夾</translation>
+    </message>
+    <message>
+        <source>Save Location</source>
+        <translation>儲存位置</translation>
+    </message>
+    <message>
+        <source>Same as Images</source>
+        <translation>與圖片儲存相同</translation>
+    </message>
+    <message>
+        <source>Ask Every Time</source>
+        <translation>每次詢問</translation>
+    </message>
+    <message>
+        <source>Custom…</source>
+        <translation>自訂…</translation>
+    </message>
+    <message>
+        <source>Select Recording Save Folder</source>
+        <translation>選擇螢幕錄影儲存資料夾</translation>
     </message>
     <message>
         <source>No OCR Version / OCR module not found</source>

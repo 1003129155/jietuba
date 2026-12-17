@@ -134,8 +134,8 @@
         <translation>智能选区</translation>
     </message>
     <message>
-        <source>Saving</source>
-        <translation>保存</translation>
+        <source>Image Saving</source>
+        <translation>图片保存</translation>
     </message>
     <message>
         <source>Text Recognition</source>
@@ -673,6 +673,26 @@ Replace it?</source>
     <message>
         <source>Select Screenshot Save Folder</source>
         <translation>选择截图保存文件夹</translation>
+    </message>
+    <message>
+        <source>Save Location</source>
+        <translation>保存位置</translation>
+    </message>
+    <message>
+        <source>Same as Images</source>
+        <translation>与图片保存相同</translation>
+    </message>
+    <message>
+        <source>Ask Every Time</source>
+        <translation>每次询问</translation>
+    </message>
+    <message>
+        <source>Custom…</source>
+        <translation>自定义…</translation>
+    </message>
+    <message>
+        <source>Select Recording Save Folder</source>
+        <translation>选择录屏保存文件夹</translation>
     </message>
     
     <!-- OCR Page -->

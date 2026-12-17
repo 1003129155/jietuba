@@ -445,8 +445,18 @@ void GifRecordWindow::cancel_countdown() {
 
 void GifRecordWindow::start_video() {
     if (video_busy()) return;
-    const QString folder = get_tool_settings_manager()->get_screenshot_save_path();
-    const QString filename = file_names::stem(*get_tool_settings_manager(), file_names::Video) + ".mp4";
+    auto *config = get_tool_settings_manager();
+    const QString folder = recording_save_folder(config);
+    const QString stem = file_names::stem(*config, file_names::Video);
+    // A folder that cannot be made asks for the file after all.
+    if (!recording_asks_for_file(config)) {
+        if (QDir().mkpath(folder)) {
+            start_video_at(first_free_path(folder, stem, ".mp4"));
+            return;
+        }
+        log_warning(T("无法创建录制保存文件夹: {folder}", {{"folder", folder}}), "Video");
+    }
+    const QString filename = stem + ".mp4";
     // The asynchronous file dialog enters no nested event loop; this stage belongs to the recording session too.
     auto *dialog = new QFileDialog(record_toolbar_, tr_text("保存 MP4 视频"));
     dialog->setAcceptMode(QFileDialog::AcceptSave);
@@ -487,6 +497,10 @@ void GifRecordWindow::on_video_path_selected() {
         record_toolbar_->reset_state();
         return;
     }
+    start_video_at(path);
+}
+
+void GifRecordWindow::start_video_at(const QString &path) {
     if (!gif_release_) gif_release_ = recorder_->release();
     recorder_->reset_data();
     pending_video_ = PendingVideo{path, record_toolbar_->get_video_options(), std::chrono::steady_clock::now()};

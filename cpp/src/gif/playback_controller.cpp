@@ -8,6 +8,7 @@
 #include "gif/playback_engine.h"
 #include "gif/playback_toolbar.h"
 #include "gif/record_toolbar.h"
+#include "gif/video_settings.h"
 #include "settings/tool_settings.h"
 #include "core/file_names.h"
 #include "ui/dialogs.h"
@@ -388,15 +389,12 @@ void PlaybackController::copy_file_to_clipboard(const QString &path, const QStri
 QString PlaybackController::make_save_path() {
     QString save_dir;
     try {
-        save_dir = get_tool_settings_manager()->get_screenshot_save_path();
+        save_dir = recording_save_folder(get_tool_settings_manager());
     } catch (const std::exception &e) {
         log_exception(e, T("获取截图保存路径"));
         save_dir = QDir(QDir::homePath()).filePath("Desktop");
     }
     QDir().mkpath(save_dir);
-    const auto stem = file_names::stem(*get_tool_settings_manager(), file_names::Gif);
-    auto path = QDir(save_dir).filePath(stem + ".gif");
-    for (int i = 1; QFileInfo::exists(path); ++i) path = QDir(save_dir).filePath(stem + "_" + QString::number(i) + ".gif");
-    return QDir::toNativeSeparators(path);
+    return first_free_path(save_dir, file_names::stem(*get_tool_settings_manager(), file_names::Gif), ".gif");
 }
 }

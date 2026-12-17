@@ -908,7 +908,7 @@ void SettingsDialog::reset_quick_actions_page() {
 void SettingsDialog::reset_screenshot_settings_page() {
     const auto &defaults = config_manager->app_defaults();
     // Targets and the default are not reset: they hold keys that would be lost.
-    refresh_behavior_controls(true, {}, std::set<QString>{"recording_hide_toolbar_in_captures", "upload_link_format", "ocr_release_when_idle",
+    refresh_behavior_controls(true, {}, std::set<QString>{"recording_hide_toolbar_in_captures", "recording_save_location", "upload_link_format", "ocr_release_when_idle",
                                                           "fullscreen_capture_action", "fullscreen_capture_sound", "fullscreen_capture_toast", "fullscreen_capture_in_games"});
     if (auto *combo = attr<QComboBox>("capture_engine_combo")) combo->setCurrentIndex(CAPTURE_ENGINE_CHOICES.indexOf(defaults.value("capture_engine").toString()));
     if (auto *combo = attr<QComboBox>("smart_mode_combo"))
@@ -1121,6 +1121,7 @@ void SettingsDialog::save_changes(QSet<QString> changed) {
                                          std::make_pair("magnifier_selection_toggle", "magnifier_selection"), std::make_pair("magnifier_hint_toggle", "magnifier_hint")})
         if (auto *toggle = attr_widget(attr_name); toggle && has(attr_name)) config_manager->set_app_setting(key, checked_of(toggle));
     if (has("save_filename_patterns")) config_manager->set_save_filename_patterns(*save_filename_patterns);
+    if (has("recording_save_path")) config_manager->set_recording_save_path(*recording_save_folder);
     if (has("magnifier_color_formats")) save_magnifier_color_formats();
     if (auto *editor = attr<TrayMenuEditor>("tray_menu_editor"); editor && has("tray_menu_editor")) tray_layout::save(*config_manager, editor->entries());
 
@@ -1476,6 +1477,7 @@ QVariantMap SettingsDialog::snapshot_settings() const {
     if (appearance_theme_color) snap["theme_color"] = appearance_theme_color->name();
     if (appearance_mask_color) snap["mask_color"] = appearance_mask_color->name();
     if (save_filename_patterns) snap["save_filename_patterns"] = *save_filename_patterns;
+    if (recording_save_folder) snap["recording_save_path"] = *recording_save_folder;
     if (smart_selection_excluded_programs) snap["smart_selection_excluded_programs"] = *smart_selection_excluded_programs;
     // Colour formats are edited in their own window, with no control to read.
     if (magnifier_color_formats) {
@@ -1624,6 +1626,10 @@ void SettingsDialog::refresh_settings() {
                                          std::make_pair("magnifier_selection_toggle", "magnifier_selection"), std::make_pair("magnifier_hint_toggle", "magnifier_hint")})
         if (auto *toggle = attr_widget(attr_name)) set_checked(toggle, config_manager->get_app_setting(key).toBool());
     if (save_filename_patterns) save_filename_patterns = file_names::load(*config_manager);
+    if (recording_save_folder) {
+        recording_save_folder = config_manager->get_recording_save_path();
+        show_recording_folder(this);
+    }
     if (magnifier_color_formats) magnifier_color_formats = color_formats::load(config_manager);
     if (auto *editor = attr<TrayMenuEditor>("tray_menu_editor")) editor->set_entries(tray_layout::load(*config_manager));
     if (auto *toggle = attr_widget("ocr_enable_toggle")) set_checked(toggle, config_manager->get_ocr_enabled());

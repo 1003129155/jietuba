@@ -55,6 +55,8 @@ extern const std::set<QString> TRAY_BEHAVIOR_KEYS;
 // Returns the thread moving the files, if one started.
 QThread *change_clipboard_data_location(QWidget *parent, std::function<void(const QString &)> on_changed);
 
+// page_capture: the custom recording folder under its card's title while Custom is the choice.
+void show_recording_folder(SettingsDialog *dialog);
 // page_capture: opens the model manager over the screenshot page, or raises the one already open.
 // Does nothing until that page is built.
 void open_ocr_model_manager(SettingsDialog *dialog);

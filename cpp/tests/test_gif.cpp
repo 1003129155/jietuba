@@ -12,6 +12,7 @@
 #include "gif/playback_toolbar.h"
 #include "gif/record_toolbar.h"
 #include "gif/record_window.h"
+#include "gif/video_settings.h"
 #include "gif/video_recorder.h"
 #include "core/ui_scale.h"
 #include "settings/tool_settings.h"
@@ -320,6 +321,34 @@ private slots:
         QCOMPARE(toolbar.get_current_fps(), 48);
         QCOMPARE(toolbar.get_start_delay(), 0);
         config->set_app_setting("recording_format", "gif");
+    }
+
+    // Recordings go to the screenshot folder, or to the custom folder once one is chosen; a taken name gets a number.
+    void recordingsGoWhereTheSettingSays() {
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] {
+            config->set_recording_save_location("screenshot");
+            config->set_recording_save_path(QString());
+        });
+        QTemporaryDir custom;
+        QCOMPARE(config->get_recording_save_location(), QString("screenshot"));
+        QCOMPARE(recording_save_folder(config), config->get_screenshot_save_path());
+        QVERIFY(!recording_asks_for_file(config));
+        // Custom without a folder, as an imported setting can be, keeps to the screenshot folder.
+        config->set_recording_save_location("custom");
+        QCOMPARE(recording_save_folder(config), config->get_screenshot_save_path());
+        config->set_recording_save_path(custom.path());
+        QCOMPARE(recording_save_folder(config), custom.path());
+        QVERIFY(!recording_asks_for_file(config));
+        config->set_recording_save_location("ask");
+        QVERIFY(recording_asks_for_file(config));
+        QCOMPARE(recording_save_folder(config), config->get_screenshot_save_path());
+        for (const char *name : {"clip.mp4", "clip_1.mp4"}) {
+            QFile file(QDir(custom.path()).filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        QCOMPARE(QDir::fromNativeSeparators(first_free_path(custom.path(), "clip", ".mp4")), QDir(custom.path()).filePath("clip_2.mp4"));
+        QCOMPARE(QDir::fromNativeSeparators(first_free_path(custom.path(), "other", ".mp4")), QDir(custom.path()).filePath("other.mp4"));
     }
 
     // The settings panels are windows of their own, without a parent; they go with the toolbar.
@@ -732,6 +761,8 @@ private slots:
     // stop, and the result row's actions.
     void mp4FromTheWindowSavesAndOffersTheResult() {
         auto *config = get_tool_settings_manager();
+        config->set_recording_save_location("ask");
+        const auto restore = qScopeGuard([config] { config->set_recording_save_location("screenshot"); });
         config->set_app_setting("recording_format", "gif");
         config->set_app_setting("recording_delay", 0);
         silent_options().save_to_config(config);
@@ -831,31 +862,36 @@ private slots:
         config->set_app_setting("recording_format", "gif");
     }
 
-    // Closing while an MP4 records saves the video first, then closes.
+    // Saving to a folder starts the MP4 without a dialog. Closing while it records saves the video first, then closes.
     void closingDuringMp4FinishesTheFile() {
         auto *config = get_tool_settings_manager();
         config->set_app_setting("recording_format", "mp4");
         config->set_app_setting("recording_delay", 0);
         silent_options().save_to_config(config);
+        QTemporaryDir out;
+        config->set_recording_save_location("custom");
+        config->set_recording_save_path(out.path());
+        const auto restore = qScopeGuard([config] {
+            config->set_recording_save_location("screenshot");
+            config->set_recording_save_path(QString());
+        });
         auto *window = new GifRecordWindow(centred_rect(QSize(320, 200)));
         active_gif_window() = window;
         QSignalSpy closed(window, &GifRecordWindow::closed);
         RecordToolbar *toolbar = nullptr;
         QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
-        QTemporaryDir out;
-        const QString output = out.filePath("closing.mp4");
         button_with_tooltip(toolbar, "开始录制")->click();
-        auto *dialog = toolbar->findChild<QFileDialog *>();
-        QVERIFY(dialog);
-        dialog->selectFile(output);
-        static_cast<QDialog *>(dialog)->accept();
+        QVERIFY(!toolbar->findChild<QFileDialog *>());
         QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 30000);
         QTest::qWait(400);
         button_with_tooltip(toolbar, "关闭")->click();
         // The window stays until the worker has written the file.
         QCOMPARE(closed.size(), 0);
         QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 30000);
-        QVERIFY(QFileInfo(output).size() > 0);
+        const auto videos = QDir(out.path()).entryList({"*.mp4"}, QDir::Files);
+        QCOMPARE(videos.size(), 1);
+        QVERIFY(videos.first().startsWith("recording_"));
+        QVERIFY(QFileInfo(QDir(out.path()).filePath(videos.first())).size() > 0);
         QTRY_VERIFY(active_gif_window().isNull());
         config->set_app_setting("recording_format", "gif");
     }
@@ -892,6 +928,8 @@ private slots:
 
     // Closing with the save dialog open drops it and closes at once.
     void closingWithTheSaveDialogOpenCloses() {
+        get_tool_settings_manager()->set_recording_save_location("ask");
+        const auto restore = qScopeGuard([] { get_tool_settings_manager()->set_recording_save_location("screenshot"); });
         get_tool_settings_manager()->set_app_setting("recording_format", "mp4");
         auto *window = new GifRecordWindow(centred_rect(QSize(240, 160)));
         active_gif_window() = window;

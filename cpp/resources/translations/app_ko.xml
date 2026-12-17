@@ -133,8 +133,8 @@
         <translation>스마트 선택</translation>
     </message>
     <message>
-        <source>Saving</source>
-        <translation>저장</translation>
+        <source>Image Saving</source>
+        <translation>이미지 저장</translation>
     </message>
     <message>
         <source>Text Recognition</source>
@@ -673,6 +673,26 @@ Replace it?</source>
     <message>
         <source>Select Screenshot Save Folder</source>
         <translation>스크린샷 저장 폴더 선택</translation>
+    </message>
+    <message>
+        <source>Save Location</source>
+        <translation>저장 위치</translation>
+    </message>
+    <message>
+        <source>Same as Images</source>
+        <translation>이미지와 같은 위치</translation>
+    </message>
+    <message>
+        <source>Ask Every Time</source>
+        <translation>매번 묻기</translation>
+    </message>
+    <message>
+        <source>Custom…</source>
+        <translation>사용자 지정…</translation>
+    </message>
+    <message>
+        <source>Select Recording Save Folder</source>
+        <translation>녹화 저장 폴더 선택</translation>
     </message>
     
     <!-- OCR Page -->

@@ -136,8 +136,8 @@
         <translation>スマート選択</translation>
     </message>
     <message>
-        <source>Saving</source>
-        <translation>保存</translation>
+        <source>Image Saving</source>
+        <translation>画像の保存</translation>
     </message>
     <message>
         <source>Text Recognition</source>
@@ -675,6 +675,26 @@ Replace it?</source>
     <message>
         <source>Select Screenshot Save Folder</source>
         <translation>スクリーンショットの保存フォルダを選択</translation>
+    </message>
+    <message>
+        <source>Save Location</source>
+        <translation>保存場所</translation>
+    </message>
+    <message>
+        <source>Same as Images</source>
+        <translation>画像の保存先と同じ</translation>
+    </message>
+    <message>
+        <source>Ask Every Time</source>
+        <translation>毎回確認</translation>
+    </message>
+    <message>
+        <source>Custom…</source>
+        <translation>カスタム…</translation>
+    </message>
+    <message>
+        <source>Select Recording Save Folder</source>
+        <translation>録画の保存フォルダを選択</translation>
     </message>
     
     <!-- OCR Page -->
