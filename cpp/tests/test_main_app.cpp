@@ -637,12 +637,14 @@ private slots:
         auto *config = main_app_->config_manager;
         std::atomic<int> sounds{0};
         set_capture_sound_for_test([&sounds] { ++sounds; });
-        const auto restore = qScopeGuard([config] {
+        const QString folder = config->get_screenshot_save_path();
+        const auto restore = qScopeGuard([config, folder] {
             set_capture_sound_for_test({});
             config->set_fullscreen_capture_action("copy");
             config->set_fullscreen_capture_toast(false);
             config->set_screenshot_save_enabled(false);
             config->set_screenshot_pin_save_enabled(false);
+            config->set_screenshot_save_path(folder);
         });
         QVERIFY(!config->get_screenshot_save_enabled());
         QDir(config->get_screenshot_save_path()).removeRecursively();
@@ -683,19 +685,36 @@ private slots:
             return static_cast<Toast *>(nullptr);
         };
         QTRY_VERIFY(saved_toast());
-        QVERIFY(saved_toast()->label->text().startsWith(i18n_tr("Saved: %1", "ActionTools").section("%1", 0, 0)));
-        QVERIFY(area.contains(saved_toast()->geometry()));
-        QVERIFY(saved_toast()->geometry().right() > area.center().x() && saved_toast()->geometry().bottom() > area.center().y());
+        QCOMPARE(saved_toast()->label->text(), i18n_tr("Screenshot saved", "ActionTools"));
+        const auto in_the_corner = [&](Toast *toast) {
+            return area.contains(toast->geometry()) && toast->geometry().right() > area.center().x() && toast->geometry().bottom() > area.center().y();
+        };
+        QVERIFY(in_the_corner(saved_toast()));
         config->set_fullscreen_capture_toast(false);
+        // A save that writes nothing is reported in the same corner whatever the message switch says, and asks nothing.
+        QFile blocker(QDir(folder).filePath("blocker"));
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        blocker.close();
+        config->set_screenshot_save_path(blocker.fileName() + "/shots");
+        run("quick_save");
+        QTRY_VERIFY(!main_app_->quick_capture->busy());
+        const QString not_saved = i18n_tr("Not saved: cannot create the save folder", "MainApp");
+        QTRY_VERIFY(saved_toast() && saved_toast()->label->text() == not_saved);
+        QVERIFY(in_the_corner(saved_toast()));
+        QVERIFY(!QApplication::activeModalWidget());
+        // Not left for the next test, which counts the messages shown.
+        saved_toast()->close();
+        config->set_screenshot_save_path(folder);
+        QVERIFY(blocker.remove());
         run("pin");
         QTRY_COMPARE(PinManager::instance()->count(), 1);
         QTRY_VERIFY(!main_app_->quick_capture->busy());
         QTest::qWait(300);
         QCOMPARE(saved(), 3);
-        QCOMPARE(sounds.load(), 8);
+        QCOMPARE(sounds.load(), 9);
         run("edit");
         QTRY_VERIFY(main_app_->screenshot_window && main_app_->screenshot_window->session_active());
-        QCOMPARE(sounds.load(), 8);
+        QCOMPARE(sounds.load(), 9);
     }
 
     // Taken at once with no capture window and copied; the sound plays as the screen is taken and the

@@ -1776,6 +1776,7 @@ Replace it?</translation>
     </message>
     <message><source>Screenshot copied</source><translation>Screenshot copied</translation></message>
     <message><source>Screenshot copied and saved</source><translation>Screenshot copied and saved</translation></message>
+    <message><source>Screenshot saved</source><translation>Screenshot saved</translation></message>
 </context>
 
 <context>
@@ -2517,6 +2518,8 @@ Replace it?</translation>
 <!-- ========== Main App (Tray Menu) ========== -->
 <context>
     <name>MainApp</name>
+    <message><source>Not saved: cannot create the save folder</source><translation>Not saved: cannot create the save folder</translation></message>
+    <message><source>Not saved: cannot write the file</source><translation>Not saved: cannot write the file</translation></message>
     <message>
         <source>Recognize formula</source>
         <translation>Recognize formula</translation>

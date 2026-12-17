@@ -44,6 +44,8 @@ public:
     explicit SaveService(ToolSettingsManager &config) : config_manager(config) {}
     ToolSettingsManager &config_manager;
     QString get_default_directory() const;
+    // The folder a save into directory goes to: the default one when directory is empty or relative.
+    QString save_folder(const QString &directory) const;
     QString suggest_path(const QString &filename) const;
     // The options the settings give for the exits that save without asking.
     SaveOptions options() const { return SaveOptions::from_settings(config_manager); }

@@ -990,6 +990,34 @@ private slots:
 
     // Every language's words fit the translation bar at every panel scale, measured with the
     // desktop's fonts: both segments of the toggle, "To", and the longest language name.
+    // The save messages in the corner toast, in every language at every window scale: one line, never elided.
+    void saveMessagesFitTheToastInEveryLanguage() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        const QString language = I18nManager::get_current_language();
+        const auto restore = qScopeGuard([language] {
+            get_dialog_scale().set_percent(100);
+            I18nManager::load_language(language);
+        });
+        const QRect area(0, 0, 1280, 720);
+        for (const int percent : {100, 150, 200}) {
+            get_dialog_scale().set_percent(percent);
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+                QVERIFY(I18nManager::load_language(code));
+                for (const auto &[source, context] : {std::pair{"Not saved: cannot create the save folder", "MainApp"},
+                                                      std::pair{"Not saved: cannot write the file", "MainApp"}, std::pair{"Screenshot saved", "ActionTools"}}) {
+                    const QString message = i18n_tr(source, context);
+                    const auto where = [&](const QString &what) { return QString("%1 at %2%: %3").arg(code).arg(percent).arg(what); };
+                    if (QString(code) != "en") QVERIFY2(message != QString(source), qPrintable(where("not translated")));
+                    QPointer<Toast> toast = new Toast(message, area);
+                    const auto close = qScopeGuard([&toast] {
+                        if (toast) toast->close();
+                    });
+                    QVERIFY2(toast->label->text() == message, qPrintable(where(toast->label->text())));
+                }
+            }
+        }
+    }
+
     void theTranslationBarFitsEveryLanguage() {
         if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
         const QString language = I18nManager::get_current_language();

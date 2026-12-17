@@ -2,6 +2,7 @@
 // process ends once nothing of the capture is left. The slots run in order on one application.
 #include "core/background_tasks.h"
 #include "core/clipboard_utils.h"
+#include "core/i18n.h"
 #include "core/logger.h"
 #include "core/instance_inbox.h"
 #include "core/shortcut_manager.h"
@@ -17,6 +18,7 @@
 #include <QDialog>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QSemaphore>
@@ -143,6 +145,8 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(QDir(folder.path()).entryList(QDir::Files).size(), 1, 10000);
         const QString saved = QDir(folder.path()).filePath(QDir(folder.path()).entryList(QDir::Files).first());
         QCOMPARE(QImage(saved).size(), QSize(90, 70));
+        // A save that worked says nothing, as the other exits that save without a window.
+        QVERIFY(visible_windows<Toast>().isEmpty());
         // Without copying, the exits that auto-save write there too.
         QImage image(QSize(30, 20), QImage::Format_RGB32);
         image.fill(Qt::darkRed);
@@ -150,6 +154,31 @@ private slots:
         QVERIFY(delivery && delivery->join(10.0));
         QCOMPARE(QDir(folder.path()).entryList(QDir::Files).size(), 2);
         QCOMPARE(config->settings().value("app/screenshot_save_path").toString(), stored);
+        for (auto *toast : visible_windows<Toast>()) toast->close();
+    }
+
+    // A quick save that writes nothing says why in the same corner, and asks nothing.
+    void aQuickSaveThatFailsSaysWhyWithoutADialog() {
+        auto *config = main_app_->config_manager;
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        QFile blocker(folder.filePath("blocker"));
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        blocker.close();
+        config->set_save_folder_override(QDir::toNativeSeparators(blocker.fileName() + "/shots"));
+        const auto restore = qScopeGuard([config] { config->set_save_folder_override({}); });
+        main_app_->start_capture(area_capture("quick_save", QRect(10, 10, 90, 70)));
+        // Without fonts offscreen a long line is elided early; the desktop tests measure the real width.
+        const auto says_not_saved = [] {
+            const auto toasts = visible_windows<Toast>();
+            if (toasts.isEmpty()) return false;
+            const QString shown = toasts.first()->label->text(), text = i18n_tr("Not saved: cannot create the save folder", "MainApp");
+            return shown == text || (shown.endsWith(QChar(0x2026)) && text.startsWith(shown.chopped(1)));
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(says_not_saved(), 10000);
+        QCOMPARE(visible_windows<Toast>().size(), 1);
+        QVERIFY(!QApplication::activeModalWidget());
+        QCOMPARE(QDir(folder.path()).entryList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot), QStringList{"blocker"});
         for (auto *toast : visible_windows<Toast>()) toast->close();
     }
 

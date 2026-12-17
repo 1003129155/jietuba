@@ -1801,6 +1801,7 @@ Replace it?</source>
         </message>
         <message><source>Screenshot copied</source><translation>Снимок скопирован</translation></message>
         <message><source>Screenshot copied and saved</source><translation>Снимок скопирован и сохранён</translation></message>
+        <message><source>Screenshot saved</source><translation>Снимок сохранён</translation></message>
     </context>
     <context>
         <name>PinTranslationHelper</name>
@@ -2568,6 +2569,8 @@ Replace it?</source>
     <!-- ========== Main App (Tray Menu) ========== -->
     <context>
         <name>MainApp</name>
+        <message><source>Not saved: cannot create the save folder</source><translation>Не сохранено: не удалось создать папку</translation></message>
+        <message><source>Not saved: cannot write the file</source><translation>Не сохранено: не удалось записать файл</translation></message>
         <message>
             <source>Recognize formula</source>
             <translation>Распознать формулу</translation>

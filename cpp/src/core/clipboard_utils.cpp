@@ -8,6 +8,8 @@
 #include <QBuffer>
 #include <QClipboard>
 #include <QDir>
+#include <QEventLoopLocker>
+#include <QFileInfo>
 #include <QMetaObject>
 #include <QThread>
 #include <atomic>
@@ -176,6 +178,18 @@ void enqueue_clipboard_job(std::function<void()> job) {
     }
 }
 
+// Set and called on the main thread only.
+std::function<void(SaveFailure)> save_failure_handler;
+
+void report_save_failure(SaveFailure failure) {
+    auto *app = QCoreApplication::instance();
+    if (!app) return;
+    // A capture-once process would otherwise end with this thread, before the message is up.
+    QMetaObject::invokeMethod(app, [failure, hold = std::make_shared<QEventLoopLocker>()] {
+        if (save_failure_handler) save_failure_handler(failure);
+    }, Qt::QueuedConnection);
+}
+
 void start_save(const std::shared_ptr<Delivery> &delivery, const QImage &image, const std::shared_ptr<SaveService> &save_service,
                 const SaveKwargs &save_kwargs, const SaveOptions &options, const QString &target_path, const QImage &original) {
     const auto original_suffix = file_names::load(save_service->config_manager).at(file_names::OriginalSuffix);
@@ -184,6 +198,9 @@ void start_save(const std::shared_ptr<Delivery> &delivery, const QImage &image, 
         try {
             const auto [save_ok, saved_path] = save_service->save_qimage(image, save_kwargs.directory, save_kwargs.prefix, {},
                                                                          save_kwargs.image_format, options, target_path);
+            // No path comes back when no name could be reserved, which an existing but unwritable folder also causes.
+            if (!save_ok)
+                report_save_failure(saved_path || QFileInfo(save_service->save_folder(save_kwargs.directory)).isDir() ? SaveFailure::Write : SaveFailure::Folder);
             if (save_ok && !original.isNull() && saved_path) SaveService::save_beside(original, *saved_path, original_suffix, options);
             log_debug(T("图像投递: 后台保存完成 save={save_ok} {ms:.1f}ms",
                         {{"save_ok", save_ok}, {"ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count()}}), "Clipboard");
@@ -246,6 +263,8 @@ bool Delivery::is_alive() {
     std::lock_guard guard(lock_);
     return pending_ > 0;
 }
+
+void set_save_failure_handler(std::function<void(SaveFailure)> handler) { save_failure_handler = std::move(handler); }
 
 void ensure_main_thread_clipboard() {
     // Created on the main thread at the first delivery; background threads only post to it.

@@ -1861,6 +1861,7 @@ Replace it?</source>
     </message>
     <message><source>Screenshot copied</source><translation>スクリーンショットをコピーしました</translation></message>
     <message><source>Screenshot copied and saved</source><translation>スクリーンショットをコピーして保存しました</translation></message>
+    <message><source>Screenshot saved</source><translation>スクリーンショットを保存しました</translation></message>
 </context>
 
 <context>
@@ -2604,6 +2605,8 @@ Replace it?</source>
 <!-- ========== Main App (Tray Menu) ========== -->
 <context>
     <name>MainApp</name>
+    <message><source>Not saved: cannot create the save folder</source><translation>保存できませんでした：保存フォルダを作成できません</translation></message>
+    <message><source>Not saved: cannot write the file</source><translation>保存できませんでした：ファイルに書き込めません</translation></message>
     <message>
         <source>Recognize formula</source>
         <translation>数式を認識</translation>

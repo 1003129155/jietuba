@@ -15,12 +15,14 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 #include <QtEndian>
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <sddl.h>
 #undef near
 #endif
 
@@ -209,6 +211,46 @@ private slots:
         QVERIFY(!path.isEmpty());
         QCOMPARE(QImage(path).convertToFormat(image.format()), image);
         QVERIFY(!config_->get_screenshot_save_enabled());
+    }
+
+    // A background save that writes no file is reported on the main thread with why; one that writes is not.
+    void aBackgroundSaveThatWritesNoFileIsReported() {
+        QList<int> reported;
+        bool off_main_thread = false;
+        set_save_failure_handler([&](SaveFailure failure) {
+            off_main_thread |= QThread::currentThread() != QCoreApplication::instance()->thread();
+            reported << static_cast<int>(failure);
+        });
+        const auto restore = qScopeGuard([] { set_save_failure_handler({}); });
+        const auto image = screenshot_like();
+        const auto service = std::make_shared<SaveService>(*config_);
+        // A file where the folder should be: the folder cannot be made.
+        QFile blocker(dir_.filePath("blocker"));
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        blocker.close();
+        const auto save = [&](const QString &directory, const QString &format) {
+            const auto delivery = deliver_image_async(image, false, service, {.directory = directory, .image_format = format});
+            return delivery && delivery->join(10.0);
+        };
+        QVERIFY(save(dir_.filePath("shots"), "PNG"));
+        QVERIFY(save(dir_.filePath("blocker/shots"), "PNG"));
+        QVERIFY(save(dir_.filePath("shots"), "INVALID"));
+        QList<int> expected{static_cast<int>(SaveFailure::Folder), static_cast<int>(SaveFailure::Write)};
+#ifdef Q_OS_WIN
+        // A folder that is there but takes no new files is a write failure, not a missing folder.
+        PSECURITY_DESCRIPTOR descriptor = nullptr;
+        QVERIFY(ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:(D;;0x2;;;WD)(A;OICI;FA;;;WD)", SDDL_REVISION_1, &descriptor, nullptr));
+        const auto free_descriptor = qScopeGuard([descriptor] { LocalFree(descriptor); });
+        SECURITY_ATTRIBUTES attributes{sizeof(attributes), descriptor, FALSE};
+        const auto closed = dir_.filePath("closed");
+        QVERIFY(CreateDirectoryW(reinterpret_cast<const wchar_t *>(QDir::toNativeSeparators(closed).utf16()), &attributes));
+        QVERIFY(!QFile(QDir(closed).filePath("probe")).open(QIODevice::WriteOnly));
+        QVERIFY(save(closed, "PNG"));
+        expected << static_cast<int>(SaveFailure::Write);
+#endif
+        QTRY_COMPARE(reported, expected);
+        QVERIFY(!off_main_thread);
+        QCOMPARE(QDir(dir_.filePath("shots")).entryList(QDir::Files).size(), 1);
     }
 
     // Auto-save writes JPG with the quality the settings hold, not Qt's default.

@@ -104,6 +104,9 @@ constexpr double LAYOUT_EPSILON = 1e-6;
 }
 
 QString SaveService::get_default_directory() const { return config_manager.get_screenshot_save_path(); }
+QString SaveService::save_folder(const QString &directory) const {
+    return directory.isEmpty() || !ToolSettingsManager::is_absolute_save_path(directory) ? get_default_directory() : directory;
+}
 
 // Given only a file name, the dialog opens in the process working directory (the install directory when packaged).
 QString SaveService::suggest_path(const QString &filename) const {
@@ -154,7 +157,7 @@ QString SaveService::claim_first_free(const QString &stem, const QString &ext) {
     throw std::runtime_error("No free screenshot filename after 10000 attempts");
 }
 QString SaveService::compose_path(QString directory, const QString &prefix, const QString &suffix, const QString &format) const {
-    if (directory.isEmpty() || !ToolSettingsManager::is_absolute_save_path(directory)) directory = get_default_directory();
+    directory = save_folder(directory);
     if (!QDir().mkpath(directory)) throw std::runtime_error("Unable to create screenshot directory");
     const auto kind = prefix == "pinned" ? file_names::Pin : prefix.isEmpty() ? file_names::Screenshot : file_names::LongScreenshot;
     const auto filename = file_names::stem(config_manager, kind, prefix) + (suffix.isEmpty() ? QString() : "_" + suffix) + "." + normalize_format(format).toLower();

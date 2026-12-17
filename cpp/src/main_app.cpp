@@ -163,6 +163,15 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     setup_logger(config_manager);
     data_folder::write_deferred_log();
     connect(app.get(), &QCoreApplication::aboutToQuit, this, &MainApp::on_about_to_quit);
+    // Every save to the save folder that runs after the capture has closed: copy and save, auto-save, the
+    // full-screen save. In the corner, where it takes no focus, from a game too.
+    set_save_failure_handler([](SaveFailure failure) {
+        auto *screen = QGuiApplication::screenAt(QCursor::pos());
+        if (!screen) screen = QGuiApplication::primaryScreen();
+        if (!screen) return;
+        show_corner_toast(tr_text(failure == SaveFailure::Folder ? "Not saved: cannot create the save folder" : "Not saved: cannot write the file"),
+                          screen->availableGeometry());
+    });
     set_translation_settings_opener([this] { open_settings_page(4, "translation"); });
     set_formula_model_opener([this] {
         open_settings_page(1, "capture");

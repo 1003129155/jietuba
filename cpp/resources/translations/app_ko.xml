@@ -1835,6 +1835,7 @@ Replace it?</source>
     </message>
     <message><source>Screenshot copied</source><translation>스크린샷을 복사했습니다</translation></message>
     <message><source>Screenshot copied and saved</source><translation>스크린샷을 복사하고 저장했습니다</translation></message>
+    <message><source>Screenshot saved</source><translation>스크린샷을 저장했습니다</translation></message>
 </context>
 
 <context>
@@ -2576,6 +2577,8 @@ Replace it?</source>
 <!-- ========== Main App (Tray Menu) ========== -->
 <context>
     <name>MainApp</name>
+    <message><source>Not saved: cannot create the save folder</source><translation>저장하지 못했습니다: 저장 폴더를 만들 수 없습니다</translation></message>
+    <message><source>Not saved: cannot write the file</source><translation>저장하지 못했습니다: 파일을 쓸 수 없습니다</translation></message>
     <message>
         <source>Recognize formula</source>
         <translation>수식 인식</translation>

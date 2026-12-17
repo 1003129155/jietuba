@@ -2,6 +2,7 @@
 #include <QImage>
 #include <QString>
 #include <condition_variable>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -33,6 +34,17 @@ struct SaveKwargs {
     QString prefix;
     QString image_format = "PNG";
 };
+
+// Why a background save wrote no file.
+enum class SaveFailure {
+    // The save folder is not there and could not be made.
+    Folder,
+    // No file could be written in the folder, as on a full disk or without permission.
+    Write,
+};
+// Told on the main thread of every background save that wrote no file. The capture is gone by then, so only
+// the application can show it; the core stays without UI.
+void set_save_failure_handler(std::function<void(SaveFailure)> handler);
 
 // Copies and/or saves in the background so callers never wait for encoding.
 // Clipboard writes share one queue, so consecutive captures leave the last one.

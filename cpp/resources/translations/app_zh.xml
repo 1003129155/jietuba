@@ -1791,6 +1791,7 @@ Replace it?</source>
     </message>
     <message><source>Screenshot copied</source><translation>已截图</translation></message>
     <message><source>Screenshot copied and saved</source><translation>已截图并保存</translation></message>
+    <message><source>Screenshot saved</source><translation>截图已保存</translation></message>
     <message>
         <source>Cannot create the save folder or reserve a file name.</source>
         <translation>无法创建保存目录或分配文件名，请检查设置里的保存路径。</translation>
@@ -2537,6 +2538,8 @@ Replace it?</source>
 <!-- ========== Main App (Tray Menu) ========== -->
 <context>
     <name>MainApp</name>
+    <message><source>Not saved: cannot create the save folder</source><translation>保存失败：无法创建保存文件夹</translation></message>
+    <message><source>Not saved: cannot write the file</source><translation>保存失败：无法写入文件</translation></message>
     <message>
         <source>Recognize formula</source>
         <translation>公式识别</translation>

@@ -1799,6 +1799,7 @@ Replace it?</source>
     </message>
     <message><source>Screenshot copied</source><translation>已截圖</translation></message>
     <message><source>Screenshot copied and saved</source><translation>已截圖並儲存</translation></message>
+    <message><source>Screenshot saved</source><translation>截圖已儲存</translation></message>
     <message>
         <source>Cannot create the save folder or reserve a file name.</source>
         <translation>無法建立儲存資料夾或分配檔名，請檢查設定裡的儲存路徑。</translation>
@@ -2564,6 +2565,8 @@ Replace it?</source>
 </context>
 <context>
     <name>MainApp</name>
+    <message><source>Not saved: cannot create the save folder</source><translation>儲存失敗：無法建立儲存資料夾</translation></message>
+    <message><source>Not saved: cannot write the file</source><translation>儲存失敗：無法寫入檔案</translation></message>
     <message>
         <source>Recognize formula</source>
         <translation>公式辨識</translation>

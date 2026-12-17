@@ -10,7 +10,6 @@
 #include "core/platform_utils.h"
 #include "core/qt_utils.h"
 #include "core/quick_capture_input.h"
-#include "core/save.h"
 #include "core/shortcut_manager.h"
 #include "main_app.h"
 #include "pin/pin_manager.h"
@@ -20,13 +19,11 @@
 #include "text_recognition/result_window.h"
 #include "tools/watermark.h"
 #include "translation/translation_manager.h"
-#include "ui/dialogs.h"
 #include "ui/quick_capture_overlay.h"
 #include "ui/screenshot_window.h"
 #include "ui/toast.h"
 #include <QApplication>
 #include <QFile>
-#include <QFileInfo>
 #include <QPixmap>
 #include <QScreen>
 #include <algorithm>
@@ -343,14 +340,10 @@ void QuickCaptureController::open_normal_capture(const QImage &image, const QRec
 
 void QuickCaptureController::quick_save(const QImage &image, const QImage &original, bool full_screen, const QRect &region) {
     auto *config = main_app->config_manager;
-    SaveService service(*config);
-    const auto [success, path] = service.save_qimage(image, config->get_screenshot_save_path(), "", "", config->get_screenshot_format(), service.options());
-    if (success) {
-        service.save_original_beside(original, *path);
-        const auto text = action_tr("Saved: %1").replace("%1", QFileInfo(*path).fileName());
-        if (!full_screen) capture_toast_ = show_toast(text);
-        else if (config->get_fullscreen_capture_toast()) capture_toast_ = show_corner_toast(text, screen_area(region));
-    } else show_warning_dialog(nullptr, action_tr("Save Failed"), path ? *path : action_tr("Cannot create the save folder or reserve a file name."));
+    // Nothing stays open to save from again, so it saves in the background as "copy and save" does. A failure is
+    // reported in the same corner, replacing the message if one is up.
+    deliver_screenshot(image, config, false, "copy_save", {}, original);
+    if (full_screen && config->get_fullscreen_capture_toast()) capture_toast_ = show_corner_toast(action_tr("Screenshot saved"), screen_area(region));
 }
 
 void QuickCaptureController::worker_finished(QuickCaptureWorker *worker) {
