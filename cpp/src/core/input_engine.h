@@ -11,7 +11,7 @@
 // calls no system API itself.
 //
 // One event goes through fixed stages: global gestures → side-button hotkeys, or for the
-// keyboard the hotkey recording and the bound keyboard hotkeys → the watchers. An event
+// keyboard the hotkey recording, the bound keyboard hotkeys and the claimed keys → the watchers. An event
 // swallowed by an earlier stage skips the later hotkey stages, so a gesture whose modifiers
 // match exactly wins over a side-button hotkey, and recording wins over a bound hotkey.
 namespace jietuba::input {
@@ -97,6 +97,7 @@ struct Event {
         MouseButton,  // a button pressed or released that no gesture or side-button hotkey took
         MouseCaptured,  // a configured button consumed inside one capture region; modifiers and time (id) included
         PointerMoved,  // the pointer moved; sent once per watcher until take_pointer collects the position
+        ClaimedKey,  // a key taken by claim_keys: press, auto-repeat (repeat) and release, with the modifiers held
         Failure,
     };
     Kind kind = Kind::Failure;
@@ -104,11 +105,12 @@ struct Event {
     int32_t x = 0, y = 0;  // gestures, wheel and mouse buttons
     Button button = Button::Left;  // SideButton and MouseButton
     std::string text;  // hotkey name, watcher name or failure message
-    Modifiers modifiers;  // Captured
-    uint32_t vk = 0;  // Captured and Key
+    Modifiers modifiers;  // Captured, MouseCaptured and ClaimedKey
+    uint32_t vk = 0;  // Captured, Key and ClaimedKey
     int32_t delta = 0;  // Wheel
     bool horizontal = false;  // Wheel
-    bool pressed = false;  // Key and MouseButton
+    bool pressed = false;  // Key, ClaimedKey and MouseButton
+    bool repeat = false;  // ClaimedKey
     intptr_t hwnd = 0;  // Foreground
 
     static Event gesture(Kind kind, uint64_t id, int32_t x, int32_t y);
@@ -118,6 +120,7 @@ struct Event {
     static Event captured(Modifiers modifiers, uint32_t vk);
     static Event wheel(std::string watcher, int32_t x, int32_t y, int32_t delta, bool horizontal);
     static Event key(std::string watcher, uint32_t vk, bool pressed);
+    static Event claimed_key(std::string watcher, uint32_t vk, bool pressed, Modifiers modifiers, bool repeat);
     static Event foreground(intptr_t hwnd);
     static Event mouse_button(std::string watcher, Button button, bool pressed, int32_t x, int32_t y);
     static Event pointer_moved(std::string watcher);
@@ -135,7 +138,7 @@ struct MouseCapture {
     std::vector<std::pair<Modifiers, Button>> bindings;
 };
 
-// The two system services the state machine needs: Win32 in production, a fake in tests.
+// The system services the state machine needs: Win32 in production, a fake in tests.
 class Platform {
 public:
     virtual ~Platform() = default;
@@ -144,6 +147,8 @@ public:
     // Sends a meaningless key pair so the Win/Alt released next opens no Start menu or menu
     // bar; returns the error message on failure.
     virtual std::optional<std::string> mask_menu() = 0;
+    // Whether a window of this process is in front; it then receives its keys itself.
+    virtual bool foreground_is_own() const { return false; }
 };
 
 class Engine {
@@ -182,6 +187,11 @@ public:
     // and reported as Captured, ahead of bound hotkeys; a lone Win opens no Start menu. A press
     // swallowed before turning it off still has its release swallowed.
     void configure_key_capture(bool enabled);
+    // For a window that shows without taking the focus: a press of vk with exactly these modifiers
+    // is swallowed with its auto-repeat and release and reported to watcher as ClaimedKey, injected
+    // or not. A key already down and any key while a window of this process is in front pass. Replaces
+    // the previous claim; no keys end it. A press already swallowed still has its release swallowed.
+    void claim_keys(const std::string &watcher, std::vector<std::pair<Modifiers, uint32_t>> keys);
     void watch_wheel(const std::string &watcher, std::optional<Rect> rect);
     void unwatch_wheel(const std::string &watcher);
     void watch_keys(const std::string &watcher, std::vector<uint32_t> keys);
@@ -228,6 +238,7 @@ private:
     bool hotkey_key(const KeyInput &input, Platform &platform, Events &out);
     bool capture_key(const KeyInput &input, Platform &platform, Events &out);
     bool gesture_key(const KeyInput &input, Platform &platform, Events &out);
+    bool claim_key(const KeyInput &input, Platform &platform, Events &out);
     bool side_mouse(const MouseInput &input, Events &out);
     bool capture_mouse_input(const MouseInput &input, Platform &platform, Events &out);
     void observe_mouse(const MouseInput &input, Events &out);
@@ -248,7 +259,7 @@ private:
     // Buttons whose press was swallowed; their release must be swallowed too.
     uint8_t claimed_ = 0;
     bool claimed_escape_ = false;
-    // Win/Alt held during a gesture or hotkey; their release first masks the menu.
+    // Win/Alt held during a gesture or hotkey, and any modifier held for a claimed key; their release first masks the menu.
     KeySet pending_menu_keys_;
     // Side-button hotkeys
     bool side_enabled_ = false;
@@ -263,6 +274,10 @@ private:
     bool key_capture_ = false;
     // Keys whose press recording swallowed; their auto-repeat and release must be swallowed too.
     KeySet capture_claimed_;
+    // Keys claimed for a window without focus, and the presses taken whose release is still due.
+    std::string key_claim_watcher_;
+    std::vector<std::pair<Modifiers, uint32_t>> key_claim_;
+    KeySet key_claimed_;
     // Watchers
     std::vector<std::pair<std::string, std::optional<Rect>>> wheel_watchers_;
     std::vector<std::pair<std::string, std::vector<uint32_t>>> key_watchers_;

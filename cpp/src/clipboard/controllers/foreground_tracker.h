@@ -17,6 +17,8 @@ std::optional<quint32> get_window_pid(Hwnd hwnd);
 QString get_window_class(Hwnd hwnd);
 // Windows that cannot take keyboard focus cannot receive the simulated keys.
 bool can_take_focus(Hwnd hwnd);
+// Taskbar, notification overflow, desktop: never a paste target.
+bool is_shell_window(Hwnd hwnd);
 quint32 get_current_pid();
 
 // Remembers the last foreground window that can receive the paste. Ctrl+V has no

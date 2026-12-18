@@ -36,6 +36,8 @@ public:
     QTemporaryDir dir;
     ToolSettingsManager *config = nullptr;
     QList<Hwnd> pastes;
+    // Per paste: the target kept the focus, so a composition there is ended first.
+    QList<bool> kept_focus;
 
     bool init(QObject *owner) {
         if (!dir.isValid()) return false;
@@ -45,7 +47,10 @@ public:
         config->set_hotkey("");
         config->set_clipboard_hotkey("");
         ClipboardWindow::set_geometry_file_for_test(dir.filePath("window.ini"));
-        set_paste_to_target_for_test([this](Hwnd hwnd) { pastes.append(hwnd); });
+        set_paste_to_target_for_test([this](Hwnd hwnd, bool target_kept_focus) {
+            pastes.append(hwnd);
+            kept_focus.append(target_kept_focus);
+        });
         return fresh_database();
     }
 
@@ -54,6 +59,7 @@ public:
         const QString path = QDir::toNativeSeparators(dir.filePath(QString("db%1/clipboard.db").arg(++db_count_)));
         config->set_clipboard_db_path(path);
         pastes.clear();
+        kept_focus.clear();
         return ClipboardManager::instance().reset_storage(path);
     }
 

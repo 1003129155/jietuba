@@ -41,7 +41,7 @@ target_include_directories(jietuba_lib PUBLIC src)
 target_compile_definitions(jietuba_lib PUBLIC NOMINMAX)
 target_link_libraries(jietuba_lib PUBLIC Qt6::Widgets Qt6::Svg)
 if(WIN32)
-    target_link_libraries(jietuba_lib PUBLIC user32 gdi32 shell32 shcore dwmapi dwrite ole32 oleaut32 oleacc winhttp version secur32 winmm)
+    target_link_libraries(jietuba_lib PUBLIC user32 gdi32 imm32 shell32 shcore dwmapi dwrite ole32 oleaut32 oleacc winhttp version secur32 winmm)
     # The Windows Runtime activation the C++/WinRT headers in the Windows SDK call (core/startup_task).
     target_link_libraries(jietuba_lib PUBLIC runtimeobject)
 endif()
@@ -392,7 +392,8 @@ if(BUILD_TESTING)
         # Text fit needs real fonts, and confirmation stacking needs native windows.
         add_test(NAME clipboard_window_desktop COMMAND jietuba_clipboard_window_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_window_desktop.txt,txt -platform windows
                  theSelectionBarFitsEveryLanguageInTheNarrowestWindow theQuickEditButtonsFitEveryLanguage theGearPanelFitsEveryLanguage
-                 theClearConfirmationStaysAboveTheClipboardWindow)
+                 theClearConfirmationStaysAboveTheClipboardWindow withDontTakeFocusTheProgramInFrontKeepsTheFocus
+                 leavingTheWindowWithoutFocusFollowsCloseWhenClickingOutside typingIntoAFieldGivesTheWindowTheFocus)
         set_tests_properties(clipboard_window_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
     endif()
     qt_add_executable(jietuba_clipboard_manage_tests tests/test_clipboard_manage.cpp)

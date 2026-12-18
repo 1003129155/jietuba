@@ -1,6 +1,7 @@
 #pragma once
 #include <QString>
 #include <QStringList>
+#include <QVersionNumber>
 #include <QtGlobal>
 #include <Qt>
 #include <functional>
@@ -107,6 +108,9 @@ std::optional<QString> get_autostart_program();
 QString autostart_command(const QString &program);
 // The program a Run entry's command starts, quoted or not.
 QString autostart_program_of(const QString &command);
+// The file version (four numbers) in the executable's version resource; nullopt when the file is
+// missing or carries none.
+std::optional<QVersionNumber> file_version(const QString &path);
 // Writes or removes the Run entry; failures are logged.
 void set_autostart(bool enabled);
 // Task Manager's Startup apps switch is kept apart from the Run entry, under this key and the

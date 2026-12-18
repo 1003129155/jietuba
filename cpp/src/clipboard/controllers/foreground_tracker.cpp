@@ -9,7 +9,6 @@
 
 namespace jietuba::clipboard {
 namespace {
-// Taskbar, notification overflow, desktop: pasting there makes no sense.
 const QSet<QString> &shell_classes() {
     static const QSet<QString> classes{"Shell_TrayWnd", "NotifyIconOverflowWindow", "TrayNotifyWnd", "Progman", "WorkerW"};
     return classes;
@@ -41,6 +40,8 @@ QString get_window_class(Hwnd hwnd) {
 bool can_take_focus(Hwnd hwnd) { return !(GetWindowLongW(as_hwnd(hwnd), GWL_EXSTYLE) & WS_EX_NOACTIVATE); }
 
 quint32 get_current_pid() { return GetCurrentProcessId(); }
+
+bool is_shell_window(Hwnd hwnd) { return shell_classes().contains(get_window_class(hwnd)); }
 
 Hwnd ForegroundWindowTracker::target_hwnd() const { return is_alive(target_hwnd_) ? target_hwnd_ : 0; }
 
@@ -78,7 +79,7 @@ bool ForegroundWindowTracker::consider(Hwnd hwnd) {
 bool ForegroundWindowTracker::eligible(Hwnd hwnd) const {
     if (!is_alive(hwnd)) return false;
     if (!can_take_focus(hwnd)) return false;
-    if (shell_classes().contains(get_window_class(hwnd))) return false;
+    if (is_shell_window(hwnd)) return false;
     return !is_excluded_ || !is_excluded_(hwnd);
 }
 }

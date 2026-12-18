@@ -166,8 +166,15 @@ public:
     // capture; empty for none.
     void set_area_to_keep_clear(const QRect &area) { area_to_keep_clear_ = area; }
     static constexpr const char *CLICK_WATCHER = "clipboard_window";
+    // Without the focus (clipboard_no_activate): the claimed keys, and the clicks and switches that leave the window.
+    static constexpr const char *KEY_WATCHER = "clipboard_window_keys";
+    static constexpr const char *NO_ACTIVATE_WATCHER = "clipboard_window_no_activate";
     // The hub watching for clicks outside; the shared one when not set.
     void set_input_hub(InputHub *hub) { hub_ = hub; }
+    // This showing leaves the focus with the program in front; set by showEvent, cleared once the window is activated.
+    bool shows_without_focus() const { return no_activate_; }
+    // Whether the window takes the keys it uses from the program in front.
+    bool claims_keys() const { return keys_claimed_; }
 
 signals:
     void item_pasted(qint64 item_id);
@@ -185,6 +192,7 @@ protected:
     void leaveEvent(QEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+    bool nativeEvent(const QByteArray &event_type, void *message, qintptr *result) override;
 
 private:
     void on_data_loaded(const QList<ClipboardItem> &items, bool is_first_page);
@@ -290,6 +298,21 @@ private:
     // longer a click elsewhere; a global mouse press outside decides instead.
     void watch_outside_clicks(bool on);
     void on_global_press(const QPoint &global);
+    // Whether a press at global lands on this window or one it owns.
+    bool press_is_inside(const QPoint &global) const;
+    // Showing without the focus: begun on show when the setting allows, ended on hide or activation.
+    void begin_no_activate();
+    void end_no_activate();
+    void claim_keys(bool on);
+    void on_claimed_key(int vk, bool pressed, const QStringList &modifiers, bool repeat);
+    void on_no_activate_press(const QPoint &global);
+    void on_no_activate_foreground(quintptr hwnd);
+    // A click elsewhere or a switch to another window: what losing the focus does with it.
+    void leave_without_focus();
+    // A text field needs the real focus and the input method.
+    void follow_focus_widget();
+    // claim_lost: the hook failed, so the window takes the focus even if Windows refuses to bring it forward.
+    void take_focus(bool claim_lost = false);
     QRect area_to_keep_clear_;
     // The row as it looks, at most 240 wide, with the number of dragged rows when there are several.
     QPixmap drag_pixmap(qint64 item_id, int count, QPoint *hot_spot) const;
@@ -308,6 +331,14 @@ private:
     InputHub *hub_ = nullptr;
     QMetaObject::Connection press_connection_;
     bool watching_clicks_ = false;
+    bool no_activate_ = false;
+    bool keys_claimed_ = false;
+    QPointer<InputHub> no_activate_hub_;
+    // The window in front when the keys were claimed and the paste target then; switching to either is not leaving.
+    quintptr focus_host_ = 0;
+    quintptr focus_target_ = 0;
+    QList<QMetaObject::Connection> no_activate_connections_;
+    std::unique_ptr<QObject> press_follower_;
     // Where the mouse last was, to tell real movement from the list scrolling under a still mouse.
     std::optional<QPoint> pointer_pos_;
     // The row the mouse is over; -1 over blank space or outside the list.

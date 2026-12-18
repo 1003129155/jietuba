@@ -13,12 +13,14 @@
 #include <atomic>
 #include <cmath>
 #include <thread>
+#include <vector>
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <dwmapi.h>
 #include <shellapi.h>
 #include <shellscalingapi.h>
 #include <shobjidl.h>
+#include <winver.h>
 #endif
 
 namespace jietuba {
@@ -500,6 +502,21 @@ QString autostart_program_of(const QString &command) {
     // Of a quoted command line with arguments only the program counts.
     const QString trimmed = command.trimmed();
     return trimmed.startsWith('"') ? trimmed.mid(1, trimmed.indexOf('"', 1) - 1) : trimmed;
+}
+
+std::optional<QVersionNumber> file_version(const QString &path) {
+    const std::wstring native = QDir::toNativeSeparators(path).toStdWString();
+    DWORD handle = 0;
+    const DWORD size = GetFileVersionInfoSizeW(native.c_str(), &handle);
+    if (size == 0) return std::nullopt;
+    std::vector<BYTE> block(size);
+    if (!GetFileVersionInfoW(native.c_str(), 0, size, block.data())) return std::nullopt;
+    VS_FIXEDFILEINFO *info = nullptr;
+    UINT length = 0;
+    if (!VerQueryValueW(block.data(), L"\\", reinterpret_cast<LPVOID *>(&info), &length) || !info || length < sizeof(VS_FIXEDFILEINFO) ||
+        info->dwSignature != 0xFEEF04BD)
+        return std::nullopt;
+    return QVersionNumber{HIWORD(info->dwFileVersionMS), LOWORD(info->dwFileVersionMS), HIWORD(info->dwFileVersionLS), LOWORD(info->dwFileVersionLS)};
 }
 
 bool startup_approved_disabled(const wchar_t *approved_key, const QString &name) {

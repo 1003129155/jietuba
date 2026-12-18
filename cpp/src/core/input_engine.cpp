@@ -161,6 +161,14 @@ Event Event::key(std::string watcher, uint32_t vk, bool pressed) {
     return e;
 }
 
+Event Event::claimed_key(std::string watcher, uint32_t vk, bool pressed, Modifiers modifiers, bool repeat) {
+    Event e = key(std::move(watcher), vk, pressed);
+    e.kind = Kind::ClaimedKey;
+    e.modifiers = modifiers;
+    e.repeat = repeat;
+    return e;
+}
+
 Event Event::mouse_button(std::string watcher, Button button, bool pressed, int32_t x, int32_t y) {
     Event e;
     e.kind = Kind::MouseButton;
@@ -194,7 +202,7 @@ Event Event::failure(std::string message) {
 bool Event::operator==(const Event &o) const {
     return kind == o.kind && id == o.id && x == o.x && y == o.y && button == o.button && text == o.text
         && modifiers == o.modifiers && vk == o.vk && delta == o.delta && horizontal == o.horizontal
-        && pressed == o.pressed && hwnd == o.hwnd;
+        && pressed == o.pressed && repeat == o.repeat && hwnd == o.hwnd;
 }
 
 void Engine::KeySet::insert(uint32_t vk) {
@@ -229,7 +237,7 @@ bool Engine::on_key(const KeyInput &input, Platform &platform, Events &out) {
     // comes before the bound hotkeys, so a combination already bound is recorded instead of
     // triggering.
     const bool suppress = gesture_key(input, platform, out) || capture_key(input, platform, out)
-        || hotkey_key(input, platform, out);
+        || hotkey_key(input, platform, out) || claim_key(input, platform, out);
     for (const auto &[watcher, keys] : key_watchers_) {
         if (std::find(keys.begin(), keys.end(), input.vk) != keys.end())
             out.push_back(Event::key(watcher, input.vk, input.pressed));
@@ -308,6 +316,38 @@ void Engine::mask_menu_on_release(Modifiers held, const Platform &platform) {
             if (platform.key_held(vk)) pending_menu_keys_.insert(vk);
         }
     }
+}
+
+// After the hotkeys, so a hotkey still works while a window holds the claim.
+bool Engine::claim_key(const KeyInput &input, Platform &platform, Events &out) {
+    const bool reported = !key_claim_.empty();
+    if (!input.pressed) {
+        if (!key_claimed_.remove(input.vk)) return false;
+        sync_requested_ = true;
+        if (reported) out.push_back(Event::claimed_key(key_claim_watcher_, input.vk, false, held_modifiers(platform, input.vk), false));
+        return true;
+    }
+    if (key_claimed_.contains(input.vk)) {
+        if (reported) out.push_back(Event::claimed_key(key_claim_watcher_, input.vk, true, held_modifiers(platform, std::nullopt), true));
+        return true;
+    }
+    // Injected keys count, as for hotkeys: remote-control tools type that way. The paste's own Ctrl+V is never claimed.
+    // A key already down went to another program, which still waits for its release.
+    if (!reported || platform.key_held(input.vk)) return false;
+    const Modifiers held = held_modifiers(platform, std::nullopt);
+    if (std::find(key_claim_.begin(), key_claim_.end(), std::make_pair(held, input.vk)) == key_claim_.end()) return false;
+    if (platform.foreground_is_own()) return false;
+    key_claimed_.insert(input.vk);
+    // The program in front sees only the modifiers: released with nothing between, Shift or Ctrl
+    // switches its input method and Alt or Win opens a menu.
+    for (const auto &named : named_modifiers()) {
+        if (!held.contains(named.modifier)) continue;
+        for (uint32_t vk : named.keys) {
+            if (platform.key_held(vk)) pending_menu_keys_.insert(vk);
+        }
+    }
+    out.push_back(Event::claimed_key(key_claim_watcher_, input.vk, true, held, false));
+    return true;
 }
 
 bool Engine::hotkey_key(const KeyInput &input, Platform &platform, Events &out) {
@@ -541,6 +581,15 @@ void Engine::configure_key_capture(bool enabled) {
     sync_requested_ = true;
 }
 
+void Engine::claim_keys(const std::string &watcher, std::vector<std::pair<Modifiers, uint32_t>> keys) {
+    // Modifiers stay with the foreground program, so it never sees one pressed without its release.
+    keys.erase(std::remove_if(keys.begin(), keys.end(), [](const auto &key) { return Modifiers::of_key(key.second).has_value(); }), keys.end());
+    if (closed_) keys.clear();
+    key_claim_watcher_ = keys.empty() ? std::string() : watcher;
+    key_claim_ = std::move(keys);
+    sync_requested_ = true;
+}
+
 void Engine::watch_wheel(const std::string &watcher, std::optional<Rect> rect) {
     unwatch_wheel(watcher);
     wheel_watchers_.emplace_back(watcher, rect);
@@ -614,7 +663,8 @@ bool Engine::hooks_needed() const {
     return !closed_
         && (enabled_ || claimed_ != 0 || claimed_escape_ || !pending_menu_keys_.empty() || side_enabled_
             || side_claimed_ != 0 || !hotkeys_.empty() || !hotkey_claimed_.empty() || key_capture_
-            || !capture_claimed_.empty() || !wheel_watchers_.empty() || !key_watchers_.empty() || !mouse_watchers_.empty()
+            || !capture_claimed_.empty() || !key_claim_.empty() || !key_claimed_.empty() || !wheel_watchers_.empty()
+            || !key_watchers_.empty() || !mouse_watchers_.empty()
             || mouse_capture_ || std::any_of(mouse_capture_claimed_.begin(), mouse_capture_claimed_.end(), [](const auto &claim) { return claim.has_value(); }));
 }
 
@@ -627,6 +677,7 @@ void Engine::fail(const std::string &message, Events &out) {
     side_enabled_ = false;
     hotkeys_.clear();
     key_capture_ = false;
+    key_claim_.clear();
     cancel(out);
     mouse_capture_.reset();
     clear_claims();
@@ -641,6 +692,7 @@ void Engine::close(Events &out) {
     side_enabled_ = false;
     hotkeys_.clear();
     key_capture_ = false;
+    key_claim_.clear();
     clear_claims();
     wheel_watchers_.clear();
     key_watchers_.clear();
@@ -657,6 +709,7 @@ void Engine::clear_claims() {
     side_claimed_ = 0;
     hotkey_claimed_.clear();
     capture_claimed_.clear();
+    key_claimed_.clear();
     for (auto &claim : mouse_capture_claimed_) claim.reset();
 }
 }

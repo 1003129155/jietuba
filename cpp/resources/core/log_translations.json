@@ -411,6 +411,8 @@
 "这台电脑上没有管理员启动的计划任务，管理员启动已关闭": "No run-as-administrator task on this computer; run as administrator turned off",
 "开机自启已改为启动当前位置的程序": "Autostart now starts the program at its current location",
 "开机自启已关闭，已删除启动项": "Autostart is off; its startup entry was removed",
+"开机自启原先启动的是旧版本 {path}，已改为启动当前程序": "Autostart used to start the older version {path}; it now starts the current program",
+"剪贴板窗口不抢焦点打开，焦点留在 {hwnd}": "Clipboard window opened without taking focus; focus stays with {hwnd}",
 "已删除管理员计划任务": "Administrator task removed",
 "已加载语言 (XML): {lang_name} ({lang_code})": "Loaded language (XML): {lang_name} ({lang_code})",
 "已启用，找到 {window_count} 个窗口": "Enabled, found {window_count} windows",

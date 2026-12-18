@@ -6,6 +6,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <imm.h>
 
 namespace jietuba::clipboard {
 namespace {
@@ -20,9 +21,12 @@ constexpr int SETTLE_MS = 150;
 constexpr int KEY_GAP_MS = 10;
 constexpr BYTE MODIFIER_KEYS[] = {VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN};
 constexpr std::pair<BYTE, bool> CTRL_V_EVENTS[] = {{VK_CONTROL, false}, {'V', false}, {'V', true}, {VK_CONTROL, true}};
+// WM_IME_CONTROL requests, from the input method SDK's ime.h.
+constexpr WPARAM IME_GET_OPEN_STATUS = 0x0005;
+constexpr WPARAM IME_SET_OPEN_STATUS = 0x0006;
 
-std::function<void(Hwnd)> &test_handler() {
-    static std::function<void(Hwnd)> handler;
+std::function<void(Hwnd, bool)> &test_handler() {
+    static std::function<void(Hwnd, bool)> handler;
     return handler;
 }
 
@@ -47,8 +51,9 @@ bool foreground_is_own_process() {
     return get_window_pid(hwnd) == get_current_pid();
 }
 
-void activate_then_paste(Hwnd hwnd, int attempt) {
+void activate_then_paste(Hwnd hwnd, int attempt, bool kept_focus) {
     if (get_foreground_hwnd() == hwnd) {
+        if (kept_focus) end_composition(hwnd);
         press_paste_keys();
         return;
     }
@@ -63,7 +68,7 @@ void activate_then_paste(Hwnd hwnd, int attempt) {
         return;
     }
     set_foreground_window(hwnd);
-    QTimer::singleShot(ACTIVATE_RETRY_MS, [hwnd, attempt] { activate_then_paste(hwnd, attempt + 1); });
+    QTimer::singleShot(ACTIVATE_RETRY_MS, [hwnd, attempt, kept_focus] { activate_then_paste(hwnd, attempt + 1, kept_focus); });
 }
 }
 
@@ -83,6 +88,17 @@ bool set_foreground_window(Hwnd target) {
     return result;
 }
 
+void end_composition(Hwnd target) {
+    const HWND ime = ImmGetDefaultIMEWnd(reinterpret_cast<HWND>(target));
+    if (!ime) return;
+    // Closing the input method and opening it again drops the composition; the conversion mode stays as it was.
+    constexpr UINT TIMEOUT_MS = 200;
+    DWORD_PTR open = 0;
+    if (!SendMessageTimeoutW(ime, WM_IME_CONTROL, IME_GET_OPEN_STATUS, 0, SMTO_ABORTIFHUNG, TIMEOUT_MS, &open) || !open) return;
+    SendMessageTimeoutW(ime, WM_IME_CONTROL, IME_SET_OPEN_STATUS, FALSE, SMTO_ABORTIFHUNG, TIMEOUT_MS, nullptr);
+    SendMessageTimeoutW(ime, WM_IME_CONTROL, IME_SET_OPEN_STATUS, TRUE, SMTO_ABORTIFHUNG, TIMEOUT_MS, nullptr);
+}
+
 void release_modifiers() {
     for (BYTE vk : MODIFIER_KEYS)
         if (GetAsyncKeyState(vk) & 0x8000) send_key(vk, true);
@@ -97,19 +113,19 @@ void press_paste_keys() {
     });
 }
 
-void paste_to_target(Hwnd hwnd) {
+void paste_to_target(Hwnd hwnd, bool kept_focus) {
     if (test_handler()) {
-        test_handler()(hwnd);
+        test_handler()(hwnd, kept_focus);
         return;
     }
     if (!hwnd) {
         if (!foreground_is_own_process()) press_paste_keys();
         return;
     }
-    activate_then_paste(hwnd, 0);
+    activate_then_paste(hwnd, 0, kept_focus);
 }
 
-void set_paste_to_target_for_test(std::function<void(Hwnd)> handler) { test_handler() = std::move(handler); }
+void set_paste_to_target_for_test(std::function<void(Hwnd, bool)> handler) { test_handler() = std::move(handler); }
 
 void set_key_sender_for_test(std::function<void(unsigned char, bool)> sender) { key_sender() = std::move(sender); }
 }

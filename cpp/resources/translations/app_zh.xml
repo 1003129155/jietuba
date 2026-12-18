@@ -3155,6 +3155,10 @@ Replace it?</source>
         <translation>点击窗口外时关闭</translation>
     </message>
     <message>
+        <source>Don't Take Focus</source>
+        <translation>不抢焦点</translation>
+    </message>
+    <message>
         <source>Move to Top After Paste</source>
         <translation>粘贴后移到最前</translation>
     </message>
