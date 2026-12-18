@@ -7,6 +7,8 @@
 #include "settings/tool_settings.h"
 #include <QCoreApplication>
 #include <QDir>
+#include <QTimeZone>
+#include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
 #include <QLockFile>
@@ -101,6 +103,45 @@ private slots:
         // The sandbox never looks beside the test program.
         QVERIFY(!data_location().beside_program);
         QVERIFY(QDir::toNativeSeparators(data_location().dir).startsWith(QDir::toNativeSeparators(test_sandbox_dir())));
+    }
+
+    // Numbers and booleans read back from the file as text still count as the same value.
+    void aValueAlreadyStoredIsNotWrittenAgain() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("settings.ini");
+        const QDateTime long_ago(QDate(2020, 1, 1), QTime(0, 0), QTimeZone::UTC);
+        const auto mark_old = [&] {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::ReadWrite));
+            QVERIFY(file.setFileTime(long_ago, QFileDevice::FileModificationTime));
+        };
+        {
+            QSettings ini(path, QSettings::IniFormat);
+            ToolSettingsManager config(ini);
+            config.set_screenshot_watermark_last_on(true);
+            config.set_app_setting("pin_default_opacity", 80);
+            config.set_app_setting("language", "ja");
+            QVERIFY(config.qsettings.sync());
+            mark_old();
+            config.set_screenshot_watermark_last_on(true);
+            config.set_app_setting("pin_default_opacity", 80);
+            config.set_app_setting("language", "ja");
+            QVERIFY(config.qsettings.sync());
+            QCOMPARE(QFileInfo(path).fileTime(QFileDevice::FileModificationTime), long_ago);
+        }
+        // Read back from the file, as text.
+        QSettings ini(path, QSettings::IniFormat);
+        ToolSettingsManager config(ini);
+        QVERIFY(config.qsettings.sync());
+        mark_old();
+        config.set_screenshot_watermark_last_on(true);
+        config.set_app_setting("pin_default_opacity", 80);
+        QVERIFY(config.qsettings.sync());
+        QCOMPARE(QFileInfo(path).fileTime(QFileDevice::FileModificationTime), long_ago);
+        config.set_screenshot_watermark_last_on(false);
+        QVERIFY(config.qsettings.sync());
+        QVERIFY(QFileInfo(path).fileTime(QFileDevice::FileModificationTime) != long_ago);
+        QCOMPARE(QSettings(path, QSettings::IniFormat).value("app/screenshot_watermark_last_on").toBool(), false);
     }
 
     // The settings bound to this computer, by the table's scope column.
