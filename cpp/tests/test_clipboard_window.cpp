@@ -38,6 +38,7 @@
 #include <QStyleOptionSlider>
 #include <QTest>
 #include <QToolButton>
+#include <QWindow>
 #include <QWheelEvent>
 #include <algorithm>
 #include <atomic>
@@ -505,6 +506,33 @@ private slots:
         QTRY_COMPARE(env_.kept_focus, QList<bool>{true});
     }
 
+    void withoutFocusEscDuringADragOnlyCancelsIt() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        env_.config->set_clipboard_close_on_click_outside(true);
+        env_.config->set_clipboard_close_after_paste(true);
+        const auto ids = add_texts({"dragged"});
+        StubHub stub(ClipboardWindow::KEY_WATCHER);
+        const auto hide_first = qScopeGuard([this] { if (window_) window_->hide(); });
+        auto *window = open_without_focus(stub);
+        QVERIFY(window->claims_keys());
+        int cancels = 0;
+        set_drag_loop_for_test(
+            [&](QDrag *) {
+                stub.tap(VK_RETURN);
+                stub.tap(VK_ESCAPE);
+                QTest::qWaitFor([&] { return cancels > 0; }, 2000);
+                return Qt::IgnoreAction;
+            },
+            [&] { ++cancels; });
+        const auto restore = qScopeGuard([] { set_drag_loop_for_test({}); });
+        window->start_item_drag(ids[0]);
+        QCOMPARE(cancels, 1);
+        QTest::qWait(200);
+        QVERIFY(env_.pastes.isEmpty());
+        QVERIFY(window->isVisible());
+        QVERIFY(window->shows_without_focus());
+    }
+
     void leavingTheWindowWithoutFocusFollowsCloseWhenClickingOutside() {
         if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
         add_texts({"a"});
@@ -705,6 +733,55 @@ private slots:
         QVERIFY(env_.pastes.isEmpty());
         QCOMPARE(manager().get_item(ids[0])->content, text);
         QCOMPARE(manager().get_item(ids[0])->paste_count, 0);
+    }
+
+    void aCloseDuringADragWaitsForTheDrop() {
+        const auto ids = add_texts({"dragged"});
+        auto *window = open_window();
+        QSignalSpy closed(window, &ClipboardWindow::closed);
+        bool kept_native = false;
+        bool stayed_open = false;
+        set_drag_loop_for_test([&](QDrag *) {
+            window->close();
+            // At the drop Qt's Windows drag source sends the mouse release to this native window.
+            kept_native = window->windowHandle() && window->windowHandle()->handle();
+            stayed_open = window->isVisible() && closed.isEmpty();
+            return Qt::IgnoreAction;
+        });
+        const auto restore = qScopeGuard([] { set_drag_loop_for_test({}); });
+        window->start_item_drag(ids[0]);
+        QVERIFY(kept_native);
+        QVERIFY(stayed_open);
+        QTRY_VERIFY(!window->isVisible());
+        QCOMPARE(closed.size(), 1);
+    }
+
+    void keysDuringADragOnlyCancelIt() {
+        env_.config->set_clipboard_close_after_paste(true);
+        const auto ids = add_texts({"first", "second"});
+        auto *window = open_window();
+        window->toggle_item_mark(ids[0]);
+        int cancels = 0;
+        bool keys_taken = false;
+        set_drag_loop_for_test(
+            [&](QDrag *) {
+                keys_taken = key(Qt::Key_Return) && key(Qt::Key_1) && key(Qt::Key_Escape);
+                return Qt::IgnoreAction;
+            },
+            [&] { ++cancels; });
+        const auto restore = qScopeGuard([] { set_drag_loop_for_test({}); });
+        window->start_item_drag(ids[0]);
+        QVERIFY(keys_taken);
+        QCOMPARE(cancels, 1);
+        QTest::qWait(50);
+        QVERIFY(env_.pastes.isEmpty());
+        QVERIFY(window->isVisible());
+        QVERIFY(window->selection_manager->has_marks());
+        // After the drag Esc works as before: the marks, then the window.
+        QVERIFY(key(Qt::Key_Escape));
+        QVERIFY(!window->selection_manager->has_marks());
+        QVERIFY(key(Qt::Key_Escape));
+        QVERIFY(!window->isVisible());
     }
 
     void draggingCancelsClicksAndUsesThePressedRow() {

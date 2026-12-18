@@ -91,6 +91,13 @@ bool ClipboardShortcutHandler::handle_key(QInputEvent *event) {
     const int key = event_key(event);
     const auto modifiers = event->modifiers();
 
+    // Mid-drag the keys work as in the system drag loop, which takes them with the focus: Esc cancels the drag, the
+    // rest do nothing.
+    if (w->is_dragging()) {
+        if (key == Qt::Key_Escape) cancel_drag_out();
+        return true;
+    }
+
     // The quick edit popup shares activation with this window; pass-through keys like Esc and Tab belong to the editor.
     if (w->quick_edit_popup && w->quick_edit_popup->is_open()) return false;
 
@@ -1713,7 +1720,8 @@ bool ClipboardWindow::owns_window(const QWidget *window) const {
 }
 
 void ClipboardWindow::check_and_hide() {
-    if (dragging_) return;
+    // Without the focus the click and foreground watchers decide when it is left.
+    if (dragging_ || no_activate_) return;
     if (isActiveWindow()) return;
     if (!config->get_clipboard_close_on_click_outside() || watching_clicks_) return;
     // Confirmations and menus activate their own top-level windows, which still belong to the clipboard window.

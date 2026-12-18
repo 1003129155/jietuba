@@ -11,6 +11,8 @@
 #include <type_traits>
 #include <utility>
 
+class QDrag;
+
 namespace jietuba {
 
 // A file a drag writes into its own folder, only once a target asks for the files.
@@ -103,6 +105,11 @@ private:
 QByteArray drop_files_bytes(const QStringList &paths);
 
 // Drags `data` out of `source` and returns once it is dropped or cancelled. Copy only, Shift included: a move would
-// let the target delete what was dragged. The preview follows the cursor at 80% opacity.
+// let the target delete what was dragged. The preview follows the cursor at 80% opacity. A close of the window the
+// drag starts from waits until the drag ends.
 Qt::DropAction exec_drag_out(QObject *source, DragOutMimeData *data, const QPixmap &preview = {}, const QPoint &hot_spot = {});
+// Ends the running drag as Esc does in the system drag loop: nothing is dropped.
+void cancel_drag_out();
+// `loop` stands in for the system drag loop and `cancel` for cancelling it; empty restores both.
+void set_drag_loop_for_test(std::function<Qt::DropAction(QDrag *)> loop, std::function<void()> cancel = {});
 }

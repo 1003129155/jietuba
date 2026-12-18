@@ -150,6 +150,7 @@ public:
     void show_item_context_menu(qint64 item_id, const QPoint &pos);
     // Drags the row, or every marked row when it is marked, out of the window; copy only.
     virtual void start_item_drag(qint64 item_id);
+    bool is_dragging() const { return dragging_; }
     // Every marked row into a folder the user picks: text as .txt, images as their PNG, files and folders copied.
     void save_marked_to_folder();
     // One row: an image or text to a file named in the save dialog, a file row's files into a folder.
