@@ -654,7 +654,7 @@ QPoint popup_position(QWidget *panel, QWidget *anchor, QWidget *popup) {
     auto *screen = QApplication::screenAt(anchor_top_left);
     if (!screen) screen = QApplication::primaryScreen();
     const auto area = screen->availableGeometry();
-    // Panels without a registered toolbar (GIF recording) count as below it.
+    // Panels without a registered toolbar count as below it.
     bool below_toolbar = true;
     if (auto *toolbar = panel->property("owner_toolbar").value<QWidget *>()) below_toolbar = panel_rect.top() >= toolbar->mapToGlobal(QPoint(0, 0)).y();
     const int outward = below_toolbar ? panel_rect.bottom() + gap : panel_rect.top() - popup->height() - gap;

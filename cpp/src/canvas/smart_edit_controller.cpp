@@ -429,8 +429,8 @@ void SmartEditController::sync_arrow_panel_state(QGraphicsItem *item) {
 
 void SmartEditController::sync_number_panel_state() {
     auto *host = canvas_host_of_scene(scene);
-    auto *toolbar = host ? host->canvas_toolbar() : nullptr;
-    auto *panel = toolbar ? toolbar->number_panel : nullptr;
+    auto *panels = host ? host->drawing_panels() : nullptr;
+    auto *panel = panels ? panels->number_panel : nullptr;
     if (!panel) return;
     if (connected_number_panel_ != panel) {
         connected_number_panel_ = panel;
@@ -442,7 +442,7 @@ void SmartEditController::sync_number_panel_state() {
     }
     auto *number = dynamic_cast<NumberItem *>(selected_item());
     const bool shown = number && (number->arrow_tip() || !number->label_text().isEmpty() || (number->label() && number->label()->is_editing()));
-    toolbar->show_number_extras(shown ? std::optional<QVariantMap>(number->extras_state()) : std::nullopt);
+    panels->show_number_extras(shown ? std::optional<QVariantMap>(number->extras_state()) : std::nullopt);
 }
 
 void SmartEditController::on_number_extras_changed(const QVariantMap &change) {

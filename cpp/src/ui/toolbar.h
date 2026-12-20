@@ -141,7 +141,6 @@ public:
     void set_translation_progress(int done, int total);
     void show_panel_for_tool(const QString &tool_id) override;
     void set_current_color(const QColor &color) override;
-    void set_number_next_value(int value);
     // Below the selection right-aligned, else above; owned by the screen under the selection's centre.
     void position_near_rect(const QRectF &rect, QWidget *parent_widget = nullptr);
 
@@ -159,9 +158,6 @@ public:
     WatermarkSettingsPanel *watermark_panel = nullptr;
     TranslationPanel *translation_panel = nullptr;
     BusyRing *translation_busy_ring = nullptr;
-
-    // Unfolds the number panel's label and pointer part showing a selected number's state, or folds it.
-    void show_number_extras(const std::optional<QVariantMap> &state);
 signals:
     void tool_changed(const QString &tool_id);
     void save_clicked();
@@ -227,6 +223,7 @@ protected:
     // Same side as the toolbar (away from the selection) when there is room, else the other side.
     // Left-aligned with the toolbar; align_right for the "..." popup at the right end.
     void sync_panel_position(QWidget *panel, bool align_right = false);
+    void reposition_panel(QWidget *panel) override { sync_panel_position(panel); }
     // Tallest settings panel plus its gap, reserved when placing the toolbar.
     int max_panel_height() const;
     virtual void show_more_popup();

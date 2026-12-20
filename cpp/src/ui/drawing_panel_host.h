@@ -1,5 +1,7 @@
 #pragma once
 #include <QString>
+#include <QVariantMap>
+#include <optional>
 
 class QColor;
 class QGraphicsScene;
@@ -34,6 +36,9 @@ public:
     virtual void set_current_color(const QColor &color);
     void set_stroke_width(int width);
     void set_opacity(int opacity_255);
+    void set_number_next_value(int value);
+    // A selected number's label and arrow options, or none to hide them.
+    void show_number_extras(const std::optional<QVariantMap> &state);
 
     PaintSettingsPanel *paint_panel = nullptr;
     ShapeSettingsPanel *shape_panel = nullptr;
@@ -43,8 +48,11 @@ public:
     MosaicSettingsPanel *mosaic_panel = nullptr;
     bool temporary_edit_active = false;
 protected:
-    // The tool's colour, width and opacity, rounded as the canvas rounds them.
-    void show_style(const ToolContext &ctx);
+    // The tool's colour, width and opacity, rounded as the canvas rounds them, and the number
+    // tool's next value in scene.
+    void show_style(const QString &tool_id, const ToolContext &ctx, QGraphicsScene *scene);
+    // Places a shown panel again after its size changed.
+    virtual void reposition_panel(QWidget *panel) = 0;
     // The tool's panel refilled from its saved settings. No defaults here: ToolSettings::get
     // falls back to DEFAULT_SETTINGS and the panel setters normalize again.
     void refill_panel_from_settings(const QString &tool_id);

@@ -5615,6 +5615,10 @@ This action cannot be undone.</source>
             <translation>Стрелка</translation>
         </message>
         <message>
+            <source>序号</source>
+            <translation>Номер</translation>
+        </message>
+        <message>
             <source>文字</source>
             <translation>Текст</translation>
         </message>

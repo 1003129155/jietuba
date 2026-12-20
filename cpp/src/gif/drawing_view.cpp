@@ -8,6 +8,7 @@
 #include "gif/record_toolbar.h"
 #include "settings/tool_settings.h"
 #include "tools/controller.h"
+#include "tools/number.h"
 #include <QBrush>
 #include <QGraphicsRectItem>
 #include <QKeyEvent>
@@ -178,6 +179,8 @@ void GifDrawingView::clear_all() {
     gif_scene_->undo_stack->clear();
     removed.clear();
     if (smart_edit_controller) smart_edit_controller->clear_selection();
+    // A new recording numbers from 1 again.
+    NumberTool::set_next_number_and_refresh(gif_scene_, 1);
 }
 
 bool GifDrawingView::has_drawings() const {

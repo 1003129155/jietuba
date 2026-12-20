@@ -109,8 +109,11 @@ signals:
     void outline_changed(bool enabled, const QColor &color, double width);
     // The colour's alpha is the opacity.
     void shadow_changed(bool enabled, const QColor &color);
+    void number_next_changed(int value);
+    void number_style_changed(const QString &style);
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void reposition_panel(QWidget *panel) override { position_panel(panel); }
     bool eventFilter(QObject *watched, QEvent *event) override;
 private:
     QString time_label_qss() const;

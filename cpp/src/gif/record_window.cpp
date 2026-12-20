@@ -17,6 +17,7 @@
 #include "settings/tool_settings.h"
 #include "core/file_names.h"
 #include "tools/controller.h"
+#include "tools/number.h"
 #include "ui/dialogs.h"
 #include "ui/wait_bar.h"
 #include <QApplication>
@@ -152,6 +153,10 @@ void GifRecordWindow::connect_record_toolbar() {
     // Styles.
     connect(tb, &RecordToolbar::arrow_style_changed, this, &GifRecordWindow::on_drawing_arrow_style_changed);
     connect(tb, &RecordToolbar::line_style_changed, this, [this](const QString &style) { drawing_view_->apply_line_style_change_to_selection(style); });
+    connect(tb, &RecordToolbar::number_next_changed, this, [this](int next) { NumberTool::set_next_number_and_refresh(drawing_view_->canvas_scene, next); });
+    connect(tb, &RecordToolbar::number_style_changed, this, [this](const QString &style) {
+        NumberTool::apply_style_change(style, drawing_view_, drawing_view_->canvas_scene->undo_stack);
+    });
     // Captured frames update the elapsed time.
     connect(recorder_, &FrameRecorder::frame_captured, this, &GifRecordWindow::on_record_frame_count);
     // The time limit runs the same stop as the stop button.

@@ -566,7 +566,7 @@ void CanvasView::sync_paint_panel_mode() {
 }
 
 void CanvasView::refresh_number_toolbar(int next_number) {
-    if (auto *toolbar = get_active_toolbar()) toolbar->set_number_next_value(next_number);
+    if (auto *panels = get_panel_host()) panels->set_number_next_value(next_number);
 }
 
 Toolbar *CanvasView::get_active_toolbar() const {

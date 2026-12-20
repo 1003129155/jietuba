@@ -22,6 +22,7 @@
 #include "settings/tool_settings.h"
 #include "stub_input_hub.h"
 #include "tools/controller.h"
+#include "tools/number.h"
 #include "ui/arrow_settings_panel.h"
 #include "ui/number_settings_panel.h"
 #include "ui/paint_settings_panel.h"
@@ -142,6 +143,10 @@ struct RecordingLayer {
         QObject::connect(&toolbar, &RecordToolbar::width_changed, &layer, [this](int width) { layer.apply_toolbar_width(width); });
         QObject::connect(&toolbar, &RecordToolbar::opacity_changed, &layer, [this](int opacity) { layer.apply_toolbar_opacity(opacity / 255.0); });
         QObject::connect(&toolbar, &RecordToolbar::line_style_changed, &layer, [this](const QString &style) { layer.apply_line_style_change_to_selection(style); });
+        QObject::connect(&toolbar, &RecordToolbar::number_next_changed, &layer, [this](int next) { NumberTool::set_next_number_and_refresh(layer.canvas_scene, next); });
+        QObject::connect(&toolbar, &RecordToolbar::number_style_changed, &layer, [this](const QString &style) {
+            NumberTool::apply_style_change(style, &layer, layer.canvas_scene->undo_stack);
+        });
         layer.set_passthrough(false);
         layer.show();
         toolbar.show();
@@ -1481,6 +1486,87 @@ private slots:
         QCOMPARE(panel->line_style(), QString("solid"));
         QCOMPARE(config->get_tool_settings("ellipse")->get("line_style").toString(), QString("dashed"));
         QCOMPARE(config->get_tool_settings("rect")->get("line_style").toString(), QString("solid"));
+    }
+
+    // The recording toolbar has the number tool. Its panel follows the next number as numbers are
+    // placed and undone and as Shift + wheel steps it, its arrow sets it, and a selected number
+    // shows its own style there and takes a new one.
+    void theRecordingToolbarHasTheNumberTool() {
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] { config->reset_tool("number"); });
+        config->update_settings("number", {{"style", NumberItem::STYLE_SOLID}});
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        auto *scene = recording.layer.canvas_scene;
+        auto *first = new NumberItem(1, QPointF(320, 250), 15, QColor("#FF0000"));
+        scene->addItem(first);
+        QVERIFY(toolbar.select_tool("number"));
+        auto *panel = toolbar.number_panel;
+        QVERIFY(panel && panel->isVisible());
+        QCOMPARE(panel->next_number(), 2);
+        recording.click(QPointF(100, 100));
+        QCOMPARE(NumberTool::get_next_number(scene), 3);
+        QCOMPARE(panel->next_number(), 3);
+        recording.layer.undo_stack()->undo();
+        QCOMPARE(panel->next_number(), 2);
+        recording.wheel(120, Qt::ShiftModifier);
+        QCOMPARE(panel->next_number(), 3);
+        panel->next_up_btn->click();
+        QCOMPARE(NumberTool::get_next_number(scene), 4);
+        recording.click(QPointF(200, 150));
+        NumberItem *number = nullptr;
+        for (auto *item : scene->items())
+            if (auto *found = dynamic_cast<NumberItem *>(item); found && found != first) number = found;
+        QVERIFY(number);
+        QCOMPARE(number->number, 4);
+        QCOMPARE(panel->next_number(), 5);
+
+        recording.selection()->select_item(number);
+        emit panel->style_changed(NumberItem::STYLE_HOLLOW_BG);
+        QCOMPARE(number->style, NumberItem::STYLE_HOLLOW_BG);
+        recording.selection()->clear_selection();
+        emit panel->style_changed(NumberItem::STYLE_NO_CIRCLE);
+        QCOMPARE(number->style, NumberItem::STYLE_HOLLOW_BG);
+        recording.selection()->select_item(number);
+        QCOMPARE(panel->current_style(), NumberItem::STYLE_HOLLOW_BG);
+        recording.selection()->clear_selection();
+        QCOMPARE(panel->current_style(), NumberItem::STYLE_NO_CIRCLE);
+    }
+
+    // Clearing the recording layer for a new recording numbers from 1 again.
+    void clearingTheRecordingLayerNumbersFromOneAgain() {
+        RecordingLayer recording;
+        auto *scene = recording.layer.canvas_scene;
+        QVERIFY(recording.toolbar.select_tool("number"));
+        recording.wheel(120, Qt::ShiftModifier);
+        recording.wheel(120, Qt::ShiftModifier);
+        QCOMPARE(NumberTool::get_next_number(scene), 3);
+        recording.click(QPointF(100, 100));
+        QCOMPARE(NumberTool::get_next_number(scene), 4);
+        recording.layer.clear_all();
+        QCOMPARE(NumberTool::get_next_number(scene), 1);
+        QCOMPARE(recording.toolbar.number_panel->next_number(), 1);
+    }
+
+    // With the toolbar above the recording area, its panels open above it, and their hover popups
+    // further up rather than over the toolbar.
+    void recordingPanelPopupsOpenAwayFromTheToolbar() {
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        toolbar.set_toolbar_side(false);
+        const QRect area = QGuiApplication::primaryScreen()->availableGeometry();
+        toolbar.move(area.left() + 100, area.center().y());
+        for (const char *tool : {"number", "text"}) {
+            QVERIFY(toolbar.select_tool(tool));
+            auto *panel = toolbar.ensure_panel_for_tool(tool);
+            QVERIFY(panel->isVisible());
+            QVERIFY(panel->geometry().bottom() < toolbar.geometry().top());
+            QWidget popup;
+            popup.resize(120, 90);
+            const QRect placed(popup_position(panel, panel, &popup), popup.size());
+            QVERIFY(placed.bottom() < panel->geometry().top());
+            QVERIFY(!placed.intersects(toolbar.geometry()));
+        }
     }
 
     // Without Ctrl cross-tool selection, Ctrl still picks a pen stroke while the rectangle tool draws.

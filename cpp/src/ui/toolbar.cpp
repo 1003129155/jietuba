@@ -587,10 +587,7 @@ void Toolbar::restore_active_tool_state(const QString &tool_id, const ToolContex
 
 void Toolbar::show_tool_style(const QString &tool_id, const ToolContext &ctx, QGraphicsScene *scene) {
     const QSignalBlocker blocker(this);
-    show_style(ctx);
-    // Panels are refilled from saved settings by show_panel_for_tool; only the next
-    // number is added here, since it is scene state rather than a tool default.
-    if (tool_id == "number" && scene) set_number_next_value(NumberTool::get_next_number(scene));
+    show_style(tool_id, ctx, scene);
 }
 
 void Toolbar::on_tool_clicked(const QString &tool_id) {
@@ -877,10 +874,6 @@ void Toolbar::set_current_color(const QColor &color) {
     DrawingPanelHost::set_current_color(color);
 }
 
-void Toolbar::set_number_next_value(int value) {
-    if (number_panel) number_panel->set_next_number(value);
-}
-
 void Toolbar::position_near_rect(const QRectF &rect, QWidget *parent_widget) {
     // Moved by hand: no automatic snapping back.
     if (manual_positioned_) return;
@@ -1016,16 +1009,6 @@ void Toolbar::sync_all_panels_position() {
     for (auto *panel : panels())
         if (panel->isVisible()) sync_panel_position(panel);
     if (more_popup_ && more_popup_->isVisible()) sync_panel_position(more_popup_, true);
-}
-
-void Toolbar::show_number_extras(const std::optional<QVariantMap> &state) {
-    if (!number_panel) return;
-    if (state)
-        number_panel->set_label_state(state->value("label_font").toString(), state->value("label_size").toInt(), state->value("label_outline").toBool(),
-                                      state->value("label_guide").toBool(), state->value("arrow_style").toString());
-    if (number_panel->label_section_visible() == state.has_value()) return;
-    number_panel->set_label_section_visible(state.has_value());
-    if (number_panel->isVisible()) sync_panel_position(number_panel);
 }
 
 void Toolbar::sync_panel_position(QWidget *panel, bool align_right) {
