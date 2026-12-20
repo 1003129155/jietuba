@@ -43,6 +43,7 @@
 #include <QJsonObject>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPixmapCache>
 #include <QPointer>
 #include <QRandomGenerator>
 #include <QScopeGuard>
@@ -59,7 +60,6 @@
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
-#include <psapi.h>
 
 using namespace jietuba;
 using Mode = ScreenAnnotation::Mode;
@@ -221,15 +221,31 @@ QString window_class(HWND hwnd) {
 
 struct ProcessCounters {
     DWORD gdi = 0, user = 0;
-    SIZE_T private_bytes = 0;
+    SIZE_T heap_bytes = 0;
 };
+
+// Bytes allocated from the process heaps, large blocks included. Private bytes also count memory
+// committed beyond that, free heap pages and the system's own, which comes and goes by over a
+// megabyte between sessions that allocate the same.
+SIZE_T heap_bytes_in_use() {
+    std::vector<HANDLE> heaps(GetProcessHeaps(0, nullptr));
+    DWORD count = 0;
+    while ((count = GetProcessHeaps(static_cast<DWORD>(heaps.size()), heaps.data())) > heaps.size()) heaps.resize(count);
+    heaps.resize(count);
+    SIZE_T total = 0;
+    for (HANDLE heap : heaps) {
+        HEAP_SUMMARY summary{};
+        summary.cb = sizeof(summary);
+        if (HeapSummary(heap, 0, &summary)) total += summary.cbAllocated;
+    }
+    return total;
+}
 
 ProcessCounters process_counters() {
     ProcessCounters counters;
     counters.gdi = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
     counters.user = GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS);
-    PROCESS_MEMORY_COUNTERS_EX memory{};
-    if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&memory), sizeof(memory))) counters.private_bytes = memory.PrivateUsage;
+    counters.heap_bytes = heap_bytes_in_use();
     return counters;
 }
 
@@ -2243,22 +2259,28 @@ private slots:
             }
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
             QCoreApplication::processEvents();
+            // Qt caches the icons and style parts it draws under the key of the pixmap or palette they
+            // come from. Each session's widgets have new ones, so their entries are never found again and
+            // stay until the cache's limit pushes them out: bounded, but only after thousands of sessions.
+            QPixmapCache::clear();
             return process_counters();
         };
+        // Sessions that allocate the same leave the heap within about 150 KB of each other.
+        constexpr SIZE_T heap_allowance = 512 * 1024;
         // Windows, toolbar, panels and scenes: flat from the tenth session to the twentieth.
         std::vector<ProcessCounters> plain;
         for (int i = 1; i <= 20; ++i) {
             const auto counters = cycle(false);
             if (i == 1 || i == 10 || i == 20) plain.push_back(counters);
         }
-        qInfo("without tool cursors: GDI %lu/%lu/%lu USER %lu/%lu/%lu private KB %llu/%llu/%llu", plain[0].gdi, plain[1].gdi, plain[2].gdi, plain[0].user,
-              plain[1].user, plain[2].user, static_cast<unsigned long long>(plain[0].private_bytes / 1024),
-              static_cast<unsigned long long>(plain[1].private_bytes / 1024), static_cast<unsigned long long>(plain[2].private_bytes / 1024));
+        qInfo("without tool cursors: GDI %lu/%lu/%lu USER %lu/%lu/%lu heap KB %llu/%llu/%llu", plain[0].gdi, plain[1].gdi, plain[2].gdi, plain[0].user,
+              plain[1].user, plain[2].user, static_cast<unsigned long long>(plain[0].heap_bytes / 1024),
+              static_cast<unsigned long long>(plain[1].heap_bytes / 1024), static_cast<unsigned long long>(plain[2].heap_bytes / 1024));
         QVERIFY(plain[2].gdi <= plain[1].gdi);
         QVERIFY(plain[2].user <= plain[1].user);
         // A layer left behind keeps two USER objects (checked above; a hidden window has given back its
-        // backing store); the heap itself settles over the first fifty sessions or so.
-        QVERIFY(plain[2].private_bytes <= plain[1].private_bytes + 2 * 1024 * 1024);
+        // backing store).
+        QVERIFY(plain[2].heap_bytes <= plain[1].heap_bytes + heap_allowance);
         // Every drawing tool cursor is a new pixmap cursor, which Qt keeps until it holds 50 and then drops
         // those not in use (QTBUG-43515): bounded, so the second fifty sessions peak no higher than the first.
         DWORD first_gdi = 0, first_user = 0, second_gdi = 0, second_user = 0;
@@ -2269,14 +2291,14 @@ private slots:
             auto &user = i <= 50 ? first_user : second_user;
             gdi = std::max(gdi, counters.gdi);
             user = std::max(user, counters.user);
-            if (i == 50) fiftieth = counters.private_bytes;
-            if (i == 100) last = counters.private_bytes;
+            if (i == 50) fiftieth = counters.heap_bytes;
+            if (i == 100) last = counters.heap_bytes;
         }
-        qInfo("with tool cursors, peak of sessions 1-50 / 51-100: GDI %lu/%lu USER %lu/%lu private KB at 50/100 %llu/%llu", first_gdi, second_gdi, first_user,
+        qInfo("with tool cursors, peak of sessions 1-50 / 51-100: GDI %lu/%lu USER %lu/%lu heap KB at 50/100 %llu/%llu", first_gdi, second_gdi, first_user,
               second_user, static_cast<unsigned long long>(fiftieth / 1024), static_cast<unsigned long long>(last / 1024));
         QVERIFY(second_gdi <= first_gdi + 3);
         QVERIFY(second_user <= first_user + 1);
-        QVERIFY(last <= fiftieth + 2 * 1024 * 1024);
+        QVERIFY(last <= fiftieth + heap_allowance);
     }
 
     // A host for the external latency and memory comparison: with JIETUBA_ANNOTATION_BENCH=<base path>
