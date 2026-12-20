@@ -6524,6 +6524,26 @@ Replace: move the current data there; the data already in that folder will be de
         <source>Copied table (%1 rows × %2 columns)</source>
         <translation>表をコピーしました（%1 行 × %2 列）</translation>
     </message>
+    <message>
+        <source>Export</source>
+        <translation>エクスポート</translation>
+    </message>
+    <message>
+        <source>Original</source>
+        <translation>原文</translation>
+    </message>
+    <message>
+        <source>Recognition result</source>
+        <translation>認識結果</translation>
+    </message>
+    <message>
+        <source>Exported: %1</source>
+        <translation>エクスポートしました：%1</translation>
+    </message>
+    <message>
+        <source>Could not export: %1</source>
+        <translation>エクスポートできませんでした：%1</translation>
+    </message>
 </context>
 <context>
     <name>BarcodeResultWindow</name>

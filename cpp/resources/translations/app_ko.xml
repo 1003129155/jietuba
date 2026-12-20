@@ -6513,6 +6513,26 @@ Replace: move the current data there; the data already in that folder will be de
         <source>Copied table (%1 rows × %2 columns)</source>
         <translation>표를 복사했습니다(%1행 × %2열)</translation>
     </message>
+    <message>
+        <source>Export</source>
+        <translation>내보내기</translation>
+    </message>
+    <message>
+        <source>Original</source>
+        <translation>원문</translation>
+    </message>
+    <message>
+        <source>Recognition result</source>
+        <translation>인식 결과</translation>
+    </message>
+    <message>
+        <source>Exported: %1</source>
+        <translation>내보냄: %1</translation>
+    </message>
+    <message>
+        <source>Could not export: %1</source>
+        <translation>내보내지 못함: %1</translation>
+    </message>
 </context>
 <context>
     <name>BarcodeResultWindow</name>

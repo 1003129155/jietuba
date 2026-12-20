@@ -1,5 +1,6 @@
 #pragma once
 #include "ocr/ocr_manager.h"
+#include "text_recognition/result_export.h"
 #include "text_recognition/table.h"
 #include "ui/fluent_lite/buttons.h"
 #include "ui/fluent_lite/frameless.h"
@@ -84,6 +85,10 @@ private:
 // view keeps its own edits and undo stack; Copy and copy-on-close take whichever view is
 // showing. The view last chosen opens next time a table is found.
 //
+// Export, in the footer, writes the view showing as a PDF or Word document, and a table also as an
+// Excel workbook or CSV. With the translation showing and done for that view it goes along: a
+// second sheet or part, in CSV a second file. Export is off while that translation is arriving.
+//
 // Closing only drops the result; the thread runs to completion (see recognizer).
 class TextRecognitionWindow : public FrostedFramelessDialog {
     Q_OBJECT
@@ -101,6 +106,7 @@ public:
     TextEdit *text_edit;
     RecognitionCommandButton *layout_button;
     RecognitionCopyButton *copy_button;
+    TransparentToolButton *export_button;
     LabeledSwitch *copy_directly_switch;
     // When enabled, Copy also closes the window.
     LabeledSwitch *close_after_copy_switch;
@@ -118,6 +124,10 @@ public:
     QSplitter *result_splitter;
     bool showing_table() const;
     bool showing_formula() const;
+    // What an export takes: the view showing, then its translation when that is showing and done.
+    QVector<result_export::Section> export_sections() const;
+    // Writes export_sections() to path, saying so or why not; a CSV's translation goes to a file beside it.
+    bool export_to(result_export::Format format, const QString &path);
     // Shows a recognition result: what the recognition thread reports. reason is empty on
     // success; table is empty unless the lines form one; result places the text on the image.
     void on_recognized(const QVector<OcrTextLine> &lines, const QString &reason, const text_table::Table &table, const OcrResult &result = {});
@@ -180,6 +190,11 @@ private:
     // Widens the window once so the table fits, up to most of the screen.
     void fit_table_width();
     void copy();
+    void show_export_menu();
+    // Asks where to write, then exports.
+    void export_as(result_export::Format format);
+    // On with a result in the text or table view, off while its translation is arriving.
+    void update_export_button();
     // The translation's own Copy: its selection, or all of it.
     void copy_translation();
     void put_translation_on_clipboard();

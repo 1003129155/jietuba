@@ -6899,6 +6899,26 @@ Replace: move the current data there; the data already in that folder will be de
         <source>Copied table (%1 rows × %2 columns)</source>
         <translation>已複製表格（%1 列 × %2 欄）</translation>
     </message>
+    <message>
+        <source>Export</source>
+        <translation>匯出</translation>
+    </message>
+    <message>
+        <source>Original</source>
+        <translation>原文</translation>
+    </message>
+    <message>
+        <source>Recognition result</source>
+        <translation>辨識結果</translation>
+    </message>
+    <message>
+        <source>Exported: %1</source>
+        <translation>已匯出：%1</translation>
+    </message>
+    <message>
+        <source>Could not export: %1</source>
+        <translation>匯出失敗：%1</translation>
+    </message>
 </context>
 <context>
     <name>BarcodeResultWindow</name>

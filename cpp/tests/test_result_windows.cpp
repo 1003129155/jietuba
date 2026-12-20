@@ -27,15 +27,19 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QFrame>
 #include <QHeaderView>
 #include <QJsonArray>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QResizeEvent>
 #include <QScreen>
 #include <QScopeGuard>
@@ -196,6 +200,56 @@ void choose_from_next_menu(const QString &label) {
             if (action->text().startsWith(label)) menu->setActiveAction(action);
         QTest::keyClick(menu, Qt::Key_Return);
     });
+}
+
+// What the save dialog offered before it was answered.
+struct SaveDialogOffer {
+    bool shown = false;
+    QString folder, name, filter;
+};
+
+// Answers the next save dialog with the file to write, or cancels it when path is empty.
+std::shared_ptr<SaveDialogOffer> answer_next_save_dialog(const QString &path) {
+    auto offer = std::make_shared<SaveDialogOffer>();
+    auto *timer = new QTimer;
+    auto started = std::make_shared<QElapsedTimer>();
+    started->start();
+    QObject::connect(timer, &QTimer::timeout, [timer, started, offer, path] {
+        auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+        auto *edit = dialog ? dialog->findChild<QLineEdit *>("fileNameEdit") : nullptr;
+        const bool give_up = started->elapsed() > 10000;
+        if ((!edit || !dialog->isVisible()) && !give_up) return;
+        timer->stop();
+        timer->deleteLater();
+        if (!dialog) return;
+        offer->shown = true;
+        offer->folder = dialog->directory().absolutePath();
+        offer->name = edit ? edit->text() : QString();
+        offer->filter = dialog->selectedNameFilter();
+        if (path.isEmpty() || give_up || !edit) {
+            dialog->reject();
+            return;
+        }
+        dialog->setDirectory(QFileInfo(path).absolutePath());
+        edit->setText(QFileInfo(path).fileName());
+        static_cast<QDialog *>(dialog)->accept();
+    });
+    timer->start(50);
+    return offer;
+}
+
+QByteArray read_all(const QString &path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+// The entries of the next popup menu, which is then closed.
+std::shared_ptr<QStringList> list_next_menu() {
+    auto entries = std::make_shared<QStringList>();
+    inspect_next_menu([entries](QMenu *menu) {
+        for (auto *action : menu->actions()) entries->append(action->text());
+    });
+    return entries;
 }
 }
 
@@ -1321,6 +1375,191 @@ private slots:
         QCOMPARE(QApplication::clipboard()->text(), QString("T:b"));
     }
 
+    void exportWritesTheViewShowingWhereTheUserChose() {
+        const QString out = dir_.filePath("exports");
+        QVERIFY(QDir().mkpath(out));
+        config_->set_screenshot_save_path(out);
+        config_->set_ocr_result_view("text");
+        auto *window = translatable_window(prefixing(std::make_shared<std::atomic_int>(0)), small_table());
+        QVERIFY(window);
+        QVERIFY(window->export_button->isEnabled());
+
+        // The text goes as a document only.
+        const auto text_formats = list_next_menu();
+        window->export_button->click();
+        QCOMPARE(*text_formats, QStringList({"PDF (.pdf)", "Word (.docx)"}));
+
+        // The dialog opens in the screenshot folder, on a name made of the time and the format's extension.
+        choose_from_next_menu("Word");
+        auto offer = answer_next_save_dialog(QDir(out).filePath("result.docx"));
+        window->export_button->click();
+        QVERIFY(offer->shown);
+        QCOMPARE(offer->folder, out);
+        QVERIFY2(QRegularExpression("^Recognition result_\\d{8}_\\d{6}\\.docx$").match(offer->name).hasMatch(), qPrintable(offer->name));
+        QCOMPARE(offer->filter, QString("Word (*.docx)"));
+        const QByteArray word = read_all(QDir(out).filePath("result.docx"));
+        QVERIFY(word.startsWith("PK"));
+        QVERIFY(word.contains("Hello world") && word.contains(QString::fromUtf8("第二行").toUtf8()));
+        QVERIFY(!word.contains("T:"));
+
+        // Closing the dialog writes nothing.
+        choose_from_next_menu("PDF");
+        offer = answer_next_save_dialog({});
+        window->export_button->click();
+        QVERIFY(offer->shown);
+        QVERIFY(QDir(out).entryList({"*.pdf"}).isEmpty());
+
+        // The table goes as a workbook, a CSV, or a document; a name without the extension gets it.
+        window->view_switch->setCurrentItem("table");
+        const auto table_formats = list_next_menu();
+        window->export_button->click();
+        QCOMPARE(*table_formats, QStringList({"Excel (.xlsx)", "CSV (.csv)", "PDF (.pdf)", "Word (.docx)"}));
+        choose_from_next_menu("Excel");
+        answer_next_save_dialog(QDir(out).filePath("sheet.xlsx"));
+        window->export_button->click();
+        const QByteArray workbook = read_all(QDir(out).filePath("sheet.xlsx"));
+        QVERIFY(workbook.startsWith("PK") && workbook.contains("Pear") && workbook.contains("name=\"Recognition result\""));
+        QVERIFY(!workbook.contains("Translation"));
+        choose_from_next_menu("CSV");
+        answer_next_save_dialog(QDir(out).filePath("plain"));
+        window->export_button->click();
+        QCOMPARE(read_all(QDir(out).filePath("plain.csv")), QByteArray("\xEF\xBB\xBFName,Qty\r\nPear,7\r\n"));
+        QVERIFY(!QFileInfo::exists(QDir(out).filePath("plain")));
+    }
+
+    void exportConfirmsReplacementAfterAddingTheExtension() {
+        const QString selected = dir_.filePath("notes.v2");
+        const QString target = selected + ".docx";
+        QFile existing(target);
+        QVERIFY(existing.open(QIODevice::WriteOnly));
+        existing.write("keep-this-file");
+        existing.close();
+        config_->set_ocr_result_view("text");
+        auto *window = translatable_window(prefixing(std::make_shared<std::atomic_int>(0)));
+        QVERIFY(window);
+
+        for (const auto role : {QDialogButtonBox::NoRole, QDialogButtonBox::YesRole}) {
+            QString question;
+            QTimer answer;
+            connect(&answer, &QTimer::timeout, &answer, [&] {
+                auto *prompt = qobject_cast<StandardDialog *>(QApplication::activeModalWidget());
+                if (!prompt) return;
+                answer.stop();
+                question = prompt->label->text();
+                for (auto *button : prompt->button_box->buttons()) {
+                    if (prompt->button_box->buttonRole(button) != role) continue;
+                    button->click();
+                    return;
+                }
+                prompt->reject();
+            });
+            answer.start(10);
+            choose_from_next_menu("Word");
+            answer_next_save_dialog(selected);
+            window->export_button->click();
+            QVERIFY(question.contains("notes.v2.docx"));
+            QVERIFY(!QFileInfo::exists(selected));
+            if (role == QDialogButtonBox::NoRole)
+                QCOMPARE(read_all(target), QByteArray("keep-this-file"));
+            else
+                QVERIFY(read_all(target).startsWith("PK"));
+        }
+    }
+
+    void exportTakesTheTranslationAlongOnceItIsThere() {
+        const QString out = dir_.filePath("translated-exports");
+        QVERIFY(QDir().mkpath(out));
+        config_->set_screenshot_save_path(out);
+        config_->set_ocr_result_view("table");
+        auto *window = translatable_window(prefixing(std::make_shared<std::atomic_int>(0)), small_table());
+        QVERIFY(window);
+        QSignalSpy finished(window->translation, &RecognitionTranslationView::finished);
+        window->translate_switch->setChecked(true);
+        QTRY_COMPARE(finished.count(), 1);
+
+        // A workbook gets a sheet for each, a CSV a second file that never replaces one that is there.
+        choose_from_next_menu("Excel");
+        answer_next_save_dialog(QDir(out).filePath("both.xlsx"));
+        window->export_button->click();
+        const QByteArray workbook = read_all(QDir(out).filePath("both.xlsx"));
+        QVERIFY(workbook.contains("name=\"Original\"") && workbook.contains("name=\"Translation\""));
+        QVERIFY(workbook.contains("T:Pear") && workbook.contains(">Pear<"));
+        QFile taken(QDir(out).filePath("both_Translation.csv"));
+        QVERIFY(taken.open(QIODevice::WriteOnly));
+        taken.write("keep");
+        taken.close();
+        choose_from_next_menu("CSV");
+        answer_next_save_dialog(QDir(out).filePath("both.csv"));
+        window->export_button->click();
+        QVERIFY(!read_all(QDir(out).filePath("both.csv")).contains("T:"));
+        QVERIFY(read_all(QDir(out).filePath("both_Translation_2.csv")).contains("T:Pear"));
+        QCOMPARE(read_all(taken.fileName()), QByteArray("keep"));
+
+        // The text view has not been translated: only the result goes. Once it is, the translation follows on a page of its own.
+        window->view_switch->setCurrentItem("text");
+        choose_from_next_menu("Word");
+        answer_next_save_dialog(QDir(out).filePath("one.docx"));
+        window->export_button->click();
+        QVERIFY(read_all(QDir(out).filePath("one.docx")).contains("Hello world"));
+        QVERIFY(!read_all(QDir(out).filePath("one.docx")).contains("T:"));
+        window->translation->retranslate_button->click();
+        QTRY_COMPARE(finished.count(), 2);
+        choose_from_next_menu("Word");
+        answer_next_save_dialog(QDir(out).filePath("two.docx"));
+        window->export_button->click();
+        const QByteArray both = read_all(QDir(out).filePath("two.docx"));
+        QVERIFY(both.contains("T:Hello world") && both.contains("pageBreakBefore"));
+
+        // Hidden, the translation stays out of it.
+        window->translate_switch->setChecked(false);
+        choose_from_next_menu("Word");
+        answer_next_save_dialog(QDir(out).filePath("three.docx"));
+        window->export_button->click();
+        QVERIFY(!read_all(QDir(out).filePath("three.docx")).contains("T:"));
+    }
+
+    void exportWaitsForTheTranslationToArrive() {
+        config_->set_ocr_result_view("text");
+        const auto hold = std::make_shared<std::atomic_bool>(true);
+        const auto release = qScopeGuard([hold] { *hold = false; });
+        auto *window = translatable_window(
+            [hold] {
+                return scripted_service([hold](const QString &text) {
+                    while (*hold) QThread::msleep(5);
+                    return translated_as("T:" + text);
+                });
+            },
+            small_table());
+        QVERIFY(window);
+        QVERIFY(window->export_button->isEnabled());
+        window->translate_switch->setChecked(true);
+        QVERIFY(window->translation->busy_with(false));
+        QVERIFY(!window->export_button->isEnabled());
+        // Its other view is not on its way.
+        window->view_switch->setCurrentItem("table");
+        QVERIFY(window->export_button->isEnabled());
+        window->view_switch->setCurrentItem("text");
+        QVERIFY(!window->export_button->isEnabled());
+        *hold = false;
+        QTRY_VERIFY(window->export_button->isEnabled());
+        // Stopped by the switch, it is not on its way either.
+        *hold = true;
+        window->text_edit->insertPlainText("more ");
+        window->translation->retranslate_button->click();
+        QVERIFY(!window->export_button->isEnabled());
+        window->translate_switch->setChecked(false);
+        QVERIFY(window->export_button->isEnabled());
+    }
+
+    void exportToAFileThatCannotBeWrittenSaysSo() {
+        auto *window = translatable_window(prefixing(std::make_shared<std::atomic_int>(0)));
+        QVERIFY(window);
+        QVERIFY(!window->findChild<QDialog *>());
+        QVERIFY(!window->export_to(result_export::Format::Docx, dir_.filePath("missing-folder/result.docx")));
+        QVERIFY(window->findChild<QDialog *>());
+        QVERIFY(!QFileInfo::exists(dir_.filePath("missing-folder")));
+    }
+
     // While the table translates, the text's pane says nothing of it: no bar, its own copy button, no notice.
     void theOtherViewsTranslationStaysInItsView() {
         const auto hold = std::make_shared<std::atomic_bool>(true);
@@ -1972,7 +2211,7 @@ private slots:
             });
         };
         QVERIFY(window->showing_formula());
-        QVERIFY(!window->copy_button->isEnabled());
+        QVERIFY(!window->copy_button->isEnabled() && !window->export_button->isEnabled());
         QVERIFY(window->translate_switch->isHidden() && window->layout_button->isHidden());
         QCOMPARE(window->view_switch->currentItem(), QString("formula"));
         QCOMPARE(config_->get_ocr_result_view(), QString("table"));
@@ -1983,6 +2222,7 @@ private slots:
         const auto result = two_line_result();
         window->on_recognized(group_ocr_lines(result), {}, small_table(), result);
         QCOMPARE(window->view_switch->currentItem(), QString("text"));
+        QVERIFY(window->export_button->isEnabled());
         window->text_edit->insertPlainText("edit");
         const auto edited = window->text_edit->toPlainText();
         window->view_switch->setCurrentItem("table");
@@ -2010,6 +2250,7 @@ private slots:
         window->view_switch->setCurrentItem("formula");
         QVERIFY(window->translation->isHidden());
         QCOMPARE(window->formula_edit->toPlainText(), QString("x^{2}+y"));
+        QVERIFY(!window->export_button->isEnabled());
         window->formula_edit->undo();
         QCOMPARE(window->formula_edit->toPlainText(), QString("x^{2}"));
         window->view_switch->setCurrentItem("text");
@@ -2450,7 +2691,7 @@ private slots:
                         for (const auto &[what, part] : std::initializer_list<std::pair<QString, QWidget *>>{
                                  {"the view switch", window->view_switch}, {"the title", bar->titleLabel}, {"the status", window->status_label},
                                  {"the copy-directly switch", window->copy_directly_switch}, {"the close-after-copy switch", window->close_after_copy_switch},
-                                 {"the layout button", window->layout_button}, {"the copy button", window->copy_button},
+                                 {"the layout button", window->layout_button}, {"the copy button", window->copy_button}, {"the export button", window->export_button},
                                  {"the original image switch", window->original_switch}, {"the translation switch", window->translate_switch},
                                  {"the target language", window->translation->language_button}, {"the translation's copy button", window->translation->copy_button}})
                             QVERIFY2(part->width() >= needs(part), context(arrangement + ": " + what, part));
