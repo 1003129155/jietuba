@@ -163,9 +163,10 @@ struct RecordingLayer {
         send_mouse(layer.viewport(), QEvent::MouseButtonPress, at, Qt::LeftButton, modifiers);
         send_mouse(layer.viewport(), QEvent::MouseButtonRelease, at, Qt::NoButton, modifiers);
     }
-    void wheel(int delta, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+    void wheel(int delta, Qt::KeyboardModifiers modifiers = Qt::NoModifier, bool horizontal = false) {
         const QPointF at(200, 150);
-        QWheelEvent event(at, layer.viewport()->mapToGlobal(at), {}, {0, delta}, Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
+        const QPoint angle = horizontal ? QPoint(delta, 0) : QPoint(0, delta);
+        QWheelEvent event(at, layer.viewport()->mapToGlobal(at), {}, angle, Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
         QApplication::sendEvent(layer.viewport(), &event);
     }
 };
@@ -1585,6 +1586,67 @@ private slots:
         recording.layer.undo_stack()->redo();
         QCOMPARE(number->style, NumberItem::STYLE_HOLLOW_BG);
         QCOMPARE(panel->current_style(), NumberItem::STYLE_HOLLOW_BG);
+    }
+
+    // A fractional width steps from the whole number the panel shows, halves rounded to even as the
+    // panel rounds them: one notch, one step, for the tool and for another tool's selected shape.
+    void theWheelStepsAFractionalWidthFromThePanelsValue() {
+        const CrossToolSelection setting(true);
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] {
+            for (const char *tool : {"pen", "rect"}) config->reset_tool(tool);
+        });
+        struct Case { double width; int shown, up, down; };
+        const Case cases[] = {{6.6, 7, 8, 6}, {6.5, 6, 7, 5}, {7.5, 8, 9, 7}};
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        QVERIFY(toolbar.select_tool("pen"));
+        for (const auto &c : cases) {
+            recording.ctx().stroke_width = c.width;
+            recording.wheel(120);
+            QCOMPARE(recording.ctx().stroke_width, double(c.up));
+            QCOMPARE(toolbar.paint_panel->current_size, c.up);
+            recording.ctx().stroke_width = c.width;
+            recording.wheel(-120);
+            QCOMPARE(recording.ctx().stroke_width, double(c.down));
+            QCOMPARE(toolbar.paint_panel->current_size, c.down);
+        }
+
+        QVERIFY(toolbar.select_tool("rect"));
+        for (const auto &c : cases) {
+            auto *ellipse = recording.add(new EllipseItem(QRectF(170, 110, 80, 50), QPen(QColor("#00AA55"), c.width)));
+            recording.selection()->select_item(ellipse);
+            QVERIFY(recording.selection()->is_cross_tool_selection());
+            QCOMPARE(toolbar.shape_panel->current_size, c.shown);
+            recording.wheel(120);
+            QCOMPARE(ellipse->get_stroke_width().value_or(0), double(c.up));
+            QCOMPARE(toolbar.shape_panel->current_size, c.up);
+            ellipse->set_stroke_width(c.width);
+            recording.wheel(-120);
+            QCOMPARE(ellipse->get_stroke_width().value_or(0), double(c.down));
+            QCOMPARE(toolbar.shape_panel->current_size, c.down);
+            recording.selection()->clear_selection();
+        }
+    }
+
+    // Horizontal scrolling, which Windows also sends for Alt + wheel, changes no width or text size.
+    void horizontalScrollingChangesNoWidthOrTextSize() {
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] {
+            for (const char *tool : {"rect", "text"}) config->reset_tool(tool);
+        });
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        QVERIFY(toolbar.select_tool("rect"));
+        recording.ctx().stroke_width = 5;
+        recording.wheel(120, Qt::NoModifier, true);
+        recording.wheel(-120, Qt::NoModifier, true);
+        QCOMPARE(recording.ctx().stroke_width, 5.0);
+        QVERIFY(toolbar.select_tool("text"));
+        const int size = toolbar.text_panel->size_spin->value();
+        recording.wheel(120, Qt::NoModifier, true);
+        recording.wheel(-120, Qt::NoModifier, true);
+        QCOMPARE(toolbar.text_panel->size_spin->value(), size);
     }
 
     // Clearing the recording layer for a new recording numbers from 1 again.

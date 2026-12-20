@@ -51,6 +51,10 @@ QString item_type_name(QGraphicsItem *item) {
 }
 
 DrawingItemMixin *drawing_mixin(QGraphicsItem *item) { return dynamic_cast<DrawingItemMixin *>(item); }
+
+// One wheel notch steps from the whole width the panel shows, rounded half to even as the panel
+// rounds, so a fractional width never skips or stalls a step. The caller clamps the result.
+double wheel_stepped_width(double width, int delta) { return std::max(1.0, std::nearbyint(width)) + (delta > 0 ? 1.0 : -1.0); }
 }
 
 void append_level(std::vector<SmartRect> &chain, const SmartRect &rect) {
@@ -1254,6 +1258,11 @@ void CanvasView::wheelEvent(QWheelEvent *event) {
         QGraphicsView::wheelEvent(event);
         return;
     }
+    // Horizontal scrolling (Windows sends Alt + wheel as one) changes no width or size.
+    if (delta == 0) {
+        event->accept();
+        return;
+    }
     const auto modifiers = event->modifiers();
     auto *panels = get_panel_host();
     // A selection of another tool steps from its own values. Shift also means width then, so a number
@@ -1262,7 +1271,7 @@ void CanvasView::wheelEvent(QWheelEvent *event) {
     // Ctrl + wheel: opacity.
     if (modifiers & Qt::ControlModifier) {
         const auto current_opacity = cross_item ? extract_selection_opacity(cross_item) : std::optional<double>(controller_tools->ctx.opacity);
-        if (delta != 0 && current_opacity) {
+        if (current_opacity) {
             const double new_opacity = std::max(0.0, std::min(1.0, *current_opacity + (delta > 0 ? 0.05 : -0.05)));
             apply_toolbar_opacity(new_opacity);
             if (panels) panels->set_opacity(static_cast<int>(std::nearbyint(new_opacity * 255)));
@@ -1271,8 +1280,8 @@ void CanvasView::wheelEvent(QWheelEvent *event) {
         return;
     }
     if (cross_item) {
-        if (const auto current_width = extract_selection_width(cross_item); delta != 0 && current_width) {
-            const double next = *current_width + (delta > 0 ? 1.0 : -1.0);
+        if (const auto current_width = extract_selection_width(cross_item)) {
+            const double next = wheel_stepped_width(*current_width, delta);
             const double new_width = dynamic_cast<NumberItem *>(cross_item) ? Tool::clamp_width_range(next, NumberTool::MIN_WIDTH, NumberTool::MAX_WIDTH)
                                                                             : Tool::clamp_width_range(next, Tool::MIN_WIDTH, Tool::MAX_WIDTH);
             apply_toolbar_width(new_width);
@@ -1283,10 +1292,8 @@ void CanvasView::wheelEvent(QWheelEvent *event) {
     }
     // Shift + wheel: the number tool's next value.
     if (current_tool->id() == "number" && (modifiers & Qt::ShiftModifier)) {
-        if (delta != 0) {
-            const int next_value = NumberTool::adjust_next_number(canvas_scene, delta > 0 ? 1 : -1);
-            NumberSequence::set_next_number_and_refresh(canvas_scene, next_value);
-        }
+        const int next_value = NumberTool::adjust_next_number(canvas_scene, delta > 0 ? 1 : -1);
+        NumberSequence::set_next_number_and_refresh(canvas_scene, next_value);
         event->accept();
         return;
     }
@@ -1304,11 +1311,10 @@ void CanvasView::wheelEvent(QWheelEvent *event) {
         event->accept();
         return;
     }
-    const double current_width = std::max(1.0, controller_tools->ctx.stroke_width);
     // Same range as the slider: the current tool's clamp_width.
-    const double new_width = current_tool->clamp_width(current_width + (delta > 0 ? 1.0 : -1.0));
-    apply_toolbar_width(static_cast<int>(new_width));
-    if (panels) panels->set_stroke_width(static_cast<int>(new_width));
+    const double new_width = current_tool->clamp_width(wheel_stepped_width(controller_tools->ctx.stroke_width, delta));
+    apply_toolbar_width(static_cast<int>(std::lround(new_width)));
+    if (panels) panels->set_stroke_width(static_cast<int>(std::lround(new_width)));
     event->accept();
 }
 
