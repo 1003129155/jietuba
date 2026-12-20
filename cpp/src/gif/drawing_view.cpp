@@ -5,6 +5,7 @@
 #include "canvas/smart_edit_controller.h"
 #include "core/logger.h"
 #include "core/ui_theme.h"
+#include "gif/record_toolbar.h"
 #include "settings/tool_settings.h"
 #include "tools/controller.h"
 #include <QBrush>
@@ -178,6 +179,13 @@ bool GifDrawingView::has_drawings() const {
     for (auto *item : gif_scene_->items())
         if (gif_scene_->is_drawing(item)) return true;
     return false;
+}
+
+void GifDrawingView::set_panel_host(RecordToolbar *toolbar) { panel_host_ = toolbar; }
+
+DrawingPanelHost *GifDrawingView::drawing_panels() const {
+    if (panel_host_) return panel_host_.data();
+    return CanvasHost::drawing_panels();
 }
 
 void GifDrawingView::apply_passthrough(bool enable) {

@@ -7,6 +7,7 @@ class QWidget;
 
 namespace jietuba {
 class CanvasView;
+class DrawingPanelHost;
 class MagnifierOverlay;
 class Toolbar;
 
@@ -18,6 +19,8 @@ public:
     virtual ~CanvasHost() = default;
     // window.toolbar
     virtual Toolbar *canvas_toolbar() const { return nullptr; }
+    // The panels showing the tool and selection styles: the toolbar's unless the window has others.
+    virtual DrawingPanelHost *drawing_panels() const;
     // window.magnifier_overlay
     virtual MagnifierOverlay *canvas_magnifier_overlay() const { return nullptr; }
     // window._handle_capture_right_click

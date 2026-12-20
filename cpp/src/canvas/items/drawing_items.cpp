@@ -40,6 +40,13 @@ template<class T> qreal visual_opacity(const T *item) {
     const auto direct = opacity_value(item->opacity());
     return direct < .999 ? direct : item->pen().color().alphaF();
 }
+template<class T> void pen_color(T *item, const QColor &color) {
+    auto pen = item->pen(); pen.setColor(with_alpha_of(color, pen.color())); item->setPen(pen); item->update();
+}
+template<class T> void pen_line_style(T *item, const QString &style) {
+    auto pen = item->pen(); pen.setCapStyle(Qt::RoundCap); pen.setJoinStyle(Qt::RoundJoin);
+    apply_line_style(pen, style); item->setPen(pen); item->update();
+}
 // The views draw without antialiasing; items turn it on for themselves.
 class GuideLine : public QGraphicsPathItem {
 public:
@@ -107,6 +114,32 @@ bool begin_highlighter_paint(QPainter *painter, const QGraphicsItem *item) {
     return true;
 }
 
+QColor with_alpha_of(QColor color, const QColor &replaced) {
+    color.setAlpha(replaced.alpha());
+    return color;
+}
+
+void apply_line_style(QPen &pen, const QString &line_style) {
+    if (line_style == "dashed") {
+        pen.setStyle(Qt::DashLine);
+        pen.setDashPattern({3, 2});
+    } else if (line_style == "dashed_dense") {
+        pen.setStyle(Qt::DashLine);
+        pen.setDashPattern({1, 2});
+    } else {
+        pen.setStyle(Qt::SolidLine);
+        pen.setDashPattern({});
+    }
+}
+
+QString line_style_of_pen(const QPen &pen) {
+    QList<double> dash_pattern;
+    for (const auto value : pen.dashPattern()) dash_pattern.append(std::nearbyint(value * 10) / 10);
+    if (!dash_pattern.isEmpty()) return dash_pattern.size() >= 2 && dash_pattern[0] == 1.0 && dash_pattern[1] == 2.0 ? "dashed_dense" : "dashed";
+    if (pen.style() == Qt::DashLine || pen.style() == Qt::CustomDashLine) return "dashed";
+    return "solid";
+}
+
 RectItem::RectItem(const QRectF &rect, const QPen &pen, qreal radius)
     : QGraphicsRectItem(rect), DrawingItemMixin(this), corner_radius_(std::max(0., radius)) {
     setPen(pen); setBrush(Qt::NoBrush); setZValue(20);
@@ -152,6 +185,20 @@ bool RectItem::set_visual_opacity(qreal opacity) {
 }
 std::optional<qreal> RectItem::get_stroke_width() const { return pen().widthF(); }
 std::optional<qreal> RectItem::get_visual_opacity() const { return visual_opacity(this); }
+bool RectItem::set_color(const QColor &color) {
+    pen_color(this, color);
+    if (is_highlighter_rect) { auto brush = this->brush(); brush.setColor(with_alpha_of(color, brush.color())); setBrush(brush); }
+    return true;
+}
+bool RectItem::set_line_style(const QString &style) {
+    if (is_highlighter_rect) return false;
+    pen_line_style(this, style); return true;
+}
+std::optional<QColor> RectItem::get_color() const { return pen().color(); }
+std::optional<QString> RectItem::get_line_style() const {
+    if (is_highlighter_rect) return std::nullopt;
+    return line_style_of_pen(pen());
+}
 
 EllipseItem::EllipseItem(const QRectF &rect, const QPen &pen) : QGraphicsEllipseItem(rect), DrawingItemMixin(this) {
     setPen(pen); setBrush(Qt::NoBrush); setZValue(20);
@@ -176,6 +223,10 @@ bool EllipseItem::scale_stroke_width(qreal scale) { set_width(this, pen().widthF
 bool EllipseItem::set_visual_opacity(qreal opacity) { pen_opacity(this, opacity); return true; }
 std::optional<qreal> EllipseItem::get_stroke_width() const { return pen().widthF(); }
 std::optional<qreal> EllipseItem::get_visual_opacity() const { return visual_opacity(this); }
+bool EllipseItem::set_color(const QColor &color) { pen_color(this, color); return true; }
+bool EllipseItem::set_line_style(const QString &style) { pen_line_style(this, style); return true; }
+std::optional<QColor> EllipseItem::get_color() const { return pen().color(); }
+std::optional<QString> EllipseItem::get_line_style() const { return line_style_of_pen(pen()); }
 
 NumberItem::NumberItem(int value, const QPointF &pos, qreal r, const QColor &c, const QString &s)
     : DrawingItemMixin(this), number(value), radius(r), color(c), style(normalize_style(s)), label_font_family_(get_default_text_font_for_language()) {
@@ -255,6 +306,8 @@ void NumberItem::set_radius(qreal r) {
 void NumberItem::invalidate_pointer() { pointer_cache_.reset(); }
 bool NumberItem::set_visual_opacity(qreal opacity) { color.setAlphaF(opacity_value(opacity)); setOpacity(1.); update(); return true; }
 std::optional<qreal> NumberItem::get_stroke_width() const { return radius / RADIUS_SCALE; }
+bool NumberItem::set_color(const QColor &c) { color = with_alpha_of(c, color); update(); return true; }
+std::optional<QColor> NumberItem::get_color() const { return color; }
 std::optional<qreal> NumberItem::get_visual_opacity() const { const auto direct = opacity_value(this->opacity()); return direct < .999 ? direct : color.alphaF(); }
 
 void NumberItem::set_arrow_tip(const std::optional<QPointF> &tip) {

@@ -1,5 +1,7 @@
 #include "ui/toolbar.h"
 #include "canvas/canvas_host.h"
+#include "canvas/scene.h"
+#include "canvas/smart_edit_controller.h"
 #include "canvas/view.h"
 #include "core/i18n.h"
 #include "core/logger.h"
@@ -8,7 +10,9 @@
 #include "core/ui_scale.h"
 #include "settings/tool_settings.h"
 #include "tools/base.h"
+#include "tools/controller.h"
 #include "tools/cursor_manager.h"
+#include "tools/mosaic.h"
 #include "tools/number.h"
 #include "tools/watermark.h"
 #include "ui/arrow_settings_panel.h"
@@ -545,46 +549,16 @@ void Toolbar::show_watermark(const QString &template_text, const QDateTime &when
 void Toolbar::paintEvent(QPaintEvent *) { paint_rounded_panel(this); }
 
 void Toolbar::sync_panel_from_settings(const QString &tool_id) {
-    ensure_panel_for_tool(tool_id);
     // One place for startup, tool switches, state restores and lone panels: callers
-    // decide when, not what. No defaults here: ToolSettings::get falls back to
-    // DEFAULT_SETTINGS and the panel setters normalize again.
+    // decide when, not what.
+    if (tool_id != "watermark") {
+        refill_panel_from_settings(tool_id);
+        return;
+    }
+    auto *panel = ensure_watermark_panel();
     auto *manager = get_tool_settings_manager();
-    auto *settings = manager ? manager->get_tool_settings(tool_id) : nullptr;
-    if (!settings) return;
-    if (tool_id == "text") {
-        // The text panel has its own complete loader.
-        text_panel->load_from_config();
-    } else if (tool_id == "pen" || tool_id == "highlighter") {
-        paint_panel->set_line_style(settings->get("line_style").toString());
-        paint_panel->set_draw_mode(settings->get("draw_mode").toString());
-    } else if (tool_id == "rect" || tool_id == "ellipse") {
-        shape_panel->set_line_style(settings->get("line_style").toString());
-    } else if (tool_id == "arrow") {
-        arrow_panel->set_arrow_style(settings->get("arrow_style").toString());
-        arrow_panel->set_draw_mode(settings->get("draw_mode").toString());
-    } else if (tool_id == "number") {
-        number_panel->set_style(settings->get("style").toString());
-    } else if (tool_id == "mosaic") {
-        mosaic_panel->set_draw_mode(settings->get("draw_mode").toString());
-        mosaic_panel->set_style(settings->get("style").toString());
-        mosaic_panel->set_block_size(settings->get("block_size"));
-    } else if (tool_id == "watermark") {
-        auto *panel = ensure_watermark_panel();
-        panel->load_style(WatermarkTool::load_style(manager));
-        panel->set_template(WatermarkTool::current_template(manager));
-    }
-}
-
-void Toolbar::set_temporary_edit_active(bool active) {
-    temporary_edit_active = active;
-    const bool enabled = !temporary_edit_active;
-    if (paint_panel && paint_panel->mode_widget) paint_panel->mode_widget->setEnabled(enabled);
-    if (arrow_panel && arrow_panel->mode_widget) arrow_panel->mode_widget->setEnabled(enabled);
-    if (number_panel) {
-        for (auto *button : {number_panel->next_up_btn, number_panel->next_down_btn})
-            if (button) button->setEnabled(enabled);
-    }
+    panel->load_style(WatermarkTool::load_style(manager));
+    panel->set_template(WatermarkTool::current_template(manager));
 }
 
 void Toolbar::retranslate() {
@@ -606,15 +580,17 @@ void Toolbar::restore_active_tool_state(const QString &tool_id, const ToolContex
         return;
     }
     ensure_panel_for_tool(tool_id);
-    if (ctx) {
-        if (ctx->color.isValid()) set_current_color(ctx->color);
-        set_stroke_width(static_cast<int>(python_round(ctx->stroke_width)));
-        set_opacity(static_cast<int>(python_round(ctx->opacity * 255)));
-    }
+    if (ctx) show_tool_style(tool_id, *ctx, scene);
+    else if (tool_id == "number" && scene) set_number_next_value(NumberTool::get_next_number(scene));
+    show_panel_for_tool(tool_id);
+}
+
+void Toolbar::show_tool_style(const QString &tool_id, const ToolContext &ctx, QGraphicsScene *scene) {
+    const QSignalBlocker blocker(this);
+    show_style(ctx);
     // Panels are refilled from saved settings by show_panel_for_tool; only the next
     // number is added here, since it is scene state rather than a tool default.
     if (tool_id == "number" && scene) set_number_next_value(NumberTool::get_next_number(scene));
-    show_panel_for_tool(tool_id);
 }
 
 void Toolbar::on_tool_clicked(const QString &tool_id) {
@@ -717,6 +693,38 @@ void Toolbar::bind_translation(OverlayTranslationSession *session) {
     sync_translation();
 }
 
+void Toolbar::bind_canvas(CanvasView *view) {
+    auto *scene = view ? view->canvas_scene : nullptr;
+    if (!scene) return;
+    connect(this, &Toolbar::color_changed, view, &CanvasView::apply_toolbar_color);
+    connect(this, &Toolbar::stroke_width_changed, view, [view](int width) { view->apply_toolbar_width(width); });
+    connect(this, &Toolbar::opacity_changed, view, [view](int value) { view->apply_toolbar_opacity(value / 255.0); });
+    connect(this, &Toolbar::arrow_style_changed, view, [view](const QString &style) { view->apply_arrow_style_change_to_selection(style); });
+    connect(this, &Toolbar::line_style_changed, view, [view](const QString &style) { view->apply_line_style_change_to_selection(style); });
+    connect(this, &Toolbar::mosaic_style_changed, view, [view](const QString &style) { MosaicTool::apply_style_change(style, view); });
+    connect(this, &Toolbar::mosaic_block_size_changed, view, [view](int size) { MosaicTool::apply_block_size_change(size, view); });
+    connect(this, &Toolbar::number_next_changed, view, [scene](int next) { NumberTool::set_next_number_and_refresh(scene, next); });
+    connect(this, &Toolbar::number_style_changed, view, [view, scene](const QString &style) { NumberTool::apply_style_change(style, view, scene->undo_stack); });
+    connect(this, &Toolbar::watermark_requested, view, [this, scene] {
+        auto *item = WatermarkTool::add(scene);
+        show_watermark(item->template_text(), item->created_at());
+    });
+    connect(this, &Toolbar::watermark_style_changed, view,
+            [scene](const QString &key, const QVariant &value) { WatermarkTool::change_style(scene, {{key, value}}); });
+    connect(this, &Toolbar::watermark_text_changed, view, [this, scene](const QString &template_text) {
+        if (auto *item = WatermarkTool::change_text(scene, template_text)) show_watermark(item->template_text(), item->created_at());
+    });
+    // A selected text takes the text styles.
+    if (auto *controller = view->smart_edit_controller.get()) {
+        connect(this, &Toolbar::text_font_changed, view, [controller](const QFont &font) { controller->on_text_font_changed(font); });
+        connect(this, &Toolbar::text_outline_changed, view,
+                [controller](bool enabled, const QColor &color, double width) { controller->on_text_outline_changed(enabled, color, width); });
+        connect(this, &Toolbar::text_shadow_changed, view, [controller](bool enabled, const QColor &color) { controller->on_text_shadow_changed(enabled, color); });
+        connect(this, &Toolbar::text_background_changed, view,
+                [controller](bool enabled, const QColor &color, int opacity) { controller->on_text_background_changed(enabled, color, opacity); });
+    }
+}
+
 void Toolbar::sync_translation() {
     auto *session = translation_session_.data();
     if (!session) return;
@@ -786,7 +794,6 @@ CursorManager *Toolbar::host_cursor_manager() const {
 void Toolbar::on_draw_mode_changed(const QString &mode) {
     const QString tool_id = current_tool.value_or(QString());
     if (tool_id != "pen" && tool_id != "highlighter" && tool_id != "arrow") return;
-    if (tool_id == "highlighter") emit highlighter_mode_changed(mode);
     if (temporary_edit_active) return;
     get_tool_settings_manager()->update_settings(tool_id, {{"draw_mode", mode}});
     // Rect mode uses the crosshair cursor.
@@ -867,25 +874,7 @@ void Toolbar::on_number_next_changed(int value) {
 
 void Toolbar::set_current_color(const QColor &color) {
     current_color = color;
-    if (paint_panel) paint_panel->set_color(color);
-    if (shape_panel) shape_panel->set_color(color);
-    if (arrow_panel) arrow_panel->set_color(color);
-    if (number_panel) number_panel->set_color(color);
-}
-
-void Toolbar::set_stroke_width(int width) {
-    if (paint_panel) paint_panel->set_size(width);
-    if (shape_panel) shape_panel->set_size(width);
-    if (arrow_panel) arrow_panel->set_size(width);
-    if (number_panel) number_panel->set_size(width);
-    if (mosaic_panel) mosaic_panel->set_size(width);
-}
-
-void Toolbar::set_opacity(int opacity_255) {
-    if (paint_panel) paint_panel->set_opacity(opacity_255);
-    if (shape_panel) shape_panel->set_opacity(opacity_255);
-    if (arrow_panel) arrow_panel->set_opacity(opacity_255);
-    if (number_panel) number_panel->set_opacity(opacity_255);
+    DrawingPanelHost::set_current_color(color);
 }
 
 void Toolbar::set_number_next_value(int value) {

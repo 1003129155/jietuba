@@ -40,5 +40,6 @@ void ArrowStyledItem::paint(QPainter *p, const QStyleOptionGraphicsItem *, QWidg
 void ArrowStyledItem::set_stroke_width(qreal width) { base_width = std::max(1., width); update_geometry(); update(); }
 bool ArrowStyledItem::scale_stroke_width(qreal scale) { base_width = std::max(1., base_width * scale); update_geometry(); update(); return true; }
 bool ArrowStyledItem::set_visual_opacity(qreal opacity) { color.setAlphaF(std::max(0., std::min(1., opacity))); setOpacity(1.); update(); return true; }
+bool ArrowStyledItem::set_color(const QColor &c) { color = with_alpha_of(c, color); update_geometry(); update(); return true; }
 std::optional<qreal> ArrowStyledItem::get_visual_opacity() const { const auto direct = std::max(0., std::min(1., opacity())); return direct < .999 ? direct : color.alphaF(); }
 }

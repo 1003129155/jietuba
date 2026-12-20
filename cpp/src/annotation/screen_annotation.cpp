@@ -12,7 +12,6 @@
 #include "pin/pin_manager.h"
 #include "settings/tool_settings.h"
 #include "tools/controller.h"
-#include "tools/cursor_manager.h"
 #include "tools/number.h"
 #include <QApplication>
 #include <QCursor>
@@ -119,6 +118,8 @@ void ScreenAnnotation::start() {
     if (!keep_drawings()) discard_view();
     if (view_) fit_view();
     else create_view();
+    // The layer is kept or replaced only between sessions, so each new toolbar binds the one there is.
+    toolbar_->bind_canvas(view_);
     for (auto *screen : QGuiApplication::screens()) watch_screen(screen);
     session_connections_.push_back(connect(qApp, &QGuiApplication::screenAdded, this, [this](QScreen *screen) {
         watch_screen(screen);
@@ -214,70 +215,6 @@ void ScreenAnnotation::connect_toolbar() {
     connect(tb, &AnnotationToolbar::exit_clicked, this, &ScreenAnnotation::stop, Qt::QueuedConnection);
     connect(tb, &Toolbar::undo_clicked, this, &ScreenAnnotation::undo);
     connect(tb, &Toolbar::redo_clicked, this, &ScreenAnnotation::redo);
-    // Style changes go to the layer, with the capture window's rules for selected drawings.
-    connect(tb, &Toolbar::color_changed, this, [this](const QColor &color) {
-        with_view([&color](AnnotationView *view) {
-            if (view->apply_cross_tool_selection_style(color).has_value()) return;
-            view->scene_obj()->update_style(color);
-            if (view->smart_edit_controller) view->smart_edit_controller->on_text_color_changed(color);
-        });
-    });
-    connect(tb, &Toolbar::stroke_width_changed, this, [this](int width) {
-        with_view([width](AnnotationView *view) {
-            if (view->apply_cross_tool_selection_style(std::nullopt, width).has_value()) return;
-            const auto &ctx = view->tool_controller()->ctx;
-            const double previous = std::max(1.0, ctx.stroke_width);
-            view->scene_obj()->update_style(std::nullopt, width);
-            const double now = std::max(1.0, ctx.stroke_width);
-            if (std::abs(now / previous - 1.0) > 1e-6) view->apply_size_change_to_selection(now / previous);
-            if (view->cursor_manager) view->cursor_manager->update_tool_cursor_size(width);
-        });
-    });
-    connect(tb, &Toolbar::opacity_changed, this, [this](int value) {
-        const double opacity = value / 255.0;
-        with_view([opacity](AnnotationView *view) {
-            if (view->apply_cross_tool_selection_style(std::nullopt, std::nullopt, opacity).has_value()) return;
-            view->scene_obj()->update_style(std::nullopt, std::nullopt, opacity);
-            view->apply_opacity_change_to_selection(opacity);
-        });
-    });
-    connect(tb, &Toolbar::arrow_style_changed, this, [this](const QString &style) {
-        with_view([&style](AnnotationView *view) { view->apply_arrow_style_change_to_selection(style); });
-    });
-    connect(tb, &Toolbar::line_style_changed, this, [this](const QString &style) {
-        with_view([&style](AnnotationView *view) { view->apply_line_style_change_to_selection(style); });
-    });
-    connect(tb, &Toolbar::highlighter_mode_changed, this, [this](const QString &) {
-        with_view([](AnnotationView *view) {
-            if (view->cursor_manager) view->cursor_manager->set_tool_cursor("highlighter", true);
-        });
-    });
-    connect(tb, &Toolbar::number_next_changed, this, [this](int value) {
-        with_view([value](AnnotationView *view) { NumberTool::set_next_number_and_refresh(view->scene_obj(), value); });
-    });
-    connect(tb, &Toolbar::number_style_changed, this, [this](const QString &style) {
-        with_view([&style](AnnotationView *view) { NumberTool::apply_style_change(style, view, view->undo_stack()); });
-    });
-    connect(tb, &Toolbar::text_font_changed, this, [this](const QFont &font) {
-        with_view([&font](AnnotationView *view) {
-            if (view->smart_edit_controller) view->smart_edit_controller->on_text_font_changed(font);
-        });
-    });
-    connect(tb, &Toolbar::text_outline_changed, this, [this](bool enabled, const QColor &color, double width) {
-        with_view([&](AnnotationView *view) {
-            if (view->smart_edit_controller) view->smart_edit_controller->on_text_outline_changed(enabled, color, width);
-        });
-    });
-    connect(tb, &Toolbar::text_shadow_changed, this, [this](bool enabled, const QColor &color) {
-        with_view([&](AnnotationView *view) {
-            if (view->smart_edit_controller) view->smart_edit_controller->on_text_shadow_changed(enabled, color);
-        });
-    });
-    connect(tb, &Toolbar::text_background_changed, this, [this](bool enabled, const QColor &color, int opacity) {
-        with_view([&](AnnotationView *view) {
-            if (view->smart_edit_controller) view->smart_edit_controller->on_text_background_changed(enabled, color, opacity);
-        });
-    });
 }
 
 void ScreenAnnotation::select_tool(const QString &tool_id) {
@@ -459,15 +396,7 @@ void ScreenAnnotation::set_mode(Mode mode) {
 void ScreenAnnotation::sync_toolbar_style() {
     if (!toolbar_ || !view_ || !view_->tool_controller()) return;
     const auto tool_id = view_->tool_controller()->current_tool_id();
-    if (tool_id == "cursor") return;
-    // Signals blocked, so the setters do not come back as style changes.
-    const auto &ctx = view_->tool_controller()->ctx;
-    const bool blocked = toolbar_->blockSignals(true);
-    toolbar_->set_current_color(ctx.color);
-    toolbar_->set_stroke_width(static_cast<int>(ctx.stroke_width));
-    toolbar_->set_opacity(static_cast<int>(ctx.opacity * 255));
-    if (tool_id == "number") toolbar_->set_number_next_value(NumberTool::get_next_number(view_->scene_obj()));
-    toolbar_->blockSignals(blocked);
+    if (tool_id != "cursor") toolbar_->show_tool_style(tool_id, view_->tool_controller()->ctx, view_->scene_obj());
 }
 
 void ScreenAnnotation::raise_toolbar() {

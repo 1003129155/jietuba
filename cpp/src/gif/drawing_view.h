@@ -1,8 +1,10 @@
 #pragma once
+#include "canvas/canvas_host.h"
 #include "canvas/scene.h"
 #include "canvas/view.h"
 #include "core/shortcut_manager.h"
 #include <QMouseEvent>
+#include <QPointer>
 #include <QRect>
 #include <functional>
 #include <memory>
@@ -17,6 +19,7 @@ class QGraphicsRectItem;
 // click-through (WS_EX_TRANSPARENT) on and off.
 namespace jietuba {
 class GifDrawingView;
+class RecordToolbar;
 
 // Set on an item the drawing layer shows but does not count as an annotation: it is neither cleared
 // nor kept.
@@ -54,7 +57,7 @@ private:
 
 // Pass-through (cursor tool): WS_EX_TRANSPARENT, the mouse reaches the windows below.
 // Drawing (other tools): pass-through off, CanvasView takes the mouse.
-class GifDrawingView : public CanvasView {
+class GifDrawingView : public CanvasView, public CanvasHost {
     Q_OBJECT
 public:
     // Owns its scene. Without own_shortcuts the owner handles the keys, as the screen annotation does.
@@ -77,6 +80,10 @@ public:
     // Clears every drawing (the hit rectangle stays).
     void clear_all();
     bool has_drawings() const;
+    // The recording toolbar's panels show the tool and selection styles from now on.
+    void set_panel_host(RecordToolbar *toolbar);
+    CanvasView *canvas_view() const override { return const_cast<GifDrawingView *>(this); }
+    DrawingPanelHost *drawing_panels() const override;
 signals:
     void tool_changed(const QString &tool_id);
     void passthrough_changed(bool enabled);
@@ -95,5 +102,6 @@ private:
     std::function<bool(const QString &)> tool_selector_;
     std::function<bool(const QWidget *)> shortcut_scope_;
     std::unique_ptr<GifDrawingShortcutHandler> shortcut_handler_;
+    QPointer<RecordToolbar> panel_host_;
 };
 }

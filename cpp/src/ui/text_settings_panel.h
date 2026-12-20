@@ -44,6 +44,7 @@ public:
     void set_state_from_item(QGraphicsTextItem *item);
     // Refreshes tooltips after a language switch; the panel lives across captures.
     void retranslate();
+    // Fills the panel from the saved text settings without emitting: a selected text keeps its own.
     void load_from_config();
     static void save_font_to_config(const QFont &font);
     static void save_background_to_config(bool enabled, const QColor &color, int opacity);

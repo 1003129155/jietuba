@@ -17,7 +17,6 @@
 #include "settings/tool_settings.h"
 #include "core/file_names.h"
 #include "tools/controller.h"
-#include "tools/cursor_manager.h"
 #include "ui/dialogs.h"
 #include "ui/wait_bar.h"
 #include <QApplication>
@@ -76,6 +75,7 @@ GifRecordWindow::GifRecordWindow(const QRect &capture_rect, QObject *parent) : Q
 
     record_toolbar_ = new RecordToolbar;
     connect_record_toolbar();
+    drawing_view_->set_panel_host(record_toolbar_);
     drawing_view_->set_tool_selector([toolbar = QPointer<RecordToolbar>(record_toolbar_)](const QString &tool_id) { return toolbar && toolbar->select_tool(tool_id); });
     drawing_view_->set_shortcut_scope([toolbar = QPointer<RecordToolbar>(record_toolbar_)](const QWidget *window) { return toolbar && toolbar->owns_window(window); });
 
@@ -132,9 +132,10 @@ void GifRecordWindow::connect_record_toolbar() {
     connect(tb, &RecordToolbar::deactivate_requested, this, &GifRecordWindow::on_drawing_deactivate);
     connect(tb, &RecordToolbar::undo_requested, this, [this] { drawing_view_->undo_stack()->undo(); });
     connect(tb, &RecordToolbar::redo_requested, this, [this] { drawing_view_->undo_stack()->redo(); });
-    connect(tb, &RecordToolbar::color_changed, this, &GifRecordWindow::on_drawing_color_changed);
-    connect(tb, &RecordToolbar::width_changed, this, &GifRecordWindow::on_drawing_width_changed);
-    connect(tb, &RecordToolbar::opacity_changed, this, &GifRecordWindow::on_drawing_opacity_changed);
+    // A selected annotation and the tool both take a style, unless the selection belongs to another tool.
+    connect(tb, &RecordToolbar::color_changed, drawing_view_, &CanvasView::apply_toolbar_color);
+    connect(tb, &RecordToolbar::width_changed, drawing_view_, [view = drawing_view_](int width) { view->apply_toolbar_width(width); });
+    connect(tb, &RecordToolbar::opacity_changed, drawing_view_, [view = drawing_view_](int opacity) { view->apply_toolbar_opacity(opacity / 255.0); });
     // Text tool signals go to SmartEditController.
     connect(tb, &RecordToolbar::font_changed, this, [this](const QFont &font) {
         if (drawing_view_->smart_edit_controller) drawing_view_->smart_edit_controller->on_text_font_changed(font);
@@ -643,8 +644,7 @@ void GifRecordWindow::rerecord_video() {
 void GifRecordWindow::on_drawing_tool_selected(const QString &tool_id) {
     log_debug(T("绘制工具: {tool_id}", {{"tool_id", tool_id}}), "GIF");
     drawing_view_->activate_tool(tool_id);
-    // Syncs the current colour and width into the toolbar panels.
-    record_toolbar_->sync_from_controller(*drawing_view_->tool_controller());
+    record_toolbar_->restore_active_tool_state(tool_id, &drawing_view_->tool_controller()->ctx, drawing_view_->canvas_scene);
 }
 
 void GifRecordWindow::on_drawing_deactivate() {
@@ -652,21 +652,6 @@ void GifRecordWindow::on_drawing_deactivate() {
     drawing_view_->activate_tool("cursor");
     record_toolbar_->highlight_tool(std::nullopt);
 }
-
-void GifRecordWindow::on_drawing_color_changed(const QColor &color) {
-    drawing_view_->tool_controller()->update_style(color);
-    if (drawing_view_->cursor_manager) drawing_view_->cursor_manager->update_tool_cursor_color(color);
-    // Selected text items update through SmartEditController.
-    if (drawing_view_->smart_edit_controller) drawing_view_->smart_edit_controller->on_text_color_changed(color);
-}
-
-void GifRecordWindow::on_drawing_width_changed(int width) {
-    drawing_view_->tool_controller()->update_style(std::nullopt, width);
-    // As with colour, the brush cursor preview follows the new width.
-    if (drawing_view_->cursor_manager) drawing_view_->cursor_manager->update_tool_cursor_size(width);
-}
-
-void GifRecordWindow::on_drawing_opacity_changed(int opacity) { drawing_view_->scene_obj()->update_style(std::nullopt, std::nullopt, opacity / 255.0); }
 
 void GifRecordWindow::on_drawing_arrow_style_changed(const QString &style) {
     drawing_view_->apply_arrow_style_change_to_selection(style);

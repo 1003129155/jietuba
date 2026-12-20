@@ -1,10 +1,8 @@
 #include "ui/paint_settings_panel.h"
-#include "canvas/items/stroke_item.h"
 #include "core/resource_manager.h"
 #include "core/ui_scale.h"
 #include "ui/color_picker_button.h"
 #include <QFile>
-#include <QGraphicsItem>
 
 namespace jietuba {
 namespace {
@@ -114,29 +112,6 @@ void PaintSettingsPanel::set_line_style(const QString &value) {
         line_style_combo->setCurrentIndex(idx);
         line_style_combo->blockSignals(false);
     }
-}
-
-void PaintSettingsPanel::set_state_from_item(QGraphicsItem *item) {
-    auto *shape = dynamic_cast<QAbstractGraphicsShapeItem *>(item);
-    if (!item) return;
-    blockSignals(true);
-    if (shape) {
-        const auto pen = shape->pen();
-        set_line_style(line_style_of_pen(pen));
-        double width = pen.widthF();
-        // A highlighter stroke is drawn three times wider than its logical width.
-        if (auto *stroke = dynamic_cast<StrokeItem *>(item); stroke && stroke->is_highlighter)
-            if (const auto logical = stroke->get_stroke_width()) width = *logical;
-        if (auto *rect = dynamic_cast<RectItem *>(item); rect && rect->is_highlighter)
-            if (const auto logical = rect->get_stroke_width()) width = *logical;
-        size_spin->setValue(static_cast<int>(python_round(width)));
-        const auto color = pen.color();
-        current_color = color;
-        color_picker_btn->set_color(color);
-        current_opacity = color.alpha();
-        opacity_spin->setValue(opacity_to_percent(current_opacity));
-    }
-    blockSignals(false);
 }
 
 void PaintSettingsPanel::set_control_visible(QWidget *widget, bool visible) {

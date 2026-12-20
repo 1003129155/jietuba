@@ -2,7 +2,6 @@
 #include "core/ui_scale.h"
 #include "ui/color_picker_button.h"
 #include "ui/paint_settings_panel.h"
-#include <QAbstractGraphicsShapeItem>
 
 namespace jietuba {
 ShapeSettingsPanel::ShapeSettingsPanel(QWidget *parent) : BaseSettingsPanel(parent) { init_ui(); }
@@ -49,21 +48,5 @@ void ShapeSettingsPanel::set_line_style(const QString &value) {
         line_style_combo->setCurrentIndex(idx);
         line_style_combo->blockSignals(false);
     }
-}
-
-void ShapeSettingsPanel::set_state_from_item(QGraphicsItem *item) {
-    if (!item) return;
-    blockSignals(true);
-    if (auto *shape = dynamic_cast<QAbstractGraphicsShapeItem *>(item)) {
-        const auto pen = shape->pen();
-        set_line_style(line_style_of_pen(pen));
-        size_spin->setValue(static_cast<int>(python_round(pen.widthF())));
-        const auto color = pen.color();
-        current_color = color;
-        color_picker_btn->set_color(color);
-        current_opacity = color.alpha();
-        opacity_spin->setValue(opacity_to_percent(current_opacity));
-    }
-    blockSignals(false);
 }
 }

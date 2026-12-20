@@ -80,9 +80,10 @@ std::optional<QString> SmartEditController::get_item_tool_id(QGraphicsItem *item
 }
 
 bool SmartEditController::is_cross_tool_selection() const {
-    if (!cross_tool_select_enabled || !selected_item()) return false;
-    const auto owner = get_item_tool_id(selected_item());
-    return owner && *owner != current_tool_id;
+    const auto *info = annotation_info(selected_item());
+    if (!info || current_tool_id == QLatin1String(info->tool)) return false;
+    // Where the host does not allow it, Ctrl still picks a freehand stroke with any tool.
+    return cross_tool_select_enabled || !info->picked_by(current_tool_id);
 }
 
 bool SmartEditController::can_select_item(QGraphicsItem *item, Qt::KeyboardModifiers modifiers) const {
@@ -423,8 +424,8 @@ void SmartEditController::on_undo_index_changed() {
 void SmartEditController::sync_arrow_panel_state(QGraphicsItem *item) {
     // Pin windows may hide panels, so a missing one is silently skipped.
     auto *host = canvas_host_of_scene(scene);
-    auto *toolbar = host ? host->canvas_toolbar() : nullptr;
-    if (toolbar && toolbar->arrow_panel) toolbar->arrow_panel->set_arrow_style(static_cast<ArrowStyledItem *>(item)->_arrow_style);
+    auto *panels = host ? host->drawing_panels() : nullptr;
+    if (panels && panels->arrow_panel) panels->arrow_panel->set_arrow_style(static_cast<ArrowStyledItem *>(item)->_arrow_style);
 }
 
 void SmartEditController::sync_number_panel_state() {
@@ -460,8 +461,8 @@ void SmartEditController::on_number_extras_changed(const QVariantMap &change) {
 
 void SmartEditController::sync_text_panel_state(QGraphicsItem *item) {
     auto *host = canvas_host_of_scene(scene);
-    auto *toolbar = host ? host->canvas_toolbar() : nullptr;
-    if (toolbar && toolbar->text_panel) toolbar->text_panel->set_state_from_item(dynamic_cast<QGraphicsTextItem *>(item));
+    auto *panels = host ? host->drawing_panels() : nullptr;
+    if (panels && panels->text_panel) panels->text_panel->set_state_from_item(dynamic_cast<QGraphicsTextItem *>(item));
 }
 
 void SmartEditController::on_text_font_changed(const QFont &font) {
@@ -469,13 +470,6 @@ void SmartEditController::on_text_font_changed(const QFont &font) {
         text->setFont(font);
         text->update();
         if (layer_editor) layer_editor->start_edit(text);
-    }
-}
-
-void SmartEditController::on_text_color_changed(const QColor &color) {
-    if (auto *text = dynamic_cast<TextItem *>(selected_item())) {
-        text->setDefaultTextColor(color);
-        text->update();
     }
 }
 

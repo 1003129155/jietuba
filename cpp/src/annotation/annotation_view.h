@@ -1,5 +1,4 @@
 #pragma once
-#include "canvas/canvas_host.h"
 #include "gif/drawing_view.h"
 #include <QColor>
 #include <memory>
@@ -15,7 +14,7 @@ class ScreenAnnotation;
 // scene is in desktop coordinates: a drawing keeps its place on the desktop when screens come and go.
 // As the window hosting the canvas it hands the shared toolbar to CanvasView, so selecting a drawing
 // fills the toolbar's panels as in a capture. Keys are handled by the session.
-class AnnotationView : public GifDrawingView, public CanvasHost {
+class AnnotationView : public GifDrawingView {
     Q_OBJECT
 public:
     explicit AnnotationView(ScreenAnnotation *owner);
@@ -25,7 +24,6 @@ public:
     // Follows the screens after one is added, removed, moved or resized.
     void fit_desktop();
     Toolbar *canvas_toolbar() const override;
-    CanvasView *canvas_view() const override { return const_cast<AnnotationView *>(this); }
     // A solid board over the screens: a window of its own, so the session can stack the pins between it
     // and the drawings. nullopt takes it away.
     void set_board(const std::optional<QColor> &color);

@@ -206,8 +206,6 @@ public:
     // Sets the style without emitting line_style_changed.
     virtual void set_line_style(const QString &value) = 0;
 };
-// Line style read from a pen: dense dashes are [1, 2], any other dash is "dashed".
-QString line_style_of_pen(const QPen &pen);
 
 // Base settings panel: size and opacity steppers, a separator and the colour row.
 class BaseSettingsPanel : public QWidget {

@@ -172,14 +172,6 @@ void keep_system_frame_off(QWidget *window) { window->installEventFilter(new Sys
 
 QColor accent_color() { return get_theme().theme_color(); }
 
-QString line_style_of_pen(const QPen &pen) {
-    QList<double> dash_pattern;
-    for (const auto value : pen.dashPattern()) dash_pattern.append(std::nearbyint(value * 10) / 10);
-    if (!dash_pattern.isEmpty()) return dash_pattern.size() >= 2 && dash_pattern[0] == 1.0 && dash_pattern[1] == 2.0 ? "dashed_dense" : "dashed";
-    if (pen.style() == Qt::DashLine || pen.style() == Qt::CustomDashLine) return "dashed";
-    return "solid";
-}
-
 void set_step_button_icon(QToolButton *button, const QString &direction) {
     // Drawn here so the system palette cannot recolour it; the icon fills the
     // button height so stacked chevrons meet at the boundary.

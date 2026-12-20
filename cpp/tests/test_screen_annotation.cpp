@@ -2,15 +2,18 @@
 #include "annotation/annotation_view.h"
 #include "annotation/cursor_highlight.h"
 #include "annotation/screen_annotation.h"
+#include "canvas/items/arrow_item.h"
 #include "canvas/items/drawing_items.h"
 #include "canvas/items/polyline_item.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/items/text_item.h"
 #include "canvas/smart_edit_controller.h"
+#include "canvas/undo.h"
 #include "capture/capture_service.h"
 #include "core/input_hub.h"
 #include "gif/drawing_view.h"
 #include "gif/frame_recorder.h"
+#include "gif/record_toolbar.h"
 #include "gif/gifrecorder.h"
 #include "gif/video_recorder.h"
 #include "clipboard/controllers/paste_keystroke.h"
@@ -19,8 +22,11 @@
 #include "settings/tool_settings.h"
 #include "stub_input_hub.h"
 #include "tools/controller.h"
+#include "ui/arrow_settings_panel.h"
 #include "ui/number_settings_panel.h"
 #include "ui/paint_settings_panel.h"
+#include "ui/shape_settings_panel.h"
+#include "ui/text_settings_panel.h"
 #include "ui/toolbar_layout.h"
 #include <QApplication>
 #include <QDir>
@@ -45,6 +51,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QToolTip>
+#include <QWheelEvent>
 #include <qpa/qplatformnativeinterface.h>
 #include <memory>
 #include <windows.h>
@@ -80,8 +87,8 @@ void set_offscreen_screens(const QList<QRect> &screens) {
     set(offscreen_config(screens), native);
 }
 
-void send_mouse(QWidget *target, QEvent::Type type, const QPoint &local, Qt::MouseButtons buttons) {
-    QMouseEvent event(type, QPointF(local), QPointF(target->mapToGlobal(local)), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, buttons, Qt::NoModifier);
+void send_mouse(QWidget *target, QEvent::Type type, const QPoint &local, Qt::MouseButtons buttons, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+    QMouseEvent event(type, QPointF(local), QPointF(target->mapToGlobal(local)), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, buttons, modifiers);
     QApplication::sendEvent(target, &event);
 }
 
@@ -111,6 +118,43 @@ int drawing_count(AnnotationView *view) {
         if (!item->parentItem() && scene->is_drawing(item) && dynamic_cast<DrawingItemMixin *>(item)) ++count;
     return count;
 }
+
+// The recording layer and its toolbar, wired as the recording window wires them.
+struct RecordingLayer {
+    GifDrawingView layer{QRect(0, 0, 400, 300)};
+    RecordToolbar toolbar;
+    RecordingLayer() {
+        layer.set_panel_host(&toolbar);
+        QObject::connect(&toolbar, &RecordToolbar::tool_selected, &layer, [this](const QString &tool_id) {
+            layer.activate_tool(tool_id);
+            toolbar.restore_active_tool_state(tool_id, &ctx(), layer.canvas_scene);
+        });
+        QObject::connect(&toolbar, &RecordToolbar::color_changed, &layer, &CanvasView::apply_toolbar_color);
+        QObject::connect(&toolbar, &RecordToolbar::width_changed, &layer, [this](int width) { layer.apply_toolbar_width(width); });
+        QObject::connect(&toolbar, &RecordToolbar::opacity_changed, &layer, [this](int opacity) { layer.apply_toolbar_opacity(opacity / 255.0); });
+        QObject::connect(&toolbar, &RecordToolbar::line_style_changed, &layer, [this](const QString &style) { layer.apply_line_style_change_to_selection(style); });
+        layer.set_passthrough(false);
+        layer.show();
+        toolbar.show();
+    }
+    ToolContext &ctx() { return layer.tool_controller()->ctx; }
+    SmartEditController *selection() { return layer.smart_edit_controller.get(); }
+    template <typename Item> Item *add(Item *item) {
+        layer.canvas_scene->addItem(item);
+        layer.undo_stack()->push(new AddItemCommand(layer.canvas_scene, ItemReference(item)));
+        return item;
+    }
+    void click(const QPointF &scene_pos, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+        const QPoint at = layer.mapFromScene(scene_pos);
+        send_mouse(layer.viewport(), QEvent::MouseButtonPress, at, Qt::LeftButton, modifiers);
+        send_mouse(layer.viewport(), QEvent::MouseButtonRelease, at, Qt::NoButton, modifiers);
+    }
+    void wheel(int delta, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+        const QPointF at(200, 150);
+        QWheelEvent event(at, layer.viewport()->mapToGlobal(at), {}, {0, delta}, Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(layer.viewport(), &event);
+    }
+};
 
 HWND hwnd_of(QWidget *widget) { return reinterpret_cast<HWND>(widget->winId()); }
 
@@ -562,6 +606,18 @@ private slots:
         QCOMPARE(annotation.mode(), Mode::PassThrough);
         QVERIFY(toolbar->pointer_btn->isChecked());
         QCOMPARE(view->tool_controller()->current_tool_id(), QString("cursor"));
+    }
+
+    // The toolbar shows a tool's width and opacity rounded, as the capture window does.
+    void aToolsStyleIsRoundedOntoTheToolbar() {
+        const auto restore = qScopeGuard([] { get_tool_settings_manager()->reset_tool("rect"); });
+        get_tool_settings_manager()->update_settings("rect", {{"stroke_width", 6.6}, {"opacity", 0.5}});
+        auto &annotation = start();
+        annotation.select_tool("rect");
+        auto *toolbar = annotation.toolbar();
+        QVERIFY(std::abs(annotation.view()->tool_controller()->ctx.stroke_width - 6.6) < 1e-6);
+        QCOMPARE(toolbar->shape_panel->current_size, 7);
+        QCOMPARE(toolbar->shape_panel->current_opacity, 128);
     }
 
     // While drawing the layer is see-through except for what is drawn; only the alpha 1 hit layer covers it.
@@ -1321,6 +1377,180 @@ private slots:
         // With nothing to end, Esc leaves the tool as before.
         QTest::keyClick(&layer, Qt::Key_Escape);
         QCOMPARE(layer.tool_controller()->current_tool_id(), QString("cursor"));
+    }
+
+    // Each tool's panel opens with that tool's saved settings, rounded as the capture toolbar rounds them.
+    void theRecordingToolbarOpensEachToolWithItsSavedSettings() {
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] {
+            for (const char *tool : {"pen", "rect", "ellipse", "arrow"}) config->reset_tool(tool);
+        });
+        config->update_settings("pen", {{"stroke_width", 6.6}, {"opacity", 0.5}});
+        config->update_settings("rect", {{"line_style", "dashed"}});
+        config->update_settings("ellipse", {{"line_style", "dashed_dense"}});
+        config->update_settings("arrow", {{"arrow_style", "bar"}});
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        QVERIFY(toolbar.select_tool("pen"));
+        QCOMPARE(toolbar.paint_panel->current_size, 7);
+        QCOMPARE(toolbar.paint_panel->current_opacity, 128);
+        QVERIFY(toolbar.select_tool("rect"));
+        QVERIFY(toolbar.shape_panel->isVisible());
+        QCOMPARE(toolbar.shape_panel->line_style(), QString("dashed"));
+        QVERIFY(toolbar.select_tool("ellipse"));
+        QCOMPARE(toolbar.shape_panel->line_style(), QString("dashed_dense"));
+        QVERIFY(toolbar.select_tool("arrow"));
+        QCOMPARE(toolbar.arrow_panel->arrow_style(), QString("bar"));
+    }
+
+    // A selected annotation shows its own colour, width, opacity and line style on the recording
+    // toolbar, and deselecting brings back the tool's. An ellipse the rectangle tool picks hands its
+    // line style to ellipses, not rectangles.
+    void theRecordingToolbarShowsTheSelectedShapesStyle() {
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] {
+            for (const char *tool : {"rect", "ellipse"}) config->reset_tool(tool);
+        });
+        config->update_settings("rect", {{"line_style", "solid"}});
+        config->update_settings("ellipse", {{"line_style", "solid"}});
+        RecordingLayer recording;
+        QVERIFY(recording.toolbar.select_tool("rect"));
+        auto *panel = recording.toolbar.shape_panel;
+        const QColor tool_color = recording.ctx().color;
+        const QColor green("#00AA55");
+        QVERIFY(tool_color.rgb() != green.rgb());
+        QPen pen(green, 9);
+        apply_line_style(pen, "dashed");
+        auto *ellipse = recording.add(new EllipseItem(QRectF(170, 110, 80, 50), pen));
+        ellipse->set_visual_opacity(0.4);
+        recording.click(QPointF(170, 135));
+        QCOMPARE(recording.selection()->selected_item(), ellipse);
+        QCOMPARE(panel->line_style(), QString("dashed"));
+        QCOMPARE(panel->current_color.rgb(), green.rgb());
+        QCOMPARE(panel->current_size, 9);
+        QCOMPARE(panel->current_opacity, 102);
+        QCOMPARE(recording.ctx().color, tool_color);
+        recording.selection()->clear_selection();
+        QCOMPARE(panel->current_color.rgb(), tool_color.rgb());
+        QCOMPARE(panel->line_style(), QString("solid"));
+        QCOMPARE(config->get_tool_settings("ellipse")->get("line_style").toString(), QString("dashed"));
+        QCOMPARE(config->get_tool_settings("rect")->get("line_style").toString(), QString("solid"));
+    }
+
+    // Ctrl picks a pen stroke while the rectangle tool draws. The paint panel and the wheel then
+    // restyle the stroke alone: neither the rectangle's nor the pen's defaults change.
+    void aStrokePickedWithTheRecordingRectToolKeepsTheToolsStyle() {
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] {
+            for (const char *tool : {"pen", "rect"}) config->reset_tool(tool);
+        });
+        config->update_settings("pen", {{"line_style", "solid"}});
+        config->update_settings("rect", {{"color", "#FF0000"}, {"stroke_width", 3}, {"opacity", 1.0}, {"line_style", "solid"}});
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        QVERIFY(toolbar.select_tool("rect"));
+        const QColor red("#FF0000"), green("#00AA55"), blue("#1E5AFF");
+        QCOMPARE(recording.ctx().stroke_width, 3.0);
+        QPainterPath path(QPointF(100, 150));
+        path.lineTo(300, 150);
+        auto *stroke = recording.add(new StrokeItem(path, QPen(green, 5)));
+        stroke->set_visual_opacity(0.4);
+        recording.click(QPointF(200, 150), Qt::ControlModifier);
+        QCOMPARE(recording.selection()->selected_item(), stroke);
+        auto *paint = toolbar.paint_panel;
+        QVERIFY(paint->isVisible());
+        QVERIFY(!toolbar.shape_panel->isVisible());
+        QVERIFY(!paint->mode_widget->isEnabled());
+        QCOMPARE(paint->current_size, 5);
+        QCOMPARE(paint->current_opacity, 102);
+        QCOMPARE(paint->current_color.rgb(), green.rgb());
+
+        paint->line_style_combo->setCurrentIndex(paint->line_style_combo->findData("dashed"));
+        emit paint->color_changed(blue);
+        paint->size_spin->setValue(8);
+        recording.wheel(120);
+        recording.wheel(-120, Qt::ControlModifier);
+        QCOMPARE(stroke->get_line_style().value_or(QString()), QString("dashed"));
+        QCOMPARE(stroke->get_color().value_or(QColor()).rgb(), blue.rgb());
+        QCOMPARE(stroke->get_stroke_width().value_or(0), 9.0);
+        QVERIFY(qAbs(stroke->get_visual_opacity().value_or(0) - 0.35) < 0.01);
+
+        auto &ctx = recording.ctx();
+        QCOMPARE(ctx.color.rgb(), red.rgb());
+        QCOMPARE(ctx.stroke_width, 3.0);
+        QCOMPARE(ctx.opacity, 1.0);
+        auto *rect = config->get_tool_settings("rect");
+        QCOMPARE(rect->get("line_style").toString(), QString("solid"));
+        QCOMPARE(rect->get("color").toString().toUpper(), QString("#FF0000"));
+        QCOMPARE(rect->get("stroke_width").toDouble(), 3.0);
+        QCOMPARE(rect->get("opacity").toDouble(), 1.0);
+        QCOMPARE(config->get_tool_settings("pen")->get("line_style").toString(), QString("solid"));
+
+        recording.selection()->clear_selection();
+        QVERIFY(toolbar.shape_panel->isVisible());
+        QVERIFY(!paint->isVisible());
+        QVERIFY(paint->mode_widget->isEnabled());
+        QCOMPARE(toolbar.shape_panel->line_style(), QString("solid"));
+        QCOMPARE(toolbar.shape_panel->current_size, 3);
+        QCOMPARE(toolbar.shape_panel->current_color.rgb(), red.rgb());
+    }
+
+    // A selected arrow shows its style and a selected text its font and colour on the recording
+    // toolbar; deselecting brings back the tool's.
+    void theRecordingToolbarShowsASelectedArrowAndText() {
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] {
+            for (const char *tool : {"arrow", "text"}) config->reset_tool(tool);
+        });
+        config->update_settings("arrow", {{"arrow_style", "single"}});
+        config->update_settings("text", {{"font_size", 16}});
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        const QColor blue("#1E5AFF");
+        QVERIFY(toolbar.select_tool("arrow"));
+        QVERIFY(recording.ctx().color.rgb() != blue.rgb());
+        auto *arrow = recording.add(new ArrowItem(QPointF(60, 60), QPointF(260, 60), QPen(blue, 6), "double"));
+        recording.click(QPointF(160, 60));
+        QCOMPARE(recording.selection()->selected_item(), arrow);
+        QCOMPARE(toolbar.arrow_panel->arrow_style(), QString("double"));
+        QCOMPARE(toolbar.arrow_panel->current_color.rgb(), blue.rgb());
+        recording.selection()->clear_selection();
+        QCOMPARE(toolbar.arrow_panel->arrow_style(), QString("single"));
+        QVERIFY(toolbar.select_tool("text"));
+        QFont font;
+        font.setPointSize(30);
+        auto *text = recording.add(new TextItem("text", QPointF(80, 160), font, blue));
+        recording.selection()->select_item(text);
+        QCOMPARE(toolbar.text_panel->size_spin->value(), 30);
+        QCOMPARE(toolbar.text_panel->current_color.rgb(), blue.rgb());
+        recording.selection()->clear_selection();
+        QCOMPARE(toolbar.text_panel->size_spin->value(), 16);
+        QCOMPARE(config->get_tool_settings("text")->get("font_size").toInt(), 16);
+    }
+
+    // The wheel's width, opacity and font size show on the recording toolbar; with no text to
+    // change, the font size steps on from the panel's.
+    void theWheelShowsOnTheRecordingToolbar() {
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] {
+            for (const char *tool : {"pen", "text"}) config->reset_tool(tool);
+        });
+        config->update_settings("pen", {{"stroke_width", 5}, {"opacity", 1.0}});
+        config->update_settings("text", {{"font_size", 32}});
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        QVERIFY(toolbar.select_tool("pen"));
+        recording.wheel(120);
+        QCOMPARE(recording.ctx().stroke_width, 6.0);
+        QCOMPARE(toolbar.paint_panel->current_size, 6);
+        recording.wheel(-120, Qt::ControlModifier);
+        QVERIFY(std::abs(recording.ctx().opacity - 0.95) < 1e-9);
+        QCOMPARE(toolbar.paint_panel->current_opacity, 242);
+        QVERIFY(toolbar.select_tool("text"));
+        QCOMPARE(toolbar.text_panel->size_spin->value(), 32);
+        recording.wheel(120);
+        QCOMPARE(toolbar.text_panel->size_spin->value(), 34);
+        QCOMPARE(config->get_tool_settings("text")->get("font_size").toInt(), 34);
     }
 
     // Switching to another program hands the mouse back; coming back changes nothing, and outside

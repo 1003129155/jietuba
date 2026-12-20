@@ -25,7 +25,8 @@ public:
     void set_tool(const QString &tool_id);
     // The tool whose defaults the item was created with.
     std::optional<QString> get_item_tool_id(QGraphicsItem *item) const;
-    // A host-enabled temporary edit of an item owned by another tool.
+    // A temporary edit of an item owned by another tool: Ctrl picked it where the host allows that,
+    // or it is a freehand stroke the current tool does not draw.
     bool is_cross_tool_selection() const;
     // Ctrl, where the host allows it, picks any annotation. Freehand strokes are picked only with
     // Ctrl; anything else by a plain click of the tool that draws it, unless that tool draws freehand.
@@ -65,7 +66,6 @@ public:
     void set_selected_item(QGraphicsItem *item) { selected_item_.reset(item); }
 
     void on_text_font_changed(const QFont &font);
-    void on_text_color_changed(const QColor &color);
     // Text styling is applied directly without undo commands, like font and colour.
     void on_text_outline_changed(bool enabled, const QColor &color, const QVariant &width);
     void on_text_shadow_changed(bool enabled, const QColor &color);

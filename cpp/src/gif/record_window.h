@@ -97,9 +97,6 @@ private:
     void on_drawing_tool_selected(const QString &tool_id);
     // Leaves drawing: back to pass-through.
     void on_drawing_deactivate();
-    void on_drawing_color_changed(const QColor &color);
-    void on_drawing_width_changed(int width);
-    void on_drawing_opacity_changed(int opacity);
     void on_drawing_arrow_style_changed(const QString &style);
     void switch_to_playback(std::vector<FrameData> &frames);
     // Re-record: a full reset from scratch.

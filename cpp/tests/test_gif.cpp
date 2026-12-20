@@ -1109,7 +1109,21 @@ private slots:
         for (auto *item : view->canvas_scene->items())
             if (auto *found = dynamic_cast<ArrowItem *>(item)) arrow = found;
         QVERIFY(arrow);
+        // Selecting the arrow puts its own width on the panel.
+        view->smart_edit_controller->clear_selection();
+        toolbar->set_stroke_width(4);
         view->smart_edit_controller->select_item(arrow);
+        QCOMPARE(toolbar->arrow_panel->current_size, 9);
+        // The selected arrow takes the styles too, keeping its opacity when only the colour changes.
+        emit toolbar->width_changed(5);
+        QVERIFY(std::abs(arrow->base_width - 5) < 1e-6);
+        QCOMPARE(ctx.stroke_width, 5.0);
+        const int alpha = arrow->color.alpha();
+        emit toolbar->color_changed(QColor(200, 20, 20));
+        QCOMPARE(arrow->color.rgb(), QColor(200, 20, 20).rgb());
+        QCOMPARE(arrow->color.alpha(), alpha);
+        emit toolbar->opacity_changed(255);
+        QCOMPARE(arrow->color.alpha(), 255);
         emit toolbar->arrow_panel->arrow_style_changed("double");
         QCOMPARE(arrow->arrow_style(), QString("double"));
         QCOMPARE(get_tool_settings_manager()->get_tool_settings("arrow")->get("arrow_style").toString(), QString("double"));

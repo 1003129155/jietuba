@@ -1184,13 +1184,10 @@ void PinWindow::show_toolbar() {
 void PinWindow::hide_toolbar() {
     if (!toolbar) return;
     toolbar->hide_all_panels();
-    // Hidden before leaving the tool: leaving calls back into sync(), which must see it hidden.
+    // Hidden before leaving the tool: leaving calls back into sync(), which must see it hidden,
+    // and keeps the translation panel closed.
     toolbar->hide();
-    if (toolbar->current_tool) {
-        for (auto *button : toolbar->tool_buttons) button->setChecked(false);
-        toolbar->current_tool.reset();
-        emit toolbar->tool_changed("cursor");
-    }
+    if (toolbar->current_tool) toolbar->select_tool("cursor");
 }
 
 void PinWindow::on_translate_clicked() {

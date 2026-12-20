@@ -35,6 +35,10 @@ public:
     std::optional<qreal> get_stroke_width() const override { return std::nullopt; }
     void set_stroke_width(qreal) override {}
     bool scale_stroke_width(qreal) override { return false; }
+    bool set_color(const QColor &) override { return false; }
+    bool set_line_style(const QString &) override { return false; }
+    std::optional<QColor> get_color() const override { return std::nullopt; }
+    std::optional<QString> get_line_style() const override { return std::nullopt; }
 protected:
     QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
 };

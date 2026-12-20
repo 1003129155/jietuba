@@ -198,17 +198,4 @@ void FreehandStroke::append_smooth(const QPointF &point) {
         }
     }
 }
-
-void apply_line_style(QPen &pen, const QString &line_style) {
-    if (line_style == "dashed") {
-        pen.setStyle(Qt::DashLine);
-        pen.setDashPattern({3, 2});
-    } else if (line_style == "dashed_dense") {
-        pen.setStyle(Qt::DashLine);
-        pen.setDashPattern({1, 2});
-    } else {
-        pen.setStyle(Qt::SolidLine);
-        pen.setDashPattern({});
-    }
-}
 }

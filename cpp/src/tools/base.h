@@ -81,8 +81,6 @@ QColor color_with_opacity(const QColor &source, std::optional<double> opacity);
 QRectF drag_rect(const QPointF &start, const QPointF &end, bool square = false);
 // Whether Shift is held for the input event being processed.
 bool shift_held();
-// The line-style setting ("solid", "dashed", "dashed_dense") shared by pen, rect and ellipse.
-void apply_line_style(QPen &pen, const QString &line_style);
 // Degrees between the directions a Shift-held straight line snaps to; 0 is any angle.
 int shift_line_angle(const ToolContext &ctx);
 // End of a straight line dragged from anchor toward pos: the direction is the nearest multiple of

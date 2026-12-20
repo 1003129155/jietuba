@@ -1,7 +1,6 @@
 #pragma once
 #include "ui/base_settings_panel.h"
 #include <QButtonGroup>
-#include <QGraphicsItem>
 
 namespace jietuba {
 // Panel for pen and highlighter; the spotlight borrows it for darkness only.
@@ -16,7 +15,6 @@ public:
     void init_ui() override;
     QString line_style() const override { return current_line_style; }
     void set_line_style(const QString &value) override;
-    void set_state_from_item(QGraphicsItem *item);
     void set_line_style_visible(bool visible);
     void set_size_visible(bool visible);
     void set_color_visible(bool visible);

@@ -1073,9 +1073,8 @@ private slots:
         QVERIFY(paint);
         toolbar.select_tool("highlighter");
         QCOMPARE(toolbar.paint_panel, paint);
-        QSignalSpy mode(&toolbar, &Toolbar::highlighter_mode_changed);
         emit paint->draw_mode_changed("rect");
-        QCOMPARE(mode.count(), 1);
+        QCOMPARE(config_->get_tool_settings("highlighter")->get("draw_mode").toString(), QString("rect"));
         toolbar.select_tool("number");
         QCOMPARE(toolbar.number_panel, number);
         toolbar.set_temporary_edit_active(true);
@@ -1098,11 +1097,9 @@ private slots:
         QVERIFY(paint->line_btn->isVisibleTo(paint));
         QVERIFY(!paint->rect_btn->isVisibleTo(paint));
         QVERIFY(paint->freehand_btn->isChecked());
-        QSignalSpy highlighter_mode(&toolbar, &Toolbar::highlighter_mode_changed);
         paint->line_btn->click();
         QCOMPARE(mode("pen"), QString("line"));
         QCOMPARE(mode("highlighter"), QString("freehand"));
-        QCOMPARE(highlighter_mode.count(), 0);
         const int pen_modes_width = paint->mode_widget->sizeHint().width();
 
         toolbar.select_tool("highlighter");
@@ -1111,7 +1108,6 @@ private slots:
         QVERIFY(paint->mode_widget->sizeHint().width() > pen_modes_width);
         paint->rect_btn->click();
         QCOMPARE(mode("highlighter"), QString("rect"));
-        QCOMPARE(highlighter_mode.count(), 1);
 
         // A rect mode left on the panel does not carry over to the pen.
         toolbar.select_tool("pen");

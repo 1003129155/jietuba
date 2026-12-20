@@ -68,6 +68,8 @@ public:
     bool scale_stroke_width(qreal) override;
     bool set_visual_opacity(qreal) override;
     std::optional<qreal> get_visual_opacity() const override;
+    bool set_color(const QColor &) override;
+    std::optional<QColor> get_color() const override { return defaultTextColor(); }
 protected:
     void focusInEvent(QFocusEvent *) override;
     void focusOutEvent(QFocusEvent *) override;

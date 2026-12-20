@@ -586,6 +586,7 @@ void TextSettingsPanel::retranslate() {
 }
 
 void TextSettingsPanel::load_from_config() {
+    const QSignalBlocker blocker(this);
     auto *manager = get_tool_settings_manager();
     auto *text_settings = manager->get_tool_settings("text");
     if (!text_settings) return;

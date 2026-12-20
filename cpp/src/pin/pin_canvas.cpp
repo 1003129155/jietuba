@@ -23,10 +23,7 @@
 #include "pin/pin_toolbar.h"
 #include "pin/pin_window.h"
 #include "tools/controller.h"
-#include "tools/cursor_manager.h"
-#include "tools/mosaic.h"
 #include "tools/number.h"
-#include "tools/watermark.h"
 #include "ui/paint_settings_panel.h"
 #include <QPainter>
 #include <QTimer>
@@ -186,35 +183,7 @@ void PinCanvas::connect_toolbar(PinToolbar *toolbar, CanvasView *view) {
     connect(toolbar, &Toolbar::tool_changed, this, [this, toolbar, view](const QString &name) { on_tool_changed(name, toolbar, view); });
     connect(toolbar, &Toolbar::undo_clicked, this, [this] { undo_stack->undo(); });
     connect(toolbar, &Toolbar::redo_clicked, this, [this] { undo_stack->redo(); });
-    connect(toolbar, &Toolbar::color_changed, this, &PinCanvas::set_color);
-    connect(toolbar, &Toolbar::stroke_width_changed, this, [this, view](int width) { on_stroke_width_changed(width, view); });
-    connect(toolbar, &Toolbar::opacity_changed, this, [this, view](int opacity) { on_opacity_changed(opacity, view); });
-    connect(toolbar, &Toolbar::arrow_style_changed, this, [this, view](const QString &style) { on_arrow_style_changed(style, view); });
-    // Mosaic kind and strength are adjustable in pins too, with the capture window's rules.
-    connect(toolbar, &Toolbar::mosaic_style_changed, this, [view](const QString &style) { MosaicTool::apply_style_change(style, view); });
-    connect(toolbar, &Toolbar::mosaic_block_size_changed, this, [view](int value) { MosaicTool::apply_block_size_change(value, view); });
-    connect(toolbar, &Toolbar::line_style_changed, this, [view](const QString &style) {
-        if (view) view->apply_line_style_change_to_selection(style);
-    });
-    // A highlighter mode switch refreshes the cursor at once.
-    connect(toolbar, &Toolbar::highlighter_mode_changed, this, [view](const QString &) {
-        if (view && view->cursor_manager) view->cursor_manager->set_tool_cursor("highlighter", true);
-    });
-    connect(toolbar, &Toolbar::number_next_changed, this, [this](int value) { NumberTool::set_next_number_and_refresh(scene, value); });
-    connect(toolbar, &Toolbar::number_style_changed, this, [this, view](const QString &style) { NumberTool::apply_style_change(style, view, undo_stack); });
-    // Text styles go to the smart edit controller.
-    if (view && view->smart_edit_controller) {
-        auto *controller = view->smart_edit_controller.get();
-        connect(toolbar, &Toolbar::text_font_changed, view, [controller](const QFont &font) { controller->on_text_font_changed(font); });
-        connect(toolbar, &Toolbar::text_outline_changed, view, [controller](bool enabled, const QColor &color, double width) { controller->on_text_outline_changed(enabled, color, width); });
-        connect(toolbar, &Toolbar::text_shadow_changed, view, [controller](bool enabled, const QColor &color) { controller->on_text_shadow_changed(enabled, color); });
-        connect(toolbar, &Toolbar::text_background_changed, view, [controller](bool enabled, const QColor &color, int opacity) { controller->on_text_background_changed(enabled, color, opacity); });
-        connect(toolbar, &Toolbar::color_changed, view, [controller](const QColor &color) { controller->on_text_color_changed(color); });
-    }
-    // Watermark: applying it, its style and its text, as in the capture window.
-    connect(toolbar, &Toolbar::watermark_requested, this, [this, toolbar] { on_watermark_requested(toolbar); });
-    connect(toolbar, &Toolbar::watermark_style_changed, this, &PinCanvas::on_watermark_style_changed);
-    connect(toolbar, &Toolbar::watermark_text_changed, this, [this, toolbar](const QString &template_text) { on_watermark_text_changed(template_text, toolbar); });
+    toolbar->bind_canvas(view);
     // Saving and copying stay with the window.
     connect(toolbar, &Toolbar::save_clicked, parent_window, &PinWindow::save_image);
     connect(toolbar, &Toolbar::quick_save_clicked, parent_window, &PinWindow::quick_save_image);
@@ -227,18 +196,7 @@ void PinCanvas::on_tool_changed(const QString &tool_name, PinToolbar *toolbar, C
     if (!tool_name.isEmpty() && tool_name != "cursor") {
         if (!activate_tool(tool_name)) return;
         parent_window->ocr_manager()->set_drawing_mode(true);
-        // Sync the toolbar with signals blocked, so the setters do not loop back.
-        if (toolbar && tool_controller) {
-            const auto &ctx = tool_controller->ctx;
-            const bool blocked = toolbar->blockSignals(true);
-            toolbar->set_current_color(ctx.color);
-            toolbar->set_stroke_width(static_cast<int>(ctx.stroke_width));
-            toolbar->set_opacity(static_cast<int>(ctx.opacity * 255));
-            // Styles are refilled by show_panel_for_tool; only the next number is
-            // scene state rather than a tool default.
-            if (tool_name == "number") toolbar->set_number_next_value(NumberTool::get_next_number(scene));
-            toolbar->blockSignals(blocked);
-        }
+        if (toolbar && tool_controller) toolbar->show_tool_style(tool_name, tool_controller->ctx, scene);
         // Focus back to the view.
         QTimer::singleShot(0, view, [view = QPointer<CanvasView>(view)] {
             if (view) view->setFocus();
@@ -248,43 +206,6 @@ void PinCanvas::on_tool_changed(const QString &tool_name, PinToolbar *toolbar, C
         parent_window->ocr_manager()->set_drawing_mode(false);
     }
 }
-
-void PinCanvas::on_watermark_requested(PinToolbar *toolbar) {
-    auto *item = WatermarkTool::add(scene);
-    toolbar->show_watermark(item->template_text(), item->created_at());
-}
-
-void PinCanvas::on_watermark_style_changed(const QString &key, const QVariant &value) { WatermarkTool::change_style(scene, {{key, value}}); }
-
-void PinCanvas::on_watermark_text_changed(const QString &template_text, PinToolbar *toolbar) {
-    if (auto *item = WatermarkTool::change_text(scene, template_text)) toolbar->show_watermark(item->template_text(), item->created_at());
-}
-
-void PinCanvas::on_stroke_width_changed(int width, CanvasView *view) {
-    const auto *ctx = tool_controller ? &tool_controller->ctx : nullptr;
-    const double prev = ctx ? std::max(1.0, ctx->stroke_width) : width;
-    set_stroke_width(width);
-    const double now = ctx ? std::max(1.0, ctx->stroke_width) : width;
-    if (std::abs(now - prev) > 1e-6 && prev > 0 && now > 0 && view) view->apply_size_change_to_selection(now / prev);
-    // Like the capture window: the cursor previews the new width.
-    if (view && view->cursor_manager) view->cursor_manager->update_tool_cursor_size(width);
-}
-
-void PinCanvas::on_opacity_changed(int opacity_int, CanvasView *view) {
-    const double opacity = opacity_int / 255.0;
-    set_opacity(opacity);
-    if (view) view->apply_opacity_change_to_selection(opacity);
-}
-
-void PinCanvas::on_arrow_style_changed(const QString &style, CanvasView *view) {
-    if (view) view->apply_arrow_style_change_to_selection(style);
-}
-
-void PinCanvas::set_color(const QColor &color) { scene->update_style(color); }
-
-void PinCanvas::set_stroke_width(int width) { scene->update_style(std::nullopt, width); }
-
-void PinCanvas::set_opacity(double opacity) { scene->update_style(std::nullopt, std::nullopt, opacity); }
 
 QImage PinCanvas::export_to_image(const QSize &size, double dpr) {
     QImage image(static_cast<int>(size.width() * dpr), static_cast<int>(size.height() * dpr), QImage::Format_ARGB32_Premultiplied);

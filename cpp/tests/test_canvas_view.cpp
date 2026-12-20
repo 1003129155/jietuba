@@ -40,7 +40,9 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <cmath>
+#include <memory>
 #include <typeinfo>
+#include <vector>
 
 using namespace jietuba;
 
@@ -393,45 +395,80 @@ private slots:
 
     // ---- Width, opacity and line style of the selection ----
 
-    void sizeChangesScaleTheSelectionOnly() {
-        auto [scene, view] = canvas();
+    void aToolbarWidthReachesTheSelectionOnly() {
+        auto [scene, view] = canvas("pen");
         auto *untouched = new_stroke(4.0);
         scene->addItem(untouched);
-        view->apply_size_change_to_selection(2.0);
+        view->apply_toolbar_width(8);
         QCOMPARE(*untouched->get_stroke_width(), 4.0);
+        QCOMPARE(scene->tool_controller->ctx.stroke_width, 8.0);
 
         auto *item = new_stroke(4.0);
         scene->addItem(item);
         view->smart_edit_controller->set_selected_item(item);
-        view->apply_size_change_to_selection(2.0);
-        QVERIFY(std::abs(*item->get_stroke_width() - 8.0) < 1e-6);
-        // Zero or negative scales would make the shape vanish.
-        for (double bad : {0.0, -1.0, -0.5}) view->apply_size_change_to_selection(bad);
-        QVERIFY(std::abs(*item->get_stroke_width() - 8.0) < 1e-6);
-        for (int i = 0; i < 20; ++i) view->apply_size_change_to_selection(0.5);
+        // The selection takes the width the toolbar shows, whatever it had.
+        view->apply_toolbar_width(10);
+        QVERIFY(std::abs(*item->get_stroke_width() - 10.0) < 1e-6);
+        view->apply_toolbar_width(0);
         QVERIFY(*item->get_stroke_width() >= 1.0);
         QCOMPARE(*untouched->get_stroke_width(), 4.0);
+        // Text has no width to take.
+        auto *text = new_text("abc", QPointF(0, 0), 16);
+        scene->addItem(text);
+        view->smart_edit_controller->set_selected_item(text);
+        view->apply_toolbar_width(30);
+        QVERIFY(std::abs(text->font_point_size() - 16) <= 0.5);
     }
 
-    void textIsScaledByFontSizeWithAFloor() {
-        auto [scene, view] = canvas();
-        auto *item = new_text("abc", QPointF(0, 0), 16);
-        scene->addItem(item);
-        view->smart_edit_controller->set_selected_item(item);
-        view->apply_size_change_to_selection(2.0);
-        QVERIFY(std::abs(item->font_point_size() - 32) <= 0.5);
-        for (int i = 0; i < 20; ++i) view->apply_size_change_to_selection(0.5);
-        QVERIFY(item->font_point_size() >= 6.0);
+    // A colour picked while an annotation of the current tool is selected recolours it, keeping its
+    // opacity, and is the tool's colour from then on.
+    void aToolbarColourReachesASelectionOfTheTool() {
+        auto [scene, view] = canvas("rect");
+        QColor faint("red");
+        faint.setAlpha(91);
+        auto *rect = new RectItem(QRectF(0, 0, 40, 20), QPen(faint, 4));
+        scene->addItem(rect);
+        view->smart_edit_controller->select_item(rect);
+        QVERIFY(!view->smart_edit_controller->is_cross_tool_selection());
+        view->apply_toolbar_color(QColor("blue"));
+        QCOMPARE(rect->pen().color().name(), QColor("blue").name());
+        QCOMPARE(rect->pen().color().alpha(), 91);
+        QCOMPARE(scene->tool_controller->ctx.color.name(), QColor("blue").name());
+        // Nothing selected: the tool alone.
+        view->smart_edit_controller->clear_selection();
+        view->apply_toolbar_color(QColor("green"));
+        QCOMPARE(rect->pen().color().name(), QColor("blue").name());
+        QCOMPARE(scene->tool_controller->ctx.color.name(), QColor("green").name());
+    }
 
-        // A plain text item without the drawing interface falls back to its font.
-        auto *plain = new QGraphicsTextItem("abc");
-        auto font = plain->font();
-        font.setPointSizeF(10);
-        plain->setFont(font);
-        scene->addItem(plain);
-        view->smart_edit_controller->set_selected_item(plain);
-        view->apply_size_change_to_selection(2.0);
-        QVERIFY(std::abs(plain->font().pointSizeF() - 20) <= 0.5);
+    // An annotation reads back the colour set_color gives it, keeping its alpha; one without a colour reads none.
+    void anAnnotationReadsBackTheColourItTakes() {
+        auto *highlighter_rect = new_rect();
+        highlighter_rect->is_highlighter = true;
+        highlighter_rect->is_highlighter_rect = true;
+        std::vector<std::unique_ptr<QGraphicsItem>> items;
+        items.emplace_back(new_stroke());
+        items.emplace_back(new_stroke(4.0, true));
+        items.emplace_back(new_rect());
+        items.emplace_back(highlighter_rect);
+        items.emplace_back(new EllipseItem(QRectF(0, 0, 80, 50), QPen(RED, 4)));
+        items.emplace_back(new ArrowItem(QPointF(0, 0), QPointF(100, 0), QPen(RED, 4)));
+        items.emplace_back(new NumberItem(1, QPointF(50, 50), 20.0, RED));
+        for (const auto &item : items) {
+            auto *drawing = dynamic_cast<DrawingItemMixin *>(item.get());
+            QVERIFY(drawing && drawing->set_visual_opacity(0.4));
+            QVERIFY(drawing->set_color(QColor("blue")));
+            const auto color = drawing->get_color();
+            QVERIFY(color);
+            QCOMPARE(color->rgb(), QColor("blue").rgb());
+            QCOMPARE(color->alpha(), 102);
+        }
+        std::unique_ptr<TextItem> text(new_text());
+        QVERIFY(text->set_color(QColor("blue")));
+        QCOMPARE(text->get_color(), std::optional<QColor>(QColor("blue")));
+        SpotlightItem spotlight(QRectF(0, 0, 100, 60));
+        QVERIFY(!spotlight.set_color(QColor("blue")));
+        QVERIFY(!spotlight.get_color());
     }
 
     void opacityLivesOnTheColourNotTheItem() {
@@ -453,7 +490,7 @@ private slots:
         QVERIFY(std::abs(*item->get_visual_opacity()) < 0.01);
         // Width changes keep the opacity.
         view->apply_opacity_change_to_selection(0.25);
-        view->apply_size_change_to_selection(2.0);
+        view->apply_toolbar_width(8);
         QVERIFY(std::abs(*item->get_visual_opacity() - 0.25) < 0.01);
         QVERIFY(std::abs(*item->get_stroke_width() - 8.0) < 1e-6);
     }
@@ -468,19 +505,30 @@ private slots:
         view->apply_line_style_change_to_selection("dashed");
         QVERIFY(is_dashed(stroke->pen()));
         QCOMPARE(stroke->pen().dashPattern(), (QList<qreal>{3, 2}));
+        QCOMPARE(stroke->get_line_style(), std::optional<QString>("dashed"));
         const auto loose = stroke->pen().dashPattern();
         view->apply_line_style_change_to_selection("dashed_dense");
         const auto dense = stroke->pen().dashPattern();
         QVERIFY(dense != loose);
         QVERIFY(std::accumulate(dense.begin(), dense.end(), 0.0) < std::accumulate(loose.begin(), loose.end(), 0.0));
+        QCOMPARE(stroke->get_line_style(), std::optional<QString>("dashed_dense"));
 
         auto *rect = new_rect();
         scene->addItem(rect);
+        QCOMPARE(rect->get_line_style(), std::optional<QString>("solid"));
         view->smart_edit_controller->set_selected_item(rect);
         view->apply_line_style_change_to_selection("dashed");
         QVERIFY(is_dashed(rect->pen()));
+        QCOMPARE(rect->get_line_style(), std::optional<QString>("dashed"));
         view->apply_line_style_change_to_selection("solid");
         QCOMPARE(rect->pen().style(), Qt::SolidLine);
+        QCOMPARE(rect->get_line_style(), std::optional<QString>("solid"));
+
+        auto *ellipse = new EllipseItem(QRectF(0, 100, 80, 50), QPen(RED, 4));
+        scene->addItem(ellipse);
+        view->smart_edit_controller->set_selected_item(ellipse);
+        view->apply_line_style_change_to_selection("dashed_dense");
+        QCOMPARE(ellipse->get_line_style(), std::optional<QString>("dashed_dense"));
 
         // Highlighters, highlighter rects, spotlight holes and text have no line style.
         auto *highlighter = new_stroke(4.0, true);
@@ -494,6 +542,7 @@ private slots:
             view->smart_edit_controller->set_selected_item(item);
             view->apply_line_style_change_to_selection("dashed");
             QCOMPARE(item->pen().style(), before);
+            QVERIFY(!dynamic_cast<DrawingItemMixin *>(item)->get_line_style());
         }
         auto *text = new_text("abc");
         scene->addItem(text);
@@ -2021,15 +2070,19 @@ private slots:
         poly->set_visual_opacity(0.5);
         view->smart_edit_controller->select_item(poly);
         QVERIFY(view->smart_edit_controller->is_cross_tool_selection());
-        const auto applied = view->apply_cross_tool_selection_style(QColor("#00AA55"));
-        QVERIFY(applied && *applied);
+        const auto tool = scene->tool_controller->ctx;
+        view->apply_toolbar_color(QColor("#00AA55"));
         QCOMPARE(poly->color.rgb(), QColor("#00AA55").rgb());
         // The opacity chosen before stays.
         QCOMPARE(poly->color.alpha(), 128);
-        QVERIFY(view->apply_cross_tool_selection_style(std::nullopt, 8.0).value());
+        view->apply_toolbar_width(8.0);
         QCOMPARE(poly->base_width, 8.0);
-        QVERIFY(view->apply_cross_tool_selection_style(std::nullopt, std::nullopt, 1.0).value());
+        view->apply_toolbar_opacity(1.0);
         QCOMPARE(poly->color.alpha(), 255);
+        // The rectangle tool keeps its own style.
+        QCOMPARE(scene->tool_controller->ctx.color, tool.color);
+        QCOMPARE(scene->tool_controller->ctx.stroke_width, tool.stroke_width);
+        QCOMPARE(scene->tool_controller->ctx.opacity, tool.opacity);
     }
 
     void crowdedArrowHandlesPickTheNearest() {
@@ -2801,21 +2854,29 @@ private slots:
         QVERIFY(view->viewport()->cursor().shape() != Qt::SizeAllCursor);
     }
 
-    void crossToolStyleIsTristateAndKeepsAlpha() {
+    void crossToolStyleChangesOnlyTheItemAndKeepsAlpha() {
         auto [scene, view] = canvas("rect", true);
+        const double tool_width = scene->tool_controller->ctx.stroke_width;
         auto *highlighter = new_stroke(15, true);
         scene->addItem(highlighter);
         view->smart_edit_controller->select_item(highlighter);
         // A highlighter's logical width is a third of its pen.
-        QCOMPARE(view->apply_cross_tool_selection_style(std::nullopt, 7.0), std::optional<bool>(true));
+        view->apply_toolbar_width(7.0);
         QVERIFY(std::abs(*highlighter->get_stroke_width() - 7) < 1e-6);
         QVERIFY(std::abs(highlighter->pen().widthF() - 21) < 1e-6);
-        view->smart_edit_controller->clear_selection();
-        QCOMPARE(view->apply_cross_tool_selection_style(std::nullopt, 9.0), std::optional<bool>());
+        QCOMPARE(scene->tool_controller->ctx.stroke_width, tool_width);
+        // A text has no width to take.
         auto *text = new_text();
         scene->addItem(text);
         view->smart_edit_controller->select_item(text);
-        QCOMPARE(view->apply_cross_tool_selection_style(std::nullopt, 9.0), std::optional<bool>(false));
+        const auto font = text->font();
+        view->apply_toolbar_width(9.0);
+        QCOMPARE(text->font(), font);
+        QCOMPARE(scene->tool_controller->ctx.stroke_width, tool_width);
+        // With nothing selected the tool takes it.
+        view->smart_edit_controller->clear_selection();
+        view->apply_toolbar_width(9.0);
+        QCOMPARE(scene->tool_controller->ctx.stroke_width, 9.0);
 
         scene->tool_controller->activate("text");
         QColor faint("red");
@@ -2823,10 +2884,10 @@ private slots:
         auto *rect = new RectItem(QRectF(0, 0, 40, 20), QPen(faint, 4));
         scene->addItem(rect);
         view->smart_edit_controller->select_item(rect);
-        QCOMPARE(view->apply_cross_tool_selection_style(QColor("blue")), std::optional<bool>(true));
+        view->apply_toolbar_color(QColor("blue"));
         QCOMPARE(rect->pen().color().name(), QColor("blue").name());
         QCOMPARE(rect->pen().color().alpha(), 91);
-        QCOMPARE(view->apply_cross_tool_selection_style(std::nullopt, std::nullopt, 0.35), std::optional<bool>(true));
+        view->apply_toolbar_opacity(0.35);
         QVERIFY(std::abs(*rect->get_visual_opacity() - 0.35) < 0.01);
         // Every other kind takes the new colour and keeps its own alpha.
         QColor half("green");
@@ -2838,7 +2899,7 @@ private slots:
         for (QGraphicsItem *item : std::initializer_list<QGraphicsItem *>{stroke, ellipse, arrow, number}) {
             scene->addItem(item);
             view->smart_edit_controller->select_item(item);
-            QCOMPARE(view->apply_cross_tool_selection_style(QColor("purple")), std::optional<bool>(true));
+            view->apply_toolbar_color(QColor("purple"));
         }
         QCOMPARE(stroke->pen().color().name(), QColor("purple").name());
         QCOMPARE(stroke->pen().color().alpha(), 128);
@@ -2851,14 +2912,14 @@ private slots:
         rect->is_highlighter = true;
         rect->is_highlighter_rect = true;
         view->smart_edit_controller->select_item(rect);
-        view->apply_cross_tool_selection_style(QColor("orange"));
+        view->apply_toolbar_color(QColor("orange"));
         QCOMPARE(rect->brush().color().name(), QColor("orange").name());
         QCOMPARE(rect->brush().color().alpha(), 60);
         // A watermark has no colour to take.
         auto *watermark = new WatermarkItem("w", WatermarkStyle{});
         scene->addItem(watermark);
         view->smart_edit_controller->select_item(watermark);
-        Q_UNUSED(view->apply_cross_tool_selection_style(QColor("orange")));
+        view->apply_toolbar_color(QColor("orange"));
     }
 
     void crossToolSelectionIsHostScoped() {
