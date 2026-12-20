@@ -61,6 +61,7 @@ public:
     // passes a null image when nothing was drawn over what it saved.
     void save_original_beside(const QImage &original, const QString &saved_path) const;
     // Formats without a quality ignore options.quality. An empty image_format is taken from the path's suffix.
+    // JPG and BMP have no alpha: what is transparent is saved on white, as in a PDF.
     static bool save_qimage_to_path(const QImage &image, const QString &target_path, QString image_format, const SaveOptions &options);
     static bool save_reserved_image(const QImage &image, const QString &reserved_path, QString image_format, const SaveOptions &options);
     static bool save_encoded_file(const QByteArray &bytes, const QString &target_path);
@@ -76,7 +77,7 @@ public:
     // Resized to size with smooth filtering; the image itself when size is empty or unchanged.
     static QImage scale_for_save(const QImage &image, const QSize &size);
     // Rows first_row on (rows of them, or all the rest) on white, without alpha.
-    static QImage flatten_for_pdf(const QImage &image, int first_row = 0, int rows = -1);
+    static QImage flatten_on_white(const QImage &image, int first_row = 0, int rows = -1);
     // The pages a PDF of an image this big gets. An image-sized page holds all of it. An A4 page keeps a 10 mm
     // margin and the image at 96 dpi, shrunk (never enlarged) to the page's width; what is taller than a page
     // is cut into pages of the same width, each from the top, the last one holding what is left.
