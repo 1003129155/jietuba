@@ -295,6 +295,10 @@ PinWindow::PinWindow(const QImage &image, const QPoint &position, ToolSettingsMa
     if (!drawing_items.isEmpty()) log_debug(T("继承了 {count} 个绘制项目（向量数据）", {{"count", static_cast<int>(drawing_items.size())}}), "PinWindow");
 }
 
+Toolbar *PinWindow::canvas_toolbar() const { return toolbar; }
+
+CanvasView *PinWindow::canvas_view() const { return view; }
+
 PinWindow::~PinWindow() {
     if (!is_closed_) {
         is_closed_ = true;

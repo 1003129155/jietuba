@@ -4274,6 +4274,72 @@ private slots:
         QVERIFY(!canvas->get_current_image().isNull());
     }
 
+    // As in the capture window, a selected annotation's style shows on the toolbar, so a new width
+    // replaces the item's own instead of scaling it by the tool's.
+    void aSelectedAnnotationShowsItsStyleOnThePinToolbar() {
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *toolbar = pin->toolbar;
+        toolbar->select_tool("arrow");
+        QCOMPARE(pin->canvas->tool_controller->current_tool_id(), QString("arrow"));
+        auto *panel = toolbar->arrow_panel;
+        QVERIFY(panel);
+        auto *poly = new PolylineItem({{40, 30}, {120, 40}, {110, 90}}, QPen(Qt::red, 12), "bar");
+        pin->canvas->scene->addItem(poly);
+        pin->canvas->undo_stack->push(new AddItemCommand(pin->canvas->scene, ItemReference(poly)));
+        auto *controller = pin->view->smart_edit_controller.get();
+        controller->select_item(poly);
+        QCOMPARE(panel->draw_mode(), QString("polyline"));
+        QCOMPARE(panel->arrow_style(), QString("bar"));
+        QCOMPARE(panel->current_size, 12);
+        emit toolbar->stroke_width_changed(10);
+        QVERIFY(close_to(poly->base_width, 10.0));
+        // With nothing selected the panel shows the tool's own draw mode again.
+        controller->clear_selection();
+        QCOMPARE(panel->draw_mode(), QString("single"));
+    }
+
+    void ctrlClickSwitchesThePinToolbarToTheAnnotationsTool() {
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *toolbar = pin->toolbar;
+        toolbar->select_tool("arrow");
+        auto *rect = new RectItem(QRectF(170, 110, 80, 50), QPen(Qt::blue, 6));
+        pin->canvas->scene->addItem(rect);
+        pin->canvas->undo_stack->push(new AddItemCommand(pin->canvas->scene, ItemReference(rect)));
+        click(pin, pin->view->mapFromScene(QPointF(170, 135)), Qt::LeftButton, Qt::ControlModifier);
+        QCOMPARE(pin->view->smart_edit_controller->selected_item(), rect);
+        QCOMPARE(pin->canvas->tool_controller->current_tool_id(), QString("rect"));
+        QCOMPARE(toolbar->current_tool.value_or(QString()), QString("rect"));
+        QVERIFY(toolbar->rect_btn->isChecked());
+        QVERIFY(!toolbar->arrow_btn->isChecked());
+        QCOMPARE(toolbar->shape_panel->current_size, 6);
+    }
+
+    void aSelectedNumbersLabelPartOpensOnThePinToolbar() {
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *toolbar = pin->toolbar;
+        toolbar->select_tool("number");
+        click(pin, pin->view->mapFromScene(QPointF(120, 100)), Qt::LeftButton);
+        const auto numbers = items_of<NumberItem>(pin->canvas->scene);
+        QCOMPARE(numbers.size(), 1);
+        auto *number = numbers.first();
+        pin->view->smart_edit_controller->select_item(number);
+        auto *panel = toolbar->number_panel;
+        QVERIFY(panel && !panel->label_section_visible());
+        number->begin_label_edit();
+        QApplication::processEvents();
+        QVERIFY(panel->label_section_visible());
+        const int before = pin->canvas->undo_stack->count();
+        panel->label_outline_btn->click();
+        QVERIFY(number->label_outline());
+        QCOMPARE(pin->canvas->undo_stack->count(), before + 1);
+    }
+
     // Translating a pin recognizes its text first, then fills the translation window beside it;
     // DeepL without a key answers locally, so nothing goes to the network.
     void translatingAPinRecognizesThenTranslates() {

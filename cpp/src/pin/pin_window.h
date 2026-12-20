@@ -1,4 +1,5 @@
 #pragma once
+#include "canvas/canvas_host.h"
 #include "core/drag_out.h"
 #include "pin/pin_context_menu.h"
 #include "pin/pin_controls.h"
@@ -53,7 +54,7 @@ constexpr int RESIZE_MARGIN = 6;
 // A pin: a frameless topmost image window that can be dragged, zoomed and edited.
 // The window manages geometry and children only; PinCanvasView renders, PinCanvas
 // routes tools, and the helpers own OCR, thumbnails, buttons, hover, menu and translation.
-class PinWindow : public QWidget {
+class PinWindow : public QWidget, public CanvasHost {
     Q_OBJECT
 public:
     // image is the clean selection background; drawing_items are the capture's
@@ -61,6 +62,8 @@ public:
     PinWindow(const QImage &image, const QPoint &position, ToolSettingsManager *config_manager, const QList<QGraphicsItem *> &drawing_items = {},
               const std::optional<QPoint> &selection_offset = std::nullopt, std::optional<int> number_next = std::nullopt);
     ~PinWindow() override;
+    Toolbar *canvas_toolbar() const override;
+    CanvasView *canvas_view() const override;
 
     // Null until recognition has started.
     PinTextSelection *text_selection() const { return ocr_mgr_ ? ocr_mgr_->text_selection() : nullptr; }
