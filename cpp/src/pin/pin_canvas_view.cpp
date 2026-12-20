@@ -4,7 +4,6 @@
 #include "pin/pin_file_selection.h"
 #include "pin/pin_hover.h"
 #include "pin/pin_text_selection.h"
-#include "pin/pin_toolbar.h"
 #include "pin/pin_window.h"
 #include <QApplication>
 #include <QKeyEvent>
@@ -134,12 +133,7 @@ void PinCanvasView::keyPressEvent(QKeyEvent *event) {
     if (auto *files = pin_window->file_selection(); files && files->key_press(event)) return;
     if (event->key() == Qt::Key_Escape && pin_canvas->is_editing()) {
         // Esc while editing leaves the tool and keeps the window.
-        pin_canvas->deactivate_tool();
-        auto *toolbar = pin_window->toolbar;
-        if (toolbar && toolbar->current_tool) {
-            for (auto *button : toolbar->tool_buttons) button->setChecked(false);
-            toolbar->current_tool.reset();
-        }
+        pin_window->stop_drawing();
         event->accept();
         return;
     }

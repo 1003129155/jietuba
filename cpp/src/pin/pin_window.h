@@ -149,7 +149,7 @@ public:
     void toggle_annotations_hidden();
     // The image as the view shows it, without annotations; the painter is in image pixels.
     void paint_background(QPainter *painter) const;
-    // Leaves the drawing tool, unchecking it on the toolbar.
+    // Leaves the drawing tool as the toolbar does, closing its panels.
     void stop_drawing();
     // Top-left hint shared by zoom, opacity and other short messages.
     void show_hint_label(const QString &text, int duration_ms = 1000);

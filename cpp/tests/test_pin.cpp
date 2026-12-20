@@ -4506,6 +4506,33 @@ private slots:
         QVERIFY(selection->is_active());
     }
 
+    // Esc leaves the tool as its button does: the panels close and text selection comes back,
+    // whether or not anything was drawn or selected.
+    void escLeavesTheToolLikeItsButtonInThePin() {
+        auto *pin = make_pin(QSize(300, 200));
+        auto *selection = give_text(pin, {{box(10, 10, 80, 20), "hello", 0.9}});
+        QVERIFY(selection && selection->is_active());
+        pin->show();
+        pin->toggle_toolbar();
+        auto *toolbar = pin->toolbar;
+        QVERIFY(toolbar && toolbar->isVisible());
+        const QList<QPair<QString, std::function<QWidget *()>>> tools{
+            {"pen", [toolbar] { return toolbar->paint_panel; }},
+            {"number", [toolbar] { return toolbar->number_panel; }},
+        };
+        for (const auto &[tool, panel_of] : tools) {
+            toolbar->select_tool(tool);
+            QVERIFY(pin->canvas->is_editing());
+            QVERIFY(panel_of() && panel_of()->isVisible());
+            QVERIFY(!selection->is_active());
+            press_key(pin, Qt::Key_Escape);
+            QVERIFY2(!pin->canvas->is_editing(), qPrintable(tool));
+            QVERIFY2(!panel_of()->isVisible(), qPrintable(tool));
+            QVERIFY2(selection->is_active(), qPrintable(tool));
+            QVERIFY(!toolbar->current_tool);
+        }
+    }
+
     // Translating a pin recognizes its text first, then fills the translation window beside it;
     // DeepL without a key answers locally, so nothing goes to the network.
     void translatingAPinRecognizesThenTranslates() {

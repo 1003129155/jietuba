@@ -1159,11 +1159,9 @@ void PinWindow::paint_background(QPainter *painter) const {
 
 void PinWindow::stop_drawing() {
     if (!(canvas && canvas->is_editing())) return;
-    canvas->deactivate_tool();
-    if (toolbar && toolbar->current_tool) {
-        for (auto *button : toolbar->tool_buttons) button->setChecked(false);
-        toolbar->current_tool.reset();
-    }
+    // The way the tool's own button leaves it: the panels close and text selection comes back.
+    if (toolbar) toolbar->select_tool("cursor");
+    if (canvas->is_editing()) canvas->deactivate_tool();
 }
 
 void PinWindow::toggle_toolbar() { hover_controls->toggle_toolbar(); }
