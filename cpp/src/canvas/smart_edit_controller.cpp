@@ -441,6 +441,8 @@ void SmartEditController::sync_number_panel_state() {
         connect(panel, &NumberSettingsPanel::arrow_style_changed, this, [this](const QString &style) { on_number_extras_changed({{"arrow_style", style}}); });
     }
     auto *number = dynamic_cast<NumberItem *>(selected_item());
+    // Undo can change the selected number's style while it stays selected.
+    if (number) panel->set_style(number->style);
     const bool shown = number && (number->arrow_tip() || !number->label_text().isEmpty() || (number->label() && number->label()->is_editing()));
     panels->show_number_extras(shown ? std::optional<QVariantMap>(number->extras_state()) : std::nullopt);
 }

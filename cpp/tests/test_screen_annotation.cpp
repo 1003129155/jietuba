@@ -477,6 +477,30 @@ private slots:
         check_consistent(annotation);
     }
 
+    // Pressing an annotation that is already selected leaves its own style on the panel.
+    void pressingTheSelectedAnnotationAgainKeepsItsStyleOnThePanel() {
+        const CrossToolSelection setting(true);
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] { config->reset_tool("rect"); });
+        config->update_settings("rect", {{"color", "#FF0000"}, {"stroke_width", 3}});
+        auto &annotation = start();
+        annotation.select_tool("rect");
+        auto *view = annotation.view();
+        const QColor green("#00AA55");
+        auto *ellipse = new EllipseItem(QRectF(170, 110, 80, 50), QPen(green, 9));
+        view->scene_obj()->addItem(ellipse);
+        view->undo_stack()->push(new AddItemCommand(view->scene_obj(), ItemReference(ellipse)));
+        auto *panel = annotation.toolbar()->shape_panel;
+        const QPoint at = view->mapFromScene(QPointF(170, 135));
+        for (int press = 0; press < 2; ++press) {
+            send_mouse(view->viewport(), QEvent::MouseButtonPress, at, Qt::LeftButton);
+            send_mouse(view->viewport(), QEvent::MouseButtonRelease, at, Qt::NoButton);
+            QCOMPARE(view->smart_edit_controller->selected_item(), ellipse);
+            QCOMPARE(panel->current_color.rgb(), green.rgb());
+            QCOMPARE(panel->current_size, 9);
+        }
+    }
+
     void stopRemovesEveryWindow() {
         auto &annotation = start();
         annotation.select_tool("pen");
@@ -1531,6 +1555,36 @@ private slots:
         QCOMPARE(panel->current_style(), NumberItem::STYLE_HOLLOW_BG);
         recording.selection()->clear_selection();
         QCOMPARE(panel->current_style(), NumberItem::STYLE_NO_CIRCLE);
+    }
+
+    // Undoing a selected number's style shows the restored style in the panel.
+    void undoingASelectedNumbersStyleRestoresThePanel() {
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] { config->reset_tool("number"); });
+        config->update_settings("number", {{"style", NumberItem::STYLE_SOLID}});
+        RecordingLayer recording;
+        QVERIFY(recording.toolbar.select_tool("number"));
+        auto *panel = recording.toolbar.number_panel;
+        recording.click(QPointF(200, 150));
+        NumberItem *number = nullptr;
+        for (auto *item : recording.layer.canvas_scene->items())
+            if (auto *found = dynamic_cast<NumberItem *>(item)) number = found;
+        QVERIFY(number);
+        recording.selection()->select_item(number);
+        QEvent enter(QEvent::Enter);
+        QApplication::sendEvent(panel->next_preview, &enter);
+        auto *popup = panel->findChild<NumberStylePopup *>();
+        QVERIFY(popup);
+        emit popup->style_selected(NumberItem::STYLE_HOLLOW_BG);
+        QCOMPARE(number->style, NumberItem::STYLE_HOLLOW_BG);
+        QCOMPARE(panel->current_style(), NumberItem::STYLE_HOLLOW_BG);
+        recording.layer.undo_stack()->undo();
+        QCOMPARE(recording.selection()->selected_item(), number);
+        QCOMPARE(number->style, NumberItem::STYLE_SOLID);
+        QCOMPARE(panel->current_style(), NumberItem::STYLE_SOLID);
+        recording.layer.undo_stack()->redo();
+        QCOMPARE(number->style, NumberItem::STYLE_HOLLOW_BG);
+        QCOMPARE(panel->current_style(), NumberItem::STYLE_HOLLOW_BG);
     }
 
     // Clearing the recording layer for a new recording numbers from 1 again.

@@ -188,10 +188,7 @@ void ScreenAnnotation::create_view() {
         return toolbar_ && toolbar_->current_tool == tool_id;
     });
     if (highlight_) highlight_->set_view(view_);
-    connect(view_, &AnnotationView::pressed, this, [this] {
-        sync_toolbar_style();
-        raise_toolbar();
-    });
+    connect(view_, &AnnotationView::pressed, this, &ScreenAnnotation::raise_toolbar);
     fit_view();
 }
 

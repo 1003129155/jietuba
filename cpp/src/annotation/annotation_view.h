@@ -33,7 +33,7 @@ public:
     PointerLight *pointer_light(bool create);
     void remove_pointer_light();
 signals:
-    // A press while drawing: the toolbar follows the tool's style.
+    // A press while drawing: the toolbar comes back above the layer.
     void pressed();
 protected:
     // Only a new text is selected, to type into: selection handles on a shape would show on the screen
