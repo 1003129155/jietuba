@@ -119,12 +119,21 @@ int drawing_count(AnnotationView *view) {
     return count;
 }
 
+// The "Ctrl cross-tool selection" setting for one case; a layer reads it as it is made, the screen layer
+// again as each session starts.
+struct CrossToolSelection {
+    const bool before = get_tool_settings_manager()->get_cross_tool_selection_enabled();
+    explicit CrossToolSelection(bool on) { get_tool_settings_manager()->set_cross_tool_selection_enabled(on); }
+    ~CrossToolSelection() { get_tool_settings_manager()->set_cross_tool_selection_enabled(before); }
+};
+
 // The recording layer and its toolbar, wired as the recording window wires them.
 struct RecordingLayer {
     GifDrawingView layer{QRect(0, 0, 400, 300)};
     RecordToolbar toolbar;
     RecordingLayer() {
         layer.set_panel_host(&toolbar);
+        layer.set_tool_selector([this](const QString &tool_id) { return toolbar.select_tool(tool_id); });
         QObject::connect(&toolbar, &RecordToolbar::tool_selected, &layer, [this](const QString &tool_id) {
             layer.activate_tool(tool_id);
             toolbar.restore_active_tool_state(tool_id, &ctx(), layer.canvas_scene);
@@ -442,6 +451,27 @@ private slots:
         QVERIFY(screen->availableGeometry().contains(toolbar->geometry()));
     }
 
+    // With Ctrl cross-tool selection on, Ctrl picks an annotation of another tool on the screen and the
+    // toolbar switches to that tool as its button would, so the next session starts with it.
+    void ctrlPicksAnAnnotationOfAnotherToolOnTheScreen() {
+        const CrossToolSelection setting(true);
+        auto &annotation = start();
+        annotation.select_tool("rect");
+        auto *view = annotation.view();
+        auto *arrow = new ArrowItem(QPointF(100, 100), QPointF(300, 100), QPen(QColor("#1E5AFF"), 6), "single");
+        view->scene_obj()->addItem(arrow);
+        view->undo_stack()->push(new AddItemCommand(view->scene_obj(), ItemReference(arrow)));
+        const QPoint at = view->mapFromScene(QPointF(200, 100));
+        send_mouse(view->viewport(), QEvent::MouseButtonPress, at, Qt::LeftButton, Qt::ControlModifier);
+        send_mouse(view->viewport(), QEvent::MouseButtonRelease, at, Qt::NoButton, Qt::ControlModifier);
+        QCOMPARE(view->smart_edit_controller->selected_item(), arrow);
+        QCOMPARE(annotation.toolbar()->current_tool, std::optional<QString>("arrow"));
+        QCOMPARE(view->tool_controller()->current_tool_id(), QString("arrow"));
+        QVERIFY(annotation.toolbar()->arrow_panel->isVisible());
+        QCOMPARE(get_tool_settings_manager()->get_screen_annotation_last_tool(), QString("arrow"));
+        check_consistent(annotation);
+    }
+
     void stopRemovesEveryWindow() {
         auto &annotation = start();
         annotation.select_tool("pen");
@@ -491,6 +521,21 @@ private slots:
         QVERIFY(old.isNull());
         QCOMPARE(drawing_count(annotation.view()), 0);
         QVERIFY(!annotation.can_undo());
+    }
+
+    void aKeptLayerFollowsTheCrossToolSettingNextSession() {
+        auto *config = get_tool_settings_manager();
+        config->set_app_setting("screen_annotation_keep_drawings", true);
+        const auto restore = qScopeGuard([config] { config->set_app_setting("screen_annotation_keep_drawings", false); });
+        const CrossToolSelection setting(false);
+        auto &annotation = start();
+        auto *view = annotation.view();
+        QVERIFY(!view->smart_edit_controller->cross_tool_select_enabled);
+        annotation.stop();
+        config->set_cross_tool_selection_enabled(true);
+        annotation.start();
+        QCOMPARE(annotation.view(), view);
+        QVERIFY(view->smart_edit_controller->cross_tool_select_enabled);
     }
 
     void toolbarShowsAnnotationButtonsOnly() {
@@ -1404,9 +1449,10 @@ private slots:
     }
 
     // A selected annotation shows its own colour, width, opacity and line style on the recording
-    // toolbar, and deselecting brings back the tool's. An ellipse the rectangle tool picks hands its
-    // line style to ellipses, not rectangles.
+    // toolbar, and deselecting brings back the tool's. Without Ctrl cross-tool selection, an ellipse
+    // the rectangle tool picks hands its line style to ellipses, not rectangles.
     void theRecordingToolbarShowsTheSelectedShapesStyle() {
+        const CrossToolSelection setting(false);
         auto *config = get_tool_settings_manager();
         const auto restore = qScopeGuard([config] {
             for (const char *tool : {"rect", "ellipse"}) config->reset_tool(tool);
@@ -1437,9 +1483,11 @@ private slots:
         QCOMPARE(config->get_tool_settings("rect")->get("line_style").toString(), QString("solid"));
     }
 
-    // Ctrl picks a pen stroke while the rectangle tool draws. The paint panel and the wheel then
-    // restyle the stroke alone: neither the rectangle's nor the pen's defaults change.
+    // Without Ctrl cross-tool selection, Ctrl still picks a pen stroke while the rectangle tool draws.
+    // The paint panel and the wheel then restyle the stroke alone: neither the rectangle's nor the
+    // pen's defaults change.
     void aStrokePickedWithTheRecordingRectToolKeepsTheToolsStyle() {
+        const CrossToolSelection setting(false);
         auto *config = get_tool_settings_manager();
         const auto restore = qScopeGuard([config] {
             for (const char *tool : {"pen", "rect"}) config->reset_tool(tool);
@@ -1493,6 +1541,48 @@ private slots:
         QCOMPARE(toolbar.shape_panel->line_style(), QString("solid"));
         QCOMPARE(toolbar.shape_panel->current_size, 3);
         QCOMPARE(toolbar.shape_panel->current_color.rgb(), red.rgb());
+    }
+
+    // With Ctrl cross-tool selection on, Ctrl picks any annotation on the recording layer and the
+    // toolbar switches to its tool, as that tool's button would. A plain click of the rectangle tool
+    // on an ellipse restyles that ellipse alone.
+    void ctrlPicksAnyAnnotationOnTheRecordingLayer() {
+        const CrossToolSelection setting(true);
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] {
+            for (const char *tool : {"rect", "ellipse"}) config->reset_tool(tool);
+        });
+        config->update_settings("rect", {{"line_style", "solid"}});
+        config->update_settings("ellipse", {{"line_style", "solid"}});
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        QVERIFY(toolbar.select_tool("rect"));
+        auto *arrow = recording.add(new ArrowItem(QPointF(60, 60), QPointF(260, 60), QPen(QColor("#1E5AFF"), 6), "single"));
+        recording.click(QPointF(160, 60), Qt::ControlModifier);
+        QCOMPARE(recording.selection()->selected_item(), arrow);
+        QCOMPARE(recording.layer.tool_controller()->current_tool_id(), QString("arrow"));
+        QVERIFY(!recording.selection()->is_cross_tool_selection());
+        QVERIFY(toolbar.arrow_panel->isVisible());
+        QVERIFY(!toolbar.shape_panel->isVisible());
+        // The arrow stays the toolbar's tool once the selection ends.
+        recording.selection()->clear_selection();
+        QVERIFY(toolbar.arrow_panel->isVisible());
+
+        QVERIFY(toolbar.select_tool("rect"));
+        auto *ellipse = recording.add(new EllipseItem(QRectF(170, 110, 80, 50), QPen(QColor("#00AA55"), 9)));
+        recording.click(QPointF(170, 135));
+        QCOMPARE(recording.selection()->selected_item(), ellipse);
+        QVERIFY(recording.selection()->is_cross_tool_selection());
+        emit toolbar.shape_panel->line_style_changed("dashed");
+        QCOMPARE(ellipse->get_line_style().value_or(QString()), QString("dashed"));
+        QCOMPARE(config->get_tool_settings("rect")->get("line_style").toString(), QString("solid"));
+        QCOMPARE(config->get_tool_settings("ellipse")->get("line_style").toString(), QString("solid"));
+        // Ctrl on the ellipse already selected takes its tool too, away from its handles.
+        recording.click(QPointF(230, 113), Qt::ControlModifier);
+        QCOMPARE(recording.selection()->selected_item(), ellipse);
+        QCOMPARE(recording.layer.tool_controller()->current_tool_id(), QString("ellipse"));
+        QVERIFY(!recording.selection()->is_cross_tool_selection());
+        QVERIFY(toolbar.shape_panel->isVisible());
     }
 
     // A selected arrow shows its style and a selected text its font and colour on the recording

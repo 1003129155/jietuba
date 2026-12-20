@@ -158,13 +158,12 @@ bool SmartEditController::handle_press(const QPointF &, const QPointF &scene_pos
     }
     const auto [item, depth] = pick(annotations, modifiers);
     if (!item) return false;
-    if (item != selected_item()) {
-        const auto owner = get_item_tool_id(item);
-        // Switch tools first: switching clears the selection.
-        if (cross_tool_select_enabled && (modifiers & Qt::ControlModifier) && owner && *owner != current_tool_id)
-            emit tool_switch_requested(*owner);
-        select_item(item);
-    }
+    // Ctrl takes the item's tool even when the item is already selected.
+    // Switch tools first: switching clears the selection.
+    const auto owner = get_item_tool_id(item);
+    if (cross_tool_select_enabled && (modifiers & Qt::ControlModifier) && owner && *owner != current_tool_id)
+        emit tool_switch_requested(*owner);
+    if (item != selected_item()) select_item(item);
     // Qt would give the gesture to the topmost item.
     press_requires_manual_dispatch = depth > 0;
     capture_press_state();

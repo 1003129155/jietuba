@@ -106,7 +106,8 @@ bool GifDrawingShortcutHandler::handle_key(QInputEvent *event) {
     return false;
 }
 
-GifDrawingView::GifDrawingView(const QRect &rect, bool own_shortcuts) : CanvasView(new GifDrawingScene(rect.width(), rect.height())) {
+GifDrawingView::GifDrawingView(const QRect &rect, bool own_shortcuts)
+    : CanvasView(new GifDrawingScene(rect.width(), rect.height()), nullptr, false, get_tool_settings_manager()->get_cross_tool_selection_enabled()) {
     gif_scene_ = static_cast<GifDrawingScene *>(canvas_scene);
     // Deleted after the view base, which still reaches the scene while cleaning up.
     gif_scene_->setParent(this);
@@ -150,6 +151,10 @@ bool GifDrawingView::request_tool(const QString &tool_id) {
     if (tool_id != "cursor") return false;
     activate_tool(tool_id);
     return true;
+}
+
+void GifDrawingView::on_cross_tool_switch_requested(const QString &tool_id) {
+    if (!request_tool(tool_id)) CanvasView::on_cross_tool_switch_requested(tool_id);
 }
 
 void GifDrawingView::set_passthrough(bool enable) {

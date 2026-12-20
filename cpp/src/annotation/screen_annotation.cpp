@@ -118,6 +118,8 @@ void ScreenAnnotation::start() {
     if (!keep_drawings()) discard_view();
     if (view_) fit_view();
     else create_view();
+    // A layer kept from the last session follows the setting as it is now.
+    if (view_->smart_edit_controller) view_->smart_edit_controller->cross_tool_select_enabled = get_tool_settings_manager()->get_cross_tool_selection_enabled();
     // The layer is kept or replaced only between sessions, so each new toolbar binds the one there is.
     toolbar_->bind_canvas(view_);
     for (auto *screen : QGuiApplication::screens()) watch_screen(screen);
@@ -181,6 +183,10 @@ void ScreenAnnotation::discard_view() {
 
 void ScreenAnnotation::create_view() {
     view_ = new AnnotationView(this);
+    view_->set_tool_selector([this](const QString &tool_id) {
+        select_tool(tool_id);
+        return toolbar_ && toolbar_->current_tool == tool_id;
+    });
     if (highlight_) highlight_->set_view(view_);
     connect(view_, &AnnotationView::pressed, this, [this] {
         sync_toolbar_style();

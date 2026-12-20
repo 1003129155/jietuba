@@ -94,6 +94,8 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
     // Shortcuts go through ShortcutManager; this only passes keys through.
     void keyPressEvent(QKeyEvent *event) override;
+    // The owner's toolbar switches, as its button would.
+    void on_cross_tool_switch_requested(const QString &tool_id) override;
 private:
     void apply_passthrough(bool enable);
     void on_gif_tool_changed(const QString &tool_id);

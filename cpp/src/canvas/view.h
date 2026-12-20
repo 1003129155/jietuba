@@ -151,6 +151,8 @@ protected:
     virtual void on_item_auto_select_requested(QGraphicsItem *item);
     // Whether a press may take an annotation; while not, none shows a hover or the copy cursor.
     virtual bool edits_annotations() const { return true; }
+    // Ctrl picked an annotation of another tool: that tool becomes current, before the pick is selected.
+    virtual void on_cross_tool_switch_requested(const QString &tool_id);
     bool is_closed_ = false;
 private:
     struct DoubleClickCandidate {
@@ -174,7 +176,6 @@ private:
     void on_editing_cleanup();
     void on_tool_changed_for_edit(const QString &tool_id);
     void on_edit_cursor_change(const QString &cursor_type);
-    void on_cross_tool_switch_requested(const QString &tool_id);
     void on_edit_selection_changed(QGraphicsItem *item);
     void sync_paint_panel_mode();
     Toolbar *get_active_toolbar() const;
