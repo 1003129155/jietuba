@@ -3848,22 +3848,34 @@ private slots:
                     QVERIFY(page->findChild<WelcomeToggleSwitch *>("autoUpdateSwitch")->isVisible());
                 }
                 const QString where = QString("%1 %2%%3").arg(lang).arg(percent).arg(store ? ", Store" : "");
-                const QString out = qEnvironmentVariable("JIETUBA_SETTINGS_SHOTS");
-                if (!out.isEmpty() && percent == 100) QVERIFY(wizard.grab().save(QDir(out).filePath(QString("finish_%1%2.png").arg(lang, store ? "_store" : ""))));
-                // A layout given less than it needs squeezes its cards and cuts their texts.
                 auto *panel = page->findChild<QFrame *>("ContentPanel");
                 QVERIFY(panel);
-                const int needed = panel->layout()->totalHeightForWidth(panel->width());
-                if (needed > panel->height()) problems << QString("%1: cards need %2, panel has %3").arg(where).arg(needed).arg(panel->height());
-                for (auto *label : page->findChildren<QLabel *>()) {
-                    if (!label->isVisible()) continue;
-                    if (!page->rect().contains(QRect(label->mapTo(page, QPoint()), label->size()))) problems << QString("%1: %2 leaves the page").arg(where, label->text());
-                    const int height = label->wordWrap() ? label->heightForWidth(label->width()) : label->sizeHint().height();
-                    if (label->height() < height)
-                        problems << QString("%1: %2 needs height %3, has %4 at width %5").arg(where, label->text()).arg(height).arg(label->height()).arg(label->width());
-                    if (!label->wordWrap() && label->width() < label->sizeHint().width())
-                        problems << QString("%1: %2 needs width %3, has %4").arg(where, label->text()).arg(label->sizeHint().width()).arg(label->width());
+                // A layout given less than it needs squeezes its cards and cuts their texts.
+                const auto find_problems = [&] {
+                    QStringList found;
+                    const int needed = panel->layout()->totalHeightForWidth(panel->width());
+                    if (needed > panel->height()) found << QString("%1: cards need %2, panel has %3").arg(where).arg(needed).arg(panel->height());
+                    for (auto *label : page->findChildren<QLabel *>()) {
+                        if (!label->isVisible()) continue;
+                        if (!page->rect().contains(QRect(label->mapTo(page, QPoint()), label->size()))) found << QString("%1: %2 leaves the page").arg(where, label->text());
+                        const int height = label->wordWrap() ? label->heightForWidth(label->width()) : label->sizeHint().height();
+                        if (label->height() < height)
+                            found << QString("%1: %2 needs height %3, has %4 at width %5").arg(where, label->text()).arg(height).arg(label->height()).arg(label->width());
+                        if (!label->wordWrap() && label->width() < label->sizeHint().width())
+                            found << QString("%1: %2 needs width %3, has %4").arg(where, label->text()).arg(label->sizeHint().width()).arg(label->width());
+                    }
+                    return found;
+                };
+                // The Store page's text comes from a thread and a wrapped text takes a second layout
+                // pass for its height, so the layout settles a few event loops after the state shows.
+                QStringList found = find_problems();
+                for (int waited = 0; !found.isEmpty() && waited < 2000; waited += 20) {
+                    QTest::qWait(20);
+                    found = find_problems();
                 }
+                problems << found;
+                const QString out = qEnvironmentVariable("JIETUBA_SETTINGS_SHOTS");
+                if (!out.isEmpty() && percent == 100) QVERIFY(wizard.grab().save(QDir(out).filePath(QString("finish_%1%2.png").arg(lang, store ? "_store" : ""))));
                 wizard.hide();
             }
         }
