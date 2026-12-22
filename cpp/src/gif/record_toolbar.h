@@ -1,5 +1,6 @@
 #pragma once
 #include "gif/video_settings.h"
+#include "ui/drawing_panel_host.h"
 #include <QColor>
 #include <QFont>
 #include <QMap>
@@ -20,15 +21,10 @@ class QPushButton;
 // The recording toolbar: frame rate, record, pause, drawing tools, undo / redo, drag and close.
 // Drawing tool buttons sit on the toolbar itself; a click opens that tool's settings panel.
 namespace jietuba {
-class ArrowSettingsPanel;
 class ClickMenuButton;
-class PaintSettingsPanel;
-class ShapeSettingsPanel;
-class TextSettingsPanel;
-class ToolController;
 class ToolSettingsManager;
 
-class RecordToolbar : public QWidget {
+class RecordToolbar : public QWidget, public DrawingPanelHost {
     Q_OBJECT
 public:
     // The capture toolbar's height and visible button cell (its 38 x 40 cell less the 3 px inset).
@@ -62,12 +58,10 @@ public:
     // Selects a tool as its button does, without toggling; "cursor" leaves drawing. False for a
     // tool the toolbar does not have.
     bool select_tool(const QString &tool_id);
-    // Syncs the current colour and width from the tool controller into the panels.
-    void sync_from_controller(const ToolController &tool_controller);
-    // Sets the stroke width shown by every panel without emitting.
-    void set_stroke_width(int width);
-    // Sets the opacity shown by every panel without emitting.
-    void set_opacity(int opacity_255);
+    QWidget *ensure_panel_for_tool(const QString &tool_id) override { return panel_map_.value(tool_id); }
+    void show_panel_for_tool(const QString &tool_id) override;
+    // Only the selected tool's panel shows: another tool's, or none for "cursor", hides them all.
+    void restore_active_tool_state(const QString &tool_id, const ToolContext *ctx = nullptr, QGraphicsScene *scene = nullptr) override;
     void set_elapsed(double seconds);
     // Restores the initial state for re-recording.
     void reset_state();
@@ -84,12 +78,6 @@ public:
     // Hides the toolbar and every panel.
     void hide();
 
-    PaintSettingsPanel *paint_panel = nullptr;
-    ShapeSettingsPanel *shape_panel = nullptr;
-    ArrowSettingsPanel *arrow_panel = nullptr;
-    TextSettingsPanel *text_panel = nullptr;
-    // The canvas view's wheel handling reaches the text panel under this name.
-    TextSettingsPanel *text_menu = nullptr;
 signals:
     void fps_changed(int fps);
     void mode_changed(const QString &mode);
@@ -121,8 +109,11 @@ signals:
     void outline_changed(bool enabled, const QColor &color, double width);
     // The colour's alpha is the opacity.
     void shadow_changed(bool enabled, const QColor &color);
+    void number_next_changed(int value);
+    void number_style_changed(const QString &style);
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void reposition_panel(QWidget *panel) override { position_panel(panel); }
     bool eventFilter(QObject *watched, QEvent *event) override;
 private:
     QString time_label_qss() const;
@@ -134,7 +125,6 @@ private:
     void build_ui();
     // The drawing tools' settings panels, shared with the screenshot UI.
     void init_settings_panels();
-    void load_saved_settings();
     void on_arrow_style_changed(const QString &style);
     void on_arrow_draw_mode_changed(const QString &mode);
     void on_line_style_changed(const QString &style);
@@ -146,7 +136,6 @@ private:
     // Places the panel away from the drawing area: below the toolbar when the toolbar is
     // below the recording area, above when above; flips when the preferred side does not fit.
     void position_panel(QWidget *panel);
-    void show_panel_for_tool(const QString &tool_id);
     void hide_all_panels();
     void on_tool_clicked(const QString &tool_id);
     void update_tool_checked();

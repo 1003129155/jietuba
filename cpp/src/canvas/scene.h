@@ -10,6 +10,7 @@
 
 namespace jietuba {
 class BackgroundItem;
+class CanvasLayers;
 class CanvasView;
 class SelectionItem;
 class SelectionModel;
@@ -23,7 +24,8 @@ class CanvasScene : public QGraphicsScene, public NumberRefreshContext, public T
 public:
     // Z order: 0 background, 5 mosaic, 6 spotlight curtain, 7 spotlight holes,
     // 10 highlighter, 20 drawings, 30 text, 50 watermark, 101 selection item.
-    CanvasScene(const QImage &background_image, const QRectF &scene_rect, bool enable_mosaic = false);
+    // shared_stack is a history this scene records into along with its owner; without one it has its own.
+    CanvasScene(const QImage &background_image, const QRectF &scene_rect, bool enable_mosaic = false, CommandUndoStack *shared_stack = nullptr);
     ~CanvasScene() override;
     QRectF scene_rect;
     SelectionModel *selection_model = nullptr;
@@ -32,6 +34,9 @@ public:
     CommandUndoStack *undo_stack = nullptr;
     ToolSettingsManager *tool_settings_manager = nullptr;
     std::unique_ptr<ToolController> tool_controller;
+    CanvasLayers *layers = nullptr;
+    // Every annotation enters through here, so it lands on its layer.
+    void add_annotation(QGraphicsItem *item);
     // Set by the view that shows this scene.
     QPointer<CanvasView> view;
     // Highlighters multiply onto the captured image under them. A layer over the live desktop has none
@@ -52,7 +57,7 @@ public:
     void refresh_number_toolbar(int) override {}
     void refresh_number_cursor_if_active(bool force) override;
     // Text commits and clears on focus-out go to the scene's stack, so they undo.
-    QUndoStack *text_undo_stack() const override { return undo_stack; }
+    CommandUndoStack *text_undo_stack() const override { return live_stack_ ? undo_stack : nullptr; }
 signals:
     void selectionConfirmed();
     void cursor_color_update_requested(const QColor &color);
@@ -63,5 +68,7 @@ signals:
 private:
     void sync_watermark_rect(const QRectF &rect);
     void on_undo_stack_changed();
+    // A shared history may go before the scene does.
+    QPointer<QUndoStack> live_stack_;
 };
 }

@@ -40,6 +40,9 @@ private:
 // (path, selected filter); the path is empty when cancelled.
 std::pair<QString, QString> get_open_file_name(QWidget *parent, const QString &caption = {}, const QString &directory = {}, const QString &name_filter = {});
 std::pair<QString, QString> get_save_file_name(QWidget *parent, const QString &caption = {}, const QString &directory = {}, const QString &name_filter = {});
+// Asks before replacing the file at path when there is one: a save dialog has checked only the name as typed,
+// not with an extension added afterwards.
+bool confirm_replace_file(QWidget *parent, const QString &path);
 QString get_existing_directory(QWidget *parent, const QString &caption = {}, const QString &directory = {});
 
 // Replacement for QMessageBox that neither steals global focus nor stays on top

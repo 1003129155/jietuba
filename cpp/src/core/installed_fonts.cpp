@@ -60,7 +60,8 @@ QList<FontFamilyName> direct_write_families() {
 }
 #endif
 
-QList<FontFamilyName> get_installed_font_families() {
+namespace {
+QList<FontFamilyName> list_font_families() {
     QList<FontFamilyName> families;
     const auto known = QFontDatabase::families();
 #ifdef Q_OS_WIN
@@ -77,6 +78,14 @@ QList<FontFamilyName> get_installed_font_families() {
     }
     std::stable_sort(families.begin(), families.end(),
                      [](const FontFamilyName &a, const FontFamilyName &b) { return a.display.compare(b.display, Qt::CaseInsensitive) < 0; });
+    return families;
+}
+}
+
+QList<FontFamilyName> get_installed_font_families() {
+    // Qt's font list does not change after startup, so this one is listed once; a font
+    // removed meanwhile stays listed until the next start.
+    static const auto families = list_font_families();
     return families;
 }
 }

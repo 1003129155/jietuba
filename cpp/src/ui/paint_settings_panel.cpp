@@ -1,10 +1,8 @@
 #include "ui/paint_settings_panel.h"
-#include "canvas/items/stroke_item.h"
 #include "core/resource_manager.h"
 #include "core/ui_scale.h"
 #include "ui/color_picker_button.h"
 #include <QFile>
-#include <QGraphicsItem>
 
 namespace jietuba {
 namespace {
@@ -19,6 +17,14 @@ void add_line_style_items(QComboBox *combo) {
         if (QFile::exists(ResourceManager::get_icon_path(icon_text.first))) combo->addItem(cached_icon(icon_text.first), "", data);
         else combo->addItem(QString::fromUtf8(icon_text.second), data);
     }
+}
+
+void refresh_line_style_icons(QComboBox *combo) {
+    const auto look = panel_look(combo);
+    if (!look.docked) return;
+    const std::pair<const char *, const char *> icons[] = {{"solid", "line_solid.svg"}, {"dashed", "line_dash.svg"}, {"dashed_dense", "line_dot.svg"}};
+    for (const auto &[data, icon] : icons)
+        if (const int index = combo->findData(data); index >= 0) combo->setItemIcon(index, panel_icon(icon, look));
 }
 
 QString line_style_from_combo(QComboBox *combo) {
@@ -36,7 +42,7 @@ QString line_style_from_combo(QComboBox *combo) {
 PaintSettingsPanel::PaintSettingsPanel(QWidget *parent) : BaseSettingsPanel(parent) { init_ui(); }
 
 QString PaintSettingsPanel::build_stylesheet() const {
-    return build_settings_panel_stylesheet(true, "1px", BASE_COMBO_WIDTH, BASE_COMBO_WIDTH, true);
+    return build_settings_panel_stylesheet(true, "1px", BASE_COMBO_WIDTH, BASE_COMBO_WIDTH, true, panel_look(this));
 }
 
 void PaintSettingsPanel::apply_scale_sizes() {
@@ -48,12 +54,12 @@ void PaintSettingsPanel::apply_scale_sizes() {
     }
     mode_widget->layout()->setSpacing(scaled(2));
     line_style_combo->setIconSize(QSize(scaled(BASE_COMBO_WIDTH), scaled(BASE_COMBO_ICON_H)));
-    color_layout_->setSpacing(scaled(BASE_SPACING));
+    refresh_line_style_icons(line_style_combo);
 }
 
 void PaintSettingsPanel::init_ui() {
     current_size = size_default();
-    auto *layout = new QHBoxLayout(this);
+    auto *layout = new PanelRowLayout(this);
     // Draw mode switch; tooltips and which buttons show follow the tool.
     mode_widget = new QWidget;
     auto *mode_layout = new QHBoxLayout(mode_widget);
@@ -63,7 +69,7 @@ void PaintSettingsPanel::init_ui() {
     const auto make_mode_button = [&](const char *svg) {
         auto *btn = new QPushButton;
         btn->setCheckable(true);
-        btn->setIcon(cached_icon(QString::fromUtf8(svg)));
+        set_panel_icon(btn, QString::fromUtf8(svg));
         btn->setStyleSheet("QPushButton { padding: 0px; }");
         mode_group->addButton(btn);
         mode_layout->addWidget(btn);
@@ -81,13 +87,10 @@ void PaintSettingsPanel::init_ui() {
     line_style_combo->setMaxVisibleItems(10);
     layout->addWidget(line_style_combo);
     build_size_and_opacity(layout);
-    // Separator and colours as one group, hidden together when the spotlight borrows the panel.
-    color_widget = new QWidget;
-    color_layout_ = new QHBoxLayout(color_widget);
-    color_layout_->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(color_widget);
-    color_layout_->addWidget(make_separator());
-    color_layout_->addWidget(build_color_row());
+    // Separator and colours are hidden together when the spotlight borrows the panel.
+    color_separator_ = make_separator();
+    layout->addWidget(color_separator_);
+    layout->addWidget(build_color_row());
     layout->addStretch();
     connect(mode_group, &QButtonGroup::buttonClicked, this, [this](QAbstractButton *) { on_draw_mode_clicked(); });
     connect(line_style_combo, &QComboBox::currentIndexChanged, this, [this](int) { on_line_style_changed(); });
@@ -116,29 +119,6 @@ void PaintSettingsPanel::set_line_style(const QString &value) {
     }
 }
 
-void PaintSettingsPanel::set_state_from_item(QGraphicsItem *item) {
-    auto *shape = dynamic_cast<QAbstractGraphicsShapeItem *>(item);
-    if (!item) return;
-    blockSignals(true);
-    if (shape) {
-        const auto pen = shape->pen();
-        set_line_style(line_style_of_pen(pen));
-        double width = pen.widthF();
-        // A highlighter stroke is drawn three times wider than its logical width.
-        if (auto *stroke = dynamic_cast<StrokeItem *>(item); stroke && stroke->is_highlighter)
-            if (const auto logical = stroke->get_stroke_width()) width = *logical;
-        if (auto *rect = dynamic_cast<RectItem *>(item); rect && rect->is_highlighter)
-            if (const auto logical = rect->get_stroke_width()) width = *logical;
-        size_spin->setValue(static_cast<int>(python_round(width)));
-        const auto color = pen.color();
-        current_color = color;
-        color_picker_btn->set_color(color);
-        current_opacity = color.alpha();
-        opacity_spin->setValue(opacity_to_percent(current_opacity));
-    }
-    blockSignals(false);
-}
-
 void PaintSettingsPanel::set_control_visible(QWidget *widget, bool visible) {
     if (!widget->isHidden() == visible) return;
     widget->setVisible(visible);
@@ -147,7 +127,10 @@ void PaintSettingsPanel::set_control_visible(QWidget *widget, bool visible) {
 
 void PaintSettingsPanel::set_line_style_visible(bool visible) { set_control_visible(line_style_combo, visible); }
 void PaintSettingsPanel::set_size_visible(bool visible) { set_control_visible(size_spin, visible); }
-void PaintSettingsPanel::set_color_visible(bool visible) { set_control_visible(color_widget, visible); }
+void PaintSettingsPanel::set_color_visible(bool visible) {
+    set_control_visible(color_separator_, visible);
+    set_control_visible(color_row_, visible);
+}
 void PaintSettingsPanel::set_draw_mode_tool(const QString &tool_id) {
     const bool pen = tool_id == "pen", highlighter = tool_id == "highlighter";
     freehand_btn->setToolTip(tr_panel(highlighter ? "Freehand Highlight" : "Freehand Line"));

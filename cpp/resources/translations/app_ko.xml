@@ -66,6 +66,10 @@
         <translation>수식 인식</translation>
     </message>
     <message>
+        <source>Add to Collage</source>
+        <translation>콜라주에 추가</translation>
+    </message>
+    <message>
         <source>Region Translation</source>
         <translation>영역 번역</translation>
     </message>
@@ -1801,6 +1805,10 @@ Replace it?</source>
         <source>Images and Text Files</source>
         <translation>이미지 및 텍스트 파일</translation>
     </message>
+    <message>
+        <source>Collage</source>
+        <translation>콜라주</translation>
+    </message>
 </context>
 
 <context>
@@ -2060,6 +2068,10 @@ Replace it?</source>
     <message>
         <source>Highlight cursor and clicks</source>
         <translation>커서와 클릭 위치 강조</translation>
+    </message>
+    <message>
+        <source>Add the selection to a collage</source>
+        <translation>콜라주에 추가</translation>
     </message>
 </context>
 
@@ -2389,6 +2401,10 @@ Replace it?</source>
     <message>
         <source>[Only the first 64 KB of the file is shown]</source>
         <translation>[파일의 처음 64 KB만 표시됩니다]</translation>
+    </message>
+    <message>
+        <source>Add to Collage</source>
+        <translation>콜라주에 추가</translation>
     </message>
 </context>
 
@@ -3569,6 +3585,10 @@ This action cannot be undone.</source>
     <message>
         <source>Save</source>
         <translation>저장</translation>
+    </message>
+    <message>
+        <source>Add to Collage</source>
+        <translation>콜라주에 추가</translation>
     </message>
 </context>
 
@@ -5468,6 +5488,7 @@ This action cannot be undone.</source>
     <message><source>矩形</source><translation>사각형</translation></message>
     <message><source>椭圆</source><translation>타원</translation></message>
     <message><source>箭头</source><translation>화살표</translation></message>
+    <message><source>序号</source><translation>번호</translation></message>
     <message><source>文字</source><translation>텍스트</translation></message>
     <message><source>橡皮擦</source><translation>지우개</translation></message>
     <message>
@@ -6112,6 +6133,10 @@ Replace: move the current data there; the data already in that folder will be de
         <source>Cursor highlight</source>
         <translation>커서 강조</translation>
     </message>
+    <message>
+        <source>Collage</source>
+        <translation>콜라주</translation>
+    </message>
 </context>
 <context>
     <name>BarcodeResultWindow</name>
@@ -6511,6 +6536,26 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Copied table (%1 rows × %2 columns)</source>
         <translation>표를 복사했습니다(%1행 × %2열)</translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation>내보내기</translation>
+    </message>
+    <message>
+        <source>Original</source>
+        <translation>원문</translation>
+    </message>
+    <message>
+        <source>Recognition result</source>
+        <translation>인식 결과</translation>
+    </message>
+    <message>
+        <source>Exported: %1</source>
+        <translation>내보냄: %1</translation>
+    </message>
+    <message>
+        <source>Could not export: %1</source>
+        <translation>내보내지 못함: %1</translation>
     </message>
 </context>
 <context>
@@ -8548,6 +8593,746 @@ Replace it?</source>
     <message>
         <source>No emoji found</source>
         <translation>이모지를 찾을 수 없습니다</translation>
+    </message>
+</context>
+<context>
+    <name>CollageList</name>
+    <message>
+        <source>Remove image</source>
+        <translation>이미지 제거</translation>
+    </message>
+    <message>
+        <source>New annotation layer</source>
+        <translation>주석 레이어 추가</translation>
+    </message>
+    <message>
+        <source>Drop, paste or add images</source>
+        <translation>끌어놓기, 붙여넣기 또는 추가</translation>
+    </message>
+    <message>
+        <source>Higher in the list means a higher layer</source>
+        <translation>목록 위쪽일수록 앞에 표시</translation>
+    </message>
+    <message>
+        <source>Ctrl multi-select · Shift range-select · Drag to reorder</source>
+        <translation>Ctrl 다중 선택 · Shift 범위 선택 · 끌어서 순서 변경</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>숨기기</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>표시</translation>
+    </message>
+    <message>
+        <source>Unlock</source>
+        <translation>잠금 해제</translation>
+    </message>
+    <message>
+        <source>Remove annotations</source>
+        <translation>주석 제거</translation>
+    </message>
+</context>
+<context>
+    <name>CollagePreview</name>
+    <message>
+        <source>Fit to window</source>
+        <translation>창에 맞춤</translation>
+    </message>
+    <message>
+        <source>Zoom out</source>
+        <translation>축소</translation>
+    </message>
+    <message>
+        <source>Zoom in</source>
+        <translation>확대</translation>
+    </message>
+    <message>
+        <source>Actual size</source>
+        <translation>실제 크기</translation>
+    </message>
+    <message>
+        <source>Combine multiple images into one</source>
+        <translation>여러 이미지를 한 장으로 합치기</translation>
+    </message>
+    <message>
+        <source>In screenshots or pins, use Add to collage</source>
+        <translation>스크린샷이나 고정 이미지에서 '콜라주에 추가' 선택</translation>
+    </message>
+    <message>
+        <source>Add images...</source>
+        <translation>이미지 추가…</translation>
+    </message>
+    <message>
+        <source>(fixed)</source>
+        <translation>（고정）</translation>
+    </message>
+    <message>
+        <source>(Super-long image, save only)</source>
+        <translation>（초장 이미지, 저장만 가능）</translation>
+    </message>
+    <message>
+        <source>Click the value on a gap to adjust it separately</source>
+        <translation>간격의 숫자를 클릭해 개별 조정</translation>
+    </message>
+    <message>
+        <source>Drag edges to resize the selected image</source>
+        <translation>가장자리를 끌어 선택한 이미지 크기 조절</translation>
+    </message>
+    <message>
+        <source>Drag to move · Ctrl disables snapping</source>
+        <translation>끌어서 이동 · Ctrl로 스냅 해제</translation>
+    </message>
+    <message>
+        <source>Selected %1</source>
+        <translation>%1개 선택됨</translation>
+    </message>
+    <message>
+        <source>Align left</source>
+        <translation>왼쪽 정렬</translation>
+    </message>
+    <message>
+        <source>Align horizontal centers</source>
+        <translation>가로 가운데 정렬</translation>
+    </message>
+    <message>
+        <source>Align right</source>
+        <translation>오른쪽 정렬</translation>
+    </message>
+    <message>
+        <source>Align top</source>
+        <translation>위쪽 정렬</translation>
+    </message>
+    <message>
+        <source>Align vertical centers</source>
+        <translation>세로 가운데 정렬</translation>
+    </message>
+    <message>
+        <source>Align bottom</source>
+        <translation>아래쪽 정렬</translation>
+    </message>
+    <message>
+        <source>Distribute horizontally</source>
+        <translation>가로 간격 균등 분배</translation>
+    </message>
+    <message>
+        <source>Distribute vertically</source>
+        <translation>세로 간격 균등 분배</translation>
+    </message>
+    <message numerus="yes">
+        <source>Selected %n image(s) · Delete to remove</source>
+        <translation>
+            <numerusform>%n개 선택됨 · Delete로 제거</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Or drop them here, or paste with Ctrl+V</source>
+        <translation>끌어다 놓거나 Ctrl+V로 붙여넣을 수도 있습니다</translation>
+    </message>
+    <message>
+        <source>Clipboard</source>
+        <translation>클립보드</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) · %1 × %2 px</source>
+        <translation>
+            <numerusform>%n장 · %1 × %2 px</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Drag to move · Drag edges to resize · Double-click to edit</source>
+        <translation>드래그해 이동 · 가장자리를 드래그해 크기 조절 · 두 번 클릭해 편집</translation>
+    </message>
+</context>
+<context>
+    <name>CollageSettingsPanel</name>
+    <message>
+        <source>Vertical</source>
+        <translation>세로</translation>
+    </message>
+    <message>
+        <source>Horizontal</source>
+        <translation>가로</translation>
+    </message>
+    <message>
+        <source>Free</source>
+        <translation>자유</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>실행 취소</translation>
+    </message>
+    <message>
+        <source>Redo</source>
+        <translation>다시 실행</translation>
+    </message>
+    <message>
+        <source>Keep aspect ratio</source>
+        <translation>비율 유지</translation>
+    </message>
+    <message>
+        <source>Fixed width</source>
+        <translation>너비 고정</translation>
+    </message>
+    <message>
+        <source>Fixed height</source>
+        <translation>높이 고정</translation>
+    </message>
+    <message>
+        <source>Unchecked dimensions use the images' original sizes; gray values show the current size.</source>
+        <translation>선택하지 않은 변은 이미지 원본 크기를 쓰며, 회색 숫자는 현재 크기입니다.</translation>
+    </message>
+    <message>
+        <source>Widest image</source>
+        <translation>가장 넓은 이미지</translation>
+    </message>
+    <message>
+        <source>Narrowest image</source>
+        <translation>가장 좁은 이미지</translation>
+    </message>
+    <message>
+        <source>Tallest image</source>
+        <translation>가장 높은 이미지</translation>
+    </message>
+    <message>
+        <source>Shortest image</source>
+        <translation>가장 낮은 이미지</translation>
+    </message>
+    <message>
+        <source>First image</source>
+        <translation>첫 번째 이미지</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>사용자 지정</translation>
+    </message>
+    <message>
+        <source>Alignment</source>
+        <translation>정렬</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>왼쪽</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>가운데</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>오른쪽</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>위</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>아래</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>간격</translation>
+    </message>
+    <message>
+        <source>Uniform</source>
+        <translation>균일</translation>
+    </message>
+    <message>
+        <source>Per gap</source>
+        <translation>개별</translation>
+    </message>
+    <message>
+        <source>Click a gap value in the preview to edit it separately, or drag the gap to adjust it.</source>
+        <translation>미리보기에서 간격의 숫자를 클릭해 개별 수정하거나 간격을 끌어 조정할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Auto arrange</source>
+        <translation>자동 배치</translation>
+    </message>
+    <message>
+        <source>Arrange spacing</source>
+        <translation>배치 간격</translation>
+    </message>
+    <message>
+        <source>Lay out the images in order, row by row. Undo with Ctrl+Z.</source>
+        <translation>순서대로 한 줄씩 배치합니다. Ctrl+Z로 되돌릴 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>배경</translation>
+    </message>
+    <message>
+        <source>Margins</source>
+        <translation>여백</translation>
+    </message>
+    <message>
+        <source>Set each side separately</source>
+        <translation>네 변을 개별 설정</translation>
+    </message>
+    <message>
+        <source>Left side</source>
+        <translation>왼쪽</translation>
+    </message>
+    <message>
+        <source>Right side</source>
+        <translation>오른쪽</translation>
+    </message>
+    <message>
+        <source>Margins are filled with the background color</source>
+        <translation>여백은 배경색으로 채워집니다</translation>
+    </message>
+    <message>
+        <source>Copy collage</source>
+        <translation>복사</translation>
+    </message>
+    <message>
+        <source>Save...</source>
+        <translation>저장…</translation>
+    </message>
+    <message>
+        <source>Pin to screen</source>
+        <translation>화면에 고정</translation>
+    </message>
+    <message>
+        <source>Close after copying</source>
+        <translation>복사 후 창 닫기</translation>
+    </message>
+    <message>
+        <source>Close after saving</source>
+        <translation>저장 후 창 닫기</translation>
+    </message>
+    <message>
+        <source>Transparent</source>
+        <translation>투명</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>자동</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>흰색</translation>
+    </message>
+    <message>
+        <source>Black</source>
+        <translation>검정</translation>
+    </message>
+    <message>
+        <source>Favorite colors</source>
+        <translation>즐겨찾는 색</translation>
+    </message>
+    <message>
+        <source>Edit color</source>
+        <translation>색 편집</translation>
+    </message>
+    <message>
+        <source>Delete color</source>
+        <translation>색 삭제</translation>
+    </message>
+    <message>
+        <source>Every image is scaled to the same width, keeping its proportions.</source>
+        <translation>모든 이미지를 비율을 유지한 채 같은 너비로 조정합니다.</translation>
+    </message>
+    <message>
+        <source>Every image is scaled to the same height, keeping its proportions.</source>
+        <translation>모든 이미지를 비율을 유지한 채 같은 높이로 조정합니다.</translation>
+    </message>
+    <message>
+        <source>Content is only scaled down, proportionally, when it exceeds the fixed size.</source>
+        <translation>내용이 고정 크기를 넘을 때만 비율을 유지해 축소합니다.</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>더 보기</translation>
+    </message>
+    <message>
+        <source>Custom color...</source>
+        <translation>사용자 지정…</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>옵션 더 보기</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>투명</translation>
+    </message>
+    <message>
+        <source>Image width</source>
+        <translation>이미지 너비</translation>
+    </message>
+    <message>
+        <source>Image height</source>
+        <translation>이미지 높이</translation>
+    </message>
+    <message>
+        <source>Original</source>
+        <translation>원본</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>캔버스</translation>
+    </message>
+    <message>
+        <source>Annotate</source>
+        <translation>주석</translation>
+    </message>
+</context>
+<context>
+    <name>CollageAnnotator</name>
+    <message>
+        <source>Back to collage</source>
+        <translation>콜라주로 돌아가기</translation>
+    </message>
+</context>
+<context>
+    <name>CollageWindow</name>
+    <message>
+        <source>Collage</source>
+        <translation>콜라주</translation>
+    </message>
+    <message>
+        <source>Always on top: ON</source>
+        <translation>항상 위에 표시: 켜짐</translation>
+    </message>
+    <message>
+        <source>Always on top: OFF</source>
+        <translation>항상 위에 표시: 꺼짐</translation>
+    </message>
+    <message>
+        <source>Save collage</source>
+        <translation>콜라주 저장</translation>
+    </message>
+    <message>
+        <source>Save Failed</source>
+        <translation>저장 실패</translation>
+    </message>
+    <message>
+        <source>Failed to save image.</source>
+        <translation>이미지를 저장하지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>no extension</source>
+        <translation>확장자 없음</translation>
+    </message>
+    <message>
+        <source>No images to add</source>
+        <translation>추가할 이미지가 없습니다</translation>
+    </message>
+    <message>
+        <source>Clipboard</source>
+        <translation>클립보드</translation>
+    </message>
+    <message>
+        <source>The fixed canvas is too small for these images</source>
+        <translation>고정 캔버스가 너무 작아 이미지가 들어가지 않습니다</translation>
+    </message>
+    <message>
+        <source>That would shrink an image below 4 px</source>
+        <translation>이미지가 4 px 미만으로 줄어듭니다</translation>
+    </message>
+    <message>
+        <source>Add images</source>
+        <translation>이미지 추가</translation>
+    </message>
+    <message>
+        <source>Add images...</source>
+        <translation>이미지 추가…</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>붙여넣기</translation>
+    </message>
+    <message>
+        <source>Bring forward</source>
+        <translation>한 단계 앞으로</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>위로</translation>
+    </message>
+    <message>
+        <source>Send backward</source>
+        <translation>한 단계 뒤로</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>아래로</translation>
+    </message>
+    <message>
+        <source>Bring to front</source>
+        <translation>맨 앞으로</translation>
+    </message>
+    <message>
+        <source>Move to top</source>
+        <translation>맨 위로</translation>
+    </message>
+    <message>
+        <source>Send to back</source>
+        <translation>맨 뒤로</translation>
+    </message>
+    <message>
+        <source>Move to bottom</source>
+        <translation>맨 아래로</translation>
+    </message>
+    <message>
+        <source>Restore original size</source>
+        <translation>원래 크기로 복원</translation>
+    </message>
+    <message>
+        <source>Restore original size?</source>
+        <translation>원래 크기로 복원할까요?</translation>
+    </message>
+    <message>
+        <source>The fixed canvas is too small for the original size. The fixed size will be removed.</source>
+        <translation>고정 캔버스에 원본 크기가 들어가지 않아 고정 크기를 해제합니다.</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>복원</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>제거</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Switch layout?</source>
+        <translation>배치를 전환할까요?</translation>
+    </message>
+    <message>
+        <source>Free positions and sizes will be replaced by an ordered layout. You can undo this.</source>
+        <translation>자유 배치한 위치와 크기가 순서대로 정렬됩니다. 되돌릴 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Switch</source>
+        <translation>전환</translation>
+    </message>
+    <message>
+        <source>Add images first</source>
+        <translation>먼저 이미지를 추가하세요</translation>
+    </message>
+    <message>
+        <source>Generating collage...</source>
+        <translation>콜라주 생성 중…</translation>
+    </message>
+    <message>
+        <source>Large collages take a moment.</source>
+        <translation>큰 콜라주는 시간이 조금 걸립니다.</translation>
+    </message>
+    <message>
+        <source>Not enough memory to generate this collage</source>
+        <translation>메모리가 부족해 이 콜라주를 생성할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Could not generate the collage</source>
+        <translation>콜라주를 생성하지 못했습니다</translation>
+    </message>
+    <message>
+        <source>Collage copied</source>
+        <translation>콜라주를 복사했습니다</translation>
+    </message>
+    <message>
+        <source>Collage saved</source>
+        <translation>콜라주를 저장했습니다</translation>
+    </message>
+    <message>
+        <source>Pinned to the screen</source>
+        <translation>화면에 고정했습니다</translation>
+    </message>
+    <message>
+        <source>Dropped</source>
+        <translation>끌어놓음</translation>
+    </message>
+    <message>
+        <source>Close the collage?</source>
+        <translation>콜라주를 닫을까요?</translation>
+    </message>
+    <message>
+        <source>This collage has not been saved or copied. Closing the window discards it.</source>
+        <translation>이 콜라주는 아직 저장하거나 복사하지 않았습니다. 창을 닫으면 사라집니다.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Very large collage</source>
+        <translation>매우 큰 콜라주</translation>
+    </message>
+    <message>
+        <source>Keep</source>
+        <translation>유지</translation>
+    </message>
+    <message>
+        <source>Copy this image</source>
+        <translation>이 이미지 복사</translation>
+    </message>
+    <message>
+        <source>Image copied</source>
+        <translation>이미지를 복사했습니다</translation>
+    </message>
+    <message>
+        <source>Rotate left</source>
+        <translation>왼쪽으로 회전</translation>
+    </message>
+    <message>
+        <source>Rotate right</source>
+        <translation>오른쪽으로 회전</translation>
+    </message>
+    <message>
+        <source>Flip horizontally</source>
+        <translation>좌우 반전</translation>
+    </message>
+    <message>
+        <source>Flip vertically</source>
+        <translation>상하 반전</translation>
+    </message>
+    <message>
+        <source>Crop...</source>
+        <translation>자르기…</translation>
+    </message>
+    <message>
+        <source>Restore the original image</source>
+        <translation>원본 이미지로 되돌리기</translation>
+    </message>
+    <message>
+        <source>Crop image</source>
+        <translation>이미지 자르기</translation>
+    </message>
+    <message>
+        <source>Set how many pixels to trim from each edge.</source>
+        <translation>각 가장자리에서 잘라낼 픽셀 수를 정합니다.</translation>
+    </message>
+    <message>
+        <source>Crop</source>
+        <translation>자르기</translation>
+    </message>
+    <message>
+        <source>Could not read that image</source>
+        <translation>이 이미지를 읽을 수 없습니다</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) are not images (%1) and were skipped</source>
+        <translation>
+            <numerusform>이미지가 아닌 파일 %n개(%1)를 건너뛰었습니다</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) could not be read</source>
+        <translation>
+            <numerusform>이미지 %n장을 읽지 못했습니다</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) are too large to open (over %1 megapixels)</source>
+        <translation>
+            <numerusform>이미지 %n장이 너무 커서 열 수 없습니다(%1메가픽셀 초과)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) were not added: the collage is full (about 2 GB of images)</source>
+        <translation>
+            <numerusform>이미지 %n개를 추가하지 못했습니다: 콜라주가 가득 찼습니다(이미지 합계 약 2GB)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Finish the current step before adding images</source>
+        <translation>현재 작업이 끝난 뒤에 이미지를 추가하세요</translation>
+    </message>
+    <message>
+        <source>The collage is %1 × %2 px, and a side is over %3 px. It can only be saved as a file, and generating it may still fail. Cancel undoes the last change.</source>
+        <translation>콜라주는 %1 × %2 px이며 한 변이 %3 px를 넘습니다. 파일로만 저장할 수 있으며 생성에 실패할 수도 있습니다. '취소'를 누르면 방금 변경을 되돌립니다.</translation>
+    </message>
+    <message>
+        <source>That would make the collage over %1 px on a side</source>
+        <translation>콜라주의 한 변이 %1 px를 넘게 됩니다</translation>
+    </message>
+    <message>
+        <source>This collage is %1 × %2 px. Copying and pinning allow at most %3 px on a side and %4 million pixels; save it as a file instead.</source>
+        <translation>콜라주는 %1 × %2 px입니다. 복사·고정은 한 변 %3 px, 총 %4백만 픽셀까지만 가능하니 파일로 저장하세요.</translation>
+    </message>
+    <message>
+        <source>Annotations %1</source>
+        <translation>주석 %1</translation>
+    </message>
+    <message>
+        <source>This layer is hidden or locked</source>
+        <translation>이 레이어는 숨겨져 있거나 잠겨 있습니다</translation>
+    </message>
+    <message>
+        <source>The order cannot change across a locked layer</source>
+        <translation>잠긴 레이어를 넘어 순서를 바꿀 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>숨기기</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>표시</translation>
+    </message>
+    <message>
+        <source>Lock</source>
+        <translation>잠금</translation>
+    </message>
+    <message>
+        <source>Unlock</source>
+        <translation>잠금 해제</translation>
+    </message>
+</context>
+<context>
+    <name>CollageEntry</name>
+    <message>
+        <source>Screenshot</source>
+        <translation>스크린샷</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>고정 이미지</translation>
+    </message>
+    <message>
+        <source>Clipboard</source>
+        <translation>클립보드</translation>
+    </message>
+</context>
+<context>
+    <name>CollageCrop</name>
+    <message>
+        <source>Left</source>
+        <translation>왼쪽</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>위</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>오른쪽</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>아래</translation>
+    </message>
+    <message>
+        <source>Result: %1 × %2 px</source>
+        <translation>자른 후: %1 × %2 px</translation>
+    </message>
+</context>
+<context>
+    <name>CollageHistory</name>
+    <message>
+        <source>Clipboard images</source>
+        <translation>클립보드 이미지</translation>
+    </message>
+    <message>
+        <source>Choose files...</source>
+        <translation>파일 선택...</translation>
     </message>
 </context>
 </TS>

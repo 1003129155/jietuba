@@ -40,7 +40,9 @@ public:
     SettingsStore(QSettings &settings, QSettings *local) : settings_(&settings), local_(local ? local : &settings) {}
     QVariant value(const QString &key, const QVariant &fallback = {}) const { return store(key).value(key, fallback); }
     bool contains(const QString &key) const { return store(key).contains(key); }
-    void setValue(const QString &key, const QVariant &value) const { store(key).setValue(key, value); }
+    // A value already stored is not written again: any write makes QSettings rewrite the whole file
+    // on the UI thread at the next event loop pass.
+    void setValue(const QString &key, const QVariant &value) const;
     void remove(const QString &key) const { store(key).remove(key); }
     // False when either settings file could not be written.
     bool sync() const;

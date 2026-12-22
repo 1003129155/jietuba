@@ -3,6 +3,7 @@
 #include "canvas/items/selection_item.h"
 #include "canvas/items/spotlight_item.h"
 #include "canvas/items/watermark_item.h"
+#include "canvas/layers.h"
 #include "canvas/selection_model.h"
 #include "core/logger.h"
 #include "settings/tool_settings.h"
@@ -24,7 +25,7 @@
 #include <algorithm>
 
 namespace jietuba {
-CanvasScene::CanvasScene(const QImage &background_image, const QRectF &rect, bool enable_mosaic) : scene_rect(rect) {
+CanvasScene::CanvasScene(const QImage &background_image, const QRectF &rect, bool enable_mosaic, CommandUndoStack *shared_stack) : scene_rect(rect) {
     selection_model = new SelectionModel(this);
     background = new BackgroundItem(background_image, scene_rect);
     selection_item = new SelectionItem(selection_model);
@@ -37,7 +38,8 @@ CanvasScene::CanvasScene(const QImage &background_image, const QRectF &rect, boo
     setSceneRect(scene_rect);
     log_debug(T("场景创建完成: scene_rect={scene_rect}, sceneRect()={scene_rect_actual}",
                 {{"scene_rect", geometry_text(scene_rect)}, {"scene_rect_actual", geometry_text(sceneRect())}}), "CanvasScene");
-    undo_stack = new CommandUndoStack(this);
+    undo_stack = shared_stack ? shared_stack : new CommandUndoStack(this);
+    live_stack_ = undo_stack;
     // Refreshes the number cursor after undo and redo.
     connect(undo_stack, &QUndoStack::indexChanged, this, [this](int) { on_undo_stack_changed(); });
     // The watermark covers the selection and follows it.
@@ -72,8 +74,13 @@ CanvasScene::CanvasScene(const QImage &background_image, const QRectF &rect, boo
 
 CanvasScene::~CanvasScene() {
     // Items may hold commands' leases; clear the undo stack while the scene still exists.
-    undo_stack->clear();
+    if (live_stack_) live_stack_->clear();
     clear();
+}
+
+void CanvasScene::add_annotation(QGraphicsItem *item) {
+    if (layers) layers->adopt(item);
+    addItem(item);
 }
 
 void CanvasScene::confirm_selection() {
@@ -100,7 +107,8 @@ void CanvasScene::update_style(const std::optional<QColor> &color, const std::op
 void CanvasScene::on_tool_changed(const QString &tool_id) { emit cursor_tool_update_requested(tool_id, false); }
 
 void CanvasScene::sync_watermark_rect(const QRectF &rect) {
-    if (auto *watermark = WatermarkItem::find(this)) watermark->set_scene_rect(rect);
+    for (auto *item : items())
+        if (auto *watermark = dynamic_cast<WatermarkItem *>(item)) watermark->set_scene_rect(rect);
 }
 
 void CanvasScene::on_undo_stack_changed() {

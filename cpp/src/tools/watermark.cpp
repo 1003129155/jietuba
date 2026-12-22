@@ -1,4 +1,5 @@
 #include "tools/watermark.h"
+#include "canvas/layers.h"
 #include "canvas/scene.h"
 #include "settings/tool_settings.h"
 
@@ -19,12 +20,13 @@ QString WatermarkTool::current_template(ToolSettingsManager *settings_manager) {
 
 WatermarkItem *WatermarkTool::add(CanvasScene *scene, bool undoable) {
     if (auto *existing = WatermarkItem::find(scene)) return existing;
+    if (scene->layers && !scene->layers->begin_stroke(false)) return nullptr;
     auto *manager = scene->tool_settings_manager;
     auto *item = new WatermarkItem(current_template(manager), load_style(manager));
     if (undoable) {
         scene->undo_stack->push(new AddItemCommand(scene, ItemReference(item), "Add Watermark"));
     } else {
-        scene->addItem(item);
+        scene->add_annotation(item);
     }
     return item;
 }

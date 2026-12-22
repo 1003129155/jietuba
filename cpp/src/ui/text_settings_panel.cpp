@@ -18,23 +18,22 @@ namespace {
 const std::pair<const char *, const char *> EFFECT_PRESET_COLORS[] = {{"#FFFFFF", "White"}, {"#000000", "Black"}, {"#FFFF00", "Yellow"}};
 // Matching TextItem::OUTLINE_WIDTH_LEVELS; no numbers, since levels are font-size ratios.
 const char *OUTLINE_WIDTH_TIPS[] = {"Outline: Thin", "Outline: Medium", "Outline: Thick", "Outline: Extra Thick"};
-// The icons show the effect and its strength, not its colour, so they use neutral ink.
-const QColor EFFECT_ICON_INK("#444444");
 constexpr int WIDGET_SIZE_MAX = 16777215;
 }
 
-QPixmap render_text_effect_icon(int side, double ratio, std::optional<double> outline_width, bool shadow) {
+QPixmap render_text_effect_icon(int side, double ratio, std::optional<double> outline_width, bool shadow, const QColor &ink) {
     const double effective_ratio = std::max(1.0, ratio);
     const int pixels = std::max(1, static_cast<int>(std::nearbyint(side * effective_ratio)));
     QPixmap pixmap(pixels, pixels);
     pixmap.fill(Qt::transparent);
     QFont font("Arial", 48);
     font.setBold(true);
-    const QColor ink = outline_width ? QColor("white") : EFFECT_ICON_INK;
-    TextItem item("A", QPointF(0, 0), font, ink);
+    // The icons show the effect and its strength, not its colour: neutral ink, the outlined letter in its opposite.
+    const QColor letter = !outline_width ? ink : ink.lightness() > 127 ? QColor("black") : QColor("white");
+    TextItem item("A", QPointF(0, 0), font, letter);
     item.setTextInteractionFlags(Qt::NoTextInteraction);
     item.document()->setDocumentMargin(0);
-    if (outline_width) item.set_outline(true, EFFECT_ICON_INK, *outline_width);
+    if (outline_width) item.set_outline(true, ink, *outline_width);
     item.set_shadow(shadow);
     const auto rect = item.boundingRect();
     const double scale = pixels / std::max(rect.width(), rect.height());
@@ -69,11 +68,12 @@ void FourStepSlider::paintEvent(QPaintEvent *event) {
     }
 }
 
-QString TextSettingsPanel::popup_controls_qss() {
+QString TextSettingsPanel::popup_controls_qss() const {
     // Four outline steps as a ticked discrete slider: more compact than four buttons,
     // and not pretending to be continuous. Scaled sizes; reapplied after scale changes.
-    const auto accent = accent_color().name();
-    const QString groove = "rgba(15, 23, 42, 0.12)";
+    const auto look = panel_look(this);
+    const auto accent = look.accent_or_theme().name();
+    const QString groove = look.pressed.name(QColor::HexArgb);
     return QString(R"(
         QSlider {
             background-color: transparent;
@@ -120,7 +120,7 @@ QString TextSettingsPanel::popup_controls_qss() {
             font-size: %17px;
         }
     )").arg(scaled(24)).arg(scaled(4)).arg(scaled(6)).arg(groove).arg(scaled(2)).arg(accent).arg(scaled(12)).arg(-scaled(5)).arg(-scaled(6)).arg(scaled(7))
-        .arg(DIVIDER_COLOR.red()).arg(DIVIDER_COLOR.green()).arg(DIVIDER_COLOR.blue()).arg(DIVIDER_COLOR.alpha()).arg(CONTROL_INK.name(), CSS_FONT_FAMILY).arg(scaled(11));
+        .arg(look.divider.red()).arg(look.divider.green()).arg(look.divider.blue()).arg(look.divider.alpha()).arg(look.ink.name(), CSS_FONT_FAMILY).arg(scaled(11));
 }
 
 TextSettingsPanel::TextSettingsPanel(QWidget *parent) : QWidget(parent) {
@@ -136,7 +136,7 @@ TextSettingsPanel::TextSettingsPanel(QWidget *parent) : QWidget(parent) {
 void TextSettingsPanel::paintEvent(QPaintEvent *) { paint_rounded_panel(this); }
 
 QString TextSettingsPanel::build_stylesheet() const {
-    return build_settings_panel_stylesheet(true, "2px 8px 2px 4px", 112, 140) + QString(R"(
+    return build_settings_panel_stylesheet(true, "2px 8px 2px 4px", 112, 140, false, panel_look(this)) + QString(R"(
             QCheckBox {
                 spacing: %1px;
                 background-color: transparent;
@@ -168,9 +168,10 @@ void TextSettingsPanel::apply_scale() {
             )").arg(decoration).arg(scaled(14)));
     }
     const int icon_sz = scaled(BASE_EFFECT_ICON);
+    const QColor preview = panel_look(this).preview;
     const double ratio = devicePixelRatioF();
-    outline_btn->setIcon(QIcon(render_text_effect_icon(icon_sz, ratio, TextItem::DEFAULT_OUTLINE_WIDTH)));
-    shadow_btn->setIcon(QIcon(render_text_effect_icon(icon_sz, ratio, std::nullopt, true)));
+    outline_btn->setIcon(QIcon(render_text_effect_icon(icon_sz, ratio, TextItem::DEFAULT_OUTLINE_WIDTH, false, preview)));
+    shadow_btn->setIcon(QIcon(render_text_effect_icon(icon_sz, ratio, std::nullopt, true, preview)));
     for (auto *button : {background_btn, outline_btn, shadow_btn}) {
         button->setFixedSize(btn_sz, btn_sz);
         button->setIconSize(QSize(icon_sz, icon_sz));
@@ -195,7 +196,7 @@ void TextSettingsPanel::apply_popup_scale() {
     const double levels[] = {TextItem::OUTLINE_WIDTH_LEVELS.front(), TextItem::OUTLINE_WIDTH_LEVELS.back()};
     for (int i = 0; i < outline_width_previews_.size() && i < 2; ++i) {
         outline_width_previews_[i]->setFixedSize(icon_side, icon_side);
-        outline_width_previews_[i]->setPixmap(render_text_effect_icon(icon_side, ratio, levels[i]));
+        outline_width_previews_[i]->setPixmap(render_text_effect_icon(icon_side, ratio, levels[i], false, panel_look(this).preview));
     }
     outline_row_->setSpacing(scaled(5));
     outline_width_slider->setFixedWidth(scaled(BASE_OUTLINE_SLIDER_WIDTH));
@@ -209,7 +210,7 @@ void TextSettingsPanel::apply_popup_scale() {
 }
 
 void TextSettingsPanel::init_ui() {
-    auto *layout = new QHBoxLayout(this);
+    auto *layout = new PanelRowLayout(this);
     font_combo = new PillComboBox;
     add_font_families(font_combo);
     select_font_family(font_combo, get_default_text_font_for_language());
@@ -453,9 +454,9 @@ void TextSettingsPanel::update_background_btn_style() {
                     font-size: %2px;
                 }
                 QPushButton:hover {
-                    background-color: rgba(15, 23, 42, 0.06);
+                    background-color: %3;
                 }
-            )").arg(radius).arg(scaled(12)));
+            )").arg(radius).arg(scaled(12)).arg(panel_look(this).hover.name(QColor::HexArgb)));
     }
 }
 
@@ -586,6 +587,7 @@ void TextSettingsPanel::retranslate() {
 }
 
 void TextSettingsPanel::load_from_config() {
+    const QSignalBlocker blocker(this);
     auto *manager = get_tool_settings_manager();
     auto *text_settings = manager->get_tool_settings("text");
     if (!text_settings) return;

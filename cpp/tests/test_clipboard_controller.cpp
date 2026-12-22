@@ -4,6 +4,7 @@
 #include "core/ui_scale.h"
 #include <QSignalSpy>
 #include <QTest>
+#include <functional>
 
 using namespace clipboard_test;
 
@@ -271,6 +272,34 @@ private slots:
         QVERIFY(controller.current_items.isEmpty());
         controller.set_content_type_filter(std::nullopt);
         QCOMPARE(contents_of(controller.current_items), QStringList{"banana"});
+    }
+
+    // 「加入拼图」只给图片：单个图片行、全是图片的多选；文字行和图文混选没有。
+    void theCollageEntryIsOfferedOnlyForImages() {
+        const auto text = add_texts({"words"}).first();
+        const auto first = manager().add_item("[10x10]", "image");
+        const auto second = manager().add_item("[20x20]", "image");
+        QVERIFY(first && second);
+        ClipboardController controller(manager());
+        controller.load_history();
+        const auto keys = [](const std::optional<ContextMenuData> &data) {
+            QStringList result;
+            std::function<void(const QList<MenuAction> &)> collect = [&](const QList<MenuAction> &actions) {
+                for (const auto &action : actions) {
+                    result << action.key;
+                    collect(action.children);
+                }
+            };
+            if (data) collect(data->actions);
+            return result;
+        };
+        QVERIFY(keys(controller.build_context_menu_data(*first)).contains("add_to_collage"));
+        QVERIFY(!keys(controller.build_context_menu_data(text)).contains("add_to_collage"));
+        // 多选里是另一个动作：只在全是图片时出现。
+        QVERIFY(keys(controller.build_marked_context_menu_data({*first, *second})).contains("add_to_collage_marked"));
+        QVERIFY(!keys(controller.build_marked_context_menu_data({*first, *second})).contains("add_to_collage"));
+        QVERIFY(!keys(controller.build_marked_context_menu_data({*first, text})).contains("add_to_collage_marked"));
+        QVERIFY(!keys(controller.build_marked_context_menu_data({text})).contains("add_to_collage_marked"));
     }
 
     void groupMenusLeaveOutGroupsThatTakeNothing() {

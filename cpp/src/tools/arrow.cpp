@@ -20,7 +20,7 @@ bool ArrowTool::on_press(const QPointF &pos, Qt::MouseButton button, ToolContext
     drawing = true;
     start_pos = pos;
     current_item = new ArrowItem(pos, pos, pen, arrow_style);
-    ctx.scene->addItem(current_item);
+    ctx.scene->add_annotation(current_item);
     log_debug(T("开始绘制: {pos}, 样式: {arrow_style}", {{"pos", geometry_text(pos)}, {"arrow_style", arrow_style}}), "ArrowTool");
     return true;
 }

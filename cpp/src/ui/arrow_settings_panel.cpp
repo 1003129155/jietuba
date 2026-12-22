@@ -32,9 +32,6 @@ const QSize BASE_PREVIEW_SIZE(80, 22);
 const QSize BASE_PREVIEW_ROW_SIZE(96, 26);
 // Every part of the arrow scales with the stroke width, so this sizes the whole preview.
 constexpr int BASE_PREVIEW_STROKE_WIDTH = 3;
-// Neutral ink: a style picker, not a colour picker; light colours would vanish on white.
-const QColor PREVIEW_INK("#444444");
-const QColor PREVIEW_INK_SELECTED = PREVIEW_INK;
 }
 
 QSize preview_size() { return QSize(scaled(BASE_PREVIEW_SIZE.width()), scaled(BASE_PREVIEW_SIZE.height())); }
@@ -58,14 +55,14 @@ QPixmap render_arrow_style_preview(const QString &style, const QColor &ink, cons
     return pixmap;
 }
 
-QIcon arrow_style_icon(const QString &style, double ratio) {
+QIcon arrow_style_icon(const QString &style, double ratio, const QColor &ink) {
     static QHash<QString, QIcon> cache;
     const auto size = preview_size();
-    const auto key = QString("%1|%2|%3|%4").arg(style).arg(ratio).arg(size.width()).arg(size.height());
+    const auto key = QString("%1|%2|%3|%4|%5").arg(style).arg(ratio).arg(size.width()).arg(size.height()).arg(ink.name());
     if (const auto found = cache.constFind(key); found != cache.constEnd()) return *found;
     QIcon icon;
-    icon.addPixmap(render_arrow_style_preview(style, PREVIEW_INK, size, ratio), QIcon::Normal);
-    icon.addPixmap(render_arrow_style_preview(style, PREVIEW_INK_SELECTED, size, ratio), QIcon::Selected);
+    icon.addPixmap(render_arrow_style_preview(style, ink, size, ratio), QIcon::Normal);
+    icon.addPixmap(render_arrow_style_preview(style, ink, size, ratio), QIcon::Selected);
     cache.insert(key, icon);
     return icon;
 }
@@ -98,7 +95,8 @@ ArrowSettingsPanel::ArrowSettingsPanel(QWidget *parent) : QWidget(parent), curre
 void ArrowSettingsPanel::paintEvent(QPaintEvent *) { paint_rounded_panel(this); }
 
 void ArrowSettingsPanel::apply_scale() {
-    setStyleSheet(build_settings_panel_stylesheet(true, "1px", BASE_COMBO_WIDTH, BASE_COMBO_WIDTH, true));
+    const auto look = panel_look(this);
+    setStyleSheet(build_settings_panel_stylesheet(true, "1px", BASE_COMBO_WIDTH, BASE_COMBO_WIDTH, true, look));
     const int mh = scaled(BASE_MARGIN_H), mv = scaled(BASE_MARGIN_V);
     layout()->setContentsMargins(mh, mv, mh, mv);
     layout()->setSpacing(scaled(BASE_SPACING));
@@ -112,17 +110,18 @@ void ArrowSettingsPanel::apply_scale() {
     arrow_style_combo->view()->setMinimumWidth(preview_row_size().width());
     for (int index = 0; index < arrow_style_combo->count(); ++index) {
         const auto style = arrow_style_combo->itemData(index).toString();
-        if (!style.isEmpty()) arrow_style_combo->setItemIcon(index, arrow_style_icon(style));
+        if (!style.isEmpty()) arrow_style_combo->setItemIcon(index, arrow_style_icon(style, 2.0, look.preview));
     }
     size_spin->setFixedWidth(scaled(BASE_SIZE_SPIN_WIDTH));
     opacity_spin->setFixedWidth(scaled(BASE_OPACITY_SPIN_WIDTH));
     color_row_->apply_scale();
+    refresh_panel_icons(this);
     adjustSize();
     update();
 }
 
 void ArrowSettingsPanel::init_ui() {
-    auto *layout = new QHBoxLayout(this);
+    auto *layout = new PanelRowLayout(this);
     // Draw mode switch, as on the pen panel.
     mode_widget = new QWidget;
     auto *mode_layout = new QHBoxLayout(mode_widget);
@@ -132,7 +131,7 @@ void ArrowSettingsPanel::init_ui() {
     const auto make_mode_button = [&](const char *svg, const char *tip) {
         auto *btn = new QPushButton;
         btn->setCheckable(true);
-        btn->setIcon(ResourceManager::get_icon(ResourceManager::get_icon_path(QString::fromUtf8(svg))));
+        set_panel_icon(btn, QString::fromUtf8(svg));
         btn->setStyleSheet("QPushButton { padding: 0px; }");
         btn->setToolTip(arrow_tr(tip));
         mode_group->addButton(btn);

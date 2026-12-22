@@ -1,6 +1,7 @@
 #include "ui/save_image_dialog.h"
 #include "core/i18n.h"
 #include "core/logger.h"
+#include "core/platform_utils.h"
 #include "core/save.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
@@ -21,6 +22,7 @@
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QGridLayout>
+#include <QScopeGuard>
 #include <QStyle>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -966,6 +968,8 @@ std::pair<SaveImageDialog::Outcome, QString> SaveImageDialog::run(QWidget *paren
         show_warning_dialog(parent, tr_text("Save Failed"), tr_text("There is no image to save."));
         return {Outcome::CANCELLED, {}};
     }
+    // After the dialog: the window it was opened from has often closed, and trimmed, while this one was still up.
+    const auto trim = qScopeGuard([] { request_trim_working_set(); });
     GuardedDialog<SaveImageDialog> guarded(image, base_name, config, parent);
     auto *dialog = guarded.get();
     // With no window to belong to it would open behind whatever the user is looking at.

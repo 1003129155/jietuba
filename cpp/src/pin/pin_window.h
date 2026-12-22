@@ -1,4 +1,5 @@
 #pragma once
+#include "canvas/canvas_host.h"
 #include "core/drag_out.h"
 #include "pin/pin_context_menu.h"
 #include "pin/pin_controls.h"
@@ -53,7 +54,7 @@ constexpr int RESIZE_MARGIN = 6;
 // A pin: a frameless topmost image window that can be dragged, zoomed and edited.
 // The window manages geometry and children only; PinCanvasView renders, PinCanvas
 // routes tools, and the helpers own OCR, thumbnails, buttons, hover, menu and translation.
-class PinWindow : public QWidget {
+class PinWindow : public QWidget, public CanvasHost {
     Q_OBJECT
 public:
     // image is the clean selection background; drawing_items are the capture's
@@ -61,6 +62,8 @@ public:
     PinWindow(const QImage &image, const QPoint &position, ToolSettingsManager *config_manager, const QList<QGraphicsItem *> &drawing_items = {},
               const std::optional<QPoint> &selection_offset = std::nullopt, std::optional<int> number_next = std::nullopt);
     ~PinWindow() override;
+    Toolbar *canvas_toolbar() const override;
+    CanvasView *canvas_view() const override;
 
     // Null until recognition has started.
     PinTextSelection *text_selection() const { return ocr_mgr_ ? ocr_mgr_->text_selection() : nullptr; }
@@ -146,7 +149,7 @@ public:
     void toggle_annotations_hidden();
     // The image as the view shows it, without annotations; the painter is in image pixels.
     void paint_background(QPainter *painter) const;
-    // Leaves the drawing tool, unchecking it on the toolbar.
+    // Leaves the drawing tool as the toolbar does, closing its panels.
     void stop_drawing();
     // Top-left hint shared by zoom, opacity and other short messages.
     void show_hint_label(const QString &text, int duration_ms = 1000);
@@ -215,6 +218,8 @@ public:
     // A text pin copies its selected text, or all of it.
     void copy_to_clipboard();
     void copy_image();
+    // Puts what the pin shows into the collage window; the pin stays where it is.
+    void add_to_collage();
     // A text pin's text without its formatting.
     void copy_plain_text();
     // The animation as a file, with its bytes for programs that paste data.

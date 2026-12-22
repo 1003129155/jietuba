@@ -37,7 +37,7 @@ bool PolylineDraft::press(const QPointF &pos, Qt::MouseButton button, const QPen
     }
     if (button != Qt::LeftButton) return true;
     auto *item = new PolylineItem({pos, pos}, pen, style);
-    ctx.scene->addItem(item);
+    ctx.scene->add_annotation(item);
     line_ = Line{.item = item, .nodes = {pos}, .cursor = pos, .snap_step = shift_line_angle(ctx)};
     return true;
 }

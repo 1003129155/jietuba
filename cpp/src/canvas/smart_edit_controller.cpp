@@ -6,6 +6,7 @@
 #include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
 #include "canvas/items/text_item.h"
+#include "canvas/layers.h"
 #include "canvas/scene.h"
 #include "canvas/undo.h"
 #include "settings/tool_settings.h"
@@ -16,6 +17,7 @@
 #include "ui/toolbar.h"
 #include <QGraphicsScene>
 #include <QGraphicsTextItem>
+#include <algorithm>
 #include <cmath>
 
 namespace jietuba {
@@ -28,11 +30,25 @@ QString draw_mode_of(const QString &tool_id) {
     return settings ? settings->get("draw_mode").toString() : QString();
 }
 
-// The annotations at a point, topmost first; a part of one (a number's label) counts as its owner.
+CanvasLayers *layers_of(QGraphicsScene *scene) {
+    auto *canvas = dynamic_cast<CanvasScene *>(scene);
+    return canvas ? canvas->layers : nullptr;
+}
+
+bool layer_allows_edit(const QGraphicsItem *item) {
+    auto *layers = item ? layers_of(item->scene()) : nullptr;
+    return !layers || layers->can_edit(item);
+}
+
+// The annotations at a point, topmost first, down to an item that covers the rest; a part of one
+// (a number's label) counts as its owner.
 QList<QGraphicsItem *> annotations_at(QGraphicsScene *scene, const QPointF &scene_pos) {
     QList<QGraphicsItem *> annotations;
-    for (auto *item : scene->items(scene_pos))
+    auto *layers = layers_of(scene);
+    for (auto *item : scene->items(scene_pos)) {
+        if (layers && layers->covers(item)) break;
         if (auto *target = annotation_owner(item); annotation_info(target) && !annotations.contains(target)) annotations.append(target);
+    }
     return annotations;
 }
 }
@@ -80,14 +96,15 @@ std::optional<QString> SmartEditController::get_item_tool_id(QGraphicsItem *item
 }
 
 bool SmartEditController::is_cross_tool_selection() const {
-    if (!cross_tool_select_enabled || !selected_item()) return false;
-    const auto owner = get_item_tool_id(selected_item());
-    return owner && *owner != current_tool_id;
+    const auto *info = annotation_info(selected_item());
+    if (!info || current_tool_id == QLatin1String(info->tool)) return false;
+    // Where the host does not allow it, Ctrl still picks a freehand stroke with any tool.
+    return cross_tool_select_enabled || !info->picked_by(current_tool_id);
 }
 
 bool SmartEditController::can_select_item(QGraphicsItem *item, Qt::KeyboardModifiers modifiers) const {
     const auto *info = annotation_info(item);
-    if (!info) return false;
+    if (!info || !layer_allows_edit(item)) return false;
     const bool ctrl = modifiers & Qt::ControlModifier;
     // With the host's permission, Ctrl+click temporarily selects any annotation.
     if (ctrl && cross_tool_select_enabled) return true;
@@ -123,7 +140,7 @@ QGraphicsItem *SmartEditController::copy_target(const QPointF &scene_pos) const 
     if (!scene) return nullptr;
     const auto copied = [](const QGraphicsItem *item) {
         const auto *info = annotation_info(item);
-        return info && info->copied_by_alt();
+        return info && info->copied_by_alt() && layer_allows_edit(item);
     };
     if (auto *item = selected_item(); item && copied(item) && layer_editor && layer_editor->is_editing() && layer_editor->hit_test(scene_pos)) return item;
     // Looks down past strokes that are not copied.
@@ -151,19 +168,18 @@ bool SmartEditController::handle_press(const QPointF &, const QPointF &scene_pos
     drag_start_pos = scene_pos;
     is_dragging = false;
     const auto annotations = annotations_at(scene, scene_pos);
-    if (annotations.isEmpty()) {
+    if (std::none_of(annotations.begin(), annotations.end(), layer_allows_edit)) {
         if (selected_item()) clear_selection();
         return false;
     }
     const auto [item, depth] = pick(annotations, modifiers);
     if (!item) return false;
-    if (item != selected_item()) {
-        const auto owner = get_item_tool_id(item);
-        // Switch tools first: switching clears the selection.
-        if (cross_tool_select_enabled && (modifiers & Qt::ControlModifier) && owner && *owner != current_tool_id)
-            emit tool_switch_requested(*owner);
-        select_item(item);
-    }
+    // Ctrl takes the item's tool even when the item is already selected.
+    // Switch tools first: switching clears the selection.
+    const auto owner = get_item_tool_id(item);
+    if (cross_tool_select_enabled && (modifiers & Qt::ControlModifier) && owner && *owner != current_tool_id)
+        emit tool_switch_requested(*owner);
+    if (item != selected_item()) select_item(item);
     // Qt would give the gesture to the topmost item.
     press_requires_manual_dispatch = depth > 0;
     capture_press_state();
@@ -423,14 +439,14 @@ void SmartEditController::on_undo_index_changed() {
 void SmartEditController::sync_arrow_panel_state(QGraphicsItem *item) {
     // Pin windows may hide panels, so a missing one is silently skipped.
     auto *host = canvas_host_of_scene(scene);
-    auto *toolbar = host ? host->canvas_toolbar() : nullptr;
-    if (toolbar && toolbar->arrow_panel) toolbar->arrow_panel->set_arrow_style(static_cast<ArrowStyledItem *>(item)->_arrow_style);
+    auto *panels = host ? host->drawing_panels() : nullptr;
+    if (panels && panels->arrow_panel) panels->arrow_panel->set_arrow_style(static_cast<ArrowStyledItem *>(item)->_arrow_style);
 }
 
 void SmartEditController::sync_number_panel_state() {
     auto *host = canvas_host_of_scene(scene);
-    auto *toolbar = host ? host->canvas_toolbar() : nullptr;
-    auto *panel = toolbar ? toolbar->number_panel : nullptr;
+    auto *panels = host ? host->drawing_panels() : nullptr;
+    auto *panel = panels ? panels->number_panel : nullptr;
     if (!panel) return;
     if (connected_number_panel_ != panel) {
         connected_number_panel_ = panel;
@@ -441,8 +457,10 @@ void SmartEditController::sync_number_panel_state() {
         connect(panel, &NumberSettingsPanel::arrow_style_changed, this, [this](const QString &style) { on_number_extras_changed({{"arrow_style", style}}); });
     }
     auto *number = dynamic_cast<NumberItem *>(selected_item());
+    // Undo can change the selected number's style while it stays selected.
+    if (number) panel->set_style(number->style);
     const bool shown = number && (number->arrow_tip() || !number->label_text().isEmpty() || (number->label() && number->label()->is_editing()));
-    toolbar->show_number_extras(shown ? std::optional<QVariantMap>(number->extras_state()) : std::nullopt);
+    panels->show_number_extras(shown ? std::optional<QVariantMap>(number->extras_state()) : std::nullopt);
 }
 
 void SmartEditController::on_number_extras_changed(const QVariantMap &change) {
@@ -460,8 +478,8 @@ void SmartEditController::on_number_extras_changed(const QVariantMap &change) {
 
 void SmartEditController::sync_text_panel_state(QGraphicsItem *item) {
     auto *host = canvas_host_of_scene(scene);
-    auto *toolbar = host ? host->canvas_toolbar() : nullptr;
-    if (toolbar && toolbar->text_panel) toolbar->text_panel->set_state_from_item(dynamic_cast<QGraphicsTextItem *>(item));
+    auto *panels = host ? host->drawing_panels() : nullptr;
+    if (panels && panels->text_panel) panels->text_panel->set_state_from_item(dynamic_cast<QGraphicsTextItem *>(item));
 }
 
 void SmartEditController::on_text_font_changed(const QFont &font) {
@@ -469,13 +487,6 @@ void SmartEditController::on_text_font_changed(const QFont &font) {
         text->setFont(font);
         text->update();
         if (layer_editor) layer_editor->start_edit(text);
-    }
-}
-
-void SmartEditController::on_text_color_changed(const QColor &color) {
-    if (auto *text = dynamic_cast<TextItem *>(selected_item())) {
-        text->setDefaultTextColor(color);
-        text->update();
     }
 }
 

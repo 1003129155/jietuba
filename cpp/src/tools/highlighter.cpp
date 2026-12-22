@@ -27,7 +27,7 @@ void HighlighterTool::start_rect_draw(const QPointF &pos, ToolContext &ctx) {
     rect->is_highlighter = true;
     rect->is_highlighter_rect = true;
     rect_item = rect;
-    ctx.scene->addItem(rect);
+    ctx.scene->add_annotation(rect);
 }
 
 bool HighlighterTool::on_press(const QPointF &pos, Qt::MouseButton button, ToolContext &ctx) {
@@ -49,7 +49,7 @@ bool HighlighterTool::on_press(const QPointF &pos, Qt::MouseButton button, ToolC
     }
     stroke.emplace(pos, shift_line_angle(ctx), true);
     current_item = new StrokeItem(stroke->path, pen, true);
-    ctx.scene->addItem(current_item);
+    ctx.scene->add_annotation(current_item);
     return true;
 }
 

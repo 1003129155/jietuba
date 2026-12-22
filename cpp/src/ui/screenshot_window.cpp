@@ -18,9 +18,6 @@
 #include "settings/tool_settings.h"
 #include "stitch/scroll_window.h"
 #include "tools/controller.h"
-#include "tools/cursor_manager.h"
-#include "tools/mosaic.h"
-#include "tools/number.h"
 #include "tools/watermark.h"
 #include "ui/dialogs.h"
 #include "ui/initial_selection.h"
@@ -61,7 +58,7 @@ ScreenshotShortcutHandler::ScreenshotShortcutHandler(ScreenshotWindow *window) :
         "inapp_confirm", "inapp_pin", "inapp_undo", "inapp_redo",
         "inapp_delete", "inapp_restore_last_region",
         "inapp_zoom_in", "inapp_zoom_out", "inapp_translate",
-        "inapp_text_recognize", "inapp_formula_recognize", "inapp_save", "inapp_quick_save", "inapp_upload",
+        "inapp_text_recognize", "inapp_formula_recognize", "inapp_collage", "inapp_save", "inapp_quick_save", "inapp_upload",
     };
     for (const auto &entry : ANNOTATION_TOOL_SHORTCUTS()) {
         tool_shortcuts_.emplace_back(entry.config_key, entry.tool_id);
@@ -170,6 +167,11 @@ bool ScreenshotShortcutHandler::handle_key(QInputEvent *event) {
     }
     if (!is_text_editing && match(event, "inapp_formula_recognize"))
         return event_is_auto_repeat(event) || w->action_handler->handle_capture_action("formula_recognize");
+    // 按住不放时吞掉重复：第一次按下已经结束了这次截图。
+    if (!is_text_editing && match(event, "inapp_collage") && w->scene && w->scene->selection_model->is_confirmed()) {
+        if (!event_is_auto_repeat(event)) w->action_handler->handle_add_to_collage();
+        return true;
+    }
     // Held down, the repeats are consumed: the first press already ends the capture.
     for (const auto &[cfg_key, action] : {std::pair{"inapp_save", "save"}, std::pair{"inapp_quick_save", "quick_save"}, std::pair{"inapp_upload", "upload"}}) {
         if (!match(event, cfg_key) || !w->scene || !w->scene->selection_model->is_confirmed()) continue;
@@ -498,18 +500,7 @@ void ScreenshotWindow::replace_background(const QImage &image) {
 
 void ScreenshotWindow::connect_toolbar_signals() {
     connect(toolbar, &Toolbar::tool_changed, this, &ScreenshotWindow::on_tool_changed);
-    connect(toolbar, &Toolbar::color_changed, this, &ScreenshotWindow::on_color_changed);
-    connect(toolbar, &Toolbar::stroke_width_changed, this, &ScreenshotWindow::on_stroke_width_changed);
-    connect(toolbar, &Toolbar::opacity_changed, this, &ScreenshotWindow::on_opacity_changed);
-    connect(toolbar, &Toolbar::arrow_style_changed, this, &ScreenshotWindow::on_arrow_style_changed);
-    connect(toolbar, &Toolbar::line_style_changed, this, &ScreenshotWindow::on_line_style_changed);
-    connect(toolbar, &Toolbar::number_next_changed, this, &ScreenshotWindow::on_number_next_changed);
-    connect(toolbar, &Toolbar::number_style_changed, this, &ScreenshotWindow::on_number_style_changed);
-    connect(toolbar, &Toolbar::mosaic_style_changed, this, &ScreenshotWindow::on_mosaic_style_changed);
-    connect(toolbar, &Toolbar::mosaic_block_size_changed, this, &ScreenshotWindow::on_mosaic_block_size_changed);
-    connect(toolbar, &Toolbar::watermark_requested, this, &ScreenshotWindow::on_watermark_requested);
-    connect(toolbar, &Toolbar::watermark_style_changed, this, &ScreenshotWindow::on_watermark_style_changed);
-    connect(toolbar, &Toolbar::watermark_text_changed, this, &ScreenshotWindow::on_watermark_text_changed);
+    toolbar->bind_canvas(view);
     connect(toolbar, &Toolbar::undo_clicked, this, &ScreenshotWindow::on_undo);
     connect(toolbar, &Toolbar::redo_clicked, this, &ScreenshotWindow::on_redo);
     connect(toolbar, &Toolbar::confirm_clicked, this, &ScreenshotWindow::handle_confirm);
@@ -541,6 +532,9 @@ void ScreenshotWindow::connect_toolbar_signals() {
         if (action_handler) action_handler->handle_scan_code();
     });
     connect(toolbar, &Toolbar::gif_record_clicked, this, &ScreenshotWindow::start_gif_record_mode);
+    connect(toolbar, &Toolbar::collage_clicked, this, [this] {
+        if (action_handler) action_handler->handle_add_to_collage();
+    });
 }
 
 void ScreenshotWindow::connect_scene_signals() {
@@ -551,17 +545,6 @@ void ScreenshotWindow::connect_scene_signals() {
     // selects again it does not come back by itself.
     if (!WatermarkTool::auto_template(scene->tool_settings_manager).isEmpty())
         connect(scene, &CanvasScene::selectionConfirmed, this, &ScreenshotWindow::add_auto_watermark, Qt::SingleShotConnection);
-    // Text tool signals to the view's controller.
-    if (view->smart_edit_controller) {
-        auto *controller = view->smart_edit_controller.get();
-        connect(toolbar, &Toolbar::text_font_changed, view, [controller](const QFont &font) { controller->on_text_font_changed(font); });
-        connect(toolbar, &Toolbar::color_changed, view, [controller](const QColor &color) { controller->on_text_color_changed(color); });
-        connect(toolbar, &Toolbar::text_background_changed, view,
-                [controller](bool enabled, const QColor &color, int opacity) { controller->on_text_background_changed(enabled, color, opacity); });
-        connect(toolbar, &Toolbar::text_outline_changed, view,
-                [controller](bool enabled, const QColor &color, double width) { controller->on_text_outline_changed(enabled, color, width); });
-        connect(toolbar, &Toolbar::text_shadow_changed, view, [controller](bool enabled, const QColor &color) { controller->on_text_shadow_changed(enabled, color); });
-    }
 }
 
 void ScreenshotWindow::handle_confirm() {
@@ -746,17 +729,6 @@ void ScreenshotWindow::on_tool_changed(const QString &tool_id) {
     if (magnifier_overlay) magnifier_overlay->refresh();
 }
 
-void ScreenshotWindow::on_watermark_requested() {
-    auto *item = WatermarkTool::add(scene);
-    toolbar->show_watermark(item->template_text(), item->created_at());
-}
-
-void ScreenshotWindow::on_watermark_style_changed(const QString &key, const QVariant &value) { WatermarkTool::change_style(scene, {{key, value}}); }
-
-void ScreenshotWindow::on_watermark_text_changed(const QString &template_text) {
-    if (auto *item = WatermarkTool::change_text(scene, template_text)) toolbar->show_watermark(item->template_text(), item->created_at());
-}
-
 void ScreenshotWindow::add_auto_watermark() { WatermarkTool::add(scene, false); }
 
 void ScreenshotWindow::on_screenshot_translate() {
@@ -775,58 +747,6 @@ void ScreenshotWindow::on_screenshot_translate() {
 
 void ScreenshotWindow::remember_watermark() {
     if (scene && scene->selection_model->is_confirmed()) WatermarkTool::remember(scene);
-}
-
-void ScreenshotWindow::on_number_next_changed(int next_value) { NumberTool::set_next_number_and_refresh(scene, next_value); }
-
-void ScreenshotWindow::on_number_style_changed(const QString &style) { NumberTool::apply_style_change(style, view, scene->undo_stack); }
-
-void ScreenshotWindow::on_color_changed(const QColor &color) {
-    if (view && view->apply_cross_tool_selection_style(color).has_value()) return;
-    scene->update_style(color);
-}
-
-void ScreenshotWindow::on_stroke_width_changed(int width) {
-    if (view && view->apply_cross_tool_selection_style(std::nullopt, width).has_value()) return;
-    const auto *ctx = scene->tool_controller ? &scene->tool_controller->ctx : nullptr;
-    const double prev_width = ctx ? std::max(1.0, ctx->stroke_width) : width;
-    scene->update_style(std::nullopt, width);
-    const double new_width = ctx ? std::max(1.0, ctx->stroke_width) : width;
-    if (view && prev_width > 0) {
-        const double scale = new_width / prev_width;
-        if (std::abs(scale - 1.0) > 1e-6) view->apply_size_change_to_selection(scale);
-    }
-    if (view && view->cursor_manager) view->cursor_manager->update_tool_cursor_size(width);
-}
-
-void ScreenshotWindow::on_opacity_changed(int opacity_int) {
-    // 0-255 -> 0.0-1.0
-    const double opacity = opacity_int / 255.0;
-    if (view && view->apply_cross_tool_selection_style(std::nullopt, std::nullopt, opacity).has_value()) return;
-    scene->update_style(std::nullopt, std::nullopt, opacity);
-    if (view) view->apply_opacity_change_to_selection(opacity);
-}
-
-void ScreenshotWindow::on_arrow_style_changed(const QString &style) {
-    if (!view) return;
-    view->apply_arrow_style_change_to_selection(style);
-    log_debug(T("箭头样式已更新: {style}", {{"style", style}}), "ScreenshotWindow");
-}
-
-void ScreenshotWindow::on_mosaic_style_changed(const QString &style) {
-    if (MosaicTool::apply_style_change(style, view)) log_debug(T("马赛克种类已更新: {style}", {{"style", style}}), "ScreenshotWindow");
-}
-
-void ScreenshotWindow::on_mosaic_block_size_changed(int block_size) {
-    if (MosaicTool::apply_block_size_change(block_size, view)) log_debug(T("马赛克粒度已更新: {size}", {{"size", block_size}}), "ScreenshotWindow");
-}
-
-void ScreenshotWindow::on_line_style_changed(const QString &style) {
-    log_debug(LogMsg(QString("line style change -> %1").arg(style)), "ScreenshotWindow");
-    if (view) {
-        view->apply_line_style_change_to_selection(style);
-        log_debug(T("线条样式已更新: {style}", {{"style", style}}), "ScreenshotWindow");
-    }
 }
 
 void ScreenshotWindow::on_undo() {

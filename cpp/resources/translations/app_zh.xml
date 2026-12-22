@@ -67,6 +67,10 @@
         <translation>公式识别</translation>
     </message>
     <message>
+        <source>Add to Collage</source>
+        <translation>加入拼图</translation>
+    </message>
+    <message>
         <source>Region Translation</source>
         <translation>区域翻译</translation>
     </message>
@@ -1761,6 +1765,10 @@ Replace it?</source>
         <source>Configure</source>
         <translation>设置</translation>
     </message>
+    <message>
+        <source>Collage</source>
+        <translation>拼图</translation>
+    </message>
 </context>
 
 <context>
@@ -2021,6 +2029,10 @@ Replace it?</source>
     <message>
         <source>Highlight cursor and clicks</source>
         <translation>高亮光标和点击位置</translation>
+    </message>
+    <message>
+        <source>Add the selection to a collage</source>
+        <translation>加入拼图</translation>
     </message>
 </context>
 
@@ -2350,6 +2362,10 @@ Replace it?</source>
     <message>
         <source>[Only the first 64 KB of the file is shown]</source>
         <translation>[只显示了文件的前 64 KB]</translation>
+    </message>
+    <message>
+        <source>Add to Collage</source>
+        <translation>加入拼图</translation>
     </message>
 </context>
 
@@ -3561,6 +3577,10 @@ This action cannot be undone.</source>
     <message>
         <source>Save</source>
         <translation>另存为</translation>
+    </message>
+    <message>
+        <source>Add to Collage</source>
+        <translation>加入拼图</translation>
     </message>
 </context>
 
@@ -5460,6 +5480,7 @@ This action cannot be undone.</source>
     <message><source>矩形</source><translation>矩形</translation></message>
     <message><source>椭圆</source><translation>椭圆</translation></message>
     <message><source>箭头</source><translation>箭头</translation></message>
+    <message><source>序号</source><translation>序号</translation></message>
     <message><source>文字</source><translation>文字</translation></message>
     <message><source>橡皮擦</source><translation>橡皮擦</translation></message>
     <message>
@@ -6113,6 +6134,10 @@ Replace: move the current data there; the data already in that folder will be de
         <source>Cursor highlight</source>
         <translation>光标高亮</translation>
     </message>
+    <message>
+        <source>Collage</source>
+        <translation>拼图</translation>
+    </message>
 </context>
 <context>
     <name>BarcodeResultWindow</name>
@@ -6512,6 +6537,26 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Copied table (%1 rows × %2 columns)</source>
         <translation>已复制表格（%1 行 × %2 列）</translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation>导出</translation>
+    </message>
+    <message>
+        <source>Original</source>
+        <translation>原文</translation>
+    </message>
+    <message>
+        <source>Recognition result</source>
+        <translation>识别结果</translation>
+    </message>
+    <message>
+        <source>Exported: %1</source>
+        <translation>已导出：%1</translation>
+    </message>
+    <message>
+        <source>Could not export: %1</source>
+        <translation>导出失败：%1</translation>
     </message>
 </context>
 <context>
@@ -8546,6 +8591,746 @@ Replace it?</source>
     <message>
         <source>No emoji found</source>
         <translation>没有找到表情</translation>
+    </message>
+</context>
+<context>
+    <name>CollageList</name>
+    <message>
+        <source>Remove image</source>
+        <translation>移除图片</translation>
+    </message>
+    <message>
+        <source>New annotation layer</source>
+        <translation>新建标注图层</translation>
+    </message>
+    <message>
+        <source>Drop, paste or add images</source>
+        <translation>拖入、粘贴或添加图片</translation>
+    </message>
+    <message>
+        <source>Higher in the list means a higher layer</source>
+        <translation>越靠上图层越靠前</translation>
+    </message>
+    <message>
+        <source>Ctrl multi-select · Shift range-select · Drag to reorder</source>
+        <translation>Ctrl 多选 · Shift 连选 · 拖动排序</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>隐藏</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>显示</translation>
+    </message>
+    <message>
+        <source>Unlock</source>
+        <translation>解锁</translation>
+    </message>
+    <message>
+        <source>Remove annotations</source>
+        <translation>移除标注</translation>
+    </message>
+</context>
+<context>
+    <name>CollagePreview</name>
+    <message>
+        <source>Fit to window</source>
+        <translation>适应窗口</translation>
+    </message>
+    <message>
+        <source>Zoom out</source>
+        <translation>缩小</translation>
+    </message>
+    <message>
+        <source>Zoom in</source>
+        <translation>放大</translation>
+    </message>
+    <message>
+        <source>Actual size</source>
+        <translation>实际大小</translation>
+    </message>
+    <message>
+        <source>Combine multiple images into one</source>
+        <translation>把多张图拼成一张</translation>
+    </message>
+    <message>
+        <source>In screenshots or pins, use Add to collage</source>
+        <translation>在截图或钉图里选「加入拼图」</translation>
+    </message>
+    <message>
+        <source>Add images...</source>
+        <translation>添加图片…</translation>
+    </message>
+    <message>
+        <source>(fixed)</source>
+        <translation>（固定）</translation>
+    </message>
+    <message>
+        <source>(Super-long image, save only)</source>
+        <translation>（超长图像，只允许保存）</translation>
+    </message>
+    <message>
+        <source>Click the value on a gap to adjust it separately</source>
+        <translation>点击缝隙上的数值可单独调整</translation>
+    </message>
+    <message>
+        <source>Drag edges to resize the selected image</source>
+        <translation>拖动边缘缩放选中的图</translation>
+    </message>
+    <message>
+        <source>Drag to move · Ctrl disables snapping</source>
+        <translation>拖动移动 · 按住 Ctrl 关闭吸附</translation>
+    </message>
+    <message>
+        <source>Selected %1</source>
+        <translation>已选 %1 张</translation>
+    </message>
+    <message>
+        <source>Align left</source>
+        <translation>左对齐</translation>
+    </message>
+    <message>
+        <source>Align horizontal centers</source>
+        <translation>水平居中</translation>
+    </message>
+    <message>
+        <source>Align right</source>
+        <translation>右对齐</translation>
+    </message>
+    <message>
+        <source>Align top</source>
+        <translation>顶对齐</translation>
+    </message>
+    <message>
+        <source>Align vertical centers</source>
+        <translation>垂直居中</translation>
+    </message>
+    <message>
+        <source>Align bottom</source>
+        <translation>底对齐</translation>
+    </message>
+    <message>
+        <source>Distribute horizontally</source>
+        <translation>水平等距分布</translation>
+    </message>
+    <message>
+        <source>Distribute vertically</source>
+        <translation>垂直等距分布</translation>
+    </message>
+    <message numerus="yes">
+        <source>Selected %n image(s) · Delete to remove</source>
+        <translation>
+            <numerusform>已选 %n 张 · 按 Delete 移除</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Or drop them here, or paste with Ctrl+V</source>
+        <translation>也可以拖进来，或按 Ctrl+V 粘贴</translation>
+    </message>
+    <message>
+        <source>Clipboard</source>
+        <translation>剪贴板</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) · %1 × %2 px</source>
+        <translation>
+            <numerusform>%n 张图 · %1 × %2 px</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Drag to move · Drag edges to resize · Double-click to edit</source>
+        <translation>拖动移动 · 拖边缩放 · 双击修改</translation>
+    </message>
+</context>
+<context>
+    <name>CollageSettingsPanel</name>
+    <message>
+        <source>Vertical</source>
+        <translation>纵向</translation>
+    </message>
+    <message>
+        <source>Horizontal</source>
+        <translation>横向</translation>
+    </message>
+    <message>
+        <source>Free</source>
+        <translation>自由</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>撤销</translation>
+    </message>
+    <message>
+        <source>Redo</source>
+        <translation>重做</translation>
+    </message>
+    <message>
+        <source>Keep aspect ratio</source>
+        <translation>保持比例</translation>
+    </message>
+    <message>
+        <source>Fixed width</source>
+        <translation>固定宽度</translation>
+    </message>
+    <message>
+        <source>Fixed height</source>
+        <translation>固定高度</translation>
+    </message>
+    <message>
+        <source>Unchecked dimensions use the images' original sizes; gray values show the current size.</source>
+        <translation>不勾选的边按图片原尺寸；灰色数值是当前尺寸。</translation>
+    </message>
+    <message>
+        <source>Widest image</source>
+        <translation>最宽的图</translation>
+    </message>
+    <message>
+        <source>Narrowest image</source>
+        <translation>最窄的图</translation>
+    </message>
+    <message>
+        <source>Tallest image</source>
+        <translation>最高的图</translation>
+    </message>
+    <message>
+        <source>Shortest image</source>
+        <translation>最矮的图</translation>
+    </message>
+    <message>
+        <source>First image</source>
+        <translation>第一张</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>自定义</translation>
+    </message>
+    <message>
+        <source>Alignment</source>
+        <translation>对齐</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>左</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>居中</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>右</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>顶部</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>底部</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>间距</translation>
+    </message>
+    <message>
+        <source>Uniform</source>
+        <translation>统一</translation>
+    </message>
+    <message>
+        <source>Per gap</source>
+        <translation>逐个</translation>
+    </message>
+    <message>
+        <source>Click a gap value in the preview to edit it separately, or drag the gap to adjust it.</source>
+        <translation>在预览里点击缝隙上的数值可单独修改，也可以拖动缝隙调整。</translation>
+    </message>
+    <message>
+        <source>Auto arrange</source>
+        <translation>自动排列</translation>
+    </message>
+    <message>
+        <source>Arrange spacing</source>
+        <translation>排列间距</translation>
+    </message>
+    <message>
+        <source>Lay out the images in order, row by row. Undo with Ctrl+Z.</source>
+        <translation>按顺序一行一行排开，可按 Ctrl+Z 撤销。</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>背景</translation>
+    </message>
+    <message>
+        <source>Margins</source>
+        <translation>外边距</translation>
+    </message>
+    <message>
+        <source>Set each side separately</source>
+        <translation>分别设置四边</translation>
+    </message>
+    <message>
+        <source>Left side</source>
+        <translation>左</translation>
+    </message>
+    <message>
+        <source>Right side</source>
+        <translation>右</translation>
+    </message>
+    <message>
+        <source>Margins are filled with the background color</source>
+        <translation>外边距用背景色填充</translation>
+    </message>
+    <message>
+        <source>Copy collage</source>
+        <translation>复制拼图</translation>
+    </message>
+    <message>
+        <source>Save...</source>
+        <translation>保存…</translation>
+    </message>
+    <message>
+        <source>Pin to screen</source>
+        <translation>钉到屏幕</translation>
+    </message>
+    <message>
+        <source>Close after copying</source>
+        <translation>复制后关闭窗口</translation>
+    </message>
+    <message>
+        <source>Close after saving</source>
+        <translation>保存后关闭窗口</translation>
+    </message>
+    <message>
+        <source>Transparent</source>
+        <translation>透明</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>白色</translation>
+    </message>
+    <message>
+        <source>Black</source>
+        <translation>黑色</translation>
+    </message>
+    <message>
+        <source>Favorite colors</source>
+        <translation>常用颜色</translation>
+    </message>
+    <message>
+        <source>Edit color</source>
+        <translation>修改颜色</translation>
+    </message>
+    <message>
+        <source>Delete color</source>
+        <translation>删除颜色</translation>
+    </message>
+    <message>
+        <source>Every image is scaled to the same width, keeping its proportions.</source>
+        <translation>每张图按比例缩放到相同宽度。</translation>
+    </message>
+    <message>
+        <source>Every image is scaled to the same height, keeping its proportions.</source>
+        <translation>每张图按比例缩放到相同高度。</translation>
+    </message>
+    <message>
+        <source>Content is only scaled down, proportionally, when it exceeds the fixed size.</source>
+        <translation>内容超出固定尺寸时才会等比缩小，不会放大。</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>更多</translation>
+    </message>
+    <message>
+        <source>Custom color...</source>
+        <translation>自定义…</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>更多选项</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>透明</translation>
+    </message>
+    <message>
+        <source>Image width</source>
+        <translation>图片宽度</translation>
+    </message>
+    <message>
+        <source>Image height</source>
+        <translation>图片高度</translation>
+    </message>
+    <message>
+        <source>Original</source>
+        <translation>原尺寸</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>画布</translation>
+    </message>
+    <message>
+        <source>Annotate</source>
+        <translation>标注</translation>
+    </message>
+</context>
+<context>
+    <name>CollageAnnotator</name>
+    <message>
+        <source>Back to collage</source>
+        <translation>返回拼图</translation>
+    </message>
+</context>
+<context>
+    <name>CollageWindow</name>
+    <message>
+        <source>Collage</source>
+        <translation>拼图</translation>
+    </message>
+    <message>
+        <source>Always on top: ON</source>
+        <translation>置顶: 开启</translation>
+    </message>
+    <message>
+        <source>Always on top: OFF</source>
+        <translation>置顶: 关闭</translation>
+    </message>
+    <message>
+        <source>Save collage</source>
+        <translation>保存拼图</translation>
+    </message>
+    <message>
+        <source>Save Failed</source>
+        <translation>保存失败</translation>
+    </message>
+    <message>
+        <source>Failed to save image.</source>
+        <translation>保存图片失败。</translation>
+    </message>
+    <message>
+        <source>no extension</source>
+        <translation>无扩展名</translation>
+    </message>
+    <message>
+        <source>No images to add</source>
+        <translation>没有可添加的图片</translation>
+    </message>
+    <message>
+        <source>Clipboard</source>
+        <translation>剪贴板</translation>
+    </message>
+    <message>
+        <source>The fixed canvas is too small for these images</source>
+        <translation>固定的画布太小，放不下这些图片</translation>
+    </message>
+    <message>
+        <source>That would shrink an image below 4 px</source>
+        <translation>这样会把图片缩到 4 px 以下</translation>
+    </message>
+    <message>
+        <source>Add images</source>
+        <translation>添加图片</translation>
+    </message>
+    <message>
+        <source>Add images...</source>
+        <translation>添加图片…</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>粘贴</translation>
+    </message>
+    <message>
+        <source>Bring forward</source>
+        <translation>上移一层</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>上移</translation>
+    </message>
+    <message>
+        <source>Send backward</source>
+        <translation>下移一层</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>下移</translation>
+    </message>
+    <message>
+        <source>Bring to front</source>
+        <translation>置于顶层</translation>
+    </message>
+    <message>
+        <source>Move to top</source>
+        <translation>移到最前</translation>
+    </message>
+    <message>
+        <source>Send to back</source>
+        <translation>置于底层</translation>
+    </message>
+    <message>
+        <source>Move to bottom</source>
+        <translation>移到最后</translation>
+    </message>
+    <message>
+        <source>Restore original size</source>
+        <translation>恢复原始大小</translation>
+    </message>
+    <message>
+        <source>Restore original size?</source>
+        <translation>恢复原始大小？</translation>
+    </message>
+    <message>
+        <source>The fixed canvas is too small for the original size. The fixed size will be removed.</source>
+        <translation>固定画布放不下原始大小，将取消固定尺寸。</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>恢复</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Switch layout?</source>
+        <translation>切换排布方式？</translation>
+    </message>
+    <message>
+        <source>Free positions and sizes will be replaced by an ordered layout. You can undo this.</source>
+        <translation>自由摆放的位置和大小会被按顺序重新排列，可以撤销。</translation>
+    </message>
+    <message>
+        <source>Switch</source>
+        <translation>切换</translation>
+    </message>
+    <message>
+        <source>Add images first</source>
+        <translation>先添加图片</translation>
+    </message>
+    <message>
+        <source>Generating collage...</source>
+        <translation>正在生成拼图…</translation>
+    </message>
+    <message>
+        <source>Large collages take a moment.</source>
+        <translation>较大的拼图需要一点时间。</translation>
+    </message>
+    <message>
+        <source>Not enough memory to generate this collage</source>
+        <translation>内存不足，无法生成这张拼图</translation>
+    </message>
+    <message>
+        <source>Could not generate the collage</source>
+        <translation>生成拼图失败</translation>
+    </message>
+    <message>
+        <source>Collage copied</source>
+        <translation>已复制拼图</translation>
+    </message>
+    <message>
+        <source>Collage saved</source>
+        <translation>已保存拼图</translation>
+    </message>
+    <message>
+        <source>Pinned to the screen</source>
+        <translation>已钉到屏幕</translation>
+    </message>
+    <message>
+        <source>Dropped</source>
+        <translation>拖入</translation>
+    </message>
+    <message>
+        <source>Close the collage?</source>
+        <translation>关闭拼图？</translation>
+    </message>
+    <message>
+        <source>This collage has not been saved or copied. Closing the window discards it.</source>
+        <translation>这个拼图还没有保存或复制，关闭窗口会丢掉它。</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Very large collage</source>
+        <translation>超大拼图</translation>
+    </message>
+    <message>
+        <source>Keep</source>
+        <translation>保留</translation>
+    </message>
+    <message>
+        <source>Copy this image</source>
+        <translation>复制此图片</translation>
+    </message>
+    <message>
+        <source>Image copied</source>
+        <translation>已复制图片</translation>
+    </message>
+    <message>
+        <source>Rotate left</source>
+        <translation>向左旋转</translation>
+    </message>
+    <message>
+        <source>Rotate right</source>
+        <translation>向右旋转</translation>
+    </message>
+    <message>
+        <source>Flip horizontally</source>
+        <translation>水平翻转</translation>
+    </message>
+    <message>
+        <source>Flip vertically</source>
+        <translation>垂直翻转</translation>
+    </message>
+    <message>
+        <source>Crop...</source>
+        <translation>裁切…</translation>
+    </message>
+    <message>
+        <source>Restore the original image</source>
+        <translation>还原为原图</translation>
+    </message>
+    <message>
+        <source>Crop image</source>
+        <translation>裁切图片</translation>
+    </message>
+    <message>
+        <source>Set how many pixels to trim from each edge.</source>
+        <translation>设置四边各裁掉多少像素。</translation>
+    </message>
+    <message>
+        <source>Crop</source>
+        <translation>裁切</translation>
+    </message>
+    <message>
+        <source>Could not read that image</source>
+        <translation>无法读取这张图片</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) are not images (%1) and were skipped</source>
+        <translation>
+            <numerusform>有 %n 个文件不是图片（%1），已跳过</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) could not be read</source>
+        <translation>
+            <numerusform>%n 张图片读取失败</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) are too large to open (over %1 megapixels)</source>
+        <translation>
+            <numerusform>%n 张图片太大，无法打开（超过 %1 百万像素）</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) were not added: the collage is full (about 2 GB of images)</source>
+        <translation>
+            <numerusform>有 %n 张图片没有加入：拼图已放满（图片合计约 2 GB）</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Finish the current step before adding images</source>
+        <translation>请先完成当前操作再添加图片</translation>
+    </message>
+    <message>
+        <source>The collage is %1 × %2 px, and a side is over %3 px. It can only be saved as a file, and generating it may still fail. Cancel undoes the last change.</source>
+        <translation>拼图为 %1 × %2 px，有一边超过 %3 px。只能保存为文件，生成时仍可能失败。点「取消」撤销刚才的改动。</translation>
+    </message>
+    <message>
+        <source>That would make the collage over %1 px on a side</source>
+        <translation>这样拼图单边会超过 %1 px</translation>
+    </message>
+    <message>
+        <source>This collage is %1 × %2 px. Copying and pinning allow at most %3 px on a side and %4 million pixels; save it as a file instead.</source>
+        <translation>拼图为 %1 × %2 px。复制和钉图最多允许单边 %3 px、共 %4 百万像素，请改为保存成文件。</translation>
+    </message>
+    <message>
+        <source>Annotations %1</source>
+        <translation>标注 %1</translation>
+    </message>
+    <message>
+        <source>This layer is hidden or locked</source>
+        <translation>这个图层已隐藏或锁定</translation>
+    </message>
+    <message>
+        <source>The order cannot change across a locked layer</source>
+        <translation>不能越过锁定的图层调整顺序</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>隐藏</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>显示</translation>
+    </message>
+    <message>
+        <source>Lock</source>
+        <translation>锁定</translation>
+    </message>
+    <message>
+        <source>Unlock</source>
+        <translation>解锁</translation>
+    </message>
+</context>
+<context>
+    <name>CollageEntry</name>
+    <message>
+        <source>Screenshot</source>
+        <translation>截图</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>钉图</translation>
+    </message>
+    <message>
+        <source>Clipboard</source>
+        <translation>剪贴板</translation>
+    </message>
+</context>
+<context>
+    <name>CollageCrop</name>
+    <message>
+        <source>Left</source>
+        <translation>左</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>上</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>右</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>下</translation>
+    </message>
+    <message>
+        <source>Result: %1 × %2 px</source>
+        <translation>裁切后：%1 × %2 px</translation>
+    </message>
+</context>
+<context>
+    <name>CollageHistory</name>
+    <message>
+        <source>Clipboard images</source>
+        <translation>剪贴板图片</translation>
+    </message>
+    <message>
+        <source>Choose files...</source>
+        <translation>选择文件…</translation>
     </message>
 </context>
 </TS>

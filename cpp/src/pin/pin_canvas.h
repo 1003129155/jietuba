@@ -33,10 +33,6 @@ public:
     void deactivate_tool();
     // Toolbar signals routed into the canvas and view.
     void connect_toolbar(PinToolbar *toolbar, CanvasView *view);
-    // All three go through scene.update_style, which also emits the cursor refresh signals.
-    void set_color(const QColor &color);
-    void set_stroke_width(int width);
-    void set_opacity(double opacity);
     QImage export_to_image(const QSize &size, double dpr = 1.0);
     // Background plus vector annotations.
     QImage get_current_image(double dpr = 1.0) { return export_to_image(base_size, dpr); }
@@ -56,12 +52,6 @@ private:
     void initialize_selection();
     void notify_editing_changed();
     void on_tool_changed(const QString &tool_name, PinToolbar *toolbar, CanvasView *view);
-    void on_stroke_width_changed(int width, CanvasView *view);
-    void on_opacity_changed(int opacity_int, CanvasView *view);
-    void on_arrow_style_changed(const QString &style, CanvasView *view);
-    void on_watermark_requested(PinToolbar *toolbar);
-    void on_watermark_style_changed(const QString &key, const QVariant &value);
-    void on_watermark_text_changed(const QString &template_text, PinToolbar *toolbar);
     bool is_editing_ = false;
     bool is_drawing_ = false;
 };

@@ -4,6 +4,7 @@
 #include "clipboard/core/manager.h"
 #include "core/explorer_menu.h"
 #include "core/i18n.h"
+#include "core/image_files.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
 #include "core/text_file.h"
@@ -125,14 +126,6 @@ QStringList clipboard_files(const QMimeData *mime) {
     return files;
 }
 
-// By name alone, so even ten thousand files are sorted at once; one that does not decode goes with
-// the cards. The image formats this build reads, written out: asking the plugins costs a first-use delay.
-bool picture_name(const QString &file) {
-    static const QSet<QString> suffixes = {"bmp", "dib", "gif", "ico", "cur", "jfif", "jpe", "jpeg", "jpg", "pbm", "pgm", "png", "ppm",
-                                           "svg", "svgz", "tif", "tiff", "wbmp", "webp", "xbm", "xpm"};
-    return suffixes.contains(QFileInfo(file).suffix().toLower());
-}
-
 // What one batch pins: optionally a card of files, then each picture or text; in this order on screen.
 struct Opened {
     std::optional<AnimationSource> animation;
@@ -186,12 +179,13 @@ Opened draw_card(const QStringList &files, const QSize &limit) {
     return opened;
 }
 
-void place_image_pin(const QImage &image, QWidget *clipboard_window, std::optional<QPoint> center) {
+PinWindow *place_image_pin(const QImage &image, QWidget *clipboard_window, std::optional<QPoint> center) {
     auto *config_manager = get_tool_settings_manager();
     const QPoint position = calculate_pin_position(image.size(), clipboard_window, center);
-    get_pin_manager()->create_pin(image, position, config_manager);
+    auto *pin = get_pin_manager()->create_pin(image, position, config_manager);
     // Capture pins trim the working set when the capture window finishes; the clipboard path has no capture window, so it trims here.
     request_trim_working_set(1500);
+    return pin;
 }
 
 // Pictures decode, texts are laid out and cards are drawn on worker threads, so many or large ones
@@ -354,7 +348,7 @@ bool pin_files(const QStringList &files, bool pictures, bool cards, const QPoint
     QStringList others;
     QList<Piece> images;
     for (const auto &file : files) {
-        if (pictures && picture_name(file)) images.append({Piece::PictureFile, file});
+        if (pictures && is_image_file_name(file)) images.append({Piece::PictureFile, file});
         else if (cards) others.append(file);
     }
     if (!start_batch(others, images, cards, origin, nullptr)) return false;
@@ -388,12 +382,18 @@ bool create_pin_from_clipboard_item(qint64 item_id, ClipboardManager *manager, Q
     return pin_item(item_id, [manager](qint64 id) { return manager->get_item(id); }, clipboard_window, center);
 }
 
+PinWindow *pin_image(const QImage &image, QWidget *clipboard_window, std::optional<QPoint> center) {
+    if (image.isNull()) return nullptr;
+    auto *manager = get_pin_manager();
+    if (auto *repeated = manager->image_pin_of(image); manager->point_out(repeated)) return repeated;
+    if (!PinManager::confirm_small_pin(image.deviceIndependentSize().toSize(), clipboard_window)) return nullptr;
+    return place_image_pin(image, clipboard_window, center);
+}
+
 bool create_pin_from_image(const QImage &image, QWidget *clipboard_window, std::optional<QPoint> center) {
     if (image.isNull()) return false;
-    auto *manager = get_pin_manager();
-    if (manager->point_out(manager->image_pin_of(image))) return true;
     // Declining counts as handled, so no "nothing to pin" follows.
-    if (PinManager::confirm_small_pin(image.deviceIndependentSize().toSize(), clipboard_window)) place_image_pin(image, clipboard_window, center);
+    pin_image(image, clipboard_window, center);
     return true;
 }
 
@@ -405,7 +405,7 @@ bool create_pins_from_clipboard_items(const QList<ClipboardItem> &items, QWidget
             pieces.append({Piece::StoredImage, *item.image_id});
         } else if (pins_as_files(item)) {
             for (const auto &file : item_paths(item)) {
-                if (picture_name(file)) pieces.append({Piece::PictureFile, file});
+                if (is_image_file_name(file)) pieces.append({Piece::PictureFile, file});
                 else others.append(file);
             }
         } else if (item.content_type == "text" && !item.content.trimmed().isEmpty()) {

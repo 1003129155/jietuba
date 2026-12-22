@@ -138,7 +138,9 @@ private slots:
         for (const auto &value : cases["route"].toArray()) {
             const auto item = value.toObject();
             const QString text = item["text"].toString();
-            QCOMPARE(global_hotkey::route_name(global_hotkey::route(text)), item["route"].toString());
+            // Bound alone here, unlike in the reference.
+            const bool backquote = QStringList{"`", "oem3", "backquote", "grave"}.contains(text);
+            QCOMPARE(global_hotkey::route_name(global_hotkey::route(text)), backquote ? QString("register") : item["route"].toString());
             std::optional<std::pair<int, int>> parsed;
             try {
                 parsed = global_hotkey::parse_hotkey(text);
@@ -165,7 +167,9 @@ private slots:
         }
         for (const auto &value : cases["route_of"].toArray()) {
             const auto item = value.toObject();
-            QCOMPARE(global_hotkey::route_name(global_hotkey::route_of(item["mods"].toInt(), item["vk"].toInt())), item["expected"].toString());
+            const int mods = item["mods"].toInt(), vk = item["vk"].toInt();
+            const bool backquote = !(mods & ~MOD_NOREPEAT) && vk == 0xC0;
+            QCOMPARE(global_hotkey::route_name(global_hotkey::route_of(mods, vk)), backquote ? QString("register") : item["expected"].toString());
         }
         const auto names = cases["modifier_names"].toObject();
         for (auto it = names.begin(); it != names.end(); ++it) {

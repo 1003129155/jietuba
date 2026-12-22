@@ -121,6 +121,8 @@ private slots:
                 }
                 expected.append(entry);
                 if (entry.toArray()[0].toString() == "scan_code") expected.append(QJsonArray{"formula_recognize", "more"});
+                // Collage came after the reference froze: it follows gif, folded.
+                if (entry.toArray()[0].toString() == "gif") expected.append(QJsonArray{"collage", "more"});
                 if (entry.toArray()[0].toString() != "save") continue;
                 expected.append(QJsonArray{"quick_save", "more"});
                 expected.append(QJsonArray{"upload", "more"});
@@ -366,7 +368,7 @@ private slots:
             const auto row = v.toObject();
             QImage image(4, 3, QImage::Format_ARGB32);
             image.fill(QColor(255, 40, 80, row["alpha"].toInt()));
-            const auto flattened = SaveService::flatten_for_pdf(image);
+            const auto flattened = SaveService::flatten_on_white(image);
             const auto hash = QCryptographicHash::hash(QByteArrayView(reinterpret_cast<const char *>(flattened.constBits()),
                 flattened.sizeInBytes()), QCryptographicHash::Sha256).toHex();
             QCOMPARE(QString::fromLatin1(hash), row["sha256"].toString());

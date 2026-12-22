@@ -2,15 +2,18 @@
 #include "annotation/annotation_view.h"
 #include "annotation/cursor_highlight.h"
 #include "annotation/screen_annotation.h"
+#include "canvas/items/arrow_item.h"
 #include "canvas/items/drawing_items.h"
 #include "canvas/items/polyline_item.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/items/text_item.h"
 #include "canvas/smart_edit_controller.h"
+#include "canvas/undo.h"
 #include "capture/capture_service.h"
 #include "core/input_hub.h"
 #include "gif/drawing_view.h"
 #include "gif/frame_recorder.h"
+#include "gif/record_toolbar.h"
 #include "gif/gifrecorder.h"
 #include "gif/video_recorder.h"
 #include "clipboard/controllers/paste_keystroke.h"
@@ -19,8 +22,12 @@
 #include "settings/tool_settings.h"
 #include "stub_input_hub.h"
 #include "tools/controller.h"
+#include "tools/number.h"
+#include "ui/arrow_settings_panel.h"
 #include "ui/number_settings_panel.h"
 #include "ui/paint_settings_panel.h"
+#include "ui/shape_settings_panel.h"
+#include "ui/text_settings_panel.h"
 #include "ui/toolbar_layout.h"
 #include <QApplication>
 #include <QDir>
@@ -36,6 +43,7 @@
 #include <QJsonObject>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPixmapCache>
 #include <QPointer>
 #include <QRandomGenerator>
 #include <QScopeGuard>
@@ -45,13 +53,13 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QToolTip>
+#include <QWheelEvent>
 #include <qpa/qplatformnativeinterface.h>
 #include <memory>
 #include <windows.h>
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
-#include <psapi.h>
 
 using namespace jietuba;
 using Mode = ScreenAnnotation::Mode;
@@ -80,8 +88,8 @@ void set_offscreen_screens(const QList<QRect> &screens) {
     set(offscreen_config(screens), native);
 }
 
-void send_mouse(QWidget *target, QEvent::Type type, const QPoint &local, Qt::MouseButtons buttons) {
-    QMouseEvent event(type, QPointF(local), QPointF(target->mapToGlobal(local)), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, buttons, Qt::NoModifier);
+void send_mouse(QWidget *target, QEvent::Type type, const QPoint &local, Qt::MouseButtons buttons, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+    QMouseEvent event(type, QPointF(local), QPointF(target->mapToGlobal(local)), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, buttons, modifiers);
     QApplication::sendEvent(target, &event);
 }
 
@@ -111,6 +119,57 @@ int drawing_count(AnnotationView *view) {
         if (!item->parentItem() && scene->is_drawing(item) && dynamic_cast<DrawingItemMixin *>(item)) ++count;
     return count;
 }
+
+// The "Ctrl cross-tool selection" setting for one case; a layer reads it as it is made, the screen layer
+// again as each session starts.
+struct CrossToolSelection {
+    const bool before = get_tool_settings_manager()->get_cross_tool_selection_enabled();
+    explicit CrossToolSelection(bool on) { get_tool_settings_manager()->set_cross_tool_selection_enabled(on); }
+    ~CrossToolSelection() { get_tool_settings_manager()->set_cross_tool_selection_enabled(before); }
+};
+
+// The recording layer and its toolbar, wired as the recording window wires them.
+struct RecordingLayer {
+    GifDrawingView layer{QRect(0, 0, 400, 300)};
+    RecordToolbar toolbar;
+    RecordingLayer() {
+        layer.set_panel_host(&toolbar);
+        layer.set_tool_selector([this](const QString &tool_id) { return toolbar.select_tool(tool_id); });
+        QObject::connect(&toolbar, &RecordToolbar::tool_selected, &layer, [this](const QString &tool_id) {
+            layer.activate_tool(tool_id);
+            toolbar.restore_active_tool_state(tool_id, &ctx(), layer.canvas_scene);
+        });
+        QObject::connect(&toolbar, &RecordToolbar::color_changed, &layer, &CanvasView::apply_toolbar_color);
+        QObject::connect(&toolbar, &RecordToolbar::width_changed, &layer, [this](int width) { layer.apply_toolbar_width(width); });
+        QObject::connect(&toolbar, &RecordToolbar::opacity_changed, &layer, [this](int opacity) { layer.apply_toolbar_opacity(opacity / 255.0); });
+        QObject::connect(&toolbar, &RecordToolbar::line_style_changed, &layer, [this](const QString &style) { layer.apply_line_style_change_to_selection(style); });
+        QObject::connect(&toolbar, &RecordToolbar::number_next_changed, &layer, [this](int next) { NumberTool::set_next_number_and_refresh(layer.canvas_scene, next); });
+        QObject::connect(&toolbar, &RecordToolbar::number_style_changed, &layer, [this](const QString &style) {
+            NumberTool::apply_style_change(style, &layer, layer.canvas_scene->undo_stack);
+        });
+        layer.set_passthrough(false);
+        layer.show();
+        toolbar.show();
+    }
+    ToolContext &ctx() { return layer.tool_controller()->ctx; }
+    SmartEditController *selection() { return layer.smart_edit_controller.get(); }
+    template <typename Item> Item *add(Item *item) {
+        layer.canvas_scene->addItem(item);
+        layer.undo_stack()->push(new AddItemCommand(layer.canvas_scene, ItemReference(item)));
+        return item;
+    }
+    void click(const QPointF &scene_pos, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+        const QPoint at = layer.mapFromScene(scene_pos);
+        send_mouse(layer.viewport(), QEvent::MouseButtonPress, at, Qt::LeftButton, modifiers);
+        send_mouse(layer.viewport(), QEvent::MouseButtonRelease, at, Qt::NoButton, modifiers);
+    }
+    void wheel(int delta, Qt::KeyboardModifiers modifiers = Qt::NoModifier, bool horizontal = false) {
+        const QPointF at(200, 150);
+        const QPoint angle = horizontal ? QPoint(delta, 0) : QPoint(0, delta);
+        QWheelEvent event(at, layer.viewport()->mapToGlobal(at), {}, angle, Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(layer.viewport(), &event);
+    }
+};
 
 HWND hwnd_of(QWidget *widget) { return reinterpret_cast<HWND>(widget->winId()); }
 
@@ -162,15 +221,31 @@ QString window_class(HWND hwnd) {
 
 struct ProcessCounters {
     DWORD gdi = 0, user = 0;
-    SIZE_T private_bytes = 0;
+    SIZE_T heap_bytes = 0;
 };
+
+// Bytes allocated from the process heaps, large blocks included. Private bytes also count memory
+// committed beyond that, free heap pages and the system's own, which comes and goes by over a
+// megabyte between sessions that allocate the same.
+SIZE_T heap_bytes_in_use() {
+    std::vector<HANDLE> heaps(GetProcessHeaps(0, nullptr));
+    DWORD count = 0;
+    while ((count = GetProcessHeaps(static_cast<DWORD>(heaps.size()), heaps.data())) > heaps.size()) heaps.resize(count);
+    heaps.resize(count);
+    SIZE_T total = 0;
+    for (HANDLE heap : heaps) {
+        HEAP_SUMMARY summary{};
+        summary.cb = sizeof(summary);
+        if (HeapSummary(heap, 0, &summary)) total += summary.cbAllocated;
+    }
+    return total;
+}
 
 ProcessCounters process_counters() {
     ProcessCounters counters;
     counters.gdi = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
     counters.user = GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS);
-    PROCESS_MEMORY_COUNTERS_EX memory{};
-    if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&memory), sizeof(memory))) counters.private_bytes = memory.PrivateUsage;
+    counters.heap_bytes = heap_bytes_in_use();
     return counters;
 }
 
@@ -398,6 +473,51 @@ private slots:
         QVERIFY(screen->availableGeometry().contains(toolbar->geometry()));
     }
 
+    // With Ctrl cross-tool selection on, Ctrl picks an annotation of another tool on the screen and the
+    // toolbar switches to that tool as its button would, so the next session starts with it.
+    void ctrlPicksAnAnnotationOfAnotherToolOnTheScreen() {
+        const CrossToolSelection setting(true);
+        auto &annotation = start();
+        annotation.select_tool("rect");
+        auto *view = annotation.view();
+        auto *arrow = new ArrowItem(QPointF(100, 100), QPointF(300, 100), QPen(QColor("#1E5AFF"), 6), "single");
+        view->scene_obj()->addItem(arrow);
+        view->undo_stack()->push(new AddItemCommand(view->scene_obj(), ItemReference(arrow)));
+        const QPoint at = view->mapFromScene(QPointF(200, 100));
+        send_mouse(view->viewport(), QEvent::MouseButtonPress, at, Qt::LeftButton, Qt::ControlModifier);
+        send_mouse(view->viewport(), QEvent::MouseButtonRelease, at, Qt::NoButton, Qt::ControlModifier);
+        QCOMPARE(view->smart_edit_controller->selected_item(), arrow);
+        QCOMPARE(annotation.toolbar()->current_tool, std::optional<QString>("arrow"));
+        QCOMPARE(view->tool_controller()->current_tool_id(), QString("arrow"));
+        QVERIFY(annotation.toolbar()->arrow_panel->isVisible());
+        QCOMPARE(get_tool_settings_manager()->get_screen_annotation_last_tool(), QString("arrow"));
+        check_consistent(annotation);
+    }
+
+    // Pressing an annotation that is already selected leaves its own style on the panel.
+    void pressingTheSelectedAnnotationAgainKeepsItsStyleOnThePanel() {
+        const CrossToolSelection setting(true);
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] { config->reset_tool("rect"); });
+        config->update_settings("rect", {{"color", "#FF0000"}, {"stroke_width", 3}});
+        auto &annotation = start();
+        annotation.select_tool("rect");
+        auto *view = annotation.view();
+        const QColor green("#00AA55");
+        auto *ellipse = new EllipseItem(QRectF(170, 110, 80, 50), QPen(green, 9));
+        view->scene_obj()->addItem(ellipse);
+        view->undo_stack()->push(new AddItemCommand(view->scene_obj(), ItemReference(ellipse)));
+        auto *panel = annotation.toolbar()->shape_panel;
+        const QPoint at = view->mapFromScene(QPointF(170, 135));
+        for (int press = 0; press < 2; ++press) {
+            send_mouse(view->viewport(), QEvent::MouseButtonPress, at, Qt::LeftButton);
+            send_mouse(view->viewport(), QEvent::MouseButtonRelease, at, Qt::NoButton);
+            QCOMPARE(view->smart_edit_controller->selected_item(), ellipse);
+            QCOMPARE(panel->current_color.rgb(), green.rgb());
+            QCOMPARE(panel->current_size, 9);
+        }
+    }
+
     void stopRemovesEveryWindow() {
         auto &annotation = start();
         annotation.select_tool("pen");
@@ -447,6 +567,21 @@ private slots:
         QVERIFY(old.isNull());
         QCOMPARE(drawing_count(annotation.view()), 0);
         QVERIFY(!annotation.can_undo());
+    }
+
+    void aKeptLayerFollowsTheCrossToolSettingNextSession() {
+        auto *config = get_tool_settings_manager();
+        config->set_app_setting("screen_annotation_keep_drawings", true);
+        const auto restore = qScopeGuard([config] { config->set_app_setting("screen_annotation_keep_drawings", false); });
+        const CrossToolSelection setting(false);
+        auto &annotation = start();
+        auto *view = annotation.view();
+        QVERIFY(!view->smart_edit_controller->cross_tool_select_enabled);
+        annotation.stop();
+        config->set_cross_tool_selection_enabled(true);
+        annotation.start();
+        QCOMPARE(annotation.view(), view);
+        QVERIFY(view->smart_edit_controller->cross_tool_select_enabled);
     }
 
     void toolbarShowsAnnotationButtonsOnly() {
@@ -562,6 +697,18 @@ private slots:
         QCOMPARE(annotation.mode(), Mode::PassThrough);
         QVERIFY(toolbar->pointer_btn->isChecked());
         QCOMPARE(view->tool_controller()->current_tool_id(), QString("cursor"));
+    }
+
+    // The toolbar shows a tool's width and opacity rounded, as the capture window does.
+    void aToolsStyleIsRoundedOntoTheToolbar() {
+        const auto restore = qScopeGuard([] { get_tool_settings_manager()->reset_tool("rect"); });
+        get_tool_settings_manager()->update_settings("rect", {{"stroke_width", 6.6}, {"opacity", 0.5}});
+        auto &annotation = start();
+        annotation.select_tool("rect");
+        auto *toolbar = annotation.toolbar();
+        QVERIFY(std::abs(annotation.view()->tool_controller()->ctx.stroke_width - 6.6) < 1e-6);
+        QCOMPARE(toolbar->shape_panel->current_size, 7);
+        QCOMPARE(toolbar->shape_panel->current_opacity, 128);
     }
 
     // While drawing the layer is see-through except for what is drawn; only the alpha 1 hit layer covers it.
@@ -1323,6 +1470,397 @@ private slots:
         QCOMPARE(layer.tool_controller()->current_tool_id(), QString("cursor"));
     }
 
+    // Each tool's panel opens with that tool's saved settings, rounded as the capture toolbar rounds them.
+    void theRecordingToolbarOpensEachToolWithItsSavedSettings() {
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] {
+            for (const char *tool : {"pen", "rect", "ellipse", "arrow"}) config->reset_tool(tool);
+        });
+        config->update_settings("pen", {{"stroke_width", 6.6}, {"opacity", 0.5}});
+        config->update_settings("rect", {{"line_style", "dashed"}});
+        config->update_settings("ellipse", {{"line_style", "dashed_dense"}});
+        config->update_settings("arrow", {{"arrow_style", "bar"}});
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        QVERIFY(toolbar.select_tool("pen"));
+        QCOMPARE(toolbar.paint_panel->current_size, 7);
+        QCOMPARE(toolbar.paint_panel->current_opacity, 128);
+        QVERIFY(toolbar.select_tool("rect"));
+        QVERIFY(toolbar.shape_panel->isVisible());
+        QCOMPARE(toolbar.shape_panel->line_style(), QString("dashed"));
+        QVERIFY(toolbar.select_tool("ellipse"));
+        QCOMPARE(toolbar.shape_panel->line_style(), QString("dashed_dense"));
+        QVERIFY(toolbar.select_tool("arrow"));
+        QCOMPARE(toolbar.arrow_panel->arrow_style(), QString("bar"));
+    }
+
+    // A selected annotation shows its own colour, width, opacity and line style on the recording
+    // toolbar, and deselecting brings back the tool's. Without Ctrl cross-tool selection, an ellipse
+    // the rectangle tool picks hands its line style to ellipses, not rectangles.
+    void theRecordingToolbarShowsTheSelectedShapesStyle() {
+        const CrossToolSelection setting(false);
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] {
+            for (const char *tool : {"rect", "ellipse"}) config->reset_tool(tool);
+        });
+        config->update_settings("rect", {{"line_style", "solid"}});
+        config->update_settings("ellipse", {{"line_style", "solid"}});
+        RecordingLayer recording;
+        QVERIFY(recording.toolbar.select_tool("rect"));
+        auto *panel = recording.toolbar.shape_panel;
+        const QColor tool_color = recording.ctx().color;
+        const QColor green("#00AA55");
+        QVERIFY(tool_color.rgb() != green.rgb());
+        QPen pen(green, 9);
+        apply_line_style(pen, "dashed");
+        auto *ellipse = recording.add(new EllipseItem(QRectF(170, 110, 80, 50), pen));
+        ellipse->set_visual_opacity(0.4);
+        recording.click(QPointF(170, 135));
+        QCOMPARE(recording.selection()->selected_item(), ellipse);
+        QCOMPARE(panel->line_style(), QString("dashed"));
+        QCOMPARE(panel->current_color.rgb(), green.rgb());
+        QCOMPARE(panel->current_size, 9);
+        QCOMPARE(panel->current_opacity, 102);
+        QCOMPARE(recording.ctx().color, tool_color);
+        recording.selection()->clear_selection();
+        QCOMPARE(panel->current_color.rgb(), tool_color.rgb());
+        QCOMPARE(panel->line_style(), QString("solid"));
+        QCOMPARE(config->get_tool_settings("ellipse")->get("line_style").toString(), QString("dashed"));
+        QCOMPARE(config->get_tool_settings("rect")->get("line_style").toString(), QString("solid"));
+    }
+
+    // The recording toolbar has the number tool. Its panel follows the next number as numbers are
+    // placed and undone and as Shift + wheel steps it, its arrow sets it, and a selected number
+    // shows its own style there and takes a new one.
+    void theRecordingToolbarHasTheNumberTool() {
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] { config->reset_tool("number"); });
+        config->update_settings("number", {{"style", NumberItem::STYLE_SOLID}});
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        auto *scene = recording.layer.canvas_scene;
+        auto *first = new NumberItem(1, QPointF(320, 250), 15, QColor("#FF0000"));
+        scene->addItem(first);
+        QVERIFY(toolbar.select_tool("number"));
+        auto *panel = toolbar.number_panel;
+        QVERIFY(panel && panel->isVisible());
+        QCOMPARE(panel->next_number(), 2);
+        recording.click(QPointF(100, 100));
+        QCOMPARE(NumberTool::get_next_number(scene), 3);
+        QCOMPARE(panel->next_number(), 3);
+        recording.layer.undo_stack()->undo();
+        QCOMPARE(panel->next_number(), 2);
+        recording.wheel(120, Qt::ShiftModifier);
+        QCOMPARE(panel->next_number(), 3);
+        panel->next_up_btn->click();
+        QCOMPARE(NumberTool::get_next_number(scene), 4);
+        recording.click(QPointF(200, 150));
+        NumberItem *number = nullptr;
+        for (auto *item : scene->items())
+            if (auto *found = dynamic_cast<NumberItem *>(item); found && found != first) number = found;
+        QVERIFY(number);
+        QCOMPARE(number->number, 4);
+        QCOMPARE(panel->next_number(), 5);
+
+        recording.selection()->select_item(number);
+        emit panel->style_changed(NumberItem::STYLE_HOLLOW_BG);
+        QCOMPARE(number->style, NumberItem::STYLE_HOLLOW_BG);
+        recording.selection()->clear_selection();
+        emit panel->style_changed(NumberItem::STYLE_NO_CIRCLE);
+        QCOMPARE(number->style, NumberItem::STYLE_HOLLOW_BG);
+        recording.selection()->select_item(number);
+        QCOMPARE(panel->current_style(), NumberItem::STYLE_HOLLOW_BG);
+        recording.selection()->clear_selection();
+        QCOMPARE(panel->current_style(), NumberItem::STYLE_NO_CIRCLE);
+    }
+
+    // Undoing a selected number's style shows the restored style in the panel.
+    void undoingASelectedNumbersStyleRestoresThePanel() {
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] { config->reset_tool("number"); });
+        config->update_settings("number", {{"style", NumberItem::STYLE_SOLID}});
+        RecordingLayer recording;
+        QVERIFY(recording.toolbar.select_tool("number"));
+        auto *panel = recording.toolbar.number_panel;
+        recording.click(QPointF(200, 150));
+        NumberItem *number = nullptr;
+        for (auto *item : recording.layer.canvas_scene->items())
+            if (auto *found = dynamic_cast<NumberItem *>(item)) number = found;
+        QVERIFY(number);
+        recording.selection()->select_item(number);
+        QEvent enter(QEvent::Enter);
+        QApplication::sendEvent(panel->next_preview, &enter);
+        auto *popup = panel->findChild<NumberStylePopup *>();
+        QVERIFY(popup);
+        emit popup->style_selected(NumberItem::STYLE_HOLLOW_BG);
+        QCOMPARE(number->style, NumberItem::STYLE_HOLLOW_BG);
+        QCOMPARE(panel->current_style(), NumberItem::STYLE_HOLLOW_BG);
+        recording.layer.undo_stack()->undo();
+        QCOMPARE(recording.selection()->selected_item(), number);
+        QCOMPARE(number->style, NumberItem::STYLE_SOLID);
+        QCOMPARE(panel->current_style(), NumberItem::STYLE_SOLID);
+        recording.layer.undo_stack()->redo();
+        QCOMPARE(number->style, NumberItem::STYLE_HOLLOW_BG);
+        QCOMPARE(panel->current_style(), NumberItem::STYLE_HOLLOW_BG);
+    }
+
+    // A fractional width steps from the whole number the panel shows, halves rounded to even as the
+    // panel rounds them: one notch, one step, for the tool and for another tool's selected shape.
+    void theWheelStepsAFractionalWidthFromThePanelsValue() {
+        const CrossToolSelection setting(true);
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] {
+            for (const char *tool : {"pen", "rect"}) config->reset_tool(tool);
+        });
+        struct Case { double width; int shown, up, down; };
+        const Case cases[] = {{6.6, 7, 8, 6}, {6.5, 6, 7, 5}, {7.5, 8, 9, 7}};
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        QVERIFY(toolbar.select_tool("pen"));
+        for (const auto &c : cases) {
+            recording.ctx().stroke_width = c.width;
+            recording.wheel(120);
+            QCOMPARE(recording.ctx().stroke_width, double(c.up));
+            QCOMPARE(toolbar.paint_panel->current_size, c.up);
+            recording.ctx().stroke_width = c.width;
+            recording.wheel(-120);
+            QCOMPARE(recording.ctx().stroke_width, double(c.down));
+            QCOMPARE(toolbar.paint_panel->current_size, c.down);
+        }
+
+        QVERIFY(toolbar.select_tool("rect"));
+        for (const auto &c : cases) {
+            auto *ellipse = recording.add(new EllipseItem(QRectF(170, 110, 80, 50), QPen(QColor("#00AA55"), c.width)));
+            recording.selection()->select_item(ellipse);
+            QVERIFY(recording.selection()->is_cross_tool_selection());
+            QCOMPARE(toolbar.shape_panel->current_size, c.shown);
+            recording.wheel(120);
+            QCOMPARE(ellipse->get_stroke_width().value_or(0), double(c.up));
+            QCOMPARE(toolbar.shape_panel->current_size, c.up);
+            ellipse->set_stroke_width(c.width);
+            recording.wheel(-120);
+            QCOMPARE(ellipse->get_stroke_width().value_or(0), double(c.down));
+            QCOMPARE(toolbar.shape_panel->current_size, c.down);
+            recording.selection()->clear_selection();
+        }
+    }
+
+    // Horizontal scrolling, which Windows also sends for Alt + wheel, changes no width or text size.
+    void horizontalScrollingChangesNoWidthOrTextSize() {
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] {
+            for (const char *tool : {"rect", "text"}) config->reset_tool(tool);
+        });
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        QVERIFY(toolbar.select_tool("rect"));
+        recording.ctx().stroke_width = 5;
+        recording.wheel(120, Qt::NoModifier, true);
+        recording.wheel(-120, Qt::NoModifier, true);
+        QCOMPARE(recording.ctx().stroke_width, 5.0);
+        QVERIFY(toolbar.select_tool("text"));
+        const int size = toolbar.text_panel->size_spin->value();
+        recording.wheel(120, Qt::NoModifier, true);
+        recording.wheel(-120, Qt::NoModifier, true);
+        QCOMPARE(toolbar.text_panel->size_spin->value(), size);
+    }
+
+    // Clearing the recording layer for a new recording numbers from 1 again.
+    void clearingTheRecordingLayerNumbersFromOneAgain() {
+        RecordingLayer recording;
+        auto *scene = recording.layer.canvas_scene;
+        QVERIFY(recording.toolbar.select_tool("number"));
+        recording.wheel(120, Qt::ShiftModifier);
+        recording.wheel(120, Qt::ShiftModifier);
+        QCOMPARE(NumberTool::get_next_number(scene), 3);
+        recording.click(QPointF(100, 100));
+        QCOMPARE(NumberTool::get_next_number(scene), 4);
+        recording.layer.clear_all();
+        QCOMPARE(NumberTool::get_next_number(scene), 1);
+        QCOMPARE(recording.toolbar.number_panel->next_number(), 1);
+    }
+
+    // With the toolbar above the recording area, its panels open above it, and their hover popups
+    // further up rather than over the toolbar.
+    void recordingPanelPopupsOpenAwayFromTheToolbar() {
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        toolbar.set_toolbar_side(false);
+        const QRect area = QGuiApplication::primaryScreen()->availableGeometry();
+        toolbar.move(area.left() + 100, area.center().y());
+        for (const char *tool : {"number", "text"}) {
+            QVERIFY(toolbar.select_tool(tool));
+            auto *panel = toolbar.ensure_panel_for_tool(tool);
+            QVERIFY(panel->isVisible());
+            QVERIFY(panel->geometry().bottom() < toolbar.geometry().top());
+            QWidget popup;
+            popup.resize(120, 90);
+            const QRect placed(popup_position(panel, panel, &popup), popup.size());
+            QVERIFY(placed.bottom() < panel->geometry().top());
+            QVERIFY(!placed.intersects(toolbar.geometry()));
+        }
+    }
+
+    // Without Ctrl cross-tool selection, Ctrl still picks a pen stroke while the rectangle tool draws.
+    // The paint panel and the wheel then restyle the stroke alone: neither the rectangle's nor the
+    // pen's defaults change.
+    void aStrokePickedWithTheRecordingRectToolKeepsTheToolsStyle() {
+        const CrossToolSelection setting(false);
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] {
+            for (const char *tool : {"pen", "rect"}) config->reset_tool(tool);
+        });
+        config->update_settings("pen", {{"line_style", "solid"}});
+        config->update_settings("rect", {{"color", "#FF0000"}, {"stroke_width", 3}, {"opacity", 1.0}, {"line_style", "solid"}});
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        QVERIFY(toolbar.select_tool("rect"));
+        const QColor red("#FF0000"), green("#00AA55"), blue("#1E5AFF");
+        QCOMPARE(recording.ctx().stroke_width, 3.0);
+        QPainterPath path(QPointF(100, 150));
+        path.lineTo(300, 150);
+        auto *stroke = recording.add(new StrokeItem(path, QPen(green, 5)));
+        stroke->set_visual_opacity(0.4);
+        recording.click(QPointF(200, 150), Qt::ControlModifier);
+        QCOMPARE(recording.selection()->selected_item(), stroke);
+        auto *paint = toolbar.paint_panel;
+        QVERIFY(paint->isVisible());
+        QVERIFY(!toolbar.shape_panel->isVisible());
+        QVERIFY(!paint->mode_widget->isEnabled());
+        QCOMPARE(paint->current_size, 5);
+        QCOMPARE(paint->current_opacity, 102);
+        QCOMPARE(paint->current_color.rgb(), green.rgb());
+
+        paint->line_style_combo->setCurrentIndex(paint->line_style_combo->findData("dashed"));
+        emit paint->color_changed(blue);
+        paint->size_spin->setValue(8);
+        recording.wheel(120);
+        recording.wheel(-120, Qt::ControlModifier);
+        QCOMPARE(stroke->get_line_style().value_or(QString()), QString("dashed"));
+        QCOMPARE(stroke->get_color().value_or(QColor()).rgb(), blue.rgb());
+        QCOMPARE(stroke->get_stroke_width().value_or(0), 9.0);
+        QVERIFY(qAbs(stroke->get_visual_opacity().value_or(0) - 0.35) < 0.01);
+
+        auto &ctx = recording.ctx();
+        QCOMPARE(ctx.color.rgb(), red.rgb());
+        QCOMPARE(ctx.stroke_width, 3.0);
+        QCOMPARE(ctx.opacity, 1.0);
+        auto *rect = config->get_tool_settings("rect");
+        QCOMPARE(rect->get("line_style").toString(), QString("solid"));
+        QCOMPARE(rect->get("color").toString().toUpper(), QString("#FF0000"));
+        QCOMPARE(rect->get("stroke_width").toDouble(), 3.0);
+        QCOMPARE(rect->get("opacity").toDouble(), 1.0);
+        QCOMPARE(config->get_tool_settings("pen")->get("line_style").toString(), QString("solid"));
+
+        recording.selection()->clear_selection();
+        QVERIFY(toolbar.shape_panel->isVisible());
+        QVERIFY(!paint->isVisible());
+        QVERIFY(paint->mode_widget->isEnabled());
+        QCOMPARE(toolbar.shape_panel->line_style(), QString("solid"));
+        QCOMPARE(toolbar.shape_panel->current_size, 3);
+        QCOMPARE(toolbar.shape_panel->current_color.rgb(), red.rgb());
+    }
+
+    // With Ctrl cross-tool selection on, Ctrl picks any annotation on the recording layer and the
+    // toolbar switches to its tool, as that tool's button would. A plain click of the rectangle tool
+    // on an ellipse restyles that ellipse alone.
+    void ctrlPicksAnyAnnotationOnTheRecordingLayer() {
+        const CrossToolSelection setting(true);
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] {
+            for (const char *tool : {"rect", "ellipse"}) config->reset_tool(tool);
+        });
+        config->update_settings("rect", {{"line_style", "solid"}});
+        config->update_settings("ellipse", {{"line_style", "solid"}});
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        QVERIFY(toolbar.select_tool("rect"));
+        auto *arrow = recording.add(new ArrowItem(QPointF(60, 60), QPointF(260, 60), QPen(QColor("#1E5AFF"), 6), "single"));
+        recording.click(QPointF(160, 60), Qt::ControlModifier);
+        QCOMPARE(recording.selection()->selected_item(), arrow);
+        QCOMPARE(recording.layer.tool_controller()->current_tool_id(), QString("arrow"));
+        QVERIFY(!recording.selection()->is_cross_tool_selection());
+        QVERIFY(toolbar.arrow_panel->isVisible());
+        QVERIFY(!toolbar.shape_panel->isVisible());
+        // The arrow stays the toolbar's tool once the selection ends.
+        recording.selection()->clear_selection();
+        QVERIFY(toolbar.arrow_panel->isVisible());
+
+        QVERIFY(toolbar.select_tool("rect"));
+        auto *ellipse = recording.add(new EllipseItem(QRectF(170, 110, 80, 50), QPen(QColor("#00AA55"), 9)));
+        recording.click(QPointF(170, 135));
+        QCOMPARE(recording.selection()->selected_item(), ellipse);
+        QVERIFY(recording.selection()->is_cross_tool_selection());
+        emit toolbar.shape_panel->line_style_changed("dashed");
+        QCOMPARE(ellipse->get_line_style().value_or(QString()), QString("dashed"));
+        QCOMPARE(config->get_tool_settings("rect")->get("line_style").toString(), QString("solid"));
+        QCOMPARE(config->get_tool_settings("ellipse")->get("line_style").toString(), QString("solid"));
+        // Ctrl on the ellipse already selected takes its tool too, away from its handles.
+        recording.click(QPointF(230, 113), Qt::ControlModifier);
+        QCOMPARE(recording.selection()->selected_item(), ellipse);
+        QCOMPARE(recording.layer.tool_controller()->current_tool_id(), QString("ellipse"));
+        QVERIFY(!recording.selection()->is_cross_tool_selection());
+        QVERIFY(toolbar.shape_panel->isVisible());
+    }
+
+    // A selected arrow shows its style and a selected text its font and colour on the recording
+    // toolbar; deselecting brings back the tool's.
+    void theRecordingToolbarShowsASelectedArrowAndText() {
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] {
+            for (const char *tool : {"arrow", "text"}) config->reset_tool(tool);
+        });
+        config->update_settings("arrow", {{"arrow_style", "single"}});
+        config->update_settings("text", {{"font_size", 16}});
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        const QColor blue("#1E5AFF");
+        QVERIFY(toolbar.select_tool("arrow"));
+        QVERIFY(recording.ctx().color.rgb() != blue.rgb());
+        auto *arrow = recording.add(new ArrowItem(QPointF(60, 60), QPointF(260, 60), QPen(blue, 6), "double"));
+        recording.click(QPointF(160, 60));
+        QCOMPARE(recording.selection()->selected_item(), arrow);
+        QCOMPARE(toolbar.arrow_panel->arrow_style(), QString("double"));
+        QCOMPARE(toolbar.arrow_panel->current_color.rgb(), blue.rgb());
+        recording.selection()->clear_selection();
+        QCOMPARE(toolbar.arrow_panel->arrow_style(), QString("single"));
+        QVERIFY(toolbar.select_tool("text"));
+        QFont font;
+        font.setPointSize(30);
+        auto *text = recording.add(new TextItem("text", QPointF(80, 160), font, blue));
+        recording.selection()->select_item(text);
+        QCOMPARE(toolbar.text_panel->size_spin->value(), 30);
+        QCOMPARE(toolbar.text_panel->current_color.rgb(), blue.rgb());
+        recording.selection()->clear_selection();
+        QCOMPARE(toolbar.text_panel->size_spin->value(), 16);
+        QCOMPARE(config->get_tool_settings("text")->get("font_size").toInt(), 16);
+    }
+
+    // The wheel's width, opacity and font size show on the recording toolbar; with no text to
+    // change, the font size steps on from the panel's.
+    void theWheelShowsOnTheRecordingToolbar() {
+        auto *config = get_tool_settings_manager();
+        const auto restore = qScopeGuard([config] {
+            for (const char *tool : {"pen", "text"}) config->reset_tool(tool);
+        });
+        config->update_settings("pen", {{"stroke_width", 5}, {"opacity", 1.0}});
+        config->update_settings("text", {{"font_size", 32}});
+        RecordingLayer recording;
+        auto &toolbar = recording.toolbar;
+        QVERIFY(toolbar.select_tool("pen"));
+        recording.wheel(120);
+        QCOMPARE(recording.ctx().stroke_width, 6.0);
+        QCOMPARE(toolbar.paint_panel->current_size, 6);
+        recording.wheel(-120, Qt::ControlModifier);
+        QVERIFY(std::abs(recording.ctx().opacity - 0.95) < 1e-9);
+        QCOMPARE(toolbar.paint_panel->current_opacity, 242);
+        QVERIFY(toolbar.select_tool("text"));
+        QCOMPARE(toolbar.text_panel->size_spin->value(), 32);
+        recording.wheel(120);
+        QCOMPARE(toolbar.text_panel->size_spin->value(), 34);
+        QCOMPARE(config->get_tool_settings("text")->get("font_size").toInt(), 34);
+    }
+
     // Switching to another program hands the mouse back; coming back changes nothing, and outside
     // drawing there is nothing to hand back.
     void leavingTheApplicationEndsDrawing() {
@@ -1721,22 +2259,28 @@ private slots:
             }
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
             QCoreApplication::processEvents();
+            // Qt caches the icons and style parts it draws under the key of the pixmap or palette they
+            // come from. Each session's widgets have new ones, so their entries are never found again and
+            // stay until the cache's limit pushes them out: bounded, but only after thousands of sessions.
+            QPixmapCache::clear();
             return process_counters();
         };
+        // Sessions that allocate the same leave the heap within about 150 KB of each other.
+        constexpr SIZE_T heap_allowance = 512 * 1024;
         // Windows, toolbar, panels and scenes: flat from the tenth session to the twentieth.
         std::vector<ProcessCounters> plain;
         for (int i = 1; i <= 20; ++i) {
             const auto counters = cycle(false);
             if (i == 1 || i == 10 || i == 20) plain.push_back(counters);
         }
-        qInfo("without tool cursors: GDI %lu/%lu/%lu USER %lu/%lu/%lu private KB %llu/%llu/%llu", plain[0].gdi, plain[1].gdi, plain[2].gdi, plain[0].user,
-              plain[1].user, plain[2].user, static_cast<unsigned long long>(plain[0].private_bytes / 1024),
-              static_cast<unsigned long long>(plain[1].private_bytes / 1024), static_cast<unsigned long long>(plain[2].private_bytes / 1024));
+        qInfo("without tool cursors: GDI %lu/%lu/%lu USER %lu/%lu/%lu heap KB %llu/%llu/%llu", plain[0].gdi, plain[1].gdi, plain[2].gdi, plain[0].user,
+              plain[1].user, plain[2].user, static_cast<unsigned long long>(plain[0].heap_bytes / 1024),
+              static_cast<unsigned long long>(plain[1].heap_bytes / 1024), static_cast<unsigned long long>(plain[2].heap_bytes / 1024));
         QVERIFY(plain[2].gdi <= plain[1].gdi);
         QVERIFY(plain[2].user <= plain[1].user);
         // A layer left behind keeps two USER objects (checked above; a hidden window has given back its
-        // backing store); the heap itself settles over the first fifty sessions or so.
-        QVERIFY(plain[2].private_bytes <= plain[1].private_bytes + 2 * 1024 * 1024);
+        // backing store).
+        QVERIFY(plain[2].heap_bytes <= plain[1].heap_bytes + heap_allowance);
         // Every drawing tool cursor is a new pixmap cursor, which Qt keeps until it holds 50 and then drops
         // those not in use (QTBUG-43515): bounded, so the second fifty sessions peak no higher than the first.
         DWORD first_gdi = 0, first_user = 0, second_gdi = 0, second_user = 0;
@@ -1747,14 +2291,14 @@ private slots:
             auto &user = i <= 50 ? first_user : second_user;
             gdi = std::max(gdi, counters.gdi);
             user = std::max(user, counters.user);
-            if (i == 50) fiftieth = counters.private_bytes;
-            if (i == 100) last = counters.private_bytes;
+            if (i == 50) fiftieth = counters.heap_bytes;
+            if (i == 100) last = counters.heap_bytes;
         }
-        qInfo("with tool cursors, peak of sessions 1-50 / 51-100: GDI %lu/%lu USER %lu/%lu private KB at 50/100 %llu/%llu", first_gdi, second_gdi, first_user,
+        qInfo("with tool cursors, peak of sessions 1-50 / 51-100: GDI %lu/%lu USER %lu/%lu heap KB at 50/100 %llu/%llu", first_gdi, second_gdi, first_user,
               second_user, static_cast<unsigned long long>(fiftieth / 1024), static_cast<unsigned long long>(last / 1024));
         QVERIFY(second_gdi <= first_gdi + 3);
         QVERIFY(second_user <= first_user + 1);
-        QVERIFY(last <= fiftieth + 2 * 1024 * 1024);
+        QVERIFY(last <= fiftieth + heap_allowance);
     }
 
     // A host for the external latency and memory comparison: with JIETUBA_ANNOTATION_BENCH=<base path>

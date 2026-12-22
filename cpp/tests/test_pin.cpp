@@ -39,6 +39,9 @@
 #include "pin/pin_text_content.h"
 #include "pin/pin_text_selection.h"
 #include "pin/pin_toolbar.h"
+#include "collage/collage_card.h"
+#include "collage/collage_window.h"
+#include "core/i18n.h"
 #include "pin/pin_window.h"
 #include "core/clipboard_utils.h"
 #include "core/word_boundaries.h"
@@ -61,6 +64,9 @@
 #include <QCursor>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QThread>
+#include <atomic>
+#include <memory>
 #include <QEnterEvent>
 #include <QJsonArray>
 #include <QFileDialog>
@@ -1763,12 +1769,34 @@ private slots:
     void theMenuOffersEveryEntryWithStateAndShortcuts() {
         auto *pin = make_pin();
         const QStringList want = {
-            "Copy (CTRL+C)", "Save as (CTRL+S)", "Quick save (CTRL+SHIFT+S)", "Upload", "Translate (Text Recognition)", "Pin as text (T)", "Reset size", "Image transform",
+            "Copy (CTRL+C)", "Save as (CTRL+S)", "Quick save (CTRL+SHIFT+S)", "Upload", "Add to Collage", "Translate (Text Recognition)", "Pin as text (T)", "Reset size", "Image transform",
             "  Rotate right", "  Rotate left", "  Flip horizontal", "  Flip vertical", "  -", "  Reset transform", "-",
             "[ ] Toolbar (SPACE)", "[ ] Hide annotations (H)", "[x] Always on top", "[ ] Mouse click-through",
             "[ ] Lock (L)", "[x] Border", "[ ] Text selection (P)",
             "[ ] Thumbnail mode (R)", "-", "Close (ESC)"};
         QCOMPARE(pin_menu(pin), want);
+    }
+
+    // The menu entry puts what the pin shows into the collage window; the pin stays where it is.
+    void addingAPinToTheCollageKeepsThePinOnScreen() {
+        if (auto *old = CollageWindow::existing()) delete old;
+        auto *pin = make_pin(QSize(60, 40));
+        QVERIFY(pin_menu(pin).contains("Add to Collage"));
+        pin_menu(pin, "Add to Collage");
+        QTRY_VERIFY(CollageWindow::existing());
+        auto *collage = CollageWindow::existing();
+        const auto &images = collage->document()->state().images;
+        QCOMPARE(images.size(), 1);
+        QCOMPARE(images[0].pixels.size(), QSize(60, 40));
+        QVERIFY(images[0].name.startsWith(i18n_tr("Pin", "CollageEntry")));
+        QVERIFY(pin->isVisible());
+        // A second pin joins the same window.
+        pin_menu(make_pin(QSize(30, 20), QPoint(300, 300)), "Add to Collage");
+        QCOMPARE(CollageWindow::existing(), collage);
+        QCOMPARE(collage->document()->state().images.size(), 2);
+        collage->close();
+        if (auto *card = collage->card()) card->trigger(1);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     }
 
     void hiddenAnnotationsLeaveTheImageShownAndCopied() {
@@ -2879,6 +2907,31 @@ private slots:
         return pins;
     }
 
+    // A pin closed while its text is still drawn: what the callback holds goes on the UI thread.
+    void textDrawnForAClosedPinIsReleasedOnTheUiThread() {
+        struct Held {
+            std::atomic<int> &elsewhere;
+            QThread *home = QThread::currentThread();
+            ~Held() { if (QThread::currentThread() != home) ++elsewhere; }
+        };
+        std::atomic<int> elsewhere{0};
+        for (int i = 0; i < 200; ++i) {
+            auto context = std::make_unique<QObject>();
+            std::weak_ptr<Held> watched;
+            {
+                const auto held = std::make_shared<Held>(elsewhere);
+                watched = held;
+                PinTextContent::build_async("text", {}, false, context.get(), [held](std::unique_ptr<PinTextContent>) {}, false);
+            }
+            context.reset();
+            QElapsedTimer waited;
+            waited.start();
+            while (!watched.expired() && waited.elapsed() < 5000) QCoreApplication::processEvents();
+            QVERIFY(watched.expired());
+        }
+        QCOMPARE(elsewhere.load(), 0);
+    }
+
     void pinAsTextOpensATextPinBesideTheImage() {
         auto *pin = make_pin(QSize(200, 120), QPoint(100, 100));
         give_text(pin, {{box(10, 10, 80, 20), "first", 0.9}, {box(10, 70, 80, 20), "second", 0.9}});
@@ -2973,7 +3026,7 @@ private slots:
         QVERIFY(pin->thumbnail_mode());
         press_key(pin, Qt::Key_R);
         QVERIFY(!pin->thumbnail_mode());
-        const QStringList want = {"Copy text (CTRL+C)", "Copy plain text", "Copy image", "Save as (CTRL+S)", "Quick save (CTRL+SHIFT+S)", "Upload", "Translate", "Reset size", "-", "[ ] Toolbar (SPACE)",
+        const QStringList want = {"Copy text (CTRL+C)", "Copy plain text", "Copy image", "Save as (CTRL+S)", "Quick save (CTRL+SHIFT+S)", "Upload", "Add to Collage", "Translate", "Reset size", "-", "[ ] Toolbar (SPACE)",
                                   "[ ] Hide annotations (H)", "[x] Always on top", "[ ] Mouse click-through", "[ ] Lock (L)", "[x] Border",
                                   "[x] Text selection (P)", "[ ] Thumbnail mode (R)", "-", "Close (ESC)"};
         QCOMPARE(pin_menu(pin), want);
@@ -4272,6 +4325,265 @@ private slots:
         QVERIFY(!pin->is_editing);
         canvas->deactivate_tool();
         QVERIFY(!canvas->get_current_image().isNull());
+    }
+
+    // As in the capture window, a selected annotation's style shows on the toolbar, so a new width
+    // replaces the item's own instead of scaling it by the tool's.
+    void aSelectedAnnotationShowsItsStyleOnThePinToolbar() {
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *toolbar = pin->toolbar;
+        toolbar->select_tool("arrow");
+        QCOMPARE(pin->canvas->tool_controller->current_tool_id(), QString("arrow"));
+        auto *panel = toolbar->arrow_panel;
+        QVERIFY(panel);
+        auto *poly = new PolylineItem({{40, 30}, {120, 40}, {110, 90}}, QPen(Qt::red, 12), "bar");
+        pin->canvas->scene->addItem(poly);
+        pin->canvas->undo_stack->push(new AddItemCommand(pin->canvas->scene, ItemReference(poly)));
+        auto *controller = pin->view->smart_edit_controller.get();
+        controller->select_item(poly);
+        QCOMPARE(panel->draw_mode(), QString("polyline"));
+        QCOMPARE(panel->arrow_style(), QString("bar"));
+        QCOMPARE(panel->current_size, 12);
+        emit toolbar->stroke_width_changed(10);
+        QVERIFY(close_to(poly->base_width, 10.0));
+        // With nothing selected the panel shows the tool's own draw mode again.
+        controller->clear_selection();
+        QCOMPARE(panel->draw_mode(), QString("single"));
+    }
+
+    // The rect tool picks an ellipse without switching to the ellipse tool; the panel shows the ellipse's own
+    // line style and colour over the ellipse tool's, and the tool's colour again once nothing is selected.
+    void anEllipsePickedByTheRectToolShowsItsOwnStyleInThePin() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("ellipse"); });
+        config_->update_settings("ellipse", {{"line_style", "solid"}});
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *toolbar = pin->toolbar;
+        toolbar->select_tool("rect");
+        const QColor tool_color = pin->canvas->tool_controller->ctx.color;
+        const QColor green("#00AA55");
+        QVERIFY(tool_color.rgb() != green.rgb());
+        QPen pen(green, 6);
+        apply_line_style(pen, "dashed");
+        auto *ellipse = new EllipseItem(QRectF(170, 110, 80, 50), pen);
+        pin->canvas->scene->addItem(ellipse);
+        pin->canvas->undo_stack->push(new AddItemCommand(pin->canvas->scene, ItemReference(ellipse)));
+        click(pin, pin->view->mapFromScene(QPointF(170, 135)), Qt::LeftButton);
+        auto *controller = pin->view->smart_edit_controller.get();
+        QCOMPARE(controller->selected_item(), ellipse);
+        QVERIFY(controller->is_cross_tool_selection());
+        auto *panel = toolbar->shape_panel;
+        QCOMPARE(panel->line_style(), QString("dashed"));
+        QCOMPARE(panel->current_color.rgb(), green.rgb());
+        QCOMPARE(pin->canvas->tool_controller->ctx.color, tool_color);
+        controller->clear_selection();
+        QCOMPARE(panel->current_color.rgb(), tool_color.rgb());
+    }
+
+    // A selected number shows its own colour; the number tool keeps its colour.
+    void aSelectedNumberShowsItsOwnColourInThePin() {
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *toolbar = pin->toolbar;
+        toolbar->select_tool("number");
+        const QColor tool_color = pin->canvas->tool_controller->ctx.color;
+        const QColor green("#00AA55");
+        QVERIFY(tool_color.rgb() != green.rgb());
+        auto *number = new NumberItem(1, QPointF(120, 80), 20.0, green);
+        pin->canvas->scene->addItem(number);
+        pin->canvas->undo_stack->push(new AddItemCommand(pin->canvas->scene, ItemReference(number)));
+        click(pin, pin->view->mapFromScene(QPointF(120, 80)), Qt::LeftButton);
+        auto *controller = pin->view->smart_edit_controller.get();
+        QCOMPARE(controller->selected_item(), number);
+        auto *panel = toolbar->number_panel;
+        QCOMPARE(panel->current_color.rgb(), green.rgb());
+        QCOMPARE(pin->canvas->tool_controller->ctx.color, tool_color);
+        controller->clear_selection();
+        QCOMPARE(panel->current_color.rgb(), tool_color.rgb());
+    }
+
+    // Moving the selection from one text straight to another keeps each text's font.
+    void movingTheSelectionBetweenTextsKeepsTheirFonts() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("text"); });
+        config_->update_settings("text", {{"font_size", 16}});
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *toolbar = pin->toolbar;
+        toolbar->select_tool("text");
+        QFont font;
+        font.setPointSize(30);
+        auto *first = new TextItem("first", QPointF(30, 30), font, QColor("black"));
+        font.setPointSize(40);
+        auto *second = new TextItem("second", QPointF(30, 110), font, QColor("black"));
+        for (auto *text : {first, second}) {
+            pin->canvas->scene->addItem(text);
+            pin->canvas->undo_stack->push(new AddItemCommand(pin->canvas->scene, ItemReference(text)));
+        }
+        auto *controller = pin->view->smart_edit_controller.get();
+        click(pin, pin->view->mapFromScene(first->sceneBoundingRect().center()), Qt::LeftButton);
+        QCOMPARE(controller->selected_item(), first);
+        QCOMPARE(toolbar->text_panel->size_spin->value(), 30);
+        click(pin, pin->view->mapFromScene(second->sceneBoundingRect().center()), Qt::LeftButton);
+        QCOMPARE(controller->selected_item(), second);
+        QCOMPARE(second->font().pointSize(), 40);
+        QCOMPARE(first->font().pointSize(), 30);
+        QCOMPARE(toolbar->text_panel->size_spin->value(), 40);
+        QCOMPARE(config_->get_tool_settings("text")->get("font_size").toInt(), 16);
+    }
+
+    void ctrlClickSwitchesThePinToolbarToTheAnnotationsTool() {
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *toolbar = pin->toolbar;
+        toolbar->select_tool("arrow");
+        auto *rect = new RectItem(QRectF(170, 110, 80, 50), QPen(Qt::blue, 6));
+        pin->canvas->scene->addItem(rect);
+        pin->canvas->undo_stack->push(new AddItemCommand(pin->canvas->scene, ItemReference(rect)));
+        click(pin, pin->view->mapFromScene(QPointF(170, 135)), Qt::LeftButton, Qt::ControlModifier);
+        QCOMPARE(pin->view->smart_edit_controller->selected_item(), rect);
+        QCOMPARE(pin->canvas->tool_controller->current_tool_id(), QString("rect"));
+        QCOMPARE(toolbar->current_tool.value_or(QString()), QString("rect"));
+        QVERIFY(toolbar->rect_btn->isChecked());
+        QVERIFY(!toolbar->arrow_btn->isChecked());
+        QCOMPARE(toolbar->shape_panel->current_size, 6);
+    }
+
+    void aSelectedNumbersLabelPartOpensOnThePinToolbar() {
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *toolbar = pin->toolbar;
+        toolbar->select_tool("number");
+        click(pin, pin->view->mapFromScene(QPointF(120, 100)), Qt::LeftButton);
+        const auto numbers = items_of<NumberItem>(pin->canvas->scene);
+        QCOMPARE(numbers.size(), 1);
+        auto *number = numbers.first();
+        pin->view->smart_edit_controller->select_item(number);
+        auto *panel = toolbar->number_panel;
+        QVERIFY(panel && !panel->label_section_visible());
+        number->begin_label_edit();
+        QApplication::processEvents();
+        QVERIFY(panel->label_section_visible());
+        const int before = pin->canvas->undo_stack->count();
+        panel->label_outline_btn->click();
+        QVERIFY(number->label_outline());
+        QCOMPARE(pin->canvas->undo_stack->count(), before + 1);
+    }
+
+    // As in the capture window, an annotation selected while another tool draws takes the toolbar's
+    // colour, width and opacity alone; the tool keeps its own.
+    void aCrossToolSelectionTakesTheStyleAloneInThePin() {
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *toolbar = pin->toolbar;
+        toolbar->select_tool("rect");
+        auto *poly = new PolylineItem({{40, 30}, {120, 40}, {110, 90}}, QPen(Qt::red, 4), "single");
+        pin->canvas->scene->addItem(poly);
+        pin->canvas->undo_stack->push(new AddItemCommand(pin->canvas->scene, ItemReference(poly)));
+        auto *controller = pin->view->smart_edit_controller.get();
+        controller->select_item(poly);
+        QVERIFY(controller->is_cross_tool_selection());
+        const auto &ctx = pin->canvas->tool_controller->ctx;
+        const double tool_width = ctx.stroke_width;
+        const QColor tool_color = ctx.color;
+        const double tool_opacity = ctx.opacity;
+        emit toolbar->stroke_width_changed(8);
+        QVERIFY(close_to(poly->base_width, 8.0));
+        emit toolbar->color_changed(QColor("#00AA55"));
+        QCOMPARE(poly->color.rgb(), QColor("#00AA55").rgb());
+        emit toolbar->opacity_changed(128);
+        QCOMPARE(poly->color.alpha(), 128);
+        QCOMPARE(ctx.stroke_width, tool_width);
+        QCOMPARE(ctx.color, tool_color);
+        QCOMPARE(ctx.opacity, tool_opacity);
+    }
+
+    // A colour picked while an annotation of the tool is selected recolours it, keeping its opacity.
+    void aPickedColourReachesTheSelectedAnnotationInThePin() {
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *toolbar = pin->toolbar;
+        toolbar->select_tool("rect");
+        QColor faint(Qt::blue);
+        faint.setAlpha(100);
+        auto *rect = new RectItem(QRectF(170, 110, 80, 50), QPen(faint, 6));
+        pin->canvas->scene->addItem(rect);
+        pin->canvas->undo_stack->push(new AddItemCommand(pin->canvas->scene, ItemReference(rect)));
+        auto *controller = pin->view->smart_edit_controller.get();
+        controller->select_item(rect);
+        QVERIFY(!controller->is_cross_tool_selection());
+        emit toolbar->shape_panel->color_changed(QColor("#00AA55"));
+        QCOMPARE(rect->pen().color().rgb(), QColor("#00AA55").rgb());
+        QCOMPARE(rect->pen().color().alpha(), 100);
+        QCOMPARE(pin->canvas->tool_controller->ctx.color.rgb(), QColor("#00AA55").rgb());
+    }
+
+    // The toolbar shows a tool's width and opacity rounded, as the capture window does.
+    void aToolsStyleIsRoundedOntoThePinToolbar() {
+        const auto restore = qScopeGuard([this] { config_->reset_tool("rect"); });
+        config_->update_settings("rect", {{"stroke_width", 6.6}, {"opacity", 0.5}});
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *toolbar = pin->toolbar;
+        toolbar->select_tool("rect");
+        QVERIFY(close_to(pin->canvas->tool_controller->ctx.stroke_width, 6.6));
+        QCOMPARE(toolbar->shape_panel->current_size, 7);
+        QCOMPARE(toolbar->shape_panel->current_opacity, 128);
+    }
+
+    // Hiding the toolbar leaves the tool as the cursor button does.
+    void hidingThePinToolbarLeavesTheTool() {
+        auto *pin = make_pin(QSize(300, 200));
+        auto *selection = give_text(pin, {{box(10, 10, 80, 20), "hello", 0.9}});
+        QVERIFY(selection && selection->is_active());
+        pin->show();
+        pin->toggle_toolbar();
+        auto *toolbar = pin->toolbar;
+        toolbar->select_tool("pen");
+        QVERIFY(pin->canvas->is_editing());
+        QVERIFY(!selection->is_active());
+        pin->toggle_toolbar();
+        QVERIFY(!toolbar->isVisible());
+        QVERIFY(!pin->canvas->is_editing());
+        QVERIFY(!toolbar->current_tool);
+        QVERIFY(!toolbar->paint_panel->isVisible());
+        QVERIFY(selection->is_active());
+    }
+
+    // Esc leaves the tool as its button does: the panels close and text selection comes back,
+    // whether or not anything was drawn or selected.
+    void escLeavesTheToolLikeItsButtonInThePin() {
+        auto *pin = make_pin(QSize(300, 200));
+        auto *selection = give_text(pin, {{box(10, 10, 80, 20), "hello", 0.9}});
+        QVERIFY(selection && selection->is_active());
+        pin->show();
+        pin->toggle_toolbar();
+        auto *toolbar = pin->toolbar;
+        QVERIFY(toolbar && toolbar->isVisible());
+        const QList<QPair<QString, std::function<QWidget *()>>> tools{
+            {"pen", [toolbar] { return toolbar->paint_panel; }},
+            {"number", [toolbar] { return toolbar->number_panel; }},
+        };
+        for (const auto &[tool, panel_of] : tools) {
+            toolbar->select_tool(tool);
+            QVERIFY(pin->canvas->is_editing());
+            QVERIFY(panel_of() && panel_of()->isVisible());
+            QVERIFY(!selection->is_active());
+            press_key(pin, Qt::Key_Escape);
+            QVERIFY2(!pin->canvas->is_editing(), qPrintable(tool));
+            QVERIFY2(!panel_of()->isVisible(), qPrintable(tool));
+            QVERIFY2(selection->is_active(), qPrintable(tool));
+            QVERIFY(!toolbar->current_tool);
+        }
     }
 
     // Translating a pin recognizes its text first, then fills the translation window beside it;

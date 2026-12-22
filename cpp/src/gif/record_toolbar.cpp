@@ -6,11 +6,11 @@
 #include "core/ui_theme.h"
 #include "gif/_widgets.h"
 #include "settings/tool_settings.h"
-#include "tools/controller.h"
 #include "ui/arrow_settings_panel.h"
 #include "ui/base_settings_panel.h"
 #include "ui/dialogs.h"
 #include "ui/fluent_lite/fluent_lite.h"
+#include "ui/number_settings_panel.h"
 #include "ui/paint_settings_panel.h"
 #include "ui/shape_settings_panel.h"
 #include "ui/text_settings_panel.h"
@@ -52,6 +52,7 @@ const DrawTool DRAW_TOOLS[] = {
     {"rect", "方框.svg", "矩形"},
     {"ellipse", "圆框.svg", "椭圆"},
     {"arrow", "箭头.svg", "箭头"},
+    {"number", "序号.svg", "序号"},
     {"text", "文字.svg", "文字"},
     {"eraser", "橡皮.svg", "橡皮擦"},
 };
@@ -102,7 +103,7 @@ void RecordToolbar::paintEvent(QPaintEvent *) { paint_rounded_panel(this); }
 
 std::vector<QWidget *> RecordToolbar::unique_panels() const {
     std::vector<QWidget *> panels;
-    for (QWidget *panel : std::initializer_list<QWidget *>{paint_panel, shape_panel, arrow_panel, text_panel})
+    for (QWidget *panel : std::initializer_list<QWidget *>{paint_panel, shape_panel, arrow_panel, number_panel, text_panel})
         if (panel) panels.push_back(panel);
     return panels;
 }
@@ -119,6 +120,7 @@ void RecordToolbar::apply_scale() {
     if (paint_panel) paint_panel->apply_scale();
     if (shape_panel) shape_panel->apply_scale();
     if (arrow_panel) arrow_panel->apply_scale();
+    if (number_panel) number_panel->apply_scale();
     if (text_panel) text_panel->apply_scale();
     adjustSize();
     reposition_panels();
@@ -361,6 +363,15 @@ void RecordToolbar::init_settings_panels() {
     connect(arrow_panel, &ArrowSettingsPanel::draw_mode_changed, this, &RecordToolbar::on_arrow_draw_mode_changed);
     arrow_panel->hide();
 
+    number_panel = new NumberSettingsPanel;
+    prepare_panel(number_panel);
+    connect(number_panel, &BaseSettingsPanel::color_changed, this, &RecordToolbar::color_changed);
+    connect(number_panel, &BaseSettingsPanel::size_changed, this, &RecordToolbar::width_changed);
+    connect(number_panel, &BaseSettingsPanel::opacity_changed, this, &RecordToolbar::opacity_changed);
+    connect(number_panel, &NumberSettingsPanel::next_number_changed, this, &RecordToolbar::number_next_changed);
+    connect(number_panel, &NumberSettingsPanel::style_changed, this, &RecordToolbar::number_style_changed);
+    number_panel->hide();
+
     text_panel = new TextSettingsPanel;
     prepare_panel(text_panel);
     connect(text_panel, &TextSettingsPanel::color_changed, this, &RecordToolbar::color_changed);
@@ -370,32 +381,16 @@ void RecordToolbar::init_settings_panels() {
     connect(text_panel, &TextSettingsPanel::shadow_changed, this, &RecordToolbar::on_text_shadow_changed);
     text_panel->hide();
 
+    // Hover popups open away from the toolbar.
+    for (QWidget *panel : unique_panels()) panel->setProperty("owner_toolbar", QVariant::fromValue<QWidget *>(this));
     panel_map_ = {
         {"pen", paint_panel},
         {"rect", shape_panel},
         {"ellipse", shape_panel},
         {"arrow", arrow_panel},
+        {"number", number_panel},
         {"text", text_panel},
     };
-    text_menu = text_panel;
-
-    load_saved_settings();
-}
-
-void RecordToolbar::load_saved_settings() {
-    try {
-        if (auto *pen_settings = config_->get_tool_settings("pen")) {
-            paint_panel->set_line_style(pen_settings->get("line_style", "solid").toString());
-            paint_panel->set_draw_mode(pen_settings->get("draw_mode", "freehand").toString());
-        }
-        if (auto *arrow_settings = config_->get_tool_settings("arrow")) {
-            arrow_panel->set_arrow_style(arrow_settings->get("arrow_style", "single").toString());
-            arrow_panel->set_draw_mode(arrow_settings->get("draw_mode", "single").toString());
-        }
-        text_panel->load_from_config();
-    } catch (const std::exception &e) {
-        log_exception(e, T("加载绘制工具设置"));
-    }
 }
 
 void RecordToolbar::on_arrow_style_changed(const QString &style) {
@@ -425,12 +420,14 @@ void RecordToolbar::on_arrow_draw_mode_changed(const QString &mode) {
 }
 
 void RecordToolbar::on_line_style_changed(const QString &style) {
-    try {
-        const QString tool_id = current_tool_.value_or("pen");
-        if (tool_id == "rect" || tool_id == "ellipse") config_->update_settings(tool_id, {{"line_style", style}});
-        else if (tool_id == "pen") config_->update_settings("pen", {{"line_style", style}});
-    } catch (const std::exception &e) {
-        log_exception(e, T("保存线条样式"));
+    if (!temporary_edit_active) {
+        try {
+            const QString tool_id = current_tool_.value_or("pen");
+            if (tool_id == "rect" || tool_id == "ellipse") config_->update_settings(tool_id, {{"line_style", style}});
+            else if (tool_id == "pen") config_->update_settings("pen", {{"line_style", style}});
+        } catch (const std::exception &e) {
+            log_exception(e, T("保存线条样式"));
+        }
     }
     emit line_style_changed(style);
 }
@@ -500,9 +497,13 @@ void RecordToolbar::position_panel(QWidget *panel) {
 }
 
 void RecordToolbar::show_panel_for_tool(const QString &tool_id) {
-    hide_all_panels();
+    close_option_menu();
+    // The panel that stays is not hidden first: a separate top-level window hidden and shown again flickers.
     QWidget *panel = panel_map_.value(tool_id);
+    for (auto *other : unique_panels())
+        if (other != panel) other->hide();
     if (!panel) return;
+    refill_panel_from_settings(tool_id);
     panel->show();
     panel->raise();
     position_panel(panel);
@@ -544,7 +545,7 @@ bool RecordToolbar::select_tool(const QString &tool_id) {
     if (current_tool_ == tool_id) return true;
     current_tool_ = tool_id;
     update_tool_checked();
-    show_panel_for_tool(tool_id);
+    // The window activates the tool and then shows its panel.
     emit tool_selected(tool_id);
     return true;
 }
@@ -559,33 +560,17 @@ void RecordToolbar::highlight_tool(const std::optional<QString> &tool_id) {
     if (!current_tool_) hide_all_panels();
 }
 
-void RecordToolbar::sync_from_controller(const ToolController &tool_controller) {
-    const auto &ctx = tool_controller.ctx;
-    const int width = static_cast<int>(ctx.stroke_width);
-    const int opacity = static_cast<int>(ctx.opacity * 255);
-    for (auto *panel : {static_cast<BaseSettingsPanel *>(paint_panel), static_cast<BaseSettingsPanel *>(shape_panel)}) {
-        panel->set_color(ctx.color);
-        panel->set_size(width);
-        panel->set_opacity(opacity);
+void RecordToolbar::restore_active_tool_state(const QString &tool_id, const ToolContext *ctx, QGraphicsScene *scene) {
+    set_temporary_edit_active(false);
+    if (current_tool_ != tool_id) {
+        hide_all_panels();
+        return;
     }
-    arrow_panel->set_color(ctx.color);
-    arrow_panel->set_size(width);
-    arrow_panel->set_opacity(opacity);
+    if (ctx) show_style(tool_id, *ctx, scene);
+    show_panel_for_tool(tool_id);
 }
 
 // ── External API ──
-
-void RecordToolbar::set_stroke_width(int width) {
-    paint_panel->set_size(width);
-    shape_panel->set_size(width);
-    arrow_panel->set_size(width);
-}
-
-void RecordToolbar::set_opacity(int opacity_255) {
-    paint_panel->set_opacity(opacity_255);
-    shape_panel->set_opacity(opacity_255);
-    arrow_panel->set_opacity(opacity_255);
-}
 
 void RecordToolbar::set_elapsed(double seconds) {
     const int whole = static_cast<int>(seconds);

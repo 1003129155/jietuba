@@ -1,4 +1,5 @@
 #include "canvas/items/watermark_item.h"
+#include "canvas/layers.h"
 #include "canvas/scene.h"
 #include "canvas/selection_model.h"
 #include "core/constants.h"
@@ -350,8 +351,12 @@ WatermarkItem::WatermarkItem(const QString &template_text, const WatermarkStyle 
 
 WatermarkItem *WatermarkItem::find(QGraphicsScene *scene) {
     if (!scene) return nullptr;
+    const auto *canvas = dynamic_cast<CanvasScene *>(scene);
+    const auto *layers = canvas ? canvas->layers : nullptr;
+    const quint64 layer = layers ? layers->current_layer() : 0;
+    if (layers && !layer) return nullptr;
     for (auto *item : scene->items())
-        if (auto *watermark = dynamic_cast<WatermarkItem *>(item)) return watermark;
+        if (auto *watermark = dynamic_cast<WatermarkItem *>(item); watermark && (!layers || item_layer(watermark) == layer)) return watermark;
     return nullptr;
 }
 

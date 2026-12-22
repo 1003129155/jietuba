@@ -69,6 +69,10 @@ public:
     bool set_visual_opacity(qreal) override;
     std::optional<qreal> get_stroke_width() const override;
     std::optional<qreal> get_visual_opacity() const override;
+    bool set_color(const QColor &) override;
+    bool set_line_style(const QString &) override;
+    std::optional<QColor> get_color() const override { return pen().color(); }
+    std::optional<QString> get_line_style() const override;
 protected:
     void hoverEnterEvent(QGraphicsSceneHoverEvent *e) override { hover_enter(e); }
     void hoverMoveEvent(QGraphicsSceneHoverEvent *e) override { hover_move(e); }

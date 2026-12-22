@@ -50,6 +50,9 @@ public:
     ~HotkeyLineEdit() override;
     // The key press entry shared with the handler.
     void capture_key(QKeyEvent *event);
+    // No input method: its text would skip capture_key. QLineEdit answers this itself, so clearing
+    // WA_InputMethodEnabled has no effect.
+    QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
 protected:
     void keyPressEvent(QKeyEvent *event) override { capture_key(event); }
     void keyReleaseEvent(QKeyEvent *event) override;

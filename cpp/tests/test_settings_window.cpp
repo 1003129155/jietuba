@@ -1324,7 +1324,7 @@ private slots:
         const QJsonArray defaults{entry("screenshot", SHOW), entry("delayed_screenshot", SHOW), entry("screen_recording", SHOW), entry("clipboard", SHOW),
                                   entry("translation", SHOW), entry("screen_annotation", SHOW), entry("pin_clipboard", HIDE), entry("capture_ocr", HIDE),
                                   entry("capture_translate", HIDE), entry("capture_scan_code", HIDE), entry("capture_long_screenshot", HIDE),
-                                  entry("capture_pin", HIDE), line, entry("global_hotkeys_disabled", SHOW), entry("pause_hotkeys_in_games", SHOW),
+                                  entry("capture_pin", HIDE), entry("collage", HIDE), line, entry("global_hotkeys_disabled", SHOW), entry("pause_hotkeys_in_games", SHOW),
                                   entry("clipboard_monitor", SHOW), entry("ocr_copy_directly", WHEN_ON), entry("barcode_copy_directly", WHEN_ON), line,
                                   entry("pins", SHOW)};
         QCOMPARE(default_layout(), defaults);
@@ -1340,7 +1340,7 @@ private slots:
                                 entry("screenshot", "sometimes"), QJsonValue(SEPARATOR), QJsonArray{"screenshot"}};
         const QJsonArray expected{line, entry("pins", SHOW), line, line, entry("translation", SHOW), entry("screen_annotation", SHOW),
                                   entry("pin_clipboard", HIDE), entry("capture_ocr", HIDE), entry("capture_translate", HIDE), entry("capture_scan_code", HIDE),
-                                  entry("capture_long_screenshot", HIDE), entry("capture_pin", HIDE), entry("clipboard_monitor", WHEN_ON),
+                                  entry("capture_long_screenshot", HIDE), entry("capture_pin", HIDE), entry("collage", HIDE), entry("clipboard_monitor", WHEN_ON),
                                   entry("ocr_copy_directly", WHEN_ON), entry("barcode_copy_directly", WHEN_ON), entry("global_hotkeys_disabled", WHEN_ON),
                                   entry("pause_hotkeys_in_games", SHOW), entry("screenshot", SHOW), entry("delayed_screenshot", SHOW),
                                   entry("screen_recording", SHOW), entry("clipboard", SHOW)};
@@ -1420,7 +1420,7 @@ private slots:
         });
         QCOMPARE(tray_layout::click_actions(),
                  (QStringList{"none", "screenshot", "delayed_screenshot", "screen_recording", "clipboard", "translation", "screen_annotation", "pin_clipboard",
-                              "capture_ocr", "capture_translate", "capture_scan_code", "capture_long_screenshot", "capture_pin", "toggle_pins", "settings"}));
+                              "capture_ocr", "capture_translate", "capture_scan_code", "capture_long_screenshot", "capture_pin", "collage", "toggle_pins", "settings"}));
         QCOMPARE(tray_layout::click_action_text("none"), settings_tr("No Action"));
         QCOMPARE(tray_layout::click_action_text("capture_ocr"), tray_layout::item_text("capture_ocr"));
         SettingsDialog dialog(config_, config_->get_hotkey());
@@ -1572,6 +1572,27 @@ private slots:
         settings.sync();
         QSettings reopened(settings.fileName(), QSettings::IniFormat);
         QCOMPARE(ToolSettingsManager(reopened).get_global_hotkeys("fullscreen_capture").last(), QString("f12"));
+    }
+
+    // The collage window's hotkey is the row after the full-screen capture's and starts empty; the slots round-trip
+    // and are carried over with the other settings.
+    void collageHotkeysStartEmptyAndRoundTrip() {
+        QSettings settings(dir_.filePath("collage-keys.ini"), QSettings::IniFormat);
+        settings.clear();
+        ToolSettingsManager config(settings);
+        QCOMPARE(config.get_global_hotkeys("collage"), QStringList({"", "", "", ""}));
+        SettingsDialog dialog(&config, config.get_hotkey());
+        const auto edits = slots_of(dialog, "collage_hotkey_edit");
+        QCOMPARE(texts_of(edits), QStringList({"", "", "", ""}));
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/collage_hotkey"));
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/collage_hotkey_4"));
+        edits[0]->setText("ctrl+alt+j");
+        edits[2]->setText("f11");
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config.get_global_hotkeys("collage"), QStringList({"ctrl+alt+j", "", "f11", ""}));
+        settings.sync();
+        QSettings reopened(settings.fileName(), QSettings::IniFormat);
+        QCOMPARE(ToolSettingsManager(reopened).get_global_hotkeys("collage").first(), QString("ctrl+alt+j"));
     }
 
     // "Click Away to Start New Text" starts off, sits with the annotation switches, is saved from the page and reset with it.
@@ -3848,22 +3869,34 @@ private slots:
                     QVERIFY(page->findChild<WelcomeToggleSwitch *>("autoUpdateSwitch")->isVisible());
                 }
                 const QString where = QString("%1 %2%%3").arg(lang).arg(percent).arg(store ? ", Store" : "");
-                const QString out = qEnvironmentVariable("JIETUBA_SETTINGS_SHOTS");
-                if (!out.isEmpty() && percent == 100) QVERIFY(wizard.grab().save(QDir(out).filePath(QString("finish_%1%2.png").arg(lang, store ? "_store" : ""))));
-                // A layout given less than it needs squeezes its cards and cuts their texts.
                 auto *panel = page->findChild<QFrame *>("ContentPanel");
                 QVERIFY(panel);
-                const int needed = panel->layout()->totalHeightForWidth(panel->width());
-                if (needed > panel->height()) problems << QString("%1: cards need %2, panel has %3").arg(where).arg(needed).arg(panel->height());
-                for (auto *label : page->findChildren<QLabel *>()) {
-                    if (!label->isVisible()) continue;
-                    if (!page->rect().contains(QRect(label->mapTo(page, QPoint()), label->size()))) problems << QString("%1: %2 leaves the page").arg(where, label->text());
-                    const int height = label->wordWrap() ? label->heightForWidth(label->width()) : label->sizeHint().height();
-                    if (label->height() < height)
-                        problems << QString("%1: %2 needs height %3, has %4 at width %5").arg(where, label->text()).arg(height).arg(label->height()).arg(label->width());
-                    if (!label->wordWrap() && label->width() < label->sizeHint().width())
-                        problems << QString("%1: %2 needs width %3, has %4").arg(where, label->text()).arg(label->sizeHint().width()).arg(label->width());
+                // A layout given less than it needs squeezes its cards and cuts their texts.
+                const auto find_problems = [&] {
+                    QStringList found;
+                    const int needed = panel->layout()->totalHeightForWidth(panel->width());
+                    if (needed > panel->height()) found << QString("%1: cards need %2, panel has %3").arg(where).arg(needed).arg(panel->height());
+                    for (auto *label : page->findChildren<QLabel *>()) {
+                        if (!label->isVisible()) continue;
+                        if (!page->rect().contains(QRect(label->mapTo(page, QPoint()), label->size()))) found << QString("%1: %2 leaves the page").arg(where, label->text());
+                        const int height = label->wordWrap() ? label->heightForWidth(label->width()) : label->sizeHint().height();
+                        if (label->height() < height)
+                            found << QString("%1: %2 needs height %3, has %4 at width %5").arg(where, label->text()).arg(height).arg(label->height()).arg(label->width());
+                        if (!label->wordWrap() && label->width() < label->sizeHint().width())
+                            found << QString("%1: %2 needs width %3, has %4").arg(where, label->text()).arg(label->sizeHint().width()).arg(label->width());
+                    }
+                    return found;
+                };
+                // The Store page's text comes from a thread and a wrapped text takes a second layout
+                // pass for its height, so the layout settles a few event loops after the state shows.
+                QStringList found = find_problems();
+                for (int waited = 0; !found.isEmpty() && waited < 2000; waited += 20) {
+                    QTest::qWait(20);
+                    found = find_problems();
                 }
+                problems << found;
+                const QString out = qEnvironmentVariable("JIETUBA_SETTINGS_SHOTS");
+                if (!out.isEmpty() && percent == 100) QVERIFY(wizard.grab().save(QDir(out).filePath(QString("finish_%1%2.png").arg(lang, store ? "_store" : ""))));
                 wizard.hide();
             }
         }
@@ -5035,6 +5068,26 @@ private slots:
             for (const auto &[other_key, other] : dialog.inapp_edits)
                 if (other_key != key && dialog.inapp_groups.value(other_key) == "screenshot") QVERIFY2(other->text() != value, qPrintable(other_key));
         }
+    }
+
+    // 截图里「加入拼图」的键排在截图组，默认 Alt+D 不和任何别的键重复，改键后存得住、能导入。
+    void theCollageKeySitsInTheScreenshotGroupWithAnUnclaimedDefault() {
+        const auto restore = qScopeGuard([this] { config_->set_inapp_shortcut("inapp_collage", "alt+d"); });
+        QCOMPARE(config_->get_inapp_shortcut("inapp_collage"), QString("alt+d"));
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        auto *group = group_titled(dialog, i18n_tr("Screenshot Window", "ShortcutTabs"));
+        QVERIFY(group);
+        auto *edit = dialog.inapp_edit("inapp_collage");
+        QVERIFY(edit);
+        QVERIFY(group->isAncestorOf(edit));
+        QCOMPARE(edit->text(), QString("alt+d"));
+        QCOMPARE(dialog.inapp_groups.value("inapp_collage"), QString("screenshot"));
+        for (const auto &[other_key, other] : dialog.inapp_edits)
+            if (other_key != "inapp_collage") QVERIFY2(other->text().toLower() != "alt+d", qPrintable(other_key));
+        edit->setText("ctrl+f7");
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config_->get_inapp_shortcut("inapp_collage"), QString("ctrl+f7"));
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("inapp/inapp_collage"));
     }
 
     void undoAndRedoBelongToAnnotationTools() {
@@ -6477,7 +6530,7 @@ private slots:
                 dialog.show();
                 QApplication::processEvents();
                 const auto where = QString("%1 at %2%%").arg(code).arg(percent);
-                for (const char *function : {"screenshot", "pin_clipboard", "clipboard", "translation", "screen_annotation", "fullscreen_capture"}) {
+                for (const char *function : {"screenshot", "pin_clipboard", "clipboard", "translation", "screen_annotation", "fullscreen_capture", "collage"}) {
                     auto *strip = dialog.attr<HotkeyChipStrip>(QString(function) + "_hotkey_strip");
                     auto *button = dialog.attr<QToolButton>(QString(function) + "_hotkey_button");
                     auto *row = strip->parentWidget();

@@ -6,8 +6,10 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QPainter>
+#include <QPointer>
 #include <QTimer>
 #include <QUuid>
+#include <QWidget>
 #include <QWindowsMimeConverter>
 #include <algorithm>
 #include <windows.h>
@@ -20,6 +22,24 @@ namespace {
 const QString IMAGE_MIME = QStringLiteral("application/x-qt-image");
 // The preview lets the place it will land show through.
 constexpr double PREVIEW_OPACITY = 0.8;
+
+std::function<Qt::DropAction(QDrag *)> test_drag_loop;
+std::function<void()> test_drag_cancel;
+
+// Holds a close of the window a drag starts from: closing destroys its native window, and at the drop Qt's Windows
+// drag source still sends the mouse release to that window.
+class CloseAfterDrag : public QObject {
+public:
+    bool requested = false;
+
+protected:
+    bool eventFilter(QObject *, QEvent *event) override {
+        if (event->type() != QEvent::Close) return false;
+        requested = true;
+        event->ignore();
+        return true;
+    }
+};
 
 QPixmap translucent(const QPixmap &pixmap) {
     QPixmap result(pixmap.size());
@@ -158,8 +178,27 @@ Qt::DropAction exec_drag_out(QObject *source, DragOutMimeData *data, const QPixm
         drag->setPixmap(translucent(preview));
         drag->setHotSpot(hot_spot);
     }
-    const Qt::DropAction action = drag->exec(Qt::CopyAction, Qt::CopyAction);
+    auto *widget = qobject_cast<QWidget *>(source);
+    const QPointer<QWidget> window = widget ? widget->window() : nullptr;
+    CloseAfterDrag hold;
+    if (window) window->installEventFilter(&hold);
+    const Qt::DropAction action = test_drag_loop ? test_drag_loop(drag) : drag->exec(Qt::CopyAction, Qt::CopyAction);
     drag->deleteLater();
+    if (window) {
+        window->removeEventFilter(&hold);
+        // Queued, so the caller finishes its own drag state first.
+        if (hold.requested) QMetaObject::invokeMethod(window, &QWidget::close, Qt::QueuedConnection);
+    }
     return action;
+}
+
+void cancel_drag_out() {
+    if (test_drag_cancel) test_drag_cancel();
+    else QDrag::cancel();
+}
+
+void set_drag_loop_for_test(std::function<Qt::DropAction(QDrag *)> loop, std::function<void()> cancel) {
+    test_drag_loop = std::move(loop);
+    test_drag_cancel = std::move(cancel);
 }
 }

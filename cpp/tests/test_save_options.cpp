@@ -373,6 +373,61 @@ private slots:
         QCOMPARE(SaveService::encode_image(image, "PDF", low).size(), SaveService::encode_image(image, "PDF", high).size());
     }
 
+    // JPG and BMP have no alpha, and their writers keep a transparent pixel's raw colour (black). What is transparent is saved
+    // on white, whichever memory format the image has; PNG and WebP keep the alpha.
+    void transparentAreasAreSavedOnWhiteWhereTheFormatHasNoAlpha() {
+        // Left third translucent pink, middle opaque blue, right third transparent. Pink (230,80,140) at alpha 128 over white is
+        // ((c * 128 + 255 * 127) / 255) per channel = (242,167,197).
+        const auto near_colour = [](const QColor &actual, int red, int green, int blue, int tolerance) {
+            return qAbs(actual.red() - red) <= tolerance && qAbs(actual.green() - green) <= tolerance && qAbs(actual.blue() - blue) <= tolerance;
+        };
+        for (const auto memory_format : {QImage::Format_ARGB32, QImage::Format_ARGB32_Premultiplied}) {
+            QImage image(48, 16, memory_format);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            painter.fillRect(0, 0, 16, 16, QColor(230, 80, 140, 128));
+            painter.fillRect(16, 0, 16, 16, QColor(20, 40, 200));
+            painter.end();
+            for (const auto &[format, tolerance] : {std::pair<const char *, int>{"BMP", 2}, {"JPG", 6}}) {
+                const auto saved = QImage::fromData(SaveService::encode_image(image, format, with_quality(100)), format);
+                QVERIFY2(!saved.isNull() && saved.size() == image.size(), format);
+                QVERIFY2(near_colour(saved.pixelColor(8, 8), 242, 167, 197, tolerance), format);
+                QVERIFY2(near_colour(saved.pixelColor(24, 8), 20, 40, 200, tolerance), format);
+                QVERIFY2(near_colour(saved.pixelColor(40, 8), 255, 255, 255, tolerance), format);
+            }
+            const auto png = QImage::fromData(SaveService::encode_image(image, "PNG", {}), "PNG");
+            QCOMPARE(png.pixelColor(40, 8).alpha(), 0);
+            QVERIFY(qAbs(png.pixelColor(8, 8).alpha() - 128) <= 1);
+            QCOMPARE(QImage::fromData(SaveService::encode_image(image, "WEBP", with_quality(100)), "WEBP").pixelColor(40, 8).alpha(), 0);
+        }
+        // The file written is the encoded bytes, and an opaque image is encoded as it was before.
+        QImage translucent(48, 16, QImage::Format_ARGB32);
+        translucent.fill(Qt::transparent);
+        const auto path = dir_.filePath("transparent.jpg");
+        QVERIFY(SaveService::save_qimage_to_path(translucent, path, "JPG", with_quality(100)));
+        QVERIFY(near_colour(QImage(path).pixelColor(24, 8), 255, 255, 255, 2));
+        const auto opaque = screenshot_like();
+        QCOMPARE(SaveService::encode_image(opaque.convertToFormat(QImage::Format_ARGB32), "JPG", with_quality(80)), SaveService::encode_image(opaque, "JPG", with_quality(80)));
+    }
+
+    void highDpiPinsFillTheSavedImageWhenFlattened() {
+        QImage image(96, 64, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        painter.fillRect(48, 32, 48, 32, Qt::blue);
+        painter.end();
+        for (double ratio : {1.25, 1.5, 2.0}) {
+            image.setDevicePixelRatio(ratio);
+            for (const char *format : {"JPG", "BMP"}) {
+                const auto saved = QImage::fromData(SaveService::encode_image(image, format, with_quality(100)), format);
+                QCOMPARE(saved.size(), image.size());
+                QVERIFY(saved.pixelColor(8, 8).red() > 250);
+                const auto corner = saved.pixelColor(95, 63);
+                QVERIFY(corner.red() < 5 && corner.blue() > 250);
+            }
+        }
+    }
+
     void saveToPathWritesWhatEncodeImageReturns() {
         const auto image = screenshot_like();
         for (const auto level : {SaveOptions::PngCompression::Low, SaveOptions::PngCompression::High}) {
@@ -542,17 +597,18 @@ private slots:
     // A page's rows are flattened on their own, onto white, as they are in the whole image.
     void aPageOfRowsFlattensLikeTheWholeImage() {
         QImage image(3, 4, QImage::Format_ARGB32);
+        image.setDevicePixelRatio(2);
         for (int y = 0; y < 4; ++y)
             for (int x = 0; x < 3; ++x) image.setPixel(x, y, qRgba(60 * y, 80 * x, 200, y == 2 ? 0 : 255));
-        const auto band = SaveService::flatten_for_pdf(image, 1, 2);
+        const auto band = SaveService::flatten_on_white(image, 1, 2);
         QCOMPARE(band.size(), QSize(3, 2));
         QCOMPARE(band.format(), QImage::Format_RGB32);
-        QCOMPARE(band, SaveService::flatten_for_pdf(image).copy(0, 1, 3, 2));
+        QCOMPARE(band, SaveService::flatten_on_white(image).copy(0, 1, 3, 2));
         QCOMPARE(band.pixel(0, 0), qRgb(60, 0, 200));
         QCOMPARE(band.pixel(1, 1), qRgb(255, 255, 255));
         QImage opaque(3, 4, QImage::Format_RGB888);
         opaque.fill(QColor(10, 20, 30));
-        const auto last_row = SaveService::flatten_for_pdf(opaque, 3, 1);
+        const auto last_row = SaveService::flatten_on_white(opaque, 3, 1);
         QCOMPARE(last_row.size(), QSize(3, 1));
         QCOMPARE(last_row.format(), QImage::Format_RGB32);
         QCOMPARE(last_row.pixel(2, 0), qRgb(10, 20, 30));

@@ -1,4 +1,5 @@
 #pragma once
+#include "ui/drawing_panel_host.h"
 #include "ui/toolbar_layout.h"
 #include <QAbstractButton>
 #include <QColor>
@@ -17,6 +18,7 @@ class QScreen;
 namespace jietuba {
 class ArrowSettingsPanel;
 class BusyRing;
+class CanvasView;
 class CursorManager;
 class MosaicSettingsPanel;
 class NumberSettingsPanel;
@@ -79,7 +81,7 @@ protected:
 };
 
 // Capture toolbar.
-class Toolbar : public QWidget {
+class Toolbar : public QWidget, public DrawingPanelHost {
     Q_OBJECT
 public:
     // 100% base sizes; the overall scale comes from core/ui_scale.
@@ -108,14 +110,14 @@ public:
     // Recomputes sizes, layout and position. Only sizes change: tool, checked state and panel values stay.
     void apply_scale();
     // Creates only the requested panel; routine hide/scale operations keep others absent.
-    QWidget *ensure_panel_for_tool(const QString &tool_id);
+    QWidget *ensure_panel_for_tool(const QString &tool_id) override;
     void edit_watermark_text();
     // Shows the watermark on the image in the panel, expanded at the watermark's own time.
     void show_watermark(const QString &template_text, const QDateTime &when);
-    // A temporary edit of the selected item only; must not save new-item defaults.
-    void set_temporary_edit_active(bool active);
-    // Restores the active tool's full default panel after a selection ends.
-    void restore_active_tool_state(const QString &tool_id, const ToolContext *ctx = nullptr, QGraphicsScene *scene = nullptr);
+    // The tool's colour, width and opacity on the panels, and the number tool's next value, with
+    // signals blocked so they do not come back as style changes.
+    void show_tool_style(const QString &tool_id, const ToolContext &ctx, QGraphicsScene *scene);
+    void restore_active_tool_state(const QString &tool_id, const ToolContext *ctx = nullptr, QGraphicsScene *scene = nullptr) override;
     // Mouse clicks opt into toggling back to the cursor; keyboard shortcuts are idempotent.
     void select_tool(const QString &tool_id, bool toggle = false);
     void hide_all_panels();
@@ -128,46 +130,35 @@ public:
     // The translate button and its panel follow session from now on, and the panel's choices go to
     // it; the capture and the pin each bind their own, once.
     void bind_translation(OverlayTranslationSession *session);
+    // The style panels drive view's tool and selection from now on, for as long as view lives: an
+    // annotation selected while another tool draws takes a style alone. The host keeps tool
+    // switches, undo and its own buttons.
+    void bind_canvas(CanvasView *view);
     TranslationPanel *ensure_translation_panel();
     // The translation is still being worked on: a ring goes around the translate button.
     void set_translation_busy(bool busy);
     // Paragraphs translated out of total: the ring fills as they come in; 0 in all turns it.
     void set_translation_progress(int done, int total);
-    // Shows the tool's panel, refilled from that tool's saved settings. Item-specific
-    // syncing after a selection must run after this.
-    void show_panel_for_tool(const QString &tool_id);
-    // Setters that update the panels without emitting.
-    void set_current_color(const QColor &color);
-    void set_stroke_width(int width);
-    void set_opacity(int opacity_255);
-    void set_number_next_value(int value);
+    void show_panel_for_tool(const QString &tool_id) override;
+    void set_current_color(const QColor &color) override;
     // Below the selection right-aligned, else above; owned by the screen under the selection's centre.
     void position_near_rect(const QRectF &rect, QWidget *parent_widget = nullptr);
 
     std::optional<QString> current_tool;
-    bool temporary_edit_active = false;
     QColor current_color = QColor(255, 0, 0);
     ToolbarDragHandle *drag_handle = nullptr;
     QPushButton *long_screenshot_btn = nullptr, *save_btn = nullptr, *quick_save_btn = nullptr, *upload_btn = nullptr, *screenshot_translate_btn = nullptr;
     QPushButton *text_recognize_btn = nullptr, *scan_code_btn = nullptr, *formula_recognize_btn = nullptr, *gif_btn = nullptr, *copy_btn = nullptr;
+    QPushButton *collage_btn = nullptr;
     QPushButton *pen_btn = nullptr, *highlighter_btn = nullptr, *mosaic_btn = nullptr, *spotlight_btn = nullptr;
     QPushButton *watermark_btn = nullptr, *arrow_btn = nullptr, *number_btn = nullptr, *rect_btn = nullptr;
     QPushButton *ellipse_btn = nullptr, *text_btn = nullptr, *eraser_btn = nullptr;
     QPushButton *undo_btn = nullptr, *redo_btn = nullptr, *cancel_btn = nullptr, *pin_btn = nullptr, *confirm_btn = nullptr;
     ToolbarMoreHandle *more_btn = nullptr;
     QHash<QString, QPushButton *> tool_buttons;
-    PaintSettingsPanel *paint_panel = nullptr;
-    ShapeSettingsPanel *shape_panel = nullptr;
-    ArrowSettingsPanel *arrow_panel = nullptr;
-    NumberSettingsPanel *number_panel = nullptr;
-    TextSettingsPanel *text_panel = nullptr;
-    MosaicSettingsPanel *mosaic_panel = nullptr;
     WatermarkSettingsPanel *watermark_panel = nullptr;
     TranslationPanel *translation_panel = nullptr;
     BusyRing *translation_busy_ring = nullptr;
-
-    // Unfolds the number panel's label and pointer part showing a selected number's state, or folds it.
-    void show_number_extras(const std::optional<QVariantMap> &state);
 signals:
     void tool_changed(const QString &tool_id);
     void save_clicked();
@@ -185,6 +176,7 @@ signals:
     void scan_code_clicked();
     void formula_recognize_clicked();
     void gif_record_clicked();
+    void collage_clicked();
     void color_changed(const QColor &color);
     void number_style_changed(const QString &style);
     void stroke_width_changed(int width);
@@ -201,8 +193,6 @@ signals:
     void mosaic_style_changed(const QString &style);
     void mosaic_block_size_changed(int block_size);
     void line_style_changed(const QString &style);
-    // Only for the highlighter, whose rect mode changes the cursor.
-    void highlighter_mode_changed(const QString &mode);
     // Applying the watermark (reusing an existing layer); style changes are
     // (WatermarkStyle field, value); text is a template with time placeholders.
     void watermark_requested();
@@ -224,9 +214,12 @@ protected:
     // Double-clicking the handle returns to automatic positioning and repositions at once.
     virtual void reset_auto_position();
     void set_manual_positioned(bool manual);
-    // Lays keys out in a row right of the handle, hiding every other button; the toolbar shrinks to fit.
+    // Lays keys out in a row right of the handle, or a column without one when vertical_, hiding every other
+    // button; the toolbar shrinks to fit.
     void arrange(const QStringList &keys);
     void sync_all_panels_position();
+    // The settings panels created so far.
+    QList<QWidget *> panels() const;
     // Shows the translation panel when a translation is shown and no tool's panel is in its
     // place; hides it otherwise.
     void sync_translation_panel();
@@ -234,7 +227,8 @@ protected:
     void sync_translation();
     // Same side as the toolbar (away from the selection) when there is room, else the other side.
     // Left-aligned with the toolbar; align_right for the "..." popup at the right end.
-    void sync_panel_position(QWidget *panel, bool align_right = false);
+    virtual void sync_panel_position(QWidget *panel, bool align_right = false);
+    void reposition_panel(QWidget *panel) override { sync_panel_position(panel); }
     // Tallest settings panel plus its gap, reserved when placing the toolbar.
     int max_panel_height() const;
     virtual void show_more_popup();
@@ -253,12 +247,13 @@ protected:
     QPoint drag_offset_;
     bool toolbar_below_selection_ = true;
     int btn_height_ = 0;
+    // A column of buttons; a subclass sets it before its reload_layout.
+    bool vertical_ = false;
 
 private:
     void apply_button_sizes();
     // Window attributes shared by the toolbar, its panels and the popup.
     void make_floating(QWidget *widget) const;
-    QList<QWidget *> panels() const;
     // The "..." and the popup have a gap between them, so closing waits a moment.
     void on_more_hover(bool hovering);
     // Created on first use: watermarks are rarely used, so building the toolbar skips it. It skips the

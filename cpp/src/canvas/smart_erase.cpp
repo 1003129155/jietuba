@@ -5,16 +5,13 @@
 
 namespace jietuba {
 namespace {
-// The solver never samples further than this from the hole, so only that window is handed over
-// (and converted, for formats it does not read directly).
-constexpr int DONOR_REACH = 512;
-
 bool is_cancelled(const void *context) { return static_cast<const std::atomic_bool *>(context)->load(std::memory_order_relaxed); }
 }
 
 SmartEraseResult smart_erase(const QImage &source, const QRect &rect, const QImage &mask, const std::atomic_bool *cancelled) {
     if (source.isNull() || rect.isEmpty() || !source.rect().contains(rect) || mask.size() != rect.size()) return {};
-    const QRect window = rect.adjusted(-DONOR_REACH, -DONOR_REACH, DONOR_REACH, DONOR_REACH).intersected(source.rect());
+    // Only the window it can sample is handed over (and converted, for formats it does not read directly).
+    const QRect window = rect.adjusted(-SMART_ERASE_REACH, -SMART_ERASE_REACH, SMART_ERASE_REACH, SMART_ERASE_REACH).intersected(source.rect());
     QImage converted;
     const QImage *pixels = &source;
     QRect area = window;

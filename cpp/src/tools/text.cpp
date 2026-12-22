@@ -32,7 +32,7 @@ bool TextTool::on_press(const QPointF &pos, Qt::MouseButton button, ToolContext 
     QColor bg_color(background_color);
     bg_color.setAlpha(background_opacity);
     item->set_background(background_enabled, bg_color, background_opacity);
-    ctx.scene->addItem(item);
+    ctx.scene->add_annotation(item);
     // No AddItemCommand here: the item is empty and the user may click away
     // without typing. TextItem.focusOutEvent commits it once it has content.
     item->setFocus();

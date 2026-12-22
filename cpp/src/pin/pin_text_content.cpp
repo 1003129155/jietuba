@@ -294,7 +294,8 @@ QThreadPool &workers() {
     return pool;
 }
 
-// Runs done on the application's thread while context lives.
+// Runs done on the application's thread while context lives. Callers move done and value in, so neither is
+// released on the worker thread when context is gone.
 template <typename Value> void deliver(const QPointer<QObject> &context, std::function<void(Value)> done, std::shared_ptr<Value> value) {
     QMetaObject::invokeMethod(qApp, [context, done = std::move(done), value] {
         if (context) done(std::move(*value));
@@ -339,12 +340,12 @@ PinTextContent::~PinTextContent() {
 void PinTextContent::build_async(const QString &text, const QString &html, bool formatted, QObject *context, std::function<void(std::unique_ptr<PinTextContent>)> done,
                                  bool page_pixmap) {
     QThread *const target = context->thread();
-    workers().start([text, html, formatted, page_pixmap, target, context = QPointer<QObject>(context), done = std::move(done)] {
+    workers().start([text, html, formatted, page_pixmap, target, context = QPointer<QObject>(context), done = std::move(done)]() mutable {
         auto content = std::make_shared<std::unique_ptr<PinTextContent>>(std::make_unique<PinTextContent>(text, html, formatted));
         // Converting a long page takes the UI thread a frame or more.
         if (page_pixmap) (*content)->page_pixmap_ = QPixmap::fromImage((*content)->page_);
         (*content)->document_->moveToThread(target);
-        deliver<std::unique_ptr<PinTextContent>>(context, done, content);
+        deliver<std::unique_ptr<PinTextContent>>(context, std::move(done), std::move(content));
     });
 }
 
@@ -355,13 +356,13 @@ QImage PinTextContent::render(const QSize &size, double device_pixel_ratio) cons
 void PinTextContent::render_async(const QSize &size, double device_pixel_ratio, QObject *context, std::function<void(QImage)> done) const {
     const auto source = source_;
     const quint64 ticket = ++source->latest;
-    workers().start([source, ticket, size, device_pixel_ratio, context = QPointer<QObject>(context), done = std::move(done)] {
+    workers().start([source, ticket, size, device_pixel_ratio, context = QPointer<QObject>(context), done = std::move(done)]() mutable {
         if (source->latest != ticket) return;
         QTextDocument document;
         load_text(document, source->text, source->html);
         document.setTextWidth(source->text_width);
         if (source->latest != ticket) return;
-        deliver<QImage>(context, done, std::make_shared<QImage>(draw_page(document, source->page, size, device_pixel_ratio)));
+        deliver<QImage>(context, std::move(done), std::make_shared<QImage>(draw_page(document, source->page, size, device_pixel_ratio)));
     });
 }
 }

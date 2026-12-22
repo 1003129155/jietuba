@@ -31,6 +31,8 @@ extern const LayoutProfile PIN;
 // Screen annotation: the drawing tools that need no captured image, plus pass-through, board, cursor
 // highlight, clearing, hiding and leaving. Leaving is always shown, so the overlay can always be closed from the toolbar.
 extern const LayoutProfile ANNOTATION;
+// Annotating in the collage window: the drawing tools alone; the window has its own copy, save and pin buttons.
+extern const LayoutProfile COLLAGE;
 const QStringList &setting_keys();
 const QStringList &default_order();
 QJsonArray default_layout(const LayoutProfile &profile = SCREENSHOT);

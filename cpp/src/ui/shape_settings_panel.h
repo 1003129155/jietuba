@@ -1,8 +1,6 @@
 #pragma once
 #include "ui/base_settings_panel.h"
 
-class QGraphicsItem;
-
 namespace jietuba {
 // Panel for rectangle and ellipse.
 class ShapeSettingsPanel : public BaseSettingsPanel, public LineStylePanel {
@@ -14,7 +12,6 @@ public:
     void init_ui() override;
     QString line_style() const override { return current_line_style; }
     void set_line_style(const QString &value) override;
-    void set_state_from_item(QGraphicsItem *item);
     QString current_line_style = "solid";
     PillComboBox *line_style_combo = nullptr;
 signals:

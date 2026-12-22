@@ -100,6 +100,32 @@ const QSet<QString> &LOCAL_SETTING_PATHS() {
 
 QSettings &SettingsStore::store(const QString &key) const { return LOCAL_SETTING_PATHS().contains(key) ? *local_ : *settings_; }
 
+namespace {
+// Whether stored, as read back from a settings file, is value. The INI file reads everything back as
+// text, so a number or a boolean stored earlier compares by its text.
+bool already_stored(const QVariant &stored, const QVariant &value) {
+    if (!stored.isValid() || !value.isValid()) return false;
+    if (stored.metaType() == value.metaType()) return stored == value;
+    if (stored.metaType().id() != QMetaType::QString) return false;
+    switch (value.metaType().id()) {
+    case QMetaType::Bool:
+    case QMetaType::Int:
+    case QMetaType::UInt:
+    case QMetaType::LongLong:
+    case QMetaType::ULongLong:
+        return stored.toString() == value.toString();
+    default:
+        return false;
+    }
+}
+}
+
+void SettingsStore::setValue(const QString &key, const QVariant &value) const {
+    auto &settings = store(key);
+    if (settings.contains(key) && already_stored(settings.value(key), value)) return;
+    settings.setValue(key, value);
+}
+
 void SettingsStore::rebind(QSettings &settings) {
     if (local_ == settings_) local_ = &settings;
     settings_ = &settings;
@@ -258,6 +284,7 @@ const std::vector<GlobalHotkeyFunction> &GLOBAL_HOTKEY_FUNCTIONS() {
         {"translation", "translation_hotkey", "app/translation_hotkey"},
         {"screen_annotation", "screen_annotation_hotkey", "app/screen_annotation_hotkey"},
         {"fullscreen_capture", "fullscreen_capture_hotkey", "app/fullscreen_capture_hotkey"},
+        {"collage", "collage_hotkey", "app/collage_hotkey"},
     };
     return functions;
 }

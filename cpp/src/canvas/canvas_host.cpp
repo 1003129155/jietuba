@@ -1,9 +1,12 @@
 #include "canvas/canvas_host.h"
+#include "ui/toolbar.h"
 #include <QGraphicsScene>
 #include <QGraphicsView>
 #include <QWidget>
 
 namespace jietuba {
+DrawingPanelHost *CanvasHost::drawing_panels() const { return canvas_toolbar(); }
+
 CanvasHost *canvas_host_of(QWidget *widget) {
     return widget ? dynamic_cast<CanvasHost *>(widget->window()) : nullptr;
 }

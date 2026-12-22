@@ -52,11 +52,15 @@ public:
     QList<DraggableRow *> rows() const;
     void clear();
     int content_height();
+signals:
+    // A drag ended with the rows in another order than it began with.
+    void reordered();
 private:
     void place(DraggableRow *row, int index);
     // The dragged row's slot is the number of other rows whose place has its centre above the pointer.
     void drag_row(DraggableRow *row, int global_y);
     QWidget *rows_widget_ = nullptr;
     QVBoxLayout *layout_ = nullptr;
+    QList<DraggableRow *> order_at_press_;
 };
 }

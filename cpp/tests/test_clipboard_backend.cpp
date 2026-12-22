@@ -1,6 +1,8 @@
 #include "clipboard_test_support.h"
 #include "save_dialog_answerer.h"
 #include "clipboard/controllers/clipboard_controller.h"
+#include "collage/collage_card.h"
+#include "collage/collage_window.h"
 #include "clipboard/ui/dialogs/manage_dialog.h"
 #include "clipboard/ui/windows/pin_window.h"
 #include "clipboard/ui/widgets/item_drag.h"
@@ -898,6 +900,66 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(ok.answered() == 1, 10000);
             QVERIFY(ok.texts.first().contains("not recorded"));
         }
+    }
+
+    // History images go into the collage at their stored size; a selection goes in the order it was
+    // picked, reversed when the multi-paste order says newest first. Writes the system clipboard.
+    void historyImagesGoToTheCollageInTheOrderTheyWerePicked() {
+        start_watching();
+        const auto red = record_image(solid(QSize(40, 30), Qt::red));
+        const auto blue = record_image(solid(QSize(20, 50), Qt::blue));
+        QVERIFY(red && blue);
+        ClipboardWindow window;
+        window.show();
+        QApplication::processEvents();
+        const auto close_collage = [] {
+            if (auto *collage = CollageWindow::existing()) {
+                collage->close();
+                if (auto *card = collage->card()) card->trigger(1);
+            }
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        };
+        const auto guard = qScopeGuard([&] {
+            close_collage();
+            env_.config->set_clipboard_multi_paste_order("oldest_first");
+        });
+        const auto sizes = [] {
+            QList<QSize> result;
+            if (auto *collage = CollageWindow::existing())
+                for (const auto &image : collage->document()->state().images) result << image.pixels.size();
+            return result;
+        };
+        const auto row_point = [&window](qint64 id) {
+            for (int row = 0; row < window.list_widget->count(); ++row)
+                if (window.list_widget->item(row)->data(Qt::UserRole).toLongLong() == id) return window.list_widget->visualItemRect(window.list_widget->item(row)).center();
+            return QPoint();
+        };
+        const auto add_marked = [&](qint64 first, qint64 second) {
+            window.toggle_item_mark(first);
+            window.toggle_item_mark(second);
+            MenuPicker picker("Add to Collage");
+            emit window.list_widget->customContextMenuRequested(row_point(first));
+            QVERIFY(picker.picked);
+            QVERIFY(!window.selection_manager->has_marks());
+        };
+        // One row: the picture as it was copied, not a thumbnail.
+        {
+            MenuPicker picker("Add to Collage");
+            emit window.list_widget->customContextMenuRequested(row_point(red->id));
+            QVERIFY(picker.picked);
+        }
+        QTRY_COMPARE(sizes(), (QList<QSize>{QSize(40, 30)}));
+        QCOMPARE(CollageWindow::existing()->document()->state().images[0].pixels.pixelColor(5, 5), QColor(Qt::red));
+        close_collage();
+        QVERIFY(!CollageWindow::existing());
+        // Picked blue first, then red: the first picked comes first.
+        env_.config->set_clipboard_multi_paste_order("oldest_first");
+        add_marked(blue->id, red->id);
+        QTRY_COMPARE(sizes(), (QList<QSize>{QSize(20, 50), QSize(40, 30)}));
+        close_collage();
+        env_.config->set_clipboard_multi_paste_order("newest_first");
+        add_marked(blue->id, red->id);
+        QTRY_COMPARE(sizes(), (QList<QSize>{QSize(40, 30), QSize(20, 50)}));
     }
 
 private:

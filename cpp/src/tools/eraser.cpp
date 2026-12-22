@@ -5,6 +5,7 @@
 #include "canvas/items/selection_item.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/items/text_item.h"
+#include "canvas/layers.h"
 #include "canvas/scene.h"
 #include "core/logger.h"
 #include "tools/number.h"
@@ -66,6 +67,7 @@ void EraserTool::try_erase_item(QGraphicsItem *item) {
         || dynamic_cast<ArrowStyledItem *>(item) || dynamic_cast<TextItem *>(item) || dynamic_cast<NumberItem *>(item)
         || dynamic_cast<MosaicItem *>(item);
     if (!erasable || erased_set_.contains(item)) return;
+    if (auto *canvas = dynamic_cast<CanvasScene *>(item->scene()); canvas && canvas->layers && !canvas->layers->can_erase(item)) return;
     erased_set_.insert(item);
     erased_items_.emplace_back(dynamic_cast<TrackedItem *>(item));
     // Removed at once for visual feedback.

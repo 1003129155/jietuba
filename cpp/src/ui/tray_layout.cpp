@@ -32,6 +32,7 @@ const QVector<Item> &items() {
         {"capture_scan_code", "Scan Code", "SystemTray", HIDE},
         {"capture_long_screenshot", "Long Screenshot", "SystemTray", HIDE},
         {"capture_pin", "Capture and Pin", "SystemTray", HIDE},
+        {"collage", "Collage", "CollageWindow", HIDE},
         {"global_hotkeys_disabled", "Disable Global Hotkeys", "SystemTray", SHOW, true, true},
         {"pause_hotkeys_in_games", "Pause Hotkeys While Gaming", "SystemTray", SHOW, true, true},
         {"clipboard_monitor", "Record Clipboard", "SystemTray", SHOW, true},

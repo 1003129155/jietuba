@@ -5,8 +5,19 @@
 
 namespace jietuba {
 class SmartEraseFill;
+struct SmartErasePatch;
 
 enum class MosaicKind { Pixelate, Blur, SmartErase };
+
+// The pixels a mosaic covers, averaged per block, with one replicated block around them.
+struct MosaicInk {
+    QImage image;
+    // Where the averaged pixels lie in the scene; the last blocks may reach past its right and bottom edges.
+    QRectF rect;
+    qreal block = 0;
+    // Some blocks are see-through, having nothing under them.
+    bool transparent = false;
+};
 
 // Paints a path with the background's reduced image as ink: a texture brush
 // scaled up per block and pinned to the background's scene position. Without
@@ -32,6 +43,11 @@ public:
     // rather than rebuilding them: the source saw the whole screenshot around the shape. A computation
     // the source has running is shared, not waited for.
     void adopt_smart_erase(MosaicItem &source, const QPointF &offset);
+    // For a scene that is only drawn, never edited: what to cover with, instead of asking the scene.
+    void set_ink(const MosaicInk &ink);
+    void show_patch(std::optional<SmartErasePatch> patch);
+    // The pixels under the item are others now; canvases with layers only.
+    void below_changed();
     const SmartEraseFill *smart_erase_fill() const { return fill_.get(); }
     // Smart erase only: whether its pixels are still to come. A rebuild waiting out the edit delay starts now.
     bool smart_erase_in_progress();
@@ -46,8 +62,8 @@ public:
     QPainterPath path() const { return path_; }
     QPainterPath shape() const override;
     QRectF boundingRect() const override { return bounds_; }
-    QImage reduced_image() const { return reduced_image_; }
-    QRectF background_rect() const { return background_rect_; }
+    QImage reduced_image() const { return ink_.image; }
+    QRectF background_rect() const { return ink_.rect; }
     // paint() pins the texture to scene coordinates, which are only valid in the
     // scene the item was created in; moving it to another scene (pin cloning)
     // must move the anchor too.
@@ -74,8 +90,7 @@ private:
     QRectF bounds_;
     qreal brush_width_;
     int block_size_;
-    QImage reduced_image_;
-    QRectF background_rect_;
+    MosaicInk ink_;
     bool fill_mode_;
     MosaicKind kind_;
     bool drawing_ = false;

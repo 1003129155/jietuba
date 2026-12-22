@@ -42,6 +42,8 @@ struct AnnotationInfo {
 const AnnotationInfo &annotation_info(AnnotationKind kind);
 // Null for an item that is not an annotation, including the parts of one (see annotation_owner).
 const AnnotationInfo *annotation_info(const QGraphicsItem *item);
+// By AnnotationInfo::name; null for an unknown one.
+const AnnotationInfo *annotation_info(const QString &name);
 // Whether the tool in this draw mode draws freehand strokes, so that a press on its other
 // annotations starts a stroke. A tool with no freehand mode never does.
 bool draws_freehand(const QString &tool_id, const QString &draw_mode);

@@ -9,6 +9,9 @@
 #include <optional>
 
 class QWidget;
+namespace jietuba {
+class PinWindow;
+}
 
 // Pins from the clipboard: a history item, what the system clipboard holds, or the newest image in history.
 // The pin settings choose what the hotkey takes and whether text keeps its formatting.
@@ -23,6 +26,9 @@ class ClipboardManager;
 bool create_pin_from_clipboard_item(qint64 item_id, ClipboardController *controller, QWidget *clipboard_window = nullptr,
                                     std::optional<QPoint> center = std::nullopt);
 bool create_pin_from_clipboard_item(qint64 item_id, ClipboardManager *manager, QWidget *clipboard_window = nullptr, std::optional<QPoint> center = std::nullopt);
+// The pin that shows image: one already open when repeats are pointed out, else a new one. Null when the
+// image is null or the user declined a small pin.
+PinWindow *pin_image(const QImage &image, QWidget *clipboard_window = nullptr, std::optional<QPoint> center = std::nullopt);
 // Both paths end here, so placement and the working set trim live in one place.
 bool create_pin_from_image(const QImage &image, QWidget *clipboard_window = nullptr, std::optional<QPoint> center = std::nullopt);
 // A pin per image and per text of items, in their order, and their files as the pin hotkey pins

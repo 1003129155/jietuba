@@ -20,7 +20,7 @@ bool RectTool::on_press(const QPointF &pos, Qt::MouseButton button, ToolContext 
     pen.setJoinStyle(Qt::RoundJoin);
     apply_line_style(pen, line_style);
     current_item = new RectItem(QRectF(pos, pos), pen, corner_radius);
-    ctx.scene->addItem(current_item);
+    ctx.scene->add_annotation(current_item);
     log_debug(T("开始绘制: {pos}", {{"pos", geometry_text(pos)}}), "RectTool");
     return true;
 }

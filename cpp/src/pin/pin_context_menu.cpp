@@ -140,6 +140,7 @@ void PinContextMenu::add_menu_items(QMenu *menu, const PinMenuState &state) {
     // The thumbnail menu stays the short one, and a list of files has no picture to upload.
     if (!is_thumbnail) add(menu, shortcut_text(pin_tr("Quick save"), "inapp_quick_save"), [win] { win->quick_save_image(); });
     if (!is_files && !is_thumbnail) add(menu, shortcut_text(pin_tr("Upload"), "inapp_upload"), [win] { win->upload_image(); });
+    if (!is_files && !is_thumbnail && !is_animation) add(menu, pin_tr("Add to Collage"), [win] { win->add_to_collage(); });
     if (is_animation) {
         auto *animation = win->animation();
         menu->addSeparator();

@@ -418,7 +418,7 @@ private slots:
             item_ids << *id;
         }
         // The item menu's Multi-select entry, Save as for text and file rows, pinning text and files to the screen,
-        // pinning images to the top and pinning selected items are C++ only (notes/PARITY.md); the reference menus
+        // adding images to the collage, pinning images to the top and pinning selected items are C++ only (notes/PARITY.md); the reference menus
         // never have them.
         int multi_select_entries = 0;
         QString menu_item_type;
@@ -452,7 +452,7 @@ private slots:
                     ++multi_select_entries;
                     continue;
                 }
-                if (key == "save_item_as") continue;
+                if (key == "save_item_as" || key == "add_to_collage" || key == "add_to_collage_marked") continue;
                 if (key.startsWith("move_to_group_")) key = QString("move_to_group_{G%1}").arg(group_ids.indexOf(key.mid(14).toLongLong()));
                 result.append(QJsonObject{{"label", action.label}, {"key", key}, {"enabled", action.enabled}, {"checkable", action.checkable}, {"checked", action.checked},
                                           {"separator", action.is_separator}, {"translate", action.translate_label}, {"children", menu_json(action.children)}});

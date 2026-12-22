@@ -59,6 +59,10 @@ public:
     void handle_text_recognize(bool formula = false);
     // Lists QR codes and barcodes in the selection after closing the capture.
     void handle_scan_code();
+    // Ends the capture and puts the selection, annotations included, into the collage window.
+    void handle_add_to_collage();
+    // The format a save dialog was answered with: the extension typed, else the chosen filter's.
+    static QString format_from_save_path(const QString &file_path, const QString &selected_filter);
     // The save window, or the system Save As dialog when the setting asks for it.
     static void save_image_interactively(QWidget *parent, const QImage &image, const QString &base_name, ToolSettingsManager *config,
                                          const std::shared_ptr<SaveService> &service);
@@ -84,7 +88,6 @@ private:
     // Leaves editing so selection frames and handles are not exported.
     void temporarily_exit_editing();
     void cleanup_and_close();
-    static QString format_from_save_path(const QString &file_path, const QString &selected_filter);
     QPointer<OverlayTranslationSession> overlay_session_;
 };
 }

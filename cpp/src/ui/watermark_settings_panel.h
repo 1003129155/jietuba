@@ -58,7 +58,7 @@ signals:
     // (WatermarkStyle field name, new value)
     void changed(const QString &key, const QVariant &value);
 private:
-    static QString controls_qss();
+    QString controls_qss() const;
     static QString angle_field(const QString &layout);
     void show_value(const QString &key, int value);
     void on_slider(const QString &key, int value);

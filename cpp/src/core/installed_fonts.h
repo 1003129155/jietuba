@@ -8,6 +8,7 @@ struct FontFamilyName {
     QString family;   // the English name when there is one; what settings store
 };
 
-// Every installed font family Qt can draw, once each, sorted by display name.
+// Every installed font family Qt can draw, once each, sorted by display name. Listed on the
+// first call and returned as is afterwards.
 QList<FontFamilyName> get_installed_font_families();
 }

@@ -84,9 +84,16 @@ ReorderableRowList::ReorderableRowList(QWidget *parent) : QScrollArea(parent) {
 
 DraggableRow *ReorderableRowList::add_row(DraggableRow *row, int index) {
     row->setParent(rows_widget_);
-    connect(row->grip, &DragGrip::pressed, row, [row] { row->set_dragging(true); });
+    connect(row->grip, &DragGrip::pressed, this, [this, row] {
+        row->set_dragging(true);
+        order_at_press_ = rows();
+    });
     connect(row->grip, &DragGrip::dragged, this, [this, row](int global_y) { drag_row(row, global_y); });
-    connect(row->grip, &DragGrip::released, row, [row] { row->set_dragging(false); });
+    connect(row->grip, &DragGrip::released, this, [this, row] {
+        row->set_dragging(false);
+        if (!order_at_press_.isEmpty() && rows() != order_at_press_) emit reordered();
+        order_at_press_.clear();
+    });
     if (index < 0) layout_->addWidget(row);
     else layout_->insertWidget(index, row);
     // A layout shows a row added to a visible list only later, so the list's height would leave it out.
@@ -96,6 +103,8 @@ DraggableRow *ReorderableRowList::add_row(DraggableRow *row, int index) {
 
 void ReorderableRowList::remove_row(DraggableRow *row) {
     layout_->removeWidget(row);
+    // The layout's queued show of a row just added would otherwise open it as a window of its own.
+    row->hide();
     row->setParent(nullptr);
     row->deleteLater();
 }

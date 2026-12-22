@@ -3,6 +3,7 @@
 #include "canvas/items/background_item.h"
 #include "canvas/selection_model.h"
 #include "canvas/smart_erase_wait.h"
+#include "collage/collage_entry.h"
 #include "core/clipboard_utils.h"
 #include "core/folder_drop.h"
 #include "core/i18n.h"
@@ -294,6 +295,10 @@ PinWindow::PinWindow(const QImage &image, const QPoint &position, ToolSettingsMa
              "PinWindow");
     if (!drawing_items.isEmpty()) log_debug(T("继承了 {count} 个绘制项目（向量数据）", {{"count", static_cast<int>(drawing_items.size())}}), "PinWindow");
 }
+
+Toolbar *PinWindow::canvas_toolbar() const { return toolbar; }
+
+CanvasView *PinWindow::canvas_view() const { return view; }
 
 PinWindow::~PinWindow() {
     if (!is_closed_) {
@@ -1155,11 +1160,9 @@ void PinWindow::paint_background(QPainter *painter) const {
 
 void PinWindow::stop_drawing() {
     if (!(canvas && canvas->is_editing())) return;
-    canvas->deactivate_tool();
-    if (toolbar && toolbar->current_tool) {
-        for (auto *button : toolbar->tool_buttons) button->setChecked(false);
-        toolbar->current_tool.reset();
-    }
+    // The way the tool's own button leaves it: the panels close and text selection comes back.
+    if (toolbar) toolbar->select_tool("cursor");
+    if (canvas->is_editing()) canvas->deactivate_tool();
 }
 
 void PinWindow::toggle_toolbar() { hover_controls->toggle_toolbar(); }
@@ -1180,13 +1183,10 @@ void PinWindow::show_toolbar() {
 void PinWindow::hide_toolbar() {
     if (!toolbar) return;
     toolbar->hide_all_panels();
-    // Hidden before leaving the tool: leaving calls back into sync(), which must see it hidden.
+    // Hidden before leaving the tool: leaving calls back into sync(), which must see it hidden,
+    // and keeps the translation panel closed.
     toolbar->hide();
-    if (toolbar->current_tool) {
-        for (auto *button : toolbar->tool_buttons) button->setChecked(false);
-        toolbar->current_tool.reset();
-        emit toolbar->tool_changed("cursor");
-    }
+    if (toolbar->current_tool) toolbar->select_tool("cursor");
 }
 
 void PinWindow::on_translate_clicked() {
@@ -1667,6 +1667,10 @@ void PinWindow::copy_to_clipboard() {
 
 void PinWindow::copy_image() {
     when_pixels_ready([this] { with_edit_paused([this] { deliver_image_async(get_current_image()); }); });
+}
+
+void PinWindow::add_to_collage() {
+    when_pixels_ready([this] { with_edit_paused([this] { collage_entry::add_image(get_current_image(), collage_entry::Source::Pin); }); });
 }
 
 void PinWindow::copy_plain_text() {

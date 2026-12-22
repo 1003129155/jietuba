@@ -30,10 +30,14 @@
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QCursor>
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QMenu>
 #include <QPainter>
+#include <QPointer>
 #include <QScreen>
 #include <QScrollBar>
 #include <QSignalBlocker>
@@ -57,6 +61,26 @@
 namespace jietuba {
 namespace {
 QString tr_text(const char *text) { return i18n_tr(text, "TextRecognitionWindow"); }
+
+// Names of the formats as programs call them, the same in every language.
+QString export_format_name(result_export::Format format) {
+    switch (format) {
+    case result_export::Format::Pdf: return QStringLiteral("PDF");
+    case result_export::Format::Docx: return QStringLiteral("Word");
+    case result_export::Format::Xlsx: return QStringLiteral("Excel");
+    case result_export::Format::Csv: return QStringLiteral("CSV");
+    }
+    return {};
+}
+
+// The CSV for the translation, beside the one for the result and never over a file that is there.
+QString translation_csv_path(const QString &path, const QString &name) {
+    const QFileInfo info(path);
+    const QString stem = info.dir().filePath(info.completeBaseName() + "_" + name);
+    QString candidate = stem + ".csv";
+    for (int n = 2; QFileInfo::exists(candidate); ++n) candidate = stem + QString("_%1.csv").arg(n);
+    return candidate;
+}
 
 // 也用在光标旁的提示里，文案保持一行放得下；具体原因写在日志里。
 QString formula_failure_text() {
@@ -376,6 +400,15 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     copy_button->setEnabled(false);
     connect(copy_button, &QPushButton::clicked, this, &TextRecognitionWindow::copy);
 
+    // The footer is the window's tightest row: a word does not fit it beside the longest status in every language.
+    export_button = new TransparentToolButton(FluentIcon::Save, this);
+    configure_dialog_control(*export_button);
+    export_button->setBaseMetrics(28, 14);
+    export_button->setToolTip(tr_text("Export"));
+    export_button->setAccessibleName(tr_text("Export"));
+    export_button->setEnabled(false);
+    connect(export_button, &QAbstractButton::clicked, this, &TextRecognitionWindow::show_export_menu);
+
     // Takes effect at once: this window works as usual, later recognitions skip it.
     copy_directly_switch = new LabeledSwitch(tr_text("Copy directly next time"), this);
     configure_dialog_control(*copy_directly_switch);
@@ -428,6 +461,7 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     footer->addWidget(status_icon_);
     footer->addWidget(status_label, 1);
     footer->addSpacing(dialog_scaled(10));
+    footer->addWidget(export_button);
     footer->addWidget(copy_directly_switch);
     auto *separator = new QFrame(footer_frame);
     separator->setObjectName("recognitionOptionDivider");
@@ -444,6 +478,7 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     });
     connect(table_view, &RecognizedTableView::headers_visibility_chosen, translation->table_view, &RecognizedTableView::set_headers_visible);
     connect(translation, &RecognitionTranslationView::selection_changed, this, &TextRecognitionWindow::on_translation_selection_changed);
+    connect(translation, &RecognitionTranslationView::finished, this, &TextRecognitionWindow::update_export_button);
     connect(translation, &RecognitionTranslationView::language_chosen, this, [this] { translate_view(true); });
     connect(translation->retranslate_button, &QAbstractButton::clicked, this, [this] { translate_view(true); });
     connect(translation->copy_button, &QAbstractButton::clicked, this, &TextRecognitionWindow::copy_translation);
@@ -940,7 +975,85 @@ void TextRecognitionWindow::on_image_selection_changed() {
     update_status();
 }
 
+void TextRecognitionWindow::update_export_button() {
+    const bool arriving = translation_shown() && translation->busy_with(showing_table());
+    export_button->setEnabled(recognized_ && !showing_formula() && !arriving);
+}
+
+QVector<result_export::Section> TextRecognitionWindow::export_sections() const {
+    const bool table = showing_table();
+    result_export::Section result;
+    if (table)
+        result.table = table_view->table();
+    else
+        result.text = text_edit->toPlainText();
+    if (!translation_shown() || translation->busy_with(table) || !translation->translated(table)) {
+        result.name = tr_text("Recognition result");
+        return {result};
+    }
+    result.name = tr_text("Original");
+    result_export::Section translated;
+    translated.name = tr_text("Translation");
+    if (table)
+        translated.table = translation->table_view->table();
+    else
+        translated.text = translation->text();
+    return {result, translated};
+}
+
+bool TextRecognitionWindow::export_to(result_export::Format format, const QString &path) {
+    const auto sections = export_sections();
+    QString error;
+    QStringList written{QFileInfo(path).fileName()};
+    bool saved;
+    if (format == result_export::Format::Csv && sections.size() > 1) {
+        const QString second = translation_csv_path(path, sections[1].name);
+        saved = result_export::save(path, format, {sections[0]}, &error) && result_export::save(second, format, {sections[1]}, &error);
+        if (saved) written << QFileInfo(second).fileName();
+    } else {
+        saved = result_export::save(path, format, sections, &error);
+    }
+    if (saved)
+        show_toast(tr_text("Exported: %1").replace("%1", written.join(", ")));
+    else
+        show_modeless_warning_dialog(this, tr_text("Export"), tr_text("Could not export: %1").replace("%1", error));
+    return saved;
+}
+
+void TextRecognitionWindow::show_export_menu() {
+    using result_export::Format;
+    // An entry opens a dialog, and the window may be closed meanwhile.
+    QPointer<QMenu> menu = new QMenu(this);
+    const QVector<Format> formats = showing_table() ? QVector<Format>{Format::Xlsx, Format::Csv, Format::Pdf, Format::Docx}
+                                                    : QVector<Format>{Format::Pdf, Format::Docx};
+    for (const Format format : formats) {
+        auto *action = menu->addAction(QString("%1 (%2)").arg(export_format_name(format), result_export::extension(format)));
+        connect(action, &QAction::triggered, this, [this, format] { export_as(format); });
+    }
+    style_popup_menu(menu, ui_tokens(this));
+    // The button sits at the window's bottom edge: the menu opens above it.
+    menu->exec(export_button->mapToGlobal(QPoint(0, -menu->sizeHint().height() - dialog_scaled(3))));
+    if (menu) menu->deleteLater();
+}
+
+void TextRecognitionWindow::export_as(result_export::Format format) {
+    const QString extension = result_export::extension(format);
+    QString folder = get_tool_settings_manager()->get_screenshot_save_path();
+    if (!QFileInfo(folder).isDir()) folder = QDir::homePath();
+    const QString name = tr_text("Recognition result") + QDateTime::currentDateTime().toString("_yyyyMMdd_HHmmss") + extension;
+    QPointer<TextRecognitionWindow> self(this);
+    QString path = get_save_file_name(this, tr_text("Export"), QDir(folder).filePath(name), QString("%1 (*%2)").arg(export_format_name(format), extension)).first;
+    // The window may have been closed while the dialog was open.
+    if (!self || path.isEmpty()) return;
+    if (!path.endsWith(extension, Qt::CaseInsensitive)) {
+        path += extension;
+        if (!confirm_replace_file(this, path) || !self) return;
+    }
+    export_to(format, path);
+}
+
 void TextRecognitionWindow::update_status() {
+    update_export_button();
     // Until a result arrives the status says what recognition is doing, or why it failed.
     if (showing_formula() ? formula_edit->isReadOnly() : !recognized_) return;
     const auto selected = [](const QString &text) { return tr_text("Selected %1 characters").replace("%1", QString::number(char_count(text))); };

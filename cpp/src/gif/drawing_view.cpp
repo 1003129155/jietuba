@@ -5,8 +5,10 @@
 #include "canvas/smart_edit_controller.h"
 #include "core/logger.h"
 #include "core/ui_theme.h"
+#include "gif/record_toolbar.h"
 #include "settings/tool_settings.h"
 #include "tools/controller.h"
+#include "tools/number.h"
 #include <QBrush>
 #include <QGraphicsRectItem>
 #include <QKeyEvent>
@@ -105,7 +107,8 @@ bool GifDrawingShortcutHandler::handle_key(QInputEvent *event) {
     return false;
 }
 
-GifDrawingView::GifDrawingView(const QRect &rect, bool own_shortcuts) : CanvasView(new GifDrawingScene(rect.width(), rect.height())) {
+GifDrawingView::GifDrawingView(const QRect &rect, bool own_shortcuts)
+    : CanvasView(new GifDrawingScene(rect.width(), rect.height()), nullptr, false, get_tool_settings_manager()->get_cross_tool_selection_enabled()) {
     gif_scene_ = static_cast<GifDrawingScene *>(canvas_scene);
     // Deleted after the view base, which still reaches the scene while cleaning up.
     gif_scene_->setParent(this);
@@ -151,6 +154,10 @@ bool GifDrawingView::request_tool(const QString &tool_id) {
     return true;
 }
 
+void GifDrawingView::on_cross_tool_switch_requested(const QString &tool_id) {
+    if (!request_tool(tool_id)) CanvasView::on_cross_tool_switch_requested(tool_id);
+}
+
 void GifDrawingView::set_passthrough(bool enable) {
     if (enable == passthrough_) return;
     apply_passthrough(enable);
@@ -172,12 +179,21 @@ void GifDrawingView::clear_all() {
     gif_scene_->undo_stack->clear();
     removed.clear();
     if (smart_edit_controller) smart_edit_controller->clear_selection();
+    // A new recording numbers from 1 again.
+    NumberTool::set_next_number_and_refresh(gif_scene_, 1);
 }
 
 bool GifDrawingView::has_drawings() const {
     for (auto *item : gif_scene_->items())
         if (gif_scene_->is_drawing(item)) return true;
     return false;
+}
+
+void GifDrawingView::set_panel_host(RecordToolbar *toolbar) { panel_host_ = toolbar; }
+
+DrawingPanelHost *GifDrawingView::drawing_panels() const {
+    if (panel_host_) return panel_host_.data();
+    return CanvasHost::drawing_panels();
 }
 
 void GifDrawingView::apply_passthrough(bool enable) {

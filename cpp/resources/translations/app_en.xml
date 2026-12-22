@@ -67,6 +67,10 @@
         <translation>Recognize formula</translation>
     </message>
     <message>
+        <source>Add to Collage</source>
+        <translation>Add to Collage</translation>
+    </message>
+    <message>
         <source>Region Translation</source>
         <translation>Region Translation</translation>
     </message>
@@ -1742,6 +1746,10 @@ Replace it?</translation>
         <source>Configure</source>
         <translation>Configure</translation>
     </message>
+    <message>
+        <source>Collage</source>
+        <translation>Collage</translation>
+    </message>
 </context>
 
 <context>
@@ -2001,6 +2009,10 @@ Replace it?</translation>
     <message>
         <source>Highlight cursor and clicks</source>
         <translation>Highlight cursor and clicks</translation>
+    </message>
+    <message>
+        <source>Add the selection to a collage</source>
+        <translation>Add the selection to a collage</translation>
     </message>
 </context>
 
@@ -2330,6 +2342,10 @@ Replace it?</translation>
     <message>
         <source>[Only the first 64 KB of the file is shown]</source>
         <translation>[Only the first 64 KB of the file is shown]</translation>
+    </message>
+    <message>
+        <source>Add to Collage</source>
+        <translation>Add to Collage</translation>
     </message>
 </context>
 
@@ -3495,6 +3511,10 @@ This action cannot be undone.</translation>
     <message>
         <source>Save</source>
         <translation>Save as</translation>
+    </message>
+    <message>
+        <source>Add to Collage</source>
+        <translation>Add to Collage</translation>
     </message>
 </context>
 
@@ -5394,6 +5414,7 @@ You can tweak more options in Settings anytime.</translation>
     <message><source>矩形</source><translation>Rectangle</translation></message>
     <message><source>椭圆</source><translation>Ellipse</translation></message>
     <message><source>箭头</source><translation>Arrow</translation></message>
+    <message><source>序号</source><translation>Number</translation></message>
     <message><source>文字</source><translation>Text</translation></message>
     <message><source>橡皮擦</source><translation>Eraser</translation></message>
     <message>
@@ -6042,6 +6063,10 @@ Replace: move the current data there; the data already in that folder will be de
         <source>Cursor highlight</source>
         <translation>Cursor highlight</translation>
     </message>
+    <message>
+        <source>Collage</source>
+        <translation>Collage</translation>
+    </message>
 </context>
 <context>
     <name>BarcodeResultWindow</name>
@@ -6434,6 +6459,26 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Copied table (%1 rows × %2 columns)</source>
         <translation>Copied table (%1 rows × %2 columns)</translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation>Export</translation>
+    </message>
+    <message>
+        <source>Original</source>
+        <translation>Original</translation>
+    </message>
+    <message>
+        <source>Recognition result</source>
+        <translation>Recognition result</translation>
+    </message>
+    <message>
+        <source>Exported: %1</source>
+        <translation>Exported: %1</translation>
+    </message>
+    <message>
+        <source>Could not export: %1</source>
+        <translation>Could not export: %1</translation>
     </message>
 </context>
 <context>
@@ -8498,6 +8543,752 @@ Replace it?</translation>
     <message>
         <source>No emoji found</source>
         <translation>No emoji found</translation>
+    </message>
+</context>
+<context>
+    <name>CollageList</name>
+    <message>
+        <source>Remove image</source>
+        <translation>Remove image</translation>
+    </message>
+    <message>
+        <source>New annotation layer</source>
+        <translation>New annotation layer</translation>
+    </message>
+    <message>
+        <source>Drop, paste or add images</source>
+        <translation>Drop, paste or add images</translation>
+    </message>
+    <message>
+        <source>Higher in the list means a higher layer</source>
+        <translation>Higher in the list means a higher layer</translation>
+    </message>
+    <message>
+        <source>Ctrl multi-select · Shift range-select · Drag to reorder</source>
+        <translation>Ctrl multi-select · Shift range-select · Drag to reorder</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>Hide</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Show</translation>
+    </message>
+    <message>
+        <source>Unlock</source>
+        <translation>Unlock</translation>
+    </message>
+    <message>
+        <source>Remove annotations</source>
+        <translation>Remove annotations</translation>
+    </message>
+</context>
+<context>
+    <name>CollagePreview</name>
+    <message>
+        <source>Fit to window</source>
+        <translation>Fit to window</translation>
+    </message>
+    <message>
+        <source>Zoom out</source>
+        <translation>Zoom out</translation>
+    </message>
+    <message>
+        <source>Zoom in</source>
+        <translation>Zoom in</translation>
+    </message>
+    <message>
+        <source>Actual size</source>
+        <translation>Actual size</translation>
+    </message>
+    <message>
+        <source>Combine multiple images into one</source>
+        <translation>Combine multiple images into one</translation>
+    </message>
+    <message>
+        <source>In screenshots or pins, use Add to collage</source>
+        <translation>In screenshots or pins, use Add to collage</translation>
+    </message>
+    <message>
+        <source>Add images...</source>
+        <translation>Add images...</translation>
+    </message>
+    <message>
+        <source>(fixed)</source>
+        <translation>(fixed)</translation>
+    </message>
+    <message>
+        <source>(Super-long image, save only)</source>
+        <translation>(Super-long image, save only)</translation>
+    </message>
+    <message>
+        <source>Click the value on a gap to adjust it separately</source>
+        <translation>Click the value on a gap to adjust it separately</translation>
+    </message>
+    <message>
+        <source>Drag edges to resize the selected image</source>
+        <translation>Drag edges to resize the selected image</translation>
+    </message>
+    <message>
+        <source>Drag to move · Ctrl disables snapping</source>
+        <translation>Drag to move · Ctrl disables snapping</translation>
+    </message>
+    <message>
+        <source>Selected %1</source>
+        <translation>Selected %1</translation>
+    </message>
+    <message>
+        <source>Align left</source>
+        <translation>Align left</translation>
+    </message>
+    <message>
+        <source>Align horizontal centers</source>
+        <translation>Align horizontal centers</translation>
+    </message>
+    <message>
+        <source>Align right</source>
+        <translation>Align right</translation>
+    </message>
+    <message>
+        <source>Align top</source>
+        <translation>Align top</translation>
+    </message>
+    <message>
+        <source>Align vertical centers</source>
+        <translation>Align vertical centers</translation>
+    </message>
+    <message>
+        <source>Align bottom</source>
+        <translation>Align bottom</translation>
+    </message>
+    <message>
+        <source>Distribute horizontally</source>
+        <translation>Distribute horizontally</translation>
+    </message>
+    <message>
+        <source>Distribute vertically</source>
+        <translation>Distribute vertically</translation>
+    </message>
+    <message numerus="yes">
+        <source>Selected %n image(s) · Delete to remove</source>
+        <translation>
+            <numerusform>Selected %n image · Delete to remove</numerusform>
+            <numerusform>Selected %n images · Delete to remove</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Or drop them here, or paste with Ctrl+V</source>
+        <translation>Or drop them here, or paste with Ctrl+V</translation>
+    </message>
+    <message>
+        <source>Clipboard</source>
+        <translation>Clipboard</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) · %1 × %2 px</source>
+        <translation>
+            <numerusform>%n image · %1 × %2 px</numerusform>
+            <numerusform>%n images · %1 × %2 px</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Drag to move · Drag edges to resize · Double-click to edit</source>
+        <translation>Drag to move · Drag edges to resize · Double-click to edit</translation>
+    </message>
+</context>
+<context>
+    <name>CollageSettingsPanel</name>
+    <message>
+        <source>Vertical</source>
+        <translation>Vertical</translation>
+    </message>
+    <message>
+        <source>Horizontal</source>
+        <translation>Horizontal</translation>
+    </message>
+    <message>
+        <source>Free</source>
+        <translation>Free</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Undo</translation>
+    </message>
+    <message>
+        <source>Redo</source>
+        <translation>Redo</translation>
+    </message>
+    <message>
+        <source>Keep aspect ratio</source>
+        <translation>Keep aspect ratio</translation>
+    </message>
+    <message>
+        <source>Fixed width</source>
+        <translation>Fixed width</translation>
+    </message>
+    <message>
+        <source>Fixed height</source>
+        <translation>Fixed height</translation>
+    </message>
+    <message>
+        <source>Unchecked dimensions use the images' original sizes; gray values show the current size.</source>
+        <translation>Unchecked dimensions use the images' original sizes; gray values show the current size.</translation>
+    </message>
+    <message>
+        <source>Widest image</source>
+        <translation>Widest image</translation>
+    </message>
+    <message>
+        <source>Narrowest image</source>
+        <translation>Narrowest image</translation>
+    </message>
+    <message>
+        <source>Tallest image</source>
+        <translation>Tallest image</translation>
+    </message>
+    <message>
+        <source>Shortest image</source>
+        <translation>Shortest image</translation>
+    </message>
+    <message>
+        <source>First image</source>
+        <translation>First image</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Custom</translation>
+    </message>
+    <message>
+        <source>Alignment</source>
+        <translation>Alignment</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Left</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>Center</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Right</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Top</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Bottom</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Spacing</translation>
+    </message>
+    <message>
+        <source>Uniform</source>
+        <translation>Uniform</translation>
+    </message>
+    <message>
+        <source>Per gap</source>
+        <translation>Per gap</translation>
+    </message>
+    <message>
+        <source>Click a gap value in the preview to edit it separately, or drag the gap to adjust it.</source>
+        <translation>Click a gap value in the preview to edit it separately, or drag the gap to adjust it.</translation>
+    </message>
+    <message>
+        <source>Auto arrange</source>
+        <translation>Auto arrange</translation>
+    </message>
+    <message>
+        <source>Arrange spacing</source>
+        <translation>Arrange spacing</translation>
+    </message>
+    <message>
+        <source>Lay out the images in order, row by row. Undo with Ctrl+Z.</source>
+        <translation>Lay out the images in order, row by row. Undo with Ctrl+Z.</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Background</translation>
+    </message>
+    <message>
+        <source>Margins</source>
+        <translation>Margins</translation>
+    </message>
+    <message>
+        <source>Set each side separately</source>
+        <translation>Set each side separately</translation>
+    </message>
+    <message>
+        <source>Left side</source>
+        <translation>Left side</translation>
+    </message>
+    <message>
+        <source>Right side</source>
+        <translation>Right side</translation>
+    </message>
+    <message>
+        <source>Margins are filled with the background color</source>
+        <translation>Margins are filled with the background color</translation>
+    </message>
+    <message>
+        <source>Copy collage</source>
+        <translation>Copy collage</translation>
+    </message>
+    <message>
+        <source>Save...</source>
+        <translation>Save...</translation>
+    </message>
+    <message>
+        <source>Pin to screen</source>
+        <translation>Pin to screen</translation>
+    </message>
+    <message>
+        <source>Close after copying</source>
+        <translation>Close after copying</translation>
+    </message>
+    <message>
+        <source>Close after saving</source>
+        <translation>Close after saving</translation>
+    </message>
+    <message>
+        <source>Transparent</source>
+        <translation>Transparent</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>White</translation>
+    </message>
+    <message>
+        <source>Black</source>
+        <translation>Black</translation>
+    </message>
+    <message>
+        <source>Favorite colors</source>
+        <translation>Favorite colors</translation>
+    </message>
+    <message>
+        <source>Edit color</source>
+        <translation>Edit color</translation>
+    </message>
+    <message>
+        <source>Delete color</source>
+        <translation>Delete color</translation>
+    </message>
+    <message>
+        <source>Every image is scaled to the same width, keeping its proportions.</source>
+        <translation>Every image is scaled to the same width, keeping its proportions.</translation>
+    </message>
+    <message>
+        <source>Every image is scaled to the same height, keeping its proportions.</source>
+        <translation>Every image is scaled to the same height, keeping its proportions.</translation>
+    </message>
+    <message>
+        <source>Content is only scaled down, proportionally, when it exceeds the fixed size.</source>
+        <translation>Content is only scaled down, proportionally, when it exceeds the fixed size.</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>More</translation>
+    </message>
+    <message>
+        <source>Custom color...</source>
+        <translation>Custom color...</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>More options</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Clear</translation>
+    </message>
+    <message>
+        <source>Image width</source>
+        <translation>Image width</translation>
+    </message>
+    <message>
+        <source>Image height</source>
+        <translation>Image height</translation>
+    </message>
+    <message>
+        <source>Original</source>
+        <translation>Original</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>Canvas</translation>
+    </message>
+    <message>
+        <source>Annotate</source>
+        <translation>Annotate</translation>
+    </message>
+</context>
+<context>
+    <name>CollageAnnotator</name>
+    <message>
+        <source>Back to collage</source>
+        <translation>Back to collage</translation>
+    </message>
+</context>
+<context>
+    <name>CollageWindow</name>
+    <message>
+        <source>Collage</source>
+        <translation>Collage</translation>
+    </message>
+    <message>
+        <source>Always on top: ON</source>
+        <translation>Always on top: ON</translation>
+    </message>
+    <message>
+        <source>Always on top: OFF</source>
+        <translation>Always on top: OFF</translation>
+    </message>
+    <message>
+        <source>Save collage</source>
+        <translation>Save collage</translation>
+    </message>
+    <message>
+        <source>Save Failed</source>
+        <translation>Save Failed</translation>
+    </message>
+    <message>
+        <source>Failed to save image.</source>
+        <translation>Failed to save image.</translation>
+    </message>
+    <message>
+        <source>no extension</source>
+        <translation>no extension</translation>
+    </message>
+    <message>
+        <source>No images to add</source>
+        <translation>No images to add</translation>
+    </message>
+    <message>
+        <source>Clipboard</source>
+        <translation>Clipboard</translation>
+    </message>
+    <message>
+        <source>The fixed canvas is too small for these images</source>
+        <translation>The fixed canvas is too small for these images</translation>
+    </message>
+    <message>
+        <source>That would shrink an image below 4 px</source>
+        <translation>That would shrink an image below 4 px</translation>
+    </message>
+    <message>
+        <source>Add images</source>
+        <translation>Add images</translation>
+    </message>
+    <message>
+        <source>Add images...</source>
+        <translation>Add images...</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Paste</translation>
+    </message>
+    <message>
+        <source>Bring forward</source>
+        <translation>Bring forward</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>Move up</translation>
+    </message>
+    <message>
+        <source>Send backward</source>
+        <translation>Send backward</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>Move down</translation>
+    </message>
+    <message>
+        <source>Bring to front</source>
+        <translation>Bring to front</translation>
+    </message>
+    <message>
+        <source>Move to top</source>
+        <translation>Move to top</translation>
+    </message>
+    <message>
+        <source>Send to back</source>
+        <translation>Send to back</translation>
+    </message>
+    <message>
+        <source>Move to bottom</source>
+        <translation>Move to bottom</translation>
+    </message>
+    <message>
+        <source>Restore original size</source>
+        <translation>Restore original size</translation>
+    </message>
+    <message>
+        <source>Restore original size?</source>
+        <translation>Restore original size?</translation>
+    </message>
+    <message>
+        <source>The fixed canvas is too small for the original size. The fixed size will be removed.</source>
+        <translation>The fixed canvas is too small for the original size. The fixed size will be removed.</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Restore</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Remove</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>Switch layout?</source>
+        <translation>Switch layout?</translation>
+    </message>
+    <message>
+        <source>Free positions and sizes will be replaced by an ordered layout. You can undo this.</source>
+        <translation>Free positions and sizes will be replaced by an ordered layout. You can undo this.</translation>
+    </message>
+    <message>
+        <source>Switch</source>
+        <translation>Switch</translation>
+    </message>
+    <message>
+        <source>Add images first</source>
+        <translation>Add images first</translation>
+    </message>
+    <message>
+        <source>Generating collage...</source>
+        <translation>Generating collage...</translation>
+    </message>
+    <message>
+        <source>Large collages take a moment.</source>
+        <translation>Large collages take a moment.</translation>
+    </message>
+    <message>
+        <source>Not enough memory to generate this collage</source>
+        <translation>Not enough memory to generate this collage</translation>
+    </message>
+    <message>
+        <source>Could not generate the collage</source>
+        <translation>Could not generate the collage</translation>
+    </message>
+    <message>
+        <source>Collage copied</source>
+        <translation>Collage copied</translation>
+    </message>
+    <message>
+        <source>Collage saved</source>
+        <translation>Collage saved</translation>
+    </message>
+    <message>
+        <source>Pinned to the screen</source>
+        <translation>Pinned to the screen</translation>
+    </message>
+    <message>
+        <source>Dropped</source>
+        <translation>Dropped</translation>
+    </message>
+    <message>
+        <source>Close the collage?</source>
+        <translation>Close the collage?</translation>
+    </message>
+    <message>
+        <source>This collage has not been saved or copied. Closing the window discards it.</source>
+        <translation>This collage has not been saved or copied. Closing the window discards it.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <source>Very large collage</source>
+        <translation>Very large collage</translation>
+    </message>
+    <message>
+        <source>Keep</source>
+        <translation>Keep</translation>
+    </message>
+    <message>
+        <source>Copy this image</source>
+        <translation>Copy this image</translation>
+    </message>
+    <message>
+        <source>Image copied</source>
+        <translation>Image copied</translation>
+    </message>
+    <message>
+        <source>Rotate left</source>
+        <translation>Rotate left</translation>
+    </message>
+    <message>
+        <source>Rotate right</source>
+        <translation>Rotate right</translation>
+    </message>
+    <message>
+        <source>Flip horizontally</source>
+        <translation>Flip horizontally</translation>
+    </message>
+    <message>
+        <source>Flip vertically</source>
+        <translation>Flip vertically</translation>
+    </message>
+    <message>
+        <source>Crop...</source>
+        <translation>Crop...</translation>
+    </message>
+    <message>
+        <source>Restore the original image</source>
+        <translation>Restore the original image</translation>
+    </message>
+    <message>
+        <source>Crop image</source>
+        <translation>Crop image</translation>
+    </message>
+    <message>
+        <source>Set how many pixels to trim from each edge.</source>
+        <translation>Set how many pixels to trim from each edge.</translation>
+    </message>
+    <message>
+        <source>Crop</source>
+        <translation>Crop</translation>
+    </message>
+    <message>
+        <source>Could not read that image</source>
+        <translation>Could not read that image</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) are not images (%1) and were skipped</source>
+        <translation>
+            <numerusform>%n file is not an image (%1) and was skipped</numerusform>
+            <numerusform>%n files are not images (%1) and were skipped</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) could not be read</source>
+        <translation>
+            <numerusform>%n image could not be read</numerusform>
+            <numerusform>%n images could not be read</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) are too large to open (over %1 megapixels)</source>
+        <translation>
+            <numerusform>%n image is too large to open (over %1 megapixels)</numerusform>
+            <numerusform>%n images are too large to open (over %1 megapixels)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) were not added: the collage is full (about 2 GB of images)</source>
+        <translation>
+            <numerusform>%n image was not added: the collage is full (about 2 GB of images)</numerusform>
+            <numerusform>%n images were not added: the collage is full (about 2 GB of images)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Finish the current step before adding images</source>
+        <translation>Finish the current step before adding images</translation>
+    </message>
+    <message>
+        <source>The collage is %1 × %2 px, and a side is over %3 px. It can only be saved as a file, and generating it may still fail. Cancel undoes the last change.</source>
+        <translation>The collage is %1 × %2 px, and a side is over %3 px. It can only be saved as a file, and generating it may still fail. Cancel undoes the last change.</translation>
+    </message>
+    <message>
+        <source>That would make the collage over %1 px on a side</source>
+        <translation>That would make the collage over %1 px on a side</translation>
+    </message>
+    <message>
+        <source>This collage is %1 × %2 px. Copying and pinning allow at most %3 px on a side and %4 million pixels; save it as a file instead.</source>
+        <translation>This collage is %1 × %2 px. Copying and pinning allow at most %3 px on a side and %4 million pixels; save it as a file instead.</translation>
+    </message>
+    <message>
+        <source>Annotations %1</source>
+        <translation>Annotations %1</translation>
+    </message>
+    <message>
+        <source>This layer is hidden or locked</source>
+        <translation>This layer is hidden or locked</translation>
+    </message>
+    <message>
+        <source>The order cannot change across a locked layer</source>
+        <translation>The order cannot change across a locked layer</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>Hide</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Show</translation>
+    </message>
+    <message>
+        <source>Lock</source>
+        <translation>Lock</translation>
+    </message>
+    <message>
+        <source>Unlock</source>
+        <translation>Unlock</translation>
+    </message>
+</context>
+<context>
+    <name>CollageEntry</name>
+    <message>
+        <source>Screenshot</source>
+        <translation>Screenshot</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>Pin</translation>
+    </message>
+    <message>
+        <source>Clipboard</source>
+        <translation>Clipboard</translation>
+    </message>
+</context>
+<context>
+    <name>CollageCrop</name>
+    <message>
+        <source>Left</source>
+        <translation>Left</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Top</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Right</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Bottom</translation>
+    </message>
+    <message>
+        <source>Result: %1 × %2 px</source>
+        <translation>Result: %1 × %2 px</translation>
+    </message>
+</context>
+<context>
+    <name>CollageHistory</name>
+    <message>
+        <source>Clipboard images</source>
+        <translation>Clipboard images</translation>
+    </message>
+    <message>
+        <source>Choose files...</source>
+        <translation>Choose files...</translation>
     </message>
 </context>
 </TS>

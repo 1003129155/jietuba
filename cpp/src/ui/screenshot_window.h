@@ -147,9 +147,6 @@ private:
     void init_smart_selection_at_cursor();
     void init_magnifier_at_cursor();
     void on_tool_changed(const QString &tool_id);
-    void on_watermark_requested();
-    void on_watermark_style_changed(const QString &key, const QVariant &value);
-    void on_watermark_text_changed(const QString &template_text);
     // Not undoable: a watermark present from the start must not go with the first Ctrl+Z.
     void add_auto_watermark();
     // The translate button: side by side ends the capture; in place lays the translation over
@@ -157,15 +154,6 @@ private:
     void on_screenshot_translate();
     // Leaving without a selection is not a capture and changes nothing remembered.
     void remember_watermark();
-    void on_number_next_changed(int next_value);
-    void on_number_style_changed(const QString &style);
-    void on_color_changed(const QColor &color);
-    void on_stroke_width_changed(int width);
-    void on_opacity_changed(int opacity_int);
-    void on_arrow_style_changed(const QString &style);
-    void on_mosaic_style_changed(const QString &style);
-    void on_mosaic_block_size_changed(int block_size);
-    void on_line_style_changed(const QString &style);
     void on_undo();
     void on_redo();
 

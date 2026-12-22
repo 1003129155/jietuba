@@ -35,6 +35,10 @@ SETTING(fullscreen_capture_hotkey, "app/fullscreen_capture_hotkey", QString, "",
 SETTING(fullscreen_capture_hotkey_2, "app/fullscreen_capture_hotkey_2", QString, "", Import, Gen, Gen)
 SETTING(fullscreen_capture_hotkey_3, "app/fullscreen_capture_hotkey_3", QString, "", Import, Gen, Gen)
 SETTING(fullscreen_capture_hotkey_4, "app/fullscreen_capture_hotkey_4", QString, "", Import, Gen, Gen)
+SETTING(collage_hotkey, "app/collage_hotkey", QString, "", Import, Gen, Gen)
+SETTING(collage_hotkey_2, "app/collage_hotkey_2", QString, "", Import, Gen, Gen)
+SETTING(collage_hotkey_3, "app/collage_hotkey_3", QString, "", Import, Gen, Gen)
+SETTING(collage_hotkey_4, "app/collage_hotkey_4", QString, "", Import, Gen, Gen)
 // What the full-screen capture hotkey does with the screen: copy, copy_only, quick_save, copy_save, pin or edit.
 SETTING(fullscreen_capture_action, "app/fullscreen_capture_action", QString, "copy", Import, Gen, Gen)
 // What the full-screen capture hotkey reports on success, and whether a game in front pauses it.
@@ -74,6 +78,7 @@ SETTING(inapp_zoom_out, "inapp/inapp_zoom_out", QString, "pagedown", Import, Gen
 SETTING(inapp_translate, "inapp/inapp_translate", QString, "shift+c", Import, Gen, Gen)
 SETTING(inapp_text_recognize, "inapp/inapp_text_recognize", QString, "shift+t", Import, Gen, Gen)
 SETTING(inapp_formula_recognize, "inapp/inapp_formula_recognize", QString, "", Import, Gen, Gen)
+SETTING(inapp_collage, "inapp/inapp_collage", QString, "alt+d", Import, Gen, Gen)
 SETTING(inapp_save, "inapp/inapp_save", QString, "ctrl+s", Import, Gen, Gen)
 SETTING(inapp_quick_save, "inapp/inapp_quick_save", QString, "ctrl+shift+s", Import, Gen, Gen)
 SETTING(inapp_upload, "inapp/inapp_upload", QString, "", Import, Gen, Gen)
@@ -134,6 +139,7 @@ SETTING(auto_select_ellipse, "app/auto_select_ellipse", bool, true, Import, Gen,
 SETTING(screenshot_toolbar_layout, "app/screenshot_toolbar_layout", QString, "", Import, Gen, Gen)
 SETTING(pin_toolbar_layout, "pin/toolbar_layout", QString, "", Import, Gen, Gen)
 SETTING(annotation_toolbar_layout, "app/annotation_toolbar_layout", QString, "", Import, Gen, Gen)
+SETTING(collage_toolbar_layout, "collage/toolbar_layout", QString, "", Import, Gen, Gen)
 SETTING(screen_annotation_keep_drawings, "app/screen_annotation_keep_drawings", bool, true, Import, Gen, Gen)
 SETTING(screen_annotation_start_tool, "app/screen_annotation_start_tool", QString, "cursor", Import, Gen, Gen)
 SETTING(screen_annotation_last_tool, "app/screen_annotation_last_tool", QString, "pen", Internal, Gen, Gen)
@@ -445,3 +451,17 @@ SETTING(tray_click_action, "tray/click_action", QString, "screenshot", Import, G
 SETTING(tray_middle_click_action, "tray/middle_click_action", QString, "none", Import, Gen, Gen)
 // With the text tool, a click away from the text being edited starts the next one there.
 SETTING(text_click_starts_new, "app/text_click_starts_new", bool, false, Import, Gen, Gen)
+// The collage window (src/collage): what it remembers between runs. The mode is vertical, horizontal or free; the
+// align is start, center or end; the background is auto, transparent, white, black or a #AARRGGBB colour.
+SETTING(collage_mode, "collage/mode", QString, "free", Internal, Gen, Gen)
+SETTING(collage_align, "collage/align", QString, "center", Internal, Gen, Gen)
+SETTING(collage_gap, "collage/gap", int, 0, Internal, Gen, Gen)
+SETTING(collage_background, "collage/background", QString, "auto", Internal, Gen, Gen)
+SETTING(collage_keep_aspect, "collage/keep_aspect", bool, true, Internal, Gen, Gen)
+SETTING(collage_on_top, "collage/on_top", bool, false, Internal, Gen, Gen)
+// "width,height" of the window the last time it closed, in window-scale-independent pixels.
+SETTING(collage_window_size, "collage/window_size", QString, "", Internal, Gen, Gen)
+SETTING(collage_close_after_save, "collage/close_after_save", bool, false, Internal, Gen, Gen)
+SETTING(collage_close_after_copy, "collage/close_after_copy", bool, false, Internal, Gen, Gen)
+// Background colours the user added, as #AARRGGBB.
+SETTING(collage_favorite_colors, "collage/favorite_colors", QStringList, {}, Internal, Gen, Gen)

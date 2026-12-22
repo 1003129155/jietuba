@@ -37,6 +37,8 @@ public:
     bool set_visual_opacity(qreal) override;
     std::optional<qreal> get_stroke_width() const override { return base_width; }
     std::optional<qreal> get_visual_opacity() const override;
+    bool set_color(const QColor &) override;
+    std::optional<QColor> get_color() const override { return color; }
 protected:
     ArrowStyledItem(const QPen &, const QString &style);
     void set_body(arrow_shape::Body);

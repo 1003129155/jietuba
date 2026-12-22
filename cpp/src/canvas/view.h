@@ -18,6 +18,7 @@ class QInputEvent;
 namespace jietuba {
 class CanvasScene;
 class CursorManager;
+class DrawingPanelHost;
 class HandleOverlayWidget;
 class MagnifierOverlay;
 class SmartEditController;
@@ -82,11 +83,12 @@ public:
     void use_element_finder(std::unique_ptr<MSAAElementFinder> finder);
     void apply_smart_selection_rect(const QRectF &rect, bool animate);
 
-    // Applies one style to a selected item of another tool without touching
-    // tool defaults. nullopt: not a cross-tool selection; false: unsupported property.
-    std::optional<bool> apply_cross_tool_selection_style(const std::optional<QColor> &color = std::nullopt,
-                                                         const std::optional<double> &width = std::nullopt,
-                                                         const std::optional<double> &opacity = std::nullopt);
+    // The toolbar's colour, width and opacity, from its panels, the wheel or another toolbar. A selection
+    // of another tool takes them alone; otherwise the current tool and the selected annotation both do.
+    // Not undoable: restyling a selection is meant to feel like tuning it.
+    void apply_toolbar_color(const QColor &color);
+    void apply_toolbar_width(double width);
+    void apply_toolbar_opacity(double opacity);
     // A host's key handling asks this first: true when a tool placing a gesture took the key.
     // undo_key says the key is the host's undo binding.
     bool route_key_to_tool(QInputEvent *event, bool undo_key = false);
@@ -97,7 +99,6 @@ public:
 
     bool is_text_editing() const { return get_active_text_item() != nullptr; }
     QGraphicsTextItem *get_active_text_item() const;
-    void apply_size_change_to_selection(double scale);
     void apply_opacity_change_to_selection(double opacity);
     void apply_line_style_change_to_selection(const QString &style);
     // Sets the arrow style of the selected arrow or polyline as one undo step.
@@ -150,6 +151,8 @@ protected:
     virtual void on_item_auto_select_requested(QGraphicsItem *item);
     // Whether a press may take an annotation; while not, none shows a hover or the copy cursor.
     virtual bool edits_annotations() const { return true; }
+    // Ctrl picked an annotation of another tool: that tool becomes current, before the pick is selected.
+    virtual void on_cross_tool_switch_requested(const QString &tool_id);
     bool is_closed_ = false;
 private:
     struct DoubleClickCandidate {
@@ -173,12 +176,12 @@ private:
     void on_editing_cleanup();
     void on_tool_changed_for_edit(const QString &tool_id);
     void on_edit_cursor_change(const QString &cursor_type);
-    void on_cross_tool_switch_requested(const QString &tool_id);
     void on_edit_selection_changed(QGraphicsItem *item);
     void sync_paint_panel_mode();
     Toolbar *get_active_toolbar() const;
+    DrawingPanelHost *get_panel_host() const;
     void sync_selection_style_to_toolbar(QGraphicsItem *item);
-    void show_panel_for_selection(QGraphicsItem *item, Toolbar *toolbar);
+    void show_panel_for_selection(QGraphicsItem *item, DrawingPanelHost *panels);
     static std::optional<double> extract_selection_width(QGraphicsItem *item);
     static std::optional<double> extract_selection_opacity(QGraphicsItem *item);
     bool route_capture_right_button(QMouseEvent *event, bool dispatch);
@@ -201,12 +204,15 @@ private:
     void apply_shift_change(bool held);
     void handle_hover_preview(const QPointF &scene_pos);
     QGraphicsItem *text_switch_target(const QPointF &scene_pos, QGraphicsItem *editing_item, Qt::KeyboardModifiers modifiers);
-    bool scale_item_size(QGraphicsItem *item, double scale);
-    void scale_text_item(QGraphicsTextItem *item, double scale);
     static double get_text_point_size(QGraphicsTextItem *item);
     void set_text_item_point_size(QGraphicsTextItem *item, double point_size);
     void apply_text_point_size(QGraphicsTextItem *active_item, QGraphicsTextItem *selected_item, double point_size);
     bool update_item_visual_opacity(QGraphicsItem *item, double opacity);
+    // Whether a style picked now is the current tool's too, not only that of a selection of another tool.
+    bool styles_tool() const;
+    // The style on the selected annotation alone, where it has one.
+    void apply_style_to_selection(const std::optional<QColor> &color = std::nullopt, const std::optional<double> &width = std::nullopt,
+                                  const std::optional<double> &opacity = std::nullopt);
     MagnifierOverlay *get_magnifier_overlay() const;
     void connect_text_geometry_updates(QGraphicsTextItem *item);
     void disconnect_text_geometry_updates(QGraphicsTextItem *item);

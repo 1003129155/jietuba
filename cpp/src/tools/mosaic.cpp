@@ -78,8 +78,9 @@ bool MosaicTool::apply_block_size_change(const QVariant &requested, CanvasView *
     if (block_size == item->block_size()) return false;
     auto *canvas = dynamic_cast<CanvasScene *>(item->scene());
     if (!canvas || !canvas->background) return false;
-    const auto reduced = canvas->background->reduced_image(block_size);
-    if (reduced.isNull()) return false;
+    // On a canvas with layers the item asks for its pixels itself.
+    const auto reduced = canvas->layers ? QImage() : canvas->background->reduced_image(block_size);
+    if (reduced.isNull() && !canvas->layers) return false;
     item->set_block_size(block_size, reduced);
     return true;
 }
@@ -103,7 +104,7 @@ void MosaicTool::on_activate(ToolContext &ctx) {
     Tool::on_activate(ctx);
     // Computed once and cached on the background: the cost lands on the toolbar
     // click instead of the first press of a stroke.
-    ctx.scene->background->reduced_image(get_block_size(ctx));
+    if (!ctx.scene->layers) ctx.scene->background->reduced_image(get_block_size(ctx));
 }
 
 bool MosaicTool::on_press(const QPointF &pos, Qt::MouseButton button, ToolContext &ctx) {
@@ -112,8 +113,8 @@ bool MosaicTool::on_press(const QPointF &pos, Qt::MouseButton button, ToolContex
     reset();
     draw_mode = get_draw_mode(ctx);
     const int block_size = get_block_size(ctx);
-    const auto reduced = ctx.scene->background->reduced_image(block_size);
-    if (reduced.isNull()) return false;
+    const auto reduced = ctx.scene->layers ? QImage() : ctx.scene->background->reduced_image(block_size);
+    if (reduced.isNull() && !ctx.scene->layers) return false;
     const bool fill_mode = draw_mode == MODE_RECT;
     QPainterPath new_path;
     if (fill_mode) new_path.addRect(QRectF(pos, pos));
@@ -121,7 +122,7 @@ bool MosaicTool::on_press(const QPointF &pos, Qt::MouseButton button, ToolContex
     // The reduced image is the background's cached copy; QImage is implicitly shared.
     auto *item = new MosaicItem(new_path, ctx.stroke_width, block_size, reduced, ctx.scene->scene_rect, fill_mode, kind_of(get_style(ctx)));
     item->set_drawing(true);
-    ctx.scene->addItem(item);
+    ctx.scene->add_annotation(item);
     path = new_path;
     start_pos = pos;
     last_point = pos;

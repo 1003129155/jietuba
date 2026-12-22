@@ -252,4 +252,25 @@ std::optional<qreal> StrokeItem::get_visual_opacity() const {
     const auto direct = opacity_value(opacity());
     return direct < .999 ? direct : pen().color().alphaF();
 }
+bool StrokeItem::set_color(const QColor &color) {
+    auto pen = this->pen();
+    pen.setColor(with_alpha_of(color, pen.color()));
+    setPen(pen);
+    update();
+    return true;
+}
+bool StrokeItem::set_line_style(const QString &style) {
+    if (is_highlighter) return false;
+    auto pen = this->pen();
+    pen.setCapStyle(Qt::RoundCap);
+    pen.setJoinStyle(Qt::RoundJoin);
+    apply_line_style(pen, style);
+    setPen(pen);
+    update();
+    return true;
+}
+std::optional<QString> StrokeItem::get_line_style() const {
+    if (is_highlighter) return std::nullopt;
+    return line_style_of_pen(pen());
+}
 }

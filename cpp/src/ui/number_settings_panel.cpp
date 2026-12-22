@@ -32,12 +32,13 @@ namespace {
 struct Glyph {
     QPixmap pixmap;
     double s;
-    explicit Glyph(int side, double ratio) : pixmap(std::max(1, qRound(side * ratio)), std::max(1, qRound(side * ratio))), s(side) {
+    QColor ink;
+    Glyph(int side, double ratio, const QColor &ink) : pixmap(std::max(1, qRound(side * ratio)), std::max(1, qRound(side * ratio))), s(side), ink(ink) {
         pixmap.fill(Qt::transparent);
         pixmap.setDevicePixelRatio(ratio);
     }
     // Stroke width scales with the icon: 1.4 at the base side of 18.
-    QPen pen() const { return QPen(CONTROL_INK, s * 1.4 / 18, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin); }
+    QPen pen() const { return QPen(ink, s * 1.4 / 18, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin); }
 };
 
 void stroke_letter_a(QPainter &painter, const QRectF &box) {
@@ -54,8 +55,8 @@ void stroke_letter_t(QPainter &painter, const QRectF &box) {
 }
 
 // The section mark: a T.
-QPixmap render_label_section_icon(int side, double ratio) {
-    Glyph glyph(side, ratio);
+QPixmap render_label_section_icon(int side, double ratio, const QColor &ink) {
+    Glyph glyph(side, ratio, ink);
     QPainter painter(&glyph.pixmap);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(glyph.pen());
@@ -65,8 +66,8 @@ QPixmap render_label_section_icon(int side, double ratio) {
 }
 
 // An A with a small ring: the outline.
-QPixmap render_label_outline_icon(int side, double ratio) {
-    Glyph glyph(side, ratio);
+QPixmap render_label_outline_icon(int side, double ratio, const QColor &ink) {
+    Glyph glyph(side, ratio, ink);
     QPainter painter(&glyph.pixmap);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(glyph.pen());
@@ -78,8 +79,8 @@ QPixmap render_label_outline_icon(int side, double ratio) {
 }
 
 // A dot with a line dropping from it and running under the text: the guide line.
-QPixmap render_label_guide_icon(int side, double ratio) {
-    Glyph glyph(side, ratio);
+QPixmap render_label_guide_icon(int side, double ratio, const QColor &ink) {
+    Glyph glyph(side, ratio, ink);
     QPainter painter(&glyph.pixmap);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(glyph.pen());
@@ -91,8 +92,8 @@ QPixmap render_label_guide_icon(int side, double ratio) {
 }
 
 // An A whose height grows with the level.
-QPixmap render_label_size_icon(int side, double ratio, int level) {
-    Glyph glyph(side, ratio);
+QPixmap render_label_size_icon(int side, double ratio, int level, const QColor &ink) {
+    Glyph glyph(side, ratio, ink);
     QPainter painter(&glyph.pixmap);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(glyph.pen());
@@ -105,16 +106,6 @@ QPixmap render_label_size_icon(int side, double ratio, int level) {
 }
 
 NumberStylePopup::NumberStylePopup(QWidget *parent) : HoverPopup(parent) {
-    // The strip centres on the preview, so the pointer usually brushes the middle
-    // buttons first: hover is barely tinted and selected gets a clear theme frame
-    // (not a solid fill, which would hide the dark glyph).
-    const auto accent = accent_color();
-    set_extra_stylesheet(QString("QToolButton { border: 1px solid transparent; border-radius: %1px; background: transparent; }"
-                                 "QToolButton:hover { background-color: rgba(15, 23, 42, 0.06); }"
-                                 "QToolButton:checked, QToolButton:checked:hover {"
-                                 " background-color: rgba(%2, %3, %4, 0.15);"
-                                 " border: 2px solid %5; }")
-                             .arg(scaled(6)).arg(accent.red()).arg(accent.green()).arg(accent.blue()).arg(accent.name()));
     auto *layout = new QHBoxLayout(this);
     const int pad = scaled(4);
     layout->setContentsMargins(pad, pad, pad, pad);
@@ -138,6 +129,17 @@ NumberStylePopup::NumberStylePopup(QWidget *parent) : HoverPopup(parent) {
 }
 
 void NumberStylePopup::apply_scale() {
+    // The strip centres on the preview, so the pointer usually brushes the middle
+    // buttons first: hover is barely tinted and selected gets a clear theme frame
+    // (not a solid fill, which would hide the glyph).
+    const auto look = panel_look(this);
+    const auto accent = look.accent_or_theme();
+    extra_qss_ = QString("QToolButton { border: 1px solid transparent; border-radius: %1px; background: transparent; }"
+                         "QToolButton:hover { background-color: %6; }"
+                         "QToolButton:checked, QToolButton:checked:hover {"
+                         " background-color: rgba(%2, %3, %4, 0.15);"
+                         " border: 2px solid %5; }")
+                     .arg(scaled(6)).arg(accent.red()).arg(accent.green()).arg(accent.blue()).arg(accent.name(), look.hover.name(QColor::HexArgb));
     HoverPopup::apply_scale();
     if (buttons_.isEmpty()) return;
     const int side = scaled(BASE_ITEM_SIDE);
@@ -145,7 +147,7 @@ void NumberStylePopup::apply_scale() {
     for (auto it = buttons_.begin(); it != buttons_.end(); ++it) {
         it.value()->setFixedSize(cell, cell);
         it.value()->setIconSize(QSize(side, side));
-        it.value()->setIcon(render_number_style_preview(it.key(), PREVIEW_INK, side));
+        it.value()->setIcon(render_number_style_preview(it.key(), look.preview, side));
     }
     adjustSize();
 }
@@ -242,14 +244,15 @@ void NumberSettingsPanel::build_label_section(QHBoxLayout *layout) {
 
 void NumberSettingsPanel::apply_label_section_scale() {
     if (!label_icon_) return;
+    const auto look = panel_look(this);
     const double ratio = devicePixelRatioF();
     const int icon = scaled(BASE_LABEL_ICON), button = scaled(BASE_LABEL_BTN);
     label_icon_->setFixedSize(icon, button);
-    label_icon_->setPixmap(render_label_section_icon(icon, ratio));
+    label_icon_->setPixmap(render_label_section_icon(icon, ratio, look.ink));
     label_font_combo->setFixedWidth(scaled(BASE_FONT_COMBO_WIDTH));
     label_font_combo->view()->setMinimumWidth(scaled(BASE_FONT_MENU_WIDTH));
-    label_outline_btn->setIcon(QIcon(render_label_outline_icon(icon, ratio)));
-    label_guide_btn->setIcon(QIcon(render_label_guide_icon(icon, ratio)));
+    label_outline_btn->setIcon(QIcon(render_label_outline_icon(icon, ratio, look.ink)));
+    label_guide_btn->setIcon(QIcon(render_label_guide_icon(icon, ratio, look.ink)));
     for (auto *b : {label_outline_btn, label_guide_btn}) {
         b->setFixedSize(button, button);
         b->setIconSize(QSize(icon, icon));
@@ -258,11 +261,11 @@ void NumberSettingsPanel::apply_label_section_scale() {
     const int pill_sides = PillComboBox::BASE_PADDING_LEFT + PillComboBox::BASE_ARROW_COLUMN;
     label_size_combo->setIconSize(QSize(icon, icon));
     label_size_combo->setFixedWidth(scaled(pill_sides + BASE_LABEL_ICON));
-    for (int level = 0; level < label_size_combo->count(); ++level) label_size_combo->setItemIcon(level, QIcon(render_label_size_icon(icon, ratio, level)));
+    for (int level = 0; level < label_size_combo->count(); ++level) label_size_combo->setItemIcon(level, QIcon(render_label_size_icon(icon, ratio, level, look.ink)));
     label_arrow_combo->setFixedWidth(scaled(pill_sides + BASE_ARROW_PREVIEW_WIDTH));
     label_arrow_combo->setIconSize(preview_size());
     label_arrow_combo->view()->setMinimumWidth(preview_row_size().width());
-    for (int index = 0; index < label_arrow_combo->count(); ++index) label_arrow_combo->setItemIcon(index, arrow_style_icon(label_arrow_combo->itemData(index).toString(), ratio));
+    for (int index = 0; index < label_arrow_combo->count(); ++index) label_arrow_combo->setItemIcon(index, arrow_style_icon(label_arrow_combo->itemData(index).toString(), ratio, look.preview));
 }
 
 void NumberSettingsPanel::set_label_section_visible(bool visible) {
@@ -308,7 +311,7 @@ void NumberSettingsPanel::set_next_number(int value) {
 
 void NumberSettingsPanel::update_next_preview(std::optional<int> value) {
     if (!next_preview) return;
-    next_preview->setPixmap(render_number_style_preview(current_style_, NumberStylePopup::PREVIEW_INK, next_preview->width(), value.value_or(next_value_)));
+    next_preview->setPixmap(render_number_style_preview(current_style_, panel_look(this).preview, next_preview->width(), value.value_or(next_value_)));
 }
 
 void NumberSettingsPanel::change_next_number(int delta) {

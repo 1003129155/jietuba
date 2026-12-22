@@ -17,6 +17,7 @@ class ToolController;
 class CursorManager {
 public:
     explicit CursorManager(CanvasView *view);
+    void set_default_cursor(Qt::CursorShape shape);
     // Also lets the selection item take hover and clicks only in cursor mode.
     void set_tool_cursor(const QString &tool_id, bool force = false);
     void show_brush_indicator(const QPointF &pos, double size);
@@ -45,6 +46,7 @@ private:
     ToolController *tool_controller() const;
     QCursor create_crosshair_cursor(double brush_size, const QColor &color) const;
     QCursor create_number_cursor(double brush_size) const;
+    Qt::CursorShape default_cursor_ = Qt::CrossCursor;
     double view_scale_ = 1.0;
     std::optional<QCursor> copy_cursor_;
     qreal copy_cursor_scale_ = 0;

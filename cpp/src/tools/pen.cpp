@@ -16,7 +16,7 @@ void LineDraft::begin(const QPointF &pos, const QPen &pen, bool is_highlighter, 
     item_ = new LineItem(pos, pos, pen, is_highlighter);
     cursor_ = pos;
     snap_step_ = shift_line_angle(ctx);
-    ctx.scene->addItem(item_);
+    ctx.scene->add_annotation(item_);
 }
 
 void LineDraft::move(const QPointF &pos, bool snap) {
@@ -61,7 +61,7 @@ bool PenTool::on_press(const QPointF &pos, Qt::MouseButton button, ToolContext &
     }
     stroke.emplace(pos, shift_line_angle(ctx), true);
     current_item = new StrokeItem(stroke->path, pen, false);
-    ctx.scene->addItem(current_item);
+    ctx.scene->add_annotation(current_item);
     return true;
 }
 

@@ -64,6 +64,10 @@
             <translation>Распознать формулу</translation>
         </message>
         <message>
+            <source>Add to Collage</source>
+            <translation>Добавить в коллаж</translation>
+        </message>
+        <message>
             <source>Region Translation</source>
             <translation>Перевести область</translation>
         </message>
@@ -1768,6 +1772,10 @@ Replace it?</source>
             <source>Configure</source>
             <translation>Настроить</translation>
         </message>
+        <message>
+            <source>Collage</source>
+            <translation>Коллаж</translation>
+        </message>
     </context>
     <context>
         <name>ActionTools</name>
@@ -2024,6 +2032,10 @@ Replace it?</source>
         <message>
             <source>Highlight cursor and clicks</source>
             <translation>Подсветить курсор и клики</translation>
+        </message>
+        <message>
+            <source>Add the selection to a collage</source>
+            <translation>Добавить выделенное в коллаж</translation>
         </message>
     </context>
     <!-- ========== Pin Window ========== -->
@@ -2352,6 +2364,10 @@ Replace it?</source>
         <message>
             <source>[Only the first 64 KB of the file is shown]</source>
             <translation>[Показаны только первые 64 КБ файла]</translation>
+        </message>
+        <message>
+            <source>Add to Collage</source>
+            <translation>Добавить в коллаж</translation>
         </message>
     </context>
     <!-- ========== Pin Click-Through Bar ========== -->
@@ -3645,6 +3661,10 @@ This action cannot be undone.</source>
         <message>
             <source>Save</source>
             <translation>Сохранить</translation>
+        </message>
+        <message>
+            <source>Add to Collage</source>
+            <translation>Добавить в коллаж</translation>
         </message>
     </context>
     <!-- ========== Clipboard Management Dialog ========== -->
@@ -5615,6 +5635,10 @@ This action cannot be undone.</source>
             <translation>Стрелка</translation>
         </message>
         <message>
+            <source>序号</source>
+            <translation>Номер</translation>
+        </message>
+        <message>
             <source>文字</source>
             <translation>Текст</translation>
         </message>
@@ -6561,6 +6585,10 @@ Replace: move the current data there; the data already in that folder will be de
             <source>Cursor highlight</source>
             <translation>Подсветка курсора</translation>
         </message>
+        <message>
+            <source>Collage</source>
+            <translation>Коллаж</translation>
+        </message>
     </context>
     <context>
         <name>BarcodeResultWindow</name>
@@ -6968,6 +6996,26 @@ Replace: move the current data there; the data already in that folder will be de
         <message>
             <source>Copied table (%1 rows × %2 columns)</source>
             <translation>Таблица скопирована (%1 × %2)</translation>
+        </message>
+        <message>
+            <source>Export</source>
+            <translation>Экспорт</translation>
+        </message>
+        <message>
+            <source>Original</source>
+            <translation>Оригинал</translation>
+        </message>
+        <message>
+            <source>Recognition result</source>
+            <translation>Результат распознавания</translation>
+        </message>
+        <message>
+            <source>Exported: %1</source>
+            <translation>Экспортировано: %1</translation>
+        </message>
+        <message>
+            <source>Could not export: %1</source>
+            <translation>Не удалось экспортировать: %1</translation>
         </message>
     </context>
     <context>
@@ -9051,6 +9099,758 @@ Replace it?</source>
         <message>
             <source>No emoji found</source>
             <translation>Эмодзи не найдены</translation>
+        </message>
+    </context>
+    <context>
+        <name>CollageList</name>
+        <message>
+            <source>Remove image</source>
+            <translation>Удалить изображение</translation>
+        </message>
+        <message>
+            <source>New annotation layer</source>
+            <translation>Новый слой аннотаций</translation>
+        </message>
+        <message>
+            <source>Drop, paste or add images</source>
+            <translation>Перетащите, вставьте или добавьте</translation>
+        </message>
+        <message>
+            <source>Higher in the list means a higher layer</source>
+            <translation>Чем выше в списке, тем выше слой</translation>
+        </message>
+        <message>
+            <source>Ctrl multi-select · Shift range-select · Drag to reorder</source>
+            <translation>Ctrl — несколько · Shift — диапазон · перетаскивание — порядок</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>Скрыть</translation>
+        </message>
+        <message>
+            <source>Show</source>
+            <translation>Показать</translation>
+        </message>
+        <message>
+            <source>Unlock</source>
+            <translation>Разблокировать</translation>
+        </message>
+        <message>
+            <source>Remove annotations</source>
+            <translation>Удалить аннотации</translation>
+        </message>
+    </context>
+    <context>
+        <name>CollagePreview</name>
+        <message>
+            <source>Fit to window</source>
+            <translation>По размеру окна</translation>
+        </message>
+        <message>
+            <source>Zoom out</source>
+            <translation>Уменьшить</translation>
+        </message>
+        <message>
+            <source>Zoom in</source>
+            <translation>Увеличить</translation>
+        </message>
+        <message>
+            <source>Actual size</source>
+            <translation>Реальный размер</translation>
+        </message>
+        <message>
+            <source>Combine multiple images into one</source>
+            <translation>Объедините несколько изображений в одно</translation>
+        </message>
+        <message>
+            <source>In screenshots or pins, use Add to collage</source>
+            <translation>В скриншоте или закреплённом изображении выберите «Добавить в коллаж»</translation>
+        </message>
+        <message>
+            <source>Add images...</source>
+            <translation>Добавить изображения…</translation>
+        </message>
+        <message>
+            <source>(fixed)</source>
+            <translation>(фикс.)</translation>
+        </message>
+        <message>
+            <source>(Super-long image, save only)</source>
+            <translation>(сверхдлинное изображение, только сохранение)</translation>
+        </message>
+        <message>
+            <source>Click the value on a gap to adjust it separately</source>
+            <translation>Нажмите на число в промежутке, чтобы изменить его отдельно</translation>
+        </message>
+        <message>
+            <source>Drag edges to resize the selected image</source>
+            <translation>Тяните за края, чтобы изменить размер выбранного</translation>
+        </message>
+        <message>
+            <source>Drag to move · Ctrl disables snapping</source>
+            <translation>Перетаскивание · Ctrl отключает привязку</translation>
+        </message>
+        <message>
+            <source>Selected %1</source>
+            <translation>Выбрано: %1</translation>
+        </message>
+        <message>
+            <source>Align left</source>
+            <translation>По левому краю</translation>
+        </message>
+        <message>
+            <source>Align horizontal centers</source>
+            <translation>По центру по горизонтали</translation>
+        </message>
+        <message>
+            <source>Align right</source>
+            <translation>По правому краю</translation>
+        </message>
+        <message>
+            <source>Align top</source>
+            <translation>По верхнему краю</translation>
+        </message>
+        <message>
+            <source>Align vertical centers</source>
+            <translation>По центру по вертикали</translation>
+        </message>
+        <message>
+            <source>Align bottom</source>
+            <translation>По нижнему краю</translation>
+        </message>
+        <message>
+            <source>Distribute horizontally</source>
+            <translation>Равномерно по горизонтали</translation>
+        </message>
+        <message>
+            <source>Distribute vertically</source>
+            <translation>Равномерно по вертикали</translation>
+        </message>
+        <message numerus="yes">
+            <source>Selected %n image(s) · Delete to remove</source>
+            <translation>
+                <numerusform>Выбрано %n изображение · Delete — удалить</numerusform>
+                <numerusform>Выбрано %n изображения · Delete — удалить</numerusform>
+                <numerusform>Выбрано %n изображений · Delete — удалить</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Or drop them here, or paste with Ctrl+V</source>
+            <translation>Или перетащите их сюда либо вставьте через Ctrl+V</translation>
+        </message>
+        <message>
+            <source>Clipboard</source>
+            <translation>Буфер обмена</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n image(s) · %1 × %2 px</source>
+            <translation>
+                <numerusform>%n изображение · %1 × %2 px</numerusform>
+                <numerusform>%n изображения · %1 × %2 px</numerusform>
+                <numerusform>%n изображений · %1 × %2 px</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Drag to move · Drag edges to resize · Double-click to edit</source>
+            <translation>Перетащите, чтобы переместить · Тяните за край, чтобы изменить размер · Двойной щелчок для правки</translation>
+        </message>
+    </context>
+    <context>
+        <name>CollageSettingsPanel</name>
+        <message>
+            <source>Vertical</source>
+            <translation>Столбец</translation>
+        </message>
+        <message>
+            <source>Horizontal</source>
+            <translation>Строка</translation>
+        </message>
+        <message>
+            <source>Free</source>
+            <translation>Свободно</translation>
+        </message>
+        <message>
+            <source>Undo</source>
+            <translation>Отменить</translation>
+        </message>
+        <message>
+            <source>Redo</source>
+            <translation>Повторить</translation>
+        </message>
+        <message>
+            <source>Keep aspect ratio</source>
+            <translation>Сохранять пропорции</translation>
+        </message>
+        <message>
+            <source>Fixed width</source>
+            <translation>Фикс. ширина</translation>
+        </message>
+        <message>
+            <source>Fixed height</source>
+            <translation>Фикс. высота</translation>
+        </message>
+        <message>
+            <source>Unchecked dimensions use the images' original sizes; gray values show the current size.</source>
+            <translation>Без флажка размер берётся из изображений; серое число — текущий размер.</translation>
+        </message>
+        <message>
+            <source>Widest image</source>
+            <translation>Самое широкое</translation>
+        </message>
+        <message>
+            <source>Narrowest image</source>
+            <translation>Самое узкое</translation>
+        </message>
+        <message>
+            <source>Tallest image</source>
+            <translation>Самое высокое</translation>
+        </message>
+        <message>
+            <source>Shortest image</source>
+            <translation>Самое низкое</translation>
+        </message>
+        <message>
+            <source>First image</source>
+            <translation>Первое</translation>
+        </message>
+        <message>
+            <source>Custom</source>
+            <translation>Свой размер</translation>
+        </message>
+        <message>
+            <source>Alignment</source>
+            <translation>Выравнивание</translation>
+        </message>
+        <message>
+            <source>Left</source>
+            <translation>Слева</translation>
+        </message>
+        <message>
+            <source>Center</source>
+            <translation>По центру</translation>
+        </message>
+        <message>
+            <source>Right</source>
+            <translation>Справа</translation>
+        </message>
+        <message>
+            <source>Top</source>
+            <translation>Сверху</translation>
+        </message>
+        <message>
+            <source>Bottom</source>
+            <translation>Снизу</translation>
+        </message>
+        <message>
+            <source>Spacing</source>
+            <translation>Интервал</translation>
+        </message>
+        <message>
+            <source>Uniform</source>
+            <translation>Одинаковый</translation>
+        </message>
+        <message>
+            <source>Per gap</source>
+            <translation>По отдельности</translation>
+        </message>
+        <message>
+            <source>Click a gap value in the preview to edit it separately, or drag the gap to adjust it.</source>
+            <translation>Нажмите на число в промежутке в предпросмотре, чтобы изменить его отдельно, или перетащите промежуток.</translation>
+        </message>
+        <message>
+            <source>Auto arrange</source>
+            <translation>Авто-расстановка</translation>
+        </message>
+        <message>
+            <source>Arrange spacing</source>
+            <translation>Интервал расстановки</translation>
+        </message>
+        <message>
+            <source>Lay out the images in order, row by row. Undo with Ctrl+Z.</source>
+            <translation>Изображения раскладываются по порядку, строка за строкой. Отмена — Ctrl+Z.</translation>
+        </message>
+        <message>
+            <source>Background</source>
+            <translation>Фон</translation>
+        </message>
+        <message>
+            <source>Margins</source>
+            <translation>Поля</translation>
+        </message>
+        <message>
+            <source>Set each side separately</source>
+            <translation>Задать каждую сторону</translation>
+        </message>
+        <message>
+            <source>Left side</source>
+            <translation>Слева</translation>
+        </message>
+        <message>
+            <source>Right side</source>
+            <translation>Справа</translation>
+        </message>
+        <message>
+            <source>Margins are filled with the background color</source>
+            <translation>Поля заливаются цветом фона</translation>
+        </message>
+        <message>
+            <source>Copy collage</source>
+            <translation>Копировать</translation>
+        </message>
+        <message>
+            <source>Save...</source>
+            <translation>Сохранить…</translation>
+        </message>
+        <message>
+            <source>Pin to screen</source>
+            <translation>Закрепить на экране</translation>
+        </message>
+        <message>
+            <source>Close after copying</source>
+            <translation>Закрыть окно после копирования</translation>
+        </message>
+        <message>
+            <source>Close after saving</source>
+            <translation>Закрыть окно после сохранения</translation>
+        </message>
+        <message>
+            <source>Transparent</source>
+            <translation>Прозрачный</translation>
+        </message>
+        <message>
+            <source>Auto</source>
+            <translation>Авто</translation>
+        </message>
+        <message>
+            <source>White</source>
+            <translation>Белый</translation>
+        </message>
+        <message>
+            <source>Black</source>
+            <translation>Чёрный</translation>
+        </message>
+        <message>
+            <source>Favorite colors</source>
+            <translation>Избранный цвет</translation>
+        </message>
+        <message>
+            <source>Edit color</source>
+            <translation>Изменить цвет</translation>
+        </message>
+        <message>
+            <source>Delete color</source>
+            <translation>Удалить цвет</translation>
+        </message>
+        <message>
+            <source>Every image is scaled to the same width, keeping its proportions.</source>
+            <translation>Все изображения масштабируются до одной ширины с сохранением пропорций.</translation>
+        </message>
+        <message>
+            <source>Every image is scaled to the same height, keeping its proportions.</source>
+            <translation>Все изображения масштабируются до одной высоты с сохранением пропорций.</translation>
+        </message>
+        <message>
+            <source>Content is only scaled down, proportionally, when it exceeds the fixed size.</source>
+            <translation>Содержимое уменьшается пропорционально, только если выходит за фиксированный размер.</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>Ещё</translation>
+        </message>
+        <message>
+            <source>Custom color...</source>
+            <translation>Другой цвет…</translation>
+        </message>
+        <message>
+            <source>More options</source>
+            <translation>Дополнительно</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>Без фона</translation>
+        </message>
+        <message>
+            <source>Image width</source>
+            <translation>Ширина</translation>
+        </message>
+        <message>
+            <source>Image height</source>
+            <translation>Высота</translation>
+        </message>
+        <message>
+            <source>Original</source>
+            <translation>Исходная</translation>
+        </message>
+        <message>
+            <source>Canvas</source>
+            <translation>Холст</translation>
+        </message>
+        <message>
+            <source>Annotate</source>
+            <translation>Аннотации</translation>
+        </message>
+    </context>
+    <context>
+        <name>CollageAnnotator</name>
+        <message>
+            <source>Back to collage</source>
+            <translation>Назад к коллажу</translation>
+        </message>
+    </context>
+    <context>
+        <name>CollageWindow</name>
+        <message>
+            <source>Collage</source>
+            <translation>Коллаж</translation>
+        </message>
+        <message>
+            <source>Always on top: ON</source>
+            <translation>Поверх всех окон: вкл.</translation>
+        </message>
+        <message>
+            <source>Always on top: OFF</source>
+            <translation>Поверх всех окон: выкл.</translation>
+        </message>
+        <message>
+            <source>Save collage</source>
+            <translation>Сохранить коллаж</translation>
+        </message>
+        <message>
+            <source>Save Failed</source>
+            <translation>Не удалось сохранить</translation>
+        </message>
+        <message>
+            <source>Failed to save image.</source>
+            <translation>Не удалось сохранить изображение.</translation>
+        </message>
+        <message>
+            <source>no extension</source>
+            <translation>без расширения</translation>
+        </message>
+        <message>
+            <source>No images to add</source>
+            <translation>Нет изображений для добавления</translation>
+        </message>
+        <message>
+            <source>Clipboard</source>
+            <translation>Буфер обмена</translation>
+        </message>
+        <message>
+            <source>The fixed canvas is too small for these images</source>
+            <translation>Фиксированный холст слишком мал для этих изображений</translation>
+        </message>
+        <message>
+            <source>That would shrink an image below 4 px</source>
+            <translation>Изображение стало бы меньше 4 px</translation>
+        </message>
+        <message>
+            <source>Add images</source>
+            <translation>Добавить изображения</translation>
+        </message>
+        <message>
+            <source>Add images...</source>
+            <translation>Добавить изображения…</translation>
+        </message>
+        <message>
+            <source>Paste</source>
+            <translation>Вставить</translation>
+        </message>
+        <message>
+            <source>Bring forward</source>
+            <translation>На слой выше</translation>
+        </message>
+        <message>
+            <source>Move up</source>
+            <translation>Выше</translation>
+        </message>
+        <message>
+            <source>Send backward</source>
+            <translation>На слой ниже</translation>
+        </message>
+        <message>
+            <source>Move down</source>
+            <translation>Ниже</translation>
+        </message>
+        <message>
+            <source>Bring to front</source>
+            <translation>На передний план</translation>
+        </message>
+        <message>
+            <source>Move to top</source>
+            <translation>В начало</translation>
+        </message>
+        <message>
+            <source>Send to back</source>
+            <translation>На задний план</translation>
+        </message>
+        <message>
+            <source>Move to bottom</source>
+            <translation>В конец</translation>
+        </message>
+        <message>
+            <source>Restore original size</source>
+            <translation>Исходный размер</translation>
+        </message>
+        <message>
+            <source>Restore original size?</source>
+            <translation>Вернуть исходный размер?</translation>
+        </message>
+        <message>
+            <source>The fixed canvas is too small for the original size. The fixed size will be removed.</source>
+            <translation>Фиксированный холст мал для исходного размера. Фиксированный размер будет снят.</translation>
+        </message>
+        <message>
+            <source>Restore</source>
+            <translation>Вернуть</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>Удалить</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Отмена</translation>
+        </message>
+        <message>
+            <source>Switch layout?</source>
+            <translation>Сменить раскладку?</translation>
+        </message>
+        <message>
+            <source>Free positions and sizes will be replaced by an ordered layout. You can undo this.</source>
+            <translation>Свободные позиции и размеры будут заменены упорядоченной раскладкой. Это можно отменить.</translation>
+        </message>
+        <message>
+            <source>Switch</source>
+            <translation>Сменить</translation>
+        </message>
+        <message>
+            <source>Add images first</source>
+            <translation>Сначала добавьте изображения</translation>
+        </message>
+        <message>
+            <source>Generating collage...</source>
+            <translation>Создание коллажа…</translation>
+        </message>
+        <message>
+            <source>Large collages take a moment.</source>
+            <translation>Большие коллажи создаются не сразу.</translation>
+        </message>
+        <message>
+            <source>Not enough memory to generate this collage</source>
+            <translation>Недостаточно памяти для создания этого коллажа</translation>
+        </message>
+        <message>
+            <source>Could not generate the collage</source>
+            <translation>Не удалось создать коллаж</translation>
+        </message>
+        <message>
+            <source>Collage copied</source>
+            <translation>Коллаж скопирован</translation>
+        </message>
+        <message>
+            <source>Collage saved</source>
+            <translation>Коллаж сохранён</translation>
+        </message>
+        <message>
+            <source>Pinned to the screen</source>
+            <translation>Закреплено на экране</translation>
+        </message>
+        <message>
+            <source>Dropped</source>
+            <translation>Перетащено</translation>
+        </message>
+        <message>
+            <source>Close the collage?</source>
+            <translation>Закрыть коллаж?</translation>
+        </message>
+        <message>
+            <source>This collage has not been saved or copied. Closing the window discards it.</source>
+            <translation>Этот коллаж ещё не сохранён и не скопирован. При закрытии окна он будет потерян.</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>Закрыть</translation>
+        </message>
+        <message>
+            <source>Very large collage</source>
+            <translation>Очень большой коллаж</translation>
+        </message>
+        <message>
+            <source>Keep</source>
+            <translation>Оставить</translation>
+        </message>
+        <message>
+            <source>Copy this image</source>
+            <translation>Копировать это изображение</translation>
+        </message>
+        <message>
+            <source>Image copied</source>
+            <translation>Изображение скопировано</translation>
+        </message>
+        <message>
+            <source>Rotate left</source>
+            <translation>Повернуть влево</translation>
+        </message>
+        <message>
+            <source>Rotate right</source>
+            <translation>Повернуть вправо</translation>
+        </message>
+        <message>
+            <source>Flip horizontally</source>
+            <translation>Отразить по горизонтали</translation>
+        </message>
+        <message>
+            <source>Flip vertically</source>
+            <translation>Отразить по вертикали</translation>
+        </message>
+        <message>
+            <source>Crop...</source>
+            <translation>Обрезать…</translation>
+        </message>
+        <message>
+            <source>Restore the original image</source>
+            <translation>Вернуть исходное изображение</translation>
+        </message>
+        <message>
+            <source>Crop image</source>
+            <translation>Обрезка изображения</translation>
+        </message>
+        <message>
+            <source>Set how many pixels to trim from each edge.</source>
+            <translation>Укажите, сколько пикселей обрезать с каждого края.</translation>
+        </message>
+        <message>
+            <source>Crop</source>
+            <translation>Обрезать</translation>
+        </message>
+        <message>
+            <source>Could not read that image</source>
+            <translation>Не удалось прочитать это изображение</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s) are not images (%1) and were skipped</source>
+            <translation>
+                <numerusform>%n файл не является изображением (%1) и пропущен</numerusform>
+                <numerusform>%n файла не являются изображениями (%1) и пропущены</numerusform>
+                <numerusform>%n файлов не являются изображениями (%1) и пропущены</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n image(s) could not be read</source>
+            <translation>
+                <numerusform>Не удалось прочитать %n изображение</numerusform>
+                <numerusform>Не удалось прочитать %n изображения</numerusform>
+                <numerusform>Не удалось прочитать %n изображений</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n image(s) are too large to open (over %1 megapixels)</source>
+            <translation>
+                <numerusform>%n изображение слишком велико, чтобы его открыть (больше %1 Мп)</numerusform>
+                <numerusform>%n изображения слишком велики, чтобы их открыть (больше %1 Мп)</numerusform>
+                <numerusform>%n изображений слишком велики, чтобы их открыть (больше %1 Мп)</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n image(s) were not added: the collage is full (about 2 GB of images)</source>
+            <translation>
+                <numerusform>Не добавлено %n изображение: коллаж заполнен (около 2 ГБ изображений)</numerusform>
+                <numerusform>Не добавлено %n изображения: коллаж заполнен (около 2 ГБ изображений)</numerusform>
+                <numerusform>Не добавлено %n изображений: коллаж заполнен (около 2 ГБ изображений)</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Finish the current step before adding images</source>
+            <translation>Дождитесь завершения текущего действия, чтобы добавить изображения</translation>
+        </message>
+        <message>
+            <source>The collage is %1 × %2 px, and a side is over %3 px. It can only be saved as a file, and generating it may still fail. Cancel undoes the last change.</source>
+            <translation>Коллаж — %1 × %2 px, одна сторона больше %3 px. Сохранить можно только в файл, и создание всё равно может не удаться. «Отмена» отменяет последнее изменение.</translation>
+        </message>
+        <message>
+            <source>That would make the collage over %1 px on a side</source>
+            <translation>Сторона коллажа превысила бы %1 px</translation>
+        </message>
+        <message>
+            <source>This collage is %1 × %2 px. Copying and pinning allow at most %3 px on a side and %4 million pixels; save it as a file instead.</source>
+            <translation>Коллаж — %1 × %2 px. Копирование и закрепление допускают не более %3 px по стороне и %4 млн пикселей; сохраните его в файл.</translation>
+        </message>
+        <message>
+            <source>Annotations %1</source>
+            <translation>Аннотации %1</translation>
+        </message>
+        <message>
+            <source>This layer is hidden or locked</source>
+            <translation>Этот слой скрыт или заблокирован</translation>
+        </message>
+        <message>
+            <source>The order cannot change across a locked layer</source>
+            <translation>Нельзя менять порядок через заблокированный слой</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>Скрыть</translation>
+        </message>
+        <message>
+            <source>Show</source>
+            <translation>Показать</translation>
+        </message>
+        <message>
+            <source>Lock</source>
+            <translation>Заблокировать</translation>
+        </message>
+        <message>
+            <source>Unlock</source>
+            <translation>Разблокировать</translation>
+        </message>
+    </context>
+    <context>
+        <name>CollageEntry</name>
+        <message>
+            <source>Screenshot</source>
+            <translation>Снимок</translation>
+        </message>
+        <message>
+            <source>Pin</source>
+            <translation>Закреплённое</translation>
+        </message>
+        <message>
+            <source>Clipboard</source>
+            <translation>Буфер обмена</translation>
+        </message>
+    </context>
+    <context>
+        <name>CollageCrop</name>
+        <message>
+            <source>Left</source>
+            <translation>Слева</translation>
+        </message>
+        <message>
+            <source>Top</source>
+            <translation>Сверху</translation>
+        </message>
+        <message>
+            <source>Right</source>
+            <translation>Справа</translation>
+        </message>
+        <message>
+            <source>Bottom</source>
+            <translation>Снизу</translation>
+        </message>
+        <message>
+            <source>Result: %1 × %2 px</source>
+            <translation>Результат: %1 × %2 px</translation>
+        </message>
+    </context>
+    <context>
+        <name>CollageHistory</name>
+        <message>
+            <source>Clipboard images</source>
+            <translation>Изображения из буфера обмена</translation>
+        </message>
+        <message>
+            <source>Choose files...</source>
+            <translation>Выбрать файлы...</translation>
         </message>
     </context>
 </TS>

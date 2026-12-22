@@ -17,7 +17,8 @@ public:
 
     static WatermarkStyle load_style(ToolSettingsManager *settings_manager);
     static QString current_template(ToolSettingsManager *settings_manager);
-    // Adds the watermark unless the scene has one; returns the scene's watermark.
+    // Adds the watermark unless the scene has one; returns the scene's watermark, or null when the
+    // current layer takes nothing new.
     static WatermarkItem *add(CanvasScene *scene, bool undoable = true);
     // Saved as the new default and applied to an existing watermark; not undoable, like pen width.
     static WatermarkStyle change_style(CanvasScene *scene, const QVariantMap &changes);

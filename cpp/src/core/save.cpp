@@ -50,9 +50,11 @@ int png_compression_argument(SaveOptions::PngCompression compression) {
     return 61;
 }
 
+// The JPG and BMP writers ignore alpha and write a transparent pixel's colour channels as they are, mostly black.
 bool write_raster(QImageWriter &writer, const QImage &image, const QString &format, const SaveOptions &options) {
     if (format == "PNG") writer.setCompression(png_compression_argument(options.png));
     else if (SaveService::format_has_quality(format)) writer.setQuality(options.quality);
+    if ((format == "JPG" || format == "BMP") && image.hasAlphaChannel()) return writer.write(SaveService::flatten_on_white(image));
     return writer.write(image);
 }
 
@@ -174,14 +176,15 @@ void SaveService::cleanup_failed_placeholder(const QString &path) {
     const QFileInfo file(path);
     if (file.exists() && file.size() == 0) QFile::remove(path);
 }
-QImage SaveService::flatten_for_pdf(const QImage &image, int first_row, int rows) {
+QImage SaveService::flatten_on_white(const QImage &image, int first_row, int rows) {
     const QRect band(0, first_row, image.width(), rows < 0 ? image.height() - first_row : rows);
     if (!image.hasAlphaChannel()) return (band == image.rect() ? image : image.copy(band)).convertToFormat(QImage::Format_RGB32);
     QImage flattened(band.size(), QImage::Format_RGB32);
     if (flattened.isNull()) return {};
     flattened.fill(0xffffffff);
     QPainter painter(&flattened);
-    painter.drawImage(QPoint(0, 0), image, band);
+    // Both rectangles are in pixels. A point target would shrink high-DPI pins to their logical size.
+    painter.drawImage(flattened.rect(), image, band);
     painter.end();
     return flattened;
 }
@@ -242,7 +245,7 @@ bool SaveService::write_pdf(const QImage &image, QIODevice &device, const SaveOp
                                           : QRectF(slice.target.x() * dots_per_point, slice.target.y() * dots_per_point,
                                                    slice.target.width() * dots_per_point, slice.target.height() * dots_per_point);
         // Flattened a page at a time: a long image is not copied whole for its pages.
-        const auto band = flatten_for_pdf(image, slice.source_y, slice.source_rows);
+        const auto band = flatten_on_white(image, slice.source_y, slice.source_rows);
         if (band.isNull()) return false;
         painter.drawImage(target, band);
         if (output.failed) return false;
@@ -404,6 +407,12 @@ std::optional<QString> SaveService::save_beside(const QImage &image, const QStri
 void SaveService::save_original_beside(const QImage &original, const QString &saved_path) const {
     if (original.isNull() || saved_path.isEmpty() || !config_manager.get_screenshot_save_original_enabled()) return;
     const auto suffix = file_names::load(config_manager).at(file_names::OriginalSuffix);
-    background_tasks::start_thread([original, saved_path, suffix, options = options()] { save_beside(original, saved_path, suffix, options); }, "SaveOriginal");
+    const auto save = [original, saved_path, suffix, options = options()] { save_beside(original, saved_path, suffix, options); };
+    try {
+        background_tasks::start_thread(save, "SaveOriginal");
+    } catch (const std::runtime_error &) {
+        // No new thread starts while an update is being prepared.
+        save();
+    }
 }
 }

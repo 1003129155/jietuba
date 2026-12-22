@@ -15,6 +15,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QJsonArray>
+#include <QPointer>
 #include <QGuiApplication>
 #include <QProgressBar>
 #include <QScreen>
@@ -91,7 +92,7 @@ QString ppocr_language_names(const QStringList &codes) {
 PpocrModelDialog::PpocrModelDialog(QWidget *parent, ModelDownloads *downloads) : FluentDialog(parent), downloads_(downloads ? downloads : model_downloads()) {
     setWindowTitle(tr_text("Manage OCR Models"));
 
-    connect(this, &PpocrModelDialog::import_done, this, &PpocrModelDialog::on_imported, Qt::QueuedConnection);
+    connect(this, &PpocrModelDialog::import_done, this, &PpocrModelDialog::on_imported);
 
     rows_ = new QWidget(this);
     rows_layout_ = new QVBoxLayout(rows_);
@@ -301,15 +302,25 @@ void PpocrModelDialog::add_local() {
     importing_ = true;
     status_->setText(tr_text("Checking %1...").replace("%1", name));
     fill();
-    background_tasks::start_thread(
-        [this, name, det, rec, dict] {
-            try {
-                emit import_done(ppocr_models::import_model(name, det, rec, dict), {});
-            } catch (const std::exception &e) {
-                emit import_done({}, QString::fromUtf8(e.what()));
-            }
-        },
-        "PP-OCR model import");
+    // The settings window may be gone by the time the check ends, so the worker never touches this dialog.
+    const auto check = [guard = QPointer<PpocrModelDialog>(this), name, det, rec, dict] {
+        QJsonObject model;
+        QString error;
+        try {
+            model = ppocr_models::import_model(name, det, rec, dict);
+        } catch (const std::exception &e) {
+            error = QString::fromUtf8(e.what());
+        }
+        QMetaObject::invokeMethod(qApp, [guard, model, error] {
+            if (guard) emit guard->import_done(model, error);
+        }, Qt::QueuedConnection);
+    };
+    try {
+        background_tasks::start_thread(check, "PP-OCR model import");
+    } catch (const std::runtime_error &) {
+        // No new thread starts while an update is being prepared.
+        check();
+    }
 }
 
 void PpocrModelDialog::on_imported(const QJsonObject &model, const QString &error) {

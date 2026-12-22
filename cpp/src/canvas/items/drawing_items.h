@@ -41,6 +41,13 @@ public:
     virtual bool set_visual_opacity(qreal) { return false; }
     virtual std::optional<qreal> get_stroke_width() const { return {}; }
     virtual std::optional<qreal> get_visual_opacity() const;
+    // A colour or line style picked on a toolbar; the item keeps its own opacity. Returns whether
+    // the item has one to change.
+    virtual bool set_color(const QColor &) { return false; }
+    virtual bool set_line_style(const QString &) { return false; }
+    // What the setters above change, with the colour's alpha; none where they return false.
+    virtual std::optional<QColor> get_color() const { return {}; }
+    virtual std::optional<QString> get_line_style() const { return {}; }
     // An item that keeps its own geometry (handle editing and undo use it) writes it into the state and reads it
     // back, returning whether the state held any. Items the editors know by type keep these defaults.
     virtual void write_geometry(QVariantMap &) const {}
@@ -65,6 +72,12 @@ constexpr qreal TRANSLUCENT_HIGHLIGHTER_ALPHA = 0.35;
 // TRANSLUCENT_HIGHLIGHTER_ALPHA where the scene has no image (CanvasScene::highlighters_multiply).
 // Returns whether it is laid on translucent.
 bool begin_highlighter_paint(QPainter *painter, const QGraphicsItem *item);
+// A picked colour with the alpha of the one it replaces, so an annotation keeps its opacity.
+QColor with_alpha_of(QColor color, const QColor &replaced);
+// The dash pattern of a line style: "dashed", "dashed_dense", or solid for anything else.
+void apply_line_style(QPen &pen, const QString &line_style);
+// The line style apply_line_style gave a pen: dense dashes are [1, 2], any other dash is "dashed".
+QString line_style_of_pen(const QPen &pen);
 #define JIETUBA_DRAWING_EVENTS \
     void hoverEnterEvent(QGraphicsSceneHoverEvent *e) override { hover_enter(e); } \
     void hoverMoveEvent(QGraphicsSceneHoverEvent *e) override { hover_move(e); } \
@@ -74,7 +87,9 @@ bool begin_highlighter_paint(QPainter *painter, const QGraphicsItem *item);
     bool scale_stroke_width(qreal) override; \
     bool set_visual_opacity(qreal) override; \
     std::optional<qreal> get_stroke_width() const override; \
-    std::optional<qreal> get_visual_opacity() const override;
+    std::optional<qreal> get_visual_opacity() const override; \
+    bool set_color(const QColor &) override; \
+    std::optional<QColor> get_color() const override;
 class RectItem : public QGraphicsRectItem, public DrawingItemMixin {
 public:
     static constexpr qreal CLICK_MARGIN = 4;
@@ -89,6 +104,8 @@ public:
     QRectF boundingRect() const override;
     void paint(QPainter *, const QStyleOptionGraphicsItem *, QWidget * = nullptr) override;
     JIETUBA_PEN_INTERFACE
+    bool set_line_style(const QString &) override;
+    std::optional<QString> get_line_style() const override;
 protected:
     JIETUBA_DRAWING_EVENTS
 private:
@@ -106,6 +123,8 @@ public:
     QRectF boundingRect() const override;
     void paint(QPainter *, const QStyleOptionGraphicsItem *, QWidget * = nullptr) override;
     JIETUBA_PEN_INTERFACE
+    bool set_line_style(const QString &) override;
+    std::optional<QString> get_line_style() const override;
 protected:
     JIETUBA_DRAWING_EVENTS
 private:
@@ -193,7 +212,9 @@ public:
     // Pointer and label, for undo snapshots; apply takes only the keys present.
     QVariantMap extras_state() const;
     void apply_extras_state(const QVariantMap &);
-    void copy_extras_from(const NumberItem &);
+    // Where toggle_arrow turns the pointer back on.
+    const std::optional<QPointF> &parked_arrow_tip() const { return parked_arrow_tip_; }
+    void set_parked_arrow_tip(const std::optional<QPointF> &tip) { parked_arrow_tip_ = tip; }
     bool hover_allowed() const { return can_show_hover(); }
     QCursor label_hover_cursor() const { return hover_cursor(); }
 protected:

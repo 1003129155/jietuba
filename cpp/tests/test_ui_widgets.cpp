@@ -140,7 +140,7 @@ QStringList toolbar_row(Toolbar &toolbar) {
     const QList<std::pair<QString, QWidget *>> buttons = {
         {"long_screenshot", toolbar.long_screenshot_btn}, {"save", toolbar.save_btn}, {"copy", toolbar.copy_btn},
         {"screenshot_translate", toolbar.screenshot_translate_btn}, {"text_recognize", toolbar.text_recognize_btn},
-        {"scan_code", toolbar.scan_code_btn}, {"formula_recognize", toolbar.formula_recognize_btn}, {"gif", toolbar.gif_btn}, {"pen", toolbar.pen_btn},
+        {"scan_code", toolbar.scan_code_btn}, {"formula_recognize", toolbar.formula_recognize_btn}, {"gif", toolbar.gif_btn}, {"collage", toolbar.collage_btn}, {"pen", toolbar.pen_btn},
         {"highlighter", toolbar.highlighter_btn}, {"mosaic", toolbar.mosaic_btn}, {"spotlight", toolbar.spotlight_btn},
         {"watermark", toolbar.watermark_btn}, {"arrow", toolbar.arrow_btn}, {"number", toolbar.number_btn},
         {"rect", toolbar.rect_btn}, {"ellipse", toolbar.ellipse_btn}, {"text", toolbar.text_btn},
@@ -702,6 +702,11 @@ private slots:
         QCOMPARE(toolbar.formula_recognize_btn->toolTip(), QStringLiteral("公式识别"));
         QCOMPARE(toolbar.scan_code_btn->toolTip(), QStringLiteral("扫码"));
         QCOMPARE(toolbar.gif_btn->toolTip(), QStringLiteral("录屏"));
+        // 只有截图工具栏有加入拼图。
+        QVERIFY(toolbar.collage_btn);
+        QVERIFY(!pin_toolbar.collage_btn);
+        QVERIFY(!annotation_toolbar.collage_btn);
+        QCOMPARE(toolbar.collage_btn->toolTip(), QStringLiteral("加入拼图"));
         QCOMPARE(annotation_toolbar.board_btn->toolTip(), QStringLiteral("切换白板"));
         QCOMPARE(annotation_toolbar.highlight_btn->toolTip(), QStringLiteral("高亮光标和点击位置"));
     }
@@ -713,11 +718,17 @@ private slots:
         // Low-frequency buttons start folded into "...".
         QVERIFY(toolbar.scan_code_btn->parentWidget() != &toolbar || toolbar.scan_code_btn->isHidden());
         QVERIFY(toolbar.formula_recognize_btn->parentWidget() != &toolbar || toolbar.formula_recognize_btn->isHidden());
+        QVERIFY(toolbar.collage_btn->parentWidget() != &toolbar || toolbar.collage_btn->isHidden());
         QSignalSpy formula(&toolbar, &Toolbar::formula_recognize_clicked);
+        QSignalSpy collage(&toolbar, &Toolbar::collage_clicked);
         toolbar.more_btn->click();
         QVERIFY(toolbar.formula_recognize_btn->isVisible());
         toolbar.formula_recognize_btn->click();
         QCOMPARE(formula.count(), 1);
+        QVERIFY(!toolbar.more_popup()->isVisible());
+        toolbar.more_btn->click();
+        toolbar.collage_btn->click();
+        QCOMPARE(collage.count(), 1);
         QVERIFY(!toolbar.more_popup()->isVisible());
         QVERIFY(toolbar.copy_btn->isHidden());
         QCOMPARE(toolbar.more_btn->width(), toolbar.drag_handle->width());
@@ -1073,9 +1084,8 @@ private slots:
         QVERIFY(paint);
         toolbar.select_tool("highlighter");
         QCOMPARE(toolbar.paint_panel, paint);
-        QSignalSpy mode(&toolbar, &Toolbar::highlighter_mode_changed);
         emit paint->draw_mode_changed("rect");
-        QCOMPARE(mode.count(), 1);
+        QCOMPARE(config_->get_tool_settings("highlighter")->get("draw_mode").toString(), QString("rect"));
         toolbar.select_tool("number");
         QCOMPARE(toolbar.number_panel, number);
         toolbar.set_temporary_edit_active(true);
@@ -1098,11 +1108,9 @@ private slots:
         QVERIFY(paint->line_btn->isVisibleTo(paint));
         QVERIFY(!paint->rect_btn->isVisibleTo(paint));
         QVERIFY(paint->freehand_btn->isChecked());
-        QSignalSpy highlighter_mode(&toolbar, &Toolbar::highlighter_mode_changed);
         paint->line_btn->click();
         QCOMPARE(mode("pen"), QString("line"));
         QCOMPARE(mode("highlighter"), QString("freehand"));
-        QCOMPARE(highlighter_mode.count(), 0);
         const int pen_modes_width = paint->mode_widget->sizeHint().width();
 
         toolbar.select_tool("highlighter");
@@ -1111,7 +1119,6 @@ private slots:
         QVERIFY(paint->mode_widget->sizeHint().width() > pen_modes_width);
         paint->rect_btn->click();
         QCOMPARE(mode("highlighter"), QString("rect"));
-        QCOMPARE(highlighter_mode.count(), 1);
 
         // A rect mode left on the panel does not carry over to the pen.
         toolbar.select_tool("pen");
@@ -1635,6 +1642,39 @@ private slots:
         // Without mouse support the middle button records nothing.
         QTest::mousePress(&strict, Qt::MiddleButton, Qt::NoModifier, QPoint(5, 5));
         QCOMPARE(strict.text(), QString("ctrl+a"));
+    }
+
+    // An input method would insert its text ("·" for the ` key) past the key check.
+    void shortcutEditorsTurnTheInputMethodOff() {
+        const auto accepts_input_method = [](QWidget *widget) {
+            QInputMethodQueryEvent query(Qt::ImEnabled);
+            QApplication::sendEvent(widget, &query);
+            return query.value(Qt::ImEnabled).toBool();
+        };
+        QLineEdit plain;
+        QVERIFY(accepts_input_method(&plain));
+        HotkeyEdit global;
+        QVERIFY(!accepts_input_method(global.edit));
+        InAppKeyEdit in_app;
+        QVERIFY(!accepts_input_method(&in_app));
+    }
+
+    // ` is the one typing key that binds alone.
+    void theBackquoteKeyBindsAloneAsAGlobalHotkey() {
+        HotkeyEdit editor;
+        const auto press = [&editor](int key, const QString &text, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+            QKeyEvent event(QEvent::KeyPress, key, modifiers, text);
+            QApplication::sendEvent(editor.edit, &event);
+        };
+        editor.setText("f1");
+        for (const auto &[key, text] : {std::pair{Qt::Key_A, "a"}, std::pair{Qt::Key_1, "1"}, std::pair{Qt::Key_Semicolon, ";"}}) {
+            press(key, text);
+            QCOMPARE(editor.text(), QString("f1"));
+        }
+        press(Qt::Key_QuoteLeft, "`");
+        QCOMPARE(editor.text(), QString("`"));
+        press(Qt::Key_QuoteLeft, "`", Qt::ControlModifier);
+        QCOMPARE(editor.text(), QString("ctrl+`"));
     }
 
     // XML catalogs: per-context lookups, a shared fallback, untranslated entries kept as source, and

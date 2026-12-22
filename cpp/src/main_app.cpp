@@ -5,6 +5,8 @@
 #include "clipboard/ui/windows/clipboard_window.h"
 #include "clipboard/ui/windows/pin_window.h"
 #include "annotation/screen_annotation.h"
+#include "collage/collage_entry.h"
+#include "collage/collage_window.h"
 #include "gif/composer.h"
 #include "gif/record_window.h"
 #include "ocr/formula_recognizer.h"
@@ -383,6 +385,7 @@ void MainApp::update_hotkey(bool show_error) {
     functions.emplace_back("pin_clipboard", tr_text("Pin Clipboard Image"), [this] { pin_clipboard_image(); });
     functions.emplace_back("screen_annotation", tr_text("Screen Annotation"), [this] { toggle_screen_annotation(); });
     functions.emplace_back("fullscreen_capture", tr_text("Full-Screen Capture"), [this] { capture_full_screen(); });
+    functions.emplace_back("collage", i18n_tr("Collage", "CollageWindow"), [this] { open_collage_window(); });
 
     std::vector<std::pair<QString, QString>> failed_hotkeys;
     for (const auto &[function, label, callback] : functions) {
@@ -789,6 +792,7 @@ void MainApp::open_translator() {
 }
 
 void MainApp::on_clipboard_item_received(const clipboard::ClipboardItem &item) {
+    if (item.content_type == "image") collage_entry::clipboard_image_recorded();
     if (clipboard_window) clipboard_window->notify_new_content(item);
 }
 
@@ -887,6 +891,20 @@ void MainApp::open_clipboard_window() {
     }
 }
 
+void MainApp::open_collage_window() {
+    if (update_preparing) return;
+    // 截图窗口在所有窗口之上，这时开的拼图窗口会压在它下面，还会抢走激活。
+    if (capture_busy()) {
+        log_debug(T("截图进行中，忽略拼图窗口"), "MainApp");
+        return;
+    }
+    try {
+        collage_entry::open_window();
+    } catch (const std::exception &e) {
+        log_exception(e, T("打开拼图窗口失败"));
+    }
+}
+
 void MainApp::pin_clipboard_image() {
     if (update_preparing) return;
     if (screenshot_window && screenshot_window->session_active()) {
@@ -922,6 +940,8 @@ void MainApp::toggle_screen_annotation() {
 
 QString MainApp::update_busy_reason() {
     if (background_tasks::busy() || capture_busy() || formula_recognition_active() || (clipboard_manager && clipboard_manager->pending_writes()))
+        return tr_text("Finish capturing or saving before updating. The download has been kept.");
+    if (const auto *collage = CollageWindow::existing(); collage && collage->has_unsaved_work())
         return tr_text("Finish capturing or saving before updating. The download has been kept.");
     // Preserve unexported recordings and scrolling captures until the user closes their windows.
     if (active_gif_window() || app->property("_scroll_window").value<QObject *>())
@@ -985,6 +1005,8 @@ bool MainApp::quit_app() {
         if (!settings_window->close()) return false;
         settings_window = nullptr;
     }
+    // An unsaved collage asks first, while everything else still runs; the answer resumes the exit.
+    if (auto *collage = CollageWindow::existing(); collage && !collage->close_then([this] { quit_app(); })) return false;
     // MP4 muxing and the helper exit finish before the application leaves.
     if (auto recording = active_gif_window(); recording && recording->video_busy()) {
         if (recording_quit_pending_ != recording) {

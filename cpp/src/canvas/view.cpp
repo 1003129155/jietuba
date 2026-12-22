@@ -8,6 +8,7 @@
 #include "canvas/items/selection_item.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/items/text_item.h"
+#include "canvas/layers.h"
 #include "canvas/scene.h"
 #include "canvas/selection_model.h"
 #include "canvas/smart_edit_controller.h"
@@ -51,6 +52,10 @@ QString item_type_name(QGraphicsItem *item) {
 }
 
 DrawingItemMixin *drawing_mixin(QGraphicsItem *item) { return dynamic_cast<DrawingItemMixin *>(item); }
+
+// One wheel notch steps from the whole width the panel shows, rounded half to even as the panel
+// rounds, so a fractional width never skips or stalls a step. The caller clamps the result.
+double wheel_stepped_width(double width, int delta) { return std::max(1.0, std::nearbyint(width)) + (delta > 0 ? 1.0 : -1.0); }
 }
 
 void append_level(std::vector<SmartRect> &chain, const SmartRect &rect) {
@@ -550,23 +555,23 @@ void CanvasView::on_edit_selection_changed(QGraphicsItem *item) {
 }
 
 void CanvasView::sync_paint_panel_mode() {
-    auto *toolbar = get_active_toolbar();
+    auto *panels = get_panel_host();
     auto *controller = tool_controller();
-    if (!toolbar || !controller) return;
+    if (!panels || !controller) return;
     if (!controller->current_tool) return;
     const QString tool_id = controller->current_tool->id();
     if (tool_id != "pen" && tool_id != "highlighter" && tool_id != "arrow") return;
     auto *manager = get_tool_settings_manager();
     const auto mode = manager ? manager->get_tool_settings(tool_id)->get("draw_mode", "freehand").toString() : QString("freehand");
     if (tool_id == "arrow") {
-        if (toolbar->arrow_panel) toolbar->arrow_panel->set_draw_mode(mode);
-    } else if (toolbar->paint_panel) {
-        toolbar->paint_panel->set_draw_mode(mode);
+        if (panels->arrow_panel) panels->arrow_panel->set_draw_mode(mode);
+    } else if (panels->paint_panel) {
+        panels->paint_panel->set_draw_mode(mode);
     }
 }
 
 void CanvasView::refresh_number_toolbar(int next_number) {
-    if (auto *toolbar = get_active_toolbar()) toolbar->set_number_next_value(next_number);
+    if (auto *panels = get_panel_host()) panels->set_number_next_value(next_number);
 }
 
 Toolbar *CanvasView::get_active_toolbar() const {
@@ -574,86 +579,80 @@ Toolbar *CanvasView::get_active_toolbar() const {
     return host ? host->canvas_toolbar() : nullptr;
 }
 
+DrawingPanelHost *CanvasView::get_panel_host() const {
+    auto *host = canvas_host_of(const_cast<CanvasView *>(this));
+    return host ? host->drawing_panels() : nullptr;
+}
+
 void CanvasView::sync_selection_style_to_toolbar(QGraphicsItem *item) {
-    auto *toolbar = get_active_toolbar();
+    auto *panels = get_panel_host();
     auto *controller_tools = tool_controller();
-    if (!toolbar || !controller_tools) return;
+    if (!controller_tools) return;
     if (!item) {
-        toolbar->restore_active_tool_state(controller_tools->current_tool_id(), &controller_tools->ctx, canvas_scene);
+        if (panels) panels->restore_active_tool_state(controller_tools->current_tool_id(), &controller_tools->ctx, canvas_scene);
         return;
     }
     auto *controller = smart_edit_controller.get();
     const bool is_cross_tool = controller && controller->is_cross_tool_selection();
-    toolbar->set_temporary_edit_active(is_cross_tool);
+    if (panels) panels->set_temporary_edit_active(is_cross_tool);
     const auto owner_tool_id = controller ? controller->get_item_tool_id(item) : std::nullopt;
-    if (owner_tool_id) toolbar->ensure_panel_for_tool(*owner_tool_id);
+    if (panels && owner_tool_id) panels->ensure_panel_for_tool(*owner_tool_id);
     const bool is_text_item = dynamic_cast<QGraphicsTextItem *>(item) != nullptr;
     const auto width_value = is_text_item ? std::nullopt : extract_selection_width(item);
     const auto opacity_value = extract_selection_opacity(item);
     std::optional<double> width, opacity;
     if (width_value) width = std::max(1.0, *width_value);
     if (opacity_value) opacity = std::max(0.0, std::min(1.0, *opacity_value));
+    // Not the colour: a selection's colour is only shown, and becomes the tool's once it is picked.
     if ((width || opacity) && !is_cross_tool) {
         controller_tools->update_style(std::nullopt, width, opacity);
         if (width && cursor_manager) cursor_manager->update_tool_cursor_size(static_cast<int>(std::max(1.0, std::nearbyint(controller_tools->ctx.stroke_width))));
     }
-    if (width_value) toolbar->set_stroke_width(static_cast<int>(std::nearbyint(*width_value)));
-    if (opacity_value) toolbar->set_opacity(static_cast<int>(std::nearbyint(*opacity_value * 255)));
-    // Line style follows the owning tool, not the class: highlighter rects and
-    // spotlight holes are RectItems too.
-    LineStylePanel *line_style_panel = nullptr;
-    if (owner_tool_id == "pen" || owner_tool_id == "highlighter") line_style_panel = toolbar->paint_panel;
-    else if (owner_tool_id == "rect" || owner_tool_id == "ellipse") line_style_panel = toolbar->shape_panel;
-    if (line_style_panel) {
-        QPen pen;
-        if (auto *stroke = dynamic_cast<QAbstractGraphicsShapeItem *>(item)) pen = stroke->pen();
-        const auto pen_style = pen.style();
-        QList<double> dash_pattern;
-        for (const auto value : pen.dashPattern()) dash_pattern.append(std::nearbyint(value * 10) / 10);
-        const bool has_dash = !dash_pattern.isEmpty();
-        QString line_style = "solid";
-        if (has_dash && dash_pattern.size() >= 2 && dash_pattern[0] == 1.0 && dash_pattern[1] == 2.0) line_style = "dashed_dense";
-        else if (pen_style == Qt::DashLine || pen_style == Qt::CustomDashLine || has_dash) line_style = "dashed";
-        line_style_panel->set_line_style(line_style);
-        if (!is_cross_tool) get_tool_settings_manager()->update_settings(*owner_tool_id, {{"line_style", line_style}});
-    }
-    show_panel_for_selection(item, toolbar);
+    // The tool steps on from the selection's values even on a layer without panels to show them.
+    if (!panels) return;
+    auto *drawing_item = drawing_mixin(item);
+    const auto line_style = drawing_item ? drawing_item->get_line_style() : std::nullopt;
+    if (line_style && owner_tool_id && !is_cross_tool) get_tool_settings_manager()->update_settings(*owner_tool_id, {{"line_style", *line_style}});
+    show_panel_for_selection(item, panels);
 }
 
-void CanvasView::show_panel_for_selection(QGraphicsItem *item, Toolbar *toolbar) {
+void CanvasView::show_panel_for_selection(QGraphicsItem *item, DrawingPanelHost *panels) {
     // Panel defaults first, then this item's state on top; the reverse order
     // would be overwritten by the panel's own refill on show.
     std::optional<QString> tool_id;
     if (dynamic_cast<QGraphicsTextItem *>(item)) tool_id = "text";
     else if (smart_edit_controller) tool_id = smart_edit_controller->get_item_tool_id(item);
     if (!tool_id) return;
-    toolbar->show_panel_for_tool(*tool_id);
+    panels->show_panel_for_tool(*tool_id);
+    // A text shows its colour on the text panel, which reads the item itself.
+    auto *drawing_item = drawing_mixin(item);
+    if (drawing_item && *tool_id != "text") {
+        if (const auto color = drawing_item->get_color()) panels->set_current_color(*color);
+        if (const auto width = drawing_item->get_stroke_width()) panels->set_stroke_width(static_cast<int>(std::nearbyint(*width)));
+    }
+    if (const auto opacity = extract_selection_opacity(item)) panels->set_opacity(static_cast<int>(std::nearbyint(*opacity * 255)));
+    if (auto *panel = dynamic_cast<LineStylePanel *>(panels->ensure_panel_for_tool(*tool_id)); panel && drawing_item)
+        if (const auto line_style = drawing_item->get_line_style()) panel->set_line_style(*line_style);
     // The draw mode that makes this item, shown while it is selected.
     const auto *info = annotation_info(item);
     const QString draw_mode = info && info->draw_mode ? QString(info->draw_mode) : QString();
     if (*tool_id == "text") {
-        if (toolbar->text_panel) toolbar->text_panel->set_state_from_item(dynamic_cast<QGraphicsTextItem *>(item));
+        if (panels->text_panel) panels->text_panel->set_state_from_item(dynamic_cast<QGraphicsTextItem *>(item));
     } else if (*tool_id == "arrow") {
-        if (auto *arrow = dynamic_cast<ArrowStyledItem *>(item); arrow && toolbar->arrow_panel) {
-            toolbar->arrow_panel->set_arrow_style(arrow->_arrow_style);
-            toolbar->arrow_panel->set_color(arrow->color);
-            if (!draw_mode.isEmpty()) toolbar->arrow_panel->set_draw_mode(draw_mode);
+        if (auto *arrow = dynamic_cast<ArrowStyledItem *>(item); arrow && panels->arrow_panel) {
+            panels->arrow_panel->set_arrow_style(arrow->_arrow_style);
+            if (!draw_mode.isEmpty()) panels->arrow_panel->set_draw_mode(draw_mode);
         }
     } else if (*tool_id == "pen" || *tool_id == "highlighter") {
-        if (toolbar->paint_panel) {
-            toolbar->paint_panel->set_state_from_item(item);
-            if (!draw_mode.isEmpty()) toolbar->paint_panel->set_draw_mode(draw_mode);
-        }
-    } else if (*tool_id == "rect" || *tool_id == "ellipse") {
-        if (toolbar->shape_panel) toolbar->shape_panel->set_state_from_item(item);
+        if (panels->paint_panel && !draw_mode.isEmpty()) panels->paint_panel->set_draw_mode(draw_mode);
     } else if (*tool_id == "number") {
-        if (auto *number = dynamic_cast<NumberItem *>(item); number && toolbar->number_panel) toolbar->number_panel->set_style(number->style);
+        if (auto *number = dynamic_cast<NumberItem *>(item); number && panels->number_panel) panels->number_panel->set_style(number->style);
     } else if (*tool_id == "mosaic") {
-        if (auto *mosaic = dynamic_cast<MosaicItem *>(item); mosaic && toolbar->mosaic_panel) {
-            toolbar->mosaic_panel->set_draw_mode(draw_mode);
-            toolbar->mosaic_panel->set_style(MosaicTool::style_of(mosaic->kind()));
+        if (auto *mosaic = dynamic_cast<MosaicItem *>(item); mosaic && panels->mosaic_panel) {
+            panels->mosaic_panel->set_draw_mode(draw_mode);
+            panels->mosaic_panel->set_style(MosaicTool::style_of(mosaic->kind()));
             // The panel ignores a click on its highlighted level, so it must show this item's level.
-            toolbar->mosaic_panel->set_block_size(mosaic->block_size());
+            panels->mosaic_panel->set_block_size(mosaic->block_size());
         }
     }
 }
@@ -670,78 +669,48 @@ std::optional<double> CanvasView::extract_selection_opacity(QGraphicsItem *item)
     return std::max(0.0, std::min(1.0, item->opacity()));
 }
 
-std::optional<bool> CanvasView::apply_cross_tool_selection_style(const std::optional<QColor> &color, const std::optional<double> &width,
-                                                                 const std::optional<double> &opacity) {
+bool CanvasView::styles_tool() const { return !(smart_edit_controller && smart_edit_controller->is_cross_tool_selection()); }
+
+void CanvasView::apply_toolbar_color(const QColor &color) {
+    if (styles_tool()) canvas_scene->update_style(color);
+    apply_style_to_selection(color);
+}
+
+void CanvasView::apply_toolbar_width(double width) {
+    if (styles_tool()) {
+        canvas_scene->update_style(std::nullopt, width);
+        if (cursor_manager) cursor_manager->update_tool_cursor_size(static_cast<int>(width));
+    }
+    apply_style_to_selection(std::nullopt, width);
+}
+
+void CanvasView::apply_toolbar_opacity(double opacity) {
+    if (!styles_tool()) {
+        apply_style_to_selection(std::nullopt, std::nullopt, opacity);
+        return;
+    }
+    canvas_scene->update_style(std::nullopt, std::nullopt, opacity);
+    apply_opacity_change_to_selection(opacity);
+}
+
+void CanvasView::apply_style_to_selection(const std::optional<QColor> &color, const std::optional<double> &width, const std::optional<double> &opacity) {
     auto *controller = smart_edit_controller.get();
-    if (!controller || !controller->is_cross_tool_selection()) return std::nullopt;
-    auto *item = controller->selected_item();
-    if (!item) return std::nullopt;
+    auto *item = controller ? controller->selected_item() : nullptr;
+    if (!item) return;
+    auto *drawing_item = drawing_mixin(item);
     bool applied = false;
-    if (width) {
-        const auto current_width = extract_selection_width(item);
-        auto *drawing_item = drawing_mixin(item);
-        if (!current_width || *current_width <= 0 || !drawing_item) return false;
-        applied = drawing_item->scale_stroke_width(std::max(1.0, *width) / *current_width);
+    if (width && drawing_item) {
+        // The width the toolbar shows, whatever the item had.
+        if (const auto current = extract_selection_width(item); current && *current > 0)
+            applied = drawing_item->scale_stroke_width(std::max(1.0, *width) / *current);
     }
     if (opacity) applied = update_item_visual_opacity(item, *opacity) || applied;
-    if (color) {
-        if (dynamic_cast<TextItem *>(item)) {
-            // Text colour arrives through SmartEditController's own slot.
-            applied = true;
-        } else if (auto *stroke = dynamic_cast<StrokeItem *>(item)) {
-            QPen pen(stroke->pen());
-            QColor new_color(*color);
-            new_color.setAlpha(pen.color().alpha());
-            pen.setColor(new_color);
-            stroke->setPen(pen);
-            stroke->update();
-            applied = true;
-        } else if (auto *rect = dynamic_cast<RectItem *>(item)) {
-            QPen pen(rect->pen());
-            QColor new_color(*color);
-            new_color.setAlpha(pen.color().alpha());
-            pen.setColor(new_color);
-            rect->setPen(pen);
-            if (rect->is_highlighter_rect) {
-                QBrush brush(rect->brush());
-                QColor brush_color(*color);
-                brush_color.setAlpha(brush.color().alpha());
-                brush.setColor(brush_color);
-                rect->setBrush(brush);
-            }
-            rect->update();
-            applied = true;
-        } else if (auto *ellipse = dynamic_cast<EllipseItem *>(item)) {
-            QPen pen(ellipse->pen());
-            QColor new_color(*color);
-            new_color.setAlpha(pen.color().alpha());
-            pen.setColor(new_color);
-            ellipse->setPen(pen);
-            ellipse->update();
-            applied = true;
-        } else if (auto *arrow = dynamic_cast<ArrowStyledItem *>(item)) {
-            QColor new_color(*color);
-            new_color.setAlpha(arrow->color.alpha());
-            arrow->color = new_color;
-            arrow->update_geometry();
-            arrow->update();
-            applied = true;
-        } else if (auto *number = dynamic_cast<NumberItem *>(item)) {
-            QColor new_color(*color);
-            new_color.setAlpha(number->color.alpha());
-            number->color = new_color;
-            number->update();
-            applied = true;
-        } else {
-            return false;
-        }
-    }
+    if (color && drawing_item) applied = drawing_item->set_color(*color) || applied;
     if (applied) {
         auto *editor = controller->layer_editor.get();
         if (editor && editor->is_editing() && !dynamic_cast<TextItem *>(item)) editor->start_edit(item);
         canvas_scene->update();
     }
-    return applied;
 }
 
 // A press the tool places by; a right one is the tool's whole click, so its release is nobody's.
@@ -1290,48 +1259,42 @@ void CanvasView::wheelEvent(QWheelEvent *event) {
         QGraphicsView::wheelEvent(event);
         return;
     }
+    // Horizontal scrolling (Windows sends Alt + wheel as one) changes no width or size.
+    if (delta == 0) {
+        event->accept();
+        return;
+    }
     const auto modifiers = event->modifiers();
-    auto *toolbar = get_active_toolbar();
-    // A temporary cross-tool edit changes only the item, never tool defaults.
-    // Shift also means width here, so a number tool's next value is not touched.
-    if (smart_edit_controller && smart_edit_controller->is_cross_tool_selection()) {
-        auto *item = smart_edit_controller->selected_item();
-        if (delta != 0) {
-            if (modifiers & Qt::ControlModifier) {
-                if (const auto current_opacity = extract_selection_opacity(item)) {
-                    const double new_opacity = std::max(0.0, std::min(1.0, *current_opacity + (delta > 0 ? 0.05 : -0.05)));
-                    apply_cross_tool_selection_style(std::nullopt, std::nullopt, new_opacity);
-                    if (toolbar) toolbar->set_opacity(static_cast<int>(std::nearbyint(new_opacity * 255)));
-                }
-            } else if (const auto current_width = extract_selection_width(item)) {
-                const double next = *current_width + (delta > 0 ? 1.0 : -1.0);
-                const double new_width = dynamic_cast<NumberItem *>(item) ? Tool::clamp_width_range(next, NumberTool::MIN_WIDTH, NumberTool::MAX_WIDTH)
-                                                                          : Tool::clamp_width_range(next, Tool::MIN_WIDTH, Tool::MAX_WIDTH);
-                apply_cross_tool_selection_style(std::nullopt, new_width);
-                if (toolbar) toolbar->set_stroke_width(static_cast<int>(std::nearbyint(new_width)));
-            }
+    auto *panels = get_panel_host();
+    // A selection of another tool steps from its own values. Shift also means width then, so a number
+    // tool's next value is not touched.
+    auto *cross_item = styles_tool() ? nullptr : smart_edit_controller->selected_item();
+    // Ctrl + wheel: opacity.
+    if (modifiers & Qt::ControlModifier) {
+        const auto current_opacity = cross_item ? extract_selection_opacity(cross_item) : std::optional<double>(controller_tools->ctx.opacity);
+        if (current_opacity) {
+            const double new_opacity = std::max(0.0, std::min(1.0, *current_opacity + (delta > 0 ? 0.05 : -0.05)));
+            apply_toolbar_opacity(new_opacity);
+            if (panels) panels->set_opacity(static_cast<int>(std::nearbyint(new_opacity * 255)));
         }
         event->accept();
         return;
     }
-    // Ctrl + wheel: opacity.
-    if (modifiers & Qt::ControlModifier) {
-        if (delta != 0) {
-            const double current_opacity = controller_tools->ctx.opacity;
-            const double new_opacity = std::max(0.0, std::min(1.0, current_opacity + (delta > 0 ? 0.05 : -0.05)));
-            canvas_scene->update_style(std::nullopt, std::nullopt, new_opacity);
-            apply_opacity_change_to_selection(new_opacity);
-            if (toolbar) toolbar->set_opacity(static_cast<int>(std::nearbyint(new_opacity * 255)));
+    if (cross_item) {
+        if (const auto current_width = extract_selection_width(cross_item)) {
+            const double next = wheel_stepped_width(*current_width, delta);
+            const double new_width = dynamic_cast<NumberItem *>(cross_item) ? Tool::clamp_width_range(next, NumberTool::MIN_WIDTH, NumberTool::MAX_WIDTH)
+                                                                            : Tool::clamp_width_range(next, Tool::MIN_WIDTH, Tool::MAX_WIDTH);
+            apply_toolbar_width(new_width);
+            if (panels) panels->set_stroke_width(static_cast<int>(std::nearbyint(new_width)));
         }
         event->accept();
         return;
     }
     // Shift + wheel: the number tool's next value.
     if (current_tool->id() == "number" && (modifiers & Qt::ShiftModifier)) {
-        if (delta != 0) {
-            const int next_value = NumberTool::adjust_next_number(canvas_scene, delta > 0 ? 1 : -1);
-            NumberSequence::set_next_number_and_refresh(canvas_scene, next_value);
-        }
+        const int next_value = NumberTool::adjust_next_number(canvas_scene, delta > 0 ? 1 : -1);
+        NumberSequence::set_next_number_and_refresh(canvas_scene, next_value);
         event->accept();
         return;
     }
@@ -1342,21 +1305,17 @@ void CanvasView::wheelEvent(QWheelEvent *event) {
         double current_size = 16;
         if (active_text) current_size = get_text_point_size(active_text);
         else if (selected_text) current_size = get_text_point_size(selected_text);
-        else if (toolbar && toolbar->text_panel) current_size = toolbar->text_panel->size_spin->value();
+        else if (panels && panels->text_panel) current_size = panels->text_panel->size_spin->value();
         const double new_size = delta > 0 ? std::min(current_size + 2, 144.0) : std::max(current_size - 2, 8.0);
         apply_text_point_size(active_text, selected_text, new_size);
-        if (toolbar && toolbar->text_panel) toolbar->text_panel->size_spin->setValue(static_cast<int>(new_size));
+        if (panels && panels->text_panel) panels->text_panel->size_spin->setValue(static_cast<int>(new_size));
         event->accept();
         return;
     }
-    const double current_width = std::max(1.0, controller_tools->ctx.stroke_width);
     // Same range as the slider: the current tool's clamp_width.
-    const double new_width = current_tool->clamp_width(current_width + (delta > 0 ? 1.0 : -1.0));
-    controller_tools->update_style(std::nullopt, static_cast<double>(static_cast<int>(new_width)));
-    cursor_manager->update_tool_cursor_size(static_cast<int>(new_width));
-    const double scale = current_width > 0 ? new_width / current_width : 1.0;
-    if (std::abs(scale - 1.0) > 1e-6) apply_size_change_to_selection(scale);
-    if (toolbar) toolbar->set_stroke_width(static_cast<int>(new_width));
+    const double new_width = current_tool->clamp_width(wheel_stepped_width(controller_tools->ctx.stroke_width, delta));
+    apply_toolbar_width(static_cast<int>(std::lround(new_width)));
+    if (panels) panels->set_stroke_width(static_cast<int>(std::lround(new_width)));
     event->accept();
 }
 
@@ -1419,43 +1378,12 @@ QGraphicsItem *CanvasView::text_switch_target(const QPointF &scene_pos, QGraphic
     auto *controller = smart_edit_controller.get();
     if (!controller) return nullptr;
     for (auto *item : canvas_scene->items(scene_pos)) {
+        if (canvas_scene->layers && canvas_scene->layers->covers(item)) break;
         if (item == editing_item) continue;
         if (!controller->can_select_item(item, modifiers)) continue;
         return dynamic_cast<TextItem *>(item) ? item : nullptr;
     }
     return nullptr;
-}
-
-void CanvasView::apply_size_change_to_selection(double scale) {
-    auto *controller = smart_edit_controller.get();
-    if (!controller || scale <= 0) return;
-    bool handled_text = false;
-    auto *active_text = get_active_text_item();
-    if (active_text) {
-        scale_text_item(active_text, scale);
-        handled_text = true;
-    }
-    if (auto *selected = controller->selected_item()) {
-        if (handled_text && selected == active_text) return;
-        if (scale_item_size(selected, scale)) {
-            auto *editor = controller->layer_editor.get();
-            if (editor && editor->is_editing() && controller->selected_item() == selected) editor->start_edit(selected);
-            canvas_scene->update();
-        }
-    }
-}
-
-bool CanvasView::scale_item_size(QGraphicsItem *item, double scale) {
-    if (auto *drawing_item = drawing_mixin(item)) return drawing_item->scale_stroke_width(scale);
-    if (auto *text = dynamic_cast<QGraphicsTextItem *>(item)) {
-        scale_text_item(text, scale);
-        return true;
-    }
-    return false;
-}
-
-void CanvasView::scale_text_item(QGraphicsTextItem *item, double scale) {
-    set_text_item_point_size(item, std::max(6.0, get_text_point_size(item) * scale));
 }
 
 double CanvasView::get_text_point_size(QGraphicsTextItem *item) {
@@ -1498,23 +1426,9 @@ void CanvasView::apply_opacity_change_to_selection(double opacity) {
 }
 
 void CanvasView::apply_line_style_change_to_selection(const QString &style) {
-    auto *controller = smart_edit_controller.get();
-    if (!controller) return;
-    auto *selected = controller->selected_item();
-    // Only pen, rect and ellipse have line styles; ownership, not class, decides.
-    const auto owner = selected ? controller->get_item_tool_id(selected) : std::nullopt;
-    if (!owner || (*owner != "pen" && *owner != "rect" && *owner != "ellipse")) return;
-    auto *shape = dynamic_cast<QAbstractGraphicsShapeItem *>(selected);
-    if (!shape) return;
-    QPen pen = shape->pen();
-    pen.setCapStyle(Qt::RoundCap);
-    pen.setJoinStyle(Qt::RoundJoin);
-    apply_line_style(pen, style);
-    if (auto *stroke = dynamic_cast<StrokeItem *>(selected)) stroke->setPen(pen);
-    else if (auto *rect = dynamic_cast<RectItem *>(selected)) rect->setPen(pen);
-    else if (auto *ellipse = dynamic_cast<EllipseItem *>(selected)) ellipse->setPen(pen);
-    selected->update();
-    canvas_scene->update();
+    auto *selected = smart_edit_controller ? smart_edit_controller->selected_item() : nullptr;
+    auto *drawing_item = drawing_mixin(selected);
+    if (drawing_item && drawing_item->set_line_style(style)) canvas_scene->update();
 }
 
 void CanvasView::apply_arrow_style_change_to_selection(const QString &style) {

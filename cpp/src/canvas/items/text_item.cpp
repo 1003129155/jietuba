@@ -172,4 +172,6 @@ void TextItem::hoverMoveEvent(QGraphicsSceneHoverEvent *event) { if (is_editing(
 bool TextItem::scale_stroke_width(qreal scale) { auto f = font(); auto size = f.pointSizeF(); if (size <= 0) size = f.pointSize() ? f.pointSize() : 12; f.setPointSizeF(std::max(6., size * scale)); setFont(f); update(); return true; }
 bool TextItem::set_visual_opacity(qreal opacity) { setOpacity(std::max(0., std::min(1., opacity))); update(); return true; }
 std::optional<qreal> TextItem::get_visual_opacity() const { return std::max(0., std::min(1., opacity())); }
+// Text keeps its opacity on the item, so the colour is taken whole.
+bool TextItem::set_color(const QColor &color) { setDefaultTextColor(color); update(); return true; }
 }
