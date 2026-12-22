@@ -88,9 +88,10 @@ const KeyTables &key_tables() {
     return tables;
 }
 
-// Keys that bind without modifiers: function keys and keys that type nothing.
+// Keys that bind without modifiers: function keys, keys that type nothing, and `, which is
+// rarely typed and commonly used as a pin hotkey.
 bool binds_alone(int vk) {
-    static const QSet<int> keys = {0x13, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, VK_SNAPSHOT, 0x2D};
+    static const QSet<int> keys = {0x13, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, VK_SNAPSHOT, 0x2D, 0xC0};
     return keys.contains(vk) || is_function_key(vk);
 }
 }

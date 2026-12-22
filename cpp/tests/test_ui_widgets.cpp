@@ -1644,6 +1644,39 @@ private slots:
         QCOMPARE(strict.text(), QString("ctrl+a"));
     }
 
+    // An input method would insert its text ("·" for the ` key) past the key check.
+    void shortcutEditorsTurnTheInputMethodOff() {
+        const auto accepts_input_method = [](QWidget *widget) {
+            QInputMethodQueryEvent query(Qt::ImEnabled);
+            QApplication::sendEvent(widget, &query);
+            return query.value(Qt::ImEnabled).toBool();
+        };
+        QLineEdit plain;
+        QVERIFY(accepts_input_method(&plain));
+        HotkeyEdit global;
+        QVERIFY(!accepts_input_method(global.edit));
+        InAppKeyEdit in_app;
+        QVERIFY(!accepts_input_method(&in_app));
+    }
+
+    // ` is the one typing key that binds alone.
+    void theBackquoteKeyBindsAloneAsAGlobalHotkey() {
+        HotkeyEdit editor;
+        const auto press = [&editor](int key, const QString &text, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+            QKeyEvent event(QEvent::KeyPress, key, modifiers, text);
+            QApplication::sendEvent(editor.edit, &event);
+        };
+        editor.setText("f1");
+        for (const auto &[key, text] : {std::pair{Qt::Key_A, "a"}, std::pair{Qt::Key_1, "1"}, std::pair{Qt::Key_Semicolon, ";"}}) {
+            press(key, text);
+            QCOMPARE(editor.text(), QString("f1"));
+        }
+        press(Qt::Key_QuoteLeft, "`");
+        QCOMPARE(editor.text(), QString("`"));
+        press(Qt::Key_QuoteLeft, "`", Qt::ControlModifier);
+        QCOMPARE(editor.text(), QString("ctrl+`"));
+    }
+
     // XML catalogs: per-context lookups, a shared fallback, untranslated entries kept as source, and
     // plural messages picking their form by count.
     void xmlTranslationsLoadAndFallBack() {

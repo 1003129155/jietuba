@@ -53,6 +53,10 @@ HotkeyLineEdit::HotkeyLineEdit(QWidget *parent) : KeyChipLineEdit(parent), short
 
 HotkeyLineEdit::~HotkeyLineEdit() { release_capture(); }
 
+QVariant HotkeyLineEdit::inputMethodQuery(Qt::InputMethodQuery query) const {
+    return query == Qt::ImEnabled ? QVariant(false) : KeyChipLineEdit::inputMethodQuery(query);
+}
+
 void HotkeyLineEdit::capture_key(QKeyEvent *event) {
     const int key = event->key();
     const auto modifiers = event->modifiers();
