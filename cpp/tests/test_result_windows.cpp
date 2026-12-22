@@ -2835,6 +2835,24 @@ private slots:
         TextRecognitionWindow text(blank_image());
         VERIFY_STANDARD_CAPTION(text);
     }
+
+    // The window has no confirm button: Enter in the table neither switches the view nor closes anything.
+    void enterInTheTableKeepsTheView() {
+        TextRecognitionWindow window(plain_image());
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        QTRY_VERIFY_WITH_TIMEOUT(!window.status_label->text().startsWith("Recognizing"), 30000);
+        window.on_recognized(SMALL_LINES, {}, small_table());
+        window.view_switch->setCurrentItem("table");
+        QVERIFY(window.showing_table());
+        window.table_view->setFocus();
+        QTest::keyClick(window.table_view, Qt::Key_Return);
+        QVERIFY(window.isVisible());
+        QVERIFY(window.showing_table());
+        window.close();
+    }
 };
 
 QTEST_MAIN(ResultWindowTests)

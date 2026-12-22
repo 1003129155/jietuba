@@ -1,8 +1,10 @@
 #include "ui/fluent_lite/frameless.h"
+#include "ui/fluent_lite/inputs.h"
 #include "ui/fluent_lite/theme.h"
 #include <QChildEvent>
 #include <QCoreApplication>
 #include <QEnterEvent>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QWindow>
@@ -188,6 +190,12 @@ bool FramelessDialog::nativeEvent(const QByteArray &event_type, void *message, q
 bool FramelessDialog::event(QEvent *event) {
     if (event->type() == QEvent::UpdateRequest && helper_.hold_paint()) return true;
     return QDialog::event(event);
+}
+
+void FramelessDialog::keyPressEvent(QKeyEvent *event) {
+    if (enter_in_number_box(this, event)) return;
+    if (!enter_confirms_ && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) return;
+    QDialog::keyPressEvent(event);
 }
 
 void FramelessDialog::resizeEvent(QResizeEvent *event) {

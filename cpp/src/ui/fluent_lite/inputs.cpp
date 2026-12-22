@@ -2,10 +2,13 @@
 #include "core/ui_scale.h"
 #include "ui/fluent_lite/text_context_menu.h"
 #include "ui/fluent_lite/theme.h"
+#include <QApplication>
 #include <QContextMenuEvent>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QPointer>
 #include <QPolygonF>
+#include <QScrollArea>
 #include <QStyleOptionComboBox>
 #include <QStylePainter>
 
@@ -119,6 +122,21 @@ ControlBox input_box(const QWidget *widget, QStyle::State state, bool focus_rule
     const QColor fill = css_color(state & QStyle::State_MouseOver ? t.control_hover : t.control);
     return {fill, css_color(t.control_border), css_color(t.control_border_bottom)};
 }
+}
+
+bool enter_in_number_box(const QWidget *scope, const QKeyEvent *event) {
+    if ((event->key() != Qt::Key_Return && event->key() != Qt::Key_Enter) || (event->modifiers() & ~Qt::KeypadModifier)) return false;
+    auto *box = qobject_cast<QAbstractSpinBox *>(QApplication::focusWidget());
+    if (!box || !scope->isAncestorOf(box)) return false;
+    // The chain is a ring that starts at the window.
+    for (auto *next = box->nextInFocusChain(); next && !next->isWindow(); next = next->nextInFocusChain()) {
+        if (!qobject_cast<QAbstractSpinBox *>(next) || !scope->isAncestorOf(next) || !next->isVisible() || !next->isEnabled()) continue;
+        next->setFocus(Qt::TabFocusReason);
+        for (auto *parent = next->parentWidget(); parent; parent = parent->parentWidget())
+            if (auto *area = qobject_cast<QScrollArea *>(parent)) area->ensureWidgetVisible(next);
+        break;
+    }
+    return true;
 }
 
 ComboBox::ComboBox(QWidget *parent) : QComboBox(parent) {

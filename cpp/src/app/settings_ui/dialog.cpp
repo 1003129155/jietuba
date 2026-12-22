@@ -223,6 +223,8 @@ QSize settings_window_size(int available_width, int available_height, double fac
 
 SettingsDialog::SettingsDialog(ToolSettingsManager *manager, const QString &hotkey, QWidget *parent)
     : FrostedFramelessDialog(parent), config_manager(manager), current_hotkey(hotkey) {
+    // Edits save themselves; there is nothing to confirm.
+    setEnterConfirms(false);
     // The custom title bar comes before setWindowTitle so it receives the change.
     setup_titlebar();
     setWindowTitle("jietuba");

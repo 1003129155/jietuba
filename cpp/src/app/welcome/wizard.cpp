@@ -96,6 +96,8 @@ void StepItem::keyPressEvent(QKeyEvent *event) {
 }
 
 WelcomeWizard::WelcomeWizard(ToolSettingsManager *config, QWidget *parent) : FrostedFramelessDialog(parent), config_(config) {
+    // QDialog would otherwise take Skip as the default button.
+    setEnterConfirms(false);
     setup_titlebar();
     // The language is detected and loaded before any page is created.
     init_language();

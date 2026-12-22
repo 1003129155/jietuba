@@ -4124,6 +4124,59 @@ private slots:
         wizard.hide();
     }
 
+    // Neither window has a confirm button, so Enter in one of its inputs presses nothing.
+    void enterInAnInputPressesNoButton() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        dialog.show();
+        dialog.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&dialog));
+        auto *limit = dialog.attr<QSpinBox>("clipboard_history_limit_spin");
+        QVERIFY(limit);
+        dialog.content_stack->setCurrentIndex(2);
+        QTRY_VERIFY(limit->isVisible());
+        limit->setFocus();
+        int clicks = 0;
+        for (auto *button : dialog.findChildren<QPushButton *>()) connect(button, &QPushButton::clicked, &dialog, [&clicks] { ++clicks; });
+        limit->selectAll();
+        QTest::keyClicks(limit, "321");
+        QTest::keyClick(limit, Qt::Key_Return);
+        QCOMPARE(limit->value(), 321);
+        QCOMPARE(clicks, 0);
+        QCOMPARE(dialog.content_stack->currentIndex(), 2);
+        // A text input, on the translation page.
+        dialog.content_stack->setCurrentIndex(4);
+        LineEdit *key = nullptr;
+        for (auto *edit : dialog.content_stack->widget(4)->findChildren<LineEdit *>())
+            if (edit->isVisible()) key = edit;
+        QVERIFY(key);
+        key->setFocus();
+        QTest::keyClick(key, Qt::Key_Return);
+        QCOMPARE(clicks, 0);
+        QCOMPARE(dialog.content_stack->currentIndex(), 4);
+        dialog.close();
+
+        WelcomeWizard wizard(config_);
+        wizard.show();
+        wizard.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&wizard));
+        wizard.go_to_page(3);
+        QApplication::processEvents();
+        for (auto *button : wizard.findChildren<QPushButton *>()) {
+            // Skip would finish the wizard, which writes the Run key.
+            button->disconnect(&wizard);
+            connect(button, &QPushButton::clicked, &wizard, [&clicks] { ++clicks; });
+        }
+        LineEdit *path = nullptr;
+        for (auto *edit : wizard.findChildren<LineEdit *>())
+            if (edit->isVisible()) path = edit;
+        QVERIFY(path);
+        path->setFocus();
+        QTest::keyClick(path, Qt::Key_Return);
+        QCOMPARE(clicks, 0);
+        wizard.hide();
+    }
+
     // Focusing a hotkey slot plays its function alone on the stage and lights its row.
     void wizardHotkeyMapFollowsTheFocusedSlot() {
         config_->set_hotkey("ctrl+shift+a");

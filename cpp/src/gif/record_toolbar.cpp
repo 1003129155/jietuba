@@ -23,6 +23,7 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QInputDialog>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QMouseEvent>
@@ -735,12 +736,21 @@ void RecordToolbar::refresh_recording_options() {
     adjustSize();
 }
 
+namespace {
+struct VideoSettingsDialog : QDialog {
+    using QDialog::QDialog;
+    void keyPressEvent(QKeyEvent *event) override {
+        if (!enter_in_number_box(this, event)) QDialog::keyPressEvent(event);
+    }
+};
+}
+
 void RecordToolbar::show_video_settings() {
     if (video_dialog_) {
         video_dialog_->raise();
         return;
     }
-    auto *dialog = new QDialog(this);
+    auto *dialog = new VideoSettingsDialog(this);
     video_dialog_ = dialog;
     dialog->setWindowTitle(tr_text("视频设置"));
     auto *form = new QFormLayout(dialog);

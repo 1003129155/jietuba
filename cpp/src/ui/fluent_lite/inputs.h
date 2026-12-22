@@ -8,11 +8,17 @@
 #include <QSpinBox>
 #include <QTextEdit>
 
+class QKeyEvent;
+
 namespace jietuba {
 QString input_qss(const QWidget *widget = nullptr);
 // The same input look for a multi-line QTextEdit used as an input box (not for read-only text views):
 // normal, hover, focus and disabled.
 QString text_edit_qss(const QWidget *widget = nullptr);
+
+// Enter in a number box, once the box has taken its value, goes on to the next number box of scope and stays in the
+// last one. False when the key or the focus is something else; true means the window's default button is not pressed.
+bool enter_in_number_box(const QWidget *scope, const QKeyEvent *event);
 
 class ComboBox : public QComboBox {
     Q_OBJECT

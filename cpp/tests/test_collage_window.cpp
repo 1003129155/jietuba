@@ -3344,6 +3344,57 @@ private slots:
         QVERIFY(!window->document()->can_undo());
     }
 
+    // 四边的边距也一样；弹层留着。
+    void enterInAMarginGoesToTheNextSide() {
+        Recorder recorder;
+        auto window = make_window(recorder);
+        window->add_images(two_images());
+        window->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *panel = window->panel();
+        panel->toggle_popup(panel->canvas_button);
+        QTRY_VERIFY(panel->popup_of(panel->canvas_button)->isVisible());
+        panel->margin_more_button->setChecked(true);
+        panel->margin_top_spin->setFocus();
+        for (auto *spin : {panel->margin_top_spin, panel->margin_bottom_spin, panel->margin_left_spin, panel->margin_right_spin}) {
+            QCOMPARE(QApplication::focusWidget(), spin);
+            spin->selectAll();
+            QTest::keyClicks(spin, "7");
+            QTest::keyClick(spin, Qt::Key_Return);
+        }
+        QCOMPARE(QApplication::focusWidget(), panel->margin_right_spin);
+        QVERIFY(panel->popup_of(panel->canvas_button)->isVisible());
+        QCOMPARE(window->document()->state().layout.margins, (Margins{7, 7, 7, 7}));
+        panel->popup_of(panel->canvas_button)->hide();
+    }
+
+    // 裁切的四格里按回车是去下一格，不是确定。
+    void enterInACropEdgeGoesToTheNextEdge() {
+        Recorder recorder;
+        auto window = make_window(recorder);
+        window->add_images(two_images());
+        window->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        window->list()->set_selection({ids_of(*window->document())[0]});
+        window->crop_selected();
+        QPointer<CollageCard> card = window->card();
+        QVERIFY(card);
+        auto *editor = card->card()->findChild<CollageCropEditor *>();
+        editor->spin(Qt::LeftEdge)->setFocus();
+        for (auto edge : {Qt::LeftEdge, Qt::TopEdge, Qt::RightEdge, Qt::BottomEdge}) {
+            QCOMPARE(QApplication::focusWidget(), editor->spin(edge));
+            editor->spin(edge)->selectAll();
+            QTest::keyClicks(editor->spin(edge), "3");
+            QTest::keyClick(editor->spin(edge), Qt::Key_Return);
+        }
+        QCOMPARE(QApplication::focusWidget(), editor->spin(Qt::BottomEdge));
+        QCOMPARE(editor->trim(), QMargins(3, 3, 3, 3));
+        settle();
+        QVERIFY(card);
+        QCOMPARE(window->document()->state().images[0].pixels.size(), QSize(100, 50));
+        card->trigger(0);
+    }
+
     void theCropLimitsKeepFourPixelsOfEveryEdge() {
         QImage image(30, 20, QImage::Format_ARGB32);
         image.fill(Qt::red);

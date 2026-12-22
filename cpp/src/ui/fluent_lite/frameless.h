@@ -51,14 +51,20 @@ public:
     void setTitleBar(TitleBar *title_bar);
     TitleBar *titleBar() const { return title_bar_; }
     void setResizeEnabled(bool enabled) { helper_.resize_enabled = enabled; }
+    // Off for a window without a confirm button: QDialog makes some button of it the default all the same, and Enter
+    // in an input would press that one.
+    void setEnterConfirms(bool confirms) { enter_confirms_ = confirms; }
 protected:
     bool nativeEvent(const QByteArray &event_type, void *message, qintptr *result) override;
     // Lays out fully before each paint, so a fold or a resize shows no in-between frames.
     bool event(QEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void childEvent(QChildEvent *event) override;
     TitleBar *title_bar_ = nullptr;
     FramelessHelper helper_;
+private:
+    bool enter_confirms_ = true;
 };
 
 // Frameless dialog with one consistent opaque background (paint_solid_background).

@@ -325,6 +325,7 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     : FrostedFramelessDialog(parent), anchor_(anchor) {
     scale_dialog_font(*this);
     setAttribute(Qt::WA_DeleteOnClose, true);
+    setEnterConfirms(false);
     auto *title_bar = new FluentTitleBar(this);
     configure_dialog_control(*title_bar);
     setTitleBar(title_bar);

@@ -324,6 +324,44 @@ private slots:
         QVERIFY(!dialog.view_mode->isEnabled());
     }
 
+    // Enter settles the typed size and goes on to the next number; only Save, or Enter in the name, saves.
+    void enterInANumberBoxGoesToTheNextInsteadOfSaving() {
+        settings_->setValue("app/screenshot_format", "PNG");
+        SaveImageDialog dialog(noisy_image(), "typed_size", config_);
+        dialog.lock_button->setChecked(true);
+        dialog.show();
+        dialog.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&dialog));
+        const auto type = [](QSpinBox *spin, const QString &text, Qt::Key enter) {
+            spin->selectAll();
+            QTest::keyClicks(spin, text);
+            QTest::keyClick(spin, enter);
+        };
+        dialog.width_spin->setFocus();
+        type(dialog.width_spin, "160", Qt::Key_Return);
+        QCOMPARE(dialog.target_size(), QSize(160, 100));
+        QCOMPARE(QApplication::focusWidget(), dialog.height_spin);
+        // The next value is ready to be typed over.
+        QCOMPARE(dialog.height_spin->findChild<QLineEdit *>()->selectedText(), QString("100"));
+        // The size limit is hidden for a lossless format, so the height is the last one.
+        type(dialog.height_spin, "50", Qt::Key_Enter);
+        QCOMPARE(dialog.target_size(), QSize(80, 50));
+        QCOMPARE(QApplication::focusWidget(), dialog.height_spin);
+        select_format(dialog, "JPG");
+        QTest::keyClick(dialog.height_spin, Qt::Key_Return);
+        QCOMPARE(QApplication::focusWidget(), dialog.size_limit_spin);
+        type(dialog.size_limit_spin, "300", Qt::Key_Return);
+        QCOMPARE(dialog.size_limit_spin->value(), 300);
+        QCOMPARE(QApplication::focusWidget(), dialog.size_limit_spin);
+        QVERIFY(dialog.isVisible());
+        QVERIFY(dialog.saved_path().isEmpty());
+        QVERIFY(!QFile::exists(dialog.target_path()));
+        dialog.name_edit->setFocus();
+        QTest::keyClick(dialog.name_edit, Qt::Key_Return);
+        QTRY_VERIFY(!dialog.isVisible());
+        QVERIFY(QFile::exists(dialog.saved_path()));
+    }
+
     // With nothing to compare, no choice stands out and none is as dark as a choice that can be clicked.
     void theViewSwitchLooksUnavailableWithNothingToCompare() {
         settings_->setValue("app/screenshot_format", "PNG");

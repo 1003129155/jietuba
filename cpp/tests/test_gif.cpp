@@ -1164,6 +1164,27 @@ private slots:
     }
 
     // The MP4 options: the settings dialog, the audio and cursor switches and a custom frame rate.
+    // Enter in the frame rate goes on to the bitrate; the dialog stays open.
+    void enterInAVideoSettingGoesToTheNextOne() {
+        get_tool_settings_manager()->set_app_setting("recording_format", "mp4");
+        RecordToolbar toolbar;
+        toolbar.show();
+        button_with_tooltip(&toolbar, "视频设置")->click();
+        auto *dialog = visible_child<QDialog>(&toolbar);
+        QVERIFY(dialog);
+        dialog->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(dialog));
+        auto *fps = dialog->findChild<QSpinBox *>();
+        auto *bitrate = dialog->findChild<QDoubleSpinBox *>();
+        fps->setFocus();
+        QTest::keyClick(fps, Qt::Key_Return);
+        QCOMPARE(QApplication::focusWidget(), bitrate);
+        QTest::keyClick(bitrate, Qt::Key_Return);
+        QCOMPARE(QApplication::focusWidget(), bitrate);
+        QVERIFY(dialog->isVisible());
+        dialog->reject();
+    }
+
     void videoOptionsAreSavedFromTheToolbar() {
         auto *config = get_tool_settings_manager();
         config->set_app_setting("recording_format", "mp4");
