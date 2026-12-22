@@ -108,7 +108,6 @@ public:
     // 正在显示的确认卡片；已收起、等着销毁的不算。
     CollageCard *card() const;
     bool card_open() const;
-    bool confirm_skipped(const QString &key) const;
 
     // 打开「添加图片」对话框。
     void open_add_dialog();
@@ -201,10 +200,8 @@ private:
     // 生成中或卡片开着时用户加图被拒绝并提示。
     bool can_add_now();
     // on_cancel 在取消按钮、Esc 和点卡片外面时运行。
-    void ask(const QString &key, const QString &title, const QString &message, const QString &accept_text, std::function<void()> accept, bool remember = true,
-             std::function<void()> on_cancel = {});
+    void ask(const QString &title, const QString &message, const QString &accept_text, std::function<void()> accept, std::function<void()> on_cancel = {});
     void warn_if_oversize();
-    void remember_skip(const QString &key);
     void default_delivery();
     void close_after(Output output);
 

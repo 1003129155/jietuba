@@ -201,6 +201,12 @@ private:
         return window;
     }
 
+    // 关窗，问要不要丢掉没保存的拼图就答应。
+    static void discard(CollageWindow *window) {
+        window->close();
+        if (auto *card = window->card()) card->trigger(1);
+    }
+
     void settle() {
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QCoreApplication::processEvents();
@@ -217,14 +223,15 @@ private slots:
         settings_->clear();
         // 多数用例按纵向写；默认是自由，另有用例看它。
         config_->set_collage_mode("vertical");
-        // 关窗口不问：要测确认的用例自己把它打开。
-        config_->set_collage_skipped_confirms({"close"});
         // 不去碰剪贴板历史：要测候选条的用例自己给一个来源。
         config_->set_clipboard_enabled(false);
     }
 
     void cleanup() {
-        for (auto *widget : QApplication::topLevelWidgets()) widget->close();
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            if (auto *window = qobject_cast<CollageWindow *>(widget)) discard(window);
+            else widget->close();
+        }
         settle();
     }
 
@@ -235,7 +242,7 @@ private slots:
         parent.resize(500, 300);
         parent.show();
         QStringList log;
-        auto *card = CollageCard::show_in(&parent, "Title", "Message", {{"Cancel", false, [&log](bool) { log << "cancel"; }}, {"OK", true, [&log](bool) { log << "ok"; }}}, "Remember", 0);
+        auto *card = CollageCard::show_in(&parent, "Title", "Message", {{"Cancel", false, [&log] { log << "cancel"; }}, {"OK", true, [&log] { log << "ok"; }}});
         QVERIFY(card->isVisible());
         QCOMPARE(card->buttons().size(), 2);
         QTest::keyClick(card, Qt::Key_Escape);
@@ -246,19 +253,15 @@ private slots:
         QCOMPARE(log.size(), 1);
     }
 
-    void aCardRunsThePrimaryOnEnterAndPassesTheRememberTick() {
+    void aCardRunsThePrimaryOnEnter() {
         QWidget parent;
         parent.resize(500, 300);
         parent.show();
-        QList<bool> remembered;
-        auto *first = CollageCard::show_in(&parent, "T", "M", {{"Cancel", false, {}}, {"OK", true, [&remembered](bool remember) { remembered << remember; }}}, "Don't ask again", 0);
-        QTest::keyClick(first, Qt::Key_Return);
-        QCOMPARE(remembered, QList<bool>({false}));
-        auto *second = CollageCard::show_in(&parent, "T", "M", {{"Cancel", false, {}}, {"OK", true, [&remembered](bool remember) { remembered << remember; }}}, "Don't ask again", 0);
-        QVERIFY(second->remember_check());
-        second->remember_check()->setChecked(true);
-        second->buttons()[1]->click();
-        QCOMPARE(remembered, QList<bool>({false, true}));
+        QStringList log;
+        auto *card = CollageCard::show_in(&parent, "T", "M", {{"Cancel", false, [&log] { log << "cancel"; }}, {"OK", true, [&log] { log << "ok"; }}});
+        QTest::keyClick(card, Qt::Key_Return);
+        QCOMPARE(log, QStringList({"ok"}));
+        QVERIFY(!card->isVisible());
     }
 
     void aClickOutsideTheCardCancelsAndDismissRunsNothing() {
@@ -266,14 +269,13 @@ private slots:
         parent.resize(600, 400);
         parent.show();
         QStringList log;
-        auto *card = CollageCard::show_in(&parent, "T", "M", {{"Cancel", false, [&log](bool) { log << "cancel"; }}, {"OK", true, [&log](bool) { log << "ok"; }}}, {}, 0);
-        QVERIFY(!card->remember_check());
+        auto *card = CollageCard::show_in(&parent, "T", "M", {{"Cancel", false, [&log] { log << "cancel"; }}, {"OK", true, [&log] { log << "ok"; }}});
         // 卡片盖住整个窗口，卡片本体居中：左上角在卡片外。
         QCOMPARE(card->geometry(), parent.rect());
         QVERIFY(!card->card()->geometry().contains(QPoint(2, 2)));
         click(card, QPointF(2, 2));
         QCOMPARE(log, QStringList({"cancel"}));
-        auto *other = CollageCard::show_in(&parent, "T", "M", {{"Cancel", false, [&log](bool) { log << "cancel2"; }}}, {}, 0);
+        auto *other = CollageCard::show_in(&parent, "T", "M", {{"Cancel", false, [&log] { log << "cancel2"; }}});
         parent.resize(700, 450);
         QCOMPARE(other->geometry(), parent.rect());
         other->dismiss();
@@ -1445,7 +1447,6 @@ private slots:
         QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
         QCOMPARE(window->document()->state().layout.gap, 0);
         // 确认卡片开着时不收。
-        config_->set_collage_skipped_confirms({});
         window->close();
         QVERIFY(window->card_open());
         const int before = window->document()->history_size();
@@ -1651,7 +1652,7 @@ private slots:
             // 超过分享上限的只能保存，标注照样能画。
             QCOMPARE(window->actions()->copy_button->isEnabled(), edge < 5000);
             QVERIFY(window->actions()->save_button->isEnabled());
-            window->close();
+            discard(window);
             settle();
         };
         // 和小画布比，别的开销（字体、图标、覆盖率插桩）两边都有。
@@ -1712,7 +1713,7 @@ private slots:
                 QVERIFY(window->start_output(CollageWindow::Output::Copy));
                 QVERIFY(window->busy());
             }
-            window->close();
+            discard(window);
             settle();
             QVERIFY(!window);
             // 后台的结果这时才回来，也不会找已经没了的窗口。
@@ -2297,7 +2298,7 @@ private slots:
         window->add_images(plain_images());
         QTest::qWait(1700);
         QCOMPARE(trims.load(), 0);
-        window->close();
+        discard(window);
         QTRY_COMPARE_WITH_TIMEOUT(trims.load(), 1, 4000);
     }
 
@@ -2659,7 +2660,7 @@ private slots:
                     QVERIFY2(panel->rect().contains(control->geometry()), qPrintable(where + ": " + tool + " cuts off a control"));
                 }
             }
-            window->close();
+            discard(window);
             settle();
         }
         config_->set_app_setting("collage_toolbar_layout", "");
@@ -2887,7 +2888,7 @@ private slots:
         first->click();
         QTRY_COMPARE(window.document()->image_count(), 1);
         QVERIFY(!grid->isVisible());
-        window.close();
+        discard(&window);
     }
 
     void clickingCandidatesInThePlusPopupAddsTheFullImages() {
@@ -3278,7 +3279,6 @@ private slots:
     }
 
     void closingAnUnsavedCollageAsksFirst() {
-        config_->set_collage_skipped_confirms({});
         Recorder recorder;
         auto window = make_window(recorder);
         window->close();
@@ -3307,27 +3307,7 @@ private slots:
         QCOMPARE(CollageWindow::existing(), nullptr);
     }
 
-    void closingCanBeSetNotToAskAgain() {
-        config_->set_collage_skipped_confirms({});
-        Recorder recorder;
-        auto window = make_window(recorder);
-        window->add_images(two_images());
-        window->close();
-        settle();
-        window->card()->remember_check()->setChecked(true);
-        window->card()->trigger(1);
-        settle();
-        QVERIFY(!window);
-        QVERIFY(config_->get_collage_skipped_confirms().contains("close"));
-        window = make_window(recorder);
-        window->add_images(two_images());
-        window->close();
-        settle();
-        QVERIFY(!window);
-    }
-
     void aCopiedOrSavedCollageClosesWithoutAsking() {
-        config_->set_collage_skipped_confirms({});
         Recorder recorder;
         auto window = make_window(recorder);
         window->add_images(two_images());
@@ -3347,7 +3327,6 @@ private slots:
     }
 
     void aCancelledSaveStillCountsAsUnsaved() {
-        config_->set_collage_skipped_confirms({});
         Recorder recorder;
         recorder.save_result = false;
         auto window = make_window(recorder);
@@ -3359,7 +3338,6 @@ private slots:
     }
 
     void aWindowThatIsNotShownClosesWithoutAsking() {
-        config_->set_collage_skipped_confirms({});
         QPointer<CollageWindow> window = new CollageWindow;
         window->add_images(two_images());
         QVERIFY(window->has_unsaved_work());
@@ -3428,21 +3406,6 @@ private slots:
         card->trigger(0);
         settle();
         QCOMPARE(window->document()->image_count(), 3);
-    }
-
-    void theLongCollageWarningCanBeSkippedForGood() {
-        Recorder recorder;
-        auto window = make_window(recorder);
-        window->add_images(two_images());
-        window->document()->set_fixed_width(30000);
-        window->card()->remember_check()->setChecked(true);
-        window->card()->trigger(1);
-        settle();
-        QVERIFY(config_->get_collage_skipped_confirms().contains("oversize"));
-        window->document()->set_fixed_width(0);
-        window->document()->set_fixed_width(30000);
-        QVERIFY(!window->card());
-        QCOMPARE(window->document()->state().layout.fixed_width, 30000);
     }
 
     void theWindowClosesAfterCopyingWhenAsked() {
@@ -3711,15 +3674,6 @@ private slots:
         QCOMPARE(window->document()->state().layout.mode, Mode::Horizontal);
         window->document()->undo();
         QCOMPARE(window->document()->state().layout.mode, Mode::Free);
-        // 勾「不再询问」后直接切。
-        window->request_mode(Mode::Vertical);
-        window->card()->remember_check()->setChecked(true);
-        window->card()->buttons()[1]->click();
-        QVERIFY(window->confirm_skipped("free_to_linear"));
-        window->request_mode(Mode::Free);
-        window->request_mode(Mode::Vertical);
-        QVERIFY(!window->card());
-        QCOMPARE(window->document()->state().layout.mode, Mode::Vertical);
     }
 
     void closingTheWindowWithAnOpenCardIsSafe() {
@@ -3729,7 +3683,7 @@ private slots:
         window->request_mode(Mode::Free);
         window->request_mode(Mode::Vertical);
         QVERIFY(window->card());
-        window->close();
+        discard(window);
         settle();
         QVERIFY(!window);
         QCOMPARE(CollageWindow::existing(), nullptr);
@@ -3806,7 +3760,7 @@ private slots:
             window->document()->set_background({BackgroundKind::Custom, QColor("#11223344")});
             window->document()->set_keep_aspect(false);
             window->resize(1300, 800);
-            window->close();
+            discard(window);
             settle();
         }
         QCOMPARE(config_->get_collage_mode(), QString("horizontal"));
@@ -3826,7 +3780,6 @@ private slots:
 
     void aNewUserStartsInFreeModeAndTheChoiceIsRemembered() {
         settings_->clear();
-        config_->set_collage_skipped_confirms({"close"});
         Recorder recorder;
         for (const Mode mode : {Mode::Free, Mode::Vertical, Mode::Horizontal, Mode::Free}) {
             auto window = make_window(recorder);
@@ -3836,7 +3789,7 @@ private slots:
             window->request_mode(mode);
             QCOMPARE(window->document()->state().layout.mode, mode);
             expected = mode;
-            window->close();
+            discard(window);
             settle();
         }
     }
@@ -3887,7 +3840,7 @@ private slots:
                 window->add_files({dir.filePath("later.png")});
             }
             QTRY_VERIFY(reads->load() >= 1);
-            window->close();
+            discard(window);
             settle();
             QVERIFY(!window);
             const int at_close = reads->load();
@@ -3912,7 +3865,6 @@ private slots:
 
     // 关之前要接着做的事：没保存时等用户答应，取消就不做，以后自己关窗也不会再做。
     void closingThenRunsOnlyWhenTheUserAgrees() {
-        config_->set_collage_skipped_confirms({});
         Recorder recorder;
         QPointer<CollageWindow> window = make_window(recorder);
         int done = 0;
@@ -3949,7 +3901,7 @@ private slots:
         auto *second = CollageWindow::open_with({{"c", solid(10, 10, Qt::green)}});
         QCOMPARE(second, first);
         QCOMPARE(first->document()->image_count(), 3);
-        first->close();
+        discard(first);
         settle();
         QCOMPARE(CollageWindow::existing(), nullptr);
         // 记下了大小：再开时按它。
@@ -4132,7 +4084,6 @@ private slots:
             get_dialog_scale().set_percent(100);
             I18nManager::load_language(language);
         });
-        config_->set_collage_skipped_confirms({});
         for (const int percent : {100, 150, 200}) {
             get_dialog_scale().set_percent(percent);
             for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
@@ -4160,14 +4111,13 @@ private slots:
                     QVERIFY2(card, qPrintable(where + ": no card"));
                     QVERIFY2(window->rect().contains(card->card()->geometry()), qPrintable(where + ": the card leaves the window"));
                     for (auto *button : card->buttons()) QVERIFY2(button->width() >= button->sizeHint().width(), qPrintable(where + ": a button is squeezed"));
-                    if (card->remember_check()) QVERIFY2(card->remember_check()->width() >= card->remember_check()->sizeHint().width(), qPrintable(where + ": the checkbox is cut"));
                     for (auto *label : card->card()->findChildren<QLabel *>()) {
                         if (label->wordWrap()) QVERIFY2(label->height() >= label->heightForWidth(label->width()), qPrintable(where + ": a text is cut"));
                         else if (!label->text().isEmpty()) QVERIFY2(label->width() >= label->sizeHint().width(), qPrintable(where + ": a label is cut"));
                     }
                     for (auto *spin : card->card()->findChildren<QSpinBox *>()) QVERIFY2(spin->width() >= spin->sizeHint().width(), qPrintable(where + QString(": a number box is cut (%1 < %2, card %3)").arg(spin->width()).arg(spin->sizeHint().width()).arg(card->card()->width())));
                     card->dismiss();
-                    window->close();
+                    discard(window);
                     settle();
                 }
             }
@@ -4211,7 +4161,7 @@ private slots:
         collage_entry::add_image(solid(8, 8, Qt::red), collage_entry::Source::Screenshot);
         auto *first = CollageWindow::existing();
         QVERIFY(first);
-        first->close();
+        discard(first);
         settle();
         QVERIFY(!CollageWindow::existing());
         collage_entry::add_image(solid(8, 8, Qt::red), collage_entry::Source::Screenshot);
@@ -4228,7 +4178,7 @@ private slots:
             auto *window = CollageWindow::existing();
             QVERIFY(window);
             window->document()->set_per_gap(true);
-            window->close();
+            discard(window);
             settle();
             QVERIFY(!CollageWindow::existing());
         }
@@ -4620,7 +4570,7 @@ private slots:
             const QRectF canvas = preview->canvas_rect();
             const int edge = gray_at(shot, spot(preview, QPoint(int(canvas.left()) - 1, int(canvas.center().y()))));
             QVERIFY2(edge != backdrop, qPrintable(QString("%1: no edge around the canvas").arg(theme)));
-            window->close();
+            discard(window);
         }
     }
 
@@ -4709,7 +4659,7 @@ private slots:
                                 QVERIFY2(panel->rect().contains(control->geometry()), qPrintable(where + " cuts off a control"));
                     }
                 }
-                window->close();
+                discard(window);
                 settle();
             }
         }
@@ -4757,7 +4707,7 @@ private slots:
                         QVERIFY2(back->width() >= back->sizeHint().width() && back->height() >= back->sizeHint().height(), qPrintable(where + ": the back button is cut"));
                         QVERIFY2(window.width() <= window.minimumWidth(), qPrintable(where + ": annotating widens the window"));
                     }
-                    window.close();
+                    discard(&window);
                 }
             }
         }

@@ -1,6 +1,7 @@
 #include "clipboard_test_support.h"
 #include "save_dialog_answerer.h"
 #include "clipboard/controllers/clipboard_controller.h"
+#include "collage/collage_card.h"
 #include "collage/collage_window.h"
 #include "clipboard/ui/dialogs/manage_dialog.h"
 #include "clipboard/ui/windows/pin_window.h"
@@ -905,7 +906,6 @@ private slots:
     // picked, reversed when the multi-paste order says newest first. Writes the system clipboard.
     void historyImagesGoToTheCollageInTheOrderTheyWerePicked() {
         start_watching();
-        env_.config->set_collage_skipped_confirms({"close"});
         const auto red = record_image(solid(QSize(40, 30), Qt::red));
         const auto blue = record_image(solid(QSize(20, 50), Qt::blue));
         QVERIFY(red && blue);
@@ -913,7 +913,10 @@ private slots:
         window.show();
         QApplication::processEvents();
         const auto close_collage = [] {
-            if (auto *collage = CollageWindow::existing()) collage->close();
+            if (auto *collage = CollageWindow::existing()) {
+                collage->close();
+                if (auto *card = collage->card()) card->trigger(1);
+            }
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         };
         const auto guard = qScopeGuard([&] {

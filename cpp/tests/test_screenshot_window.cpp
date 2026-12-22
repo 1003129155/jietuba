@@ -17,6 +17,7 @@
 #include "capture/msaa_element_finder.h"
 #include "capture/quick_capture_controller.h"
 #include "capture/window_finder.h"
+#include "collage/collage_card.h"
 #include "collage/collage_window.h"
 #include "core/clipboard_utils.h"
 #include "ocr/ocr_manager.h"
@@ -1984,9 +1985,8 @@ private slots:
         QVERIFY(images[0].pixels.width() >= 199 && images[0].pixels.height() >= 149);
         QVERIFY(images[0].name.startsWith(i18n_tr("Screenshot", "CollageEntry")));
         QVERIFY(saved_files().isEmpty());
-        // Closing an unsaved collage asks first; this test is not about that.
-        config_->set_collage_skipped_confirms({"close"});
         collage->close();
+        if (auto *card = collage->card()) card->trigger(1);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QVERIFY(!CollageWindow::existing());
     }
@@ -1994,10 +1994,10 @@ private slots:
     // Alt+D does what the collage button does, but only once a selection is confirmed; the key is configurable
     // and the old one stops working after a change.
     void theCollageKeyAddsTheSelectionAndFollowsItsSetting() {
-        const auto close_collage = [this] {
+        const auto close_collage = [] {
             if (auto *collage = CollageWindow::existing()) {
-                config_->set_collage_skipped_confirms({"close"});
                 collage->close();
+                if (auto *card = collage->card()) card->trigger(1);
                 QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
             }
         };

@@ -9102,10 +9102,6 @@ Replace it?</source>
         <translation>취소</translation>
     </message>
     <message>
-        <source>Don't ask again</source>
-        <translation>다시 묻지 않기</translation>
-    </message>
-    <message>
         <source>Switch layout?</source>
         <translation>배치를 전환할까요?</translation>
     </message>

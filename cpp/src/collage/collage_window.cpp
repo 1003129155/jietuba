@@ -382,12 +382,12 @@ void CollageWindow::warn_if_oversize() {
     if (!newly) return;
     const QSize canvas = document_->layout().canvas;
     const auto last_change = [history = document_->history()] { return history->command(history->index() - 1); };
-    ask("oversize", tr_window("Very large collage"),
+    ask(tr_window("Very large collage"),
         tr_window("The collage is %1 × %2 px, and a side is over %3 px. It can only be saved as a file, and generating it may still fail. Cancel undoes the last change.")
             .arg(canvas.width())
             .arg(canvas.height())
             .arg(collage::WARN_EDGE),
-        tr_window("Keep"), [] {}, true, [this, last_change, change = last_change()] {
+        tr_window("Keep"), [] {}, [this, last_change, change = last_change()] {
             // 拖动没松手时后面的改动并在同一条记录里，一起撤销；另有新改动就不撤。
             if (change && change == last_change()) document_->undo();
         });
@@ -666,7 +666,7 @@ void CollageWindow::show_context_menu(quint64 id, const QPoint &global) {
         if (free && !locked && !images.isEmpty())
             connect(menu->addAction(tr_window("Restore original size")), &QAction::triggered, this, [this, images] {
                 if (document_->restore_original_size(images) != collage::CollageDocument::RestoreResult::NeedsFixedRemoval) return;
-                ask("restore_drops_fixed", tr_window("Restore original size?"), tr_window("The fixed canvas is too small for the original size. The fixed size will be removed."),
+                ask(tr_window("Restore original size?"), tr_window("The fixed canvas is too small for the original size. The fixed size will be removed."),
                     tr_window("Restore"), [this, images] { document_->restore_original_size(images, true); });
             });
         menu->addSeparator();
@@ -750,12 +750,12 @@ void CollageWindow::crop_selected() {
     if (card_) card_->dismiss();
     QPointer<CollageCropEditor> editor_guard(editor);
     card_ = CollageCard::show_in(this, tr_window("Crop image"), tr_window("Set how many pixels to trim from each edge."),
-                                 {{tr_window("Cancel"), false, {}}, {tr_window("Crop"), true, [this, id, editor_guard](bool) {
+                                 {{tr_window("Cancel"), false, {}}, {tr_window("Crop"), true, [this, id, editor_guard] {
                                                                         if (!editor_guard) return;
                                                                         const QMargins trim = editor_guard->trim();
                                                                         if (!trim.isNull()) edit_pixels({id}, [trim](const QImage &pixels) { return collage::cropped(pixels, trim); });
                                                                     }}},
-                                 {}, 0, editor);
+                                 0, editor);
 }
 
 void CollageWindow::restore_selected_pixels() {
@@ -770,33 +770,11 @@ CollageCard *CollageWindow::card() const { return card_ && card_->isVisible() ? 
 
 bool CollageWindow::card_open() const { return card() || (busy_card_ && busy_card_->isVisible()); }
 
-bool CollageWindow::confirm_skipped(const QString &key) const { return get_tool_settings_manager()->get_collage_skipped_confirms().contains(key); }
-
-void CollageWindow::remember_skip(const QString &key) {
-    auto *config = get_tool_settings_manager();
-    auto keys = config->get_collage_skipped_confirms();
-    if (!keys.contains(key)) keys << key;
-    config->set_collage_skipped_confirms(keys);
-}
-
-void CollageWindow::ask(const QString &key, const QString &title, const QString &message, const QString &accept_text, std::function<void()> accept, bool remember,
-                        std::function<void()> on_cancel) {
-    if (confirm_skipped(key)) {
-        accept();
-        return;
-    }
+void CollageWindow::ask(const QString &title, const QString &message, const QString &accept_text, std::function<void()> accept, std::function<void()> on_cancel) {
     if (card_) card_->dismiss();
     add_popup_->hide();
     panel_->close_popups();
-    card_ = CollageCard::show_in(this, title, message,
-                                 {{tr_window("Cancel"), false, [on_cancel = std::move(on_cancel)](bool) {
-                                       if (on_cancel) on_cancel();
-                                   }},
-                                  {accept_text, true, [this, key, accept = std::move(accept), remember](bool skip) {
-                                                                        if (remember && skip) remember_skip(key);
-                                                                        accept();
-                                                                    }}},
-                                 remember ? tr_window("Don't ask again") : QString(), 0);
+    card_ = CollageCard::show_in(this, title, message, {{tr_window("Cancel"), false, std::move(on_cancel)}, {accept_text, true, std::move(accept)}});
 }
 
 void CollageWindow::request_mode(collage::Mode mode) {
@@ -807,7 +785,7 @@ void CollageWindow::request_mode(collage::Mode mode) {
         document_->set_mode(mode);
         return;
     }
-    ask("free_to_linear", tr_window("Switch layout?"), tr_window("Free positions and sizes will be replaced by an ordered layout. You can undo this."),
+    ask(tr_window("Switch layout?"), tr_window("Free positions and sizes will be replaced by an ordered layout. You can undo this."),
         tr_window("Switch"), [this, mode] { document_->set_mode(mode); });
 }
 
@@ -903,7 +881,7 @@ bool CollageWindow::start_output(Output output) {
 void CollageWindow::show_busy_card() {
     if (!job_ || busy_card_) return;
     busy_card_ = CollageCard::show_in(this, tr_window("Generating collage..."), tr_window("Large collages take a moment."),
-                                      {{tr_window("Cancel"), false, [this](bool) { cancel_output(); }}}, {}, 0);
+                                      {{tr_window("Cancel"), false, [this] { cancel_output(); }}});
 }
 
 void CollageWindow::cancel_output() {
@@ -1098,9 +1076,9 @@ bool CollageWindow::close_then(std::function<void()> then) {
 
 void CollageWindow::closeEvent(QCloseEvent *event) {
     // 系统注销或关机时不拦：窗口一直不关会把关机拖住。
-    if (!close_confirmed_ && isVisible() && !qGuiApp->isSavingSession() && has_unsaved_work() && !confirm_skipped("close")) {
+    if (!close_confirmed_ && isVisible() && !qGuiApp->isSavingSession() && has_unsaved_work()) {
         event->ignore();
-        ask("close", tr_window("Close the collage?"), tr_window("This collage has not been saved or copied. Closing the window discards it."), tr_window("Close"), [this, then = after_close_] {
+        ask(tr_window("Close the collage?"), tr_window("This collage has not been saved or copied. Closing the window discards it."), tr_window("Close"), [this, then = after_close_] {
             close_confirmed_ = true;
             close();
             if (then) then();

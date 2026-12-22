@@ -39,6 +39,7 @@
 #include "pin/pin_text_content.h"
 #include "pin/pin_text_selection.h"
 #include "pin/pin_toolbar.h"
+#include "collage/collage_card.h"
 #include "collage/collage_window.h"
 #include "core/i18n.h"
 #include "pin/pin_window.h"
@@ -1793,9 +1794,8 @@ private slots:
         pin_menu(make_pin(QSize(30, 20), QPoint(300, 300)), "Add to Collage");
         QCOMPARE(CollageWindow::existing(), collage);
         QCOMPARE(collage->document()->state().images.size(), 2);
-        // Closing an unsaved collage asks first; this test is not about that.
-        get_tool_settings_manager()->set_collage_skipped_confirms({"close"});
         collage->close();
+        if (auto *card = collage->card()) card->trigger(1);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     }
 

@@ -33,8 +33,8 @@ protected:
 }
 
 CollageCard *CollageCard::show_in(QWidget *window, const QString &title, const QString &message, const QList<ButtonSpec> &buttons,
-                                  const QString &remember_text, int cancel_index, QWidget *content) {
-    auto *card = new CollageCard(window, title, message, buttons, remember_text, cancel_index, content);
+                                  int cancel_index, QWidget *content) {
+    auto *card = new CollageCard(window, title, message, buttons, cancel_index, content);
     card->show();
     card->raise();
     card->setFocus();
@@ -42,7 +42,7 @@ CollageCard *CollageCard::show_in(QWidget *window, const QString &title, const Q
 }
 
 CollageCard::CollageCard(QWidget *window, const QString &title, const QString &message, const QList<ButtonSpec> &buttons,
-                         const QString &remember_text, int cancel_index, QWidget *content)
+                         int cancel_index, QWidget *content)
     : QWidget(window), specs_(buttons), cancel_index_(cancel_index) {
     setFocusPolicy(Qt::StrongFocus);
     setAttribute(Qt::WA_DeleteOnClose, true);
@@ -67,12 +67,6 @@ CollageCard::CollageCard(QWidget *window, const QString &title, const QString &m
     if (content) {
         content->setParent(card_);
         layout->addWidget(content);
-    }
-
-    if (!remember_text.isEmpty()) {
-        remember_ = new CheckBox(remember_text, card_);
-        layout->addSpacing(dialog_scaled(4));
-        layout->addWidget(remember_);
     }
 
     auto *row = new QHBoxLayout;
@@ -105,12 +99,11 @@ void CollageCard::fit() {
 void CollageCard::trigger(int index) {
     if (closing_ || index < 0 || index >= specs_.size()) return;
     closing_ = true;
-    const bool remember = remember_ && remember_->isChecked();
     // 先收起卡片再运行动作：动作可能弹出下一张卡片或关闭整个窗口。
     hide();
     const auto action = specs_[index].action;
     deleteLater();
-    if (action) action(remember);
+    if (action) action();
 }
 
 void CollageCard::dismiss() {

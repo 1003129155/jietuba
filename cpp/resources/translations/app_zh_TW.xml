@@ -9485,10 +9485,6 @@ Replace it?</source>
         <translation>取消</translation>
     </message>
     <message>
-        <source>Don't ask again</source>
-        <translation>不再詢問</translation>
-    </message>
-    <message>
         <source>Switch layout?</source>
         <translation>切換排列方式？</translation>
     </message>

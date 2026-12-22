@@ -465,5 +465,3 @@ SETTING(collage_close_after_save, "collage/close_after_save", bool, false, Inter
 SETTING(collage_close_after_copy, "collage/close_after_copy", bool, false, Internal, Gen, Gen)
 // Background colours the user added, as #AARRGGBB.
 SETTING(collage_favorite_colors, "collage/favorite_colors", QStringList, {}, Internal, Gen, Gen)
-// The confirmations answered with "don't ask again".
-SETTING(collage_skipped_confirms, "collage/skipped_confirms", QStringList, {}, Internal, Gen, Gen)

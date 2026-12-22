@@ -1361,7 +1361,6 @@ private slots:
 
     // 拼图没保存时退出：先问，答应之前别的都照常工作；答应了才真的退出。
     void quittingAsksAboutAnUnsavedCollageBeforeTouchingAnythingElse() {
-        main_app_->config_manager->set_collage_skipped_confirms({});
         main_app_->config_manager->set_global_hotkeys("screen_annotation", {"ctrl+alt+shift+f8", "", "", ""});
         main_app_->update_hotkey();
         QImage picture(20, 20, QImage::Format_RGB32);
