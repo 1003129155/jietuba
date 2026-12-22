@@ -362,6 +362,8 @@ QFont NumberItem::label_font() const {
 void NumberItem::restyle_label() {
     if (label_) {
         label_->setFont(label_font());
+        // The text's middle line stays on the anchor at the new height.
+        label_->set_anchor(label_->anchor());
         label_->update();
     }
     update_guide();

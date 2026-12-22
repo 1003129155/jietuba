@@ -508,6 +508,18 @@ private slots:
         QVERIFY(watermark_layouts().contains(LAYOUT_CENTER));
     }
 
+    // 序号旁的文字改字号，中线仍在原来的位置。
+    void aNumberLabelStaysCentredWhenItsSizeChanges() {
+        NumberItem number(1, {}, 10, Qt::red);
+        number.set_label("tag", QPointF(30, 20));
+        const auto middle = [&number] { return number.label()->pos().y() + number.label()->QGraphicsTextItem::boundingRect().height() / 2; };
+        QCOMPARE(middle(), 20.0);
+        for (const int level : {0, 4}) {
+            number.apply_extras_state({{"label_size", level}});
+            QCOMPARE(middle(), 20.0);
+        }
+    }
+
     void multilineAndNarrowSelectionsStayCentred() {
         const QRectF rect(0, 0, 320, 200);
         const auto style = ink_style().with_changes({{"layout", "center"}});
