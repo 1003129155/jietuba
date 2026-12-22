@@ -18,14 +18,14 @@
 #include "canvas/smart_edit_controller.h"
 #include "canvas/undo.h"
 #include "canvas/view.h"
-#include "core/export.h"
+#include "canvas/export.h"
 #include "core/theme.h"
 #include "settings/tool_settings.h"
 #include "tools/controller.h"
 #include "tools/highlighter.h"
 #include "tools/mosaic.h"
 #include "tools/watermark.h"
-#include "ui/watermark_input_dialog.h"
+#include "tools/watermark_input_dialog.h"
 #include <QApplication>
 #include <QDir>
 #include <QFontDatabase>

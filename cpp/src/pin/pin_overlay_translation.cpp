@@ -8,7 +8,7 @@
 #include "pin/pin_window.h"
 #include "settings/tool_settings.h"
 #include "tools/controller.h"
-#include "translation/overlay_translation_session.h"
+#include "canvas/overlay_translation_session.h"
 #include "translation/setup_prompt.h"
 #include "ui/dialogs.h"
 #include "ui/toast.h"

@@ -1,6 +1,6 @@
 #pragma once
 #include "gif/video_settings.h"
-#include "ui/drawing_panel_host.h"
+#include "tools/drawing_panel_host.h"
 #include <QColor>
 #include <QFont>
 #include <QMap>

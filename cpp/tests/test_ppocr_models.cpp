@@ -1,7 +1,7 @@
 #include "ui/fluent_lite/fluent_dialog.h"
 #include "core/native.h"
 #include "ocr/ppocr_models.h"
-#include "ui/settings_ui/ppocr_model_dialog.h"
+#include "app/settings_ui/ppocr_model_dialog.h"
 #include <QApplication>
 #include <QDialogButtonBox>
 #include <QDir>

@@ -3,7 +3,7 @@
 #include "core/logger.h"
 #include "core/update_cache.h"
 #include "core/updater_process.h"
-#include "main_app.h"
+#include "app_version.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QJsonDocument>
@@ -113,7 +113,7 @@ bool GitHubReleaseChecker::check() {
     connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) stop(process->errorString());
     });
-    process->start(helper_, {"check", "--install-exe", QDir::toNativeSeparators(QCoreApplication::applicationFilePath()), "--current-version", APP_VERSION,
+    process->start(helper_, {"check", "--install-exe", QDir::toNativeSeparators(QCoreApplication::applicationFilePath()), "--current-version", QStringLiteral(JIETUBA_APP_VERSION),
                              "--variant", app_variant()});
     timer_.start(timeout_ms_);
     return true;

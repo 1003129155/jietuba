@@ -20,11 +20,11 @@
 #include "canvas/items/arrow_item.h"
 #include "canvas/smart_edit_controller.h"
 #include "gif/overlay.h"
-#include "ui/arrow_settings_panel.h"
-#include "ui/paint_settings_panel.h"
-#include "ui/shape_settings_panel.h"
+#include "tools/arrow_settings_panel.h"
+#include "tools/paint_settings_panel.h"
+#include "tools/shape_settings_panel.h"
 #include "ui/fluent_lite/fluent_lite.h"
-#include "ui/text_settings_panel.h"
+#include "tools/text_settings_panel.h"
 #include "video/worker.h"
 #include <QApplication>
 #include <QCheckBox>

@@ -201,20 +201,21 @@ ctest --test-dir build\msvc -C Release --output-on-failure -E "_desktop$|_window
 ├── cpp/                     # C++（Qt6）实现
 │   ├── src/                 # 源码，按 <包>/<模块> 组织
 │   │   ├── annotation/      # 屏幕实时标注 — 一层盖住所有屏幕、穿透切换、标注可跨屏拖动
+│   │   ├── app/             # 应用层 — 启动引导、截图窗口、设置窗口、托盘菜单、欢迎向导、更新
 │   │   ├── barcode/         # 二维码/条形码识别（zxing-cpp）
 │   │   ├── canvas/          # 画布 — 图形编辑核心、撤销、图层
 │   │   ├── capture/         # 截图捕获 — 屏幕截图、窗口与元素识别
 │   │   ├── clipboard/       # 剪贴板管理 — 历史、分组/快速启动、导入导出、搜索
-│   │   ├── core/            # 核心 — 启动引导、日志、资源、主题、国际化、快捷键
+│   │   ├── core/            # 核心 — 日志、资源、主题、国际化、快捷键
 │   │   ├── gif/             # GIF/MP4 录制、GIF 编辑、回放、导出
 │   │   ├── ocr/             # 截图工具 OCR 与 PP-OCR
 │   │   ├── pin/             # 钉图 — 置顶、编辑、OCR、翻译
 │   │   ├── settings/        # 统一配置管理
 │   │   ├── stitch/          # 长截图拼接
 │   │   ├── text_recognition/ # OCR 结果排版
-│   │   ├── tools/           # 绘图工具 — 笔、矩形、箭头、文字、马赛克等
+│   │   ├── tools/           # 绘图工具 — 笔、矩形、箭头、文字、马赛克等，以及工具栏和设置面板
 │   │   ├── translation/     # 多提供商翻译与朗读
-│   │   ├── ui/              # 界面组件、截图窗口、工具栏、设置窗口
+│   │   ├── ui/              # 各窗口共用的界面组件
 │   │   └── video/           # MP4 录制子进程
 │   ├── native/              # rust_libs 的 C 接口，静态链接
 │   ├── resources/           # 默认设置、界面翻译（XML）、日志文案

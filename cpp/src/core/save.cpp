@@ -13,6 +13,7 @@
 #include <QPainter>
 #include <QPageLayout>
 #include <QPdfWriter>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QDebug>
 #include <stdexcept>
@@ -127,6 +128,15 @@ QString SaveService::normalize_format(QString format) {
     while (format.startsWith('.')) format.remove(0, 1);
     format = format.toUpper();
     return format == "JPEG" ? "JPG" : format;
+}
+QString SaveService::format_from_save_path(const QString &file_path, const QString &selected_filter) {
+    const auto ext = QFileInfo(file_path).suffix();
+    if (!ext.isEmpty()) return ext.toUpper();
+    // The first extension of the filter, e.g. "JPEG (*.jpg *.jpeg)" -> "jpg".
+    static const QRegularExpression pattern(R"(\*\.(\w+))");
+    const auto match = pattern.match(selected_filter);
+    if (match.hasMatch()) return match.captured(1).toUpper();
+    return "PNG";
 }
 QString SaveService::format_for_size(QString format, int width, int height, const SaveOptions &options) {
     format = normalize_format(format);

@@ -4,10 +4,10 @@
 #include "ui/toolbar_layout.h"
 #include "settings/tool_settings.h"
 #include "core/ui_scale.h"
-#include "core/export.h"
+#include "canvas/export.h"
 #include "settings/color_formats.h"
 #include "core/save.h"
-#include "ui/settings_ui/dialog.h"
+#include "app/settings_ui/dialog.h"
 #include <QThreadPool>
 #include <QSemaphore>
 #include <QCryptographicHash>

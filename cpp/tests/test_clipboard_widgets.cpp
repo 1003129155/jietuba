@@ -15,8 +15,8 @@
 #include "ui/fluent_lite/inputs.h"
 #include "ui/fluent_lite/segmented.h"
 #include "ui/fluent_lite/theme.h"
-#include "ui/settings_ui/dialog.h"
-#include "ui/settings_ui/special_paste_dialog.h"
+#include "app/settings_ui/dialog.h"
+#include "app/settings_ui/special_paste_dialog.h"
 #include <QBuffer>
 #include <QDesktopServices>
 #include <QGuiApplication>

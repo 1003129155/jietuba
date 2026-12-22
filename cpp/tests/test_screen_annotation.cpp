@@ -23,11 +23,11 @@
 #include "stub_input_hub.h"
 #include "tools/controller.h"
 #include "tools/number.h"
-#include "ui/arrow_settings_panel.h"
-#include "ui/number_settings_panel.h"
-#include "ui/paint_settings_panel.h"
-#include "ui/shape_settings_panel.h"
-#include "ui/text_settings_panel.h"
+#include "tools/arrow_settings_panel.h"
+#include "tools/number_settings_panel.h"
+#include "tools/paint_settings_panel.h"
+#include "tools/shape_settings_panel.h"
+#include "tools/text_settings_panel.h"
 #include "ui/toolbar_layout.h"
 #include <QApplication>
 #include <QDir>

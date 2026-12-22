@@ -11,7 +11,7 @@
 #include "pin/pin_window.h"
 #include "settings/tool_settings.h"
 #include "ui/screenshot_countdown.h"
-#include "ui/screenshot_window.h"
+#include "app/screenshot_window.h"
 #include "ui/toast.h"
 #include <QApplication>
 #include <QClipboard>

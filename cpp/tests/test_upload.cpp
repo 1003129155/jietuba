@@ -3,7 +3,7 @@
 #include "settings/tool_settings.h"
 #include "ui/fluent_lite/buttons.h"
 #include "ui/fluent_lite/inputs.h"
-#include "ui/settings_ui/upload_target_dialog.h"
+#include "app/settings_ui/upload_target_dialog.h"
 #include "upload/s3_client.h"
 #include "upload/s3_signer.h"
 #include "upload/s3_target.h"

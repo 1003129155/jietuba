@@ -1,5 +1,5 @@
 #pragma once
-#include "ui/toolbar.h"
+#include "tools/toolbar.h"
 
 namespace jietuba {
 class ScreenAnnotation;

@@ -160,6 +160,23 @@ bool use_modern_save_dialog(ToolSettingsManager *config) {
     return config->get_save_dialog_style() != "classic";
 }
 
+void save_image_interactively(QWidget *parent, const QImage &image, const QString &base_name, ToolSettingsManager *config,
+                              const std::shared_ptr<SaveService> &service) {
+    if (use_modern_save_dialog(config)) {
+        const auto [outcome, path] = SaveImageDialog::run(parent, image, base_name, config);
+        if (outcome == SaveImageDialog::Outcome::SAVED) log_info(T("已保存到: {file_path}", {{"file_path", path}}), "Action");
+        if (outcome != SaveImageDialog::Outcome::CLASSIC) return;
+    }
+    const auto fmt = (config ? config->get_screenshot_format() : QString("PNG")).toLower();
+    auto [file_path, selected_filter] = get_save_file_name(parent, i18n_tr("Save Screenshot", "ActionTools"), service->suggest_path(base_name + "." + fmt),
+                                                           "PNG (*.png);;JPG (*.jpg);;BMP (*.bmp);;WebP (*.webp);;PDF (*.pdf)");
+    if (file_path.isEmpty()) return;
+    const auto image_format = SaveService::format_from_save_path(file_path, selected_filter);
+    if (QFileInfo(file_path).suffix().isEmpty()) file_path = file_path + "." + image_format.toLower();
+    if (SaveService::save_qimage_to_path(image, file_path, image_format, service->options())) log_info(T("已保存到: {file_path}", {{"file_path", file_path}}), "Action");
+    else show_warning_dialog(parent, i18n_tr("Save Failed", "ActionTools"), file_path);
+}
+
 bool same_folder(const QString &a, const QString &b) { return normalized_folder(a).compare(normalized_folder(b), Qt::CaseInsensitive) == 0; }
 
 std::vector<PathTag> load_path_tags(ToolSettingsManager *config) {

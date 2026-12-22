@@ -24,7 +24,7 @@
 #include "pin/pin_window.h"
 #include "tools/controller.h"
 #include "tools/number.h"
-#include "ui/paint_settings_panel.h"
+#include "tools/paint_settings_panel.h"
 #include <QPainter>
 #include <QTimer>
 

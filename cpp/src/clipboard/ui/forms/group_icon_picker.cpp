@@ -7,7 +7,7 @@
 #include "core/ui_theme.h"
 #include "ui/fluent_lite/inputs.h"
 #include "ui/fluent_lite/theme.h"
-#include "ui/settings_ui/components.h"
+#include "ui/settings_components.h"
 #include <QElapsedTimer>
 #include <QFrame>
 #include <QHBoxLayout>

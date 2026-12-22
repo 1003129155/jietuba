@@ -18,10 +18,10 @@
 #include "stitch/change_watch.h"
 #include "stitch/scroll_toolbar.h"
 #include "text_recognition/result_window.h"
-#include "tools/action.h"
 #include "translation/translation_manager.h"
 #include "ui/dialogs.h"
 #include "ui/motion.h"
+#include "ui/save_image_dialog.h"
 #include "ui/toast.h"
 #include <algorithm>
 #include <QApplication>
@@ -1411,7 +1411,7 @@ void ScrollCaptureWindow::on_save() {
     // The save window runs once this click has returned, owning nothing of the closing window; the
     // application is held meanwhile.
     QTimer::singleShot(0, qApp, [hold = std::make_shared<QEventLoopLocker>(), image, base_name, config] {
-        ActionTools::save_image_interactively(nullptr, image, base_name, config, std::make_shared<SaveService>(*config));
+        save_image_interactively(nullptr, image, base_name, config, std::make_shared<SaveService>(*config));
     });
     emit finished();
     close();

@@ -20,7 +20,6 @@
 #include "core/shortcut_manager.h"
 #include "core/ui_scale.h"
 #include "settings/tool_settings.h"
-#include "tools/action.h"
 #include "ui/dialogs.h"
 #include "ui/fluent_lite/fluent_lite.h"
 #include "ui/save_image_dialog.h"
@@ -320,7 +319,7 @@ void CollageWindow::default_delivery() {
         auto [file_path, selected_filter] = get_save_file_name(window, tr_window("Save collage"), SaveService(*config).suggest_path(base_name + ".png"),
                                                                "PNG (*.png);;JPG (*.jpg);;BMP (*.bmp);;WebP (*.webp);;PDF (*.pdf)");
         if (file_path.isEmpty()) return done(false);
-        const QString format = ActionTools::format_from_save_path(file_path, selected_filter);
+        const QString format = SaveService::format_from_save_path(file_path, selected_filter);
         if (QFileInfo(file_path).suffix().isEmpty()) {
             file_path += "." + format.toLower();
             if (!confirm_replace_file(window, file_path)) return done(false);

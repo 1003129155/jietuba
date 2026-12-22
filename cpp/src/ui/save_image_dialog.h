@@ -6,6 +6,7 @@
 #include <QPixmap>
 #include <QTimer>
 #include <QToolButton>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -26,6 +27,9 @@ class ToolSettingsManager;
 
 // Whether interactive saves open SaveImageDialog rather than the system Save As dialog.
 bool use_modern_save_dialog(ToolSettingsManager *config);
+// The save window, or the system Save As dialog when the setting asks for it.
+void save_image_interactively(QWidget *parent, const QImage &image, const QString &base_name, ToolSettingsManager *config,
+                              const std::shared_ptr<SaveService> &service);
 
 // A frequently used save folder, shown as a tag under the folder field.
 struct PathTag {

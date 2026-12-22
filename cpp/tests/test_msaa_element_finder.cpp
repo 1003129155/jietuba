@@ -3,7 +3,7 @@
 #include "canvas/scene.h"
 #include "canvas/view.h"
 #include "canvas/smart_selection_anim.h"
-#include "ui/initial_selection.h"
+#include "app/initial_selection.h"
 #include <QApplication>
 #include <QCursor>
 #include <QFile>
@@ -22,7 +22,7 @@
 #include "capture/capture_service.h"
 #include "canvas/selection_model.h"
 #include "settings/tool_settings.h"
-#include "ui/screenshot_window.h"
+#include "app/screenshot_window.h"
 #include <iostream>
 #include <atomic>
 #include <chrono>

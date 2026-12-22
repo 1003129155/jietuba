@@ -83,6 +83,8 @@ public:
     // is cut into pages of the same width, each from the top, the last one holding what is left.
     static QList<PdfPageSlice> pdf_layout(const QSize &image_size, const SaveOptions &options);
     static QString normalize_format(QString image_format);
+    // The format a save dialog was answered with: the extension typed, else the chosen filter's.
+    static QString format_from_save_path(const QString &file_path, const QString &selected_filter);
     static QString claim_first_free(const QString &stem, const QString &ext);
     static void cleanup_failed_placeholder(const QString &path);
 private:

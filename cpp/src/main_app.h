@@ -2,7 +2,7 @@
 #include "app_version.h"
 #include "clipboard/core/models.h"
 #include "core/instance_request.h"
-#include "core/update_controller.h"
+#include "app/update_controller.h"
 #include <QApplication>
 #include <QEventLoopLocker>
 #include <QIcon>

@@ -1,5 +1,5 @@
 #include "clipboard/core/manager.h"
-#include "core/bootstrap.h"
+#include "app/bootstrap.h"
 #include "core/constants.h"
 #include "core/elevation.h"
 #include "core/package_identity.h"

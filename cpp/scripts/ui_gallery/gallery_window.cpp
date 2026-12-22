@@ -14,7 +14,7 @@
 #include "ui/fluent_lite/text_context_menu.h"
 #include "ui/key_chip.h"
 #include "ui/motion.h"
-#include "ui/settings_ui/components.h"
+#include "ui/settings_components.h"
 #include "ui/toast.h"
 #include <QApplication>
 #include <QGridLayout>

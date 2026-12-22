@@ -201,20 +201,21 @@ Releases are made by [build.yml](.github/workflows/build.yml): the tag must be `
 ├── cpp/                     # C++ (Qt6) implementation
 │   ├── src/                 # Source, organized as <package>/<module>
 │   │   ├── annotation/      # Live screen annotation — one layer over every screen, pass-through, drawings move across screens
+│   │   ├── app/             # Application — startup, capture window, settings window, tray menu, welcome wizard, updates
 │   │   ├── barcode/         # QR code and barcode recognition (zxing-cpp)
 │   │   ├── canvas/          # Canvas — editing core, undo, layers
 │   │   ├── capture/         # Capture — screenshots, window and element detection
 │   │   ├── clipboard/       # Clipboard manager — history, groups/quick launch, import/export, search
-│   │   ├── core/            # Core — bootstrap, logging, resources, theme, i18n, hotkeys
+│   │   ├── core/            # Core — logging, resources, theme, i18n, hotkeys
 │   │   ├── gif/             # GIF/MP4 recording, GIF editing, playback, export
 │   │   ├── ocr/             # Snipping Tool OCR and PP-OCR
 │   │   ├── pin/             # Pins — text, images, files, annotation, OCR and translation
 │   │   ├── settings/        # Unified settings
 │   │   ├── stitch/          # Long screenshot stitching
 │   │   ├── text_recognition/ # OCR result layout
-│   │   ├── tools/           # Drawing tools — pen, rectangle, arrow, text, mosaic and more
+│   │   ├── tools/           # Drawing tools — pen, rectangle, arrow, text, mosaic and more, with the toolbar and settings panels
 │   │   ├── translation/     # Multi-provider translation and read-aloud
-│   │   ├── ui/              # UI components, capture window, toolbar, settings window
+│   │   ├── ui/              # UI components shared by every window
 │   │   └── video/           # MP4 recording worker
 │   ├── native/              # C interface to rust_libs, linked statically
 │   ├── resources/           # Default settings, UI translations (XML), log messages

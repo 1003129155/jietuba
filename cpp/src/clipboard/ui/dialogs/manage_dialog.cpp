@@ -28,7 +28,7 @@
 #include "ui/fluent_lite/segmented.h"
 #include "ui/fluent_lite/theme.h"
 #include "ui/fluent_lite/titlebar.h"
-#include "ui/settings_ui/components.h"
+#include "ui/settings_components.h"
 #include <QAbstractScrollArea>
 #include <QApplication>
 #include <QClipboard>

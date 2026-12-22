@@ -31,6 +31,84 @@ annotation/
 
 ---
 
+### app/ — Application Module
+
+The windows and flows that put several features together. It may include every other folder, and no other folder includes it.
+
+<details>
+<summary>Expand directory structure</summary>
+
+```text
+app/
+├── bootstrap.h/.cpp                      # PreloadManager — startup bootstrap, env init, DPI, single instance
+├── action.h/.cpp                         # ActionTools — copy, save, cancel actions
+├── screenshot_window.h/.cpp              # ScreenshotWindow — full-screen capture window (region drawing)
+├── initial_selection.h/.cpp              # InitialSelectionGate — holds the capture window back until the first point query returns (at most 50 ms), so the first frame already shows a selection
+├── mask_overlay.h/.cpp                   # mask overlay layer
+├── selection_overlay.h/.cpp              # SelectionOverlayWidget — selection chrome layer above the mask
+├── quick_capture_controller.h/.cpp       # QuickCaptureController — modifier-drag capture and action dispatch
+├── quick_capture_overlay.h/.cpp          # Transparent quick capture layer reusing the normal selection, coordinates and magnifier
+├── overlay_translation_indicator.h/.cpp  # OverlayTranslationIndicator — the wait for an overlay translation, swept over the selection; never part of an export
+├── tray_menu.h/.cpp                      # CustomTrayMenu — system tray menu
+├── update_controller.h/.cpp              # Update download and safe restart coordination
+├── auto_update.h/.cpp                    # AutoUpdater — daily check, background download once a release has been public for two days, install at the next start
+│
+├── settings_ui/                          # Application settings dialog
+│   ├── dialog.h/.cpp                     # SettingsDialog — tabbed settings dialog
+│   ├── components.h/.cpp                 # page_scroll_area / add_switch_card / row_label — page controls the window itself saves, resets or searches
+│   ├── page_appearance.cpp               # Appearance settings (theme, language)
+│   ├── page_capture.cpp                  # Capture settings
+│   ├── page_quick_actions.cpp            # Quick actions settings (skip confirm or result windows)
+│   ├── color_format_dialog.h/.cpp        # ColorFormatDialog — magnifier color format editor
+│   ├── ppocr_model_dialog.h/.cpp         # PpocrModelDialog — manage text and formula models
+│   ├── page_clipboard.cpp                # Clipboard settings
+│   ├── special_paste_dialog.h/.cpp       # SpecialPasteDialog — reorder and toggle special paste menu items
+│   ├── page_hotkey.cpp                   # Hotkey settings
+│   ├── page_mouse.cpp                    # Mouse shortcut settings
+│   ├── page_pin.cpp                      # Pin settings (behavior, appearance, click-through)
+│   ├── page_screen_annotation.cpp        # Screen annotation settings
+│   ├── page_translation.cpp              # Translation settings
+│   ├── provider_fields.cpp               # Translation provider fields: read/write config and widget values from declarations
+│   ├── page_log.cpp                      # Log settings
+│   ├── page_developer.cpp                # Developer settings
+│   ├── page_misc.cpp                     # Miscellaneous settings
+│   ├── page_about.cpp                    # About page
+│   ├── mouse_binding_editor.h            # MouseBindingEditor — picker for a mouse shortcut's modifiers and gesture
+│   └── pages.h                           # Declarations of the settings page builders
+│
+├── welcome/                              # First-run welcome wizard (8-page guided setup)
+│   ├── wizard.h/.cpp                     # WelcomeWizard — wizard main window
+│   ├── base_page.h/.cpp                  # BasePage — wizard page base class
+│   ├── page1_welcome.cpp                 # Welcome page
+│   ├── page2_screenshot.cpp              # Screenshot hotkey setup page
+│   ├── page3_clipboard.cpp               # Clipboard hotkey setup page
+│   ├── page5_translation.cpp             # Translation feature intro page
+│   ├── page6_finish.cpp                  # Finish page
+│   ├── page_hotkeys.cpp                  # Global hotkey page — six hotkeys share one conflict domain, set and validated together
+│   ├── page_mouse_shortcuts.cpp          # Global mouse shortcut page — hold modifiers and drag to capture or act at once
+│   ├── page_screen_annotation.cpp        # Screen annotation page — a demo and its hotkeys
+│   └── pages.h                           # Declarations of the wizard pages
+│
+└── selection_info/                       # Selection info UI
+    ├── controller.h/.cpp                 # Selection info controller
+    ├── panel.h/.cpp                      # Selection info panel (dimensions, coordinates)
+    ├── border_shadow.h/.cpp              # Selection border shadow effect
+    ├── lock_ratio.h/.cpp                 # Aspect ratio lock
+    └── rounded_corners.h/.cpp            # Rounded corner capture
+```
+
+</details>
+
+**Core Features:**
+- Startup: preloading, single instance, DPI
+- Full-screen screenshot window that handles selection drawing and interaction, and what a finished capture goes on to: copy, save, pin, upload and the rest
+- Complete application settings dialog (appearance / capture / hotkeys / translation / screen annotation and other pages)
+- First-run welcome wizard (an eight-page guided flow)
+- Selection info panel (size readout, aspect-ratio lock, rounded corners and more)
+- System tray menu, update checks, downloads and the safe restart
+
+---
+
 ### barcode/ — Barcode Module
 
 Scans QR codes and barcodes in the screenshot selection. The result window outlines each code on the screenshot and lists the decoded contents by number.
@@ -62,27 +140,30 @@ Graphics editing canvas system with scene management, view rendering, item selec
 
 ```text
 canvas/
-├── scene.h/.cpp                  # CanvasScene — canvas scene, extends QGraphicsScene
-├── view.h/.cpp                   # CanvasView — canvas view, extends QGraphicsView
-├── selection_model.h/.cpp        # SelectionModel — manages selected graphics items
-├── undo.h/.cpp                   # CommandUndoStack — undo/redo stack (add, delete, batch, edit commands)
-├── smart_edit_controller.h/.cpp  # SmartEditController — handles selection/edit mode switching
-├── smart_selection_anim.h/.cpp   # SmartSelectionAnimator — tweens the selection when it hops between windows
-├── handle_editor.h/.cpp          # LayerEditor / EditHandle — control point drag editing
-├── gestures.h/.cpp               # Mouse gesture state machines — text edge drag, rubber-band select, pending click-to-edit
-├── handle_overlay.h/.cpp         # HandleOverlayWidget — separate compositing layer for edit handles, avoids full-scene repaint
-├── canvas_host.h/.cpp            # CanvasHost — what a window hosting the canvas view offers it (toolbar, magnifier …), shared by the screenshot and pin windows
+├── scene.h/.cpp                        # CanvasScene — canvas scene, extends QGraphicsScene
+├── view.h/.cpp                         # CanvasView — canvas view, extends QGraphicsView
+├── selection_model.h/.cpp              # SelectionModel — manages selected graphics items
+├── undo.h/.cpp                         # CommandUndoStack — undo/redo stack (add, delete, batch, edit commands)
+├── smart_edit_controller.h/.cpp        # SmartEditController — handles selection/edit mode switching
+├── smart_selection_anim.h/.cpp         # SmartSelectionAnimator — tweens the selection when it hops between windows
+├── handle_editor.h/.cpp                # LayerEditor / EditHandle — control point drag editing
+├── gestures.h/.cpp                     # Mouse gesture state machines — text edge drag, rubber-band select, pending click-to-edit
+├── handle_overlay.h/.cpp               # HandleOverlayWidget — separate compositing layer for edit handles, avoids full-scene repaint
+├── canvas_host.h/.cpp                  # CanvasHost — what a window hosting the canvas view offers it (toolbar, magnifier …), shared by the screenshot and pin windows
+├── export.h/.cpp                       # ExportService — image export
+├── magnifier.h/.cpp                    # MagnifierOverlay — pixel-level magnifier
+├── overlay_translation_session.h/.cpp  # OverlayTranslationSession — the translation laid over a capture's selection, a layer on the background that comes off and goes back on
 └── items/
-    ├── drawing_items.h/.cpp      # RectItem / EllipseItem / NumberItem, and the DrawingItemMixin all drawn items share
-    ├── stroke_item.h/.cpp        # StrokeItem — pen/highlighter stroke; repaints only the chunks that changed or are exposed
-    ├── background_item.h/.cpp    # BackgroundItem — selection area background
-    ├── mosaic_item.h/.cpp        # MosaicItem — pixel mosaic item
-    ├── spotlight_item.h/.cpp     # SpotlightItem / SpotlightCurtain — spotlight holes and their shared curtain
-    ├── selection_item.h/.cpp     # SelectionItem — selection boundary display
-    ├── arrow_item.h/.cpp         # ArrowItem — arrow item, geometry for nine shaft and head styles
-    ├── text_item.h/.cpp          # TextItem — text item, outline/shadow/background and tri-state interaction frame
-    ├── watermark_item.h/.cpp     # WatermarkItem / WatermarkStyle — watermark layer over the selection: tiled, a diamond grid, or at one of seven positions, multi-line, time stamps
-    └── item_reference.h          # ItemReference / ItemLease — item ownership and lifetime: the scene owns attached items, undo commands own detached ones
+    ├── drawing_items.h/.cpp            # RectItem / EllipseItem / NumberItem, and the DrawingItemMixin all drawn items share
+    ├── stroke_item.h/.cpp              # StrokeItem — pen/highlighter stroke; repaints only the chunks that changed or are exposed
+    ├── background_item.h/.cpp          # BackgroundItem — selection area background
+    ├── mosaic_item.h/.cpp              # MosaicItem — pixel mosaic item
+    ├── spotlight_item.h/.cpp           # SpotlightItem / SpotlightCurtain — spotlight holes and their shared curtain
+    ├── selection_item.h/.cpp           # SelectionItem — selection boundary display
+    ├── arrow_item.h/.cpp               # ArrowItem — arrow item, geometry for nine shaft and head styles
+    ├── text_item.h/.cpp                # TextItem — text item, outline/shadow/background and tri-state interaction frame
+    ├── watermark_item.h/.cpp           # WatermarkItem / WatermarkStyle — watermark layer over the selection: tiled, a diamond grid, or at one of seven positions, multi-line, time stamps
+    └── item_reference.h                # ItemReference / ItemLease — item ownership and lifetime: the scene owns attached items, undo commands own detached ones
 ```
 
 </details>
@@ -93,6 +174,7 @@ canvas/
 - Full undo/redo (based on QUndoStack)
 - The smart edit controller switches seamlessly between selecting and drawing
 - The handle editor supports transforming items
+- Image export of the selection with its drawings, the pixel-level magnifier, and the translation laid over a capture
 
 ---
 
@@ -105,12 +187,11 @@ Screen capture and smart window detection.
 
 ```text
 capture/
-├── capture_service.h/.cpp           # CaptureService — core screenshot logic
-├── display_watcher.h/.cpp           # DisplayChangeWatcher — rebuilds the HDR capture session in the background after display changes
-├── system_cursor.h/.cpp             # SystemCursor — snapshots the mouse pointer and draws it into screenshots
-├── quick_capture_controller.h/.cpp  # QuickCaptureController — modifier-drag capture and action dispatch
-├── window_finder.h/.cpp             # WindowFinder — smart window selection, cursor-based detection
-└── msaa_element_finder.h/.cpp       # MSAAElementFinder — point query: background threads ask MSAA for the control under the pointer and its parent chain, for smart selection
+├── capture_service.h/.cpp      # CaptureService — core screenshot logic
+├── display_watcher.h/.cpp      # DisplayChangeWatcher — rebuilds the HDR capture session in the background after display changes
+├── system_cursor.h/.cpp        # SystemCursor — snapshots the mouse pointer and draws it into screenshots
+├── window_finder.h/.cpp        # WindowFinder — smart window selection, cursor-based detection
+└── msaa_element_finder.h/.cpp  # MSAAElementFinder — point query: background threads ask MSAA for the control under the pointer and its parent chain, for smart selection
 ```
 
 </details>
@@ -214,7 +295,6 @@ Logging, resource loading, theme management, i18n, hotkeys, and other infrastruc
 
 ```text
 core/
-├── bootstrap.h/.cpp            # PreloadManager — startup bootstrap, env init, DPI, single instance
 ├── data_location.h/.cpp        # Where the settings file lives: settings.ini next to the exe when there is one, else %APPDATA%\Jietuba
 ├── game_mode_monitor.h/.cpp    # GameModeMonitor — follows foreground switches to tell when a game is in front, for "Pause Hotkeys While Gaming"
 ├── elevation.h/.cpp            # Run as administrator — elevation state, scheduled task for sign-in
@@ -232,7 +312,6 @@ core/
 ├── quick_capture_input.h/.cpp  # Global mouse shortcut drag input on the shared input hub
 ├── last_capture_region.h/.cpp  # In-memory "last capture region" for the restore-region hotkey
 ├── save.h/.cpp                 # SaveService — file save service (auto naming, high-quality PDF output)
-├── export.h/.cpp               # ExportService — image export
 ├── clipboard_utils.h/.cpp      # copy_image_to_clipboard() — copy images to system clipboard
 ├── platform_utils.h/.cpp       # DPI awareness, AppUserModelID, Windows API utilities
 ├── qt_utils.h/.cpp             # safe_disconnect() — Qt signal safe disconnect
@@ -240,7 +319,6 @@ core/
 ├── background_tasks.h/.cpp     # Background save tracking
 ├── update_cache.h/.cpp         # Updater cache cleanup
 ├── updater_process.h/.cpp      # Rust updater JSONL process adapter
-├── update_controller.h/.cpp    # Update download and safe restart coordination
 ├── update_checker.h/.cpp       # Asynchronous GitHub release lookup and version comparison
 ├── ui_theme.h/.cpp             # UIThemeManager — light/dark appearance for app windows and native Qt widgets
 ├── east_asian_width.h/.cpp     # is_east_asian_wide — whether a code point is wide or fullwidth (East Asian Width W/F)
@@ -263,7 +341,7 @@ core/
 - Application-wide light/dark theme management
 - XML-based i18n system (Chinese / English / Japanese / Korean / Traditional Chinese)
 - Global hotkey system (Windows API) and in-app shortcut management; with "Pause Hotkeys While Gaming" on in the tray menu, global hotkeys pause while a game is in front
-- File save/export services (including high-quality PDF output)
+- File save service (including high-quality PDF output)
 - Run as administrator: a scheduled task starts it at sign-in without a UAC prompt, and a normal launch hands over to the elevated instance
 - System HTTP requests (WinHTTP, using the system proxy) and the declarations of the Rust libraries' C interface
 
@@ -468,29 +546,38 @@ text_recognition/
 
 ### tools/ — Drawing Tools Module
 
-Implementations of the drawing tools.
+Implementations of the drawing tools, with the toolbar that picks them and the panels that style them.
 
 <details>
 <summary>Expand directory structure</summary>
 
 ```text
 tools/
-├── base.h/.cpp            # Tool / ToolContext — abstract base class
-├── controller.h/.cpp      # ToolController — tool switching and state management
-├── action.h/.cpp          # ActionTools — copy, save, cancel actions
-├── pen.h/.cpp             # PenTool — freehand drawing
-├── rect.h/.cpp            # RectTool — rectangle (filled/outlined)
-├── ellipse.h/.cpp         # EllipseTool — ellipse
-├── arrow.h/.cpp           # ArrowTool — arrow
-├── text.h/.cpp            # TextTool — text
-├── number.h/.cpp          # NumberTool — auto-incrementing numbers
-├── highlighter.h/.cpp     # HighlighterTool — highlighter
-├── mosaic.h/.cpp          # MosaicTool — pixel mosaic
-├── spotlight.h/.cpp       # SpotlightTool — spotlight (dims outside the box)
-├── watermark.h/.cpp       # WatermarkTool — adds the watermark, changes its text and style, remembers whether the last screenshot had one
-├── cursor.h               # CursorTool — cursor/selection
-├── eraser.h/.cpp          # EraserTool — eraser
-└── cursor_manager.h/.cpp  # CursorManager — cursor style manager
+├── base.h/.cpp                      # Tool / ToolContext — abstract base class
+├── controller.h/.cpp                # ToolController — tool switching and state management
+├── pen.h/.cpp                       # PenTool — freehand drawing
+├── rect.h/.cpp                      # RectTool — rectangle (filled/outlined)
+├── ellipse.h/.cpp                   # EllipseTool — ellipse
+├── arrow.h/.cpp                     # ArrowTool — arrow
+├── text.h/.cpp                      # TextTool — text
+├── number.h/.cpp                    # NumberTool — auto-incrementing numbers
+├── highlighter.h/.cpp               # HighlighterTool — highlighter
+├── mosaic.h/.cpp                    # MosaicTool — pixel mosaic
+├── spotlight.h/.cpp                 # SpotlightTool — spotlight (dims outside the box)
+├── watermark.h/.cpp                 # WatermarkTool — adds the watermark, changes its text and style, remembers whether the last screenshot had one
+├── cursor.h                         # CursorTool — cursor/selection
+├── eraser.h/.cpp                    # EraserTool — eraser
+├── cursor_manager.h/.cpp            # CursorManager — cursor style manager
+├── toolbar.h/.cpp                   # Toolbar / ToolbarDragHandle — draggable toolbar base class
+├── drawing_panel_host.h/.cpp        # DrawingPanelHost — the style panels a canvas shows its tool and selection on, owned by the capture or the recording toolbar
+├── paint_settings_panel.h/.cpp      # PaintSettingsPanel — brush settings panel
+├── shape_settings_panel.h/.cpp      # ShapeSettingsPanel — shape settings panel
+├── text_settings_panel.h/.cpp       # TextSettingsPanel — text settings panel
+├── arrow_settings_panel.h/.cpp      # ArrowSettingsPanel — arrow settings panel
+├── number_settings_panel.h/.cpp     # number tool settings panel
+├── mosaic_settings_panel.h/.cpp     # mosaic tool settings panel
+├── watermark_settings_panel.h/.cpp  # watermark panel: text, position, style popup (opacity/size/spacing/angle/grid lines/color), font
+└── watermark_input_dialog.h/.cpp    # WatermarkInputDialog — multi-line watermark text with time insertion and preview
 ```
 
 </details>
@@ -500,6 +587,8 @@ tools/
 - Drawing tools: pen, rectangle, ellipse, arrow, text, number, highlighter, mosaic, watermark, cursor, eraser and more
 - The tool controller switches tools and dispatches mouse events
 - The tool context (ToolContext) injects the scene, view, settings and other dependencies
+- Draggable toolbar base class that every toolbar inherits from
+- One settings panel per tool, shown below the toolbar for the active tool or the selected item
 
 ---
 
@@ -537,6 +626,7 @@ translation/
 ├── translation_manager.h/.cpp           # TranslationManager — translation window manager (singleton)
 ├── translation_dialog.h/.cpp            # TranslationDialog — translation result window
 ├── speech_service.h/.cpp                # SpeechService / SapiBackend — reads translations aloud through the system SAPI, matching voices by language, one reading at a time
+├── translation_panel.h/.cpp             # TranslationPanel — below the toolbar while a translation is laid over the selection: translation or original, language, service
 └── ui/
     └── widgets.h/.cpp                   # Translation widgets
 ```
@@ -575,114 +665,51 @@ The `.xml` files are embedded as they are and read at startup; nothing is compil
 
 ### ui/ — UI Module
 
-Common UI component library.
+Common UI component library: the controls every window draws with. It includes only `core/` and `settings/`; a window that needs a feature lives with that feature, or in `app/` when it needs several.
 
 <details>
 <summary>Expand directory structure</summary>
 
 ```text
 ui/
-├── toolbar.h/.cpp                   # Toolbar / ToolbarDragHandle — draggable toolbar base class
-├── toolbar_layout.h/.cpp            # screenshot / pin toolbar button layouts (order / visibility): normalize, load, save
-├── toolbar_layout_dialog.h/.cpp     # ToolbarLayoutDialog — screenshot / pin toolbar layout editor
-├── reorderable_rows.h/.cpp          # DragGrip / DraggableRow / ReorderableRowList — drag-to-reorder rows
-├── tray_menu.h/.cpp                 # CustomTrayMenu — system tray menu
-├── screenshot_window.h/.cpp         # ScreenshotWindow — full-screen capture window (region drawing)
-├── quick_capture_overlay.h/.cpp     # Transparent quick capture layer reusing the normal selection, coordinates and magnifier
-├── update_dialog.h/.cpp             # Update notes and download progress
-├── dialogs.h/.cpp                   # StandardDialog — confirm, warning, info, error dialogs
-├── toast.h/.cpp                     # Toast — one-line hint by the cursor that never takes focus
-├── submenu_position.h/.cpp          # Cascading submenus: which way they open and how they hug the parent item
-├── magnifier.h/.cpp                 # MagnifierOverlay — pixel-level magnifier
-├── color_picker_button.h/.cpp       # ColorPickerButton — color selection button
-├── color_picker_dialog.h/.cpp       # Color picker window: saturation/value square, hue and opacity sliders, eyedropper
-├── save_image_dialog.h/.cpp         # SaveImageDialog — save image dialog: frequent folder tags, format and quality
-├── screenshot_countdown.h/.cpp      # ScreenshotCountdown — countdown before a delayed screenshot
-├── hotkey_edit.h/.cpp               # HotkeyEdit — global hotkey editor
-├── inapp_key_edit.h/.cpp            # InAppKeyEdit — in-app shortcut editor
-├── key_chip.h/.cpp                  # KeyChipLineEdit / StatusIcon — shared shortcut chip look
-├── mask_overlay.h/.cpp              # mask overlay layer
-├── selection_overlay.h/.cpp         # SelectionOverlayWidget — selection chrome layer above the mask
-├── base_settings_panel.h/.cpp       # BaseSettingsPanel / StepperWidget — settings panel base class
-├── paint_settings_panel.h/.cpp      # PaintSettingsPanel — brush settings panel
-├── shape_settings_panel.h/.cpp      # ShapeSettingsPanel — shape settings panel
-├── text_settings_panel.h/.cpp       # TextSettingsPanel — text settings panel
-├── arrow_settings_panel.h/.cpp      # ArrowSettingsPanel — arrow settings panel
-├── number_settings_panel.h/.cpp     # number tool settings panel
-├── mosaic_settings_panel.h/.cpp     # mosaic tool settings panel
-├── watermark_settings_panel.h/.cpp  # watermark panel: text, position, style popup (opacity/size/spacing/angle/grid lines/color), font
-├── watermark_input_dialog.h/.cpp    # WatermarkInputDialog — multi-line watermark text with time insertion and preview
-├── initial_selection.h/.cpp         # InitialSelectionGate — holds the capture window back until the first point query returns (at most 50 ms), so the first frame already shows a selection
+├── toolbar_layout.h/.cpp         # screenshot / pin toolbar button layouts (order / visibility): normalize, load, save
+├── toolbar_layout_dialog.h/.cpp  # ToolbarLayoutDialog — screenshot / pin toolbar layout editor
+├── reorderable_rows.h/.cpp       # DragGrip / DraggableRow / ReorderableRowList — drag-to-reorder rows
+├── update_dialog.h/.cpp          # Update notes and download progress
+├── dialogs.h/.cpp                # StandardDialog — confirm, warning, info, error dialogs
+├── toast.h/.cpp                  # Toast — one-line hint by the cursor that never takes focus
+├── submenu_position.h/.cpp       # Cascading submenus: which way they open and how they hug the parent item
+├── color_picker_button.h/.cpp    # ColorPickerButton — color selection button
+├── color_picker_dialog.h/.cpp    # Color picker window: saturation/value square, hue and opacity sliders, eyedropper
+├── save_image_dialog.h/.cpp      # SaveImageDialog — save image dialog: frequent folder tags, format and quality
+├── screenshot_countdown.h/.cpp   # ScreenshotCountdown — countdown before a delayed screenshot
+├── hotkey_edit.h/.cpp            # HotkeyEdit — global hotkey editor
+├── inapp_key_edit.h/.cpp         # InAppKeyEdit — in-app shortcut editor
+├── key_chip.h/.cpp               # KeyChipLineEdit / StatusIcon — shared shortcut chip look
+├── base_settings_panel.h/.cpp    # BaseSettingsPanel / StepperWidget — settings panel base class
+├── settings_components.h/.cpp    # SettingsCardGroup / SectionCard / ToggleSwitch — cards, rows and text styles of the settings window, shared with windows laid out like it
 │
-├── fluent_lite/                     # Fluent-style lightweight component library
-│   ├── buttons.h/.cpp               # buttons
-│   ├── cards.h/.cpp                 # cards
-│   ├── icons.h/.cpp                 # icons
-│   ├── inputs.h/.cpp                # inputs
-│   ├── labels.h/.cpp                # labels
-│   ├── navigation.h/.cpp            # navigation
-│   ├── segmented.h/.cpp             # segmented controls
-│   ├── switch.h/.cpp                # switch
-│   ├── theme.h/.cpp                 # theme
-│   ├── titlebar.h/.cpp              # title bar
-│   ├── frameless.h/.cpp             # frameless windows
-│   ├── text_context_menu.h/.cpp     # text context menu
-│   └── fluent_lite.h/.cpp           # Umbrella header and the check button
-│
-├── settings_ui/                     # Application settings dialog
-│   ├── dialog.h/.cpp                # SettingsDialog — tabbed settings dialog
-│   ├── components.h/.cpp            # SettingCardGroup / ToggleSwitch — setting components
-│   ├── page_appearance.cpp          # Appearance settings (theme, language)
-│   ├── page_capture.cpp             # Capture settings
-│   ├── page_quick_actions.cpp       # Quick actions settings (skip confirm or result windows)
-│   ├── color_format_dialog.h/.cpp   # ColorFormatDialog — magnifier color format editor
-│   ├── ppocr_model_dialog.h/.cpp    # PpocrModelDialog — manage text and formula models
-│   ├── page_clipboard.cpp           # Clipboard settings
-│   ├── special_paste_dialog.h/.cpp  # SpecialPasteDialog — reorder and toggle special paste menu items
-│   ├── page_hotkey.cpp              # Hotkey settings
-│   ├── page_mouse.cpp               # Mouse shortcut settings
-│   ├── page_pin.cpp                 # Pin settings (behavior, appearance, click-through)
-│   ├── page_screen_annotation.cpp   # Screen annotation settings
-│   ├── page_translation.cpp         # Translation settings
-│   ├── provider_fields.cpp          # Translation provider fields: read/write config and widget values from declarations
-│   ├── page_log.cpp                 # Log settings
-│   ├── page_developer.cpp           # Developer settings
-│   ├── page_misc.cpp                # Miscellaneous settings
-│   ├── page_about.cpp               # About page
-│   ├── mouse_binding_editor.h       # MouseBindingEditor — picker for a mouse shortcut's modifiers and gesture
-│   └── pages.h                      # Declarations of the settings page builders
-│
-├── welcome/                         # First-run welcome wizard (8-page guided setup)
-│   ├── wizard.h/.cpp                # WelcomeWizard — wizard main window
-│   ├── base_page.h/.cpp             # BasePage — wizard page base class
-│   ├── page1_welcome.cpp            # Welcome page
-│   ├── page2_screenshot.cpp         # Screenshot hotkey setup page
-│   ├── page3_clipboard.cpp          # Clipboard hotkey setup page
-│   ├── page5_translation.cpp        # Translation feature intro page
-│   ├── page6_finish.cpp             # Finish page
-│   ├── page_hotkeys.cpp             # Global hotkey page — six hotkeys share one conflict domain, set and validated together
-│   ├── page_mouse_shortcuts.cpp     # Global mouse shortcut page — hold modifiers and drag to capture or act at once
-│   ├── page_screen_annotation.cpp   # Screen annotation page — a demo and its hotkeys
-│   └── pages.h                      # Declarations of the wizard pages
-│
-└── selection_info/                  # Selection info UI
-    ├── controller.h/.cpp            # Selection info controller
-    ├── panel.h/.cpp                 # Selection info panel (dimensions, coordinates)
-    ├── border_shadow.h/.cpp         # Selection border shadow effect
-    ├── lock_ratio.h/.cpp            # Aspect ratio lock
-    └── rounded_corners.h/.cpp       # Rounded corner capture
+└── fluent_lite/                  # Fluent-style lightweight component library
+    ├── buttons.h/.cpp            # buttons
+    ├── cards.h/.cpp              # cards
+    ├── icons.h/.cpp              # icons
+    ├── inputs.h/.cpp             # inputs
+    ├── labels.h/.cpp             # labels
+    ├── navigation.h/.cpp         # navigation
+    ├── segmented.h/.cpp          # segmented controls
+    ├── switch.h/.cpp             # switch
+    ├── theme.h/.cpp              # theme
+    ├── titlebar.h/.cpp           # title bar
+    ├── frameless.h/.cpp          # frameless windows
+    ├── text_context_menu.h/.cpp  # text context menu
+    └── fluent_lite.h/.cpp        # Umbrella header and the check button
 ```
 
 </details>
 
 **Core Features:**
-- Draggable toolbar base class that every toolbar inherits from
-- Full-screen screenshot window that handles selection drawing and interaction
-- Fine-grained UI components such as the magnifier, the color picker window and the save image dialog
+- Fine-grained UI components such as the color picker window, the save image dialog and the hotkey editors
 - Lightweight Fluent-style component library (buttons, cards, navigation, segmented controls, switches and more)
-- Complete application settings dialog (appearance / capture / hotkeys / translation / screen annotation and other pages)
-- First-run welcome wizard (an eight-page guided flow)
-- Selection info panel (size readout, aspect-ratio lock, rounded corners and more)
 
 ---
 

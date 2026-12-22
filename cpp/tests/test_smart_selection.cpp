@@ -2,7 +2,7 @@
 #include "canvas/selection_model.h"
 #include "canvas/view.h"
 #include "settings/tool_settings.h"
-#include "ui/screenshot_window.h"
+#include "app/screenshot_window.h"
 #include <QApplication>
 #include <QCursor>
 #include <QHBoxLayout>

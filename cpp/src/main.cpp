@@ -1,4 +1,4 @@
-#include "core/bootstrap.h"
+#include "app/bootstrap.h"
 #include "video/worker.h"
 #include <QString>
 #include <algorithm>

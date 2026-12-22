@@ -13,7 +13,7 @@
 #include "core/ui_scale.h"
 #include "settings/special_paste.h"
 #include "settings/tool_settings.h"
-#include "ui/settings_ui/pages.h"
+#include "app/settings_ui/pages.h"
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>

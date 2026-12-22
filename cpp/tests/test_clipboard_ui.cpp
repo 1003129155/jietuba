@@ -20,10 +20,10 @@
 #include "ui/fluent_lite/cards.h"
 #include "ui/fluent_lite/inputs.h"
 #include "ui/fluent_lite/segmented.h"
-#include "ui/settings_ui/dialog.h"
-#include "ui/settings_ui/pages.h"
-#include "ui/settings_ui/special_paste_dialog.h"
-#include "ui/welcome/pages.h"
+#include "app/settings_ui/dialog.h"
+#include "app/settings_ui/pages.h"
+#include "app/settings_ui/special_paste_dialog.h"
+#include "app/welcome/pages.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
