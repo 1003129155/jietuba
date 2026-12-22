@@ -7,6 +7,7 @@
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFileIconProvider>
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QMap>
@@ -16,6 +17,7 @@
 #include <QThread>
 #include <QUrl>
 #include <cmath>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -24,6 +26,7 @@
 #include <commoncontrols.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#endif
 
 namespace jietuba {
 namespace {
@@ -62,6 +65,7 @@ QStringList name_lines(const QString &name, const QFont &font, int width) {
     return lines;
 }
 
+#ifdef Q_OS_WIN
 QImage list_icon(int list_kind, int index) {
     IImageList *list = nullptr;
     if (FAILED(SHGetImageList(list_kind, IID_IImageList, reinterpret_cast<void **>(&list))) || !list) return {};
@@ -96,6 +100,9 @@ QImage system_icon(const QString &path) {
     if (!jumbo.isNull() && fills_beyond(jumbo, 48)) return jumbo;
     return list_icon(SHIL_EXTRALARGE, info.iIcon);
 }
+#else
+QImage system_icon(const QString &path) { return QFileIconProvider().icon(QFileInfo(path)).pixmap(256, 256).toImage(); }
+#endif
 }
 
 PinFileCard::PinFileCard(const QStringList &files, const QSize &max_size) : files_(files) {
@@ -217,6 +224,7 @@ void PinFileCard::copy_paths(const QStringList &files) {
 void PinFileCard::reveal(const QStringList &files) {
     QMap<QString, QStringList> by_folder;
     for (const auto &file : files) by_folder[QFileInfo(file).absolutePath()].append(QDir::toNativeSeparators(QFileInfo(file).absoluteFilePath()));
+#ifdef Q_OS_WIN
     // The shell can take a moment to answer, so the pin never waits for it.
     auto *thread = QThread::create([by_folder] {
         const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -239,6 +247,10 @@ void PinFileCard::reveal(const QStringList &files) {
     });
     QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
     thread->start();
+#else
+    // The folders open without the files selected.
+    for (auto it = by_folder.begin(); it != by_folder.end(); ++it) QDesktopServices::openUrl(QUrl::fromLocalFile(it.key()));
+#endif
 }
 
 void PinFileCard::open(const QString &file) { QDesktopServices::openUrl(QUrl::fromLocalFile(file)); }

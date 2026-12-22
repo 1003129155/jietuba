@@ -2,12 +2,15 @@
 #include "core/logger.h"
 #include <chrono>
 #include <cstring>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 namespace jietuba {
+#ifdef Q_OS_WIN
 namespace {
 // Layered windows are captured under DWM without CAPTUREBLT, which makes the cursor flicker.
 constexpr DWORD COPY_FLAGS = SRCCOPY;
@@ -54,6 +57,14 @@ bool ScreenRegion::changed() {
     if (!buffer.bits || !previous) return false;
     return std::memcmp(buffer.bits, previous, size_) != 0;
 }
+#else
+// The region cannot be read here yet, which counts as unchanged.
+ScreenRegion::ScreenRegion(const QRect &rect) : x_(rect.x()), y_(rect.y()), w_(rect.width()), h_(rect.height()), size_(0), screen_(nullptr), buffers_{} {}
+
+ScreenRegion::~ScreenRegion() = default;
+
+bool ScreenRegion::changed() { return false; }
+#endif
 
 ChangeWatch::ChangeWatch(const QRect &rect, ChangeRegionFactory region, QObject *parent) : QObject(parent), rect_(rect), region_(std::move(region)) {
     if (!region_) region_ = [](const QRect &area) { return std::make_unique<ScreenRegion>(area); };

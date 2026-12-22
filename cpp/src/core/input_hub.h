@@ -29,6 +29,14 @@ struct InputHubEvent {
     QStringList modifiers;  // MouseCaptured, held when its press was consumed; ClaimedKey, held with the key.
 };
 
+// Whether the hooks behind the hub exist on this system; without them no gesture, side button or watcher
+// ever reports anything.
+#ifdef Q_OS_WIN
+constexpr bool GLOBAL_INPUT_AVAILABLE = true;
+#else
+constexpr bool GLOBAL_INPUT_AVAILABLE = false;
+#endif
+
 // What the engine's event is to the UI side.
 InputHubEvent to_hub_event(const input::Event &event);
 

@@ -59,10 +59,12 @@
 #include <QTimer>
 #include <QUrl>
 #include <algorithm>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 namespace jietuba {
 namespace {
@@ -1554,6 +1556,7 @@ void SettingsDialog::apply_taskbar_icon() {
     QPainter painter(&pix);
     QIcon(icon_path).paint(&painter, 0, 0, 32, 32);
     painter.end();
+#ifdef Q_OS_WIN
     // The previous icon is released once the window holds the new one.
     static HICON current = nullptr;
     HICON hicon = pix.toImage().toHICON();
@@ -1563,6 +1566,9 @@ void SettingsDialog::apply_taskbar_icon() {
     SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(hicon));
     if (current) DestroyIcon(current);
     current = hicon;
+#else
+    setWindowIcon(QIcon(pix));
+#endif
 }
 
 // ── Refresh ──

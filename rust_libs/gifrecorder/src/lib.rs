@@ -2,9 +2,11 @@
 //!
 //! 提供帧存储、JPEG 压缩、后台解码、GIF 导出、屏幕截取（DXGI 优先，GDI 兜底）。
 
+#[cfg(windows)]
 pub mod capture;
 pub mod decoder;
 pub mod frame_diff;
+#[cfg_attr(not(windows), path = "frame_source_unavailable.rs")]
 mod frame_source;
 pub mod frame_store;
 pub mod gif_export;

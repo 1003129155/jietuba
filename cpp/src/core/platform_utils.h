@@ -84,6 +84,9 @@ bool set_window_owner(quintptr hwnd, quintptr owner);
 // Qt recomputes extended styles when window flags change, so call again afterwards.
 bool set_window_click_through(quintptr hwnd, bool enabled);
 
+// Blocks until the desktop has composed the changes made so far, so a capture taken next shows them.
+void wait_for_composition();
+
 // Windows 11 corner preference. Without rounding the system shadow goes too.
 // DEFAULT does not restore rounding after DONOTROUND, so ROUND is set explicitly.
 constexpr int DWMWA_WINDOW_CORNER_PREFERENCE = 33;

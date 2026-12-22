@@ -3,6 +3,7 @@
 #include <atomic>
 #include <optional>
 #include <string>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -10,10 +11,12 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <wrl/client.h>
-
-using Microsoft::WRL::ComPtr;
+#endif
 
 namespace jietuba {
+#ifdef Q_OS_WIN
+using Microsoft::WRL::ComPtr;
+
 namespace {
 QStringList dragged_paths(IDataObject *data) {
     FORMATETC format{CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
@@ -223,4 +226,16 @@ bool FolderDrop::attach(quintptr hwnd) {
 }
 
 IDropTarget *FolderDrop::target() const { return target_; }
+#else
+// Folders take no drops here yet: attach() says so, and the window keeps Qt's own drop handling.
+class FolderDrop::Target {};
+
+FolderDrop::FolderDrop(FolderAt, Hovered) : target_(nullptr) {}
+
+FolderDrop::~FolderDrop() = default;
+
+bool FolderDrop::attach(quintptr) { return false; }
+
+IDropTarget *FolderDrop::target() const { return nullptr; }
+#endif
 }

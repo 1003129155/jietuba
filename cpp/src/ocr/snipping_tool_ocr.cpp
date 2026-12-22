@@ -1,20 +1,23 @@
 #include "ocr/snipping_tool_ocr.h"
 #include "core/constants.h"
 #include "ocr/ocr_line_geometry.h"
-// Generated at configure time from the oneocr package (CMakeLists.txt).
-#include "ocr/oneocr_model_key.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QPainter>
 #include <stdexcept>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+// Generated at configure time from the oneocr package (CMakeLists.txt).
+#include "ocr/oneocr_model_key.h"
+#endif
 
 namespace jietuba {
+#ifdef Q_OS_WIN
 namespace {
 constexpr UINT32 PACKAGE_FILTER_HEAD_FLAG = 0x00000010;
 constexpr LONG ERROR_INSUFFICIENT_BUFFER_CODE = 122;
@@ -84,6 +87,7 @@ struct SnippingToolOcr::Api {
     GetOcrBoundingBox get_word_bounding_box;
     Release release_result, release_init_options, release_pipeline, release_process_options;
 };
+#endif
 
 bool snipping_tool_files_present(const QString &directory) {
     for (const auto &name : SNIPPING_TOOL_REQUIRED_FILES)
@@ -91,6 +95,7 @@ bool snipping_tool_files_present(const QString &directory) {
     return true;
 }
 
+#ifdef Q_OS_WIN
 std::optional<std::pair<QString, QString>> find_snipping_tool() {
     using FindPackagesByPackageFamilyFn = LONG(WINAPI *)(PCWSTR, UINT32, UINT32 *, PWSTR *, UINT32 *, WCHAR *, UINT32 *);
     using GetPackagePathByFullNameFn = LONG(WINAPI *)(PCWSTR, UINT32 *, PWSTR);
@@ -120,6 +125,9 @@ std::optional<std::pair<QString, QString>> find_snipping_tool() {
     if (!best) return std::nullopt;
     return std::make_pair(std::get<1>(*best), std::get<2>(*best));
 }
+#else
+std::optional<std::pair<QString, QString>> find_snipping_tool() { return std::nullopt; }
+#endif
 
 QString snipping_tool_cache_root() {
     // Copies of system files rather than user data. Tests share one cache outside their
@@ -149,6 +157,7 @@ QString prepare_snipping_tool_files(const std::pair<QString, QString> &package) 
     return target;
 }
 
+#ifdef Q_OS_WIN
 SnippingToolOcr::SnippingToolOcr(const std::pair<QString, QString> &package) {
     const auto files_dir = QDir::toNativeSeparators(prepare_snipping_tool_files(package));
     const auto check = [](int64_t result, const char *message) {
@@ -287,4 +296,14 @@ QVector<OcrLine> SnippingToolOcr::recognize(const QImage &source) {
     api_->release_result(result);
     return lines;
 }
+#else
+// The engine comes with Windows alone.
+SnippingToolOcr::SnippingToolOcr(const std::pair<QString, QString> &) { throw std::runtime_error("The Snipping Tool is not available on this system"); }
+
+SnippingToolOcr::~SnippingToolOcr() = default;
+
+void SnippingToolOcr::close() {}
+
+QVector<OcrLine> SnippingToolOcr::recognize(const QImage &) { throw std::runtime_error("engine closed"); }
+#endif
 }

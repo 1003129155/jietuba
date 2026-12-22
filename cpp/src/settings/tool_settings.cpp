@@ -139,7 +139,11 @@ bool SettingsStore::sync() const {
 
 std::unique_ptr<QSettings> open_local_settings() {
     if (!test_sandbox_dir().isEmpty()) return std::make_unique<QSettings>(data_location().settings_file(), QSettings::IniFormat);
+#ifdef Q_OS_WIN
     return std::make_unique<QSettings>(LOCAL_SETTINGS_KEY, QSettings::NativeFormat);
+#else
+    return std::make_unique<QSettings>(QDir(get_app_data_dir()).filePath("local.ini"), QSettings::IniFormat);
+#endif
 }
 
 QVariant ToolSettings::get(const QString &key, const QVariant &fallback) const {

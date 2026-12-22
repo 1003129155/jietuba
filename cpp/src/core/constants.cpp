@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFontDatabase>
 #include <QHash>
+#include <QStandardPaths>
 
 namespace jietuba {
 QString get_app_data_dir() {
@@ -12,7 +13,11 @@ QString get_app_data_dir() {
     const QString folder = "Jietuba";
     const auto base = qEnvironmentVariable("LOCALAPPDATA");
     if (!base.isEmpty()) return QDir(base).filePath(folder);
+#ifdef Q_OS_WIN
     return QDir(QDir::homePath()).filePath("AppData/Local/" + folder);
+#else
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)).filePath(folder);
+#endif
 }
 
 QString get_log_dir() { return QDir(get_app_data_dir()).filePath("Logs"); }

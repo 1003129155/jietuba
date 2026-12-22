@@ -20,14 +20,24 @@
 #include <QSet>
 #include <algorithm>
 #include <utility>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include <dwmapi.h>
+#endif
 
 namespace jietuba {
 namespace {
+// To the top of the topmost windows, without activating it.
+void bring_to_top(QWidget *window) {
+#ifdef Q_OS_WIN
+    SetWindowPos(reinterpret_cast<HWND>(window->winId()), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+#else
+    window->raise();
+#endif
+}
+
 // The capture tools the layer has: no mosaic, which needs the captured image, and no spotlight or
 // watermark, which follow a capture selection.
 const QSet<QString> &annotation_tools() {
@@ -295,6 +305,7 @@ void ScreenAnnotation::apply_board() {
 void ScreenAnnotation::stack_board() {
     auto *board = view_ ? view_->board_window() : nullptr;
     if (!board) return;
+#ifdef Q_OS_WIN
     const HWND board_hwnd = reinterpret_cast<HWND>(board->winId());
     // The board covers other programs and the windows of this one that are not kept on top. Those kept
     // on top, the pins, the layer and the toolbar among them, stay above it in their order.
@@ -313,13 +324,19 @@ void ScreenAnnotation::stack_board() {
         SetWindowPos(hwnd, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         after = hwnd;
     }
+#else
+    // Only the layer and the toolbar are put back above the board; the order of the other windows cannot be read.
+    board->raise();
+    if (view_->isVisible()) view_->raise();
+    raise_toolbar();
+#endif
 }
 
 void ScreenAnnotation::on_pin_created() {
     // Drawing goes on over a pin made meanwhile, as over the pins already there: the layer comes back
     // above it and keeps the keys.
     if (mode_ != Mode::Drawing || !view_) return;
-    if (view_->isVisible()) SetWindowPos(reinterpret_cast<HWND>(view_->winId()), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    if (view_->isVisible()) bring_to_top(view_);
     view_->activateWindow();
     raise_toolbar();
 }
@@ -387,7 +404,7 @@ void ScreenAnnotation::prepare_for_capture() {
     // read by the capture no longer has the hit layer.
     if (!view_ || !view_->isVisible()) return;
     view_->viewport()->repaint();
-    DwmFlush();
+    wait_for_composition();
 }
 
 void ScreenAnnotation::set_mode(Mode mode) {
@@ -407,12 +424,9 @@ void ScreenAnnotation::raise_toolbar() {
     // The layer comes to the top of the topmost windows when it leaves pass-through or is pressed to
     // draw on, and its hit layer would take the toolbar's clicks. Restacked without activation, so the
     // layer keeps the keys.
-    const auto to_top = [](QWidget *window) {
-        SetWindowPos(reinterpret_cast<HWND>(window->winId()), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    };
     for (auto *window : toolbar_->floating_windows())
-        if (window->isVisible()) to_top(window);
-    to_top(toolbar_);
+        if (window->isVisible()) bring_to_top(window);
+    bring_to_top(toolbar_);
 }
 
 void ScreenAnnotation::remember_foreground() {
@@ -423,7 +437,10 @@ void ScreenAnnotation::remember_foreground() {
 
 void ScreenAnnotation::restore_foreground() {
     const auto hwnd = std::exchange(previous_foreground_, 0);
-    if (!clipboard::is_alive(hwnd) || IsIconic(reinterpret_cast<HWND>(hwnd))) return;
+    if (!clipboard::is_alive(hwnd)) return;
+#ifdef Q_OS_WIN
+    if (IsIconic(reinterpret_cast<HWND>(hwnd))) return;
+#endif
     // Only from the layer: a window the user switched to meanwhile keeps the focus.
     if (!owns_window(QWidget::find(static_cast<WId>(clipboard::get_foreground_hwnd())))) return;
     clipboard::set_foreground_window(hwnd);

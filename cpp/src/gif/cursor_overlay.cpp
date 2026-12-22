@@ -1,4 +1,5 @@
 #include "gif/cursor_overlay.h"
+#include "core/platform_utils.h"
 #include "core/resource_manager.h"
 #include "core/theme.h"
 #include <QPainter>
@@ -6,10 +7,6 @@
 #include <QSvgRenderer>
 #include <cmath>
 #include <functional>
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
 
 namespace jietuba {
 namespace {
@@ -41,9 +38,7 @@ CursorOverlay::CursorOverlay(QWidget *parent) : QWidget(parent), burst_timer_(th
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_TransparentForMouseEvents);
     setFocusPolicy(Qt::NoFocus);
-    // WS_EX_TRANSPARENT: mouse events pass straight through.
-    const auto hwnd = reinterpret_cast<HWND>(winId());
-    SetWindowLongW(hwnd, GWL_EXSTYLE, GetWindowLongW(hwnd, GWL_EXSTYLE) | WS_EX_TRANSPARENT);
+    set_window_click_through(static_cast<quintptr>(winId()), true);
     svg_renderer();
     // About 40 ms per frame (a 25 fps animation).
     burst_timer_.setInterval(40);

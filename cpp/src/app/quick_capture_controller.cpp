@@ -5,6 +5,7 @@
 #include "capture/system_cursor.h"
 #include "core/clipboard_utils.h"
 #include "core/i18n.h"
+#include "core/input_hub.h"
 #include "core/last_capture_region.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
@@ -28,12 +29,13 @@
 #include <QScreen>
 #include <algorithm>
 #include <stdexcept>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include <dwmapi.h>
 #include <mmsystem.h>
+#endif
 
 namespace jietuba {
 namespace {
@@ -44,8 +46,10 @@ std::function<void()> capture_sound_override;
 // cuts off the last one.
 void play_capture_sound() {
     if (capture_sound_override) return capture_sound_override();
+#ifdef Q_OS_WIN
     static const QByteArray wave = capture_sound_wave();
     if (!wave.isEmpty()) PlaySoundW(reinterpret_cast<LPCWSTR>(wave.constData()), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+#endif
 }
 
 // Capture actions: (copy to clipboard, pin).
@@ -86,7 +90,7 @@ QRect desktop_bounds() {
     return bounds;
 }
 
-void flush_desktop() { DwmFlush(); }
+void flush_desktop() { wait_for_composition(); }
 
 void set_capture_sound_for_test(std::function<void()> player) { capture_sound_override = std::move(player); }
 
@@ -134,14 +138,16 @@ QuickCaptureController::QuickCaptureController(MainApp *app) : QObject(app), mai
     input = new QuickCaptureInput(this);
     connect(input, &QuickCaptureInput::event, this, &QuickCaptureController::on_input, Qt::QueuedConnection);
     connect(input, &QuickCaptureInput::moved, this, &QuickCaptureController::on_moved, Qt::QueuedConnection);
-    connect(input, &QuickCaptureInput::failure, this, [this](const QString &message) { on_failure(message); }, Qt::QueuedConnection);
+    // Without hooks every feature that asks for one fails, and none of them is a capture.
+    if (GLOBAL_INPUT_AVAILABLE)
+        connect(input, &QuickCaptureInput::failure, this, [this](const QString &message) { on_failure(message); }, Qt::QueuedConnection);
 }
 
 void QuickCaptureController::refresh() {
     cancel();
     auto *config = main_app->config_manager;
     actions_ = get_quick_capture_bindings(config);
-    enabled_ = !actions_.empty() && !closed_ && !ShortcutManager::instance()->global_hotkeys_suppressed();
+    enabled_ = GLOBAL_INPUT_AVAILABLE && !actions_.empty() && !closed_ && !ShortcutManager::instance()->global_hotkeys_suppressed();
     sync_input_availability();
     std::vector<std::pair<QStringList, QString>> bindings;
     QStringList gestures;

@@ -3,11 +3,15 @@
 #include "core/input_hub.h"
 #include "core/logger.h"
 #include "gif/gifrecorder.h"
+#include <QCursor>
+#include <QGuiApplication>
 #include <QThread>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 namespace jietuba {
 namespace {
@@ -335,15 +339,23 @@ void FrameRecorder::on_wheel(const QString &watcher, int, int, int delta, bool h
 }
 
 void FrameRecorder::sample_cursor() {
+#ifdef Q_OS_WIN
     POINT point{};
     GetCursorPos(&point);
-    const int rx = point.x - rec_left_;
-    const int ry = point.y - rec_top_;
+    const QPoint pos(point.x, point.y);
+    const bool left_down = GetAsyncKeyState(VK_LBUTTON) & 0x8000, right_down = GetAsyncKeyState(VK_RBUTTON) & 0x8000;
+#else
+    const QPoint pos = QCursor::pos();
+    const auto buttons = QGuiApplication::mouseButtons();
+    const bool left_down = buttons & Qt::LeftButton, right_down = buttons & Qt::RightButton;
+#endif
+    const int rx = pos.x() - rec_left_;
+    const int ry = pos.y() - rec_top_;
     const bool visible = 0 <= rx && rx < rec_width_ && 0 <= ry && ry < rec_height_;
     // Left button first, then right.
     int press = 0;
-    if (GetAsyncKeyState(VK_LBUTTON) & 0x8000) press = 1;
-    else if (GetAsyncKeyState(VK_RBUTTON) & 0x8000) press = 2;
+    if (left_down) press = 1;
+    else if (right_down) press = 2;
     // The wheel state is read and cleared: once per frame.
     const int scroll = scroll_value_;
     scroll_value_ = 0;

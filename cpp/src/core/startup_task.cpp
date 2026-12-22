@@ -1,6 +1,9 @@
+#include <QtSystemDetection>
+#ifdef Q_OS_WIN
 // C++/WinRT first: Qt's keyword macros must not reach its headers.
 #include <winrt/Windows.ApplicationModel.h>
 #include <winrt/Windows.Foundation.h>
+#endif
 #include "core/startup_task.h"
 #include "core/constants.h"
 #include "core/i18n.h"
@@ -10,9 +13,6 @@
 
 namespace jietuba::startup_task {
 namespace {
-using winrt::Windows::ApplicationModel::StartupTask;
-using winrt::Windows::ApplicationModel::StartupTaskState;
-
 std::optional<Backend> &test_backend() {
     static std::optional<Backend> backend;
     return backend;
@@ -29,6 +29,10 @@ QString state_name(State state) {
     }
     return "Unavailable";
 }
+
+#ifdef Q_OS_WIN
+using winrt::Windows::ApplicationModel::StartupTask;
+using winrt::Windows::ApplicationModel::StartupTaskState;
 
 State from_windows(StartupTaskState state) {
     switch (state) {
@@ -58,6 +62,7 @@ template <typename Call> State call_windows(const char *what, Call call) {
     }
     return State::Unavailable;
 }
+#endif
 }
 
 bool is_on(State state) { return state == State::Enabled || state == State::EnabledByPolicy; }
@@ -76,20 +81,32 @@ QString locked_reason(State state) {
 
 State query() {
     if (test_backend()) return test_backend()->query();
+#ifdef Q_OS_WIN
     return call_windows("GetAsync", [](const StartupTask &task) { return task.State(); });
+#else
+    return State::Unavailable;
+#endif
 }
 
 State enable() {
+#ifdef Q_OS_WIN
     const State state = test_backend() ? test_backend()->enable() : call_windows("RequestEnableAsync", [](const StartupTask &task) { return task.RequestEnableAsync().get(); });
+#else
+    const State state = test_backend() ? test_backend()->enable() : State::Unavailable;
+#endif
     log_info(T("已请求开启开机自启任务，当前状态: {state}", {{"state", state_name(state)}}), "StartupTask");
     return state;
 }
 
 State disable() {
+#ifdef Q_OS_WIN
     const State state = test_backend() ? test_backend()->disable() : call_windows("Disable", [](const StartupTask &task) {
         task.Disable();
         return task.State();
     });
+#else
+    const State state = test_backend() ? test_backend()->disable() : State::Unavailable;
+#endif
     log_info(T("已关闭开机自启任务，当前状态: {state}", {{"state", state_name(state)}}), "StartupTask");
     return state;
 }

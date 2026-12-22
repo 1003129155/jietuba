@@ -13,10 +13,12 @@
 #include <map>
 #include <memory>
 #include <stdexcept>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 namespace jietuba::update_cache {
 namespace {
@@ -34,10 +36,17 @@ bool is_id(const QString &name) {
 
 // A regular file or directory that is not a link, junction or any other reparse point.
 bool plain(const QString &path, bool directory = false) {
+#ifdef Q_OS_WIN
     const DWORD attributes = GetFileAttributesW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(path).utf16()));
     if (attributes == INVALID_FILE_ATTRIBUTES) throw std::runtime_error("No such file or directory: " + path.toStdString());
     if (attributes & FILE_ATTRIBUTE_REPARSE_POINT) return false;
     return directory == ((attributes & FILE_ATTRIBUTE_DIRECTORY) != 0);
+#else
+    const QFileInfo info(path);
+    if (info.isSymLink()) return false;
+    if (!info.exists()) throw std::runtime_error("No such file or directory: " + path.toStdString());
+    return directory == info.isDir();
+#endif
 }
 
 QString child(const QString &parent, const QString &name) { return QDir(parent).filePath(name); }

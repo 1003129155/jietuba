@@ -40,11 +40,12 @@
 #include <QScreen>
 #include <QStyleHints>
 #include <QVBoxLayout>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include <dwmapi.h>
+#endif
 
 namespace jietuba {
 namespace {
@@ -100,9 +101,13 @@ bool blank(const GrabbedFrame &frame, bool horizontal) {
 }
 
 void make_click_through(QWidget *widget) {
+#ifdef Q_OS_WIN
     const auto hwnd = reinterpret_cast<HWND>(widget->winId());
     const LONG ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE);
     SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style | WS_EX_TRANSPARENT | WS_EX_LAYERED);
+#else
+    set_window_click_through(static_cast<quintptr>(widget->winId()), true);
+#endif
 }
 
 QString screen_repr(const QScreen *screen) { return screen ? screen->name() : QString("None"); }
@@ -783,9 +788,9 @@ void ScrollCaptureWindow::toggle_direction() {
 }
 
 void ScrollCaptureWindow::send_horizontal_scroll() {
-    // MOUSEEVENTF_HWHEEL, one WHEEL_DELTA to the right.
+    // One WHEEL_DELTA to the right.
     const int amount = 1;
-    mouse_event(MOUSEEVENTF_HWHEEL, 0, 0, static_cast<DWORD>(amount * 120), 0);
+    inject_wheel(amount * 120, true);
     log_stitch(T("[OK] 发送横向滚动指令: 向右滚动 {amount} 格", {{"amount", amount}}));
 }
 
@@ -983,7 +988,7 @@ std::optional<GrabbedFrame> ScrollCaptureWindow::grab_frame(const QRect &rect, b
             if (!set_window_exclude_from_capture(quintptr(widget->winId()), true)) return std::nullopt;
             excluded.push_back(widget);
         }
-        DwmFlush();
+        wait_for_composition();
     }
     // Before grabbing: exclude UI windows overlapping the region.
     exclude_overlapping_ui(true);

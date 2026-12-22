@@ -1,11 +1,14 @@
 #include "clipboard/controllers/foreground_tracker.h"
 #include "core/input_hub.h"
 #include "core/logger.h"
+#include <QCoreApplication>
 #include <QSet>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 namespace jietuba::clipboard {
 namespace {
@@ -15,7 +18,10 @@ const QSet<QString> &shell_classes() {
 }
 
 const QString WATCHER = "clipboard";
+}
 
+#ifdef Q_OS_WIN
+namespace {
 HWND as_hwnd(Hwnd hwnd) { return reinterpret_cast<HWND>(hwnd); }
 }
 
@@ -40,6 +46,20 @@ QString get_window_class(Hwnd hwnd) {
 bool can_take_focus(Hwnd hwnd) { return !(GetWindowLongW(as_hwnd(hwnd), GWL_EXSTYLE) & WS_EX_NOACTIVATE); }
 
 quint32 get_current_pid() { return GetCurrentProcessId(); }
+#else
+// Other programs' windows cannot be read here yet: there is never a window to paste to.
+Hwnd get_foreground_hwnd() { return 0; }
+
+bool is_alive(Hwnd) { return false; }
+
+std::optional<quint32> get_window_pid(Hwnd) { return std::nullopt; }
+
+QString get_window_class(Hwnd) { return {}; }
+
+bool can_take_focus(Hwnd) { return false; }
+
+quint32 get_current_pid() { return static_cast<quint32>(QCoreApplication::applicationPid()); }
+#endif
 
 bool is_shell_window(Hwnd hwnd) { return shell_classes().contains(get_window_class(hwnd)); }
 

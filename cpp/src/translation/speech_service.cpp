@@ -10,21 +10,24 @@
 #include <limits>
 #include <stdexcept>
 
+#ifdef Q_OS_WIN
 #include <windows.h>
 #include <sapi.h>
 #include <wrl/client.h>
-
-using Microsoft::WRL::ComPtr;
+#endif
 
 namespace jietuba {
 namespace {
+QString hresult_hex(qint64 hr) { return QString("0x%1").arg(static_cast<quint32>(hr), 8, 16, QChar('0')); }
+
+#ifdef Q_OS_WIN
+using Microsoft::WRL::ComPtr;
+
 constexpr DWORD SPEAK_FLAGS = SPF_ASYNC | SPF_PURGEBEFORESPEAK;
 // Without this flag a translation starting with "<" is parsed as SSML and fails when malformed.
 constexpr DWORD SPEAK_TEXT_FLAGS = SPEAK_FLAGS | SPF_IS_NOT_XML;
 // Voices added in Settings > Speech are only registered here; SAPI drives them too.
 constexpr const wchar_t *ONECORE_VOICES = L"HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices";
-
-QString hresult_hex(qint64 hr) { return QString("0x%1").arg(static_cast<quint32>(hr), 8, 16, QChar('0')); }
 
 QString com_error(const char *call, HRESULT hr) { return QString("%1 failed: HRESULT %2").arg(call, hresult_hex(hr)); }
 
@@ -85,6 +88,7 @@ bool token_attribute(ISpObjectToken *token, const wchar_t *attribute, QString &r
     result = take_string(value);
     return true;
 }
+#endif
 
 SpeechBackendFactory &backend_factory() {
     static SpeechBackendFactory factory;
@@ -132,6 +136,7 @@ QString voice_language_key(const QString &lang_code) {
     return voice_language_key(QLocale(QString(lang_code).replace('-', '_')));
 }
 
+#ifdef Q_OS_WIN
 std::vector<VoiceInfo> registered_voices(const QStringList &categories, bool *has_enumerator) {
     std::vector<VoiceInfo> found;
     QSet<QString> seen;
@@ -160,6 +165,7 @@ std::vector<VoiceInfo> registered_voices(const QStringList &categories, bool *ha
     }
     return found;
 }
+#endif
 
 QString guess_text_language(const QString &text) {
     bool kana = false, han = false, cyrillic = false, ukrainian = false, thai = false, arabic = false, latin = false;
@@ -189,6 +195,7 @@ QString guess_text_language(const QString &text) {
     return {};
 }
 
+#ifdef Q_OS_WIN
 std::optional<QLocale> locale_from_lcid(const QString &attribute) {
     const auto lcid = parse_hex(attribute.split(';').first());
     if (!lcid) return std::nullopt;
@@ -364,6 +371,42 @@ qint64 SapiBackend::memory_output_size() const {
     if (!impl_->memory || FAILED(impl_->memory->Stat(&stat, STATFLAG_NONAME))) return -1;
     return static_cast<qint64>(stat.cbSize.QuadPart);
 }
+#else
+// No speech engine is connected here yet: there is never a voice.
+std::vector<VoiceInfo> registered_voices(const QStringList &, bool *has_enumerator) {
+    if (has_enumerator) *has_enumerator = false;
+    return {};
+}
+
+std::optional<QLocale> locale_from_lcid(const QString &) { return std::nullopt; }
+
+struct SapiBackend::Impl {};
+
+SapiBackend::SapiBackend() = default;
+
+SapiBackend::~SapiBackend() = default;
+
+std::shared_ptr<SapiBackend> SapiBackend::create(QString &error) {
+    error = "Speech is not available on this system";
+    return nullptr;
+}
+
+bool SapiBackend::voices(std::vector<VoiceInfo> &, QString &) { return false; }
+
+std::vector<VoiceInfo> installed_speech_voices(const QStringList &) { return {}; }
+
+bool SapiBackend::speak(const VoiceInfo &, const QString &, const SpeechStyle &, QString &) { return false; }
+
+bool SapiBackend::purge(QString &) { return false; }
+
+bool SapiBackend::poll(SpeechStatus &, QString &) { return false; }
+
+bool SapiBackend::close(QString &) { return false; }
+
+bool SapiBackend::use_memory_output(QString &) { return false; }
+
+qint64 SapiBackend::memory_output_size() const { return -1; }
+#endif
 
 SpeechService *SpeechService::instance() {
     if (!g_instance) {
@@ -384,7 +427,11 @@ void SpeechService::set_voice_categories(const QStringList &categories) { catego
 
 QStringList SpeechService::voice_categories() {
     if (!categories_override().isEmpty()) return categories_override();
+#ifdef Q_OS_WIN
     return {QString::fromWCharArray(SPCAT_VOICES), QString::fromWCharArray(ONECORE_VOICES)};
+#else
+    return {};
+#endif
 }
 
 void SpeechService::reset_instance() {

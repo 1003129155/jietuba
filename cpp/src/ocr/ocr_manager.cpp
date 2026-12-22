@@ -20,7 +20,9 @@
 #include <functional>
 #include <mutex>
 #include <vector>
+#ifdef Q_OS_WIN
 #include <windows.h>
+#endif
 #include "core/native.h"
 
 namespace jietuba {
@@ -97,6 +99,7 @@ constexpr int ORT_MIN_MINOR = 24;
 // Read from the version resource without loading the library: loading an unsupported build can
 // hang instead of failing.
 bool runtime_supported(const QString &path) {
+#ifdef Q_OS_WIN
     const auto file = QDir::toNativeSeparators(path).toStdWString();
     DWORD ignored = 0;
     const DWORD size = GetFileVersionInfoSizeW(file.c_str(), &ignored);
@@ -107,6 +110,11 @@ bool runtime_supported(const QString &path) {
     if (!GetFileVersionInfoW(file.c_str(), 0, size, data.data()) || !VerQueryValueW(data.data(), L"\\", reinterpret_cast<void **>(&info), &length) || !info)
         return false;
     return HIWORD(info->dwFileVersionMS) == 1 && LOWORD(info->dwFileVersionMS) >= ORT_MIN_MINOR;
+#else
+    // Other libraries carry no version that can be read this way.
+    Q_UNUSED(path);
+    return false;
+#endif
 }
 
 // models/onnxruntime.dll is usable. Checked on each call: a download can add it while running.
@@ -402,7 +410,7 @@ void OCRManager::release_if_idle() {
         start_idle_timer(left);
         return;
     }
-    const auto minutes = std::chrono::duration_cast<std::chrono::minutes>(wait).count();
+    const auto minutes = static_cast<qint64>(std::chrono::duration_cast<std::chrono::minutes>(wait).count());
     release_engine();
     ocr_log(T("OCR 引擎 {minutes} 分钟未使用，已释放", {{"minutes", minutes}}));
     on_main_thread([] { request_trim_working_set(); });

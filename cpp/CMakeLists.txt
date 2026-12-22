@@ -6,6 +6,10 @@ string(STRIP "${JIETUBA_APP_VERSION}" JIETUBA_APP_VERSION)
 if(NOT JIETUBA_APP_VERSION MATCHES "^[0-9]+(\\.[0-9]+)*$")
     message(FATAL_ERROR "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION must hold a dotted version such as 2.1.8, found \"${JIETUBA_APP_VERSION}\"")
 endif()
+if(NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
+    # The oldest macOS the program runs on; read by project(), ignored elsewhere.
+    set(CMAKE_OSX_DEPLOYMENT_TARGET 15.0)
+endif()
 project(JietubaCpp VERSION ${JIETUBA_APP_VERSION} LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -93,9 +97,9 @@ target_include_directories(jietuba_lib PUBLIC ${CMAKE_BINARY_DIR}/generated)
 set(JIETUBA_RUST_LIBS ${JIETUBA_REPO_ROOT}/rust_libs)
 find_program(CARGO_EXECUTABLE cargo REQUIRED)
 set(JIETUBA_NATIVE_TARGET_DIR ${CMAKE_BINARY_DIR}/native)
-set(JIETUBA_NATIVE_LIB ${JIETUBA_NATIVE_TARGET_DIR}/release/jietuba_native.lib)
+set(JIETUBA_NATIVE_LIB ${JIETUBA_NATIVE_TARGET_DIR}/release/${CMAKE_STATIC_LIBRARY_PREFIX}jietuba_native${CMAKE_STATIC_LIBRARY_SUFFIX})
 set(JIETUBA_NATIVE_CARGO_TARGET)
-# An ARM64 build is cross-compiled from x64; cargo then needs the target triple.
+# A Windows ARM64 build is cross-compiled from x64; cargo then needs the target triple.
 if(CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "ARM64")
     set(JIETUBA_NATIVE_CARGO_TARGET --target aarch64-pc-windows-msvc)
     set(JIETUBA_NATIVE_LIB ${JIETUBA_NATIVE_TARGET_DIR}/aarch64-pc-windows-msvc/release/jietuba_native.lib)
@@ -108,9 +112,14 @@ foreach(crate longstitch gifrecorder video_recorder hdrcapture ppocr_rust pyclip
         ${JIETUBA_RUST_LIBS}/${crate}/src/*.rs ${JIETUBA_RUST_LIBS}/${crate}/*.toml ${JIETUBA_RUST_LIBS}/${crate}/build.rs)
     list(APPEND JIETUBA_NATIVE_INPUTS ${crate_inputs})
 endforeach()
+set(JIETUBA_CARGO ${CARGO_EXECUTABLE})
+if(APPLE)
+    # The C sources inside the crates otherwise target the SDK's own macOS version.
+    set(JIETUBA_CARGO ${CMAKE_COMMAND} -E env MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET} ${CARGO_EXECUTABLE})
+endif()
 # PP-OCR is always built; ONNX Runtime is not linked but loaded from the PP-OCR pack at run time.
 add_custom_command(OUTPUT ${JIETUBA_NATIVE_LIB}
-    COMMAND ${CARGO_EXECUTABLE} build --release --locked ${JIETUBA_NATIVE_CARGO_TARGET}
+    COMMAND ${JIETUBA_CARGO} build --release --locked ${JIETUBA_NATIVE_CARGO_TARGET}
         --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/native/Cargo.toml
         --target-dir ${JIETUBA_NATIVE_TARGET_DIR}
     DEPENDS ${JIETUBA_NATIVE_INPUTS} ${JIETUBA_RUST_LIBS}/ppocr_rust/catalog.json
@@ -119,12 +128,17 @@ add_custom_command(OUTPUT ${JIETUBA_NATIVE_LIB}
 add_custom_target(jietuba_native DEPENDS ${JIETUBA_NATIVE_LIB})
 # jietuba_lib is static and compiles without the Rust library, so only the executables linking it
 # wait for cargo (below); the C++ sources build alongside it.
-# The Rust standard library's system dependencies (cargo --print native-static-libs).
-target_link_libraries(jietuba_lib PUBLIC ${JIETUBA_NATIVE_LIB} ntdll userenv ws2_32 dbghelp)
-# Media Foundation is used only by the MP4 recorder worker; delay loading lets the app start on
-# Windows editions without the Media Feature Pack (see video/worker.cpp).
-target_link_libraries(jietuba_lib PUBLIC delayimp)
-target_link_options(jietuba_lib INTERFACE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /IGNORE:4199)
+# With it, the Rust libraries' system dependencies (cargo --print native-static-libs).
+target_link_libraries(jietuba_lib PUBLIC ${JIETUBA_NATIVE_LIB})
+if(WIN32)
+    target_link_libraries(jietuba_lib PUBLIC ntdll userenv ws2_32 dbghelp)
+    # Media Foundation is used only by the MP4 recorder worker; delay loading lets the app start on
+    # Windows editions without the Media Feature Pack (see video/worker.cpp).
+    target_link_libraries(jietuba_lib PUBLIC delayimp)
+    target_link_options(jietuba_lib INTERFACE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /IGNORE:4199)
+elseif(APPLE)
+    target_link_libraries(jietuba_lib PUBLIC "-framework AppKit" "-framework CoreGraphics" "-framework Foundation" "-framework CoreFoundation" iconv objc)
+endif()
 if(MSVC)
     # C4828: rcc writes non-ASCII resource names into comments of generated sources.
     target_compile_options(jietuba_lib PUBLIC /utf-8 /W4 /wd4828)
@@ -185,8 +199,15 @@ configure_file(${JIETUBA_REPO_ROOT}/app.ico ${CMAKE_BINARY_DIR}/generated/app.ic
 set(JIETUBA_ICON_PATH ${CMAKE_BINARY_DIR}/generated/app.ico)
 set(JIETUBA_ICON_QRC ${CMAKE_BINARY_DIR}/generated/app_icon.qrc)
 file(CONFIGURE OUTPUT ${JIETUBA_ICON_QRC} CONTENT "<RCC><qresource prefix=\"/\"><file alias=\"app.ico\">app.ico</file></qresource></RCC>\n")
-configure_file(resources/app.rc.in ${CMAKE_BINARY_DIR}/generated/app.rc @ONLY)
-qt_add_executable(jietuba_cpp WIN32 src/main.cpp ${JIETUBA_ICON_QRC} ${CMAKE_BINARY_DIR}/generated/app.rc)
+set(JIETUBA_APP_RC)
+if(WIN32)
+    set(JIETUBA_APP_RC ${CMAKE_BINARY_DIR}/generated/app.rc)
+    configure_file(resources/app.rc.in ${JIETUBA_APP_RC} @ONLY)
+endif()
+qt_add_executable(jietuba_cpp WIN32 MACOSX_BUNDLE src/main.cpp ${JIETUBA_ICON_QRC} ${JIETUBA_APP_RC})
+if(APPLE)
+    set_target_properties(jietuba_cpp PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/resources/Info.plist.in)
+endif()
 # The identity in the manifest Qt generates for the exe.
 set_target_properties(jietuba_cpp PROPERTIES AUTORCC ON OUTPUT_NAME ${JIETUBA_EXE_NAME} QT_WINDOWS_APP_PROJECT_IDENTIFIER jietuba)
 if(JIETUBA_FULL_EXE)
@@ -217,8 +238,10 @@ if(JIETUBA_UPDATES)
     qt_add_resources(jietuba_cpp jietuba_updater PREFIX /updater BASE ${JIETUBA_UPDATER_DIR} FILES ${JIETUBA_UPDATER_EXE})
 endif()
 
-# The packaged build's Explorer command (a COM DLL with a static runtime, no Qt).
-add_subdirectory(explorer_command)
+if(WIN32)
+    # The packaged build's Explorer command (a COM DLL with a static runtime, no Qt).
+    add_subdirectory(explorer_command)
+endif()
 
 include(CTest)
 if(BUILD_TESTING)
@@ -776,4 +799,4 @@ if(BUILD_TESTING)
         set_property(TEST ${test} APPEND PROPERTY RESOURCE_LOCK oneocr_test_cache)
     endforeach()
 endif()
-install(TARGETS jietuba_cpp RUNTIME DESTINATION .)
+install(TARGETS jietuba_cpp RUNTIME DESTINATION . BUNDLE DESTINATION .)

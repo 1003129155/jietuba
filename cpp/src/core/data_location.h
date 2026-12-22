@@ -6,7 +6,7 @@ namespace jietuba {
 // %APPDATA%\Jietuba\settings.ini. Settings bound to this computer stay in the registry
 // (SettingsStore), and the clipboard history keeps its default in %APPDATA%\pyclipboard
 // (ClipboardManager), so neither moves with the file. Logs and caches stay in
-// %LOCALAPPDATA%\Jietuba (get_app_data_dir).
+// %LOCALAPPDATA%\Jietuba (get_app_data_dir). On macOS both stand for ~/Library/Application Support.
 struct DataLocation {
     QString dir;
     bool beside_program = false;
@@ -22,6 +22,6 @@ const DataLocation &data_location();
 void set_data_location(const DataLocation &location);
 // The folder of this program's executable.
 QString program_dir();
-// %APPDATA%.
+// %APPDATA%; ~/Library/Application Support on macOS.
 QString roaming_app_data_dir();
 }

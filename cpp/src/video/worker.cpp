@@ -8,6 +8,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdio>
 #include <limits>
 #include <map>
 #include <mutex>
@@ -16,12 +17,15 @@
 #include <stdexcept>
 #include <system_error>
 #include <thread>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 namespace jietuba::video {
+#ifdef Q_OS_WIN
 namespace {
 constexpr int PROTOCOL = 1;
 constexpr size_t MAX_COMMAND = 2048;
@@ -365,4 +369,12 @@ int worker_main(const std::vector<std::string> &args) {
     }
     return run(args, input, output);
 }
+#else
+// There is no recorder here yet; the parent reads the reason as it does any other failure to start.
+int worker_main(const std::vector<std::string> &) {
+    std::fputs(R"({"protocol":1,"event":"error","data":{"code":"helper_missing","message":"Video recording is not available on this system"}})" "\n", stdout);
+    std::fflush(stdout);
+    return 1;
+}
+#endif
 }

@@ -10,6 +10,7 @@
 #include <QGuiApplication>
 #include <QOperatingSystemVersion>
 #include <QTimer>
+#include <QWindow>
 #include <atomic>
 #include <cmath>
 #include <thread>
@@ -21,6 +22,9 @@
 #include <shellscalingapi.h>
 #include <shobjidl.h>
 #include <winver.h>
+#else
+#include <libproc.h>
+#include <signal.h>
 #endif
 
 namespace jietuba {
@@ -161,6 +165,7 @@ void set_app_user_model_id(const QString &app_id) {
 #endif
 }
 
+#ifdef Q_OS_WIN
 namespace {
 // PKEY_AppUserModel_ID, spelled out so no property-key library has to be linked.
 const PROPERTYKEY APP_ID_KEY = {{0x9F4C2855, 0x9F79, 0x4B39, {0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}}, 5};
@@ -280,6 +285,13 @@ bool show_one_line_tray_message(const QString &text, int timeout_ms) {
     data.szInfo[length] = 0;
     return Shell_NotifyIconW(NIM_MODIFY, &data) != FALSE;
 }
+#else
+QString shortcut_app_id(const QString &) { return {}; }
+
+void ensure_start_menu_shortcut(const QString &, const QString &, const QStringList &, const QString &, const QString &) {}
+
+bool show_one_line_tray_message(const QString &, int) { return false; }
+#endif
 
 std::optional<std::pair<quint64, QString>> get_process_identity(qint64 pid) {
     if (pid <= 0) return std::nullopt;
@@ -300,7 +312,12 @@ std::optional<std::pair<quint64, QString>> get_process_identity(qint64 pid) {
     CloseHandle(handle);
     return result;
 #else
-    return std::nullopt;
+    proc_bsdinfo info{};
+    if (proc_pidinfo(static_cast<int>(pid), PROC_PIDTBSDINFO, 0, &info, sizeof(info)) != static_cast<int>(sizeof(info))) return std::nullopt;
+    const quint64 create_time = info.pbi_start_tvsec * 1000000 + info.pbi_start_tvusec;
+    char path[PROC_PIDPATHINFO_MAXSIZE];
+    const int length = proc_pidpath(static_cast<int>(pid), path, sizeof(path));
+    return std::make_pair(create_time, length > 0 ? QFileInfo(QFile::decodeName(QByteArray(path, length))).fileName() : QString());
 #endif
 }
 
@@ -312,8 +329,8 @@ bool terminate_process_by_pid(qint64 pid) {
     CloseHandle(handle);
     return ok;
 #else
-    Q_UNUSED(pid);
-    return false;
+    // Zero and negative numbers address process groups.
+    return pid > 0 && kill(static_cast<pid_t>(pid), SIGKILL) == 0;
 #endif
 }
 
@@ -420,8 +437,19 @@ bool set_window_click_through(quintptr hwnd, bool enabled) {
     // Returns the previous value, which may itself be 0; LastError tells failure apart.
     return SetWindowLongPtrW(to_hwnd(hwnd), GWL_EXSTYLE, new_style) != 0 || GetLastError() == 0;
 #else
-    Q_UNUSED(hwnd); Q_UNUSED(enabled);
+    for (auto *window : QGuiApplication::allWindows()) {
+        // winId() would create the native window of one that has none.
+        if (!window->handle() || window->winId() != hwnd) continue;
+        window->setFlag(Qt::WindowTransparentForInput, enabled);
+        return true;
+    }
     return false;
+#endif
+}
+
+void wait_for_composition() {
+#ifdef Q_OS_WIN
+    DwmFlush();
 #endif
 }
 
@@ -479,6 +507,7 @@ long long get_last_error() {
 #endif
 }
 
+#ifdef Q_OS_WIN
 bool get_autostart() {
     HKEY key = nullptr;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, AUTOSTART_REG_KEY, 0, KEY_READ, &key) != ERROR_SUCCESS) return false;
@@ -495,6 +524,12 @@ std::optional<QString> get_autostart_program() {
     if (RegGetValueW(HKEY_CURRENT_USER, AUTOSTART_REG_KEY, name, RRF_RT_REG_SZ, nullptr, data.data(), &size) != ERROR_SUCCESS) return std::nullopt;
     return autostart_program_of(QString::fromWCharArray(data.c_str()));
 }
+#else
+// Starting at sign-in is not set up here yet.
+bool get_autostart() { return false; }
+
+std::optional<QString> get_autostart_program() { return std::nullopt; }
+#endif
 
 QString autostart_command(const QString &program) { return '"' + program + '"'; }
 
@@ -504,6 +539,7 @@ QString autostart_program_of(const QString &command) {
     return trimmed.startsWith('"') ? trimmed.mid(1, trimmed.indexOf('"', 1) - 1) : trimmed;
 }
 
+#ifdef Q_OS_WIN
 std::optional<QVersionNumber> file_version(const QString &path) {
     const std::wstring native = QDir::toNativeSeparators(path).toStdWString();
     DWORD handle = 0;
@@ -525,6 +561,11 @@ bool startup_approved_disabled(const wchar_t *approved_key, const QString &name)
     const auto status = RegGetValueW(HKEY_CURRENT_USER, approved_key, reinterpret_cast<LPCWSTR>(name.utf16()), RRF_RT_REG_BINARY, nullptr, data, &size);
     return status == ERROR_SUCCESS && size > 0 && (data[0] & 1) != 0;
 }
+#else
+std::optional<QVersionNumber> file_version(const QString &) { return std::nullopt; }
+
+bool startup_approved_disabled(const wchar_t *, const QString &) { return false; }
+#endif
 
 namespace {
 // Read on the settings window's query thread.
@@ -545,6 +586,7 @@ void set_autostart(bool enabled) {
     // The Run entry is shared with the Python version; tests never write it. A packaged app's
     // registry writes go to a private hive Windows never reads at sign-in.
     if (!test_sandbox_dir().isEmpty() || is_packaged()) return;
+#ifdef Q_OS_WIN
     HKEY key = nullptr;
     LSTATUS status = RegOpenKeyExW(HKEY_CURRENT_USER, AUTOSTART_REG_KEY, 0, KEY_SET_VALUE, &key);
     if (status != ERROR_SUCCESS) {
@@ -564,5 +606,8 @@ void set_autostart(bool enabled) {
         else if (status != ERROR_FILE_NOT_FOUND) log_exception(QString("RegDeleteValue failed: %1").arg(status), T("设置开机自启"));
     }
     RegCloseKey(key);
+#else
+    Q_UNUSED(enabled);
+#endif
 }
 }

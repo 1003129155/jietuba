@@ -6,10 +6,12 @@
 #include <QClipboard>
 #include <QCursor>
 #include <QTimer>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 namespace jietuba {
 namespace {
@@ -62,10 +64,12 @@ void SmartTranslationController::read_clipboard_fallback(int token) {
 }
 
 void SmartTranslationController::send_copy_shortcut() {
+#ifdef Q_OS_WIN
     keybd_event(VK_CONTROL, 0, 0, 0);
     keybd_event(VK_INSERT, 0, 0, 0);
     keybd_event(VK_INSERT, 0, KEYEVENTF_KEYUP, 0);
     keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0);
+#endif
 }
 
 void SmartTranslationController::on_clipboard_item(const QString &content_type, const QString &content) {

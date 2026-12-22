@@ -56,9 +56,10 @@ private:
     QSettings *local_;
 };
 
-// Where settings app_settings.inc marks Local live.
+// Where settings app_settings.inc marks Local live on Windows.
 inline const QString LOCAL_SETTINGS_KEY = "HKEY_CURRENT_USER\\Software\\Jietuba\\ToolSettings";
-// LOCAL_SETTINGS_KEY; inside the test sandbox, which must not touch the registry, the settings file.
+// LOCAL_SETTINGS_KEY, local.ini in get_app_data_dir() on macOS; inside the test sandbox, which must not
+// touch the registry, the settings file.
 std::unique_ptr<QSettings> open_local_settings();
 // QSettings keys of the settings app_settings.inc marks Local.
 const QSet<QString> &LOCAL_SETTING_PATHS();

@@ -32,11 +32,13 @@
 #include <functional>
 #include <memory>
 #include <vector>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #include <objbase.h>
+#endif
 
 namespace jietuba::clipboard {
 namespace {
@@ -167,12 +169,16 @@ Opened decode_stored_image(const QString &image_id) {
 }
 
 Opened draw_card(const QStringList &files, const QSize &limit) {
+#ifdef Q_OS_WIN
     // The shell's icons want COM on the thread asking for them.
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+#endif
     PinFileCard card(files, limit);
     card.load_icons();
     QImage image = card.render(card.size());
+#ifdef Q_OS_WIN
     if (SUCCEEDED(com)) CoUninitialize();
+#endif
     Opened opened;
     opened.image = std::move(image);
     opened.card = std::move(card);

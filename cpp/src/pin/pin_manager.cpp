@@ -17,14 +17,18 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QScreen>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 namespace jietuba {
 namespace {
+#ifdef Q_OS_WIN
 constexpr UINT SWP_FLAGS = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+#endif
 PinManager *manager_instance = nullptr;
 }
 
@@ -53,7 +57,11 @@ PinWindow *PinManager::create_pin(const QImage &image, const QPoint &position, T
     // A capture can pin an image while its session stays open: the pin goes below the capture window,
     // still in the topmost band, and the keys stay with the capture.
     if (capture_window_) {
+#ifdef Q_OS_WIN
         SetWindowPos(reinterpret_cast<HWND>(pin_window->winId()), reinterpret_cast<HWND>(capture_window_->winId()), 0, 0, 0, 0, SWP_FLAGS);
+#else
+        capture_window_->raise();
+#endif
     } else {
         // The next keys are usually meant for the new pin. Under a capture they are still the capture's;
         // a capture that closes after pinning hands the focus over itself.
@@ -186,9 +194,11 @@ void PinManager::set_all_hidden(bool hidden) {
         if (pin_windows.isEmpty()) return;
         hidden_order_.clear();
         const auto pins = get_all_pins();
+#ifdef Q_OS_WIN
         for (HWND hwnd = GetTopWindow(nullptr); hwnd; hwnd = GetWindow(hwnd, GW_HWNDNEXT))
             for (auto *pin : pins)
                 if (reinterpret_cast<HWND>(pin->winId()) == hwnd) hidden_order_.append(pin);
+#endif
         for (auto *pin : pins) {
             // The toolbar is a window of its own and would stay.
             pin->stop_drawing();
@@ -206,6 +216,7 @@ void PinManager::set_all_hidden(bool hidden) {
         pin->show();
         pin->setAttribute(Qt::WA_ShowWithoutActivating, false);
     }
+#ifdef Q_OS_WIN
     // Each below the one that was above it.
     HWND above = nullptr;
     for (const auto &pin : hidden_order_) {
@@ -214,6 +225,7 @@ void PinManager::set_all_hidden(bool hidden) {
         if (above) SetWindowPos(hwnd, above, 0, 0, 0, 0, SWP_FLAGS | SWP_NOOWNERZORDER);
         above = hwnd;
     }
+#endif
     hidden_order_.clear();
     log_debug(T("显示了 {count} 个钉图窗口", {{"count", count()}}), "PinManager");
     emit all_hidden_changed(false);

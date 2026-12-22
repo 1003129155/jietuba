@@ -9,6 +9,9 @@ use hdrcapture::hdr_capture::{Capture, Error as HdrError, ToneMapping};
 
 use crate::capture::ScreenCapture;
 
+/// 这个系统能否截取屏幕；为 false 时录制一开始就报错
+pub(crate) const AVAILABLE: bool = true;
+
 /// DXGI 采集会话，与录制区域无关，可以在确定区域之前建好。
 ///
 /// 录制线程自建会话：同一进程每块屏只能有一个 duplication，截图会话须先释放，否则这里

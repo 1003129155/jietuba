@@ -2,14 +2,23 @@
 #include <QStringList>
 #include <algorithm>
 #include <memory>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #include <winhttp.h>
+#else
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#endif
 
 namespace jietuba {
 namespace {
+thread_local HttpCancellation *current_cancellation = nullptr;
+
+#ifdef Q_OS_WIN
 struct InternetHandle {
     HINTERNET handle = nullptr;
     explicit InternetHandle(HINTERNET h) : handle(h) {}
@@ -36,8 +45,6 @@ HttpResponse failure(DWORD code) {
     response.reason = winhttp_error_text(code);
     return response;
 }
-
-thread_local HttpCancellation *current_cancellation = nullptr;
 
 // The exchange runs in WinHTTP's asynchronous mode so that a cancel is just an event and
 // only the calling thread touches the handles: WinHTTP forbids any call on a handle once
@@ -102,24 +109,53 @@ DWORD wait_step(const Completion &completion, const HttpCancellation *cancellati
     default: return GetLastError();
     }
 }
+#else
+// What the event is on Windows: set once by cancel() and never reset.
+struct CancelEvent {
+    std::mutex mutex;
+    std::condition_variable wake;
+    bool set = false;
+};
+#endif
 }
 
+#ifdef Q_OS_WIN
 HttpCancellation::HttpCancellation() : event_(CreateEventW(nullptr, TRUE, FALSE, nullptr)) {}
 
 HttpCancellation::~HttpCancellation() { CloseHandle(static_cast<HANDLE>(event_)); }
 
 void HttpCancellation::cancel() { SetEvent(static_cast<HANDLE>(event_)); }
+#else
+HttpCancellation::HttpCancellation() : event_(new CancelEvent) {}
+
+HttpCancellation::~HttpCancellation() { delete static_cast<CancelEvent *>(event_); }
+
+void HttpCancellation::cancel() {
+    auto *event = static_cast<CancelEvent *>(event_);
+    // Notified under the lock: a waiter that has seen the cancel may destroy the event at once.
+    std::lock_guard lock(event->mutex);
+    event->set = true;
+    event->wake.notify_all();
+}
+#endif
 
 bool HttpCancellation::cancelled() const { return wait(0); }
 
 bool HttpCancellation::wait(int timeout_ms) const {
+#ifdef Q_OS_WIN
     return WaitForSingleObject(static_cast<HANDLE>(event_), static_cast<DWORD>(std::max(0, timeout_ms))) == WAIT_OBJECT_0;
+#else
+    auto *event = static_cast<CancelEvent *>(event_);
+    std::unique_lock lock(event->mutex);
+    return event->wake.wait_for(lock, std::chrono::milliseconds(std::max(0, timeout_ms)), [event] { return event->set; });
+#endif
 }
 
 HttpCancellationScope::HttpCancellationScope(HttpCancellation *cancellation) : previous_(current_cancellation) { current_cancellation = cancellation; }
 
 HttpCancellationScope::~HttpCancellationScope() { current_cancellation = previous_; }
 
+#ifdef Q_OS_WIN
 HttpResponse http_request(const QString &method, const QString &url, const HttpHeaders &headers, const QByteArray &body, double timeout_seconds,
                           const HttpOptions &options) {
     const HttpCancellation *cancellation = current_cancellation;
@@ -194,6 +230,14 @@ HttpResponse http_request(const QString &method, const QString &url, const HttpH
     response.kind = response.status >= 400 ? HttpResponse::HttpError : HttpResponse::Ok;
     return response;
 }
+#else
+// No HTTP stack is connected here yet.
+HttpResponse http_request(const QString &, const QString &, const HttpHeaders &, const QByteArray &, double, const HttpOptions &) {
+    HttpResponse response;
+    response.reason = "Network requests are not available on this system";
+    return response;
+}
+#endif
 
 QString python_urlencode(const std::vector<std::pair<QString, QString>> &query) {
     static const QByteArray safe = "_.-~";

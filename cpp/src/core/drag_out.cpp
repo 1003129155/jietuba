@@ -10,10 +10,12 @@
 #include <QTimer>
 #include <QUuid>
 #include <QWidget>
-#include <QWindowsMimeConverter>
 #include <algorithm>
+#ifdef Q_OS_WIN
+#include <QWindowsMimeConverter>
 #include <windows.h>
 #include <shlobj.h>
+#endif
 
 namespace jietuba {
 const QString DragOutMimeData::FILES_MIME = QStringLiteral("application/x-jietuba-drag-files");
@@ -51,6 +53,7 @@ QPixmap translucent(const QPixmap &pixmap) {
     return result;
 }
 
+#ifdef Q_OS_WIN
 // Hands a drag's files to Windows as CF_HDROP and nothing else; reading drops is left to Qt.
 class FileDropConverter : public QWindowsMimeConverter {
 public:
@@ -95,8 +98,10 @@ void ensure_file_drop_converter() {
         file_drop_converter = nullptr;
     });
 }
+#endif
 }
 
+#ifdef Q_OS_WIN
 QByteArray drop_files_bytes(const QStringList &paths) {
     DROPFILES header{};
     header.pFiles = sizeof(DROPFILES);
@@ -109,9 +114,14 @@ QByteArray drop_files_bytes(const QStringList &paths) {
     bytes.append(qsizetype(sizeof(char16_t)), '\0');
     return bytes;
 }
+#else
+QByteArray drop_files_bytes(const QStringList &) { return {}; }
+#endif
 
 DragOutMimeData::DragOutMimeData(DragOutContent content, QString temp_root) : content_(std::move(content)), temp_root_(std::move(temp_root)) {
+#ifdef Q_OS_WIN
     ensure_file_drop_converter();
+#endif
 }
 
 DragOutMimeData::~DragOutMimeData() {

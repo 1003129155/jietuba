@@ -21,20 +21,27 @@
 #include "settings/tool_settings.h"
 #include "tools/toolbar.h"
 #include <QCoreApplication>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QSettings>
+#include <QThread>
 #include <QTimer>
 #include <QWidget>
 #include <iterator>
 #include <optional>
 #include <thread>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #include <shellapi.h>
+#else
+#include <crt_externs.h>
+#include <cstdlib>
+#endif
 
 namespace jietuba {
 namespace {
@@ -78,22 +85,30 @@ bool is_our_old_instance(const std::pair<qint64, std::optional<quint64>> &record
 
 // This executable's file name; QCoreApplication does not exist yet.
 QString exe_file_name() {
+#ifdef Q_OS_WIN
     wchar_t path[MAX_PATH * 4] = {};
     const DWORD length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
     return QFileInfo(QString::fromWCharArray(path, static_cast<int>(length))).fileName();
+#else
+    return QFile::decodeName(getprogname());
+#endif
 }
 
 // How long a new instance waits for the primary instance's mutex after ending the old one.
 constexpr unsigned PRIMARY_MUTEX_WAIT_MS = 3000;
 
-// The arguments after the program name, from the wide command line.
+// The arguments after the program name, from the system's own copy of the command line.
 QStringList command_line_arguments() {
     QStringList args;
+#ifdef Q_OS_WIN
     int count = 0;
     LPWSTR *wide = CommandLineToArgvW(GetCommandLineW(), &count);
     if (!wide) return args;
     for (int i = 1; i < count; ++i) args.append(QString::fromWCharArray(wide[i]));
     LocalFree(wide);
+#else
+    for (int i = 1; i < *_NSGetArgc(); ++i) args.append(QFile::decodeName((*_NSGetArgv())[i]));
+#endif
     return args;
 }
 
@@ -116,7 +131,7 @@ void setup_environment() {
 
 void ensure_single_instance() {
     const auto pid_file = pid_file_path();
-    const qint64 my_pid = static_cast<qint64>(GetCurrentProcessId());
+    const qint64 my_pid = QCoreApplication::applicationPid();
     const auto my_identity = get_process_identity(my_pid);
     const std::optional<quint64> my_create_time = my_identity ? std::optional<quint64>(my_identity->first) : std::nullopt;
     const auto my_image_name = my_identity ? my_identity->second : exe_file_name();
@@ -142,7 +157,7 @@ void ensure_single_instance() {
     std::atexit([] {
         const auto path = pid_file_path();
         const auto current = read_instance_record(path);
-        if (current && current->first == static_cast<qint64>(GetCurrentProcessId())) QFile::remove(path);
+        if (current && current->first == QCoreApplication::applicationPid()) QFile::remove(path);
     });
 }
 
@@ -173,11 +188,11 @@ bool hand_off_to_admin_task(int poll_ms, int timeout_ms, const QString &pid_file
         log_warning(T("运行管理员计划任务失败，以普通权限启动"), "Elevation");
         return false;
     }
-    const ULONGLONG deadline = GetTickCount64() + static_cast<ULONGLONG>(timeout_ms);
-    while (GetTickCount64() < deadline) {
-        Sleep(static_cast<DWORD>(poll_ms));
+    const QDeadlineTimer deadline(timeout_ms);
+    while (!deadline.hasExpired()) {
+        QThread::msleep(static_cast<unsigned long>(poll_ms));
         const auto record = QFile::exists(path) ? read_instance_record(path) : std::nullopt;
-        if (record && record != before && record->first != static_cast<qint64>(GetCurrentProcessId())) {
+        if (record && record != before && record->first != QCoreApplication::applicationPid()) {
             log_info(T("已交给管理员实例 (PID {pid})", {{"pid", record->first}}), "Elevation");
             return true;
         }

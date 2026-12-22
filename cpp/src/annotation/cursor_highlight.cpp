@@ -9,10 +9,12 @@
 #include <QGraphicsScene>
 #include <QPainter>
 #include <algorithm>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 namespace jietuba {
 namespace {
@@ -24,12 +26,14 @@ constexpr qreal ITEM_Z = 1e9 - 1;
 const QColor LEFT_COLOR(255, 190, 0);
 const QColor RIGHT_COLOR(60, 140, 255);
 
+#ifdef Q_OS_WIN
 // The enabled highlight; WinEvent callbacks carry no context of their own.
 CursorHighlight *g_cursor_listener = nullptr;
 
 void CALLBACK cursor_event(HWINEVENTHOOK, DWORD, HWND, LONG id_object, LONG, DWORD, DWORD) {
     if (id_object == OBJID_CURSOR && g_cursor_listener) g_cursor_listener->on_cursor_moved();
 }
+#endif
 }
 
 // A ring that spreads and thins until it is gone.
@@ -167,17 +171,21 @@ void CursorHighlight::set_enabled(bool enabled) {
         }, Qt::QueuedConnection);
         buttons_down_ = 0;
         source->native->watch_mouse(WATCHER);
+#ifdef Q_OS_WIN
         g_cursor_listener = this;
         cursor_events_ = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, nullptr, cursor_event, 0, 0, WINEVENT_OUTOFCONTEXT);
+#endif
         // Where the pointer is now, before it first moves.
         on_pointer(QCursor::pos());
         return;
     }
     disconnect(moved_connection_);
     disconnect(button_connection_);
+#ifdef Q_OS_WIN
     if (cursor_events_) UnhookWinEvent(static_cast<HWINEVENTHOOK>(cursor_events_));
     cursor_events_ = nullptr;
     if (g_cursor_listener == this) g_cursor_listener = nullptr;
+#endif
     if (auto *source = hub_ ? hub_ : existing_input_hub()) source->native->unwatch_mouse(WATCHER);
     ripple_timer_.stop();
     if (view_) view_->remove_pointer_light();
@@ -210,9 +218,13 @@ void CursorHighlight::on_cursor_moved() {
     cursor_read_pending_ = true;
     QMetaObject::invokeMethod(this, [this] {
         cursor_read_pending_ = false;
+#ifdef Q_OS_WIN
         POINT pos{};
         // The same physical coordinates as the hook's.
         if (enabled_ && GetCursorPos(&pos) && QPoint(pos.x, pos.y) != last_pos_) on_pointer(QPoint(pos.x, pos.y));
+#else
+        if (enabled_ && QCursor::pos() != last_pos_) on_pointer(QCursor::pos());
+#endif
     }, Qt::QueuedConnection);
 }
 

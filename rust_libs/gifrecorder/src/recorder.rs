@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crate::frame_source::{Backend, DxgiCapture, FrameSource};
+use crate::frame_source::{self, Backend, DxgiCapture, FrameSource};
 use crate::frame_store::FrameStore;
 
 /// 录制会话状态
@@ -95,6 +95,9 @@ impl RecordSession {
         height: i32,
         fps: u32,
     ) -> Result<(), String> {
+        if !frame_source::AVAILABLE {
+            return Err("screen recording is not available on this system".into());
+        }
         let sender = self.begin.take().ok_or("recording has already begun")?;
         self.control.state.store(SESSION_RECORDING, Ordering::Release);
         sender
@@ -292,7 +295,23 @@ fn capture_loop(store: Arc<FrameStore>, ctrl: Arc<SessionControl>, mut capturer:
     // 线程结束，capturer 在 Drop 中释放 DXGI 会话与 GDI 资源
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(windows)))]
+mod unavailable_tests {
+    use super::*;
+    use crate::frame_store::RecordConfig;
+
+    #[test]
+    fn recording_without_screen_capture_fails_at_begin() {
+        let mut session = RecordSession::prepare(true);
+        let store = Arc::new(FrameStore::new(64, 48, 10, RecordConfig::default()));
+        assert!(session.begin(store.clone(), 0, 0, 64, 48, 10).is_err());
+        assert!(session.is_stopped());
+        session.stop();
+        assert_eq!(store.frame_count(), 0);
+    }
+}
+
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
     use crate::frame_store::RecordConfig;

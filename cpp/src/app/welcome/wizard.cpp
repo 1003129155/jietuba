@@ -221,10 +221,10 @@ void WelcomeWizard::build_pages() {
     pages_ = {
         new WelcomePage(config_, this),
         new HotkeyPage(config_),
-        new MouseShortcutPage(config_),
         new StoragePage(config_),
         new FinishPage(config_),
     };
+    if (GLOBAL_INPUT_AVAILABLE) pages_.insert(pages_.begin() + 2, new MouseShortcutPage(config_));
     for (auto *page : pages_) {
         stack_->addWidget(page);
         stage_->addWidget(page->illus_area);

@@ -2,6 +2,7 @@
 #include "capture/system_cursor.h"
 #include "core/logger.h"
 #include "core/native.h"
+#include "core/platform_utils.h"
 #include "core/serial_executor.h"
 #include "settings/tool_settings.h"
 #include <algorithm>
@@ -9,14 +10,16 @@
 #include <cstring>
 #include <stdexcept>
 #include <vector>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include <dwmapi.h>
+#endif
 
 namespace jietuba {
 namespace {
+#ifdef Q_OS_WIN
 // The BitBlt path of the reference's capture library: top-down 32-bit DIB of the
 // screen DC, CAPTUREBLT so layered windows are included.
 QImage grab_gdi(int left, int top, int width, int height) {
@@ -49,6 +52,7 @@ QImage grab_gdi(int left, int top, int width, int height) {
     }
     return image;
 }
+#endif
 
 // DXGI frames and BitBlt both lack the pointer, so both paths add it here; a
 // failure keeps the capture without it.
@@ -284,7 +288,7 @@ void log_tone_map_peaks(const HdrFrame &frame) {
 // varying with the picture; long screenshots need identical overlaps and use the
 // static mapping.
 HdrFrame grab_hdr_frame(size_t monitor_index, bool adaptive) {
-    DwmFlush();
+    wait_for_composition();
     auto frame = HdrSession::instance().grab(monitor_index, adaptive);
     log_tone_map_peaks(frame);
     return frame;
@@ -293,7 +297,7 @@ HdrFrame grab_hdr_frame(size_t monitor_index, bool adaptive) {
 // Reads back only this region: cropped on the GPU within one display, composed from
 // the whole virtual desktop across displays.
 QImage grab_region(const QRect &rect, bool adaptive) {
-    DwmFlush();
+    wait_for_composition();
     auto frame = HdrSession::instance().grab_region(rect, adaptive);
     log_tone_map_peaks(frame);
     return frame.image;
@@ -398,6 +402,7 @@ std::pair<QImage, QRectF> CaptureService::capture_with_hdr() {
     return {frame.image, QRectF(monitor.x, monitor.y, monitor.width, monitor.height)};
 }
 
+#ifdef Q_OS_WIN
 QImage CaptureService::capture_region_with_mss(const QRect &rect) { return grab_gdi(rect.x(), rect.y(), rect.width(), rect.height()); }
 
 std::pair<QImage, QRectF> CaptureService::capture_with_mss() {
@@ -408,4 +413,9 @@ std::pair<QImage, QRectF> CaptureService::capture_with_mss() {
     const int height = GetSystemMetrics(SM_CYVIRTUALSCREEN);
     return {grab_gdi(left, top, width, height), QRectF(left, top, width, height)};
 }
+#else
+QImage CaptureService::capture_region_with_mss(const QRect &) { throw std::runtime_error("Screen capture is not available on this system"); }
+
+std::pair<QImage, QRectF> CaptureService::capture_with_mss() { throw std::runtime_error("Screen capture is not available on this system"); }
+#endif
 }

@@ -11,8 +11,8 @@
 // (--capture and its options) or pin the clipboard (--pin-clipboard), on the command line of the new
 // process and then in a message to the running one.
 namespace jietuba {
-// A path the pin command accepts: absolute with a drive letter or as a UNC path, free of quotes
-// and control characters.
+// A path the pin command accepts: absolute and free of control characters; on Windows with a drive
+// letter or as a UNC path, and free of quotes.
 bool is_pin_path(const QString &path);
 
 struct PinArguments {

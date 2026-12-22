@@ -4,6 +4,7 @@
 #include "canvas/selection_model.h"
 #include "canvas/smart_edit_controller.h"
 #include "core/logger.h"
+#include "core/platform_utils.h"
 #include "core/ui_theme.h"
 #include "gif/record_toolbar.h"
 #include "settings/tool_settings.h"
@@ -15,14 +16,18 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 namespace jietuba {
 namespace {
-void set_click_through(HWND hwnd, bool enable) {
+void set_click_through(QWidget *window, bool enable) {
+#ifdef Q_OS_WIN
+    const auto hwnd = reinterpret_cast<HWND>(window->winId());
     LONG style = GetWindowLongW(hwnd, GWL_EXSTYLE);
     if (enable) style |= WS_EX_TRANSPARENT;
     else style &= ~WS_EX_TRANSPARENT;
@@ -30,6 +35,9 @@ void set_click_through(HWND hwnd, bool enable) {
     // Without SWP_NOACTIVATE the layer would take the focus when it starts letting the mouse through;
     // drawing activates it explicitly.
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+#else
+    set_window_click_through(static_cast<quintptr>(window->winId()), enable);
+#endif
 }
 }
 
@@ -199,7 +207,7 @@ DrawingPanelHost *GifDrawingView::drawing_panels() const {
 void GifDrawingView::apply_passthrough(bool enable) {
     passthrough_ = enable;
     gif_scene_->set_hit_test_visible(!enable);
-    set_click_through(reinterpret_cast<HWND>(winId()), enable);
+    set_click_through(this, enable);
     if (!enable) {
         activateWindow();
         raise();

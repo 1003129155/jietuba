@@ -98,9 +98,16 @@ public:
     bool bind_hotkey(const QString &name, const QStringList &modifiers, quint32 vk) override {
         const auto parsed = Modifiers::parse(modifier_names(modifiers));
         if (!parsed) throw std::invalid_argument(("unknown modifier in " + modifiers.join(", ")).toStdString());
+#ifdef Q_OS_WIN
         bool bound = false;
         hooks_.with_engine([&](Engine &engine, Events &) { bound = engine.bind_hotkey(name.toStdString(), *parsed, vk); });
         return bound;
+#else
+        // No system hook delivers the key here yet.
+        Q_UNUSED(name);
+        Q_UNUSED(vk);
+        return false;
+#endif
     }
     void unbind_hotkey(const QString &name) override {
         hooks_.with_engine([&](Engine &engine, Events &) { engine.unbind_hotkey(name.toStdString()); });

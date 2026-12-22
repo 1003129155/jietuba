@@ -3,12 +3,15 @@
 #include <cstring>
 #include <optional>
 #include <tuple>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 namespace jietuba {
+#ifdef Q_OS_WIN
 namespace {
 // (width, height, hotspot x, hotspot y) of the pointer image.
 std::optional<std::tuple<int, int, int, int>> icon_geometry(HICON handle) {
@@ -93,4 +96,12 @@ void SystemCursor::draw_onto(QImage &image, int origin_x, int origin_y) const {
     painter.drawImage(x0, y0, drawn);
     painter.end();
 }
+#else
+// The pointer cannot be read here yet, so captures go without it.
+std::shared_ptr<SystemCursor> SystemCursor::grab() { return nullptr; }
+
+SystemCursor::~SystemCursor() = default;
+
+void SystemCursor::draw_onto(QImage &, int, int) const {}
+#endif
 }

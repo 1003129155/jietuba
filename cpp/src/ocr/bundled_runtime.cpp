@@ -4,10 +4,13 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QSaveFile>
+#ifdef Q_OS_WIN
 #include <windows.h>
+#endif
 
 namespace jietuba::bundled_runtime {
 QByteArrayView data() {
+#ifdef Q_OS_WIN
     static const QByteArrayView view = [] {
         HRSRC resource = FindResourceW(nullptr, L"ORT_RUNTIME", RT_RCDATA);
         HGLOBAL loaded = resource ? LoadResource(nullptr, resource) : nullptr;
@@ -16,6 +19,9 @@ QByteArrayView data() {
         return bytes && size ? QByteArrayView(static_cast<const char *>(bytes), static_cast<qsizetype>(size)) : QByteArrayView();
     }();
     return view;
+#else
+    return {};
+#endif
 }
 
 SeedResult seed(QByteArrayView bytes, const QString &path, QString *error) {

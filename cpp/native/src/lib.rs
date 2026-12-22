@@ -8,10 +8,13 @@
 mod clipboard;
 mod formula;
 mod gif;
+#[cfg_attr(not(windows), path = "hdr_unavailable.rs")]
 mod hdr;
 mod longstitch;
 mod panic;
 mod smart_erase;
 mod text;
+// Only the Windows recorder process calls it.
+#[cfg(windows)]
 mod video;
 mod ppocr;

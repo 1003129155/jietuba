@@ -1,4 +1,5 @@
 #include "core/input_hooks.h"
+#include <QtGlobal>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -8,12 +9,17 @@
 #include <stdexcept>
 #include <thread>
 #include <type_traits>
+#include <utility>
+#ifdef Q_OS_WIN
 #include <windows.h>
+#endif
 
 namespace jietuba::input {
 namespace {
-constexpr UINT WM_APP_SYNC = WM_APP + 1;
 std::atomic<bool> hooks_exist{false};
+
+#ifdef Q_OS_WIN
+constexpr UINT WM_APP_SYNC = WM_APP + 1;
 
 struct Win32Platform final : Platform {
     bool mask_requested = false;
@@ -46,6 +52,7 @@ std::optional<std::string> send_menu_mask() {
 LRESULT CALLBACK mouse_proc(int code, WPARAM wparam, LPARAM lparam) noexcept;
 LRESULT CALLBACK keyboard_proc(int code, WPARAM wparam, LPARAM lparam) noexcept;
 void CALLBACK foreground_proc(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG, LONG, DWORD, DWORD) noexcept;
+#endif
 }
 
 struct InputHooks::State {
@@ -56,13 +63,17 @@ struct InputHooks::State {
     std::deque<Event> queue;
     bool queue_closed = false;
     std::atomic<uintptr_t> test_marker{0};
-    std::atomic<DWORD> thread_id{0};
     std::atomic<bool> hooks_installed{false};
     std::mutex stop_mutex;
+#ifdef Q_OS_WIN
+    std::atomic<DWORD> thread_id{0};
     std::thread thread;
     HHOOK mouse_hook = nullptr;
     HHOOK keyboard_hook = nullptr;
     HWINEVENTHOOK foreground_hook = nullptr;
+#else
+    bool running = true;
+#endif
 
     // Events are queued before the engine lock is released, so they keep the engine's order
     // across threads.
@@ -93,6 +104,7 @@ struct InputHooks::State {
         if (sync) request_sync();
     }
 
+#ifdef Q_OS_WIN
     void request_sync() const {
         if (const DWORD id = thread_id.load(std::memory_order_acquire)) PostThreadMessageW(id, WM_APP_SYNC, 0, 0);
     }
@@ -110,8 +122,21 @@ struct InputHooks::State {
     void sync_hooks();
     void remove_low_level();
     void remove_foreground();
+#else
+    // No system hook can be installed here yet. Whoever needs one is told so rather than left waiting for
+    // input that never comes.
+    void request_sync() {
+        with_engine([](Engine &engine, Events &out) {
+            if (!engine.hooks_needed()) return;
+            engine.fail("global input is not available on this system", out);
+            // The watchers stay, so the sync fail() asks for would end up here again.
+            engine.take_sync_request();
+        });
+    }
+#endif
 };
 
+#ifdef Q_OS_WIN
 namespace {
 // Hook callbacks run on the hook thread and find the state here, without a global lock.
 thread_local InputHooks::State *current = nullptr;
@@ -301,16 +326,19 @@ void CALLBACK foreground_proc(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG, LONG,
     }
 }
 }
+#endif
 
 InputHooks::InputHooks() {
     if (hooks_exist.exchange(true)) throw std::runtime_error("only one input hub may exist per process");
     try {
         state_ = std::make_unique<State>();
+#ifdef Q_OS_WIN
         std::promise<void> ready;
         auto started = ready.get_future();
         // The promise moves into the thread: set_value may still be finishing when wait returns.
         state_->thread = std::thread([state = state_.get(), ready = std::move(ready)]() mutable { state->run(ready); });
         started.wait();
+#endif
     } catch (const std::exception &e) {
         state_.reset();
         hooks_exist.store(false);
@@ -342,11 +370,15 @@ void InputHooks::stop() {
         state_->queue_closed = true;
     }
     state_->queue_ready.notify_all();
+#ifdef Q_OS_WIN
     if (state_->thread.joinable()) {
         if (const DWORD id = state_->thread_id.load(std::memory_order_acquire)) PostThreadMessageW(id, WM_QUIT, 0, 0);
         state_->thread.join();
         hooks_exist.store(false);
     }
+#else
+    if (std::exchange(state_->running, false)) hooks_exist.store(false);
+#endif
 }
 
 void InputHooks::set_test_marker(uintptr_t marker) { state_->test_marker.store(marker, std::memory_order_release); }

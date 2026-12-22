@@ -1,22 +1,33 @@
 #include "core/instance_inbox.h"
+#include <QDeadlineTimer>
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QLockFile>
+#include <QThread>
 #include <iterator>
 #include <utility>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <cstdlib>
+#endif
 
 namespace jietuba {
 namespace {
+// A capture is waited for less than files to pin: past this the process captures by itself.
+const RouteOptions ONCE_ROUTE{3000, 1000, 50, {}};
+
+#ifdef Q_OS_WIN
 // The class and the marker earlier builds use, so they and this one reach each other's inbox.
 constexpr wchar_t INBOX_CLASS[] = L"jietuba.PinRequest";
 // Marks a WM_COPYDATA message as a request.
 constexpr ULONG_PTR REQUEST_MAGIC = 0x4A544250;
 // Large enough for the longest request parse_request takes.
 constexpr DWORD MAX_PAYLOAD = 4 * 1024 * 1024;
-// A capture is waited for less than files to pin: past this the process captures by itself.
-const RouteOptions ONCE_ROUTE{3000, 1000, 50, {}};
 
 LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
     if (message == WM_NCCREATE) {
@@ -31,16 +42,22 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
 }
 
 std::wstring mutex_name(const QString &instance_name) { return (QStringLiteral("Local\\jietuba.primary.") + instance_name).toStdWString(); }
+#endif
 }
 
 QString own_instance_name() {
+#ifdef Q_OS_WIN
     wchar_t path[MAX_PATH * 4] = {};
     const DWORD length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
     return QFileInfo(QString::fromWCharArray(path, static_cast<int>(length))).fileName().toLower();
+#else
+    return QFile::decodeName(getprogname()).toLower();
+#endif
 }
 
 QString capture_once_inbox_name(const QString &instance_name) { return instance_name + QStringLiteral("#once"); }
 
+#ifdef Q_OS_WIN
 InstanceInbox::InstanceInbox(const QString &name) {
     WNDCLASSEXW window_class = {sizeof(window_class)};
     window_class.lpfnWndProc = window_proc;
@@ -58,6 +75,12 @@ InstanceInbox::InstanceInbox(const QString &name) {
 InstanceInbox::~InstanceInbox() {
     if (window_) DestroyWindow(static_cast<HWND>(window_));
 }
+#else
+// Processes cannot reach each other here yet: no inbox is valid, and a request finds nobody.
+InstanceInbox::InstanceInbox(const QString &) {}
+
+InstanceInbox::~InstanceInbox() = default;
+#endif
 
 namespace {
 bool asks_for_capture_or_clipboard(const InstanceRequest &request) { return !std::holds_alternative<PinFiles>(request.action); }
@@ -83,6 +106,7 @@ bool InstanceInbox::receive(const QByteArray &payload) {
     return true;
 }
 
+#ifdef Q_OS_WIN
 SendResult send_request(const QString &inbox_name, const InstanceRequest &request, unsigned timeout_ms) {
     const std::wstring name = inbox_name.toStdWString();
     HWND window = FindWindowExW(HWND_MESSAGE, nullptr, INBOX_CLASS, name.c_str());
@@ -97,9 +121,13 @@ SendResult send_request(const QString &inbox_name, const InstanceRequest &reques
     if (!SendMessageTimeoutW(window, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&data), SMTO_ABORTIFHUNG, timeout_ms, &answer)) return SendResult::Failed;
     return answer ? SendResult::Delivered : SendResult::Failed;
 }
+#else
+SendResult send_request(const QString &, const InstanceRequest &, unsigned) { return SendResult::NoWindow; }
+#endif
 
 PrimaryInstance::PrimaryInstance(const QString &instance_name) : name_(instance_name) {}
 
+#ifdef Q_OS_WIN
 PrimaryInstance::~PrimaryInstance() {
     release();
     if (mutex_) CloseHandle(static_cast<HANDLE>(mutex_));
@@ -120,11 +148,34 @@ void PrimaryInstance::release() {
     if (held_ && mutex_) ReleaseMutex(static_cast<HANDLE>(mutex_));
     held_ = false;
 }
+#else
+// A lock file stands in for the mutex; one left by a process that ended is taken over.
+PrimaryInstance::~PrimaryInstance() {
+    release();
+    delete static_cast<QLockFile *>(mutex_);
+}
+
+bool PrimaryInstance::try_claim(unsigned wait_ms) {
+    if (held_) return true;
+    if (!mutex_) {
+        auto *lock = new QLockFile(QDir::temp().filePath("jietuba.primary." + name_ + ".lock"));
+        lock->setStaleLockTime(0);
+        mutex_ = lock;
+    }
+    held_ = static_cast<QLockFile *>(mutex_)->tryLock(static_cast<int>(wait_ms));
+    return held_;
+}
+
+void PrimaryInstance::release() {
+    if (held_) static_cast<QLockFile *>(mutex_)->unlock();
+    held_ = false;
+}
+#endif
 
 RequestRoute route_request(PrimaryInstance &primary, const InstanceRequest &request, const RouteOptions &options, const QString &instance_name) {
-    const ULONGLONG deadline = GetTickCount64() + options.deadline_ms;
+    const QDeadlineTimer deadline(options.deadline_ms);
     bool elevated_started = false;
-    while (GetTickCount64() < deadline) {
+    while (!deadline.hasExpired()) {
         if (send_request(instance_name, request, options.send_timeout_ms) == SendResult::Delivered) return RequestRoute::Delivered;
         if (primary.try_claim(0)) {
             if (!options.start_elevated || elevated_started) return RequestRoute::Primary;
@@ -134,7 +185,7 @@ RequestRoute route_request(PrimaryInstance &primary, const InstanceRequest &requ
             if (options.start_elevated()) continue;
             if (primary.try_claim(0)) return RequestRoute::Primary;
         }
-        Sleep(options.poll_ms);
+        QThread::msleep(options.poll_ms);
     }
     return RequestRoute::TimedOut;
 }

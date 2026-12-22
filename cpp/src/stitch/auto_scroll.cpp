@@ -2,12 +2,15 @@
 #include "stitch/incremental.h"
 #include <QCursor>
 #include <cstdlib>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 namespace jietuba {
+#ifdef Q_OS_WIN
 namespace {
 constexpr UINT SPI_GETMOUSEWHEELROUTING_VALUE = 0x201C;
 constexpr UINT MOUSEWHEEL_ROUTING_MOUSE_HOVER_VALUE = 2;
@@ -30,6 +33,14 @@ void activate_window_at(int x, int y) {
 void inject_wheel(int delta, bool horizontal) {
     mouse_event(horizontal ? MOUSEEVENTF_HWHEEL : MOUSEEVENTF_WHEEL, 0, 0, static_cast<DWORD>(static_cast<uint32_t>(delta)), 0);
 }
+#else
+// The wheel cannot be turned for other programs here yet, so automatic scrolling ends at once as at the end of a page.
+bool wheel_follows_focus() { return false; }
+
+void activate_window_at(int, int) {}
+
+void inject_wheel(int, bool) {}
+#endif
 
 AutoScroller::AutoScroller(Capture capture, Inject inject, CursorAccess cursor, QObject *parent)
     : QObject(parent), capture_(std::move(capture)), inject_(std::move(inject)), cursor_(std::move(cursor)), settle_timer_(this), step_timer_(this), poll_timer_(this) {

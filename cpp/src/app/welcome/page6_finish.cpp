@@ -23,12 +23,14 @@
 #include <QTimer>
 #include <cmath>
 #include <thread>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #include <objbase.h>
 #include <shlobj.h>
+#endif
 
 namespace jietuba {
 namespace {
@@ -306,6 +308,7 @@ void FinishPage::retranslate_startup_tooltips() {
 }
 
 void FinishPage::create_desktop_shortcut() {
+#ifdef Q_OS_WIN
     const QString sandbox = test_sandbox_dir();
     const QString desktop = sandbox.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DesktopLocation) : QDir(sandbox).filePath("Desktop");
     const QString desktop_lnk = QDir(desktop).filePath(DESKTOP_LNK_NAME);
@@ -327,6 +330,7 @@ void FinishPage::create_desktop_shortcut() {
     if (SUCCEEDED(init)) CoUninitialize();
     if (SUCCEEDED(hr)) log_info(T("已创建桌面快捷方式: {desktop_lnk}", {{"desktop_lnk", QDir::toNativeSeparators(desktop_lnk)}}), "page6");
     else log_exception(QString("IShellLink failed: 0x%1").arg(static_cast<quint32>(hr), 8, 16, QChar('0')), T("创建桌面快捷方式"));
+#endif
 }
 
 void FinishPage::retranslate() {

@@ -1,4 +1,5 @@
 #pragma once
+#include "core/input_hub.h"
 #include "ui/fluent_lite/frameless.h"
 #include <QFrame>
 #include <QLabel>
@@ -45,7 +46,8 @@ public:
     static constexpr int WINDOW_H = 620;
     // The demo stage's column, left of the settings.
     static constexpr int STAGE_W = 440;
-    static constexpr int PAGE_COUNT = 5;
+    // The mouse shortcut page needs global input.
+    static constexpr int PAGE_COUNT = GLOBAL_INPUT_AVAILABLE ? 5 : 4;
     explicit WelcomeWizard(ToolSettingsManager *config, QWidget *parent = nullptr);
     // Refreshes every text after a language switch (navigation and pages).
     void retranslate_ui();

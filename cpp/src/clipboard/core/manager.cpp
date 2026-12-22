@@ -1,5 +1,6 @@
 #include "clipboard/core/manager.h"
 #include "core/constants.h"
+#include "core/data_location.h"
 #include "core/logger.h"
 #include "core/native.h"
 #include "core/text_utils.h"
@@ -104,9 +105,13 @@ void ClipboardManager::drop_backend() {
 QString ClipboardManager::default_db_path() {
     // The backend's own default, which the reference gets by passing no path: the roaming
     // data folder (%APPDATA%), shared with the Python version.
-    QString base = qEnvironmentVariable("APPDATA");
-    if (base.isEmpty()) base = QDir(QDir::homePath()).filePath("AppData/Roaming");
-    return QDir::toNativeSeparators(QDir(base).filePath("pyclipboard/clipboard.db"));
+#ifdef Q_OS_WIN
+    const QString file = "pyclipboard/clipboard.db";
+#else
+    // No older version here: the history sits with the settings.
+    const QString file = "Jietuba/clipboard.db";
+#endif
+    return QDir::toNativeSeparators(QDir(roaming_app_data_dir()).filePath(file));
 }
 
 QString ClipboardManager::resolve_db_path(const QString &db_path) const {

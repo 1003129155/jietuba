@@ -1,14 +1,17 @@
 #include "gif/overlay.h"
+#include "core/platform_utils.h"
 #include <QCursor>
 #include <QHash>
 #include <QMouseEvent>
 #include <QPainter>
 #include <cstdlib>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #undef PASSTHROUGH
+#endif
 
 namespace jietuba {
 namespace {
@@ -49,6 +52,7 @@ void CaptureOverlay::update_rect(const QRect &rect) {
 }
 
 void CaptureOverlay::set_passthrough(bool enable) {
+#ifdef Q_OS_WIN
     const auto hwnd = reinterpret_cast<HWND>(winId());
     LONG style = GetWindowLongW(hwnd, GWL_EXSTYLE);
     if (enable) {
@@ -58,6 +62,9 @@ void CaptureOverlay::set_passthrough(bool enable) {
         style |= WS_EX_LAYERED;
     }
     SetWindowLongW(hwnd, GWL_EXSTYLE, style);
+#else
+    set_window_click_through(static_cast<quintptr>(winId()), enable);
+#endif
 }
 
 void CaptureOverlay::paintEvent(QPaintEvent *) {

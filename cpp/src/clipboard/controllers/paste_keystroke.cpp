@@ -2,14 +2,17 @@
 #include "core/logger.h"
 #include <QTimer>
 #include <utility>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #include <imm.h>
+#endif
 
 namespace jietuba::clipboard {
 namespace {
+#ifdef Q_OS_WIN
 // About 200 ms in all. A window that still refuses activation (an elevated one, say)
 // is not going to accept it; paste into the current focus instead of waiting longer.
 constexpr int ACTIVATE_RETRY_MS = 20;
@@ -24,6 +27,7 @@ constexpr std::pair<BYTE, bool> CTRL_V_EVENTS[] = {{VK_CONTROL, false}, {'V', fa
 // WM_IME_CONTROL requests, from the input method SDK's ime.h.
 constexpr WPARAM IME_GET_OPEN_STATUS = 0x0005;
 constexpr WPARAM IME_SET_OPEN_STATUS = 0x0006;
+#endif
 
 std::function<void(Hwnd, bool)> &test_handler() {
     static std::function<void(Hwnd, bool)> handler;
@@ -35,6 +39,7 @@ std::function<void(unsigned char, bool)> &key_sender() {
     return sender;
 }
 
+#ifdef Q_OS_WIN
 void send_key(BYTE vk, bool up) {
     if (key_sender()) key_sender()(vk, up);
     else keybd_event(vk, 0, up ? KEYEVENTF_KEYUP : 0, 0);
@@ -70,8 +75,10 @@ void activate_then_paste(Hwnd hwnd, int attempt, bool kept_focus) {
     set_foreground_window(hwnd);
     QTimer::singleShot(ACTIVATE_RETRY_MS, [hwnd, attempt, kept_focus] { activate_then_paste(hwnd, attempt + 1, kept_focus); });
 }
+#endif
 }
 
+#ifdef Q_OS_WIN
 bool set_foreground_window(Hwnd target) {
     if (!target) return false;
     const auto hwnd = reinterpret_cast<HWND>(target);
@@ -124,6 +131,22 @@ void paste_to_target(Hwnd hwnd, bool kept_focus) {
     }
     activate_then_paste(hwnd, 0, kept_focus);
 }
+#else
+// Keys cannot be sent to other programs here yet; the content stays on the clipboard.
+bool set_foreground_window(Hwnd) { return false; }
+
+void end_composition(Hwnd) {}
+
+void release_modifiers() {}
+
+void send_ctrl_v() {}
+
+void press_paste_keys() {}
+
+void paste_to_target(Hwnd hwnd, bool kept_focus) {
+    if (test_handler()) test_handler()(hwnd, kept_focus);
+}
+#endif
 
 void set_paste_to_target_for_test(std::function<void(Hwnd, bool)> handler) { test_handler() = std::move(handler); }
 

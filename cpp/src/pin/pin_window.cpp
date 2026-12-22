@@ -71,10 +71,14 @@
 #include <cmath>
 #include <future>
 #include <numbers>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace jietuba {
 namespace {
@@ -110,8 +114,12 @@ constexpr qint64 MAX_COPIED_ANIMATION_BYTES = 32 * 1024 * 1024;
 
 // A hard link, instant on the same disk, else a copy.
 bool link_or_copy(const QString &source, const QString &target) {
+#ifdef Q_OS_WIN
     return CreateHardLinkW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(target).utf16()), reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(source).utf16()), nullptr) ||
            QFile::copy(source, target);
+#else
+    return link(QFile::encodeName(source).constData(), QFile::encodeName(target).constData()) == 0 || QFile::copy(source, target);
+#endif
 }
 
 // The clipboard's own name for the file, so pasting works after the pin and its copy are gone. Only the latest is kept.
