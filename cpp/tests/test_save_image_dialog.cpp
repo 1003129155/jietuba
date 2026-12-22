@@ -1,4 +1,5 @@
 #include "core/i18n.h"
+#include "core/platform_utils.h"
 #include "core/save.h"
 #include "settings/tool_settings.h"
 #include "ui/dialogs.h"
@@ -18,6 +19,7 @@
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QScopeGuard>
+#include <atomic>
 #include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -223,6 +225,20 @@ private slots:
         on_save_dialog([owner](SaveImageDialog *) { owner->deleteLater(); });
         QCOMPARE(SaveImageDialog::run(owner, noisy_image(), "shot", config_).first, SaveImageDialog::Outcome::CANCELLED);
         QVERIFY(owner_alive.isNull());
+    }
+
+    // The window it was opened from may be long gone, so the dialog hands its memory back itself.
+    void closingTheDialogTrimsTheWorkingSet() {
+        std::atomic<int> trims{0};
+        set_trim_for_test([&trims] { ++trims; });
+        const auto restore = qScopeGuard([] { set_trim_for_test({}); });
+        // One an earlier test left due runs first.
+        QTest::qWait(1700);
+        trims = 0;
+        on_save_dialog([](SaveImageDialog *dialog) { dialog->reject(); });
+        QCOMPARE(SaveImageDialog::run(nullptr, noisy_image(), "shot", config_).first, SaveImageDialog::Outcome::CANCELLED);
+        QCOMPARE(trims.load(), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(trims.load(), 1, 4000);
     }
 
     // The dialog keeps its own quality: it opens on the screenshot quality until it has stored one,
