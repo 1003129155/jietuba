@@ -407,6 +407,12 @@ std::optional<QString> SaveService::save_beside(const QImage &image, const QStri
 void SaveService::save_original_beside(const QImage &original, const QString &saved_path) const {
     if (original.isNull() || saved_path.isEmpty() || !config_manager.get_screenshot_save_original_enabled()) return;
     const auto suffix = file_names::load(config_manager).at(file_names::OriginalSuffix);
-    background_tasks::start_thread([original, saved_path, suffix, options = options()] { save_beside(original, saved_path, suffix, options); }, "SaveOriginal");
+    const auto save = [original, saved_path, suffix, options = options()] { save_beside(original, saved_path, suffix, options); };
+    try {
+        background_tasks::start_thread(save, "SaveOriginal");
+    } catch (const std::runtime_error &) {
+        // No new thread starts while an update is being prepared.
+        save();
+    }
 }
 }

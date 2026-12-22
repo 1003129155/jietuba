@@ -63,6 +63,9 @@
 #include <QCursor>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QThread>
+#include <atomic>
+#include <memory>
 #include <QEnterEvent>
 #include <QJsonArray>
 #include <QFileDialog>
@@ -2902,6 +2905,31 @@ private slots:
         for (auto *pin : PinManager::instance()->get_all_pins())
             if (pin->text_only()) pins.append(pin);
         return pins;
+    }
+
+    // A pin closed while its text is still drawn: what the callback holds goes on the UI thread.
+    void textDrawnForAClosedPinIsReleasedOnTheUiThread() {
+        struct Held {
+            std::atomic<int> &elsewhere;
+            QThread *home = QThread::currentThread();
+            ~Held() { if (QThread::currentThread() != home) ++elsewhere; }
+        };
+        std::atomic<int> elsewhere{0};
+        for (int i = 0; i < 200; ++i) {
+            auto context = std::make_unique<QObject>();
+            std::weak_ptr<Held> watched;
+            {
+                const auto held = std::make_shared<Held>(elsewhere);
+                watched = held;
+                PinTextContent::build_async("text", {}, false, context.get(), [held](std::unique_ptr<PinTextContent>) {}, false);
+            }
+            context.reset();
+            QElapsedTimer waited;
+            waited.start();
+            while (!watched.expired() && waited.elapsed() < 5000) QCoreApplication::processEvents();
+            QVERIFY(watched.expired());
+        }
+        QCOMPARE(elsewhere.load(), 0);
     }
 
     void pinAsTextOpensATextPinBesideTheImage() {
