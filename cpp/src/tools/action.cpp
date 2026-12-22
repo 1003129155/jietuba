@@ -4,6 +4,7 @@
 #include "canvas/scene.h"
 #include "canvas/selection_model.h"
 #include "canvas/smart_erase_wait.h"
+#include "collage/collage_entry.h"
 #include "core/clipboard_utils.h"
 #include "core/i18n.h"
 #include "core/last_capture_region.h"
@@ -360,6 +361,20 @@ void ActionTools::handle_scan_code() {
     cleanup_and_close();
     const bool copy_single = config_manager && config_manager->get_barcode_copy_single_enabled();
     show_barcode_result(image, copy_single);
+}
+
+void ActionTools::handle_add_to_collage() {
+    if (!scene->selection_model->is_confirmed() || scene->selection_model->rect().isEmpty()) return;
+    temporarily_exit_editing();
+    const auto rect = scene->selection_model->rect();
+    remember_last_region(rect);
+    finish_when_ready(rect, [this, rect] {
+        const auto image = export_service.export_image(rect);
+        if (parent_window) parent_window->hide();
+        cleanup_and_close();
+        // 拼图窗口在截图窗口收起之后打开，不被它盖住；排到事件循环之后，截图对象此时已在销毁。
+        QTimer::singleShot(0, qApp, [hold = std::make_shared<QEventLoopLocker>(), image] { collage_entry::add_image(image, collage_entry::Source::Screenshot); });
+    });
 }
 
 QImage ActionTools::selection_base_image() {

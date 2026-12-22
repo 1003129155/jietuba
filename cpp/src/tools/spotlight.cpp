@@ -1,17 +1,16 @@
 #include "tools/spotlight.h"
 #include "canvas/items/spotlight_item.h"
 #include "canvas/scene.h"
-#include <algorithm>
 
 namespace jietuba {
 bool SpotlightTool::on_press(const QPointF &pos, Qt::MouseButton button, ToolContext &ctx) {
     if (button != Qt::LeftButton) return true;
     drawing = true;
     start_pos = pos;
-    // One curtain per scene: a new hole sets the darkness for all existing holes too.
-    SpotlightCurtain::of(ctx.scene)->setOpacity(std::max(0.0, std::min(1.0, ctx.opacity)));
     current_item = new SpotlightItem(QRectF(pos, pos));
-    ctx.scene->addItem(current_item);
+    // One curtain for all: a new hole sets the darkness for the existing holes too.
+    current_item->set_darkness_on_entry(ctx.opacity);
+    ctx.scene->add_annotation(current_item);
     return true;
 }
 

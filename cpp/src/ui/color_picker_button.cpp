@@ -130,13 +130,14 @@ void ColorPickerButton::paint_round(QPainter *painter) {
     const double side = std::min(width(), height());
     const auto center = QRectF(rect()).center();
     double radius = side * 10 / 28;
+    const auto look = panel_look(this);
     if (custom_active_) {
-        painter->setPen(QPen(get_theme().theme_color(), side * 2 / 28));
+        painter->setPen(QPen(look.accent_or_theme(), side * 2 / 28));
         painter->setBrush(Qt::NoBrush);
         const double ring = radius + side * 3.5 / 28;
         painter->drawEllipse(center, ring, ring);
     } else if (underMouse()) {
-        painter->setPen(QPen(QColor(15, 23, 42, 50), 1.0));
+        painter->setPen(QPen(look.docked ? look.sub : QColor(15, 23, 42, 50), 1.0));
         painter->setBrush(Qt::NoBrush);
         const double ring = radius + side * 2.5 / 28;
         painter->drawEllipse(center, ring, ring);

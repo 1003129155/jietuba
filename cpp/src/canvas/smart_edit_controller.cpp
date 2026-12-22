@@ -6,6 +6,7 @@
 #include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
 #include "canvas/items/text_item.h"
+#include "canvas/layers.h"
 #include "canvas/scene.h"
 #include "canvas/undo.h"
 #include "settings/tool_settings.h"
@@ -16,6 +17,7 @@
 #include "ui/toolbar.h"
 #include <QGraphicsScene>
 #include <QGraphicsTextItem>
+#include <algorithm>
 #include <cmath>
 
 namespace jietuba {
@@ -28,11 +30,25 @@ QString draw_mode_of(const QString &tool_id) {
     return settings ? settings->get("draw_mode").toString() : QString();
 }
 
-// The annotations at a point, topmost first; a part of one (a number's label) counts as its owner.
+CanvasLayers *layers_of(QGraphicsScene *scene) {
+    auto *canvas = dynamic_cast<CanvasScene *>(scene);
+    return canvas ? canvas->layers : nullptr;
+}
+
+bool layer_allows_edit(const QGraphicsItem *item) {
+    auto *layers = item ? layers_of(item->scene()) : nullptr;
+    return !layers || layers->can_edit(item);
+}
+
+// The annotations at a point, topmost first, down to an item that covers the rest; a part of one
+// (a number's label) counts as its owner.
 QList<QGraphicsItem *> annotations_at(QGraphicsScene *scene, const QPointF &scene_pos) {
     QList<QGraphicsItem *> annotations;
-    for (auto *item : scene->items(scene_pos))
+    auto *layers = layers_of(scene);
+    for (auto *item : scene->items(scene_pos)) {
+        if (layers && layers->covers(item)) break;
         if (auto *target = annotation_owner(item); annotation_info(target) && !annotations.contains(target)) annotations.append(target);
+    }
     return annotations;
 }
 }
@@ -88,7 +104,7 @@ bool SmartEditController::is_cross_tool_selection() const {
 
 bool SmartEditController::can_select_item(QGraphicsItem *item, Qt::KeyboardModifiers modifiers) const {
     const auto *info = annotation_info(item);
-    if (!info) return false;
+    if (!info || !layer_allows_edit(item)) return false;
     const bool ctrl = modifiers & Qt::ControlModifier;
     // With the host's permission, Ctrl+click temporarily selects any annotation.
     if (ctrl && cross_tool_select_enabled) return true;
@@ -124,7 +140,7 @@ QGraphicsItem *SmartEditController::copy_target(const QPointF &scene_pos) const 
     if (!scene) return nullptr;
     const auto copied = [](const QGraphicsItem *item) {
         const auto *info = annotation_info(item);
-        return info && info->copied_by_alt();
+        return info && info->copied_by_alt() && layer_allows_edit(item);
     };
     if (auto *item = selected_item(); item && copied(item) && layer_editor && layer_editor->is_editing() && layer_editor->hit_test(scene_pos)) return item;
     // Looks down past strokes that are not copied.
@@ -152,7 +168,7 @@ bool SmartEditController::handle_press(const QPointF &, const QPointF &scene_pos
     drag_start_pos = scene_pos;
     is_dragging = false;
     const auto annotations = annotations_at(scene, scene_pos);
-    if (annotations.isEmpty()) {
+    if (std::none_of(annotations.begin(), annotations.end(), layer_allows_edit)) {
         if (selected_item()) clear_selection();
         return false;
     }

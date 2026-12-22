@@ -61,7 +61,7 @@ void PinCanvas::initialize_from_items(const QList<QGraphicsItem *> &drawing_item
     int inherited_count = 0;
     for (auto *item : drawing_items) {
         try {
-            auto *cloned_item = clone_graphics_item(item, scene);
+            auto *cloned_item = clone_graphics_item(item);
             if (!cloned_item) {
                 log_warning(T("克隆失败: {item_type} - 返回None", {{"item_type", QString::fromUtf8(typeid(*item).name())}}), "PinCanvas");
                 continue;

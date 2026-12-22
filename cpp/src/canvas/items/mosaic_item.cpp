@@ -1,6 +1,7 @@
 #include "canvas/items/mosaic_item.h"
 #include "canvas/items/background_item.h"
 #include "canvas/items/smart_erase_fill.h"
+#include "canvas/layers.h"
 #include "canvas/scene.h"
 #include <QGuiApplication>
 #include <QLinearGradient>
@@ -39,7 +40,7 @@ void paint_sweep(QPainter *painter, const QPainterPath &area, qint64 shown_ms) {
 MosaicItem::MosaicItem(const QPainterPath &path, qreal brush_width, int block_size, const QImage &reduced_image,
                        const QRectF &background_rect, bool fill_mode, MosaicKind kind)
     : QGraphicsItem(), DrawingItemMixin(this), brush_width_(std::max(1.0, brush_width)), block_size_(std::max(2, block_size)),
-      reduced_image_(reduced_image), background_rect_(background_rect), fill_mode_(fill_mode), kind_(MosaicKind::Pixelate) {
+      ink_{reduced_image, background_rect, qreal(block_size_)}, fill_mode_(fill_mode), kind_(MosaicKind::Pixelate) {
     setZValue(5);
     // Smart erase follows moves and transforms.
     setFlag(ItemSendsGeometryChanges, true);
@@ -59,7 +60,8 @@ void MosaicItem::set_kind(MosaicKind kind) {
             [this]() -> std::optional<SmartEraseInput> {
                 auto *canvas = dynamic_cast<CanvasScene *>(scene());
                 if (!canvas || !canvas->background || path_.elementCount() == 0) return std::nullopt;
-                // background_rect_ anchors the reduced image a pin inherits from the capture; the pixels
+                if (canvas->layers) return canvas->layers->smart_erase_input(*this);
+                // The ink's rect anchors the reduced image a pin inherits from the capture; the pixels
                 // rebuilt from are this scene's own background.
                 return SmartEraseInput{canvas->background->image(), canvas->scene_rect, sceneTransform().map(shape())};
             },
@@ -77,6 +79,25 @@ void MosaicItem::adopt_smart_erase(MosaicItem &source, const QPointF &offset) {
     if (!fill_ || !source.fill_ || source.drawing_) return;
     pending_area_ = false;
     fill_->follow(*source.fill_, offset);
+}
+
+void MosaicItem::set_ink(const MosaicInk &ink) {
+    ink_ = ink;
+    update();
+}
+
+void MosaicItem::show_patch(std::optional<SmartErasePatch> patch) {
+    if (fill_) fill_->adopt(std::move(patch));
+}
+
+void MosaicItem::below_changed() {
+    if (!fill_) {
+        update();
+        return;
+    }
+    // Marked until the new pixels are in: the old ones no longer fit what is around them.
+    pending_area_ = true;
+    fill_->invalidate(drawing_ ? -1 : SMART_ERASE_EDIT_DELAY_MS);
 }
 
 bool MosaicItem::smart_erase_in_progress() { return fill_ && !drawing_ && !fill_->ready() && fill_->start_now(); }
@@ -121,7 +142,8 @@ void MosaicItem::set_block_size(int block_size, const QImage &reduced_image) {
     block_size = std::max(2, block_size);
     if (block_size == block_size_) return;
     block_size_ = block_size;
-    reduced_image_ = reduced_image;
+    ink_.image = reduced_image;
+    ink_.block = block_size;
     update();
 }
 
@@ -173,7 +195,7 @@ QPainterPath MosaicItem::shape() const {
 }
 
 void MosaicItem::translate_background_anchor(qreal dx, qreal dy) {
-    background_rect_.translate(dx, dy);
+    ink_.rect.translate(dx, dy);
     geometry_changed();
     update();
 }
@@ -191,7 +213,9 @@ void MosaicItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QWid
 }
 
 void MosaicItem::paint_texture(QPainter *painter) {
-    if (reduced_image_.isNull()) return;
+    auto *canvas = dynamic_cast<CanvasScene *>(scene());
+    const MosaicInk ink = canvas && canvas->layers ? canvas->layers->mosaic_ink(*this) : ink_;
+    if (ink.image.isNull()) return;
     // The painter carries this item's transform; the ink must stay pinned to the
     // background's scene position, so the texture is placed in scene coordinates
     // and then mapped back through the inverse scene transform.
@@ -199,27 +223,32 @@ void MosaicItem::paint_texture(QPainter *painter) {
     const auto to_local = sceneTransform().inverted(&invertible);
     if (!invertible) return;
     // The reduced image has a one-pixel replicated border; step back one block.
-    const qreal block = block_size_;
-    QBrush brush(reduced_image_);
+    const qreal block = ink.block;
+    QBrush brush(ink.image);
     brush.setTransform(QTransform::fromScale(block, block)
-                       * QTransform::fromTranslate(background_rect_.x() - block, background_rect_.y() - block)
+                       * QTransform::fromTranslate(ink.rect.x() - block, ink.rect.y() - block)
                        * to_local);
     painter->save();
     // The tiled brush repeats past the background edge; clip by the background
     // polygon in local coordinates (a rotated item would leak at the corners with a rect).
     QPainterPath clip;
-    clip.addPolygon(mapFromScene(background_rect_));
+    clip.addPolygon(mapFromScene(ink.rect));
     painter->setClipPath(clip, Qt::IntersectClip);
-    painter->setRenderHint(QPainter::SmoothPixmapTransform, kind_ == MosaicKind::Blur);
-    if (fill_mode_ || path_.elementCount() == 1) {
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(brush);
-        painter->drawPath(fill_mode_ ? path_ : shape());
-    } else {
-        painter->setPen(QPen(brush, brush_width_, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        painter->setBrush(Qt::NoBrush);
-        painter->drawPath(path_);
-    }
+    const auto cover = [&](bool smooth) {
+        painter->setRenderHint(QPainter::SmoothPixmapTransform, smooth);
+        if (fill_mode_ || path_.elementCount() == 1) {
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(brush);
+            painter->drawPath(fill_mode_ ? path_ : shape());
+        } else {
+            painter->setPen(QPen(brush, brush_width_, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawPath(path_);
+        }
+    };
+    // Blur fades out towards see-through blocks, over pixels it should hide; whole blocks go under it.
+    if (kind_ == MosaicKind::Blur && ink.transparent) cover(false);
+    cover(kind_ == MosaicKind::Blur);
     painter->restore();
 }
 

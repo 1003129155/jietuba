@@ -19,6 +19,14 @@ void add_line_style_items(QComboBox *combo) {
     }
 }
 
+void refresh_line_style_icons(QComboBox *combo) {
+    const auto look = panel_look(combo);
+    if (!look.docked) return;
+    const std::pair<const char *, const char *> icons[] = {{"solid", "line_solid.svg"}, {"dashed", "line_dash.svg"}, {"dashed_dense", "line_dot.svg"}};
+    for (const auto &[data, icon] : icons)
+        if (const int index = combo->findData(data); index >= 0) combo->setItemIcon(index, panel_icon(icon, look));
+}
+
 QString line_style_from_combo(QComboBox *combo) {
     auto style = combo->currentData().toString();
     if (style.isEmpty()) {
@@ -34,7 +42,7 @@ QString line_style_from_combo(QComboBox *combo) {
 PaintSettingsPanel::PaintSettingsPanel(QWidget *parent) : BaseSettingsPanel(parent) { init_ui(); }
 
 QString PaintSettingsPanel::build_stylesheet() const {
-    return build_settings_panel_stylesheet(true, "1px", BASE_COMBO_WIDTH, BASE_COMBO_WIDTH, true);
+    return build_settings_panel_stylesheet(true, "1px", BASE_COMBO_WIDTH, BASE_COMBO_WIDTH, true, panel_look(this));
 }
 
 void PaintSettingsPanel::apply_scale_sizes() {
@@ -46,12 +54,12 @@ void PaintSettingsPanel::apply_scale_sizes() {
     }
     mode_widget->layout()->setSpacing(scaled(2));
     line_style_combo->setIconSize(QSize(scaled(BASE_COMBO_WIDTH), scaled(BASE_COMBO_ICON_H)));
-    color_layout_->setSpacing(scaled(BASE_SPACING));
+    refresh_line_style_icons(line_style_combo);
 }
 
 void PaintSettingsPanel::init_ui() {
     current_size = size_default();
-    auto *layout = new QHBoxLayout(this);
+    auto *layout = new PanelRowLayout(this);
     // Draw mode switch; tooltips and which buttons show follow the tool.
     mode_widget = new QWidget;
     auto *mode_layout = new QHBoxLayout(mode_widget);
@@ -61,7 +69,7 @@ void PaintSettingsPanel::init_ui() {
     const auto make_mode_button = [&](const char *svg) {
         auto *btn = new QPushButton;
         btn->setCheckable(true);
-        btn->setIcon(cached_icon(QString::fromUtf8(svg)));
+        set_panel_icon(btn, QString::fromUtf8(svg));
         btn->setStyleSheet("QPushButton { padding: 0px; }");
         mode_group->addButton(btn);
         mode_layout->addWidget(btn);
@@ -79,13 +87,10 @@ void PaintSettingsPanel::init_ui() {
     line_style_combo->setMaxVisibleItems(10);
     layout->addWidget(line_style_combo);
     build_size_and_opacity(layout);
-    // Separator and colours as one group, hidden together when the spotlight borrows the panel.
-    color_widget = new QWidget;
-    color_layout_ = new QHBoxLayout(color_widget);
-    color_layout_->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(color_widget);
-    color_layout_->addWidget(make_separator());
-    color_layout_->addWidget(build_color_row());
+    // Separator and colours are hidden together when the spotlight borrows the panel.
+    color_separator_ = make_separator();
+    layout->addWidget(color_separator_);
+    layout->addWidget(build_color_row());
     layout->addStretch();
     connect(mode_group, &QButtonGroup::buttonClicked, this, [this](QAbstractButton *) { on_draw_mode_clicked(); });
     connect(line_style_combo, &QComboBox::currentIndexChanged, this, [this](int) { on_line_style_changed(); });
@@ -122,7 +127,10 @@ void PaintSettingsPanel::set_control_visible(QWidget *widget, bool visible) {
 
 void PaintSettingsPanel::set_line_style_visible(bool visible) { set_control_visible(line_style_combo, visible); }
 void PaintSettingsPanel::set_size_visible(bool visible) { set_control_visible(size_spin, visible); }
-void PaintSettingsPanel::set_color_visible(bool visible) { set_control_visible(color_widget, visible); }
+void PaintSettingsPanel::set_color_visible(bool visible) {
+    set_control_visible(color_separator_, visible);
+    set_control_visible(color_row_, visible);
+}
 void PaintSettingsPanel::set_draw_mode_tool(const QString &tool_id) {
     const bool pen = tool_id == "pen", highlighter = tool_id == "highlighter";
     freehand_btn->setToolTip(tr_panel(highlighter ? "Freehand Highlight" : "Freehand Line"));

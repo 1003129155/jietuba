@@ -32,6 +32,9 @@ public:
 class CommandUndoStack : public QUndoStack {
 public:
     using QUndoStack::QUndoStack;
+    // Returns true when it has pushed the command itself, such as along with others as one step.
+    std::function<bool(QUndoCommand *)> push_filter;
+    void push(QUndoCommand *command) { if (!push_filter || !push_filter(command)) QUndoStack::push(command); }
     void push_command(QUndoCommand *command) { push(command); }
     void undo();
     void redo();

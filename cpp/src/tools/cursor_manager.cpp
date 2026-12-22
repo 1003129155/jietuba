@@ -52,6 +52,11 @@ CursorManager::CursorManager(CanvasView *v) : view(v), scene(v->scene()) {}
 
 ToolController *CursorManager::tool_controller() const { return view ? view->tool_controller() : nullptr; }
 
+void CursorManager::set_default_cursor(Qt::CursorShape shape) {
+    default_cursor_ = shape;
+    if (current_tool_id == "cursor") set_tool_cursor("cursor");
+}
+
 void CursorManager::set_tool_cursor(const QString &tool_id, bool force) {
     if (!view || !scene) return;
     // Only the cursor tool lets the selection item react to hover and clicks.
@@ -62,9 +67,8 @@ void CursorManager::set_tool_cursor(const QString &tool_id, bool force) {
         item->setAcceptedMouseButtons(is_cursor_mode ? Qt::LeftButton : Qt::NoButton);
         if (!is_cursor_mode) item->unsetCursor();
     }
-    // In cursor mode the canvas always shows a cross (arrows are for toolbar widgets).
     if (tool_id == "cursor") {
-        current_cursor = QCursor(Qt::CrossCursor);
+        current_cursor = QCursor(default_cursor_);
         apply_cursor(*current_cursor);
         current_tool_id = tool_id;
         return;

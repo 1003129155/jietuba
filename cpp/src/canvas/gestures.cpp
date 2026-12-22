@@ -2,6 +2,7 @@
 #include "canvas/items/item_clone.h"
 #include "canvas/items/mosaic_item.h"
 #include "canvas/items/text_item.h"
+#include "canvas/layers.h"
 #include "canvas/scene.h"
 #include "canvas/selection_model.h"
 #include "canvas/smart_edit_controller.h"
@@ -266,12 +267,16 @@ void ItemCopyDrag::perform(const QPointF &scene_pos) {
 
 QGraphicsItem *ItemCopyDrag::make_copy(QGraphicsItem *source) {
     auto *scene = view_->canvas_scene;
-    auto *copy = clone_graphics_item(source, scene);
+    auto *copy = clone_graphics_item(source);
     if (!copy) return nullptr;
     copy->setPos(source->pos());
     copy->setOpacity(source->opacity());
     // The source's z is the floor, which keeps the copy over a source raised above its layer.
-    copy->setZValue(std::max(copy->zValue(), source->zValue()));
+    copy->setZValue(std::max(copy->zValue(), item_local_z(source)));
+    if (item_layer(source)) {
+        copy->setData(ITEM_LAYER, item_layer(source));
+        copy->setData(ITEM_LOCAL_Z, copy->zValue());
+    }
     copy->setTransformOriginPoint(source->transformOriginPoint());
     copy->setRotation(source->rotation());
     copy->setScale(source->scale());
@@ -282,7 +287,7 @@ QGraphicsItem *ItemCopyDrag::make_copy(QGraphicsItem *source) {
     if (number) number->number_order.reset();
     next_number_ = NumberSequence::get_next_number(scene);
     // Added last, so above an item of the same z.
-    scene->addItem(copy);
+    scene->add_annotation(copy);
     if (number) NumberSequence::assign_number_order(scene, number);
     return copy;
 }

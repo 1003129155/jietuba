@@ -8,6 +8,7 @@
 #include "canvas/items/selection_item.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/items/text_item.h"
+#include "canvas/layers.h"
 #include "canvas/scene.h"
 #include "canvas/selection_model.h"
 #include "canvas/smart_edit_controller.h"
@@ -1377,6 +1378,7 @@ QGraphicsItem *CanvasView::text_switch_target(const QPointF &scene_pos, QGraphic
     auto *controller = smart_edit_controller.get();
     if (!controller) return nullptr;
     for (auto *item : canvas_scene->items(scene_pos)) {
+        if (canvas_scene->layers && canvas_scene->layers->covers(item)) break;
         if (item == editing_item) continue;
         if (!controller->can_select_item(item, modifiers)) continue;
         return dynamic_cast<TextItem *>(item) ? item : nullptr;

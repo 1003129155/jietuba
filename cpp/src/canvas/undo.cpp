@@ -1,4 +1,6 @@
 #include "canvas/undo.h"
+#include "canvas/layers.h"
+#include "canvas/scene.h"
 #include "core/logger.h"
 #include "canvas/items/arrow_item.h"
 #include "canvas/items/arrow_styled_item.h"
@@ -26,6 +28,10 @@ bool python_truth(const QVariant &v) {
     if (v.metaType().id() == QMetaType::QVariantList) return !v.toList().isEmpty();
     if (v.metaType().id() == QMetaType::QVariantMap) return !v.toMap().isEmpty();
     return numeric(v) ? v.toDouble() != 0 : true;
+}
+void enter_scene(QGraphicsScene *scene, QGraphicsItem *item) {
+    if (auto *canvas = dynamic_cast<CanvasScene *>(scene)) canvas->add_annotation(item);
+    else scene->addItem(item);
 }
 void restore_next(QGraphicsScene *scene, std::optional<int> next) { if (next) NumberSequence::set_next_number_and_refresh(scene, *next); }
 }
@@ -109,7 +115,7 @@ int NumberSequence::get_next_after_number_edit(QGraphicsScene *scene, NumberItem
 }
 AddItemCommand::AddItemCommand(QGraphicsScene *scene, ItemReference item, const QString &text) : QUndoCommand(text), scene_(scene), item_(std::move(item)) {}
 void AddItemCommand::undo() { if (auto *item = item_.get(); scene_ && item && item->scene() == scene_) scene_->removeItem(item); }
-void AddItemCommand::redo() { if (auto *item = item_.get(); scene_ && item && item->scene() != scene_) scene_->addItem(item); }
+void AddItemCommand::redo() { if (auto *item = item_.get(); scene_ && item && item->scene() != scene_) enter_scene(scene_, item); }
 AddNumberCommand::AddNumberCommand(QGraphicsScene *scene, ItemReference item, std::optional<int> before, std::optional<int> after, const QString &text)
     : AddItemCommand(scene, std::move(item), text), next_before_(before.value_or(NumberSequence::get_next_number(scene))) {
     auto *number = item_.as<NumberItem>(); const auto previous = next_before_ ? next_before_ : 1;
@@ -132,7 +138,9 @@ RemoveNumberAndRenumberCommand::RemoveNumberAndRenumberCommand(QGraphicsScene *s
     : RemoveItemCommand(scene, std::move(item), text), next_before_(NumberSequence::get_next_number(scene)) {
     std::vector<NumberItem *> remaining;
     const auto items = scene ? scene->items() : QList<QGraphicsItem *>{};
+    const auto *canvas = dynamic_cast<const CanvasScene *>(scene);
     for (auto *candidate : items) if (auto *number = dynamic_cast<NumberItem *>(candidate)) {
+        if (canvas && canvas->layers && !canvas->layers->can_edit(number)) continue;
         old_numbers_.push_back({ItemReference(number), std::max(1, number->number)});
         if (candidate != item_.get()) remaining.push_back(number);
     }
@@ -149,7 +157,7 @@ BatchRemoveCommand::BatchRemoveCommand(QGraphicsScene *scene, std::vector<ItemRe
     : QUndoCommand(text), scene_(scene), items_(std::move(items)), next_before_(before), has_numbers_(std::any_of(items_.begin(), items_.end(), [](const auto &item) { return item.template as<NumberItem>() != nullptr; })) {}
 void BatchRemoveCommand::undo() {
     const std::optional<int> next = has_numbers_ ? std::optional<int>(NumberSequence::get_next_number(scene_)) : std::nullopt;
-    for (const auto &reference : items_) if (auto *item = reference.get(); scene_ && item && item->scene() != scene_) scene_->addItem(item);
+    for (const auto &reference : items_) if (auto *item = reference.get(); scene_ && item && item->scene() != scene_) enter_scene(scene_, item);
     restore_next(scene_, next);
 }
 void BatchRemoveCommand::redo() {

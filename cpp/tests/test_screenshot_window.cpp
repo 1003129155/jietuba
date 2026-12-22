@@ -17,6 +17,7 @@
 #include "capture/msaa_element_finder.h"
 #include "capture/quick_capture_controller.h"
 #include "capture/window_finder.h"
+#include "collage/collage_window.h"
 #include "core/clipboard_utils.h"
 #include "ocr/ocr_manager.h"
 #include "ocr/ppocr_models.h"
@@ -1963,6 +1964,80 @@ private slots:
                 QVERIFY(!window->findChild<StandardDialog *>());
             }
         }
+    }
+
+    // The collage button ends the capture and puts the selection into the collage window, which stays open;
+    // nothing is copied and nothing is saved.
+    void theCollageButtonHandsTheSelectionToTheCollageWindow() {
+        if (auto *old = CollageWindow::existing()) delete old;
+        config_->set_screenshot_save_enabled(true);
+        QCOMPARE(toolbar_layout::SCREENSHOT.default_mode("collage"), toolbar_layout::MORE);
+        auto *window = open_with_selection();
+        QVERIFY(window->toolbar->collage_btn);
+        QApplication::clipboard()->clear();
+        window->toolbar->collage_btn->click();
+        QVERIFY(!window->session_active());
+        QTRY_VERIFY(CollageWindow::existing() && CollageWindow::existing()->isVisible());
+        auto *collage = CollageWindow::existing();
+        const auto &images = collage->document()->state().images;
+        QCOMPARE(images.size(), 1);
+        QVERIFY(images[0].pixels.width() >= 199 && images[0].pixels.height() >= 149);
+        QVERIFY(images[0].name.startsWith(i18n_tr("Screenshot", "CollageEntry")));
+        QVERIFY(saved_files().isEmpty());
+        // Closing an unsaved collage asks first; this test is not about that.
+        config_->set_collage_skipped_confirms({"close"});
+        collage->close();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!CollageWindow::existing());
+    }
+
+    // Alt+D does what the collage button does, but only once a selection is confirmed; the key is configurable
+    // and the old one stops working after a change.
+    void theCollageKeyAddsTheSelectionAndFollowsItsSetting() {
+        const auto close_collage = [this] {
+            if (auto *collage = CollageWindow::existing()) {
+                config_->set_collage_skipped_confirms({"close"});
+                collage->close();
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            }
+        };
+        close_collage();
+        QCOMPARE(config_->get_inapp_shortcut("inapp_collage"), QString("alt+d"));
+        // 没有选区：按了没有反应，截图继续。
+        auto *window = open();
+        QTest::keyClick(window, Qt::Key_D, Qt::AltModifier);
+        QVERIFY(window->session_active());
+        QVERIFY(!CollageWindow::existing());
+        window->cleanup_and_close();
+        // 有选区：结束截图，图进了拼图窗口，没有复制也没有保存。
+        config_->set_screenshot_save_enabled(true);
+        window = open_with_selection();
+        QApplication::clipboard()->clear();
+        QTest::keyClick(window, Qt::Key_D, Qt::AltModifier);
+        QVERIFY(!window->session_active());
+        QTRY_VERIFY(CollageWindow::existing() && CollageWindow::existing()->isVisible());
+        QCOMPARE(CollageWindow::existing()->document()->image_count(), 1);
+        QVERIFY(saved_files().isEmpty());
+        close_collage();
+        QVERIFY(!CollageWindow::existing());
+        // 改键后只认新的；清空后哪个都不认。
+        config_->set_inapp_shortcut("inapp_collage", "ctrl+f9");
+        window = open_with_selection();
+        QTest::keyClick(window, Qt::Key_D, Qt::AltModifier);
+        QVERIFY(window->session_active());
+        QVERIFY(!CollageWindow::existing());
+        QTest::keyClick(window, Qt::Key_F9, Qt::ControlModifier);
+        QVERIFY(!window->session_active());
+        QTRY_VERIFY(CollageWindow::existing());
+        close_collage();
+        config_->set_inapp_shortcut("inapp_collage", "");
+        window = open_with_selection();
+        QTest::keyClick(window, Qt::Key_F9, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_D, Qt::AltModifier);
+        QVERIFY(window->session_active());
+        QVERIFY(!CollageWindow::existing());
+        window->cleanup_and_close();
+        config_->set_inapp_shortcut("inapp_collage", "alt+d");
     }
 
     // Recognition, code scanning and screenshot translation close the capture and open their windows.

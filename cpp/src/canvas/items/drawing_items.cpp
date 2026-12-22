@@ -498,10 +498,6 @@ void NumberItem::apply_extras_state(const QVariantMap &state) {
     if (restyle) restyle_label();
     if (state.contains("label_text")) set_label(state.value("label_text").toString(), point(state.value("label_anchor")));
 }
-void NumberItem::copy_extras_from(const NumberItem &other) {
-    parked_arrow_tip_ = other.parked_arrow_tip_;
-    apply_extras_state(other.extras_state());
-}
 
 NumberLabel::NumberLabel(NumberItem *number) : QGraphicsTextItem(number), number_(number) {
     setFont(number->label_font());

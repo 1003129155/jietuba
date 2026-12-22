@@ -35,6 +35,7 @@ const std::vector<InAppKey> SCREENSHOT_KEYS = {
     {"inapp_translate", "Screenshot Translate", "shift+c"},
     {"inapp_text_recognize", "Recognize Text", "shift+t"},
     {"inapp_formula_recognize", "Recognize formula", ""},
+    {"inapp_collage", "Add to Collage", "alt+d"},
 };
 
 const std::vector<InAppKey> PIN_KEYS = {
@@ -96,6 +97,7 @@ const std::vector<GlobalRow> &GLOBAL_HOTKEY_ROWS() {
         {"translation", "translation_hotkey_edit", "Translation", FluentIcon::Language},
         {"screen_annotation", "screen_annotation_hotkey_edit", "Screen Annotation", FluentIcon::Brush},
         {"fullscreen_capture", "fullscreen_capture_hotkey_edit", "Full-Screen Capture", FluentIcon::FullScreen, true},
+        {"collage", "collage_hotkey_edit", "Collage", QStringLiteral("collage.svg")},
     };
     return rows;
 }
@@ -378,6 +380,7 @@ IconSource inapp_icon(const QString &cfg_key) {
         {"inapp_translate", FluentIcon::Language},
         {"inapp_text_recognize", QString::fromUtf8("文字识别.svg")},
         {"inapp_formula_recognize", QStringLiteral("formula.svg")},
+        {"inapp_collage", QStringLiteral("collage.svg")},
         {"inapp_tool_cursor", QString::fromUtf8("鼠标.svg")},
         {"inapp_tool_pen", QString::fromUtf8("画笔.svg")},
         {"inapp_tool_highlighter", QString::fromUtf8("荧光笔.svg")},

@@ -3,10 +3,12 @@
 #include "core/i18n.h"
 #include "core/installed_fonts.h"
 #include "core/platform_utils.h"
+#include "core/resource_manager.h"
 #include "core/theme.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
 #include "ui/color_picker_button.h"
+#include "ui/fluent_lite/fluent_lite.h"
 #include <QApplication>
 #include <QEnterEvent>
 #include <QHash>
@@ -87,14 +89,14 @@ void draw_panel_background(QPainter *painter, const QRectF &rect, double dpr) {
 QString rgba(const QColor &color) { return QString("rgba(%1, %2, %3, %4)").arg(color.red()).arg(color.green()).arg(color.blue()).arg(color.alpha()); }
 
 // Chevrons sit on the side next to the other button, so both meet at the pill's middle.
-QPixmap chevron_pixmap(int width, int height, bool up) {
+QPixmap chevron_pixmap(int width, int height, bool up, const QColor &color) {
     constexpr double ratio = 3.0;
     QPixmap pixmap(static_cast<int>(std::nearbyint(width * ratio)), static_cast<int>(std::nearbyint(height * ratio)));
     pixmap.setDevicePixelRatio(ratio);
     pixmap.fill(Qt::transparent);
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(QPen(CONTROL_SUB, scaled_f(1.4), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setPen(QPen(color, scaled_f(1.4), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     const double near_ = scaled_f(2.2), far_ = scaled_f(5.0);
     const double tip = up ? height - far_ : far_;
     const double base = up ? height - near_ : near_;
@@ -104,10 +106,10 @@ QPixmap chevron_pixmap(int width, int height, bool up) {
     return pixmap;
 }
 
-void paint_width_glyph(QPainter *painter, double x, double cy) {
+void paint_width_glyph(QPainter *painter, double x, double cy, const QColor &color) {
     // Three bars from thin to thick.
     painter->setPen(Qt::NoPen);
-    painter->setBrush(CONTROL_SUB);
+    painter->setBrush(color);
     const double width = scaled_f(12);
     const double heights[] = {1.2, 2.2, 3.4};
     for (int index = 0; index < 3; ++index) {
@@ -116,25 +118,83 @@ void paint_width_glyph(QPainter *painter, double x, double cy) {
     }
 }
 
-void paint_opacity_glyph(QPainter *painter, double x, double cy) {
+void paint_opacity_glyph(QPainter *painter, double x, double cy, const QColor &color) {
     // A circle filled on its left half.
     const double radius = scaled_f(5.4);
     const QPointF center(x + scaled_f(6), cy);
-    painter->setPen(QPen(CONTROL_SUB, scaled_f(1.4)));
+    painter->setPen(QPen(color, scaled_f(1.4)));
     painter->setBrush(Qt::NoBrush);
     painter->drawEllipse(center, radius, radius);
     QPainterPath half;
     half.moveTo(center.x(), center.y() - radius);
     half.arcTo(QRectF(center.x() - radius, center.y() - radius, radius * 2, radius * 2), 90, 180);
     half.closeSubpath();
-    painter->setBrush(CONTROL_SUB);
+    painter->setBrush(color);
     painter->drawPath(half);
 }
+
+constexpr const char *LOOK_PROPERTY = "_panel_look";
+constexpr const char *ICON_PROPERTY = "_panel_icon";
+constexpr const char *FLOATING_PROPERTY = "_panel_floating";
+constexpr double DOCKED_RADIUS = 6.0;
 }
+
+QColor PanelLook::accent_or_theme() const { return accent.value_or(accent_color()); }
+
+QColor PanelLook::checked_fill() const {
+    if (checked) return *checked;
+    QColor soft = accent_or_theme();
+    soft.setAlpha(76);
+    return soft;
+}
+
+PanelLook panel_look(const QWidget *widget) {
+    for (; widget; widget = widget->parentWidget())
+        if (const auto look = widget->property(LOOK_PROPERTY); look.isValid()) return look.value<PanelLook>();
+    return {};
+}
+
+void set_panel_look(QWidget *root, const PanelLook &look) { root->setProperty(LOOK_PROPERTY, QVariant::fromValue(look)); }
+
+QIcon panel_icon(const QString &svg_name, const PanelLook &look) {
+    const auto path = ResourceManager::get_icon_path(svg_name);
+    return look.docked ? tinted_icon(path, look.ink.name()) : ResourceManager::get_icon(path);
+}
+
+void set_panel_icon(QAbstractButton *button, const QString &svg_name) {
+    button->setProperty(ICON_PROPERTY, svg_name);
+    button->setIcon(panel_icon(svg_name, panel_look(button)));
+}
+
+void refresh_panel_icons(QWidget *panel) {
+    const auto look = panel_look(panel);
+    if (!look.docked) return;
+    for (auto *button : panel->findChildren<QAbstractButton *>())
+        if (const auto name = button->property(ICON_PROPERTY); name.isValid()) button->setIcon(panel_icon(name.toString(), look));
+}
+
+void paint_control_fill(QPainter *painter, const QWidget *control, const QRectF &rect) {
+    const auto look = panel_look(control);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(control->underMouse() ? look.fill_hover : look.fill);
+    const double radius = look.docked ? scaled_f(DOCKED_RADIUS) : rect.height() / 2;
+    painter->drawRoundedRect(rect, radius, radius);
+}
+
+void mark_floating_panel(QWidget *widget) { widget->setProperty(FLOATING_PROPERTY, true); }
 
 void paint_rounded_panel(QWidget *widget) {
     const int width = widget->width(), height = widget->height();
     if (width <= 0 || height <= 0) return;
+    if (const auto look = panel_look(widget); look.docked) {
+        if (!widget->property(FLOATING_PROPERTY).toBool()) return;
+        QPainter painter(widget);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(look.popup_border, 1.0));
+        painter.setBrush(look.popup);
+        painter.drawRoundedRect(QRectF(widget->rect()).adjusted(0.5, 0.5, -0.5, -0.5), scaled_f(8), scaled_f(8));
+        return;
+    }
     const double dpr = widget->devicePixelRatioF();
     const auto key = QString("%1|%2|%3|%4").arg(width).arg(height).arg(dpr).arg(scale_factor());
     auto cached_key = widget->property("_panel_background_key").toString();
@@ -177,18 +237,19 @@ void set_step_button_icon(QToolButton *button, const QString &direction) {
     // button height so stacked chevrons meet at the boundary.
     const int width = scaled(8), height = scaled(13);
     button->setArrowType(Qt::NoArrow);
-    button->setIcon(QIcon(chevron_pixmap(width, height, direction == "up")));
+    button->setIcon(QIcon(chevron_pixmap(width, height, direction == "up", panel_look(button).sub)));
     button->setIconSize(QSize(width, height));
 }
 
 void style_step_button(QToolButton *button, const QString &direction) {
     set_step_button_icon(button, direction);
+    const auto look = panel_look(button);
     apply_style_sheet(button, QString(".QToolButton { background: transparent; border: none; border-radius: %1px; }"
-                                      " .QToolButton:hover { background: rgba(15, 23, 42, 0.08); }").arg(scaled(4)));
+                                      " .QToolButton:hover { background: %2; }").arg(scaled(4)).arg(look.docked ? look.hover.name(QColor::HexArgb) : QString("rgba(15, 23, 42, 0.08)")));
 }
 
 void paint_line_style_preview(QPainter *painter, const QRectF &rect, const QVariant &style) {
-    QPen pen(CONTROL_INK, scaled_f(2.0), Qt::SolidLine, Qt::RoundCap);
+    QPen pen(painter->pen().color(), scaled_f(2.0), Qt::SolidLine, Qt::RoundCap);
     const auto value = style.toString();
     if (value == "dashed") {
         pen.setStyle(Qt::CustomDashLine);
@@ -204,16 +265,14 @@ void paint_line_style_preview(QPainter *painter, const QRectF &rect, const QVari
     painter->drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y));
 }
 
-QString combo_popup_qss() {
-    const auto accent = accent_color();
-    QColor handle = CONTROL_SUB, handle_hover = CONTROL_SUB;
+QString combo_popup_qss(const PanelLook &look) {
+    QColor handle = look.sub, handle_hover = look.sub;
     handle.setAlpha(110);
     handle_hover.setAlpha(170);
-    const auto accent_soft = QString("rgba(%1, %2, %3, 0.3)").arg(accent.red()).arg(accent.green()).arg(accent.blue());
     return QString(R"(
         QComboBox QAbstractItemView {
             border: 1px solid %1;
-            background: white;
+            background: %11;
             selection-background-color: %2;
             selection-color: %3;
             font-family: %4;
@@ -226,7 +285,7 @@ QString combo_popup_qss() {
             padding: %7px %8px;
             min-height: %9px;
             color: %3;
-            background: white;
+            background: %11;
         }
         QComboBox QAbstractItemView::item:hover {
             background-color: %10;
@@ -235,8 +294,8 @@ QString combo_popup_qss() {
             background-color: %2;
             color: %3;
         }
-    )").arg(rgba(DIVIDER_COLOR), accent_soft, CONTROL_INK.name(), CSS_FONT_FAMILY).arg(scaled(12)).arg(scaled(2)).arg(scaled(3)).arg(scaled(6)).arg(scaled(18))
-        .arg(rgba(CONTROL_FILL)) + QString(R"(
+    )").arg(rgba(look.divider), rgba(look.checked_fill()), look.ink.name(), CSS_FONT_FAMILY).arg(scaled(12)).arg(scaled(2)).arg(scaled(3)).arg(scaled(6)).arg(scaled(18))
+        .arg(rgba(look.fill), look.popup.name()) + QString(R"(
         QComboBox QAbstractItemView QScrollBar:vertical { background: transparent; width: %1px; margin: %2px 0; }
         QComboBox QAbstractItemView QScrollBar::handle:vertical { background: %3; border-radius: %4px; min-height: %5px; }
         QComboBox QAbstractItemView QScrollBar::handle:vertical:hover { background: %6; }
@@ -277,11 +336,9 @@ QString panel_menu_qss() {
         .arg(accent_soft).arg(CONTROL_SUB.name());
 }
 
-QString build_settings_panel_stylesheet(bool combo_enabled, const QString &, int combo_min_width, int combo_max_width, bool) {
+QString build_settings_panel_stylesheet(bool combo_enabled, const QString &, int combo_min_width, int combo_max_width, bool, const PanelLook &look) {
     const int font_px = scaled(12);
-    const auto accent = accent_color();
-    const auto accent_soft = QString("rgba(%1, %2, %3, 0.3)").arg(accent.red()).arg(accent.green()).arg(accent.blue());
-    const auto ink = CONTROL_INK.name();
+    const auto ink = look.ink.name();
     QString combo_block;
     if (combo_enabled) {
         combo_block = QString(R"(
@@ -306,7 +363,7 @@ QString build_settings_panel_stylesheet(bool combo_enabled, const QString &, int
                 height: 0px;
             }
         )").arg(scaled(PillComboBox::BASE_HEIGHT)).arg(scaled(combo_min_width)).arg(scaled(combo_max_width)).arg(CSS_FONT_FAMILY).arg(font_px).arg(ink) +
-                      combo_popup_qss();
+                      combo_popup_qss(look);
     }
     return QString(R"(
         QWidget {
@@ -323,10 +380,10 @@ QString build_settings_panel_stylesheet(bool combo_enabled, const QString &, int
             color: %5;
         }
         QPushButton:hover {
-            background-color: rgba(15, 23, 42, 0.06);
+            background-color: %10;
         }
         QPushButton:pressed {
-            background-color: rgba(15, 23, 42, 0.12);
+            background-color: %11;
         }
         QPushButton:checked {
             background-color: %6;
@@ -344,7 +401,7 @@ QString build_settings_panel_stylesheet(bool combo_enabled, const QString &, int
             border: none;
         }
         %9
-    )").arg(scaled(8)).arg(scaled(2)).arg(CSS_FONT_FAMILY).arg(font_px).arg(ink, accent_soft, rgba(DIVIDER_COLOR)).arg(scaled(3)).arg(combo_block);
+    )").arg(scaled(8)).arg(scaled(2)).arg(CSS_FONT_FAMILY).arg(font_px).arg(ink, rgba(look.checked_fill()), rgba(look.divider)).arg(scaled(3)).arg(combo_block, rgba(look.hover), rgba(look.pressed));
 }
 
 StepperWidget::StepperWidget(int value, int minimum, int maximum, const QString &suffix, QWidget *parent, const QString &glyph)
@@ -378,7 +435,7 @@ QRect StepperWidget::pill_rect() const {
 void StepperWidget::apply_scale_sizes() {
     QWidget::setFixedHeight(scaled(BASE_HEIGHT));
     set_own_style(label_, QString("background: transparent; color: %1; border: none; font-family: %2; font-size: %3px; font-weight: bold;")
-                              .arg(CONTROL_INK.name(), CSS_FONT_FAMILY).arg(scaled(12)));
+                              .arg(panel_look(this).ink.name(), CSS_FONT_FAMILY).arg(scaled(12)));
     style_step_button(up_btn_, "up");
     style_step_button(down_btn_, "down");
     layout_children();
@@ -405,12 +462,10 @@ void StepperWidget::paintEvent(QPaintEvent *) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const QRectF pill(pill_rect());
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(underMouse() ? CONTROL_FILL_HOVER : CONTROL_FILL);
-    const double radius = pill.height() / 2;
-    painter.drawRoundedRect(pill, radius, radius);
-    if (glyph_ == "width") paint_width_glyph(&painter, 0.0, pill.center().y());
-    else if (glyph_ == "opacity") paint_opacity_glyph(&painter, 0.0, pill.center().y());
+    paint_control_fill(&painter, this, pill);
+    const QColor sub = panel_look(this).sub;
+    if (glyph_ == "width") paint_width_glyph(&painter, 0.0, pill.center().y(), sub);
+    else if (glyph_ == "opacity") paint_opacity_glyph(&painter, 0.0, pill.center().y(), sub);
 }
 
 void StepperWidget::enterEvent(QEnterEvent *event) {
@@ -480,10 +535,9 @@ void PillComboBox::paintEvent(QPaintEvent *) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const QRectF r(rect());
-    const double radius = r.height() / 2;
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(underMouse() ? CONTROL_FILL_HOVER : CONTROL_FILL);
-    painter.drawRoundedRect(r, radius, radius);
+    const auto look = panel_look(this);
+    paint_control_fill(&painter, this, r);
+    painter.setPen(look.ink);
     const double arrow = scaled_f(BASE_ARROW_COLUMN);
     const auto content = r.adjusted(scaled_f(BASE_PADDING_LEFT), 0, -arrow, 0);
     const auto icon = currentIndex() >= 0 ? itemIcon(currentIndex()) : QIcon();
@@ -492,14 +546,13 @@ void PillComboBox::paintEvent(QPaintEvent *) {
     } else if (!icon.isNull()) {
         icon.paint(&painter, content.toRect(), Qt::AlignCenter);
     } else {
-        painter.setPen(CONTROL_INK);
         painter.setFont(font());
         const auto text = fontMetrics().elidedText(currentText(), Qt::ElideRight, static_cast<int>(content.width()));
         painter.drawText(content, static_cast<int>(text_alignment_ | Qt::AlignVCenter), text);
     }
     const double cx = r.right() - scaled_f(15.5), cy = r.center().y();
     const double dx = scaled_f(3.5), dy = scaled_f(1.8);
-    painter.setPen(QPen(CONTROL_SUB, scaled_f(1.4), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setPen(QPen(look.sub, scaled_f(1.4), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     const QPointF points[] = {{cx - dx, cy - dy}, {cx, cy + dy}, {cx + dx, cy - dy}};
     painter.drawPolyline(points, 3);
 }
@@ -556,9 +609,7 @@ void PillFrame::paintEvent(QPaintEvent *) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const QRectF r(rect());
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(underMouse() ? CONTROL_FILL_HOVER : CONTROL_FILL);
-    painter.drawRoundedRect(r, r.height() / 2, r.height() / 2);
+    paint_control_fill(&painter, this, r);
 }
 
 void PillFrame::enterEvent(QEnterEvent *event) {
@@ -598,19 +649,22 @@ void ColorSwatch::paintEvent(QPaintEvent *) {
     painter.setRenderHint(QPainter::Antialiasing);
     const auto center = QRectF(rect()).center();
     double radius = scaled_f(BASE_RADIUS);
+    const auto look = panel_look(this);
     if (selected_) {
         const double ring = radius + scaled_f(BASE_RING_GAP);
-        painter.setPen(QPen(accent_color(), scaled_f(2.0)));
+        painter.setPen(QPen(look.accent_or_theme(), scaled_f(2.0)));
         painter.setBrush(Qt::NoBrush);
         painter.drawEllipse(center, ring, ring);
     } else if (underMouse()) {
         const double ring = radius + scaled_f(2.5);
-        painter.setPen(QPen(QColor(15, 23, 42, 50), scaled_f(1.0)));
+        painter.setPen(QPen(look.docked ? look.sub : QColor(15, 23, 42, 50), scaled_f(1.0)));
         painter.setBrush(Qt::NoBrush);
         painter.drawEllipse(center, ring, ring);
     }
     if (isDown()) radius *= 0.9;
-    painter.setPen(QPen(QColor(0, 0, 0, color_.lightness() > 240 ? 56 : 36), 1));
+    QColor edge = look.docked ? look.ink : QColor(0, 0, 0);
+    edge.setAlpha(look.docked ? 72 : color_.lightness() > 240 ? 56 : 36);
+    painter.setPen(QPen(edge, 1));
     painter.setBrush(color_);
     painter.drawEllipse(center, radius, radius);
 }
@@ -647,6 +701,88 @@ QFrame *make_separator() {
     return line;
 }
 
+void PanelRowLayout::set_max_width(int width) {
+    if (max_width_ == width) return;
+    max_width_ = width;
+    invalidate();
+}
+
+QList<PanelRowLayout::Row> PanelRowLayout::rows(QList<QLayoutItem *> *dropped) const {
+    const auto is_separator = [](QLayoutItem *item) { return item->widget() && item->widget()->objectName() == "separator"; };
+    const auto margins = contentsMargins();
+    const int room = max_width_ - margins.left() - margins.right();
+    const auto width_of = [this](const QList<QLayoutItem *> &items) {
+        int width = items.isEmpty() ? 0 : -spacing();
+        for (auto *item : items) width += item->sizeHint().width() + spacing();
+        return width;
+    };
+    QList<QList<QLayoutItem *>> lines{{}};
+    for (int i = 0; i < count(); ++i) {
+        auto *item = itemAt(i);
+        if (item->isEmpty()) continue;
+        lines.last().append(item);
+        if (lines.last().size() == 1 || width_of(lines.last()) <= room) continue;
+        // Everything after the last separator moves down together; without one, just this control.
+        auto &line = lines.last();
+        qsizetype at = line.size() - 1;
+        for (qsizetype j = line.size() - 1; j > 0; --j)
+            if (is_separator(line[j])) {
+                at = j;
+                break;
+            }
+        auto next = line.mid(at);
+        line.resize(at);
+        lines.append(next);
+    }
+    QList<Row> result;
+    for (auto line : lines) {
+        for (const bool front : {true, false})
+            while (!line.isEmpty() && is_separator(front ? line.first() : line.last())) {
+                if (dropped) dropped->append(front ? line.first() : line.last());
+                if (front) line.removeFirst();
+                else line.removeLast();
+            }
+        if (line.isEmpty()) continue;
+        int height = 0;
+        for (auto *item : line)
+            if (!is_separator(item)) height = std::max(height, item->sizeHint().height());
+        result.append({line, QSize(width_of(line), height)});
+    }
+    return result;
+}
+
+QSize PanelRowLayout::sizeHint() const {
+    if (!wraps()) return QHBoxLayout::sizeHint();
+    const auto margins = contentsMargins();
+    QSize size(0, -spacing());
+    for (const auto &row : rows()) size = QSize(std::max(size.width(), row.size.width()), size.height() + row.size.height() + spacing());
+    return size.grownBy(margins);
+}
+
+QSize PanelRowLayout::minimumSize() const { return wraps() ? sizeHint() : QHBoxLayout::minimumSize(); }
+
+void PanelRowLayout::setGeometry(const QRect &rect) {
+    if (!wraps()) {
+        QHBoxLayout::setGeometry(rect);
+        return;
+    }
+    QLayout::setGeometry(rect);
+    const QRect area = rect.marginsRemoved(contentsMargins());
+    QList<QLayoutItem *> dropped;
+    int y = area.top();
+    for (const auto &row : rows(&dropped)) {
+        int x = area.left();
+        for (auto *item : row.items) {
+            const int width = item->sizeHint().width();
+            item->setGeometry(QRect(x, y, width, row.size.height()));
+            x += width + spacing();
+        }
+        y += row.size.height() + spacing();
+    }
+    // Out of the panel rather than hidden: visibility belongs to the panel itself.
+    for (auto *item : dropped) item->setGeometry(QRect(-item->sizeHint().width() - 1, 0, item->sizeHint().width(), 1));
+}
+
 QPoint popup_position(QWidget *panel, QWidget *anchor, QWidget *popup) {
     const int gap = scaled(4);
     const QRect panel_rect(panel->mapToGlobal(QPoint(0, 0)), panel->size());
@@ -674,6 +810,7 @@ HoverPopup::HoverPopup(QWidget *parent) : QWidget(parent) {
     setAttribute(Qt::WA_TranslucentBackground, true);
     setFocusPolicy(Qt::NoFocus);
     setObjectName("HoverPopup");
+    mark_floating_panel(this);
     keep_system_frame_off(this);
     HoverPopup::apply_scale();
     close_timer_.setSingleShot(true);
@@ -723,7 +860,7 @@ void BaseSettingsPanel::paintEvent(QPaintEvent *) { paint_rounded_panel(this); }
 
 void BaseSettingsPanel::init_ui() {
     current_size = size_default();
-    auto *layout = new QHBoxLayout(this);
+    auto *layout = new PanelRowLayout(this);
     build_size_and_opacity(layout);
     layout->addWidget(make_separator());
     layout->addWidget(build_color_row());
@@ -769,6 +906,7 @@ void BaseSettingsPanel::apply_scale() {
     // Only display sizes change; values, colours and tool state stay.
     setStyleSheet(build_stylesheet());
     apply_scale_sizes();
+    refresh_panel_icons(this);
     adjustSize();
     update();
 }

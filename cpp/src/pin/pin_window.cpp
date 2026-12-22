@@ -3,6 +3,7 @@
 #include "canvas/items/background_item.h"
 #include "canvas/selection_model.h"
 #include "canvas/smart_erase_wait.h"
+#include "collage/collage_entry.h"
 #include "core/clipboard_utils.h"
 #include "core/folder_drop.h"
 #include "core/i18n.h"
@@ -1666,6 +1667,10 @@ void PinWindow::copy_to_clipboard() {
 
 void PinWindow::copy_image() {
     when_pixels_ready([this] { with_edit_paused([this] { deliver_image_async(get_current_image()); }); });
+}
+
+void PinWindow::add_to_collage() {
+    when_pixels_ready([this] { with_edit_paused([this] { collage_entry::add_image(get_current_image(), collage_entry::Source::Pin); }); });
 }
 
 void PinWindow::copy_plain_text() {

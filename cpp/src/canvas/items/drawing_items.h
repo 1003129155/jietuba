@@ -212,7 +212,9 @@ public:
     // Pointer and label, for undo snapshots; apply takes only the keys present.
     QVariantMap extras_state() const;
     void apply_extras_state(const QVariantMap &);
-    void copy_extras_from(const NumberItem &);
+    // Where toggle_arrow turns the pointer back on.
+    const std::optional<QPointF> &parked_arrow_tip() const { return parked_arrow_tip_; }
+    void set_parked_arrow_tip(const std::optional<QPointF> &tip) { parked_arrow_tip_ = tip; }
     bool hover_allowed() const { return can_show_hover(); }
     QCursor label_hover_cursor() const { return hover_cursor(); }
 protected:

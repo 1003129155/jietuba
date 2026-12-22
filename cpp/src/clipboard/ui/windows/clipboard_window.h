@@ -146,6 +146,8 @@ public:
     void on_paste_item(qint64 item_id);
     void paste_selected(bool plain_text = false);
     void create_pin_window(qint64 item_id);
+    // The images among these rows, in the order a multi-paste uses, go into the collage window.
+    void add_items_to_collage(const QList<qint64> &item_ids);
     void quick_edit_item(qint64 item_id);
     void show_item_context_menu(qint64 item_id, const QPoint &pos);
     // Drags the row, or every marked row when it is marked, out of the window; copy only.

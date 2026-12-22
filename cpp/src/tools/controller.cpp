@@ -1,4 +1,6 @@
 #include "tools/controller.h"
+#include "canvas/layers.h"
+#include "canvas/scene.h"
 #include "core/logger.h"
 #include <exception>
 
@@ -52,8 +54,11 @@ void ToolController::activate(const QString &tool_id) {
 }
 
 bool ToolController::on_press(const QPointF &pos, Qt::MouseButton button) {
-    if (current_tool) return current_tool->on_press(pos, button, ctx);
-    return false;
+    if (!current_tool) return false;
+    if (auto *layers = ctx.scene ? ctx.scene->layers : nullptr; layers && button == Qt::LeftButton && current_tool->id() != "cursor" && !is_placing()
+        && !layers->begin_stroke(current_tool->id() == "eraser"))
+        return false;
+    return current_tool->on_press(pos, button, ctx);
 }
 
 void ToolController::on_move(const QPointF &pos) {

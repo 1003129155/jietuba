@@ -44,6 +44,12 @@ const AnnotationInfo *annotation_info(const QGraphicsItem *item) {
     return drawing ? &annotation_info(drawing->annotation_kind()) : nullptr;
 }
 
+const AnnotationInfo *annotation_info(const QString &name) {
+    for (const auto &info : ANNOTATIONS)
+        if (name == QLatin1String(info.name)) return &info;
+    return nullptr;
+}
+
 bool draws_freehand(const QString &tool_id, const QString &draw_mode) {
     bool has_freehand_mode = false;
     for (const auto &info : ANNOTATIONS) {

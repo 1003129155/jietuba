@@ -129,6 +129,9 @@ const QList<ItemMenuSpec> &item_menu_specs() {
         pin.predicate = [](const ItemMenuState &state) { return state.is_image_item() || is_text_item(state) || state.is_file_item(); };
         pin.enabled_builder = [](const ItemMenuState &state) { return can_pin(state.clipboard_item); };
         list.append(pin);
+        ItemMenuSpec collage{"add_to_collage", "Add to Collage"};
+        collage.predicate = [](const ItemMenuState &state) { return state.is_image_item(); };
+        list.append(collage);
         ItemMenuSpec save{"save_image_as", "Save as"};
         save.predicate = [](const ItemMenuState &state) { return state.is_image_item(); };
         list.append(save);
@@ -273,6 +276,7 @@ std::optional<ContextMenuData> ClipboardContextMenuController::build_marked_cont
     if (kinds == QSet<QString>{"image"}) {
         actions.append(entry("Stitch Vertically and Paste", "paste_marked_vertical"));
         actions.append(entry("Stitch Horizontally and Paste", "paste_marked_horizontal"));
+        actions.append(entry("Add to Collage", "add_to_collage_marked"));
     } else {
         actions.append(entry("Paste Selected", "paste_marked"));
         if (kinds.contains("text") || kinds.contains("file")) actions.append(entry("Paste Selected as Plain Text", "paste_marked_plain"));

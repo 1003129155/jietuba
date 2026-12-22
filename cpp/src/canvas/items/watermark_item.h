@@ -86,7 +86,7 @@ void paint_watermark(QPainter *painter, const QRectF &rect, const QString &text,
 // Returns a watermarked copy; the original is left untouched.
 QImage apply_watermark(const QImage &image, const QString &text, const WatermarkStyle &style);
 
-// The single watermark of a scene, always covering that scene's selection.
+// The single watermark of a scene, or of each layer of a layered canvas, always covering that scene's selection.
 // Time placeholders expand at created_at, fixed when the watermark is applied.
 // Not hit-testable: clicks, hover and the eraser fall through to annotations.
 class WatermarkItem : public QGraphicsItem, public TrackedItem {
@@ -94,6 +94,7 @@ public:
     // Above text (30), below the selection item (101).
     static constexpr qreal Z_VALUE = 50;
     WatermarkItem(const QString &template_text, const WatermarkStyle &style, const QDateTime &created_at = QDateTime());
+    // On a canvas with layers, the one on the layer new annotations join.
     static WatermarkItem *find(QGraphicsScene *scene);
     QString template_text() const { return template_; }
     QDateTime created_at() const { return created_at_; }

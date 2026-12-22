@@ -2,8 +2,8 @@
 #include "canvas/items/drawing_items.h"
 
 namespace jietuba {
-// One translucent black curtain for the whole scene with every spotlight cut
-// out of it, so overlapping spotlights do not darken each other. Holes are
+// One translucent black curtain for the whole scene, or for each layer of a layered
+// canvas, with every spotlight of its own cut out of it, so overlapping spotlights do not darken each other. Holes are
 // looked up at paint time; Qt repaints the curtain wherever a hole repaints.
 // Vector paths rather than a full-screen bitmap keep 4K scenes cheap.
 class SpotlightCurtain : public QGraphicsItem {
@@ -12,9 +12,11 @@ public:
     static constexpr qreal Z_VALUE = 6;
     static constexpr qreal DEFAULT_DARKNESS = .7;
     SpotlightCurtain();
-    static SpotlightCurtain *find(QGraphicsScene *scene);
+    static SpotlightCurtain *find(QGraphicsScene *scene, quint64 layer = 0);
     // Created on first use, so capture and pin scenes need no wiring.
-    static SpotlightCurtain *of(QGraphicsScene *scene);
+    static SpotlightCurtain *of(QGraphicsScene *scene, quint64 layer = 0);
+    // Call before the scene rect, which the curtain fills, changes.
+    void prepare_scene_rect_change() { prepareGeometryChange(); }
     QRectF boundingRect() const override;
     void paint(QPainter *, const QStyleOptionGraphicsItem *, QWidget * = nullptr) override;
 };
@@ -32,6 +34,8 @@ public:
     // Opacity is the darkness of the shared curtain; holes have no stroke width.
     bool set_visual_opacity(qreal opacity) override;
     std::optional<qreal> get_visual_opacity() const override;
+    // Sets the curtain's darkness once, when the hole first enters a scene.
+    void set_darkness_on_entry(qreal darkness) { darkness_on_entry_ = darkness; }
     std::optional<qreal> get_stroke_width() const override { return std::nullopt; }
     void set_stroke_width(qreal) override {}
     bool scale_stroke_width(qreal) override { return false; }
@@ -41,5 +45,10 @@ public:
     std::optional<QString> get_line_style() const override { return std::nullopt; }
 protected:
     QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
+private:
+    std::optional<qreal> darkness_on_entry_;
+    // The curtain's darkness when the hole last left a scene. A layered canvas drops the curtain of a
+    // removed layer; undo brings the hole back to a new one.
+    std::optional<qreal> darkness_left_;
 };
 }

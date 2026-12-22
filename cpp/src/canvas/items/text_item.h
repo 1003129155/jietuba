@@ -13,10 +13,11 @@ namespace jietuba {
 QPainterPath text_glyph_path(const QGraphicsTextItem &item);
 // Explicit scene dependency for focus-out commit/delete. CanvasScene owns the
 // actual undo stack; this adapter never creates a substitute stack per item.
+class CommandUndoStack;
 class TextUndoContext {
 public:
     virtual ~TextUndoContext() = default;
-    virtual QUndoStack *text_undo_stack() const = 0;
+    virtual CommandUndoStack *text_undo_stack() const = 0;
 };
 class TextItem : public QGraphicsTextItem, public DrawingItemMixin {
 public:

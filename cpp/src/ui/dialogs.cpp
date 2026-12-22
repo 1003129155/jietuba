@@ -75,6 +75,12 @@ std::pair<QString, QString> get_save_file_name(QWidget *parent, const QString &c
     return run_file_dialog(dialog);
 }
 
+bool confirm_replace_file(QWidget *parent, const QString &path) {
+    const QFileInfo target(path);
+    if (!target.exists()) return true;
+    return show_confirm_dialog(parent, i18n_tr("Replace File", "SaveImageDialog"), i18n_tr("%1 already exists.\nReplace it?", "SaveImageDialog").arg(target.fileName()));
+}
+
 QString get_existing_directory(QWidget *parent, const QString &caption, const QString &directory) {
     auto *dialog = new QFileDialog(parent, caption, directory);
     dialog->setFileMode(QFileDialog::Directory);

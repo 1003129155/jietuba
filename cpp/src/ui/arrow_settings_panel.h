@@ -13,7 +13,8 @@ QSize preview_size();
 QSize preview_row_size();
 // Paints a real ArrowItem, so previews can never drift from the drawn shapes.
 QPixmap render_arrow_style_preview(const QString &style, const QColor &ink, const QSize &size, double ratio = 1.0);
-QIcon arrow_style_icon(const QString &style, double ratio = 2.0);
+// Neutral ink by default: a style picker, not a colour picker; light colours would vanish on white.
+QIcon arrow_style_icon(const QString &style, double ratio = 2.0, const QColor &ink = PanelLook().preview);
 
 // Centres the preview in each popup row; Qt would push an icon-only item to the left.
 class StylePreviewDelegate : public QStyledItemDelegate {

@@ -3,6 +3,7 @@
 #include "canvas/items/arrow_styled_item.h"
 #include "canvas/items/background_item.h"
 #include "canvas/items/drawing_items.h"
+#include "canvas/items/item_clone.h"
 #include "canvas/items/line_item.h"
 #include "canvas/items/polyline_item.h"
 #include <QInputMethodEvent>
@@ -2599,12 +2600,21 @@ private slots:
         NumberItem source(2, QPointF(0, 0), 20.0, RED);
         source.set_arrow_tip(QPointF(0, 70));
         source.set_label("here", QPointF(30, -5));
-        NumberItem copy(2, QPointF(50, 50), 20.0, RED);
-        copy.copy_extras_from(source);
+        std::unique_ptr<QGraphicsItem> cloned(clone_graphics_item(&source));
+        auto &copy = dynamic_cast<NumberItem &>(*cloned);
         QCOMPARE(copy.arrow_tip(), std::optional<QPointF>(QPointF(0, 70)));
         QCOMPARE(copy.label_text(), QString("here"));
         QCOMPARE(copy.label()->anchor(), QPointF(30, -5));
         QCOMPARE(copy.label()->parentItem(), &copy);
+    }
+
+    void aNumbersLabelStaysOnItsAnchorWhenItsSizeChanges() {
+        NumberItem number(1, QPointF(0, 0), 20.0, RED);
+        number.set_label("note", QPointF(30, -5));
+        const auto middle = [&number] { return number.label()->mapRectToParent(number.label()->boundingRect()).center().y(); };
+        QCOMPARE(middle(), -5.0);
+        number.apply_extras_state({{"label_size", 4}});
+        QCOMPARE(middle(), -5.0);
     }
 
     void hoveringAHandleChangesTheCursor() {

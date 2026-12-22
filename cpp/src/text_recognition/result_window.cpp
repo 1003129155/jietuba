@@ -1046,13 +1046,8 @@ void TextRecognitionWindow::export_as(result_export::Format format) {
     // The window may have been closed while the dialog was open.
     if (!self || path.isEmpty()) return;
     if (!path.endsWith(extension, Qt::CaseInsensitive)) {
-        // The save dialog only checked the name before the extension was added.
         path += extension;
-        const QFileInfo target(path);
-        if (target.exists()) {
-            const QString message = i18n_tr("%1 already exists.\nReplace it?", "SaveImageDialog").arg(target.fileName());
-            if (!show_confirm_dialog(this, i18n_tr("Replace File", "SaveImageDialog"), message) || !self) return;
-        }
+        if (!confirm_replace_file(this, path) || !self) return;
     }
     export_to(format, path);
 }

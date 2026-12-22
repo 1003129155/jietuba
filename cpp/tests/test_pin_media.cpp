@@ -768,6 +768,39 @@ private slots:
         QCOMPARE(pins().size(), 1);
     }
 
+    void pinImageSaysWhetherAPinWasMade() {
+        QImage image(40, 30, QImage::Format_RGB32);
+        image.fill(Qt::green);
+        QVERIFY(!clipboard::pin_image(QImage()));
+        QVERIFY(pins().isEmpty());
+        auto *first = clipboard::pin_image(image);
+        QVERIFY(first);
+        QCOMPARE(pins().size(), 1);
+        // 同一张图再钉：指给已有的那个，不新开。
+        QCOMPARE(clipboard::pin_image(image), first);
+        QVERIFY(first->shaking());
+        QCOMPARE(pins().size(), 1);
+        // 关掉「提示重复」后每次都是新的。
+        config_->set_pin_point_out_repeats(false);
+        auto *second = clipboard::pin_image(image);
+        QVERIFY(second);
+        QVERIFY(second != first);
+        QCOMPARE(pins().size(), 2);
+    }
+
+    void pinImageReturnsNothingWhenTheSmallPinIsDeclined() {
+        QImage tiny(29, 60, QImage::Format_RGB32);
+        tiny.fill(Qt::green);
+        small_pin_answer_ = false;
+        QVERIFY(!clipboard::pin_image(tiny));
+        QCOMPARE(small_pin_asked_, 1);
+        QVERIFY(pins().isEmpty());
+        small_pin_answer_ = true;
+        QVERIFY(clipboard::pin_image(tiny));
+        QCOMPARE(small_pin_asked_, 2);
+        QCOMPARE(pins().size(), 1);
+    }
+
     void aRepeatShakesThePinShowingItInstead() {
         QImage image(40, 30, QImage::Format_RGB32);
         image.fill(Qt::green);

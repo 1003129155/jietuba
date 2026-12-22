@@ -79,9 +79,8 @@ void WatermarkTextField::paintEvent(QPaintEvent *) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const QRectF rect(this->rect());
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(underMouse() ? CONTROL_FILL_HOVER : CONTROL_FILL);
-    painter.drawRoundedRect(rect, rect.height() / 2, rect.height() / 2);
+    const auto look = panel_look(this);
+    paint_control_fill(&painter, this, rect);
     const auto clear = clear_rect();
     const double right = !template_.isEmpty() ? clear.left() - scaled_f(4) : rect.right() - scaled_f(BASE_PADDING);
     QRectF content(rect.left() + scaled_f(BASE_PADDING), rect.top(), 0, rect.height());
@@ -90,15 +89,15 @@ void WatermarkTextField::paintEvent(QPaintEvent *) {
     auto text = text_;
     text.replace("\n", "  ");
     painter.setFont(font());
-    painter.setPen(!text.isEmpty() ? CONTROL_INK : CONTROL_SUB);
+    painter.setPen(!text.isEmpty() ? look.ink : look.sub);
     const auto shown = fontMetrics().elidedText(!text.isEmpty() ? text : wm_tr("Input watermark"), Qt::ElideRight, static_cast<int>(content.width()));
     painter.drawText(content, Qt::AlignLeft | Qt::AlignVCenter, shown);
     if (!template_.isEmpty()) {
         const bool hovered = clear.contains(QPointF(mapFromGlobal(cursor().pos())));
         painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(CONTROL_SUB.red(), CONTROL_SUB.green(), CONTROL_SUB.blue(), hovered ? 200 : 120));
+        painter.setBrush(QColor(look.sub.red(), look.sub.green(), look.sub.blue(), hovered ? 200 : 120));
         painter.drawEllipse(clear);
-        painter.setPen(QPen(QColor("white"), scaled_f(1.4), Qt::SolidLine, Qt::RoundCap));
+        painter.setPen(QPen(look.popup, scaled_f(1.4), Qt::SolidLine, Qt::RoundCap));
         const auto c = clear.center();
         const double d = clear.width() * 0.2;
         painter.drawLine(QPointF(c.x() - d, c.y() - d), QPointF(c.x() + d, c.y() + d));
@@ -199,19 +198,21 @@ void WatermarkStylePopup::apply_scale() {
     adjustSize();
 }
 
-QString WatermarkStylePopup::controls_qss() {
-    const auto accent = accent_color().name();
-    const QString groove = "rgba(15, 23, 42, 0.12)";
-    const auto ink = CONTROL_INK.name();
+QString WatermarkStylePopup::controls_qss() const {
+    const auto look = panel_look(this);
+    const auto accent = look.accent_or_theme().name();
+    const QString groove = look.pressed.name(QColor::HexArgb);
+    const auto ink = look.ink.name();
+    const QString faint = QString("rgba(%1, %2, %3, 0.4)").arg(look.ink.red()).arg(look.ink.green()).arg(look.ink.blue());
     const QString buttons = QString(R"(
         QPushButton#GridLineButton { background: %1; color: %2; border: none; border-radius: %3px; padding: %4px %5px; font-size: %6px; }
         QPushButton#GridLineButton:hover { background: %7; }
         QPushButton#GridLineButton:checked { background: %8; color: white; }
-        QPushButton#GridLineButton:disabled { color: rgba(42, 50, 67, 0.4); }
-        QPushButton#GridLineButton:checked:disabled { background: %9; color: rgba(42, 50, 67, 0.4); }
+        QPushButton#GridLineButton:disabled { color: %10; }
+        QPushButton#GridLineButton:checked:disabled { background: %9; color: %10; }
         )")
-        .arg(CONTROL_FILL.name(QColor::HexArgb)).arg(ink).arg(scaled(6)).arg(scaled(3)).arg(scaled(6)).arg(scaled(12))
-        .arg(CONTROL_FILL_HOVER.name(QColor::HexArgb)).arg(accent).arg(groove);
+        .arg(look.fill.name(QColor::HexArgb)).arg(ink).arg(scaled(6)).arg(scaled(3)).arg(scaled(6)).arg(scaled(12))
+        .arg(look.fill_hover.name(QColor::HexArgb)).arg(accent).arg(groove).arg(faint);
     return QString(R"(
         QLabel { color: %1; background: transparent; font-size: %2px; }
         QSlider { background: transparent; min-height: %3px; }
@@ -224,9 +225,9 @@ QString WatermarkStylePopup::controls_qss() {
         }
         QSlider::handle:horizontal:hover { border-color: %7; }
         QSlider::groove:horizontal:disabled, QSlider::sub-page:horizontal:disabled { background: %5; }
-        QLabel:disabled { color: rgba(42, 50, 67, 0.4); }
+        QLabel:disabled { color: %11; }
         )")
-        .arg(ink).arg(scaled(12)).arg(scaled(20)).arg(scaled(4)).arg(groove).arg(scaled(2)).arg(accent).arg(scaled(12)).arg(-scaled(4)).arg(scaled(6))
+        .arg(ink).arg(scaled(12)).arg(scaled(20)).arg(scaled(4)).arg(groove).arg(scaled(2)).arg(accent).arg(scaled(12)).arg(-scaled(4)).arg(scaled(6)).arg(faint)
         + buttons;
 }
 
@@ -279,7 +280,7 @@ void WatermarkStylePopup::retranslate() {
 
 WatermarkSettingsPanel::WatermarkSettingsPanel(QWidget *parent) : QWidget(parent) {
     setAttribute(Qt::WA_TranslucentBackground);
-    auto *layout = new QHBoxLayout(this);
+    auto *layout = new PanelRowLayout(this);
     text_field = new WatermarkTextField;
     connect(text_field, &WatermarkTextField::clicked, this, &WatermarkSettingsPanel::text_edit_requested);
     connect(text_field, &WatermarkTextField::cleared, this, &WatermarkSettingsPanel::text_cleared);
@@ -291,7 +292,7 @@ WatermarkSettingsPanel::WatermarkSettingsPanel(QWidget *parent) : QWidget(parent
     connect(layout_combo, &QComboBox::currentIndexChanged, this, [this](int) { on_layout_changed(); });
     layout->addWidget(layout_combo);
     style_button = new QPushButton;
-    style_button->setIcon(ResourceManager::get_icon(ResourceManager::get_icon_path(QString::fromUtf8("颜色设置.svg"))));
+    set_panel_icon(style_button, QString::fromUtf8("颜色设置.svg"));
     style_button->setToolTip(wm_tr("Watermark Style"));
     style_button->setFocusPolicy(Qt::NoFocus);
     style_button->setAttribute(Qt::WA_Hover, true);
@@ -310,7 +311,7 @@ void WatermarkSettingsPanel::paintEvent(QPaintEvent *) { paint_rounded_panel(thi
 
 void WatermarkSettingsPanel::apply_scale() {
     // The two combos have different fixed widths; a width cap in the stylesheet would override them.
-    setStyleSheet(build_settings_panel_stylesheet(true, "1px", 0, 2000, true));
+    setStyleSheet(build_settings_panel_stylesheet(true, "1px", 0, 2000, true, panel_look(this)));
     const int mh = scaled(BASE_MARGIN_H), mv = scaled(BASE_MARGIN_V);
     layout()->setContentsMargins(mh, mv, mh, mv);
     layout()->setSpacing(scaled(BASE_SPACING));
@@ -324,7 +325,8 @@ void WatermarkSettingsPanel::apply_scale() {
     style_button->setStyleSheet(QString("QPushButton { padding: 0px; border: none; border-radius: %1px; background: transparent; }"
                                         "QPushButton:hover { background: %2; }")
                                     .arg(scaled(6))
-                                    .arg(CONTROL_FILL_HOVER.name(QColor::HexArgb)));
+                                    .arg(panel_look(this).fill_hover.name(QColor::HexArgb)));
+    refresh_panel_icons(this);
     if (style_popup_) style_popup_->apply_scale();
     adjustSize();
     update();

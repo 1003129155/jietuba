@@ -1,7 +1,10 @@
 #pragma once
+#include <QAbstractButton>
 #include <QColor>
 #include <QComboBox>
 #include <QFrame>
+#include <QIcon>
+#include <QMetaType>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPen>
@@ -28,6 +31,8 @@ inline const QColor TOOLBAR_GRIP_DOT(0x5F, 0x63, 0x68);
 // and its "..." popup. Drawn into a pixmap cached on the widget and redrawn
 // only when size, DPR or UI scale changes. Corners stay transparent through WA_TranslucentBackground.
 void paint_rounded_panel(QWidget *widget);
+// A popup keeps a background of its own where the look is docked.
+void mark_floating_panel(QWidget *widget);
 // For panels that are top-level windows: keeps the Windows 11 rounded frame, its
 // grey outline and shadow off every time the window shows.
 void keep_system_frame_off(QWidget *window);
@@ -41,18 +46,45 @@ inline const QColor DIVIDER_COLOR = QColor(15, 23, 42, 30);
 
 // The theme colour for selected states; user configurable.
 QColor accent_color();
+
+// Colours of a toolbar, its settings panels and their popups. By default the fixed light look above, made to
+// float over any picture; a window that docks them into its own chrome gives them its colours instead.
+struct PanelLook {
+    // Part of a window: the bar and the panels paint no background, and value controls are rounded boxes, not pills.
+    bool docked = false;
+    QColor ink = CONTROL_INK, sub = CONTROL_SUB;
+    // Neutral ink of the style previews.
+    QColor preview = QColor("#444444");
+    QColor fill = CONTROL_FILL, fill_hover = CONTROL_FILL_HOVER, divider = DIVIDER_COLOR;
+    QColor hover = CONTROL_FILL, pressed = DIVIDER_COLOR;
+    // Left out where the theme colour, which can change at any time, applies.
+    std::optional<QColor> accent, checked;
+    QColor popup = QColor("white"), popup_border = DIVIDER_COLOR;
+    QColor accent_or_theme() const;
+    QColor checked_fill() const;
+};
+// The look given to widget or its nearest ancestor, across windows; the default look when none was.
+PanelLook panel_look(const QWidget *widget);
+// Applies to every panel under root. Panels already built take it with their next apply_scale.
+void set_panel_look(QWidget *root, const PanelLook &look);
+// An icon button of a panel: the picture's own colours, or the ink of a docked look.
+void set_panel_icon(QAbstractButton *button, const QString &svg_name);
+void refresh_panel_icons(QWidget *panel);
+QIcon panel_icon(const QString &svg_name, const PanelLook &look);
+// The box behind a value control.
+void paint_control_fill(QPainter *painter, const QWidget *control, const QRectF &rect);
 void set_step_button_icon(QToolButton *button, const QString &direction);
 void style_step_button(QToolButton *button, const QString &direction);
-// Collapsed line-style combo preview: one 2 px line, dashed by style.
+// Collapsed line-style combo preview: one 2 px line in the painter's pen colour, dashed by style.
 void paint_line_style_preview(QPainter *painter, const QRectF &rect, const QVariant &style);
-// A combo's drop-down list: white rows, in the panel font. Panels give their own combos fixed sizes
+// A combo's drop-down list: rows on the popup colour, in the panel font. Panels give their own combos fixed sizes
 // with only this; build_settings_panel_stylesheet adds it with its combo sizing.
-QString combo_popup_qss();
+QString combo_popup_qss(const PanelLook &look = {});
 // A menu opened from a panel: white rows like its combo lists, in the panel font.
 QString panel_menu_qss();
 // Settings panel style. Widths are 100% base values, scaled now; call again after a scale change.
 QString build_settings_panel_stylesheet(bool combo_enabled = false, const QString &combo_padding = "2px 8px 2px 4px",
-                                        int combo_min_width = 32, int combo_max_width = 90, bool combo_padding_compact = false);
+                                        int combo_min_width = 32, int combo_max_width = 90, bool combo_padding_compact = false, const PanelLook &look = {});
 
 // Pill-shaped number control with an optional leading glyph ("width" or "opacity"),
 // up/down chevrons and wheel support.
@@ -169,6 +201,28 @@ public:
 
 inline const QStringList PRESET_COLORS = {"#FF0000", "#FFFF00", "#00FF00", "#0000FF", "#000000", "#FFFFFF"};
 QFrame *make_separator();
+// The row a settings panel puts its controls in. Given a width limit it wraps onto more rows, breaking at a
+// separator where it can; without one it is a plain row.
+class PanelRowLayout : public QHBoxLayout {
+public:
+    using QHBoxLayout::QHBoxLayout;
+    void set_max_width(int width);
+    // The width of everything in one row.
+    int natural_width() const { return QHBoxLayout::sizeHint().width(); }
+    QSize sizeHint() const override;
+    QSize minimumSize() const override;
+    void setGeometry(const QRect &rect) override;
+
+private:
+    struct Row {
+        QList<QLayoutItem *> items;
+        QSize size;
+    };
+    bool wraps() const { return max_width_ > 0 && natural_width() > max_width_; }
+    // Separators at a break belong to no row and go to dropped.
+    QList<Row> rows(QList<QLayoutItem *> *dropped = nullptr) const;
+    int max_width_ = 0;
+};
 // Where a hover popup opens: away from the toolbar, flipping to the other side
 // when it does not fit. The toolbar registers itself as the panel's owner_toolbar
 // property, since the panel's Qt parent is the toolbar's parent.
@@ -246,7 +300,7 @@ protected:
     ColorRow *build_color_row();
     virtual void build_extra_controls(QHBoxLayout *layout) { Q_UNUSED(layout); }
     // Override to customise combo parameters; called again after scale changes.
-    virtual QString build_stylesheet() const { return build_settings_panel_stylesheet(); }
+    virtual QString build_stylesheet() const { return build_settings_panel_stylesheet(false, {}, 32, 90, false, panel_look(this)); }
     // Subclasses extend with their controls and call the base first.
     virtual void apply_scale_sizes();
     QString tr_panel(const char *text) const;
@@ -260,3 +314,5 @@ protected:
     ColorRow *color_row_ = nullptr;
 };
 }
+
+Q_DECLARE_METATYPE(jietuba::PanelLook)

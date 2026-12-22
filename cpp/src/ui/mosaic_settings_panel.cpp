@@ -42,8 +42,6 @@ QImage swatch_source(int side) {
     painter.end();
     return image;
 }
-
-QIcon cached_icon(const QString &svg_name) { return ResourceManager::get_icon(ResourceManager::get_icon_path(svg_name)); }
 }
 
 QPixmap render_block_size_swatch(int block_size, int side, bool smooth, double ratio) {
@@ -69,7 +67,8 @@ void MosaicSettingsPanel::paintEvent(QPaintEvent *) { paint_rounded_panel(this);
 
 void MosaicSettingsPanel::apply_scale() {
     // Mode, strength and brush size stay; only sizes change.
-    setStyleSheet(build_settings_panel_stylesheet());
+    const auto look = panel_look(this);
+    setStyleSheet(build_settings_panel_stylesheet(false, {}, 32, 90, false, look));
     const int mh = scaled(BASE_MARGIN_H), mv = scaled(BASE_MARGIN_V);
     layout()->setContentsMargins(mh, mv, mh, mv);
     layout()->setSpacing(scaled(BASE_SPACING));
@@ -87,11 +86,12 @@ void MosaicSettingsPanel::apply_scale() {
     // The swatch fills the button, so selection is an accent outline rather than a fill.
     // Disabled (smart erase) shows no level as chosen.
     const auto level_button_qss = QString("QPushButton { padding: 0px; border: 1px solid transparent; border-radius: %1px; }"
-                                          "QPushButton:hover { border-color: rgba(15, 23, 42, 0.25); }"
+                                          "QPushButton:hover { border-color: rgba(%3, %4, %5, 0.25); }"
                                           "QPushButton:checked { border: 2px solid %2; }"
                                           "QPushButton:checked:disabled { border: 1px solid transparent; background-color: transparent; }")
                                       .arg(scaled(6))
-                                      .arg(accent_color().name());
+                                      .arg(look.accent_or_theme().name())
+                                      .arg(look.hover.red()).arg(look.hover.green()).arg(look.hover.blue());
     for (auto *button : block_size_buttons) {
         button->setFixedSize(btn_sz, btn_sz);
         button->setIconSize(QSize(icon_sz, icon_sz));
@@ -101,24 +101,25 @@ void MosaicSettingsPanel::apply_scale() {
     // Swatches are drawn at this pixel size, so they are redrawn after scaling.
     swatch_side_ = icon_sz;
     refresh_block_size_icons();
+    refresh_panel_icons(this);
     adjustSize();
     update();
 }
 
 void MosaicSettingsPanel::init_ui() {
-    auto *layout = new QHBoxLayout(this);
+    auto *layout = new PanelRowLayout(this);
     mode_widget = new QWidget;
     auto *mode_layout = new QHBoxLayout(mode_widget);
     mode_layout->setContentsMargins(0, 0, 0, 0);
     freehand_btn = new QPushButton;
     freehand_btn->setCheckable(true);
     freehand_btn->setToolTip(mosaic_tr("Freehand Mosaic"));
-    freehand_btn->setIcon(cached_icon(QString::fromUtf8("画笔.svg")));
+    set_panel_icon(freehand_btn, QString::fromUtf8("画笔.svg"));
     freehand_btn->setStyleSheet("QPushButton { padding: 0px; }");
     rect_btn = new QPushButton;
     rect_btn->setCheckable(true);
     rect_btn->setToolTip(mosaic_tr("Rect Mosaic"));
-    rect_btn->setIcon(cached_icon(QString::fromUtf8("方框.svg")));
+    set_panel_icon(rect_btn, QString::fromUtf8("方框.svg"));
     rect_btn->setStyleSheet("QPushButton { padding: 0px; }");
     mode_group = new QButtonGroup(this);
     mode_group->setExclusive(true);
@@ -141,7 +142,7 @@ void MosaicSettingsPanel::init_ui() {
     for (const auto &kind : KINDS) {
         auto *button = new QPushButton;
         button->setCheckable(true);
-        button->setIcon(cached_icon(QString::fromUtf8(kind.icon)));
+        set_panel_icon(button, QString::fromUtf8(kind.icon));
         button->setStyleSheet("QPushButton { padding: 0px; }");
         kind_group->addButton(button);
         kind_buttons[kind.value] = button;

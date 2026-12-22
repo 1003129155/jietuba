@@ -5,9 +5,8 @@
 #include <algorithm>
 
 namespace jietuba {
-namespace {
 // Box filter with the rounding of PIL's Image.reduce: (sum + n / 2) / n per channel.
-QImage reduce(const QImage &rgba, int block) {
+QImage BackgroundItem::average_blocks(const QImage &rgba, int block) {
     const int w = rgba.width(), h = rgba.height();
     const int out_w = (w + block - 1) / block, out_h = (h + block - 1) / block;
     QImage out(out_w, out_h, QImage::Format_RGBA8888);
@@ -27,7 +26,6 @@ QImage reduce(const QImage &rgba, int block) {
         }
     }
     return out;
-}
 }
 
 BackgroundItem::BackgroundItem(const QImage &image, const QRectF &scene_rect) : scene_rect_(scene_rect), image_size_(image.size()), cached_image_(image) {
@@ -86,10 +84,21 @@ void BackgroundItem::set_display_pixmap(const QPixmap &pixmap, const QTransform 
 QImage BackgroundItem::reduced_image(int block_size) {
     block_size = std::max(2, block_size);
     if (reduced_cache_key_ == block_size && !reduced_cache_image_.isNull()) return reduced_cache_image_;
-    const auto source = image();
+    const auto reduced = reduce_image(image(), block_size);
+    if (!reduced.isNull()) adopt_reduced_image(block_size, reduced);
+    return reduced;
+}
+
+void BackgroundItem::adopt_reduced_image(int block_size, const QImage &reduced) {
+    reduced_cache_key_ = std::max(2, block_size);
+    reduced_cache_image_ = reduced;
+}
+
+QImage BackgroundItem::reduce_image(const QImage &source, int block_size) {
+    block_size = std::max(2, block_size);
     if (source.isNull()) return QImage();
     const auto rgba = source.convertToFormat(QImage::Format_RGBA8888);
-    const auto reduced = reduce(rgba, block_size);
+    const auto reduced = average_blocks(rgba, block_size);
     // Replicated border: the mosaic tiles this image with bilinear sampling for
     // blur, which would otherwise blend in the opposite edge.
     const int width = reduced.width(), height = reduced.height();
@@ -100,8 +109,6 @@ QImage BackgroundItem::reduced_image(int block_size) {
         auto *dst = reinterpret_cast<quint32 *>(padded.scanLine(y));
         for (int x = 0; x < width + 2; ++x) dst[x] = src[std::clamp(x - 1, 0, width - 1)];
     }
-    reduced_cache_key_ = block_size;
-    reduced_cache_image_ = padded;
     return padded;
 }
 

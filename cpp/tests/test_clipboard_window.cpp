@@ -1,4 +1,5 @@
 #include "clipboard_test_support.h"
+#include "collage/collage_window.h"
 #include "clipboard/controllers/clipboard_controller.h"
 #include "clipboard/ui/dialogs/manage_dialog.h"
 #include "clipboard/ui/panels/setting_panel.h"
@@ -1260,12 +1261,19 @@ private slots:
         QVERIFY(picker->seen.contains("Special Paste"));
         QVERIFY(picker->seen.contains("Quick Edit"));
         QVERIFY(picker->seen.contains("Pin to Screen"));
+        // Only a row of an image offers the collage.
+        QVERIFY(!picker->seen.contains("Add to Collage"));
         QVERIFY(manager().get_item(ids[0])->is_pinned);
         right_click_pick(ids[0], "Unpin from Top");
         QVERIFY(!manager().get_item(ids[0])->is_pinned);
         // Images pin to the top as well.
         right_click_pick(*image, "Pin to Top");
         QVERIFY(manager().get_item(*image)->is_pinned);
+        // An image row offers the collage; one with no stored picture adds nothing.
+        if (auto *old = CollageWindow::existing()) delete old;
+        right_click_pick(*image, "Add to Collage", &picker);
+        QVERIFY(picker->picked);
+        QVERIFY(!CollageWindow::existing());
 
         // Special paste and explicit paste press keys even with auto-paste off.
         window->controller->auto_paste_enabled = false;

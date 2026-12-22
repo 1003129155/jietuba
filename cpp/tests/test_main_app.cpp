@@ -17,6 +17,8 @@
 #include "core/shortcut_manager.h"
 #include "core/ui_scale.h"
 #include "gif/record_window.h"
+#include "collage/collage_card.h"
+#include "collage/collage_window.h"
 #include "main_app.h"
 #include "pin/pin_manager.h"
 #include "pin/pin_window.h"
@@ -305,6 +307,55 @@ private slots:
         emit main_app_->tray_icon->messageClicked();
         QTRY_VERIFY(controller->dialog && controller->dialog->isVisible());
         QCOMPARE(controller->release->tag_name, QString("release-99.0.0"));
+    }
+
+    // 拼图窗口不在截图进行中打开（会压在截图窗口下面、抢走激活）；截图结束后可以开。
+    void theCollageWindowIsNotOpenedUnderACapture() {
+        QVERIFY(!CollageWindow::existing());
+        main_app_->start_screenshot();
+        QTRY_VERIFY(main_app_->screenshot_window && main_app_->screenshot_window->session_active());
+        main_app_->open_collage_window();
+        QVERIFY(!CollageWindow::existing());
+        main_app_->screenshot_window->cleanup_and_close();
+        QVERIFY(!main_app_->capture_busy());
+        main_app_->open_collage_window();
+        QPointer<CollageWindow> window = CollageWindow::existing();
+        QVERIFY(window);
+        QVERIFY(window->isVisible());
+        window->close();
+        QTRY_VERIFY(!window);
+        // 更新准备期间同样不开。
+        main_app_->update_preparing = true;
+        main_app_->open_collage_window();
+        main_app_->update_preparing = false;
+        QVERIFY(!CollageWindow::existing());
+    }
+
+    // 托盘里的「拼图」和别的有全局热键的条目一样，在文字右边列出热键；没设热键就只有文字。
+    void theCollageTrayEntryShowsItsHotkey() {
+        auto *config = main_app_->config_manager;
+        const auto restore = qScopeGuard([this, config] {
+            config->set_tray_menu_layout(QString());
+            config->set_global_hotkeys("collage", {"", "", "", ""});
+            main_app_->update_tray_menu();
+        });
+        main_app_->setup_tray();
+        QJsonArray layout;
+        for (const auto &key : tray_layout::item_keys()) layout.append(QJsonArray{key, key == "collage" ? "show" : "hide"});
+        tray_layout::save(*config, layout);
+        const auto collage_text = [this] {
+            for (auto *action : main_app_->tray_icon->contextMenu()->actions())
+                if (action->text().section('\t', 0, 0) == i18n_tr("Collage", "CollageWindow")) return action->text();
+            return QString("missing");
+        };
+        config->set_global_hotkeys("collage", {"", "", "", ""});
+        main_app_->update_tray_menu();
+        QCOMPARE(collage_text(), i18n_tr("Collage", "CollageWindow"));
+        config->set_global_hotkeys("collage", {"ctrl+alt+shift+f18", "", "", ""});
+        main_app_->update_tray_menu();
+        const QString text = collage_text();
+        QCOMPARE(text.section('\t', 0, 0), i18n_tr("Collage", "CollageWindow"));
+        QVERIFY2(text.contains('\t') && text.section('\t', 1).contains("F18", Qt::CaseInsensitive), qPrintable(text));
     }
 
     void startingAScreenshotCapturesIntoANewWindow() {
@@ -1306,6 +1357,36 @@ private slots:
         QVERIFY(annotation->active());
         config->set_global_hotkeys("screen_annotation", {"", "", "", ""});
         main_app_->update_hotkey();
+    }
+
+    // 拼图没保存时退出：先问，答应之前别的都照常工作；答应了才真的退出。
+    void quittingAsksAboutAnUnsavedCollageBeforeTouchingAnythingElse() {
+        main_app_->config_manager->set_collage_skipped_confirms({});
+        main_app_->config_manager->set_global_hotkeys("screen_annotation", {"ctrl+alt+shift+f8", "", "", ""});
+        main_app_->update_hotkey();
+        QImage picture(20, 20, QImage::Format_RGB32);
+        picture.fill(Qt::red);
+        QPointer<CollageWindow> window = CollageWindow::open_with({{"a", picture}});
+        QTRY_COMPARE(window->document()->image_count(), 1);
+        const bool monitoring = main_app_->clipboard_manager && main_app_->clipboard_manager->is_monitoring();
+        QSignalSpy quitting(main_app_->app.get(), &QCoreApplication::aboutToQuit);
+        QTimer::singleShot(0, main_app_, [&] {
+            QVERIFY(!main_app_->quit_app());
+            QVERIFY(window->card());
+            QCOMPARE(main_app_->clipboard_manager && main_app_->clipboard_manager->is_monitoring(), monitoring);
+            QVERIFY(!main_app_->update_busy_reason().isEmpty());
+            window->card()->trigger(0);
+            QTimer::singleShot(300, main_app_, [&] {
+                // 取消了：窗口还在，程序没退。
+                QVERIFY(window && window->isVisible());
+                QCOMPARE(quitting.count(), 0);
+                QVERIFY(!main_app_->quit_app());
+                QTimer::singleShot(300, main_app_, [&] { window->card()->trigger(1); });
+            });
+        });
+        QCOMPARE(main_app_->run(), 0);
+        QCOMPARE(quitting.count(), 1);
+        main_app_->config_manager->set_global_hotkeys("screen_annotation", {"", "", "", ""});
     }
 
     void quittingClosesEverythingOnce() {

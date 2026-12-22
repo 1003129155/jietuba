@@ -68,6 +68,10 @@
         <translation>数式を認識</translation>
     </message>
     <message>
+        <source>Add to Collage</source>
+        <translation>コラージュに追加</translation>
+    </message>
+    <message>
         <source>Region Translation</source>
         <translation>範囲翻訳</translation>
     </message>
@@ -1827,6 +1831,10 @@ Replace it?</source>
         <source>Images and Text Files</source>
         <translation>画像とテキスト</translation>
     </message>
+    <message>
+        <source>Collage</source>
+        <translation>コラージュ</translation>
+    </message>
 </context>
 
 <context>
@@ -2088,6 +2096,10 @@ Replace it?</source>
     <message>
         <source>Highlight cursor and clicks</source>
         <translation>カーソルとクリック位置を強調</translation>
+    </message>
+    <message>
+        <source>Add the selection to a collage</source>
+        <translation>コラージュに追加</translation>
     </message>
 </context>
 
@@ -2417,6 +2429,10 @@ Replace it?</source>
     <message>
         <source>[Only the first 64 KB of the file is shown]</source>
         <translation>[ファイルの先頭 64 KB のみ表示しています]</translation>
+    </message>
+    <message>
+        <source>Add to Collage</source>
+        <translation>コラージュに追加</translation>
     </message>
 </context>
 
@@ -3589,6 +3605,10 @@ This action cannot be undone.</source>
     <message>
         <source>Save</source>
         <translation>保存</translation>
+    </message>
+    <message>
+        <source>Add to Collage</source>
+        <translation>コラージュに追加</translation>
     </message>
 </context>
 
@@ -6124,6 +6144,10 @@ Replace: move the current data there; the data already in that folder will be de
         <source>Cursor highlight</source>
         <translation>カーソルハイライト</translation>
     </message>
+    <message>
+        <source>Collage</source>
+        <translation>コラージュ</translation>
+    </message>
 </context>
 <context>
     <name>BarcodeResultWindow</name>
@@ -8580,6 +8604,750 @@ Replace it?</source>
     <message>
         <source>No emoji found</source>
         <translation>絵文字が見つかりません</translation>
+    </message>
+</context>
+<context>
+    <name>CollageList</name>
+    <message>
+        <source>Remove image</source>
+        <translation>画像を削除</translation>
+    </message>
+    <message>
+        <source>New annotation layer</source>
+        <translation>注釈レイヤーを追加</translation>
+    </message>
+    <message>
+        <source>Drop, paste or add images</source>
+        <translation>ドロップ・貼り付け・追加で画像を入れる</translation>
+    </message>
+    <message>
+        <source>Higher in the list means a higher layer</source>
+        <translation>リストの上ほど前面</translation>
+    </message>
+    <message>
+        <source>Ctrl multi-select · Shift range-select · Drag to reorder</source>
+        <translation>Ctrl で複数選択 · Shift で範囲選択 · ドラッグで並べ替え</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>非表示</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>表示</translation>
+    </message>
+    <message>
+        <source>Unlock</source>
+        <translation>ロックを解除</translation>
+    </message>
+    <message>
+        <source>Remove annotations</source>
+        <translation>注釈を削除</translation>
+    </message>
+</context>
+<context>
+    <name>CollagePreview</name>
+    <message>
+        <source>Fit to window</source>
+        <translation>ウィンドウに合わせる</translation>
+    </message>
+    <message>
+        <source>Zoom out</source>
+        <translation>縮小</translation>
+    </message>
+    <message>
+        <source>Zoom in</source>
+        <translation>拡大</translation>
+    </message>
+    <message>
+        <source>Actual size</source>
+        <translation>実寸</translation>
+    </message>
+    <message>
+        <source>Combine multiple images into one</source>
+        <translation>複数の画像を1枚にまとめる</translation>
+    </message>
+    <message>
+        <source>In screenshots or pins, use Add to collage</source>
+        <translation>スクリーンショットやピン留めで「コラージュに追加」を選ぶ</translation>
+    </message>
+    <message>
+        <source>Add images...</source>
+        <translation>画像を追加…</translation>
+    </message>
+    <message>
+        <source>(fixed)</source>
+        <translation>（固定）</translation>
+    </message>
+    <message>
+        <source>(Super-long image, save only)</source>
+        <translation>（超長画像・保存のみ）</translation>
+    </message>
+    <message>
+        <source>Click the value on a gap to adjust it separately</source>
+        <translation>間隔の数値をクリックして個別に調整</translation>
+    </message>
+    <message>
+        <source>Drag edges to resize the selected image</source>
+        <translation>端をドラッグして選択画像をリサイズ</translation>
+    </message>
+    <message>
+        <source>Drag to move · Ctrl disables snapping</source>
+        <translation>ドラッグで移動 · Ctrl でスナップ解除</translation>
+    </message>
+    <message>
+        <source>Selected %1</source>
+        <translation>%1 枚選択中</translation>
+    </message>
+    <message>
+        <source>Align left</source>
+        <translation>左揃え</translation>
+    </message>
+    <message>
+        <source>Align horizontal centers</source>
+        <translation>左右中央揃え</translation>
+    </message>
+    <message>
+        <source>Align right</source>
+        <translation>右揃え</translation>
+    </message>
+    <message>
+        <source>Align top</source>
+        <translation>上揃え</translation>
+    </message>
+    <message>
+        <source>Align vertical centers</source>
+        <translation>上下中央揃え</translation>
+    </message>
+    <message>
+        <source>Align bottom</source>
+        <translation>下揃え</translation>
+    </message>
+    <message>
+        <source>Distribute horizontally</source>
+        <translation>左右に等間隔で配置</translation>
+    </message>
+    <message>
+        <source>Distribute vertically</source>
+        <translation>上下に等間隔で配置</translation>
+    </message>
+    <message numerus="yes">
+        <source>Selected %n image(s) · Delete to remove</source>
+        <translation>
+            <numerusform>%n 枚選択中 · Delete で削除</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Or drop them here, or paste with Ctrl+V</source>
+        <translation>ドラッグ＆ドロップや Ctrl+V での貼り付けもできます</translation>
+    </message>
+    <message>
+        <source>Clipboard</source>
+        <translation>クリップボード</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) · %1 × %2 px</source>
+        <translation>
+            <numerusform>%n 枚 · %1 × %2 px</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Drag to move · Drag edges to resize · Double-click to edit</source>
+        <translation>ドラッグで移動 · 端をドラッグでサイズ変更 · ダブルクリックで編集</translation>
+    </message>
+</context>
+<context>
+    <name>CollageSettingsPanel</name>
+    <message>
+        <source>Vertical</source>
+        <translation>縦</translation>
+    </message>
+    <message>
+        <source>Horizontal</source>
+        <translation>横</translation>
+    </message>
+    <message>
+        <source>Free</source>
+        <translation>自由</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>元に戻す</translation>
+    </message>
+    <message>
+        <source>Redo</source>
+        <translation>やり直し</translation>
+    </message>
+    <message>
+        <source>Keep aspect ratio</source>
+        <translation>縦横比を固定</translation>
+    </message>
+    <message>
+        <source>Fixed width</source>
+        <translation>幅を固定</translation>
+    </message>
+    <message>
+        <source>Fixed height</source>
+        <translation>高さを固定</translation>
+    </message>
+    <message>
+        <source>Unchecked dimensions use the images' original sizes; gray values show the current size.</source>
+        <translation>チェックしない辺は画像の元サイズ。グレーの数値は現在のサイズです。</translation>
+    </message>
+    <message>
+        <source>Widest image</source>
+        <translation>最も幅の広い画像</translation>
+    </message>
+    <message>
+        <source>Narrowest image</source>
+        <translation>最も幅の狭い画像</translation>
+    </message>
+    <message>
+        <source>Tallest image</source>
+        <translation>最も高い画像</translation>
+    </message>
+    <message>
+        <source>Shortest image</source>
+        <translation>最も低い画像</translation>
+    </message>
+    <message>
+        <source>First image</source>
+        <translation>最初の画像</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>カスタム</translation>
+    </message>
+    <message>
+        <source>Alignment</source>
+        <translation>配置</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>左</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>中央</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>右</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>上</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>下</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>間隔</translation>
+    </message>
+    <message>
+        <source>Uniform</source>
+        <translation>均一</translation>
+    </message>
+    <message>
+        <source>Per gap</source>
+        <translation>個別</translation>
+    </message>
+    <message>
+        <source>Click a gap value in the preview to edit it separately, or drag the gap to adjust it.</source>
+        <translation>プレビューで間隔の数値をクリックすると個別に編集でき、間隔をドラッグして調整もできます。</translation>
+    </message>
+    <message>
+        <source>Auto arrange</source>
+        <translation>自動配置</translation>
+    </message>
+    <message>
+        <source>Arrange spacing</source>
+        <translation>配置の間隔</translation>
+    </message>
+    <message>
+        <source>Lay out the images in order, row by row. Undo with Ctrl+Z.</source>
+        <translation>順番に行ごとに並べます。Ctrl+Z で元に戻せます。</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>背景</translation>
+    </message>
+    <message>
+        <source>Margins</source>
+        <translation>余白</translation>
+    </message>
+    <message>
+        <source>Set each side separately</source>
+        <translation>四辺を個別に設定</translation>
+    </message>
+    <message>
+        <source>Left side</source>
+        <translation>左</translation>
+    </message>
+    <message>
+        <source>Right side</source>
+        <translation>右</translation>
+    </message>
+    <message>
+        <source>Margins are filled with the background color</source>
+        <translation>余白は背景色で塗りつぶされます</translation>
+    </message>
+    <message>
+        <source>Copy collage</source>
+        <translation>コピー</translation>
+    </message>
+    <message>
+        <source>Save...</source>
+        <translation>保存…</translation>
+    </message>
+    <message>
+        <source>Pin to screen</source>
+        <translation>画面にピン留め</translation>
+    </message>
+    <message>
+        <source>Close after copying</source>
+        <translation>コピー後にウィンドウを閉じる</translation>
+    </message>
+    <message>
+        <source>Close after saving</source>
+        <translation>保存後にウィンドウを閉じる</translation>
+    </message>
+    <message>
+        <source>Transparent</source>
+        <translation>透明</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>自動</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>白</translation>
+    </message>
+    <message>
+        <source>Black</source>
+        <translation>黒</translation>
+    </message>
+    <message>
+        <source>Favorite colors</source>
+        <translation>お気に入りの色</translation>
+    </message>
+    <message>
+        <source>Edit color</source>
+        <translation>色を編集</translation>
+    </message>
+    <message>
+        <source>Delete color</source>
+        <translation>色を削除</translation>
+    </message>
+    <message>
+        <source>Every image is scaled to the same width, keeping its proportions.</source>
+        <translation>すべての画像を縦横比を保ったまま同じ幅に拡大縮小します。</translation>
+    </message>
+    <message>
+        <source>Every image is scaled to the same height, keeping its proportions.</source>
+        <translation>すべての画像を縦横比を保ったまま同じ高さに拡大縮小します。</translation>
+    </message>
+    <message>
+        <source>Content is only scaled down, proportionally, when it exceeds the fixed size.</source>
+        <translation>内容が固定サイズを超えるときだけ、縦横比を保って縮小します。</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>その他</translation>
+    </message>
+    <message>
+        <source>Custom color...</source>
+        <translation>カスタム…</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>その他のオプション</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>透明</translation>
+    </message>
+    <message>
+        <source>Image width</source>
+        <translation>画像の幅</translation>
+    </message>
+    <message>
+        <source>Image height</source>
+        <translation>画像の高さ</translation>
+    </message>
+    <message>
+        <source>Original</source>
+        <translation>元のまま</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>キャンバス</translation>
+    </message>
+    <message>
+        <source>Annotate</source>
+        <translation>注釈</translation>
+    </message>
+</context>
+<context>
+    <name>CollageAnnotator</name>
+    <message>
+        <source>Back to collage</source>
+        <translation>コラージュに戻る</translation>
+    </message>
+</context>
+<context>
+    <name>CollageWindow</name>
+    <message>
+        <source>Collage</source>
+        <translation>コラージュ</translation>
+    </message>
+    <message>
+        <source>Always on top: ON</source>
+        <translation>最前面表示：オン</translation>
+    </message>
+    <message>
+        <source>Always on top: OFF</source>
+        <translation>最前面表示：オフ</translation>
+    </message>
+    <message>
+        <source>Save collage</source>
+        <translation>コラージュを保存</translation>
+    </message>
+    <message>
+        <source>Save Failed</source>
+        <translation>保存に失敗しました</translation>
+    </message>
+    <message>
+        <source>Failed to save image.</source>
+        <translation>画像を保存できませんでした。</translation>
+    </message>
+    <message>
+        <source>no extension</source>
+        <translation>拡張子なし</translation>
+    </message>
+    <message>
+        <source>No images to add</source>
+        <translation>追加できる画像がありません</translation>
+    </message>
+    <message>
+        <source>Clipboard</source>
+        <translation>クリップボード</translation>
+    </message>
+    <message>
+        <source>The fixed canvas is too small for these images</source>
+        <translation>固定サイズのキャンバスが小さすぎて収まりません</translation>
+    </message>
+    <message>
+        <source>That would shrink an image below 4 px</source>
+        <translation>画像が 4 px 未満になってしまいます</translation>
+    </message>
+    <message>
+        <source>Add images</source>
+        <translation>画像を追加</translation>
+    </message>
+    <message>
+        <source>Add images...</source>
+        <translation>画像を追加…</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>貼り付け</translation>
+    </message>
+    <message>
+        <source>Bring forward</source>
+        <translation>前面へ</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>上へ</translation>
+    </message>
+    <message>
+        <source>Send backward</source>
+        <translation>背面へ</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>下へ</translation>
+    </message>
+    <message>
+        <source>Bring to front</source>
+        <translation>最前面へ</translation>
+    </message>
+    <message>
+        <source>Move to top</source>
+        <translation>先頭へ</translation>
+    </message>
+    <message>
+        <source>Send to back</source>
+        <translation>最背面へ</translation>
+    </message>
+    <message>
+        <source>Move to bottom</source>
+        <translation>末尾へ</translation>
+    </message>
+    <message>
+        <source>Restore original size</source>
+        <translation>元のサイズに戻す</translation>
+    </message>
+    <message>
+        <source>Restore original size?</source>
+        <translation>元のサイズに戻しますか？</translation>
+    </message>
+    <message>
+        <source>The fixed canvas is too small for the original size. The fixed size will be removed.</source>
+        <translation>固定キャンバスに元のサイズが収まらないため、固定サイズを解除します。</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>戻す</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>削除</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Don't ask again</source>
+        <translation>今後表示しない</translation>
+    </message>
+    <message>
+        <source>Switch layout?</source>
+        <translation>レイアウトを切り替えますか？</translation>
+    </message>
+    <message>
+        <source>Free positions and sizes will be replaced by an ordered layout. You can undo this.</source>
+        <translation>自由配置した位置とサイズは順番どおりの配置に置き換わります。元に戻せます。</translation>
+    </message>
+    <message>
+        <source>Switch</source>
+        <translation>切り替える</translation>
+    </message>
+    <message>
+        <source>Add images first</source>
+        <translation>先に画像を追加してください</translation>
+    </message>
+    <message>
+        <source>Generating collage...</source>
+        <translation>コラージュを生成中…</translation>
+    </message>
+    <message>
+        <source>Large collages take a moment.</source>
+        <translation>大きなコラージュは少し時間がかかります。</translation>
+    </message>
+    <message>
+        <source>Not enough memory to generate this collage</source>
+        <translation>メモリが足りず、このコラージュを生成できません</translation>
+    </message>
+    <message>
+        <source>Could not generate the collage</source>
+        <translation>コラージュを生成できませんでした</translation>
+    </message>
+    <message>
+        <source>Collage copied</source>
+        <translation>コラージュをコピーしました</translation>
+    </message>
+    <message>
+        <source>Collage saved</source>
+        <translation>コラージュを保存しました</translation>
+    </message>
+    <message>
+        <source>Pinned to the screen</source>
+        <translation>画面にピン留めしました</translation>
+    </message>
+    <message>
+        <source>Dropped</source>
+        <translation>ドロップ</translation>
+    </message>
+    <message>
+        <source>Close the collage?</source>
+        <translation>コラージュを閉じますか？</translation>
+    </message>
+    <message>
+        <source>This collage has not been saved or copied. Closing the window discards it.</source>
+        <translation>このコラージュはまだ保存もコピーもされていません。ウィンドウを閉じると破棄されます。</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>Very large collage</source>
+        <translation>巨大なコラージュ</translation>
+    </message>
+    <message>
+        <source>Keep</source>
+        <translation>そのまま</translation>
+    </message>
+    <message>
+        <source>Copy this image</source>
+        <translation>この画像をコピー</translation>
+    </message>
+    <message>
+        <source>Image copied</source>
+        <translation>画像をコピーしました</translation>
+    </message>
+    <message>
+        <source>Rotate left</source>
+        <translation>左に回転</translation>
+    </message>
+    <message>
+        <source>Rotate right</source>
+        <translation>右に回転</translation>
+    </message>
+    <message>
+        <source>Flip horizontally</source>
+        <translation>左右反転</translation>
+    </message>
+    <message>
+        <source>Flip vertically</source>
+        <translation>上下反転</translation>
+    </message>
+    <message>
+        <source>Crop...</source>
+        <translation>トリミング…</translation>
+    </message>
+    <message>
+        <source>Restore the original image</source>
+        <translation>元の画像に戻す</translation>
+    </message>
+    <message>
+        <source>Crop image</source>
+        <translation>画像をトリミング</translation>
+    </message>
+    <message>
+        <source>Set how many pixels to trim from each edge.</source>
+        <translation>各辺から切り取るピクセル数を指定します。</translation>
+    </message>
+    <message>
+        <source>Crop</source>
+        <translation>トリミング</translation>
+    </message>
+    <message>
+        <source>Could not read that image</source>
+        <translation>この画像を読み込めませんでした</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) are not images (%1) and were skipped</source>
+        <translation>
+            <numerusform>画像ではない %n 個のファイル（%1）をスキップしました</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) could not be read</source>
+        <translation>
+            <numerusform>%n 枚の画像を読み込めませんでした</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) are too large to open (over %1 megapixels)</source>
+        <translation>
+            <numerusform>%n 枚の画像は大きすぎて開けません（%1 メガピクセル超）</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) were not added: the collage is full (about 2 GB of images)</source>
+        <translation>
+            <numerusform>%n 枚の画像は追加されませんでした：コラージュの上限（画像合計 約 2 GB）に達しています</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Finish the current step before adding images</source>
+        <translation>現在の処理が終わってから画像を追加してください</translation>
+    </message>
+    <message>
+        <source>The collage is %1 × %2 px, and a side is over %3 px. It can only be saved as a file, and generating it may still fail. Cancel undoes the last change.</source>
+        <translation>コラージュは %1 × %2 px で、一辺が %3 px を超えています。ファイルとして保存することしかできず、生成に失敗する場合もあります。「キャンセル」で直前の変更を元に戻します。</translation>
+    </message>
+    <message>
+        <source>That would make the collage over %1 px on a side</source>
+        <translation>コラージュの一辺が %1 px を超えてしまいます</translation>
+    </message>
+    <message>
+        <source>This collage is %1 × %2 px. Copying and pinning allow at most %3 px on a side and %4 million pixels; save it as a file instead.</source>
+        <translation>コラージュは %1 × %2 px です。コピー・ピン留めは1辺 %3 px、合計 %4 百万画素までです。ファイルとして保存してください。</translation>
+    </message>
+    <message>
+        <source>Annotations %1</source>
+        <translation>注釈 %1</translation>
+    </message>
+    <message>
+        <source>This layer is hidden or locked</source>
+        <translation>このレイヤーは非表示またはロックされています</translation>
+    </message>
+    <message>
+        <source>The order cannot change across a locked layer</source>
+        <translation>ロックされたレイヤーをまたいで並べ替えることはできません</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>非表示</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>表示</translation>
+    </message>
+    <message>
+        <source>Lock</source>
+        <translation>ロック</translation>
+    </message>
+    <message>
+        <source>Unlock</source>
+        <translation>ロックを解除</translation>
+    </message>
+</context>
+<context>
+    <name>CollageEntry</name>
+    <message>
+        <source>Screenshot</source>
+        <translation>スクリーンショット</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>ピン留め</translation>
+    </message>
+    <message>
+        <source>Clipboard</source>
+        <translation>クリップボード</translation>
+    </message>
+</context>
+<context>
+    <name>CollageCrop</name>
+    <message>
+        <source>Left</source>
+        <translation>左</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>上</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>右</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>下</translation>
+    </message>
+    <message>
+        <source>Result: %1 × %2 px</source>
+        <translation>トリミング後：%1 × %2 px</translation>
+    </message>
+</context>
+<context>
+    <name>CollageHistory</name>
+    <message>
+        <source>Clipboard images</source>
+        <translation>クリップボードの画像</translation>
+    </message>
+    <message>
+        <source>Choose files...</source>
+        <translation>ファイルを選択...</translation>
     </message>
 </context>
 </TS>

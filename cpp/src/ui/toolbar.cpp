@@ -19,6 +19,7 @@
 #include "ui/base_settings_panel.h"
 #include "ui/dialogs.h"
 #include "ui/fluent_lite/icons.h"
+#include "ui/fluent_lite/theme.h"
 #include "ui/mosaic_settings_panel.h"
 #include "ui/number_settings_panel.h"
 #include "ui/paint_settings_panel.h"
@@ -43,14 +44,15 @@ QString toolbar_tr(const char *text) { return i18n_tr(text, "Toolbar"); }
 const QColor &GRIP_DOT_COLOR = TOOLBAR_GRIP_DOT;
 const QColor GRIP_DOT_COLOR_IDLE(0xB4, 0xB8, 0xBE);
 
-// Three vertical dots centred in rect.
-void paint_vertical_dots(QPainter &painter, const QRect &rect, const QColor &color) {
+// Three dots centred in rect, along its longer side.
+void paint_grip_dots(QPainter &painter, const QRect &rect, const QColor &color) {
     const auto center = QRectF(rect).center();
     painter.setPen(Qt::NoPen);
     painter.setBrush(color);
     const double step = scaled_f(7);
     const double dot = scaled_f(2);
-    for (double dy : {-step, 0.0, step}) painter.drawEllipse(QPointF(center.x(), center.y() + dy), dot, dot);
+    const bool wide = rect.width() > rect.height();
+    for (double at : {-step, 0.0, step}) painter.drawEllipse(center + (wide ? QPointF(at, 0) : QPointF(0, at)), dot, dot);
 }
 
 QIcon cached_icon(const QString &relative_path, int fit = 0) { return ResourceManager::get_icon(ResourceManager::get_resource_path(relative_path), 0, fit); }
@@ -58,8 +60,8 @@ QIcon cached_icon(const QString &relative_path, int fit = 0) { return ResourceMa
 // Buttons move between the toolbar and the "..." popup and stylesheets cascade by
 // parent, so both carry the same sheet. The margin insets hover and checked fills
 // into rounded blocks clear of the toolbar edges.
-QString button_qss() {
-    const auto tc = get_theme().theme_color();
+QString button_qss(const PanelLook &look) {
+    const auto css = [](const QColor &color) { return color.name(QColor::HexArgb); };
     return QString(R"(
         QPushButton {
             background-color: transparent;
@@ -69,15 +71,15 @@ QString button_qss() {
             padding: 0px;
         }
         QPushButton:hover {
-            background-color: rgba(0, 0, 0, 0.06);
+            background-color: %3;
         }
         QPushButton:pressed {
-            background-color: rgba(0, 0, 0, 0.12);
+            background-color: %4;
         }
         QPushButton:checked {
-            background-color: rgba(%3, %4, %5, 0.3);
+            background-color: %5;
         }
-    )").arg(scaled(9)).arg(scaled(3)).arg(tc.red()).arg(tc.green()).arg(tc.blue());
+    )").arg(scaled(look.docked ? 6 : 9)).arg(scaled(3)).arg(css(look.docked ? look.hover : QColor(0, 0, 0, 15)), css(look.docked ? look.pressed : QColor(0, 0, 0, 30)), css(look.checked_fill()));
 }
 }
 
@@ -101,7 +103,7 @@ void ToolbarDragHandle::paintEvent(QPaintEvent *) {
     // No theme fill: blends with the white toolbar. Darker dots hint that double-click resets.
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    paint_vertical_dots(painter, rect(), manual_mode_ ? GRIP_DOT_COLOR : GRIP_DOT_COLOR_IDLE);
+    paint_grip_dots(painter, rect(), manual_mode_ ? GRIP_DOT_COLOR : GRIP_DOT_COLOR_IDLE);
     painter.end();
 }
 
@@ -113,7 +115,13 @@ ToolbarMoreHandle::ToolbarMoreHandle(QWidget *parent) : QAbstractButton(parent) 
 void ToolbarMoreHandle::paintEvent(QPaintEvent *) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    paint_vertical_dots(painter, rect(), GRIP_DOT_COLOR);
+    const auto look = panel_look(this);
+    if (look.docked && underMouse()) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(look.hover);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(scaled_f(3), 0, -scaled_f(3), 0), scaled_f(6), scaled_f(6));
+    }
+    paint_grip_dots(painter, rect(), look.docked ? look.sub : GRIP_DOT_COLOR);
     painter.end();
 }
 
@@ -121,19 +129,21 @@ ToolbarMorePopup::ToolbarMorePopup(QWidget *parent) : QWidget(parent) {
     setAttribute(Qt::WA_TranslucentBackground, true);
     adjust_btn = new QPushButton(this);
     adjust_btn->setObjectName("more_adjust");
-    adjust_btn->setIcon(fluent_icon(FluentIcon::Setting));
+    mark_floating_panel(this);
     adjust_btn->setFocusPolicy(Qt::NoFocus);
     apply_scale();
 }
 
 void ToolbarMorePopup::apply_scale() {
-    setStyleSheet(button_qss() + QString(R"(
+    const auto look = panel_look(this);
+    adjust_btn->setIcon(look.docked ? tinted_icon(FluentIcon::Setting, look.sub.name()) : fluent_icon(FluentIcon::Setting));
+    setStyleSheet(button_qss(look) + QString(R"(
             QPushButton#more_adjust {
-                color: #5F6368;
+                color: %3;
                 font-size: %1px;
                 padding: 0px %2px;
             }
-        )").arg(scaled(BASE_ADJUST_FONT)).arg(scaled(8)));
+        )").arg(scaled(BASE_ADJUST_FONT)).arg(scaled(8)).arg((look.docked ? look.sub : GRIP_DOT_COLOR).name()));
     const int icon = scaled(BASE_ADJUST_ICON);
     adjust_btn->setIconSize(QSize(icon, icon));
 }
@@ -202,6 +212,8 @@ void Toolbar::init_ui() {
         formula_recognize_btn = add_button("formula_recognize", "svg/formula.svg", "Recognize formula", wide, [this] { emit formula_recognize_clicked(); });
     scan_code_btn = add_button("scan_code", QString::fromUtf8("svg/扫码.svg"), "Scan code", wide, [this] { emit scan_code_clicked(); });
     gif_btn = add_button("gif", "svg/gif.svg", "Screen recording", wide, [this] { emit gif_record_clicked(); });
+    if (layout_profile.order.contains(QStringLiteral("collage")))
+        collage_btn = add_button("collage", "svg/collage.svg", "Add the selection to a collage", wide, [this] { emit collage_clicked(); });
     // Copy is laid out only in pin windows; the capture layout has no copy button.
     copy_btn = add_button("copy", "svg/copy.svg", "Copy image", wide, [this] { emit copy_clicked(); });
 
@@ -271,7 +283,8 @@ QPushButton *Toolbar::add_button(const QString &key, const QString &icon, const 
 
 void Toolbar::apply_button_sizes() {
     // Insets and radii in the button style scale too, so the whole sheet is reapplied.
-    setStyleSheet("#toolbar_root { background-color: transparent; border: none; }" + button_qss());
+    const auto look = panel_look(this);
+    setStyleSheet("#toolbar_root { background-color: transparent; border: none; }" + button_qss(look));
     btn_height_ = scaled(BASE_BTN_HEIGHT);
     const int handle_w = scaled(BASE_BTN_HEIGHT * HANDLE_WIDTH_RATIO);
     drag_handle->setGeometry(0, 0, handle_w, btn_height_);
@@ -279,7 +292,7 @@ void Toolbar::apply_button_sizes() {
     const int icon_size = scaled(BASE_ICON);
     for (auto it = icon_paths_.begin(); it != icon_paths_.end(); ++it) {
         auto *button = buttons_[it.key()];
-        button->setIcon(cached_icon(it.value(), icon_size));
+        button->setIcon(look.docked ? tinted_icon(ResourceManager::get_resource_path(it.value()), look.ink.name()) : cached_icon(it.value(), icon_size));
         button->setIconSize(QSize(icon_size, icon_size));
     }
 }
@@ -305,19 +318,19 @@ void Toolbar::make_floating(QWidget *widget) const {
 void Toolbar::arrange(const QStringList &keys) {
     for (const auto &key : button_order_)
         if (!keys.contains(key)) buttons_[key]->hide();
-    int x = drag_handle->width();
+    int at = vertical_ ? scaled(4) : drag_handle->width();
     for (const auto &key : keys) {
         // A subclass's own keys have no button yet while the base constructor arranges.
         auto *button = buttons_.value(key);
         if (!button) continue;
         // Just moved back from the "..." popup.
         if (button->parent() != this) button->setParent(this);
-        const int width = button_widths_[key];
-        button->setGeometry(x, 0, width, btn_height_);
+        const int length = button_widths_[key];
+        button->setGeometry(vertical_ ? QRect(0, at, btn_height_, length) : QRect(at, 0, length, btn_height_));
         button->show();
-        x += width;
+        at += length;
     }
-    resize(x, btn_height_);
+    resize(vertical_ ? QSize(btn_height_, at) : QSize(at, btn_height_));
 }
 
 void Toolbar::reload_layout() {
@@ -703,8 +716,7 @@ void Toolbar::bind_canvas(CanvasView *view) {
     connect(this, &Toolbar::number_next_changed, view, [scene](int next) { NumberTool::set_next_number_and_refresh(scene, next); });
     connect(this, &Toolbar::number_style_changed, view, [view, scene](const QString &style) { NumberTool::apply_style_change(style, view, scene->undo_stack); });
     connect(this, &Toolbar::watermark_requested, view, [this, scene] {
-        auto *item = WatermarkTool::add(scene);
-        show_watermark(item->template_text(), item->created_at());
+        if (auto *item = WatermarkTool::add(scene)) show_watermark(item->template_text(), item->created_at());
     });
     connect(this, &Toolbar::watermark_style_changed, view,
             [scene](const QString &key, const QVariant &value) { WatermarkTool::change_style(scene, {{key, value}}); });

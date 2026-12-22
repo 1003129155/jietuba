@@ -77,6 +77,8 @@ public:
 
     QStringList formats() const override;
     bool hasFormat(const QString &mime_type) const override;
+    // For a target in this program, which can make the files itself, off the UI thread.
+    const DragOutContent &content() const { return content_; }
     // The files of the drag, writing the made ones on the first call.
     QStringList file_paths() const;
     // The files written so far; empty until a target asked for them.

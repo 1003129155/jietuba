@@ -149,6 +149,7 @@ public:
     ToolbarDragHandle *drag_handle = nullptr;
     QPushButton *long_screenshot_btn = nullptr, *save_btn = nullptr, *quick_save_btn = nullptr, *upload_btn = nullptr, *screenshot_translate_btn = nullptr;
     QPushButton *text_recognize_btn = nullptr, *scan_code_btn = nullptr, *formula_recognize_btn = nullptr, *gif_btn = nullptr, *copy_btn = nullptr;
+    QPushButton *collage_btn = nullptr;
     QPushButton *pen_btn = nullptr, *highlighter_btn = nullptr, *mosaic_btn = nullptr, *spotlight_btn = nullptr;
     QPushButton *watermark_btn = nullptr, *arrow_btn = nullptr, *number_btn = nullptr, *rect_btn = nullptr;
     QPushButton *ellipse_btn = nullptr, *text_btn = nullptr, *eraser_btn = nullptr;
@@ -175,6 +176,7 @@ signals:
     void scan_code_clicked();
     void formula_recognize_clicked();
     void gif_record_clicked();
+    void collage_clicked();
     void color_changed(const QColor &color);
     void number_style_changed(const QString &style);
     void stroke_width_changed(int width);
@@ -212,9 +214,12 @@ protected:
     // Double-clicking the handle returns to automatic positioning and repositions at once.
     virtual void reset_auto_position();
     void set_manual_positioned(bool manual);
-    // Lays keys out in a row right of the handle, hiding every other button; the toolbar shrinks to fit.
+    // Lays keys out in a row right of the handle, or a column without one when vertical_, hiding every other
+    // button; the toolbar shrinks to fit.
     void arrange(const QStringList &keys);
     void sync_all_panels_position();
+    // The settings panels created so far.
+    QList<QWidget *> panels() const;
     // Shows the translation panel when a translation is shown and no tool's panel is in its
     // place; hides it otherwise.
     void sync_translation_panel();
@@ -222,7 +227,7 @@ protected:
     void sync_translation();
     // Same side as the toolbar (away from the selection) when there is room, else the other side.
     // Left-aligned with the toolbar; align_right for the "..." popup at the right end.
-    void sync_panel_position(QWidget *panel, bool align_right = false);
+    virtual void sync_panel_position(QWidget *panel, bool align_right = false);
     void reposition_panel(QWidget *panel) override { sync_panel_position(panel); }
     // Tallest settings panel plus its gap, reserved when placing the toolbar.
     int max_panel_height() const;
@@ -242,12 +247,13 @@ protected:
     QPoint drag_offset_;
     bool toolbar_below_selection_ = true;
     int btn_height_ = 0;
+    // A column of buttons; a subclass sets it before its reload_layout.
+    bool vertical_ = false;
 
 private:
     void apply_button_sizes();
     // Window attributes shared by the toolbar, its panels and the popup.
     void make_floating(QWidget *widget) const;
-    QList<QWidget *> panels() const;
     // The "..." and the popup have a gap between them, so closing waits a moment.
     void on_more_hover(bool hovering);
     // Created on first use: watermarks are rarely used, so building the toolbar skips it. It skips the

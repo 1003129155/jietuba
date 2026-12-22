@@ -39,6 +39,8 @@
 #include "pin/pin_text_content.h"
 #include "pin/pin_text_selection.h"
 #include "pin/pin_toolbar.h"
+#include "collage/collage_window.h"
+#include "core/i18n.h"
 #include "pin/pin_window.h"
 #include "core/clipboard_utils.h"
 #include "core/word_boundaries.h"
@@ -1763,12 +1765,35 @@ private slots:
     void theMenuOffersEveryEntryWithStateAndShortcuts() {
         auto *pin = make_pin();
         const QStringList want = {
-            "Copy (CTRL+C)", "Save as (CTRL+S)", "Quick save (CTRL+SHIFT+S)", "Upload", "Translate (Text Recognition)", "Pin as text (T)", "Reset size", "Image transform",
+            "Copy (CTRL+C)", "Save as (CTRL+S)", "Quick save (CTRL+SHIFT+S)", "Upload", "Add to Collage", "Translate (Text Recognition)", "Pin as text (T)", "Reset size", "Image transform",
             "  Rotate right", "  Rotate left", "  Flip horizontal", "  Flip vertical", "  -", "  Reset transform", "-",
             "[ ] Toolbar (SPACE)", "[ ] Hide annotations (H)", "[x] Always on top", "[ ] Mouse click-through",
             "[ ] Lock (L)", "[x] Border", "[ ] Text selection (P)",
             "[ ] Thumbnail mode (R)", "-", "Close (ESC)"};
         QCOMPARE(pin_menu(pin), want);
+    }
+
+    // The menu entry puts what the pin shows into the collage window; the pin stays where it is.
+    void addingAPinToTheCollageKeepsThePinOnScreen() {
+        if (auto *old = CollageWindow::existing()) delete old;
+        auto *pin = make_pin(QSize(60, 40));
+        QVERIFY(pin_menu(pin).contains("Add to Collage"));
+        pin_menu(pin, "Add to Collage");
+        QTRY_VERIFY(CollageWindow::existing());
+        auto *collage = CollageWindow::existing();
+        const auto &images = collage->document()->state().images;
+        QCOMPARE(images.size(), 1);
+        QCOMPARE(images[0].pixels.size(), QSize(60, 40));
+        QVERIFY(images[0].name.startsWith(i18n_tr("Pin", "CollageEntry")));
+        QVERIFY(pin->isVisible());
+        // A second pin joins the same window.
+        pin_menu(make_pin(QSize(30, 20), QPoint(300, 300)), "Add to Collage");
+        QCOMPARE(CollageWindow::existing(), collage);
+        QCOMPARE(collage->document()->state().images.size(), 2);
+        // Closing an unsaved collage asks first; this test is not about that.
+        get_tool_settings_manager()->set_collage_skipped_confirms({"close"});
+        collage->close();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     }
 
     void hiddenAnnotationsLeaveTheImageShownAndCopied() {
@@ -2973,7 +2998,7 @@ private slots:
         QVERIFY(pin->thumbnail_mode());
         press_key(pin, Qt::Key_R);
         QVERIFY(!pin->thumbnail_mode());
-        const QStringList want = {"Copy text (CTRL+C)", "Copy plain text", "Copy image", "Save as (CTRL+S)", "Quick save (CTRL+SHIFT+S)", "Upload", "Translate", "Reset size", "-", "[ ] Toolbar (SPACE)",
+        const QStringList want = {"Copy text (CTRL+C)", "Copy plain text", "Copy image", "Save as (CTRL+S)", "Quick save (CTRL+SHIFT+S)", "Upload", "Add to Collage", "Translate", "Reset size", "-", "[ ] Toolbar (SPACE)",
                                   "[ ] Hide annotations (H)", "[x] Always on top", "[ ] Mouse click-through", "[ ] Lock (L)", "[x] Border",
                                   "[x] Text selection (P)", "[ ] Thumbnail mode (R)", "-", "Close (ESC)"};
         QCOMPARE(pin_menu(pin), want);

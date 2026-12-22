@@ -218,6 +218,8 @@ public:
     // A text pin copies its selected text, or all of it.
     void copy_to_clipboard();
     void copy_image();
+    // Puts what the pin shows into the collage window; the pin stays where it is.
+    void add_to_collage();
     // A text pin's text without its formatting.
     void copy_plain_text();
     // The animation as a file, with its bytes for programs that paste data.

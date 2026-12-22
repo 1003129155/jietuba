@@ -11,7 +11,8 @@ class QGraphicsTextItem;
 namespace jietuba {
 // Renders a real TextItem as the icon, so outline width and shadow distance use
 // the drawing code itself. ratio is the device pixel ratio for crisp icons.
-QPixmap render_text_effect_icon(int side, double ratio = 1.0, std::optional<double> outline_width = std::nullopt, bool shadow = false);
+QPixmap render_text_effect_icon(int side, double ratio = 1.0, std::optional<double> outline_width = std::nullopt, bool shadow = false,
+                                const QColor &ink = PanelLook().preview);
 
 // Standard slider with dots on the four steps, so discrete options do not look continuous.
 class FourStepSlider : public QSlider {
@@ -83,7 +84,7 @@ protected:
     void paintEvent(QPaintEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
 private:
-    static QString popup_controls_qss();
+    QString popup_controls_qss() const;
     QString build_stylesheet() const;
     void apply_popup_scale();
     void init_ui();

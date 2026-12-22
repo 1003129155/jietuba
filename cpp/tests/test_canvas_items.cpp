@@ -5,6 +5,7 @@
 #include "canvas/items/background_item.h"
 #include "canvas/items/drawing_items.h"
 #include "canvas/items/item_clone.h"
+#include "canvas/items/item_record.h"
 #include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
 #include "canvas/items/polyline_item.h"
@@ -1157,18 +1158,137 @@ private slots:
     }
 
     void aCopiedArrowKeepsAScaledWidth() {
-        QGraphicsScene scene;
         ArrowItem arrow({0, 0}, {100, 0}, QPen(Qt::red, 3));
         PolylineItem polyline({{0, 0}, {100, 0}, {100, 100}}, QPen(Qt::red, 3));
         for (ArrowStyledItem *item : std::initializer_list<ArrowStyledItem *>{&arrow, &polyline}) {
             item->scale_stroke_width(1.25);
             QCOMPARE(item->base_width, 3.75);
-            std::unique_ptr<QGraphicsItem> copy(clone_graphics_item(item, &scene));
+            std::unique_ptr<QGraphicsItem> copy(clone_graphics_item(item));
             auto *styled = dynamic_cast<ArrowStyledItem *>(copy.get());
             QVERIFY(styled);
             QCOMPARE(styled->base_width, 3.75);
             QCOMPARE(styled->path(), item->path());
         }
+    }
+
+private:
+    // One annotation of every kind, each with settings that are not the defaults.
+    static std::vector<std::unique_ptr<QGraphicsItem>> samples(QGraphicsScene *scene) {
+        std::vector<std::unique_ptr<QGraphicsItem>> items;
+        QPainterPath path({20, 20});
+        path.lineTo(60, 90);
+        path.cubicTo({80, 20}, {110, 130}, {150, 60});
+        QPen dashed(QColor(200, 30, 30, 160), 5.5);
+        apply_line_style(dashed, "dashed_dense");
+        items.emplace_back(new StrokeItem(path, dashed));
+        items.emplace_back(new StrokeItem(path, QPen(QColor("#FFFF00"), 14), true));
+        items.emplace_back(new LineItem({20, 30}, {140, 90}, dashed));
+        items.emplace_back(new LineItem({20, 30}, {140, 90}, QPen(QColor("#FFFF00"), 14), true));
+        items.emplace_back(new RectItem({20, 30, 90, 50}, dashed, 12));
+        auto *marker = new RectItem({20, 30, 90, 50}, QPen(QColor("#80FFFF00"), 2));
+        marker->setBrush(QColor("#80FFFF00"));
+        marker->is_highlighter = marker->is_highlighter_rect = true;
+        marker->setZValue(10);
+        items.emplace_back(marker);
+        items.emplace_back(new EllipseItem({20, 30, 90, 50}, dashed));
+        auto *arrow = new ArrowItem({20, 30}, {140, 100}, QPen(QColor(0, 90, 200, 200), 4), ArrowItem::STYLE_HOLLOW);
+        arrow->scale_stroke_width(1.3);
+        arrow->set_control_point({90, 20});
+        arrow->set_bend_point(0, {50, 90});
+        items.emplace_back(arrow);
+        auto *polyline = new PolylineItem({{20, 30}, {80, 100}, {140, 40}}, QPen(QColor(0, 90, 200), 4), ArrowItem::STYLE_DOUBLE);
+        polyline->scale_stroke_width(1.3);
+        items.emplace_back(polyline);
+        QFont font("Arial", 15);
+        font.setBold(true);
+        font.setUnderline(true);
+        auto *text = new TextItem("two words\nand more", {30, 30}, font, QColor(10, 120, 10, 220), false);
+        text->setTextWidth(70);
+        text->set_outline(true, QColor("#FFAA00"), .12);
+        text->set_shadow(true, QColor("#99000000"));
+        text->set_background(true, QColor("#40FF0000"));
+        items.emplace_back(text);
+        auto *number = new NumberItem(7, {70, 60}, 16.5, QColor(90, 0, 160, 230), NumberItem::STYLE_HOLLOW_BG);
+        number->number_order = 4;
+        number->set_arrow_tip(QPointF(60, 30));
+        number->toggle_arrow();
+        number->set_label("tag", QPointF(-30, 34));
+        number->apply_extras_state({{"label_size", 4}, {"label_guide", true}, {"label_outline", true}});
+        items.emplace_back(number);
+        const auto ink = BackgroundItem::reduce_image(striped(), 12);
+        items.emplace_back(new MosaicItem(path, 18, 12, ink, QRectF(0, 0, 200, 160), false, MosaicKind::Blur));
+        QPainterPath box;
+        box.addRect(20, 30, 90, 50);
+        items.emplace_back(new MosaicItem(box, 1, 12, ink, QRectF(0, 0, 200, 160), true));
+        auto *hole = new SpotlightItem({20, 30, 90, 50}, 9);
+        SpotlightCurtain::of(scene)->setOpacity(.45);
+        items.emplace_back(hole);
+        return items;
+    }
+    static QImage striped() {
+        QImage image(200, 160, QImage::Format_ARGB32_Premultiplied);
+        image.fill(WHITE);
+        QPainter painter(&image);
+        for (int x = 0; x < 200; x += 20) painter.fillRect(x, 0, 9, 160, QColor(x, 200 - x, 120));
+        return image;
+    }
+    static QImage picture_of(QGraphicsScene &scene) {
+        QImage image = striped();
+        QPainter painter(&image);
+        scene.render(&painter, QRectF(0, 0, 200, 160), QRectF(0, 0, 200, 160));
+        return image;
+    }
+
+private slots:
+    void everyAnnotationSurvivesBeingWrittenDown() {
+        std::set<QString> kinds;
+        QGraphicsScene holder(0, 0, 200, 160);
+        for (auto &sample : samples(&holder)) {
+            QGraphicsScene first(0, 0, 200, 160), second(0, 0, 200, 160);
+            auto *item = sample.release();
+            first.addItem(item);
+            if (dynamic_cast<SpotlightItem *>(item)) SpotlightCurtain::of(&first)->setOpacity(.45);
+            item->setTransformOriginPoint(60, 50);
+            item->setRotation(20);
+            item->setScale(.9);
+            item->setTransform(QTransform::fromScale(1.2, .8));
+            item->moveBy(8, 5);
+            item->setOpacity(.8);
+            item->setZValue(item->zValue() + 1);
+            const auto record = record_item(item);
+            QVERIFY(record);
+            kinds.insert(record->kind);
+            auto *copy = create_item(*record);
+            QVERIFY(copy);
+            place_item(copy, *record);
+            second.addItem(copy);
+            const auto expected = picture_of(first);
+            QVERIFY2(expected != striped(), qPrintable(record->kind));
+            QVERIFY2(picture_of(second) == expected, qPrintable(record->kind));
+            // Nothing is left out: writing the copy down gives the same values.
+            const auto again = record_item(copy);
+            QCOMPARE(again->kind, record->kind);
+            QCOMPARE(again->values, record->values);
+        }
+        QCOMPARE(kinds.size(), size_t(AnnotationKind::Polyline) + 1);
+    }
+
+    void aWatermarkKeepsTheMomentItWasMade() {
+        const WatermarkItem mark("on $yyyy-MM-dd$", diamond_style(), NOW);
+        const auto read = record_item(&mark);
+        QVERIFY(read);
+        QGraphicsScene scene;
+        const std::unique_ptr<QGraphicsItem> item(create_item(*read));
+        const auto *copy = dynamic_cast<WatermarkItem *>(item.get());
+        QVERIFY(copy);
+        QCOMPARE(copy->text(), QString("on 2026-10-11"));
+        QCOMPARE(copy->template_text(), mark.template_text());
+        QCOMPARE(copy->style(), mark.style());
+    }
+
+    void plainItemsHaveNoRecord() {
+        const QGraphicsRectItem plain;
+        QVERIFY(!record_item(&plain));
     }
 
     void aHoveredPolylineShowsADashedLineThroughItsPoints() {

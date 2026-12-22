@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <QGraphicsPixmapItem>
 #include <QImage>
 #include <QPoint>
@@ -29,6 +30,14 @@ public:
     // every side, so pixel (1, 1) is the top-left block. Box averaging counts
     // only real pixels in the partial blocks at the right and bottom edges.
     QImage reduced_image(int block_size);
+    // One pixel per block, the mean of the real pixels in it. Channels are averaged as they are, so rgba
+    // is premultiplied when see-through pixels should not count. The result says RGBA8888 either way.
+    static QImage average_blocks(const QImage &rgba, int block);
+    // What reduced_image() makes of image, for making it ahead on a worker thread.
+    static QImage reduce_image(const QImage &image, int block_size);
+    // reduced is reduce_image() of the current image: the next reduced_image(block_size) returns it.
+    void adopt_reduced_image(int block_size, const QImage &reduced);
+    // reduced_image(block_size) returns at once.
     void release_image_cache();
     // A layer drawn over the image wherever the scene is shown or exported, at position in
     // image pixels: translations laid over their source text. image() stays the picture

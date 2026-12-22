@@ -12,6 +12,7 @@
 #include "clipboard/ui/widgets/selection_bar.h"
 #include "clipboard/ui/windows/no_activate.h"
 #include "clipboard/ui/windows/pin_window.h"
+#include "collage/collage_entry.h"
 #include "core/constants.h"
 #include "core/data_location.h"
 #include "core/input_hub.h"
@@ -1225,6 +1226,10 @@ void ClipboardWindow::show_marked_context_menu(const QList<qint64> &item_ids, co
         {"paste_marked_plain", [this, item_ids] { paste_marked(item_ids, true, "vertical", true); }},
         {"paste_marked_vertical", [this, item_ids] { paste_marked(item_ids, false, "vertical", true); }},
         {"paste_marked_horizontal", [this, item_ids] { paste_marked(item_ids, false, "horizontal", true); }},
+        {"add_to_collage_marked", [this, item_ids] {
+             selection_manager->clear_marks();
+             add_items_to_collage(item_ids);
+         }},
         {"pin_marked", [this, item_ids] {
              QList<ClipboardItem> items;
              for (qint64 item_id : item_ids)
@@ -1266,6 +1271,7 @@ QMap<QString, std::function<void()>> ClipboardWindow::item_context_menu_handlers
         {"paste", [this, item_id] { paste_item_to_clipboard(item_id); }},
         {"start_marking", [this, item_id] { selection_manager->mark(item_id); }},
         {"pin_image", [this, item_id] { create_pin_window(item_id); }},
+        {"add_to_collage", [this, item_id] { add_items_to_collage({item_id}); }},
         {"save_image_as", [this, item_id] { save_image_item_as(this, manager, controller->get_item(item_id)); }},
         {"save_item_as", [this, item_id] { save_item_as(item_id); }},
         {"toggle_pin", [this, item_id] { controller->toggle_pin(item_id); }},
@@ -1404,6 +1410,13 @@ void ClipboardWindow::paste_quick_edit(qint64 item_id, const QString &text) {
 }
 
 void ClipboardWindow::create_pin_window(qint64 item_id) { create_pin_from_clipboard_item(item_id, controller, this); }
+
+void ClipboardWindow::add_items_to_collage(const QList<qint64> &item_ids) {
+    QList<qint64> images;
+    for (const qint64 id : controller->multi_paste_order(item_ids))
+        if (const auto item = controller->get_item(id); item && item->content_type == "image" && item->image_id && !item->image_id->isEmpty()) images.append(id);
+    collage_entry::add_clipboard_items(images);
+}
 
 void ClipboardWindow::start_item_drag(qint64 item_id) {
     if (dragging_) return;

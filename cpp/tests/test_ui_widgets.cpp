@@ -140,7 +140,7 @@ QStringList toolbar_row(Toolbar &toolbar) {
     const QList<std::pair<QString, QWidget *>> buttons = {
         {"long_screenshot", toolbar.long_screenshot_btn}, {"save", toolbar.save_btn}, {"copy", toolbar.copy_btn},
         {"screenshot_translate", toolbar.screenshot_translate_btn}, {"text_recognize", toolbar.text_recognize_btn},
-        {"scan_code", toolbar.scan_code_btn}, {"formula_recognize", toolbar.formula_recognize_btn}, {"gif", toolbar.gif_btn}, {"pen", toolbar.pen_btn},
+        {"scan_code", toolbar.scan_code_btn}, {"formula_recognize", toolbar.formula_recognize_btn}, {"gif", toolbar.gif_btn}, {"collage", toolbar.collage_btn}, {"pen", toolbar.pen_btn},
         {"highlighter", toolbar.highlighter_btn}, {"mosaic", toolbar.mosaic_btn}, {"spotlight", toolbar.spotlight_btn},
         {"watermark", toolbar.watermark_btn}, {"arrow", toolbar.arrow_btn}, {"number", toolbar.number_btn},
         {"rect", toolbar.rect_btn}, {"ellipse", toolbar.ellipse_btn}, {"text", toolbar.text_btn},
@@ -702,6 +702,11 @@ private slots:
         QCOMPARE(toolbar.formula_recognize_btn->toolTip(), QStringLiteral("公式识别"));
         QCOMPARE(toolbar.scan_code_btn->toolTip(), QStringLiteral("扫码"));
         QCOMPARE(toolbar.gif_btn->toolTip(), QStringLiteral("录屏"));
+        // 只有截图工具栏有加入拼图。
+        QVERIFY(toolbar.collage_btn);
+        QVERIFY(!pin_toolbar.collage_btn);
+        QVERIFY(!annotation_toolbar.collage_btn);
+        QCOMPARE(toolbar.collage_btn->toolTip(), QStringLiteral("加入拼图"));
         QCOMPARE(annotation_toolbar.board_btn->toolTip(), QStringLiteral("切换白板"));
         QCOMPARE(annotation_toolbar.highlight_btn->toolTip(), QStringLiteral("高亮光标和点击位置"));
     }
@@ -713,11 +718,17 @@ private slots:
         // Low-frequency buttons start folded into "...".
         QVERIFY(toolbar.scan_code_btn->parentWidget() != &toolbar || toolbar.scan_code_btn->isHidden());
         QVERIFY(toolbar.formula_recognize_btn->parentWidget() != &toolbar || toolbar.formula_recognize_btn->isHidden());
+        QVERIFY(toolbar.collage_btn->parentWidget() != &toolbar || toolbar.collage_btn->isHidden());
         QSignalSpy formula(&toolbar, &Toolbar::formula_recognize_clicked);
+        QSignalSpy collage(&toolbar, &Toolbar::collage_clicked);
         toolbar.more_btn->click();
         QVERIFY(toolbar.formula_recognize_btn->isVisible());
         toolbar.formula_recognize_btn->click();
         QCOMPARE(formula.count(), 1);
+        QVERIFY(!toolbar.more_popup()->isVisible());
+        toolbar.more_btn->click();
+        toolbar.collage_btn->click();
+        QCOMPARE(collage.count(), 1);
         QVERIFY(!toolbar.more_popup()->isVisible());
         QVERIFY(toolbar.copy_btn->isHidden());
         QCOMPARE(toolbar.more_btn->width(), toolbar.drag_handle->width());

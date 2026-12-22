@@ -171,6 +171,7 @@ void run_tray_action(MainApp *app, const QString &key) {
     else if (key == "translation") app->open_translator();
     else if (key == "screen_annotation") app->toggle_screen_annotation();
     else if (key == "pin_clipboard") app->pin_clipboard_image();
+    else if (key == "collage") app->open_collage_window();
     else if (captures.contains(key)) app->start_capture({.action = captures.value(key)});
 }
 
@@ -194,7 +195,7 @@ QMenu *create_tray_menu(MainApp *app) {
     menu->setSeparatorsCollapsible(true);
     auto *config = app->config_manager;
     // These actions share their key with the global hotkey function.
-    static const QSet<QString> with_hotkeys{"screenshot", "clipboard", "translation", "screen_annotation", "pin_clipboard"};
+    static const QSet<QString> with_hotkeys{"screenshot", "clipboard", "translation", "screen_annotation", "pin_clipboard", "collage"};
 
     bool line_wanted = false;
     for (const auto &value : tray_layout::load(*config)) {

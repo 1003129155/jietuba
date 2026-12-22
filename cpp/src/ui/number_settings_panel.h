@@ -18,7 +18,6 @@ public:
     static constexpr int BASE_ITEM_SIDE = 20;
     static constexpr int BASE_ITEM_PADDING = 6;
     // A style picker, not a colour: neutral ink stays visible whatever colour is chosen.
-    static inline const QColor PREVIEW_INK = QColor("#444444");
     explicit NumberStylePopup(QWidget *parent = nullptr);
     void apply_scale() override;
     void set_current_style(const QString &style);
@@ -69,7 +68,7 @@ protected:
     QString size_glyph() const override { return {}; }
     void build_extra_controls(QHBoxLayout *layout) override;
     // The label part's combos are sized by the panel; their lists need the white rows.
-    QString build_stylesheet() const override { return build_settings_panel_stylesheet() + combo_popup_qss(); }
+    QString build_stylesheet() const override { return build_settings_panel_stylesheet(false, {}, 32, 90, false, panel_look(this)) + combo_popup_qss(panel_look(this)); }
     void apply_scale_sizes() override;
     bool eventFilter(QObject *watched, QEvent *event) override;
 private:
