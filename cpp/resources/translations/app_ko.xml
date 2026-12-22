@@ -1349,6 +1349,7 @@ Replace it?</source>
         <source>Drag Out Content</source>
         <translation>드래그로 내용 꺼내기</translation>
     </message>
+    <message><source>Select Multiple Pins</source><translation>고정 이미지 여러 개 선택</translation></message>
     <message>
         <source>No Modifier</source>
         <translation>없음</translation>
@@ -2281,6 +2282,8 @@ Replace it?</source>
         <source>Copy selected files</source>
         <translation>선택한 파일 복사</translation>
     </message>
+    <message><source>Add selected to collage (%1)</source><translation>선택한 고정 창을 콜라주에 추가 (%1)</translation></message>
+    <message><source>Close selected pins (%1)</source><translation>선택한 고정 창 닫기 (%1)</translation></message>
     <message>
         <source>Copy selected file paths</source>
         <translation>선택한 파일 경로 복사</translation>

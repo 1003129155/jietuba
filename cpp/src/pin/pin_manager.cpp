@@ -1,9 +1,13 @@
 #include "pin/pin_manager.h"
+#include "canvas/scene.h"
+#include "canvas/smart_erase_wait.h"
+#include "collage/collage_entry.h"
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
 #include "core/save.h"
 #include "pin/pin_animation.h"
+#include "pin/pin_canvas.h"
 #include "pin/pin_file_card.h"
 #include "pin/pin_text_content.h"
 #include "pin/pin_window.h"
@@ -226,6 +230,27 @@ void PinManager::move_all_to_screen_center() {
         pin_window->move(x, y);
     }
     log_debug(T("已移动 {count} 个钉图到屏幕中心", {{"count", count()}}), "PinManager");
+}
+
+void PinManager::add_to_collage(const QList<PinWindow *> &pins) {
+    QList<QPointer<PinWindow>> sources;
+    for (auto *pin : pins)
+        if (!pin->is_closed() && pin->can_join_collage()) sources.append(pin);
+    struct Batch {
+        QList<QImage> images;
+        qsizetype waiting;
+    };
+    const auto batch = std::make_shared<Batch>(Batch{QList<QImage>(sources.size()), sources.size()});
+    for (qsizetype i = 0; i < sources.size(); ++i) {
+        auto *scene = sources[i]->canvas ? sources[i]->canvas->scene : nullptr;
+        // Waits on the manager, not the pin: one closed meanwhile leaves its place empty and the others still go.
+        when_smart_erase_ready(scene, scene ? scene->sceneRect() : QRectF(), this, [batch, i, pin = sources[i]] {
+            if (pin && !pin->is_closed()) pin->with_edit_paused([&] { batch->images[i] = pin->get_current_image(); });
+            if (--batch->waiting) return;
+            batch->images.removeIf([](const QImage &image) { return image.isNull(); });
+            if (!batch->images.isEmpty()) collage_entry::add_images(batch->images, collage_entry::Source::Pin);
+        });
+    }
 }
 
 void PinManager::refresh_all_appearance() {

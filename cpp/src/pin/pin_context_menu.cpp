@@ -5,6 +5,8 @@
 #include "core/theme.h"
 #include "pin/pin_animation.h"
 #include "pin/pin_file_card.h"
+#include "pin/pin_manager.h"
+#include "pin/pin_selection.h"
 #include "pin/pin_window.h"
 #include "settings/tool_settings.h"
 #include <QAction>
@@ -93,6 +95,14 @@ void PinContextMenu::add_menu_items(QMenu *menu, const PinMenuState &state) {
         target->addAction(action);
         return action;
     };
+    if (state.selected_pins > 1) {
+        if (state.collage_pins)
+            add(menu, pin_tr("Add selected to collage (%1)").arg(state.collage_pins), [] { PinManager::instance()->add_to_collage(PinSelection::instance().pins()); });
+        add(menu, pin_tr("Close selected pins (%1)").arg(state.selected_pins), [] {
+            for (auto *pin : PinSelection::instance().pins()) pin->close_window();
+        });
+        return;
+    }
     // Switches show their state as a check mark, as in the tray menu.
     const auto add_switch = [&add](QMenu *target, const QString &text, bool on, std::function<void()> slot) {
         auto *action = add(target, text, std::move(slot));

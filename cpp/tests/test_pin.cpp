@@ -35,6 +35,7 @@
 #include "pin/pin_hover.h"
 #include "pin/pin_manager.h"
 #include "pin/pin_ocr_manager.h"
+#include "pin/pin_selection.h"
 #include "pin/pin_shortcut.h"
 #include "pin/pin_text_content.h"
 #include "pin/pin_text_selection.h"
@@ -172,6 +173,13 @@ void drag(PinWindow *pin, const QPoint &start, const QPoint &end, Qt::MouseButto
     send_mouse(pin, QEvent::MouseButtonPress, start, button, button);
     send_mouse(pin, QEvent::MouseMove, end, Qt::NoButton, button);
     send_mouse(pin, QEvent::MouseButtonRelease, end, button, Qt::NoButton);
+}
+
+// A left press moved to end with the modifiers held.
+void drag_with(PinWindow *pin, const QPoint &start, const QPoint &end, Qt::KeyboardModifiers modifiers) {
+    send_mouse(pin, QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton, modifiers);
+    send_mouse(pin, QEvent::MouseMove, end, Qt::NoButton, Qt::LeftButton, modifiers);
+    send_mouse(pin, QEvent::MouseButtonRelease, end, Qt::LeftButton, Qt::NoButton, modifiers);
 }
 
 void click(PinWindow *pin, const QPoint &local, Qt::MouseButton button, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
@@ -917,6 +925,212 @@ private slots:
         allowed->set_locked(true);
         drag(allowed, QPoint(199, 60), QPoint(299, 60));
         QCOMPARE(allowed->width(), 300);
+    }
+
+    // ---- Several pins selected ----
+
+    void draggingASelectedPinMovesTheOthersAlong() {
+        auto *first = make_pin(QSize(200, 120), QPoint(100, 100)), *second = make_pin(QSize(80, 60), QPoint(400, 100));
+        auto *third = make_pin(QSize(60, 60), QPoint(100, 400)), *other = make_pin(QSize(60, 60), QPoint(400, 400));
+        for (auto *pin : {second, first, third}) click(pin, QPoint(30, 30), Qt::LeftButton, Qt::ControlModifier);
+        QCOMPARE(PinSelection::instance().pins(), (QList<PinWindow *>{second, first, third}));
+        drag(first, QPoint(100, 60), QPoint(140, 45));
+        QCOMPARE(first->pos(), QPoint(140, 85));
+        QCOMPARE(second->pos(), QPoint(440, 85));
+        QCOMPARE(third->pos(), QPoint(140, 385));
+        QCOMPARE(other->pos(), QPoint(400, 400));
+        // The selection holds for the next drag, whichever of its pins that takes.
+        drag(third, QPoint(30, 30), QPoint(10, 40));
+        QCOMPARE(first->pos(), QPoint(120, 95));
+        QCOMPARE(second->pos(), QPoint(420, 95));
+        // Ctrl+click again takes a pin out.
+        click(second, QPoint(30, 30), Qt::LeftButton, Qt::ControlModifier);
+        drag(first, QPoint(100, 60), QPoint(110, 60));
+        QCOMPARE(first->pos(), QPoint(130, 95));
+        QCOMPARE(second->pos(), QPoint(420, 95));
+        // So do two quick clicks, the second of which is a double click.
+        double_click(second, QPoint(30, 30), Qt::LeftButton, Qt::ControlModifier);
+        QCOMPARE(PinSelection::instance().pins(), (QList<PinWindow *>{first, third}));
+        QCOMPARE(third->pos(), QPoint(130, 395));
+        // With Ctrl held as well, once that no longer drags the content out.
+        config_->set_app_setting("mouse_pin_drag_out", "");
+        drag_with(first, QPoint(100, 60), QPoint(120, 60), Qt::ControlModifier);
+        QCOMPARE(first->pos(), QPoint(150, 95));
+        QCOMPARE(third->pos(), QPoint(150, 395));
+        QCOMPARE(PinSelection::instance().pins(), (QList<PinWindow *>{first, third}));
+    }
+
+    void aPlainClickOrAnotherPinEndsTheSelection() {
+        auto *first = make_pin(QSize(200, 120), QPoint(100, 100)), *second = make_pin(QSize(200, 120), QPoint(400, 100));
+        auto *other = make_pin(QSize(200, 120), QPoint(100, 400));
+        auto &selection = PinSelection::instance();
+        const auto select_both = [&] {
+            for (auto *pin : {first, second})
+                if (!selection.contains(pin)) click(pin, QPoint(100, 60), Qt::LeftButton, Qt::ControlModifier);
+            QCOMPARE(selection.pins().size(), 2);
+        };
+        select_both();
+        click(first, QPoint(100, 60), Qt::LeftButton);
+        QVERIFY(selection.is_empty());
+        select_both();
+        click(other, QPoint(100, 60), Qt::LeftButton);
+        QVERIFY(selection.is_empty());
+        // Dragging another pin moves that one alone.
+        select_both();
+        drag(other, QPoint(100, 60), QPoint(130, 60));
+        QVERIFY(selection.is_empty());
+        QCOMPARE(other->pos(), QPoint(130, 400));
+        QCOMPARE(first->pos(), QPoint(100, 100));
+        // A click on recognized text, which the text selection takes, counts too.
+        give_text(first, {{box(10, 10, 100, 20), "hello", 0.9}});
+        select_both();
+        click(first, QPoint(50, 20), Qt::LeftButton);
+        QVERIFY(selection.is_empty());
+        // Dragging the content out and the other buttons leave it.
+        select_both();
+        drag_with(first, QPoint(150, 60), QPoint(150, 63), Qt::ControlModifier);
+        QCOMPARE(selection.pins(), QList<PinWindow *>{second});
+        select_both();
+        click(other, QPoint(100, 60), Qt::MiddleButton);
+        QCOMPARE(selection.pins().size(), 2);
+    }
+
+    void aPinLockedInPlaceStaysWhenTheSelectionMoves() {
+        auto *first = make_pin(QSize(200, 120), QPoint(100, 100)), *locked = make_pin(QSize(200, 120), QPoint(400, 100));
+        locked->set_locked(true);
+        for (auto *pin : {first, locked}) click(pin, QPoint(100, 60), Qt::LeftButton, Qt::ControlModifier);
+        QCOMPARE(PinSelection::instance().pins().size(), 2);
+        drag(first, QPoint(100, 60), QPoint(140, 60));
+        QCOMPARE(first->pos(), QPoint(140, 100));
+        QCOMPARE(locked->pos(), QPoint(400, 100));
+        // Dragging the locked one moves nothing.
+        drag(locked, QPoint(100, 60), QPoint(140, 60));
+        QCOMPARE(first->pos(), QPoint(140, 100));
+        QCOMPARE(locked->pos(), QPoint(400, 100));
+        config_->set_app_setting("pin_lock_block_move", false);
+        drag(first, QPoint(100, 60), QPoint(110, 60));
+        QCOMPARE(locked->pos(), QPoint(410, 100));
+    }
+
+    void selectedPinsAreMarkedWithOrWithoutABorder() {
+        auto *bordered = make_pin(QSize(200, 120), QPoint(100, 100), {{"pin_auto_border", true}});
+        auto *plain = make_pin(QSize(200, 120), QPoint(400, 100), {{"pin_auto_border", false}});
+        QWidget elsewhere;
+        elsewhere.show();
+        elsewhere.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&elsewhere));
+        QTRY_COMPARE(bordered->border_overlay->border_color, UNFOCUSED_BORDER_COLOR);
+        QVERIFY(!plain->border_overlay);
+        const QImage exported = plain->get_current_image();
+        const auto corner = [](PinWindow *pin) { return pin->grab().toImage().pixelColor(pin->width() - 5, pin->height() - 5); };
+        const QColor unmarked = corner(plain);
+        for (auto *pin : {bordered, plain}) {
+            PinSelection::instance().toggle(pin);
+            // Alike on every selected pin, though none has the keyboard.
+            QVERIFY(pin->border_overlay && !pin->border_overlay->isHidden() && pin->border_overlay->checked);
+            QCOMPARE(pin->border_overlay->border_color, pin->border_color);
+            QVERIFY(corner(pin) != unmarked);
+        }
+        // Not part of what is copied and saved.
+        QCOMPARE(plain->get_current_image(), exported);
+        // The lock colour holds under the mark.
+        bordered->set_locked(true);
+        QCOMPARE(bordered->border_overlay->border_color, LOCKED_BORDER_COLOR);
+        QVERIFY(bordered->border_overlay->checked);
+        bordered->set_locked(false);
+        QVERIFY(PinSelection::instance().clear());
+        QVERIFY(!bordered->border_overlay->checked);
+        QCOMPARE(bordered->border_overlay->border_color, UNFOCUSED_BORDER_COLOR);
+        QVERIFY(plain->border_overlay->isHidden());
+        QCOMPARE(corner(plain), unmarked);
+    }
+
+    void theMenuOfSeveralSelectedPinsActsOnAllOfThem() {
+        auto *first = make_pin(QSize(200, 120), QPoint(100, 100)), *second = make_pin(QSize(200, 120), QPoint(400, 100));
+        auto *other = make_pin(QSize(200, 120), QPoint(100, 400));
+        PinSelection::instance().toggle(first);
+        // One alone keeps the whole menu, but Esc would end the selection now.
+        QCOMPARE(pin_menu(first).value(0), QString("Copy (CTRL+C)"));
+        QCOMPARE(pin_menu(first).last(), QString("Close"));
+        PinSelection::instance().toggle(second);
+        QCOMPARE(pin_menu(first), (QStringList{"Add selected to collage (2)", "Close selected pins (2)"}));
+        // A right click on another pin is about that one, and the selection stays.
+        const auto entries = run_menu([other] { click(other, QPoint(100, 60), Qt::RightButton); });
+        QCOMPARE(entries.value(0), QString("Copy (CTRL+C)"));
+        QCOMPARE(PinSelection::instance().pins().size(), 2);
+        // As the menu's Close does for one, it closes a locked pin too.
+        second->set_locked(true);
+        const QPointer<PinWindow> kept(other);
+        pin_menu(first, "Close selected pins");
+        QVERIFY(first->is_closed() && second->is_closed());
+        QVERIFY(kept && !kept->is_closed());
+        QVERIFY(PinSelection::instance().is_empty());
+    }
+
+    void selectedPinsJoinTheCollageInTheOrderPicked() {
+        if (auto *old = CollageWindow::existing()) delete old;
+        auto *first = make_pin(QSize(60, 40), QPoint(100, 100)), *second = make_pin(QSize(50, 30), QPoint(300, 100)), *third = make_pin(QSize(40, 35), QPoint(500, 100));
+        for (auto *pin : {third, first, second}) PinSelection::instance().toggle(pin);
+        pin_menu(first, "Add selected to collage");
+        QTRY_VERIFY(CollageWindow::existing());
+        auto *collage = CollageWindow::existing();
+        QList<QSize> sizes;
+        for (const auto &image : collage->document()->state().images) sizes.append(image.pixels.size());
+        QCOMPARE(sizes, (QList<QSize>{{40, 35}, {60, 40}, {50, 30}}));
+        // The pins stay, still selected, so they can be closed next.
+        QCOMPARE(PinSelection::instance().pins().size(), 3);
+        collage->close();
+        if (auto *card = collage->card()) card->trigger(1);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
+
+    void escEndsTheSelectionBeforeItClosesAPin() {
+        auto *first = make_pin(QSize(200, 120), QPoint(100, 100)), *second = make_pin(QSize(200, 120), QPoint(400, 100));
+        PinShortcutController::instance()->reload_bindings();
+        for (auto *pin : {second, first}) PinSelection::instance().toggle(pin);
+        first->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(first));
+        press_key(first, Qt::Key_Escape);
+        QVERIFY(PinSelection::instance().is_empty());
+        QVERIFY(!first->is_closed() && !second->is_closed());
+        press_key(first, Qt::Key_Escape);
+        QVERIFY(first->is_closed());
+        QVERIFY(!second->is_closed());
+    }
+
+    void aPinClosedOnItsOwnLeavesTheSelection() {
+        auto *first = make_pin(QSize(200, 120), QPoint(100, 100)), *second = make_pin(QSize(200, 120), QPoint(400, 100));
+        for (auto *pin : {first, second}) PinSelection::instance().toggle(pin);
+        // Even halfway through a drag.
+        const QPoint grab = first->view->viewport()->mapToGlobal(QPoint(100, 60));
+        send_mouse_global(first, QEvent::MouseButtonPress, grab, Qt::LeftButton, Qt::LeftButton);
+        send_mouse_global(first, QEvent::MouseMove, grab + QPoint(20, 0), Qt::NoButton, Qt::LeftButton);
+        QCOMPARE(second->pos(), QPoint(420, 100));
+        second->close_window();
+        QCOMPARE(PinSelection::instance().pins(), QList<PinWindow *>{first});
+        flush_deletes();
+        send_mouse_global(first, QEvent::MouseMove, grab + QPoint(50, 0), Qt::NoButton, Qt::LeftButton);
+        send_mouse_global(first, QEvent::MouseButtonRelease, grab + QPoint(50, 0), Qt::LeftButton, Qt::NoButton);
+        QCOMPARE(first->pos(), QPoint(150, 100));
+        QCOMPARE(pin_menu(first).value(0), QString("Copy (CTRL+C)"));
+    }
+
+    void theSelectingClickCanBeChangedOrTurnedOff() {
+        auto *pin = make_pin();
+        config_->set_app_setting("mouse_pin_multi_select", "alt+left");
+        click(pin, QPoint(100, 60), Qt::LeftButton, Qt::ControlModifier);
+        QVERIFY(PinSelection::instance().is_empty());
+        click(pin, QPoint(100, 60), Qt::LeftButton, Qt::AltModifier);
+        QVERIFY(PinSelection::instance().contains(pin));
+        PinSelection::instance().clear();
+        config_->set_app_setting("mouse_pin_multi_select", "");
+        for (const auto modifier : {Qt::ControlModifier, Qt::AltModifier}) click(pin, QPoint(100, 60), Qt::LeftButton, modifier);
+        QVERIFY(PinSelection::instance().is_empty());
+        // A click bound to something else before keeps doing that.
+        config_->set_app_setting("mouse_pin_multi_select", "ctrl+left");
+        config_->set_app_setting("mouse_pin_close", "ctrl+left");
+        click(pin, QPoint(100, 60), Qt::LeftButton, Qt::ControlModifier);
+        QVERIFY(pin->is_closed());
     }
 
     // ---- Window: lock ----

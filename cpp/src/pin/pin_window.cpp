@@ -25,6 +25,7 @@
 #include "pin/pin_file_selection.h"
 #include "pin/pin_manager.h"
 #include "pin/pin_overlay_translation.h"
+#include "pin/pin_selection.h"
 #include "pin/pin_shortcut.h"
 #include "pin/pin_text_content.h"
 #include "pin/pin_toolbar.h"
@@ -383,7 +384,20 @@ void PinWindow::start_window_drag(const QPoint &global_pos) {
     is_dragging_ = true;
     drag_start_pos_ = global_pos;
     drag_start_window_pos_ = pos();
-    if (!lock_blocks("move")) setCursor(Qt::ClosedHandCursor);
+    drag_followers_.clear();
+    if (lock_blocks("move")) return;
+    setCursor(Qt::ClosedHandCursor);
+    if (!PinSelection::instance().contains(this)) return;
+    for (auto *pin : PinSelection::instance().pins()) {
+        if (pin == this || pin->is_closed() || pin->lock_blocks("move")) continue;
+        if (pin->shake_) pin->shake_->stop();
+        drag_followers_.append({pin, pin->pos()});
+    }
+}
+
+void PinWindow::move_with_toolbar(const QPoint &pos) {
+    move(pos);
+    if (toolbar && toolbar->isVisible()) toolbar->sync_with_pin_window();
 }
 
 void PinWindow::update_window_drag(const QPoint &global_pos) {
@@ -397,8 +411,9 @@ void PinWindow::update_window_drag(const QPoint &global_pos) {
         }
         return;
     }
-    move(drag_start_window_pos_ + delta);
-    if (toolbar && toolbar->isVisible()) toolbar->sync_with_pin_window();
+    move_with_toolbar(drag_start_window_pos_ + delta);
+    for (const auto &[pin, start] : drag_followers_)
+        if (pin && !pin->is_closed()) pin->move_with_toolbar(start + delta);
 }
 
 void PinWindow::end_window_drag() {
@@ -756,6 +771,7 @@ void PinWindow::run_mouse_action(const QString &action, const std::optional<QPoi
     else if (action == "reset" && !thumbnail_mode()) reset_to_original_size();
     else if (action == "thumbnail") toggle_thumbnail_mode();
     else if (action == "copy_text" && text_selection()) text_selection()->copy_selected_text();
+    else if (action == "multi_select") PinSelection::instance().toggle(this);
     else if (action == "context_menu" && position) show_context_menu(*position);
 }
 
@@ -794,16 +810,33 @@ bool PinWindow::handle_mouse_gesture(QMouseEvent *event) {
             return true;
         }
     }
-    if (kind == QEvent::MouseButtonPress && !gesture.isEmpty()) {
+    // On a file card, Ctrl+click on a file picks the file and beside the files the whole card.
+    const auto on_file = [&] { return file_selection_ && file_selection_->in_effect() && file_at(event->globalPosition().toPoint()) >= 0; };
+    // The second of two quick clicks arrives as a double click; it takes the pin out again.
+    const bool picks_again = kind == QEvent::MouseButtonDblClick && !gesture.isEmpty() && matching_mouse_action(event, gesture) == QString("multi_select") && !on_file();
+    if ((kind == QEvent::MouseButtonPress || picks_again) && !gesture.isEmpty()) {
         const auto action = matching_mouse_action(event, gesture);
         const auto drag_action = matching_mouse_action(event, "drag" + gesture);
         const bool region = drag_action == QString("region");
         const bool drag_out = drag_action == QString("drag_out");
         const bool defer_menu = gesture == "right" && matching_mouse_action(event, "doubleright").has_value();
+        // Picking pins and dragging content out keep the selection; any other press ends it, on a selected
+        // pin only once it turns out to be a click.
+        if (button == Qt::LeftButton) {
+            selected_press_.reset();
+            if (action != QString("multi_select") && !drag_out) {
+                if (PinSelection::instance().contains(this)) selected_press_ = event->globalPosition().toPoint();
+                else PinSelection::instance().clear();
+            }
+        }
         if (action || (region && !thumbnail_mode()) || drag_out || defer_menu) {
             mouse_gesture_ = MouseGesture{button, event->globalPosition().toPoint(), action, region, drag_out};
             return true;
         }
+    }
+    if (kind == QEvent::MouseButtonRelease && button == Qt::LeftButton && selected_press_) {
+        const auto pressed = *std::exchange(selected_press_, std::nullopt);
+        if ((event->globalPosition().toPoint() - pressed).manhattanLength() < QApplication::startDragDistance()) PinSelection::instance().clear();
     }
     if (!mouse_gesture_) return false;
     const auto state = *mouse_gesture_;
@@ -814,6 +847,12 @@ bool PinWindow::handle_mouse_gesture(QMouseEvent *event) {
             mouse_gesture_.reset();
             start_drag_out(state.start);
             return true;
+        }
+        if (state.action == QString("multi_select") && !state.region && dragged) {
+            // Only a click picks pins; with no drag bound to the same keys, a drag moves them as usual.
+            mouse_gesture_.reset();
+            view->start_window_drag(state.start);
+            return false;
         }
         if (state.region && dragged) {
             if (!mouse_band_) mouse_band_ = new QRubberBand(QRubberBand::Rectangle, view->viewport());
@@ -837,6 +876,7 @@ bool PinWindow::handle_mouse_gesture(QMouseEvent *event) {
         } else if (!dragged) {
             auto action = state.action;
             if (!action && button == Qt::RightButton) action = QString("context_menu");
+            if (action == QString("multi_select") && (event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier)) && on_file()) action.reset();
             // A Ctrl+click held for the drag-out gesture still picks files.
             if (!action && button == Qt::LeftButton) click_file(current, event->modifiers());
             if (action) {
@@ -912,7 +952,7 @@ bool PinWindow::has_keyboard_focus() const {
 
 QColor PinWindow::frame_color() const {
     if (locked_) return LOCKED_BORDER_COLOR;
-    return has_keyboard_focus() ? border_color : UNFOCUSED_BORDER_COLOR;
+    return has_keyboard_focus() || PinSelection::instance().contains(this) ? border_color : UNFOCUSED_BORDER_COLOR;
 }
 
 void PinWindow::pin_as_text() {
@@ -1324,7 +1364,12 @@ void PinWindow::show_context_menu(const QPoint &global_pos) {
         state.files_selected = !file_selection_->selected_files().isEmpty();
         state.chosen_selected = state.files_selected && file_selection_->is_selected(index);
     }
-    state.close_shortcut_enabled = !(canvas && canvas->is_editing()) && !lock_blocks("key_close") && !click_through_;
+    if (const auto &selection = PinSelection::instance(); selection.contains(this)) {
+        state.selected_pins = static_cast<int>(selection.pins().size());
+        for (const auto *pin : selection.pins()) state.collage_pins += pin->can_join_collage();
+    }
+    // With pins selected, Esc ends the selection first.
+    state.close_shortcut_enabled = !(canvas && canvas->is_editing()) && !lock_blocks("key_close") && !click_through_ && PinSelection::instance().is_empty();
     // An open menu counts as hover, so the toolbar is not hidden behind it and its switches stay accurate.
     hover_controls->set_menu_open(true);
     const QPointer<PinWindow> alive(this);
@@ -1808,6 +1853,7 @@ void PinWindow::close_window() {
 void PinWindow::cleanup() {
     log_debug(T("清理资源..."), "PinWindow");
     PinShortcutController::instance()->unregister_pin(this);
+    PinSelection::instance().remove(this);
     // The decoder thread stops before the window it draws on goes.
     if (animation_) animation_->stop();
     folder_drop_.reset();

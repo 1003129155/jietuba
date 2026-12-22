@@ -1252,6 +1252,7 @@ Replace it?</source>
             <source>Drag Out Content</source>
             <translation>Перетащить содержимое</translation>
         </message>
+    <message><source>Select Multiple Pins</source><translation>Выбор нескольких окон</translation></message>
         <message>
             <source>No Modifier</source>
             <translation>Без модификатора</translation>
@@ -2244,6 +2245,8 @@ Replace it?</source>
             <source>Copy selected files</source>
             <translation>Копировать выбранные файлы</translation>
         </message>
+    <message><source>Add selected to collage (%1)</source><translation>Добавить выбранные в коллаж (%1)</translation></message>
+    <message><source>Close selected pins (%1)</source><translation>Закрыть выбранные окна (%1)</translation></message>
         <message>
             <source>Copy selected file paths</source>
             <translation>Копировать пути к выбранным файлам</translation>

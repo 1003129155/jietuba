@@ -1226,6 +1226,7 @@ Replace it?</translation>
         <source>Drag Out Content</source>
         <translation>Drag Out Content</translation>
     </message>
+    <message><source>Select Multiple Pins</source><translation>Select Multiple Pins</translation></message>
     <message>
         <source>No Modifier</source>
         <translation>None</translation>
@@ -2222,6 +2223,8 @@ Replace it?</translation>
         <source>Copy selected files</source>
         <translation>Copy selected files</translation>
     </message>
+    <message><source>Add selected to collage (%1)</source><translation>Add selected to collage (%1)</translation></message>
+    <message><source>Close selected pins (%1)</source><translation>Close selected pins (%1)</translation></message>
     <message>
         <source>Copy selected file paths</source>
         <translation>Copy selected file paths</translation>

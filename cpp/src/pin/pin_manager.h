@@ -61,6 +61,9 @@ public:
     // Pushes saved appearance settings to open pins.
     void refresh_all_appearance();
     void set_all_thumbnail_mode(bool active);
+    // Puts what these pins show into the collage window at once, in this order; animations and file cards
+    // have no picture for it and are left out.
+    void add_to_collage(const QList<PinWindow *> &pins);
     // (saved, failed).
     std::pair<int, int> save_all_to_directory(const QString &directory, const QString &prefix = "pins");
     // A capture session is open. Its window shows after the pins and stays above them, so the pins keep

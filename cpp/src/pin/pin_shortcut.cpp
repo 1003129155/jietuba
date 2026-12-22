@@ -3,6 +3,7 @@
 #include "pin/pin_canvas.h"
 #include "pin/pin_canvas_view.h"
 #include "pin/pin_manager.h"
+#include "pin/pin_selection.h"
 #include "pin/pin_toolbar.h"
 #include "pin/pin_window.h"
 #include "canvas/smart_edit_controller.h"
@@ -181,7 +182,8 @@ bool PinNormalShortcutHandler::handle_key(QInputEvent *event) {
         return true;
     }
     if (key == Qt::Key_Escape) {
-        if (!clear_text_selection(pin)) pin->close_unless_locked();
+        // Then the selection of pins: closing just one of several marked would surprise.
+        if (!clear_text_selection(pin) && !PinSelection::instance().clear()) pin->close_unless_locked();
         return true;
     }
     return false;

@@ -451,7 +451,8 @@ pin/
 ├── pin_text_content.h/.cpp       # PinTextContent — text/HTML layout, rendering, formatting and text-selection geometry
 ├── pin_file_card.h/.cpp          # PinFileCard — file-card layout and previews
 ├── pin_animation.h/.cpp          # PinAnimation — animated GIF playback, speed and seeking
-└── pin_file_selection.h/.cpp     # PinFileSelection — selecting and copying file cards
+├── pin_file_selection.h/.cpp     # PinFileSelection — selecting and copying file cards
+└── pin_selection.h/.cpp          # PinSelection — several pins picked with Ctrl+click, moved and closed together
 ```
 
 </details>

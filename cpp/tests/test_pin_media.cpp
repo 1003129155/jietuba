@@ -12,6 +12,7 @@
 #include "core/i18n.h"
 #include "pin/pin_manager.h"
 #include "pin/pin_ocr_manager.h"
+#include "pin/pin_selection.h"
 #include "pin/pin_text_selection.h"
 #include "pin/pin_text_content.h"
 #include "pin/pin_window.h"
@@ -201,10 +202,10 @@ void click_at(PinWindow *pin, const QPoint &local, Qt::KeyboardModifiers modifie
 }
 
 // As Windows delivers it: the second press arrives as a double click.
-void double_click_at(PinWindow *pin, const QPoint &local) {
-    click_at(pin, local);
-    send_left(pin, QEvent::MouseButtonDblClick, local, Qt::LeftButton, Qt::NoModifier);
-    send_left(pin, QEvent::MouseButtonRelease, local, Qt::NoButton, Qt::NoModifier);
+void double_click_at(PinWindow *pin, const QPoint &local, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+    click_at(pin, local, modifiers);
+    send_left(pin, QEvent::MouseButtonDblClick, local, Qt::LeftButton, modifiers);
+    send_left(pin, QEvent::MouseButtonRelease, local, Qt::NoButton, modifiers);
 }
 
 // Presses at start with the modifiers held and moves 30 pixels right. The offscreen platform
@@ -1314,6 +1315,46 @@ private slots:
         QDesktopServices::unsetUrlHandler("file");
     }
 
+    void ctrlClickOnACardPicksAFileOrBesideTheFilesTheCard() {
+        const QStringList files = {write("a.txt", "a"), write("b.txt", "b")};
+        // Three columns, two rows: the last two cells are empty.
+        const PinFileCard card({files[0], files[1], write("c.txt", "c"), write("d.txt", "d")}, QSize(3 * PinFileCard::CELL_WIDTH, 2 * PinFileCard::CELL_HEIGHT));
+        auto *pin = PinManager::instance()->create_file_pin(card, QPoint(100, 100), config_);
+        const auto at = [pin, &card](int index) { return pin->view->mapFromScene(QRectF(card.cell_rect(index)).center()); };
+        auto &selection = PinSelection::instance();
+        click_at(pin, at(1), Qt::ControlModifier);
+        QCOMPARE(pin->file_selection()->selected_files(), QStringList{files[1]});
+        QVERIFY(selection.is_empty());
+        click_at(pin, at(5), Qt::ControlModifier);
+        QVERIFY(selection.contains(pin));
+        QCOMPARE(pin->file_selection()->selected_files(), QStringList{files[1]});
+        // A double click with Ctrl held still opens the file under it.
+        QDesktopServices::setUrlHandler("file", this, "record_opened");
+        opened_.clear();
+        double_click_at(pin, at(0), Qt::ControlModifier);
+        QDesktopServices::unsetUrlHandler("file");
+        QCOMPARE(opened_, QStringList{files[0]});
+        QVERIFY(selection.contains(pin));
+        // Animations and file cards have no picture for the collage: only the image counts.
+        auto *moving = PinManager::instance()->create_animation_pin(*load_animation(three_frames()), QPoint(600, 100), config_);
+        auto *image = PinManager::instance()->create_pin(QImage(QSize(60, 40), QImage::Format_RGB32), QPoint(600, 300), config_);
+        selection.toggle(moving);
+        const auto menu_of = [](PinWindow *clicked) {
+            QStringList entries;
+            QTimer::singleShot(0, clicked, [&entries] {
+                if (auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget())) {
+                    for (const auto *action : menu->actions()) entries.append(action->text());
+                    menu->close();
+                }
+            });
+            clicked->show_context_menu(clicked->mapToGlobal(QPoint(5, 5)));
+            return entries;
+        };
+        QCOMPARE(menu_of(moving), QStringList{"Close selected pins (2)"});
+        selection.toggle(image);
+        QCOMPARE(menu_of(moving), (QStringList{"Add selected to collage (1)", "Close selected pins (3)"}));
+    }
+
     void filesTheCardOnlyCountsCanBeSelectedTooAndManyAskBeforeOpening() {
         QStringList files;
         for (int i = 0; i < 20; ++i) files.append(write(QString("f%1.txt").arg(i), "x"));
@@ -1418,11 +1459,12 @@ private slots:
         const QColor middle = drag->pixmap().toImage().pixelColor(drag->pixmap().rect().center());
         QVERIFY(middle.red() <= 1 && std::abs(middle.green() - 128) <= 1 && middle.blue() <= 1);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        // A short press is no drag, and does nothing else either.
+        // A short press is no drag; it selects the pin.
         send_left(pin, QEvent::MouseButtonPress, QPoint(40, 50), Qt::LeftButton, Qt::ControlModifier);
         send_left(pin, QEvent::MouseButtonRelease, QPoint(40, 50), Qt::NoButton, Qt::ControlModifier);
         QVERIFY(pin->findChildren<QDrag *>().isEmpty());
         QVERIFY(!pin->is_closed());
+        QVERIFY(PinSelection::instance().contains(pin));
         // Without Ctrl the pin moves as before.
         QVERIFY(!drag_from(pin, QPoint(40, 50), Qt::NoModifier));
         QCOMPARE(pin->pos(), before + QPoint(30, 0));
@@ -1638,6 +1680,7 @@ private slots:
             {"ClipboardWindow", "Pin to Screen"}, {"ClipboardWindow", "Pin to Top"}, {"ClipboardWindow", "Unpin from Top"},
             {"SettingsDialog", "Drag Out Content"}, {"PinWindow", "Copy selected files"}, {"PinWindow", "Copy selected file paths"},
             {"PinWindow", "Open Many Files"}, {"PinWindow", "Open %1 files at once?"},
+            {"SettingsDialog", "Select Multiple Pins"}, {"PinWindow", "Add selected to collage (%1)"}, {"PinWindow", "Close selected pins (%1)"},
             {"PinWindow", "Pin Too Small"}, {"PinWindow", "This pin is only %1 × %2 pixels. Pin it anyway?"},
         };
         for (const char *language : {"zh", "zh_TW", "en", "ja", "ko"}) {

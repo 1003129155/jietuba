@@ -1351,6 +1351,7 @@ Replace it?</source>
         <source>Drag Out Content</source>
         <translation>内容をドラッグで取り出す</translation>
     </message>
+    <message><source>Select Multiple Pins</source><translation>ピンの複数選択</translation></message>
     <message>
         <source>No Modifier</source>
         <translation>なし</translation>
@@ -2309,6 +2310,8 @@ Replace it?</source>
         <source>Copy selected files</source>
         <translation>選択したファイルをコピー</translation>
     </message>
+    <message><source>Add selected to collage (%1)</source><translation>選択したピンをコラージュに追加 (%1)</translation></message>
+    <message><source>Close selected pins (%1)</source><translation>選択したピンを閉じる (%1)</translation></message>
     <message>
         <source>Copy selected file paths</source>
         <translation>選択したファイルのパスをコピー</translation>

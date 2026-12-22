@@ -1358,6 +1358,7 @@ Replace it?</source>
         <source>Drag Out Content</source>
         <translation>拖出內容</translation>
     </message>
+    <message><source>Select Multiple Pins</source><translation>多選釘圖</translation></message>
     <message>
         <source>No Modifier</source>
         <translation>無</translation>
@@ -2244,6 +2245,8 @@ Replace it?</source>
         <source>Copy selected files</source>
         <translation>複製選取的檔案</translation>
     </message>
+    <message><source>Add selected to collage (%1)</source><translation>選取的加入拼圖 (%1)</translation></message>
+    <message><source>Close selected pins (%1)</source><translation>關閉選取的釘圖 (%1)</translation></message>
     <message>
         <source>Copy selected file paths</source>
         <translation>複製選取的檔案路徑</translation>

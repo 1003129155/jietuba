@@ -469,6 +469,8 @@ const std::vector<MouseAction> &PIN_MOUSE_ACTIONS() {
         {"region", "Select Thumbnail Region", "dragright", "drag"},
         {"drag_out", "Drag Out Content", "ctrl+dragleft", "drag"},
         {"copy_text", "Copy Selected Text", "", "click"},
+        // Last, so a click the user had bound to something else keeps doing that.
+        {"multi_select", "Select Multiple Pins", "ctrl+left", "click"},
     };
     return actions;
 }

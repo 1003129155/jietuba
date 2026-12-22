@@ -18,6 +18,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <utility>
 
 class QGraphicsItem;
 class QInputEvent;
@@ -80,7 +81,7 @@ public:
     bool locked() const { return locked_; }
     // The pin or its toolbar is the active window: keyboard shortcuts go to this pin.
     bool has_keyboard_focus() const;
-    // Lock colour, else the theme colour with keyboard focus and grey without.
+    // Lock colour, else the theme colour when selected or with keyboard focus, and grey without.
     QColor frame_color() const;
     QSize orig_size() const { return orig_size_; }
     const QPixmap &base_pixmap() const { return base_pixmap_; }
@@ -93,6 +94,7 @@ public:
     void raise_control_buttons();
     // Applies saved appearance settings to an open pin.
     void refresh_appearance();
+    // Dragging a selected pin moves the other selected ones along, but those locked in place.
     void start_window_drag(const QPoint &global_pos);
     void update_window_drag(const QPoint &global_pos);
     void end_window_drag();
@@ -220,6 +222,7 @@ public:
     void copy_image();
     // Puts what the pin shows into the collage window; the pin stays where it is.
     void add_to_collage();
+    bool can_join_collage() const { return !animation_ && !file_card_; }
     // A text pin's text without its formatting.
     void copy_plain_text();
     // The animation as a file, with its bytes for programs that paste data.
@@ -304,6 +307,7 @@ private:
     void finish_mouse_click();
     bool handle_mouse_gesture(QMouseEvent *event);
     void start_drag_out(const QPoint &global_pos);
+    void move_with_toolbar(const QPoint &pos);
     // The view's scene_rect, or all of it when empty, shrunk to fit the preview size.
     QPixmap drag_preview(const QPoint &global_pos, const QRectF &scene_rect, QPoint *hot_spot);
     void show_zoom_percent();
@@ -332,6 +336,10 @@ private:
     bool is_dragging_ = false;
     QPoint drag_start_pos_;
     QPoint drag_start_window_pos_;
+    // The pins moving along with this drag, and where each started.
+    QList<std::pair<QPointer<PinWindow>, QPoint>> drag_followers_;
+    // Where the left button went down on this pin while it was selected: a click there ends the selection.
+    std::optional<QPoint> selected_press_;
     struct MouseGesture {
         Qt::MouseButton button;
         QPoint start;
