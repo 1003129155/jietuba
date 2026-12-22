@@ -7994,6 +7994,10 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>比較</translation>
     </message>
     <message>
+        <source>The saved image is the same as the original</source>
+        <translation>儲存結果與原圖相同，無需對比</translation>
+    </message>
+    <message>
         <source>Estimating...</source>
         <translation>正在預估…</translation>
     </message>

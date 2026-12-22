@@ -8099,6 +8099,10 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Сравнить</translation>
         </message>
         <message>
+            <source>The saved image is the same as the original</source>
+            <translation>Сохранённое изображение совпадает с оригиналом</translation>
+        </message>
+        <message>
             <source>Estimating...</source>
             <translation>Расчёт…</translation>
         </message>

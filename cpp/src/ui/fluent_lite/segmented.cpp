@@ -46,8 +46,9 @@ QString SegmentedWidget::style() const {
                 border: none; border-radius: %4px; font: %5px %6; }
             QPushButton:hover { color: %7; background: %8; }
             QPushButton:checked { color: %9; background: transparent; font-weight: 600; }
+            QPushButton:disabled { color: %10; }
         )").arg(dialog_scaled(m.pad_v)).arg(dialog_scaled(m.pad_h)).arg(t.fg_muted).arg(dialog_scaled(m.radius())).arg(dialog_scaled(m.font))
-        .arg(FONT_FAMILY, t.fg, t.item_hover, t.fg);
+        .arg(FONT_FAMILY, t.fg, t.item_hover, t.fg, t.fg_disabled);
 }
 
 QRectF SegmentedWidget::thumbRect() const {
@@ -65,7 +66,8 @@ void SegmentedWidget::paintEvent(QPaintEvent *) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
-    painter.setBrush(css_color(ui_tokens(this).is_dark() ? "rgba(255, 255, 255, 0.1)" : "#FFFFFF"));
+    const auto &t = ui_tokens(this);
+    painter.setBrush(css_color(!isEnabled() ? t.control_pressed : t.is_dark() ? "rgba(255, 255, 255, 0.1)" : "#FFFFFF"));
     const double radius = dialog_scaled(metrics(large_, compact_, compact_padding_).radius());
     painter.drawRoundedRect(thumb, radius, radius);
 }
@@ -77,7 +79,7 @@ void SegmentedWidget::_apply_theme() {
     layout_->setContentsMargins(inset, inset, inset, inset);
     layout_->setSpacing(inset);
     set_own_style(this, QString("background: %1; border: 1px solid %2; border-radius: %3px;")
-                            .arg(floating_ ? t.popup_background : t.control, t.control_border)
+                            .arg(floating_ ? t.popup_hover : t.control, t.control_border)
                             .arg(dialog_scaled(m.radius() + m.inset)));
     for (auto *button : items_) apply_style_sheet(button, style());
 }

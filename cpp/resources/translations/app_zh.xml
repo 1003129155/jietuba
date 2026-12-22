@@ -7612,6 +7612,10 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>对比</translation>
     </message>
     <message>
+        <source>The saved image is the same as the original</source>
+        <translation>保存结果与原图相同，无需对比</translation>
+    </message>
+    <message>
         <source>Estimating...</source>
         <translation>正在预估...</translation>
     </message>

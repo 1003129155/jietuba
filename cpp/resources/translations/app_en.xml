@@ -7564,6 +7564,10 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>Compare</translation>
     </message>
     <message>
+        <source>The saved image is the same as the original</source>
+        <translation>The saved image is the same as the original</translation>
+    </message>
+    <message>
         <source>Estimating...</source>
         <translation>Estimating...</translation>
     </message>

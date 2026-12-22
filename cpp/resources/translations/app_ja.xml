@@ -7625,6 +7625,10 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>比較</translation>
     </message>
     <message>
+        <source>The saved image is the same as the original</source>
+        <translation>保存結果は元の画像と同じです</translation>
+    </message>
+    <message>
         <source>Estimating...</source>
         <translation>見積もり中…</translation>
     </message>

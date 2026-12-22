@@ -7614,6 +7614,10 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <translation>비교</translation>
     </message>
     <message>
+        <source>The saved image is the same as the original</source>
+        <translation>저장 결과가 원본 이미지와 같습니다</translation>
+    </message>
+    <message>
         <source>Estimating...</source>
         <translation>크기 계산 중...</translation>
     </message>

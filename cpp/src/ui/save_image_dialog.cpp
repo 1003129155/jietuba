@@ -1088,6 +1088,7 @@ void SaveImageDialog::on_size_limit_changed() {
 void SaveImageDialog::update_view_mode() {
     const bool differs = SaveService::format_has_quality(current_format()) || size_ != image_.size();
     view_mode->setEnabled(differs);
+    view_mode->setToolTip(differs ? QString() : tr_text("The saved image is the same as the original"));
     if (!differs) view_mode->setCurrentItem("encoded");
 }
 

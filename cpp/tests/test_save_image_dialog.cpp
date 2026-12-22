@@ -324,6 +324,36 @@ private slots:
         QVERIFY(!dialog.view_mode->isEnabled());
     }
 
+    // With nothing to compare, no choice stands out and none is as dark as a choice that can be clicked.
+    void theViewSwitchLooksUnavailableWithNothingToCompare() {
+        settings_->setValue("app/screenshot_format", "PNG");
+        SaveImageDialog dialog(noisy_image(), "shot", config_);
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        auto *bar = dialog.view_mode;
+        const auto buttons = bar->findChildren<QPushButton *>();
+        QCOMPARE(buttons.size(), 3);
+        // Beside the text of a button, and the darkest pixel of that text.
+        const auto fill = [bar](const QImage &shot, const QPushButton *button) { return shot.pixelColor(button->geometry().center().x(), button->geometry().top() + 3).lightness(); };
+        const auto ink = [](const QImage &shot, const QPushButton *button) {
+            int darkest = 255;
+            for (int y = button->geometry().top(); y <= button->geometry().bottom(); ++y)
+                for (int x = button->geometry().left(); x <= button->geometry().right(); ++x) darkest = std::min(darkest, shot.pixelColor(x, y).lightness());
+            return darkest;
+        };
+        QVERIFY(!bar->isEnabled());
+        const QImage off = bar->grab().toImage();
+        QVERIFY2(fill(off, buttons[0]) - fill(off, buttons[1]) <= 4, qPrintable(QString("%1 %2").arg(fill(off, buttons[0])).arg(fill(off, buttons[1]))));
+        QVERIFY(!bar->toolTip().isEmpty());
+        dialog.width_spin->setValue(160);
+        QVERIFY(bar->isEnabled());
+        const QImage on = bar->grab().toImage();
+        // The chosen one sits on a backing that can be told from the bar.
+        QVERIFY2(fill(on, buttons[0]) - fill(on, buttons[1]) >= 8, qPrintable(QString("%1 %2").arg(fill(on, buttons[0])).arg(fill(on, buttons[1]))));
+        QVERIFY(bar->toolTip().isEmpty());
+        for (int i = 0; i < 3; ++i) QVERIFY2(ink(off, buttons[i]) > ink(on, buttons[i]) + 40, qPrintable(QString("%1: %2 %3").arg(i).arg(ink(off, buttons[i])).arg(ink(on, buttons[i]))));
+    }
+
     void qualityAndFormatReencode() {
         SaveImageDialog dialog(noisy_image(), "shot", config_);
         select_format(dialog, "JPG");
