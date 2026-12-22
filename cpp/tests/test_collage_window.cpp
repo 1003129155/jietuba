@@ -697,6 +697,69 @@ private slots:
         QCOMPARE(board.preview.selection(), QSet<quint64>({board.a}));
     }
 
+    void aLayerPickedInTheListIsDraggedFromUnderAnother() {
+        FreeBoard board;
+        board.setup({QPoint(0, 0), QPoint(50, 50), QPoint(300, 300)});
+        auto &preview = board.preview;
+        const auto drag = [&](const QPointF &from, const QPointF &by) {
+            send_mouse(&preview, QEvent::MouseButtonPress, from);
+            send_mouse(&preview, QEvent::MouseMove, from + by, Qt::LeftButton, Qt::ControlModifier);
+            send_mouse(&preview, QEvent::MouseButtonRelease, from + by);
+        };
+        const auto at = [&](int x, int y) { return preview.to_widget(QRect(x, y, 1, 1)).center(); };
+        // 左栏选中被盖住的 b：在重叠处拖动，动的是 b。
+        preview.set_selection({board.b});
+        drag(at(75, 75), QPointF(10, 5));
+        QCOMPARE(board.rect_of(board.b), QRect(60, 55, 100, 100));
+        QCOMPARE(board.rect_of(board.a), QRect(0, 0, 100, 100));
+        QCOMPARE(preview.selection(), QSet<quint64>({board.b}));
+        // 原地点一下换成看得见的 a。
+        click(&preview, at(80, 80));
+        QCOMPARE(preview.selection(), QSet<quint64>({board.a}));
+        // 在画布上点中 b 之后，按在 a 上拖的是 a。
+        click(&preview, at(130, 130));
+        QCOMPARE(preview.selection(), QSet<quint64>({board.b}));
+        drag(at(80, 80), QPointF(-10, 0));
+        QCOMPARE(board.rect_of(board.b).size(), QSize(100, 100));
+        QCOMPARE(preview.selection(), QSet<quint64>({board.a}));
+        // 画布上点中之后又在左栏点了同一层，也算左栏指定的。
+        click(&preview, preview.to_widget(board.document.layout().rects[1]).bottomRight() - QPointF(25, 25));
+        QCOMPARE(preview.selection(), QSet<quint64>({board.b}));
+        preview.set_selection({board.b});
+        const QRect before = board.rect_of(board.b);
+        const QRectF overlap = board.widget_rect(board.a).intersected(board.widget_rect(board.b));
+        drag(overlap.center(), QPointF(7, 0));
+        QCOMPARE(board.rect_of(board.b), before.translated(7, 0));
+    }
+
+    void transparentPixelsLetTheLayerBelowBeHit() {
+        FreeBoard board;
+        board.setup({QPoint(0, 0), QPoint(0, 0), QPoint(300, 300)});
+        // a 盖在 b 上，左半边全透明。
+        QImage half(100, 100, QImage::Format_ARGB32);
+        half.fill(Qt::transparent);
+        for (int y = 0; y < 100; ++y)
+            for (int x = 50; x < 100; ++x) half.setPixelColor(x, y, Qt::red);
+        QVERIFY(board.document.replace_pixels(board.a, half));
+        auto &preview = board.preview;
+        const auto at = [&](int x, int y) { return preview.to_widget(QRect(x, y, 1, 1)).center(); };
+        click(&preview, at(75, 50));
+        QCOMPARE(preview.selection(), QSet<quint64>({board.a}));
+        // 选中 a 时从透明处拖，动的还是 a；只点一下换成透出来的 b。
+        send_mouse(&preview, QEvent::MouseButtonPress, at(25, 50));
+        send_mouse(&preview, QEvent::MouseMove, at(25, 50) + QPointF(10, 0), Qt::LeftButton, Qt::ControlModifier);
+        send_mouse(&preview, QEvent::MouseButtonRelease, at(25, 50) + QPointF(10, 0));
+        QCOMPARE(board.rect_of(board.a), QRect(10, 0, 100, 100));
+        QCOMPARE(board.rect_of(board.b), QRect(0, 0, 100, 100));
+        board.document.undo();
+        click(&preview, at(25, 50));
+        QCOMPARE(preview.selection(), QSet<quint64>({board.b}));
+        // 底下没有别的图时，透明处点到的仍是 a。
+        QVERIFY(board.document.set_layers_visible({board.b}, false));
+        click(&preview, at(25, 50));
+        QCOMPARE(preview.selection(), QSet<quint64>({board.a}));
+    }
+
     void draggingAnImageMovesItAsOneUndoStep() {
         FreeBoard board;
         board.setup();

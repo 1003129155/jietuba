@@ -53,7 +53,7 @@ public:
 
     // 选中的图层，图片和标注层都算。
     QSet<quint64> selection() const { return selected_; }
-    // 不发 selection_changed。
+    // 画布以外（左栏等）指定的选择；不发 selection_changed。
     void set_selection(const QSet<quint64> &ids);
 
     // 画布在控件里的位置，和画布坐标的矩形对应到控件里的位置。
@@ -154,7 +154,10 @@ private:
     void paint_image(QPainter *painter, quint64 id);
     QRect pixel_canvas() const;
     void start_scaling();
+    // 看得见的最上面那张图；这里全是透明的时取最上面的一张。
     quint64 image_at(const QPointF &widget_pos) const;
+    // 第 index 张图在这里有没有像素，不是全透明。
+    bool opaque_at(int index, const QPointF &widget_pos) const;
     // 这里最上面、没被图片盖住的标注；没有为空。
     QGraphicsItem *drawing_at(const QPointF &widget_pos) const;
     // 点在哪一层上：先看标注，再看图片。
@@ -175,6 +178,8 @@ private:
     QList<quint64> movable_images() const;
     QSet<quint64> movable_drawings() const;
     bool movable(quint64 id) const;
+    // 按在 pos、最上面是 hit 时，拖动的是不是已选中的图层而不是 hit。
+    bool drags_selection(const QPointF &pos, quint64 hit) const;
     // 一层在控件里的位置；空的标注层为空。
     QRectF layer_rect(quint64 id) const;
     void change_selection(const QSet<quint64> &next);
@@ -199,6 +204,8 @@ private:
     // 画布左上角在控件里的位置。
     QPointF origin_;
     QSet<quint64> selected_;
+    // 选择是在画布以外指定的：被上面的图盖住也拖它。
+    bool selected_outside_ = false;
     QHash<quint64, Thumb> thumbs_;
     QHash<quint64, QImage> proxies_;
     QHash<quint64, qint64> proxy_keys_;

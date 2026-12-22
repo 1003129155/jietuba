@@ -345,6 +345,7 @@ void CollagePreview::clamp_origin() {
 }
 
 void CollagePreview::set_selection(const QSet<quint64> &ids) {
+    selected_outside_ = true;
     if (selected_ == ids) return;
     selected_ = ids;
     update_overlays();
@@ -674,10 +675,34 @@ bool CollagePreview::gap_editing_enabled() const {
 
 quint64 CollagePreview::image_at(const QPointF &widget_pos) const {
     const auto &images = document_->state().images;
-    for (int i = 0; i < images.size() && i < layout_.rects.size(); ++i)
-        if (to_widget(layout_.rects[i]).contains(widget_pos) && document_->state().image_visible(i) && !document_->state().locked(images[i].id))
-            return images[i].id;
-    return 0;
+    quint64 clear = 0;
+    for (int i = 0; i < images.size() && i < layout_.rects.size(); ++i) {
+        if (!to_widget(layout_.rects[i]).contains(widget_pos) || !document_->state().image_visible(i) || document_->state().locked(images[i].id)) continue;
+        if (opaque_at(i, widget_pos)) return images[i].id;
+        if (!clear) clear = images[i].id;
+    }
+    return clear;
+}
+
+bool CollagePreview::opaque_at(int index, const QPointF &widget_pos) const {
+    const auto &pixels = document_->state().images[index].pixels;
+    if (!pixels.hasAlphaChannel()) return true;
+    const QRectF rect = to_widget(layout_.rects[index]);
+    const int x = int((widget_pos.x() - rect.x()) * pixels.width() / rect.width());
+    const int y = int((widget_pos.y() - rect.y()) * pixels.height() / rect.height());
+    return qAlpha(pixels.pixel(std::clamp(x, 0, pixels.width() - 1), std::clamp(y, 0, pixels.height() - 1))) > 0;
+}
+
+bool CollagePreview::drags_selection(const QPointF &pos, quint64 hit) const {
+    if (selected_.contains(hit)) return false;
+    // 笔画之间是空的：选中的标注层在它的框里都能拖。
+    for (const quint64 id : movable_drawings())
+        if (layer_rect(id).contains(pos)) return true;
+    // 选中的图在 hit 上面，说明按在它的透明处。
+    const auto &state = document_->state();
+    for (const quint64 id : movable_images())
+        if ((selected_outside_ || state.layer_index(id) < state.layer_index(hit)) && layer_rect(id).contains(pos)) return true;
+    return false;
 }
 
 QGraphicsItem *CollagePreview::drawing_at(const QPointF &widget_pos) const {
@@ -686,8 +711,8 @@ QGraphicsItem *CollagePreview::drawing_at(const QPointF &widget_pos) const {
     const QPointF pos = to_scene.map(widget_pos);
     const QRectF around = to_scene.mapRect(QRectF(widget_pos.x() - reach, widget_pos.y() - reach, 2 * reach, 2 * reach));
     for (auto *item : canvas_scene->items(around, Qt::IntersectsItemShape, Qt::DescendingOrder)) {
-        if (canvas_->covers(item)) {
-            if (item->sceneBoundingRect().contains(pos)) return nullptr;
+        if (const auto *image = dynamic_cast<CollageImageItem *>(item)) {
+            if (image->sceneBoundingRect().contains(pos) && opaque_at(document_->state().index_of(image->id()), widget_pos)) return nullptr;
             continue;
         }
         if (auto *owner = annotation_owner(item); owner && annotation_info(owner) && canvas_->can_edit(owner)) return owner;
@@ -798,11 +823,8 @@ void CollagePreview::press_layers(const QMouseEvent *event) {
         setCursor(Qt::SizeAllCursor);
         begin_transform();
     };
-    // 笔画之间是空的：选中的标注层在它的框里都能拖，只点一下才选中底下的图层。
-    if (!ctrl && !selected_.contains(hit)) {
-        for (const quint64 id : movable_drawings())
-            if (layer_rect(id).contains(pos)) return begin_move();
-    }
+    // 拖的是选中的图层，没拖动只点一下才换成 hit。
+    if (!ctrl && drags_selection(pos, hit)) return begin_move();
     if (hit == 0) {
         change_selection({});
         // 空白处按住拖动平移。
@@ -824,6 +846,7 @@ void CollagePreview::press_layers(const QMouseEvent *event) {
 }
 
 void CollagePreview::change_selection(const QSet<quint64> &next) {
+    selected_outside_ = false;
     if (next == selected_) return;
     selected_ = next;
     update_overlays();
@@ -1039,7 +1062,7 @@ void CollagePreview::mouseMoveEvent(QMouseEvent *event) {
 
 void CollagePreview::mouseReleaseEvent(QMouseEvent *event) {
     if (event->button() == Qt::LeftButton && free_dragging()) {
-        // 没拖动的普通点击落在多选里的一层上，或落在标注层框里的空处：只留点中的这一层。
+        // 没拖动的普通点击落在多选里的一层上，或选中的图层框里露着别的图层：只留点中的这一层。
         const bool collapse = drag_ == Drag::Move && !drag_moved_ && press_plain_ && (selected_.size() > 1 || !selected_.contains(press_hit_));
         const quint64 hit = press_hit_;
         finish_layer_drag(false);

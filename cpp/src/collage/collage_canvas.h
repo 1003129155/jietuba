@@ -22,6 +22,7 @@ public:
     using ViewPainter = std::function<void(QPainter *painter, quint64 image)>;
     explicit CollageImageItem(quint64 id = 0, const ViewPainter *view_painter = nullptr) : id_(id), view_painter_(view_painter) {}
     void show_image(const QImage &image, const QRectF &rect);
+    quint64 id() const { return id_; }
     const QImage &image() const { return image_; }
     QRectF boundingRect() const override { return rect_; }
     void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget) override;
