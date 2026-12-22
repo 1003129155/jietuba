@@ -58,6 +58,7 @@ app/
 │   ├── components.h/.cpp                 # page_scroll_area / add_switch_card / row_label — page controls the window itself saves, resets or searches
 │   ├── page_appearance.cpp               # Appearance settings (theme, language)
 │   ├── page_capture.cpp                  # Capture settings
+│   ├── page_saving.cpp                   # Saving settings (folders, file names, formats, auto-save, recordings, upload)
 │   ├── page_quick_actions.cpp            # Quick actions settings (skip confirm or result windows)
 │   ├── color_format_dialog.h/.cpp        # ColorFormatDialog — magnifier color format editor
 │   ├── ppocr_model_dialog.h/.cpp         # PpocrModelDialog — manage text and formula models
@@ -312,6 +313,7 @@ core/
 ├── quick_capture_input.h/.cpp  # Global mouse shortcut drag input on the shared input hub
 ├── last_capture_region.h/.cpp  # In-memory "last capture region" for the restore-region hotkey
 ├── save.h/.cpp                 # SaveService — file save service (auto naming, high-quality PDF output)
+├── save_locations.h/.cpp     # Folders of each kind of file: fixed or asked for, and the one last picked
 ├── clipboard_utils.h/.cpp      # copy_image_to_clipboard() — copy images to system clipboard
 ├── platform_utils.h/.cpp       # DPI awareness, AppUserModelID, Windows API utilities
 ├── qt_utils.h/.cpp             # safe_disconnect() — Qt signal safe disconnect

@@ -1,7 +1,5 @@
 #include "core/ui_scale.h"
-#include "core/file_names.h"
 #include "core/theme.h"
-#include "app/settings_ui/file_name_dialog.h"
 #include "core/ui_theme.h"
 #include "ocr/ocr_manager.h"
 #include "ocr/ppocr_models.h"
@@ -21,7 +19,6 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QStandardItemModel>
-#include <QTimer>
 #include <algorithm>
 #include <tuple>
 
@@ -110,21 +107,6 @@ void on_ocr_engine_activated(SettingsDialog *dialog) {
     else combo->setProperty("selected", data);
 }
 
-SwitchSettingCard *switch_card(SettingsDialog *dialog, SettingsCardGroup *group, FluentIcon icon, const char *title, const char *content, bool checked,
-                               const QString &attr, void (ToolSettingsManager::*changed)(bool) = nullptr) {
-    auto *card = new SwitchSettingCard(icon, dialog->tr_text(title), dialog->tr_text(content), group);
-    card->setChecked(checked);
-    dialog->set_attr(attr, card);
-    group->addSettingCard(card);
-    // A change made elsewhere moves this card and its saved state only: a pending save neither undoes it nor drops other edits.
-    if (changed) QObject::connect(dialog->config_manager, changed, card, [dialog, card, attr](bool on) {
-        const QSignalBlocker blocker(card);
-        card->setChecked(on);
-        dialog->update_snapshot(attr, on);
-    });
-    return card;
-}
-
 void apply_ocr_install_state(SettingsDialog *dialog) {
     if (dialog->ocr_install_state.isEmpty()) return;
     const auto &state = dialog->ocr_install_state;
@@ -143,14 +125,6 @@ void apply_ocr_install_state(SettingsDialog *dialog) {
     }
     if (auto *toggle = dialog->attr_widget("ocr_enable_toggle")) toggle->setEnabled(available);
 }
-}
-
-void show_recording_folder(SettingsDialog *dialog) {
-    auto *card = dialog->attr<SettingCard>("recording_location_card");
-    auto *combo = dialog->attr<QComboBox>("recording_location_combo");
-    if (!card || !combo || !dialog->recording_save_folder) return;
-    card->setContent(combo->currentData().toString() == "custom" ? *dialog->recording_save_folder : QString());
-    if (auto *group = dialog->attr<SettingsCardGroup>("recording_group")) group->refreshHeight();
 }
 
 void open_ocr_model_manager(SettingsDialog *dialog) {
@@ -206,115 +180,13 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
                     config->get_capture_include_cursor(), "capture_include_cursor");
     behavior_switch(FluentIcon::Layout, "Fullscreen Crosshair", "Show horizontal and vertical guide lines across the screen while capturing.",
                     config->get_capture_fullscreen_crosshair(), "capture_fullscreen_crosshair");
+    // Saving has a page of its own.
+    auto *saving_card = new LinkSettingCard(FluentIcon::Save, dialog->tr_text("Saving"),
+                                            dialog->tr_text("Save folder, formats, file names, auto-save and upload."), grp_engine);
+    dialog->set_attr("saving_link", saving_card);
+    QObject::connect(saving_card, &LinkSettingCard::clicked, dialog, &SettingsDialog::show_saving_page);
+    grp_engine->addSettingCard(saving_card);
     layout->addWidget(grp_engine);
-    co_await next_piece;
-
-    // ── Image saving ──
-    auto *grp_save = new SettingsCardGroup(dialog->tr_text("Image Saving"), view, "capture");
-    // Auto-save has one switch per moment under this title card; deliver_screenshot decides.
-    grp_save->addSettingCard(new SettingCard(FluentIcon::Save, dialog->tr_text("Auto-save"),
-                                             dialog->tr_text("Screenshots are saved to the save folder automatically when the actions below finish."), grp_save));
-    auto *save_card = new SubSwitchSettingCard(dialog->tr_text("When a Screenshot Is Done"),
-                                               dialog->tr_text("Saves when a screenshot is finished, including confirming a screenshot, long screenshots, "
-                                                               "global mouse shortcut screenshots, and more."),
-                                               grp_save);
-    save_card->setChecked(config->get_screenshot_save_enabled());
-    dialog->set_attr("save_toggle", save_card);
-    grp_save->addSettingCard(save_card);
-    auto *pin_save_card = new SubSwitchSettingCard(dialog->tr_text("When a Pinned Image Is Created"),
-                                                   dialog->tr_text("Saves when a selected region becomes a pinned image, including regular pins, "
-                                                                   "global mouse shortcut pins, long screenshot pins, and more."),
-                                                   grp_save);
-    pin_save_card->setChecked(config->get_screenshot_pin_save_enabled());
-    dialog->set_attr("screenshot_pin_save_toggle", pin_save_card);
-    grp_save->addSettingCard(pin_save_card);
-    // The save folder: the path is the card description, the buttons go in the control column.
-    auto *path_card = new SettingCard(FluentIcon::Folder, dialog->tr_text("Save Folder"), config->get_screenshot_save_path(), grp_save);
-    dialog->set_attr("save_path_lbl", path_card->contentLabel);
-    auto *btn_change = new PushButton(dialog->tr_text("Change"), path_card->controlContainer);
-    QObject::connect(btn_change, &QPushButton::clicked, dialog, &SettingsDialog::change_save_dir);
-    auto *btn_open = new PushButton(dialog->tr_text("Open"), path_card->controlContainer);
-    QObject::connect(btn_open, &QPushButton::clicked, dialog, &SettingsDialog::open_save_dir);
-    path_card->addControl(btn_change);
-    path_card->addControl(btn_open);
-    grp_save->addSettingCard(path_card);
-    // Save format.
-    auto *fmt_card = new SettingCard(FluentIcon::Document, dialog->tr_text("Save Format"), dialog->tr_text("File format for auto-saved screenshots."), grp_save);
-    auto *format_combo = new ComboBox(fmt_card->controlContainer);
-    for (const auto &[label, value] : {std::make_pair("PNG", "PNG"), std::make_pair("JPG", "JPG"), std::make_pair("BMP", "BMP"), std::make_pair("WebP", "WEBP"), std::make_pair("PDF", "PDF")})
-        format_combo->addItem(label, QString(value));
-    format_combo->setCurrentIndex(std::max<int>(0, QStringList{"PNG", "JPG", "BMP", "WEBP", "PDF"}.indexOf(config->get_screenshot_format().toUpper())));
-    dialog->set_attr("screenshot_format_combo", format_combo);
-    fmt_card->addControl(format_combo);
-    grp_save->addSettingCard(fmt_card);
-    // The save dialog keeps a quality of its own, so this is the quality of every other way of saving.
-    auto *quality_card = new SettingCard(FluentIcon::Filter, dialog->tr_text("Image Quality"),
-                                         dialog->tr_text("Only affects JPG and WebP, in saves that do not open the save dialog."), grp_save);
-    auto *quality_slider = new ValueSlider(quality_card->controlContainer);
-    quality_slider->setRange(1, 100);
-    quality_slider->setValue(std::clamp(config->get_screenshot_quality(), 1, 100));
-    dialog->set_attr("screenshot_quality_slider", quality_slider);
-    quality_card->addControl(quality_slider);
-    grp_save->addSettingCard(quality_card);
-    // PNG and PDF options act on every save, the save dialog's too, so they do not follow the auto-save format.
-    auto *png_card = new SettingCard(FluentIcon::StopWatch, dialog->tr_text("PNG Compression"),
-                                     dialog->tr_text("A higher level makes smaller PNG files and saves more slowly."), grp_save);
-    auto *png_combo = new ComboBox(png_card->controlContainer);
-    for (const auto &[label, value] : {std::make_pair("Low (Faster)", "low"), std::make_pair("Medium", "medium"), std::make_pair("High (Smaller)", "high")})
-        png_combo->addItem(dialog->tr_text(label), QString(value));
-    png_combo->setCurrentIndex(std::max<int>(0, PNG_COMPRESSIONS.indexOf(config->get_png_compression())));
-    dialog->set_attr("png_compression_combo", png_combo);
-    png_card->addControl(png_combo);
-    grp_save->addSettingCard(png_card);
-    auto *pdf_card = new SettingCard(FluentIcon::Document, dialog->tr_text("PDF Page Size"),
-                                     dialog->tr_text("A4 shrinks a wide image to fit and splits a long screenshot over several pages."), grp_save);
-    auto *pdf_combo = new ComboBox(pdf_card->controlContainer);
-    for (const auto &[label, value] : {std::make_pair("Image Size", "image"), std::make_pair("A4 Portrait", "a4_portrait"), std::make_pair("A4 Landscape", "a4_landscape")})
-        pdf_combo->addItem(dialog->tr_text(label), QString(value));
-    pdf_combo->setCurrentIndex(std::max<int>(0, PDF_PAGE_SIZES.indexOf(config->get_pdf_page_size())));
-    dialog->set_attr("pdf_page_size_combo", pdf_combo);
-    pdf_card->addControl(pdf_combo);
-    grp_save->addSettingCard(pdf_card);
-    co_await next_piece;
-    dialog->save_filename_patterns = file_names::load(*config);
-    auto *names_card = new SettingCard(FluentIcon::Document, dialog->tr_text("File Name Settings"),
-                                      dialog->tr_text("Set file names for screenshots, long screenshots, GIFs and videos."), grp_save);
-    auto *names_button = new PushButton(dialog->tr_text("Configure"), names_card->controlContainer);
-    dialog->set_attr("filename_settings_button", names_button);
-    QObject::connect(names_button, &QPushButton::clicked, dialog, [dialog] {
-        GuardedDialog<FileNameDialog> editor(*dialog->save_filename_patterns, dialog, dialog->attr<QComboBox>("screenshot_format_combo")->currentData().toString());
-        if (exec_dialog(editor.get())) {
-            dialog->save_filename_patterns = editor->patterns();
-            dialog->schedule_save();
-        }
-    });
-    names_card->addControl(names_button);
-    grp_save->addSettingCard(names_card);
-    switch_card(dialog, grp_save, FluentIcon::History, "Also Save the Original",
-                "When a screenshot with annotations (including mosaic) or a watermark is saved to the save folder, "
-                "a copy without them is saved too.",
-                config->get_screenshot_save_original_enabled(), "screenshot_save_original_toggle");
-    // Writes the file path to the clipboard (CF_HDROP). Only an auto-saved capture has a path,
-    // decided in deliver_screenshot; the switches are stored independently, with no UI coupling.
-    switch_card(dialog, grp_save, FluentIcon::CommandPrompt, "Write File Path to Clipboard",
-                "Lets tools that only recognize a file path (e.g. some terminal apps) paste the screenshot too. Only takes effect when the screenshot is auto-saved.",
-                config->get_clipboard_file_reference_enabled(), "clipboard_file_reference_toggle");
-    // The window behind Save in the capture toolbar, the pin menu and the clipboard.
-    auto *style_card = new SettingCard(FluentIcon::Save, dialog->tr_text("Save Dialog"),
-                                       dialog->tr_text("Used when saving a screenshot, a pin or a clipboard image."), grp_save);
-    auto *style_combo = new ComboBox(style_card->controlContainer);
-    style_combo->addItem(dialog->tr_text("Modern (with preview)"), QString("modern"));
-    style_combo->addItem(dialog->tr_text("Classic (system dialog)"), QString("classic"));
-    style_combo->setCurrentIndex(std::max(0, style_combo->findData(config->get_save_dialog_style())));
-    dialog->set_attr("save_dialog_style_combo", style_combo);
-    style_card->addControl(style_combo);
-    grp_save->addSettingCard(style_card);
-    layout->addWidget(grp_save);
-    co_await next_piece;
-
-    layout->addWidget(page_hint(view, dialog->tr_text("💡 Hint: Even with auto-save off, it will be copied to clipboard.")));
-
-    add_upload_group(dialog, view, layout);
     co_await next_piece;
 
     add_quick_actions_group(dialog, view, layout);
@@ -363,7 +235,7 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     };
     QObject::connect(smart_mode_combo, &QComboBox::currentIndexChanged, grp_smart, show_exclusions);
     show_exclusions();
-    switch_card(dialog, grp_smart, FluentIcon::Sync, "Selection Switch Animation", "Slide the selection when it moves from one window or control to another.",
+    add_attr_switch_card(dialog, grp_smart, FluentIcon::Sync, "Selection Switch Animation", "Slide the selection when it moves from one window or control to another.",
                 config->get_smart_selection_animation(), "smart_animation_toggle");
     layout->addWidget(grp_smart);
     co_await next_piece;
@@ -376,15 +248,15 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
 
     // ── Magnifier ──
     auto *grp_magnifier = new SettingsCardGroup(dialog->tr_text("Magnifier"), view, "capture");
-    switch_card(dialog, grp_magnifier, FluentIcon::Search, "Show Magnifier", "Follows the cursor while selecting, and picks the color under it.",
+    add_attr_switch_card(dialog, grp_magnifier, FluentIcon::Search, "Show Magnifier", "Follows the cursor while selecting, and picks the color under it.",
                 config->get_magnifier_enabled(), "magnifier_enabled_toggle");
-    switch_card(dialog, grp_magnifier, FluentIcon::Layout, "Pixel Grid",
+    add_attr_switch_card(dialog, grp_magnifier, FluentIcon::Layout, "Pixel Grid",
                 "Outline each pixel in the magnified view. Hidden at low zoom, where the lines would cover the pixels.",
                 config->get_magnifier_grid(), "magnifier_grid_toggle");
-    switch_card(dialog, grp_magnifier, FluentIcon::Camera, "Show Selection",
+    add_attr_switch_card(dialog, grp_magnifier, FluentIcon::Camera, "Show Selection",
                 "Dim what lies outside the selection and draw its edge in the magnified view, to line the edge up pixel by pixel.",
                 config->get_magnifier_selection(), "magnifier_selection_toggle");
-    switch_card(dialog, grp_magnifier, FluentIcon::Info, "Shortcut Hint",
+    add_attr_switch_card(dialog, grp_magnifier, FluentIcon::Info, "Shortcut Hint",
                 "Show the switch-format and copy-color shortcuts under the readings. Off makes the magnifier shorter.",
                 config->get_magnifier_hint(), "magnifier_hint_toggle");
     // Formats can be checked several at a time and added, which a combo cannot hold, so they
@@ -438,10 +310,10 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     ocr_position_card->addControl(position_combo);
     grp_ocr->addSettingCard(ocr_position_card);
     // The result windows turn these on as well, and from then on stay away, so each description says what happens while it is on.
-    switch_card(dialog, grp_ocr, FluentIcon::Document, "Copy Text or Formula Results Directly",
+    add_attr_switch_card(dialog, grp_ocr, FluentIcon::Document, "Copy Text or Formula Results Directly",
                 "Copy recognized text or LaTeX to the clipboard without opening the result window.",
                 config->get_ocr_copy_directly_enabled(), "ocr_copy_directly_toggle", &ToolSettingsManager::ocr_copy_directly_enabled_changed);
-    switch_card(dialog, grp_ocr, FluentIcon::Search, "Copy a Single Code Directly",
+    add_attr_switch_card(dialog, grp_ocr, FluentIcon::Search, "Copy a Single Code Directly",
                 "When only one QR code or barcode is found, copy its content instead of opening the result window. Multiple codes still open it.",
                 config->get_barcode_copy_single_enabled(), "barcode_copy_single_toggle", &ToolSettingsManager::barcode_copy_single_enabled_changed);
     auto *unavailable_card = new SettingCard(FluentIcon::Info, dialog->tr_text("Text recognition unavailable"),
@@ -455,44 +327,6 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
 
     // ── Recording ──
     auto *grp_record = new SettingsCardGroup(dialog->tr_text("Screen Recording"), view, "capture");
-    dialog->set_attr("recording_group", grp_record);
-    auto *location_card = new SettingCard(FluentIcon::Folder, dialog->tr_text("Save Location"), QString(), grp_record);
-    auto *location_combo = choice_combo(dialog, location_card, "recording_save_location",
-                                        {{dialog->tr_text("Same as Images"), QString("screenshot")}, {dialog->tr_text("Ask Every Time"), QString("ask")},
-                                         {dialog->tr_text("Custom…"), QString("custom")}});
-    dialog->recording_save_folder = config->get_recording_save_path();
-    dialog->set_attr("recording_location_card", location_card);
-    dialog->set_attr("recording_location_combo", location_combo);
-    location_combo->setProperty("shown", location_combo->currentData());
-    QObject::connect(location_combo, &QComboBox::currentIndexChanged, dialog, [dialog, location_combo] {
-        location_combo->setProperty("before", location_combo->property("shown"));
-        location_combo->setProperty("shown", location_combo->currentData());
-        // A person's pick is followed at once by activated, which tells switching to Custom from picking it again.
-        location_combo->setProperty("switched", true);
-        QTimer::singleShot(0, location_combo, [location_combo] { location_combo->setProperty("switched", false); });
-        show_recording_folder(dialog);
-    });
-    // Custom asks for the folder each time it is picked; cancelling a switch to it goes back to the choice before.
-    QObject::connect(location_combo, &QComboBox::activated, dialog, [dialog, location_combo](int index) {
-        if (location_combo->itemData(index).toString() != "custom") return;
-        const bool switched = location_combo->property("switched").toBool();
-        const QString current = *dialog->recording_save_folder;
-        const QPointer<QComboBox> alive(location_combo);
-        const QString folder = get_existing_directory(dialog, dialog->tr_text("Select Recording Save Folder"),
-                                                      current.isEmpty() ? dialog->config_manager->get_screenshot_save_path() : current);
-        // The settings window can go while the folder dialog is open.
-        if (!alive) return;
-        if (!folder.isEmpty()) {
-            dialog->recording_save_folder = QDir::toNativeSeparators(folder);
-            show_recording_folder(dialog);
-            dialog->schedule_save();
-        } else if (switched || current.isEmpty()) {
-            const int before = location_combo->findData(location_combo->property("before"));
-            location_combo->setCurrentIndex(before >= 0 && before != index ? before : location_combo->findData(QString("screenshot")));
-        }
-    });
-    grp_record->addSettingCard(location_card);
-    show_recording_folder(dialog);
     auto *record_hide_card = new SwitchSettingCard(FluentIcon::Camera, dialog->tr_text("Toolbar Invisible to Screen Capture"),
                                                    dialog->tr_text("Keeps the recording toolbar, its panels and menus out of the recording while they sit inside the recording area, such as when recording the full screen; you still see them. Turn off to record them too."),
                                                    grp_record);
@@ -504,7 +338,7 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
 
     // ── Watermark ── (text and style are edited in the capture toolbar's watermark panel)
     auto *grp_watermark = new SettingsCardGroup(dialog->tr_text("Watermark"), view, "capture");
-    switch_card(dialog, grp_watermark, FluentIcon::Sparkle, "Add the Last Watermark Automatically",
+    add_attr_switch_card(dialog, grp_watermark, FluentIcon::Sparkle, "Add the Last Watermark Automatically",
                 "If the last screenshot ended with a watermark, the next one gets the same watermark "
                 "with the time updated; otherwise none is added. Screenshots taken with mouse shortcuts follow the same rule.",
                 config->get_screenshot_watermark_auto(), "watermark_auto_toggle");

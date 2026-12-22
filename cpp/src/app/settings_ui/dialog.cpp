@@ -82,6 +82,7 @@ PageBuild (*const PAGE_BUILDERS[])(SettingsDialog *) = {
     create_pin_page,            // 11
     create_screen_annotation_page,  // 12
     create_tray_page,               // 13
+    create_saving_page,             // 14
 };
 constexpr int PAGE_COUNT = static_cast<int>(std::size(PAGE_BUILDERS));
 
@@ -193,6 +194,7 @@ std::vector<NavItem> nav_items() {
         {"screen_annotation", ResourceManager::get_icon_path(QString::fromUtf8("画笔.svg")), "Screen Annotation", 12, NavigationItemPosition::TOP},
         {"clipboard", FluentIcon::Paste, "Clipboard", 2, NavigationItemPosition::TOP},
         {"translation", FluentIcon::Language, "Translation", 4, NavigationItemPosition::TOP},
+        {"saving", FluentIcon::Save, "Saving", 14, NavigationItemPosition::TOP},
         {"appearance", FluentIcon::Brush, "Interface", 3, NavigationItemPosition::TOP},
         {"tray", FluentIcon::DockBottom, "Tray", 13, NavigationItemPosition::TOP},
         {"log", FluentIcon::History, "Log", 5, NavigationItemPosition::TOP},
@@ -395,8 +397,8 @@ NavigationInterface *SettingsDialog::create_navigation(QWidget *parent) {
     nav->setMinimumWidth(dialog_scaled(222));
     nav->setMaximumWidth(dialog_scaled(230));
 
-    // Input methods / features / the application itself, with a thin line between groups.
-    const QSet<QString> group_starts{"capture", "appearance"};
+    // Input methods / features / what all features share and the application itself, with a thin line between groups.
+    const QSet<QString> group_starts{"capture", "saving"};
     for (const auto &item : nav_items()) {
         if (group_starts.contains(item.route_key)) nav->addSeparator();
         const int stack_index = item.stack_index;
@@ -620,13 +622,9 @@ void SettingsDialog::refresh_after_page_change() {
 
 void SettingsDialog::change_save_dir() {
     const QString new_dir = get_existing_directory(this, tr_text("Select Screenshot Save Folder"), config_manager->get_screenshot_save_path());
-    if (!new_dir.isEmpty()) set_text(attr_widget("save_path_lbl"), new_dir);
-}
-
-void SettingsDialog::open_save_dir() {
-    const QString path = config_manager->get_screenshot_save_path();
-    QDir().mkpath(path);
-    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    if (new_dir.isEmpty()) return;
+    set_text(attr_widget("save_path_lbl"), new_dir);
+    show_save_choices(this);
 }
 
 void SettingsDialog::change_log_dir() {
@@ -738,6 +736,7 @@ void SettingsDialog::reset_current_page() {
     case 11: reset_pin_page(); break;
     case 12: reset_screen_annotation_page(); break;
     case 13: reset_tray_page(); break;
+    case 14: reset_saving_page(); break;
     default: break;
     }
 }
@@ -758,6 +757,8 @@ void SettingsDialog::show_pin_shortcuts(bool mouse) {
         if (group) outline_->scroll_to_group_of(group);
     });
 }
+
+void SettingsDialog::show_saving_page() { on_nav_changed(14, "saving"); }
 
 void SettingsDialog::reset_screen_annotation_page() { refresh_behavior_controls(true, {}, SCREEN_ANNOTATION_BEHAVIOR_KEYS); }
 
@@ -907,18 +908,14 @@ void SettingsDialog::reset_quick_actions_page() {
 
 void SettingsDialog::reset_screenshot_settings_page() {
     const auto &defaults = config_manager->app_defaults();
-    // Targets and the default are not reset: they hold keys that would be lost.
-    refresh_behavior_controls(true, {}, std::set<QString>{"recording_hide_toolbar_in_captures", "recording_save_location", "upload_link_format", "ocr_release_when_idle",
-                                                          "fullscreen_capture_action", "fullscreen_capture_sound", "fullscreen_capture_toast", "fullscreen_capture_in_games"});
+    refresh_behavior_controls(true, {}, std::set<QString>{"recording_hide_toolbar_in_captures", "ocr_release_when_idle", "fullscreen_capture_action",
+                                                          "fullscreen_capture_sound", "fullscreen_capture_toast", "fullscreen_capture_in_games"});
     if (auto *combo = attr<QComboBox>("capture_engine_combo")) combo->setCurrentIndex(CAPTURE_ENGINE_CHOICES.indexOf(defaults.value("capture_engine").toString()));
     if (auto *combo = attr<QComboBox>("smart_mode_combo"))
         combo->setCurrentIndex(SMART_SELECTION_MODES.indexOf(defaults.value("smart_selection").toBool() ? defaults.value("smart_selection_mode").toString() : QString("off")));
     // The excluded programs are kept: they hold programs learned on this computer.
     for (const auto &[attr_name, key] : {std::make_pair("smart_animation_toggle", "smart_selection_animation"),
-                                         std::make_pair("smart_auto_exclude_toggle", "smart_selection_auto_exclude"), std::make_pair("save_toggle", "screenshot_save_enabled"),
-                                         std::make_pair("screenshot_pin_save_toggle", "screenshot_pin_save_enabled"),
-                                         std::make_pair("screenshot_save_original_toggle", "screenshot_save_original_enabled"),
-                                         std::make_pair("clipboard_file_reference_toggle", "clipboard_file_reference_enabled"),
+                                         std::make_pair("smart_auto_exclude_toggle", "smart_selection_auto_exclude"),
                                          std::make_pair("watermark_auto_toggle", "screenshot_watermark_auto"), std::make_pair("magnifier_enabled_toggle", "magnifier_enabled"),
                                          std::make_pair("magnifier_grid_toggle", "magnifier_grid"), std::make_pair("magnifier_selection_toggle", "magnifier_selection"),
                                          std::make_pair("magnifier_hint_toggle", "magnifier_hint")})
@@ -930,6 +927,20 @@ void SettingsDialog::reset_screenshot_settings_page() {
     select_data(attr<QComboBox>("_selection_border_combo"), defaults.value("selection_border_width"));
     select_data(attr<QComboBox>("_selection_handle_combo"), defaults.value("selection_handle_style"));
     select_data(attr<QComboBox>("_selection_handle_size_combo"), defaults.value("selection_handle_size"));
+    if (magnifier_color_formats) magnifier_color_formats = color_formats::default_formats();
+    fill_ocr_engines(this, defaults.value("ocr_engine").toString(), defaults.value("ppocr_model").toString());
+    select_data(attr<QComboBox>("ocr_result_position_combo"), defaults.value("ocr_result_position"));
+}
+
+void SettingsDialog::reset_saving_page() {
+    const auto &defaults = config_manager->app_defaults();
+    // Upload targets and the default one are not reset: they hold keys that would be lost.
+    refresh_behavior_controls(true, {}, std::set<QString>{"pin_save_location", "collage_save_location", "recording_save_location", "recognition_save_location",
+                                                             "clipboard_save_location", "upload_link_format"});
+    for (const auto &[attr_name, key] : {std::make_pair("save_toggle", "screenshot_save_enabled"), std::make_pair("screenshot_pin_save_toggle", "screenshot_pin_save_enabled"),
+                                         std::make_pair("screenshot_save_original_toggle", "screenshot_save_original_enabled"),
+                                         std::make_pair("clipboard_file_reference_toggle", "clipboard_file_reference_enabled")})
+        if (auto *toggle = attr_widget(attr_name)) set_checked(toggle, defaults.value(key).toBool());
     if (auto *label = attr_widget("save_path_lbl")) set_text(label, defaults.value("screenshot_save_path").toString());
     if (auto *combo = attr<QComboBox>("screenshot_format_combo"))
         combo->setCurrentIndex(std::max<int>(0, QStringList{"PNG", "JPG", "BMP", "WEBP", "PDF"}.indexOf(defaults.value("screenshot_format").toString().toUpper())));
@@ -938,9 +949,7 @@ void SettingsDialog::reset_screenshot_settings_page() {
     select_data(attr<QComboBox>("png_compression_combo"), defaults.value("png_compression"));
     select_data(attr<QComboBox>("pdf_page_size_combo"), defaults.value("pdf_page_size"));
     if (save_filename_patterns) save_filename_patterns = file_names::defaults();
-    if (magnifier_color_formats) magnifier_color_formats = color_formats::default_formats();
-    fill_ocr_engines(this, defaults.value("ocr_engine").toString(), defaults.value("ppocr_model").toString());
-    select_data(attr<QComboBox>("ocr_result_position_combo"), defaults.value("ocr_result_position"));
+    show_save_choices(this);
 }
 
 void SettingsDialog::reset_log_page() {
@@ -1121,7 +1130,8 @@ void SettingsDialog::save_changes(QSet<QString> changed) {
                                          std::make_pair("magnifier_selection_toggle", "magnifier_selection"), std::make_pair("magnifier_hint_toggle", "magnifier_hint")})
         if (auto *toggle = attr_widget(attr_name); toggle && has(attr_name)) config_manager->set_app_setting(key, checked_of(toggle));
     if (has("save_filename_patterns")) config_manager->set_save_filename_patterns(*save_filename_patterns);
-    if (has("recording_save_path")) config_manager->set_recording_save_path(*recording_save_folder);
+    for (const auto &[key, folder] : save_folders)
+        if (has(key)) config_manager->set_app_setting(key, folder);
     if (has("magnifier_color_formats")) save_magnifier_color_formats();
     if (auto *editor = attr<TrayMenuEditor>("tray_menu_editor"); editor && has("tray_menu_editor")) tray_layout::save(*config_manager, editor->entries());
 
@@ -1477,7 +1487,7 @@ QVariantMap SettingsDialog::snapshot_settings() const {
     if (appearance_theme_color) snap["theme_color"] = appearance_theme_color->name();
     if (appearance_mask_color) snap["mask_color"] = appearance_mask_color->name();
     if (save_filename_patterns) snap["save_filename_patterns"] = *save_filename_patterns;
-    if (recording_save_folder) snap["recording_save_path"] = *recording_save_folder;
+    for (const auto &[key, folder] : save_folders) snap[key] = folder;
     if (smart_selection_excluded_programs) snap["smart_selection_excluded_programs"] = *smart_selection_excluded_programs;
     // Colour formats are edited in their own window, with no control to read.
     if (magnifier_color_formats) {
@@ -1626,10 +1636,8 @@ void SettingsDialog::refresh_settings() {
                                          std::make_pair("magnifier_selection_toggle", "magnifier_selection"), std::make_pair("magnifier_hint_toggle", "magnifier_hint")})
         if (auto *toggle = attr_widget(attr_name)) set_checked(toggle, config_manager->get_app_setting(key).toBool());
     if (save_filename_patterns) save_filename_patterns = file_names::load(*config_manager);
-    if (recording_save_folder) {
-        recording_save_folder = config_manager->get_recording_save_path();
-        show_recording_folder(this);
-    }
+    for (auto &[key, folder] : save_folders) folder = config_manager->get_app_setting(key).toString();
+    show_save_choices(this);
     if (magnifier_color_formats) magnifier_color_formats = color_formats::load(config_manager);
     if (auto *editor = attr<TrayMenuEditor>("tray_menu_editor")) editor->set_entries(tray_layout::load(*config_manager));
     if (auto *toggle = attr_widget("ocr_enable_toggle")) set_checked(toggle, config_manager->get_ocr_enabled());

@@ -19,6 +19,7 @@
 #include "core/logger.h"
 #include "core/platform_utils.h"
 #include "core/resource_manager.h"
+#include "core/save_locations.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
 #include "settings/tool_settings.h"
@@ -1438,7 +1439,7 @@ void ClipboardWindow::start_item_drag(qint64 item_id) {
 }
 
 QString ClipboardWindow::last_save_folder() const {
-    // Shared with the save image window: the last folder anything was saved to.
+    // Shared with the save image window: the last folder an image was saved to.
     const QString folder = config->get_save_dialog_last_dir();
     return !folder.isEmpty() && QFileInfo(folder).isDir() ? folder : QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
 }
@@ -1487,11 +1488,11 @@ void ClipboardWindow::save_item_as(qint64 item_id) {
     }
     if (item->content_type != "text") return;
     PreviewPopup::instance()->hide_preview();
-    const QString suggested = QDir(last_save_folder()).filePath(ItemDragMimeData::file_name(*item));
+    const QString suggested = QDir(save_locations::dialog_folder(*config, save_locations::Clipboard)).filePath(ItemDragMimeData::file_name(*item));
     QString path = get_save_file_name(this, tr_text("Save as"), suggested, tr_text("Text Files (*.txt)")).first;
     if (path.isEmpty()) return;
     if (QFileInfo(path).suffix().isEmpty()) path += ".txt";
-    config->set_save_dialog_last_dir(QDir::toNativeSeparators(QFileInfo(path).absolutePath()));
+    save_locations::remember_file(*config, save_locations::Clipboard, path);
     QSaveFile file(path);
     const QByteArray bytes = item->content.toUtf8();
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {

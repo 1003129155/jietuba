@@ -2,6 +2,7 @@
 #include "core/background_tasks.h"
 #include "core/file_names.h"
 #include "core/logger.h"
+#include "core/save_locations.h"
 #include "settings/tool_settings.h"
 #include <algorithm>
 #include <QBuffer>
@@ -17,7 +18,6 @@
 #include <QSaveFile>
 #include <QDebug>
 #include <stdexcept>
-#include <filesystem>
 #include <system_error>
 #include <cerrno>
 #include <fcntl.h>
@@ -33,11 +33,17 @@ namespace jietuba {
 SaveOptions SaveOptions::from_settings(const ToolSettingsManager &config) {
     SaveOptions options;
     options.quality = std::clamp(config.get_screenshot_quality(), 1, 100);
-    const auto png = config.get_png_compression();
-    options.png = png == "low" ? PngCompression::Low : png == "high" ? PngCompression::High : PngCompression::Medium;
-    const auto page = config.get_pdf_page_size();
-    options.pdf_page = page == "a4_portrait" ? PdfPageSize::A4Portrait : page == "a4_landscape" ? PdfPageSize::A4Landscape : PdfPageSize::Image;
+    options.png = png_level(config.get_png_compression());
+    options.pdf_page = pdf_page_size(config.get_pdf_page_size());
     return options;
+}
+
+SaveOptions::PngCompression SaveOptions::png_level(const QString &value) {
+    return value == "low" ? PngCompression::Low : value == "high" ? PngCompression::High : PngCompression::Medium;
+}
+
+SaveOptions::PdfPageSize SaveOptions::pdf_page_size(const QString &value) {
+    return value == "a4_portrait" ? PdfPageSize::A4Portrait : value == "a4_landscape" ? PdfPageSize::A4Landscape : PdfPageSize::Image;
 }
 
 namespace {
@@ -111,16 +117,8 @@ QString SaveService::save_folder(const QString &directory) const {
     return directory.isEmpty() || !ToolSettingsManager::is_absolute_save_path(directory) ? get_default_directory() : directory;
 }
 
-// Given only a file name, the dialog opens in the process working directory (the install directory when packaged).
-QString SaveService::suggest_path(const QString &filename) const {
-    const auto directory = get_default_directory();
-    std::error_code error;
-    std::filesystem::create_directories(std::filesystem::path(directory.toStdWString()), error);
-    if (error) {
-        log_warning(T("无法创建保存目录: {directory} ({e})", {{"directory", directory}, {"e", QString::fromLocal8Bit(error.message())}}), "Save");
-        return filename;
-    }
-    return QDir(directory).filePath(filename);
+QString SaveService::suggest_path(const QString &filename, save_locations::Kind kind) const {
+    return QDir(save_locations::dialog_folder(config_manager, kind)).filePath(filename);
 }
 QString SaveService::normalize_format(QString format) {
     if (format.isEmpty()) format = "PNG";

@@ -88,6 +88,8 @@ public:
     void reset();
     // Releases only the data (store and frames), never the timer; safe off the GUI thread.
     void reset_data();
+    // Takes a store as a finished recording, without capturing the screen.
+    void load_for_test(std::shared_ptr<gifrecorder::FrameStore> store);
     int max_duration_s = 60;
 signals:
     // The current frame count.

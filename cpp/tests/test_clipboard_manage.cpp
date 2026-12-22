@@ -764,6 +764,25 @@ private slots:
             dialog->export_to_csv();
             QVERIFY(cancel.answered);
         }
+        // With a folder set for the clipboard it is written there without asking, and the message names the file.
+        {
+            const auto restore = qScopeGuard([this] {
+                env_.config->set_clipboard_save_location("ask");
+                env_.config->set_clipboard_save_path(QString());
+            });
+            const QString folder = env_.dir.filePath("documents");
+            QDir(folder).removeRecursively();
+            env_.config->set_clipboard_save_location("custom");
+            env_.config->set_clipboard_save_path(folder);
+            ModalAnswerer ok(true);
+            dialog->export_to_csv();
+            QCOMPARE(ok.answered(), 1);
+            const auto files = QDir(folder).entryList(QDir::Files);
+            QCOMPARE(files.size(), 1);
+            QVERIFY(files.first().startsWith("clipboard_export_") && files.first().endsWith(".csv"));
+            QVERIFY(ok.texts.first().contains(files.first()));
+            QCOMPARE(read_import_rows(QDir(folder).filePath(files.first())).size(), 3);
+        }
 
         // Importing into a fresh library recreates the group and its texts.
         QVERIFY(env_.fresh_database());

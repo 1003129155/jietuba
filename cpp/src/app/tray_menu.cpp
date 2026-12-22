@@ -2,6 +2,7 @@
 #include "core/constants.h"
 #include "core/i18n.h"
 #include "core/logger.h"
+#include "core/save_locations.h"
 #include "core/theme.h"
 #include "core/ui_theme.h"
 #include "main_app.h"
@@ -55,8 +56,10 @@ QString menu_style() {
 }
 
 void save_all_pins_as(PinManager *pin_manager) {
-    const auto directory = get_existing_directory(nullptr, tr_text("Choose folder to save pinned images"), QDir::homePath());
+    auto &config = *get_tool_settings_manager();
+    const auto directory = get_existing_directory(nullptr, tr_text("Choose folder to save pinned images"), save_locations::dialog_folder(config, save_locations::Pin));
     if (directory.isEmpty()) return;
+    save_locations::remember_folder(config, save_locations::Pin, directory);
     const auto prefix = QDateTime::currentDateTime().toString("'pins_'yyyyMMdd_HHmmss");
     std::pair<int, int> result;
     try {

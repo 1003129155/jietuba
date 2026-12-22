@@ -1563,6 +1563,45 @@ private slots:
         QCOMPARE(QImage(folder.filePath("named.jpg")).width(), 30);
     }
 
+    // 拼图设了固定位置就不问，直接按截图格式存进去，重名加序号；文件夹写不进去时照旧弹窗。
+    void aFixedLocationSavesWithoutAsking() {
+        QTemporaryDir folder;
+        const QString own = folder.filePath("collages");
+        config_->set_screenshot_save_path(folder.filePath("shots"));
+        config_->set_screenshot_format("JPG");
+        config_->set_save_dialog_style("classic");
+        config_->set_collage_save_location("custom");
+        config_->set_collage_save_path(own);
+        const auto restore = qScopeGuard([this] {
+            config_->set_collage_save_location("ask");
+            config_->set_collage_save_path(QString());
+            config_->set_screenshot_format("PNG");
+        });
+        CollageWindow window;
+        std::optional<bool> saved;
+        const auto done = [&saved](bool ok) { saved = ok; };
+        for (int times = 0; times < 2; ++times) {
+            saved.reset();
+            window.delivery.save(&window, solid(30, 20, Qt::red), "collage", done);
+            QTRY_VERIFY(saved.has_value());
+            QVERIFY(*saved);
+            QVERIFY(!QApplication::activeModalWidget());
+        }
+        QCOMPARE(QDir(own).entryList(QDir::Files), QStringList({"collage.jpg", "collage_1.jpg"}));
+        QCOMPARE(QImageReader(QDir(own).filePath("collage.jpg")).format(), QByteArray("jpeg"));
+        config_->set_collage_save_path(QDir(own).filePath("collage.jpg"));
+        bool asked = false;
+        QTimer::singleShot(0, &window, [&asked] {
+            auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+            asked = dialog;
+            if (dialog) dialog->reject();
+        });
+        saved.reset();
+        window.delivery.save(&window, solid(30, 20, Qt::red), "collage", done);
+        QTRY_VERIFY(saved.has_value());
+        QVERIFY(asked && !*saved);
+    }
+
     // 自定义背景色按设置用程序自己的或系统的取色器，开在背景按钮下面。
     void theCustomColourFollowsThePickerSetting() {
         Recorder recorder;

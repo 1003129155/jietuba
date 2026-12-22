@@ -16,6 +16,7 @@
 #include "gif/video_recorder.h"
 #include "settings/tool_settings.h"
 #include "core/file_names.h"
+#include "core/save_locations.h"
 #include "tools/controller.h"
 #include "tools/number.h"
 #include "ui/dialogs.h"
@@ -452,15 +453,10 @@ void GifRecordWindow::cancel_countdown() {
 void GifRecordWindow::start_video() {
     if (video_busy()) return;
     auto *config = get_tool_settings_manager();
-    const QString folder = recording_save_folder(config);
     const QString stem = file_names::stem(*config, file_names::Video);
-    // A folder that cannot be made asks for the file after all.
-    if (!recording_asks_for_file(config)) {
-        if (QDir().mkpath(folder)) {
-            start_video_at(first_free_path(folder, stem, ".mp4"));
-            return;
-        }
-        log_warning(T("无法创建录制保存文件夹: {folder}", {{"folder", folder}}), "Video");
+    if (const QString path = save_locations::direct_path(*config, save_locations::Recording, stem, ".mp4"); !path.isEmpty()) {
+        start_video_at(path);
+        return;
     }
     const QString filename = stem + ".mp4";
     // The asynchronous file dialog enters no nested event loop; this stage belongs to the recording session too.
@@ -469,7 +465,7 @@ void GifRecordWindow::start_video() {
     dialog->setFileMode(QFileDialog::AnyFile);
     dialog->setNameFilter(tr_text("MP4 视频 (*.mp4)"));
     dialog->setOption(QFileDialog::DontConfirmOverwrite, true);
-    dialog->setDirectory(QDir::toNativeSeparators(folder.isEmpty() ? QDir::homePath() : folder));
+    dialog->setDirectory(QDir::toNativeSeparators(save_locations::dialog_folder(*config, save_locations::Recording)));
     dialog->selectFile(filename);
     dialog->setDefaultSuffix("mp4");
     connect(dialog, &QDialog::accepted, this, &GifRecordWindow::on_video_path_selected);
@@ -498,6 +494,7 @@ void GifRecordWindow::on_video_path_selected() {
     if (paths.isEmpty() || close_after_video_) return;
     QString path = paths.first();
     if (!path.toLower().endsWith(".mp4")) path += ".mp4";
+    save_locations::remember_file(*get_tool_settings_manager(), save_locations::Recording, path);
     if (QFileInfo::exists(path)) {
         show_modeless_warning_dialog(record_toolbar_, tr_text("视频录制"), tr_text("目标文件已存在，请选择新的文件名。"));
         record_toolbar_->reset_state();

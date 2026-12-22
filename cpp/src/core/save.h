@@ -1,4 +1,5 @@
 #pragma once
+#include "core/save_locations.h"
 #include <QByteArray>
 #include <QImage>
 #include <QList>
@@ -28,6 +29,9 @@ struct SaveOptions {
     // The resolution of the PDF's drawing space; an image-sized page is the image's pixels at this dpi.
     int pdf_dpi = DEFAULT_PDF_DPI;
     static SaveOptions from_settings(const ToolSettingsManager &config);
+    // The values of the png_compression and pdf_page_size settings.
+    static PngCompression png_level(const QString &value);
+    static PdfPageSize pdf_page_size(const QString &value);
 };
 
 // One page of a PDF: its size and where the rows from source_y on go, in points.
@@ -46,7 +50,8 @@ public:
     QString get_default_directory() const;
     // The folder a save into directory goes to: the default one when directory is empty or relative.
     QString save_folder(const QString &directory) const;
-    QString suggest_path(const QString &filename) const;
+    // filename in the folder a file dialog for this kind starts in.
+    QString suggest_path(const QString &filename, save_locations::Kind kind = save_locations::Image) const;
     // The options the settings give for the exits that save without asking.
     SaveOptions options() const { return SaveOptions::from_settings(config_manager); }
     // A supplied path must come from reserve_save_path. Only reserved files are removed on failure.

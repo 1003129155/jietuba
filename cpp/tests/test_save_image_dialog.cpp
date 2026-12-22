@@ -10,6 +10,7 @@
 #include "ui/fluent_lite/segmented.h"
 #include "ui/save_image_dialog.h"
 #include "caption_check.h"
+#include <array>
 #include <QApplication>
 #include <QCheckBox>
 #include <QDialogButtonBox>
@@ -301,7 +302,7 @@ private slots:
         QCOMPARE(dialog.current_quality(), 85);
         QCOMPARE(dialog.target_size(), QSize(320, 200));
         QVERIFY(dialog.quality_block->isHidden());
-        QVERIFY(!dialog.lossless_hint->isHidden());
+        QVERIFY(!dialog.png_block->isHidden());
         QVERIFY(!dialog.view_mode->isEnabled());
         QCOMPARE(dialog.preview->mode(), SavePreviewView::ENCODED);
         QVERIFY(!dialog.reset_size_button->isEnabled());
@@ -414,12 +415,61 @@ private slots:
 
     // The PNG level comes from the settings: changed there while the dialog is open, Save encodes again
     // with it instead of writing the bytes of the earlier estimate.
-    void aSettingChangedMeanwhileIsWhatSaveWrites() {
+    // The options under the format are the chosen format's own.
+    void eachFormatShowsItsOwnOptions() {
+        SaveImageDialog dialog(noisy_image(), "shot", config_);
+        const auto shown = [&dialog] {
+            return std::array{!dialog.png_block->isHidden(), !dialog.quality_block->isHidden(), !dialog.pdf_block->isHidden(), !dialog.lossless_hint->isHidden()};
+        };
+        select_format(dialog, "PNG");
+        QCOMPARE(shown(), (std::array{true, false, false, false}));
+        for (const char *format : {"JPG", "WEBP"}) {
+            select_format(dialog, format);
+            QCOMPARE(shown(), (std::array{false, true, false, false}));
+        }
+        select_format(dialog, "PDF");
+        QCOMPARE(shown(), (std::array{false, false, true, false}));
+        select_format(dialog, "BMP");
+        QCOMPARE(shown(), (std::array{false, false, false, true}));
+    }
+
+    // Only the option of the saved format is kept for next time, and nothing is when the window is cancelled.
+    void thePageSizeIsRememberedOnSaving() {
+        config_->set_png_compression("medium");
+        config_->set_pdf_page_size("image");
+        const auto choose = [](SaveImageDialog &dialog) {
+            dialog.png_combo->setCurrentIndex(dialog.png_combo->findData("high"));
+            dialog.pdf_combo->setCurrentIndex(dialog.pdf_combo->findData("a4_portrait"));
+        };
+        {
+            SaveImageDialog dialog(noisy_image(), "page", config_);
+            select_format(dialog, "PDF");
+            choose(dialog);
+            dialog.reject();
+        }
+        QCOMPARE(config_->get_pdf_page_size(), QString("image"));
+        SaveImageDialog dialog(noisy_image(), "page", config_);
+        select_format(dialog, "PDF");
+        choose(dialog);
+        SaveOptions portrait;
+        portrait.pdf_page = SaveOptions::PdfPageSize::A4Portrait;
+        const auto expected = static_cast<qint64>(SaveService::encode_image(noisy_image(), "PDF", portrait).size());
+        QCOMPARE(wait_encoded(dialog), expected);
+        dialog.directory_edit->setText(QDir::toNativeSeparators(dir_.filePath("remembered")));
+        dialog.save_button->click();
+        QTRY_COMPARE(dialog.result(), static_cast<int>(QDialog::Accepted));
+        QCOMPARE(QFileInfo(dir_.filePath("remembered/page.pdf")).size(), expected);
+        QCOMPARE(config_->get_pdf_page_size(), QString("a4_portrait"));
+        QCOMPARE(config_->get_png_compression(), QString("medium"));
+    }
+
+    void theChosenPngLevelIsSavedAndRemembered() {
         config_->set_png_compression("low");
         SaveImageDialog dialog(noisy_image(), "later", config_);
         select_format(dialog, "PNG");
+        QCOMPARE(dialog.png_combo->currentData().toString(), QString("low"));
         const auto low = wait_encoded(dialog);
-        config_->set_png_compression("high");
+        dialog.png_combo->setCurrentIndex(dialog.png_combo->findData("high"));
         SaveOptions high;
         high.png = SaveOptions::PngCompression::High;
         const auto expected = static_cast<qint64>(SaveService::encode_image(noisy_image(), "PNG", high).size());
@@ -430,6 +480,7 @@ private slots:
         QTRY_COMPARE(dialog.result(), static_cast<int>(QDialog::Accepted));
         QCOMPARE(QFileInfo(path).size(), expected);
         QCOMPARE(dialog.encoded_bytes(), expected);
+        QCOMPARE(config_->get_png_compression(), QString("high"));
     }
 
     // Save pressed before the estimate is in waits for that encode, with the settings locked, and
@@ -473,6 +524,25 @@ private slots:
         QVERIFY(viewport->rect().contains(QRect(last->mapTo(viewport, QPoint(0, 0)), last->size())));
     }
 
+    // Saves the window with each format's options when JIETUBA_SETTINGS_SHOTS names a folder.
+    void renderFormatsForReview() {
+        const QString out = qEnvironmentVariable("JIETUBA_SETTINGS_SHOTS");
+        if (out.isEmpty()) QSKIP("JIETUBA_SETTINGS_SHOTS is not set.");
+        XmlTranslator translator;
+        QVERIFY(translator.load_from_xml(":/translations/app_zh.xml"));
+        QCoreApplication::installTranslator(&translator);
+        const auto uninstall = qScopeGuard([&translator] { QCoreApplication::removeTranslator(&translator); });
+        SaveImageDialog dialog(noisy_image(), "shot", config_);
+        dialog.setAttribute(Qt::WA_DontShowOnScreen);
+        dialog.show();
+        for (const char *format : {"PNG", "JPG", "PDF", "BMP"}) {
+            select_format(dialog, format);
+            wait_encoded(dialog);
+            QTest::qWait(100);
+            QVERIFY(dialog.grab().save(QDir(out).filePath(QString("save_image_%1.png").arg(QString(format).toLower()))));
+        }
+    }
+
     // Widths need real fonts, which the offscreen platform does not have.
     void theSizeLimitRowFitsEveryLanguage() {
         if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
@@ -513,6 +583,17 @@ private slots:
                 auto *hint = dialog.size_limit_hint;
                 QVERIFY2(hint->height() >= hint->heightForWidth(hint->width()), qPrintable(QString("%1: the hint is cut").arg(where)));
                 QCOMPARE(panel->width(), dialog_scaled(SaveImageDialog::PANEL_WIDTH));
+                // The other formats' options show each choice whole, in no more room than the quality takes.
+                for (const auto &[format, combo] : {std::pair{"PNG", dialog.png_combo}, std::pair{"PDF", dialog.pdf_combo}}) {
+                    select_format(dialog, format);
+                    QApplication::processEvents();
+                    QVERIFY2(combo->isVisible() && dialog.height() == height, qPrintable(where));
+                    for (int index = 0; index < combo->count(); ++index) {
+                        const int needs = QFontMetrics(combo->font()).horizontalAdvance(combo->itemText(index));
+                        QVERIFY2(static_cast<ComboBox *>(combo)->text_rect().width() >= needs, qPrintable(QString("%1: %2 needs %3, has %4").arg(where, combo->itemText(index)).arg(needs).arg(static_cast<ComboBox *>(combo)->text_rect().width())));
+                    }
+                }
+                select_format(dialog, "JPG");
             }
         }
     }

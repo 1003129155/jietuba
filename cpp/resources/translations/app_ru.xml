@@ -134,10 +134,6 @@
             <translation>Умное выделение</translation>
         </message>
         <message>
-            <source>Image Saving</source>
-            <translation>Сохранение изображений</translation>
-        </message>
-        <message>
             <source>Text Recognition</source>
             <translation>Распознавание текста</translation>
         </message>
@@ -641,48 +637,12 @@ Replace it?</source>
             <translation>Позволяет вставлять снимок в программы, которые принимают только путь к файлу, например в некоторые терминалы. Работает при автосохранении.</translation>
         </message>
         <message>
-            <source>Auto-save</source>
-            <translation>Автосохранение</translation>
-        </message>
-        <message>
-            <source>Screenshots are saved to the save folder automatically when the actions below finish.</source>
-            <translation>После выбранных действий снимки сохраняются в указанную папку.</translation>
-        </message>
-        <message>
-            <source>When a Screenshot Is Done</source>
-            <translation>После снимка</translation>
-        </message>
-        <message>
-            <source>Saves when a screenshot is finished, including confirming a screenshot, long screenshots, global mouse shortcut screenshots, and more.</source>
-            <translation>Сохраняет обычные снимки, снимки с прокруткой и снимки, сделанные кнопками мыши.</translation>
-        </message>
-        <message>
-            <source>When a Pinned Image Is Created</source>
-            <translation>При закреплении</translation>
-        </message>
-        <message>
-            <source>Saves when a selected region becomes a pinned image, including regular pins, global mouse shortcut pins, long screenshot pins, and more.</source>
-            <translation>Сохраняет снимок при закреплении, в том числе снимок с прокруткой или сделанный кнопками мыши.</translation>
-        </message>
-        <message>
             <source>Also Save the Original</source>
             <translation>Сохранять и оригинал</translation>
         </message>
         <message>
-            <source>When a screenshot with annotations (including mosaic) or a watermark is saved to the save folder, a copy without them is saved too.</source>
-            <translation>При сохранении снимка с аннотациями, мозаикой или водяным знаком также сохранять исходный снимок.</translation>
-        </message>
-        <message>
-            <source>Save Folder</source>
-            <translation>Папка сохранения</translation>
-        </message>
-        <message>
             <source>Save Format:</source>
             <translation>Формат:</translation>
-        </message>
-        <message>
-            <source>File format for auto-saved screenshots.</source>
-            <translation>Формат файла при автосохранении.</translation>
         </message>
         <message>
             <source>Save Quality:</source>
@@ -693,20 +653,8 @@ Replace it?</source>
             <translation>Качество сжатия (1–100) для JPG и WebP.</translation>
         </message>
         <message>
-            <source>💡 Hint: Even with auto-save off, it will be copied to clipboard.</source>
-            <translation>💡 Снимок копируется в буфер обмена и без автосохранения.</translation>
-        </message>
-        <message>
             <source>Select Screenshot Save Folder</source>
             <translation>Выберите папку для снимков</translation>
-        </message>
-        <message>
-            <source>Save Location</source>
-            <translation>Место сохранения</translation>
-        </message>
-        <message>
-            <source>Same as Images</source>
-            <translation>Как для изображений</translation>
         </message>
         <message>
             <source>Ask Every Time</source>
@@ -715,10 +663,6 @@ Replace it?</source>
         <message>
             <source>Custom…</source>
             <translation>Своя папка…</translation>
-        </message>
-        <message>
-            <source>Select Recording Save Folder</source>
-            <translation>Выберите папку для записей</translation>
         </message>
         <!-- OCR Page -->
         <message>
@@ -1761,21 +1705,40 @@ Replace it?</source>
             <translation>Сканировать QR-код или штрихкод</translation>
         </message>
         <message>
-            <source>File Name Settings</source>
-            <translation>Имена файлов</translation>
-        </message>
-        <message>
-            <source>Set file names for screenshots, long screenshots, GIFs and videos.</source>
-            <translation>Настройте имена обычных снимков, снимков с прокруткой, GIF и видео.</translation>
-        </message>
-        <message>
-            <source>Configure</source>
-            <translation>Настроить</translation>
-        </message>
-        <message>
             <source>Collage</source>
             <translation>Коллаж</translation>
         </message>
+    <message><source>Saving</source><translation>Сохранение</translation></message>
+    <message><source>Save folder, formats, file names, auto-save and upload.</source><translation>Папка, форматы, имена файлов, автосохранение и загрузка.</translation></message>
+        <message><source>Save To</source><translation>Куда сохранять</translation></message>
+        <message><source>Screenshot File Name</source><translation>Имя файла снимка</translation></message>
+        <message><source>Long Screenshot File Name</source><translation>Имя файла снимка с прокруткой</translation></message>
+        <message><source>File Name</source><translation>Имя файла</translation></message>
+        <message><source>GIF File Name</source><translation>Имя файла GIF</translation></message>
+        <message><source>MP4 File Name</source><translation>Имя файла MP4</translation></message>
+        <message><source>Image Format</source><translation>Формат изображений</translation></message>
+        <message><source>For images saved without the save window.</source><translation>Для изображений, сохраняемых без окна сохранения.</translation></message>
+        <message><source>Auto-save Finished Screenshots</source><translation>Автосохранение снимков</translation></message>
+        <message><source>Confirmed screenshots, long screenshots, global mouse shortcut screenshots and more.</source><translation>Обычные снимки, снимки с прокруткой и сделанные кнопками мыши.</translation></message>
+        <message><source>Saves another copy without the annotations or watermark when there are any.</source><translation>Если есть аннотации или водяной знак, сохраняется и копия без них.</translation></message>
+        <message><source>Original Suffix</source><translation>Суффикс оригинала</translation></message>
+        <message><source>Auto-save New Pins</source><translation>Автосохранение при закреплении</translation></message>
+        <message><source>Regular pins, global mouse shortcut pins, long screenshot pins and more.</source><translation>Обычное закрепление, снимки с прокруткой и сделанные кнопками мыши.</translation></message>
+        <message><source>You choose where each time.</source><translation>Место выбирается при каждом сохранении.</translation></message>
+        <message><source>Same as Screenshots</source><translation>Как для снимков</translation></message>
+        <message><source>Select Save Folder</source><translation>Выберите папку сохранения</translation></message>
+        <message><source>Recognition Results</source><translation>Результаты распознавания</translation></message>
+        <message><source>Insert Variable</source><translation>Вставить переменную</translation></message>
+        <message><source>Date and Time</source><translation>Дата и время</translation></message>
+        <message><source>Milliseconds</source><translation>Миллисекунды</translation></message>
+        <message><source>Scroll Direction</source><translation>Направление прокрутки</translation></message>
+        <message><source>Enter a file name.</source><translation>Введите имя файла.</translation></message>
+        <message><source>Too long: 120 characters at most.</source><translation>Слишком длинно: не более 120 символов.</translation></message>
+        <message><source>These cannot be used: \ / : * ? " &lt; &gt; |</source><translation>Недопустимы: \ / : * ? " &lt; &gt; |</translation></message>
+        <message><source>It cannot end with a dot or a space.</source><translation>В конце нельзя точку или пробел.</translation></message>
+        <message><source>Unknown variable in { }.</source><translation>Неизвестная переменная в { }.</translation></message>
+        <message><source>The extension is added by itself.</source><translation>Расширение добавится само.</translation></message>
+        <message><source>Windows reserves this name.</source><translation>Это имя занято Windows.</translation></message>
     </context>
     <context>
         <name>ActionTools</name>
@@ -4034,8 +3997,8 @@ Items in the group will be moved back to clipboard history.</source>
             <translation>Экспорт завершён</translation>
         </message>
         <message>
-            <source>Exported {count} items to CSV file.</source>
-            <translation>В CSV экспортировано записей: {count}.</translation>
+            <source>Exported {count} items to {file}.</source>
+            <translation>Экспортировано элементов: {count}. Файл: {file}</translation>
         </message>
         <message>
             <source>Export Failed</source>
@@ -4408,10 +4371,6 @@ Items in the group will be moved back to clipboard history.</source>
         <message>
             <source>Longer text wraps onto at most this many lines</source>
             <translation>Максимальное число строк для длинного текста.</translation>
-        </message>
-        <message>
-            <source>Image Size</source>
-            <translation>Размер изображения</translation>
         </message>
         <message>
             <source>Size of image thumbnails in the list</source>
@@ -6087,10 +6046,6 @@ SOFTWARE.</translation>
         <!-- Translation page -->
         <!-- Missing from EN only -->
         <!-- Changed strings (new code versions) -->
-        <message>
-            <source>Save Format</source>
-            <translation>Формат сохранения</translation>
-        </message>
         <message>
             <source>OCR</source>
             <translation>OCR</translation>
@@ -8106,48 +8061,20 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Сжатие PNG</translation>
         </message>
         <message>
-            <source>A higher level makes smaller PNG files and saves more slowly.</source>
-            <translation>Чем выше степень сжатия, тем меньше файл и дольше сохранение.</translation>
-        </message>
-        <message>
-            <source>Low (Faster)</source>
-            <translation>Низкое</translation>
-        </message>
-        <message>
-            <source>High (Smaller)</source>
-            <translation>Высокое</translation>
-        </message>
-        <message>
             <source>PDF Page Size</source>
             <translation>Размер страницы PDF</translation>
-        </message>
-        <message>
-            <source>A4 shrinks a wide image to fit and splits a long screenshot over several pages.</source>
-            <translation>В формате A4 широкие изображения подгоняются по ширине, а снимки с прокруткой делятся на страницы.</translation>
-        </message>
-        <message>
-            <source>A4 Portrait</source>
-            <translation>A4 (книжная)</translation>
-        </message>
-        <message>
-            <source>A4 Landscape</source>
-            <translation>A4 (альбомная)</translation>
         </message>
         <message>
             <source>Image Quality</source>
             <translation>Качество изображения</translation>
         </message>
         <message>
-            <source>Only affects JPG and WebP, in saves that do not open the save dialog.</source>
-            <translation>Только для JPG и WebP, в случаях сохранения без открытия диалога сохранения.</translation>
-        </message>
-        <message>
             <source>Modern (with preview)</source>
-            <translation>Современный (с предпросмотром)</translation>
+            <translation>Новое (с просмотром)</translation>
         </message>
         <message>
             <source>Classic (system dialog)</source>
-            <translation>Классический (системный диалог)</translation>
+            <translation>Системное (Windows)</translation>
         </message>
     </context>
     <context>
@@ -8249,10 +8176,6 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Формат %1 сохраняет без потерь. Качество менять нельзя.</translation>
         </message>
         <message>
-            <source>PDF has no quality setting.</source>
-            <translation>Для PDF нет настройки качества.</translation>
-        </message>
-        <message>
             <source>This format cannot hold an image of this size.</source>
             <translation>Изображение слишком большое для этого формата.</translation>
         </message>
@@ -8281,8 +8204,8 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Использовать окно сохранения Windows</translation>
         </message>
         <message>
-            <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Screenshot &gt; Save Dialog.</source>
-            <translation>Использовать окно Windows для сохранения изображений? Это можно изменить в разделе «Настройки → Снимок экрана → Окно сохранения».</translation>
+            <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Dialog.</source>
+            <translation>Использовать окно Windows для сохранения изображений? Это можно изменить в разделе «Настройки → Сохранение → Окно сохранения».</translation>
         </message>
         <message>
             <source>Use classic dialog</source>
@@ -8368,6 +8291,14 @@ Replace it?</source>
             <source>The name "%1" is already used by path "%2". Do you want to set a new name for the current path?</source>
             <translation>Имя «%1» уже занято папкой «%2». Задать для текущей папки другое имя?</translation>
         </message>
+        <message><source>PNG Compression</source><translation>Сжатие PNG</translation></message>
+        <message><source>PDF Page Size</source><translation>Размер страницы PDF</translation></message>
+        <message><source>Low (Faster)</source><translation>Низкое</translation></message>
+        <message><source>Medium</source><translation>Среднее</translation></message>
+        <message><source>High (Smaller)</source><translation>Высокое</translation></message>
+        <message><source>Image Size</source><translation>Размер изображения</translation></message>
+        <message><source>A4 Portrait</source><translation>A4 (книжная)</translation></message>
+        <message><source>A4 Landscape</source><translation>A4 (альбомная)</translation></message>
     </context>
     <context>
         <name>ClipboardWindow</name>
@@ -8476,85 +8407,6 @@ Replace it?</source>
         <message>
             <source>Annotation Tools</source>
             <translation>Аннотации</translation>
-        </message>
-    </context>
-    <context>
-        <name>FileNameDialog</name>
-        <message>
-            <source>File Name Settings</source>
-            <translation>Имена файлов</translation>
-        </message>
-        <message>
-            <source>Edit ordinary text directly, such as the name of a long screenshot. Use {time} for date and time, {ms} for milliseconds, and {direction} for long screenshot direction. Extensions are added automatically.</source>
-            <translation>Текст имени можно менять. {time} подставляет дату и время, {ms} — миллисекунды, {direction} — направление прокрутки. Расширение добавляется автоматически.</translation>
-        </message>
-        <message>
-            <source>Screenshot</source>
-            <translation>Снимок экрана</translation>
-        </message>
-        <message>
-            <source>Pinned Image</source>
-            <translation>Закреплённое изображение</translation>
-        </message>
-        <message>
-            <source>Long Screenshot</source>
-            <translation>Снимок с прокруткой</translation>
-        </message>
-        <message>
-            <source>GIF</source>
-            <translation>GIF</translation>
-        </message>
-        <message>
-            <source>MP4</source>
-            <translation>MP4</translation>
-        </message>
-        <message>
-            <source>Original Suffix</source>
-            <translation>Исходное расширение</translation>
-        </message>
-        <message>
-            <source>Restore defaults</source>
-            <translation>Сбросить настройки</translation>
-        </message>
-        <message>
-            <source>OK</source>
-            <translation>ОК</translation>
-        </message>
-        <message>
-            <source>Cancel</source>
-            <translation>Отмена</translation>
-        </message>
-        <message>
-            <source>Preview: %1</source>
-            <translation>Предпросмотр: %1</translation>
-        </message>
-        <message>
-            <source>Enter a file name rule.</source>
-            <translation>Введите шаблон имени файла.</translation>
-        </message>
-        <message>
-            <source>The file name rule is too long (maximum 120 characters).</source>
-            <translation>Шаблон имени слишком длинный (максимум 120 знаков).</translation>
-        </message>
-        <message>
-            <source>File names cannot contain forbidden characters or end with a dot or space.</source>
-            <translation>Имя файла не может содержать запрещённые символы или заканчиваться точкой или пробелом.</translation>
-        </message>
-        <message>
-            <source>Unknown placeholder in the file name rule.</source>
-            <translation>Неизвестная подстановка в шаблоне имени файла.</translation>
-        </message>
-        <message>
-            <source>This file name is reserved by Windows.</source>
-            <translation>Это имя файла зарезервировано Windows.</translation>
-        </message>
-        <message>
-            <source>The generated file name is too long (maximum 120 characters).</source>
-            <translation>Получившееся имя слишком длинное (максимум 120 знаков).</translation>
-        </message>
-        <message>
-            <source>Leave out the file extension; it is added automatically.</source>
-            <translation>Расширение добавляется автоматически.</translation>
         </message>
     </context>
     <context>

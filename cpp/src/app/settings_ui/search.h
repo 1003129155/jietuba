@@ -51,6 +51,8 @@ void link_pages(QWidget *container, std::function<QList<QWidget *>()> pages, con
                 std::function<void(const QString &)> select);
 // A container hidden on purpose whose rows are still searched; reveal shows it before a jump.
 void mark_search_revealable(QWidget *container, std::function<void()> reveal);
+// A row hidden while another setting rules it out: it is searched all the same, and a result leads to shown.
+void mark_search_stand_in(QWidget *row, QWidget *shown);
 
 // A result row's text in a list row_width wide: the title keeps its whole width, the location
 // tag takes what is left, dropping its leading parts first, and is left out below a few characters.

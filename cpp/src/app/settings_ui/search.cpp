@@ -30,6 +30,7 @@ const char *const ROW_TITLE = "_search_title";
 const char *const ROW_DESCRIPTION = "_search_description";
 const char *const PAGE_LINK = "_search_pages";
 const char *const REVEALER = "_search_reveal";
+const char *const STAND_IN = "_search_stand_in";
 
 // How search reaches the pages of a container that shows one at a time.
 class PageLink : public QObject {
@@ -48,6 +49,7 @@ public:
 };
 
 PageLink *page_link(const QWidget *container) { return container ? dynamic_cast<PageLink *>(container->property(PAGE_LINK).value<QObject *>()) : nullptr; }
+QWidget *stand_in(const QWidget *widget) { return qobject_cast<QWidget *>(widget->property(STAND_IN).value<QObject *>()); }
 Revealer *revealer(const QWidget *widget) { return dynamic_cast<Revealer *>(widget->property(REVEALER).value<QObject *>()); }
 
 // Result list geometry at 100%.
@@ -141,9 +143,13 @@ void visit(QWidget *child, const SettingsSearchEntry &page_entry, const QString 
         const QString title = label_text(section->titleLabel);
         add_entry(out, page_entry, Kind::Group, title, label_text(section->captionLabel), {page_entry.title, group, tab}, section);
         walk(section, page_entry, title.isEmpty() ? group : title, tab, out);
+    } else if (qobject_cast<LinkSettingCard *>(child)) {
+        // The page it leads to is an entry of its own.
     } else if (auto *card = qobject_cast<SettingCard *>(child)) {
-        add_entry(out, page_entry, Kind::Item, label_text(card->titleLabel), label_text(card->contentLabel), {page_entry.title, group, tab}, card,
-                  combo_options(card->controlContainer));
+        QWidget *shown = stand_in(card);
+        const bool ruled_out = shown && !card->isVisibleTo(shown->parentWidget());
+        add_entry(out, page_entry, Kind::Item, label_text(card->titleLabel), label_text(card->contentLabel), {page_entry.title, group, tab},
+                  ruled_out ? shown : card, combo_options(card->controlContainer));
     } else if (auto *title = qobject_cast<QLabel *>(child->property(ROW_TITLE).value<QObject *>())) {
         add_entry(out, page_entry, Kind::Item, label_text(title), label_text(qobject_cast<QLabel *>(child->property(ROW_DESCRIPTION).value<QObject *>())),
                   {page_entry.title, group, tab}, child);
@@ -162,7 +168,7 @@ void walk(QWidget *widget, const SettingsSearchEntry &page_entry, const QString 
     }
     for (QObject *object : widget->children()) {
         auto *child = qobject_cast<QWidget *>(object);
-        if (child && !child->isWindow() && (!hidden_on_purpose(child) || revealer(child))) visit(child, page_entry, group, tab, out);
+        if (child && !child->isWindow() && (!hidden_on_purpose(child) || revealer(child) || stand_in(child))) visit(child, page_entry, group, tab, out);
     }
 }
 
@@ -409,6 +415,8 @@ void mark_search_revealable(QWidget *container, std::function<void()> reveal) {
     holder->reveal = std::move(reveal);
     container->setProperty(REVEALER, QVariant::fromValue<QObject *>(holder));
 }
+
+void mark_search_stand_in(QWidget *row, QWidget *shown) { row->setProperty(STAND_IN, QVariant::fromValue<QObject *>(shown)); }
 
 SearchRowWidths search_row_widths(int row_width, const QString &title, const QString &tag) {
     const int content = std::max(0, row_width - 2 * dialog_scaled(ROW_INSET + ROW_PADDING));

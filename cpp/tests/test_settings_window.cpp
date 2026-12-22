@@ -2,7 +2,7 @@
 #include "core/data_location.h"
 #include "core/file_names.h"
 #include "core/save.h"
-#include "app/settings_ui/file_name_dialog.h"
+#include "app/settings_ui/file_name_card.h"
 #include "settings/data_folder.h"
 #include "core/elevation.h"
 #include "core/i18n.h"
@@ -167,6 +167,51 @@ void reset_page(QWidget &dialog) {
             return;
         }
     QFAIL("no reset button");
+}
+
+// Answers the next folder dialog: with folder, or by cancelling it when folder is empty. Never left waiting for a
+// person, and nothing of it outlives the dialog, which would answer one opened later.
+void answer_folder_dialog(QObject *owner, const QString &folder) {
+    auto *timer = new QTimer(owner);
+    QObject::connect(timer, &QTimer::timeout, timer, [timer, folder] {
+        auto *picker = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+        if (!picker || !picker->isVisible()) return;
+        timer->stop();
+        QObject::connect(picker, &QDialog::finished, timer, &QObject::deleteLater);
+        QTimer::singleShot(10000, timer, [picker = QPointer<QFileDialog>(picker)] { if (picker) picker->reject(); });
+        if (folder.isEmpty()) {
+            picker->reject();
+            return;
+        }
+        picker->setDirectory(folder);
+        if (auto *name = picker->findChild<QLineEdit *>("fileNameEdit")) name->clear();
+        static_cast<QDialog *>(picker)->accept();
+    });
+    timer->start(50);
+}
+
+// What of a card's texts is cut off: titles and captions keep their whole text, a combo shows its longest choice,
+// a button its text and a slider its value. Without every_choice only the choice a combo is on counts.
+QString card_problem(SettingCard *card, bool every_choice = true) {
+    if (!card->isVisible()) return "not shown";
+    if (card->width() < card->layout()->totalMinimumSize().width()) return "the card is squeezed";
+    if (card->titleLabel->width() < card->titleLabel->sizeHint().width() && card->titleLabel->height() < card->titleLabel->heightForWidth(card->titleLabel->width()))
+        return "the title is cut";
+    if (card->contentLabel->isVisible() && card->contentLabel->wordWrap() && card->contentLabel->height() < card->contentLabel->heightForWidth(card->contentLabel->width()))
+        return "the caption is cut";
+    for (auto *combo : card->findChildren<ComboBox *>()) {
+        const QFontMetrics metrics(combo->font());
+        for (int index = 0; index < combo->count(); ++index)
+            if (const int needs = metrics.horizontalAdvance(combo->itemText(index)); (every_choice || index == combo->currentIndex()) && combo->text_rect().width() < needs)
+                return QString("%1 needs %2, has %3").arg(combo->itemText(index)).arg(needs).arg(combo->text_rect().width());
+    }
+    for (auto *button : card->findChildren<PushButton *>())
+        if (button->isVisible() && button->width() < button->sizeHint().width()) return button->text() + " is cut";
+    for (auto *slider : card->findChildren<ValueSlider *>()) {
+        if (slider->valueLabel()->width() < slider->valueLabel()->sizeHint().width()) return "the value is cut";
+        if (slider->slider()->width() < slider->slider()->minimumWidth()) return "the slider is squeezed";
+    }
+    return {};
 }
 
 // The search outline laid over target, if any.
@@ -350,14 +395,14 @@ private slots:
         QCOMPARE(slider->valueLabel()->text(), QString("42"));
         QVERIFY(dialog.apply_settings());
         QCOMPARE(config_->get_screenshot_quality(), 42);
-        dialog.on_nav_changed(1, "capture");
+        dialog.on_nav_changed(14, "saving");
         reset_page(dialog);
         QCOMPARE(slider->value(), config_->app_defaults().value("screenshot_quality").toInt());
         QVERIFY(dialog.apply_settings());
         QCOMPARE(config_->get_screenshot_quality(), 85);
     }
 
-    // The PNG compression and PDF page size cards on the screenshot page: their choices, stored by the autosave and reset with the page.
+    // The PNG compression and PDF page size cards on the saving page: their choices, stored by the autosave and reset with the page.
     void pngAndPdfCardsStoreAndReset() {
         config_->set_png_compression("medium");
         config_->set_pdf_page_size("image");
@@ -382,7 +427,7 @@ private slots:
             QCOMPARE(again.attr<QComboBox>("png_compression_combo")->currentData().toString(), QString("high"));
             QCOMPARE(again.attr<QComboBox>("pdf_page_size_combo")->currentData().toString(), QString("a4_landscape"));
         }
-        dialog.on_nav_changed(1, "capture");
+        dialog.on_nav_changed(14, "saving");
         reset_page(dialog);
         QCOMPARE(png->currentData().toString(), QString("medium"));
         QCOMPARE(pdf->currentData().toString(), QString("image"));
@@ -394,7 +439,7 @@ private slots:
     void everyPageBuilds() {
         SettingsDialog dialog(config_, config_->get_hotkey());
         dialog.build_all_pages();
-        for (int index = 0; index < 12; ++index)
+        for (int index = 0; index < 15; ++index)
             if (index != 9) QVERIFY2(qobject_cast<QScrollArea *>(dialog.content_stack->widget(index)), qPrintable(QString::number(index)));
         for (const char *name : {"hotkey_input", "save_toggle", "clipboard_hotkey_edit", "pin_clipboard_hotkey_edit", "clipboard_pick_combo", "clipboard_enabled_toggle",
                                  "clipboard_history_limit_spin", "special_paste_manage_btn", "_clip_theme_btn", "_clip_font_combo", "_clip_opacity_combo",
@@ -610,6 +655,7 @@ private slots:
         SettingsDialog dialog(config_, config_->get_hotkey());
         dialog.show();
         dialog.on_nav_changed(1, "capture");
+        dialog.on_nav_changed(14, "saving");
         for (auto *button : dialog.findChildren<QPushButton *>()) QVERIFY(button->text() != QLatin1String("Apply"));
         auto *toggle = dialog.attr<SwitchSettingCard>("save_toggle");
         auto *grid = dialog.attr<SwitchSettingCard>("magnifier_grid_toggle");
@@ -1210,7 +1256,7 @@ private slots:
         dialog.hide();
     }
 
-    // What people change most comes first: the capture itself and where it is saved. Each recognition
+    // What people change most comes first: the capture itself. Each recognition
     // switch sits in the OCR group, and the capture-time switches in the first group.
     void theCapturePageGroupsFollowTheOrderOfUse() {
         SettingsDialog dialog(config_, config_->get_hotkey());
@@ -1226,7 +1272,7 @@ private slots:
                 if (name == key) return widget;
             return nullptr;
         };
-        const QList<QWidget *> markers = {dialog.attr_widget("capture_engine_combo"), dialog.attr_widget("save_toggle"), dialog.attr_widget("cross_tool_selection_toggle"),
+        const QList<QWidget *> markers = {dialog.attr_widget("capture_engine_combo"), dialog.attr_widget("cross_tool_selection_toggle"),
                                           dialog.attr_widget("smart_mode_combo"), dialog.attr_widget("magnifier_enabled_toggle"), dialog.attr_widget("ocr_engine_combo"),
                                           behavior_control("recording_hide_toolbar_in_captures"), dialog.attr_widget("watermark_auto_toggle"),
                                           behavior_control("fullscreen_capture_sound")};
@@ -1240,13 +1286,90 @@ private slots:
         for (int i = 1; i < positions.size(); ++i) QVERIFY2(positions[i - 1] < positions[i], qPrintable(QString("group %1 is not below group %2").arg(i).arg(i - 1)));
         QCOMPARE(group_of(behavior_control("capture_include_cursor")), group_of(markers[0]));
         QCOMPARE(group_of(behavior_control("capture_fullscreen_crosshair")), group_of(markers[0]));
-        QCOMPARE(group_of(dialog.attr_widget("ocr_copy_directly_toggle")), group_of(markers[5]));
-        QCOMPARE(group_of(dialog.attr_widget("barcode_copy_single_toggle")), group_of(markers[5]));
-        QCOMPARE(group_of(behavior_control("ocr_release_when_idle")), group_of(markers[5]));
-        QCOMPARE(group_of(behavior_control("fullscreen_capture_action")), group_of(markers[8]));
-        QCOMPARE(group_of(behavior_control("fullscreen_capture_toast")), group_of(markers[8]));
-        QCOMPARE(group_of(behavior_control("fullscreen_capture_in_games")), group_of(markers[8]));
+        QCOMPARE(group_of(dialog.attr_widget("ocr_copy_directly_toggle")), group_of(markers[4]));
+        QCOMPARE(group_of(dialog.attr_widget("barcode_copy_single_toggle")), group_of(markers[4]));
+        QCOMPARE(group_of(behavior_control("ocr_release_when_idle")), group_of(markers[4]));
+        QCOMPARE(group_of(behavior_control("fullscreen_capture_action")), group_of(markers[7]));
+        QCOMPARE(group_of(behavior_control("fullscreen_capture_toast")), group_of(markers[7]));
+        QCOMPARE(group_of(behavior_control("fullscreen_capture_in_games")), group_of(markers[7]));
+        QCOMPARE(group_of(dialog.attr_widget("saving_link")), group_of(markers[0]));
         dialog.hide();
+    }
+
+    // Where files go, what they are called and how they are encoded is on the saving page, one group per feature;
+    // the screenshot page keeps one row that leads there.
+    void theSavingPageHoldsEverythingAboutFiles() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        dialog.show();
+        dialog.on_nav_changed(14, "saving");
+        // The number is a file_names::Kind.
+        const QStringList names = {"save_path_lbl", "filename_card_0", "filename_card_2", "screenshot_format_combo", "png_compression_combo", "save_toggle",
+                                   "screenshot_save_original_toggle", "clipboard_file_reference_toggle", "save_dialog_style_combo",
+                                   "pin_location_combo", "filename_card_1", "screenshot_pin_save_toggle", "collage_location_combo", "filename_card_6",
+                                   "recording_location_combo", "filename_card_3", "filename_card_4", "recognition_location_combo", "filename_card_7",
+                                   "clipboard_location_combo", "filename_card_8", "upload_default_combo", "upload_format_combo"};
+        QWidget *page = dialog.content_stack->widget(14);
+        int above = -1;
+        for (const auto &name : names) {
+            auto *widget = dialog.attr_widget(name);
+            QVERIFY2(widget && page->isAncestorOf(widget), qPrintable(name));
+            const int top = widget->mapTo(page, QPoint(0, 0)).y();
+            QVERIFY2(top > above, qPrintable(name + " is out of order"));
+            above = top;
+        }
+        dialog.hide();
+    }
+
+    // The row takes a click anywhere on it, or Enter, as a click on the navigation item; a press dragged off it does nothing.
+    void theScreenshotPageLeadsToTheSavingPage() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.show();
+        dialog.on_nav_changed(1, "capture");
+        QApplication::processEvents();
+        auto *link = dialog.attr<LinkSettingCard>("saving_link");
+        QVERIFY(link && link->isVisible());
+        QTest::mousePress(link, Qt::LeftButton, Qt::NoModifier, QPoint(10, 10));
+        QTest::mouseRelease(link, Qt::LeftButton, Qt::NoModifier, QPoint(10, link->height() + 40));
+        QCOMPARE(dialog.content_stack->currentIndex(), 1);
+        QTest::mouseClick(link, Qt::LeftButton, Qt::NoModifier, QPoint(link->width() - 12, link->height() / 2));
+        QCOMPARE(dialog.content_stack->currentIndex(), 14);
+        QCOMPARE(dialog.view_state().route_key, QString("saving"));
+        QVERIFY(dialog.findChild<NavigationInterface *>("SettingsNavigation")->widget("saving")->isChecked());
+        dialog.on_nav_changed(1, "capture");
+        QTest::keyClick(link, Qt::Key_Return);
+        QCOMPARE(dialog.content_stack->currentIndex(), 14);
+        // It covers every feature, so it comes after their pages.
+        auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
+        const auto top = [nav](const char *route) { return nav->widget(route)->mapTo(nav->scrollArea()->widget(), QPoint()).y(); };
+        for (const char *feature : {"capture", "pin", "screen_annotation", "clipboard", "translation"}) QVERIFY2(top(feature) < top("saving"), feature);
+        QVERIFY(top("saving") < top("appearance"));
+        // Searching finds the page itself, not the row leading to it as well.
+        int found = 0;
+        for (const auto &entry : dialog.search_entries()) found += entry.title == settings_tr("Saving");
+        QCOMPARE(found, 1);
+        dialog.hide();
+    }
+
+    // Each page resets its own settings only.
+    void resettingTheScreenshotPageKeepsWhereFilesGo() {
+        const QString folder = config_->get_screenshot_save_path();
+        const auto restore = qScopeGuard([this, folder] {
+            config_->set_screenshot_save_path(folder);
+            config_->set_screenshot_format("PNG");
+        });
+        config_->set_screenshot_save_path(dir_.filePath("kept"));
+        config_->set_screenshot_format("JPG");
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        dialog.on_nav_changed(1, "capture");
+        reset_page(dialog);
+        QCOMPARE(QDir::fromNativeSeparators(config_->get_screenshot_save_path()), dir_.filePath("kept"));
+        QCOMPARE(config_->get_screenshot_format(), QString("JPG"));
+        dialog.on_nav_changed(14, "saving");
+        reset_page(dialog);
+        QCOMPARE(config_->get_screenshot_save_path(), config_->app_defaults().value("screenshot_save_path").toString());
+        QCOMPARE(config_->get_screenshot_format(), QString("PNG"));
     }
 
     void trayDirectCopyActionsFollowTheOpenSettingsPage() {
@@ -2361,8 +2484,70 @@ private slots:
         }
     }
 
-    // The image quality, PNG compression, PDF page size and Shift line angle cards in every language at the window's narrowest
-    // and largest scale: titles and captions keep their whole text, a combo shows its longest choice and the slider keeps its value.
+    // The saving page in every language at the window's narrowest: every row in turn, those of each image format included.
+    void savingPageFitsEveryLanguageInTheNarrowestWindow() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs desktop fonts");
+        const auto language = I18nManager::get_current_language();
+        const int scale = get_dialog_scale().percent();
+        const auto restore = qScopeGuard([&] { get_dialog_scale().set_percent(scale); I18nManager::load_language(language); });
+        QStringList problems;
+        for (const int percent : {100, 150, 200}) {
+            get_dialog_scale().set_percent(percent);
+            for (const auto *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+                QVERIFY(I18nManager::load_language(code));
+                SettingsDialog dialog(config_, config_->get_hotkey());
+                dialog.fit_to_available({4000, dialog.height()});
+                dialog.build_all_pages();
+                dialog.resize(0, dialog.height());
+                dialog.show();
+                dialog.on_nav_changed(14, "saving");
+                dialog.attr<SwitchSettingCard>("screenshot_save_original_toggle")->setChecked(true);
+                const auto report = [&](SettingCard *card, bool every_choice) {
+                    const QString problem = card_problem(card, every_choice);
+                    if (!problem.isEmpty()) problems << QString("%1 at %2%%, %3: %4").arg(code).arg(percent).arg(card->titleLabel->text(), problem);
+                };
+                // The Open button comes and goes with the choice, so each is measured on its own.
+                QSet<SettingCard *> locations;
+                for (const char *kind : {"pin", "collage", "recording", "recognition", "clipboard"}) {
+                    auto *combo = dialog.attr<QComboBox>(QString("%1_location_combo").arg(kind));
+                    auto *card = dialog.attr<SettingCard>(QString("%1_location_card").arg(kind));
+                    locations.insert(card);
+                    for (int index = combo->count() - 1; index >= 0; --index) {
+                        combo->setCurrentIndex(index);
+                        QApplication::processEvents();
+                        report(card, false);
+                    }
+                }
+                auto *format = dialog.attr<QComboBox>("screenshot_format_combo");
+                QWidget *page = dialog.content_stack->currentWidget();
+                QSet<SettingCard *> measured;
+                for (const char *name : {"PNG", "JPG", "PDF"}) {
+                    format->setCurrentIndex(format->findData(name));
+                    QTest::qWait(250);
+                    for (auto *card : page->findChildren<SettingCard *>()) {
+                        if (!card->isVisible() || measured.contains(card)) continue;
+                        measured.insert(card);
+                        report(card, !locations.contains(card));
+                    }
+                }
+                QCOMPARE(measured.size(), page->findChildren<SettingCard *>().size());
+                // What is wrong with a rule has one line under the title.
+                for (auto *card : page->findChildren<FileNameCard *>())
+                    for (const QString bad : {QString("a?"), QString("a."), QString("a}"), QString(121, 'x'), QString("CON"), QString("a.png")}) {
+                        const QString problem = file_names::problem(bad, card->kind());
+                        if (problem.isEmpty()) continue;
+                        const QString shown = settings_tr(problem.toUtf8().constData());
+                        const int needs = card->contentLabel->fontMetrics().horizontalAdvance(shown);
+                        if (card->contentLabel->contentsRect().width() < needs)
+                            problems << QString("%1 at %2%%, %3: \"%4\" needs %5, has %6").arg(code).arg(percent).arg(card->titleLabel->text(), shown).arg(needs).arg(card->contentLabel->contentsRect().width());
+                    }
+            }
+        }
+        problems.removeDuplicates();
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    // Cards with choices in every language at the window's narrowest and largest scale.
     void choiceCardsFitEveryLanguage() {
         if (QGuiApplication::platformName() != "windows") QSKIP("needs desktop fonts");
         const auto language = I18nManager::get_current_language();
@@ -2378,31 +2563,20 @@ private slots:
                 dialog.resize(0, dialog.height());
                 dialog.show();
                 const std::pair<std::pair<int, const char *>, QList<const char *>> pages[] = {
-                    {{1, "capture"}, {"Image Quality", "PNG Compression", "PDF Page Size", "Line Snap Angle with Shift", "After Capture", "Save Location"}},
+                    {{1, "capture"}, {"Saving", "Line Snap Angle with Shift", "After Capture"}},
                     {{13, "tray"}, {"Click the Tray Icon", "Middle-Click the Tray Icon"}}};
                 for (const auto &[page, titles] : pages) {
                     dialog.on_nav_changed(page.first, page.second);
                     QApplication::processEvents();
                     for (const char *title : titles) {
                         const QString where = QString("%1 at %2%%, %3").arg(code).arg(percent).arg(settings_tr(title));
-                        SettingCard *card = nullptr;
-                        for (auto *candidate : dialog.findChildren<SettingCard *>())
-                            if (candidate->titleLabel->text() == settings_tr(title)) card = candidate;
-                        QVERIFY2(card && card->isVisible(), qPrintable(where));
-                        QVERIFY2(card->width() >= card->layout()->totalMinimumSize().width(), qPrintable(where + ": the card is squeezed"));
-                        QVERIFY2(card->titleLabel->width() >= card->titleLabel->sizeHint().width(), qPrintable(where + ": the title is cut"));
-                        QVERIFY2(card->contentLabel->height() >= card->contentLabel->heightForWidth(card->contentLabel->width()), qPrintable(where + ": the caption is cut"));
-                        for (auto *combo : card->findChildren<ComboBox *>()) {
-                            const QFontMetrics metrics(combo->font());
-                            const int field = combo->text_rect().width();
-                            for (int index = 0; index < combo->count(); ++index) {
-                                const int needs = metrics.horizontalAdvance(combo->itemText(index));
-                                QVERIFY2(field >= needs, qPrintable(QString("%1: %2 needs %3, has %4").arg(where, combo->itemText(index)).arg(needs).arg(field)));
-                            }
-                        }
-                        for (auto *slider : card->findChildren<ValueSlider *>()) {
-                            QVERIFY2(slider->valueLabel()->width() >= slider->valueLabel()->sizeHint().width(), qPrintable(where + ": the value is cut"));
-                            QVERIFY2(slider->slider()->width() >= slider->slider()->minimumWidth(), qPrintable(where + ": the slider is squeezed"));
+                        QList<SettingCard *> cards;
+                        for (auto *candidate : dialog.content_stack->currentWidget()->findChildren<SettingCard *>())
+                            if (candidate->titleLabel->text() == settings_tr(title)) cards << candidate;
+                        QVERIFY2(!cards.isEmpty(), qPrintable(where));
+                        for (auto *card : cards) {
+                            const QString problem = card_problem(card);
+                            QVERIFY2(problem.isEmpty(), qPrintable(where + ": " + problem));
                         }
                     }
                 }
@@ -4054,17 +4228,20 @@ private slots:
         reset->click();
         QCOMPARE(level->currentText(), defaults.value("log_level").toString());
         QCOMPARE(config_->get_log_level(), defaults.value("log_level").toString());
-        dialog.on_nav_changed(1, "capture");
+        dialog.on_nav_changed(14, "saving");
         auto *format = dialog.attr<QComboBox>("screenshot_format_combo");
         QVERIFY(format);
         format->setCurrentIndex(format->count() - 1);
+        answer_next(true);
+        reset->click();
+        QCOMPARE(format->currentText().toUpper(), defaults.value("screenshot_format").toString().toUpper());
+        dialog.on_nav_changed(1, "capture");
         // The quick actions group sits on the screenshot page and resets with it.
         auto *text_on_top = dialog.attr<SwitchSettingCard>("text_always_on_top_toggle");
         QVERIFY(text_on_top);
         text_on_top->setChecked(!defaults.value("text_always_on_top").toBool());
         answer_next(true);
         reset->click();
-        QCOMPARE(format->currentText().toUpper(), defaults.value("screenshot_format").toString().toUpper());
         QCOMPARE(text_on_top->isChecked(), defaults.value("text_always_on_top").toBool());
         // Every other page resets too.
         const std::pair<int, const char *> pages[] = {{3, "appearance"}, {4, "translation"}, {6, "other"}, {10, "mouse"}, {11, "pin"},
@@ -4457,7 +4634,7 @@ private slots:
             I18nManager::load_language(language);
         });
         // The developer page has no navigation item.
-        const std::pair<int, const char *> pages[] = {{1, "capture"}, {11, "pin"}, {12, "screen_annotation"}, {2, "clipboard"}, {4, "translation"},
+        const std::pair<int, const char *> pages[] = {{1, "capture"}, {14, "saving"}, {11, "pin"}, {12, "screen_annotation"}, {2, "clipboard"}, {4, "translation"},
                                                       {3, "appearance"}, {13, "tray"}, {5, "log"}, {6, "other"}, {8, "about"}, {7, nullptr}};
         QStringList problems;
         for (const int percent : {100, 150, 200}) {
@@ -4612,7 +4789,7 @@ private slots:
             scale.set_percent(percent_before);
             I18nManager::load_language(language);
         });
-        const std::pair<int, const char *> pages[] = {{1, "capture"}, {11, "pin"}, {12, "screen_annotation"}, {2, "clipboard"}, {4, "translation"},
+        const std::pair<int, const char *> pages[] = {{1, "capture"}, {14, "saving"}, {11, "pin"}, {12, "screen_annotation"}, {2, "clipboard"}, {4, "translation"},
                                                       {3, "appearance"}, {13, "tray"}, {5, "log"}, {6, "other"}, {8, "about"}, {10, "mouse"}, {9, "hotkey"}};
         QStringList problems;
         int checked = 0;
@@ -4908,27 +5085,7 @@ private slots:
         config_->set_log_dir(dir_.filePath("logs"));
         SettingsDialog dialog(config_, config_->get_hotkey());
         dialog.build_all_pages();
-        const auto answer = [&chosen](bool accept) {
-            auto *timer = new QTimer;
-            QObject::connect(timer, &QTimer::timeout, [timer, &chosen, accept] {
-                auto *picker = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
-                if (!picker || !picker->isVisible()) return;
-                timer->stop();
-                timer->deleteLater();
-                if (!accept) {
-                    picker->reject();
-                    return;
-                }
-                picker->setDirectory(chosen.path());
-                if (auto *name = picker->findChild<QLineEdit *>("fileNameEdit")) name->clear();
-                static_cast<QDialog *>(picker)->accept();
-            });
-            timer->start(50);
-            // Never left waiting for a person.
-            QTimer::singleShot(10000, [] {
-                if (auto *picker = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) picker->reject();
-            });
-        };
+        const auto answer = [&](bool accept) { answer_folder_dialog(&dialog, accept ? chosen.path() : QString()); };
         const auto label_text = [&dialog](const char *name) { return QDir::cleanPath(dialog.attr_widget(name)->property("text").toString()); };
         const QString save_before = label_text("save_path_lbl");
         answer(false);
@@ -4937,80 +5094,99 @@ private slots:
         answer(true);
         dialog.change_save_dir();
         QCOMPARE(label_text("save_path_lbl"), QDir::cleanPath(chosen.path()));
+        // Recordings go to the screenshots' folder, so their row shows the new one at once.
+        QCOMPARE(QDir::cleanPath(dialog.attr<SettingCard>("recording_location_card")->contentLabel->text()), QDir::cleanPath(chosen.path()));
         answer(true);
         dialog.change_log_dir();
         QCOMPARE(label_text("path_lbl"), QDir::cleanPath(chosen.path()));
         UrlCatcher catcher;
         QDesktopServices::setUrlHandler("file", &catcher, "open");
-        dialog.open_save_dir();
+        auto *path_card = qobject_cast<SettingCard *>(dialog.attr_widget("save_path_lbl")->parentWidget());
+        QVERIFY(path_card);
+        path_card->findChildren<QPushButton *>().last()->click();
         dialog.open_log_dir();
         QDesktopServices::unsetUrlHandler("file");
         QCOMPARE(catcher.urls.size(), 2);
-        QCOMPARE(QDir::cleanPath(catcher.urls[0].toLocalFile()), QDir::cleanPath(config_->get_screenshot_save_path()));
+        QCOMPARE(QDir::cleanPath(catcher.urls[0].toLocalFile()), QDir::cleanPath(chosen.path()));
         QCOMPARE(QDir::cleanPath(catcher.urls[1].toLocalFile()), QDir::cleanPath(config_->get_log_dir()));
     }
 
-    // The recording save location: Custom asks for a folder and shows it under its title. Cancelling a switch to it
-    // goes back, cancelling a later pick keeps the folder, and Reset This Page goes back to the image folder.
-    void recordingSaveLocationAsksForACustomFolder() {
-        const auto restore = qScopeGuard([this] {
-            config_->set_recording_save_location("screenshot");
-            config_->set_recording_save_path(QString());
+    void customSaveLocationAsksForAFolder_data() {
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<QString>("normal");
+        QTest::newRow("pins") << "pin" << "screenshot";
+        QTest::newRow("collages") << "collage" << "ask";
+        QTest::newRow("recordings") << "recording" << "screenshot";
+        QTest::newRow("recognition results") << "recognition" << "ask";
+        QTest::newRow("clipboard") << "clipboard" << "ask";
+    }
+
+    // Where a feature saves to: Custom asks for a folder and shows it under its title. Cancelling a
+    // switch to it goes back, cancelling a later pick keeps the folder, and Reset This Page goes back to the default.
+    void customSaveLocationAsksForAFolder() {
+        QFETCH(QString, kind);
+        QFETCH(QString, normal);
+        const QString location = kind + "_save_location";
+        const QString path = kind + "_save_path";
+        const auto restore = qScopeGuard([&] {
+            config_->set_app_setting(location, normal);
+            config_->set_app_setting(path, QString());
         });
+        QCOMPARE(config_->get_app_setting(location).toString(), normal);
+        config_->set_app_setting(location, "screenshot");
         QTemporaryDir chosen;
         SettingsDialog dialog(config_, config_->get_hotkey());
         dialog.build_all_pages();
         dialog.show();
         QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-        dialog.on_nav_changed(1, "capture");
-        auto *combo = dialog.attr<QComboBox>("recording_location_combo");
-        auto *card = dialog.attr<SettingCard>("recording_location_card");
+        dialog.on_nav_changed(14, "saving");
+        auto *combo = dialog.attr<QComboBox>(kind + "_location_combo");
+        auto *card = dialog.attr<SettingCard>(kind + "_location_card");
         QVERIFY(combo && card);
         QCOMPARE(combo->currentData().toString(), QString("screenshot"));
-        QVERIFY(card->contentLabel->isHidden());
-        const auto answer = [&chosen](bool accept) {
-            auto *timer = new QTimer;
-            QObject::connect(timer, &QTimer::timeout, [timer, &chosen, accept] {
-                auto *picker = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
-                if (!picker || !picker->isVisible()) return;
-                timer->stop();
-                timer->deleteLater();
-                if (!accept) {
-                    picker->reject();
-                    return;
-                }
-                picker->setDirectory(chosen.path());
-                if (auto *name = picker->findChild<QLineEdit *>("fileNameEdit")) name->clear();
-                static_cast<QDialog *>(picker)->accept();
-            });
-            timer->start(50);
-            QTimer::singleShot(10000, [] {
-                if (auto *picker = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) picker->reject();
-            });
-        };
-        // Down twice: Ask, then Custom, whose folder dialog is cancelled.
+        auto *open = dialog.attr<QPushButton>(kind + "_location_open");
+        QVERIFY(open && open->isVisible());
+        const QString shots = config_->get_screenshot_save_path();
+        QCOMPARE(card->contentLabel->text(), shots);
+        const bool can_ask = combo->findData("ask") >= 0;
+        QCOMPARE(can_ask, kind != "pin");
+        const auto answer = [&](bool accept) { answer_folder_dialog(&dialog, accept ? chosen.path() : QString()); };
+        // Down to Custom, past Ask when there is one; its folder dialog is cancelled.
+        if (can_ask) {
+            QTest::keyClick(combo, Qt::Key_Down);
+            QCOMPARE(combo->currentData().toString(), QString("ask"));
+            QCOMPARE(card->contentLabel->text(), settings_tr("You choose where each time."));
+            QVERIFY(!open->isVisible());
+        }
+        const QString before = combo->currentData().toString();
+        const QString shown_before = card->contentLabel->text();
         answer(false);
         QTest::keyClick(combo, Qt::Key_Down);
-        QTest::keyClick(combo, Qt::Key_Down);
-        QCOMPARE(combo->currentData().toString(), QString("ask"));
-        QVERIFY(card->contentLabel->isHidden());
+        QCOMPARE(combo->currentData().toString(), before);
+        QCOMPARE(card->contentLabel->text(), shown_before);
         answer(true);
         QTest::keyClick(combo, Qt::Key_Down);
         QCOMPARE(combo->currentData().toString(), QString("custom"));
-        QVERIFY(card->contentLabel->isVisible());
+        QVERIFY(card->contentLabel->isVisible() && open->isVisible());
         QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(card->contentLabel->text())), QDir::cleanPath(chosen.path()));
+        UrlCatcher catcher;
+        QDesktopServices::setUrlHandler("file", &catcher, "open");
+        open->click();
+        QDesktopServices::unsetUrlHandler("file");
+        QCOMPARE(catcher.urls.size(), 1);
+        QCOMPARE(QDir::cleanPath(catcher.urls[0].toLocalFile()), QDir::cleanPath(chosen.path()));
         QVERIFY(dialog.apply_settings());
-        QCOMPARE(config_->get_recording_save_location(), QString("custom"));
-        QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(config_->get_recording_save_path())), QDir::cleanPath(chosen.path()));
+        QCOMPARE(config_->get_app_setting(location).toString(), QString("custom"));
+        QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(config_->get_app_setting(path).toString())), QDir::cleanPath(chosen.path()));
         // Custom picked again from its list, as the popup does it.
         answer(false);
         emit combo->activated(combo->currentIndex());
         QCOMPARE(combo->currentData().toString(), QString("custom"));
-        QVERIFY(card->contentLabel->isVisible());
+        QVERIFY(card->contentLabel->text() != shots);
         reset_page(dialog);
-        QCOMPARE(combo->currentData().toString(), QString("screenshot"));
-        QVERIFY(card->contentLabel->isHidden());
-        QCOMPARE(config_->get_recording_save_location(), QString("screenshot"));
+        QCOMPARE(combo->currentData().toString(), normal);
+        QCOMPARE(card->contentLabel->text(), normal == "ask" ? settings_tr("You choose where each time.") : config_->get_screenshot_save_path());
+        QCOMPARE(config_->get_app_setting(location).toString(), normal);
     }
 
 
@@ -5736,7 +5912,7 @@ private slots:
         SettingsDialog dialog(config_, config_->get_hotkey());
         dialog.setAttribute(Qt::WA_DontShowOnScreen);
         dialog.show();
-        const std::pair<int, const char *> pages[] = {{0, "shortcuts"}, {10, "mouse"}, {1, "capture"}, {11, "pin"}, {12, "screen_annotation"},
+        const std::pair<int, const char *> pages[] = {{0, "shortcuts"}, {10, "mouse"}, {1, "capture"}, {14, "saving"}, {11, "pin"}, {12, "screen_annotation"},
                                                       {4, "translation"}, {3, "appearance"}, {5, "log"}, {6, "other"}, {8, "about"}};
         for (const auto &[index, route] : pages) {
             dialog.on_nav_changed(index, route);
@@ -5748,6 +5924,33 @@ private slots:
             scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
             QTest::qWait(200);
             QVERIFY(dialog.grab().save(QDir(out).filePath(QString("%1_%2_end.png").arg(index, 2, 10, QChar('0')).arg(route))));
+        }
+        // The whole saving page, with the rows of each image format.
+        dialog.on_nav_changed(14, "saving");
+        for (const char *format : {"PNG", "JPG", "PDF"}) {
+            auto *combo = dialog.attr<QComboBox>("screenshot_format_combo");
+            combo->setCurrentIndex(combo->findData(format));
+            dialog.attr<SwitchSettingCard>("screenshot_save_original_toggle")->setChecked(QString(format) == "JPG");
+            QTest::qWait(400);
+            auto *scroll = qobject_cast<QScrollArea *>(dialog.content_stack->currentWidget());
+            QVERIFY(scroll->widget()->grab().save(QDir(out).filePath(QString("14_saving_%1_full.png").arg(QString(format).toLower()))));
+        }
+        // Its dark look with a rule that cannot be used, and the variables a rule can take.
+        {
+            const auto mode = get_ui_theme()->mode();
+            const auto restore_mode = qScopeGuard([mode] { get_ui_theme()->set_mode(ui_theme_mode_value(mode), false); });
+            get_ui_theme()->set_mode("dark", false);
+            auto *card = dialog.attr<FileNameCard>("filename_card_2");
+            card->edit->setText("a?");
+            qobject_cast<QScrollArea *>(dialog.content_stack->currentWidget())->verticalScrollBar()->setValue(0);
+            QTest::qWait(200);
+            QVERIFY(dialog.content_stack->currentWidget()->grab().save(QDir(out).filePath("14_saving_dark.png")));
+            card->insert_button->click();
+            auto *menu = QApplication::activePopupWidget();
+            QVERIFY(menu);
+            QVERIFY(menu->grab().save(QDir(out).filePath("14_saving_variables.png")));
+            menu->close();
+            emit card->edit->editingFinished();
         }
         // The translation page's API services, on a provider of each kind.
         dialog.on_nav_changed(4, "translation");
@@ -5791,17 +5994,12 @@ private slots:
             get_ui_theme()->set_mode(theme, false);
             for (const char *lang : {"zh", "en", "ja"}) {
                 QVERIFY(I18nManager::load_language(lang));
-                FileNameDialog names(file_names::defaults());
-                save(names, QString("dialog_filename_%1_%2").arg(lang, theme));
                 StandardDialog confirm(nullptr, settings_tr("Reset This Page"), settings_tr("Restore the default settings of this page?"));
                 confirm.button_box->addButton(i18n_tr("Yes", "StandardDialog"), QDialogButtonBox::YesRole);
                 confirm.button_box->addButton(i18n_tr("No", "StandardDialog"), QDialogButtonBox::NoRole);
                 save(confirm, QString("dialog_confirm_%1_%2").arg(lang, theme));
             }
             QVERIFY(I18nManager::load_language("zh"));
-            FileNameDialog broken(file_names::defaults());
-            broken.findChild<QLineEdit *>("filename_rule_5")->setText("bad?");
-            save(broken, QString("dialog_filename_error_%1").arg(theme));
             StandardDialog choice(nullptr, settings_tr("Existing Clipboard Data"),
                                   settings_tr("The selected folder already contains clipboard data.\n"
                                               "Use That Data: switch to it and leave the current data where it is.\n"
@@ -5846,8 +6044,8 @@ private slots:
             QVERIFY2(!file_names::problem(bad, file_names::Screenshot).isEmpty(), qPrintable(bad));
         QVERIFY(!file_names::problem(QString(121, 'a'), file_names::Screenshot).isEmpty());
         QVERIFY(!file_names::problem(QString("{time}").repeated(20), file_names::Screenshot).isEmpty());
-        QCOMPARE(file_names::problem(QString(106, 'a') + "{time}", file_names::Screenshot), QString("The generated file name is too long (maximum 120 characters)."));
-        QCOMPARE(file_names::problem("capture.PNG", file_names::Screenshot), QString("Leave out the file extension; it is added automatically."));
+        QCOMPARE(file_names::problem(QString(106, 'a') + "{time}", file_names::Screenshot), QString("Too long: 120 characters at most."));
+        QCOMPARE(file_names::problem("capture.PNG", file_names::Screenshot), QString("The extension is added by itself."));
         QVERIFY(!file_names::problem("{prefix}", file_names::Screenshot).isEmpty());
         QVERIFY(!file_names::problem("{direction}", file_names::Screenshot).isEmpty());
         QVERIFY(!file_names::problem("{time}", file_names::OriginalSuffix).isEmpty());
@@ -5857,7 +6055,14 @@ private slots:
         QVERIFY(file_names::problem("{prefix}_{time}", file_names::LongScreenshot).isEmpty());
         auto rules = QStringList{"shot", "pin", "article_{direction}", "animation", "video", "source"};
         config.set_save_filename_patterns(rules);
-        QCOMPARE(file_names::load(config), rules);
+        // Rules saved before collages and exports had their own leave those at the default.
+        QCOMPARE(file_names::load(config), rules + file_names::defaults().mid(6));
+        for (const auto kind : {file_names::Recognition, file_names::ClipboardExport}) {
+            QVERIFY(!file_names::problem("notes.csv", kind).isEmpty());
+            QVERIFY(file_names::problem("notes_{time}", kind).isEmpty());
+        }
+        QVERIFY(file_names::problem("notes.csv", file_names::Screenshot).isEmpty());
+        QCOMPARE(file_names::stem(config, file_names::Recognition), file_names::render(file_names::defaults()[file_names::Recognition]));
         config.set_screenshot_save_path(temp.path());
         SaveService service(config);
         QImage image(2, 2, QImage::Format_RGB32);
@@ -5892,67 +6097,181 @@ private slots:
         QCOMPARE(file_names::load(config)[file_names::Screenshot], QString("report_{time}"));
     }
 
-    void fileNameDialogValidatesAndReturnsEdits() {
-        FileNameDialog editor(file_names::defaults());
-        auto *edit = editor.findChild<QLineEdit *>("filename_rule_0");
-        auto *ok = editor.findChild<QPushButton *>("filename_ok");
-        QVERIFY(edit && ok);
-        edit->setText("bad/name");
-        QVERIFY(!ok->isEnabled());
-        edit->setText("my_capture_{time}");
-        QVERIFY(ok->isEnabled());
-        QCOMPARE(editor.patterns()[0], QString("my_capture_{time}"));
-        auto *long_edit = editor.findChild<QLineEdit *>("filename_rule_2");
-        QVERIFY(long_edit);
-        QVERIFY(!long_edit->text().contains("{prefix}"));
-        long_edit->setText("article_{direction}_{time}");
-        QVERIFY(ok->isEnabled());
-        bool custom_preview = false;
-        for (auto *label : editor.findChildren<QLabel *>()) custom_preview |= label->toolTip().contains("article_") && !label->toolTip().contains("{direction}");
-        QVERIFY(custom_preview);
-        auto *pin_edit = editor.findChild<QLineEdit *>("filename_rule_1");
-        auto *suffix_edit = editor.findChild<QLineEdit *>("filename_rule_5");
-        auto *error = editor.findChild<QLabel *>("filename_error");
-        QVERIFY(pin_edit && suffix_edit && error);
-        pin_edit->setText("bad?");
-        suffix_edit->setText("bad?");
-        // The suffix row is shown above the pin row, so its problem is reported first.
-        QVERIFY2(error->text().startsWith(suffix_edit->accessibleName()), qPrintable(error->text()));
-        for (auto *button : editor.findChildren<QPushButton *>())
-            if (button->text() == i18n_tr("Restore defaults", "FileNameDialog")) button->click();
-        QCOMPARE(editor.patterns(), file_names::defaults());
-        edit->setText("accepted_{time}");
-        ok->click();
-        QCOMPARE(editor.result(), int(QDialog::Accepted));
+    // A rule is stored as it is typed. One that cannot be used says why under the title and is not stored,
+    // and leaving the field brings back the last one that can.
+    void aFileNameThatCannotBeUsedIsNotStored() {
+        QSettings settings(dir_.filePath("name-card.ini"), QSettings::IniFormat);
+        ToolSettingsManager config(settings);
+        SettingsDialog dialog(&config, config.get_hotkey());
+        dialog.show();
+        dialog.on_nav_changed(14, "saving");
+        dialog.build_all_pages();
+        auto *card = dialog.attr<FileNameCard>("filename_card_0");
+        auto *other = dialog.attr<FileNameCard>("filename_card_2");
+        QVERIFY(card && other);
+        const auto finish = [](FileNameCard *edited) { emit edited->edit->editingFinished(); };
+        QApplication::processEvents();
+        const int height = card->height();
+        card->edit->setText("shot_{time}");
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(file_names::load(config)[file_names::Screenshot], QString("shot_{time}"));
+        QVERIFY(card->contentLabel->toolTip().startsWith("shot_2") && card->contentLabel->toolTip().endsWith(".png"));
+        const QString normal_style = card->contentLabel->styleSheet();
+        for (const QString bad : {"a?", "{nothing}", "a.png", "CON", "tail."}) {
+            card->edit->setText(bad);
+            QCOMPARE(card->contentLabel->toolTip(), settings_tr(file_names::problem(bad, file_names::Screenshot).toUtf8().constData()));
+            QVERIFY(card->contentLabel->styleSheet() != normal_style);
+            QCOMPARE(card->edit->accessibleDescription(), card->contentLabel->toolTip());
+            QVERIFY(dialog.apply_settings());
+            QCOMPARE(file_names::load(config)[file_names::Screenshot], QString("shot_{time}"));
+        }
+        finish(card);
+        QCOMPARE(card->edit->text(), QString("shot_{time}"));
+        QCOMPARE(card->contentLabel->styleSheet(), normal_style);
+        // Left empty: the default, which the field offers while it is empty.
+        card->edit->clear();
+        QCOMPARE(card->edit->placeholderText(), file_names::defaults()[file_names::Screenshot]);
+        QCOMPARE(card->rule(), file_names::defaults()[file_names::Screenshot]);
+        finish(card);
+        QCOMPARE(card->edit->text(), file_names::defaults()[file_names::Screenshot]);
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(file_names::load(config), file_names::defaults());
+        // The row keeps its height whatever is typed, and a long name is shortened in the middle.
+        card->edit->setText(QString(110, 'W'));
+        QApplication::processEvents();
+        QCOMPARE(card->height(), height);
+        QCOMPARE(card->contentLabel->toolTip(), QString(110, 'W') + ".png");
+        QVERIFY(card->contentLabel->text() != card->contentLabel->toolTip());
+        // Markup typed as a name is shown as typed.
+        QCOMPARE(card->contentLabel->textFormat(), Qt::PlainText);
+        other->edit->setText("article_{direction}");
+        QVERIFY(other->contentLabel->toolTip().startsWith("article_") && !other->contentLabel->toolTip().contains("{"));
+        reset_page(dialog);
+        QCOMPARE(card->edit->text(), file_names::defaults()[file_names::Screenshot]);
+        QCOMPARE(other->edit->text(), file_names::defaults()[file_names::LongScreenshot]);
+        QCOMPARE(file_names::load(config), file_names::defaults());
     }
 
-    void fileNameSettingsButtonSavesAndCancelKeepsRules() {
-        QSettings settings(dir_.filePath("name-button.ini"), QSettings::IniFormat);
+    // The { } button puts a variable where the cursor is, or at the end of a field not being edited.
+    void aVariableIsInsertedIntoTheFileName() {
+        QSettings settings(dir_.filePath("name-variable.ini"), QSettings::IniFormat);
+        ToolSettingsManager config(settings);
+        SettingsDialog dialog(&config, config.get_hotkey());
+        dialog.show();
+        dialog.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&dialog));
+        dialog.on_nav_changed(14, "saving");
+        dialog.build_all_pages();
+        const auto pick = [](FileNameCard *card, int index) {
+            QStringList offered;
+            card->insert_button->click();
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu) return offered;
+            for (auto *action : menu->actions()) offered << action->text().section('\t', 1);
+            auto *action = menu->actions().value(index);
+            menu->close();
+            if (action) action->trigger();
+            return offered;
+        };
+        auto *card = dialog.attr<FileNameCard>("filename_card_0");
+        card->edit->setText("ab");
+        dialog.setFocus();
+        QCOMPARE(pick(card, 0), QStringList({"{time}", "{ms}"}));
+        QCOMPARE(card->edit->text(), QString("ab{time}"));
+        QTRY_VERIFY(card->edit->hasFocus());
+        card->edit->setCursorPosition(1);
+        pick(card, 1);
+        QCOMPARE(card->edit->text(), QString("a{ms}b{time}"));
+        QCOMPARE(pick(dialog.attr<FileNameCard>("filename_card_2"), 2), QStringList({"{time}", "{ms}", "{direction}"}));
+        QVERIFY(dialog.attr<FileNameCard>("filename_card_2")->edit->text().endsWith("{direction}"));
+        // A suffix takes no variables.
+        QVERIFY(!dialog.attr<FileNameCard>("filename_card_5")->insert_button);
+        QVERIFY(!card->insert_button->accessibleName().isEmpty());
+        // The button lies inside the field and the text ends before it.
+        const QRect button = card->insert_button->geometry();
+        QVERIFY(card->edit->rect().contains(button));
+        QVERIFY(card->edit->width() - card->edit->textMargins().right() <= button.left() + dialog_scaled(8));
+    }
+
+    // Each example ends as the files of that feature do; those of images follow the chosen format.
+    void fileNameExamplesFollowTheFormat() {
+        QSettings settings(dir_.filePath("name-example.ini"), QSettings::IniFormat);
         ToolSettingsManager config(settings);
         SettingsDialog dialog(&config, config.get_hotkey());
         dialog.build_all_pages();
-        auto *button = dialog.attr<QPushButton>("filename_settings_button");
-        QVERIFY(button);
-        QTimer::singleShot(0, [] {
-            auto *modal = QApplication::activeModalWidget();
-            QVERIFY(modal);
-            auto *edit = modal->findChild<QLineEdit *>("filename_rule_0");
-            QVERIFY(edit);
-            edit->setText("custom_{time}");
-            modal->findChild<QPushButton *>("filename_ok")->click();
-        });
-        button->click();
-        QVERIFY(dialog.apply_settings());
-        QCOMPARE(file_names::load(config)[0], QString("custom_{time}"));
-        QTimer::singleShot(0, [] {
-            auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            QVERIFY(modal);
-            modal->findChild<QLineEdit *>("filename_rule_0")->setText("discarded");
-            modal->reject();
-        });
-        button->click();
-        QVERIFY(dialog.apply_settings());
-        QCOMPARE(file_names::load(config)[0], QString("custom_{time}"));
+        auto *format = dialog.attr<QComboBox>("screenshot_format_combo");
+        const auto example = [&dialog](int kind) { return dialog.attr<FileNameCard>(QString("filename_card_%1").arg(kind))->contentLabel->toolTip(); };
+        for (const char *name : {"JPG", "WEBP", "PDF", "PNG"}) {
+            format->setCurrentIndex(format->findData(name));
+            const QString extension = "." + QString(name).toLower();
+            for (const int kind : {file_names::Screenshot, file_names::Pin, file_names::LongScreenshot, file_names::OriginalSuffix, file_names::Collage})
+                QVERIFY2(example(kind).endsWith(extension), qPrintable(example(kind)));
+        }
+        QVERIFY(example(file_names::Gif).endsWith(".gif"));
+        QVERIFY(example(file_names::Video).endsWith(".mp4"));
+        QVERIFY(example(file_names::Recognition).endsWith(".pdf"));
+        QVERIFY(example(file_names::ClipboardExport).endsWith(".csv"));
+        // The original's name is the screenshot's with the suffix.
+        dialog.attr<FileNameCard>("filename_card_0")->edit->setText("shot");
+        dialog.attr<FileNameCard>("filename_card_5")->edit->setText("raw");
+        QCOMPARE(example(file_names::OriginalSuffix), QString("shot_raw.png"));
+    }
+
+    // Under the format only the options it has, and the original's suffix only while originals are saved.
+    void rowsThatDoNotApplyAreHidden() {
+        QSettings settings(dir_.filePath("dependent-rows.ini"), QSettings::IniFormat);
+        ToolSettingsManager config(settings);
+        SettingsDialog dialog(&config, config.get_hotkey());
+        dialog.show();
+        dialog.on_nav_changed(14, "saving");
+        dialog.build_all_pages();
+        QApplication::processEvents();
+        auto *format = dialog.attr<QComboBox>("screenshot_format_combo");
+        const auto shown = [&dialog] {
+            QStringList names;
+            for (const char *name : {"png_compression_combo", "screenshot_quality_slider", "pdf_page_size_combo"})
+                if (dialog.attr_widget(name)->isVisible()) names << name;
+            return names;
+        };
+        const std::pair<const char *, QStringList> options[] = {{"PNG", {"png_compression_combo"}}, {"JPG", {"screenshot_quality_slider"}}, {"WEBP", {"screenshot_quality_slider"}},
+                                                                {"PDF", {"pdf_page_size_combo"}}, {"BMP", {}}, {"PNG", {"png_compression_combo"}}};
+        for (const auto &[name, expected] : options) {
+            format->setCurrentIndex(format->findData(name));
+            QTRY_COMPARE_WITH_TIMEOUT(shown(), expected, 1000);
+        }
+        auto *original = dialog.attr<SwitchSettingCard>("screenshot_save_original_toggle");
+        auto *suffix = dialog.attr<FileNameCard>("filename_card_5");
+        original->setChecked(false);
+        QTRY_VERIFY_WITH_TIMEOUT(!suffix->isVisible(), 1000);
+        // Searching for a hidden row leads to the setting that rules it out.
+        const auto target_of = [&dialog](const char *title) -> QWidget * {
+            for (const auto &entry : dialog.search_entries())
+                if (entry.title == settings_tr(title)) return entry.target;
+            return nullptr;
+        };
+        format->setCurrentIndex(format->findData("BMP"));
+        QTRY_COMPARE_WITH_TIMEOUT(shown(), QStringList(), 1000);
+        QVERIFY(target_of("PDF Page Size") && target_of("PDF Page Size")->isAncestorOf(format));
+        QCOMPARE(target_of("Original Suffix"), original);
+        original->setChecked(true);
+        QTRY_VERIFY_WITH_TIMEOUT(suffix->isVisible(), 1000);
+        QCOMPARE(target_of("Original Suffix"), suffix);
+    }
+
+    // The fields scale with the window, not with the capture panels.
+    void fileNameFieldsFollowTheWindowScale() {
+        const int scale = get_dialog_scale().percent(), panels = get_ui_scale().percent();
+        const auto restore = qScopeGuard([&] { get_dialog_scale().set_percent(scale); get_ui_scale().set_percent(panels); });
+        const auto width = [] {
+            FileNameCard card(file_names::Screenshot, "name");
+            return card.edit->minimumWidth();
+        };
+        get_dialog_scale().set_percent(100);
+        const int normal = width();
+        get_ui_scale().set_percent(150);
+        QCOMPARE(width(), normal);
+        get_dialog_scale().set_percent(150);
+        QCOMPARE(width(), normal * 3 / 2);
     }
 
     void excludedProgramsDialogAddsByFileNameAndRemoves() {
@@ -6041,194 +6360,6 @@ private slots:
         QVERIFY(config.get_smart_selection_auto_exclude());
         QCOMPARE(config.get_smart_selection_excluded_programs(), (QStringList{"old.exe", "new.exe", "learned.exe"}));
     }
-
-    void fileNameDialogPreviewsStayStableAndUseTheSaveFormat() {
-        FileNameDialog editor(file_names::defaults(), nullptr, "WEBP");
-        editor.show();
-        QApplication::processEvents();
-        auto *field = editor.findChild<QLineEdit *>("filename_rule_0");
-        auto *preview = editor.findChild<QLabel *>("filename_preview_0");
-        auto *video = editor.findChild<QLabel *>("filename_preview_4");
-        auto *original = editor.findChild<QLabel *>("filename_preview_5");
-        auto *error = editor.findChild<QLabel *>("filename_error");
-        QVERIFY(field && preview && video && original && error);
-        int previous_top = -1;
-        for (const int kind : {file_names::Screenshot, file_names::OriginalSuffix, file_names::Pin, file_names::LongScreenshot, file_names::Gif, file_names::Video}) {
-            const int top = editor.findChild<QLineEdit *>(QString("filename_rule_%1").arg(kind))->mapTo(&editor, QPoint()).y();
-            QVERIFY2(top > previous_top, qPrintable(QString::number(kind)));
-            previous_top = top;
-        }
-        QVERIFY(preview->toolTip().endsWith(".webp"));
-        QVERIFY(original->toolTip().endsWith(".webp"));
-        QVERIFY(editor.findChild<QLabel *>("filename_preview_3")->toolTip().endsWith(".gif"));
-        const auto video_before = video->toolTip();
-        QTest::qWait(25);
-        field->setText("changed_{time}");
-        QCOMPARE(video->toolTip(), video_before);
-        field->setText("<b>plain text</b>");
-        QCOMPARE(preview->textFormat(), Qt::PlainText);
-        QVERIFY(preview->toolTip().contains("<b>plain text</b>"));
-        QVERIFY(!error->text().isEmpty());
-        editor.accept();
-        QVERIFY(editor.isVisible());
-        QTest::keyClick(field, Qt::Key_Return);
-        QVERIFY(editor.isVisible());
-        field->setText(QString(110, 'W'));
-        QVERIFY(preview->toolTip().contains(QString(110, 'W')));
-        QVERIFY(preview->text() != preview->toolTip());
-        QVERIFY(preview->fontMetrics().horizontalAdvance(preview->text()) <= preview->contentsRect().width());
-        field->setText("keep_this_{time}");
-        QTest::keyClick(field, Qt::Key_Return);
-        QCOMPARE(editor.result(), int(QDialog::Accepted));
-        QCOMPARE(editor.patterns()[0], QString("keep_this_{time}"));
-    }
-
-    void fileNameDialogErrorsStayVisibleAndKeepPastedText() {
-        const auto language = I18nManager::get_current_language();
-        const auto scale = get_dialog_scale().percent();
-        const auto restore = qScopeGuard([&] { get_dialog_scale().set_percent(scale); I18nManager::load_language(language); });
-        for (const QString lang : {"zh", "zh_TW", "en", "ja", "ko"}) {
-            QVERIFY(I18nManager::load_language(lang));
-            for (const int percent : {100, 150, 200}) {
-                get_dialog_scale().set_percent(percent);
-                FileNameDialog editor(file_names::defaults());
-                editor.resize(editor.minimumWidth(), dialog_scaled(300));
-                editor.show();
-                QApplication::processEvents();
-                auto *scroll = editor.findChild<QScrollArea *>("filename_scroll");
-                auto *error = editor.findChild<QLabel *>("filename_error");
-                auto *ok = editor.findChild<QPushButton *>("filename_ok");
-                auto *first = editor.findChild<QLineEdit *>("filename_rule_0");
-                auto *last = editor.findChild<QLineEdit *>("filename_rule_4");
-                QVERIFY(scroll && error && ok && first && last);
-                QVERIFY(scroll->verticalScrollBar()->maximum() > 0);
-                first->setText("bad?");
-                QApplication::processEvents();
-                QVERIFY(!ok->isEnabled());
-                QVERIFY(error->text().startsWith(first->accessibleName()));
-                QVERIFY(!first->accessibleDescription().isEmpty());
-                QCOMPARE(first->toolTip(), first->accessibleDescription());
-                QVERIFY(!scroll->isAncestorOf(error));
-                QVERIFY(editor.rect().contains(QRect(error->mapTo(&editor, QPoint()), error->size())));
-                first->setText("capture_{time}");
-                QVERIFY(first->accessibleDescription().isEmpty());
-                QVERIFY(first->toolTip().isEmpty());
-                QVERIFY(ok->isEnabled());
-                scroll->ensureWidgetVisible(last);
-                last->selectAll();
-                last->insert(QString(121, 'x'));
-                QCOMPARE(last->text(), QString(121, 'x'));
-                QVERIFY(!ok->isEnabled());
-                QVERIFY(error->text().startsWith(last->accessibleName()));
-                QVERIFY(editor.rect().contains(QRect(error->mapTo(&editor, QPoint()), error->size())));
-                for (auto *field : editor.findChildren<QLineEdit *>()) {
-                    bool has_label = false;
-                    for (auto *label : editor.findChildren<QLabel *>()) has_label |= label->buddy() == field;
-                    QVERIFY(has_label);
-                    QVERIFY(!field->accessibleName().isEmpty());
-                }
-            }
-        }
-    }
-
-    void fileNameDialogDoesNotMoveWhileTyping() {
-        const auto language = I18nManager::get_current_language();
-        const auto scale = get_dialog_scale().percent();
-        const auto restore = qScopeGuard([&] { get_dialog_scale().set_percent(scale); I18nManager::load_language(language); });
-        for (const QString lang : {"zh", "zh_TW", "en", "ja", "ko"}) {
-            QVERIFY(I18nManager::load_language(lang));
-            for (const int percent : {100, 150, 200}) {
-                get_dialog_scale().set_percent(percent);
-                FileNameDialog editor(file_names::defaults());
-                editor.show();
-                QApplication::processEvents();
-                const auto geometry = editor.geometry();
-                const auto fields = editor.findChildren<QLineEdit *>();
-                const auto buttons = editor.findChildren<QPushButton *>();
-                QMap<QWidget *, QRect> positions;
-                for (auto *field : fields) positions[field] = QRect(field->mapTo(&editor, QPoint()), field->size());
-                for (auto *button : buttons) positions[button] = QRect(button->mapTo(&editor, QPoint()), button->size());
-                auto *field = editor.findChild<QLineEdit *>("filename_rule_0");
-                auto *ok = editor.findChild<QPushButton *>("filename_ok");
-                QVERIFY(field && ok);
-                const auto unchanged = [&] {
-                    QApplication::processEvents();
-                    if (editor.geometry() != geometry) return false;
-                    for (auto it = positions.cbegin(); it != positions.cend(); ++it)
-                        if (QRect(it.key()->mapTo(&editor, QPoint()), it.key()->size()) != it.value()) return false;
-                    return true;
-                };
-                field->setFocus();
-                field->selectAll();
-                for (const char ch : QString("page_{time}").toLatin1()) {
-                    QTest::keyClicks(field, QString(QChar(ch)));
-                    QVERIFY2(unchanged(), qPrintable(QString("%1 %2%% typing %3").arg(lang).arg(percent).arg(field->text())));
-                }
-                QVERIFY(ok->isEnabled());
-                QTest::keyClicks(field, "?");
-                QVERIFY(!ok->isEnabled());
-                QVERIFY(unchanged());
-                QTest::keyClick(field, Qt::Key_Backspace);
-                QVERIFY(ok->isEnabled());
-                QVERIFY(unchanged());
-                field->setText(QString(110, 'W'));
-                QVERIFY(ok->isEnabled());
-                QVERIFY(unchanged());
-                QInputMethodEvent preedit(QString::fromUtf8("中文输入"), {});
-                QApplication::sendEvent(field, &preedit);
-                QVERIFY(unchanged());
-                field->selectAll();
-                QInputMethodEvent commit;
-                commit.setCommitString(QString::fromUtf8("网页收藏_{time}"));
-                QApplication::sendEvent(field, &commit);
-                QVERIFY(ok->isEnabled());
-                QVERIFY(unchanged());
-                QTest::keyClick(field, Qt::Key_Escape);
-                QCOMPARE(editor.result(), int(QDialog::Rejected));
-            }
-        }
-    }
-
-    void fileNameDialogFitsEveryLanguageAndFollowsWindowScale() {
-        if (QGuiApplication::platformName() != "windows") QSKIP("needs desktop fonts");
-        const auto language = I18nManager::get_current_language();
-        const auto scale = get_dialog_scale().percent();
-        const auto panel_scale = get_ui_scale().percent();
-        const auto restore = qScopeGuard([&] {
-            get_dialog_scale().set_percent(scale);
-            get_ui_scale().set_percent(panel_scale);
-            I18nManager::load_language(language);
-        });
-        for (const QString lang : {"zh", "zh_TW", "en", "ja", "ko"}) {
-            QVERIFY(I18nManager::load_language(lang));
-            get_dialog_scale().set_percent(100);
-            FileNameDialog base(file_names::defaults());
-            const auto width = base.width();
-            get_ui_scale().set_percent(150);
-            FileNameDialog panel(file_names::defaults());
-            QCOMPARE(panel.width(), width);
-            get_dialog_scale().set_percent(150);
-            FileNameDialog large(file_names::defaults());
-            large.show();
-            QTest::qWait(10);
-            const auto shots = qEnvironmentVariable("JIETUBA_SETTINGS_SHOTS");
-            if (!shots.isEmpty()) QVERIFY(large.grab().save(QDir(shots).filePath(QString("filename_%1.png").arg(lang))));
-            QVERIFY(large.width() >= width * 1.49);
-            for (auto *button : large.findChildren<QPushButton *>()) QVERIFY(button->width() >= button->sizeHint().width());
-            for (auto *label : large.findChildren<QLabel *>()) {
-                if (!label->isVisible()) continue;
-                if (!label->wordWrap()) QVERIFY2(label->width() >= label->sizeHint().width(), qPrintable(label->text()));
-                auto *body = large.findChild<QScrollArea *>("filename_scroll")->widget();
-                auto *container = body->isAncestorOf(label) ? body : static_cast<QWidget *>(&large);
-                QVERIFY(container->rect().contains(QRect(label->mapTo(container, QPoint()), label->size())));
-            }
-            auto *scroll = large.findChild<QScrollArea *>("filename_scroll");
-            QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
-            QVERIFY(large.height() <= large.screen()->availableGeometry().height());
-        }
-    }
-
-
 
     // A new target starts from the first provider; a mistake shows beside its own field, and the link a screenshot
     // would get follows the fields.
@@ -6592,7 +6723,7 @@ private slots:
         config_->set_upload_default_target("");
         SettingsDialog dialog(config_, config_->get_hotkey());
         dialog.show();
-        dialog.on_nav_changed(1, "capture");
+        dialog.on_nav_changed(14, "saving");
         const auto combo = [&dialog] { return dialog.attr<QComboBox>("upload_default_combo"); };
         const auto stored = [this] { return upload::parse_targets(config_->get_upload_targets()); };
         QVERIFY(combo());
@@ -6693,7 +6824,7 @@ private slots:
         config_->set_upload_link_format("url");
         SettingsDialog dialog(config_, config_->get_hotkey());
         dialog.show();
-        dialog.on_nav_changed(1, "capture");
+        dialog.on_nav_changed(14, "saving");
         auto *targets = dialog.attr<QComboBox>("upload_default_combo");
         QCOMPARE(targets->count(), 3);
         QCOMPARE(targets->currentData().toString(), QString("a"));
@@ -6722,7 +6853,7 @@ private slots:
         config_->set_upload_default_target("");
         SettingsDialog dialog(config_, config_->get_hotkey());
         dialog.show();
-        dialog.on_nav_changed(1, "capture");
+        dialog.on_nav_changed(14, "saving");
         upload::Target a, b;
         a.id = "a";
         a.name = "A";
@@ -6800,7 +6931,7 @@ private slots:
                     dialog.build_all_pages();
                     dialog.resize(0, dialog.height());
                     dialog.show();
-                    dialog.on_nav_changed(1, "capture");
+                    dialog.on_nav_changed(14, "saving");
                     auto *default_combo = dialog.attr<QComboBox>("upload_default_combo");
                     QVERIFY(default_combo);
                     QCOMPARE(default_combo->count(), 1);
@@ -6863,7 +6994,7 @@ private slots:
         QStringList titles;
         for (auto *group : groups) titles << group_title_of(group);
         QCOMPARE(nav->subItemTitles("capture"), titles);
-        QCOMPARE(titles.size(), 11);
+        QCOMPARE(titles.size(), 9);
 
         // A hidden group is not listed, and comes back when shown.
         groups[1]->hide();
@@ -7470,7 +7601,7 @@ private slots:
             }
         };
         SettingsDialog dialog(config_, config_->get_hotkey());
-        dialog.resize(1050, 600);
+        dialog.resize(1050, 640);
         dialog.show();
         auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
         QScrollArea *area = nav->scrollArea();
@@ -7485,7 +7616,7 @@ private slots:
         QVERIFY(bar->maximum() > 0);
         bar->setValue(bar->maximum());
 
-        const QStringList routes{"shortcuts", "mouse", "capture", "pin", "screen_annotation", "clipboard", "translation", "appearance", "log", "other"};
+        const QStringList routes{"shortcuts", "mouse", "capture", "pin", "screen_annotation", "clipboard", "translation", "saving", "appearance", "log", "other"};
         QHash<QString, QList<int>> tops;
         PaintSpy spy;
         spy.on_paint = [&] {
@@ -7632,7 +7763,7 @@ private slots:
                 dialog.show();
                 auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
                 const int beside_text = dialog_scaled(12 + 16 + 12) + dialog_scaled(12);
-                const QStringList routes{"shortcuts", "mouse", "capture", "pin", "screen_annotation", "clipboard", "translation", "appearance", "log", "other"};
+                const QStringList routes{"shortcuts", "mouse", "capture", "pin", "screen_annotation", "clipboard", "translation", "saving", "appearance", "log", "other"};
                 for (const auto &route : routes) {
                     if (!nav->isExpanded(route)) emit nav->arrowClicked(route);
                     QTRY_VERIFY(!nav->animating());

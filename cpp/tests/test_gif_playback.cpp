@@ -1,7 +1,19 @@
 #include "core/native.h"
 #include "gif/composer.h"
+#include "gif/frame_recorder.h"
 #include "gif/gifrecorder.h"
+#include "gif/playback_controller.h"
 #include "gif/playback_engine.h"
+#include "gif/playback_toolbar.h"
+#include "gif/record_toolbar.h"
+#include "settings/tool_settings.h"
+#include "ui/toast.h"
+#include <QApplication>
+#include <QDir>
+#include <QFileDialog>
+#include <QLineEdit>
+#include <QRegularExpression>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QImageReader>
@@ -43,6 +55,71 @@ std::pair<QImage, int> wait_for_frame(QSignalSpy &spy) {
 class GifPlaybackTests : public QObject {
     Q_OBJECT
 private slots:
+    // A GIF is saved as the recording location says: straight to the folder, named in a message as the window closes, or
+    // to the file asked for. A folder that cannot be written to asks as well.
+    void savingFollowsTheRecordingLocation() {
+        QTemporaryDir dir;
+        QSettings settings(dir.filePath("settings.ini"), QSettings::IniFormat);
+        auto *config = get_tool_settings_manager(&settings);
+        config->set_screenshot_save_path(dir.filePath("shots"));
+        QString asked_in;
+        const auto save = [&](const QString &answer) {
+            asked_in.clear();
+            FrameRecorder recorder;
+            recorder.load_for_test(solid_store());
+            RecordToolbar toolbar;
+            PlaybackController playback;
+            playback.set_context(QRect(100, 100, W + 2, H + 2), &recorder, &toolbar, [](QWidget *) {});
+            playback.start_playback(recorder.frames());
+            QSignalSpy closed(&playback, &PlaybackController::close_requested);
+            QTimer picker;
+            QObject::connect(&picker, &QTimer::timeout, &picker, [&] {
+                auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+                auto *edit = dialog ? dialog->findChild<QLineEdit *>("fileNameEdit") : nullptr;
+                if (!edit || !dialog->isVisible()) return;
+                picker.stop();
+                asked_in = dialog->directory().absolutePath();
+                if (answer.isEmpty()) return dialog->reject();
+                dialog->setDirectory(QFileInfo(answer).absolutePath());
+                edit->setText(QFileInfo(answer).fileName());
+                static_cast<QDialog *>(dialog)->accept();
+            });
+            picker.start(20);
+            emit playback.playback_toolbar()->save_requested();
+            const bool saved = playback.exporting() && (!closed.isEmpty() || closed.wait(10000));
+            playback.teardown();
+            return saved;
+        };
+        const auto gifs = [&dir](const QString &folder) { return QDir(dir.filePath(folder)).entryList({"*.gif"}, QDir::Files); };
+
+        QVERIFY(save({}));
+        QVERIFY(asked_in.isEmpty());
+        QCOMPARE(gifs("shots").size(), 1);
+        const QString name = gifs("shots").first();
+        QVERIFY2(QRegularExpression("^jietuba_gif_\\d{8}_\\d{6}\\.gif$").match(name).hasMatch(), qPrintable(name));
+        QCOMPARE(QImageReader(dir.filePath("shots/" + name)).imageCount(), 3);
+        bool told = false;
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (auto *toast = qobject_cast<Toast *>(widget)) told |= toast->isVisible() && toast->label->text().startsWith("Saved: jietuba_gif");
+        QVERIFY(told);
+
+        config->set_recording_save_location("ask");
+        QVERIFY(QDir().mkpath(dir.filePath("picked")));
+        QVERIFY(!save({}));
+        QCOMPARE(asked_in, dir.filePath("shots"));
+        QVERIFY(save(dir.filePath("picked/mine.gif")));
+        QCOMPARE(gifs("picked"), QStringList{"mine.gif"});
+        // Asked again, it starts where the last one went.
+        QVERIFY(!save({}));
+        QCOMPARE(asked_in, dir.filePath("picked"));
+
+        config->set_recording_save_location("custom");
+        config->set_recording_save_path(dir.filePath("picked/mine.gif"));
+        QVERIFY(!save({}));
+        QCOMPARE(asked_in, dir.filePath("picked"));
+        QCOMPARE(gifs("shots").size(), 1);
+    }
+
     void compositionReturnsBeforeCompletionAndSurvivesAClosedReceiver() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());

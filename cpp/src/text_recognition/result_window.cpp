@@ -1,8 +1,10 @@
 #include "text_recognition/result_window.h"
+#include "core/file_names.h"
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
 #include "core/resource_manager.h"
+#include "core/save_locations.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
 #include "ocr/formula_recognizer.h"
@@ -30,7 +32,6 @@
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QCursor>
-#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QFrame>
@@ -1038,18 +1039,22 @@ void TextRecognitionWindow::show_export_menu() {
 
 void TextRecognitionWindow::export_as(result_export::Format format) {
     const QString extension = result_export::extension(format);
-    QString folder = get_tool_settings_manager()->get_screenshot_save_path();
-    if (!QFileInfo(folder).isDir()) folder = QDir::homePath();
-    const QString name = tr_text("Recognition result") + QDateTime::currentDateTime().toString("_yyyyMMdd_HHmmss") + extension;
+    auto &config = *get_tool_settings_manager();
+    const QString stem = file_names::stem(config, file_names::Recognition);
+    if (const QString direct = save_locations::direct_path(config, save_locations::Recognition, stem, extension); !direct.isEmpty()) {
+        export_to(format, direct);
+        return;
+    }
+    const QString suggested = QDir(save_locations::dialog_folder(config, save_locations::Recognition)).filePath(stem + extension);
     QPointer<TextRecognitionWindow> self(this);
-    QString path = get_save_file_name(this, tr_text("Export"), QDir(folder).filePath(name), QString("%1 (*%2)").arg(export_format_name(format), extension)).first;
+    QString path = get_save_file_name(this, tr_text("Export"), suggested, QString("%1 (*%2)").arg(export_format_name(format), extension)).first;
     // The window may have been closed while the dialog was open.
     if (!self || path.isEmpty()) return;
     if (!path.endsWith(extension, Qt::CaseInsensitive)) {
         path += extension;
         if (!confirm_replace_file(this, path) || !self) return;
     }
-    export_to(format, path);
+    if (export_to(format, path)) save_locations::remember_file(config, save_locations::Recognition, path);
 }
 
 void TextRecognitionWindow::update_status() {

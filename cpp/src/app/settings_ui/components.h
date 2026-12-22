@@ -1,4 +1,6 @@
 #pragma once
+// The complete class: MSVC lays out a pointer to member differently for an incomplete one.
+#include "settings/tool_settings.h"
 #include "ui/settings_components.h"
 #include <QScrollArea>
 #include <optional>
@@ -20,6 +22,10 @@ ComboBox *choice_combo(SettingsDialog *dialog, SettingCard *card, const QString 
                        const std::optional<QVariant> &current = std::nullopt);
 // A switch card for the app setting key, saved, reset and reloaded with the other behaviour controls.
 SwitchSettingCard *add_switch_card(SettingsDialog *dialog, SettingsCardGroup *grp, const IconSource &icon, const char *title, const char *desc, const QString &key);
+
+// A switch card the dialog saves itself, under attr. changed is the settings' signal for a change made elsewhere, if there is one.
+SwitchSettingCard *add_attr_switch_card(SettingsDialog *dialog, SettingsCardGroup *grp, FluentIcon icon, const char *title, const char *desc, bool checked,
+                                        const QString &attr, void (ToolSettingsManager::*changed)(bool) = nullptr);
 
 // A card whose combo the dialog saves itself, under attr; content may be null.
 ComboBox *add_combo_card(SettingsDialog *dialog, SettingsCardGroup *grp, FluentIcon icon, const char *title, const char *content, const QString &attr,

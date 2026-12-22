@@ -285,6 +285,13 @@ void FrameRecorder::sync_frames_from_store() {
     }
 }
 
+void FrameRecorder::load_for_test(std::shared_ptr<gifrecorder::FrameStore> store) {
+    store_ = std::move(store);
+    rec_width_ = store_->width();
+    rec_height_ = store_->height();
+    sync_frames_from_store();
+}
+
 void FrameRecorder::tick() {
     const int count = store_ ? store_->frame_count() : static_cast<int>(frames_.size());
     sample_cursor();

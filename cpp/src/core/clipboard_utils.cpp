@@ -360,7 +360,7 @@ std::shared_ptr<Delivery> deliver_screenshot(const QImage &image, ToolSettingsMa
     QImage original = original_in;
     if (auto_save_enabled(config_manager, trigger)) {
         if (!save_service) save_service = std::make_shared<SaveService>(*config_manager);
-        save_kwargs.directory = config_manager->get_screenshot_save_path();
+        save_kwargs.directory = save_locations::folder(*config_manager, trigger == "pin" ? save_locations::Pin : save_locations::Image);
         save_kwargs.prefix = file_prefix.isEmpty() && trigger == "pin" ? QString("pinned") : file_prefix;
         save_kwargs.image_format = SaveService::format_for_size(config_manager->get_screenshot_format(), image.width(), image.height(), save_service->options());
         // A file path exists only once auto-save writes the file, so this switch is read only then.

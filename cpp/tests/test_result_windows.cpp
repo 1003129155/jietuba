@@ -1,5 +1,6 @@
 #include "barcode/reader.h"
 #include "barcode/result_window.h"
+#include "core/file_names.h"
 #include "core/i18n.h"
 #include "core/ui_scale.h"
 #include "ocr/formula_recognizer.h"
@@ -1425,6 +1426,37 @@ private slots:
         window->export_button->click();
         QCOMPARE(read_all(QDir(out).filePath("plain.csv")), QByteArray("\xEF\xBB\xBFName,Qty\r\nPear,7\r\n"));
         QVERIFY(!QFileInfo::exists(QDir(out).filePath("plain")));
+    }
+
+    // With a folder set for recognition results an export is written there at once, never over an earlier one.
+    void exportGoesStraightToItsFolder() {
+        const QString out = dir_.filePath("documents");
+        const auto restore = qScopeGuard([this] {
+            config_->set_recognition_save_location("ask");
+            config_->set_recognition_save_path(QString());
+            config_->set_save_filename_patterns({});
+        });
+        config_->set_recognition_save_location("custom");
+        config_->set_recognition_save_path(out);
+        auto rules = file_names::defaults();
+        rules[file_names::Recognition] = "notes";
+        config_->set_save_filename_patterns(rules);
+        config_->set_ocr_result_view("text");
+        auto *window = translatable_window(prefixing(std::make_shared<std::atomic_int>(0)));
+        QVERIFY(window);
+        for (int times = 0; times < 2; ++times) {
+            choose_from_next_menu("Word");
+            window->export_button->click();
+        }
+        QCOMPARE(QDir(out).entryList(QDir::Files), QStringList({"notes.docx", "notes_1.docx"}));
+        QVERIFY(read_all(QDir(out).filePath("notes_1.docx")).startsWith("PK"));
+        // A file in the folder's place: the dialog opens after all.
+        config_->set_recognition_save_path(QDir(out).filePath("notes.docx"));
+        choose_from_next_menu("Word");
+        const auto offer = answer_next_save_dialog({});
+        window->export_button->click();
+        QVERIFY(offer->shown);
+        QCOMPARE(offer->name, QString("notes.docx"));
     }
 
     void exportConfirmsReplacementAfterAddingTheExtension() {

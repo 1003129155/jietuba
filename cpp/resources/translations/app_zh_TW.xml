@@ -131,10 +131,6 @@
         <translation>智慧選取範圍</translation>
     </message>
     <message>
-        <source>Image Saving</source>
-        <translation>圖片儲存</translation>
-    </message>
-    <message>
         <source>Text Recognition</source>
         <translation>文字辨識</translation>
     </message>
@@ -627,48 +623,12 @@ Replace it?</source>
         <translation>讓只認檔案路徑的工具（如部分終端機程式）也能貼上截圖。只在自動儲存時生效。</translation>
     </message>
     <message>
-        <source>Auto-save</source>
-        <translation>自動儲存</translation>
-    </message>
-    <message>
-        <source>Screenshots are saved to the save folder automatically when the actions below finish.</source>
-        <translation>下面的操作完成時，自動把截圖存進儲存資料夾。</translation>
-    </message>
-    <message>
-        <source>When a Screenshot Is Done</source>
-        <translation>截圖完成時</translation>
-    </message>
-    <message>
-        <source>Saves when a screenshot is finished, including confirming a screenshot, long screenshots, global mouse shortcut screenshots, and more.</source>
-        <translation>完成截圖時自動儲存，包括確定截圖、長截圖、全域滑鼠截圖等。</translation>
-    </message>
-    <message>
-        <source>When a Pinned Image Is Created</source>
-        <translation>建立釘圖時</translation>
-    </message>
-    <message>
-        <source>Saves when a selected region becomes a pinned image, including regular pins, global mouse shortcut pins, long screenshot pins, and more.</source>
-        <translation>選取的區域變成釘圖時自動儲存，包括普通釘圖、全域滑鼠釘圖、長截圖釘圖等。</translation>
-    </message>
-    <message>
         <source>Also Save the Original</source>
         <translation>同時儲存原圖</translation>
     </message>
     <message>
-        <source>When a screenshot with annotations (including mosaic) or a watermark is saved to the save folder, a copy without them is saved too.</source>
-        <translation>截圖存進儲存資料夾時，如果加了標註（含馬賽克）或浮水印，再另存一張沒有它們的原圖。</translation>
-    </message>
-    <message>
-        <source>Save Folder</source>
-        <translation>儲存資料夾</translation>
-    </message>
-    <message>
         <source>Save Format:</source>
         <translation>儲存格式：</translation>
-    </message>
-    <message>
-        <source>File format for auto-saved screenshots.</source>
-        <translation>自動儲存的檔案格式。</translation>
     </message>
     <message>
         <source>Save Quality:</source>
@@ -679,20 +639,8 @@ Replace it?</source>
         <translation>壓縮品質（1–100），僅影響 JPG 和 WebP。</translation>
     </message>
     <message>
-        <source>💡 Hint: Even with auto-save off, it will be copied to clipboard.</source>
-        <translation>💡 提示：即使關閉自動儲存，也會複製到剪貼簿。</translation>
-    </message>
-    <message>
         <source>Select Screenshot Save Folder</source>
         <translation>選擇截圖儲存資料夾</translation>
-    </message>
-    <message>
-        <source>Save Location</source>
-        <translation>儲存位置</translation>
-    </message>
-    <message>
-        <source>Same as Images</source>
-        <translation>與圖片儲存相同</translation>
     </message>
     <message>
         <source>Ask Every Time</source>
@@ -701,10 +649,6 @@ Replace it?</source>
     <message>
         <source>Custom…</source>
         <translation>自訂…</translation>
-    </message>
-    <message>
-        <source>Select Recording Save Folder</source>
-        <translation>選擇螢幕錄影儲存資料夾</translation>
     </message>
     <message>
         <source>No OCR Version / OCR module not found</source>
@@ -1763,21 +1707,40 @@ Replace it?</source>
         <translation>掃描 QR Code / 條碼</translation>
     </message>
     <message>
-        <source>File Name Settings</source>
-        <translation>檔案名稱設定</translation>
-    </message>
-    <message>
-        <source>Set file names for screenshots, long screenshots, GIFs and videos.</source>
-        <translation>設定截圖、長截圖、GIF 和影片的儲存檔名。</translation>
-    </message>
-    <message>
-        <source>Configure</source>
-        <translation>設定</translation>
-    </message>
-    <message>
         <source>Collage</source>
         <translation>拼圖</translation>
     </message>
+    <message><source>Saving</source><translation>儲存</translation></message>
+    <message><source>Save folder, formats, file names, auto-save and upload.</source><translation>儲存位置、格式、檔案名稱、自動儲存和上傳。</translation></message>
+    <message><source>Save To</source><translation>儲存到</translation></message>
+    <message><source>Screenshot File Name</source><translation>截圖檔名</translation></message>
+    <message><source>Long Screenshot File Name</source><translation>長截圖檔名</translation></message>
+    <message><source>File Name</source><translation>檔名</translation></message>
+    <message><source>GIF File Name</source><translation>GIF 檔名</translation></message>
+    <message><source>MP4 File Name</source><translation>MP4 檔名</translation></message>
+    <message><source>Image Format</source><translation>格式</translation></message>
+    <message><source>For images saved without the save window.</source><translation>不開啟儲存視窗時，圖片按這個格式儲存。</translation></message>
+    <message><source>Auto-save Finished Screenshots</source><translation>截圖完成時自動儲存</translation></message>
+    <message><source>Confirmed screenshots, long screenshots, global mouse shortcut screenshots and more.</source><translation>包括確定截圖、長截圖、全域滑鼠截圖等。</translation></message>
+    <message><source>Saves another copy without the annotations or watermark when there are any.</source><translation>加了標註或浮水印時，再另存一張沒有它們的原圖。</translation></message>
+    <message><source>Original Suffix</source><translation>原圖後綴</translation></message>
+    <message><source>Auto-save New Pins</source><translation>建立釘圖時自動儲存</translation></message>
+    <message><source>Regular pins, global mouse shortcut pins, long screenshot pins and more.</source><translation>包括普通釘圖、全域滑鼠釘圖、長截圖釘圖等。</translation></message>
+    <message><source>You choose where each time.</source><translation>儲存時選擇位置。</translation></message>
+    <message><source>Same as Screenshots</source><translation>與截圖相同</translation></message>
+    <message><source>Select Save Folder</source><translation>選擇儲存資料夾</translation></message>
+    <message><source>Recognition Results</source><translation>辨識結果</translation></message>
+    <message><source>Insert Variable</source><translation>插入變數</translation></message>
+    <message><source>Date and Time</source><translation>日期時間</translation></message>
+    <message><source>Milliseconds</source><translation>毫秒</translation></message>
+    <message><source>Scroll Direction</source><translation>長截圖方向</translation></message>
+    <message><source>Enter a file name.</source><translation>請輸入檔名。</translation></message>
+    <message><source>Too long: 120 characters at most.</source><translation>太長了，最多 120 個字元。</translation></message>
+    <message><source>These cannot be used: \ / : * ? " &lt; &gt; |</source><translation>不能包含 \ / : * ? " &lt; &gt; |</translation></message>
+    <message><source>It cannot end with a dot or a space.</source><translation>結尾不能是點或空格。</translation></message>
+    <message><source>Unknown variable in { }.</source><translation>{ } 裡的變數不存在。</translation></message>
+    <message><source>The extension is added by itself.</source><translation>副檔名會自動加上，不用寫。</translation></message>
+    <message><source>Windows reserves this name.</source><translation>這是 Windows 保留的名稱。</translation></message>
 </context>
 <context>
     <name>ActionTools</name>
@@ -3983,8 +3946,8 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>匯出成功</translation>
     </message>
     <message>
-        <source>Exported {count} items to CSV file.</source>
-        <translation>已匯出 {count} 筆內容到 CSV 檔案。</translation>
+        <source>Exported {count} items to {file}.</source>
+        <translation>已將 {count} 個項目匯出到 {file}。</translation>
     </message>
     <message>
         <source>Export Failed</source>
@@ -4352,10 +4315,6 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>Longer text wraps onto at most this many lines</source>
         <translation>較長的文字最多換行顯示這麼多行</translation>
-    </message>
-    <message>
-        <source>Image Size</source>
-        <translation>圖片大小</translation>
     </message>
     <message>
         <source>Size of image thumbnails in the list</source>
@@ -6005,10 +5964,6 @@ SOFTWARE.</translation>
     <message>
         <source>Storage</source>
         <translation>儲存位置</translation>
-    </message>
-    <message>
-        <source>Save Format</source>
-        <translation>儲存格式</translation>
     </message>
     <message>
         <source>OCR</source>
@@ -8001,40 +7956,12 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>PNG 壓縮</translation>
     </message>
     <message>
-        <source>A higher level makes smaller PNG files and saves more slowly.</source>
-        <translation>等級越高，PNG 檔案越小，儲存越慢。</translation>
-    </message>
-    <message>
-        <source>Low (Faster)</source>
-        <translation>低（儲存更快）</translation>
-    </message>
-    <message>
-        <source>High (Smaller)</source>
-        <translation>高（檔案更小）</translation>
-    </message>
-    <message>
         <source>PDF Page Size</source>
         <translation>PDF 頁面大小</translation>
     </message>
     <message>
-        <source>A4 shrinks a wide image to fit and splits a long screenshot over several pages.</source>
-        <translation>A4 會縮小過寬的圖片，並把長截圖分到多頁。</translation>
-    </message>
-    <message>
-        <source>A4 Portrait</source>
-        <translation>A4 直向</translation>
-    </message>
-    <message>
-        <source>A4 Landscape</source>
-        <translation>A4 橫向</translation>
-    </message>
-    <message>
         <source>Image Quality</source>
         <translation>圖像品質</translation>
-    </message>
-    <message>
-        <source>Only affects JPG and WebP, in saves that do not open the save dialog.</source>
-        <translation>只影響 JPG 和 WebP，且只用於不開啟儲存對話方塊的儲存。</translation>
     </message>
     <message>
         <source>Modern (with preview)</source>
@@ -8144,10 +8071,6 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>%1 格式是無失真壓縮，不支援品質調整</translation>
     </message>
     <message>
-        <source>PDF has no quality setting.</source>
-        <translation>PDF 沒有品質設定。</translation>
-    </message>
-    <message>
         <source>This format cannot hold an image of this size.</source>
         <translation>此格式無法儲存這麼大的圖片。</translation>
     </message>
@@ -8176,8 +8099,8 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>使用經典對話方塊</translation>
     </message>
     <message>
-        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Screenshot &gt; Save Dialog.</source>
-        <translation>要讓目前和之後所有的圖片儲存，都改用系統內建的「另存新檔」對話方塊嗎？之後可以在「設定 → 截圖 → 儲存對話方塊」中改回來。</translation>
+        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Dialog.</source>
+        <translation>要讓目前和之後所有的圖片儲存，都改用系統內建的「另存新檔」對話方塊嗎？之後可以在「設定 → 儲存 → 儲存對話方塊」中改回來。</translation>
     </message>
     <message>
         <source>Use classic dialog</source>
@@ -8263,6 +8186,14 @@ Replace it?</source>
         <source>The name "%1" is already used by path "%2". Do you want to set a new name for the current path?</source>
         <translation>名稱「%1」已被路徑「%2」使用。要為目前路徑設定新名稱嗎？</translation>
     </message>
+    <message><source>PNG Compression</source><translation>PNG 壓縮</translation></message>
+    <message><source>PDF Page Size</source><translation>PDF 頁面大小</translation></message>
+    <message><source>Low (Faster)</source><translation>低（儲存更快）</translation></message>
+    <message><source>Medium</source><translation>中</translation></message>
+    <message><source>High (Smaller)</source><translation>高（檔案更小）</translation></message>
+    <message><source>Image Size</source><translation>圖片大小</translation></message>
+    <message><source>A4 Portrait</source><translation>A4 直向</translation></message>
+    <message><source>A4 Landscape</source><translation>A4 橫向</translation></message>
 </context>
 <context>
     <name>ClipboardWindow</name>
@@ -8355,85 +8286,6 @@ Replace it?</source>
     <message><source>Clipboard Window</source><translation>剪貼簿視窗</translation></message>
     <message><source>Annotation Tools</source><translation>標註工具</translation></message>
   </context>
-<context>
-    <name>FileNameDialog</name>
-    <message>
-        <source>File Name Settings</source>
-        <translation>檔案名稱設定</translation>
-    </message>
-    <message>
-        <source>Edit ordinary text directly, such as the name of a long screenshot. Use {time} for date and time, {ms} for milliseconds, and {direction} for long screenshot direction. Extensions are added automatically.</source>
-        <translation>一般文字可直接修改，例如「長截圖」可以改成任意名稱。{time} 表示日期時間，{ms} 表示毫秒，{direction} 表示長截圖方向。副檔名自動加入。</translation>
-    </message>
-    <message>
-        <source>Screenshot</source>
-        <translation>一般截圖</translation>
-    </message>
-    <message>
-        <source>Pinned Image</source>
-        <translation>釘圖</translation>
-    </message>
-    <message>
-        <source>Long Screenshot</source>
-        <translation>長截圖</translation>
-    </message>
-    <message>
-        <source>GIF</source>
-        <translation>GIF</translation>
-    </message>
-    <message>
-        <source>MP4</source>
-        <translation>MP4</translation>
-    </message>
-    <message>
-        <source>Original Suffix</source>
-        <translation>原圖後綴</translation>
-    </message>
-    <message>
-        <source>Restore defaults</source>
-        <translation>還原預設</translation>
-    </message>
-    <message>
-        <source>OK</source>
-        <translation>確定</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>取消</translation>
-    </message>
-    <message>
-        <source>Preview: %1</source>
-        <translation>範例：%1</translation>
-    </message>
-    <message>
-        <source>Enter a file name rule.</source>
-        <translation>請輸入檔名規則。</translation>
-    </message>
-    <message>
-        <source>The file name rule is too long (maximum 120 characters).</source>
-        <translation>檔名規則過長（最多 120 個字元）。</translation>
-    </message>
-    <message>
-        <source>File names cannot contain forbidden characters or end with a dot or space.</source>
-        <translation>檔名不能含有無效字元，也不能以點或空格結尾。</translation>
-    </message>
-    <message>
-        <source>Unknown placeholder in the file name rule.</source>
-        <translation>檔名規則含有不支援的預留位置。</translation>
-    </message>
-    <message>
-        <source>This file name is reserved by Windows.</source>
-        <translation>此檔名是 Windows 保留名稱。</translation>
-    </message>
-    <message>
-        <source>The generated file name is too long (maximum 120 characters).</source>
-        <translation>產生的檔名過長（展開後最多 120 個字元）。</translation>
-    </message>
-    <message>
-        <source>Leave out the file extension; it is added automatically.</source>
-        <translation>請移除副檔名，儲存時會自動加入。</translation>
-    </message>
-</context>
 <context>
     <name>ExcludedProgramsDialog</name>
     <message>

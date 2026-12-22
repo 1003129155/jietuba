@@ -323,34 +323,6 @@ private slots:
         config->set_app_setting("recording_format", "gif");
     }
 
-    // Recordings go to the screenshot folder, or to the custom folder once one is chosen; a taken name gets a number.
-    void recordingsGoWhereTheSettingSays() {
-        auto *config = get_tool_settings_manager();
-        const auto restore = qScopeGuard([config] {
-            config->set_recording_save_location("screenshot");
-            config->set_recording_save_path(QString());
-        });
-        QTemporaryDir custom;
-        QCOMPARE(config->get_recording_save_location(), QString("screenshot"));
-        QCOMPARE(recording_save_folder(config), config->get_screenshot_save_path());
-        QVERIFY(!recording_asks_for_file(config));
-        // Custom without a folder, as an imported setting can be, keeps to the screenshot folder.
-        config->set_recording_save_location("custom");
-        QCOMPARE(recording_save_folder(config), config->get_screenshot_save_path());
-        config->set_recording_save_path(custom.path());
-        QCOMPARE(recording_save_folder(config), custom.path());
-        QVERIFY(!recording_asks_for_file(config));
-        config->set_recording_save_location("ask");
-        QVERIFY(recording_asks_for_file(config));
-        QCOMPARE(recording_save_folder(config), config->get_screenshot_save_path());
-        for (const char *name : {"clip.mp4", "clip_1.mp4"}) {
-            QFile file(QDir(custom.path()).filePath(name));
-            QVERIFY(file.open(QIODevice::WriteOnly));
-        }
-        QCOMPARE(QDir::fromNativeSeparators(first_free_path(custom.path(), "clip", ".mp4")), QDir(custom.path()).filePath("clip_2.mp4"));
-        QCOMPARE(QDir::fromNativeSeparators(first_free_path(custom.path(), "other", ".mp4")), QDir(custom.path()).filePath("other.mp4"));
-    }
-
     // The settings panels are windows of their own, without a parent; they go with the toolbar.
     void settingsPanelsGoWithTheToolbar() {
         QList<QPointer<QWidget>> panels;
@@ -1341,6 +1313,8 @@ private slots:
         QVERIFY(cursor->isChecked());
 
         // Saving asks for a file, writes the trimmed frames and closes.
+        get_tool_settings_manager()->set_recording_save_location("ask");
+        const auto restore_location = qScopeGuard([] { get_tool_settings_manager()->set_recording_save_location("screenshot"); });
         QTemporaryDir out;
         const QString target = out.filePath("saved.gif");
         SaveDialogAnswer answer(out.path(), "saved.gif");
@@ -1397,6 +1371,8 @@ private slots:
         const qint64 recorded = second.elapsed();
         QCOMPARE(speed_button(playback)->text(), QString("1.0x"));
         QVERIFY(button_with_tooltip(playback, "显示鼠标光标")->isChecked());
+        get_tool_settings_manager()->set_recording_save_location("ask");
+        const auto restore_location = qScopeGuard([] { get_tool_settings_manager()->set_recording_save_location("screenshot"); });
         QTemporaryDir out;
         SaveDialogAnswer answer(out.path(), "again.gif");
         button_with_tooltip(playback, "另存为")->click();

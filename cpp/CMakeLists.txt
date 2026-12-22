@@ -486,8 +486,7 @@ if(BUILD_TESTING)
         add_test(NAME settings_window_desktop COMMAND jietuba_settings_window_tests -o ${JIETUBA_TEST_REPORTS}/settings_window_desktop.txt,txt -platform windows
                  readAloudGroupFitsEveryLanguageInTheNarrowestWindow everyPageFitsEveryLanguageAtTheMinimumWidth translationApiTabFitsEveryLanguageAtTheMinimumWidth
                  wizardMouseGridFitsEveryLanguage wizardFinishPageFitsEveryLanguage
-                 longScreenshotMousePageFitsEveryLanguage fileNameDialogFitsEveryLanguageAndFollowsWindowScale fileNameDialogDoesNotMoveWhileTyping
-                 fileNameDialogErrorsStayVisibleAndKeepPastedText choiceCardsFitEveryLanguage explorerMenuCardFitsEveryLanguageAtEveryScale
+                 longScreenshotMousePageFitsEveryLanguage savingPageFitsEveryLanguageInTheNarrowestWindow choiceCardsFitEveryLanguage explorerMenuCardFitsEveryLanguageAtEveryScale
                  settingsStyleDialogsFitEveryLanguage autostartCardFitsEveryLanguage theEngineStatusDotIsCentredOnItsText
                  globalHotkeyRowsAndDialogFitEveryLanguage smartSelectionExclusionFitsEveryLanguage
                  fullScreenCaptureActionFitsEveryLanguageAtEveryScale dropdownsShowEachEntryWholeInEveryLanguage)

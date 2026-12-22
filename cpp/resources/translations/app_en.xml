@@ -138,10 +138,6 @@
         <translation>Smart Selection</translation>
     </message>
     <message>
-        <source>Image Saving</source>
-        <translation>Image Saving</translation>
-    </message>
-    <message>
         <source>Text Recognition</source>
         <translation>Text Recognition</translation>
     </message>
@@ -620,48 +616,12 @@ Replace it?</translation>
         <translation>Lets tools that only recognize a file path (e.g. some terminal apps) paste the screenshot too. Only takes effect when the screenshot is auto-saved.</translation>
     </message>
     <message>
-        <source>Auto-save</source>
-        <translation>Auto-save</translation>
-    </message>
-    <message>
-        <source>Screenshots are saved to the save folder automatically when the actions below finish.</source>
-        <translation>Screenshots are saved to the save folder automatically when the actions below finish.</translation>
-    </message>
-    <message>
-        <source>When a Screenshot Is Done</source>
-        <translation>When a Screenshot Is Done</translation>
-    </message>
-    <message>
-        <source>Saves when a screenshot is finished, including confirming a screenshot, long screenshots, global mouse shortcut screenshots, and more.</source>
-        <translation>Saves when a screenshot is finished, including confirming a screenshot, long screenshots, global mouse shortcut screenshots, and more.</translation>
-    </message>
-    <message>
-        <source>When a Pinned Image Is Created</source>
-        <translation>When a Pinned Image Is Created</translation>
-    </message>
-    <message>
-        <source>Saves when a selected region becomes a pinned image, including regular pins, global mouse shortcut pins, long screenshot pins, and more.</source>
-        <translation>Saves when a selected region becomes a pinned image, including regular pins, global mouse shortcut pins, long screenshot pins, and more.</translation>
-    </message>
-    <message>
         <source>Also Save the Original</source>
         <translation>Also Save the Original</translation>
     </message>
     <message>
-        <source>When a screenshot with annotations (including mosaic) or a watermark is saved to the save folder, a copy without them is saved too.</source>
-        <translation>When a screenshot with annotations (including mosaic) or a watermark is saved to the save folder, a copy without them is saved too.</translation>
-    </message>
-    <message>
-        <source>Save Folder</source>
-        <translation>Save Folder</translation>
-    </message>
-    <message>
         <source>Save Format:</source>
         <translation>Save Format:</translation>
-    </message>
-    <message>
-        <source>File format for auto-saved screenshots.</source>
-        <translation>File format for auto-saved screenshots.</translation>
     </message>
     <message>
         <source>Save Quality:</source>
@@ -672,20 +632,8 @@ Replace it?</translation>
         <translation>Compression quality (1-100). Only affects JPG and WebP.</translation>
     </message>
     <message>
-        <source>💡 Hint: Even with auto-save off, it will be copied to clipboard.</source>
-        <translation>💡 Hint: Even with auto-save off, it will be copied to clipboard.</translation>
-    </message>
-    <message>
         <source>Select Screenshot Save Folder</source>
         <translation>Select Screenshot Save Folder</translation>
-    </message>
-    <message>
-        <source>Save Location</source>
-        <translation>Save Location</translation>
-    </message>
-    <message>
-        <source>Same as Images</source>
-        <translation>Same as Images</translation>
     </message>
     <message>
         <source>Ask Every Time</source>
@@ -694,10 +642,6 @@ Replace it?</translation>
     <message>
         <source>Custom…</source>
         <translation>Custom…</translation>
-    </message>
-    <message>
-        <source>Select Recording Save Folder</source>
-        <translation>Select Recording Save Folder</translation>
     </message>
     
     <!-- OCR Page -->
@@ -1735,21 +1679,40 @@ Replace it?</translation>
         <translation>Scan QR code / barcode</translation>
     </message>
     <message>
-        <source>File Name Settings</source>
-        <translation>File Name Settings</translation>
-    </message>
-    <message>
-        <source>Set file names for screenshots, long screenshots, GIFs and videos.</source>
-        <translation>Set file names for screenshots, long screenshots, GIFs and videos.</translation>
-    </message>
-    <message>
-        <source>Configure</source>
-        <translation>Configure</translation>
-    </message>
-    <message>
         <source>Collage</source>
         <translation>Collage</translation>
     </message>
+    <message><source>Saving</source><translation>Saving</translation></message>
+    <message><source>Save folder, formats, file names, auto-save and upload.</source><translation>Save folder, formats, file names, auto-save and upload.</translation></message>
+    <message><source>Save To</source><translation>Save To</translation></message>
+    <message><source>Screenshot File Name</source><translation>Screenshot File Name</translation></message>
+    <message><source>Long Screenshot File Name</source><translation>Long Screenshot File Name</translation></message>
+    <message><source>File Name</source><translation>File Name</translation></message>
+    <message><source>GIF File Name</source><translation>GIF File Name</translation></message>
+    <message><source>MP4 File Name</source><translation>MP4 File Name</translation></message>
+    <message><source>Image Format</source><translation>Image Format</translation></message>
+    <message><source>For images saved without the save window.</source><translation>For images saved without the save window.</translation></message>
+    <message><source>Auto-save Finished Screenshots</source><translation>Auto-save Finished Screenshots</translation></message>
+    <message><source>Confirmed screenshots, long screenshots, global mouse shortcut screenshots and more.</source><translation>Confirmed screenshots, long screenshots, global mouse shortcut screenshots and more.</translation></message>
+    <message><source>Saves another copy without the annotations or watermark when there are any.</source><translation>Saves another copy without the annotations or watermark when there are any.</translation></message>
+    <message><source>Original Suffix</source><translation>Original Suffix</translation></message>
+    <message><source>Auto-save New Pins</source><translation>Auto-save New Pins</translation></message>
+    <message><source>Regular pins, global mouse shortcut pins, long screenshot pins and more.</source><translation>Regular pins, global mouse shortcut pins, long screenshot pins and more.</translation></message>
+    <message><source>You choose where each time.</source><translation>You choose where each time.</translation></message>
+    <message><source>Same as Screenshots</source><translation>Same as Screenshots</translation></message>
+    <message><source>Select Save Folder</source><translation>Select Save Folder</translation></message>
+    <message><source>Recognition Results</source><translation>Recognition Results</translation></message>
+    <message><source>Insert Variable</source><translation>Insert Variable</translation></message>
+    <message><source>Date and Time</source><translation>Date and Time</translation></message>
+    <message><source>Milliseconds</source><translation>Milliseconds</translation></message>
+    <message><source>Scroll Direction</source><translation>Scroll Direction</translation></message>
+    <message><source>Enter a file name.</source><translation>Enter a file name.</translation></message>
+    <message><source>Too long: 120 characters at most.</source><translation>Too long: 120 characters at most.</translation></message>
+    <message><source>These cannot be used: \ / : * ? " &lt; &gt; |</source><translation>These cannot be used: \ / : * ? " &lt; &gt; |</translation></message>
+    <message><source>It cannot end with a dot or a space.</source><translation>It cannot end with a dot or a space.</translation></message>
+    <message><source>Unknown variable in { }.</source><translation>Unknown variable in { }.</translation></message>
+    <message><source>The extension is added by itself.</source><translation>The extension is added by itself.</translation></message>
+    <message><source>Windows reserves this name.</source><translation>Windows reserves this name.</translation></message>
 </context>
 
 <context>
@@ -3882,8 +3845,8 @@ Items in the group will be moved back to clipboard history.</translation>
         <translation>Export Successful</translation>
     </message>
     <message>
-        <source>Exported {count} items to CSV file.</source>
-        <translation>Exported {count} items to CSV file.</translation>
+        <source>Exported {count} items to {file}.</source>
+        <translation>Exported {count} items to {file}.</translation>
     </message>
     <message>
         <source>Export Failed</source>
@@ -4257,10 +4220,6 @@ Items in the group will be moved back to clipboard history.</translation>
     <message>
         <source>Longer text wraps onto at most this many lines</source>
         <translation>Longer text wraps onto at most this many lines</translation>
-    </message>
-    <message>
-        <source>Image Size</source>
-        <translation>Image Size</translation>
     </message>
     <message>
         <source>Size of image thumbnails in the list</source>
@@ -5650,7 +5609,6 @@ SOFTWARE.</translation></message>
     <!-- Translation page -->
     <!-- Missing from EN only -->
     <!-- Changed strings (new code versions) -->
-    <message><source>Save Format</source><translation>Save Format</translation></message>
     <message><source>OCR</source><translation>OCR</translation></message>
 </context>
 
@@ -7568,40 +7526,12 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>PNG Compression</translation>
     </message>
     <message>
-        <source>A higher level makes smaller PNG files and saves more slowly.</source>
-        <translation>A higher level makes smaller PNG files and saves more slowly.</translation>
-    </message>
-    <message>
-        <source>Low (Faster)</source>
-        <translation>Low (Faster)</translation>
-    </message>
-    <message>
-        <source>High (Smaller)</source>
-        <translation>High (Smaller)</translation>
-    </message>
-    <message>
         <source>PDF Page Size</source>
         <translation>PDF Page Size</translation>
     </message>
     <message>
-        <source>A4 shrinks a wide image to fit and splits a long screenshot over several pages.</source>
-        <translation>A4 shrinks a wide image to fit and splits a long screenshot over several pages.</translation>
-    </message>
-    <message>
-        <source>A4 Portrait</source>
-        <translation>A4 Portrait</translation>
-    </message>
-    <message>
-        <source>A4 Landscape</source>
-        <translation>A4 Landscape</translation>
-    </message>
-    <message>
         <source>Image Quality</source>
         <translation>Image Quality</translation>
-    </message>
-    <message>
-        <source>Only affects JPG and WebP, in saves that do not open the save dialog.</source>
-        <translation>Only affects JPG and WebP, in saves that do not open the save dialog.</translation>
     </message>
     <message>
         <source>Modern (with preview)</source>
@@ -7711,10 +7641,6 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>%1 format is lossless and does not support quality adjustment.</translation>
     </message>
     <message>
-        <source>PDF has no quality setting.</source>
-        <translation>PDF has no quality setting.</translation>
-    </message>
-    <message>
         <source>This format cannot hold an image of this size.</source>
         <translation>This format cannot hold an image of this size.</translation>
     </message>
@@ -7743,8 +7669,8 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>Use Classic Dialog</translation>
     </message>
     <message>
-        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Screenshot &gt; Save Dialog.</source>
-        <translation>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Screenshot &gt; Save Dialog.</translation>
+        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Dialog.</source>
+        <translation>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Dialog.</translation>
     </message>
     <message>
         <source>Use classic dialog</source>
@@ -7830,6 +7756,14 @@ Replace it?</translation>
         <source>The name &quot;%1&quot; is already used by path &quot;%2&quot;. Do you want to set a new name for the current path?</source>
         <translation>The name &quot;%1&quot; is already used by path &quot;%2&quot;. Do you want to set a new name for the current path?</translation>
     </message>
+    <message><source>PNG Compression</source><translation>PNG Compression</translation></message>
+    <message><source>PDF Page Size</source><translation>PDF Page Size</translation></message>
+    <message><source>Low (Faster)</source><translation>Low (Faster)</translation></message>
+    <message><source>Medium</source><translation>Medium</translation></message>
+    <message><source>High (Smaller)</source><translation>High (Smaller)</translation></message>
+    <message><source>Image Size</source><translation>Image Size</translation></message>
+    <message><source>A4 Portrait</source><translation>A4 Portrait</translation></message>
+    <message><source>A4 Landscape</source><translation>A4 Landscape</translation></message>
 </context>
 <context>
     <name>ClipboardWindow</name>
@@ -7922,85 +7856,6 @@ Replace it?</translation>
     <message><source>Clipboard Window</source><translation>Clipboard Window</translation></message>
     <message><source>Annotation Tools</source><translation>Annotation Tools</translation></message>
   </context>
-<context>
-    <name>FileNameDialog</name>
-    <message>
-        <source>File Name Settings</source>
-        <translation>File Name Settings</translation>
-    </message>
-    <message>
-        <source>Edit ordinary text directly, such as the name of a long screenshot. Use {time} for date and time, {ms} for milliseconds, and {direction} for long screenshot direction. Extensions are added automatically.</source>
-        <translation>Edit ordinary text directly, such as the name of a long screenshot. Use {time} for date and time, {ms} for milliseconds, and {direction} for long screenshot direction. Extensions are added automatically.</translation>
-    </message>
-    <message>
-        <source>Screenshot</source>
-        <translation>Screenshot</translation>
-    </message>
-    <message>
-        <source>Pinned Image</source>
-        <translation>Pinned Image</translation>
-    </message>
-    <message>
-        <source>Long Screenshot</source>
-        <translation>Long Screenshot</translation>
-    </message>
-    <message>
-        <source>GIF</source>
-        <translation>GIF</translation>
-    </message>
-    <message>
-        <source>MP4</source>
-        <translation>MP4</translation>
-    </message>
-    <message>
-        <source>Original Suffix</source>
-        <translation>Original Suffix</translation>
-    </message>
-    <message>
-        <source>Restore defaults</source>
-        <translation>Restore defaults</translation>
-    </message>
-    <message>
-        <source>OK</source>
-        <translation>OK</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Cancel</translation>
-    </message>
-    <message>
-        <source>Preview: %1</source>
-        <translation>Preview: %1</translation>
-    </message>
-    <message>
-        <source>Enter a file name rule.</source>
-        <translation>Enter a file name rule.</translation>
-    </message>
-    <message>
-        <source>The file name rule is too long (maximum 120 characters).</source>
-        <translation>The file name rule is too long (maximum 120 characters).</translation>
-    </message>
-    <message>
-        <source>File names cannot contain forbidden characters or end with a dot or space.</source>
-        <translation>File names cannot contain forbidden characters or end with a dot or space.</translation>
-    </message>
-    <message>
-        <source>Unknown placeholder in the file name rule.</source>
-        <translation>Unknown placeholder in the file name rule.</translation>
-    </message>
-    <message>
-        <source>This file name is reserved by Windows.</source>
-        <translation>This file name is reserved by Windows.</translation>
-    </message>
-    <message>
-        <source>The generated file name is too long (maximum 120 characters).</source>
-        <translation>The generated file name is too long (maximum 120 characters).</translation>
-    </message>
-    <message>
-        <source>Leave out the file extension; it is added automatically.</source>
-        <translation>Leave out the file extension; it is added automatically.</translation>
-    </message>
-</context>
 <context>
     <name>ExcludedProgramsDialog</name>
     <message>

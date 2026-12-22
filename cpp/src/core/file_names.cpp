@@ -5,34 +5,33 @@
 
 namespace jietuba::file_names {
 namespace {
-const QRegularExpression &extension_pattern() {
-    static const QRegularExpression pattern(R"(\.(png|jpe?g|bmp|webp|pdf|gif|mp4)$)", QRegularExpression::CaseInsensitiveOption);
-    return pattern;
+const QRegularExpression &extension_pattern(int kind) {
+    static const QRegularExpression media(R"(\.(png|jpe?g|bmp|webp|pdf|gif|mp4)$)", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression document(R"(\.(pdf|docx|xlsx|csv)$)", QRegularExpression::CaseInsensitiveOption);
+    return kind == Recognition || kind == ClipboardExport ? document : media;
 }
 }
 QStringList defaults() {
     return {"{time}", "pinned_{time}", i18n_tr("Long Screenshot", "ScrollCaptureWindow") + "_{direction}_{time}",
-            "jietuba_gif_{time}", "recording_{time}_{ms}", "original"};
+            "jietuba_gif_{time}", "recording_{time}_{ms}", "original", "collage_{time}",
+            i18n_tr("Recognition result", "TextRecognitionWindow") + "_{time}", "clipboard_export_{time}"};
 }
 QString problem(const QString &pattern, Kind kind) {
-    if (pattern.trimmed().isEmpty()) return "Enter a file name rule.";
-    if (pattern.size() > 120)
-        return "The file name rule is too long (maximum 120 characters).";
-    if (render(pattern, "long_horizontal").size() > 120)
-        return "The generated file name is too long (maximum 120 characters).";
-    if (pattern.contains(QRegularExpression(R"([<>:"/\\|?*\x00-\x1f])")) || pattern.endsWith('.') || pattern.endsWith(' '))
-        return "File names cannot contain forbidden characters or end with a dot or space.";
+    if (pattern.trimmed().isEmpty()) return "Enter a file name.";
+    if (pattern.size() > 120 || render(pattern, "long_horizontal").size() > 120) return "Too long: 120 characters at most.";
+    if (pattern.contains(QRegularExpression(R"([<>:"/\\|?*\x00-\x1f])"))) return "These cannot be used: \\ / : * ? \" < > |";
+    if (pattern.endsWith('.') || pattern.endsWith(' ')) return "It cannot end with a dot or a space.";
     auto literal = pattern;
     if (kind != OriginalSuffix) {
         literal.replace("{time}", "").replace("{ms}", "");
         if (kind == LongScreenshot) literal.replace("{prefix}", "").replace("{direction}", "");
     }
-    if (literal.contains('{') || literal.contains('}')) return "Unknown placeholder in the file name rule.";
-    if (kind != OriginalSuffix && pattern.contains(extension_pattern()))
-        return "Leave out the file extension; it is added automatically.";
+    if (literal.contains('{') || literal.contains('}')) return "Unknown variable in { }.";
+    if (kind != OriginalSuffix && pattern.contains(extension_pattern(kind)))
+        return "The extension is added by itself.";
     const auto name = render(pattern, "long");
     if (kind != OriginalSuffix && name.contains(QRegularExpression(R"(^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(\.|$))", QRegularExpression::CaseInsensitiveOption)))
-        return "This file name is reserved by Windows.";
+        return "Windows reserves this name.";
     return {};
 }
 QStringList load(ToolSettingsManager &config) {
@@ -42,7 +41,7 @@ QStringList load(ToolSettingsManager &config) {
         auto pattern = saved[i];
         if (i == LongScreenshot)
             pattern.replace("{prefix}", i18n_tr("Long Screenshot", "ScrollCaptureWindow") + "_{direction}");
-        if (i != OriginalSuffix) pattern.remove(extension_pattern());
+        if (i != OriginalSuffix) pattern.remove(extension_pattern(i));
         if (problem(pattern, Kind(i)).isEmpty()) result[i] = pattern;
     }
     return result;

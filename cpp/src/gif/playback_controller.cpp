@@ -11,12 +11,15 @@
 #include "gif/video_settings.h"
 #include "settings/tool_settings.h"
 #include "core/file_names.h"
+#include "core/save_locations.h"
 #include "ui/dialogs.h"
+#include "ui/toast.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QLabel>
 #include <QMimeData>
 #include <QPixmap>
@@ -275,12 +278,19 @@ std::pair<int, int> PlaybackController::get_trim_range() const {
 
 void PlaybackController::on_save() {
     if (exporting_ || !playback_toolbar_) return;
-    const QPointer<PlaybackController> alive(this);
-    const auto path = get_save_file_name(playback_toolbar_, tr_text("Save GIF"), make_save_path(), tr_text("GIF animation (*.gif)")).first;
-    if (!alive || !playback_toolbar_ || exporting_) return;
+    auto &config = *get_tool_settings_manager();
+    const QString stem = file_names::stem(config, file_names::Gif);
+    QString path = save_locations::direct_path(config, save_locations::Recording, stem, ".gif");
     if (path.isEmpty()) {
-        log_debug(T("保存取消"), "GIF");
-        return;
+        const QPointer<PlaybackController> alive(this);
+        const QString suggested = QDir(save_locations::dialog_folder(config, save_locations::Recording)).filePath(stem + ".gif");
+        path = get_save_file_name(playback_toolbar_, tr_text("Save GIF"), suggested, tr_text("GIF animation (*.gif)")).first;
+        if (!alive || !playback_toolbar_ || exporting_) return;
+        if (path.isEmpty()) {
+            log_debug(T("保存取消"), "GIF");
+            return;
+        }
+        save_locations::remember_file(config, save_locations::Recording, path);
     }
     log_info(T("保存 GIF: {path}", {{"path", path}}), "GIF");
     compose_and_export(path, false);
@@ -365,7 +375,9 @@ void PlaybackController::compose_and_export(const QString &output_path, bool cop
             return;
         }
         log_info(T("GIF 导出完成: {result}", {{"result", output_path}}), "GIF");
+        // A saved file is named in a message: the window closes, and nothing else shows where it went.
         if (copy_to_clipboard) copy_file_to_clipboard(output_path, "image/gif");
+        else show_toast(i18n_tr("Saved: %1", "Action").replace("%1", QFileInfo(output_path).fileName()));
         exporting_ = false;
         emit close_requested();
     });
@@ -389,12 +401,12 @@ void PlaybackController::copy_file_to_clipboard(const QString &path, const QStri
 QString PlaybackController::make_save_path() {
     QString save_dir;
     try {
-        save_dir = recording_save_folder(get_tool_settings_manager());
+        save_dir = save_locations::folder(*get_tool_settings_manager(), save_locations::Recording);
     } catch (const std::exception &e) {
         log_exception(e, T("获取截图保存路径"));
         save_dir = QDir(QDir::homePath()).filePath("Desktop");
     }
     QDir().mkpath(save_dir);
-    return first_free_path(save_dir, file_names::stem(*get_tool_settings_manager(), file_names::Gif), ".gif");
+    return save_locations::first_free_path(save_dir, file_names::stem(*get_tool_settings_manager(), file_names::Gif), ".gif");
 }
 }

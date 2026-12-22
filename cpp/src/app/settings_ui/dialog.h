@@ -147,7 +147,8 @@ public:
     QString clipboard_pick_mode;
     // Edited in their own window; a change is saved like any edit.
     std::optional<QStringList> save_filename_patterns;
-    std::optional<QString> recording_save_folder;
+    // The custom save folders by setting name, for the kinds of file the saving page has built.
+    std::map<QString, QString> save_folders;
     std::optional<QStringList> smart_selection_excluded_programs;
     std::optional<QVector<color_formats::ColorFormat>> magnifier_color_formats;
     std::optional<QColor> appearance_theme_color;
@@ -175,12 +176,12 @@ public:
     QMap<QString, qint64> translation_usage;
 
     void change_save_dir();
-    void open_save_dir();
     void change_log_dir();
     void open_log_dir();
     void open_welcome_wizard() { emit wizard_requested(); }
     // The pin page's shortcut entries: switch to the keyboard or mouse page and scroll to its pin group.
     void show_pin_shortcuts(bool mouse = false);
+    void show_saving_page();
     // The shortcut page, scrolled to the global hotkey editor attr.
     void show_hotkey_row(const QString &attr);
     SettingsSearchBox *search_box() const { return search_box_; }
@@ -268,6 +269,7 @@ private:
     void reset_appearance_page();
     void reset_quick_actions_page();
     void reset_screenshot_settings_page();
+    void reset_saving_page();
     void reset_log_page();
     void reset_misc_page();
     void reset_translation_page();

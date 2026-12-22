@@ -31,6 +31,7 @@ class ToolSettingsManager;
 
 PageBuild create_hotkey_page(SettingsDialog *dialog);
 PageBuild create_capture_page(SettingsDialog *dialog);
+PageBuild create_saving_page(SettingsDialog *dialog);
 PageBuild create_clipboard_page(SettingsDialog *dialog);
 PageBuild create_appearance_page(SettingsDialog *dialog);
 PageBuild create_translation_page(SettingsDialog *dialog);
@@ -40,7 +41,7 @@ PageBuild create_developer_page(SettingsDialog *dialog);
 PageBuild create_about_page(SettingsDialog *dialog);
 // The quick actions group, laid out on the screenshot page.
 void add_quick_actions_group(SettingsDialog *dialog, QWidget *view, QVBoxLayout *layout);
-// The upload group (page_upload), laid out on the screenshot page: the default target, the targets and the link format.
+// The upload group (page_upload), laid out on the saving page: the default target, the targets and the link format.
 void add_upload_group(SettingsDialog *dialog, QWidget *view, QVBoxLayout *layout);
 // Builds the group again from the settings, after they were read from somewhere else (a refresh or an import).
 void refresh_upload_group(SettingsDialog *dialog);
@@ -55,8 +56,8 @@ extern const std::set<QString> TRAY_BEHAVIOR_KEYS;
 // Returns the thread moving the files, if one started.
 QThread *change_clipboard_data_location(QWidget *parent, std::function<void(const QString &)> on_changed);
 
-// page_capture: the custom recording folder under its card's title while Custom is the choice.
-void show_recording_folder(SettingsDialog *dialog);
+// page_saving: shows the folders and file name rules held by the dialog on their cards.
+void show_save_choices(SettingsDialog *dialog);
 // page_capture: opens the model manager over the screenshot page, or raises the one already open.
 // Does nothing until that page is built.
 void open_ocr_model_manager(SettingsDialog *dialog);

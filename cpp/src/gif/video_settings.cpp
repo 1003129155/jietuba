@@ -1,7 +1,5 @@
 #include "gif/video_settings.h"
 #include "settings/tool_settings.h"
-#include <QDir>
-#include <QFileInfo>
 #include <stdexcept>
 
 namespace jietuba {
@@ -34,20 +32,6 @@ void RecordingOptions::save_to_config(ToolSettingsManager *config) const {
 QString get_recording_mode(const ToolSettingsManager *config) {
     const auto mode = config->get_recording_format();
     return mode == "gif" || mode == "mp4" ? mode : QString("gif");
-}
-
-QString recording_save_folder(const ToolSettingsManager *config) {
-    const QString custom = config->get_recording_save_path();
-    return config->get_recording_save_location() == "custom" && !custom.isEmpty() ? custom : config->get_screenshot_save_path();
-}
-
-bool recording_asks_for_file(const ToolSettingsManager *config) { return config->get_recording_save_location() == "ask"; }
-
-QString first_free_path(const QString &folder, const QString &stem, const QString &ext) {
-    const QDir dir(folder);
-    QString path = dir.filePath(stem + ext);
-    for (int i = 1; QFileInfo::exists(path); ++i) path = dir.filePath(stem + "_" + QString::number(i) + ext);
-    return QDir::toNativeSeparators(path);
 }
 
 void set_recording_mode(ToolSettingsManager *config, const QString &mode) {

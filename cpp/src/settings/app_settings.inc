@@ -208,10 +208,24 @@ SETTING(video_record_system_audio, "app/video_record_system_audio", bool, true, 
 SETTING(video_record_hardware, "app/video_record_hardware", bool, true, Internal, Gen, Gen)
 SETTING(video_record_cursor, "app/video_record_cursor", bool, true, Internal, Gen, Gen)
 SETTING(recording_hide_toolbar_in_captures, "app/recording_hide_toolbar_in_captures", bool, true, Import, Gen, Gen)
-// Where recordings are saved: "screenshot" (the screenshot save folder), "ask" (MP4 asks before each recording)
-// or "custom" (recording_save_path).
+// Where recordings are saved: "screenshot" (the screenshot save folder), "ask" (each time: an MP4 before it is
+// recorded, a GIF when it is saved) or "custom" (recording_save_path). last_dir: the folder last picked when asked.
 SETTING(recording_save_location, "app/recording_save_location", QString, "screenshot", Import, Gen, Gen)
 SETTING(recording_save_path, "app/recording_save_path", QString, "", Local, Gen, Gen)
+SETTING(recording_last_dir, "app/recording_last_dir", QString, "", Local, Gen, Gen)
+// The same for exported recognition results and for clipboard text.
+SETTING(recognition_save_location, "app/recognition_save_location", QString, "ask", Import, Gen, Gen)
+SETTING(recognition_save_path, "app/recognition_save_path", QString, "", Local, Gen, Gen)
+SETTING(recognition_last_dir, "app/recognition_last_dir", QString, "", Local, Gen, Gen)
+SETTING(clipboard_save_location, "app/clipboard_save_location", QString, "ask", Import, Gen, Gen)
+SETTING(clipboard_save_path, "app/clipboard_save_path", QString, "", Local, Gen, Gen)
+SETTING(clipboard_last_dir, "app/clipboard_last_dir", QString, "", Local, Gen, Gen)
+// Pins saved without asking go to "screenshot" (the screenshot save folder) or "custom"; collages also "ask".
+// Their file dialogs share save_dialog_last_dir.
+SETTING(pin_save_location, "app/pin_save_location", QString, "screenshot", Import, Gen, Gen)
+SETTING(pin_save_path, "app/pin_save_path", QString, "", Local, Gen, Gen)
+SETTING(collage_save_location, "collage/save_location", QString, "ask", Import, Gen, Gen)
+SETTING(collage_save_path, "collage/save_path", QString, "", Local, Gen, Gen)
 SETTING(gif_fps_options, "app/gif_fps_options", QVariantList, (QVariantList{5, 10, 16, 24}), Internal, Own, None)
 SETTING(ocr_enabled, "app/ocr_enabled", bool, true, Import, Gen, Gen)
 SETTING(ocr_engine, "app/ocr_engine", QString, "auto", Import, Own, Own)

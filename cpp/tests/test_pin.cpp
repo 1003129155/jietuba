@@ -2056,6 +2056,24 @@ private slots:
         QVERIFY(alive && alive->isVisible());
     }
 
+    // Pins with a folder of their own are quick-saved there.
+    void quickSaveUsesThePinsOwnFolder() {
+        const QDir own(dir_.filePath("own-pins"));
+        config_->set_screenshot_save_path(dir_.filePath("captures"));
+        config_->set_pin_save_location("custom");
+        config_->set_pin_save_path(own.path());
+        const auto restore = qScopeGuard([this] {
+            config_->set_pin_save_location("screenshot");
+            config_->set_pin_save_path(QString());
+        });
+        const int captures = QDir(dir_.filePath("captures")).entryList(QDir::Files).size();
+        make_pin(QSize(120, 80))->quick_save_image();
+        QTRY_COMPARE(own.entryList(QDir::Files).size(), 1);
+        QCOMPARE(QDir(dir_.filePath("captures")).entryList(QDir::Files).size(), captures);
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (qobject_cast<Toast *>(widget)) widget->close();
+    }
+
     // As the capture's quick save: the image without the annotations goes beside, and only while they show.
     void anAnnotatedPinQuickSaveKeepsTheOriginalBeside() {
         const QDir folder(dir_.filePath("annotated"));
@@ -4651,8 +4669,9 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(pin->is_closed(), QApplication::doubleClickInterval() + 1000);
     }
 
-    // With the classic dialog, saving asks for a file, starting in the save folder; without an extension the
-    // chosen filter decides the format. The save window writes the pin image too. Copying goes to the clipboard.
+    // With the classic dialog, saving asks for a file, starting in the folder last picked for an image, or in the save
+    // folder before there is one; without an extension the chosen filter decides the format. The save window writes the
+    // pin image too. Copying goes to the clipboard.
     void savingAndCopyingThePinImage() {
         QTemporaryDir out;
         QString opened_in;
@@ -4691,9 +4710,14 @@ private slots:
             });
             timer->start(50);
         };
+        // The save window above wrote to this folder.
         answer({}, {});
         pin->save_image();
         QVERIFY(QDir(out.path()).entryList(QDir::Files).isEmpty());
+        QCOMPARE(QDir(opened_in), QDir(out.path()));
+        config_->set_save_dialog_last_dir({});
+        answer({}, {});
+        pin->save_image();
         QCOMPARE(QDir(opened_in), QDir(save_folder));
         QVERIFY(QFileInfo(save_folder).isDir());
         answer("plain", "BMP (*.bmp)");
@@ -4701,6 +4725,7 @@ private slots:
         QCOMPARE(QImageReader(out.filePath("plain.bmp")).size(), QSize(120, 80));
         answer("typed.png", "BMP (*.bmp)");
         pin->save_image();
+        QCOMPARE(QDir(opened_in), QDir(out.path()));
         QCOMPARE(QImageReader(out.filePath("typed.png")).format(), QByteArray("png"));
         pin->copy_to_clipboard();
         QVERIFY(wait_for_clipboard_writes(10.0));

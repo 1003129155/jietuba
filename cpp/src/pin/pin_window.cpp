@@ -11,6 +11,7 @@
 #include "core/platform_utils.h"
 #include "core/qt_utils.h"
 #include "core/save.h"
+#include "core/save_locations.h"
 #include "core/file_names.h"
 #include "core/shortcut_manager.h"
 #include "core/theme.h"
@@ -1529,7 +1530,7 @@ void PinWindow::save_image() {
             QImage image;
             with_edit_paused([this, &image] { image = get_current_image(); });
             const auto base_name = file_names::stem(*(config_manager ? config_manager : get_tool_settings_manager()), file_names::Pin);
-            const auto [outcome, path] = SaveImageDialog::run(this, image, base_name, config_manager);
+            const auto [outcome, path] = SaveImageDialog::run(this, image, base_name, config_manager, save_locations::Pin);
             if (outcome == SaveImageDialog::Outcome::SAVED) log_info(T("保存成功: {file_path}", {{"file_path", path}}), "PinWindow");
             if (outcome != SaveImageDialog::Outcome::CLASSIC) return;
         }
@@ -1568,7 +1569,7 @@ void PinWindow::quick_save_image() {
         const auto &source = animation_->source();
         std::optional<QString> path;
         try {
-            path = SaveService(config).reserve_save_path(config.get_screenshot_save_path(), "pinned", {}, QString::fromLatin1(source.format));
+            path = SaveService(config).reserve_save_path(save_locations::folder(config, save_locations::Pin), "pinned", {}, QString::fromLatin1(source.format));
         } catch (const std::exception &) {
         }
         const bool copied = path && SaveService::copy_animation_file(source.path(), *path);
@@ -1584,7 +1585,7 @@ void PinWindow::quick_save_image() {
             if (annotations_shown() && config.get_screenshot_save_original_enabled()) original = get_current_image(true);
         });
         const SaveService save_service(config);
-        const auto [success, path] = save_service.save_qimage(image, config.get_screenshot_save_path(), "pinned", {}, config.get_screenshot_format(), save_service.options());
+        const auto [success, path] = save_service.save_qimage(image, save_locations::folder(config, save_locations::Pin), "pinned", {}, config.get_screenshot_format(), save_service.options());
         if (success) save_service.save_original_beside(original, *path);
         report(success, path);
     });
@@ -1594,7 +1595,7 @@ void PinWindow::save_image_with_system_dialog() {
     const auto fmt = (config_manager ? config_manager->get_screenshot_format() : QString("PNG")).toLower();
     const auto default_name = file_names::stem(*(config_manager ? config_manager : get_tool_settings_manager()), file_names::Pin) + "." + fmt;
     const SaveService save_service(config_manager ? *config_manager : *get_tool_settings_manager());
-    auto [file_path, selected_filter] = get_save_file_name(this, pin_tr("Save Pin Image"), save_service.suggest_path(default_name), "PNG (*.png);;JPG (*.jpg);;BMP (*.bmp);;WebP (*.webp);;PDF (*.pdf)");
+    auto [file_path, selected_filter] = get_save_file_name(this, pin_tr("Save Pin Image"), save_service.suggest_path(default_name, save_locations::Pin), "PNG (*.png);;JPG (*.jpg);;BMP (*.bmp);;WebP (*.webp);;PDF (*.pdf)");
     if (file_path.isEmpty()) return;
     const auto ext = QFileInfo(file_path).suffix();
     QString image_format;
@@ -1606,6 +1607,7 @@ void PinWindow::save_image_with_system_dialog() {
         image_format = match.hasMatch() ? match.captured(1).toUpper() : QString("PNG");
         file_path = file_path + "." + image_format.toLower();
     }
+    save_locations::remember_file(save_service.config_manager, save_locations::Pin, file_path);
     const auto options = save_service.options();
     when_pixels_ready([this, file_path, image_format, options] {
         with_edit_paused([this, file_path, image_format, options] {
@@ -1623,9 +1625,10 @@ void PinWindow::save_animation() {
     if (name.isEmpty()) name = file_names::stem(*(config_manager ? config_manager : get_tool_settings_manager()), file_names::Pin) + "." + suffix;
     const SaveService save_service(config_manager ? *config_manager : *get_tool_settings_manager());
     auto [file_path, selected_filter] =
-        get_save_file_name(this, pin_tr("Save Animation"), save_service.suggest_path(name), QString("%1 (*.%2)").arg(suffix.toUpper(), suffix));
+        get_save_file_name(this, pin_tr("Save Animation"), save_service.suggest_path(name, save_locations::Pin), QString("%1 (*.%2)").arg(suffix.toUpper(), suffix));
     if (file_path.isEmpty()) return;
     if (QFileInfo(file_path).suffix().isEmpty()) file_path += "." + suffix;
+    save_locations::remember_file(save_service.config_manager, save_locations::Pin, file_path);
     if (SaveService::copy_animation_file(source.path(), file_path)) log_info(T("保存成功: {file_path}", {{"file_path", file_path}}), "PinWindow");
     else log_error(T("保存失败: {file_path}", {{"file_path", file_path}}), "PinWindow");
 }

@@ -18,10 +18,13 @@
 #include "clipboard/ui/widgets/reorder_list.h"
 #include "clipboard/ui/windows/pin_window.h"
 #include "core/clipboard_utils.h"
+#include "core/file_names.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
+#include "core/save_locations.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
+#include "settings/tool_settings.h"
 #include "ui/dialogs.h"
 #include "ui/fluent_lite/buttons.h"
 #include "ui/fluent_lite/inputs.h"
@@ -1503,8 +1506,15 @@ void ManageDialog::on_delete_clicked() {
 
 void ManageDialog::export_to_csv() {
     // Plain text items only.
-    const auto [file_path, filter] = get_save_file_name(this, tr_text("Export to CSV"), "clipboard_export.csv", "CSV Files (*.csv);;All Files (*)");
-    if (file_path.isEmpty()) return;
+    auto &config = *get_tool_settings_manager();
+    const QString stem = file_names::stem(config, file_names::ClipboardExport);
+    QString file_path = save_locations::direct_path(config, save_locations::Clipboard, stem, ".csv");
+    const bool asked = file_path.isEmpty();
+    if (asked) {
+        const QString suggested = QDir(save_locations::dialog_folder(config, save_locations::Clipboard)).filePath(stem + ".csv");
+        file_path = get_save_file_name(this, tr_text("Export to CSV"), suggested, "CSV Files (*.csv);;All Files (*)").first;
+        if (file_path.isEmpty()) return;
+    }
     try {
         const auto rows = collect_text_export_rows(*manager);
         QString encoding = "utf-8-sig";
@@ -1513,7 +1523,9 @@ void ManageDialog::export_to_csv() {
             if (!chosen.isEmpty()) encoding = chosen;
         }
         write_csv_rows(file_path, {tr_text("Group"), tr_text("Content"), tr_text("Title")}, rows, encoding);
-        show_info_dialog(this, tr_text("Export Successful"), tr_text("Exported {count} items to CSV file.").replace("{count}", QString::number(rows.size())));
+        if (asked) save_locations::remember_file(config, save_locations::Clipboard, file_path);
+        show_info_dialog(this, tr_text("Export Successful"),
+                         tr_text("Exported {count} items to {file}.").replace("{count}", QString::number(rows.size())).replace("{file}", QDir::toNativeSeparators(file_path)));
     } catch (const std::exception &e) {
         show_warning_dialog(this, tr_text("Export Failed"), tr_text("Failed to export: {error}").replace("{error}", QString::fromUtf8(e.what())));
     }

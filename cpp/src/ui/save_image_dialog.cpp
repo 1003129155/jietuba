@@ -3,6 +3,7 @@
 #include "core/logger.h"
 #include "core/platform_utils.h"
 #include "core/save.h"
+#include "core/save_locations.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
 #include "settings/tool_settings.h"
@@ -49,9 +50,6 @@
 namespace jietuba {
 namespace {
 QString tr_text(const char *text) { return i18n_tr(text, "SaveImageDialog"); }
-
-// What a save takes from the settings rather than from the dialog, whose quality is its own.
-bool same_from_settings(const SaveOptions &a, const SaveOptions &b) { return a.png == b.png && a.pdf_page == b.pdf_page && a.pdf_dpi == b.pdf_dpi; }
 
 // (stored value, label); the stored value is SaveService's format name.
 const std::vector<std::pair<QString, QString>> &FORMATS() {
@@ -155,6 +153,14 @@ int confirm(QWidget *parent, const QString &title, const QString &message) {
 }
 }
 
+std::vector<std::pair<QString, QVariant>> png_compression_choices() {
+    return {{tr_text("Low (Faster)"), "low"}, {tr_text("Medium"), "medium"}, {tr_text("High (Smaller)"), "high"}};
+}
+
+std::vector<std::pair<QString, QVariant>> pdf_page_size_choices() {
+    return {{tr_text("Image Size"), "image"}, {tr_text("A4 Portrait"), "a4_portrait"}, {tr_text("A4 Landscape"), "a4_landscape"}};
+}
+
 bool use_modern_save_dialog(ToolSettingsManager *config) {
     if (!config) config = get_tool_settings_manager();
     return config->get_save_dialog_style() != "classic";
@@ -173,8 +179,10 @@ void save_image_interactively(QWidget *parent, const QImage &image, const QStrin
     if (file_path.isEmpty()) return;
     const auto image_format = SaveService::format_from_save_path(file_path, selected_filter);
     if (QFileInfo(file_path).suffix().isEmpty()) file_path = file_path + "." + image_format.toLower();
-    if (SaveService::save_qimage_to_path(image, file_path, image_format, service->options())) log_info(T("已保存到: {file_path}", {{"file_path", file_path}}), "Action");
-    else show_warning_dialog(parent, i18n_tr("Save Failed", "ActionTools"), file_path);
+    if (SaveService::save_qimage_to_path(image, file_path, image_format, service->options())) {
+        save_locations::remember_file(service->config_manager, save_locations::Image, file_path);
+        log_info(T("已保存到: {file_path}", {{"file_path", file_path}}), "Action");
+    } else show_warning_dialog(parent, i18n_tr("Save Failed", "ActionTools"), file_path);
 }
 
 bool same_folder(const QString &a, const QString &b) { return normalized_folder(a).compare(normalized_folder(b), Qt::CaseInsensitive) == 0; }
@@ -666,8 +674,8 @@ void SavePreviewView::mouseReleaseEvent(QMouseEvent *event) {
 
 void SavePreviewView::mouseDoubleClickEvent(QMouseEvent *) { fit(); }
 
-SaveImageDialog::SaveImageDialog(const QImage &image, const QString &base_name, ToolSettingsManager *config, QWidget *parent)
-    : FrostedFramelessDialog(parent), image_(image), config_(config ? config : get_tool_settings_manager()), size_(image.size()) {
+SaveImageDialog::SaveImageDialog(const QImage &image, const QString &base_name, ToolSettingsManager *config, QWidget *parent, save_locations::Kind kind)
+    : FrostedFramelessDialog(parent), image_(image), config_(config ? config : get_tool_settings_manager()), kind_(kind), size_(image.size()) {
     scale_dialog_font(*this);
     auto *title_bar = new FluentTitleBar(this);
     configure_dialog_control(*title_bar);
@@ -722,10 +730,7 @@ SaveImageDialog::SaveImageDialog(const QImage &image, const QString &base_name, 
     directory_row->setSpacing(dialog_scaled(8));
     directory_edit = new LineEdit(panel_, false);
     directory_edit->setObjectName("field");
-    QString directory = config_->get_save_dialog_last_dir();
-    if (directory.isEmpty() || !ToolSettingsManager::is_absolute_save_path(directory) || !QFileInfo(directory).isDir())
-        directory = config_->get_screenshot_save_path();
-    directory_edit->setText(QDir::toNativeSeparators(directory));
+    directory_edit->setText(QDir::toNativeSeparators(save_locations::start_folder(*config_, kind_)));
     directory_edit->setCursorPosition(0);
     change_button = new PushButton(tr_text("Change"), panel_);
     change_button->setFixedWidth(dialog_scaled(78));
@@ -831,6 +836,18 @@ SaveImageDialog::SaveImageDialog(const QImage &image, const QString &base_name, 
     lossless_hint->setObjectName("hint");
     lossless_hint->setWordWrap(true);
     size_block->addWidget(lossless_hint);
+
+    const auto choice_block = [this, &block](const char *title, QWidget *&widget, const std::vector<std::pair<QString, QVariant>> &choices, const QString &current) {
+        auto *layout = block(title, &widget);
+        auto *combo = new ComboBox(widget);
+        for (const auto &[label, value] : choices) combo->addItem(label, value);
+        combo->setCurrentIndex(std::max(0, combo->findData(current)));
+        connect(combo, &QComboBox::currentIndexChanged, this, &SaveImageDialog::schedule_encode);
+        layout->addWidget(combo);
+        return combo;
+    };
+    png_combo = choice_block("PNG Compression", png_block, png_compression_choices(), config_->get_png_compression());
+    pdf_combo = choice_block("PDF Page Size", pdf_block, pdf_page_size_choices(), config_->get_pdf_page_size());
 
     auto *quality = block("Quality", &quality_block);
     auto *quality_row = new QHBoxLayout;
@@ -980,14 +997,15 @@ SaveImageDialog::SaveImageDialog(const QImage &image, const QString &base_name, 
     encode_timer_.start(0);
 }
 
-std::pair<SaveImageDialog::Outcome, QString> SaveImageDialog::run(QWidget *parent, const QImage &image, const QString &base_name, ToolSettingsManager *config) {
+std::pair<SaveImageDialog::Outcome, QString> SaveImageDialog::run(QWidget *parent, const QImage &image, const QString &base_name, ToolSettingsManager *config,
+                                                                   save_locations::Kind kind) {
     if (image.isNull()) {
         show_warning_dialog(parent, tr_text("Save Failed"), tr_text("There is no image to save."));
         return {Outcome::CANCELLED, {}};
     }
     // After the dialog: the window it was opened from has often closed, and trimmed, while this one was still up.
     const auto trim = qScopeGuard([] { request_trim_working_set(); });
-    GuardedDialog<SaveImageDialog> guarded(image, base_name, config, parent);
+    GuardedDialog<SaveImageDialog> guarded(image, base_name, config, parent, kind);
     auto *dialog = guarded.get();
     // With no window to belong to it would open behind whatever the user is looking at.
     if (!parent) QTimer::singleShot(0, dialog, [dialog] {
@@ -1015,8 +1033,10 @@ QString SaveImageDialog::current_format() const { return format_combo->currentDa
 int SaveImageDialog::current_quality() const { return quality_slider->value(); }
 
 SaveOptions SaveImageDialog::current_options() const {
-    auto options = SaveOptions::from_settings(*config_);
+    SaveOptions options;
     options.quality = current_quality();
+    options.png = SaveOptions::png_level(png_combo->currentData().toString());
+    options.pdf_page = SaveOptions::pdf_page_size(pdf_combo->currentData().toString());
     return options;
 }
 
@@ -1038,20 +1058,21 @@ QString SaveImageDialog::target_path() const {
 }
 
 void SaveImageDialog::on_format_changed() {
-    update_quality_controls();
+    update_format_controls();
     schedule_encode();
 }
 
-void SaveImageDialog::update_quality_controls() {
+void SaveImageDialog::update_format_controls() {
     const auto format = current_format();
     const bool has_quality = SaveService::format_has_quality(format);
-    quality_block->setVisible(has_quality);
-    lossless_hint->setVisible(!has_quality);
+    // Those to show come last, so the panel never holds two at once and does not grow for a moment.
+    std::pair<QWidget *, bool> blocks[] = {{quality_block, has_quality}, {png_block, format == "PNG"}, {pdf_block, format == "PDF"}, {lossless_hint, format == "BMP"}};
+    for (const bool shown : {false, true})
+        for (const auto &[widget, applies] : blocks)
+            if (applies == shown) widget->setVisible(shown);
     quality_slider->setEnabled(!size_limit_check->isChecked());
     if (!has_quality) size_limit_hint->hide();
-    if (!has_quality)
-        lossless_hint->setText(format == "PDF" ? tr_text("PDF has no quality setting.")
-                                               : tr_text("%1 format is lossless and does not support quality adjustment.").arg(format));
+    lossless_hint->setText(tr_text("%1 format is lossless and does not support quality adjustment.").arg(format));
     update_view_mode();
 }
 
@@ -1133,7 +1154,6 @@ void SaveImageDialog::schedule_encode() {
 
 SaveImageDialog::Encoded SaveImageDialog::encode(const QImage &image, const QSize &size, const QString &format, const SaveOptions &options, qint64 limit_bytes) {
     Encoded result;
-    result.options = options;
     result.scaled = SaveService::scale_for_save(image, size);
     QByteArray bytes;
     if (limit_bytes > 0) {
@@ -1180,7 +1200,6 @@ void SaveImageDialog::on_encoded(int generation, const Encoded &result) {
         preview->set_loading(false);
         encoded_bytes_ = result.bytes;
         encoded_file_ = result.file;
-        encoded_options_ = result.options;
         if (result.quality > 0) {
             updating_quality_ = true;
             quality_slider->setValue(result.quality);
@@ -1226,7 +1245,7 @@ void SaveImageDialog::choose_directory() {
 void SaveImageDialog::switch_to_classic() {
     if (!show_confirm_dialog(this, tr_text("Use Classic Dialog"),
                              tr_text("Use the system Save As dialog for this and every later image save? "
-                                     "You can change this back in Settings > Screenshot > Save Dialog.")))
+                                     "You can change this back in Settings > Saving > Save Dialog.")))
         return;
     config_->set_save_dialog_style("classic");
     classic_ = true;
@@ -1246,8 +1265,6 @@ void SaveImageDialog::accept_save() {
         !show_confirm_dialog(this, tr_text("Replace File"), tr_text("%1 already exists.\nReplace it?").arg(QFileInfo(path).fileName())))
         return;
     saving_path_ = path;
-    // The PNG level and the PDF page come from the settings, which may have changed since that encode.
-    if (!encoded_file_.isEmpty() && !same_from_settings(encoded_options_, current_options())) schedule_encode();
     if (!encoded_file_.isEmpty()) {
         write_save();
         return;
@@ -1271,8 +1288,10 @@ void SaveImageDialog::write_save() {
         show_warning_dialog(this, tr_text("Save Failed"), QDir::toNativeSeparators(saving_path_));
         return;
     }
-    config_->set_save_dialog_last_dir(QDir::toNativeSeparators(QFileInfo(saving_path_).absolutePath()));
+    save_locations::remember_file(*config_, kind_, saving_path_);
     config_->set_save_dialog_format(current_format());
+    if (current_format() == "PNG") config_->set_png_compression(png_combo->currentData().toString());
+    if (current_format() == "PDF") config_->set_pdf_page_size(pdf_combo->currentData().toString());
     // A fitted quality is not the user's choice for the next save.
     if (size_limit_bytes() <= 0) config_->set_save_dialog_quality(current_quality());
     saved_path_ = QDir::toNativeSeparators(saving_path_);

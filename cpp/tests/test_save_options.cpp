@@ -1,5 +1,6 @@
 #include "core/clipboard_utils.h"
 #include "core/save.h"
+#include "core/save_locations.h"
 #include "settings/tool_settings.h"
 #include <QCoreApplication>
 #include <QBuffer>
@@ -710,6 +711,94 @@ private slots:
         path = only_file(dir_.filePath("shots"));
         QVERIFY(path.endsWith(".pdf"));
         QCOMPARE(page_sizes(file_bytes(path)), QList<QSizeF>{QSizeF(842, 595)});
+    }
+
+    // Pins and recordings go to the screenshots' folder and the rest is asked for, until the settings say otherwise;
+    // a folder that cannot be written to is asked for as well.
+    void filesGoWhereTheirSettingSays() {
+        using namespace save_locations;
+        const QString shots = dir_.filePath("shots");
+        const QString custom = dir_.filePath("custom");
+        const auto same = [](const QString &path, const QString &expected) { return QDir::cleanPath(QDir::fromNativeSeparators(path)) == QDir::cleanPath(expected); };
+        QVERIFY(!asks(*config_, Image) && !asks(*config_, Pin) && !asks(*config_, Recording));
+        QVERIFY(asks(*config_, Collage) && asks(*config_, Recognition) && asks(*config_, Clipboard));
+        QVERIFY(same(direct_path(*config_, Recording, "clip", ".gif"), shots + "/clip.gif"));
+        QVERIFY(QFileInfo(shots).isDir());
+        QCOMPARE(direct_path(*config_, Recognition, "text", ".pdf"), QString());
+
+        config_->set_recognition_save_location("custom");
+        // Custom without a folder, as an imported setting can be, keeps to the image folder.
+        QVERIFY(same(folder(*config_, Recognition), shots));
+        config_->set_recognition_save_path(custom);
+        QVERIFY(same(folder(*config_, Recognition), custom));
+        QVERIFY(same(folder(*config_, Recording), shots));
+        QVERIFY(same(direct_path(*config_, Recognition, "text", ".pdf"), custom + "/text.pdf"));
+        for (const char *name : {"text.pdf", "text_1.pdf"}) {
+            QFile file(QDir(custom).filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        QVERIFY(same(direct_path(*config_, Recognition, "text", ".pdf"), custom + "/text_2.pdf"));
+        QVERIFY(same(direct_path(*config_, Recognition, "text", ".csv"), custom + "/text.csv"));
+
+        // A file where the folder should be.
+        config_->set_recognition_save_path(custom + "/text.pdf");
+        QCOMPARE(direct_path(*config_, Recognition, "text", ".pdf"), QString());
+        QCOMPARE(dialog_folder(*config_, Recognition), QDir::homePath());
+    }
+
+    // Each kind remembers the folder last picked for it, and only while that folder exists.
+    void dialogsStartInTheFolderLastPicked() {
+        using namespace save_locations;
+        const auto same = [](const QString &path, const QString &expected) { return QDir::cleanPath(QDir::fromNativeSeparators(path)) == QDir::cleanPath(expected); };
+        const QString shots = dir_.filePath("shots");
+        const Kind kinds[] = {Image, Recording, Recognition, Clipboard};
+        for (const Kind kind : kinds) QVERIFY(same(dialog_folder(*config_, kind), shots));
+        for (const Kind kind : kinds) {
+            const QString picked = dir_.filePath(QString("picked_%1").arg(int(kind)));
+            QVERIFY(QDir().mkpath(picked));
+            remember_file(*config_, kind, picked + "/file.any");
+        }
+        for (const Kind kind : kinds) QVERIFY(same(dialog_folder(*config_, kind), dir_.filePath(QString("picked_%1").arg(int(kind)))));
+        QVERIFY(same(SaveService(*config_).suggest_path("shot.png"), dir_.filePath("picked_0/shot.png")));
+        // Where files go without asking does not follow it.
+        QVERIFY(same(folder(*config_, Image), shots) && same(folder(*config_, Recording), shots));
+        QVERIFY(QDir(dir_.filePath(QString("picked_%1").arg(int(Recording)))).removeRecursively());
+        QVERIFY(same(dialog_folder(*config_, Recording), shots));
+    }
+
+    // Pins and collages are images: their dialogs start where images were last saved. With a folder of its own a kind
+    // always starts there, and saving it does not move the others.
+    void pinsAndCollagesShareTheImagesLastFolder() {
+        using namespace save_locations;
+        const auto same = [](const QString &path, const QString &expected) { return QDir::cleanPath(QDir::fromNativeSeparators(path)) == QDir::cleanPath(expected); };
+        const QString last = dir_.filePath("last");
+        const QString own = dir_.filePath("own");
+        QVERIFY(QDir().mkpath(last));
+        remember_file(*config_, Collage, last + "/a.png");
+        for (const Kind kind : {Image, Pin, Collage}) QVERIFY(same(dialog_folder(*config_, kind), last));
+        config_->set_pin_save_location("custom");
+        config_->set_pin_save_path(own);
+        QVERIFY(same(folder(*config_, Pin), own));
+        QVERIFY(same(dialog_folder(*config_, Pin), own));
+        remember_file(*config_, Pin, dir_.filePath("elsewhere/b.png"));
+        for (const Kind kind : {Image, Collage}) QVERIFY(same(dialog_folder(*config_, kind), last));
+        QVERIFY(same(SaveService(*config_).suggest_path("pin.png", Pin), own + "/pin.png"));
+        QVERIFY(same(SaveService(*config_).suggest_path("shot.png"), last + "/shot.png"));
+    }
+
+    // A pin saved as it is made goes to the pins' folder, a finished screenshot to its own.
+    void anAutoSavedPinGoesToThePinsFolder() {
+        const QString own = dir_.filePath("pins");
+        config_->set_pin_save_location("custom");
+        config_->set_pin_save_path(own);
+        config_->set_screenshot_save_enabled(true);
+        config_->set_screenshot_pin_save_enabled(true);
+        for (const char *trigger : {"pin", "capture"}) {
+            const auto delivery = deliver_screenshot(screenshot_like(), config_, false, trigger);
+            QVERIFY(delivery && delivery->join(10.0));
+        }
+        QCOMPARE(QDir(own).entryList(QDir::Files).size(), 1);
+        QCOMPARE(QDir(dir_.filePath("shots")).entryList(QDir::Files).size(), 1);
     }
 };
 

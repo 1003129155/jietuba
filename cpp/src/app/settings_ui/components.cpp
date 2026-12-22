@@ -51,6 +51,21 @@ SwitchSettingCard *add_switch_card(SettingsDialog *dialog, SettingsCardGroup *gr
     return card;
 }
 
+SwitchSettingCard *add_attr_switch_card(SettingsDialog *dialog, SettingsCardGroup *grp, FluentIcon icon, const char *title, const char *desc, bool checked,
+                                        const QString &attr, void (ToolSettingsManager::*changed)(bool)) {
+    auto *card = new SwitchSettingCard(icon, dialog->tr_text(title), dialog->tr_text(desc), grp);
+    card->setChecked(checked);
+    dialog->set_attr(attr, card);
+    grp->addSettingCard(card);
+    // A change made elsewhere moves this card and its saved state only: a pending save neither undoes it nor drops other edits.
+    if (changed) QObject::connect(dialog->config_manager, changed, card, [dialog, card, attr](bool on) {
+        const QSignalBlocker blocker(card);
+        card->setChecked(on);
+        dialog->update_snapshot(attr, on);
+    });
+    return card;
+}
+
 ComboBox *add_combo_card(SettingsDialog *dialog, SettingsCardGroup *grp, FluentIcon icon, const char *title, const char *content, const QString &attr,
                          const std::vector<std::pair<QString, QVariant>> &items, const QVariant &current) {
     auto *card = new SettingCard(icon, dialog->tr_text(title), content ? dialog->tr_text(content) : QString(), grp);

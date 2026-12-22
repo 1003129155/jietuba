@@ -140,10 +140,6 @@
         <translation>スマート選択</translation>
     </message>
     <message>
-        <source>Image Saving</source>
-        <translation>画像の保存</translation>
-    </message>
-    <message>
         <source>Text Recognition</source>
         <translation>文字認識</translation>
     </message>
@@ -621,48 +617,12 @@ Replace it?</source>
         <translation>ファイルパスしか認識しないツール（一部のターミナルアプリなど）でもスクリーンショットを貼り付けられるようになります。自動保存したときだけ有効です。</translation>
     </message>
     <message>
-        <source>Auto-save</source>
-        <translation>自動保存</translation>
-    </message>
-    <message>
-        <source>Screenshots are saved to the save folder automatically when the actions below finish.</source>
-        <translation>以下の操作が終わったとき、スクリーンショットを保存フォルダに自動で保存します。</translation>
-    </message>
-    <message>
-        <source>When a Screenshot Is Done</source>
-        <translation>スクリーンショット完了時</translation>
-    </message>
-    <message>
-        <source>Saves when a screenshot is finished, including confirming a screenshot, long screenshots, global mouse shortcut screenshots, and more.</source>
-        <translation>スクリーンショットを完了したときに自動保存します。スクリーンショットの確定、スクロールキャプチャ、グローバルマウスショートカットでのスクリーンショットなどを含みます。</translation>
-    </message>
-    <message>
-        <source>When a Pinned Image Is Created</source>
-        <translation>ピン留め時</translation>
-    </message>
-    <message>
-        <source>Saves when a selected region becomes a pinned image, including regular pins, global mouse shortcut pins, long screenshot pins, and more.</source>
-        <translation>選択した範囲をピン留めしたときに自動保存します。通常のピン留め、グローバルマウスショートカットでのピン留め、スクロールキャプチャのピン留めなどを含みます。</translation>
-    </message>
-    <message>
         <source>Also Save the Original</source>
         <translation>元画像も保存</translation>
     </message>
     <message>
-        <source>When a screenshot with annotations (including mosaic) or a watermark is saved to the save folder, a copy without them is saved too.</source>
-        <translation>注釈（モザイクを含む）や透かしを加えたスクリーンショットを保存フォルダーに保存すると、それらのない元画像も保存します。</translation>
-    </message>
-    <message>
-        <source>Save Folder</source>
-        <translation>保存フォルダ</translation>
-    </message>
-    <message>
         <source>Save Format:</source>
         <translation>保存形式：</translation>
-    </message>
-    <message>
-        <source>File format for auto-saved screenshots.</source>
-        <translation>自動保存するファイル形式。</translation>
     </message>
     <message>
         <source>Save Quality:</source>
@@ -673,20 +633,8 @@ Replace it?</source>
         <translation>圧縮品質（1-100）。JPG と WebP にのみ影響します。</translation>
     </message>
     <message>
-        <source>💡 Hint: Even with auto-save off, it will be copied to clipboard.</source>
-        <translation>💡 ヒント：自動保存をオフにしても、クリップボードにコピーされます。</translation>
-    </message>
-    <message>
         <source>Select Screenshot Save Folder</source>
         <translation>スクリーンショットの保存フォルダを選択</translation>
-    </message>
-    <message>
-        <source>Save Location</source>
-        <translation>保存場所</translation>
-    </message>
-    <message>
-        <source>Same as Images</source>
-        <translation>画像の保存先と同じ</translation>
     </message>
     <message>
         <source>Ask Every Time</source>
@@ -695,10 +643,6 @@ Replace it?</source>
     <message>
         <source>Custom…</source>
         <translation>カスタム…</translation>
-    </message>
-    <message>
-        <source>Select Recording Save Folder</source>
-        <translation>録画の保存フォルダを選択</translation>
     </message>
     
     <!-- OCR Page -->
@@ -1796,18 +1740,6 @@ Replace it?</source>
         <translation>QR コード / バーコードをスキャン</translation>
     </message>
     <message>
-        <source>File Name Settings</source>
-        <translation>ファイル名の設定</translation>
-    </message>
-    <message>
-        <source>Set file names for screenshots, long screenshots, GIFs and videos.</source>
-        <translation>スクリーンショット、スクロールキャプチャ、GIF、動画の保存名を設定します。</translation>
-    </message>
-    <message>
-        <source>Configure</source>
-        <translation>設定</translation>
-    </message>
-    <message>
         <source>File Explorer</source>
         <translation>エクスプローラー</translation>
     </message>
@@ -1835,6 +1767,37 @@ Replace it?</source>
         <source>Collage</source>
         <translation>コラージュ</translation>
     </message>
+    <message><source>Saving</source><translation>保存</translation></message>
+    <message><source>Save folder, formats, file names, auto-save and upload.</source><translation>保存場所、形式、ファイル名、自動保存、アップロードの設定です。</translation></message>
+    <message><source>Save To</source><translation>保存先</translation></message>
+    <message><source>Screenshot File Name</source><translation>スクリーンショットのファイル名</translation></message>
+    <message><source>Long Screenshot File Name</source><translation>スクロールキャプチャのファイル名</translation></message>
+    <message><source>File Name</source><translation>ファイル名</translation></message>
+    <message><source>GIF File Name</source><translation>GIF のファイル名</translation></message>
+    <message><source>MP4 File Name</source><translation>MP4 のファイル名</translation></message>
+    <message><source>Image Format</source><translation>画像の形式</translation></message>
+    <message><source>For images saved without the save window.</source><translation>保存ウィンドウを開かずに保存する画像に使います。</translation></message>
+    <message><source>Auto-save Finished Screenshots</source><translation>スクリーンショット完了時に自動保存</translation></message>
+    <message><source>Confirmed screenshots, long screenshots, global mouse shortcut screenshots and more.</source><translation>確定したもの、スクロールキャプチャ、グローバルマウスショートカットでの撮影など。</translation></message>
+    <message><source>Saves another copy without the annotations or watermark when there are any.</source><translation>注釈や透かしを加えたとき、それらのない元画像も保存します。</translation></message>
+    <message><source>Original Suffix</source><translation>元画像の接尾辞</translation></message>
+    <message><source>Auto-save New Pins</source><translation>ピン留め時に自動保存</translation></message>
+    <message><source>Regular pins, global mouse shortcut pins, long screenshot pins and more.</source><translation>通常のピン留め、グローバルマウスショートカットやスクロールキャプチャのピン留めなど。</translation></message>
+    <message><source>You choose where each time.</source><translation>保存するたびに場所を選びます。</translation></message>
+    <message><source>Same as Screenshots</source><translation>スクリーンショットと同じ</translation></message>
+    <message><source>Select Save Folder</source><translation>保存フォルダを選択</translation></message>
+    <message><source>Recognition Results</source><translation>認識結果</translation></message>
+    <message><source>Insert Variable</source><translation>変数を挿入</translation></message>
+    <message><source>Date and Time</source><translation>日時</translation></message>
+    <message><source>Milliseconds</source><translation>ミリ秒</translation></message>
+    <message><source>Scroll Direction</source><translation>スクロール方向</translation></message>
+    <message><source>Enter a file name.</source><translation>ファイル名を入力してください。</translation></message>
+    <message><source>Too long: 120 characters at most.</source><translation>長すぎます（120 文字以内）。</translation></message>
+    <message><source>These cannot be used: \ / : * ? " &lt; &gt; |</source><translation>使えない文字：\ / : * ? " &lt; &gt; |</translation></message>
+    <message><source>It cannot end with a dot or a space.</source><translation>末尾にピリオドや空白は使えません。</translation></message>
+    <message><source>Unknown variable in { }.</source><translation>{ } の変数が見つかりません。</translation></message>
+    <message><source>The extension is added by itself.</source><translation>拡張子は自動で付きます。</translation></message>
+    <message><source>Windows reserves this name.</source><translation>Windows の予約名です。</translation></message>
 </context>
 
 <context>
@@ -3976,8 +3939,8 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>エクスポート成功</translation>
     </message>
     <message>
-        <source>Exported {count} items to CSV file.</source>
-        <translation>{count} 件のアイテムをCSVファイルにエクスポートしました。</translation>
+        <source>Exported {count} items to {file}.</source>
+        <translation>{count} 件の項目を {file} にエクスポートしました。</translation>
     </message>
     <message>
         <source>Export Failed</source>
@@ -4351,10 +4314,6 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>Longer text wraps onto at most this many lines</source>
         <translation>長いテキストを折り返して表示する最大の行数</translation>
-    </message>
-    <message>
-        <source>Image Size</source>
-        <translation>画像サイズ</translation>
     </message>
     <message>
         <source>Size of image thumbnails in the list</source>
@@ -5731,7 +5690,6 @@ SOFTWARE.</translation></message>
     <!-- ログページ -->
     <!-- 翻訳ページ -->
     <!-- 変更された文字列（新バージョン）-->
-    <message><source>Save Format</source><translation>保存形式</translation></message>
     <message><source>OCR</source><translation>OCR</translation></message>
 </context>
 
@@ -7629,48 +7587,20 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>PNG 圧縮</translation>
     </message>
     <message>
-        <source>A higher level makes smaller PNG files and saves more slowly.</source>
-        <translation>レベルが高いほど PNG ファイルは小さくなり、保存は遅くなります。</translation>
-    </message>
-    <message>
-        <source>Low (Faster)</source>
-        <translation>低（高速）</translation>
-    </message>
-    <message>
-        <source>High (Smaller)</source>
-        <translation>高（軽量）</translation>
-    </message>
-    <message>
         <source>PDF Page Size</source>
         <translation>PDF のページサイズ</translation>
-    </message>
-    <message>
-        <source>A4 shrinks a wide image to fit and splits a long screenshot over several pages.</source>
-        <translation>A4 では幅の広い画像は縮小され、スクロールキャプチャは複数ページに分割されます。</translation>
-    </message>
-    <message>
-        <source>A4 Portrait</source>
-        <translation>A4 縦</translation>
-    </message>
-    <message>
-        <source>A4 Landscape</source>
-        <translation>A4 横</translation>
     </message>
     <message>
         <source>Image Quality</source>
         <translation>画像品質</translation>
     </message>
     <message>
-        <source>Only affects JPG and WebP, in saves that do not open the save dialog.</source>
-        <translation>JPG と WebP にのみ影響し、保存ダイアログを開かない保存で使われます。</translation>
-    </message>
-    <message>
         <source>Modern (with preview)</source>
-        <translation>モダン（プレビュー付き）</translation>
+        <translation>モダン（プレビュー）</translation>
     </message>
     <message>
         <source>Classic (system dialog)</source>
-        <translation>クラシック（システムのダイアログ）</translation>
+        <translation>クラシック（OS 標準）</translation>
     </message>
 </context>
 <context>
@@ -7772,10 +7702,6 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>%1 は可逆圧縮のため、画質は調整できません。</translation>
     </message>
     <message>
-        <source>PDF has no quality setting.</source>
-        <translation>PDF には画質の設定がありません。</translation>
-    </message>
-    <message>
         <source>This format cannot hold an image of this size.</source>
         <translation>この形式ではこのサイズの画像を保存できません。</translation>
     </message>
@@ -7804,8 +7730,8 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>クラシックのダイアログを使う</translation>
     </message>
     <message>
-        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Screenshot &gt; Save Dialog.</source>
-        <translation>今回と今後のすべての画像の保存で、システムの「名前を付けて保存」ダイアログを使いますか？「設定 &gt; スクリーンショット &gt; 保存ダイアログ」で元に戻せます。</translation>
+        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Dialog.</source>
+        <translation>今回と今後のすべての画像の保存で、システムの「名前を付けて保存」ダイアログを使いますか？「設定 &gt; 保存 &gt; 保存ダイアログ」で元に戻せます。</translation>
     </message>
     <message>
         <source>Use classic dialog</source>
@@ -7891,6 +7817,14 @@ Replace it?</source>
         <source>The name &quot;%1&quot; is already used by path &quot;%2&quot;. Do you want to set a new name for the current path?</source>
         <translation>名前「%1」はパス「%2」で使われています。現在のパスに新しい名前を付けますか？</translation>
     </message>
+    <message><source>PNG Compression</source><translation>PNG 圧縮</translation></message>
+    <message><source>PDF Page Size</source><translation>PDF のページサイズ</translation></message>
+    <message><source>Low (Faster)</source><translation>低（高速）</translation></message>
+    <message><source>Medium</source><translation>中</translation></message>
+    <message><source>High (Smaller)</source><translation>高（軽量）</translation></message>
+    <message><source>Image Size</source><translation>画像サイズ</translation></message>
+    <message><source>A4 Portrait</source><translation>A4 縦</translation></message>
+    <message><source>A4 Landscape</source><translation>A4 横</translation></message>
 </context>
 <context>
     <name>ClipboardWindow</name>
@@ -7983,85 +7917,6 @@ Replace it?</source>
     <message><source>Clipboard Window</source><translation>クリップボード画面</translation></message>
     <message><source>Annotation Tools</source><translation>注釈ツール</translation></message>
   </context>
-<context>
-    <name>FileNameDialog</name>
-    <message>
-        <source>File Name Settings</source>
-        <translation>ファイル名の設定</translation>
-    </message>
-    <message>
-        <source>Edit ordinary text directly, such as the name of a long screenshot. Use {time} for date and time, {ms} for milliseconds, and {direction} for long screenshot direction. Extensions are added automatically.</source>
-        <translation>スクロールキャプチャの名前など、通常の文字は直接変更できます。{time} は日時、{ms} はミリ秒、{direction} はスクロール方向です。拡張子は自動で付きます。</translation>
-    </message>
-    <message>
-        <source>Screenshot</source>
-        <translation>スクリーンショット</translation>
-    </message>
-    <message>
-        <source>Pinned Image</source>
-        <translation>ピン留め画像</translation>
-    </message>
-    <message>
-        <source>Long Screenshot</source>
-        <translation>スクロールキャプチャ</translation>
-    </message>
-    <message>
-        <source>GIF</source>
-        <translation>GIF</translation>
-    </message>
-    <message>
-        <source>MP4</source>
-        <translation>MP4</translation>
-    </message>
-    <message>
-        <source>Original Suffix</source>
-        <translation>元画像の接尾辞</translation>
-    </message>
-    <message>
-        <source>Restore defaults</source>
-        <translation>既定値に戻す</translation>
-    </message>
-    <message>
-        <source>OK</source>
-        <translation>OK</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>キャンセル</translation>
-    </message>
-    <message>
-        <source>Preview: %1</source>
-        <translation>プレビュー：%1</translation>
-    </message>
-    <message>
-        <source>Enter a file name rule.</source>
-        <translation>ファイル名のルールを入力してください。</translation>
-    </message>
-    <message>
-        <source>The file name rule is too long (maximum 120 characters).</source>
-        <translation>ファイル名のルールは 120 文字以内で入力してください。</translation>
-    </message>
-    <message>
-        <source>File names cannot contain forbidden characters or end with a dot or space.</source>
-        <translation>ファイル名に使用できない文字があるか、末尾がピリオドまたは空白です。</translation>
-    </message>
-    <message>
-        <source>Unknown placeholder in the file name rule.</source>
-        <translation>ファイル名のルールに未対応の変数があります。</translation>
-    </message>
-    <message>
-        <source>This file name is reserved by Windows.</source>
-        <translation>このファイル名は Windows の予約名です。</translation>
-    </message>
-    <message>
-        <source>The generated file name is too long (maximum 120 characters).</source>
-        <translation>生成されるファイル名が長すぎます（展開後 120 文字以内）。</translation>
-    </message>
-    <message>
-        <source>Leave out the file extension; it is added automatically.</source>
-        <translation>拡張子は自動で付くため、入力しないでください。</translation>
-    </message>
-</context>
 <context>
     <name>ExcludedProgramsDialog</name>
     <message>
