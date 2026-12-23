@@ -1,6 +1,9 @@
 #include "clipboard/ui/menus/action_menu.h"
+#include "clipboard/ui/group_icon.h"
+#include "clipboard/ui/theme/themes.h"
 #include <QMenu>
 #include <QWidget>
+#include <algorithm>
 
 namespace jietuba::clipboard {
 ClipboardActionMenu::ClipboardActionMenu(QWidget *parent, const QString &menu_style, std::function<QString(const QString &)> translate,
@@ -24,13 +27,18 @@ void ClipboardActionMenu::populate_menu(QMenu *menu, const QList<MenuAction> &ac
         }
         if (!action_data.children.isEmpty()) {
             QMenu *submenu = menu->addMenu(translate_label(action_data));
-            submenu->setStyleSheet(menu_style_);
+            const bool icons = std::ranges::any_of(action_data.children, [](const MenuAction &child) { return !child.icon.isEmpty(); });
+            submenu->setStyleSheet(icons ? menu_style_ + group_menu_icon_style(submenu->fontMetrics().height()) : menu_style_);
             populate_menu(submenu, action_data.children);
             submenu->menuAction()->setEnabled(action_data.enabled);
             continue;
         }
         QAction *action = menu->addAction(translate_label(action_data));
         action->setEnabled(action_data.enabled);
+        if (!action_data.icon.isEmpty()) {
+            const QColor color(get_theme_manager()->get_current_theme().colors.text_primary);
+            action->setIcon(group_menu_icon(action_data.icon, menu->fontMetrics().height(), color, parent_->devicePixelRatioF()));
+        }
         if (action_data.checkable) {
             action->setCheckable(true);
             action->setChecked(action_data.checked);

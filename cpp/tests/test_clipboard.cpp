@@ -1,5 +1,6 @@
 #include "clipboard/controllers/clipboard_controller.h"
 #include "clipboard/core/kind_catalog.h"
+#include "clipboard/core/line_icons.h"
 #include "clipboard/core/manager.h"
 #include "clipboard/core/text_transform.h"
 #include "clipboard/services/file_payload_service.h"
@@ -126,21 +127,51 @@ private slots:
     void filterGroupIconsFollowTheirRule() {
         const int filter = static_cast<int>(GroupType::FILTER);
         const FilterRule app_only{std::nullopt, QString("chrome.exe")};
-        QCOMPARE(get_default_group_icon(filter, FilterRule::of_kind(SUB_KIND_URL)), QString::fromUtf8("🔗"));
-        QCOMPARE(get_default_group_icon(filter, FilterRule::of_kind(SUB_KIND_COLOR)), QString::fromUtf8("🎨"));
-        QCOMPARE(get_default_group_icon(filter, FilterRule::of_kind(SUB_KIND_PATH)), QString::fromUtf8("📂"));
-        QCOMPARE(get_default_group_icon(filter, app_only), QString::fromUtf8("🧩"));
+        QCOMPARE(get_default_group_icon(filter, FilterRule::of_kind(SUB_KIND_URL)), QString("line:link"));
+        QCOMPARE(get_default_group_icon(filter, FilterRule::of_kind(SUB_KIND_COLOR)), QString("line:palette"));
+        QCOMPARE(get_default_group_icon(filter, FilterRule::of_kind(SUB_KIND_PATH)), QString("line:folder_open"));
+        QCOMPARE(get_default_group_icon(filter, app_only), QString("line:apps"));
         // A kind wins over the source app; an unreadable rule looks like a text filter.
-        QCOMPARE(get_default_group_icon(filter, FilterRule{QString("image"), QString("chrome.exe")}), QString::fromUtf8("🖼️"));
-        QCOMPARE(get_default_group_icon(filter), QString::fromUtf8("📝"));
-        // These defaults follow a type change like the others; a custom icon stays.
-        QCOMPARE(get_toggled_default_group_icon(QString::fromUtf8("🔗"), static_cast<int>(GroupType::NORMAL)), GENERAL_GROUP_ICON());
-        QCOMPARE(get_toggled_default_group_icon(QString::fromUtf8("🧩"), filter, FilterRule::of_kind(SUB_KIND_PATH)), QString::fromUtf8("📂"));
+        QCOMPARE(get_default_group_icon(filter, FilterRule{QString("image"), QString("chrome.exe")}), QString("line:image"));
+        QCOMPARE(get_default_group_icon(filter), QString("line:text"));
+        // These defaults follow a type change like the others; a custom icon stays, and so does every emoji.
+        QCOMPARE(get_toggled_default_group_icon("line:link", static_cast<int>(GroupType::NORMAL)), GENERAL_GROUP_ICON());
+        QCOMPARE(get_toggled_default_group_icon("line:apps", filter, FilterRule::of_kind(SUB_KIND_PATH)), QString("line:folder_open"));
+        QCOMPARE(get_toggled_default_group_icon("line:star", filter, app_only), QString("line:star"));
+        QCOMPARE(get_toggled_default_group_icon(QString::fromUtf8("📁"), filter, app_only), QString::fromUtf8("📁"));
         QCOMPARE(get_toggled_default_group_icon(QString::fromUtf8("⭐"), filter, app_only), QString::fromUtf8("⭐"));
         // Quick launch takes path text as well as files.
         QVERIFY(group_accepts(static_cast<int>(GroupType::FILE), "text", SUB_KIND_PATH));
         QVERIFY(group_accepts(static_cast<int>(GroupType::FILE), "text", SUB_KIND_URL));
         QVERIFY(!group_accepts(filter, "text", SUB_KIND_PATH));
+    }
+
+    void groupsWithoutAnIconGetTheirTypesLineIcon() {
+        const int normal = static_cast<int>(GroupType::NORMAL), launch = static_cast<int>(GroupType::FILE), hidden = static_cast<int>(GroupType::HIDDEN);
+        QCOMPARE(get_default_group_icon(normal), QString("line:folder"));
+        QCOMPARE(get_default_group_icon(launch), QString("line:bolt"));
+        QCOMPARE(get_default_group_icon(hidden), QString("line:eye_off"));
+        QCOMPARE(get_group_display_icon(std::nullopt, launch), QString("line:bolt"));
+        QCOMPARE(get_group_display_icon(QString(), hidden), QString("line:eye_off"));
+        QCOMPARE(get_group_display_icon(QString::fromUtf8("⚡"), normal), QString::fromUtf8("⚡"));
+        QCOMPARE(get_toggled_default_group_icon("  ", launch), QString("line:bolt"));
+        QCOMPARE(get_toggled_default_group_icon("line:folder", hidden), QString("line:eye_off"));
+    }
+
+    void everyLineIconHasItsDrawing() {
+        QSet<QString> paths;
+        for (const QString &icon : line_icons()) {
+            QVERIFY(is_line_icon(icon));
+            const QString path = line_icon_path(icon);
+            QVERIFY2(path.endsWith("/" + icon.mid(5) + ".svg") && QFile::exists(path), qPrintable(icon));
+            paths.insert(path);
+        }
+        QCOMPARE(paths.size(), line_icons().size());
+        for (const auto &kind : kind_catalog()) QVERIFY2(line_icons().contains(kind.filter_icon), qPrintable(kind.key));
+        // Data from a newer version may name a drawing this one lacks.
+        QCOMPARE(line_icon_path("line:nope"), line_icon_path("line:folder"));
+        QVERIFY(!is_line_icon(QString::fromUtf8("📁")));
+        QVERIFY(!is_line_icon(QString()));
     }
 
     void filterRulesRoundTripAsJson() {
@@ -161,22 +192,7 @@ private slots:
 
     void groupHelpersMatchTheReference() {
         const auto g = fixture_["groups"].toObject();
-        QCOMPARE(GENERAL_GROUP_ICON(), g["icons"].toObject()["general"].toString());
-        QCOMPARE(QUICK_LAUNCH_GROUP_ICON(), g["icons"].toObject()["quick_launch"].toString());
-        QCOMPARE(HIDDEN_GROUP_ICON(), g["icons"].toObject()["hidden"].toString());
-        for (const auto &value : g["default"].toArray()) {
-            const auto [type, rule] = group_args(value.toObject()["type"]);
-            QCOMPARE(get_default_group_icon(type, rule), value.toObject()["expected"].toString());
-        }
         for (const auto &value : g["kinds"].toArray()) QCOMPARE(group_kind(group_args(value.toObject()["type"]).first), value.toObject()["expected"].toString());
-        for (const auto &value : g["display"].toArray()) {
-            const auto [type, rule] = group_args(value.toObject()["type"]);
-            QCOMPARE(get_group_display_icon(optional_string(value.toObject()["icon"]), type, rule), value.toObject()["expected"].toString());
-        }
-        for (const auto &value : g["toggled"].toArray()) {
-            const auto [type, rule] = group_args(value.toObject()["type"]);
-            QCOMPARE(get_toggled_default_group_icon(value.toObject()["icon"].toString(), type, rule), value.toObject()["expected"].toString());
-        }
         for (const auto &value : g["accepts"].toArray())
             QCOMPARE(group_accepts(group_args(value.toObject()["type"]).first, value.toObject()["content_type"].toString()), value.toObject()["expected"].toBool());
         QList<Group> existing;
@@ -223,10 +239,10 @@ private slots:
         QCOMPARE(kind_key("file", "spreadsheet"), QString("file:spreadsheet"));
         // A filter group on a file kind gets that kind's icon; an unknown kind falls back to the text one.
         const int filter = static_cast<int>(GroupType::FILTER);
-        QCOMPARE(get_default_group_icon(filter, FilterRule{QString("file:pdf"), std::nullopt}), QString::fromUtf8("📕"));
-        QCOMPARE(get_default_group_icon(filter, FilterRule{QString("nope"), std::nullopt}), QString::fromUtf8("📝"));
-        // Icons of kinds the form does not offer are not defaults yet: a 📊 the user chose stays.
-        QCOMPARE(get_toggled_default_group_icon(QString::fromUtf8("📊"), static_cast<int>(GroupType::NORMAL), std::nullopt), QString::fromUtf8("📊"));
+        QCOMPARE(get_default_group_icon(filter, FilterRule{QString("file:spreadsheet"), std::nullopt}), QString("line:table"));
+        QCOMPARE(get_default_group_icon(filter, FilterRule{QString("nope"), std::nullopt}), QString("line:text"));
+        // Icons of kinds the form does not offer are not defaults yet: a table the user chose stays.
+        QCOMPARE(get_toggled_default_group_icon("line:table", static_cast<int>(GroupType::NORMAL), std::nullopt), QString("line:table"));
     }
 
     void specialPasteEntriesMatchTheReference() {
@@ -454,7 +470,9 @@ private slots:
                 }
                 if (key == "save_item_as" || key == "add_to_collage" || key == "add_to_collage_marked") continue;
                 if (key.startsWith("move_to_group_")) key = QString("move_to_group_{G%1}").arg(group_ids.indexOf(key.mid(14).toLongLong()));
-                result.append(QJsonObject{{"label", action.label}, {"key", key}, {"enabled", action.enabled}, {"checkable", action.checkable}, {"checked", action.checked},
+                // The reference wrote a group's emoji into its label.
+                const QString label = action.icon.isEmpty() || is_line_icon(action.icon) ? action.label : action.icon + " " + action.label;
+                result.append(QJsonObject{{"label", label}, {"key", key}, {"enabled", action.enabled}, {"checkable", action.checkable}, {"checked", action.checked},
                                           {"separator", action.is_separator}, {"translate", action.translate_label}, {"children", menu_json(action.children)}});
             }
             return result;

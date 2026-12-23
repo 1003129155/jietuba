@@ -3773,8 +3773,8 @@ This action cannot be undone.</source>
             <translation>Здесь можно хранить файлы, папки и ссылки. Левый клик открывает элемент.</translation>
         </message>
         <message>
-            <source>Enter or paste emoji...</source>
-            <translation>Введите или вставьте эмодзи…</translation>
+            <source>Emoji</source>
+            <translation>Эмодзи</translation>
         </message>
         <message>
             <source>Preview:</source>

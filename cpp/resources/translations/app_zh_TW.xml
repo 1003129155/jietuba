@@ -3719,8 +3719,8 @@ This action cannot be undone.</source>
         <translation>快速啟動分組支援檔案、路徑和連結，左鍵點擊直接開啟</translation>
     </message>
     <message>
-        <source>Enter or paste emoji...</source>
-        <translation>輸入或貼上表情符號…</translation>
+        <source>Emoji</source>
+        <translation>表情符號</translation>
     </message>
     <message>
         <source>Preview:</source>

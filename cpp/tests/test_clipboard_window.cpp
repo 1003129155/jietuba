@@ -75,8 +75,7 @@ QColor icon_color(const QIcon &icon) {
     for (int y = 0; y < image.height(); ++y)
         for (int x = 0; x < image.width(); ++x)
             if (const QColor color = image.pixelColor(x, y); color.alpha() > best.alpha()) best = color.toRgb();
-    best.setAlpha(255);
-    return best;
+    return QColor(best.rgb());
 }
 
 // Read through Win32: under the offscreen platform QClipboard is a private one, not the system's.
@@ -1700,7 +1699,7 @@ private slots:
         for (int i = 0; i < 20; ++i) groups << manager().create_group(QString("G%1").arg(i)).value_or(-1);
         QString last_label;
         for (const auto &group : manager().get_groups())
-            if (group.id == groups.last()) last_label = (group.icon && !group.icon->isEmpty() ? *group.icon : QString::fromUtf8("📁")) + "  " + group.name;
+            if (group.id == groups.last()) last_label = group.name;
         auto *window = open_window();
         auto overflow_button = [window]() -> QPushButton * {
             for (auto *button : window->group_bar->findChildren<QPushButton *>())
@@ -1712,6 +1711,7 @@ private slots:
         MenuPicker picker(last_label);
         overflow_button()->click();
         QVERIFY(picker.picked);
+        QVERIFY(picker.with_icon.contains(last_label));
         QCOMPARE(window->controller->current_group_id, std::optional<qint64>(groups.last()));
         // The chosen group takes the last visible place at once.
         QVERIFY(std::any_of(window->group_bar->group_buttons.begin(), window->group_bar->group_buttons.end(),
@@ -2089,7 +2089,9 @@ private slots:
 
     void theGroupBarShowsEmojiAndLineIcons() {
         const auto work = manager().create_group("Work", std::nullopt, QString::fromUtf8("💼"));
-        QVERIFY(work);
+        const auto code = manager().create_group("Code", std::nullopt, QString("line:code"));
+        const auto links = manager().create_group("Links", std::nullopt, std::nullopt, static_cast<int>(GroupType::FILTER), FilterRule::of_kind("url"));
+        QVERIFY(work && code && links);
         auto *window = open_window();
         auto *bar = window->group_bar;
         auto *themes = get_theme_manager();
@@ -2098,9 +2100,12 @@ private slots:
             themes->set_theme(original);
             get_ui_scale().set_percent(100);
         });
-        QTRY_COMPARE(bar->group_buttons.size(), 1);
-        // The groups keep the emoji the user chose and are named by their tooltips.
-        QCOMPARE(bar->clipboard_btn->text(), QString::fromUtf8("📋"));
+        QTRY_COMPARE(bar->group_buttons.size(), 3);
+        // The groups show the emoji or line icon the user chose, or their type's line icon, and are named by their tooltips.
+        QCOMPARE(bar->clipboard_btn->group_icon(), QString("line:clipboard"));
+        QCOMPARE(bar->group_buttons[1]->group_icon(), QString("line:code"));
+        QCOMPARE(bar->group_buttons[2]->group_icon(), QString("line:link"));
+        QVERIFY(bar->group_buttons.first()->icon().isNull());
         QCOMPARE(bar->group_buttons.first()->text(), QString::fromUtf8("💼"));
         QCOMPARE(bar->group_buttons.first()->toolTip(), QString("Work"));
         // Close and add are line icons with no symbol characters: close in the secondary text color, add in the accent.
@@ -2109,6 +2114,12 @@ private slots:
             for (QPushButton *button : {bar->close_btn, bar->add_group_btn}) {
                 QVERIFY(button->text().isEmpty());
                 QVERIFY(!button->icon().isNull());
+            }
+            // Line icons are the secondary text color, and the accent on the current group.
+            for (GroupButton *button : {bar->clipboard_btn, bar->group_buttons[1], bar->group_buttons[2]}) {
+                QVERIFY(button->text().isEmpty());
+                QCOMPARE(icon_color(button->icon()), QColor(preset_theme(name)->colors.text_secondary));
+                QCOMPARE(icon_color(QIcon(button->icon().pixmap(button->iconSize(), QIcon::Normal, QIcon::On))), QColor(preset_theme(name)->colors.accent_primary));
             }
             QCOMPARE(icon_color(bar->close_btn->icon()), QColor(preset_theme(name)->colors.text_secondary));
             QCOMPARE(icon_color(bar->add_group_btn->icon()), QColor(preset_theme(name)->colors.accent_primary));
@@ -2120,6 +2131,7 @@ private slots:
         get_ui_scale().set_percent(150);
         QTRY_COMPARE(bar->clipboard_btn->size(), QSize(62, 51));
         QCOMPARE(bar->close_btn->iconSize(), QSize(21, 21));
+        QCOMPARE(bar->clipboard_btn->iconSize(), QSize(30, 30));
         QCOMPARE(bar->add_group_btn->iconSize(), QSize(27, 27));
         QTRY_COMPARE(bar->group_buttons.first()->size(), QSize(62, 51));
     }

@@ -1,27 +1,28 @@
 #include "clipboard/services/group_service.h"
 #include "clipboard/core/kind_catalog.h"
+#include "clipboard/core/line_icons.h"
 #include "clipboard/core/manager.h"
 #include "settings/tool_settings.h"
 
 namespace jietuba::clipboard {
 const QString &GENERAL_GROUP_ICON() {
-    static const QString icon = QString::fromUtf8("📁");
+    static const QString icon = line_icon("folder");
     return icon;
 }
 
 const QString &QUICK_LAUNCH_GROUP_ICON() {
-    static const QString icon = QString::fromUtf8("⚡");
+    static const QString icon = line_icon("bolt");
     return icon;
 }
 
 const QString &HIDDEN_GROUP_ICON() {
-    static const QString icon = QString::fromUtf8("🙈");
+    static const QString icon = line_icon("eye_off");
     return icon;
 }
 
 namespace {
 const QString &APP_FILTER_ICON() {
-    static const QString icon = QString::fromUtf8("🧩");
+    static const QString icon = line_icon("apps");
     return icon;
 }
 
@@ -83,7 +84,7 @@ void seed_starter_groups(ClipboardManager &manager, ToolSettingsManager *config,
     if (config->get_clipboard_starter_groups_seeded()) return;
     // Someone who already made groups knows the feature; an unreadable database is retried next start.
     if (manager.get_groups().isEmpty()) {
-        if (!manager.create_group(translate("Favorites"), std::nullopt, QString::fromUtf8("⭐"))) return;
+        if (!manager.create_group(translate("Favorites"), std::nullopt, line_icon("star"))) return;
         manager.create_group(translate("Image"), std::nullopt, std::nullopt, static_cast<int>(GroupType::FILTER), FilterRule::of_kind("image"));
     }
     config->set_clipboard_starter_groups_seeded(true);

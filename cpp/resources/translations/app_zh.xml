@@ -3687,8 +3687,8 @@ This action cannot be undone.</source>
         <translation>快速启动分组支持文件、路径和链接，左键点击直接打开</translation>
     </message>
     <message>
-        <source>Enter or paste emoji...</source>
-        <translation>输入或粘贴表情...</translation>
+        <source>Emoji</source>
+        <translation>表情</translation>
     </message>
     <message>
         <source>Preview:</source>

@@ -3621,8 +3621,8 @@ This action cannot be undone.</translation>
         <translation>Quick launch groups accept files, paths and links; left-click opens them directly</translation>
     </message>
     <message>
-        <source>Enter or paste emoji...</source>
-        <translation>Enter or paste emoji...</translation>
+        <source>Emoji</source>
+        <translation>Emoji</translation>
     </message>
     <message>
         <source>Preview:</source>

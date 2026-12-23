@@ -319,6 +319,13 @@ private slots:
             return keys;
         };
         QCOMPARE(targets(controller.build_context_menu_data(text)), QStringList{QString("move_to_group_%1").arg(*normal)});
+        // A group is listed by its name, with its icon beside it.
+        const auto text_menu = controller.build_context_menu_data(text);
+        for (const auto &action : text_menu->actions)
+            if (action.key == "move_group_menu") {
+                QCOMPARE(action.children.first().label, QString("N"));
+                QCOMPARE(action.children.first().icon, QString("line:folder"));
+            }
         QCOMPARE(targets(controller.build_context_menu_data(*file)), (QStringList{QString("move_to_group_%1").arg(*normal), QString("move_to_group_%1").arg(*quick)}));
         QCOMPARE(targets(controller.build_marked_context_menu_data({text, *file})), QStringList{QString("move_to_group_%1").arg(*normal)});
         // Items shown in a filter group get the history menu, not the group one.

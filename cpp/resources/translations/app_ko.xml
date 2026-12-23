@@ -3695,8 +3695,8 @@ This action cannot be undone.</source>
         <translation>빠른 실행 그룹은 파일, 경로 및 링크를 지원하며, 왼쪽 클릭으로 바로 엽니다</translation>
     </message>
     <message>
-        <source>Enter or paste emoji...</source>
-        <translation>이모지를 입력하거나 붙여넣으세요...</translation>
+        <source>Emoji</source>
+        <translation>이모지</translation>
     </message>
     <message>
         <source>Preview:</source>

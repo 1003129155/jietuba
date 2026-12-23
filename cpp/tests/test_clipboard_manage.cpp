@@ -1,4 +1,5 @@
 #include "clipboard_test_support.h"
+#include "clipboard/core/line_icons.h"
 #include "clipboard/services/file_payload_service.h"
 #include "clipboard/services/group_service.h"
 #include "clipboard/services/import_export_service.h"
@@ -157,12 +158,13 @@ private slots:
     void groupIconsReflowWhenWindowResizes() {
         auto *dialog = open_dialog();
         dialog->new_group_btn->click();
+        dialog->emoji_tab_buttons[1]->click();
         dialog->resize(1000, 760);
         QTRY_VERIFY(dialog->emoji_scroll->widget());
         QApplication::processEvents();
         auto *scroll = dialog->emoji_scroll.data();
         auto *container = scroll->widget();
-        QTRY_COMPARE(container->findChildren<QPushButton *>().size(), dialog->emoji_groups.value(dialog->emoji_group_order[0]).size());
+        QTRY_COMPARE(container->findChildren<QPushButton *>().size(), dialog->emoji_groups.value(dialog->emoji_group_order[1]).size());
         const auto buttons = container->findChildren<QPushButton *>();
         QVERIFY(!buttons.isEmpty());
         const auto columns = [&buttons] {
@@ -231,9 +233,10 @@ private slots:
         container = dialog->emoji_scroll->widget();
         expected = dialog->emoji_groups.value(dialog->emoji_group_order[0]);
         QTRY_COMPARE(container->findChildren<QPushButton *>().size(), expected.size());
-        const auto rebuilt_buttons = container->findChildren<QPushButton *>();
-        for (int i = 0; i < expected.size(); ++i) QCOMPARE(rebuilt_buttons[i]->text(), expected[i]);
-        QCOMPARE(dialog->icon_input->text(), GENERAL_GROUP_ICON());
+        const auto rebuilt_buttons = container->findChildren<LineIconButton *>();
+        QCOMPARE(rebuilt_buttons.size(), expected.size());
+        for (int i = 0; i < expected.size(); ++i) QCOMPARE(rebuilt_buttons[i]->line_icon(), expected[i]);
+        QCOMPARE(dialog->chosen_icon, GENERAL_GROUP_ICON());
     }
 
     void groupsAreCreatedEditedAndDeleted() {
@@ -252,12 +255,12 @@ private slots:
         dialog->group_name_input->setText("  Work  ");
         // The group type picks the default icon and the header.
         dialog->radio_file->click();
-        QCOMPARE(dialog->icon_input->text(), QUICK_LAUNCH_GROUP_ICON());
+        QCOMPARE(dialog->chosen_icon, QUICK_LAUNCH_GROUP_ICON());
         QVERIFY(dialog->detail_title->text().contains("Quick Launch"));
         dialog->radio_hidden->click();
-        QCOMPARE(dialog->icon_input->text(), HIDDEN_GROUP_ICON());
+        QCOMPARE(dialog->chosen_icon, HIDDEN_GROUP_ICON());
         dialog->radio_normal->click();
-        QCOMPARE(dialog->icon_input->text(), GENERAL_GROUP_ICON());
+        QCOMPARE(dialog->chosen_icon, GENERAL_GROUP_ICON());
         // A custom icon survives switching to hidden and back.
         dialog->icon_input->setText(QString::fromUtf8("⭐"));
         dialog->radio_hidden->click();
@@ -357,6 +360,72 @@ private slots:
         QVERIFY(!dialog->grab().isNull());
     }
 
+    void theFirstIconTabHoldsLineIcons() {
+        auto *dialog = open_dialog();
+        dialog->new_group_btn->click();
+        // A new group starts on its type's line icon, which the emoji field does not show.
+        QVERIFY(dialog->emoji_tab_buttons.first()->isChecked());
+        QCOMPARE(dialog->chosen_icon, QString("line:folder"));
+        QCOMPARE(dialog->icon_preview->icon(), QString("line:folder"));
+        QVERIFY(dialog->icon_input->text().isEmpty());
+        const auto cells = [dialog] { return dialog->emoji_scroll->widget()->findChildren<LineIconButton *>(); };
+        QTRY_COMPARE(cells().size(), line_icons().size());
+
+        dialog->icon_input->setText(QString::fromUtf8("🐱"));
+        QCOMPARE(dialog->chosen_icon, QString::fromUtf8("🐱"));
+        cells().at(line_icons().indexOf("line:code"))->click();
+        QCOMPARE(dialog->chosen_icon, QString("line:code"));
+        QCOMPARE(dialog->icon_preview->icon(), QString("line:code"));
+        QVERIFY(dialog->icon_preview->text().isEmpty());
+        QVERIFY(dialog->icon_input->text().isEmpty());
+        // Drawn in the text color, so dark on the light theme and light on the dark one.
+        const auto restore = qScopeGuard([dark = get_ui_theme()->tokens().is_dark()] { get_ui_theme()->set_mode(QString(dark ? "dark" : "light"), false); });
+        for (const auto &[mode, dark] : {std::pair{"light", false}, std::pair{"dark", true}}) {
+            get_ui_theme()->set_mode(QString(mode), false);
+            // Grabbed from the window: the tile's own background is translucent.
+            const QImage image = dialog->grab(QRect(dialog->icon_preview->mapTo(dialog, QPoint(0, 0)), dialog->icon_preview->size())).toImage();
+            const int background = image.pixelColor(image.width() / 2, image.height() / 6).lightness();
+            int strokes = 0;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x) {
+                    const int lightness = image.pixelColor(x, y).lightness();
+                    if (dark ? lightness > background + 120 : lightness < background - 120) ++strokes;
+                }
+            QVERIFY2(strokes > 20, qPrintable(QString("%1: %2 stroke pixels on %3").arg(mode).arg(strokes).arg(background)));
+        }
+
+        // Saved, listed and opened again as the same icon; the list and its heading paint it.
+        dialog->group_name_input->setText("Snippets");
+        dialog->save_btn->click();
+        const auto group = manager().get_groups().first();
+        QCOMPARE(group.icon, std::optional<QString>("line:code"));
+        QCOMPARE(dialog->list_title_icon->icon(), QString("line:code"));
+        QVERIFY(dialog->list_title_icon->isVisible());
+        QCOMPARE(dialog->list_title->text(), QString("Snippets"));
+        QVERIFY(!dialog->grab().isNull());
+        dialog->open_group_editor(group.id);
+        QCOMPARE(dialog->chosen_icon, QString("line:code"));
+        // Emptying the emoji field goes back to the type's default.
+        dialog->icon_input->setText(QString::fromUtf8("🐱"));
+        dialog->icon_input->clear();
+        QCOMPARE(dialog->chosen_icon, QString("line:folder"));
+        dialog->new_group_btn->click();
+        QVERIFY(!dialog->list_title_icon->isVisible());
+    }
+
+    void anEmojiChosenBeforeStaysThroughATypeChange() {
+        const auto id = manager().create_group("Old", std::nullopt, QString::fromUtf8("📁"));
+        QVERIFY(id);
+        auto *dialog = open_dialog();
+        dialog->open_group_editor(*id);
+        QCOMPARE(dialog->icon_input->text(), QString::fromUtf8("📁"));
+        dialog->radio_file->click();
+        QCOMPARE(dialog->chosen_icon, QString::fromUtf8("📁"));
+        dialog->save_btn->click();
+        QCOMPARE(manager().get_groups().first().icon, std::optional<QString>(QString::fromUtf8("📁")));
+        QCOMPARE(manager().get_groups().first().group_type, static_cast<int>(GroupType::FILE));
+    }
+
     void filterGroupsAreCreatedAndTakeNoContent() {
         auto *dialog = open_dialog();
         dialog->new_group_btn->click();
@@ -367,10 +436,10 @@ private slots:
         QVERIFY(!dialog->filter_kind_box->isHidden());
         QVERIFY(dialog->detail_title->text().contains("Filter"));
         const int filter_type = static_cast<int>(GroupType::FILTER);
-        QCOMPARE(dialog->icon_input->text(), get_default_group_icon(filter_type, FilterRule::of_kind("text")));
+        QCOMPARE(dialog->chosen_icon, get_default_group_icon(filter_type, FilterRule::of_kind("text")));
         // The filtered type picks the default icon; a custom icon stays.
         choose(dialog->filter_kind_combo, "image");
-        QCOMPARE(dialog->icon_input->text(), get_default_group_icon(filter_type, FilterRule::of_kind("image")));
+        QCOMPARE(dialog->chosen_icon, get_default_group_icon(filter_type, FilterRule::of_kind("image")));
         dialog->icon_input->setText(QString::fromUtf8("⭐"));
         choose(dialog->filter_kind_combo, "file");
         QCOMPARE(dialog->icon_input->text(), QString::fromUtf8("⭐"));
@@ -428,7 +497,7 @@ private slots:
         QCOMPARE(dialog->filter_kind_combo->currentData().toString(), SUB_KIND_URL);
         QCOMPARE(dialog->filter_app_combo->currentData().toString(), QString("chrome.exe"));
         QCOMPARE(dialog->filter_app_combo->currentText(), QString("chrome"));
-        QCOMPARE(dialog->icon_input->text(), QString::fromUtf8("🔗"));
+        QCOMPARE(dialog->chosen_icon, QString("line:link"));
         dialog->group_name_input->setText("Chrome links");
         dialog->save_btn->click();
         QCOMPARE(manager().get_groups().first().name, QString("Chrome links"));
@@ -453,7 +522,7 @@ private slots:
         QVERIFY(!dialog->save_btn->isEnabled());
         choose(dialog->filter_app_combo, "chrome.exe");
         QVERIFY(dialog->save_btn->isEnabled());
-        QCOMPARE(dialog->icon_input->text(), QString::fromUtf8("🧩"));
+        QCOMPARE(dialog->chosen_icon, QString("line:apps"));
         dialog->save_btn->click();
         QCOMPARE(manager().get_groups().first().filter_rule, std::optional(FilterRule{std::nullopt, QString("chrome.exe")}));
         QVERIFY(!dialog->grab().isNull());
@@ -570,7 +639,7 @@ private slots:
         QVERIFY(menu_pick(dialog->item_list, 0, "Move to Bottom"));
         QCOMPARE(ids_of(manager().get_by_group(*notes)), (QList<qint64>{before[1], before[0]}));
         QStringList seen;
-        QVERIFY(menu_pick(dialog->item_list, 0, display_text_for_group("Other"), &seen));
+        QVERIFY(menu_pick(dialog->item_list, 0, "Other", &seen));
         QCOMPARE(manager().get_by_group(*other).size(), 1);
         QCOMPARE(dialog->item_list->count(), 1);
 
@@ -679,9 +748,10 @@ private slots:
         dialog->group_list->setCurrentRow(dialog->group_list->row_of_id(*notes));
         QStringList seen;
         const int text_row = dialog->item_list->row_of_id(*picture);
-        MenuPicker picker(display_text_for_group("Apps", true));
+        MenuPicker picker("Apps");
         emit dialog->item_list->customContextMenuRequested(row_center(dialog->item_list, text_row));
         QVERIFY(!picker.picked);
+        QCOMPARE(picker.with_icon, QStringList{"Apps"});
         QVERIFY(manager().get_by_group(*apps).isEmpty());
     }
 
@@ -1065,6 +1135,16 @@ private slots:
                     QVERIFY2(part->width() >= part->sizeHint().width(), qPrintable(QString("%1: %2 is %3 wide, needs %4").arg(where, text).arg(part->width()).arg(part->sizeHint().width())));
                     QVERIFY2(area.contains(QRect(part->mapTo(dialog, QPoint(0, 0)), part->size())), qPrintable(QString("%1: %2 leaves its column").arg(where, text)));
                 }
+                // The icon tabs and the emoji field share one row; the field is empty while a line icon is chosen.
+                dialog->new_group_btn->click();
+                QApplication::processEvents();
+                const LineEdit *field = dialog->icon_input;
+                const int needed = field->fontMetrics().horizontalAdvance(field->placeholderText());
+                const int room = field->width() - field->textMargins().left() - field->textMargins().right() - dialog_scaled(8);
+                QVERIFY2(field->text().isEmpty() && needed <= room, qPrintable(QString("%1: the emoji field has %2 for %3").arg(where).arg(room).arg(needed)));
+                QVERIFY2(dialog->detail_content->width() <= dialog->detail_content->parentWidget()->width(), qPrintable(where + ": the group form is wider than its column"));
+                QVERIFY2(dialog->emoji_tab_buttons.last()->mapTo(dialog, QPoint(dialog->emoji_tab_buttons.last()->width(), 0)).x() <= field->mapTo(dialog, QPoint(0, 0)).x(),
+                         qPrintable(where + ": the icon tabs run into the emoji field"));
             }
         }
     }
@@ -1217,13 +1297,13 @@ private slots:
         QCOMPARE(dialog->selected_group_id, other);
         QCOMPARE(dialog->current_mode, QString("content"));
         QVERIFY(!dialog->new_group_btn->isChecked());
-        QVERIFY(dialog->list_title->text().endsWith("Other"));
+        QVERIFY(dialog->list_title->text() == "Other");
 
         // Switching forms from outside brings the previous group back.
         dialog->new_group_btn->click();
         dialog->switch_mode("content");
         QCOMPARE(dialog->group_list->currentRow(), 1);
-        QVERIFY(dialog->list_title->text().endsWith("Other"));
+        QVERIFY(dialog->list_title->text() == "Other");
 
         // Saving selects the new group.
         dialog->new_group_btn->click();
@@ -1232,7 +1312,7 @@ private slots:
         QVERIFY(dialog->selected_group_id);
         QCOMPARE(dialog->group_list->currentItem()->text(), QString("Fresh"));
         QVERIFY(!dialog->new_group_btn->isChecked());
-        QVERIFY(dialog->list_title->text().endsWith("Fresh"));
+        QVERIFY(dialog->list_title->text() == "Fresh");
     }
 
     void editFormOfAGroupWithContentIsAsWideAsTheNewForm() {
@@ -1323,11 +1403,6 @@ private slots:
     }
 
 
-private:
-    // The item menu lists groups as their icon, two spaces and the name.
-    QString display_text_for_group(const QString &name, bool file_group = false) const {
-        return (file_group ? QUICK_LAUNCH_GROUP_ICON() : GENERAL_GROUP_ICON()) + "  " + name;
-    }
 };
 
 QTEST_MAIN(ClipboardManageTests)

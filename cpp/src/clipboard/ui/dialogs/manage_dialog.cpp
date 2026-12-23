@@ -12,6 +12,7 @@
 #include "clipboard/ui/forms/image_content_form.h"
 #include "clipboard/ui/forms/import_export_form.h"
 #include "clipboard/ui/forms/text_content_form.h"
+#include "clipboard/ui/group_icon.h"
 #include "clipboard/ui/image_item_actions.h"
 #include "clipboard/ui/layout_scale.h"
 #include "clipboard/ui/widgets/manage_rows.h"
@@ -53,6 +54,7 @@ constexpr qint64 ITEMS_PER_GROUP = 100000;
 // A new image waits for the clipboard watcher to record it: poll interval and longest wait.
 constexpr int IMAGE_CAPTURE_POLL_MS = 150;
 constexpr qint64 IMAGE_CAPTURE_TIMEOUT_MS = 3000;
+constexpr int MENU_ICON = 18;
 
 QPointer<ManageDialog> manage_window_instance;
 
@@ -294,11 +296,16 @@ QWidget *ManageDialog::create_list_column() {
     header->setSpacing(dialog_scaled(6));
     auto *title_box = new QVBoxLayout;
     title_box->setSpacing(dialog_scaled(2));
+    auto *title_row = new QHBoxLayout;
+    title_row->setSpacing(dialog_scaled(8));
+    list_title_icon = new GroupIconLabel(dialog_scaled(22));
     list_title = new QLabel;
-    apply_theme_text_style(list_title, 20, true, QString("font-family: %1;").arg(FONT_FAMILY));
+    for (QLabel *label : {static_cast<QLabel *>(list_title_icon), list_title}) apply_theme_text_style(label, 20, true, QString("font-family: %1;").arg(FONT_FAMILY));
+    title_row->addWidget(list_title_icon);
+    title_row->addWidget(list_title, 1);
     list_count = new QLabel;
     apply_theme_text_style(list_count, 12, false, {}, true);
-    title_box->addWidget(list_title);
+    title_box->addLayout(title_row);
     title_box->addWidget(list_count);
     header->addLayout(title_box, 1);
     edit_group_btn = new TransparentPushButton(tr_text("Edit"), nullptr, FluentIcon::Edit);
@@ -594,6 +601,12 @@ std::optional<Group> ManageDialog::get_selected_group() {
     return std::nullopt;
 }
 
+void ManageDialog::set_list_title(const QString &title, const QString &icon) {
+    list_title_icon->set_icon(icon);
+    list_title_icon->setVisible(!icon.isEmpty());
+    list_title->setText(title);
+}
+
 void ManageDialog::on_group_moved(qint64 group_id, std::optional<qint64> before_id, std::optional<qint64> after_id) {
     if (manager->move_group_between(group_id, before_id, after_id)) {
         emit group_added();
@@ -651,13 +664,13 @@ void ManageDialog::refresh_content_list() {
     item_list->blockSignals(true);
     item_list->clear();
     if (!group) {
-        list_title->setText(tr_text("No Group"));
+        set_list_title(tr_text("No Group"));
         list_count->setText("");
         show_list_empty(tr_text("Create a group on the left first"));
         item_list->blockSignals(false);
         return;
     }
-    list_title->setText(display_icon(*group) + "  " + group->name);
+    set_list_title(group->name, display_icon(*group));
     if (group->is_filter()) {
         list_count->setText("");
         item_types_.clear();
@@ -689,7 +702,7 @@ void ManageDialog::show_new_group_placeholder() {
     item_list->clear();
     item_list->blockSignals(false);
     item_types_.clear();
-    list_title->setText(tr_text("New Group"));
+    set_list_title(tr_text("New Group"));
     list_count->setText("");
     show_list_empty(tr_text("Save the new group first, then add content to it"));
 }
@@ -756,11 +769,12 @@ void ManageDialog::show_item_menu(const QPoint &pos) {
     add_menu_action(&menu, tr_text("Move to Top"), [this] { item_list->move_current_to_top(); });
     add_menu_action(&menu, tr_text("Move to Bottom"), [this] { item_list->move_current_to_bottom(); });
     QMenu *group_menu = menu.addMenu(tr_text("Move to Group"));
-    group_menu->setStyleSheet(theme_menu_style());
+    group_menu->setStyleSheet(theme_menu_style() + group_menu_icon_style(dialog_scaled(MENU_ICON)));
     for (const auto &group : manager->get_groups()) {
         if (selected_group_id && group.id == *selected_group_id) continue;
         const qint64 group_id = group.id;
-        QAction *action = add_menu_action(group_menu, display_icon(group) + "  " + group.name, [this, item_id, group_id] { move_item_to_group(item_id, group_id); });
+        QAction *action = add_menu_action(group_menu, group.name, [this, item_id, group_id] { move_item_to_group(item_id, group_id); });
+        action->setIcon(group_menu_icon(display_icon(group), dialog_scaled(MENU_ICON), css_color(ui_tokens(this).fg), devicePixelRatioF()));
         action->setEnabled(can_move_item_to_group(item_id, group.id));
     }
     group_menu->setEnabled(!group_menu->isEmpty());
@@ -871,6 +885,7 @@ void ManageDialog::clear_detail_layout() {
         if (widget) widget->blockSignals(true);
     if (group_type_btn_group) group_type_btn_group->blockSignals(true);
     group_name_input = nullptr;
+    chosen_icon.clear();
     icon_input = nullptr;
     icon_preview = nullptr;
     radio_normal = nullptr;
@@ -972,7 +987,7 @@ void ManageDialog::on_group_type_toggled(bool checked, std::optional<int> form_t
     if (!is_current_detail_form_token(form_token)) return;
     if (!icon_input) return;
     if (!checked) return;
-    icon_input->setText(get_toggled_default_group_icon(icon_input->text(), selected_group_type(), selected_filter_rule()));
+    choose_group_icon(this, get_toggled_default_group_icon(chosen_icon, selected_group_type(), selected_filter_rule()));
     if (filter_kind_box && radio_filter) filter_kind_box->setVisible(radio_filter->isChecked());
     // A filter on neither a type nor an app would be the whole history: it cannot be saved.
     const auto rule = selected_filter_rule();
@@ -1041,7 +1056,7 @@ void ManageDialog::on_icon_input_changed_checked(const QString &text, std::optio
 void ManageDialog::on_preset_icon_clicked_checked(const QString &icon, std::optional<int> form_token) {
     if (!is_current_detail_form_token(form_token)) return;
     if (!icon_input || !icon_preview) return;
-    on_preset_icon_clicked(this, icon);
+    choose_group_icon(this, icon);
 }
 
 bool ManageDialog::is_file_content_mode() {
@@ -1226,15 +1241,6 @@ void ManageDialog::show_import_export_form() {
 // Save / delete
 // ------------------------------------------------------------------
 
-QString ManageDialog::get_selected_icon() const {
-    // Only the first non-blank character of the field.
-    if (icon_input) {
-        const QString icon = first_icon_cluster(icon_input->text());
-        if (!icon.isEmpty()) return icon;
-    }
-    return QString::fromUtf8("📁");
-}
-
 void ManageDialog::on_save_clicked() {
     if (current_mode == "group") save_group();
     else if (current_mode == "content") save_content();
@@ -1251,10 +1257,9 @@ void ManageDialog::save_group() {
         show_warning_dialog(this, tr_text("Hint"), tr_text("A group with this name already exists"));
         return;
     }
-    const QString icon = get_selected_icon();
     const int group_type = selected_group_type();
 
-    const auto result = clipboard::save_group(*manager, editing_group_id, name, icon, group_type, selected_filter_rule());
+    const auto result = clipboard::save_group(*manager, editing_group_id, name, chosen_icon, group_type, selected_filter_rule());
     if (!result.success) {
         show_warning_dialog(this, tr_text("Failed"), result.error == "create_group_failed" ? tr_text("Failed to create group") : tr_text("Failed to update group"));
         return;

@@ -3715,8 +3715,8 @@ This action cannot be undone.</source>
         <translation>ファイル、パス、リンクを追加でき、左クリックで直接開きます</translation>
     </message>
     <message>
-        <source>Enter or paste emoji...</source>
-        <translation>絵文字を入力または貼り付け…</translation>
+        <source>Emoji</source>
+        <translation>絵文字</translation>
     </message>
     <message>
         <source>Preview:</source>
