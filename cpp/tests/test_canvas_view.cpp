@@ -2436,6 +2436,31 @@ private slots:
         QVERIFY(label->is_editing());
     }
 
+    // Either half of the line's width takes clicks, on both parts of it; the corner between them does not.
+    void theGuideLineTakesClicksAcrossItsWidth() {
+        for (const QPointF anchor : {QPointF(40, -40), QPointF(40, 40), QPointF(-160, -40)}) {
+            NumberItem number(1, QPointF(0, 0), 30.0, RED);
+            number.apply_extras_state({{"label_guide", true}});
+            number.set_label("note", anchor);
+            const auto *guide = number.guide();
+            QVERIFY(guide && guide->isVisible());
+            const auto path = guide->path();
+            QCOMPARE(path.elementCount(), 3);
+            const auto shape = guide->shape();
+            const qreal reach = guide->pen().widthF() / 2 * .7;
+            for (int i = 1; i < 3; ++i) {
+                const QLineF part(path.elementAt(i - 1), path.elementAt(i));
+                const auto normal = part.normalVector().unitVector();
+                const QPointF side(normal.dx() * reach, normal.dy() * reach);
+                for (const qreal at : {.2, .5, .8}) {
+                    QVERIFY(shape.contains(part.pointAt(at) + side));
+                    QVERIFY(shape.contains(part.pointAt(at) - side));
+                }
+            }
+            QVERIFY(!shape.contains((QPointF(path.elementAt(0)) + path.elementAt(1) + path.elementAt(2)) / 3));
+        }
+    }
+
     void theGuideLineIsDrawnSmooth() {
         NumberItem number(1, QPointF(0, 0), 20.0, RED);
         number.apply_extras_state({{"label_guide", true}});
