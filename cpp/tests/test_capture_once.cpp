@@ -10,6 +10,8 @@
 #include "pin/pin_manager.h"
 #include "pin/pin_window.h"
 #include "settings/tool_settings.h"
+#include "stitch/scroll_toolbar.h"
+#include "stitch/scroll_window.h"
 #include "ui/screenshot_countdown.h"
 #include "app/screenshot_window.h"
 #include "ui/toast.h"
@@ -225,8 +227,8 @@ private slots:
     }
 
     // Last: the application leaves its event loop once nothing holds it, and not before. Held in turn by the pin
-    // the capture left, a save still running in the background and a system dialog, such as the classic save
-    // window (a modal window that is never shown itself).
+    // the capture left, a save still running in the background, a system dialog, such as the classic save
+    // window (a modal window that is never shown itself), a long screenshot and the save window it opens.
     void theProcessEndsWhenTheLastHolderLetsGo() {
         QVERIFY(pin_ && pin_->isVisible());
         const auto saving = std::make_shared<QSemaphore>();
@@ -248,16 +250,27 @@ private slots:
             dialog->show();
             saving->release();
         });
-        QTimer::singleShot(1700, main_app_, [&held, &elapsed, dialog] {
+        QTimer::singleShot(1700, main_app_, [this, &held, dialog] {
             held << "dialog";
             QVERIFY(!dialog->windowHandle()->isVisible());
-            elapsed.start();
+            QVERIFY(start_scroll_capture(QRect(60, 60, 120, 90), main_app_->config_manager));
             dialog->close();
+        });
+        QTimer::singleShot(2400, main_app_, [&held] {
+            held << "long screenshot";
+            QVERIFY(active_scroll_capture());
+            emit active_scroll_capture()->toolbar->save_clicked();
+        });
+        QTimer::singleShot(3100, main_app_, [&held, &elapsed] {
+            held << "save window";
+            QVERIFY(QApplication::activeModalWidget());
+            elapsed.start();
+            QApplication::activeModalWidget()->close();
         });
         // A process that stays is ended with another code.
         QTimer::singleShot(10000, main_app_, [] { QCoreApplication::exit(2); });
         QCOMPARE(main_app_->run(), 0);
-        QCOMPARE(held, QStringList({"pin", "save", "dialog"}));
+        QCOMPARE(held, QStringList({"pin", "save", "dialog", "long screenshot", "save window"}));
         QVERIFY2(elapsed.elapsed() < 1000, qPrintable(QString::number(elapsed.elapsed())));
     }
 };
