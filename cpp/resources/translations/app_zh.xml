@@ -6591,6 +6591,14 @@ Replace: move the current data there; the data already in that folder will be de
     </message>
     <message><source>Couldn't extend. Keep the page still.</source><translation>无法补截，请保持页面不动后重试。</translation></message>
     <message><source>Nothing to translate yet</source><translation>还没有可翻译的内容</translation></message>
+    <message>
+        <source>Accessibility Permission Needed</source>
+        <translation>需要辅助功能权限</translation>
+    </message>
+    <message>
+        <source>Scrolling the page for you needs the Accessibility permission. Allow jietuba in System Settings, then try again.</source>
+        <translation>替你滚动页面需要“辅助功能”权限。请在系统设置里允许 jietuba，然后再试一次。</translation>
+    </message>
 </context>
 <context>
     <name>ScreenshotWindow</name>

@@ -76,6 +76,10 @@ public:
     // it, "bottom" the content below. Runs after the frames already submitted and
     // reports through crop_done; with only the first frame there is nothing to crop.
     void crop(const QString &side);
+    // The page has come to rest. One pushed past its end by a trackpad shows blank rows there and springs back:
+    // rows that came in since the last rest, are one colour and lie past the current view are taken off again,
+    // reported like a crop.
+    void settle();
     // Drops and frees the long image so far, after the frames already submitted; the
     // next frame starts a new one in its own direction.
     void restart();
@@ -99,6 +103,9 @@ private:
     // Everything below runs on the worker thread (close touches state only after it stops).
     void process(const StitchFrame &frame);
     void crop_task(const QString &side);
+    void settle_task();
+    // Counts the blank rows a push put at either end; old_height is the result's before it.
+    void count_blank(const ::JbPushResult &step, const QByteArray &data, int old_height);
     FrameResult apply_crop(const QString &side);
     FrameResult push(const StitchFrame &frame);
     FrameResult start(const StitchFrame &frame, const QByteArray &data, int width, int height);
@@ -137,6 +144,9 @@ private:
     int top_ = 0;
     QByteArray thumb_;
     int core_width_ = 0;
+    // Blank rows at the result's two ends that came in since the page last rested.
+    int blank_head_ = 0;
+    int blank_tail_ = 0;
     int leading_ = 0;
     int trailing_ = 0;
     QByteArray last_view_;

@@ -7,6 +7,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include "capture/mac_screen.h"
 #endif
 
 namespace jietuba {
@@ -58,12 +60,17 @@ bool ScreenRegion::changed() {
     return std::memcmp(buffer.bits, previous, size_) != 0;
 }
 #else
-// The region cannot be read here yet, which counts as unchanged.
-ScreenRegion::ScreenRegion(const QRect &rect) : x_(rect.x()), y_(rect.y()), w_(rect.width()), h_(rect.height()), size_(0), screen_(nullptr), buffers_{} {}
-
-ScreenRegion::~ScreenRegion() = default;
-
-bool ScreenRegion::changed() { return false; }
+bool ScreenRegion::changed() {
+    QImage now;
+    try {
+        now = mac::capture_region(rect_);
+    } catch (const std::exception &) {
+        return false;
+    }
+    const bool differs = !last_.isNull() && (now.size() != last_.size() || std::memcmp(now.constBits(), last_.constBits(), size_t(now.sizeInBytes())) != 0);
+    last_ = std::move(now);
+    return differs;
+}
 #endif
 
 ChangeWatch::ChangeWatch(const QRect &rect, ChangeRegionFactory region, QObject *parent) : QObject(parent), rect_(rect), region_(std::move(region)) {

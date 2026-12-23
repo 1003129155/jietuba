@@ -7052,6 +7052,14 @@ Replace: move the current data there; the data already in that folder will be de
             <source>Couldn't extend. Keep the page still.</source>
             <translation>Не удалось добавить снимок. Не прокручивайте страницу.</translation>
         </message>
+        <message>
+            <source>Accessibility Permission Needed</source>
+            <translation>Нужно разрешение «Универсальный доступ»</translation>
+        </message>
+        <message>
+            <source>Scrolling the page for you needs the Accessibility permission. Allow jietuba in System Settings, then try again.</source>
+            <translation>Чтобы прокручивать страницу за вас, нужно разрешение «Универсальный доступ». Разрешите его для jietuba в Системных настройках и попробуйте снова.</translation>
+        </message>
     </context>
     <context>
         <name>ScreenshotWindow</name>

@@ -174,6 +174,8 @@ private:
     void capture_pending_now();
     void on_auto_scroll_stopped(const QString &reason);
     void toggle_direction();
+    // Whether the wheel may be turned for the user; explains how to allow it when not.
+    bool check_wheel_permission();
     // Sends one notch of horizontal scrolling to the right.
     void send_horizontal_scroll();
     // Horizontal mode: Shift scrolls one notch right; the watch does the capturing.
@@ -182,8 +184,8 @@ private:
     // Shift in horizontal mode, already on the GUI thread.
     void on_key(const QString &watcher, int vk, bool pressed);
     // The system rounds window corners into the region's corners (a grey dot per frame,
-    // a column of them in the long image), and the preview panel's system shadow
-    // reaches into the region; both only change once the native window is shown.
+    // a column of them in the long image), and the windows' system shadows reach
+    // into the region; both only change once the native window is shown.
     void drop_system_corners();
     // Raises the window and its floating windows to the top of the TOPMOST order.
     void raise_all_topmost();
@@ -193,7 +195,7 @@ private:
     void capture_initial_screenshot();
     // Excludes or restores capture for UI windows overlapping the region.
     void exclude_overlapping_ui(bool exclude);
-    // HDR first; after it fails the rest of this long screenshot uses grabWindow, never
+    // HDR first; after it fails the rest of this long screenshot uses the system's own, never
     // switching back: stitching needs identical pixels in overlaps, and the two paths
     // do not give exactly the same values.
     QImage grab_capture_rect(const QRect &rect);
@@ -219,6 +221,8 @@ private:
     // Captures and submits the frame still waiting to settle at once.
     void flush_still();
     void on_frame_stitched(const FrameResult &result);
+    // Keeps a result's thumbnail, box and direction for the panel.
+    void take_preview(const FrameResult &result);
     // Crops the long image to the current view: "top" removes earlier content, "bottom" later.
     void crop(const QString &side);
     void on_cropped(const FrameResult &result);
@@ -226,6 +230,7 @@ private:
     void on_finish();
     // Saved file names follow the UI language, such as "Long Screenshot_Vertical".
     QString file_prefix() const;
+    // In plain pixels, as copied and saved; pin_and_close makes it as large as it was on screen.
     QImage result_qimage();
     // Pins the current result to the desktop, then ends the long screenshot.
     void on_pin();
@@ -264,6 +269,11 @@ private:
     int still_tries_ = 0;
     std::vector<std::function<void(std::optional<int>)>> still_callbacks_;
     QTimer position_fix_timer_;
+    // Runs out once the page has stopped moving; see IncrementalStitcher::settle.
+    QTimer rest_timer_;
+    // macOS only: where the pointer is, and whether Shift is down in horizontal mode.
+    QTimer pointer_timer_;
+    QTimer shift_timer_;
     QPointer<InputHub> input_hub_;
     QMetaObject::Connection key_connection_;
     QMetaObject::Connection mouse_connection_;
@@ -275,6 +285,8 @@ private:
     struct MouseClick { QPoint point; Qt::KeyboardModifiers modifiers; quint64 time; };
     QMap<QString, MouseClick> mouse_presses_;
     std::optional<MouseClick> last_double_click_;
+    // Captured pixels to a screen coordinate: 1 on Windows, 2 on a dense macOS display.
+    qreal pixel_ratio_ = 1.0;
     // The matcher always sees this fixed-size physical rectangle. capture_rect may
     // grow around it; only the visible leading/trailing strips live outside the matcher.
     QRect core_rect_;
@@ -287,7 +299,7 @@ private:
     quint64 capture_generation_ = 0;
 };
 
-// Both entry points use physical screen coordinates; starting one closes the running capture.
+// Both entry points use screen coordinates, physical pixels on Windows; starting one closes the running capture.
 ScrollCaptureWindow *active_scroll_capture();
 ScrollCaptureWindow *start_scroll_capture(const QRect &rect, ToolSettingsManager *config);
 }

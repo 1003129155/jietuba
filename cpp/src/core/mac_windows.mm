@@ -111,29 +111,35 @@ int &front_windows_shown() {
     return count;
 }
 
+// What Qt::WA_ShowWithoutActivating becomes on the window.
+bool shows_in_place(const QWindow *window) { return window->property("_q_showWithoutActivating").toBool(); }
+
 // Hiding the window makes the system pick another of the program's windows for the keys; the window is no
 // longer visible by then, so only what took them before counts.
 void follow_keys(QWindow *focus) {
+    while (focus && focus->parent()) focus = focus->parent();
+    // None has them for a moment while windows close one after another; the last to have had them still counts.
+    if (!focus && NSApp.active) return;
     if (!keys_window() || keys_window()->isVisible()) keys_window() = focus;
-    if (focus && cover().window && cover().window->isVisible()) cover().holds_keys = owned_by(focus, cover().window);
+    // The system gives them to a window that shows in place too, as to one a capture opens before it hides.
+    if (focus && !shows_in_place(focus) && cover().window && cover().window->isVisible()) cover().holds_keys = owned_by(focus, cover().window);
 }
 
-// Whether showing the window brings the program to the front, as for a dialog or the settings. The property
-// is what Qt::WA_ShowWithoutActivating becomes on the window.
+// Whether showing the window brings the program to the front, as for a dialog or the settings.
 bool wants_front(const QWindow *window) {
     const auto type = window->type();
     return (type == Qt::Window || type == Qt::Dialog) && !window->parent() && !covers_screen(window)
-        && !window->flags().testFlag(Qt::WindowDoesNotAcceptFocus) && !window->property("_q_showWithoutActivating").toBool();
+        && !window->flags().testFlag(Qt::WindowDoesNotAcceptFocus) && !shows_in_place(window);
 }
 
 // Closing the window the user typed in leaves the program in front, with nothing or only pinned images to
 // take the keys. They go back to the application the window came up over.
 void leave_front(QWindow *window) {
     if (keys_window() != window) return;
-    QWindow *focus = QGuiApplication::focusWindow();
-    keys_window() = focus && focus->isVisible() ? focus : nullptr;
+    QWindow *focus = QGuiApplication::focusWindow(), *owner = window->transientParent();
+    // Closed before its owner, it leaves the keys to that one.
+    keys_window() = focus && focus->isVisible() ? focus : owner && owner->isVisible() ? owner : nullptr;
     const auto type = window->type();
-    const QWindow *owner = window->transientParent();
     if (covers_screen(window) || (type != Qt::Window && type != Qt::Dialog && type != Qt::Tool) || (owner && owner->isVisible())) return;
     // Queued: another window may be about to take its place.
     QMetaObject::invokeMethod(qGuiApp, [came_over = window->property(CAME_OVER).toBool(), shown = front_windows_shown()] {
@@ -195,7 +201,15 @@ bool set_topmost(quintptr view, bool topmost) {
 
 bool set_click_through(quintptr view, bool enabled) {
     NSWindow *window = native_window(view);
-    window.ignoresMouseEvents = enabled;
+    if (window.ignoresMouseEvents != enabled) window.ignoresMouseEvents = enabled;
+    return window != nil;
+}
+
+void raise_in_place(quintptr view) { [native_window(view) orderFrontRegardless]; }
+
+bool drop_shadow(quintptr view) {
+    NSWindow *window = native_window(view);
+    window.hasShadow = NO;
     return window != nil;
 }
 

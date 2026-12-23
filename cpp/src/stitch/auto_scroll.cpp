@@ -7,6 +7,10 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(Q_OS_MACOS)
+#include <ApplicationServices/ApplicationServices.h>
+#include <QDesktopServices>
+#include <QUrl>
 #endif
 
 namespace jietuba {
@@ -33,19 +37,49 @@ void activate_window_at(int x, int y) {
 void inject_wheel(int delta, bool horizontal) {
     mouse_event(horizontal ? MOUSEEVENTF_HWHEEL : MOUSEEVENTF_WHEEL, 0, 0, static_cast<DWORD>(static_cast<uint32_t>(delta)), 0);
 }
-#else
-// The wheel cannot be turned for other programs here yet, so automatic scrolling ends at once as at the end of a page.
-bool wheel_follows_focus() { return false; }
 
+bool wheel_allowed() { return true; }
+void ask_for_wheel() {}
+#else
+namespace {
+// How far a notch moves the page, in screen points: what three lines are in most Windows programs.
+constexpr int NOTCH_POINTS = 100;
+
+// QCursor::setPos sends an event, which needs a permission and arrives later than the position is read back.
+void place_cursor(const QPoint &point) { CGWarpMouseCursorPosition(CGPointMake(point.x(), point.y())); }
+}
+
+// The wheel always goes to the window under the pointer.
+bool wheel_follows_focus() { return false; }
 void activate_window_at(int, int) {}
 
-void inject_wheel(int, bool) {}
+void inject_wheel(int delta, bool horizontal) {
+    // Pixels, since each program makes its own distance of lines. The sideways sign is the opposite of Windows'.
+    const int points = delta * NOTCH_POINTS / WHEEL_DELTA;
+    CGEventRef event = CGEventCreateScrollWheelEvent(nullptr, kCGScrollEventUnitPixel, 2, horizontal ? 0 : points, horizontal ? -points : 0);
+    if (!event) return;
+    // A modifier still held would zoom the page or turn the wheel sideways.
+    CGEventSetFlags(event, CGEventFlags(0));
+    CGEventPost(kCGHIDEventTap, event);
+    CFRelease(event);
+}
+
+bool wheel_allowed() { return CGPreflightPostEventAccess() || AXIsProcessTrusted(); }
+
+void ask_for_wheel() {
+    CGRequestPostEventAccess();
+    QDesktopServices::openUrl(QUrl("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"));
+}
 #endif
 
 AutoScroller::AutoScroller(Capture capture, Inject inject, CursorAccess cursor, QObject *parent)
     : QObject(parent), capture_(std::move(capture)), inject_(std::move(inject)), cursor_(std::move(cursor)), settle_timer_(this), step_timer_(this), poll_timer_(this) {
     if (!cursor_.pos) cursor_.pos = [] { return QCursor::pos(); };
+#ifdef Q_OS_MACOS
+    if (!cursor_.set_pos) cursor_.set_pos = place_cursor;
+#else
     if (!cursor_.set_pos) cursor_.set_pos = [](const QPoint &point) { QCursor::setPos(point); };
+#endif
     settle_timer_.setSingleShot(true);
     connect(&settle_timer_, &QTimer::timeout, this, &AutoScroller::capture_frame);
     step_timer_.setSingleShot(true);

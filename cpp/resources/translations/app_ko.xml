@@ -6593,6 +6593,14 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>스크롤 캡처 - 창 위치를 보정했습니다</translation>
     </message>
     <message><source>Couldn't extend. Keep the page still.</source><translation>이어서 캡처하지 못했습니다. 페이지를 움직이지 않게 한 뒤 다시 시도하세요.</translation></message>
+    <message>
+        <source>Accessibility Permission Needed</source>
+        <translation>손쉬운 사용 권한이 필요합니다</translation>
+    </message>
+    <message>
+        <source>Scrolling the page for you needs the Accessibility permission. Allow jietuba in System Settings, then try again.</source>
+        <translation>페이지를 대신 스크롤하려면 손쉬운 사용 권한이 필요합니다. 시스템 설정에서 jietuba를 허용한 뒤 다시 시도해 주세요.</translation>
+    </message>
 </context>
 <context>
     <name>ScreenshotWindow</name>

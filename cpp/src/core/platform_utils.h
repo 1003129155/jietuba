@@ -78,6 +78,13 @@ void install_window_behavior();
 // Windows; macOS keeps open menus above them. Call before the window shows.
 void set_covers_screen(QWidget &window);
 
+// Showing the window leaves the application in front, and its keys, as they are, as for the controls beside a
+// page being scrolled. On macOS it brings the whole program forward otherwise; Windows has no such step and is
+// left alone. Call before the window shows.
+void set_shows_in_place(QWidget &window);
+// raise() for such a window; the widget's own brings the program forward on macOS.
+void raise_in_place(QWidget &window);
+
 // The thread's current cursor, which Windows paints the moment one of its windows next appears under
 // the mouse. It stays at the last cursor the thread set, so a new window flashes that one for a frame
 // (a tool's cursor from the capture before). Only arrow, cross and blank map to a system cursor.
@@ -105,6 +112,9 @@ constexpr int DWMWCP_DONOTROUND = 1;
 constexpr int DWMWCP_ROUND = 2;
 bool supports_window_corner_preference();
 bool set_window_rounded_corners(quintptr hwnd, bool rounded);
+// Takes away the shadow and the corners the system adds, both of which show in captures of what lies beside
+// the window. The system adds them again on every show, so call it after the window is shown.
+bool drop_window_shadow(quintptr hwnd);
 // Turns off the border, rounded corners and shadow DWM adds to a frameless window. Windows 11 sets them
 // again on every show, so call it after the window is shown.
 void disable_native_frame(quintptr hwnd);

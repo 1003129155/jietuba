@@ -18,6 +18,8 @@ void install_window_behavior();
 void set_covers_screen(QWindow &window);
 bool set_topmost(quintptr view, bool topmost);
 bool set_click_through(quintptr view, bool enabled);
+bool drop_shadow(quintptr view);
+void raise_in_place(quintptr view);
 bool set_exclude_from_capture(quintptr view, bool exclude);
 // The window numbers set_exclude_from_capture() holds excluded. Safe on any thread.
 std::vector<quint32> windows_excluded_from_capture();

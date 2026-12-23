@@ -411,6 +411,22 @@ void set_covers_screen(QWidget &window) {
 #endif
 }
 
+void set_shows_in_place(QWidget &window) {
+#ifdef Q_OS_WIN
+    Q_UNUSED(window);
+#else
+    window.setAttribute(Qt::WA_ShowWithoutActivating);
+#endif
+}
+
+void raise_in_place(QWidget &window) {
+#ifdef Q_OS_WIN
+    window.raise();
+#else
+    mac::raise_in_place(window.winId());
+#endif
+}
+
 void set_thread_cursor(Qt::CursorShape shape) {
 #ifdef Q_OS_WIN
     switch (shape) {
@@ -487,6 +503,14 @@ bool set_window_rounded_corners(quintptr hwnd, bool rounded) {
 #else
     Q_UNUSED(hwnd); Q_UNUSED(rounded);
     return false;
+#endif
+}
+
+bool drop_window_shadow(quintptr hwnd) {
+#ifdef Q_OS_WIN
+    return set_window_rounded_corners(hwnd, false);
+#else
+    return mac::drop_shadow(hwnd);
 #endif
 }
 

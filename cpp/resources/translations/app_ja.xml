@@ -6604,6 +6604,14 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>スクロールキャプチャ - ウィンドウ位置を補正しました</translation>
     </message>
     <message><source>Couldn't extend. Keep the page still.</source><translation>継ぎ足しできませんでした。ページを動かさずに再試行してください。</translation></message>
+    <message>
+        <source>Accessibility Permission Needed</source>
+        <translation>アクセシビリティの許可が必要です</translation>
+    </message>
+    <message>
+        <source>Scrolling the page for you needs the Accessibility permission. Allow jietuba in System Settings, then try again.</source>
+        <translation>ページを自動でスクロールするにはアクセシビリティの許可が必要です。システム設定で jietuba を許可してから、もう一度お試しください。</translation>
+    </message>
 </context>
 <context>
     <name>ScreenshotWindow</name>

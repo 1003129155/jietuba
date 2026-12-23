@@ -6516,6 +6516,14 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>Long screenshot - window position corrected</translation>
     </message>
     <message><source>Couldn't extend. Keep the page still.</source><translation>Couldn't extend. Keep the page still.</translation></message>
+    <message>
+        <source>Accessibility Permission Needed</source>
+        <translation>Accessibility Permission Needed</translation>
+    </message>
+    <message>
+        <source>Scrolling the page for you needs the Accessibility permission. Allow jietuba in System Settings, then try again.</source>
+        <translation>Scrolling the page for you needs the Accessibility permission. Allow jietuba in System Settings, then try again.</translation>
+    </message>
 </context>
 <context>
     <name>ScreenshotWindow</name>

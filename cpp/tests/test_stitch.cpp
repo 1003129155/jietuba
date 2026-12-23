@@ -1,4 +1,6 @@
 #include "stitch/incremental.h"
+#include "core/ui_scale.h"
+#include "stitch/scroll_window.h"
 #include <QCryptographicHash>
 #include <QFile>
 #include <QJsonArray>
@@ -253,6 +255,81 @@ private slots:
         stitcher.restart();
         stitcher.submit(view_frame(page, horizontal, 100));
         QCOMPARE(stitcher.export_image().convertToFormat(QImage::Format_RGB32), portion(page, horizontal, 100, FRAME_ROWS));
+    }
+
+    void blankPastThePagesEndIsTakenOffOnceItSpringsBack_data() {
+        QTest::addColumn<bool>("horizontal");
+        QTest::newRow("vertical") << false;
+        QTest::newRow("horizontal") << true;
+    }
+
+    void blankPastThePagesEndIsTakenOffOnceItSpringsBack() {
+        QFETCH(bool, horizontal);
+        // The page runs from 200 to 1000; a trackpad pushes it past either end.
+        auto page = numbered_page();
+        QPainter painter(&page);
+        painter.fillRect(0, 0, page.width(), 200, QColor(236, 236, 236));
+        painter.fillRect(0, 1000, page.width(), 400, QColor(236, 236, 236));
+        // A scroll bar runs down the right side, over the blank rows as well.
+        for (int y = 0; y < page.height(); ++y) painter.fillRect(page.width() - 6, y, 6, 1, QColor(y % 200, 90, 90));
+        painter.end();
+        if (horizontal) page = page.transformed(QTransform().rotate(-90));
+        const auto image = [](IncrementalStitcher &stitcher) { return stitcher.export_image().convertToFormat(QImage::Format_RGB32); };
+        const auto scroll = [&](IncrementalStitcher &stitcher, const QList<int> &tops) {
+            for (int top : tops) stitcher.submit(view_frame(page, horizontal, top));
+        };
+
+        IncrementalStitcher down(90, 20, 0);
+        QSignalSpy cropped(&down, &IncrementalStitcher::crop_done);
+        scroll(down, {700, 780, 815, 830, 812, 800});
+        QCOMPARE(image(down), portion(page, horizontal, 700, 330));
+        down.settle();
+        QCOMPARE(image(down), portion(page, horizontal, 700, 300));
+        QTRY_COMPARE(cropped.size(), 1);
+        const auto result = cropped[0][0].value<FrameResult>();
+        QVERIFY(result.ok && result.can_extend_end);
+        QCOMPARE(QSize(result.size->first, result.size->second), portion(page, horizontal, 700, 300).size());
+        // Content passed on the way stays, however far back the page rests.
+        scroll(down, {740});
+        down.settle();
+        QCOMPARE(image(down), portion(page, horizontal, 700, 300));
+
+        IncrementalStitcher up(90, 20, 0);
+        scroll(up, {400, 300, 215, 180, 170, 190, 200});
+        QCOMPARE(image(up), portion(page, horizontal, 170, 430));
+        up.settle();
+        QCOMPARE(image(up), portion(page, horizontal, 200, 400));
+
+        // Blank rows the page rested on are its own.
+        IncrementalStitcher own(90, 20, 0);
+        scroll(own, {700, 780, 830});
+        own.settle();
+        scroll(own, {800});
+        own.settle();
+        QCOMPARE(image(own), portion(page, horizontal, 700, 330));
+    }
+
+    void thePreviewIsAsLargeAsItsImageIsOnScreen() {
+        // Two pixels to a coordinate, as on a dense display: red, then blue from the middle.
+        const int side = scaled(190);
+        QImage thumb(side * 2, side * 6, QImage::Format_RGB32);
+        thumb.fill(Qt::red);
+        QPainter painter(&thumb);
+        painter.fillRect(0, side * 3, side * 2, side * 3, Qt::blue);
+        painter.end();
+        thumb.setDevicePixelRatio(2);
+        PreviewPanel panel;
+        panel.update_preview(thumb, "vertical", std::pair(side * 4, side * 6));
+        const int length = std::min(side * 3, panel.max_length());
+        QCOMPARE(panel.panel_size(), QSize(side, length));
+        panel.place(panel.geometry().topLeft(), QRect(panel.geometry().topLeft(), QSize(side, side * 3)));
+        const auto shown = panel.grab(QRect(QPoint(), panel.panel_size())).toImage().scaled(panel.panel_size());
+        // The box marks the last third; what does not fit is clipped at the start.
+        const int start = length - side, clipped = side * 3 - length;
+        const QColor green(82, 196, 26);
+        QCOMPARE(shown.pixelColor(side / 2, start + 1), green);
+        QCOMPARE(shown.pixelColor(side / 2, length / 2 - clipped + side / 4), QColor(Qt::blue));
+        QCOMPARE(shown.pixelColor(side / 2, side * 3 / 2 - clipped - 10), QColor(Qt::red));
     }
 
     void cancelledMisalignedAndSupersededSupplementsKeepTheValidResult() {

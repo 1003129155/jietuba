@@ -6975,6 +6975,14 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>長截圖 - 視窗位置已校正</translation>
     </message>
     <message><source>Couldn't extend. Keep the page still.</source><translation>無法補截，請保持頁面不動後重試。</translation></message>
+    <message>
+        <source>Accessibility Permission Needed</source>
+        <translation>需要輔助使用權限</translation>
+    </message>
+    <message>
+        <source>Scrolling the page for you needs the Accessibility permission. Allow jietuba in System Settings, then try again.</source>
+        <translation>替你捲動頁面需要「輔助使用」權限。請在系統設定中允許 jietuba，然後再試一次。</translation>
+    </message>
 </context>
 <context>
     <name>ScreenshotWindow</name>
