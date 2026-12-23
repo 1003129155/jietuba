@@ -91,6 +91,8 @@ private:
     QImage background_image() const;
     // Scene position of the background image's top-left pixel.
     std::optional<QPointF> image_origin() const;
+    // Pixels of background_image() per scene unit.
+    double image_ratio() const;
     std::optional<QPoint> scene_to_image_point(const QPointF &scene_pos) const;
     std::optional<QPointF> scene_to_pixel_center(const QPointF &scene_pos) const;
     QColor sample_color(const QImage &image) const;

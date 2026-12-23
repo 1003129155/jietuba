@@ -8,6 +8,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include "capture/mac_screen.h"
 #endif
 
 namespace jietuba {
@@ -97,11 +99,19 @@ void SystemCursor::draw_onto(QImage &image, int origin_x, int origin_y) const {
     painter.end();
 }
 #else
-// The pointer cannot be read here yet, so captures go without it.
-std::shared_ptr<SystemCursor> SystemCursor::grab() { return nullptr; }
+std::shared_ptr<SystemCursor> SystemCursor::grab() {
+    const auto [image, position] = mac::pointer_image();
+    if (image.isNull()) return nullptr;
+    const auto size = image.deviceIndependentSize().toSize();
+    return std::shared_ptr<SystemCursor>(new SystemCursor(new QImage(image), position.x(), position.y(), size.width(), size.height()));
+}
 
-SystemCursor::~SystemCursor() = default;
+SystemCursor::~SystemCursor() { delete static_cast<QImage *>(handle_); }
 
-void SystemCursor::draw_onto(QImage &, int, int) const {}
+void SystemCursor::draw_onto(QImage &image, int origin_x, int origin_y) const {
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.drawImage(QRect(x - origin_x, y - origin_y, width, height), *static_cast<QImage *>(handle_));
+}
 #endif
 }

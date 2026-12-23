@@ -8,6 +8,8 @@
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <dwmapi.h>
+#else
+#include "capture/mac_screen.h"
 #endif
 
 namespace jietuba {
@@ -92,6 +94,12 @@ void WindowFinder::find_windows() {
             }
         }
     }
+#else
+    for (const auto &window : mac::windows_on_screen()) {
+        const auto rect = window.rect.translated(-screen_offset_x, -screen_offset_y);
+        if (rect.width() < 30 || rect.height() < 30) continue;
+        windows.push_back({window.number, {rect.x(), rect.y(), rect.x() + rect.width(), rect.y() + rect.height()}, window.title});
+    }
 #endif
 }
 
@@ -142,7 +150,10 @@ WindowRect WindowFinder::find_monitor_rect_at_point(int x, int y) const {
     if (HMONITOR monitor = MonitorFromPoint(POINT{x, y}, MONITOR_DEFAULTTONEAREST); monitor && GetMonitorInfoW(monitor, &info))
         return {static_cast<int>(info.rcMonitor.left), static_cast<int>(info.rcMonitor.top), static_cast<int>(info.rcMonitor.right), static_cast<int>(info.rcMonitor.bottom)};
 #else
-    Q_UNUSED(x); Q_UNUSED(y);
+    if (const auto *screen = QGuiApplication::screenAt(QPoint(x, y))) {
+        const auto rect = screen->geometry();
+        return {rect.x(), rect.y(), rect.x() + rect.width(), rect.y() + rect.height()};
+    }
 #endif
     return get_virtual_desktop_rect();
 }
@@ -160,13 +171,7 @@ WindowRect WindowFinder::get_virtual_desktop_rect() {
     return {0, 0, 1920, 1080};
 }
 
-bool is_smart_selection_available() {
-#ifdef Q_OS_WIN
-    return true;
-#else
-    return false;
-#endif
-}
+bool is_smart_selection_available() { return true; }
 
 std::optional<WindowRect> find_window_at_cursor(int screen_offset_x, int screen_offset_y) {
     if (!is_smart_selection_available()) return std::nullopt;

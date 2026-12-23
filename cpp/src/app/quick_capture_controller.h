@@ -96,7 +96,7 @@ private:
     // postpones it through the shared busy check.
     void schedule_working_set_trim();
     void capture(const QRect &region);
-    void deliver(const QImage &image, const QRectF &bounds);
+    void deliver(const QImage &screen_image, const QRectF &bounds);
     void open_normal_capture(const QImage &image, const QRectF &bounds, std::shared_ptr<SystemCursor> cursor, const QRect &region,
                              const QString &action_after_selection = {});
     // Into the save folder without asking, as the toolbar's quick save.

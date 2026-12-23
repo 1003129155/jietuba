@@ -30,6 +30,8 @@ public:
     virtual void set_exclude_from_capture(bool exclude) = 0;
     // window._capture_cursor, recorded when the session started.
     virtual std::shared_ptr<SystemCursor> capture_cursor() const = 0;
+    // The part of the desktop the background shows.
+    virtual QRectF capture_rect() const = 0;
     // window.original_image = image; window.scene.background.update_image(image)
     virtual void replace_background(const QImage &image) = 0;
 };

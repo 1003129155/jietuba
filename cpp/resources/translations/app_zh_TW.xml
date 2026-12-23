@@ -9577,4 +9577,19 @@ Replace it?</source>
         <translation>選擇檔案…</translation>
     </message>
 </context>
+<context>
+    <name>CapturePermission</name>
+    <message>
+        <source>Screen Recording Permission Needed</source>
+        <translation>需要螢幕錄製權限</translation>
+    </message>
+    <message>
+        <source>Capturing needs permission to record the screen. Allow jietuba in System Settings, then open jietuba again.</source>
+        <translation>截圖需要錄製螢幕的權限。請在系統設定中允許 jietuba，然後重新開啟 jietuba。</translation>
+    </message>
+    <message>
+        <source>Open System Settings</source>
+        <translation>打開系統設定</translation>
+    </message>
+</context>
 </TS>

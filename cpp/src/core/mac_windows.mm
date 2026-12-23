@@ -11,6 +11,8 @@
 namespace jietuba::mac {
 namespace {
 constexpr char COVERS_SCREEN[] = "_jietuba_covers_screen";
+// Set on a window shown while another application was in front.
+constexpr char CAME_OVER[] = "_jietuba_came_over";
 
 // Above the menu bar and the Dock, below open menus.
 NSInteger topmost_level() { return NSStatusWindowLevel; }
@@ -78,19 +80,41 @@ void begin_cover(QWindow *window) {
     cover() = Cover{window, ours ? nil : front, true};
 }
 
+void bring_front(NSRunningApplication *application) {
+    if (!application || application.terminated || !NSApp.active) return;
+    [NSApp yieldActivationToApplication:application];
+    [application activateFromApplication:NSRunningApplication.currentApplication options:0];
+}
+
 void end_cover(QWindow *window) {
     if (cover().window != window) return;
     NSRunningApplication *previous = cover().previous;
-    const bool give_back = cover().holds_keys && previous && !previous.terminated && NSApp.active;
+    const bool give_back = cover().holds_keys;
     cover() = Cover();
-    if (!give_back) return;
-    [NSApp yieldActivationToApplication:previous];
-    [previous activateFromApplication:NSRunningApplication.currentApplication options:0];
+    if (give_back) bring_front(previous);
+}
+
+// The window the user last had the keys in, and the last application in front that is not this one.
+QPointer<QWindow> &keys_window() {
+    static QPointer<QWindow> window;
+    return window;
+}
+
+NSRunningApplication *__strong &other_application() {
+    static NSRunningApplication *application = nil;
+    return application;
+}
+
+// How many windows that take the front have been shown.
+int &front_windows_shown() {
+    static int count = 0;
+    return count;
 }
 
 // Hiding the window makes the system pick another of the program's windows for the keys; the window is no
 // longer visible by then, so only what took them before counts.
 void follow_keys(QWindow *focus) {
+    if (!keys_window() || keys_window()->isVisible()) keys_window() = focus;
     if (focus && cover().window && cover().window->isVisible()) cover().holds_keys = owned_by(focus, cover().window);
 }
 
@@ -102,6 +126,24 @@ bool wants_front(const QWindow *window) {
         && !window->flags().testFlag(Qt::WindowDoesNotAcceptFocus) && !window->property("_q_showWithoutActivating").toBool();
 }
 
+// Closing the window the user typed in leaves the program in front, with nothing or only pinned images to
+// take the keys. They go back to the application the window came up over.
+void leave_front(QWindow *window) {
+    if (keys_window() != window) return;
+    QWindow *focus = QGuiApplication::focusWindow();
+    keys_window() = focus && focus->isVisible() ? focus : nullptr;
+    const auto type = window->type();
+    const QWindow *owner = window->transientParent();
+    if (covers_screen(window) || (type != Qt::Window && type != Qt::Dialog && type != Qt::Tool) || (owner && owner->isVisible())) return;
+    // Queued: another window may be about to take its place.
+    QMetaObject::invokeMethod(qGuiApp, [came_over = window->property(CAME_OVER).toBool(), shown = front_windows_shown()] {
+        if (front_windows_shown() != shown) return;
+        for (const auto *other : QGuiApplication::topLevelWindows())
+            if (!came_over && other->isVisible() && (covers_screen(other) || wants_front(other))) return;
+        bring_front(other_application());
+    }, Qt::QueuedConnection);
+}
+
 class WindowBehavior : public QObject {
 public:
     using QObject::QObject;
@@ -110,8 +152,11 @@ public:
         auto *window = static_cast<QWindow *>(watched);
         if (event->type() == QEvent::Hide) {
             end_cover(window);
+            leave_front(window);
             return false;
         }
+        window->setProperty(CAME_OVER, !NSApp.active);
+        if (covers_screen(window) || wants_front(window)) ++front_windows_shown();
         if (covers_screen(window)) begin_cover(window);
         settle(window);
         // Showing can replace the native window, as when the window has become modal since it was created.
@@ -131,6 +176,13 @@ std::set<quint32> excluded;
 void install_window_behavior() {
     qGuiApp->installEventFilter(new WindowBehavior(qGuiApp));
     QObject::connect(qGuiApp, &QGuiApplication::focusWindowChanged, qGuiApp, follow_keys);
+    const pid_t own = NSRunningApplication.currentApplication.processIdentifier;
+    const auto remember = [own](NSRunningApplication *application) {
+        if (application && application.processIdentifier != own) other_application() = application;
+    };
+    remember(NSWorkspace.sharedWorkspace.frontmostApplication);
+    [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceDidActivateApplicationNotification object:nil queue:nil
+                                                            usingBlock:^(NSNotification *notification) { remember(notification.userInfo[NSWorkspaceApplicationKey]); }];
 }
 
 void set_covers_screen(QWindow &window) { window.setProperty(COVERS_SCREEN, true); }

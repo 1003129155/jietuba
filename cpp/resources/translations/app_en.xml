@@ -9153,4 +9153,19 @@ Replace it?</translation>
         <translation>Choose files...</translation>
     </message>
 </context>
+<context>
+    <name>CapturePermission</name>
+    <message>
+        <source>Screen Recording Permission Needed</source>
+        <translation>Screen Recording Permission Needed</translation>
+    </message>
+    <message>
+        <source>Capturing needs permission to record the screen. Allow jietuba in System Settings, then open jietuba again.</source>
+        <translation>Capturing needs permission to record the screen. Allow jietuba in System Settings, then open jietuba again.</translation>
+    </message>
+    <message>
+        <source>Open System Settings</source>
+        <translation>Open System Settings</translation>
+    </message>
+</context>
 </TS>

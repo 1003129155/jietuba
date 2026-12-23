@@ -433,6 +433,15 @@ private:
         return pin;
     }
 
+    // Every pixel says where it is, two of them per coordinate.
+    static QImage dense(int width, int height) {
+        QImage image(width, height, QImage::Format_RGB32);
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < width; ++x) image.setPixel(x, y, qRgb(x % 256, y % 256, 90));
+        image.setDevicePixelRatio(2);
+        return image;
+    }
+
     PinWindow *make_pin(const QVariantMap &settings) { return make_pin(QSize(200, 120), QPoint(100, 100), settings); }
 
     PinWindow *make_text_pin(const QString &text, const QString &html = {}, bool formatted = true) {
@@ -2053,12 +2062,67 @@ private slots:
         // Shrunk, the screen shows a smaller copy; copying and saving still get the original.
         wheel(pin, -120, Qt::NoModifier, false, 5);
         QVERIFY(pin->scale_factor < 1.0);
-        QTRY_COMPARE(background->pixmap().width(), pin->width());
+        const int shown = qRound(pin->width() * pin->devicePixelRatioF());
+        QTRY_COMPARE(background->pixmap().width(), shown);
         QCOMPARE(exported(), checker);
         pin->set_annotations_hidden(true);
         QCOMPARE(exported(), checker);
         // What the screen shows is left as it was.
-        QCOMPARE(background->pixmap().width(), pin->width());
+        QCOMPARE(background->pixmap().width(), shown);
+    }
+
+    // ---- A picture with two pixels per coordinate ----
+
+    // These also run with a screen of that kind, as pin_dense_screen.
+    void aDensePinIsAsLargeAsItWasOnScreenAndKeepsItsPixels() {
+        const auto picture = dense(240, 200);
+        auto *pin = new PinWindow(picture, QPoint(100, 100), config_);
+        pins_.append(pin);
+        QCOMPARE(pin->size(), QSize(120, 100));
+        QCOMPARE(pin->orig_size(), QSize(120, 100));
+        const auto exported = [pin] { return pin->get_current_image().convertToFormat(QImage::Format_RGB32); };
+        const auto is_the_picture = [&](const QImage &image) {
+            return image.size() == QSize(240, 200) && image.pixel(0, 0) == qRgb(0, 0, 90) && image.pixel(1, 2) == qRgb(1, 2, 90) &&
+                   image.pixel(239, 199) == qRgb(239, 199, 90);
+        };
+        QVERIFY(is_the_picture(exported()));
+        QCOMPARE(pin->get_current_image().devicePixelRatio(), 1.0);
+        // The screen shows as many pixels as it has there.
+        auto *background = pin->canvas->scene->background;
+        QTRY_COMPARE(background->pixmap().size(), QSize(120, 100) * pin->devicePixelRatioF());
+        QCOMPARE(background->mapRectToScene(background->boundingRect()).toAlignedRect(), QRect(0, 0, 120, 100));
+        // An annotation is drawn at the picture's resolution.
+        auto *mark = pin->canvas->scene->addRect(QRectF(10, 10, 20, 20), Qt::NoPen, QBrush(Qt::red));
+        mark->setZValue(10);
+        const auto marked = exported();
+        QCOMPARE(marked.size(), QSize(240, 200));
+        QCOMPARE(marked.pixelColor(20, 20), QColor(Qt::red));
+        QCOMPARE(marked.pixelColor(59, 59), QColor(Qt::red));
+        QCOMPARE(marked.pixel(61, 61), qRgb(61, 61, 90));
+        QCOMPARE(marked.pixel(18, 18), qRgb(18, 18, 90));
+        delete mark;
+        wheel(pin, 120, Qt::NoModifier, false, 3);
+        QVERIFY(pin->width() > 120);
+        QTRY_COMPARE(background->pixmap().size(), pin->size() * pin->devicePixelRatioF());
+        QVERIFY(is_the_picture(exported()));
+    }
+
+    void recognizedPixelsOfADensePinLieInItsScene() {
+        auto *pin = new PinWindow(dense(240, 200), QPoint(100, 100), config_);
+        pins_.append(pin);
+        const auto to_scene = pin->from_current_image(pin->get_current_image().size());
+        QCOMPARE(to_scene.map(QPointF(240, 100)), QPointF(120, 50));
+
+        OverlayPaintedBlock block;
+        block.lines = {"translated"};
+        block.line_rects = {QRectF(0, 0, 60, 20)};
+        block.text_to_image = QTransform::fromTranslate(40, 20);
+        block.background_region = QRect(40, 20, 60, 20);
+        const OcrTextLayout recognized(OcrResult{});
+        const auto lines = translated_text_lines(recognized, {block}, QPoint(10, 10), 2.0);
+        QCOMPARE(lines.data.size(), 1);
+        QCOMPARE(lines.data.first().box[0], QPointF(25, 15));
+        QCOMPARE(lines.data.first().box[2], QPointF(55, 25));
     }
 
     // Each notch asks for the sharp image at once, so it shows while the wheel still turns.

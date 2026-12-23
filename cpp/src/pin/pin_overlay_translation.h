@@ -61,6 +61,8 @@ private:
 };
 
 // The pin's text with the translation in place of what it covers: each drawn line of a translated
-// paragraph, and the recognized lines no translation covers. In image pixels.
-OcrResult translated_text_lines(const OcrTextLayout &recognized, const QVector<std::optional<OverlayPaintedBlock>> &planned, const QPoint &origin = {});
+// paragraph, and the recognized lines no translation covers. In scene units, as recognized; planned lies
+// at origin in image pixels, pixel_ratio of them to a unit.
+OcrResult translated_text_lines(const OcrTextLayout &recognized, const QVector<std::optional<OverlayPaintedBlock>> &planned, const QPoint &origin = {},
+                                double pixel_ratio = 1.0);
 }

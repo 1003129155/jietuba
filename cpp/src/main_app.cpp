@@ -12,6 +12,7 @@
 #include "ocr/formula_recognizer.h"
 #include "pin/pin_manager.h"
 #include "app/auto_update.h"
+#include "app/capture_permission.h"
 #include "core/constants.h"
 #include "core/crash_handler.h"
 #include "core/elevation.h"
@@ -588,6 +589,7 @@ void MainApp::request_screenshot(const CaptureRequest &request) {
     if (screenshot_window) {
         if (auto *leftover = blocking_modal(screenshot_window)) leftover->close();
     }
+    if (!check_capture_permission()) return;
     // The annotation's drawings are captured; its hit layer and its focus are not.
     if (screen_annotation) screen_annotation->prepare_for_capture();
     // An open clipboard window is captured like any window. Once the capture takes the focus it hides
@@ -644,7 +646,7 @@ void MainApp::capture_and_prepare_window() {
 
 void MainApp::capture_full_screen() {
     // Only "edit" opens a capture window; the rest bring no window of this program over a game.
-    if (pending_capture_) return;
+    if (pending_capture_ || !check_capture_permission()) return;
     static const QStringList actions{"copy", "copy_only", "quick_save", "copy_save", "pin", "edit"};
     QString action = config_manager->get_fullscreen_capture_action();
     if (!actions.contains(action)) action = "copy";

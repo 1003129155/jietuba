@@ -344,10 +344,11 @@ void MagnifierOverlay::draw_selection(QPainter &painter, const QRect &mag_rect, 
     if (!origin) return;
     // Truncated like the capture window's mask, so the same pixels count as inside.
     const auto sel = scene->selection_model->rect();
-    const int left = static_cast<int>(sel.x() - origin->x()) - cached_sample_origin_.x();
-    const int top = static_cast<int>(sel.y() - origin->y()) - cached_sample_origin_.y();
-    const int right = left + static_cast<int>(sel.width());
-    const int bottom = top + static_cast<int>(sel.height());
+    const double ratio = image_ratio();
+    const int left = static_cast<int>((sel.x() - origin->x()) * ratio) - cached_sample_origin_.x();
+    const int top = static_cast<int>((sel.y() - origin->y()) * ratio) - cached_sample_origin_.y();
+    const int right = left + static_cast<int>(sel.width() * ratio);
+    const int bottom = top + static_cast<int>(sel.height() * ratio);
     const double cell = target.width() / cached_sample_image_.width();
     const auto map_x = [&](int column) { return static_cast<int>(python_round(target.left() + column * cell)); };
     const auto map_y = [&](int row) { return static_cast<int>(python_round(target.top() + row * cell)); };
@@ -485,21 +486,28 @@ std::optional<QPointF> MagnifierOverlay::image_origin() const {
     return std::nullopt;
 }
 
+double MagnifierOverlay::image_ratio() const {
+    if (sample_rect_) return sample_image_.width() / sample_rect_->width();
+    return scene && scene->background ? scene->background->pixel_ratio() : 1.0;
+}
+
 std::optional<QPoint> MagnifierOverlay::scene_to_image_point(const QPointF &scene_pos) const {
     std::optional<QRectF> rect = sample_rect_;
     if (!rect && scene) rect = scene->scene_rect;
     if (!rect) return std::nullopt;
     // Truncation picks the pixel block under the pointer.
-    return QPoint(static_cast<int>(scene_pos.x() - rect->left()), static_cast<int>(scene_pos.y() - rect->top()));
+    const double ratio = image_ratio();
+    return QPoint(static_cast<int>((scene_pos.x() - rect->left()) * ratio), static_cast<int>((scene_pos.y() - rect->top()) * ratio));
 }
 
 std::optional<QPointF> MagnifierOverlay::scene_to_pixel_center(const QPointF &scene_pos) const {
     std::optional<QRectF> rect = sample_rect_;
     if (!rect && scene) rect = scene->scene_rect;
     if (!rect) return std::nullopt;
-    const double x = scene_pos.x() - rect->left();
-    const double y = scene_pos.y() - rect->top();
-    return QPointF(static_cast<int>(x) + 0.5 + rect->left(), static_cast<int>(y) + 0.5 + rect->top());
+    const double ratio = image_ratio();
+    const double x = (scene_pos.x() - rect->left()) * ratio;
+    const double y = (scene_pos.y() - rect->top()) * ratio;
+    return QPointF((static_cast<int>(x) + 0.5) / ratio + rect->left(), (static_cast<int>(y) + 0.5) / ratio + rect->top());
 }
 
 QColor MagnifierOverlay::sample_color(const QImage &image) const {

@@ -280,6 +280,7 @@ ScreenshotWindow::ScreenshotWindow(ToolSettingsManager *config, const QImage &pr
     setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
     setAttribute(Qt::WA_TranslucentBackground, false);
     setGeometry(static_cast<int>(virtual_x), static_cast<int>(virtual_y), static_cast<int>(virtual_width), static_cast<int>(virtual_height));
+    set_covers_screen(*this);
 
     // 3. Scene and view.
     scene = new CanvasScene(original_image, rect, true);

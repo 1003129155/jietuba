@@ -9,7 +9,8 @@ class QWindow;
 namespace jietuba::mac {
 // From now on every window that shows gets the behaviour the program expects of its kind: tool windows
 // stay up while another application is in front and on every desktop, topmost ones above the menu bar and
-// the Dock, and a window above the one that owns it. Call once, before the first window shows.
+// the Dock, and a window above the one that owns it. Closing the window the user typed in gives the keys
+// back to the application it came up over. Call once, before the first window shows.
 void install_window_behavior();
 // Marks a window that covers the screen for a capture: it also covers open menus. When it hides, the
 // application in front before gets the keys back, unless another window of the program took them. Call

@@ -22,6 +22,7 @@ QuickCaptureOverlay::QuickCaptureOverlay(ToolSettingsManager *config) : QWidget(
     setAttribute(Qt::WA_ShowWithoutActivating, true);
     setFocusPolicy(Qt::NoFocus);
     setAutoFillBackground(false);
+    set_covers_screen(*this);
 
     model = new SelectionModel();
     model->setParent(this);

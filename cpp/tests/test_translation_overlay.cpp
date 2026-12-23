@@ -1085,6 +1085,40 @@ private slots:
         QCOMPARE(differing_pixels(rendered(scene), source.convertToFormat(QImage::Format_RGB32), QRect(0, 0, 320, 120)), 0);
     }
 
+    // The layer and what is recognized count the picture's pixels, the selection the screen's coordinates.
+    void aDenseScreenIsTranslatedInItsOwnPixels() {
+        auto source = page(QSize(640, 240), Qt::white, QColor(20, 20, 20), {{"Hello world", QRectF(10, 10, 260, 18)}});
+        source.setDevicePixelRatio(2);
+        CanvasScene scene(source, QRectF(30, 20, 320, 120));
+        QImage layer(100, 40, QImage::Format_ARGB32_Premultiplied);
+        const QColor green(9, 190, 120);
+        layer.fill(green);
+        scene.background->set_overlay(layer, QPoint(140, 30));
+        const auto shown = ExportService(&scene).export_image(QRectF(30, 20, 320, 120)).convertToFormat(QImage::Format_RGB32);
+        QCOMPARE(shown.size(), QSize(640, 240));
+        const auto is_layer = [&](int x, int y) { return shown.pixelColor(x, y) == green; };
+        QVERIFY(is_layer(140, 30) && is_layer(239, 69));
+        QVERIFY(!is_layer(139, 30) && !is_layer(140, 29) && !is_layer(240, 69) && !is_layer(239, 70));
+
+        QSize recognized;
+        qreal recognized_ratio = 0;
+        set_recognizer_for_test([&](const QImage &image) {
+            recognized = image.size();
+            recognized_ratio = image.devicePixelRatio();
+            return result_of({line("Hello world", QRectF(10, 10, 260, 18))});
+        });
+        const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
+        OverlayTranslationSession session(&scene, nullptr);
+        session.make_service = [] { return scripted_service([](const QString &text) { return translated_as(QString::fromUtf8("译") + text); }); };
+        // 10 and 5 coordinates into the screen.
+        QVERIFY(session.show(QRectF(40, 25, 150, 100)));
+        QCOMPARE(session.region(), QRect(20, 10, 300, 200));
+        QCOMPARE(session.waiting().rect, QRectF(40, 25, 150, 100));
+        QTRY_VERIFY(!session.busy());
+        QCOMPARE(recognized, QSize(300, 200));
+        QCOMPARE(recognized_ratio, 1.0);
+    }
+
     // One capture, start to end: the layer over the selection, the original on demand, only
     // the failed paragraph asked for again, and another language without another recognition.
     void aSessionLaysTheTranslationOverTheSelection() {

@@ -41,6 +41,7 @@
 #include "gif/overlay.h"
 #include "gif/record_toolbar.h"
 #include "gif/record_window.h"
+#include "app/capture_permission.h"
 #include "app/screenshot_window.h"
 #include "app/selection_info/panel.h"
 #include "app/selection_info/border_shadow.h"
@@ -1704,6 +1705,85 @@ private slots:
         send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(330, 280), Qt::LeftButton);
         send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, QPoint(330, 280), Qt::NoButton);
         QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 280, 240));
+    }
+
+    // Where the system wants permission first, one message says so however often a capture is asked for.
+    void theCapturePermissionMessageIsShownOnce() {
+        QVERIFY(check_capture_permission());
+        const auto messages = [] {
+            QList<StandardDialog *> found;
+            for (auto *widget : QApplication::topLevelWidgets())
+                if (auto *dialog = qobject_cast<StandardDialog *>(widget); dialog && dialog->isVisible()) found.append(dialog);
+            return found;
+        };
+        QCOMPARE(messages().size(), 0);
+        QPointer<QDialog> dialog = show_capture_permission_dialog();
+        QCOMPARE(show_capture_permission_dialog(), dialog.data());
+        QCOMPARE(messages().size(), 1);
+        auto *message = messages().first();
+        QVERIFY(message->label->text().contains("jietuba"));
+        QCOMPARE(message->button_box->buttons().size(), 2);
+        message->close();
+        QTRY_VERIFY(!dialog);
+        // Asked for again later, it is shown again.
+        dialog = show_capture_permission_dialog();
+        QCOMPARE(messages().size(), 1);
+        dialog->close();
+        QTRY_VERIFY(!dialog);
+    }
+
+    // On a screen with two pixels per coordinate the export holds all of them, borders and corners included;
+    // the magnifier reads single ones, and a pin is as large as the selection was.
+    void aDenseScreenKeepsItsPixelsFromSelectionToPin() {
+        QImage image(2 * W, 2 * H, QImage::Format_RGB32);
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x) image.setPixel(x, y, qRgb(x % 256, y % 256, 90));
+        image.setDevicePixelRatio(2);
+        if (window_) window_->cleanup_and_close();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        window_ = new ScreenshotWindow(config_, image, QRectF(0, 0, W, H));
+        QApplication::processEvents();
+        auto *window = window_.data();
+        QCOMPARE(window->capture_rect(), QRectF(0, 0, W, H));
+        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(60, 45), Qt::NoButton);
+        const auto colour = window->magnifier_overlay->get_color_info_text().remove(' ');
+        QVERIFY2(colour.contains("120,90,90"), qPrintable(colour));
+        drag(window, QPoint(50, 40), QPoint(249, 189));
+        const auto exported = [window] {
+            return window->action_handler->export_service.export_image(window->scene->selection_model->rect()).convertToFormat(QImage::Format_ARGB32);
+        };
+        auto out = exported();
+        QCOMPARE(out.size(), QSize(400, 300));
+        QCOMPARE(QColor(out.pixel(0, 0)), QColor(100, 80, 90));
+        QCOMPARE(QColor(out.pixel(1, 1)), QColor(101, 81, 90));
+
+        window->info_panel->btn_rounded->click();
+        window->findChild<RoundedSliderPopup *>()->set_value(30);
+        out = exported();
+        QCOMPARE(out.size(), QSize(400, 300));
+        // A radius of 30 is 60 pixels: the arc crosses the diagonal 17.6 in, and row 0 is clear up to there.
+        QCOMPARE(qAlpha(out.pixel(16, 16)), 0);
+        QCOMPARE(qAlpha(out.pixel(19, 19)), 255);
+        QCOMPARE(qAlpha(out.pixel(40, 0)), 0);
+        QCOMPARE(qAlpha(out.pixel(61, 1)), 255);
+        window->info_panel->btn_rounded->click();
+
+        window->info_panel->btn_border->click();
+        window->findChild<BorderShadowPopup *>()->set_size_value(10);
+        out = exported();
+        QCOMPARE(out.size(), QSize(440, 340));
+        QCOMPARE(QColor(out.pixel(18, 170)), QColor("#FF0000"));
+        QCOMPARE(QColor(out.pixel(21, 21)), QColor(101, 81, 90));
+        window->info_panel->btn_border->click();
+
+        window->action_handler->handle_pin();
+        const auto pins = PinManager::instance()->get_all_pins();
+        QCOMPARE(pins.size(), 1);
+        QCOMPARE(pins.first()->size(), QSize(200, 150));
+        const auto pinned = pins.first()->get_current_image();
+        QCOMPARE(pinned.size(), QSize(400, 300));
+        QCOMPARE(QColor(pinned.pixel(1, 1)), QColor(101, 81, 90));
+        PinManager::instance()->close_all();
     }
 
     // Sizes the ratio does not divide still end on whole pixels, so the export is the capture itself.

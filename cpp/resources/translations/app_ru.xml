@@ -9712,4 +9712,19 @@ Replace it?</source>
             <translation>Выбрать файлы...</translation>
         </message>
     </context>
+    <context>
+        <name>CapturePermission</name>
+        <message>
+            <source>Screen Recording Permission Needed</source>
+            <translation>Нужно разрешение на запись экрана</translation>
+        </message>
+        <message>
+            <source>Capturing needs permission to record the screen. Allow jietuba in System Settings, then open jietuba again.</source>
+            <translation>Для снимков нужно разрешение на запись экрана. Разрешите её для jietuba в Системных настройках и снова откройте jietuba.</translation>
+        </message>
+        <message>
+            <source>Open System Settings</source>
+            <translation>Открыть Системные настройки</translation>
+        </message>
+    </context>
 </TS>

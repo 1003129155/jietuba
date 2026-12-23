@@ -1643,6 +1643,70 @@ private slots:
         QVERIFY(items_of<MosaicItem>(canvas).first()->zValue() < rect->zValue());
     }
 
+    // ---- A screen with two pixels per coordinate ----
+
+    // Every pixel says where it is.
+    static QImage dense_screen(int width, int height) {
+        QImage image(width, height, QImage::Format_RGB32);
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < width; ++x) image.setPixel(x, y, qRgb(x, y, 90));
+        image.setDevicePixelRatio(2);
+        return image;
+    }
+
+    void aDenseScreenIsExportedPixelForPixel() {
+        const auto screen = dense_screen(128, 96);
+        CanvasScene canvas(screen, QRectF(100, 50, 64, 48), true);
+        ExportService exporter(&canvas);
+        QList<std::pair<QSize, qreal>> hooked;
+        exporter.export_hooks.add([&](const QImage &image, const QRectF &) {
+            hooked.append({image.size(), image.devicePixelRatio()});
+            return image;
+        });
+        // 10 and 12 coordinates into the screen, 20 by 15 of them: pixels (20, 24) to (59, 53).
+        const QRectF selection(110, 62, 20, 15);
+        for (const auto &image : {exporter.export_image(selection), exporter.export_base_image_only(selection)}) {
+            QCOMPARE(image.size(), QSize(40, 30));
+            const auto pixels = image.convertToFormat(QImage::Format_RGB32);
+            QCOMPARE(pixels.pixel(0, 0), qRgb(20, 24, 90));
+            QCOMPARE(pixels.pixel(1, 0), qRgb(21, 24, 90));
+            QCOMPARE(pixels.pixel(39, 29), qRgb(59, 53, 90));
+            // Files and the clipboard count pixels; 144 dots per inch tells viewers it was half that large on screen.
+            QCOMPARE(image.devicePixelRatio(), 1.0);
+            QCOMPARE(qRound(image.dotsPerMeterX() * 0.0254), 144);
+            QCOMPARE(qRound(image.dotsPerMeterY() * 0.0254), 144);
+        }
+        QCOMPARE(hooked, (QList<std::pair<QSize, qreal>>{{QSize(40, 30), 2.0}}));
+    }
+
+    void aWatermarkOnADenseScreenLooksTheSameHoweverItIsApplied() {
+        auto screen = blank(640, 400);
+        screen.setDevicePixelRatio(2);
+        CanvasScene canvas(screen, QRectF(0, 0, 320, 200), true);
+        canvas.selection_model->initialize_confirmed_rect(QRectF(40, 20, 240, 160));
+        auto *item = WatermarkTool::add(&canvas);
+        QVERIFY(item);
+        const auto exported = ExportService(&canvas).export_image(QRectF(40, 20, 240, 160));
+        QCOMPARE(exported.size(), QSize(480, 320));
+        QVERIFY(inked(exported) > 0);
+        auto piece = screen.copy(80, 40, 480, 320);
+        piece.setDevicePixelRatio(2);
+        auto direct = apply_watermark(piece, item->text(), item->style());
+        QCOMPARE(direct.devicePixelRatio(), 2.0);
+        direct.setDevicePixelRatio(1);
+        QCOMPARE(direct.convertToFormat(QImage::Format_ARGB32), exported.convertToFormat(QImage::Format_ARGB32));
+    }
+
+    void mosaicBlocksKeepTheirSizeOnADenseScreen() {
+        CanvasScene canvas(dense_screen(128, 96), QRectF(0, 0, 64, 48), true);
+        // 8 coordinates are 16 pixels: 8 by 6 blocks and the edge pixels around them.
+        const auto reduced = canvas.background->reduced_image(8);
+        QCOMPARE(reduced.size(), QSize(10, 8));
+        // The mean of columns and rows 0 to 15.
+        QVERIFY(color_near(reduced.pixelColor(1, 1), QColor(8, 8, 90)));
+        QVERIFY(color_near(reduced.pixelColor(8, 6), QColor(120, 88, 90)));
+    }
+
     // ---- Smart selection levels ----
 
     void smartSelectionLevelsOnlyGrowOutwards() {

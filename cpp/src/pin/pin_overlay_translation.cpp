@@ -24,18 +24,20 @@ namespace {
 QString capture_tr(const char *text) { return i18n_tr(text, "ActionTools"); }
 }
 
-OcrResult translated_text_lines(const OcrTextLayout &recognized, const QVector<std::optional<OverlayPaintedBlock>> &planned, const QPoint &origin) {
+OcrResult translated_text_lines(const OcrTextLayout &recognized, const QVector<std::optional<OverlayPaintedBlock>> &planned, const QPoint &origin,
+                                double pixel_ratio) {
+    const auto to_pin = QTransform::fromTranslate(origin.x(), origin.y()) * QTransform::fromScale(1.0 / pixel_ratio, 1.0 / pixel_ratio);
     OcrResult result;
     QVector<QRectF> covered;
     for (const auto &entry : planned) {
         if (!entry) continue;
-        const QTransform to_image = entry->text_to_image * QTransform::fromTranslate(origin.x(), origin.y());
+        const QTransform to_image = entry->text_to_image * to_pin;
         for (qsizetype line = 0; line < entry->lines.size() && line < entry->line_rects.size(); ++line) {
             const auto &rect = entry->line_rects[line];
             result.data.append(OcrLine{{to_image.map(rect.topLeft()), to_image.map(rect.topRight()), to_image.map(rect.bottomRight()), to_image.map(rect.bottomLeft())},
                                        entry->lines[line]});
         }
-        covered.append(entry->background_region.boundingRect().translated(origin));
+        covered.append(to_pin.mapRect(QRectF(entry->background_region.boundingRect())));
     }
     for (const auto &line : recognized.lines()) {
         const auto centre = line.bounds.center();
@@ -152,7 +154,8 @@ void PinOverlayTranslation::sync_text_layer() {
     const auto *recognized = ocr->recognized_layout();
     if (!recognized) return;
     if (!session_->shown() || session_->original_shown()) ocr->show_layout(*recognized);
-    else ocr->show_layout(OcrTextLayout(translated_text_lines(*recognized, session_->planned(), session_->region().topLeft())));
+    else ocr->show_layout(OcrTextLayout(translated_text_lines(*recognized, session_->planned(), session_->region().topLeft(),
+                                                                  pin_->canvas->scene->background->pixel_ratio())));
 }
 
 QRect PinOverlayTranslation::sweep_area() const {

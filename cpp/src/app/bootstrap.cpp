@@ -20,12 +20,14 @@
 #include "settings/data_folder.h"
 #include "settings/tool_settings.h"
 #include "tools/toolbar.h"
+#include <QColorSpace>
 #include <QCoreApplication>
 #include <QDeadlineTimer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QSettings>
+#include <QSurfaceFormat>
 #include <QThread>
 #include <QTimer>
 #include <QWidget>
@@ -128,6 +130,10 @@ void setup_environment() {
     qputenv("QT_LOGGING_RULES", "qt.qpa.window=false");
     set_dpi_awareness();
 #ifdef Q_OS_MACOS
+    // Captures are taken in sRGB; windows are drawn in it too, so they look the same on a display with more colours.
+    auto format = QSurfaceFormat::defaultFormat();
+    format.setColorSpace(QColorSpace::SRgb);
+    QSurfaceFormat::setDefaultFormat(format);
     // Starting must not take the keys from the application in use; the windows that need them ask when they show.
     qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
 #endif

@@ -15,6 +15,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include "capture/mac_screen.h"
 #endif
 
 namespace jietuba {
@@ -370,6 +372,16 @@ std::pair<QImage, QRectF> CaptureService::capture_all_screens(const std::shared_
     return {image, rect};
 }
 
+QImage CaptureService::capture_again(const QRectF &rect, const std::shared_ptr<SystemCursor> &cursor) {
+#ifdef Q_OS_WIN
+    Q_UNUSED(rect);
+    return capture_all_screens(cursor).first;
+#else
+    // The pointer may have moved to another display since.
+    return capture_region(rect.toRect(), cursor);
+#endif
+}
+
 template <class Result>
 Result CaptureService::with_engine(const std::function<Result()> &capture_hdr, const std::function<Result()> &capture_mss) const {
     if (!uses_hdr_engine(engine)) {
@@ -403,6 +415,9 @@ std::pair<QImage, QRectF> CaptureService::capture_with_hdr() {
 }
 
 #ifdef Q_OS_WIN
+bool screen_capture_allowed() { return true; }
+void request_screen_capture() {}
+
 QImage CaptureService::capture_region_with_mss(const QRect &rect) { return grab_gdi(rect.x(), rect.y(), rect.width(), rect.height()); }
 
 std::pair<QImage, QRectF> CaptureService::capture_with_mss() {
@@ -414,8 +429,15 @@ std::pair<QImage, QRectF> CaptureService::capture_with_mss() {
     return {grab_gdi(left, top, width, height), QRectF(left, top, width, height)};
 }
 #else
-QImage CaptureService::capture_region_with_mss(const QRect &) { throw std::runtime_error("Screen capture is not available on this system"); }
+bool screen_capture_allowed() { return mac::screen_recording_allowed(); }
+void request_screen_capture() { mac::ask_for_screen_recording(); }
 
-std::pair<QImage, QRectF> CaptureService::capture_with_mss() { throw std::runtime_error("Screen capture is not available on this system"); }
+QImage CaptureService::capture_region_with_mss(const QRect &rect) { return mac::capture_region(rect); }
+
+std::pair<QImage, QRectF> CaptureService::capture_with_mss() {
+    // Each display has desktops of its own, so one window cannot cover several of them.
+    const auto [image, rect] = mac::capture_pointer_display();
+    return {image, QRectF(rect)};
+}
 #endif
 }

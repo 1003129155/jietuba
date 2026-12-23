@@ -21,6 +21,8 @@
 #include <thread>
 #ifdef Q_OS_WIN
 #include <windows.h>
+#elif defined(Q_OS_MACOS)
+#include "core/mac_clipboard.h"
 #endif
 
 namespace jietuba {
@@ -54,7 +56,11 @@ void copy_qt_fallback(const QImage &image) {
         QMetaObject::invokeMethod(main_thread_relay, [image] { copy_qt_fallback(image); }, Qt::QueuedConnection);
         return;
     }
+#ifdef Q_OS_MACOS
+    if (!mac::copy_image(image)) QApplication::clipboard()->setImage(image);
+#else
     QApplication::clipboard()->setImage(image);
+#endif
     log_info(T("已复制到剪切板 (Qt)"), "Clipboard");
 }
 

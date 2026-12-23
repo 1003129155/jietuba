@@ -434,10 +434,21 @@ void draw_shadow_preview(QPainter &painter, const QRect &local_sel, int size, co
     }
 }
 
-QImage apply_border_export(const QImage &img, int size, const QColor &color, int corner_radius) {
-    const int w = img.width(), h = img.height();
-    QImage result(w + size * 2, h + size * 2, QImage::Format_ARGB32_Premultiplied);
+namespace {
+// Transparent, with margin around img; sizes painted on it are those img has on screen.
+QImage with_margin(const QImage &img, int margin) {
+    const double ratio = img.devicePixelRatio();
+    const int added = qRound(margin * 2 * ratio);
+    QImage result(img.width() + added, img.height() + added, QImage::Format_ARGB32_Premultiplied);
     result.fill(0);
+    result.setDevicePixelRatio(ratio);
+    return result;
+}
+}
+
+QImage apply_border_export(const QImage &img, int size, const QColor &color, int corner_radius) {
+    const double w = img.deviceIndependentSize().width(), h = img.deviceIndependentSize().height();
+    QImage result = with_margin(img, size);
     QPainter painter(&result);
     painter.setRenderHint(QPainter::Antialiasing);
     QPen pen(color, size);
@@ -459,10 +470,9 @@ QImage apply_border_export(const QImage &img, int size, const QColor &color, int
 }
 
 QImage apply_shadow_export(const QImage &img, int size, const QColor &color, int corner_radius) {
-    const int w = img.width(), h = img.height();
+    const double w = img.deviceIndependentSize().width(), h = img.deviceIndependentSize().height();
     const int margin = size;
-    QImage result(w + margin * 2, h + margin * 2, QImage::Format_ARGB32_Premultiplied);
-    result.fill(0);
+    QImage result = with_margin(img, margin);
     QPainter painter(&result);
     painter.setRenderHint(QPainter::Antialiasing);
     const int layers = std::min(size, 25);

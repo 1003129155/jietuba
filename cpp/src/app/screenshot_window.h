@@ -99,6 +99,7 @@ public:
     bool selection_info_closing() const override { return is_closing; }
     void set_exclude_from_capture(bool exclude) override;
     std::shared_ptr<SystemCursor> capture_cursor() const override { return capture_cursor_; }
+    QRectF capture_rect() const override { return QRectF(virtual_x, virtual_y, virtual_width, virtual_height); }
     void replace_background(const QImage &image) override;
 
     ToolSettingsManager *config_manager;

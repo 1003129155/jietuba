@@ -242,7 +242,7 @@ PinWindow::PinWindow(const QImage &image, const QPoint &position, ToolSettingsMa
     // The same window with or without a border.
     setAttribute(Qt::WA_TranslucentBackground, true);
     setMouseTracking(true);
-    orig_size_ = image.size();
+    orig_size_ = size_on_screen(image);
     display_scaler_ = std::make_shared<PinDisplayScaler>();
     translation_scaler_ = std::make_shared<PinDisplayScaler>();
     win_opacity_ = opacity_setting("pin_default_opacity");
@@ -263,7 +263,7 @@ PinWindow::PinWindow(const QImage &image, const QPoint &position, ToolSettingsMa
     zoom_hide_timer_->setSingleShot(true);
     zoom_hide_timer_->setInterval(1000);
     connect(zoom_hide_timer_, &QTimer::timeout, zoom_label_, &QLabel::hide);
-    setGeometry(initial_geometry(position, image.size()));
+    setGeometry(initial_geometry(position, orig_size_));
     setup_control_buttons();
     canvas = new PinCanvas(this, orig_size_, image);
     // The background's own pixmap: one copy of the pixels, which a large image takes milliseconds to make.
@@ -278,7 +278,7 @@ PinWindow::PinWindow(const QImage &image, const QPoint &position, ToolSettingsMa
     update_view_transform();
     view->viewport()->installEventFilter(this);
     // Once the caller has made it a text or animation pin, so nothing is scaled for nothing.
-    if (scale_factor != 1.0) QMetaObject::invokeMethod(this, &PinWindow::refresh_background_for_scale, Qt::QueuedConnection);
+    if (scale_factor != 1.0 || image.devicePixelRatio() != devicePixelRatioF()) QMetaObject::invokeMethod(this, &PinWindow::refresh_background_for_scale, Qt::QueuedConnection);
     // The toolbar is created on demand.
     hover_controls = std::make_unique<PinHoverControls>(this);
     ocr_mgr_ = std::make_unique<PinOCRManager>(this, config_manager);
@@ -572,9 +572,15 @@ void PinWindow::refresh_background_for_scale() {
         return;
     }
     // File cards are drawn again at the size shown, in screen pixels, rather than an image resampled.
+    const double ratio = devicePixelRatioF();
+    const QSize pixels = QSize(tw, th) * ratio;
     QPixmap scaled;
-    if (file_card_) scaled = QPixmap::fromImage(file_card_->render(QSize(tw, th), devicePixelRatioF()));
-    else if (base_pixmap_.size() == QSize(tw, th)) scaled = base_pixmap_;
+    if (file_card_) {
+        scaled = QPixmap::fromImage(file_card_->render(QSize(tw, th), ratio));
+    } else if (base_pixmap_.size() == pixels) {
+        scaled = base_pixmap_;
+        scaled.setDevicePixelRatio(ratio);
+    }
     // Only the rendered pixmap changes, not update_image(): that would feed this
     // display-resolution copy into the content cache, and mosaic reductions would then
     // sample display pixels instead of the original's, misplacing mosaics after zooming.
@@ -584,8 +590,9 @@ void PinWindow::refresh_background_for_scale() {
     }
     // Scaled on a worker thread, which a large image takes long enough to hold the UI for; until then the
     // view stretches what it shows.
-    display_scaler_->request(base_pixmap_.toImage(), QSize(tw, th), this, [this, ticket, to_scene](QPixmap pixmap) {
+    display_scaler_->request(base_pixmap_.toImage(), pixels, this, [this, ticket, to_scene, ratio](QPixmap pixmap) {
         if (is_closed_ || ticket != display_ticket_ || !canvas || !canvas->scene) return;
+        pixmap.setDevicePixelRatio(ratio);
         canvas->scene->background->set_display_pixmap(pixmap, to_scene);
     });
 }
@@ -1159,7 +1166,7 @@ bool PinWindow::open_file_at(const QPoint &global_pos) {
 }
 
 void PinWindow::replace_base_image(const QImage &image, const QPixmap &pixmap) {
-    orig_size_ = image.size();
+    orig_size_ = size_on_screen(image);
     if (!text_content_) base_pixmap_ = QPixmap::fromImage(image);
     if (canvas) {
         canvas->base_size = orig_size_;
@@ -1295,10 +1302,9 @@ QImage PinWindow::recognition_image() {
     auto *background = canvas && canvas->scene ? canvas->scene->background : nullptr;
     // With nothing drawn over the picture it is what the pin shows: shared rather than drawn again,
     // which on a long image costs a full-size copy and time on the UI thread.
-    const double dpr = devicePixelRatioF();
-    const QSize drawn(static_cast<int>(orig_size_.width() * dpr), static_cast<int>(orig_size_.height() * dpr));
+    const QSize drawn = orig_size_ * image_ratio();
     if (background && !text_content_ && !file_card_ && !animation_ && background->image_size() == drawn && !annotations_shown()) {
-        const auto image = background->image();
+        const auto image = as_pixels(background->image());
         return image_transform_ ? image_transform_->transform_image(image) : image;
     }
     const bool layered = background && background->overlay_visible();
@@ -1312,10 +1318,11 @@ void PinWindow::refresh_translation_for_scale() {
     auto *background = canvas && canvas->scene ? canvas->scene->background : nullptr;
     if (!background || !overlay_translation_ || !last_background_scale_size_ || orig_size_.isEmpty()) return;
     const QImage layer = background->overlay();
-    const QSize shown(last_background_scale_size_->first, last_background_scale_size_->second);
+    const QSize shown = QSize(last_background_scale_size_->first, last_background_scale_size_->second) * devicePixelRatioF();
+    const QSize drawn = orig_size_ * background->pixel_ratio();
     // At 100% the layer is drawn as it is; while a run goes on it keeps changing and is stretched.
-    if (layer.isNull() || shown == orig_size_ || overlay_translation_->busy()) return;
-    const double sx = double(shown.width()) / orig_size_.width(), sy = double(shown.height()) / orig_size_.height();
+    if (layer.isNull() || shown == drawn || overlay_translation_->busy()) return;
+    const double sx = double(shown.width()) / drawn.width(), sy = double(shown.height()) / drawn.height();
     const auto region = overlay_translation_->session()->region();
     const QPoint position(static_cast<int>(python_round(region.x() * sx)), static_cast<int>(python_round(region.y() * sy)));
     const QSize size(std::max(1, static_cast<int>(python_round(layer.width() * sx))), std::max(1, static_cast<int>(python_round(layer.height() * sy))));
@@ -1469,7 +1476,7 @@ void PinWindow::toggle_text_selection() {
 }
 
 void PinWindow::reset_to_original_size() {
-    const auto sz = image_transform_ && image_transform_->has_transform() ? image_transform_->display_size(orig_size_) : orig_size_;
+    const auto sz = display_base_size();
     // The top-left corner stays, as with wheel zoom.
     setGeometry(x(), y(), sz.width(), sz.height());
     scale_factor = 1.0;
@@ -1508,8 +1515,13 @@ void PinWindow::reset_image_transform() {
     image_transform_->apply_to_window(this);
 }
 
+double PinWindow::image_ratio() const {
+    // Text and files are drawn for the screen; a picture has the pixels it has.
+    return text_content_ || file_card_ || base_pixmap_.isNull() ? devicePixelRatioF() : base_pixmap_.devicePixelRatio();
+}
+
 QImage PinWindow::get_current_image(bool image_only) {
-    const double dpr = devicePixelRatioF();
+    const double dpr = image_ratio();
     // The original's resolution whatever the zoom: the background shows it, instead of the copy sized
     // for the screen, while the scene is drawn.
     auto *background = canvas && canvas->scene ? canvas->scene->background : nullptr;
@@ -1541,7 +1553,7 @@ QImage PinWindow::get_current_image(bool image_only) {
     }
     // Rotation and flips.
     if (image_transform_) img = image_transform_->transform_image(img);
-    return img;
+    return as_pixels(std::move(img));
 }
 
 QTransform PinWindow::from_current_image(const QSize &size) const {

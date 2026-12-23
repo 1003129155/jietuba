@@ -335,7 +335,7 @@ QImage apply_watermark(const QImage &image, const QString &text, const Watermark
     auto result = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     QPainter painter(&result);
     painter.setRenderHint(QPainter::Antialiasing, true);
-    paint_watermark(&painter, QRectF(result.rect()), text, style);
+    paint_watermark(&painter, QRectF(QPointF(), result.deviceIndependentSize()), text, style);
     painter.end();
     return result;
 }

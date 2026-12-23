@@ -7,7 +7,7 @@
 #include <vector>
 
 namespace jietuba {
-using WindowRect = std::array<int, 4>;  // x1, y1, x2, y2 in physical pixels
+using WindowRect = std::array<int, 4>;  // x1, y1, x2, y2 in screen coordinates
 
 struct WindowInfo {
     quintptr hwnd;

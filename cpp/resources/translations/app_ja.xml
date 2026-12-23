@@ -9208,4 +9208,19 @@ Replace it?</source>
         <translation>ファイルを選択...</translation>
     </message>
 </context>
+<context>
+    <name>CapturePermission</name>
+    <message>
+        <source>Screen Recording Permission Needed</source>
+        <translation>画面収録の許可が必要です</translation>
+    </message>
+    <message>
+        <source>Capturing needs permission to record the screen. Allow jietuba in System Settings, then open jietuba again.</source>
+        <translation>撮影には画面収録の許可が必要です。システム設定で jietuba を許可してから、jietuba を開き直してください。</translation>
+    </message>
+    <message>
+        <source>Open System Settings</source>
+        <translation>システム設定を開く</translation>
+    </message>
+</context>
 </TS>

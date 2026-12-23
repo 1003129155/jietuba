@@ -7,6 +7,7 @@
 #include "core/image_files.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
+#include "core/qt_utils.h"
 #include "core/text_file.h"
 #include "pin/pin_animation.h"
 #include "pin/pin_file_card.h"
@@ -17,6 +18,7 @@
 #include "ui/dialogs.h"
 #include "ui/toast.h"
 #include <QClipboard>
+#include <QCursor>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImageReader>
@@ -185,9 +187,11 @@ Opened draw_card(const QStringList &files, const QSize &limit) {
     return opened;
 }
 
-PinWindow *place_image_pin(const QImage &image, QWidget *clipboard_window, std::optional<QPoint> center) {
+PinWindow *place_image_pin(QImage image, QWidget *clipboard_window, std::optional<QPoint> center) {
     auto *config_manager = get_tool_settings_manager();
-    const QPoint position = calculate_pin_position(image.size(), clipboard_window, center);
+    // At 100% one pixel of the picture is one of the screen's, however many of them a coordinate has.
+    if (const auto *screen = QGuiApplication::screenAt(center.value_or(QCursor::pos()))) image.setDevicePixelRatio(screen->devicePixelRatio());
+    const QPoint position = calculate_pin_position(size_on_screen(image), clipboard_window, center);
     auto *pin = get_pin_manager()->create_pin(image, position, config_manager);
     // Capture pins trim the working set when the capture window finishes; the clipboard path has no capture window, so it trims here.
     request_trim_working_set(1500);

@@ -145,7 +145,8 @@ if(WIN32)
     target_link_libraries(jietuba_lib PUBLIC delayimp)
     target_link_options(jietuba_lib INTERFACE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /IGNORE:4199)
 elseif(APPLE)
-    target_link_libraries(jietuba_lib PUBLIC "-framework AppKit" "-framework CoreGraphics" "-framework Foundation" "-framework CoreFoundation" iconv objc)
+    target_link_libraries(jietuba_lib PUBLIC "-framework AppKit" "-framework CoreGraphics" "-framework Foundation" "-framework CoreFoundation"
+        "-framework ScreenCaptureKit" iconv objc)
 endif()
 if(MSVC)
     # C4828: rcc writes non-ASCII resource names into comments of generated sources.
@@ -690,6 +691,10 @@ if(BUILD_TESTING)
     target_link_libraries(jietuba_pin_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME pin_window COMMAND jietuba_pin_tests -o ${JIETUBA_TEST_REPORTS}/pin_window.txt,txt)
     set_tests_properties(pin_window PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # A screen with two pixels per coordinate.
+    add_test(NAME pin_dense_screen COMMAND jietuba_pin_tests -o ${JIETUBA_TEST_REPORTS}/pin_dense_screen.txt,txt
+        aDensePinIsAsLargeAsItWasOnScreenAndKeepsItsPixels recognizedPixelsOfADensePinLieInItsScene exportsAreTheOriginalWhateverTheZoom)
+    set_tests_properties(pin_dense_screen PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=2")
     if(WIN32)
         # Window styles and system frames only exist on real windows; the translation window needs a real screen's width beside the pin;
         # only Windows shows a pin without activating it.

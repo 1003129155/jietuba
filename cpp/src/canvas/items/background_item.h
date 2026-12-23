@@ -16,6 +16,8 @@ public:
     QImage image();
     // The size of image(), whatever size the display pixmap has.
     QSize image_size() const { return image_size_.isValid() ? image_size_ : pixmap().size(); }
+    // Pixels of image() per scene unit, its device pixel ratio.
+    qreal pixel_ratio() const { return pixel_ratio_; }
     void update_image(const QImage &image);
     // The same with image already made into pixmap, such as on a worker thread.
     void update_image(const QImage &image, const QPixmap &pixmap);
@@ -26,8 +28,8 @@ public:
     // resamples for display); image() and reduced_image() keep the original
     // resolution so mosaic blocks stay aligned with scene coordinates.
     void set_display_pixmap(const QPixmap &pixmap, const QTransform &transform);
-    // The background shrunk block_size times with one replicated edge pixel on
-    // every side, so pixel (1, 1) is the top-left block. Box averaging counts
+    // The background shrunk to one pixel per block of block_size scene units, with one replicated
+    // edge pixel on every side, so pixel (1, 1) is the top-left block. Box averaging counts
     // only real pixels in the partial blocks at the right and bottom edges.
     QImage reduced_image(int block_size);
     // One pixel per block, the mean of the real pixels in it. Channels are averaged as they are, so rgba
@@ -48,6 +50,7 @@ public:
     const QImage &overlay() const { return overlay_; }
     // The layer resampled like the display pixmap of display_size, at position in its pixels. It is
     // drawn while that pixmap is shown; otherwise the layer itself is stretched to the same place.
+    // Both sizes and the position count pixels.
     void set_display_overlay(const QPixmap &layer, const QPoint &position, const QSize &display_size);
     void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget) override;
 private:
@@ -56,6 +59,7 @@ private:
     void hold_pixels_once();
     QRectF scene_rect_;
     QSize image_size_;
+    qreal pixel_ratio_ = 1.0;
     QImage cached_image_;
     bool has_cached_image_ = true;
     std::function<QImage()> image_source_;

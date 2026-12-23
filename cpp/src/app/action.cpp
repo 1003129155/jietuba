@@ -170,7 +170,10 @@ void ActionTools::handle_pin(bool close_after) {
     if (layered) scene->background->set_overlay_visible(true);
     const auto drawing_items = scene->get_drawing_items_in_rect(selection_rect);
     const QPoint position(static_cast<int>(python_round(selection_rect.x())), static_cast<int>(python_round(selection_rect.y())));
-    auto *pin_window = PinManager::instance()->create_pin(base_image, position, config_manager, drawing_items,
+    // As large on screen as the selection.
+    auto pinned_image = base_image;
+    pinned_image.setDevicePixelRatio(scene->background->pixel_ratio());
+    auto *pin_window = PinManager::instance()->create_pin(pinned_image, position, config_manager, drawing_items,
                                                           QPoint(static_cast<int>(selection_rect.x()), static_cast<int>(selection_rect.y())),
                                                           NumberTool::get_next_number(scene));
     pin_window->show();

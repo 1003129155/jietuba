@@ -2,6 +2,7 @@
 #include "canvas/items/background_item.h"
 #include "canvas/scene.h"
 #include "core/i18n.h"
+#include "core/qt_utils.h"
 #include "core/ui_scale.h"
 #include "core/logger.h"
 #include "settings/tool_settings.h"
@@ -37,8 +38,9 @@ QRect OverlayTranslationSession::region_of(const QRectF &selection) const {
     // The background image starts at the scene's top-left, which is not the origin on a
     // multi-monitor desktop.
     const auto origin = scene_->sceneRect().topLeft();
-    const QRect wanted(static_cast<int>(python_round(selection.x() - origin.x())), static_cast<int>(python_round(selection.y() - origin.y())),
-                       static_cast<int>(python_round(selection.width())), static_cast<int>(python_round(selection.height())));
+    const double ratio = scene_->background->pixel_ratio();
+    const auto pixels = [ratio](double units) { return static_cast<int>(python_round(units * ratio)); };
+    const QRect wanted(pixels(selection.x() - origin.x()), pixels(selection.y() - origin.y()), pixels(selection.width()), pixels(selection.height()));
     return wanted.intersected(QRect(QPoint(0, 0), scene_->background->image_size()));
 }
 
@@ -74,7 +76,7 @@ bool OverlayTranslationSession::show(const QRectF &selection) {
         cancel();
         region_ = region;
         // The whole picture is shared, not copied: a long one is large.
-        source_ = region == background.rect() ? background : background.copy(region);
+        source_ = as_pixels(region == background.rect() ? background : background.copy(region));
         dark_ = mostly_dark(source_, source_.rect());
         blocks_.clear();
         clear_translations();
@@ -97,7 +99,7 @@ bool OverlayTranslationSession::adopt(const QRectF &selection, const QVector<Ove
     if (background.isNull() || region.isEmpty()) return false;
     cancel();
     region_ = region;
-    source_ = region == background.rect() ? background : background.copy(region);
+    source_ = as_pixels(region == background.rect() ? background : background.copy(region));
     dark_ = mostly_dark(source_, source_.rect());
     target_lang_ = config_ ? config_->get_translation_request_params().value("target_lang", "ZH").toString() : QString("ZH");
     blocks_ = blocks;
@@ -363,8 +365,9 @@ void OverlayTranslationSession::show_layer(bool changed) {
 }
 
 OverlayTranslationWait OverlayTranslationSession::waiting() const {
-    if (!busy() || !shown_ || original_shown_ || !scene_) return {};
-    return {QRectF(scene_->sceneRect().topLeft() + QPointF(region_.topLeft()), QSizeF(region_.size())), dark_};
+    if (!busy() || !shown_ || original_shown_ || !scene_ || !scene_->background) return {};
+    const double ratio = scene_->background->pixel_ratio();
+    return {QRectF(scene_->sceneRect().topLeft() + QPointF(region_.topLeft()) / ratio, QSizeF(region_.size()) / ratio), dark_};
 }
 
 std::pair<int, int> OverlayTranslationSession::progress() const {

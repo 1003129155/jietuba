@@ -204,7 +204,7 @@ public:
     const PinImageTransform *image_transform() const { return image_transform_.get(); }
     // image_only leaves the annotations out, as hiding them does.
     QImage get_current_image(bool image_only = false);
-    // Maps the pixels of a get_current_image() result of that size to the image's pixels,
+    // Maps the pixels of a get_current_image() result of that size to the scene,
     // undoing the pixel ratio, rotation and flips.
     QTransform from_current_image(const QSize &size) const;
     // Leaves editing for func and restores the tool afterwards.
@@ -299,6 +299,8 @@ private:
     void adjust_mouse_value(const QString &action, int delta);
     // The 100% window size; width and height swap after 90/270 degree rotation.
     QSize display_base_size() const;
+    // Pixels per scene unit of get_current_image().
+    double image_ratio() const;
     // Scales to scale with the window point at fraction (fx, fy) held at anchor (default: where it is now).
     void scale_around(double scale, double fx, double fy, std::optional<QPointF> anchor = std::nullopt);
     bool blocked_by_modal() const;

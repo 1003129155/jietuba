@@ -101,10 +101,10 @@ QByteArray capture_sound_wave() {
 
 void translate_quick_capture(const QImage &image, const QPoint &position, ToolSettingsManager *config) {
     if (config->get_screenshot_translate_mode() == "compare") {
-        TranslationManager::instance()->translate_from_image(QPixmap::fromImage(image), config->get_translation_request_params());
+        TranslationManager::instance()->translate_from_image(QPixmap::fromImage(as_pixels(image)), config->get_translation_request_params());
     } else if (auto *pin = PinManager::instance()->create_pin(image, position, config)) {
         // Ends in a pin, as the long screenshot's overlay translation: saved by the pin auto-save switch, not copied.
-        deliver_screenshot(image, config, false, "pin");
+        deliver_screenshot(as_pixels(image), config, false, "pin");
         pin->start_overlay_translation();
     }
 }
@@ -285,22 +285,24 @@ void QuickCaptureController::capture(const QRect &region) {
     worker->start();
 }
 
-void QuickCaptureController::deliver(const QImage &captured_image, const QRectF &bounds) {
+void QuickCaptureController::deliver(const QImage &screen_image, const QRectF &bounds) {
     auto *worker = worker_;
     if (!result_valid_ || closed_ || !worker || blocked()) return;
     auto region = worker->region;
     const auto action = worker->action;
     auto *config = main_app->config_manager;
+    // Only what stays on screen, a pin or the capture window, needs to know the screen's pixel ratio.
+    const auto captured_image = as_pixels(screen_image);
     try {
         if (opens_capture_window(action)) {
             region = region.intersected(bounds.toAlignedRect());
             if (region.isEmpty()) return;
-            open_normal_capture(captured_image, bounds, worker->cursor, region, action == "record" ? action : QString());
+            open_normal_capture(screen_image, bounds, worker->cursor, region, action == "record" ? action : QString());
         } else if (action == "quick_save") {
-            const auto image = WatermarkTool::apply_to_image(captured_image, config);
-            quick_save(image, image.cacheKey() != captured_image.cacheKey() ? captured_image : QImage(), worker->full_screen, region);
+            const auto image = WatermarkTool::apply_to_image(screen_image, config);
+            quick_save(as_pixels(image), image.cacheKey() != screen_image.cacheKey() ? captured_image : QImage(), worker->full_screen, region);
         } else if (action == "translate") {
-            translate_quick_capture(captured_image, region.topLeft(), config);
+            translate_quick_capture(screen_image, region.topLeft(), config);
         } else if (action == "ocr") {
             // As the toolbar's text recognition: a result window or a direct copy per settings.
             if (config->get_ocr_copy_directly_enabled()) copy_text_recognition(captured_image);
@@ -318,14 +320,14 @@ void QuickCaptureController::deliver(const QImage &captured_image, const QRectF 
                 pin = false;
             }
             // No canvas involved: with "add the last watermark" on it is drawn straight onto the image.
-            const auto image = WatermarkTool::apply_to_image(captured_image, config);
-            const bool watermarked = image.cacheKey() != captured_image.cacheKey();
+            const auto image = WatermarkTool::apply_to_image(screen_image, config);
+            const bool watermarked = image.cacheKey() != screen_image.cacheKey();
             // The full-screen choices other than "copy" say themselves whether to save; the switches do not apply.
             const QString trigger = action == "copy_save"                                  ? "copy_save"
                                     : action == "copy_only" || (pin && worker->full_screen) ? "none"
                                     : pin                                                  ? "pin"
                                                                                            : "capture";
-            deliver_screenshot(image, config, copy, trigger, {}, watermarked ? captured_image : QImage());
+            deliver_screenshot(as_pixels(image), config, copy, trigger, {}, watermarked ? captured_image : QImage());
             if (pin) PinManager::instance()->create_pin(image, region.topLeft(), config);
             if (worker->full_screen && copy && config->get_fullscreen_capture_toast()) capture_toast_ = show_full_screen_toast(region, config, trigger);
         }

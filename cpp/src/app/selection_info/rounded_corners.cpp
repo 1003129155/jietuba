@@ -241,11 +241,13 @@ void RoundedCornersLogic::install_export_hook() {
     export_hook_ = export_->export_hooks.add([this](const QImage &img, const QRectF &) {
         if (!enabled_ || radius_ <= 0) return img;
         if (img.isNull()) return img;
-        const int w = img.width(), h = img.height();
-        const int r = std::min({radius_, w / 2, h / 2});
+        const auto size = img.deviceIndependentSize();
+        const double w = size.width(), h = size.height();
+        const int r = std::min({radius_, static_cast<int>(w / 2), static_cast<int>(h / 2)});
         if (r <= 0) return img;
-        QImage result(w, h, QImage::Format_ARGB32_Premultiplied);
+        QImage result(img.size(), QImage::Format_ARGB32_Premultiplied);
         result.fill(0);
+        result.setDevicePixelRatio(img.devicePixelRatio());
         QPainter painter(&result);
         painter.setRenderHint(QPainter::Antialiasing);
         QPainterPath clip;

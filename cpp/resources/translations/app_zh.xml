@@ -9195,4 +9195,19 @@ Replace it?</source>
         <translation>选择文件…</translation>
     </message>
 </context>
+<context>
+    <name>CapturePermission</name>
+    <message>
+        <source>Screen Recording Permission Needed</source>
+        <translation>需要屏幕录制权限</translation>
+    </message>
+    <message>
+        <source>Capturing needs permission to record the screen. Allow jietuba in System Settings, then open jietuba again.</source>
+        <translation>截图需要录制屏幕的权限。请在系统设置里允许 jietuba，然后重新打开 jietuba。</translation>
+    </message>
+    <message>
+        <source>Open System Settings</source>
+        <translation>打开系统设置</translation>
+    </message>
+</context>
 </TS>

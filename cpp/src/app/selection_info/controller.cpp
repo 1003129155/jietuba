@@ -124,8 +124,7 @@ void SelectionInfoController::do_refresh_background() {
             host->exclude_from_capture_set = true;
         }
         // The pointer is on the refresh button now, so the session's recorded pointer is drawn.
-        auto [new_image, rect] = CaptureService().capture_all_screens(host->capture_cursor());
-        host->replace_background(new_image);
+        host->replace_background(CaptureService().capture_again(host->capture_rect(), host->capture_cursor()));
     } catch (const std::exception &e) {
         log_debug(T("刷新背景失败: {e}", {{"e", QString::fromUtf8(e.what())}}));
     }
