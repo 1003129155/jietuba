@@ -1181,6 +1181,14 @@ Replace it?</source>
             <translation>Если изображение уже закреплено, его окно дрогнет. Каждый новый снимок закрепляется отдельно.</translation>
         </message>
         <message>
+            <source>Restore Pins on Start</source>
+            <translation>Восстанавливать закреплённые</translation>
+        </message>
+        <message>
+            <source>Pins still open when the program ends come back in the same place at its next start, at most the 10 used last, with their annotations still editable. While open they are also kept on this computer, and removed once closed.</source>
+            <translation>Изображения, закреплённые при выходе из программы, при следующем запуске вернутся на свои места (не более 10 последних использованных), а пометки можно будет править дальше. Пока они открыты, их копии хранятся на этом компьютере и удаляются при закрытии.</translation>
+        </message>
+        <message>
             <source>Text copied from web pages and documents keeps its bold, lists, tables and code style; colors that would not read on the white page are dropped. Off: pinned as plain text, and each pin can still switch it from the right-click menu. Also applies to pinning text from the clipboard window.</source>
             <translation>Текст с сайтов и из документов сохраняет жирный шрифт, списки, таблицы и стиль кода. Нечитаемые на белом фоне цвета убираются. Если отключить опцию, текст закрепляется без форматирования. Его можно вернуть через меню окна. Действует и при закреплении из буфера обмена.</translation>
         </message>

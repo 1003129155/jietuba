@@ -253,6 +253,10 @@ void PreloadManager::start_resident() {
         return false;
     });
     steps_.push_back([this] { return register_entry_points(); });
+    steps_.push_back([this] {
+        app_->start_pin_session();
+        return false;
+    });
     if (cfg->get_preload_screenshot() && cfg->get_capture_engine() != "mss")
         steps_.push_back([this] { return preload_hdr_session(); });
     if (cfg->get_preload_toolbar()) steps_.push_back([this] { return preload_toolbar_assets(); });

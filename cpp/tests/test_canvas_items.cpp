@@ -1258,9 +1258,14 @@ private slots:
             const auto record = record_item(item);
             QVERIFY(record);
             kinds.insert(record->kind);
-            auto *copy = create_item(*record);
+            // By way of a file.
+            const auto read = records_from_bytes(records_to_bytes({*record}, first.sceneRect()));
+            QVERIFY(read);
+            QCOMPARE(read->size(), 1);
+            QVERIFY2(read->first() == *record, qPrintable(record->kind));
+            auto *copy = create_item(read->first());
             QVERIFY(copy);
-            place_item(copy, *record);
+            place_item(copy, read->first());
             second.addItem(copy);
             const auto expected = picture_of(first);
             QVERIFY2(expected != striped(), qPrintable(record->kind));
@@ -1271,6 +1276,56 @@ private slots:
             QCOMPARE(again->values, record->values);
         }
         QCOMPARE(kinds.size(), size_t(AnnotationKind::Polyline) + 1);
+    }
+
+    // The ink of a pin made from a capture is the whole screen's, for each of its mosaics.
+    void mosaicsShareTheInkInAFileAndOnlyWhatShowsIsKept() {
+        const QRectF shown(0, 0, 200, 160), screen(-630, -410, 1920, 1080);
+        QImage picture(1920, 1080, QImage::Format_RGB32);
+        for (int y = 0; y < picture.height(); ++y)
+            for (int x = 0; x < picture.width(); ++x) picture.setPixel(x, y, qRgb(x * 7 % 256, y * 5 % 256, (x + y) % 256));
+        const auto ink = BackgroundItem::reduce_image(picture, 8);
+        QPainterPath box;
+        box.addRect(-20, 30, 120, 90);
+        QPainterPath corner;
+        corner.addRect(150, 100, 80, 80);
+        QGraphicsScene first(shown), second(shown);
+        QList<ItemRecord> records;
+        for (const auto &path : {box, corner}) {
+            auto *item = new MosaicItem(path, 1, 8, ink, screen, true, records.isEmpty() ? MosaicKind::Pixelate : MosaicKind::Blur);
+            first.addItem(item);
+            records.append(*record_item(item));
+        }
+        const auto read = records_from_bytes(records_to_bytes(records, shown));
+        QVERIFY(read);
+        QCOMPARE(read->size(), 2);
+        QCOMPARE((*read)[0].reduced_image.cacheKey(), (*read)[1].reduced_image.cacheKey());
+        QVERIFY(read->first().reduced_image.width() < 40);
+        for (const auto &record : *read) {
+            auto *copy = create_item(record);
+            place_item(copy, record);
+            second.addItem(copy);
+        }
+        const auto expected = picture_of(first);
+        QVERIFY(expected != striped());
+        QCOMPARE(picture_of(second), expected);
+    }
+
+    void aFileThatIsNotWholeGivesNoRecordsAndAnUnknownKindIsLeftOut() {
+        const RectItem rect({20, 30, 90, 50}, QPen(Qt::red, 3));
+        auto odd = *record_item(&rect);
+        odd.kind = "Hologram";
+        auto incomplete = *record_item(&rect);
+        incomplete.values.remove("pen");
+        const auto bytes = records_to_bytes({odd, *record_item(&rect), incomplete}, {0, 0, 200, 160});
+        const auto read = records_from_bytes(bytes);
+        QVERIFY(read);
+        QCOMPARE(read->size(), 1);
+        QCOMPARE(read->first(), *record_item(&rect));
+        for (const qsizetype size : {qsizetype(0), qsizetype(1), bytes.size() / 2, bytes.size() - 1}) QVERIFY(!records_from_bytes(bytes.left(size)));
+        auto later = bytes;
+        later[0] = 99;
+        QVERIFY(!records_from_bytes(later));
     }
 
     void aWatermarkKeepsTheMomentItWasMade() {

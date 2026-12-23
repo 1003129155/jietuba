@@ -64,6 +64,7 @@ void PinImageTransform::apply_to_window(PinWindow *pin_window) const {
     if (pin_window->toolbar && pin_window->toolbar->isVisible()) pin_window->toolbar->sync_with_pin_window();
     refresh_border(pin_window);
     pin_window->update();
+    emit pin_window->changed();
     log_debug(T("变换已应用: rotation={rotation}, flip_h={flip_h}, flip_v={flip_v}", {{"rotation", rotation_}, {"flip_h", flip_h_}, {"flip_v", flip_v_}}),
               "ImageTransform");
 }

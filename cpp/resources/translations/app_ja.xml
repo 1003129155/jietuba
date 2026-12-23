@@ -1280,6 +1280,14 @@ Replace it?</source>
         <translation>すでにピン留めされている内容をもう一度ピン留めすると、新しく開かずにそのピン留めを揺らします。スクリーンショットは常に新しくピン留めされます。</translation>
     </message>
     <message>
+        <source>Restore Pins on Start</source>
+        <translation>起動時にピン留めを復元</translation>
+    </message>
+    <message>
+        <source>Pins still open when the program ends come back in the same place at its next start, at most the 10 used last, with their annotations still editable. While open they are also kept on this computer, and removed once closed.</source>
+        <translation>終了時に開いていたピン留めを、次回の起動時に元の位置へ戻します（最近使った 10 枚まで）。注釈も引き続き編集できます。開いている間はこの PC にも保存され、閉じると削除されます。</translation>
+    </message>
+    <message>
         <source>Text copied from web pages and documents keeps its bold, lists, tables and code style; colors that would not read on the white page are dropped. Off: pinned as plain text, and each pin can still switch it from the right-click menu. Also applies to pinning text from the clipboard window.</source>
         <translation>Web ページや文書からコピーしたテキストの太字、リスト、表、コードの書式を保ちます。白い背景で読めない色は外します。オフにするとプレーンテキストでピン留めし、ピンごとに右クリックメニューで切り替えられます。クリップボードウィンドウからのピン留めにも適用されます。</translation>
     </message>

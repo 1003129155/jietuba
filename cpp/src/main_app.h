@@ -30,6 +30,7 @@ class GifRecordWindow;
 class HotkeySystem;
 class InstanceInbox;
 class PinRequestQueue;
+class PinSession;
 class PreloadManager;
 class QuickCaptureController;
 class ScreenAnnotation;
@@ -124,6 +125,8 @@ public:
     // A one-line balloon under the program's name and icon (the Start menu shortcut gives Windows both).
     void show_tray_line(const QString &text, std::function<void()> on_click = {});
     void setup_pin_tray_updates();
+    // Opens the pins of the last run and keeps the open ones for the next, as the setting says.
+    void start_pin_session();
     // Creates the capture window once the screen is captured.
     void on_capture_ready(const QImage &image, const QRectF &rect, std::shared_ptr<SystemCursor> cursor = nullptr);
     // Capturing is being prepared or running, or the global mouse drags or grabs.
@@ -209,6 +212,8 @@ private:
     QPointer<ScreenshotCountdown> screenshot_countdown_;
     DisplayChangeWatcher *display_watcher_ = nullptr;
     PinRequestQueue *pin_requests_ = nullptr;
+    // Null in a capture-once process, whose pins end with it.
+    PinSession *pin_session_ = nullptr;
     std::unique_ptr<PreloadManager> preloader_;
 };
 }

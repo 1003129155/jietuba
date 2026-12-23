@@ -1155,6 +1155,14 @@ Replace it?</translation>
         <translation>Pinning what an open pin already shows makes that pin shake instead of opening another one. Screenshots are always pinned anew.</translation>
     </message>
     <message>
+        <source>Restore Pins on Start</source>
+        <translation>Restore Pins on Start</translation>
+    </message>
+    <message>
+        <source>Pins still open when the program ends come back in the same place at its next start, at most the 10 used last, with their annotations still editable. While open they are also kept on this computer, and removed once closed.</source>
+        <translation>Pins still open when the program ends come back in the same place at its next start, at most the 10 used last, with their annotations still editable. While open they are also kept on this computer, and removed once closed.</translation>
+    </message>
+    <message>
         <source>Text copied from web pages and documents keeps its bold, lists, tables and code style; colors that would not read on the white page are dropped. Off: pinned as plain text, and each pin can still switch it from the right-click menu. Also applies to pinning text from the clipboard window.</source>
         <translation>Text copied from web pages and documents keeps its bold, lists, tables and code style; colors that would not read on the white page are dropped. Off: pinned as plain text, and each pin can still switch it from the right-click menu. Also applies to pinning text from the clipboard window.</translation>
     </message>

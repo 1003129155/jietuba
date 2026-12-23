@@ -80,6 +80,13 @@ void build_behavior_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
                                          "are always pinned anew.",
                                          "pin_point_out_repeats");
     dialog->set_attr("pin_point_out_repeats_toggle", repeats_card);
+
+    auto *restore_card = add_switch_card(dialog, grp, FluentIcon::History, "Restore Pins on Start",
+                                         "Pins still open when the program ends come back in the same place at its next start, at most the 10 "
+                                         "used last, with their annotations still editable. While open they are also kept on this computer, "
+                                         "and removed once closed.",
+                                         "pin_restore_on_start");
+    dialog->set_attr("pin_restore_on_start_toggle", restore_card);
 }
 
 // Each wheel notch adds or removes a fixed percentage of the original size; step, anchor and edge dragging are here.
@@ -204,7 +211,8 @@ const std::set<QString> PIN_BEHAVIOR_KEYS = {
     "pin_default_opacity", "pin_rounded_corners", "pin_auto_border", "pin_hover_buttons", "pin_click_through_opacity",
     "pin_zoom_step", "pin_fine_zoom_step", "pin_opacity_step", "pin_zoom_anchor", "pin_border_resize", "pin_auto_shrink",
     "pin_lock_block_move", "pin_lock_block_click_close", "pin_lock_block_key_close", "pin_lock_hint",
-    "pin_clipboard_image", "pin_clipboard_text", "pin_clipboard_file", "pin_text_formatting", "pin_point_out_repeats", "explorer_context_menu",
+    "pin_clipboard_image", "pin_clipboard_text", "pin_clipboard_file", "pin_text_formatting", "pin_point_out_repeats", "pin_restore_on_start",
+    "explorer_context_menu",
 };
 
 // Pin settings: behaviour, zoom and size, appearance, click-through, lock, the pin hotkey; shortcuts jump to the shortcut pages' pin tab.

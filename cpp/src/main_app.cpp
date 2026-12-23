@@ -11,6 +11,7 @@
 #include "gif/record_window.h"
 #include "ocr/formula_recognizer.h"
 #include "pin/pin_manager.h"
+#include "pin/pin_session.h"
 #include "app/auto_update.h"
 #include "app/capture_permission.h"
 #include "core/constants.h"
@@ -304,6 +305,7 @@ bool MainApp::capture_busy() const {
 }
 
 void MainApp::on_about_to_quit() {
+    if (pin_session_) pin_session_->finish();
     delete screenshot_countdown_.data();
     pending_capture_.reset();
     set_trim_busy_check({});
@@ -362,6 +364,11 @@ void MainApp::setup_pin_tray_updates() {
     connect(pin_manager, &PinManager::pin_closed, this, [this] { update_tray_menu(); });
     connect(pin_manager, &PinManager::all_pins_closed, this, &MainApp::update_tray_menu);
     connect(pin_manager, &PinManager::all_hidden_changed, this, &MainApp::update_tray_menu);
+}
+
+void MainApp::start_pin_session() {
+    pin_session_ = new PinSession(config_manager, this);
+    pin_session_->start();
 }
 
 void MainApp::update_tray_menu() {
@@ -717,6 +724,7 @@ void MainApp::on_settings_accepted(SettingsDialog *accepted_window) {
     // The watcher runs without the window, so its settings apply even before the window was first opened.
     if (clipboard_manager) clipboard_manager->apply_settings();
     PinManager::instance()->refresh_all_appearance();
+    if (pin_session_) pin_session_->apply_setting();
     const bool dialog_scale_changed = accepted_window->dialog_scale_changed();
     if (dialog_scale_changed) recreate_clipboard_manage_dialog();
     // After the save returns, on the page it was made on.

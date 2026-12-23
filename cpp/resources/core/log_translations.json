@@ -908,5 +908,15 @@
 "已钉住资源管理器传来的 {count} 个文件": "Pinned {count} files handed over by Explorer",
 "旧实例没有及时释放主实例锁，照常启动": "The old instance did not release the primary instance lock in time; starting anyway",
 "正在运行的实例没有响应钉图请求，由本进程接管": "The running instance did not answer the pin request; this process takes over",
-"单次运行已结束，退出": "The one-off run is over; exiting"
+"单次运行已结束，退出": "The one-off run is over; exiting",
+"钉图存档不完整，已删除: {id}": "Saved pin is incomplete and was removed: {id}",
+"钉图存档暂时删不掉，下次启动时再清理: {id}": "Saved pin cannot be removed now and will be cleaned up at the next start: {id}",
+"钉图存档删不掉: {id}": "Saved pin cannot be removed: {id}",
+"钉图存档": "Saved pins",
+"钉图存档写入失败: {folder}": "Failed to write saved pins: {folder}",
+"退出时钉图存档未写完": "Saved pins were not fully written at exit",
+"恢复钉图": "Restoring pins",
+"上次开着 {total} 个钉图，只恢复最近用过的 {count} 个": "{total} pins were open last time; only the {count} used last are restored",
+"已恢复上次的 {count} 个钉图": "Restored {count} pin(s) of the last run",
+"钉图存档读不出内容: {id}": "Saved pin cannot be read: {id}"
 }

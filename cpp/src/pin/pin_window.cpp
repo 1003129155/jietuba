@@ -228,16 +228,24 @@ private:
 
 PinWindow::PinWindow(const QImage &image, const QPoint &position, ToolSettingsManager *config_manager, const QList<QGraphicsItem *> &items,
                      const std::optional<QPoint> &offset, std::optional<int> number_next)
+    : PinWindow(image, position, config_manager, items, offset, number_next, nullptr) {}
+
+PinWindow::PinWindow(const QImage &image, const PinPlacement &placement, ToolSettingsManager *config_manager)
+    : PinWindow(image, placement.position, config_manager, {}, std::nullopt, std::nullopt, &placement) {}
+
+PinWindow::PinWindow(const QImage &image, const QPoint &position, ToolSettingsManager *config_manager, const QList<QGraphicsItem *> &items,
+                     const std::optional<QPoint> &offset, std::optional<int> number_next, const PinPlacement *restored)
     : QWidget(nullptr), config_manager(config_manager), drawing_items(items), selection_offset(offset.value_or(QPoint(0, 0))) {
     // Border style.
-    border_enabled = config_manager ? config_manager->get_pin_auto_border() : true;
+    border_enabled = restored ? restored->border : config_manager ? config_manager->get_pin_auto_border() : true;
+    locked_ = restored && restored->locked;
     border_color = get_theme().theme_color();
     border_color.setAlpha(200);
     mouse_click_timer_ = new QTimer(this);
     mouse_click_timer_->setSingleShot(true);
     connect(mouse_click_timer_, &QTimer::timeout, this, &PinWindow::finish_mouse_click);
     click_through_opacity_ = opacity_setting("pin_click_through_opacity");
-    setWindowFlags(Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint);
+    setWindowFlags(Qt::FramelessWindowHint | Qt::Tool | (restored && !restored->on_top ? Qt::WindowType() : Qt::WindowStaysOnTopHint));
     setAttribute(Qt::WA_DeleteOnClose, true);
     // The same window with or without a border.
     setAttribute(Qt::WA_TranslucentBackground, true);
@@ -245,7 +253,7 @@ PinWindow::PinWindow(const QImage &image, const QPoint &position, ToolSettingsMa
     orig_size_ = size_on_screen(image);
     display_scaler_ = std::make_shared<PinDisplayScaler>();
     translation_scaler_ = std::make_shared<PinDisplayScaler>();
-    win_opacity_ = opacity_setting("pin_default_opacity");
+    win_opacity_ = restored ? std::clamp(restored->opacity, MIN_OPACITY, 1.0) : opacity_setting("pin_default_opacity");
     if (win_opacity_ < 1.0) setWindowOpacity(win_opacity_);
     // Zoom percentage hint.
     zoom_label_ = new QLabel(this);
@@ -263,7 +271,14 @@ PinWindow::PinWindow(const QImage &image, const QPoint &position, ToolSettingsMa
     zoom_hide_timer_->setSingleShot(true);
     zoom_hide_timer_->setInterval(1000);
     connect(zoom_hide_timer_, &QTimer::timeout, zoom_label_, &QLabel::hide);
-    setGeometry(initial_geometry(position, orig_size_));
+    image_transform_ = std::make_unique<PinImageTransform>();
+    if (restored) {
+        image_transform_->set(restored->rotation, restored->flip_h, restored->flip_v);
+        if (restored->scale > 0) scale_factor = std::min(restored->scale, MAX_SCALE);
+        setGeometry(QRect(position, scaled_size(scale_factor)));
+    } else {
+        setGeometry(initial_geometry(position, orig_size_));
+    }
     setup_control_buttons();
     canvas = new PinCanvas(this, orig_size_, image);
     // The background's own pixmap: one copy of the pixels, which a large image takes milliseconds to make.
@@ -274,7 +289,6 @@ PinWindow::PinWindow(const QImage &image, const QPoint &position, ToolSettingsMa
     view->setParent(this);
     view->setGeometry(0, 0, width(), height());
     view->set_corner_radius(corner);
-    image_transform_ = std::make_unique<PinImageTransform>();
     update_view_transform();
     view->viewport()->installEventFilter(this);
     // Once the caller has made it a text or animation pin, so nothing is scaled for nothing.
@@ -284,7 +298,7 @@ PinWindow::PinWindow(const QImage &image, const QPoint &position, ToolSettingsMa
     ocr_mgr_ = std::make_unique<PinOCRManager>(this, config_manager);
     thumbnail_ = std::make_unique<PinThumbnailMode>(this);
     // One theme-colour outline, no shadow.
-    if (border_enabled) {
+    if (border_enabled || locked_) {
         border_overlay = new PinBorderOverlay(this, corner, frame_color());
         border_overlay->setGeometry(0, 0, width(), height());
         border_overlay->raise();
@@ -294,16 +308,45 @@ PinWindow::PinWindow(const QImage &image, const QPoint &position, ToolSettingsMa
         // Selected files grey out with the pin inactive.
         if (file_selection_) file_selection_->refresh();
     });
+    setAttribute(Qt::WA_ShowWithoutActivating, restored);
     show();
+    setAttribute(Qt::WA_ShowWithoutActivating, false);
     update_button_positions();
     PinShortcutController::instance()->register_pin(this);
-    // OCR starts 300 ms later, once the pin is fully shown; recognition runs on a worker thread.
-    QTimer::singleShot(300, this, [this] {
-        if (recognizable()) ocr_mgr_->init_now();
-    });
+    if (restored) {
+        recognition_deferred_ = true;
+        if (restored->thumbnail) thumbnail_->restore(*restored->thumbnail);
+        if (restored->click_through_opacity) {
+            click_through_opacity_ = std::clamp(*restored->click_through_opacity, MIN_OPACITY, 1.0);
+            switch_click_through(true);
+        }
+        set_annotations_hidden(restored->annotations_hidden);
+    } else {
+        // OCR starts 300 ms later, once the pin is fully shown; recognition runs on a worker thread.
+        QTimer::singleShot(300, this, [this] {
+            if (recognizable()) ocr_mgr_->init_now();
+        });
+    }
     log_info(T("创建成功: {width}x{height}, 位置: ({x}, {y})", {{"width", image.width()}, {"height", image.height()}, {"x", position.x()}, {"y", position.y()}}),
              "PinWindow");
     if (!drawing_items.isEmpty()) log_debug(T("继承了 {count} 个绘制项目（向量数据）", {{"count", static_cast<int>(drawing_items.size())}}), "PinWindow");
+}
+
+PinPlacement PinWindow::placement() const {
+    PinPlacement placement;
+    placement.position = thumbnail_->return_position();
+    placement.scale = scale_factor;
+    placement.rotation = image_transform_->rotation();
+    placement.flip_h = image_transform_->flip_h();
+    placement.flip_v = image_transform_->flip_v();
+    placement.opacity = opacity_before_click_through_.value_or(win_opacity_);
+    if (click_through_) placement.click_through_opacity = win_opacity_;
+    placement.on_top = windowFlags().testFlag(Qt::WindowStaysOnTopHint);
+    placement.locked = locked_;
+    placement.border = border_enabled;
+    placement.annotations_hidden = annotations_hidden_;
+    placement.thumbnail = thumbnail_->state();
+    return placement;
 }
 
 Toolbar *PinWindow::canvas_toolbar() const { return toolbar; }
@@ -615,11 +658,13 @@ void PinWindow::resizeEvent(QResizeEvent *event) {
     if (seek_bar_) place_seek_bar();
     sync_click_through_bar();
     QWidget::resizeEvent(event);
+    emit changed();
 }
 
 void PinWindow::moveEvent(QMoveEvent *event) {
     QWidget::moveEvent(event);
     sync_click_through_bar();
+    emit changed();
 }
 
 void PinWindow::sync_click_through_bar() {
@@ -696,8 +741,7 @@ void PinWindow::adjust_mouse_value(const QString &action, int delta) {
     if (action == "opacity") {
         double step = pin_setting("pin_opacity_step").toDouble() / 100;
         if (delta < 0) step = -step;
-        win_opacity_ = std::max(MIN_OPACITY, std::min(1.0, round4(win_opacity_ + step)));
-        setWindowOpacity(win_opacity_);
+        set_window_opacity(std::max(MIN_OPACITY, std::min(1.0, round4(win_opacity_ + step))));
         show_hint_label(QString::fromUtf8("α %1%").arg(python_round(win_opacity_ * 100)));
     } else if (action == "zoom" || action == "fine_zoom") {
         if (lock_blocks("move")) {
@@ -718,6 +762,11 @@ void PinWindow::adjust_mouse_value(const QString &action, int delta) {
 
 QSize PinWindow::display_base_size() const { return image_transform_ ? image_transform_->display_size(orig_size_) : orig_size_; }
 
+QSize PinWindow::scaled_size(double scale) const {
+    const auto base = display_base_size();
+    return QSize(std::max(1, static_cast<int>(python_round(base.width() * scale))), std::max(1, static_cast<int>(python_round(base.height() * scale))));
+}
+
 void PinWindow::scale_around(double scale, double fx, double fy, std::optional<QPointF> anchor) {
     const auto base = display_base_size();
     // A pin already under the minimum side can still return to its own size.
@@ -725,8 +774,7 @@ void PinWindow::scale_around(double scale, double fx, double fy, std::optional<Q
     scale = std::max(min_scale, std::min(scale, MAX_SCALE));
     if (std::abs(scale - 1.0) < 1e-6) scale = 1.0;
     // Always from the original size, never re-rounding the current integer window size.
-    const int nw = std::max(1, static_cast<int>(python_round(base.width() * scale)));
-    const int nh = std::max(1, static_cast<int>(python_round(base.height() * scale)));
+    const auto [nw, nh] = scaled_size(scale);
     if (!anchor) {
         const auto geo = geometry();
         anchor = QPointF(geo.x() + fx * geo.width(), geo.y() + fy * geo.height());
@@ -934,6 +982,7 @@ void PinWindow::show_hint_label(const QString &text, int duration_ms) {
 void PinWindow::enterEvent(QEnterEvent *event) {
     QWidget::enterEvent(event);
     hover_controls->set_pin_hovered(true);
+    if (std::exchange(recognition_deferred_, false) && recognizable()) ocr_mgr_->init_now();
 }
 
 void PinWindow::leaveEvent(QEvent *event) {
@@ -1178,9 +1227,7 @@ void PinWindow::replace_base_image(const QImage &image, const QPixmap &pixmap) {
         else canvas->scene->background->update_image(image, pixmap);
         canvas->scene->selection_model->initialize_confirmed_rect(rect);
     }
-    const auto base = display_base_size();
-    setGeometry(x(), y(), std::max(1, static_cast<int>(python_round(base.width() * scale_factor))),
-                std::max(1, static_cast<int>(python_round(base.height() * scale_factor))));
+    setGeometry(QRect(pos(), scaled_size(scale_factor)));
     last_background_scale_size_.reset();
     update_view_transform();
     refresh_background_for_scale();
@@ -1196,6 +1243,7 @@ void PinWindow::set_annotations_hidden(bool hidden) {
         view->annotations_hidden = hidden;
         view->viewport()->update();
     }
+    emit changed();
 }
 
 void PinWindow::toggle_annotations_hidden() {
@@ -1402,6 +1450,7 @@ void PinWindow::toggle_stay_on_top() {
     setWindowFlags(flags);
     setGeometry(geo);
     show();
+    emit changed();
 }
 
 void PinWindow::toggle_lock() { set_locked(!locked_); }
@@ -1412,6 +1461,7 @@ void PinWindow::set_locked(bool value) {
     end_window_drag();
     end_border_resize();
     image_transform_->refresh_border(this);
+    emit changed();
     if (pin_setting("pin_lock_hint").toBool()) show_hint_label(value ? pin_tr("Locked, right-click to unlock") : pin_tr("Unlocked"));
 }
 
@@ -1433,6 +1483,11 @@ void PinWindow::toggle_click_through() { set_click_through(!click_through_); }
 
 void PinWindow::set_click_through(bool enabled) {
     if (is_closed_ || enabled == click_through_) return;
+    switch_click_through(enabled);
+    show_hint_label(enabled ? pin_tr("Click-through on") : pin_tr("Click-through off"));
+}
+
+void PinWindow::switch_click_through(bool enabled) {
     click_through_ = enabled;
     end_window_drag();
     if (enabled) {
@@ -1449,7 +1504,6 @@ void PinWindow::set_click_through(bool enabled) {
     set_window_click_through(static_cast<quintptr>(winId()), enabled);
     // Entering click-through while editing hides the toolbar here, ending the drawing tool.
     hover_controls->sync();
-    show_hint_label(enabled ? pin_tr("Click-through on") : pin_tr("Click-through off"));
 }
 
 void PinWindow::set_click_through_opacity(double opacity) {
@@ -1461,12 +1515,14 @@ void PinWindow::set_click_through_opacity(double opacity) {
 void PinWindow::set_window_opacity(double opacity) {
     win_opacity_ = opacity;
     setWindowOpacity(opacity);
+    emit changed();
 }
 
 void PinWindow::toggle_border_effect() {
     border_enabled = !border_enabled;
     image_transform_->refresh_border(this);
     update();
+    emit changed();
 }
 
 void PinWindow::toggle_text_selection() {
@@ -1864,6 +1920,7 @@ void PinWindow::copy_ocr_text(bool success, const QString &result, const QString
 void PinWindow::close_window() {
     if (is_closed_) return;
     log_debug(T("开始关闭"), "PinWindow");
+    emit closing();
     is_closed_ = true;
     cleanup();
     emit closed();
@@ -1929,6 +1986,7 @@ void PinWindow::cleanup() {
 
 void PinWindow::closeEvent(QCloseEvent *event) {
     if (!is_closed_) {
+        emit closing();
         is_closed_ = true;
         cleanup();
         emit closed();

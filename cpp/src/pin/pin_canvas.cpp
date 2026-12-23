@@ -3,8 +3,10 @@
 #include "canvas/items/polyline_item.h"
 #include "canvas/items/drawing_items.h"
 #include "canvas/items/item_clone.h"
+#include "canvas/items/item_record.h"
 #include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
+#include "canvas/items/smart_erase_fill.h"
 #include "canvas/items/spotlight_item.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/items/text_item.h"
@@ -84,6 +86,18 @@ void PinCanvas::initialize_from_items(const QList<QGraphicsItem *> &drawing_item
              "PinCanvas");
     if (number_next) sync_number_next(*number_next);
     undo_stack->print_stack_status();
+}
+
+void PinCanvas::restore_items(const QList<ItemRecord> &records, int number_next) {
+    for (const auto &record : records) {
+        auto *item = create_item(record);
+        if (!item) continue;
+        place_item(item, record);
+        undo_stack->push_command(new AddItemCommand(scene, reference_of(item)));
+        // Entering the scene drops the pixels.
+        if (auto *mosaic = dynamic_cast<MosaicItem *>(item); mosaic && !record.patch.isNull()) mosaic->show_patch(SmartErasePatch{record.patch, record.patch_rect});
+    }
+    sync_number_next(number_next);
 }
 
 void PinCanvas::sync_number_next(int number_next) {

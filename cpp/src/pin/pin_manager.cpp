@@ -52,6 +52,27 @@ PinWindow *PinManager::create_pin(const QImage &image, const QPoint &position, T
     // The new pin would stand alone, the others seemingly gone.
     if (all_hidden_) set_all_hidden(false);
     auto *pin_window = new PinWindow(image, position, config_manager, drawing_items, selection_offset, number_next);
+    add_pin(pin_window, true);
+    return pin_window;
+}
+
+PinWindow *PinManager::restore_pin(const QImage &image, const PinPlacement &placement, ToolSettingsManager *config_manager) {
+    if (all_hidden_) set_all_hidden(false);
+    auto *pin_window = new PinWindow(image, placement, config_manager);
+    add_pin(pin_window, false);
+    return pin_window;
+}
+
+void PinManager::stack_below(PinWindow *pin, PinWindow *above) {
+#ifdef Q_OS_WIN
+    SetWindowPos(reinterpret_cast<HWND>(pin->winId()), reinterpret_cast<HWND>(above->winId()), 0, 0, 0, 0, SWP_FLAGS | SWP_NOOWNERZORDER);
+#else
+    Q_UNUSED(pin);
+    above->raise();
+#endif
+}
+
+void PinManager::add_pin(PinWindow *pin_window, bool activate) {
     connect(pin_window, &PinWindow::closed, this, [this, pin_window] { on_pin_closed(pin_window); });
     pin_windows.append(pin_window);
     // A capture can pin an image while its session stays open: the pin goes below the capture window,
@@ -62,14 +83,13 @@ PinWindow *PinManager::create_pin(const QImage &image, const QPoint &position, T
 #else
         capture_window_->raise();
 #endif
-    } else {
+    } else if (activate) {
         // The next keys are usually meant for the new pin. Under a capture they are still the capture's;
         // a capture that closes after pinning hands the focus over itself.
         pin_window->activateWindow();
     }
     emit pin_created(pin_window);
     log_debug(T("钉图已创建 (共 {count} 个)", {{"count", count()}}), "PinManager");
-    return pin_window;
 }
 
 PinWindow *PinManager::create_text_pin(std::unique_ptr<PinTextContent> content, const QPoint &position, ToolSettingsManager *config_manager) {

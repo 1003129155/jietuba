@@ -1287,6 +1287,14 @@ Replace it?</source>
         <translation>要釘的內容已經釘在螢幕上時，讓那張釘圖抖一下，不再另開一張。截圖一律釘成新的。</translation>
     </message>
     <message>
+        <source>Restore Pins on Start</source>
+        <translation>啟動時還原釘圖</translation>
+    </message>
+    <message>
+        <source>Pins still open when the program ends come back in the same place at its next start, at most the 10 used last, with their annotations still editable. While open they are also kept on this computer, and removed once closed.</source>
+        <translation>結束時還開著的釘圖，下次啟動後回到原處，最多恢復最近用過的 10 張，標註仍可修改。釘圖開著時會在本機存一份，關閉後刪除。</translation>
+    </message>
+    <message>
         <source>Text copied from web pages and documents keeps its bold, lists, tables and code style; colors that would not read on the white page are dropped. Off: pinned as plain text, and each pin can still switch it from the right-click menu. Also applies to pinning text from the clipboard window.</source>
         <translation>從網頁、文件複製的文字保留粗體、清單、表格和程式碼樣式，白底上看不清的顏色會去掉。關閉後釘成純文字，單張釘圖仍可在右鍵選單裡切換。從剪貼簿視窗釘文字時同樣適用。</translation>
     </message>

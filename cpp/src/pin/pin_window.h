@@ -6,6 +6,7 @@
 #include "pin/pin_hover.h"
 #include "pin/pin_image_transform.h"
 #include "pin/pin_ocr_manager.h"
+#include "pin/pin_state.h"
 #include "pin/pin_thumbnail.h"
 #include "pin/pin_translation.h"
 #include <QImage>
@@ -62,7 +63,11 @@ public:
     // annotations (vector data), moved by selection_offset; number_next syncs the counter.
     PinWindow(const QImage &image, const QPoint &position, ToolSettingsManager *config_manager, const QList<QGraphicsItem *> &drawing_items = {},
               const std::optional<QPoint> &selection_offset = std::nullopt, std::optional<int> number_next = std::nullopt);
+    // A pin back where it was. It opens without taking the focus, and its text is recognized once the
+    // mouse first comes over it: with many pins, not all at once at start-up.
+    PinWindow(const QImage &image, const PinPlacement &placement, ToolSettingsManager *config_manager);
     ~PinWindow() override;
+    PinPlacement placement() const;
     Toolbar *canvas_toolbar() const override;
     CanvasView *canvas_view() const override;
 
@@ -257,6 +262,10 @@ public:
     std::unique_ptr<PinHoverControls> hover_controls;
     PinBorderOverlay *border_overlay = nullptr;
 signals:
+    // Where or how the pin stands is different now; what is drawn on it is not told here.
+    void changed();
+    // Still whole, and about to be taken down.
+    void closing();
     void closed();
 
 protected:
@@ -279,7 +288,11 @@ protected:
     void closeEvent(QCloseEvent *event) override;
 
 private:
+    PinWindow(const QImage &image, const QPoint &position, ToolSettingsManager *config_manager, const QList<QGraphicsItem *> &drawing_items,
+              const std::optional<QPoint> &selection_offset, std::optional<int> number_next, const PinPlacement *restored);
     void setup_control_buttons();
+    // set_click_through without its hint.
+    void switch_click_through(bool enabled);
     QVariant pin_setting(const QString &key) const;
     double opacity_setting(const QString &key) const;
     // Images larger than their screen shrink to 95% of it, centred; others keep their size at position.
@@ -301,6 +314,8 @@ private:
     QSize display_base_size() const;
     // Pixels per scene unit of get_current_image().
     double image_ratio() const;
+    // The window size at scale.
+    QSize scaled_size(double scale) const;
     // Scales to scale with the window point at fraction (fx, fy) held at anchor (default: where it is now).
     void scale_around(double scale, double fx, double fy, std::optional<QPointF> anchor = std::nullopt);
     bool blocked_by_modal() const;
@@ -393,6 +408,7 @@ private:
     bool formatting_pending_ = false;
     std::unique_ptr<PinImageTransform> image_transform_;
     bool annotations_hidden_ = false;
+    bool recognition_deferred_ = false;
     PinAnimation *animation_ = nullptr;
     WaitBar *seek_bar_ = nullptr;
     std::unique_ptr<PinFileCard> file_card_;

@@ -447,6 +447,8 @@ SETTING(explorer_context_menu, "app/explorer_context_menu", QString, "off", Impo
 SETTING(pin_text_formatting, "pin/text_formatting", bool, true, Import, Gen, Gen)
 // Pinning what an open pin already shows shakes that pin instead of opening another.
 SETTING(pin_point_out_repeats, "pin/point_out_repeats", bool, true, Import, Gen, Gen)
+// Open pins are kept in a folder and opened again at the next start (pin/pin_session).
+SETTING(pin_restore_on_start, "pin/restore_on_start", bool, false, Import, Gen, Gen)
 SETTING(capture_engine, "app/capture_engine", QString, "auto", Import, Own, Own)
 // Nothing reads these two; the rows stay because the parity fixture lists them.
 SETTING(long_stitch_engine, "app/long_stitch_engine", QString, "hash_rust", Import, Gen, Gen)

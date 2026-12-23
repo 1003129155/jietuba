@@ -41,12 +41,12 @@ AnimationFile::~AnimationFile() {
     QDir().rmdir(QFileInfo(path_).absolutePath());
 }
 
-std::optional<AnimationSource> load_animation(const QString &path) {
+std::optional<AnimationSource> load_animation(const QString &path, const QString &original) {
     QImageReader probe(path);
     if (!probe.canRead() || !probe.supportsAnimation()) return std::nullopt;
     AnimationSource source;
     source.format = probe.format();
-    source.file_path = path;
+    source.file_path = original.isEmpty() ? path : original;
     source.first_frame = probe.read();
     if (source.first_frame.isNull()) return std::nullopt;
     source.first_delay = probe.nextImageDelay();
@@ -55,7 +55,7 @@ std::optional<AnimationSource> load_animation(const QString &path) {
     // A still image in a format that can animate, such as a one-frame GIF.
     if (source.frame_count == 1 || (source.frame_count == 0 && !probe.canRead())) return std::nullopt;
     const QDir folder(QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation)).filePath("jietuba_pins/" + QUuid::createUuid().toString(QUuid::WithoutBraces)));
-    const QString copy = folder.filePath(QFileInfo(path).fileName());
+    const QString copy = folder.filePath(QFileInfo(source.file_path).fileName());
     if (!folder.mkpath(".") || !QFile::copy(path, copy)) {
         log_warning(T("动图复制失败: {file_path}", {{"file_path", QDir::toNativeSeparators(path)}}), "PinWindow");
         folder.rmdir(".");
