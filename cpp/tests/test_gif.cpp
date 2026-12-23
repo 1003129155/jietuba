@@ -15,6 +15,7 @@
 #include "gif/video_settings.h"
 #include "gif/video_recorder.h"
 #include "core/i18n.h"
+#include "core/logger.h"
 #include "core/ui_scale.h"
 #include "settings/tool_settings.h"
 #include "tools/controller.h"
@@ -274,6 +275,13 @@ private slots:
     void workerRecordsPausesAndCompletes() {
         QTemporaryDir dir;
         const QString output = dir.filePath(QString::fromUtf8("录制 测试.mp4"));
+        auto &logger = get_logger();
+        const auto quiet = qScopeGuard([&logger, level = logger.min_level] {
+            logger.close();
+            logger.set_level(level);
+        });
+        logger.setup(true, dir.filePath("logs"));
+        logger.set_level(LogLevel::Info);
         VideoRecorder recorder(nullptr, real_worker());
         QSignalSpy ready(&recorder, &VideoRecorder::ready);
         QSignalSpy paused(&recorder, &VideoRecorder::paused_changed);
@@ -299,6 +307,14 @@ private slots:
         QCOMPARE(QFileInfo(completed.at(0).at(0).toString()).absoluteFilePath(), QFileInfo(output).absoluteFilePath());
         QVERIFY(QFileInfo(output).size() > 0);
         QVERIFY(!recorder.active());
+        // What the recorder process reported ends up in the log.
+        const QString reported = recorder.stderr_tail().trimmed().section('\n', 0, 0).trimmed();
+#ifdef _WIN32
+        QVERIFY(!reported.isEmpty());
+#endif
+        QFile log(logger.log_file_path());
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        QVERIFY(QString::fromUtf8(log.readAll()).contains(reported));
     }
 
     // The frame rate comes from the GIF setting or the MP4 options, by the saved format.

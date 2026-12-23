@@ -1,26 +1,31 @@
-use std::{ffi::c_void, mem::size_of, ptr, slice};
+use std::{ffi::c_void, mem::size_of, ptr, slice, time::{Duration, Instant}};
 
 use hdrcapture::hdr_capture::display::Rect;
 use hdrcapture::hdr_capture::{Capture as DxgiSession, Error as HdrError, ToneMapping};
-use windows::Win32::{
-    Graphics::Gdi::{
-        BitBlt, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GdiFlush, GetDC,
-        ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS,
-        HBITMAP, HDC, HGDIOBJ, SRCCOPY,
-    },
-    UI::WindowsAndMessaging::{
-        CopyIcon, DestroyIcon, DrawIconEx, GetCursorInfo, GetIconInfo, CURSORINFO, CURSOR_SHOWING,
-        DI_NORMAL, HICON, ICONINFO,
+use windows::{
+    core::Interface,
+    Win32::Graphics::{
+        Direct3D11::{ID3D11Device, ID3D11DeviceContext},
+        Gdi::{
+            BitBlt, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GdiFlush, GetDC,
+            ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS,
+            HBITMAP, HDC, HGDIOBJ, SRCCOPY,
+        },
     },
 };
 
-use crate::{diagnostic::diagnostic, error::{Failure, Result}, options::Options};
+use crate::{canvas::Canvas, cursor::{visible_cursor, CursorImage}, diagnostic::diagnostic,
+    error::{Failure, Result}, options::Options};
 
-/// 一张可复用的顶向下 BGRA DIB，采集过程中不保存帧历史。
+/// 锁屏、切换分辨率或全屏独占程序会让 DXGI 暂时不可用；隔这么久再试，期间用 GDI。
+const DXGI_RETRY: Duration = Duration::from_secs(1);
+/// 会话一直建不起来多半是这台电脑用不了 DXGI，而每试一次都会让录制停顿一下，所以间隔逐次加倍到这么久。
+const DXGI_REOPEN_LIMIT: Duration = Duration::from_secs(30);
+
+/// 抓取录制区域，画面留在显存（`grab_to`）或读回一张可复用的 BGRA DIB（`grab`）。
 ///
-/// 开启 HDR 的显示器上 GDI 会把超出桌面白的内容逐通道截断，彩色高光偏色；DXGI 路径经
-/// hdrcapture 在 GPU 上按固定映射转成 sRGB，只读回录制区域，再写入同一张 DIB 叠加光标。
-/// SDR 内容两条路径逐像素一致，同一段录制里混用两者看不出接缝。
+/// DXGI 的画面本来就在显存里；开启 HDR 的显示器上它还经 hdrcapture 按固定映射转成 sRGB，
+/// 而 GDI 会把超出桌面白的内容逐通道截断。SDR 内容两者逐像素一致，混用时看不出接缝。
 pub struct Capture {
     screen: HDC,
     memory: HDC,
@@ -31,7 +36,15 @@ pub struct Capture {
     height: u32,
     /// DXGI 会话绑定在创建它的线程上，只能在录制线程里建、用、释放。
     dxgi: Option<DxgiSession>,
+    dxgi_paused_until: Option<Instant>,
+    /// 会话还没建成时，再失败一次要隔多久；不用 DXGI 时为空。
+    reopen_wait: Option<Duration>,
+    /// 画布的设备；后来才建成的会话也用它，画面才能留在显存。
+    canvas_device: Option<(ID3D11Device, ID3D11DeviceContext)>,
     region: Rect,
+    fps: u32,
+    /// 已经取到过画面；锁屏和权限确认框期间两种抓屏都会失败，这时沿用上一张。
+    captured: bool,
 }
 
 impl Capture {
@@ -40,9 +53,11 @@ impl Capture {
             screen: HDC::default(), memory: HDC::default(), bitmap: HBITMAP::default(),
             previous: HGDIOBJ::default(), pixels: ptr::null_mut(),
             width: options.width, height: options.height,
-            dxgi: if options.prefer_dxgi && !options.synthetic { open_dxgi() } else { None },
-            region: Rect::new(options.x, options.y, options.width, options.height),
+            dxgi: None, dxgi_paused_until: None, canvas_device: None,
+            reopen_wait: (options.prefer_dxgi && !options.synthetic).then_some(DXGI_RETRY),
+            region: Rect::new(options.x, options.y, options.width, options.height), fps: options.fps, captured: false,
         };
+        capture.open_dxgi();
         unsafe {
             capture.screen = GetDC(None);
             if capture.screen.0.is_null() {
@@ -76,77 +91,162 @@ impl Capture {
         Ok(capture)
     }
 
+    /// 抓屏所在的显卡设备；画布和编码器用同一个设备，画面才不必离开显存。
+    pub fn device(&self) -> Option<(ID3D11Device, ID3D11DeviceContext)> {
+        self.dxgi.as_ref()?.video_device(self.region)
+            .map_err(|error| diagnostic("dxgi_device", &error.to_string())).ok()
+    }
+
+    pub fn share_device(&mut self, device: ID3D11Device, context: ID3D11DeviceContext) {
+        self.canvas_device = Some((device, context));
+    }
+
+    /// 把当前画面连同指针放进显存里的画布。
+    pub fn grab_to(&mut self, canvas: &mut Canvas, options: &Options, frame: u64) -> Result<()> {
+        self.check_size(options)?;
+        if options.synthetic {
+            canvas.upload(self.synthetic(options, frame))?;
+        } else {
+            if !self.copy_dxgi(canvas)? {
+                let captured = self.captured;
+                match self.grab_gdi(options) {
+                    Ok(pixels) => canvas.upload(pixels)?,
+                    Err(_) if captured => return Ok(()),
+                    Err(error) => return Err(error),
+                }
+            }
+            self.captured = true;
+            if options.cursor {
+                if let Some((image, x, y)) = visible_cursor() { canvas.draw_cursor(image, x - options.x, y - options.y)?; }
+            }
+        }
+        Ok(())
+    }
+
+    /// 把当前画面连同指针读回内存，供软件编码使用。
     pub fn grab(&mut self, options: &Options, frame: u64) -> Result<&[u8]> {
-        if self.width != options.width || self.height != options.height {
-            return Err(Failure::new("capture", "Capture dimensions changed"));
+        self.check_size(options)?;
+        if options.synthetic { return Ok(self.synthetic(options, frame)); }
+        let region = self.region;
+        match self.try_dxgi(|dxgi| dxgi.grab_region(region, 0, ToneMapping::Static)) {
+            Some(frame) if frame.bgra().len() == self.length() => self.pixels_mut().copy_from_slice(frame.bgra()),
+            _ => {
+                let result = self.grab_gdi(options).map(|_| ());
+                if result.is_err() && self.captured { return Ok(self.pixels_mut()); }
+                result?;
+            }
         }
-        let length = self.width as usize * self.height as usize * 4;
+        self.captured = true;
+        if options.cursor {
+            if let Some((image, x, y)) = visible_cursor() {
+                let width = self.width;
+                blend_cursor(self.pixels_mut(), width, &image, x - options.x, y - options.y);
+            }
+        }
+        Ok(self.pixels_mut())
+    }
+
+    fn check_size(&self, options: &Options) -> Result<()> {
+        if self.width == options.width && self.height == options.height { return Ok(()); }
+        Err(Failure::new("capture", "Capture dimensions changed"))
+    }
+
+    fn length(&self) -> usize { self.width as usize * self.height as usize * 4 }
+
+    fn pixels_mut(&mut self) -> &mut [u8] {
+        unsafe { slice::from_raw_parts_mut(self.pixels.cast::<u8>(), self.length()) }
+    }
+
+    fn synthetic(&mut self, options: &Options, frame: u64) -> &[u8] {
+        let (width, height) = (self.width, self.height);
+        fill_synthetic(self.pixels_mut(), width, height, frame, options.synthetic_medium);
+        self.pixels_mut()
+    }
+
+    fn grab_gdi(&mut self, options: &Options) -> Result<&[u8]> {
         unsafe {
-            if options.synthetic {
-                let pixels = slice::from_raw_parts_mut(self.pixels.cast::<u8>(), length);
-                fill_synthetic(pixels, self.width, self.height, frame, options.synthetic_medium);
-            } else {
-                if !self.grab_dxgi(length) {
-                    BitBlt(self.memory, 0, 0, self.width as i32, self.height as i32,
-                        Some(self.screen), options.x, options.y, SRCCOPY | CAPTUREBLT)
-                        .map_err(|error| Failure::new("capture", format!("BitBlt: {error}")))?;
+            BitBlt(self.memory, 0, 0, self.width as i32, self.height as i32,
+                Some(self.screen), options.x, options.y, SRCCOPY | CAPTUREBLT)
+                .map_err(|error| Failure::new("capture", format!("BitBlt: {error}")))?;
+            if !GdiFlush().as_bool() { return Err(Failure::new("capture", "GdiFlush failed")); }
+        }
+        Ok(self.pixels_mut())
+    }
+
+    /// 用 DXGI 更新画布；本帧没取到时返回 false，由调用方用 GDI 顶上。
+    fn copy_dxgi(&mut self, canvas: &Canvas) -> Result<bool> {
+        let region = self.region;
+        // 显示器换到别的显卡、或选区横跨两块显卡时，画面不在画布的设备上，经内存转一次。
+        let on_canvas_device = self.dxgi.as_ref().is_some_and(|dxgi| dxgi.video_device(region)
+            .is_ok_and(|(device, _)| device.as_raw() == canvas.device().as_raw()));
+        if on_canvas_device {
+            // 到点时屏幕还没更新就略等一下：否则这一帧重复上一张，下一帧又会跳过一张。
+            let wait = (1000 / self.fps / 4).min(8);
+            match self.try_dxgi(|dxgi| match dxgi.region_texture(region, wait, ToneMapping::Static) {
+                Err(HdrError::CrossAdapterRegion) => Ok(None),
+                result => result.map(Some),
+            }) {
+                None => return Ok(false),
+                // 取帧途中可能刚重建过会话，以纹理自己的设备为准。
+                Some(Some(area)) if unsafe { area.texture.GetDevice() }.is_ok_and(|device| device.as_raw() == canvas.device().as_raw()) => {
+                    canvas.copy_from(&area.texture, area.x, area.y);
+                    return Ok(true);
                 }
-                if options.cursor { self.draw_cursor(options); }
-                if !GdiFlush().as_bool() {
-                    return Err(Failure::new("capture", "GdiFlush failed"));
-                }
+                Some(_) => {}
             }
-            Ok(slice::from_raw_parts(self.pixels.cast::<u8>(), length))
+        }
+        match self.try_dxgi(|dxgi| dxgi.grab_region(region, 0, ToneMapping::Static)) {
+            Some(frame) => canvas.upload(frame.bgra()).map(|()| true),
+            None => Ok(false),
         }
     }
 
-    /// 用 DXGI 截一帧写入 DIB；本帧没取到时返回 false，由调用方用 GDI 顶上。
-    unsafe fn grab_dxgi(&mut self, length: usize) -> bool {
-        let Some(dxgi) = self.dxgi.as_mut() else { return false };
-        // 等待预算为 0：桌面没有新的 present 就说明画面没变，缓存帧正是当前画面；
-        // 录制节拍由调用方控制，不能在这里等。
-        match dxgi.grab_region(self.region, 0, ToneMapping::Static) {
-            Ok(frame) if frame.bgra().len() == length => {
-                ptr::copy_nonoverlapping(frame.bgra().as_ptr(), self.pixels.cast::<u8>(), length);
-                true
-            }
-            // 新会话在第一次真实桌面 present 之前没有帧；这一帧用 GDI，之后继续试 DXGI。
-            Err(HdrError::InitialFrameTimeout { .. }) => false,
-            // 显示器配置变了等原因使 DXGI 不可用，本次录制剩下的帧都用 GDI。
-            other => {
-                let reason = match other {
-                    Ok(frame) => format!("frame is {} bytes, expected {length}", frame.bgra().len()),
-                    Err(error) => error.to_string(),
-                };
-                diagnostic("dxgi_failed", &reason);
-                self.dxgi = None;
-                false
+    /// 建立会话；建不起来就排好下次再建的时间。
+    fn open_dxgi(&mut self) {
+        let Some(wait) = self.reopen_wait else { return };
+        match DxgiSession::for_video(self.region, self.canvas_device.clone()) {
+            Ok(session) => self.dxgi = Some(session),
+            Err(error) => {
+                if self.dxgi_paused_until.is_none() { diagnostic("dxgi_unavailable", &error.to_string()); }
+                self.dxgi_paused_until = Some(Instant::now() + wait);
+                self.reopen_wait = Some((wait * 2).min(DXGI_REOPEN_LIMIT));
             }
         }
     }
 
-    unsafe fn draw_cursor(&self, options: &Options) {
-        let mut current = CURSORINFO { cbSize: size_of::<CURSORINFO>() as u32, ..Default::default() };
-        if GetCursorInfo(&mut current).is_err() || current.flags.0 & CURSOR_SHOWING.0 == 0 { return; }
-        // 系统光标句柄不归本进程所有，复制后只释放副本及 GetIconInfo 返回的位图。
-        let Ok(copy) = CopyIcon(HICON(current.hCursor.0)) else { return; };
-        let mut info = ICONINFO::default();
-        if GetIconInfo(copy, &mut info).is_ok() {
-            let _ = DrawIconEx(self.memory,
-                current.ptScreenPos.x - options.x - info.xHotspot as i32,
-                current.ptScreenPos.y - options.y - info.yHotspot as i32,
-                copy, 0, 0, 0, None, DI_NORMAL);
-            if !info.hbmMask.0.is_null() { let _ = DeleteObject(HGDIOBJ(info.hbmMask.0)); }
-            if !info.hbmColor.0.is_null() { let _ = DeleteObject(HGDIOBJ(info.hbmColor.0)); }
+    /// 桌面没有新的 present 就说明画面没变，会话返回的缓存帧正是当前画面。
+    fn try_dxgi<T>(&mut self, grab: impl FnOnce(&mut DxgiSession) -> std::result::Result<T, HdrError>) -> Option<T> {
+        if self.dxgi_paused_until.is_some_and(|until| Instant::now() < until) { return None; }
+        if self.dxgi.is_none() { self.open_dxgi(); }
+        match grab(self.dxgi.as_mut()?) {
+            Ok(frame) => {
+                if self.dxgi_paused_until.take().is_some() { diagnostic("dxgi_recovered", ""); }
+                Some(frame)
+            }
+            // 新会话在第一次真实桌面 present 之前没有帧；这一帧用 GDI，下一帧继续试。
+            Err(HdrError::InitialFrameTimeout { .. }) => None,
+            Err(error) => {
+                if self.dxgi_paused_until.is_none() { diagnostic("dxgi_failed", &error.to_string()); }
+                self.dxgi_paused_until = Some(Instant::now() + DXGI_RETRY);
+                None
+            }
         }
-        let _ = DestroyIcon(copy);
     }
 }
 
-fn open_dxgi() -> Option<DxgiSession> {
-    DxgiSession::with_timeout(0)
-        .map_err(|error| diagnostic("dxgi_unavailable", &error.to_string()))
-        .ok()
+/// 与画布上的指针混合同一公式，超出画面的部分跳过。
+fn blend_cursor(pixels: &mut [u8], width: u32, image: &CursorImage, x: i32, y: i32) {
+    let height = pixels.len() as i64 / 4 / i64::from(width);
+    for (at, (black, white)) in image.on_black.chunks_exact(4).zip(image.on_white.chunks_exact(4)).enumerate() {
+        let column = i64::from(x) + at as i64 % i64::from(image.width);
+        let row = i64::from(y) + at as i64 / i64::from(image.width);
+        if column < 0 || column >= i64::from(width) || row < 0 || row >= height { continue; }
+        let start = (row * i64::from(width) + column) as usize * 4;
+        for channel in 0..3 {
+            let below = u32::from(pixels[start + channel]);
+            pixels[start + channel] = ((u32::from(black[channel]) * (255 - below) + u32::from(white[channel]) * below + 127) / 255) as u8;
+        }
+    }
 }
 
 impl Drop for Capture {
@@ -230,6 +330,9 @@ pub fn bgra_to_nv12(source: &[u8], destination: &mut [u8], width: u32, height: u
 mod tests {
     use super::*;
 
+    /// 同一进程里每块显示器只能有一个 DXGI 会话，用到它的测试轮流跑。
+    static DXGI: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     fn desktop_options(prefer_dxgi: bool) -> Options {
         Options { width: 64, height: 48, prefer_dxgi, ..Options::default() }
     }
@@ -238,12 +341,13 @@ mod tests {
     fn gdi_only_capture_returns_the_requested_size() {
         let options = desktop_options(false);
         let mut capture = Capture::new(&options).unwrap();
-        assert!(capture.dxgi.is_none());
         assert_eq!(capture.grab(&options, 0).unwrap().len(), 64 * 48 * 4);
+        assert!(capture.dxgi.is_none());
     }
 
     #[test]
     fn dxgi_capture_returns_the_requested_size_whichever_path_serves_the_frame() {
+        let _turn = DXGI.lock().unwrap_or_else(|error| error.into_inner());
         let options = desktop_options(true);
         let mut capture = Capture::new(&options).unwrap();
         for frame in 0..3 {
@@ -255,6 +359,84 @@ mod tests {
     fn synthetic_capture_never_opens_a_dxgi_session() {
         let options = Options { synthetic: true, ..desktop_options(true) };
         assert!(Capture::new(&options).unwrap().dxgi.is_none());
+    }
+
+    #[test]
+    fn a_screen_that_cannot_be_read_repeats_the_last_picture() {
+        let options = Options { cursor: false, ..desktop_options(false) };
+        let mut canvas = crate::canvas::tests::canvas(64, 48);
+        for on_gpu in [false, true] {
+            let mut capture = Capture::new(&options).unwrap();
+            let screen = std::mem::take(&mut capture.screen);
+            let mut frame = |capture: &mut Capture| if on_gpu { capture.grab_to(&mut canvas, &options, 0) }
+                else { capture.grab(&options, 0).map(|_| ()) };
+            // 一张都没取到过就是真的录不了。
+            assert!(frame(&mut capture).is_err());
+            capture.screen = screen;
+            frame(&mut capture).unwrap();
+            let screen = std::mem::take(&mut capture.screen);
+            assert!(frame(&mut capture).is_ok());
+            capture.screen = screen;
+        }
+    }
+
+    #[test]
+    fn cursor_blending_keeps_inverts_and_clips() {
+        // 依次为：不透明、全透明、反色、画面外。
+        let image = CursorImage { width: 4, height: 1,
+            on_black: [[9, 8, 7, 0], [0; 4], [255; 4], [1; 4]].concat(),
+            on_white: [[9, 8, 7, 0], [255; 4], [0; 4], [1; 4]].concat() };
+        let mut pixels = [100, 150, 200, 255].repeat(6);
+        blend_cursor(&mut pixels, 3, &image, 0, 1);
+        assert_eq!(pixels, [[100, 150, 200, 255]; 3].into_iter()
+            .chain([[9, 8, 7, 255], [100, 150, 200, 255], [155, 105, 55, 255]]).flatten().collect::<Vec<u8>>());
+        let before = pixels.clone();
+        blend_cursor(&mut pixels, 3, &image, -4, 0);
+        blend_cursor(&mut pixels, 3, &image, 0, -1);
+        assert_eq!(pixels, before);
+    }
+
+    #[test]
+    fn a_session_that_cannot_open_at_first_is_opened_later_on_the_canvas_device() {
+        let _turn = DXGI.lock().unwrap_or_else(|error| error.into_inner());
+        let options = desktop_options(true);
+        let region = Rect::new(options.x, options.y, options.width, options.height);
+        // 占住这块显示器，后来的会话就真的建不起来。
+        let Ok(held) = DxgiSession::for_video(region, None) else { return };
+        let (device, context) = held.video_device(region).unwrap();
+        let mut capture = Capture::new(&options).unwrap();
+        capture.share_device(device.clone(), context);
+        assert_eq!(capture.grab(&options, 0).unwrap().len(), 64 * 48 * 4);
+
+        let mut waits = Vec::new();
+        for _ in 0..6 {
+            capture.dxgi_paused_until = Some(Instant::now());
+            assert!(capture.try_dxgi(|_| -> std::result::Result<(), HdrError> { panic!("not open") }).is_none());
+            waits.push(capture.dxgi_paused_until.unwrap().duration_since(Instant::now()).as_secs_f64().round() as u64);
+        }
+        assert_eq!(waits, [2, 4, 8, 16, 30, 30]);
+
+        drop(held);
+        // 没到时间不去碰它。
+        assert!(capture.try_dxgi(|_| Ok(())).is_none());
+        capture.dxgi_paused_until = Some(Instant::now());
+        assert_eq!(capture.try_dxgi(|_| Ok(7)), Some(7));
+        assert!(capture.dxgi_paused_until.is_none());
+        assert_eq!(capture.device().unwrap().0.as_raw(), device.as_raw());
+    }
+
+    #[test]
+    fn a_failed_dxgi_frame_pauses_dxgi_instead_of_ending_it() {
+        let _turn = DXGI.lock().unwrap_or_else(|error| error.into_inner());
+        let options = desktop_options(true);
+        let mut capture = Capture::new(&options).unwrap();
+        if capture.dxgi.is_none() { return; }
+        assert!(capture.try_dxgi(|_| Err::<(), _>(HdrError::NoDisplays)).is_none());
+        assert!(capture.try_dxgi(|_| -> std::result::Result<(), HdrError> { panic!("still paused") }).is_none());
+        assert_eq!(capture.grab(&options, 0).unwrap().len(), 64 * 48 * 4);
+        capture.dxgi_paused_until = Some(Instant::now());
+        assert_eq!(capture.try_dxgi(|_| Ok(7)), Some(7));
+        assert!(capture.dxgi_paused_until.is_none());
     }
 
     #[test]

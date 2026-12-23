@@ -13,6 +13,7 @@ use windows::Win32::Graphics::Direct3D::{
     Fxc::{D3DCOMPILE_ENABLE_STRICTNESS, D3DCOMPILE_OPTIMIZATION_LEVEL3, D3DCompile},
     ID3DBlob, ID3DInclude,
 };
+use windows::Win32::Graphics::Direct3D10::ID3D10Multithread;
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_BIND_CONSTANT_BUFFER, D3D11_BOX, D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_BUFFER_DESC,
     D3D11_COMPARISON_NEVER, D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_FLOAT32_MAX, D3D11_SAMPLER_DESC,
@@ -25,7 +26,7 @@ use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R32G32_FLOAT, DXGI_MODE_ROTATION,
     DXGI_MODE_ROTATION_ROTATE90, DXGI_MODE_ROTATION_ROTATE180, DXGI_MODE_ROTATION_ROTATE270, DXGI_SAMPLE_DESC,
 };
-use windows::core::s;
+use windows::core::{Interface, s};
 
 use super::capture::ToneMapping;
 use super::color::{ReferenceWhiteCurve, TileStats, adaptive_peak};
@@ -181,6 +182,28 @@ float4 ps_rgba8(VsOut input) : SV_TARGET {
     return source_texture.SampleLevel(source_sampler, unrotate_uv(input.uv, rotation_steps), 0.0);
 }
 "#;
+
+/// Holds the context for a whole state-and-draw sequence, because a video encoder may use the same
+/// device from its own threads. Without multithread protection on the device it does nothing.
+struct ContextLock(Option<ID3D10Multithread>);
+
+impl ContextLock {
+    fn new(context: &ID3D11DeviceContext) -> Self {
+        let lock = context.cast::<ID3D10Multithread>().ok();
+        if let Some(lock) = &lock {
+            unsafe { lock.Enter() };
+        }
+        Self(lock)
+    }
+}
+
+impl Drop for ContextLock {
+    fn drop(&mut self) {
+        if let Some(lock) = &self.0 {
+            unsafe { lock.Leave() };
+        }
+    }
+}
 
 fn shader_error(blob: Option<ID3DBlob>, fallback: windows::core::Error) -> Error {
     let detail = blob
@@ -592,6 +615,7 @@ impl GpuToneMapper {
             MinDepth: 0.0,
             MaxDepth: 1.0,
         };
+        let _lock = ContextLock::new(context);
         unsafe {
             context.OMSetRenderTargets(Some(&render_targets), None::<&ID3D11DepthStencilView>);
             context.RSSetViewports(Some(&[viewport]));
@@ -689,6 +713,11 @@ impl GpuCompositor {
                 context.CopySubresourceRegion(&self.texture, 0, *left, *top, 0, *texture, 0, None);
             }
         }
+    }
+
+    /// Returns the composed `BGRA8` virtual-desktop texture.
+    pub(super) const fn texture(&self) -> &ID3D11Texture2D {
+        &self.texture
     }
 
     /// Reads the completed virtual desktop once into a tightly packed BGRA buffer.

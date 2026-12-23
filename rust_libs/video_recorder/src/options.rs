@@ -23,6 +23,9 @@ pub struct Options {
     pub synthetic: bool,
     pub synthetic_medium: bool,
     pub duration: Option<f64>,
+    /// 在写入第几帧时让显存路径报错
+    #[cfg(test)]
+    pub fail_gpu_at: Option<u64>,
 }
 
 impl Default for Options {
@@ -31,6 +34,8 @@ impl Default for Options {
             output: PathBuf::new(), x: 0, y: 0, width: 0, height: 0, fps: 30,
             bitrate: 4_000_000, audio: true, hardware: true, cursor: true, prefer_dxgi: true,
             synthetic: false, synthetic_medium: false, duration: None,
+            #[cfg(test)]
+            fail_gpu_at: None,
         }
     }
 }

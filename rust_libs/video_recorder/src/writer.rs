@@ -10,8 +10,9 @@ use windows::{
         Graphics::{
             Direct3D::D3D_DRIVER_TYPE_HARDWARE,
             Direct3D10::ID3D10Multithread,
-            Direct3D11::{D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext,
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_SDK_VERSION},
+            Direct3D11::{D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D,
+                D3D11_BIND_RENDER_TARGET, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
+                D3D11_SDK_VERSION},
         },
         Media::MediaFoundation::*,
         Storage::FileSystem::{DeleteFileW, GetFileAttributesW, INVALID_FILE_ATTRIBUTES},
@@ -24,7 +25,10 @@ use windows::{
     },
 };
 
-use crate::{capture::bgra_to_nv12, diagnostic::diagnostic, error::{Failure, Result}, options::Options};
+use crate::{canvas::Canvas, capture::bgra_to_nv12, diagnostic::diagnostic, error::{Failure, Result}, options::Options};
+
+/// 编码器最多同时占用的显存画面；编码跟不上时丢弃新画面，不再增加。
+const GPU_FRAMES: u32 = 16;
 
 fn check<T>(result: windows::core::Result<T>, operation: &str) -> Result<T> {
     result.map_err(|error| Failure::new("encoding", format!("{operation}: 0x{:08x}", error.code().0 as u32)))
@@ -101,12 +105,33 @@ impl Drop for OwnedOutput {
     }
 }
 
+/// 画面交给编码器的方式。
+#[derive(Clone, Copy)]
+pub enum Input<'a> {
+    /// 硬件编码，画面留在这个设备的显存里
+    Gpu(&'a ID3D11Device),
+    /// 硬件编码，画面经内存交给编码器
+    Memory,
+    Software,
+}
+
+pub fn create_device() -> Result<(ID3D11Device, ID3D11DeviceContext)> {
+    let (mut device, mut context) = (None, None);
+    unsafe {
+        check(D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(),
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
+            None, D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut context)), "D3D11CreateDevice")?;
+    }
+    device.zip(context).ok_or_else(|| Failure::new("encoding", "Missing D3D11 device"))
+}
+
 #[derive(Default)]
 pub struct EncoderMetadata {
     pub encoder: String,
     pub module: String,
     pub hardware: bool,
     pub encoder_identified: bool,
+    d3d11_aware: bool,
 }
 
 pub struct Writer {
@@ -115,39 +140,39 @@ pub struct Writer {
     audio_stream: Option<u32>,
     // 仅保留一帧 NV12，等下一帧或停止时确定持续时间，避免低帧率录像多出尾画面。
     pending_video: Option<(IMFSample, i64)>,
+    // 编码器用完一张画面就自动还回这里。
+    gpu_frames: Option<IMFVideoSampleAllocatorEx>,
     // 保持设备及 manager 活到 Sink Writer 释放之后。
     _device: Option<ID3D11Device>,
-    _context: Option<ID3D11DeviceContext>,
     _manager: Option<IMFDXGIDeviceManager>,
     metadata: EncoderMetadata,
 }
 
 impl Writer {
-    pub fn new(options: &Options, output_file: &mut OwnedOutput, hardware: bool) -> Result<Self> {
+    pub fn new(options: &Options, output_file: &mut OwnedOutput, input: Input<'_>) -> Result<Self> {
+        let hardware = !matches!(input, Input::Software);
         unsafe {
             let attributes = create_attributes(6)?;
             check(attributes.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, u32::from(hardware)), "Set hardware preference")?;
             check(attributes.SetUINT32(&MF_LOW_LATENCY, 1), "Set low latency")?;
             check(attributes.SetGUID(&MF_TRANSCODE_CONTAINERTYPE, &MFTranscodeContainerType_MPEG4), "Set MP4 container")?;
-            let mut device: Option<ID3D11Device> = None;
-            let mut context: Option<ID3D11DeviceContext> = None;
-            let mut manager: Option<IMFDXGIDeviceManager> = None;
-            if hardware {
-                match D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(),
-                    D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
-                    None, D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut context)) {
-                    Ok(()) => {
-                        if let Some(device) = &device {
-                            if let Ok(multi) = device.cast::<ID3D10Multithread>() { let _ = multi.SetMultithreadProtected(true); }
-                            let mut token = 0;
-                            check(MFCreateDXGIDeviceManager(&mut token, &mut manager), "MFCreateDXGIDeviceManager")?;
-                            let manager = manager.as_ref().ok_or_else(|| Failure::new("encoding", "Missing DXGI manager"))?;
-                            check(manager.ResetDevice(device, token), "ResetDevice")?;
-                            check(attributes.SetUnknown(&MF_SINK_WRITER_D3D_MANAGER, manager), "Set D3D manager")?;
-                        }
-                    }
-                    Err(error) => diagnostic("d3d_device", &format!("0x{:08x}", error.code().0 as u32)),
+            let device = match input {
+                Input::Gpu(device) => {
+                    // 排队的画面已由 GPU_FRAMES 限住，写入不需要再等播放时间。
+                    check(attributes.SetUINT32(&MF_SINK_WRITER_DISABLE_THROTTLING, 1), "Disable throttling")?;
+                    Some(device.clone())
                 }
+                Input::Memory => create_device().map_err(|error| diagnostic("d3d_device", &error.message)).ok().map(|(device, _)| device),
+                Input::Software => None,
+            };
+            let mut manager: Option<IMFDXGIDeviceManager> = None;
+            if let Some(device) = &device {
+                if let Ok(multi) = device.cast::<ID3D10Multithread>() { let _ = multi.SetMultithreadProtected(true); }
+                let mut token = 0;
+                check(MFCreateDXGIDeviceManager(&mut token, &mut manager), "MFCreateDXGIDeviceManager")?;
+                let manager = manager.as_ref().ok_or_else(|| Failure::new("encoding", "Missing DXGI manager"))?;
+                check(manager.ResetDevice(device, token), "ResetDevice")?;
+                check(attributes.SetUnknown(&MF_SINK_WRITER_D3D_MANAGER, manager), "Set D3D manager")?;
             }
             let stream = output_file.stream()?;
             // 硬件初始化回退复用同一新文件，原子文件归属不变。
@@ -173,15 +198,21 @@ impl Writer {
             let audio_stream = if options.audio { Some(add_audio_stream(&sink)?) } else { None };
             check(sink.BeginWriting(), "BeginWriting")?;
             let mut writer = Self {
-                sink: Some(sink), video_stream, audio_stream, pending_video: None,
-                _device: device, _context: context,
-                _manager: manager, metadata: EncoderMetadata::default(),
+                sink: Some(sink), video_stream, audio_stream, pending_video: None, gpu_frames: None,
+                _device: device, _manager: manager, metadata: EncoderMetadata::default(),
             };
             writer.verify_rate_control(options, hardware)?;
             writer.identify_encoder();
             if hardware && is_unusable_hardware_encoder(&writer.metadata.encoder, &writer.metadata.module) {
                 diagnostic("unusable_hardware_encoder", &writer.metadata.encoder);
                 return Err(Failure::new("encoding", format!("Hardware encoder cannot be used: {}", writer.metadata.encoder)));
+            }
+            if matches!(input, Input::Gpu(_)) {
+                if !writer.metadata.hardware || !writer.metadata.d3d11_aware {
+                    return Err(Failure::new("encoding", format!("Encoder does not take GPU frames: {}", writer.metadata.encoder)));
+                }
+                let manager = writer._manager.as_ref().ok_or_else(|| Failure::new("encoding", "Missing DXGI manager"))?;
+                writer.gpu_frames = Some(gpu_frames(manager, &raw, writer.input_bind_flags())?);
             }
             writer.identify_audio_encoder();
             Ok(writer)
@@ -213,6 +244,28 @@ impl Writer {
             self.pending_video = Some((sample, timestamp));
             Ok(())
         }
+    }
+
+    /// 转换画布并交给编码器；编码器还占着全部画面时丢弃这一帧并返回 false。
+    pub fn write_canvas(&mut self, canvas: &Canvas, timestamp: i64) -> Result<bool> {
+        let frames = self.gpu_frames.as_ref().ok_or_else(|| Failure::new("encoding", "Writer does not take GPU frames"))?;
+        unsafe {
+            let sample = match frames.AllocateSample() {
+                Err(error) if error.code() == MF_E_SAMPLEALLOCATOR_EMPTY => return Ok(false),
+                sample => check(sample, "Allocate a GPU frame")?,
+            };
+            let buffer = check(sample.GetBufferByIndex(0), "GPU frame buffer")?;
+            let surface = check(buffer.cast::<IMFDXGIBuffer>(), "GPU frame surface")?;
+            let mut texture: Option<ID3D11Texture2D> = None;
+            check(surface.GetResource(&ID3D11Texture2D::IID, ptr::from_mut(&mut texture).cast()), "GPU frame texture")?;
+            let texture = texture.ok_or_else(|| Failure::new("encoding", "Missing GPU frame texture"))?;
+            canvas.convert_to(&texture, check(surface.GetSubresourceIndex(), "GPU frame index")?)?;
+            check(buffer.SetCurrentLength(check(buffer.GetMaxLength(), "GPU frame capacity")?), "GPU frame length")?;
+            self.flush_video(timestamp)?;
+            check(sample.SetSampleTime(timestamp), "Video timestamp")?;
+            self.pending_video = Some((sample, timestamp));
+        }
+        Ok(true)
     }
 
     fn flush_video(&mut self, end_timestamp: i64) -> Result<()> {
@@ -292,6 +345,20 @@ impl Writer {
         Ok(())
     }
 
+    /// 编码器对输入纹理的额外绑定要求；没有声明时为 0。
+    unsafe fn input_bind_flags(&self) -> u32 {
+        let Some(extended) = self.sink.as_ref().and_then(|sink| sink.cast::<IMFSinkWriterEx>().ok()) else { return 0; };
+        for index in 0..16 {
+            let mut category = GUID::zeroed();
+            let mut transform = None;
+            if extended.GetTransformForStream(self.video_stream, index, Some(&mut category), &mut transform).is_err() { break; }
+            if category != MFT_CATEGORY_VIDEO_ENCODER { continue; }
+            return transform.and_then(|transform| transform.GetInputStreamAttributes(0).ok())
+                .and_then(|attributes| attributes.GetUINT32(&MF_SA_D3D11_BINDFLAGS).ok()).unwrap_or(0);
+        }
+        0
+    }
+
     unsafe fn identify_encoder(&mut self) {
         let Some(sink) = &self.sink else { return; };
         let Ok(extended) = sink.cast::<IMFSinkWriterEx>() else { return; };
@@ -317,9 +384,10 @@ impl Writer {
                 name = if module.is_empty() { "Windows H.264 (unidentified)".to_owned() } else { module.clone() };
             }
             if is_software_module(&module) { hardware = false; identified = true; }
-            diagnostic("actual_encoder", &format!("{name}, module={module}, hardware={hardware}"));
+            let d3d11_aware = attributes.as_ref().and_then(|attrs| attrs.GetUINT32(&MF_SA_D3D11_AWARE).ok()) == Some(1);
+            diagnostic("actual_encoder", &format!("{name}, module={module}, hardware={hardware}, d3d11={d3d11_aware}"));
             self.metadata = EncoderMetadata { encoder: name, module,
-                hardware, encoder_identified: identified };
+                hardware, encoder_identified: identified, d3d11_aware };
         }
     }
 
@@ -338,6 +406,17 @@ impl Writer {
                     attr_text(attrs.as_ref(), &MFT_FRIENDLY_NAME_Attribute), transform_module(&transform)));
         }
     }
+}
+
+unsafe fn gpu_frames(manager: &IMFDXGIDeviceManager, format: &IMFMediaType, encoder_flags: u32) -> Result<IMFVideoSampleAllocatorEx> {
+    let mut frames: Option<IMFVideoSampleAllocatorEx> = None;
+    check(MFCreateVideoSampleAllocatorEx(&IMFVideoSampleAllocatorEx::IID, ptr::from_mut(&mut frames).cast()), "GPU frame allocator")?;
+    let frames = frames.ok_or_else(|| Failure::new("encoding", "Missing GPU frame allocator"))?;
+    check(frames.SetDirectXManager(manager), "GPU frame device")?;
+    let attributes = create_attributes(1)?;
+    check(attributes.SetUINT32(&MF_SA_D3D11_BINDFLAGS, D3D11_BIND_RENDER_TARGET.0 as u32 | encoder_flags), "GPU frame binding")?;
+    check(frames.InitializeSampleAllocatorEx(3, GPU_FRAMES, &attributes, format), "Allocate GPU frames")?;
+    Ok(frames)
 }
 
 struct BufferLock<'a>(&'a IMFMediaBuffer);

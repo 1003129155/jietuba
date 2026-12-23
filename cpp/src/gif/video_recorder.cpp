@@ -1,6 +1,7 @@
 #include "gif/video_recorder.h"
-#include "capture/capture_service.h"
 #include "core/i18n.h"
+#include "core/logger.h"
+#include "settings/tool_settings.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -114,8 +115,8 @@ bool VideoRecorder::start(const QRect &rect, const QString &output, const Record
          << QString::number(area.width()) << "--height" << QString::number(area.height()) << "--fps" << QString::number(options.fps) << "--bitrate"
          << QString::number(options.bitrate_for(recorded_pixels(rect))) << "--audio" << (options.system_audio ? "system" : "none") << "--encoder"
          << (options.hardware ? "auto" : "software") << "--cursor" << (options.cursor ? "on" : "off")
-         // The same engine setting as screenshots and GIF; decided here, the worker does not query HDR state.
-         << "--capture" << (uses_hdr_engine() ? "dxgi" : "gdi");
+         // DXGI keeps the picture on the graphics card, so recording uses it for ordinary screens too.
+         << "--capture" << (get_tool_settings_manager()->get_capture_engine() == "mss" ? "gdi" : "dxgi");
     timer_.start(START_TIMEOUT);
     process->start(command.first(), args);
     return true;
@@ -288,6 +289,9 @@ void VideoRecorder::finish(bool successful_exit) {
         const QFileInfo info(output_);
         success = info.isFile() && info.size() > 0;
     }
+    // The helper's own account of the recording: which encoder it got, and why it left the fast path.
+    const QString diagnostics = stderr_tail().trimmed();
+    if (!diagnostics.isEmpty()) log_info("Video recorder:\n" + diagnostics, "GIF");
     const auto failure = failure_.value_or(std::make_pair(QString("incomplete"), tr_text("录制未正常完成，未确认视频保存成功。")));
     auto *process = process_;
     process_ = nullptr;
