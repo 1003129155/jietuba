@@ -2173,6 +2173,16 @@ private slots:
 
     // Moving the selection hides the toolbar and the translation panel under it; both come back
     // at the new place on release.
+    void theSizePanelCountsImagePixels() {
+        QWidget parent;
+        SelectionInfoPanel panel(&parent, InfoPanelView{[&parent] { return &parent; }, [](const QPointF &point) { return point.toPoint(); }});
+        panel.set_pixel_ratio(2);
+        panel.update_info_text(QRectF(10, 20, 150, 100));
+        const auto *label = panel.findChild<QLabel *>();
+        QVERIFY(label);
+        QVERIFY2(label->text().contains(QString::fromUtf8("10,20</span>&nbsp;&nbsp;300 × 200 px")), qPrintable(label->text()));
+    }
+
     void theTranslationPanelHidesWhileTheSelectionIsDragged() {
         auto *window = open_with_selection();
         window->toolbar->set_translation_shown(true);

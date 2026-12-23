@@ -150,7 +150,7 @@ void SelectionInfoPanel::set_confirmed(bool confirmed) {
 void SelectionInfoPanel::update_info_text(const QRectF &rect) {
     const auto theme_hex = get_theme().theme_color_hex();
     const int x = static_cast<int>(rect.x()), y = static_cast<int>(rect.y());
-    const int w = static_cast<int>(rect.width()), h = static_cast<int>(rect.height());
+    const int w = qRound(static_cast<int>(rect.width()) * pixel_ratio_), h = qRound(static_cast<int>(rect.height()) * pixel_ratio_);
     info_label_->setText(QString::fromUtf8("<span style='color:%1'>%2,%3</span>&nbsp;&nbsp;%4 × %5 px").arg(theme_hex).arg(x).arg(y).arg(w).arg(h));
     adjustSize();
 }

@@ -1246,7 +1246,20 @@ void CanvasView::wheelEvent(QWheelEvent *event) {
     const int delta = event->angleDelta().y();
     if (controller_tools->current_tool_id() == "cursor") {
         // With control detection the wheel walks granularity; the magnifier zoom has its own keys.
-        if (delta != 0 && adjust_smart_selection_level(delta, mapToScene(event->position().toPoint()))) {
+        int level_delta = delta;
+#ifdef Q_OS_MACOS
+        // A trackpad sends a stream of small scrolls where a wheel sends one a notch: a level per notch's worth.
+        if (event->phase() != Qt::NoScrollPhase && smart_selection_drills_to_elements && !canvas_scene->selection_model->is_confirmed()) {
+            if (event->phase() == Qt::ScrollBegin) level_scroll_ = 0;
+            if (event->phase() != Qt::ScrollMomentum) level_scroll_ += delta;
+            level_delta = std::abs(level_scroll_) >= QWheelEvent::DefaultDeltasPerStep ? std::exchange(level_scroll_, 0) : 0;
+            if (level_delta == 0) {
+                event->accept();
+                return;
+            }
+        }
+#endif
+        if (level_delta != 0 && adjust_smart_selection_level(level_delta, mapToScene(event->position().toPoint()))) {
             event->accept();
             return;
         }

@@ -696,6 +696,13 @@ bool event_is_auto_repeat(QInputEvent *event) {
 
 bool is_mouse_shortcut_event(QInputEvent *event) { return dynamic_cast<QMouseEvent *>(event) != nullptr; }
 
+bool is_mac_alternative_key(const QString &cfg_key, int key, Qt::KeyboardModifiers modifiers, const KeyBinding &binding) {
+    // ControlModifier is the Command key there.
+    if (cfg_key == "inapp_redo")
+        return binding == KeyBinding{Qt::Key_Y, Qt::ControlModifier} && key == Qt::Key_Z && modifiers == (Qt::ControlModifier | Qt::ShiftModifier);
+    return cfg_key == "inapp_delete" && binding == KeyBinding{Qt::Key_Delete, Qt::NoModifier} && key == Qt::Key_Backspace && modifiers == Qt::NoModifier;
+}
+
 bool match_inapp_binding(QInputEvent *event, const QString &cfg_key, const QHash<QString, KeyBinding> &key_bindings, const QHash<QString, MouseBinding> &mouse_bindings) {
     if (auto *mouse = dynamic_cast<QMouseEvent *>(event)) {
         if (!mouse_bindings.contains(cfg_key)) return false;
@@ -704,7 +711,11 @@ bool match_inapp_binding(QInputEvent *event, const QString &cfg_key, const QHash
     }
     if (!key_bindings.contains(cfg_key)) return false;
     const auto &binding = key_bindings[cfg_key];
-    return same_key(event_key(event), binding.first) && (event->modifiers() & ~Qt::KeypadModifier) == binding.second;
+    const auto modifiers = event_modifiers(event);
+#ifdef Q_OS_MACOS
+    if (is_mac_alternative_key(cfg_key, event_key(event), modifiers, binding)) return true;
+#endif
+    return same_key(event_key(event), binding.first) && modifiers == binding.second;
 }
 
 QHash<int, std::pair<int, int>> load_move_keys() {

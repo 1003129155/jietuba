@@ -28,6 +28,7 @@
 #include <QFile>
 #include <QPixmap>
 #include <QScreen>
+#include <utility>
 #include <algorithm>
 #include <stdexcept>
 #ifdef Q_OS_WIN
@@ -283,6 +284,10 @@ void QuickCaptureController::capture(const QRect &region) {
     auto *worker = new QuickCaptureWorker(region, action, this);
     // Recognition, translation and code scanning read the content; a drawn pointer would only cover it.
     worker->include_cursor = !is_text_action(action) && action != "scan_code" && main_app->config_manager->get_capture_include_cursor();
+#ifdef Q_OS_MACOS
+    // AppKit hands out the pointer's picture on the main thread only; taken here, a moment before the screen.
+    if (std::exchange(worker->include_cursor, false)) worker->cursor = SystemCursor::grab();
+#endif
     // An opened capture window shows itself; the rest only report by sound and message.
     worker->sound = full_screen && action != "edit" && main_app->config_manager->get_fullscreen_capture_sound();
     worker->full_screen = full_screen;

@@ -3,6 +3,8 @@
 #include <QPoint>
 #include <QRect>
 #include <QString>
+#include <functional>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -20,9 +22,15 @@ struct ScreenWindow {
     quint32 number;
     QRect rect;
     QString title;
+    // 0 for an application's ordinary windows.
+    int layer = 0;
 };
-// The windows on screen, top first, without the desktop, the menu bar, the Dock and what floats above windows.
+// The windows on screen, top first, without the desktop. Above the ordinary windows: menus, panels, the menu bar,
+// its items and the Dock, without this program's own and without any that covers a whole display.
 std::vector<ScreenWindow> windows_on_screen();
+
+// Calls woke on the GUI thread each time the displays wake, until the returned handle is dropped.
+std::shared_ptr<void> watch_screens_woke(std::function<void()> woke);
 
 // Whether this program may record the screen. The answer stays the same until the program starts again.
 bool screen_recording_allowed();

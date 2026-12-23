@@ -263,6 +263,9 @@ using KeyBinding = std::pair<int, Qt::KeyboardModifiers>;
 using MouseBinding = std::pair<Qt::MouseButton, Qt::KeyboardModifiers>;
 // "ctrl+c" / "pageup" / "shift+c" -> (Qt key, modifiers); nullopt when it cannot be parsed.
 std::optional<KeyBinding> parse_shortcut_to_qt(const QString &text);
+// The keys a Mac keyboard expects besides the default ones: ⇧⌘Z redoes, and the delete key, a Backspace,
+// deletes. A focused text input gets keys before any binding, so typing is unaffected.
+bool is_mac_alternative_key(const QString &cfg_key, int key, Qt::KeyboardModifiers modifiers, const KeyBinding &binding);
 // In-app bindings on a fixed key (Esc) that cannot be overridden.
 bool is_reserved_inapp_shortcut(const QString &text);
 // {config key: key binding}; mouse bindings are skipped (see load_inapp_mouse_bindings).

@@ -99,6 +99,10 @@ PinWindow *PinManager::create_text_pin(std::unique_ptr<PinTextContent> content, 
 }
 
 PinWindow *PinManager::create_animation_pin(AnimationSource source, const QPoint &position, ToolSettingsManager *config_manager) {
+#ifdef Q_OS_MACOS
+    // A file's pixels are screen pixels, as for a capture, not points.
+    if (const auto *screen = QGuiApplication::screenAt(position)) source.first_frame.setDevicePixelRatio(screen->devicePixelRatio());
+#endif
     auto *pin_window = create_pin(source.first_frame, position, config_manager);
     pin_window->open_animation(std::move(source));
     return pin_window;

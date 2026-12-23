@@ -1,5 +1,6 @@
 #include "capture/mac_screen.h"
 #include "capture/mac_capture_kit.h"
+#include "capture/mac_element_finder.h"
 #include "core/mac_windows.h"
 #include <QPainter>
 #include <algorithm>
@@ -130,6 +131,34 @@ std::pair<QImage, QPoint> pointer_image() {
     }
 }
 
+namespace {
+bool covers_a_display(const QRect &rect) {
+    for (NSScreen *screen in NSScreen.screens) {
+        const auto bounds = to_qrect(CGDisplayBounds([screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue]));
+        if (rect.contains(bounds)) return true;
+    }
+    return false;
+}
+
+// The Dock's own window spans the display. Its bar is read through the accessibility interface; without that,
+// the strip of the screen kept free for it stands in. Empty while the Dock hides.
+QRect dock_rect(pid_t pid, const QRect &window) {
+    if (const auto bar = dock_bar(pid); !bar.isEmpty()) return bar;
+    for (NSScreen *screen in NSScreen.screens) {
+        const auto bounds = to_qrect(CGDisplayBounds([screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue]));
+        if (bounds != window) continue;
+        const NSRect frame = screen.frame, visible = screen.visibleFrame;
+        const int below = static_cast<int>(std::lround(NSMinY(visible) - NSMinY(frame)));
+        const int left = static_cast<int>(std::lround(NSMinX(visible) - NSMinX(frame)));
+        const int right = static_cast<int>(std::lround(NSMaxX(frame) - NSMaxX(visible)));
+        if (below > 0) return {bounds.x(), bounds.y() + bounds.height() - below, bounds.width(), below};
+        if (left > 0) return {bounds.x(), bounds.y(), left, bounds.height()};
+        if (right > 0) return {bounds.x() + bounds.width() - right, bounds.y(), right, bounds.height()};
+    }
+    return {};
+}
+}
+
 std::vector<ScreenWindow> windows_on_screen() {
     @autoreleasepool {
         std::vector<ScreenWindow> windows;
@@ -137,12 +166,34 @@ std::vector<ScreenWindow> windows_on_screen() {
             CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
         for (NSDictionary *window in list) {
             CGRect bounds;
-            if ([window[(__bridge NSString *)kCGWindowLayer] intValue] != 0 || [window[(__bridge NSString *)kCGWindowAlpha] doubleValue] <= 0) continue;
+            const int layer = [window[(__bridge NSString *)kCGWindowLayer] intValue];
+            // Above open menus are other capture overlays, the cursor and system indicators.
+            if (layer < 0 || layer > kCGPopUpMenuWindowLevel || [window[(__bridge NSString *)kCGWindowAlpha] doubleValue] <= 0) continue;
             if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)window[(__bridge NSString *)kCGWindowBounds], &bounds)) continue;
-            NSString *title = window[(__bridge NSString *)kCGWindowName] ?: window[(__bridge NSString *)kCGWindowOwnerName];
-            windows.push_back({[window[(__bridge NSString *)kCGWindowNumber] unsignedIntValue], to_qrect(bounds), QString::fromNSString(title ?: @"")});
+            const pid_t pid = [window[(__bridge NSString *)kCGWindowOwnerPID] intValue];
+            NSString *owner = window[(__bridge NSString *)kCGWindowOwnerName];
+            QRect rect = to_qrect(bounds);
+            if (layer != 0) {
+                if (pid == NSProcessInfo.processInfo.processIdentifier) continue;
+                if (layer == kCGDockWindowLevel && [owner isEqualToString:@"Dock"]) rect = dock_rect(pid, rect);
+                if (rect.isEmpty() || covers_a_display(rect)) continue;
+            }
+            NSString *title = window[(__bridge NSString *)kCGWindowName] ?: owner;
+            windows.push_back({[window[(__bridge NSString *)kCGWindowNumber] unsignedIntValue], rect, QString::fromNSString(title ?: @""), layer});
         }
         return windows;
+    }
+}
+
+std::shared_ptr<void> watch_screens_woke(std::function<void()> woke) {
+    @autoreleasepool {
+        id observer = [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceScreensDidWakeNotification object:nil
+            queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) { woke(); }];
+        return std::shared_ptr<void>(const_cast<void *>(CFBridgingRetain(observer)), [](void *retained) {
+            @autoreleasepool {
+                [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:CFBridgingRelease(retained)];
+            }
+        });
     }
 }
 

@@ -227,6 +227,8 @@ private:
     // While the mouse is over the view: a move turns it on, leaving turns it off.
     bool watching_modifier_keys_ = false;
     int smart_selection_level_ = 0;
+    // Trackpad scroll not yet worth a level.
+    int level_scroll_ = 0;
     std::optional<SmartRect> smart_selection_level_anchor_;
     std::optional<QPoint> initial_selection_point_;
     std::unique_ptr<SmartSelectionAnimator> smart_selection_anim_;

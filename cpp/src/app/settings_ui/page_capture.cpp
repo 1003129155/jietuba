@@ -1,3 +1,4 @@
+#include "core/permissions.h"
 #include "core/resource_manager.h"
 #include "core/ui_scale.h"
 #include "core/constants.h"
@@ -235,10 +236,15 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     const auto show_exclusions = [grp_smart, excluded_card, auto_exclude_card, smart_mode_combo] {
         const bool element = smart_mode_combo->currentData().toString() == "element";
         grp_smart->setCardVisible(excluded_card, element);
-        grp_smart->setCardVisible(auto_exclude_card, element);
+        // On macOS every read ends by a timeout, so no program gets into trouble.
+        grp_smart->setCardVisible(auto_exclude_card, element && !ON_MAC);
     };
     QObject::connect(smart_mode_combo, &QComboBox::currentIndexChanged, grp_smart, show_exclusions);
     show_exclusions();
+    // Asked for as control detection is picked: a capture only ever falls back to windows.
+    QObject::connect(smart_mode_combo, &QComboBox::activated, dialog, [smart_mode_combo] {
+        if (smart_mode_combo->currentData().toString() == "element") permissions::ensure(permissions::Kind::Accessibility);
+    });
     add_attr_switch_card(dialog, grp_smart, FluentIcon::Sync, "Selection Switch Animation", "Slide the selection when it moves from one window or control to another.",
                 config->get_smart_selection_animation(), "smart_animation_toggle");
     layout->addWidget(grp_smart);

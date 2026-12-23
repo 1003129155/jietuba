@@ -216,6 +216,23 @@ private slots:
         }
     }
 #endif
+    void levelsAreClippedByScrollAreasAndWindowsOnly() {
+        // A document taller than its scroll area, a row hanging out of a plain group, the window.
+        const std::vector<ElementFrame> frames{{{20, 40, 120, 60}}, {{10, 0, 300, 900}}, {{10, 30, 300, 200}, true},
+                                               {{0, 45, 310, 210}}, {{0, 0, 320, 220}, true}};
+        QCOMPARE(rects(element_levels(frames, 50, 50)),
+                 (QJsonArray{QJsonArray{20, 40, 120, 60}, QJsonArray{10, 30, 300, 200}, QJsonArray{0, 45, 310, 210}, QJsonArray{0, 0, 320, 220}}));
+        // Levels that do not hold the point are left out, equal ones are listed once.
+        QCOMPARE(rects(element_levels(frames, 50, 35)), (QJsonArray{QJsonArray{10, 30, 300, 200}, QJsonArray{0, 0, 320, 220}}));
+        QVERIFY(element_levels(frames, 400, 50).empty());
+    }
+    void aSurfaceBiggerThanItsWindowBelongsToOneBehind() {
+        const std::array<int, 4> menu{100, 50, 300, 250};
+        QVERIFY(element_in_window(menu, menu));
+        QVERIFY(element_in_window(menu, {99, 49, 301, 252}));
+        QVERIFY(element_in_window(menu, {120, 60, 280, 200}));
+        QVERIFY(!element_in_window(menu, {0, 0, 800, 600}));
+    }
     void staleInflightResultCannotReplaceNewPoint() {
         MSAAElementFinder finder(nullptr, [](quintptr, int x, int, bool) {
             std::this_thread::sleep_for(std::chrono::milliseconds(x == 20 ? 35 : 1));

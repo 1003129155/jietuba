@@ -1157,7 +1157,10 @@ void PinWindow::open_animation(AnimationSource source) {
 
 void PinWindow::show_animation_frame(const QImage &frame) {
     if (is_closed_ || frame.isNull()) return;
+    // Frames decode at one pixel per unit; the pin keeps the density its first one was shown at.
+    const qreal ratio = base_pixmap_.devicePixelRatio();
     base_pixmap_ = QPixmap::fromImage(frame);
+    base_pixmap_.setDevicePixelRatio(ratio);
     last_background_scale_size_.reset();
     refresh_background_for_scale();
     if (seek_bar_ && !animation_->seeking()) seek_bar_->dismiss();
@@ -1742,7 +1745,10 @@ void PinWindow::copy_animation() {
 }
 
 void PinWindow::copy_current_frame() {
-    if (animation_) deliver_image_async(animation_->current_frame());
+    if (!animation_) return;
+    QImage frame = animation_->current_frame();
+    frame.setDevicePixelRatio(base_pixmap_.devicePixelRatio());
+    deliver_image_async(frame);
 }
 
 void PinWindow::copy_to_clipboard() {

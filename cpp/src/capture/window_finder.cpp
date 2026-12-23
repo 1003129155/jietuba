@@ -97,7 +97,9 @@ void WindowFinder::find_windows() {
 #else
     for (const auto &window : mac::windows_on_screen()) {
         const auto rect = window.rect.translated(-screen_offset_x, -screen_offset_y);
-        if (rect.width() < 30 || rect.height() < 30) continue;
+        // Menu bar items are narrow and the bar itself may be under 30 points high.
+        const int smallest = window.layer == 0 ? 30 : 10;
+        if (rect.width() < smallest || rect.height() < smallest) continue;
         windows.push_back({window.number, {rect.x(), rect.y(), rect.x() + rect.width(), rect.y() + rect.height()}, window.title});
     }
 #endif

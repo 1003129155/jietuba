@@ -317,6 +317,7 @@ ScreenshotWindow::ScreenshotWindow(ToolSettingsManager *config, const QImage &pr
 
     // 6.5 Selection info panel: coordinates and size plus rounded corners, ratio lock and more.
     info_panel = new SelectionInfoPanel(this, view);
+    info_panel->set_pixel_ratio(scene->background->pixel_ratio());
     info_controller = std::make_unique<SelectionInfoController>(info_panel, scene->selection_model, scene->selection_item, &action_handler->export_service,
                                                                 mask_overlay, this, config_manager);
     const double t5 = clock.nsecsElapsed() / 1e6;
