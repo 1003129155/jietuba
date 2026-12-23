@@ -611,8 +611,10 @@ private slots:
         QVERIFY2(reader.imageCount() >= 5, qPrintable(QString::number(reader.imageCount())));
         // Frames differ: the bar moved while recording.
         const auto frame_a = reader.read();
-        reader.jumpToImage(reader.imageCount() - 1);
-        const auto frame_b = reader.read();
+        // The GIF reader has no jumpToImage; neighbouring frames can be equal.
+        QImage frame_b;
+        for (int left = reader.imageCount() - 1; left > 0; --left) frame_b = reader.read();
+        QVERIFY(!frame_b.isNull());
         QVERIFY(frame_a != frame_b);
         // The clipboard holds the file and its GIF bytes.
         const auto *mime = QApplication::clipboard()->mimeData();

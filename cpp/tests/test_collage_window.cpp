@@ -4256,6 +4256,8 @@ private slots:
                         window->list()->set_selection({ids_of(*window->document())[0]});
                         window->crop_selected();
                     } else {
+                        // 新窗口沿用上次的排版；从有序排版转成自由排版，才有会丢的位置和大小。
+                        window->document()->set_mode(Mode::Vertical);
                         window->document()->set_mode(Mode::Free);
                         window->request_mode(Mode::Vertical);
                     }
