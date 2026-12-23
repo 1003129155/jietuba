@@ -1376,6 +1376,46 @@ private slots:
         QCOMPARE(QApplication::clipboard()->text(), QString("T:b"));
     }
 
+    void exportStandsBesideCopyAndKeepsOnlyItsIconWhereTheRowIsNarrow() {
+        auto *window = translatable_window(prefixing(std::make_shared<std::atomic_int>(0)));
+        QVERIFY(window);
+        auto *button = window->export_button;
+        const auto place = [window](QWidget *part) { return QRect(part->mapTo(window, QPoint()), part->size()); };
+        window->original_switch->setChecked(false);
+        window->resize(dialog_scaled(1200), window->height());
+        QTRY_VERIFY(!button->icon_only());
+        QTRY_VERIFY(button->width() >= button->labelled_width());
+        QVERIFY(button->toolTip().isEmpty());
+        QCOMPARE(place(button).top(), place(window->copy_button).top());
+        QVERIFY(place(button).right() < place(window->copy_button).left());
+        QVERIFY(place(button).left() > place(window->translate_switch).right());
+
+        // Its menu opens under it.
+        int menu_top = -1;
+        QTimer::singleShot(0, window, [&] {
+            if (auto *menu = QApplication::activePopupWidget()) {
+                menu_top = menu->y();
+                menu->close();
+            }
+        });
+        button->click();
+        QVERIFY(menu_top >= button->mapToGlobal(QPoint(0, button->height())).y());
+
+        // Squeezed by the image, the row drops this label and leaves the others whole.
+        window->original_switch->setChecked(true);
+        window->splitter->setSizes({10000, 1});
+        QTRY_VERIFY(button->icon_only());
+        QTRY_COMPARE(button->width(), button->icon_width());
+        QCOMPARE(button->toolTip(), button->text());
+        for (QWidget *part : std::initializer_list<QWidget *>{window->layout_button, window->original_switch, window->translate_switch, window->copy_button})
+            QVERIFY(part->width() >= part->sizeHint().width());
+
+        window->original_switch->setChecked(false);
+        QTRY_VERIFY(!button->icon_only());
+        QTRY_VERIFY(button->width() >= button->labelled_width());
+        window->close();
+    }
+
     void exportWritesTheViewShowingWhereTheUserChose() {
         const QString out = dir_.filePath("exports");
         QVERIFY(QDir().mkpath(out));
@@ -2728,6 +2768,17 @@ private slots:
                                  {"the target language", window->translation->language_button}, {"the translation's copy button", window->translation->copy_button}})
                             QVERIFY2(part->width() >= needs(part), context(arrangement + ": " + what, part));
                     }
+                }
+                // Export keeps its label at the widths the result side opens with, without and with the image.
+                auto *row = window->findChild<QFrame *>("recognitionToolbar");
+                for (const int opening : {TextRecognitionWindow::WIDTH, TextRecognitionWindow::RESULT_WIDTH_BESIDE_IMAGE}) {
+                    // The window's edges take a pixel each.
+                    row->resize(dialog_scaled(opening) - 2, row->height());
+                    QResizeEvent placed(row->size(), QSize());
+                    QApplication::sendEvent(row, &placed);
+                    QVERIFY2(!window->export_button->icon_only() && window->export_button->width() >= window->export_button->labelled_width(),
+                             qPrintable(QString("%1 at %2%: the row is %3 wide, Export %4 of %5").arg(code).arg(percent).arg(row->width())
+                                            .arg(window->export_button->width()).arg(window->export_button->labelled_width())));
                 }
                 delete window;
             }
