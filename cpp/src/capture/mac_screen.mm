@@ -1,4 +1,5 @@
 #include "capture/mac_screen.h"
+#include "capture/mac_capture_kit.h"
 #include "core/mac_windows.h"
 #include <QPainter>
 #include <algorithm>
@@ -7,35 +8,9 @@
 #include <string>
 #include <vector>
 #import <AppKit/AppKit.h>
-#import <ScreenCaptureKit/ScreenCaptureKit.h>
 
 namespace jietuba::mac {
 namespace {
-constexpr int64_t TIMEOUT_NS = 5 * NSEC_PER_SEC;
-
-// Runs start, which gets the handler to call with a result or an error on whichever thread, and waits for that call.
-template <class Result>
-Result wait_for(void (^start)(void (^)(Result, NSError *))) {
-    // The handler may still come after the wait has given up, so it writes to blocks' own storage.
-    __block Result result = nil;
-    __block NSError *failure = nil;
-    const dispatch_semaphore_t answered = dispatch_semaphore_create(0);
-    start(^(Result value, NSError *error) {
-        result = value;
-        failure = error;
-        dispatch_semaphore_signal(answered);
-    });
-    if (dispatch_semaphore_wait(answered, dispatch_time(DISPATCH_TIME_NOW, TIMEOUT_NS))) throw std::runtime_error("The system did not answer the capture in time");
-    if (!result) throw std::runtime_error(failure ? failure.localizedDescription.UTF8String : "The system returned no picture");
-    return result;
-}
-
-SCShareableContent *screen_content() {
-    return wait_for<SCShareableContent *>(^(void (^done)(SCShareableContent *, NSError *)) {
-        [SCShareableContent getShareableContentExcludingDesktopWindows:NO onScreenWindowsOnly:YES completionHandler:done];
-    });
-}
-
 QImage to_qimage(CGImageRef source, qreal ratio) {
     const size_t width = CGImageGetWidth(source), height = CGImageGetHeight(source);
     QImage image(static_cast<int>(width), static_cast<int>(height), QImage::Format_RGB32);
@@ -56,8 +31,6 @@ QImage to_qimage(CGImageRef source, qreal ratio) {
     image.setDevicePixelRatio(ratio);
     return image;
 }
-
-QRect to_qrect(CGRect rect) { return QRectF(rect.origin.x, rect.origin.y, rect.size.width, rect.size.height).toRect(); }
 
 // area is in screen points and lies on the display.
 QImage capture_display(SCShareableContent *content, SCDisplay *display, const QRect &area) {

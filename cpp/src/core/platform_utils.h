@@ -82,6 +82,14 @@ void set_covers_screen(QWidget &window);
 // page being scrolled. On macOS it brings the whole program forward otherwise; Windows has no such step and is
 // left alone. Call before the window shows.
 void set_shows_in_place(QWidget &window);
+// Clicking the window leaves the application in front too, as for the controls beside a page being recorded;
+// it gets the keys only with a focus policy. Includes set_shows_in_place. Call after setting the window flags
+// and the focus policy.
+void set_keeps_front(QWidget &window);
+// For a topmost window that belongs above the program's other ones, as a toolbar over the layer drawn on. macOS puts
+// a clicked window in front of all of its level after the click is handled, so the window gets a level above; on
+// Windows raising it again is enough and this does nothing. Call after setting the window flags, before it shows.
+void set_above_topmost(QWidget &window);
 // raise() for such a window; the widget's own brings the program forward on macOS.
 void raise_in_place(QWidget &window);
 

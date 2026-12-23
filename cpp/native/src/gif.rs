@@ -56,6 +56,55 @@ pub struct JbCursorInfo {
     pub burst_side: u8,
 }
 
+/// A screen region's picture from the program itself, on systems whose capture is not in the crate.
+/// Called on the recording thread. open returns null with the reason in `error`; once it returns
+/// the first picture is there. grab fills `bgra` tightly, or returns false to skip the frame.
+#[cfg(not(windows))]
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct JbScreenSource {
+    pub open: unsafe extern "C" fn(left: i32, top: i32, width: i32, height: i32, fps: u32, error: *mut c_char, error_len: usize) -> *mut std::ffi::c_void,
+    pub grab: unsafe extern "C" fn(source: *mut std::ffi::c_void, bgra: *mut u8, len: usize) -> bool,
+    pub close: unsafe extern "C" fn(source: *mut std::ffi::c_void),
+}
+
+#[cfg(not(windows))]
+struct OpenedScreen {
+    functions: JbScreenSource,
+    source: *mut std::ffi::c_void,
+}
+
+#[cfg(not(windows))]
+impl gifrecorder::frame_source::ScreenGrabber for OpenedScreen {
+    fn grab(&mut self, bgra: &mut [u8]) -> bool {
+        unsafe { (self.functions.grab)(self.source, bgra.as_mut_ptr(), bgra.len()) }
+    }
+}
+
+#[cfg(not(windows))]
+impl Drop for OpenedScreen {
+    fn drop(&mut self) {
+        unsafe { (self.functions.close)(self.source) }
+    }
+}
+
+/// Where recordings take their pictures from; the functions stay callable until the program ends.
+#[cfg(not(windows))]
+#[no_mangle]
+pub extern "C" fn jb_record_set_screen_source(functions: JbScreenSource) {
+    guard((), || {
+        gifrecorder::frame_source::set_screen(Some(Arc::new(move |left, top, width, height, fps| {
+            let mut error = [0 as c_char; 512];
+            let source = unsafe { (functions.open)(left, top, width, height, fps, error.as_mut_ptr(), error.len()) };
+            if source.is_null() {
+                let reason = unsafe { std::ffi::CStr::from_ptr(error.as_ptr()) };
+                return Err(reason.to_string_lossy().into_owned());
+            }
+            Ok(Box::new(OpenedScreen { functions, source }))
+        })));
+    })
+}
+
 pub type JbProgressCallback = Option<unsafe extern "C" fn(current: usize, total: usize, user: *mut std::ffi::c_void) -> bool>;
 
 struct ProgressTarget {

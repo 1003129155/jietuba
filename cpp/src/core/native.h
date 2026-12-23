@@ -197,6 +197,17 @@ size_t jb_frame_decoder_total_frames(const JbFrameDecoder *decoder);
 size_t jb_frame_decoder_fetched_count(const JbFrameDecoder *decoder);
 size_t jb_frame_decoder_skip(JbFrameDecoder *decoder, size_t n);
 void jb_frame_decoder_stop(JbFrameDecoder *decoder);
+#ifndef _WIN32
+// Where recordings take their pictures from. Called on the recording thread: open returns null with the
+// reason in error, and otherwise once the first picture is there; grab fills bgra tightly, or returns false
+// to skip the frame. The functions stay callable until the program ends.
+struct JbScreenSource {
+    void *(*open)(int32_t left, int32_t top, int32_t width, int32_t height, uint32_t fps, char *error, size_t error_len);
+    bool (*grab)(void *source, uint8_t *bgra, size_t len);
+    void (*close)(void *source);
+};
+void jb_record_set_screen_source(JbScreenSource functions);
+#endif
 JbRecordSession *jb_record_session_new(const JbFrameStore *store, int32_t left, int32_t top, int32_t width, int32_t height, uint32_t fps, bool prefer_dxgi,
                                        char *error, size_t error_len);
 JbRecordSession *jb_record_session_prepare(bool prefer_dxgi);

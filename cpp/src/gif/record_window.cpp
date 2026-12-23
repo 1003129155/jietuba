@@ -74,6 +74,7 @@ GifRecordWindow::GifRecordWindow(const QRect &capture_rect, QObject *parent) : Q
 
     // The drawing layer reuses the screenshot canvas and tools.
     drawing_view_ = new GifDrawingView(rect_);
+    set_keeps_front(*drawing_view_);
 
     record_toolbar_ = new RecordToolbar;
     connect_record_toolbar();

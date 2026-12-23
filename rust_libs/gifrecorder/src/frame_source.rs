@@ -10,7 +10,9 @@ use hdrcapture::hdr_capture::{Capture, Error as HdrError, ToneMapping};
 use crate::capture::ScreenCapture;
 
 /// 这个系统能否截取屏幕；为 false 时录制一开始就报错
-pub(crate) const AVAILABLE: bool = true;
+pub(crate) fn available() -> bool {
+    true
+}
 
 /// DXGI 采集会话，与录制区域无关，可以在确定区域之前建好。
 ///
@@ -60,7 +62,7 @@ pub(crate) struct FrameSource {
 
 impl FrameSource {
     /// `dxgi` 为 None 时只用 GDI（截图引擎设为 mss，或 DXGI 会话没建起来）。
-    pub fn new(dxgi: Option<DxgiCapture>, left: i32, top: i32, width: i32, height: i32) -> Result<Self, String> {
+    pub fn new(dxgi: Option<DxgiCapture>, left: i32, top: i32, width: i32, height: i32, _fps: u32) -> Result<Self, String> {
         let gdi = ScreenCapture::new(left, top, width, height)?;
         let region = Rect::new(left, top, gdi.width(), gdi.height());
         Ok(Self { dxgi, gdi, region, last_backend: None })
@@ -104,7 +106,7 @@ mod tests {
 
     #[test]
     fn gdi_only_source_captures_the_requested_size() {
-        let mut source = FrameSource::new(None, 0, 0, 64, 48).unwrap();
+        let mut source = FrameSource::new(None, 0, 0, 64, 48, 10).unwrap();
         assert!(source.dxgi.is_none());
         assert_eq!(source.grab().unwrap().len(), 64 * 48 * 4);
         assert_eq!(source.last_backend(), Some(Backend::Gdi));
@@ -112,7 +114,7 @@ mod tests {
 
     #[test]
     fn dxgi_source_matches_gdi_size_whichever_path_serves_the_frame() {
-        let mut source = FrameSource::new(DxgiCapture::new().ok(), 0, 0, 64, 48).unwrap();
+        let mut source = FrameSource::new(DxgiCapture::new().ok(), 0, 0, 64, 48, 10).unwrap();
         for _ in 0..3 {
             assert_eq!(source.grab().unwrap().len(), 64 * 48 * 4);
         }

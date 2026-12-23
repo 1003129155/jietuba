@@ -416,6 +416,25 @@ void set_shows_in_place(QWidget &window) {
     Q_UNUSED(window);
 #else
     window.setAttribute(Qt::WA_ShowWithoutActivating);
+    // Qt hands the attribute on only as it creates the native window.
+    if (auto *handle = window.windowHandle()) handle->setProperty("_q_showWithoutActivating", true);
+#endif
+}
+
+void set_above_topmost(QWidget &window) {
+#ifdef Q_OS_WIN
+    Q_UNUSED(window);
+#else
+    window.winId();
+    mac::set_above_topmost(*window.windowHandle());
+#endif
+}
+
+void set_keeps_front(QWidget &window) {
+    set_shows_in_place(window);
+#ifndef Q_OS_WIN
+    window.winId();
+    mac::set_keeps_front(*window.windowHandle(), window.focusPolicy() != Qt::NoFocus);
 #endif
 }
 

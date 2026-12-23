@@ -210,7 +210,7 @@ void GifDrawingView::apply_passthrough(bool enable) {
     set_click_through(this, enable);
     if (!enable) {
         activateWindow();
-        raise();
+        raise_in_place(*this);
         emit came_forward();
     }
     emit passthrough_changed(enable);

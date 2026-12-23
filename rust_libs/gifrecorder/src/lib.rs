@@ -6,8 +6,11 @@
 pub mod capture;
 pub mod decoder;
 pub mod frame_diff;
-#[cfg_attr(not(windows), path = "frame_source_unavailable.rs")]
+#[cfg(windows)]
 mod frame_source;
+#[cfg(not(windows))]
+#[path = "frame_source_host.rs"]
+pub mod frame_source;
 pub mod frame_store;
 pub mod gif_export;
 pub mod jpeg;

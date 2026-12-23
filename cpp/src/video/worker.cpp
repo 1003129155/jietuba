@@ -8,9 +8,10 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
-#include <cstdio>
+#include <functional>
 #include <limits>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -22,20 +23,23 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include "video/mac_recorder.h"
+#include <cerrno>
+#include <csignal>
+#include <cstring>
+#include <poll.h>
+#include <unistd.h>
 #endif
 
 namespace jietuba::video {
-#ifdef Q_OS_WIN
 namespace {
 constexpr int PROTOCOL = 1;
 constexpr size_t MAX_COMMAND = 2048;
 constexpr size_t MAX_MESSAGE = 16 * 1024;
 
-// A failure carrying the stable error code reported to the parent.
-struct WorkerError : std::runtime_error {
-    WorkerError(std::string code, const std::string &message) : std::runtime_error(message), code(std::move(code)) {}
-    std::string code;
-};
+#ifdef Q_OS_WIN
+using Pipe = HANDLE;
 
 // Media Foundation is delay loaded so the app itself starts without the Media Feature Pack;
 // a missing DLL is reported here, as the original reports a failed `import video_recorder`.
@@ -47,31 +51,59 @@ void require_media_foundation() {
     }
 }
 
+void prepare_process() {
+    require_media_foundation();
+    // The same physical pixel coordinates as the main program; this process never loads Qt widgets.
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+}
+
+// How much of the data the pipe took; 0 when it is closed.
+qsizetype write_some(HANDLE output, const char *data, qsizetype size) {
+    DWORD written = 0;
+    return WriteFile(output, data, static_cast<DWORD>(size), &written, nullptr) ? static_cast<qsizetype>(written) : 0;
+}
+#else
+using Pipe = int;
+
+void prepare_process() {
+    // A parent that has gone shows in the result of the write instead.
+    std::signal(SIGPIPE, SIG_IGN);
+}
+
+qsizetype write_some(int output, const char *data, qsizetype size) {
+    ssize_t written = 0;
+    do {
+        written = write(output, data, static_cast<size_t>(size));
+    } while (written < 0 && errno == EINTR);
+    return std::max<ssize_t>(written, 0);
+}
+#endif
+
 // Writes one event line; the pipe may take it in pieces.
-void emit_line(HANDLE output, const QByteArray &message) {
+void emit_line(Pipe output, const QByteArray &message) {
     if (static_cast<size_t>(message.size()) > MAX_MESSAGE) throw std::invalid_argument("Recording event exceeds 16384 bytes");
     const char *data = message.constData();
     qsizetype left = message.size();
     while (left > 0) {
-        DWORD written = 0;
-        if (!WriteFile(output, data, static_cast<DWORD>(left), &written, nullptr) || written == 0)
-            throw std::runtime_error("Recording status pipe is closed");
+        const qsizetype written = write_some(output, data, left);
+        if (written == 0) throw std::runtime_error("Recording status pipe is closed");
         data += written;
         left -= written;
     }
 }
 
-void emit_event(HANDLE output, const char *event, const QByteArray &data_json) {
+void emit_event(Pipe output, const char *event, const QByteArray &data_json) {
     emit_line(output, QByteArray(R"({"protocol":)") + QByteArray::number(PROTOCOL) + R"(,"event":")" + event + R"(","data":)" + data_json + "}\n");
 }
 
-void emit_error(HANDLE output, const QString &code, const QString &message) {
+void emit_error(Pipe output, const QString &code, const QString &message) {
     const QJsonObject data{{"code", code}, {"message", message.left(1024)}};
     emit_event(output, "error", QJsonDocument(data).toJson(QJsonDocument::Compact));
 }
 
 // The control pipe is read by available bytes, so stopping does not wait for the parent to close stdin.
 // nullopt: nothing yet; empty: end of input.
+#ifdef Q_OS_WIN
 std::optional<std::string> read_available(HANDLE input) {
     DWORD available = 0;
     if (!PeekNamedPipe(input, nullptr, 0, nullptr, &available, nullptr)) {
@@ -85,6 +117,17 @@ std::optional<std::string> read_available(HANDLE input) {
     if (!ReadFile(input, buffer, std::min<DWORD>(available, sizeof buffer), &read, nullptr)) throw std::runtime_error("ReadFile failed: " + std::to_string(GetLastError()));
     return std::string(buffer, read);
 }
+#else
+std::optional<std::string> read_available(int input) {
+    pollfd waiting{input, POLLIN, 0};
+    if (poll(&waiting, 1, 0) <= 0) return std::nullopt;
+    char buffer[256];
+    const ssize_t size = read(input, buffer, sizeof buffer);
+    if (size < 0 && errno == EINTR) return std::nullopt;
+    if (size < 0) throw std::runtime_error(std::string("read failed: ") + std::strerror(errno));
+    return std::string(buffer, static_cast<size_t>(size));
+}
+#endif
 
 // Top-level keys and their raw value text, so duplicate keys and non-integer protocols are caught.
 std::vector<std::pair<QString, QByteArray>> top_level_fields(const QByteArray &line) {
@@ -124,96 +167,6 @@ std::vector<std::pair<QString, QByteArray>> top_level_fields(const QByteArray &l
     }
     return fields;
 }
-
-// Reads control commands on a separate thread while the recorder runs.
-class Controls {
-public:
-    Controls(HANDLE input, const JbVideoRecorder *recorder) : input_(input), recorder_(recorder) {}
-    ~Controls() { close(); }
-    void start() { thread_ = std::thread([this] { read(); }); }
-    void close() {
-        {
-            std::lock_guard lock(mutex_);
-            done_ = true;
-        }
-        wake_.notify_all();
-        if (thread_.joinable()) thread_.join();
-    }
-    std::optional<std::string> error() const {
-        std::lock_guard lock(mutex_);
-        return error_;
-    }
-private:
-    void invalid(const std::string &message) {
-        {
-            std::lock_guard lock(mutex_);
-            error_ = message;
-        }
-        // A protocol failure still finalises the frames written so far, but never reports success.
-        jb_video_recorder_stop(recorder_);
-    }
-    // True when the command ends the control loop.
-    bool command(const QByteArray &line) {
-        QJsonParseError parse{};
-        const auto document = QJsonDocument::fromJson(line, &parse);
-        if (parse.error != QJsonParseError::NoError) throw std::invalid_argument(parse.errorString().toStdString());
-        const auto fields = top_level_fields(line);
-        std::map<QString, QByteArray> values;
-        for (const auto &[key, raw] : fields)
-            if (!values.emplace(key, raw).second) throw std::invalid_argument("Duplicate command field");
-        static const std::set<QString> commands{"pause", "resume", "stop", "cancel"};
-        const auto object = document.object();
-        if (!document.isObject() || values.size() != 2 || !values.count("protocol") || !values.count("command") || values["protocol"] != QByteArray::number(PROTOCOL)
-            || !object.value("command").isString() || !commands.count(object.value("command").toString()))
-            throw std::invalid_argument("Invalid recording command");
-        const QString name = object.value("command").toString();
-        if (name == "pause") jb_video_recorder_pause(recorder_);
-        else if (name == "resume") jb_video_recorder_resume(recorder_);
-        else if (name == "stop") jb_video_recorder_stop(recorder_);
-        else jb_video_recorder_cancel(recorder_);
-        return name == "stop" || name == "cancel";
-    }
-    void read() {
-        QByteArray line;
-        try {
-            while (true) {
-                {
-                    std::lock_guard lock(mutex_);
-                    if (done_) return;
-                }
-                const auto chunk = read_available(input_);
-                if (!chunk) {
-                    std::unique_lock lock(mutex_);
-                    wake_.wait_for(lock, std::chrono::milliseconds(10), [this] { return done_; });
-                    continue;
-                }
-                if (chunk->empty()) {
-                    if (!line.isEmpty()) invalid("Incomplete command at EOF");
-                    else jb_video_recorder_stop(recorder_);
-                    return;
-                }
-                for (const char byte : *chunk) {
-                    if (byte == '\n') {
-                        if (command(line)) return;
-                        line.clear();
-                    } else {
-                        if (static_cast<size_t>(line.size()) == MAX_COMMAND) throw std::invalid_argument("Command exceeds 2048 bytes");
-                        line.append(byte);
-                    }
-                }
-            }
-        } catch (const std::exception &error) {
-            invalid(error.what());
-        }
-    }
-    HANDLE input_;
-    const JbVideoRecorder *recorder_;
-    mutable std::mutex mutex_;
-    std::condition_variable wake_;
-    bool done_ = false;
-    std::optional<std::string> error_;
-    std::thread thread_;
-};
 
 struct Arguments {
     std::string output;
@@ -277,53 +230,155 @@ T checked(qint64 value) {
     return static_cast<T>(value);
 }
 
-struct EventContext {
-    HANDLE output;
-    Controls *controls;
-};
-
-bool on_event(const char *name, const char *json, void *user) {
-    auto *context = static_cast<EventContext *>(user);
-    const std::string event = name;
-    if (!context->controls->error() || (event != "complete" && event != "cancelled")) {
-        try {
-            emit_event(context->output, name, QByteArray(json));
-        } catch (const std::exception &) {
-            return false;
-        }
-    }
-    return true;
-}
-
-int run(const std::vector<std::string> &argv, HANDLE input, HANDLE output) {
-    std::unique_ptr<Controls> controls;
-    JbVideoRecorder *recorder = nullptr;
-    auto free_recorder = [&recorder] {
-        if (recorder) jb_video_recorder_free(recorder);
-        recorder = nullptr;
-    };
-    try {
-        require_media_foundation();
-        const auto args = parse_arguments(argv);
-        // The same physical pixel coordinates as the main program; this process never loads Qt widgets.
-        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        recorder = jb_video_recorder_new(args.output.c_str(), checked<int32_t>(args.left), checked<int32_t>(args.top), checked<uint32_t>(args.width),
-                                         checked<uint32_t>(args.height), checked<uint32_t>(args.fps), checked<uint32_t>(args.bitrate),
-                                         args.audio == "system", args.encoder == "auto", args.cursor == "on", args.capture == "dxgi");
-        controls = std::make_unique<Controls>(input, recorder);
-        EventContext context{output, controls.get()};
-        controls->start();
+// Runs once; the controls work from any thread. run takes the listener for events, which returns false when nobody
+// reads them any more, and throws WorkerError.
+#ifdef Q_OS_WIN
+class Recorder {
+public:
+    using Listener = std::function<bool(const char *, const QByteArray &)>;
+    explicit Recorder(const Arguments &args)
+        : handle_(jb_video_recorder_new(args.output.c_str(), checked<int32_t>(args.left), checked<int32_t>(args.top), checked<uint32_t>(args.width),
+                                        checked<uint32_t>(args.height), checked<uint32_t>(args.fps), checked<uint32_t>(args.bitrate), args.audio == "system",
+                                        args.encoder == "auto", args.cursor == "on", args.capture == "dxgi")) {}
+    ~Recorder() { jb_video_recorder_free(handle_); }
+    Recorder(const Recorder &) = delete;
+    Recorder &operator=(const Recorder &) = delete;
+    void pause() { jb_video_recorder_pause(handle_); }
+    void resume() { jb_video_recorder_resume(handle_); }
+    void stop() { jb_video_recorder_stop(handle_); }
+    void cancel() { jb_video_recorder_cancel(handle_); }
+    void run(const Listener &listener) {
         char code[64] = {};
         char message[1024] = {};
-        const bool ok = jb_video_recorder_run(recorder, on_event, &context, code, sizeof code, message, sizeof message);
+        const auto pass_on = [](const char *name, const char *json, void *user) { return (*static_cast<const Listener *>(user))(name, QByteArray(json)); };
+        if (!jb_video_recorder_run(handle_, pass_on, const_cast<Listener *>(&listener), code, sizeof code, message, sizeof message)) throw WorkerError(code, message);
+    }
+private:
+    JbVideoRecorder *const handle_;
+};
+#else
+class Recorder : public MacRecorder {
+public:
+    explicit Recorder(const Arguments &args)
+        : MacRecorder({args.output, QRect(checked<int>(args.left), checked<int>(args.top), checked<int>(args.width), checked<int>(args.height)), checked<int>(args.fps),
+                       checked<int>(args.bitrate), args.audio == "system", args.encoder == "auto", args.cursor == "on", getppid()}) {}
+};
+#endif
+
+// Reads control commands on a separate thread while the recorder runs.
+class Controls {
+public:
+    Controls(Pipe input, Recorder &recorder) : input_(input), recorder_(recorder) {}
+    ~Controls() { close(); }
+    void start() { thread_ = std::thread([this] { read(); }); }
+    void close() {
+        {
+            std::lock_guard lock(mutex_);
+            done_ = true;
+        }
+        wake_.notify_all();
+        if (thread_.joinable()) thread_.join();
+    }
+    std::optional<std::string> error() const {
+        std::lock_guard lock(mutex_);
+        return error_;
+    }
+private:
+    void invalid(const std::string &message) {
+        {
+            std::lock_guard lock(mutex_);
+            error_ = message;
+        }
+        // A protocol failure still finalises the frames written so far, but never reports success.
+        recorder_.stop();
+    }
+    // True when the command ends the control loop.
+    bool command(const QByteArray &line) {
+        QJsonParseError parse{};
+        const auto document = QJsonDocument::fromJson(line, &parse);
+        if (parse.error != QJsonParseError::NoError) throw std::invalid_argument(parse.errorString().toStdString());
+        const auto fields = top_level_fields(line);
+        std::map<QString, QByteArray> values;
+        for (const auto &[key, raw] : fields)
+            if (!values.emplace(key, raw).second) throw std::invalid_argument("Duplicate command field");
+        static const std::set<QString> commands{"pause", "resume", "stop", "cancel"};
+        const auto object = document.object();
+        if (!document.isObject() || values.size() != 2 || !values.count("protocol") || !values.count("command") || values["protocol"] != QByteArray::number(PROTOCOL)
+            || !object.value("command").isString() || !commands.count(object.value("command").toString()))
+            throw std::invalid_argument("Invalid recording command");
+        const QString name = object.value("command").toString();
+        if (name == "pause") recorder_.pause();
+        else if (name == "resume") recorder_.resume();
+        else if (name == "stop") recorder_.stop();
+        else recorder_.cancel();
+        return name == "stop" || name == "cancel";
+    }
+    void read() {
+        QByteArray line;
+        try {
+            while (true) {
+                {
+                    std::lock_guard lock(mutex_);
+                    if (done_) return;
+                }
+                const auto chunk = read_available(input_);
+                if (!chunk) {
+                    std::unique_lock lock(mutex_);
+                    wake_.wait_for(lock, std::chrono::milliseconds(10), [this] { return done_; });
+                    continue;
+                }
+                if (chunk->empty()) {
+                    if (!line.isEmpty()) invalid("Incomplete command at EOF");
+                    else recorder_.stop();
+                    return;
+                }
+                for (const char byte : *chunk) {
+                    if (byte == '\n') {
+                        if (command(line)) return;
+                        line.clear();
+                    } else {
+                        if (static_cast<size_t>(line.size()) == MAX_COMMAND) throw std::invalid_argument("Command exceeds 2048 bytes");
+                        line.append(byte);
+                    }
+                }
+            }
+        } catch (const std::exception &error) {
+            invalid(error.what());
+        }
+    }
+    const Pipe input_;
+    Recorder &recorder_;
+    mutable std::mutex mutex_;
+    std::condition_variable wake_;
+    bool done_ = false;
+    std::optional<std::string> error_;
+    std::thread thread_;
+};
+
+int run(const std::vector<std::string> &argv, Pipe input, Pipe output) {
+    std::unique_ptr<Recorder> recorder;
+    std::unique_ptr<Controls> controls;
+    try {
+        prepare_process();
+        recorder = std::make_unique<Recorder>(parse_arguments(argv));
+        controls = std::make_unique<Controls>(input, *recorder);
+        controls->start();
+        recorder->run([&controls, output](const char *name, const QByteArray &json) {
+            const std::string event = name;
+            // Never reports success after a protocol failure.
+            if (controls->error() && (event == "complete" || event == "cancelled")) return true;
+            try {
+                emit_event(output, name, json);
+            } catch (const std::exception &) {
+                return false;
+            }
+            return true;
+        });
         controls->close();
-        if (!ok) throw WorkerError(code, message);
         if (const auto error = controls->error()) {
             emit_error(output, "protocol", QString::fromStdString(*error));
-            free_recorder();
             return 1;
         }
-        free_recorder();
         return 0;
     } catch (const std::exception &error) {
         if (controls) controls->close();
@@ -336,21 +391,22 @@ int run(const std::vector<std::string> &argv, HANDLE input, HANDLE output) {
             emit_error(output, code, QString::fromUtf8(error.what()));
         } catch (const std::exception &) {
         }
-        controls.reset();
-        free_recorder();
         return 1;
     }
 }
 
+#ifdef Q_OS_WIN
 // The windowed executable has no C runtime streams; QProcess still passes the pipes as the standard handles.
 HANDLE standard_handle(DWORD which) {
     HANDLE handle = GetStdHandle(which);
     if (handle == INVALID_HANDLE_VALUE || handle == nullptr) throw std::runtime_error("The standard handle is unavailable: " + std::to_string(GetLastError()));
     return handle;
 }
+#endif
 }
 
 int worker_main(const std::vector<std::string> &args) {
+#ifdef Q_OS_WIN
     HANDLE output = nullptr;
     try {
         output = standard_handle(STD_OUTPUT_HANDLE);
@@ -368,13 +424,8 @@ int worker_main(const std::vector<std::string> &args) {
         return 1;
     }
     return run(args, input, output);
-}
 #else
-// There is no recorder here yet; the parent reads the reason as it does any other failure to start.
-int worker_main(const std::vector<std::string> &) {
-    std::fputs(R"({"protocol":1,"event":"error","data":{"code":"helper_missing","message":"Video recording is not available on this system"}})" "\n", stdout);
-    std::fflush(stdout);
-    return 1;
-}
+    return run(args, STDIN_FILENO, STDOUT_FILENO);
 #endif
+}
 }

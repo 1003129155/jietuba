@@ -18,6 +18,9 @@
 // (elapsed_ms and annotations); PlaybackEngine decodes images from the store.
 namespace jietuba {
 class InputHub;
+namespace mac {
+class WheelMonitor;
+}
 namespace gifrecorder {
 class FrameStore;
 class RecordSession;
@@ -133,5 +136,8 @@ private:
     int scroll_value_ = 0;
     QPointer<InputHub> input_hub_;
     QMetaObject::Connection wheel_connection_;
+#ifndef Q_OS_WIN
+    std::unique_ptr<mac::WheelMonitor> wheel_monitor_;
+#endif
 };
 }

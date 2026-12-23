@@ -95,7 +95,7 @@ impl RecordSession {
         height: i32,
         fps: u32,
     ) -> Result<(), String> {
-        if !frame_source::AVAILABLE {
+        if !frame_source::available() {
             return Err("screen recording is not available on this system".into());
         }
         let sender = self.begin.take().ok_or("recording has already begun")?;
@@ -217,7 +217,7 @@ fn session_thread(begin: Receiver<Begin>, ctrl: Arc<SessionControl>, prefer_dxgi
     let Ok(Begin { store, left, top, width, height, fps }) = begin.recv() else {
         return;
     };
-    let capturer = match FrameSource::new(dxgi, left, top, width, height) {
+    let capturer = match FrameSource::new(dxgi, left, top, width, height, fps) {
         Ok(c) => c,
         Err(e) => {
             eprintln!("[gifrecorder] FrameSource 创建失败: {e}");
@@ -296,17 +296,99 @@ fn capture_loop(store: Arc<FrameStore>, ctrl: Arc<SessionControl>, mut capturer:
 }
 
 #[cfg(all(test, not(windows)))]
-mod unavailable_tests {
+mod host_source_tests {
     use super::*;
+    use crate::frame_source::{set_screen, ScreenGrabber};
     use crate::frame_store::RecordConfig;
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+
+    // 画面来源是全局的，用到它的测试一个一个跑
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+    fn alone() -> MutexGuard<'static, ()> {
+        ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// 每隔一次才给出画面，放掉时记一笔
+    struct EveryOther {
+        calls: usize,
+        closed: Arc<AtomicUsize>,
+    }
+
+    impl ScreenGrabber for EveryOther {
+        fn grab(&mut self, bgra: &mut [u8]) -> bool {
+            self.calls += 1;
+            bgra.fill(200);
+            self.calls % 2 == 1
+        }
+    }
+
+    impl Drop for EveryOther {
+        fn drop(&mut self) {
+            self.closed.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    fn store() -> Arc<FrameStore> {
+        Arc::new(FrameStore::new(64, 48, 100, RecordConfig::default()))
+    }
 
     #[test]
-    fn recording_without_screen_capture_fails_at_begin() {
+    fn recording_without_a_screen_source_fails_at_begin() {
+        let _alone = alone();
+        set_screen(None);
         let mut session = RecordSession::prepare(true);
-        let store = Arc::new(FrameStore::new(64, 48, 10, RecordConfig::default()));
+        let store = store();
         assert!(session.begin(store.clone(), 0, 0, 64, 48, 10).is_err());
         assert!(session.is_stopped());
         session.stop();
+        assert_eq!(store.frame_count(), 0);
+    }
+
+    #[test]
+    fn frames_come_from_the_region_asked_for_until_stopped() {
+        let _alone = alone();
+        let closed = Arc::new(AtomicUsize::new(0));
+        let asked = Arc::new(Mutex::new(None));
+        let (count, region) = (closed.clone(), asked.clone());
+        set_screen(Some(Arc::new(move |left, top, width, height, fps| {
+            *region.lock().unwrap() = Some((left, top, width, height, fps));
+            Ok(Box::new(EveryOther { calls: 0, closed: count.clone() }))
+        })));
+        let store = store();
+        let mut session = RecordSession::prepare(false);
+        session.begin(store.clone(), -30, 20, 64, 48, 100).unwrap();
+        let start = Instant::now();
+        while store.frame_count() < 5 && start.elapsed() < Duration::from_secs(5) {
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(closed.load(Ordering::SeqCst), 0);
+        session.stop();
+        set_screen(None);
+
+        assert_eq!(*asked.lock().unwrap(), Some((-30, 20, 64, 48, 100)));
+        assert_eq!(closed.load(Ordering::SeqCst), 1);
+        // 没有画面的那一拍跳过，间隔是两拍
+        let times = store.frame_timestamps();
+        assert!(times.len() >= 5);
+        assert!(times[4] - times[0] >= 60, "{times:?}");
+    }
+
+    #[test]
+    fn a_source_that_does_not_open_ends_the_recording() {
+        let _alone = alone();
+        set_screen(Some(Arc::new(|_, _, _, _, _| Err("no display".into()))));
+        let store = store();
+        let mut session = RecordSession::prepare(false);
+        session.begin(store.clone(), 0, 0, 64, 48, 100).unwrap();
+        let start = Instant::now();
+        while !session.is_stopped() && start.elapsed() < Duration::from_secs(5) {
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert!(session.is_stopped());
+        session.stop();
+        set_screen(None);
         assert_eq!(store.frame_count(), 0);
     }
 }

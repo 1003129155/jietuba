@@ -38,6 +38,7 @@ CursorOverlay::CursorOverlay(QWidget *parent) : QWidget(parent), burst_timer_(th
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_TransparentForMouseEvents);
     setFocusPolicy(Qt::NoFocus);
+    set_keeps_front(*this);
     set_window_click_through(static_cast<quintptr>(winId()), true);
     svg_renderer();
     // About 40 ms per frame (a 25 fps animation).

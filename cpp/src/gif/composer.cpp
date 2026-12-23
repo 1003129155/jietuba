@@ -1,6 +1,7 @@
 #include "gif/composer.h"
 #include "core/i18n.h"
 #include "core/logger.h"
+#include "core/platform_utils.h"
 #include "ui/dialogs.h"
 #include "ui/wait_bar.h"
 #include <QDir>
@@ -99,6 +100,7 @@ bool ComposeWorker::do_compose(const QString &out_path) {
 ComposerProgressDialog::ComposerProgressDialog(QWidget *) : QFrame(nullptr) {
     setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
     setAttribute(Qt::WA_TranslucentBackground);
+    set_keeps_front(*this);
     bar_ = new WaitBar(this);
     setFixedSize(bar_->size());
 }

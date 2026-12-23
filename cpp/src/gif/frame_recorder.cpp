@@ -4,13 +4,14 @@
 #include "core/logger.h"
 #include "gif/gifrecorder.h"
 #include <QCursor>
-#include <QGuiApplication>
 #include <QThread>
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include "gif/mac_recording.h"
 #endif
 
 namespace jietuba {
@@ -67,7 +68,12 @@ void FrameRecorder::set_fps(int fps) {
 
 void FrameRecorder::prepare() {
     if (prepared_) return;
+#ifdef Q_OS_WIN
     const bool prefer_dxgi = uses_hdr_engine();
+#else
+    mac::provide_recording_frames();
+    const bool prefer_dxgi = false;
+#endif
     auto make = [prefer_dxgi] { return gifrecorder::RecordSession::prepare(prefer_dxgi); };
     if (prefer_dxgi && !hdr_lent_) {
         hdr_lent_ = true;
@@ -309,6 +315,9 @@ void FrameRecorder::tick() {
 }
 
 void FrameRecorder::start_scroll_listener() {
+#ifndef Q_OS_WIN
+    wheel_monitor_ = std::make_unique<mac::WheelMonitor>([this](int turned) { scroll_value_ = turned; });
+#else
     if (input_hub_) return;
     try {
         auto *hub = input_hub();
@@ -318,9 +327,13 @@ void FrameRecorder::start_scroll_listener() {
     } catch (const std::exception &e) {
         log_error(T("滚轮监听启动失败: {e}", {{"e", QString::fromUtf8(e.what())}}), "GIF");
     }
+#endif
 }
 
 void FrameRecorder::stop_scroll_listener() {
+#ifndef Q_OS_WIN
+    wheel_monitor_.reset();
+#endif
     auto hub = input_hub_;
     input_hub_ = nullptr;
     if (hub) {
@@ -346,7 +359,7 @@ void FrameRecorder::sample_cursor() {
     const bool left_down = GetAsyncKeyState(VK_LBUTTON) & 0x8000, right_down = GetAsyncKeyState(VK_RBUTTON) & 0x8000;
 #else
     const QPoint pos = QCursor::pos();
-    const auto buttons = QGuiApplication::mouseButtons();
+    const auto buttons = mac::pressed_mouse_buttons();
     const bool left_down = buttons & Qt::LeftButton, right_down = buttons & Qt::RightButton;
 #endif
     const int rx = pos.x() - rec_left_;

@@ -121,6 +121,7 @@ void AnnotationToolbar::prepare_floating_windows() {
     for (auto *window : windows) {
         // Qt shows tooltips only for the active window otherwise.
         window->setAttribute(Qt::WA_AlwaysShowToolTips);
+        set_above_topmost(*window);
         if (!set_window_exclude_from_capture(static_cast<quintptr>(window->winId()), hidden))
             log_debug(T("屏幕标注工具栏未能排除出截图: {error_code}", {{"error_code", get_last_error()}}), "Annotation");
     }

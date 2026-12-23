@@ -16,6 +16,11 @@ void install_window_behavior();
 // application in front before gets the keys back, unless another window of the program took them. Call
 // before it shows.
 void set_covers_screen(QWindow &window);
+// Marks a tool window whose clicks leave the application in front as it is; without takes_keys they leave it the
+// keys too. Call before it shows.
+void set_keeps_front(QWindow &window, bool takes_keys);
+// Marks a topmost tool window to have a level above the others. Call before it shows.
+void set_above_topmost(QWindow &window);
 bool set_topmost(quintptr view, bool topmost);
 bool set_click_through(quintptr view, bool enabled);
 bool drop_shadow(quintptr view);

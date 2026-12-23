@@ -2,6 +2,7 @@
 #include <QColor>
 #include <QPoint>
 #include <QRect>
+#include <QTimer>
 #include <QWidget>
 
 // wingdi.h defines PASSTHROUGH as a printer escape code.
@@ -37,6 +38,9 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
 private:
     void set_passthrough(bool enable);
+#ifndef Q_OS_WIN
+    void follow_pointer();
+#endif
     QString hit_edge(const QPoint &pos) const;
     void apply_resize(const QPoint &delta);
     QRect outer_geom() const;
@@ -46,5 +50,8 @@ private:
     QString drag_edge_;
     QPoint drag_origin_;
     QRect drag_rect_origin_;
+#ifndef Q_OS_WIN
+    QTimer pointer_timer_;
+#endif
 };
 }

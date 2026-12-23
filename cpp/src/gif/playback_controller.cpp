@@ -1,6 +1,7 @@
 #include "gif/playback_controller.h"
 #include "core/i18n.h"
 #include "core/logger.h"
+#include "core/platform_utils.h"
 #include "core/ui_theme.h"
 #include "gif/composer.h"
 #include "gif/cursor_overlay.h"
@@ -55,6 +56,7 @@ void PlaybackController::start_playback(std::vector<FrameData> &frames) {
     set_own_style(preview_label_, "background: black;");
     preview_label_->setAlignment(Qt::AlignCenter);
     preview_label_->setGeometry(rect_);
+    set_keeps_front(*preview_label_);
     preview_label_->show();
     log_debug(T("预览层创建, geometry={geometry}", {{"geometry", rect_text(rect_)}}), "GIF");
 
@@ -62,7 +64,7 @@ void PlaybackController::start_playback(std::vector<FrameData> &frames) {
     cursor_overlay_ = new CursorOverlay;
     cursor_overlay_->update_rect(rect_);
     cursor_overlay_->show();
-    cursor_overlay_->raise();
+    raise_in_place(*cursor_overlay_);
 
     // The playback toolbar.
     const int fps = record_toolbar_->get_current_fps();

@@ -1,5 +1,6 @@
 #include "gif/playback_toolbar.h"
 #include "core/i18n.h"
+#include "core/platform_utils.h"
 #include "core/ui_scale.h"
 #include "gif/_widgets.h"
 #include "ui/base_settings_panel.h"
@@ -130,6 +131,7 @@ PlaybackToolbar::PlaybackToolbar(QWidget *parent) : QWidget(parent) {
     setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
     setAttribute(Qt::WA_TranslucentBackground);
     setFocusPolicy(Qt::NoFocus);
+    set_keeps_front(*this);
     build_ui();
     // Recomputes sizes on scale changes; the connection ends with this widget.
     connect(&get_ui_scale(), &UIScaleManager::scale_changed, this, &PlaybackToolbar::apply_scale);

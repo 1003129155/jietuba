@@ -92,4 +92,5 @@ ui -> settings
 upload -> core
 upload -> settings
 upload -> ui
+video -> capture
 video -> core

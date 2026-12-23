@@ -212,10 +212,12 @@ void VideoRecorder::handle_message(const QJsonObject &message) {
         }
     } else if (event == "complete") {
         if (!data.value("output").isString()) throw std::invalid_argument("output");
-        const QString result_path = absolute_path(data.value("output").toString());
-        if (data.value("finalized") != QJsonValue(true) || result_path.compare(output_, Qt::CaseInsensitive) != 0)
+        // A path may come back with its accents decomposed.
+        const auto composed = [](const QString &path) { return path.normalized(QString::NormalizationForm_C); };
+        if (data.value("finalized") != QJsonValue(true)
+            || composed(absolute_path(data.value("output").toString())).compare(composed(output_), Qt::CaseInsensitive) != 0)
             throw std::invalid_argument("incomplete output");
-        complete_ = result_path;
+        complete_ = output_;
         state_ = "stopping";
         timer_.start(STOP_TIMEOUT);
     } else if (event == "error") {

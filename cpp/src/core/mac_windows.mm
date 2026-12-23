@@ -8,9 +8,16 @@
 #include <set>
 #import <AppKit/AppKit.h>
 
+@interface NSWindow (JietubaPreventsActivation)
+- (void)_setPreventsActivation:(BOOL)prevents;
+@end
+
 namespace jietuba::mac {
 namespace {
 constexpr char COVERS_SCREEN[] = "_jietuba_covers_screen";
+constexpr char KEEPS_FRONT[] = "_jietuba_keeps_front";
+constexpr char TAKES_KEYS[] = "_jietuba_takes_keys";
+constexpr char ABOVE_TOPMOST[] = "_jietuba_above_topmost";
 // Set on a window shown while another application was in front.
 constexpr char CAME_OVER[] = "_jietuba_came_over";
 
@@ -36,6 +43,13 @@ bool owned_by(const QWindow *window, const QWindow *owner) {
     return false;
 }
 
+void keep_front(NSWindow *native, bool takes_keys) {
+    native.styleMask |= NSWindowStyleMaskNonactivatingPanel;
+    // The window server learns of the mask only as a window is created, and Qt adds none then.
+    if ([native respondsToSelector:@selector(_setPreventsActivation:)]) [native _setPreventsActivation:YES];
+    if ([native isKindOfClass:NSPanel.class]) static_cast<NSPanel *>(native).becomesKeyOnlyIfNeeded = !takes_keys;
+}
+
 void settle(QWindow *window) {
     NSWindow *native = native_window(window);
     if (!native || window->parent()) return;
@@ -44,7 +58,8 @@ void settle(QWindow *window) {
     if (type == Qt::Tool) {
         native.hidesOnDeactivate = NO;
         native.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle;
-        if (window->flags().testFlag(Qt::WindowStaysOnTopHint)) level = std::max(level, topmost_level());
+        if (window->flags().testFlag(Qt::WindowStaysOnTopHint)) level = std::max(level, topmost_level() + (window->property(ABOVE_TOPMOST).toBool() ? 1 : 0));
+        if (window->property(KEEPS_FRONT).toBool()) keep_front(native, window->property(TAKES_KEYS).toBool());
     }
     const QWindow *owner = window->transientParent();
     if (covers_screen(window)) {
@@ -192,6 +207,13 @@ void install_window_behavior() {
 }
 
 void set_covers_screen(QWindow &window) { window.setProperty(COVERS_SCREEN, true); }
+
+void set_keeps_front(QWindow &window, bool takes_keys) {
+    window.setProperty(KEEPS_FRONT, true);
+    window.setProperty(TAKES_KEYS, takes_keys);
+}
+
+void set_above_topmost(QWindow &window) { window.setProperty(ABOVE_TOPMOST, true); }
 
 bool set_topmost(quintptr view, bool topmost) {
     NSWindow *window = native_window(view);

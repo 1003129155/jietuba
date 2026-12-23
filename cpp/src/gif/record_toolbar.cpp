@@ -63,6 +63,8 @@ void prepare_panel(Panel *panel) {
     panel->setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
     panel->setAttribute(Qt::WA_ShowWithoutActivating);
     panel->setFocusPolicy(Qt::NoFocus);
+    set_keeps_front(*panel);
+    set_above_topmost(*panel);
 }
 }
 
@@ -70,6 +72,8 @@ RecordToolbar::RecordToolbar(QWidget *parent) : QWidget(parent), config_(get_too
     setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
     setAttribute(Qt::WA_TranslucentBackground);
     setFocusPolicy(Qt::NoFocus);
+    set_keeps_front(*this);
+    set_above_topmost(*this);
 
     mode_ = jietuba::get_recording_mode(config_);
     video_options_ = RecordingOptions::from_config(config_);
@@ -512,7 +516,7 @@ void RecordToolbar::show_panel_for_tool(const QString &tool_id) {
     if (!panel) return;
     refill_panel_from_settings(tool_id);
     panel->show();
-    panel->raise();
+    raise_in_place(*panel);
     position_panel(panel);
 }
 
@@ -908,7 +912,13 @@ void RecordToolbar::update_capture_exclusion(QWidget *window) {
     // Elsewhere the window would not be recorded, and excluding it would also hide it from
     // screen sharing. The Show event comes before the window reaches the screen.
     if (!window->isVisible()) return;
-    const bool exclude = config_->get_recording_hide_toolbar_in_captures() && window->frameGeometry().intersects(record_rect_);
+#ifdef Q_OS_MACOS
+    // A recording learns of the change a moment later, too late for a window that moves into the area.
+    const bool may_be_recorded = true;
+#else
+    const bool may_be_recorded = window->frameGeometry().intersects(record_rect_);
+#endif
+    const bool exclude = config_->get_recording_hide_toolbar_in_captures() && may_be_recorded;
     if (window->property("capture_excluded").toBool() == exclude) return;
     if (set_window_exclude_from_capture(static_cast<quintptr>(window->winId()), exclude)) window->setProperty("capture_excluded", exclude);
     else log_debug(T("录制工具栏未能排除出截图: {error_code}", {{"error_code", get_last_error()}}), "GIF");
