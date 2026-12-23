@@ -7,6 +7,11 @@ namespace jietuba::clipboard {
 // The object name the bar styles below select: the group bar, the filter bar and the bottom bar.
 inline const QString BAR_OBJECT_NAME = QStringLiteral("clipboardBar");
 
+// The text and icon size of the panel's menus. They follow the scale, but the text is never smaller than in the
+// system's menus, whose size follows the display's own scale.
+int menu_text_size();
+int menu_icon_size();
+
 // Style sheets of the clipboard popup from a theme. Sizes follow the toolbar and panel
 // scale (1px lines stay 1px); the manage window uses the window scale and its own styles.
 class ThemeStyleGenerator {

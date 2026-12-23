@@ -19,8 +19,10 @@
 #include "app/settings_ui/special_paste_dialog.h"
 #include <QBuffer>
 #include <QDesktopServices>
+#include <QFontInfo>
 #include <QGuiApplication>
 #include <QListWidget>
+#include <QMenu>
 #include <QPainter>
 #include <QProcess>
 #include <QScopeGuard>
@@ -726,6 +728,20 @@ private slots:
         QVERIFY(!preview->isVisible());
         preview->apply_scale();
         preview->set_display_enabled(false);
+    }
+
+    void panelMenusFollowTheScaleButStayAsLargeAsTheSystems() {
+        const auto restore = qScopeGuard([] { get_ui_scale().set_percent(100); });
+        const int system = QFontInfo(QApplication::font("QMenu")).pixelSize();
+        for (const int percent : {80, 100, 150, 200}) {
+            get_ui_scale().set_percent(percent);
+            QMenu menu;
+            menu.setStyleSheet(ThemeStyleGenerator(THEME_LIGHT()).generate_menu_style());
+            menu.addAction("Pin to Screen");
+            menu.ensurePolished();
+            QCOMPARE(menu.font().pixelSize(), std::max(scaled(12), system));
+            QVERIFY(menu_icon_size() > menu.font().pixelSize());
+        }
     }
 
     void colorPreviewShowsALargeSwatchAndClearsItForOtherItems() {

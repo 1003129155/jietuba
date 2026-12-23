@@ -2,6 +2,9 @@
 #include "clipboard/ui/theme/chevron.h"
 #include "core/logger.h"
 #include "core/ui_scale.h"
+#include <QApplication>
+#include <QFontInfo>
+#include <algorithm>
 
 namespace jietuba::clipboard {
 namespace {
@@ -9,6 +12,10 @@ QString px(int base) { return QString::number(scaled(base)) + "px"; }
 // How strong the dividers are: the text color at this alpha.
 constexpr double DIVIDER_ALPHA = 0.22;
 }
+
+int menu_text_size() { return std::max(scaled(12), QFontInfo(QApplication::font("QMenu")).pixelSize()); }
+
+int menu_icon_size() { return menu_text_size() * 4 / 3; }
 
 int ThemeStyleGenerator::background_alpha(int opacity) { return 255 - static_cast<int>(opacity * 2.55); }
 
@@ -190,6 +197,7 @@ QString ThemeStyleGenerator::generate_menu_style() const {
                 border: 1px solid %2;
                 border-radius: %3;
                 padding: %3;
+                font-size: %8px;
             }
             QMenu::item {
                 padding: %4 %5;
@@ -203,8 +211,14 @@ QString ThemeStyleGenerator::generate_menu_style() const {
                 background: %2;
                 margin: %3 %4;
             }
+            QMenu::right-arrow {
+                width: %9;
+                height: %9;
+            }
         )")
-        .arg(c.bg_primary, c.border_primary, px(4), px(8), px(20), c.text_primary, c.bg_hover);
+        .arg(c.bg_primary, c.border_primary, px(4), px(8), px(20), c.text_primary, c.bg_hover)
+        .arg(menu_text_size())
+        .arg(px(13));
 }
 
 QString ThemeStyleGenerator::generate_search_box_style(bool has_text) const {

@@ -433,11 +433,10 @@ void GroupBar::switch_adjacent_group(int delta) {
 void GroupBar::show_overflow_group_menu(const QList<Group> &hidden_groups) {
     if (hidden_groups.isEmpty()) return;
     QMenu menu(this);
-    const int icon_side = menu.fontMetrics().height();
-    menu.setStyleSheet(menu_style() + group_menu_icon_style(icon_side));
+    menu.setStyleSheet(menu_style() + group_menu_icon_style(menu_icon_size()));
     for (const auto &group : hidden_groups) {
         const QString icon = get_group_display_icon(group.icon, group.group_type, group.filter_rule);
-        auto *action = new QAction(group_menu_icon(icon, icon_side, QColor(current_theme_.colors.text_primary), devicePixelRatioF()), group.name, &menu);
+        auto *action = new QAction(group_menu_icon(icon, menu_icon_size(), QColor(current_theme_.colors.text_primary), devicePixelRatioF()), group.name, &menu);
         action->setCheckable(true);
         action->setChecked(group.id == controller_->current_group_id);
         const qint64 group_id = group.id;
