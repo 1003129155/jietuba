@@ -3244,6 +3244,10 @@ Replace it?</source>
         <translation>이미지 크기</translation>
     </message>
     <message>
+        <source>Preview Size</source>
+        <translation>미리보기 크기</translation>
+    </message>
+    <message>
         <source>Small</source>
         <translation>작게</translation>
     </message>

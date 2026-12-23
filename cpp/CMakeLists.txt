@@ -490,10 +490,19 @@ if(BUILD_TESTING)
     target_link_libraries(jietuba_clipboard_backend_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME clipboard_backend COMMAND jietuba_clipboard_backend_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_backend.txt,txt)
     set_tests_properties(clipboard_backend PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # The default offscreen screen is too small for an enlarged preview.
+    add_test(NAME clipboard_backend_4k COMMAND jietuba_clipboard_backend_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_backend_4k.txt,txt
+             -platform offscreen:configfile=tests/fixtures/screen_4k.json aLargerPreviewSizeEnlargesEveryPicture)
+    set_tests_properties(clipboard_backend_4k PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     qt_add_executable(jietuba_clipboard_widgets_tests tests/test_clipboard_widgets.cpp)
     target_link_libraries(jietuba_clipboard_widgets_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME clipboard_widgets COMMAND jietuba_clipboard_widgets_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_widgets.txt,txt)
     set_tests_properties(clipboard_widgets PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # A 3840 x 2160 screen at 200%. The path is relative: a drive letter's colon would end the platform's argument.
+    add_test(NAME clipboard_widgets_4k COMMAND jietuba_clipboard_widgets_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_widgets_4k.txt,txt
+             -platform offscreen:configfile=tests/fixtures/screen_4k.json
+             thePreviewPictureGrowsWithTheScaleAndTheScreen panelMenusFollowTheScaleButStayAsLargeAsTheSystems)
+    set_tests_properties(clipboard_widgets_4k PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     qt_add_executable(jietuba_clipboard_drag_tests tests/test_clipboard_drag.cpp)
     target_link_libraries(jietuba_clipboard_drag_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME clipboard_drag COMMAND jietuba_clipboard_drag_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_drag.txt,txt)

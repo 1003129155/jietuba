@@ -343,11 +343,15 @@ SettingPanel::SettingPanel(QWidget *parent, SettingPanelOptions options, const T
         if (options_.on_set_display_lines) options_.on_set_display_lines(id + 1);
     });
 
-    static const QStringList image_keys{"small", "medium", "large"};
-    add_row("Image Size", build_segments({tr("Small"), tr("Medium"), tr("Large")}, std::max(0, static_cast<int>(image_keys.indexOf(options_.image_size))), &image_group));
-    connect(image_group, &QButtonGroup::idClicked, this, [this](int id) {
-        if (options_.on_set_image_size) options_.on_set_image_size(image_keys.value(id));
-    });
+    static const QStringList size_keys{"small", "medium", "large"};
+    const auto add_size_row = [&](const char *label, const QString &current, QButtonGroup **group, const std::function<void(const QString &)> &callback) {
+        add_row(label, build_segments({tr("Small"), tr("Medium"), tr("Large")}, std::max(0, static_cast<int>(size_keys.indexOf(current))), group));
+        connect(*group, &QButtonGroup::idClicked, this, [callback](int id) {
+            if (callback) callback(size_keys.value(id));
+        });
+    };
+    add_size_row("Image Size", options_.image_size, &image_group, options_.on_set_image_size);
+    add_size_row("Preview Size", options_.preview_size, &preview_group, options_.on_set_preview_size);
     root->addLayout(grid);
 
     add_separator(2, 4);

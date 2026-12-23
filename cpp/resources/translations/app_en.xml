@@ -3170,6 +3170,10 @@ Replace it?</translation>
         <translation>Image Size</translation>
     </message>
     <message>
+        <source>Preview Size</source>
+        <translation>Preview Size</translation>
+    </message>
+    <message>
         <source>Small</source>
         <translation>Small</translation>
     </message>

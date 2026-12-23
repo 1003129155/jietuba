@@ -1069,6 +1069,37 @@ private slots:
         QCOMPARE(preview_image_reads_for_test(), reads);
     }
 
+    void aLargerPreviewSizeEnlargesEveryPicture() {
+        verify_default_scale();
+        const QSize screen = QGuiApplication::primaryScreen()->size();
+        if (preview_image_zoom("large", screen) != 2) QSKIP("needs a screen with room for the large size");
+        const QSize bound = preview_image_bound(screen);
+        QVERIFY(store_image("size-big", solid(QSize(2000, 1000), Qt::red)));
+        QVERIFY(store_image("size-small", solid(QSize(60, 40), Qt::red)));
+        auto *preview = preview_popup();
+        const auto cleanup_guard = qScopeGuard([&] {
+            preview->set_image_size("small");
+            preview->set_display_enabled(false);
+        });
+        QSize last;
+        for (const char *size : {"small", "medium", "large"}) {
+            preview->set_image_size(size);
+            const double zoom = preview_image_zoom(size, screen);
+            hover(preview, stored_image_item(1, "size-big"));
+            QTRY_VERIFY(preview->isVisible());
+            QCOMPARE(preview->image_label->size(), QSize(2000, 1000).scaled(bound, Qt::KeepAspectRatio) * zoom);
+            hover(preview, stored_image_item(2, "size-small"));
+            QTRY_VERIFY(preview->isVisible());
+            QCOMPARE(preview->image_label->size(), QSize(60, 40) * zoom);
+            QVERIFY(preview->image_label->width() > last.width());
+            last = preview->image_label->size();
+            // The thumbnail standing in for a missing picture as well.
+            hover(preview, stored_image_item(3, "size-missing", png_data_url(solid(QSize(30, 30), Qt::blue))));
+            QTRY_VERIFY(preview->isVisible());
+            QCOMPARE(preview->image_label->size(), QSize(30, 30).scaled(bound, Qt::KeepAspectRatio) * zoom);
+        }
+    }
+
     void onlyTheNewestWaitingPictureIsLoaded() {
         verify_default_scale();
         for (const int size : {100, 110, 120, 130}) QVERIFY(store_image(QString("queue-%1").arg(size), solid(QSize(size, size), Qt::red)));

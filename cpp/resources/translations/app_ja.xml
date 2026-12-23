@@ -3265,6 +3265,10 @@ Replace it?</source>
         <translation>画像サイズ</translation>
     </message>
     <message>
+        <source>Preview Size</source>
+        <translation>プレビューサイズ</translation>
+    </message>
+    <message>
         <source>Small</source>
         <translation>小</translation>
     </message>

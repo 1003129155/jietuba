@@ -275,6 +275,7 @@ SETTING(clipboard_show_metadata, "clipboard/show_metadata", bool, true, Import, 
 SETTING(clipboard_font_size, "clipboard/font_size", int, 17, Import, Gen, Gen)
 SETTING(clipboard_font_size_options, "app/clipboard_font_size_options", QVariantList, (QVariantList{15, 16, 17, 18, 19, 20, 22, 24}), Internal, Own, None)
 SETTING(clipboard_image_size, "clipboard/image_size", QString, "small", Import, Own, Own)
+SETTING(clipboard_preview_size, "clipboard/preview_size", QString, "small", Import, Own, Own)
 SETTING(clipboard_line_height_padding, "clipboard/line_height_padding", int, 8, Internal, Gen, Own)
 SETTING(clipboard_display_lines, "clipboard/display_lines", int, 1, Import, Own, Own)
 SETTING(clipboard_theme, "clipboard/theme", QString, "light", Import, Gen, Gen)

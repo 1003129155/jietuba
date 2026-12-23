@@ -3268,6 +3268,10 @@ Replace it?</source>
         <translation>圖片大小</translation>
     </message>
     <message>
+        <source>Preview Size</source>
+        <translation>預覽圖大小</translation>
+    </message>
+    <message>
         <source>Small</source>
         <translation>小</translation>
     </message>

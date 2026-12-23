@@ -5,6 +5,7 @@
 #include "clipboard/ui/theme/theme_styles.h"
 #include "clipboard/ui/theme/themes.h"
 #include "clipboard/ui/widgets/item_delegate.h"
+#include "clipboard/ui/widgets/preview_popup.h"
 #include "clipboard/ui/widgets/quick_edit_popup.h"
 #include "core/native.h"
 #include "core/resource_manager.h"
@@ -730,6 +731,41 @@ private slots:
         preview->set_display_enabled(false);
     }
 
+    void thePreviewPictureGrowsWithTheScaleAndTheScreen() {
+        const auto restore = qScopeGuard([] { get_ui_scale().set_percent(100); });
+        QCOMPARE(preview_image_bound(QSize(1366, 768)), QSize(400, 300));
+        QCOMPARE(preview_image_bound(QSize(1920, 1080)), QSize(400, 300));
+        QCOMPARE(preview_image_bound(QSize(3840, 2160)), QSize(800, 600));
+        get_ui_scale().set_percent(150);
+        QCOMPARE(preview_image_bound(QSize(1920, 1080)), QSize(600, 450));
+        QCOMPARE(preview_image_bound(QSize(3840, 2160)), QSize(800, 600));
+        get_ui_scale().set_percent(200);
+        QCOMPARE(preview_image_bound(QSize(3840, 2160)), QSize(800, 600));
+        QCOMPARE(preview_image_bound(QSize(5120, 2880)), QSize(1066, 800));
+        // Large is held to what fits beside the mouse on a small screen.
+        QVERIFY(preview_image_bound(QSize(1920, 1080)).width() * preview_image_zoom("large", QSize(1920, 1080)) < 1920 / 2);
+        QVERIFY(preview_image_bound(QSize(1920, 1080)).height() * preview_image_zoom("large", QSize(1920, 1080)) < 1080);
+        QCOMPARE(preview_image_zoom("large", QSize(640, 480)), 1.0);
+
+        // The shown picture takes the bound of the screen it is on.
+        get_ui_scale().set_percent(100);
+        for (const QSize &screen : {QSize(1366, 768), QSize(1920, 1080), QSize(2560, 1440), QSize(3840, 2160)}) {
+            QCOMPARE(preview_image_zoom("small", screen), 1.0);
+            QCOMPARE(preview_image_zoom("medium", screen), 1.5);
+        }
+        for (const QSize &screen : {QSize(1920, 1080), QSize(2560, 1440), QSize(3840, 2160)}) QCOMPARE(preview_image_zoom("large", screen), 2.0);
+        auto *preview = PreviewPopup::instance();
+        preview->set_display_enabled(true);
+        const auto cleanup = qScopeGuard([preview] { preview->set_display_enabled(false); });
+        auto image = make_item(301, "image", "[300x100]");
+        image.thumbnail = png_data_url(QSize(300, 100));
+        preview->show_preview(image, QPoint(10, 10), 0);
+        QTRY_VERIFY(preview->image_label->isVisible());
+        const QScreen *screen = QGuiApplication::primaryScreen();
+        QCOMPARE(preview->image_label->width(), preview_image_bound(screen->size()).width());
+        QVERIFY(screen->geometry().contains(preview->geometry()));
+    }
+
     void panelMenusFollowTheScaleButStayAsLargeAsTheSystems() {
         const auto restore = qScopeGuard([] { get_ui_scale().set_percent(100); });
         const int system = QFontInfo(QApplication::font("QMenu")).pixelSize();
@@ -870,6 +906,7 @@ private slots:
         options.opacity_options = {0, 20, 40};
         options.display_lines = 2;
         options.image_size = "medium";
+        options.preview_size = "large";
         options.close_after_paste = true;
         options.paste_with_html = false;
         options.on_set_theme = [&calls](const QString &value) { calls << "theme " + value; };
@@ -877,6 +914,7 @@ private slots:
         options.on_set_opacity = [&calls](int value) { calls << QString("opacity %1").arg(value); };
         options.on_set_display_lines = [&calls](int value) { calls << QString("lines %1").arg(value); };
         options.on_set_image_size = [&calls](const QString &value) { calls << "image " + value; };
+        options.on_set_preview_size = [&calls](const QString &value) { calls << "preview " + value; };
         options.on_toggle_close_after_paste = [&calls](bool checked) { calls << QString("close %1").arg(checked); };
         options.on_toggle_paste_html = [&calls](bool checked) { calls << QString("html %1").arg(checked); };
         options.on_add_item = [&calls] { calls << "add"; };
@@ -903,6 +941,7 @@ private slots:
         QCOMPARE(panel->opacity_value->text(), QString("20%"));
         QCOMPARE(panel->lines_group->checkedId(), 1);
         QCOMPARE(panel->image_group->checkedId(), 1);
+        QCOMPARE(panel->preview_group->checkedId(), 2);
         QVERIFY(panel->close_after_paste_switch->isChecked());
         QVERIFY(!panel->paste_html_switch->isChecked());
 
@@ -928,6 +967,8 @@ private slots:
         QCOMPARE(calls.last(), QString("lines 5"));
         panel->image_group->button(2)->click();
         QCOMPARE(calls.last(), QString("image large"));
+        panel->preview_group->button(1)->click();
+        QCOMPARE(calls.last(), QString("preview medium"));
         panel->close_after_paste_switch->click();
         QCOMPARE(calls.last(), QString("close 0"));
         panel->paste_html_switch->click();

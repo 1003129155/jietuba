@@ -23,6 +23,7 @@
 namespace jietuba::clipboard {
 namespace {
 constexpr int CACHE_SIZE = 20;
+constexpr qsizetype CACHE_BYTES = 64 * 1024 * 1024;
 constexpr int WORKER_THREADS = 2;
 
 QMutex hooks_mutex;
@@ -34,19 +35,30 @@ PreviewImageTestHooks current_hooks() {
     return test_hooks;
 }
 
+// The size a picture is shown at.
+QSize shown_size(QSize picture, const PreviewImageRequest &request) {
+    if (picture.width() > request.bound.width() || picture.height() > request.bound.height()) picture.scale(request.bound, Qt::KeepAspectRatio);
+    return picture * request.zoom;
+}
+
 // The format comes from the content: the reader gets the device, so a file name's suffix is never consulted.
-QImage decode(QIODevice &device, const QSize &bound) {
+QImage decode(QIODevice &device, const PreviewImageRequest &request) {
     QImageReader reader(&device);
     reader.setAutoTransform(true);
-    // The scaled size applies to the stored orientation, which a quarter turn swaps.
-    QSize box = bound;
-    if (reader.transformation() & QImageIOHandler::TransformationRotate90) box.transpose();
-    const QSize size = reader.size();
-    if (size.isValid() && (size.width() > box.width() || size.height() > box.height())) reader.setScaledSize(size.scaled(box, Qt::KeepAspectRatio));
-    QImage image = reader.read();
+    // The reader's sizes are in the stored orientation, which a quarter turn swaps.
+    const bool turned = reader.transformation() & QImageIOHandler::TransformationRotate90;
+    const QSize stored = reader.size();
+    QSize shown;
+    if (stored.isValid()) {
+        shown = shown_size(turned ? stored.transposed() : stored, request);
+        const QSize scaled = turned ? shown.transposed() : shown;
+        if (scaled.width() < stored.width()) reader.setScaledSize(scaled);
+    }
+    const QImage image = reader.read();
+    if (image.isNull()) return image;
     // A format that cannot report its size comes back whole.
-    if (image.width() > bound.width() || image.height() > bound.height()) image = image.scaled(bound, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    return image;
+    if (!shown.isValid()) shown = shown_size(image.size(), request);
+    return image.size() == shown ? image : image.scaled(shown, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 }
 
 QImage thumbnail_image(const QString &data_url, const QSize &bound) {
@@ -99,7 +111,13 @@ void PreviewImageLoader::Cache::insert(const QString &key, const QImage &image) 
     recent_.removeOne(key);
     recent_.prepend(key);
     images_.insert(key, image);
-    while (recent_.size() > CACHE_SIZE) images_.remove(recent_.takeLast());
+    qsizetype kept = 0, bytes = 0;
+    for (const QString &recent : std::as_const(recent_)) {
+        bytes += images_.value(recent).sizeInBytes();
+        if (kept == CACHE_SIZE || (kept && bytes > CACHE_BYTES)) break;
+        ++kept;
+    }
+    while (recent_.size() > kept) images_.remove(recent_.takeLast());
 }
 
 void PreviewImageLoader::Cache::clear() {
@@ -163,7 +181,7 @@ QImage PreviewImageLoader::load(const Job &job) {
         ++reads;
         return true;
     };
-    const QString bound_key = QString("%1x%2").arg(request.bound.width()).arg(request.bound.height());
+    const QString size_key = QString("%1x%2x%3").arg(request.bound.width()).arg(request.bound.height()).arg(request.zoom);
     if (superseded()) return {};
 
     if (!request.file_path.isEmpty()) {
@@ -171,11 +189,11 @@ QImage PreviewImageLoader::load(const Job &job) {
         if (hazard_of(request.file_path) != FileHazard::None) return {};
         const QFileInfo info(request.file_path);
         if (!info.isFile()) return {};
-        const QString key = QString("file:%1|%2|%3|%4").arg(request.file_path).arg(info.lastModified().toMSecsSinceEpoch()).arg(info.size()).arg(bound_key);
+        const QString key = QString("file:%1|%2|%3|%4").arg(request.file_path).arg(info.lastModified().toMSecsSinceEpoch()).arg(info.size()).arg(size_key);
         QImage image = cache_.find(key);
         if (image.isNull() && may_read()) {
             QFile file(request.file_path);
-            if (file.open(QIODevice::ReadOnly)) image = decode(file, request.bound);
+            if (file.open(QIODevice::ReadOnly)) image = decode(file, request);
             if (!image.isNull()) cache_.insert(key, image);
         }
         return image;
@@ -183,7 +201,7 @@ QImage PreviewImageLoader::load(const Job &job) {
 
     QImage image;
     if (request.manager && !request.image_id.isEmpty()) {
-        const QString key = QString("image:%1|%2").arg(request.image_id, bound_key);
+        const QString key = QString("image:%1|%2").arg(request.image_id, size_key);
         image = cache_.find(key);
         if (image.isNull()) {
             // The pictures folder is often a synced one: a placeholder in it is not read, the thumbnail stands in.
@@ -194,12 +212,12 @@ QImage PreviewImageLoader::load(const Job &job) {
                 if (auto data = request.manager->get_image_data(request.image_id); data && !data->isEmpty()) {
                     QBuffer buffer(&*data);
                     buffer.open(QIODevice::ReadOnly);
-                    image = decode(buffer, request.bound);
+                    image = decode(buffer, request);
                 }
                 if (!image.isNull()) cache_.insert(key, image);
             }
         }
     }
-    return image.isNull() ? thumbnail_image(request.thumbnail, request.bound) : image;
+    return image.isNull() ? thumbnail_image(request.thumbnail, request.bound * request.zoom) : image;
 }
 }

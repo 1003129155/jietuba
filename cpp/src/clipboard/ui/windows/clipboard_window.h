@@ -225,6 +225,7 @@ private:
     void set_window_opacity_percent(int percent);
     void set_font_size(int size);
     void set_image_size(const QString &size);
+    void set_preview_size(const QString &size);
     void set_display_lines(int lines);
     void set_show_metadata(bool show);
     void on_font_size_changed(int size);

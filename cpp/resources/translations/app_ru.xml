@@ -3319,6 +3319,10 @@ Replace it?</source>
             <translation>Размер изображения</translation>
         </message>
         <message>
+            <source>Preview Size</source>
+            <translation>Размер предпросмотра</translation>
+        </message>
+        <message>
             <source>Small</source>
             <translation>Малый</translation>
         </message>

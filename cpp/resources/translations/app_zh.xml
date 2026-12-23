@@ -3237,6 +3237,10 @@ Replace it?</source>
         <translation>图片大小</translation>
     </message>
     <message>
+        <source>Preview Size</source>
+        <translation>预览图大小</translation>
+    </message>
+    <message>
         <source>Small</source>
         <translation>小</translation>
     </message>

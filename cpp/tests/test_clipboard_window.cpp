@@ -1015,7 +1015,7 @@ private slots:
                 panel->layout()->activate();
                 const QString where = QString("%1 at %2%").arg(code).arg(percent);
                 QList<QWidget *> texts(panel->labels.begin(), panel->labels.end());
-                for (QAbstractButton *segment : panel->image_group->buttons()) texts << segment;
+                for (QAbstractButton *segment : panel->image_group->buttons() + panel->preview_group->buttons()) texts << segment;
                 for (QWidget *action : std::initializer_list<QWidget *>{panel->add_button, panel->clear_button, panel->settings_button}) texts << action;
                 for (QWidget *text : texts)
                     QVERIFY2(text->width() >= text->sizeHint().width(), qPrintable(QString("%1: %2 is %3 wide, needs %4").arg(where, text->property("text").toString()).arg(text->width()).arg(text->sizeHint().width())));
@@ -1495,6 +1495,9 @@ private slots:
         QCOMPARE(window->font_size, fonts.first().toInt());
         panel->image_group->button(2)->click();
         QCOMPARE(env_.config->get_clipboard_image_size(), QString("large"));
+        panel->preview_group->button(1)->click();
+        QCOMPARE(env_.config->get_clipboard_preview_size(), QString("medium"));
+        panel->preview_group->button(0)->click();
 
         // A theme picked in the panel recolours the window too.
         for (ThemeChip *chip : panel->theme_chips)

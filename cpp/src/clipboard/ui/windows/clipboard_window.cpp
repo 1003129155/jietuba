@@ -213,6 +213,7 @@ ClipboardWindow::ClipboardWindow(QWidget *parent)
 
     controller->set_paste_target_exclusion([this](Hwnd hwnd) { return is_paste_picker_surface(hwnd); });
     PreviewPopup::instance()->set_manager(&manager);
+    PreviewPopup::instance()->set_image_size(config->get_clipboard_preview_size());
 }
 
 ClipboardWindow::~ClipboardWindow() {
@@ -685,6 +686,7 @@ void ClipboardWindow::show_main_menu() {
     options.opacity_options = config->get_clipboard_window_opacity_options().toList();
     options.display_lines = config->get_clipboard_display_lines();
     options.image_size = config->get_clipboard_image_size();
+    options.preview_size = config->get_clipboard_preview_size();
     options.close_after_paste = config->get_clipboard_close_after_paste();
     options.close_on_click_outside = config->get_clipboard_close_on_click_outside();
     options.no_activate = config->get_clipboard_no_activate();
@@ -694,6 +696,7 @@ void ClipboardWindow::show_main_menu() {
     options.on_set_opacity = [this](int percent) { set_window_opacity_percent(percent); };
     options.on_set_display_lines = [this](int lines) { set_display_lines(lines); };
     options.on_set_image_size = [this](const QString &size) { set_image_size(size); };
+    options.on_set_preview_size = [this](const QString &size) { set_preview_size(size); };
     options.on_toggle_close_after_paste = [this](bool checked) { config->set_clipboard_close_after_paste(checked); };
     options.on_toggle_close_on_click_outside = [this](bool checked) { config->set_clipboard_close_on_click_outside(checked); };
     // Applies from the next opening: the window keeps how it opened.
@@ -765,6 +768,11 @@ void ClipboardWindow::set_image_size(const QString &size) {
     config->set_clipboard_image_size(size);
     item_delegate->set_image_size(size);
     refresh_list();
+}
+
+void ClipboardWindow::set_preview_size(const QString &size) {
+    config->set_clipboard_preview_size(size);
+    PreviewPopup::instance()->set_image_size(size);
 }
 
 void ClipboardWindow::set_display_lines(int lines) {

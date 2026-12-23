@@ -822,6 +822,15 @@ void ToolSettingsManager::set_clipboard_image_size(const QString &value) {
     if (CLIPBOARD_IMAGE_SIZES.contains(value)) store_clipboard_image_size(value);
 }
 
+QString ToolSettingsManager::get_clipboard_preview_size() const {
+    const auto value = stored_clipboard_preview_size().toString();
+    return CLIPBOARD_IMAGE_SIZES.contains(value) ? value : default_clipboard_preview_size().toString();
+}
+
+void ToolSettingsManager::set_clipboard_preview_size(const QString &value) {
+    if (CLIPBOARD_IMAGE_SIZES.contains(value)) store_clipboard_preview_size(value);
+}
+
 QString ToolSettingsManager::get_clipboard_multi_paste_order() const {
     const auto value = stored_clipboard_multi_paste_order().toString();
     return CLIPBOARD_MULTI_PASTE_ORDERS.contains(value) ? value : default_clipboard_multi_paste_order().toString();

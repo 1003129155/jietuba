@@ -25,7 +25,7 @@ enum class FileHazard {
 // A missing file is None: opening it fails by itself.
 FileHazard file_hazard(const QString &path);
 
-// One image to prepare for the hover preview: a stored picture or a file, scaled down to fit `bound`.
+// One image to prepare for the hover preview: a stored picture or a file, scaled down to fit `bound`, then enlarged `zoom` times.
 struct PreviewImageRequest {
     ClipboardManager *manager = nullptr;
     // Set for a stored picture.
@@ -35,6 +35,7 @@ struct PreviewImageRequest {
     // data URL of the stored thumbnail, used when the picture itself cannot be loaded.
     QString thumbnail;
     QSize bound;
+    double zoom = 1;
 };
 
 // Loads and decodes preview pictures off the UI thread. Only the newest request counts: older
@@ -48,7 +49,7 @@ public:
     // The serial `loaded` reports the result under.
     quint64 request(PreviewImageRequest request);
     void cancel();
-    // Cached pictures are scaled for one bound; the cache is dropped when the scale changes or the window closes.
+    // The cache is dropped when the scale changes or the window closes.
     void clear_cache();
 
 signals:

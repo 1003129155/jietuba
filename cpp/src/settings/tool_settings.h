@@ -240,6 +240,8 @@ public:
     void set_clipboard_display_lines(int value) { store_clipboard_display_lines(std::clamp(value, 1, 5)); }
     QString get_clipboard_image_size() const;
     void set_clipboard_image_size(const QString &value);
+    QString get_clipboard_preview_size() const;
+    void set_clipboard_preview_size(const QString &value);
     void set_clipboard_line_height_padding(int value) { store_clipboard_line_height_padding(std::max(0, value)); }
     QString get_clipboard_multi_paste_order() const;
     void set_clipboard_multi_paste_order(const QString &value);
