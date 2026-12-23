@@ -78,6 +78,7 @@ GifRecordWindow::GifRecordWindow(const QRect &capture_rect, QObject *parent) : Q
     record_toolbar_ = new RecordToolbar;
     connect_record_toolbar();
     drawing_view_->set_panel_host(record_toolbar_);
+    connect(drawing_view_, &GifDrawingView::came_forward, record_toolbar_, &RecordToolbar::raise_with_panels);
     drawing_view_->set_tool_selector([toolbar = QPointer<RecordToolbar>(record_toolbar_)](const QString &tool_id) { return toolbar && toolbar->select_tool(tool_id); });
     drawing_view_->set_shortcut_scope([toolbar = QPointer<RecordToolbar>(record_toolbar_)](const QWidget *window) { return toolbar && toolbar->owns_window(window); });
 

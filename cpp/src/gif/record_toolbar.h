@@ -60,6 +60,8 @@ public:
     bool select_tool(const QString &tool_id);
     QWidget *ensure_panel_for_tool(const QString &tool_id) override { return panel_map_.value(tool_id); }
     void show_panel_for_tool(const QString &tool_id) override;
+    // Puts the toolbar and its open windows back above the drawing layer, which covers them when they are inside the area.
+    void raise_with_panels();
     // Only the selected tool's panel shows: another tool's, or none for "cursor", hides them all.
     void restore_active_tool_state(const QString &tool_id, const ToolContext *ctx = nullptr, QGraphicsScene *scene = nullptr) override;
     void set_elapsed(double seconds);

@@ -516,6 +516,11 @@ void RecordToolbar::show_panel_for_tool(const QString &tool_id) {
     position_panel(panel);
 }
 
+void RecordToolbar::raise_with_panels() {
+    for (const auto &window : capture_tracked_)
+        if (window && window->isVisible()) raise_in_place(*window);
+}
+
 void RecordToolbar::hide_all_panels() {
     close_option_menu();
     for (auto *panel : unique_panels()) panel->hide();

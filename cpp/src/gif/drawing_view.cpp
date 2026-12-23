@@ -211,6 +211,7 @@ void GifDrawingView::apply_passthrough(bool enable) {
     if (!enable) {
         activateWindow();
         raise();
+        emit came_forward();
     }
     emit passthrough_changed(enable);
     if (enable) log_debug(T("绘制层穿透=开"), "GIF");
@@ -227,6 +228,7 @@ void GifDrawingView::mousePressEvent(QMouseEvent *event) {
         event->ignore();
         return;
     }
+    emit came_forward();
     CanvasView::mousePressEvent(event);
 }
 

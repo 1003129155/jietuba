@@ -1053,6 +1053,35 @@ private slots:
         QTRY_VERIFY(active_gif_window().isNull());
     }
 
+    // With the area over the whole screen the drawing layer lies under the toolbar and its panel, also once clicked.
+    void theToolbarStaysAboveTheLayerWhileDrawing() {
+        get_tool_settings_manager()->set_app_setting("recording_format", "gif");
+        auto *window = new GifRecordWindow(QGuiApplication::primaryScreen()->geometry());
+        active_gif_window() = window;
+        RecordToolbar *toolbar = nullptr;
+        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
+        auto *view = drawing_view();
+        QVERIFY(view);
+        const auto above = [](const QWidget *upper, const QWidget *lower) {
+            for (HWND at = GetWindow(HWND(lower->winId()), GW_HWNDPREV); at; at = GetWindow(at, GW_HWNDPREV))
+                if (at == HWND(upper->winId())) return true;
+            return false;
+        };
+        QVERIFY(above(toolbar, view));
+        button_with_tooltip(toolbar, "矩形")->click();
+        QVERIFY(!view->passthrough());
+        QVERIFY(above(toolbar, view));
+        QVERIFY(above(toolbar->shape_panel, view));
+        // As the system does on a click.
+        SetWindowPos(HWND(view->winId()), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        send_mouse(view->viewport(), QEvent::MouseButtonPress, view->viewport()->mapToGlobal(QPoint(40, 40)), Qt::LeftButton);
+        send_mouse(view->viewport(), QEvent::MouseButtonRelease, view->viewport()->mapToGlobal(QPoint(40, 40)), Qt::NoButton);
+        QVERIFY(above(toolbar, view));
+        QVERIFY(above(toolbar->shape_panel, view));
+        window->close_all();
+        QTRY_VERIFY(active_gif_window().isNull());
+    }
+
     // The toolbar's styles reach the drawing layer and the selected arrow.
     void drawingStylesReachTheLayer() {
         get_tool_settings_manager()->set_app_setting("recording_format", "gif");
