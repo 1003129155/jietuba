@@ -7796,6 +7796,18 @@ private slots:
             const QString where = QString("window %1%%, panel %2%%").arg(window).arg(panel);
             QVERIFY2(nav->widget("capture")->height() == 36 * window / 100, qPrintable(where));
             QVERIFY2(nav->subItem("capture", 0)->height() == 36 * window / 100, qPrintable(where));
+            // A line runs down the sub-items under the icon of their page, and the bar of the current one lies on it.
+            auto *list = nav->scrollArea()->widget();
+            auto *guide = nav->subItem("capture", 0)->parentWidget()->findChild<QWidget *>("FluentLiteNavGuide");
+            QVERIFY(guide);
+            const QRectF line(guide->mapTo(list, QPoint(0, 0)), QSizeF(guide->size()));
+            const double icon_center = nav->widget("capture")->x() + 20.0 * window / 100;
+            QVERIFY2(std::abs(line.center().x() - icon_center) <= 1, qPrintable(where));
+            const auto *last = nav->subItem("capture", nav->subItemCount("capture") - 1);
+            QVERIFY2(line.top() <= nav->subItem("capture", 0)->mapTo(list, QPoint(0, 0)).y() + 4 && line.bottom() >= last->mapTo(list, QPoint(0, last->height())).y() - 4, qPrintable(where));
+            QTRY_VERIFY2(std::abs(nav->indicatorRect().center().x() - line.center().x()) <= 1, qPrintable(where));
+            // Page names stand out from the groups under them.
+            QVERIFY2(nav->widget("capture")->font().weight() > nav->subItem("capture", 0)->font().weight(), qPrintable(where));
             QVERIFY2(dialog.search_box()->edit()->height() == 32 * window / 100, qPrintable(where));
         }
     }
@@ -7816,7 +7828,7 @@ private slots:
                 dialog.show();
                 auto *nav = dialog.findChild<NavigationInterface *>("SettingsNavigation");
                 const int beside_text = dialog_scaled(12 + 16 + 12) + dialog_scaled(12);
-                const QStringList routes{"shortcuts", "mouse", "capture", "pin", "screen_annotation", "clipboard", "translation", "saving", "appearance", "log", "other"};
+                const QStringList routes{"shortcuts", "mouse", "capture", "pin", "screen_annotation", "clipboard", "translation", "saving", "appearance", "tray", "log", "other"};
                 for (const auto &route : routes) {
                     if (!nav->isExpanded(route)) emit nav->arrowClicked(route);
                     QTRY_VERIFY(!nav->animating());

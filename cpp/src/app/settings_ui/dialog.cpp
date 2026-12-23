@@ -315,7 +315,7 @@ void SettingsDialog::apply_titlebar_layout() {
 // ── UI ──
 
 void SettingsDialog::setup_ui() {
-    // Wide enough for the longest navigation item (Japanese "マウスショートカット").
+    // Wide enough for the longest navigation item (Russian "Рисование на экране") beside the list's scroll bar.
     const int sidebar_width = dialog_scaled(246);
     const int title_bar_height = titleBar() ? titleBar()->height() : dialog_scaled(32);
 
@@ -399,7 +399,7 @@ NavigationInterface *SettingsDialog::create_navigation(QWidget *parent) {
     nav->setMinimumExpandWidth(0);
     nav->expand();
     nav->setMinimumWidth(dialog_scaled(222));
-    nav->setMaximumWidth(dialog_scaled(230));
+    nav->setMaximumWidth(dialog_scaled(238));
 
     // Input methods / features / what all features share and the application itself, with a thin line between groups.
     const QSet<QString> group_starts{"capture", "saving"};
