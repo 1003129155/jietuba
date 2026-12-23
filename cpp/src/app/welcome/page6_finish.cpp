@@ -387,8 +387,13 @@ QString FinishPage::autostart_description() const {
 
 void FinishPage::retranslate_startup_tooltips() {
     if (!auto_update_switch_) return;
-    for (QWidget *widget : std::initializer_list<QWidget *>{autostart_lbl_, autostart_switch_}) widget->setToolTip(welcome_tr("开机后在后台静默启动。"));
-    for (QWidget *widget : std::initializer_list<QWidget *>{auto_update_lbl_, auto_update_switch_}) widget->setToolTip(welcome_tr("在后台下载新版本，下次启动时安装。"));
+    for (QWidget *widget : std::initializer_list<QWidget *>{autostart_lbl_, autostart_switch_}) widget->setToolTip(welcome_tr(AUTOSTART_NOTE));
+#ifdef Q_OS_MACOS
+    const QString updates = welcome_tr("在后台检查新版本，有新版本时提醒你。");
+#else
+    const QString updates = welcome_tr("在后台下载新版本，下次启动时安装。");
+#endif
+    for (QWidget *widget : std::initializer_list<QWidget *>{auto_update_lbl_, auto_update_switch_}) widget->setToolTip(updates);
 }
 
 void FinishPage::create_desktop_shortcut() {

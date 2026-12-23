@@ -7,7 +7,8 @@
 namespace jietuba {
 class TextEdit;
 
-// Release notes, progress and the "Update and Restart" action of the update controller.
+// Release notes, progress and the "Update and Restart" action of the update controller. A release
+// without a package to install offers its page instead.
 class UpdateDialog : public StandardDialog {
     Q_OBJECT
 public:

@@ -8,6 +8,7 @@
 #include <QLockFile>
 #include <QRegularExpression>
 #include <QSet>
+#include <QStandardPaths>
 #include <QUuid>
 #include <algorithm>
 #include <map>
@@ -102,7 +103,10 @@ void sweep(const QString &root) {
 }
 
 QString cache_root() {
-    const QString local = qEnvironmentVariable("LOCALAPPDATA");
+    QString local = qEnvironmentVariable("LOCALAPPDATA");
+#ifndef Q_OS_WIN
+    if (local.isEmpty()) local = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation);
+#endif
     if (local.isEmpty()) throw std::runtime_error("LOCALAPPDATA is not set");
     const QString parent = QDir::cleanPath(child(local, "jietuba"));
     const QString root = child(parent, "updater");

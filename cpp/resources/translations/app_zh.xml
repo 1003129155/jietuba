@@ -2622,6 +2622,10 @@ Replace it?</source>
         <translation>新版本 %1 已下载，下次启动时安装</translation>
     </message>
     <message>
+        <source>Version %1 is available</source>
+        <translation>新版本 %1 已发布</translation>
+    </message>
+    <message>
         <source>jietuba - Click to screenshot</source>
         <translation>截图吧 - 单击截图</translation>
     </message>
@@ -5229,6 +5233,10 @@ This action cannot be undone.</source>
         <translation>在后台下载新版本，下次启动时安装。</translation>
     </message>
     <message>
+        <source>在后台检查新版本，有新版本时提醒你。</source>
+        <translation>在后台检查新版本，有新版本时提醒你。</translation>
+    </message>
+    <message>
         <source>启动时显示主界面</source>
         <translation>启动时显示主界面</translation>
     </message>
@@ -5776,6 +5784,10 @@ This action cannot be undone.</source>
     <message>
         <source>Downloads new versions in the background and installs them the next time the program starts.</source>
         <translation>在后台下载新版本，下次启动程序时安装。</translation>
+    </message>
+    <message>
+        <source>Checks for new versions in the background and tells you when one is available.</source>
+        <translation>在后台检查新版本，有新版本时提醒你。</translation>
     </message>
     <message><source>Show Magnifier</source><translation>显示放大镜</translation></message>
     <message><source>Follows the cursor while selecting, and picks the color under it.</source><translation>选区时跟随光标显示，并可取光标下的颜色。</translation></message>
@@ -6895,7 +6907,11 @@ Make sure gifrecorder is installed correctly.</source>
         <source>Update and Restart</source>
         <translation>一键更新并重启</translation>
     </message>
-<message>
+    <message>
+        <source>Open Download Page</source>
+        <translation>打开下载页面</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
@@ -6972,6 +6988,10 @@ Make sure gifrecorder is installed correctly.</source>
     <message>
         <source>The updater stopped with an error (%1).</source>
         <translation>更新程序出错停止（%1）。</translation>
+    </message>
+    <message>
+        <source>The download helper is missing from the app. Reinstall jietuba.</source>
+        <translation>程序里缺少下载组件，请重新安装 jietuba。</translation>
     </message>
 </context>
 <context>
@@ -7605,6 +7625,10 @@ Make sure gifrecorder is installed correctly.</source>
     <message>
         <source>Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
         <translation>模型存放在程序旁边的 models 文件夹里。公式识别单独使用 Pix2Text，不受文字识别引擎设置影响。</translation>
+    </message>
+    <message>
+        <source>Models are stored in the jietuba data folder. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
+        <translation>模型存放在 jietuba 的数据文件夹里。公式识别单独使用 Pix2Text，不受文字识别引擎设置影响。</translation>
     </message>
     <message>
         <source>Name</source>

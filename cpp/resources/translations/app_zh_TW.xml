@@ -2649,6 +2649,10 @@ Replace it?</source>
         <translation>新版本 %1 已下載，下次啟動時安裝</translation>
     </message>
     <message>
+        <source>Version %1 is available</source>
+        <translation>新版本 %1 已發布</translation>
+    </message>
+    <message>
         <source>jietuba - Click to screenshot</source>
         <translation>截圖吧 - 點擊截圖</translation>
     </message>
@@ -5289,6 +5293,10 @@ This action cannot be undone.</source>
         <translation>在背景下載新版本，下次啟動時安裝。</translation>
     </message>
     <message>
+        <source>在后台检查新版本，有新版本时提醒你。</source>
+        <translation>在背景檢查新版本，有新版本時提醒你。</translation>
+    </message>
+    <message>
         <source>启动时显示主界面</source>
         <translation>啟動時顯示主介面</translation>
     </message>
@@ -5993,6 +6001,10 @@ This action cannot be undone.</source>
     <message>
         <source>Downloads new versions in the background and installs them the next time the program starts.</source>
         <translation>在背景下載新版本，下次啟動程式時安裝。</translation>
+    </message>
+    <message>
+        <source>Checks for new versions in the background and tells you when one is available.</source>
+        <translation>在背景檢查新版本，有新版本時提醒你。</translation>
     </message>
     <message>
         <source>Show Magnifier</source>
@@ -7307,6 +7319,10 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>一鍵更新並重新啟動</translation>
     </message>
     <message>
+        <source>Open Download Page</source>
+        <translation>開啟下載頁面</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
@@ -7383,6 +7399,10 @@ Make sure gifrecorder is installed correctly.</source>
     <message>
         <source>The updater stopped with an error (%1).</source>
         <translation>更新程式出錯停止（%1）。</translation>
+    </message>
+    <message>
+        <source>The download helper is missing from the app. Reinstall jietuba.</source>
+        <translation>程式缺少下載元件，請重新安裝 jietuba。</translation>
     </message>
 </context>
 <context>
@@ -8016,6 +8036,10 @@ Make sure gifrecorder is installed correctly.</source>
     <message>
         <source>Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
         <translation>模型存放在程式旁的 models 資料夾中。公式辨識單獨使用 Pix2Text，不受文字辨識引擎設定影響。</translation>
+    </message>
+    <message>
+        <source>Models are stored in the jietuba data folder. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
+        <translation>模型存放在 jietuba 的資料資料夾中。公式辨識單獨使用 Pix2Text，不受文字辨識引擎設定影響。</translation>
     </message>
     <message>
         <source>Name</source>

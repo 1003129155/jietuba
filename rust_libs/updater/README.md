@@ -12,6 +12,12 @@
 
 公钥有两把：第一把的私钥在仓库的 `signing` 环境里（`UPDATE_SIGNING_KEY`），第二把只离线保存。第一把泄露时用第二把签名，已装的版本仍能更新到换了公钥的新版。
 
+## macOS
+
+不替换程序：`check` 只返回发布页信息（`asset_name` 为空、没有下载源），`download`、`apply`、`recover` 报 `platform`。
+`download-model` 写入 `~/Library/Application Support/Jietuba/models/`。
+CMake（`JIETUBA_UPDATES`）把它编成 `jietuba_cpp.app/Contents/Helpers/jietuba_updater`，主程序直接运行。
+
 ## 构建
 
 ```powershell

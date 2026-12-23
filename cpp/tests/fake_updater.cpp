@@ -31,6 +31,7 @@ QJsonObject release(const QString &tag) {
                      {"asset_name", "package.zip"}, {"arch", "x64"},
                      {"artifact", QJsonObject{{"urls", QJsonArray{"https://example.com/package.zip"}}, {"size", 123}}}};
     if (const QString published = qEnvironmentVariable("JIETUBA_FAKE_PUBLISHED"); !published.isEmpty()) data.insert("published_at", published);
+    if (qEnvironmentVariableIsSet("JIETUBA_FAKE_NO_PACKAGE")) data.insert("asset_name", "");
     return data;
 }
 }

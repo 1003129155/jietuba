@@ -13,8 +13,15 @@
 namespace jietuba {
 namespace {
 constexpr int MAX_LINE = 65536;
-// Built from the reference updater crate and embedded by CMake when JIETUBA_UPDATES is on.
-const QString BUNDLED_HELPER = QStringLiteral(":/updater/jietuba_updater.exe");
+// Built from the updater crate by CMake when JIETUBA_UPDATES is on: embedded in the exe, or on
+// macOS an executable of its own inside the application bundle.
+QString bundled_helper() {
+#ifdef Q_OS_MACOS
+    return QDir::cleanPath(QCoreApplication::applicationDirPath() + "/../Helpers/jietuba_updater");
+#else
+    return QStringLiteral(":/updater/jietuba_updater.exe");
+#endif
+}
 
 QString &helper_source_override() {
     static QString path;
@@ -25,12 +32,18 @@ QString tr_process(const char *text) { return QCoreApplication::translate("Updat
 }
 
 // The Store updates a packaged app and the install folder is read-only, so the helper cannot replace the exe.
-bool updater_bundled() { return !is_packaged() && (!helper_source_override().isEmpty() || QFileInfo::exists(BUNDLED_HELPER)); }
+bool updater_bundled() { return !is_packaged() && (!helper_source_override().isEmpty() || QFileInfo::exists(bundled_helper())); }
 
 void set_helper_source_for_test(const QString &path) { helper_source_override() = path; }
 
 QString helper_path() {
-    const QString source = helper_source_override().isEmpty() ? BUNDLED_HELPER : helper_source_override();
+    const QString source = helper_source_override().isEmpty() ? bundled_helper() : helper_source_override();
+#ifdef Q_OS_MACOS
+    // It stays where the bundle's signature covers it.
+    if (!QFileInfo::exists(source))
+        throw std::runtime_error(tr_process("The download helper is missing from the app. Reinstall jietuba.").toStdString());
+    return source;
+#else
     if (!QFileInfo::exists(source)) throw std::runtime_error("This build has no updater helper; configure with -DJIETUBA_UPDATES=ON");
     const QString root = QDir(update_cache::cache_subdirectory("helpers")).filePath(QUuid::createUuid().toString(QUuid::Id128));
     if (!QDir().mkdir(root)) throw std::runtime_error("Cannot create " + root.toStdString());
@@ -41,6 +54,7 @@ QString helper_path() {
         throw std::runtime_error("Cannot copy the updater helper to " + target.toStdString());
     }
     return target;
+#endif
 }
 
 QString app_variant() {

@@ -21,7 +21,8 @@ std::optional<PendingUpdate> find_pending_update(const QString &cache_root, cons
 
 // Automatic updates while the auto_update setting is on: a check a minute after start-up and then
 // daily, a background download once a release has been public for two days, and the install at the
-// next start. A manual check offers every release at once.
+// next start. A manual check offers every release at once. A release without a package to install
+// is only announced.
 class AutoUpdater : public QObject {
     Q_OBJECT
 public:
@@ -46,7 +47,7 @@ public:
     int retry_ms = 2 * 3600 * 1000;
     QTimer timer;
 signals:
-    // A release is downloaded and installs at the next start.
+    // A release is downloaded and installs at the next start, or one without a package is out.
     void update_ready(const ReleaseInfo &release);
 private:
     bool enabled() const;

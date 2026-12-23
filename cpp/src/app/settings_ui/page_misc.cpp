@@ -179,8 +179,12 @@ PageBuild create_misc_page(SettingsDialog *dialog) {
     // helper) have none.
     if (updater_bundled()) {
         auto *grp_update = new SettingsCardGroup(dialog->tr_text("Updates"), view);
-        auto *update_card = new SwitchSettingCard(FluentIcon::Sync, dialog->tr_text("Automatic Updates"),
-                                                  dialog->tr_text("Downloads new versions in the background and installs them the next time the program starts."), grp_update);
+#ifdef Q_OS_MACOS
+        const QString what = dialog->tr_text("Checks for new versions in the background and tells you when one is available.");
+#else
+        const QString what = dialog->tr_text("Downloads new versions in the background and installs them the next time the program starts.");
+#endif
+        auto *update_card = new SwitchSettingCard(FluentIcon::Sync, dialog->tr_text("Automatic Updates"), what, grp_update);
         update_card->setChecked(config->get_auto_update());
         dialog->set_attr("auto_update_toggle", update_card);
         grp_update->addSettingCard(update_card);

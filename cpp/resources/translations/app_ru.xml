@@ -2653,6 +2653,10 @@ Replace it?</source>
             <translation>Версия %1 скачана и установится при следующем запуске</translation>
         </message>
         <message>
+            <source>Version %1 is available</source>
+            <translation>Доступна версия %1</translation>
+        </message>
+        <message>
             <source>jietuba - Click to screenshot</source>
             <translation>jietuba — нажмите для снимка</translation>
         </message>
@@ -5334,6 +5338,10 @@ This action cannot be undone.</source>
             <translation>Скачивает обновления в фоне и ставит их при следующем запуске.</translation>
         </message>
         <message>
+            <source>在后台检查新版本，有新版本时提醒你。</source>
+            <translation>Проверяет обновления в фоне и сообщает о новой версии.</translation>
+        </message>
+        <message>
             <source>启动时显示主界面</source>
             <translation>Показывать окно при запуске</translation>
         </message>
@@ -6068,6 +6076,10 @@ This action cannot be undone.</source>
         <message>
             <source>Downloads new versions in the background and installs them the next time the program starts.</source>
             <translation>Скачивает обновления в фоне и устанавливает их при следующем запуске.</translation>
+        </message>
+        <message>
+            <source>Checks for new versions in the background and tells you when one is available.</source>
+            <translation>Проверяет обновления в фоне и сообщает о новой версии.</translation>
         </message>
         <message>
             <source>Show Magnifier</source>
@@ -7391,6 +7403,10 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Обновить и перезапустить</translation>
         </message>
         <message>
+            <source>Open Download Page</source>
+            <translation>Открыть страницу загрузки</translation>
+        </message>
+        <message>
             <source>Cancel</source>
             <translation>Отмена</translation>
         </message>
@@ -7467,6 +7483,10 @@ Make sure gifrecorder is installed correctly.</source>
         <message>
             <source>The updater stopped with an error (%1).</source>
             <translation>Программа обновления завершилась с ошибкой (%1).</translation>
+        </message>
+        <message>
+            <source>The download helper is missing from the app. Reinstall jietuba.</source>
+            <translation>В программе нет компонента загрузки. Переустановите jietuba.</translation>
         </message>
     </context>
     <context>
@@ -8120,6 +8140,10 @@ Make sure gifrecorder is installed correctly.</source>
         <message>
             <source>Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
             <translation>Модели хранятся в папке models рядом с программой. Для распознавания формул используется Pix2Text независимо от выбранного движка OCR.</translation>
+        </message>
+        <message>
+            <source>Models are stored in the jietuba data folder. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
+            <translation>Модели хранятся в папке данных jietuba. Для распознавания формул используется Pix2Text независимо от выбранного движка OCR.</translation>
         </message>
         <message>
             <source>Name</source>

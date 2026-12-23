@@ -2689,6 +2689,10 @@ Replace it?</source>
         <translation>新しいバージョン %1 をダウンロードしました。次回起動時にインストールします</translation>
     </message>
     <message>
+        <source>Version %1 is available</source>
+        <translation>新しいバージョン %1 があります</translation>
+    </message>
+    <message>
         <source>jietuba - Click to screenshot</source>
         <translation>jietuba - クリックでスクリーンショット</translation>
     </message>
@@ -5229,6 +5233,10 @@ This action cannot be undone.</source>
         <translation>新しいバージョンをバックグラウンドでダウンロードし、次回の起動時にインストールします。</translation>
     </message>
     <message>
+        <source>在后台检查新版本，有新版本时提醒你。</source>
+        <translation>新しいバージョンをバックグラウンドで確認し、公開されたら通知します。</translation>
+    </message>
+    <message>
         <source>启动时显示主界面</source>
         <translation>起動時にメイン画面を表示</translation>
     </message>
@@ -5794,6 +5802,10 @@ This action cannot be undone.</source>
     <message>
         <source>Downloads new versions in the background and installs them the next time the program starts.</source>
         <translation>新しいバージョンをバックグラウンドでダウンロードし、次回プログラムを起動したときにインストールします。</translation>
+    </message>
+    <message>
+        <source>Checks for new versions in the background and tells you when one is available.</source>
+        <translation>新しいバージョンをバックグラウンドで確認し、公開されたら通知します。</translation>
     </message>
     <message><source>Show Magnifier</source><translation>拡大鏡を表示</translation></message>
     <message><source>Follows the cursor while selecting, and picks the color under it.</source><translation>選択中にカーソルに追従し、カーソル下の色を取得できます。</translation></message>
@@ -6908,7 +6920,11 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <source>Update and Restart</source>
         <translation>更新して再起動</translation>
     </message>
-<message>
+    <message>
+        <source>Open Download Page</source>
+        <translation>ダウンロードページを開く</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>キャンセル</translation>
     </message>
@@ -6985,6 +7001,10 @@ gifrecorder が正しくインストールされているか確認してくだ�
     <message>
         <source>The updater stopped with an error (%1).</source>
         <translation>更新プログラムがエラーで停止しました（%1）。</translation>
+    </message>
+    <message>
+        <source>The download helper is missing from the app. Reinstall jietuba.</source>
+        <translation>ダウンロード用のコンポーネントがありません。jietuba を再インストールしてください。</translation>
     </message>
 </context>
 <context>
@@ -7618,6 +7638,10 @@ gifrecorder が正しくインストールされているか確認してくだ�
     <message>
         <source>Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
         <translation>モデルはプログラムと同じ場所の models フォルダーに保存されます。数式認識には文字認識エンジンの設定に関係なく Pix2Text を使用します。</translation>
+    </message>
+    <message>
+        <source>Models are stored in the jietuba data folder. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
+        <translation>モデルは jietuba のデータフォルダーに保存されます。数式認識には文字認識エンジンの設定に関係なく Pix2Text を使用します。</translation>
     </message>
     <message>
         <source>Name</source>

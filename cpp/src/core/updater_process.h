@@ -9,7 +9,8 @@
 
 namespace jietuba {
 // A fresh copy of the bundled updater helper in the cache; the copy, not the exe resource, runs,
-// and the worker keeps using it after this process exits. Throws std::runtime_error.
+// and the worker keeps using it after this process exits. On macOS the helper inside the bundle
+// runs as it is. Throws std::runtime_error.
 QString helper_path();
 // Whether this build bundles the helper (JIETUBA_UPDATES); without it one-click updates are off.
 bool updater_bundled();

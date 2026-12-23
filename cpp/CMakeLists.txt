@@ -229,7 +229,26 @@ add_dependencies(jietuba_cpp jietuba_native)
 # One-click updates need the updater helper from rust_libs inside the exe, copied out to run (see
 # core/updater_process). build.ps1 turns it on for the single-file lite build only.
 option(JIETUBA_UPDATES "Bundle the updater helper and offer one-click updates" OFF)
-if(JIETUBA_UPDATES)
+if(JIETUBA_UPDATES AND APPLE)
+    # The bundle carries the helper in Contents/Helpers, where it runs from (see core/updater_process).
+    set(JIETUBA_UPDATER_EXE ${CMAKE_BINARY_DIR}/updater/release/jietuba_updater)
+    file(GLOB_RECURSE JIETUBA_UPDATER_INPUTS CONFIGURE_DEPENDS
+        ${JIETUBA_RUST_LIBS}/updater/src/* ${JIETUBA_RUST_LIBS}/updater/Cargo.toml ${JIETUBA_RUST_LIBS}/updater/build.rs)
+    add_custom_command(OUTPUT ${JIETUBA_UPDATER_EXE}
+        COMMAND ${JIETUBA_CARGO} build --release --locked -p jietuba-updater
+            --manifest-path ${JIETUBA_RUST_LIBS}/Cargo.toml --target-dir ${CMAKE_BINARY_DIR}/updater
+        DEPENDS ${JIETUBA_UPDATER_INPUTS} ${JIETUBA_RUST_LIBS}/Cargo.lock
+        COMMENT "Building the updater helper"
+        VERBATIM)
+    add_custom_target(jietuba_updater_helper DEPENDS ${JIETUBA_UPDATER_EXE})
+    add_dependencies(jietuba_cpp jietuba_updater_helper)
+    # A changed helper relinks the program, which copies it in again.
+    set_property(TARGET jietuba_cpp APPEND PROPERTY LINK_DEPENDS ${JIETUBA_UPDATER_EXE})
+    add_custom_command(TARGET jietuba_cpp POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_CONTENT_DIR:jietuba_cpp>/Helpers
+        COMMAND ${CMAKE_COMMAND} -E copy ${JIETUBA_UPDATER_EXE} $<TARGET_BUNDLE_CONTENT_DIR:jietuba_cpp>/Helpers/jietuba_updater
+        VERBATIM)
+elseif(JIETUBA_UPDATES)
     set(JIETUBA_UPDATER_TARGET_DIR ${CMAKE_BINARY_DIR}/updater)
     set(JIETUBA_UPDATER_EXE ${JIETUBA_UPDATER_TARGET_DIR}/release/jietuba_updater.exe)
     if(JIETUBA_NATIVE_CARGO_TARGET)
@@ -728,7 +747,7 @@ if(BUILD_TESTING)
     target_link_libraries(jietuba_update_tests PRIVATE jietuba_lib Qt6::Test)
     target_compile_definitions(jietuba_update_tests PRIVATE JIETUBA_FAKE_UPDATER_PATH="$<TARGET_FILE:jietuba_fake_updater>")
     add_dependencies(jietuba_update_tests jietuba_fake_updater)
-    if(JIETUBA_UPDATES)
+    if(JIETUBA_UPDATES AND WIN32)
         qt_add_resources(jietuba_update_tests jietuba_updater_test PREFIX /updater BASE ${JIETUBA_UPDATER_DIR} FILES ${JIETUBA_UPDATER_EXE})
     endif()
     add_test(NAME updater COMMAND jietuba_update_tests -o ${JIETUBA_TEST_REPORTS}/updater.txt,txt)

@@ -153,10 +153,16 @@ void AutoUpdater::on_release(const ReleaseInfo &release) {
     if (!enabled()) return;
     timer.start(interval_ms);
     const bool available = release.available.has_value() ? *release.available : newer(release.tag_name, APP_VERSION);
-    if (!available || release.asset_name.isEmpty()) return;
+    if (!available) return;
     if (release.tag_name == config_->get_auto_update_failed_version()) return;
     if (!old_enough(release, QDateTime::currentDateTimeUtc())) {
         log_info(T("新版本 {version} 发布未满两天，暂不自动下载", {{"version", release.tag_name}}), "Update");
+        return;
+    }
+    if (release.asset_name.isEmpty()) {
+        if (notified_ == release.tag_name) return;
+        notified_ = release.tag_name;
+        emit update_ready(release);
         return;
     }
     if (controller_->has_download(release)) {

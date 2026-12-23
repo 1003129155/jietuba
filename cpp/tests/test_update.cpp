@@ -8,6 +8,7 @@
 #include "settings/tool_settings.h"
 #include "ui/update_dialog.h"
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -119,6 +120,7 @@ QByteArray days_ago(int days) { return QDateTime::currentDateTimeUtc().addDays(-
 
 class UpdateTests : public QObject {
     Q_OBJECT
+    QList<QUrl> opened_;
     std::unique_ptr<QTemporaryDir> local_;
     QString cache_;
     FakeHost host_;
@@ -148,6 +150,9 @@ class UpdateTests : public QObject {
         emit runner_->event_received("downloaded", ID, {});
         runner_->finish();
     }
+
+public slots:
+    void open_url(const QUrl &url) { opened_ << url; }
 
 private slots:
     void init() {
@@ -732,6 +737,43 @@ private slots:
         config_->set_auto_update_failed_version("");
         check();
         QCOMPARE(runner_->calls.size(), 1);
+    }
+
+    // Where nothing replaces the program the helper describes the release without a package.
+    void aReleaseWithoutAPackageOffersItsPage() {
+        use_background_controller();
+        ReleaseInfo page = release();
+        page.asset_name.clear();
+        page.url = "https://example.com/releases/tag/99";
+        controller_->present(page);
+        UpdateDialog *dialog = controller_->dialog;
+        QCOMPARE(dialog->action->text(), UpdateDialog::tr("Open Download Page"));
+        QVERIFY(dialog->progress->isHidden() && dialog->status->isHidden());
+        opened_.clear();
+        QDesktopServices::setUrlHandler("https", this, "open_url");
+        dialog->action->click();
+        QDesktopServices::unsetUrlHandler("https");
+        QCOMPARE(opened_, QList<QUrl>{QUrl(page.url)});
+        QVERIFY(!dialog->isVisible());
+        QVERIFY(runner_->calls.isEmpty());
+    }
+
+    void autoUpdaterAnnouncesAReleaseWithoutAPackage() {
+        use_background_controller();
+        use_settings();
+        qputenv("JIETUBA_FAKE_UPDATER", "check-available");
+        qputenv("JIETUBA_FAKE_NO_PACKAGE", "1");
+        qputenv("JIETUBA_FAKE_PUBLISHED", days_ago(3));
+        AutoUpdater updater(config_.get(), controller_);
+        QSignalSpy ready(&updater, &AutoUpdater::update_ready);
+        for (int i = 0; i < 2; ++i) {
+            updater.check_now();
+            QTRY_VERIFY_WITH_TIMEOUT(!updater.checking(), 10000);
+        }
+        qunsetenv("JIETUBA_FAKE_NO_PACKAGE");
+        QCOMPARE(ready.count(), 1);
+        QVERIFY(runner_->calls.isEmpty());
+        QVERIFY(!controller_->dialog);
     }
 
     void autoUpdaterOffChecksNothingAndStopsItsDownload() {

@@ -541,7 +541,8 @@ void MainApp::notify_update_ready(const ReleaseInfo &release) {
         QTimer::singleShot(30000, this, [this, release] { notify_update_ready(release); });
         return;
     }
-    show_tray_line(tr_text("Version %1 downloaded, installs at the next start").replace("%1", version_text(release.tag_name)),
+    const QString text = release.asset_name.isEmpty() ? tr_text("Version %1 is available") : tr_text("Version %1 downloaded, installs at the next start");
+    show_tray_line(QString(text).replace("%1", version_text(release.tag_name)),
                    [this, release] { update_controller->present(release); });
 }
 

@@ -112,7 +112,12 @@ PpocrModelDialog::PpocrModelDialog(QWidget *parent, ModelDownloads *downloads) :
     bodyLayout()->addWidget(scroll_, 1);
     bodyLayout()->addSpacing(dialog_scaled(8));
     bodyLayout()->addWidget(status_);
-    bodyLayout()->addWidget(dialog_hint(body(), tr_text("Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.")));
+#ifdef Q_OS_MACOS
+    const QString where = tr_text("Models are stored in the jietuba data folder. Formula recognition uses Pix2Text independently of the text OCR engine.");
+#else
+    const QString where = tr_text("Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.");
+#endif
+    bodyLayout()->addWidget(dialog_hint(body(), where));
 
     add_btn_ = new PushButton(tr_text("Add Local Model..."), this);
     connect(add_btn_, &QPushButton::clicked, this, &PpocrModelDialog::add_local);
@@ -294,7 +299,12 @@ void PpocrModelDialog::start_download(const QString &catalog_id) {
         status_->setText(tr_text("Move the existing folder before downloading: %1").arg(QDir::toNativeSeparators(formula.filePath())));
         return;
     }
-    if (!downloads_->start(catalog_id)) status_->setText(tr_text("Could not start the download."));
+    if (downloads_->start(catalog_id)) return;
+#ifdef Q_OS_MACOS
+    // A missing helper has already put its own message there.
+    if (!downloads_->error().isEmpty()) return;
+#endif
+    status_->setText(tr_text("Could not start the download."));
 }
 
 void PpocrModelDialog::on_progress() {
