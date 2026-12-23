@@ -1643,6 +1643,14 @@ Replace it?</source>
         <translation>录制全屏等情况下，工具栏及其面板、菜单落在录制区域里时不会被录进去，你自己仍能正常看到。需要录进工具栏时可关掉。</translation>
     </message>
     <message>
+        <source>Hardware Encoding for MP4</source>
+        <translation>录制 MP4 时使用硬件编码</translation>
+    </message>
+    <message>
+        <source>The graphics card compresses the video, which keeps recording smooth. When it cannot, software encoding takes over.</source>
+        <translation>用显卡压缩视频，录制更流畅。显卡不支持时自动改用软件编码。</translation>
+    </message>
+    <message>
         <source>Where It Was Last</source>
         <translation>上次的位置</translation>
     </message>
@@ -5466,18 +5474,6 @@ This action cannot be undone.</source>
         <translation>重做</translation>
     </message>
     <message>
-        <source>优先使用硬件编码（不可用时使用系统软件编码）</source>
-        <translation>优先使用硬件编码（不可用时使用系统软件编码）</translation>
-    </message>
-    <message>
-        <source>帧率</source>
-        <translation>帧率</translation>
-    </message>
-    <message>
-        <source>帧率（1–60）</source>
-        <translation>帧率（1–60）</translation>
-    </message>
-    <message>
         <source>录制格式</source>
         <translation>录制格式</translation>
     </message>
@@ -5490,14 +5486,6 @@ This action cannot be undone.</source>
         <translation>录制鼠标指针</translation>
     </message>
     <message>
-        <source>码率是目标值，实际大小随画面变化。较低码率减少文件大小和细节。系统声音不包含麦克风。</source>
-        <translation>码率是目标值，实际大小随画面变化。较低码率减少文件大小和细节。系统声音不包含麦克风。</translation>
-    </message>
-    <message>
-        <source>自定义</source>
-        <translation>自定义</translation>
-    </message>
-    <message>
         <source>自定义帧率</source>
         <translation>自定义帧率</translation>
     </message>
@@ -5506,12 +5494,32 @@ This action cannot be undone.</source>
         <translation>自定义帧率…</translation>
     </message>
     <message>
-        <source>视频码率</source>
-        <translation>视频码率</translation>
+        <source>画质</source>
+        <translation>画质</translation>
     </message>
     <message>
-        <source>视频设置</source>
-        <translation>视频设置</translation>
+        <source>标准画质</source>
+        <translation>标准画质</translation>
+    </message>
+    <message>
+        <source>高画质</source>
+        <translation>高画质</translation>
+    </message>
+    <message>
+        <source>最高画质</source>
+        <translation>最高画质</translation>
+    </message>
+    <message>
+        <source>自定义码率</source>
+        <translation>自定义码率</translation>
+    </message>
+    <message>
+        <source>自定义码率…</source>
+        <translation>自定义码率…</translation>
+    </message>
+    <message>
+        <source>{size} MB/分</source>
+        <translation>{size} MB/分</translation>
     </message>
     <message>
         <source>录制延迟</source>
@@ -6934,24 +6942,24 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>退出时录制未能完成。</translation>
     </message>
     <message>
-        <source>找不到可用的播放设备，请连接音箱或耳机，或在视频设置中关闭系统声音后重试。</source>
-        <translation>找不到可用的播放设备，请连接音箱或耳机，或在视频设置中关闭系统声音后重试。</translation>
+        <source>找不到可用的播放设备，请连接音箱或耳机，或关闭系统声音后重试。</source>
+        <translation>找不到可用的播放设备，请连接音箱或耳机，或关闭系统声音后重试。</translation>
     </message>
     <message>
         <source>当前播放设备的音频格式不受支持，请在 Windows 声音设置中选择立体声格式，或关闭系统声音后重试。</source>
         <translation>当前播放设备的音频格式不受支持，请在 Windows 声音设置中选择立体声格式，或关闭系统声音后重试。</translation>
     </message>
     <message>
-        <source>系统声音录制失败，请检查播放设备，或在视频设置中关闭系统声音后重试。</source>
-        <translation>系统声音录制失败，请检查播放设备，或在视频设置中关闭系统声音后重试。</translation>
+        <source>系统声音录制失败，请检查播放设备，或关闭系统声音后重试。</source>
+        <translation>系统声音录制失败，请检查播放设备，或关闭系统声音后重试。</translation>
     </message>
     <message>
         <source>播放设备的声音时间戳异常，录制已停止。请重新连接设备，或关闭系统声音后重试。</source>
         <translation>播放设备的声音时间戳异常，录制已停止。请重新连接设备，或关闭系统声音后重试。</translation>
     </message>
     <message>
-        <source>视频编码失败，请尝试降低分辨率或帧率，或在视频设置中关闭硬件编码后重试。</source>
-        <translation>视频编码失败，请尝试降低分辨率或帧率，或在视频设置中关闭硬件编码后重试。</translation>
+        <source>视频编码失败，请尝试降低分辨率或帧率，或在设置里关闭硬件编码后重试。</source>
+        <translation>视频编码失败，请尝试降低分辨率或帧率，或在设置里关闭硬件编码后重试。</translation>
     </message>
     <message>
         <source>无法采集录制区域，请检查屏幕连接和选区后重试。</source>
@@ -6966,8 +6974,8 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>保存位置空间不足，请释放空间或选择其他磁盘后重试。</translation>
     </message>
     <message>
-        <source>录制参数或区域无效，请重新调整选区和视频设置。</source>
-        <translation>录制参数或区域无效，请重新调整选区和视频设置。</translation>
+        <source>录制参数或区域无效，请重新调整选区、帧率和画质。</source>
+        <translation>录制参数或区域无效，请重新调整选区、帧率和画质。</translation>
     </message>
     <message>
         <source>视频录制失败，请重试。若问题持续，请查看日志中的详细错误。</source>

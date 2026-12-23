@@ -14,6 +14,7 @@
 #include "gif/record_window.h"
 #include "gif/video_settings.h"
 #include "gif/video_recorder.h"
+#include "core/i18n.h"
 #include "core/ui_scale.h"
 #include "settings/tool_settings.h"
 #include "tools/controller.h"
@@ -23,21 +24,18 @@
 #include "tools/arrow_settings_panel.h"
 #include "tools/paint_settings_panel.h"
 #include "tools/shape_settings_panel.h"
+#include "ui/dialogs.h"
 #include "ui/fluent_lite/fluent_lite.h"
 #include "tools/text_settings_panel.h"
 #include "video/worker.h"
 #include <QApplication>
-#include <QCheckBox>
-#include <QComboBox>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QElapsedTimer>
 #include <QFileDialog>
-#include <QInputDialog>
 #include <QMenu>
-#include <QSpinBox>
 #include <QImageReader>
 #include <QPainter>
 #include <QPointer>
@@ -161,7 +159,8 @@ bool pick_from_menu(QPushButton *button, const QString &text) {
     auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
     if (!menu) return false;
     for (auto *action : menu->actions()) {
-        if (action->text() == text) {
+        // A detail such as the size of a minute follows a tab.
+        if (action->text().section('\t', 0, 0) == text) {
             action->trigger();
             menu->close();
             return true;
@@ -749,11 +748,11 @@ private slots:
         QSignalSpy closed(window, &GifRecordWindow::closed);
         RecordToolbar *toolbar = nullptr;
         QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
-        QVERIFY(!button_with_tooltip(toolbar, "视频设置"));
-        // MP4 shows the video options; back to GIF waits for the session to come back first.
+        QVERIFY(!button_with_tooltip(toolbar, "画质"));
+        // MP4 shows its quality; back to GIF waits for the session to come back first.
         QVERIFY(pick_from_menu(button_with_tooltip(toolbar, "录制格式"), "MP4"));
         QCOMPARE(config->get_app_setting("recording_format").toString(), QString("mp4"));
-        QVERIFY(button_with_tooltip(toolbar, "视频设置"));
+        QVERIFY(button_with_tooltip(toolbar, "画质"));
         QVERIFY(pick_from_menu(button_with_tooltip(toolbar, "录制格式"), "GIF"));
         QTRY_COMPARE_WITH_TIMEOUT(time_button(toolbar)->text(), QString("00:00"), 10000);
         QVERIFY(button_with_tooltip(toolbar, "开始录制")->isEnabled());
@@ -1194,28 +1193,68 @@ private slots:
         QTRY_VERIFY(active_gif_window().isNull());
     }
 
-    // The MP4 options: the settings dialog, the audio and cursor switches and a custom frame rate.
-    // Enter in the frame rate goes on to the bitrate; the dialog stays open.
-    void enterInAVideoSettingGoesToTheNextOne() {
-        get_tool_settings_manager()->set_app_setting("recording_format", "mp4");
-        RecordToolbar toolbar;
-        toolbar.show();
-        button_with_tooltip(&toolbar, "视频设置")->click();
-        auto *dialog = visible_child<QDialog>(&toolbar);
-        QVERIFY(dialog);
-        dialog->activateWindow();
-        QVERIFY(QTest::qWaitForWindowActive(dialog));
-        auto *fps = dialog->findChild<QSpinBox *>();
-        auto *bitrate = dialog->findChild<QDoubleSpinBox *>();
-        fps->setFocus();
-        QTest::keyClick(fps, Qt::Key_Return);
-        QCOMPARE(QApplication::focusWidget(), bitrate);
-        QTest::keyClick(bitrate, Qt::Key_Return);
-        QCOMPARE(QApplication::focusWidget(), bitrate);
-        QVERIFY(dialog->isVisible());
-        dialog->reject();
+    // The toolbar, its quality menu and the dialog for a bitrate show their texts whole in every language.
+    void theQualityTextsFitEveryLanguage() {
+        auto *config = get_tool_settings_manager();
+        const int window_scale = get_dialog_scale().percent(), panel_scale = get_ui_scale().percent();
+        config->set_app_setting("recording_format", "mp4");
+        const auto restore = qScopeGuard([&] {
+            // The other tests look the buttons up by their Chinese texts.
+            I18nManager::load_language("zh");
+            get_dialog_scale().set_percent(window_scale);
+            get_ui_scale().set_percent(panel_scale);
+            silent_options().save_to_config(config);
+            config->set_app_setting("recording_format", "gif");
+        });
+        QStringList problems;
+        for (const int percent : {100, 200}) {
+            get_dialog_scale().set_percent(percent);
+            get_ui_scale().set_percent(percent);
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+                QVERIFY(I18nManager::load_language(code));
+                const QString where = QString("%1 at %2%: ").arg(code).arg(percent);
+                const auto check = [&](const QWidget *widget, const QString &text) {
+                    if (widget->width() < widget->sizeHint().width()) problems << where + QString("\"%1\" needs %2, has %3").arg(text).arg(widget->sizeHint().width()).arg(widget->width());
+                };
+                silent_options().save_to_config(config);
+                RecordToolbar toolbar;
+                toolbar.set_record_rect(QRect(0, 0, 3842, 2162));
+                toolbar.show();
+                auto *quality = button_with_tooltip(&toolbar, i18n_tr("画质", "GifRecordToolbar").toUtf8().constData());
+                QVERIFY(quality);
+                QMenu *menu = nullptr;
+                for (int level = 0; level < 3; ++level) {
+                    quality->click();
+                    menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+                    QVERIFY(menu);
+                    check(menu, "the menu");
+                    auto *action = menu->actions().at(level);
+                    const QString text = action->text();
+                    if (text.contains("{size}")) problems << where + text;
+                    action->trigger();
+                    menu->close();
+                    QCOMPARE(quality->text(), text.section('\t', 0, 0));
+                    for (const auto *button : toolbar.findChildren<ClickMenuButton *>()) check(button, button->text());
+                }
+                quality->click();
+                menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+                QVERIFY(menu);
+                menu->actions().last()->trigger();
+                menu->close();
+                auto *dialog = visible_child<StandardDialog>(&toolbar);
+                QVERIFY(dialog);
+                QApplication::processEvents();
+                check(dialog->title_label, dialog->title_label->text());
+                for (const auto *button : dialog->findChildren<QPushButton *>())
+                    if (button->isVisible()) check(button, button->text());
+                check(dialog->findChild<QDoubleSpinBox *>(), "the number");
+                dialog->reject();
+            }
+        }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
+    // The MP4 options: the quality and frame rate menus, a number of one's own for either, and the audio and cursor switches.
     void videoOptionsAreSavedFromTheToolbar() {
         auto *config = get_tool_settings_manager();
         config->set_app_setting("recording_format", "mp4");
@@ -1231,66 +1270,60 @@ private slots:
             while (above && above != child) above = GetWindow(above, GW_HWNDPREV);
             QCOMPARE(above, child);
         };
-        button_with_tooltip(&toolbar, "视频设置")->click();
-        auto *dialog = visible_child<QDialog>(&toolbar);
-        QVERIFY(dialog);
-        verify_stacking(dialog);
-        // A second click raises the same dialog.
-        button_with_tooltip(&toolbar, "视频设置")->click();
-        QCOMPARE(toolbar.findChildren<QDialog *>().size(), 1);
-        dialog->findChild<QSpinBox *>()->setValue(25);
-        auto *presets = dialog->findChild<QComboBox *>();
-        presets->setCurrentIndex(presets->findData(8.0));
-        QCOMPARE(dialog->findChild<QDoubleSpinBox *>()->value(), 8.0);
-        // A typed bitrate selects the custom entry.
-        dialog->findChild<QDoubleSpinBox *>()->setValue(6.5);
-        QVERIFY(!presets->currentData().isValid());
-        for (auto *box : dialog->findChildren<QCheckBox *>()) {
-            // The system style draws its tick off-centre.
-            QVERIFY(qobject_cast<CheckBox *>(box));
-            box->setChecked(box->text() == QString::fromUtf8("录制系统声音"));
-        }
-        dialog->accept();
-        QCOMPARE(config->get_app_setting("video_record_fps").toInt(), 25);
-        QCOMPARE(config->get_app_setting("video_record_bitrate").toInt(), 6500000);
-        QVERIFY(config->get_app_setting("video_record_system_audio").toBool());
-        QVERIFY(!config->get_app_setting("video_record_hardware").toBool());
-        QVERIFY(!config->get_app_setting("video_record_cursor").toBool());
-        QCOMPARE(fps_changed.last().at(0).toInt(), 25);
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        QCOMPARE(toolbar.findChildren<QDialog *>().size(), 0);
+        const auto type_number = [&](const char *text) {
+            auto *dialog = visible_child<StandardDialog>(&toolbar);
+            QVERIFY(dialog);
+            verify_stacking(dialog);
+            dialog->activateWindow();
+            QVERIFY(QTest::qWaitForWindowActive(dialog));
+            // The number is selected, so typing replaces it; Enter confirms.
+            auto *box = dialog->findChild<QDoubleSpinBox *>();
+            QTRY_VERIFY(box->hasFocus());
+            QTest::keyClicks(box, text);
+            QTest::keyClick(box, Qt::Key_Return);
+            QVERIFY(!dialog->isVisible());
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            QCOMPARE(toolbar.findChildren<QDialog *>().size(), 0);
+        };
+        auto *quality = button_with_tooltip(&toolbar, "画质");
+        QVERIFY(quality);
+        QCOMPARE(quality->text(), QString::fromUtf8("高画质"));
+        QVERIFY(pick_from_menu(quality, QString::fromUtf8("最高画质")));
+        QCOMPARE(quality->text(), QString::fromUtf8("最高画质"));
+        QCOMPARE(config->get_video_record_quality(), QString("highest"));
+        QVERIFY(pick_from_menu(quality, QString::fromUtf8("自定义码率…")));
+        type_number("6.5");
+        QCOMPARE(quality->text(), QString("6.5 Mbps"));
+        QCOMPARE(config->get_video_record_quality(), QString("custom"));
+        QCOMPARE(config->get_video_record_bitrate(), 6500000);
         // The quick switches.
         QVERIFY(pick_from_menu(button_with_tooltip(&toolbar, "录制系统声音"), QString::fromUtf8("录制系统声音")));
-        QVERIFY(!config->get_app_setting("video_record_system_audio").toBool());
+        QVERIFY(config->get_app_setting("video_record_system_audio").toBool());
         button_with_tooltip(&toolbar, "录制鼠标指针")->click();
-        QVERIFY(config->get_app_setting("video_record_cursor").toBool());
+        QVERIFY(!config->get_app_setting("video_record_cursor").toBool());
         // Frame rate from the menu, then a custom one.
         ClickMenuButton *fps = nullptr;
         for (auto *button : toolbar.findChildren<ClickMenuButton *>())
             if (button->text().endsWith("fps")) fps = button;
         QVERIFY(fps);
-        QCOMPARE(fps->text(), QString("25 fps"));
+        QCOMPARE(fps->text(), QString("30 fps"));
         QVERIFY(pick_from_menu(fps, "60 fps"));
         QCOMPARE(config->get_app_setting("video_record_fps").toInt(), 60);
         QVERIFY(pick_from_menu(fps, QString::fromUtf8("自定义帧率…")));
-        auto *input = visible_child<QInputDialog>(&toolbar);
-        QVERIFY(input);
-        verify_stacking(input);
-        QCOMPARE(input->intValue(), 60);
-        input->setIntValue(37);
-        input->accept();
+        type_number("37");
+        QCOMPARE(fps_changed.last().at(0).toInt(), 37);
         QCOMPARE(config->get_app_setting("video_record_fps").toInt(), 37);
         QCOMPARE(fps->text(), QString("37 fps"));
         QCOMPARE(toolbar.get_current_fps(), 37);
         // A cancelled custom rate keeps the current one.
         QVERIFY(pick_from_menu(fps, QString::fromUtf8("自定义帧率…")));
-        input = visible_child<QInputDialog>(&toolbar);
-        QVERIFY(input);
-        input->reject();
+        auto *cancelled = visible_child<StandardDialog>(&toolbar);
+        QVERIFY(cancelled);
+        QTest::keyClick(cancelled, Qt::Key_Escape);
         QCOMPARE(fps->text(), QString("37 fps"));
         // GIF has its own frame rates.
         QVERIFY(pick_from_menu(button_with_tooltip(&toolbar, "录制格式"), "GIF"));
-        QVERIFY(!button_with_tooltip(&toolbar, "视频设置"));
+        QVERIFY(!button_with_tooltip(&toolbar, "画质"));
         QVERIFY(pick_from_menu(fps, "10 fps"));
         QCOMPARE(config->get_gif_fps(), 10);
         QCOMPARE(toolbar.get_current_fps(), 10);

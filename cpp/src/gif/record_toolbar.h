@@ -8,12 +8,12 @@
 #include <QPointer>
 #include <QRect>
 #include <QWidget>
+#include <functional>
 #include <optional>
 #include <vector>
 
 class QDialog;
 class QHBoxLayout;
-class QInputDialog;
 class QLabel;
 class QMenu;
 class QPushButton;
@@ -69,7 +69,7 @@ public:
     void reset_state();
     int get_current_fps() const { return mode_ == "mp4" ? video_options_.fps : gif_fps_; }
     QString get_recording_mode() const { return mode_; }
-    RecordingOptions get_video_options() const { return video_options_; }
+    RecordingOptions get_video_options() const;
     int get_start_delay() const { return start_delay_; }
     void show_video_result(const QString &path);
     void show_video_copied();
@@ -150,8 +150,10 @@ private:
     void save_quick_option(std::optional<bool> system_audio, std::optional<bool> cursor);
     void on_mode_selected(const QString &mode);
     void refresh_recording_options();
-    // Only saves encoder parameters; the recorder neither previews nor caches MP4 frames.
-    void show_video_settings();
+    // value is a VideoQuality, or invalid to ask for a bitrate.
+    void on_quality_selected(const QVariant &value);
+    // Asks for one number from low to high in a dialog of the toolbar's.
+    void ask_number(const QString &title, double value, double low, double high, int decimals, const QString &unit, std::function<void(double)> accepted);
     void on_record_clicked();
     void on_pause_clicked();
     void on_fps_selected(const QVariant &fps);
@@ -167,8 +169,7 @@ private:
     ToolSettingsManager *config_;
     QString mode_;
     RecordingOptions video_options_;
-    QPointer<QDialog> video_dialog_;
-    QPointer<QInputDialog> fps_dialog_;
+    QPointer<QDialog> number_dialog_;
     QPointer<QMenu> option_menu_;
     int start_delay_ = 0;
     int gif_fps_ = 16;
@@ -184,7 +185,7 @@ private:
     QPushButton *time_label_ = nullptr;
     ClickMenuButton *mode_btn_ = nullptr;
     ClickMenuButton *fps_btn_ = nullptr;
-    QPushButton *video_settings_btn_ = nullptr;
+    ClickMenuButton *quality_btn_ = nullptr;
     QPushButton *record_btn_ = nullptr;
     QPushButton *pause_btn_ = nullptr;
     QPushButton *audio_btn_ = nullptr;

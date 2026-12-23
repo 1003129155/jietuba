@@ -4,10 +4,12 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QProcessEnvironment>
+#include <QScreen>
 #include <cmath>
 #include <set>
 #include <stdexcept>
@@ -32,6 +34,15 @@ QString value_text(const QJsonValue &value) {
 }
 
 QString absolute_path(const QString &path) { return QDir::toNativeSeparators(QFileInfo(path).absoluteFilePath()); }
+
+// Inset by the border as GIF does, trimming only a trailing odd pixel, so the blue / red frame stays out.
+QSize recorded_area(const QRect &rect) { return {(rect.width() - 2) & ~1, (rect.height() - 2) & ~1}; }
+}
+
+QSize recorded_pixels(const QRect &rect) {
+    // rect counts pixels on Windows, where Qt's scaling is off, and points on macOS.
+    const auto *screen = QGuiApplication::screenAt(rect.center());
+    return recorded_area(rect) * (screen ? screen->devicePixelRatio() : 1.0);
 }
 
 QString failure_message(const QString &code, const QString &detail) {
@@ -39,15 +50,15 @@ QString failure_message(const QString &code, const QString &detail) {
         {"helper_missing", "录制组件不存在，请重新安装或从当前源码构建。"},
         {"output_exists", "目标文件已存在，请选择新的文件名。"},
         {"protocol", "录制进程返回了无效的状态消息。"},
-        {"audio_device", "找不到可用的播放设备，请连接音箱或耳机，或在视频设置中关闭系统声音后重试。"},
+        {"audio_device", "找不到可用的播放设备，请连接音箱或耳机，或关闭系统声音后重试。"},
         {"audio_format", "当前播放设备的音频格式不受支持，请在 Windows 声音设置中选择立体声格式，或关闭系统声音后重试。"},
-        {"audio", "系统声音录制失败，请检查播放设备，或在视频设置中关闭系统声音后重试。"},
+        {"audio", "系统声音录制失败，请检查播放设备，或关闭系统声音后重试。"},
         {"audio_timestamp", "播放设备的声音时间戳异常，录制已停止。请重新连接设备，或关闭系统声音后重试。"},
-        {"encoding", "视频编码失败，请尝试降低分辨率或帧率，或在视频设置中关闭硬件编码后重试。"},
+        {"encoding", "视频编码失败，请尝试降低分辨率或帧率，或在设置里关闭硬件编码后重试。"},
         {"capture", "无法采集录制区域，请检查屏幕连接和选区后重试。"},
         {"output", "无法创建视频文件，请检查保存位置的写入权限和剩余空间。"},
         {"disk_full", "保存位置空间不足，请释放空间或选择其他磁盘后重试。"},
-        {"arguments", "录制参数或区域无效，请重新调整选区和视频设置。"},
+        {"arguments", "录制参数或区域无效，请重新调整选区、帧率和画质。"},
     };
     for (const auto &[key, message] : messages)
         if (code == key) return tr_text(message);
@@ -78,10 +89,8 @@ bool VideoRecorder::start(const QRect &rect, const QString &output, const Record
         emit failed("output_exists", tr_text("目标文件已存在，请选择新的文件名。"));
         return false;
     }
-    // Inset by the border as GIF does, trimming only a trailing odd pixel, so the blue / red frame stays out.
-    const int width = (rect.width() - 2) & ~1;
-    const int height = (rect.height() - 2) & ~1;
-    if (width < 2 || height < 2) {
+    const QSize area = recorded_area(rect);
+    if (area.width() < 2 || area.height() < 2) {
         emit failed("invalid_region", tr_text("录制区域太小，请重新调整。"));
         return false;
     }
@@ -102,8 +111,8 @@ bool VideoRecorder::start(const QRect &rect, const QString &output, const Record
     connect(process, &QProcess::finished, this, &VideoRecorder::on_finished);
     QStringList args = command.mid(1);
     args << "--output" << target << "--left" << QString::number(rect.x() + 1) << "--top" << QString::number(rect.y() + 1) << "--width"
-         << QString::number(width) << "--height" << QString::number(height) << "--fps" << QString::number(options.fps) << "--bitrate"
-         << QString::number(options.bitrate) << "--audio" << (options.system_audio ? "system" : "none") << "--encoder"
+         << QString::number(area.width()) << "--height" << QString::number(area.height()) << "--fps" << QString::number(options.fps) << "--bitrate"
+         << QString::number(options.bitrate_for(recorded_pixels(rect))) << "--audio" << (options.system_audio ? "system" : "none") << "--encoder"
          << (options.hardware ? "auto" : "software") << "--cursor" << (options.cursor ? "on" : "off")
          // The same engine setting as screenshots and GIF; decided here, the worker does not query HDR state.
          << "--capture" << (uses_hdr_engine() ? "dxgi" : "gdi");

@@ -1643,6 +1643,14 @@ Replace it?</source>
         <translation>전체 화면 녹화처럼 도구 모음과 패널, 메뉴가 녹화 영역 안에 있을 때 녹화되지 않게 합니다. 내 화면에서는 그대로 보입니다. 함께 녹화하려면 끄세요.</translation>
     </message>
     <message>
+        <source>Hardware Encoding for MP4</source>
+        <translation>MP4 녹화에 하드웨어 인코딩 사용</translation>
+    </message>
+    <message>
+        <source>The graphics card compresses the video, which keeps recording smooth. When it cannot, software encoding takes over.</source>
+        <translation>그래픽 카드로 동영상을 압축해 녹화가 더 매끄럽습니다. 지원되지 않으면 자동으로 소프트웨어 인코딩을 사용합니다.</translation>
+    </message>
+    <message>
         <source>Where It Was Last</source>
         <translation>마지막 위치</translation>
     </message>
@@ -5474,18 +5482,6 @@ This action cannot be undone.</source>
         <translation>다시 실행</translation>
     </message>
     <message>
-        <source>优先使用硬件编码（不可用时使用系统软件编码）</source>
-        <translation>하드웨어 인코딩 우선 (사용할 수 없으면 시스템 소프트웨어 인코더 사용)</translation>
-    </message>
-    <message>
-        <source>帧率</source>
-        <translation>프레임률</translation>
-    </message>
-    <message>
-        <source>帧率（1–60）</source>
-        <translation>프레임률 (1–60)</translation>
-    </message>
-    <message>
         <source>录制格式</source>
         <translation>녹화 형식</translation>
     </message>
@@ -5498,14 +5494,6 @@ This action cannot be undone.</source>
         <translation>마우스 포인터 녹화</translation>
     </message>
     <message>
-        <source>码率是目标值，实际大小随画面变化。较低码率减少文件大小和细节。系统声音不包含麦克风。</source>
-        <translation>비트레이트는 목표값이며 실제 크기는 화면 내용에 따라 달라집니다. 낮은 값은 파일 크기와 세부 품질을 줄입니다. 시스템 소리에 마이크는 포함되지 않습니다.</translation>
-    </message>
-    <message>
-        <source>自定义</source>
-        <translation>사용자 지정</translation>
-    </message>
-    <message>
         <source>自定义帧率</source>
         <translation>사용자 지정 프레임률</translation>
     </message>
@@ -5514,12 +5502,32 @@ This action cannot be undone.</source>
         <translation>사용자 지정 프레임률…</translation>
     </message>
     <message>
-        <source>视频码率</source>
-        <translation>동영상 비트레이트</translation>
+        <source>画质</source>
+        <translation>화질</translation>
     </message>
     <message>
-        <source>视频设置</source>
-        <translation>동영상 설정</translation>
+        <source>标准画质</source>
+        <translation>표준 화질</translation>
+    </message>
+    <message>
+        <source>高画质</source>
+        <translation>고화질</translation>
+    </message>
+    <message>
+        <source>最高画质</source>
+        <translation>최고 화질</translation>
+    </message>
+    <message>
+        <source>自定义码率</source>
+        <translation>사용자 지정 비트레이트</translation>
+    </message>
+    <message>
+        <source>自定义码率…</source>
+        <translation>사용자 지정 비트레이트…</translation>
+    </message>
+    <message>
+        <source>{size} MB/分</source>
+        <translation>{size} MB/분</translation>
     </message>
     <message>
         <source>录制延迟</source>
@@ -6936,24 +6944,24 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <translation>종료 전에 녹화를 완료할 수 없습니다.</translation>
     </message>
     <message>
-        <source>找不到可用的播放设备，请连接音箱或耳机，或在视频设置中关闭系统声音后重试。</source>
-        <translation>재생 장치를 찾을 수 없습니다. 스피커나 헤드폰을 연결하거나 동영상 설정에서 시스템 소리를 끄고 다시 시도하세요.</translation>
+        <source>找不到可用的播放设备，请连接音箱或耳机，或关闭系统声音后重试。</source>
+        <translation>재생 장치를 찾을 수 없습니다. 스피커나 헤드폰을 연결하거나 시스템 소리를 끄고 다시 시도하세요.</translation>
     </message>
     <message>
         <source>当前播放设备的音频格式不受支持，请在 Windows 声音设置中选择立体声格式，或关闭系统声音后重试。</source>
         <translation>재생 장치의 오디오 형식이 지원되지 않습니다. Windows 소리 설정에서 스테레오를 선택하거나 시스템 소리를 끄고 다시 시도하세요.</translation>
     </message>
     <message>
-        <source>系统声音录制失败，请检查播放设备，或在视频设置中关闭系统声音后重试。</source>
-        <translation>시스템 소리 녹음에 실패했습니다. 재생 장치를 확인하거나 동영상 설정에서 시스템 소리를 끄고 다시 시도하세요.</translation>
+        <source>系统声音录制失败，请检查播放设备，或关闭系统声音后重试。</source>
+        <translation>시스템 소리 녹음에 실패했습니다. 재생 장치를 확인하거나 시스템 소리를 끄고 다시 시도하세요.</translation>
     </message>
     <message>
         <source>播放设备的声音时间戳异常，录制已停止。请重新连接设备，或关闭系统声音后重试。</source>
         <translation>재생 장치의 오디오 타임스탬프가 잘못되어 녹화를 중지했습니다. 장치를 다시 연결하거나 시스템 소리를 끄고 다시 시도하세요.</translation>
     </message>
     <message>
-        <source>视频编码失败，请尝试降低分辨率或帧率，或在视频设置中关闭硬件编码后重试。</source>
-        <translation>동영상 인코딩에 실패했습니다. 해상도나 프레임 속도를 낮추거나 동영상 설정에서 하드웨어 인코딩을 끄고 다시 시도하세요.</translation>
+        <source>视频编码失败，请尝试降低分辨率或帧率，或在设置里关闭硬件编码后重试。</source>
+        <translation>동영상 인코딩에 실패했습니다. 해상도나 프레임 속도를 낮추거나 설정에서 하드웨어 인코딩을 끄고 다시 시도하세요.</translation>
     </message>
     <message>
         <source>无法采集录制区域，请检查屏幕连接和选区后重试。</source>
@@ -6968,8 +6976,8 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <translation>저장 위치의 공간이 부족합니다. 공간을 확보하거나 다른 드라이브를 선택하고 다시 시도하세요.</translation>
     </message>
     <message>
-        <source>录制参数或区域无效，请重新调整选区和视频设置。</source>
-        <translation>녹화 설정이나 영역이 잘못되었습니다. 선택 영역과 동영상 설정을 조정하세요.</translation>
+        <source>录制参数或区域无效，请重新调整选区、帧率和画质。</source>
+        <translation>녹화 설정이나 영역이 잘못되었습니다. 선택 영역, 프레임 속도, 화질을 조정하세요.</translation>
     </message>
     <message>
         <source>视频录制失败，请重试。若问题持续，请查看日志中的详细错误。</source>

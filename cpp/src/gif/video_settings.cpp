@@ -1,11 +1,24 @@
 #include "gif/video_settings.h"
 #include "settings/tool_settings.h"
+#include <QStringList>
+#include <algorithm>
+#include <cmath>
 #include <stdexcept>
 
 namespace jietuba {
-void RecordingOptions::validate() const {
-    if (fps < 1 || fps > 60) throw std::invalid_argument("Recording FPS must be between 1 and 60");
-    if (bitrate < 500000 || bitrate > 50000000) throw std::invalid_argument("Video bitrate must be between 500000 and 50000000 bits/s");
+namespace {
+constexpr int MIN_BITRATE = 500000, MAX_BITRATE = 50000000;
+// In the order of VideoQuality.
+const QStringList QUALITIES{"standard", "high", "highest", "custom"};
+}
+
+int RecordingOptions::bitrate_for(const QSize &pixels) const {
+    if (quality == VideoQuality::Custom) return bitrate;
+    // 8 Mbps for 1920 x 1080 at 30 frames a second, in proportion to the pixels; doubling the frames adds half.
+    // Small areas keep 4 Mbps, below which moving text blurs.
+    const double high = std::max(8e6 * pixels.width() * pixels.height() / (1920.0 * 1080.0) * std::pow(fps / 30.0, std::log2(1.5)), 4e6);
+    const double factor = quality == VideoQuality::Standard ? 0.5 : quality == VideoQuality::Highest ? 2.0 : 1.0;
+    return static_cast<int>(std::min<double>(high * factor, MAX_BITRATE));
 }
 
 RecordingOptions RecordingOptions::from_config(const ToolSettingsManager *config) {
@@ -14,7 +27,10 @@ RecordingOptions RecordingOptions::from_config(const ToolSettingsManager *config
     // Out of range, unreadable text included (it reads as 0), falls back to the default.
     const auto in_range = [](int value, int fallback, int low, int high) { return value >= low && value <= high ? value : fallback; };
     values.fps = in_range(config->get_video_record_fps(defaults.fps), defaults.fps, 1, 60);
-    values.bitrate = in_range(config->get_video_record_bitrate(defaults.bitrate), defaults.bitrate, 500000, 50000000);
+    values.bitrate = in_range(config->get_video_record_bitrate(defaults.bitrate), defaults.bitrate, MIN_BITRATE, MAX_BITRATE);
+    // Before the quality levels there was only a bitrate: one that was changed stays in use.
+    const auto quality = QUALITIES.indexOf(config->get_video_record_quality());
+    values.quality = quality >= 0 ? static_cast<VideoQuality>(quality) : values.bitrate == defaults.bitrate ? VideoQuality::High : VideoQuality::Custom;
     values.system_audio = config->get_video_record_system_audio(defaults.system_audio);
     values.hardware = config->get_video_record_hardware(defaults.hardware);
     values.cursor = config->get_video_record_cursor(defaults.cursor);
@@ -23,9 +39,9 @@ RecordingOptions RecordingOptions::from_config(const ToolSettingsManager *config
 
 void RecordingOptions::save_to_config(ToolSettingsManager *config) const {
     config->set_video_record_fps(fps);
+    config->set_video_record_quality(QUALITIES[static_cast<int>(quality)]);
     config->set_video_record_bitrate(bitrate);
     config->set_video_record_system_audio(system_audio);
-    config->set_video_record_hardware(hardware);
     config->set_video_record_cursor(cursor);
 }
 

@@ -1,3 +1,4 @@
+#include "core/resource_manager.h"
 #include "core/ui_scale.h"
 #include "core/theme.h"
 #include "core/ui_theme.h"
@@ -333,6 +334,8 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     record_hide_card->setChecked(config->get_recording_hide_toolbar_in_captures());
     dialog->behavior_controls.emplace_back("recording_hide_toolbar_in_captures", record_hide_card);
     grp_record->addSettingCard(record_hide_card);
+    add_switch_card(dialog, grp_record, ResourceManager::get_icon_path(QString::fromUtf8("录制设置.svg")), "Hardware Encoding for MP4",
+                    "The graphics card compresses the video, which keeps recording smooth. When it cannot, software encoding takes over.", "video_record_hardware");
     layout->addWidget(grp_record);
     co_await next_piece;
 

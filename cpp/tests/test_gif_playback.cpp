@@ -1,4 +1,5 @@
 #include "core/native.h"
+#include "core/ui_scale.h"
 #include "gif/composer.h"
 #include "gif/frame_recorder.h"
 #include "gif/gifrecorder.h"
@@ -6,12 +7,17 @@
 #include "gif/playback_engine.h"
 #include "gif/playback_toolbar.h"
 #include "gif/record_toolbar.h"
+#include "gif/video_recorder.h"
+#include "gif/video_settings.h"
 #include "settings/tool_settings.h"
+#include "ui/dialogs.h"
 #include "ui/toast.h"
 #include <QApplication>
 #include <QDir>
+#include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSettings>
@@ -219,9 +225,164 @@ private slots:
         QVERIFY2(near(image.pixelColor(W - 1, H - 1), COLORS[index]), qPrintable(image.pixelColor(W - 1, H - 1).name()));
     }
 
+    void theQualityLevelsFollowTheSizeAndTheFrameRate() {
+        RecordingOptions options;
+        options.bitrate = 6500000;
+        struct Case {
+            VideoQuality quality;
+            QSize size;
+            int fps;
+            double megabits;
+        };
+        const QSize full_hd(1920, 1080), uhd(3840, 2160), small(800, 500);
+        for (const auto &c : {Case{VideoQuality::High, full_hd, 30, 8}, Case{VideoQuality::Standard, full_hd, 30, 4}, Case{VideoQuality::Highest, full_hd, 30, 16},
+                              Case{VideoQuality::High, full_hd, 60, 12}, Case{VideoQuality::High, uhd, 30, 32}, Case{VideoQuality::Highest, uhd, 60, 50},
+                              Case{VideoQuality::High, small, 30, 4}, Case{VideoQuality::Standard, small, 1, 2}, Case{VideoQuality::Highest, small, 30, 8},
+                              Case{VideoQuality::Custom, uhd, 60, 6.5}}) {
+            options.quality = c.quality;
+            options.fps = c.fps;
+            const double megabits = options.bitrate_for(c.size) / 1e6;
+            QVERIFY2(std::abs(megabits - c.megabits) < 0.01, qPrintable(QString("%1x%2 at %3: %4, not %5").arg(c.size.width()).arg(c.size.height()).arg(c.fps).arg(megabits).arg(c.megabits)));
+        }
+    }
+
+#ifdef Q_OS_WIN
+    // A worker that only writes down its arguments.
+    void theRecorderIsStartedWithTheBitrateOfTheQuality() {
+        QTemporaryDir dir;
+        QFile script(dir.filePath("worker.cmd"));
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("@echo %*> \"%~dp0arguments.txt\"\r\n");
+        script.close();
+        VideoRecorder recorder(nullptr, {"C:/Windows/System32/cmd.exe", "/c", QDir::toNativeSeparators(script.fileName())});
+        QSignalSpy finished(&recorder, &VideoRecorder::finished);
+        RecordingOptions options;
+        options.quality = VideoQuality::Highest;
+        QVERIFY(recorder.start(QRect(0, 0, 1922, 1082), dir.filePath("a.mp4"), options));
+        QVERIFY(finished.wait(10000));
+        QFile arguments(dir.filePath("arguments.txt"));
+        QVERIFY(arguments.open(QIODevice::ReadOnly));
+        const QString text = QString::fromLocal8Bit(arguments.readAll());
+        QVERIFY2(text.contains("--width 1920 --height 1080 ") && text.contains("--bitrate 16000000 "), qPrintable(text));
+    }
+#endif
+
+    // Settings saved before there were quality levels hold a bitrate alone: the old default becomes the middle level, another stays.
+    void anOlderBitrateIsKept() {
+        config_->set_video_record_quality("");
+        config_->set_video_record_bitrate(4000000);
+        QVERIFY(RecordingOptions::from_config(config_).quality == VideoQuality::High);
+        config_->set_video_record_bitrate(12000000);
+        auto options = RecordingOptions::from_config(config_);
+        QVERIFY(options.quality == VideoQuality::Custom);
+        QCOMPARE(options.bitrate_for(QSize(640, 480)), 12000000);
+        options.quality = VideoQuality::Standard;
+        options.save_to_config(config_);
+        QVERIFY(RecordingOptions::from_config(config_).quality == VideoQuality::Standard);
+        RecordingOptions().save_to_config(config_);
+    }
+
+    // The quality menu tells how large a minute gets for the area being recorded; a bitrate of one's own joins the levels.
+    void theQualityMenuShowsTheSizeOfAMinute() {
+        config_->set_recording_format("mp4");
+        RecordingOptions().save_to_config(config_);
+        RecordToolbar toolbar;
+        toolbar.show();
+        QPushButton *quality = nullptr;
+        for (auto *button : toolbar.findChildren<QPushButton *>())
+            if (button->toolTip() == QString::fromUtf8("画质")) quality = button;
+        QVERIFY(quality && quality->isVisible());
+        // The entries as "text|detail", the chosen one starred; picked is triggered.
+        const auto menu = [quality](const QString &picked = {}) {
+            quality->click();
+            auto *popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            QStringList entries;
+            if (!popup) return entries;
+            QAction *chosen = nullptr;
+            for (auto *action : popup->actions()) {
+                entries << (action->isChecked() ? "*" : "") + action->text().replace('\t', '|');
+                if (!picked.isEmpty() && action->text().startsWith(picked)) chosen = action;
+            }
+            if (chosen) chosen->trigger();
+            popup->close();
+            return entries;
+        };
+        const auto texts = [](std::initializer_list<const char *> entries) {
+            QStringList list;
+            for (const char *entry : entries) list << QString::fromUtf8(entry);
+            return list;
+        };
+        // One pixel on each side is the frame around the area.
+        toolbar.set_record_rect(QRect(0, 0, 1922, 1082));
+        QCOMPARE(menu(), texts({"标准画质|30 MB/分", "*高画质|60 MB/分", "最高画质|120 MB/分", "自定义码率…"}));
+        toolbar.set_record_rect(QRect(0, 0, 3842, 2162));
+        QCOMPARE(menu(QString::fromUtf8("标准画质")), texts({"标准画质|120 MB/分", "*高画质|240 MB/分", "最高画质|375 MB/分", "自定义码率…"}));
+        QCOMPARE(quality->text(), QString::fromUtf8("标准画质"));
+        QCOMPARE(config_->get_video_record_quality(), QString("standard"));
+
+        // The dialog starts at the bitrate in use, without needless decimals.
+        const auto ask = [&] {
+            menu(QString::fromUtf8("自定义码率…"));
+            for (auto *dialog : toolbar.findChildren<StandardDialog *>())
+                if (dialog->isVisible()) return dialog;
+            return static_cast<StandardDialog *>(nullptr);
+        };
+        auto *dialog = ask();
+        QVERIFY(dialog);
+        QCOMPARE(dialog->findChild<QDoubleSpinBox *>()->text(), QString("16 Mbps"));
+        dialog->reject();
+        QCOMPARE(quality->text(), QString::fromUtf8("标准画质"));
+        dialog = ask();
+        QVERIFY(dialog);
+        dialog->findChild<QDoubleSpinBox *>()->setValue(6.5);
+        QTest::keyClick(dialog->findChild<QDoubleSpinBox *>(), Qt::Key_Return);
+        QVERIFY(!dialog->isVisible());
+        QCOMPARE(quality->text(), QString("6.5 Mbps"));
+        QCOMPARE(menu(), texts({"标准画质|120 MB/分", "高画质|240 MB/分", "最高画质|375 MB/分", "*6.5 Mbps|49 MB/分", "自定义码率…"}));
+
+        // The settings window owns hardware encoding: the toolbar follows it and never writes it back.
+        config_->set_video_record_hardware(false);
+        menu(QString::fromUtf8("高画质"));
+        QVERIFY(!config_->get_video_record_hardware());
+        QVERIFY(!toolbar.get_video_options().hardware);
+        config_->set_video_record_hardware(true);
+        config_->set_recording_format("gif");
+    }
+
+    // The number dialog is a window of its own: it follows the window scale and not the toolbar's.
+    void theNumberDialogFollowsTheWindowScale() {
+        config_->set_recording_format("mp4");
+        const auto size = [this](int window_scale, int panel_scale) {
+            get_dialog_scale().set_percent(window_scale);
+            get_ui_scale().set_percent(panel_scale);
+            RecordToolbar toolbar;
+            toolbar.show();
+            for (auto *button : toolbar.findChildren<QPushButton *>())
+                if (button->toolTip() == QString::fromUtf8("画质")) button->click();
+            auto *popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!popup) return QSize();
+            popup->actions().last()->trigger();
+            popup->close();
+            auto *dialog = toolbar.findChild<StandardDialog *>();
+            if (!dialog) return QSize();
+            // The size it asks for: the offscreen screen is too small to give it all.
+            const QSize result(dialog->sizeHint().width(), dialog->findChild<QDoubleSpinBox *>()->height());
+            dialog->reject();
+            return result;
+        };
+        const QSize normal = size(100, 100);
+        QVERIFY(normal.isValid());
+        QCOMPARE(size(100, 150), normal);
+        const QSize large = size(150, 100);
+        QVERIFY2(large.width() >= normal.width() * 1.4 && large.height() >= normal.height() * 1.4,
+                 qPrintable(QString("%1x%2 from %3x%4").arg(large.width()).arg(large.height()).arg(normal.width()).arg(normal.height())));
+        get_dialog_scale().set_percent(100);
+        config_->set_recording_format("gif");
+    }
+
     // The buttons keep their places however narrow the screen is, here with the toolbar at twice its size.
     void theRecordingToolbarIsNotSqueezedOnANarrowScreen() {
-        config_->set_ui_scale_percent(200);
+        get_ui_scale().set_percent(200);
         for (const char *format : {"gif", "mp4"}) {
             config_->set_recording_format(format);
             RecordToolbar toolbar;
@@ -237,7 +398,7 @@ private slots:
             }
             QVERIFY2(last_right <= toolbar.width(), qPrintable(QString("%1: %2 of %3").arg(format).arg(last_right).arg(toolbar.width())));
         }
-        config_->set_ui_scale_percent(100);
+        get_ui_scale().set_percent(100);
     }
 };
 

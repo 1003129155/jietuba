@@ -4,6 +4,7 @@
 #include <QPushButton>
 #include <QPointer>
 #include <QVariant>
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -35,6 +36,8 @@ public:
         update_text();
     }
     bool popup_below = true;
+    // Text shown at the right of an option in the menu, asked for each time it opens.
+    std::function<QString(const QVariant &value)> detail;
 signals:
     void option_selected(const QVariant &value);
 protected:

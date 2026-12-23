@@ -5,6 +5,7 @@
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
 #include "gif/_widgets.h"
+#include "gif/video_recorder.h"
 #include "settings/tool_settings.h"
 #include "tools/arrow_settings_panel.h"
 #include "ui/base_settings_panel.h"
@@ -15,21 +16,15 @@
 #include "tools/shape_settings_panel.h"
 #include "tools/text_settings_panel.h"
 #include <QApplication>
-#include <QComboBox>
 #include <QCursor>
 #include <QDialog>
-#include <QDialogButtonBox>
-#include <QDoubleSpinBox>
-#include <QFormLayout>
 #include <QHBoxLayout>
-#include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QScreen>
-#include <QSpinBox>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <set>
@@ -56,6 +51,40 @@ const DrawTool DRAW_TOOLS[] = {
     {"number", "序号.svg", "序号"},
     {"text", "文字.svg", "文字"},
     {"eraser", "橡皮.svg", "橡皮擦"},
+};
+
+// Without the decimals a whole number does not need.
+class NumberBox : public DoubleSpinBox {
+public:
+    using DoubleSpinBox::DoubleSpinBox;
+    QString textFromValue(double value) const override { return locale().toString(value, 'f', QLocale::FloatingPointShortest); }
+};
+
+class NumberDialog : public StandardDialog {
+public:
+    NumberDialog(QWidget *parent, const QString &title, double value, double low, double high, int decimals, const QString &unit)
+        : StandardDialog(parent, title, QString()), box_(new NumberBox(this)) {
+        label->hide();
+        box_->setDecimals(decimals);
+        box_->setRange(low, high);
+        box_->setValue(value);
+        box_->setSuffix(unit);
+        content_layout()->addWidget(box_);
+        connect(button_box->addButton(i18n_tr("OK", "StandardDialog"), QDialogButtonBox::AcceptRole), &QPushButton::clicked, this, &QDialog::accept);
+        connect(button_box->addButton(i18n_tr("Cancel", "StandardDialog"), QDialogButtonBox::RejectRole), &QPushButton::clicked, this, &QDialog::reject);
+        configure_dialog_controls(*this);
+        box_->setFocus();
+        box_->selectAll();
+    }
+    double value() const { return box_->value(); }
+protected:
+    // There is no other number to go on to, so Enter in it confirms.
+    void keyPressEvent(QKeyEvent *event) override {
+        if (focusWidget() == box_ && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) accept();
+        else StandardDialog::keyPressEvent(event);
+    }
+private:
+    NumberBox *box_;
 };
 
 template <class Panel>
@@ -161,6 +190,7 @@ void RecordToolbar::apply_scale_sizes() {
     }
     time_label_->setStyleSheet(time_label_qss());
     fps_btn_->apply_scale();
+    quality_btn_->apply_scale();
     mode_btn_->apply_scale();
     for (auto *button : result_buttons_) {
         button->setMinimumHeight(btn_h);
@@ -228,10 +258,18 @@ void RecordToolbar::build_ui() {
     connect(fps_btn_, &ClickMenuButton::option_selected, this, &RecordToolbar::on_fps_selected);
     layout->addWidget(fps_btn_);
 
-    video_settings_btn_ = new QPushButton;
-    set_button_icon(video_settings_btn_, QString::fromUtf8("录制设置.svg"));
-    video_settings_btn_->setToolTip(tr_text("视频设置"));
-    connect(video_settings_btn_, &QPushButton::clicked, this, &RecordToolbar::show_video_settings);
+    // MP4 only; refresh_recording_options fills it.
+    quality_btn_ = new ClickMenuButton({{QString(), QVariant()}});
+    quality_btn_->setToolTip(tr_text("画质"));
+    quality_btn_->detail = [this](const QVariant &value) {
+        if (!value.isValid()) return QString();
+        RecordingOptions options = video_options_;
+        options.quality = static_cast<VideoQuality>(value.toInt());
+        const double megabytes = options.bitrate_for(recorded_pixels(record_rect_)) * 60.0 / 8e6;
+        return tr_text("{size} MB/分").replace("{size}", QString::number(qRound(megabytes)));
+    };
+    connect(quality_btn_, &ClickMenuButton::option_selected, this, &RecordToolbar::on_quality_selected);
+    layout->addWidget(quality_btn_);
 
     // Record / stop.
     record_btn_ = new QPushButton;
@@ -258,7 +296,6 @@ void RecordToolbar::build_ui() {
     cursor_btn_->setToolTip(tr_text("录制鼠标指针"));
     connect(cursor_btn_, &QPushButton::clicked, this, [this](bool checked) { save_quick_option(std::nullopt, checked); });
     layout->addWidget(cursor_btn_);
-    layout->addWidget(video_settings_btn_);
 
     auto add_separator = [this, layout] {
         auto *sep = new QWidget;
@@ -468,6 +505,7 @@ void RecordToolbar::on_text_shadow_changed(bool enabled, const QColor &color) {
 void RecordToolbar::set_toolbar_side(bool below) {
     toolbar_below_record_rect_ = below;
     fps_btn_->popup_below = below;
+    quality_btn_->popup_below = below;
     mode_btn_->popup_below = below;
 }
 
@@ -609,7 +647,7 @@ void RecordToolbar::reset_state() {
     pause_btn_->setToolTip(tr_text("暂停录制"));
     fps_btn_->set_enabled(true);
     mode_btn_->set_enabled(true);
-    video_settings_btn_->setEnabled(true);
+    quality_btn_->set_enabled(true);
     audio_btn_->setEnabled(true);
     cursor_btn_->setEnabled(true);
     record_btn_->setEnabled(true);
@@ -689,7 +727,7 @@ void RecordToolbar::set_busy(const QString &text, bool allow_stop) {
     pause_btn_->setEnabled(false);
     fps_btn_->set_enabled(false);
     mode_btn_->set_enabled(false);
-    video_settings_btn_->setEnabled(false);
+    quality_btn_->set_enabled(false);
     audio_btn_->setEnabled(false);
     cursor_btn_->setEnabled(false);
     move_handle_->setEnabled(false);
@@ -743,7 +781,15 @@ void RecordToolbar::refresh_recording_options() {
         }
     }
     fps_btn_->set_options(std::move(pairs), index);
-    video_settings_btn_->setVisible(mode_ == "mp4");
+    const auto megabits = [](int bitrate) { return QString::number(bitrate / 1e6) + " Mbps"; };
+    // In the order of VideoQuality.
+    std::vector<std::pair<QString, QVariant>> qualities{{tr_text("标准画质"), static_cast<int>(VideoQuality::Standard)},
+                                                        {tr_text("高画质"), static_cast<int>(VideoQuality::High)},
+                                                        {tr_text("最高画质"), static_cast<int>(VideoQuality::Highest)}};
+    if (video_options_.quality == VideoQuality::Custom) qualities.emplace_back(megabits(video_options_.bitrate), static_cast<int>(VideoQuality::Custom));
+    qualities.emplace_back(tr_text("自定义码率…"), QVariant());
+    quality_btn_->set_options(std::move(qualities), static_cast<int>(video_options_.quality));
+    quality_btn_->setVisible(mode_ == "mp4");
     audio_btn_->setVisible(mode_ == "mp4");
     cursor_btn_->setVisible(mode_ == "mp4");
     cursor_btn_->setChecked(video_options_.cursor);
@@ -751,81 +797,37 @@ void RecordToolbar::refresh_recording_options() {
     fit_contents();
 }
 
-namespace {
-struct VideoSettingsDialog : QDialog {
-    using QDialog::QDialog;
-    void keyPressEvent(QKeyEvent *event) override {
-        if (!enter_in_number_box(this, event)) QDialog::keyPressEvent(event);
-    }
-};
+RecordingOptions RecordToolbar::get_video_options() const {
+    RecordingOptions options = video_options_;
+    options.hardware = config_->get_video_record_hardware();
+    return options;
 }
 
-void RecordToolbar::show_video_settings() {
-    if (video_dialog_) {
-        video_dialog_->raise();
+void RecordToolbar::on_quality_selected(const QVariant &value) {
+    if (!value.isValid()) {
+        // The menu's "custom" entry is not a quality; cancelling keeps the current one.
+        refresh_recording_options();
+        ask_number(tr_text("自定义码率"), video_options_.bitrate_for(recorded_pixels(record_rect_)) / 1e6, 0.5, 50, 1, " Mbps", [this](double megabits) {
+            video_options_.bitrate = qRound(megabits * 1e6);
+            on_quality_selected(static_cast<int>(VideoQuality::Custom));
+        });
         return;
     }
-    auto *dialog = new VideoSettingsDialog(this);
-    video_dialog_ = dialog;
-    dialog->setWindowTitle(tr_text("视频设置"));
-    auto *form = new QFormLayout(dialog);
-    auto *fps = new QSpinBox(dialog);
-    fps->setRange(1, 60);
-    fps->setValue(video_options_.fps);
-    fps->setSuffix(" fps");
-    form->addRow(tr_text("帧率"), fps);
-    auto *bitrate = new QDoubleSpinBox(dialog);
-    bitrate->setRange(0.5, 50);
-    bitrate->setSingleStep(0.5);
-    bitrate->setDecimals(1);
-    bitrate->setValue(video_options_.bitrate / 1000000.0);
-    bitrate->setSuffix(" Mbps");
-    auto *presets = new QComboBox(dialog);
-    for (int value : {1, 2, 4, 8}) presets->addItem(QString("%1 Mbps").arg(value), static_cast<double>(value));
-    presets->addItem(tr_text("自定义"), QVariant());
-    const int index = presets->findData(video_options_.bitrate / 1000000.0);
-    presets->setCurrentIndex(index >= 0 ? index : 4);
-    connect(presets, &QComboBox::currentIndexChanged, dialog, [presets, bitrate](int i) {
-        const auto data = presets->itemData(i);
-        if (data.isValid()) bitrate->setValue(data.toDouble());
-    });
-    connect(bitrate, &QDoubleSpinBox::valueChanged, dialog, [presets](double value) {
-        const int found = presets->findData(value);
-        presets->setCurrentIndex(found >= 0 ? found : 4);
-    });
-    auto *row = new QHBoxLayout;
-    row->addWidget(presets);
-    row->addWidget(bitrate);
-    form->addRow(tr_text("视频码率"), row);
-    auto *audio = new CheckBox(tr_text("录制系统声音"), dialog);
-    audio->setChecked(video_options_.system_audio);
-    auto *hardware = new CheckBox(tr_text("优先使用硬件编码（不可用时使用系统软件编码）"), dialog);
-    hardware->setChecked(video_options_.hardware);
-    auto *cursor = new CheckBox(tr_text("录制鼠标指针"), dialog);
-    cursor->setChecked(video_options_.cursor);
-    for (auto *widget : {audio, hardware, cursor}) form->addRow(widget);
-    auto *hint = new QLabel(tr_text("码率是目标值，实际大小随画面变化。较低码率减少文件大小和细节。系统声音不包含麦克风。"), dialog);
-    hint->setWordWrap(true);
-    form->addRow(hint);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, dialog);
-    connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
-    form->addRow(buttons);
-    connect(dialog, &QDialog::accepted, this, [this, fps, bitrate, audio, hardware, cursor] {
-        RecordingOptions options;
-        options.fps = fps->value();
-        options.bitrate = static_cast<int>(python_round(bitrate->value() * 1000000));
-        options.system_audio = audio->isChecked();
-        options.hardware = hardware->isChecked();
-        options.cursor = cursor->isChecked();
-        options.validate();
-        video_options_ = options;
-        video_options_.save_to_config(config_);
-        refresh_recording_options();
-        emit fps_changed(video_options_.fps);
-    });
+    video_options_.quality = static_cast<VideoQuality>(value.toInt());
+    video_options_.save_to_config(config_);
+    refresh_recording_options();
+}
+
+void RecordToolbar::ask_number(const QString &title, double value, double low, double high, int decimals, const QString &unit, std::function<void(double)> accepted) {
+    if (number_dialog_) {
+        number_dialog_->raise();
+        return;
+    }
+    auto *dialog = new NumberDialog(this, title, value, low, high, decimals, unit);
+    number_dialog_ = dialog;
+    connect(dialog, &QDialog::accepted, this, [dialog, accepted = std::move(accepted)] { accepted(dialog->value()); });
     connect(dialog, &QDialog::finished, this, [this, dialog] {
-        if (video_dialog_ == dialog) video_dialog_ = nullptr;
+        if (number_dialog_ == dialog) number_dialog_ = nullptr;
         dialog->deleteLater();
     });
     track_capture_exclusion(dialog);
@@ -845,7 +847,7 @@ void RecordToolbar::on_record_clicked() {
         pause_btn_->setToolTip(tr_text("暂停录制"));
         fps_btn_->set_enabled(false);
         mode_btn_->set_enabled(false);
-        video_settings_btn_->setEnabled(false);
+        quality_btn_->set_enabled(false);
         audio_btn_->setEnabled(false);
         cursor_btn_->setEnabled(false);
         time_label_->setEnabled(false);
@@ -863,7 +865,7 @@ void RecordToolbar::on_record_clicked() {
         pause_btn_->setToolTip(tr_text("暂停录制"));
         fps_btn_->set_enabled(true);
         mode_btn_->set_enabled(true);
-        video_settings_btn_->setEnabled(true);
+        quality_btn_->set_enabled(true);
         audio_btn_->setEnabled(true);
         cursor_btn_->setEnabled(true);
         time_label_->setEnabled(true);
@@ -956,26 +958,9 @@ bool RecordToolbar::eventFilter(QObject *watched, QEvent *event) {
 void RecordToolbar::on_fps_selected(const QVariant &value) {
     if (mode_ == "mp4") {
         if (!value.isValid()) {
-            if (fps_dialog_) {
-                fps_dialog_->raise();
-                return;
-            }
-            auto *dialog = new QInputDialog(this);
-            fps_dialog_ = dialog;
-            dialog->setWindowTitle(tr_text("自定义帧率"));
-            dialog->setLabelText(tr_text("帧率（1–60）"));
-            dialog->setInputMode(QInputDialog::IntInput);
-            dialog->setIntRange(1, 60);
-            dialog->setIntValue(video_options_.fps);
-            connect(dialog, &QDialog::accepted, this, [this, dialog] { on_fps_selected(dialog->intValue()); });
-            connect(dialog, &QDialog::finished, this, [this, dialog] {
-                if (fps_dialog_ == dialog) fps_dialog_ = nullptr;
-                dialog->deleteLater();
-            });
             // The menu's "custom" entry is not a real frame rate; cancelling keeps the current one.
             refresh_recording_options();
-            track_capture_exclusion(dialog);
-            open_dialog(dialog);
+            ask_number(tr_text("自定义帧率"), video_options_.fps, 1, 60, 0, " fps", [this](double fps) { on_fps_selected(qRound(fps)); });
             return;
         }
         video_options_.fps = value.toInt();
@@ -995,8 +980,7 @@ void RecordToolbar::on_fps_selected(const QVariant &value) {
 }
 
 void RecordToolbar::hide() {
-    for (QDialog *dialog : {static_cast<QDialog *>(video_dialog_.data()), static_cast<QDialog *>(fps_dialog_.data())})
-        if (dialog) dialog->reject();
+    if (number_dialog_) number_dialog_->reject();
     hide_all_panels();
     QWidget::hide();
 }

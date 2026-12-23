@@ -1520,6 +1520,14 @@ Replace it?</translation>
         <translation>Keeps the recording toolbar, its panels and menus out of the recording while they sit inside the recording area, such as when recording the full screen; you still see them. Turn off to record them too.</translation>
     </message>
     <message>
+        <source>Hardware Encoding for MP4</source>
+        <translation>Hardware Encoding for MP4</translation>
+    </message>
+    <message>
+        <source>The graphics card compresses the video, which keeps recording smooth. When it cannot, software encoding takes over.</source>
+        <translation>The graphics card compresses the video, which keeps recording smooth. When it cannot, software encoding takes over.</translation>
+    </message>
+    <message>
         <source>Where It Was Last</source>
         <translation>Where It Was Last</translation>
     </message>
@@ -5400,18 +5408,6 @@ You can tweak more options in Settings anytime.</translation>
         <translation>Redo</translation>
     </message>
     <message>
-        <source>优先使用硬件编码（不可用时使用系统软件编码）</source>
-        <translation>Prefer hardware encoding (fall back to the system software encoder)</translation>
-    </message>
-    <message>
-        <source>帧率</source>
-        <translation>Frame rate</translation>
-    </message>
-    <message>
-        <source>帧率（1–60）</source>
-        <translation>Frame rate (1–60)</translation>
-    </message>
-    <message>
         <source>录制格式</source>
         <translation>Recording format</translation>
     </message>
@@ -5424,14 +5420,6 @@ You can tweak more options in Settings anytime.</translation>
         <translation>Record mouse pointer</translation>
     </message>
     <message>
-        <source>码率是目标值，实际大小随画面变化。较低码率减少文件大小和细节。系统声音不包含麦克风。</source>
-        <translation>Bitrate is a target; actual size depends on the content. Lower bitrate reduces file size and detail. System audio does not include the microphone.</translation>
-    </message>
-    <message>
-        <source>自定义</source>
-        <translation>Custom</translation>
-    </message>
-    <message>
         <source>自定义帧率</source>
         <translation>Custom frame rate</translation>
     </message>
@@ -5440,12 +5428,32 @@ You can tweak more options in Settings anytime.</translation>
         <translation>Custom frame rate…</translation>
     </message>
     <message>
-        <source>视频码率</source>
-        <translation>Video bitrate</translation>
+        <source>画质</source>
+        <translation>Quality</translation>
     </message>
     <message>
-        <source>视频设置</source>
-        <translation>Video settings</translation>
+        <source>标准画质</source>
+        <translation>Standard quality</translation>
+    </message>
+    <message>
+        <source>高画质</source>
+        <translation>High quality</translation>
+    </message>
+    <message>
+        <source>最高画质</source>
+        <translation>Highest quality</translation>
+    </message>
+    <message>
+        <source>自定义码率</source>
+        <translation>Custom bitrate</translation>
+    </message>
+    <message>
+        <source>自定义码率…</source>
+        <translation>Custom bitrate…</translation>
+    </message>
+    <message>
+        <source>{size} MB/分</source>
+        <translation>{size} MB/min</translation>
     </message>
     <message>
         <source>录制延迟</source>
@@ -6866,24 +6874,24 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>Recording could not finish before exit.</translation>
     </message>
     <message>
-        <source>找不到可用的播放设备，请连接音箱或耳机，或在视频设置中关闭系统声音后重试。</source>
-        <translation>No playback device is available. Connect speakers or headphones, or turn off system audio in Video Settings and try again.</translation>
+        <source>找不到可用的播放设备，请连接音箱或耳机，或关闭系统声音后重试。</source>
+        <translation>No playback device is available. Connect speakers or headphones, or turn off system audio and try again.</translation>
     </message>
     <message>
         <source>当前播放设备的音频格式不受支持，请在 Windows 声音设置中选择立体声格式，或关闭系统声音后重试。</source>
         <translation>The playback device's audio format is unsupported. Select stereo in Windows sound settings, or turn off system audio and try again.</translation>
     </message>
     <message>
-        <source>系统声音录制失败，请检查播放设备，或在视频设置中关闭系统声音后重试。</source>
-        <translation>System audio recording failed. Check the playback device, or turn off system audio in Video Settings and try again.</translation>
+        <source>系统声音录制失败，请检查播放设备，或关闭系统声音后重试。</source>
+        <translation>System audio recording failed. Check the playback device, or turn off system audio and try again.</translation>
     </message>
     <message>
         <source>播放设备的声音时间戳异常，录制已停止。请重新连接设备，或关闭系统声音后重试。</source>
         <translation>Recording stopped because the playback device reported invalid audio timestamps. Reconnect the device, or turn off system audio and try again.</translation>
     </message>
     <message>
-        <source>视频编码失败，请尝试降低分辨率或帧率，或在视频设置中关闭硬件编码后重试。</source>
-        <translation>Video encoding failed. Lower the resolution or frame rate, or turn off hardware encoding in Video Settings and try again.</translation>
+        <source>视频编码失败，请尝试降低分辨率或帧率，或在设置里关闭硬件编码后重试。</source>
+        <translation>Video encoding failed. Lower the resolution or frame rate, or turn off hardware encoding in Settings and try again.</translation>
     </message>
     <message>
         <source>无法采集录制区域，请检查屏幕连接和选区后重试。</source>
@@ -6898,8 +6906,8 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>The save location is out of space. Free up space or choose another drive and try again.</translation>
     </message>
     <message>
-        <source>录制参数或区域无效，请重新调整选区和视频设置。</source>
-        <translation>The recording settings or region are invalid. Adjust the selected region and Video Settings.</translation>
+        <source>录制参数或区域无效，请重新调整选区、帧率和画质。</source>
+        <translation>The recording settings or region are invalid. Adjust the selected region, frame rate and quality.</translation>
     </message>
     <message>
         <source>视频录制失败，请重试。若问题持续，请查看日志中的详细错误。</source>

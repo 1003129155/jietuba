@@ -1285,6 +1285,7 @@ private slots:
         }
         for (int i = 1; i < positions.size(); ++i) QVERIFY2(positions[i - 1] < positions[i], qPrintable(QString("group %1 is not below group %2").arg(i).arg(i - 1)));
         QCOMPARE(group_of(behavior_control("capture_include_cursor")), group_of(markers[0]));
+        QCOMPARE(group_of(behavior_control("video_record_hardware")), group_of(markers[5]));
         QCOMPARE(group_of(behavior_control("capture_fullscreen_crosshair")), group_of(markers[0]));
         QCOMPARE(group_of(dialog.attr_widget("ocr_copy_directly_toggle")), group_of(markers[4]));
         QCOMPARE(group_of(dialog.attr_widget("barcode_copy_single_toggle")), group_of(markers[4]));

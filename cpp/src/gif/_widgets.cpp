@@ -36,8 +36,10 @@ void popup_menu(QMenu *menu, QWidget *anchor, bool below) {
     menu->setStyleSheet(QString(R"(
         QMenu { background: #fcfdff; color: #2a3243; border: 1px solid #dce2eb;
                  border-radius: %1px; padding: %2px; }
-        QMenu::item { padding: %3px %4px; font-size: %5px;
+        QMenu::item { padding: %3px %4px %3px %7px; font-size: %5px;
                       border-radius: %6px; color: #2a3243; }
+        QMenu::indicator { width: %4px; height: %4px; left: %8px; }
+        QMenu::indicator:checked { image: url(:/svg/menu_check.svg); }
         QMenu::item:selected { background: #e6edf6; }
         QMenu::item:disabled { color: #929baa; }
         QMenu::separator { height: 1px; background: #e1e6ee; margin: %6px; }
@@ -45,16 +47,20 @@ void popup_menu(QMenu *menu, QWidget *anchor, bool below) {
                             .arg(scaled(8))
                             .arg(scaled(6))
                             .arg(scaled(7))
-                            .arg(scaled(22))
+                            .arg(scaled(14))
                             .arg(scaled(12))
-                            .arg(scaled(4)));
+                            .arg(scaled(4))
+                            .arg(scaled(20))
+                            .arg(scaled(10)));
     const auto size = menu->sizeHint();
     const auto top = anchor->mapToGlobal(QPoint(0, 0));
     auto *screen = QApplication::screenAt(top);
     if (!screen) screen = QApplication::primaryScreen();
     const auto bounds = screen->availableGeometry();
-    const int gap = scaled(5);
-    const int down = top.y() + anchor->height() + gap, up = top.y() - size.height() - gap;
+    // Clear of the whole toolbar, whose edges lie outside its buttons.
+    const auto toolbar = anchor->window()->geometry();
+    const int gap = scaled(4);
+    const int down = toolbar.bottom() + 1 + gap, up = toolbar.top() - size.height() - gap;
     int y = below ? down : up;
     if (y < bounds.top() || y + size.height() > bounds.bottom() + 1) y = below ? up : down;
     const int x = std::max(bounds.left(), std::min(top.x(), bounds.right() + 1 - size.width()));
@@ -101,7 +107,9 @@ void ClickMenuButton::show_menu() {
     menu_ = menu;
     connect(menu, &QMenu::aboutToHide, this, [this] { menu_ = nullptr; });
     for (int i = 0; i < static_cast<int>(options_.size()); ++i) {
-        auto *action = new QAction(options_[i].first, menu);
+        const auto &[label, value] = options_[i];
+        const QString extra = detail ? detail(value) : QString();
+        auto *action = new QAction(extra.isEmpty() ? label : label + '\t' + extra, menu);
         action->setCheckable(true);
         action->setChecked(i == current_index_);
         connect(action, &QAction::triggered, this, [this, i] { on_select(i); });

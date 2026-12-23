@@ -206,9 +206,12 @@ SETTING(gif_fps, "gif/fps", int, 10, Internal, Gen, Gen)
 SETTING(recording_format, "app/recording_format", QString, "gif", Internal, Gen, Gen)
 SETTING(recording_delay, "app/recording_delay", int, 0, Internal, Gen, Gen)
 SETTING(video_record_fps, "app/video_record_fps", int, 30, Internal, Gen, Gen)
+// "standard", "high" or "highest" set the bitrate of an MP4 from its size and frame rate; "custom" uses video_record_bitrate.
+// Empty until one is chosen: see RecordingOptions::from_config.
+SETTING(video_record_quality, "app/video_record_quality", QString, "", Internal, Gen, Gen)
 SETTING(video_record_bitrate, "app/video_record_bitrate", int, 4000000, Internal, Gen, Gen)
 SETTING(video_record_system_audio, "app/video_record_system_audio", bool, true, Internal, Gen, Gen)
-SETTING(video_record_hardware, "app/video_record_hardware", bool, true, Internal, Gen, Gen)
+SETTING(video_record_hardware, "app/video_record_hardware", bool, true, Import, Gen, Gen)
 SETTING(video_record_cursor, "app/video_record_cursor", bool, true, Internal, Gen, Gen)
 SETTING(recording_hide_toolbar_in_captures, "app/recording_hide_toolbar_in_captures", bool, true, Import, Gen, Gen)
 // Where recordings are saved: "screenshot" (the screenshot save folder), "ask" (each time: an MP4 before it is

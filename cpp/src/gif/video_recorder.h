@@ -23,6 +23,9 @@ QString failure_message(const QString &code, const QString &detail);
 // The worker command line: this executable with --video-recorder-worker.
 QStringList worker_command();
 
+// The size in pixels of a video recorded from rect.
+QSize recorded_pixels(const QRect &rect);
+
 class VideoRecorder : public QObject {
     Q_OBJECT
 public:
