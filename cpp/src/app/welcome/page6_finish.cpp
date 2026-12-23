@@ -35,6 +35,10 @@
 namespace jietuba {
 namespace {
 const QString DESKTOP_LNK_NAME = PRODUCT_NAME + ".lnk";
+const char *const GAME_PAUSE_DESC = ON_MAC ? "游戏在前台时暂停全局快捷键和鼠标快捷键，离开游戏后恢复。菜单栏菜单里也能切换。"
+                                          : "游戏在前台时暂停全局快捷键和鼠标快捷键，离开游戏后恢复。托盘菜单里也能切换。";
+const char *const AUTOSTART = ON_MAC ? "Open at Login" : "开机自启";
+const char *const AUTOSTART_NOTE = ON_MAC ? "Starts in the background when you log in." : "开机后在后台静默启动。";
 
 using namespace welcome_demo;
 
@@ -185,6 +189,83 @@ private:
     QIcon logo_;
 };
 
+// The right end of the menu bar: a click on the program's icon opens its menu.
+// Drawn in 100% units under the window scale.
+class MenuBarDemo : public LoopingDemo {
+public:
+    static constexpr int DURATION_MS = 4600;
+    static constexpr int TO_ICON_MS = 400, CLICK_MS = 1400, OPEN_END_MS = 1600, TO_ITEM_MS = 2200;
+    static constexpr double BAR_H = 32, ROW_H = 28;
+    static constexpr int ROWS = 5;
+
+    explicit MenuBarDemo(QWidget *parent = nullptr) : LoopingDemo(DURATION_MS, parent), logo_(ResourceManager::get_resource_path(QString::fromUtf8("svg/托盘.svg"))) {
+        setMinimumHeight(dialog_scaled(220));
+    }
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const double scale = demo_scale();
+        p.scale(scale, scale);
+        const double w = width() / scale, h = height() / scale;
+        const auto theme = welcome_theme();
+        const int now = time();
+        p.setOpacity(loop_opacity());
+
+        const QRectF desk(4, 4, w - 8, h - 8);
+        QPainterPath clip;
+        clip.addRoundedRect(desk, 10, 10);
+        p.setPen(QPen(QColor(theme.demo.border), 1));
+        p.setBrush(QColor(theme.demo.panel_subtle));
+        p.drawPath(clip);
+        p.setClipPath(clip);
+        const QRectF bar(desk.x(), desk.y(), desk.width(), BAR_H);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(theme.demo.panel));
+        p.drawRect(bar);
+        p.setFont(pixel_font(12));
+        p.setPen(QColor(theme.demo.text));
+        p.drawText(QRectF(bar.right() - 48, bar.y(), 40, BAR_H), Qt::AlignCenter, "9:41");
+        p.setPen(Qt::NoPen);
+        p.setBrush(with_alpha(theme.demo.text_soft, 110));
+        for (int i = 0; i < 3; ++i) p.drawRoundedRect(QRectF(bar.right() - 78 - i * 30, bar.center().y() - 7, 14, 14), 4, 4);
+        const QRectF icon(bar.right() - 172, bar.center().y() - 9, 18, 18);
+        const double open = ease(QEasingCurve::OutCubic, phase(now, CLICK_MS, OPEN_END_MS));
+        if (open > 0) {
+            p.setBrush(with_alpha(theme.demo.text_soft, 60));
+            p.drawRoundedRect(icon.adjusted(-6, -3, 6, 3), 5, 5);
+        }
+        logo_.paint(&p, icon.toRect());
+
+        const QRectF menu(icon.x() - 40, bar.bottom() + 4, 150, ROWS * ROW_H + 12);
+        const QRectF second(menu.x() + 6, menu.y() + 6 + ROW_H, menu.width() - 12, ROW_H);
+        if (open > 0) {
+            p.save();
+            p.setOpacity(p.opacity() * open);
+            draw_shadow(p, theme, menu, 8);
+            p.setPen(QPen(QColor(theme.demo.border), 1));
+            p.setBrush(QColor(theme.demo.panel));
+            p.drawRoundedRect(menu, 8, 8);
+            p.setPen(Qt::NoPen);
+            if (now >= TO_ITEM_MS) {
+                p.setBrush(theme_color());
+                p.drawRoundedRect(second.translated(0, -ROW_H), 5, 5);
+            }
+            for (int row = 0; row < ROWS; ++row) {
+                p.setBrush(row == 0 && now >= TO_ITEM_MS ? with_alpha(get_ui_theme()->tokens().selected_text, 220) : with_alpha(theme.demo.text_soft, 140));
+                p.drawRoundedRect(QRectF(menu.x() + 16, menu.y() + 6 + row * ROW_H + ROW_H / 2 - 3, 56 + (row * 23) % 50, 6), 3, 3);
+            }
+            p.restore();
+        }
+        const QPointF start(desk.center().x(), desk.bottom() - 40), at_icon = icon.center() + QPointF(2, 2);
+        QPointF cursor = lerp(start, at_icon, ease(QEasingCurve::InOutCubic, phase(now, TO_ICON_MS, CLICK_MS - 100)));
+        cursor = lerp(cursor, second.center() - QPointF(0, ROW_H), ease(QEasingCurve::InOutCubic, phase(now, OPEN_END_MS + 100, TO_ITEM_MS)));
+        draw_cursor(p, cursor);
+    }
+private:
+    QIcon logo_;
+};
+
 class FinishIllus : public IllustrationArea {
 public:
     using IllustrationArea::IllustrationArea;
@@ -193,12 +274,13 @@ public:
         IllustrationArea::apply_welcome_theme();
         if (caption_) apply_welcome_label_style(caption_);
     }
-    TrayDemo *demo = nullptr;
+    LoopingDemo *demo = nullptr;
 protected:
     void build_content() override {
         layout_->setContentsMargins(dialog_scaled(22), dialog_scaled(22), dialog_scaled(22), dialog_scaled(22));
         layout_->addStretch();
-        demo = new TrayDemo(this);
+        if (ON_MAC) demo = new MenuBarDemo(this);
+        else demo = new TrayDemo(this);
         demo->setFixedHeight(dialog_scaled(300));
         layout_->addWidget(demo);
         caption_ = new QLabel(caption_text(), this);
@@ -209,7 +291,9 @@ protected:
         layout_->addStretch();
     }
 private:
-    static QString caption_text() { return welcome_tr("把托盘图标从「^」里拖到任务栏上，就能一直看到它。"); }
+    static QString caption_text() {
+        return welcome_tr(ON_MAC ? "点菜单栏里的图标，就能截图和打开设置。" : "把托盘图标从「^」里拖到任务栏上，就能一直看到它。");
+    }
     QLabel *caption_ = nullptr;
 };
 
@@ -226,7 +310,7 @@ void FinishPage::build_controls(QVBoxLayout *layout) {
     autostart_switch_ = new WelcomeToggleSwitch;
     QWidget *row = nullptr;
     if (updater_bundled()) row = make_startup_update_card();
-    else std::tie(row, autostart_lbl_, autostart_desc_) = make_setting_row_with_refs(welcome_tr("开机自启"), autostart_switch_, welcome_tr("开机后在后台静默启动。"));
+    else std::tie(row, autostart_lbl_, autostart_desc_) = make_setting_row_with_refs(welcome_tr(AUTOSTART), autostart_switch_, welcome_tr(AUTOSTART_NOTE));
     layout->addWidget(row);
     if (is_packaged()) {
         // The Store build's switch shows the startup task Windows keeps; off until Windows answers.
@@ -246,13 +330,13 @@ void FinishPage::build_controls(QVBoxLayout *layout) {
     desktop_switch_->setChecked(true);
     std::tie(row, desktop_lbl_, desktop_desc_) = make_setting_row_with_refs(welcome_tr("快捷方式"), desktop_switch_, brand_text(welcome_tr("完成向导时在桌面创建截图吧快捷方式。")));
     layout->addWidget(row);
-    // A shortcut to the exe inside the package folder cannot be launched.
-    row->setVisible(!is_packaged());
+    // A shortcut to the exe inside the package folder cannot be launched; macOS has the Applications folder.
+    row->setVisible(!ON_MAC && !is_packaged());
     // Off unless chosen before; the tray menu has the same switch.
     game_pause_switch_ = new WelcomeToggleSwitch;
     game_pause_switch_->setChecked(config_->get_pause_hotkeys_in_games());
     std::tie(row, game_pause_lbl_, game_pause_desc_) =
-        make_setting_row_with_refs(welcome_tr("玩游戏时暂停热键"), game_pause_switch_, welcome_tr("游戏在前台时暂停全局快捷键和鼠标快捷键，离开游戏后恢复。托盘菜单里也能切换。"));
+        make_setting_row_with_refs(welcome_tr("玩游戏时暂停热键"), game_pause_switch_, welcome_tr(GAME_PAUSE_DESC));
     layout->addWidget(row);
 }
 
@@ -271,7 +355,7 @@ QWidget *FinishPage::make_startup_update_card() {
     auto_update_switch_ = new WelcomeToggleSwitch;
     auto_update_switch_->setObjectName("autoUpdateSwitch");
     auto_update_switch_->setChecked(config_->get_auto_update());
-    autostart_lbl_ = new QLabel(welcome_tr("开机自启"), card);
+    autostart_lbl_ = new QLabel(welcome_tr(AUTOSTART), card);
     auto_update_lbl_ = new QLabel(welcome_tr("自动更新"), card);
     // Two halves; the second switch lines up with the other cards' switches.
     auto *switches = new QHBoxLayout;
@@ -298,7 +382,7 @@ void FinishPage::show_startup_task(startup_task::State state) {
 QString FinishPage::autostart_description() const {
     const auto state = startup_task_ ? startup_task_->state() : std::nullopt;
     const QString reason = state ? startup_task::locked_reason(*state) : QString();
-    return reason.isEmpty() ? welcome_tr("开机后在后台静默启动。") : reason;
+    return reason.isEmpty() ? welcome_tr(AUTOSTART_NOTE) : reason;
 }
 
 void FinishPage::retranslate_startup_tooltips() {
@@ -337,7 +421,7 @@ void FinishPage::retranslate() {
     title_label->setText(page_title());
     subtitle_label->setText(page_subtitle());
     if (startup_title_) startup_title_->setText(welcome_tr("开机自启和更新"));
-    autostart_lbl_->setText(welcome_tr("开机自启"));
+    autostart_lbl_->setText(welcome_tr(AUTOSTART));
     if (autostart_desc_) autostart_desc_->setText(autostart_description());
     if (auto_update_lbl_) auto_update_lbl_->setText(welcome_tr("自动更新"));
     retranslate_startup_tooltips();
@@ -346,7 +430,7 @@ void FinishPage::retranslate() {
     desktop_lbl_->setText(welcome_tr("快捷方式"));
     if (desktop_desc_) desktop_desc_->setText(brand_text(welcome_tr("完成向导时在桌面创建截图吧快捷方式。")));
     game_pause_lbl_->setText(welcome_tr("玩游戏时暂停热键"));
-    if (game_pause_desc_) game_pause_desc_->setText(welcome_tr("游戏在前台时暂停全局快捷键和鼠标快捷键，离开游戏后恢复。托盘菜单里也能切换。"));
+    if (game_pause_desc_) game_pause_desc_->setText(welcome_tr(GAME_PAUSE_DESC));
 }
 
 void FinishPage::save_preferences() {

@@ -26,12 +26,13 @@ QString test_sandbox_dir() { return qEnvironmentVariable("JIETUBA_TEST_SANDBOX")
 
 QString get_default_text_font_for_language(const QString *language_code) {
     static const QHash<QString, QString> by_language = {
-        {"zh", "Microsoft YaHei UI"}, {"zh_CN", "Microsoft YaHei UI"}, {"zh_TW", "Microsoft JhengHei UI"},
-        {"en", "Segoe UI"}, {"ja", "Yu Gothic UI"}, {"ru", "Segoe UI"},
+        {"zh", TEXT_FONT_ZH}, {"zh_CN", TEXT_FONT_ZH}, {"zh_TW", TEXT_FONT_ZH_TW},
+        {"en", TEXT_FONT_LATIN}, {"ja", TEXT_FONT_JA}, {"ru", TEXT_FONT_LATIN}, {"ko", TEXT_FONT_KO},
     };
     const QString code = language_code ? *language_code : I18nManager::get_current_language();
     const auto found = by_language.constFind(code);
-    return found != by_language.constEnd() ? *found : get_system_default_text_font_family();
+    // An empty entry leaves the language to the system's face.
+    return found != by_language.constEnd() && !found->isEmpty() ? *found : get_system_default_text_font_family();
 }
 
 QString get_system_default_text_font_family() {
@@ -48,7 +49,8 @@ QString get_system_default_text_font_family() {
 QStringList get_common_text_fonts() {
     auto fonts = COMMON_TEXT_FONTS;
     const auto system_font = get_system_default_text_font_family();
-    if (!system_font.isEmpty() && !fonts.contains(system_font)) fonts.prepend(system_font);
+    // A name with a leading dot is the system's private face, not one to offer.
+    if (!system_font.isEmpty() && !system_font.startsWith('.') && !fonts.contains(system_font)) fonts.prepend(system_font);
     return fonts;
 }
 

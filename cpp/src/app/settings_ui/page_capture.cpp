@@ -1,5 +1,6 @@
 #include "core/resource_manager.h"
 #include "core/ui_scale.h"
+#include "core/constants.h"
 #include "core/theme.h"
 #include "core/ui_theme.h"
 #include "ocr/ocr_manager.h"
@@ -171,6 +172,8 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     dialog->set_attr("capture_engine_combo", capture_engine_combo);
     engine_card->addControl(capture_engine_combo);
     grp_engine->addSettingCard(engine_card);
+    // macOS has one way to capture.
+    if (ON_MAC) grp_engine->setCardVisible(engine_card, false);
     const auto behavior_switch = [&](FluentIcon icon, const char *title, const char *content, bool checked, const QString &key) {
         auto *card = new SwitchSettingCard(icon, dialog->tr_text(title), dialog->tr_text(content), grp_engine);
         card->setChecked(checked);
@@ -268,6 +271,8 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     auto *manage_btn = new PushButton(dialog->tr_text("Manage Color Formats"), formats_card->controlContainer);
     QObject::connect(manage_btn, &QPushButton::clicked, dialog, [dialog] { manage_color_formats(dialog); });
     dialog->set_attr("magnifier_color_formats_btn", manage_btn);
+    // Never narrower than its text; the description beside it wraps instead.
+    manage_btn->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     formats_card->addControl(manage_btn);
     grp_magnifier->addSettingCard(formats_card);
     layout->addWidget(grp_magnifier);
@@ -309,6 +314,7 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     position_combo->setCurrentIndex(OCR_RESULT_POSITIONS.indexOf(config->get_ocr_result_position()));
     dialog->set_attr("ocr_result_position_combo", position_combo);
     ocr_position_card->addControl(position_combo);
+    ocr_position_card->setControlColumnMax(SettingCard::WIDE_CONTROL_COLUMN_MAX);
     grp_ocr->addSettingCard(ocr_position_card);
     // The result windows turn these on as well, and from then on stay away, so each description says what happens while it is on.
     add_attr_switch_card(dialog, grp_ocr, FluentIcon::Document, "Copy Text or Formula Results Directly",
@@ -318,7 +324,8 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
                 "When only one QR code or barcode is found, copy its content instead of opening the result window. Multiple codes still open it.",
                 config->get_barcode_copy_single_enabled(), "barcode_copy_single_toggle", &ToolSettingsManager::barcode_copy_single_enabled_changed);
     auto *unavailable_card = new SettingCard(FluentIcon::Info, dialog->tr_text("Text recognition unavailable"),
-                                             dialog->tr_text("Install the Snipping Tool from the Microsoft Store or download the full version."), grp_ocr);
+                                             dialog->tr_text(ON_MAC ? "Download a model under Manage OCR Models."
+                                                                    : "Install the Snipping Tool from the Microsoft Store or download the full version."), grp_ocr);
     dialog->set_attr("ocr_unavailable_card", unavailable_card);
     grp_ocr->addSettingCard(unavailable_card);
     grp_ocr->setCardVisible(unavailable_card, false);

@@ -117,6 +117,8 @@ public:
     // over (its single-instance check ends this one). Stays when that instance does not come up.
     void hand_off_to_admin();
     bool quit_app() override;
+    // Set once the program is leaving: code resumed from a nested loop then starts nothing again.
+    bool quitting() const { return quitting_; }
     QString update_busy_reason() override;
     std::pair<bool, QString> prepare_for_update() override;
     void cancel_update_preparation() override;
@@ -170,6 +172,7 @@ signals:
 private:
     void on_display_changed();
     void on_about_to_quit();
+    bool quitting_ = false;
     void on_language_changed(const QString &lang_code);
     void on_ui_theme_changed(const UIThemeTokens &tokens);
     void on_game_mode_changed(bool active);

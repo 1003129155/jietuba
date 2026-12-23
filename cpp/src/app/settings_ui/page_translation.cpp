@@ -1,4 +1,5 @@
 #include "core/resource_manager.h"
+#include "core/constants.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
 #include "settings/tool_settings.h"

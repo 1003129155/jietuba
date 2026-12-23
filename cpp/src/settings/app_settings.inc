@@ -424,6 +424,8 @@ SETTING(auto_update_failed_version, "app/auto_update_failed_version", QString, "
 // The version that last started, to say so after an update.
 SETTING(last_run_version, "app/last_run_version", QString, "", Internal, Gen, Gen)
 SETTING(has_run_before, "app/has_run_before", bool, false, Local, Gen, Gen)
+// Set while the welcome wizard reopens the program, so it comes back.
+SETTING(reopen_wizard, "app/reopen_wizard", bool, false, Local, Gen, Gen)
 SETTING(welcome_wizard_done, "app/welcome_wizard_done", QString, "", Local, Gen, Gen)
 SETTING(language, "app/language", QString, "en", Import, Gen, Gen)
 SETTING(magnifier_enabled, "app/magnifier_enabled", bool, true, Import, Gen, Gen)

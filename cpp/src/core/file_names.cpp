@@ -1,4 +1,5 @@
 #include "core/file_names.h"
+#include "core/constants.h"
 #include "core/i18n.h"
 #include "settings/tool_settings.h"
 #include <QRegularExpression>
@@ -31,7 +32,7 @@ QString problem(const QString &pattern, Kind kind) {
         return "The extension is added by itself.";
     const auto name = render(pattern, "long");
     if (kind != OriginalSuffix && name.contains(QRegularExpression(R"(^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(\.|$))", QRegularExpression::CaseInsensitiveOption)))
-        return "Windows reserves this name.";
+        return ON_MAC ? "This name is reserved." : "Windows reserves this name.";
     return {};
 }
 QStringList load(ToolSettingsManager &config) {

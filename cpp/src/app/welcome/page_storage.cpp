@@ -1,4 +1,5 @@
 #include "clipboard/core/manager.h"
+#include "core/constants.h"
 #include "core/data_location.h"
 #include "core/i18n.h"
 #include "core/ui_scale.h"
@@ -333,25 +334,32 @@ void StoragePage::build_controls(QVBoxLayout *layout) {
     layout->addWidget(clipboard_card);
 
     // ── Settings: green mode moves the file at once. ──
-    green_toggle_ = new WelcomeToggleSwitch;
-    green_toggle_->setChecked(data_location().beside_program);
-    green_writable_ = data_location().beside_program || data_folder::folder_writable(data_folder::green_mode_dir());
-    green_toggle_->setEnabled(green_writable_);
     QWidget *&green_card = cards_[2];
-    std::tie(green_card, green_lbl_, green_desc_) = make_setting_row_with_refs(settings_text("Green Mode"), green_toggle_, green_description());
-    settings_edit_ = path_field(QDir::toNativeSeparators(data_location().settings_file()), false);
-    add_under(green_card, settings_edit_, nullptr);
-    connect(green_toggle_, &SwitchButton::checkedChanged, this, [this](bool on) {
-        const QString error = data_folder::set_green_mode(*config_, on);
-        if (!error.isEmpty()) {
-            const QSignalBlocker block(green_toggle_);
-            green_toggle_->setChecked(!on);
-            show_warning_dialog(this, settings_text("Error"), settings_text("Could not move the settings file: %1").replace("%1", error));
-            return;
-        }
-        settings_edit_->setText(QDir::toNativeSeparators(data_location().settings_file()));
-        settings_edit_->setToolTip(settings_edit_->text());
-    });
+    if (ON_MAC) {
+        // Beside the program would be inside the application bundle, so the file only shows.
+        std::tie(green_card, green_lbl_, green_desc_) = make_setting_row_with_refs(settings_text("Settings File"), no_control(), green_description());
+        settings_edit_ = path_field(QDir::toNativeSeparators(data_location().settings_file()), false);
+        add_under(green_card, settings_edit_, nullptr);
+    } else {
+        green_toggle_ = new WelcomeToggleSwitch;
+        green_toggle_->setChecked(data_location().beside_program);
+        green_writable_ = data_location().beside_program || data_folder::folder_writable(data_folder::green_mode_dir());
+        green_toggle_->setEnabled(green_writable_);
+        std::tie(green_card, green_lbl_, green_desc_) = make_setting_row_with_refs(settings_text("Green Mode"), green_toggle_, green_description());
+        settings_edit_ = path_field(QDir::toNativeSeparators(data_location().settings_file()), false);
+        add_under(green_card, settings_edit_, nullptr);
+        connect(green_toggle_, &SwitchButton::checkedChanged, this, [this](bool on) {
+            const QString error = data_folder::set_green_mode(*config_, on);
+            if (!error.isEmpty()) {
+                const QSignalBlocker block(green_toggle_);
+                green_toggle_->setChecked(!on);
+                show_warning_dialog(this, settings_text("Error"), settings_text("Could not move the settings file: %1").replace("%1", error));
+                return;
+            }
+            settings_edit_->setText(QDir::toNativeSeparators(data_location().settings_file()));
+            settings_edit_->setToolTip(settings_edit_->text());
+        });
+    }
     layout->addWidget(green_card);
 
     // The card the stage is showing takes the stage's colour.
@@ -363,6 +371,7 @@ void StoragePage::build_controls(QVBoxLayout *layout) {
 }
 
 QString StoragePage::green_description() const {
+    if (ON_MAC) return settings_text("Copy this file to back up your settings or use them on another computer.");
     QString text = settings_text("Keep the settings in the program's folder; copy the whole folder to take them along.");
     if (!green_writable_) text += "\n" + settings_text("The program's folder cannot be written to.");
     return text;
@@ -377,7 +386,7 @@ void StoragePage::retranslate() {
     clipboard_lbl_->setText(welcome_tr("剪贴板数据"));
     clipboard_desc_->setText(welcome_tr("剪贴板历史的数据库和图片都放在这个文件夹。"));
     change_btn_->setText(settings_text("Change"));
-    green_lbl_->setText(settings_text("Green Mode"));
+    green_lbl_->setText(settings_text(ON_MAC ? "Settings File" : "Green Mode"));
     green_desc_->setText(green_description());
 }
 

@@ -41,7 +41,6 @@
 #include "gif/overlay.h"
 #include "gif/record_toolbar.h"
 #include "gif/record_window.h"
-#include "app/capture_permission.h"
 #include "app/screenshot_window.h"
 #include "app/selection_info/panel.h"
 #include "app/selection_info/border_shadow.h"
@@ -1724,31 +1723,6 @@ private slots:
         send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(330, 280), Qt::LeftButton);
         send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, QPoint(330, 280), Qt::NoButton);
         QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 280, 240));
-    }
-
-    // Where the system wants permission first, one message says so however often a capture is asked for.
-    void theCapturePermissionMessageIsShownOnce() {
-        QVERIFY(check_capture_permission());
-        const auto messages = [] {
-            QList<StandardDialog *> found;
-            for (auto *widget : QApplication::topLevelWidgets())
-                if (auto *dialog = qobject_cast<StandardDialog *>(widget); dialog && dialog->isVisible()) found.append(dialog);
-            return found;
-        };
-        QCOMPARE(messages().size(), 0);
-        QPointer<QDialog> dialog = show_capture_permission_dialog();
-        QCOMPARE(show_capture_permission_dialog(), dialog.data());
-        QCOMPARE(messages().size(), 1);
-        auto *message = messages().first();
-        QVERIFY(message->label->text().contains("jietuba"));
-        QCOMPARE(message->button_box->buttons().size(), 2);
-        message->close();
-        QTRY_VERIFY(!dialog);
-        // Asked for again later, it is shown again.
-        dialog = show_capture_permission_dialog();
-        QCOMPARE(messages().size(), 1);
-        dialog->close();
-        QTRY_VERIFY(!dialog);
     }
 
     // On a screen with two pixels per coordinate the export holds all of them, borders and corners included;

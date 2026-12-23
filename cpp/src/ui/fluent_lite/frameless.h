@@ -54,6 +54,7 @@ public:
     // Off for a window without a confirm button: QDialog makes some button of it the default all the same, and Enter
     // in an input would press that one.
     void setEnterConfirms(bool confirms) { enter_confirms_ = confirms; }
+    void setVisible(bool visible) override;
 protected:
     bool nativeEvent(const QByteArray &event_type, void *message, qintptr *result) override;
     // Lays out fully before each paint, so a fold or a resize shows no in-between frames.

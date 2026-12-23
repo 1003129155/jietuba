@@ -1,0 +1,2 @@
+NSScreenCaptureUsageDescription = "Чтобы делать снимки и записывать экран, jietuba нужен доступ к записи экрана.";
+NSLocalNetworkUsageDescription = "jietuba подключается к настроенным вами серверам перевода и хранения в локальной сети.";

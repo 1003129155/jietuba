@@ -403,7 +403,8 @@ ColorPickerDialog::ColorPickerDialog(const QColor &initial, Options options, QWi
     value_divider_ = new QFrame(value_group);
     value_divider_->setFixedWidth(1);
     alpha_edit = new LineEdit(value_group, false);
-    alpha_edit->setFixedWidth(dialog_scaled(48));
+    // The system font is wider on macOS.
+    alpha_edit->setFixedWidth(dialog_scaled(ON_MAC ? 52 : 48));
     alpha_edit->setAlignment(Qt::AlignCenter);
     alpha_edit->setValidator(new QRegularExpressionValidator(QRegularExpression(R"(\s*\d{0,3}\s*%?\s*)"), alpha_edit));
     alpha_edit->setToolTip(cp_tr("Opacity"));

@@ -813,6 +813,10 @@ Replace it?</source>
         <translation>开机自启</translation>
     </message>
     <message>
+        <source>Open at Login</source>
+        <translation>开机自启</translation>
+    </message>
+    <message>
         <source>Register in Windows startup via registry.</source>
         <translation>通过注册表注册 Windows 开机启动。</translation>
     </message>
@@ -1749,6 +1753,42 @@ Replace it?</source>
     <message><source>Unknown variable in { }.</source><translation>{ } 里的变量不存在。</translation></message>
     <message><source>The extension is added by itself.</source><translation>扩展名会自动加上，不用写。</translation></message>
     <message><source>Windows reserves this name.</source><translation>这是 Windows 保留的名称。</translation></message>
+    <message>
+        <source>Menu Bar</source>
+        <translation>菜单栏</translation>
+    </message>
+    <message>
+        <source>Start automatically when you log in to your Mac.</source>
+        <translation>登录 Mac 时自动启动。</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>系统权限</translation>
+    </message>
+    <message>
+        <source>Allowed</source>
+        <translation>已允许</translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <translation>未允许</translation>
+    </message>
+    <message>
+        <source>💡 Hint: Even with background startup, you can operate from the menu bar.</source>
+        <translation>💡 提示: 即使后台启动，也可以通过菜单栏图标操作。</translation>
+    </message>
+    <message>
+        <source>Download a model under Manage OCR Models.</source>
+        <translation>请在“管理 OCR 模型”中下载模型。</translation>
+    </message>
+    <message>
+        <source>Not set. Screen annotation also starts from the menu bar icon.</source>
+        <translation>未设置。也可以从菜单栏图标开始屏幕标注。</translation>
+    </message>
+    <message>
+        <source>This name is reserved.</source>
+        <translation>此名称是保留名称。</translation>
+    </message>
 </context>
 
 <context>
@@ -2625,31 +2665,31 @@ Replace it?</source>
         <source>System tray not available</source>
         <translation>系统托盘不可用</translation>
     </message>
-<message>
+    <message>
         <source>Finish capturing or saving before updating. The download has been kept.</source>
         <translation>请结束截图或后台保存后重试，下载结果已保留。</translation>
     </message>
-<message>
+    <message>
         <source>Finish recording or scrolling and close that window before updating. The download has been kept.</source>
         <translation>请结束录制或滚动截图并关闭相应窗口后重试，下载结果已保留。</translation>
     </message>
-<message>
+    <message>
         <source>Finish exporting before updating. The download has been kept.</source>
         <translation>请结束导出后重试，下载结果已保留。</translation>
     </message>
-<message>
+    <message>
         <source>Wait for application initialization to finish before updating.</source>
         <translation>请等待软件初始化完成后重试。</translation>
     </message>
-<message>
+    <message>
         <source>Finish saving before updating.</source>
         <translation>请结束保存后重试。</translation>
     </message>
-<message>
+    <message>
         <source>Update cancelled because the settings window was not closed.</source>
         <translation>设置窗口未关闭，已取消更新。</translation>
     </message>
-<message>
+    <message>
         <source>Settings could not be saved. Update cancelled.</source>
         <translation>设置保存失败，已取消更新。</translation>
     </message>
@@ -5157,8 +5197,16 @@ This action cannot be undone.</source>
         <translation>开机自启</translation>
     </message>
     <message>
+        <source>Open at Login</source>
+        <translation>开机自启</translation>
+    </message>
+    <message>
         <source>开机后在后台静默启动。</source>
         <translation>开机后在后台静默启动。</translation>
+    </message>
+    <message>
+        <source>Starts in the background when you log in.</source>
+        <translation>登录后在后台静默启动。</translation>
     </message>
     <message>
         <source>自动更新</source>
@@ -5441,6 +5489,46 @@ This action cannot be undone.</source>
         <source>把托盘图标从「^」里拖到任务栏上，就能一直看到它。</source>
         <translation>把托盘图标从「^」里拖到任务栏上，就能一直看到它。</translation>
     </message>
+    <message>
+        <source>打开系统设置</source>
+        <translation>打开系统设置</translation>
+    </message>
+    <message>
+        <source>✓ 已经允许</source>
+        <translation>✓ 已经允许</translation>
+    </message>
+    <message>
+        <source>还没有允许</source>
+        <translation>还没有允许</translation>
+    </message>
+    <message>
+        <source>点菜单栏里的图标，就能截图和打开设置。</source>
+        <translation>点菜单栏里的图标，就能截图和打开设置。</translation>
+    </message>
+    <message>
+        <source>游戏在前台时暂停全局快捷键和鼠标快捷键，离开游戏后恢复。菜单栏菜单里也能切换。</source>
+        <translation>游戏在前台时暂停全局快捷键和鼠标快捷键，离开游戏后恢复。菜单栏菜单里也能切换。</translation>
+    </message>
+        <message>
+            <source>系统权限</source>
+            <translation>系统权限</translation>
+        </message>
+        <message>
+            <source>截图和录屏需要录屏权限，鼠标手势和自动粘贴需要辅助功能。现在不开也可以，之后能在设置里打开。</source>
+            <translation>截图和录屏需要录屏权限，鼠标手势和自动粘贴需要辅助功能。现在不开也可以，之后能在设置里打开。</translation>
+        </message>
+        <message>
+            <source>录屏开关打开后，重新打开截图吧才生效。</source>
+            <translation>录屏开关打开后，重新打开截图吧才生效。</translation>
+        </message>
+        <message>
+            <source>重新打开截图吧</source>
+            <translation>重新打开截图吧</translation>
+        </message>
+        <message>
+            <source>无法重新打开。请退出截图吧后再打开。</source>
+            <translation>无法重新打开。请退出截图吧后再打开。</translation>
+        </message>
 </context>
 
 <!-- ========== GIF Record Toolbar ========== -->
@@ -6669,14 +6757,6 @@ Replace: move the current data there; the data already in that folder will be de
     </message>
     <message><source>Couldn't extend. Keep the page still.</source><translation>无法补截，请保持页面不动后重试。</translation></message>
     <message><source>Nothing to translate yet</source><translation>还没有可翻译的内容</translation></message>
-    <message>
-        <source>Accessibility Permission Needed</source>
-        <translation>需要辅助功能权限</translation>
-    </message>
-    <message>
-        <source>Scrolling the page for you needs the Accessibility permission. Allow jietuba in System Settings, then try again.</source>
-        <translation>替你滚动页面需要“辅助功能”权限。请在系统设置里允许 jietuba，然后再试一次。</translation>
-    </message>
 </context>
 <context>
     <name>ScreenshotWindow</name>
@@ -6791,19 +6871,19 @@ Make sure gifrecorder is installed correctly.</source>
 </context>
 <context>
     <name>UpdateDialog</name>
-<message>
+    <message>
         <source>Update Available</source>
         <translation>发现新版本</translation>
     </message>
-<message>
+    <message>
         <source>No release notes provided.</source>
         <translation>没有提供更新说明。</translation>
     </message>
-<message>
+    <message>
         <source>The application will restart after the download finishes.</source>
         <translation>下载完成后将安装更新并重启软件。</translation>
     </message>
-<message>
+    <message>
         <source>Update and Restart</source>
         <translation>一键更新并重启</translation>
     </message>
@@ -6814,50 +6894,50 @@ Make sure gifrecorder is installed correctly.</source>
 </context>
 <context>
     <name>UpdateController</name>
-<message>
+    <message>
         <source>One-click updates are available in the packaged application.</source>
         <translation>一键更新仅适用于打包版软件。</translation>
     </message>
-<message>
+    <message>
         <source>Downloading update...</source>
         <translation>正在下载更新…</translation>
     </message>
-<message>
+    <message>
         <source>Preparing to restart...</source>
         <translation>正在准备安装并重启…</translation>
     </message>
-<message>
+    <message>
         <source>Could not start installing the update.</source>
         <translation>无法开始安装更新。</translation>
     </message>
-<message>
+    <message>
         <source>Update failed: %1</source>
         <translation>更新未完成：%1</translation>
     </message>
-<message>
+    <message>
         <source>The update was not completed. The previous version and its recovery record were kept.</source>
         <translation>更新未完成，已保留旧版本和恢复记录。</translation>
     </message>
 </context>
 <context>
     <name>UpdaterProcess</name>
-<message>
+    <message>
         <source>Could not download the update. Check your network connection and try again.</source>
         <translation>无法下载更新，请检查网络连接后重试。</translation>
     </message>
-<message>
+    <message>
         <source>The latest release has no package for this edition and architecture.</source>
         <translation>最新版本没有适用于当前版本类型和架构的下载包。</translation>
     </message>
-<message>
+    <message>
         <source>The downloaded package is invalid.</source>
         <translation>下载的更新包无效。</translation>
     </message>
-<message>
+    <message>
         <source>The downloaded update does not match this installation.</source>
         <translation>下载的更新与当前安装不匹配。</translation>
     </message>
-<message>
+    <message>
         <source>Another update or recovery is already running.</source>
         <translation>已有更新或恢复正在进行。</translation>
     </message>
@@ -6865,23 +6945,23 @@ Make sure gifrecorder is installed correctly.</source>
         <source>The application did not close or its file is in use. Close it and try again.</source>
         <translation>程序未能退出或文件被占用，请关闭后重试。</translation>
     </message>
-<message>
+    <message>
         <source>No permission to write to the installation folder.</source>
         <translation>没有写入安装文件夹的权限。</translation>
     </message>
-<message>
+    <message>
         <source>The application file was changed by another program. The update was stopped.</source>
         <translation>程序文件已被其他程序修改，更新已停止。</translation>
     </message>
-<message>
+    <message>
         <source>The previous version could not be restored automatically. Its backup was kept in the .jietuba-update folder.</source>
         <translation>无法自动恢复旧版本，备份已保留在 .jietuba-update 文件夹中。</translation>
     </message>
-<message>
+    <message>
         <source>The update was cancelled.</source>
         <translation>更新已取消。</translation>
     </message>
-<message>
+    <message>
         <source>The updater stopped with an error (%1).</source>
         <translation>更新程序出错停止（%1）。</translation>
     </message>
@@ -7693,6 +7773,10 @@ Make sure gifrecorder is installed correctly.</source>
         <source>Classic (system dialog)</source>
         <translation>经典（系统对话框）</translation>
     </message>
+    <message>
+        <source>Classic (macOS dialog)</source>
+        <translation>经典（系统对话框）</translation>
+    </message>
 </context>
 <context>
     <name>SaveImageDialog</name>
@@ -7920,6 +8004,10 @@ Replace it?</source>
     <message><source>Image Size</source><translation>图片大小</translation></message>
     <message><source>A4 Portrait</source><translation>A4 纵向</translation></message>
     <message><source>A4 Landscape</source><translation>A4 横向</translation></message>
+    <message>
+        <source>This name is reserved.</source>
+        <translation>此名称是保留名称。</translation>
+    </message>
 </context>
 <context>
     <name>ClipboardWindow</name>
@@ -9301,18 +9389,58 @@ Replace it?</source>
     </message>
 </context>
 <context>
-    <name>CapturePermission</name>
+    <name>PermissionGuide</name>
     <message>
-        <source>Screen Recording Permission Needed</source>
-        <translation>需要屏幕录制权限</translation>
+        <source>jietuba needs it to take screenshots and record the screen.</source>
+        <translation>截图吧需要它来截图和录屏。</translation>
     </message>
     <message>
-        <source>Capturing needs permission to record the screen. Allow jietuba in System Settings, then open jietuba again.</source>
-        <translation>截图需要录制屏幕的权限。请在系统设置里允许 jietuba，然后重新打开 jietuba。</translation>
+        <source>jietuba needs it for mouse shortcuts, to scroll pages and to paste into other programs.</source>
+        <translation>截图吧需要它来响应鼠标手势、自动滚动页面、向其他程序粘贴。</translation>
+    </message>
+    <message>
+        <source>%1 Permission Needed</source>
+        <translation>需要“%1”权限</translation>
+    </message>
+    <message>
+        <source>In System Settings, open Privacy &amp; Security &gt; %1 and turn on jietuba.</source>
+        <translation>在系统设置里打开“隐私与安全性 &gt; %1”，打开 jietuba 的开关。</translation>
     </message>
     <message>
         <source>Open System Settings</source>
         <translation>打开系统设置</translation>
+    </message>
+    <message>
+        <source>Reopen jietuba</source>
+        <translation>重新打开</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>稍后</translation>
+    </message>
+    <message>
+        <source>✓ Allowed</source>
+        <translation>✓ 已允许</translation>
+    </message>
+    <message>
+        <source>Not allowed yet</source>
+        <translation>尚未允许</translation>
+    </message>
+    <message>
+        <source>Screen recording works after jietuba is opened again.</source>
+        <translation>录屏权限在重新打开截图吧后才生效。</translation>
+    </message>
+    <message>
+        <source>Could not reopen. Quit jietuba and open it again.</source>
+        <translation>无法重新打开。请退出截图吧后再打开。</translation>
+    </message>
+    <message>
+        <source>Screen &amp; System Audio Recording</source>
+        <translation>录屏与系统录音</translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>辅助功能</translation>
     </message>
 </context>
 

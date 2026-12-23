@@ -1,5 +1,5 @@
 #pragma once
-#include "core/input_hub.h"
+#include "core/constants.h"
 #include "ui/fluent_lite/frameless.h"
 #include <QFrame>
 #include <QLabel>
@@ -11,6 +11,7 @@ class QPushButton;
 // The welcome wizard: product setup in steps.
 namespace jietuba {
 class BasePage;
+class PermissionPage;
 class ToolSettingsManager;
 
 // One segment of the progress bar over the settings; clicking it goes to that page.
@@ -46,14 +47,16 @@ public:
     static constexpr int WINDOW_H = 620;
     // The demo stage's column, left of the settings.
     static constexpr int STAGE_W = 440;
-    // The mouse shortcut page needs global input.
-    static constexpr int PAGE_COUNT = GLOBAL_INPUT_AVAILABLE ? 5 : 4;
+    // The permission page is macOS's.
+    static constexpr int PAGE_COUNT = ON_MAC ? 6 : 5;
     explicit WelcomeWizard(ToolSettingsManager *config, QWidget *parent = nullptr);
     // Refreshes every text after a language switch (navigation and pages).
     void retranslate_ui();
     int page_count() const { return static_cast<int>(pages_.size()); }
     int current_page() const { return current_; }
     void go_to_page(int index);
+    // macOS: the page before the last, where the program was reopened from.
+    void show_permissions();
 protected:
     // The caption sits on the window background, the body on the content layer.
     void paintEvent(QPaintEvent *event) override;
@@ -75,6 +78,7 @@ private:
     void refresh_step_labels();
     // Saves every page once and marks the wizard as run.
     void save_all();
+    void reopen_on_permissions(PermissionPage *page);
     void finish();
 
     ToolSettingsManager *config_;

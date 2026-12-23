@@ -401,10 +401,14 @@ bool PreloadManager::register_entry_points() {
 bool PreloadManager::show_main_window_on_start() {
     try {
         // The first run shows the welcome wizard.
-        if (config_->is_first_run()) {
+        const bool resume = config_->get_reopen_wizard();
+        if (config_->is_first_run() || resume) {
             app_->hotkey_system->unregister_all();
+            config_->set_reopen_wizard(false);
             WelcomeWizard wizard(config_);
+            if (resume) wizard.show_permissions();
             exec_dialog(&wizard);
+            if (app_->quitting()) return false;
             app_->sync_game_mode_monitor();
             app_->update_hotkey();
             app_->setup_tray();

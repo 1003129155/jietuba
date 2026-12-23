@@ -147,7 +147,8 @@ if(WIN32)
 elseif(APPLE)
     target_link_libraries(jietuba_lib PUBLIC "-framework AppKit" "-framework CoreGraphics" "-framework Foundation" "-framework CoreFoundation"
         "-framework ScreenCaptureKit" "-framework Carbon" "-framework ApplicationServices" "-framework AVFoundation"
-        "-framework CoreMedia" "-framework CoreVideo" "-framework VideoToolbox" iconv objc)
+        "-framework CoreMedia" "-framework CoreVideo" "-framework VideoToolbox" "-framework IOKit"
+        "-framework ServiceManagement" "-framework UniformTypeIdentifiers" iconv objc)
 endif()
 if(MSVC)
     # C4828: rcc writes non-ASCII resource names into comments of generated sources.
@@ -590,6 +591,15 @@ if(BUILD_TESTING)
     target_link_libraries(jietuba_screenshot_window_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME screenshot_window COMMAND jietuba_screenshot_window_tests -o ${JIETUBA_TEST_REPORTS}/screenshot_window.txt,txt)
     set_tests_properties(screenshot_window PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    qt_add_executable(jietuba_permission_guide_tests tests/test_permission_guide.cpp)
+    target_link_libraries(jietuba_permission_guide_tests PRIVATE jietuba_lib Qt6::Test)
+    add_test(NAME permission_guide COMMAND jietuba_permission_guide_tests -o ${JIETUBA_TEST_REPORTS}/permission_guide.txt,txt)
+    set_tests_properties(permission_guide PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    if(WIN32)
+        add_test(NAME permission_guide_desktop COMMAND jietuba_permission_guide_tests -o ${JIETUBA_TEST_REPORTS}/permission_guide_desktop.txt,txt -platform windows
+                 everyButtonFitsInEveryLanguage theWizardPageFitsInEveryLanguage)
+        set_tests_properties(permission_guide_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
+    endif()
     qt_add_executable(jietuba_translation_ui_tests tests/test_translation_ui.cpp)
     target_link_libraries(jietuba_translation_ui_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME translation_ui COMMAND jietuba_translation_ui_tests -o ${JIETUBA_TEST_REPORTS}/translation_ui.txt,txt)

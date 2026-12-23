@@ -33,7 +33,7 @@ void build_general_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
                    get_dialog_scale().percent());
     // Read by choose_color, the one entry every colour control opens the picker through.
     add_combo_card(dialog, grp, FluentIcon::Palette, "Color Picker", "Used when choosing a custom color.", "_color_picker_style_combo",
-                   {{dialog->tr_text("Modern"), "modern"}, {dialog->tr_text("Classic (system dialog)"), "system"}},
+                   {{dialog->tr_text("Modern"), "modern"}, {dialog->tr_text(ON_MAC ? "Classic (macOS dialog)" : "Classic (system dialog)"), "system"}},
                    dialog->config_manager->get_color_picker_style());
 }
 }

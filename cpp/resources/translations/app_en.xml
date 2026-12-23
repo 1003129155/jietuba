@@ -814,6 +814,10 @@ Replace it?</translation>
         <translation>Launch on Startup</translation>
     </message>
     <message>
+        <source>Open at Login</source>
+        <translation>Open at Login</translation>
+    </message>
+    <message>
         <source>Register in Windows startup via registry.</source>
         <translation>Register in Windows startup via registry.</translation>
     </message>
@@ -1730,6 +1734,42 @@ Replace it?</translation>
     <message><source>Unknown variable in { }.</source><translation>Unknown variable in { }.</translation></message>
     <message><source>The extension is added by itself.</source><translation>The extension is added by itself.</translation></message>
     <message><source>Windows reserves this name.</source><translation>Windows reserves this name.</translation></message>
+    <message>
+        <source>Menu Bar</source>
+        <translation>Menu Bar</translation>
+    </message>
+    <message>
+        <source>Start automatically when you log in to your Mac.</source>
+        <translation>Start automatically when you log in to your Mac.</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>Permissions</translation>
+    </message>
+    <message>
+        <source>Allowed</source>
+        <translation>Allowed</translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <translation>Not allowed</translation>
+    </message>
+    <message>
+        <source>💡 Hint: Even with background startup, you can operate from the menu bar.</source>
+        <translation>💡 Hint: Even with background startup, you can operate from the menu bar.</translation>
+    </message>
+    <message>
+        <source>Download a model under Manage OCR Models.</source>
+        <translation>Download a model under Manage OCR Models.</translation>
+    </message>
+    <message>
+        <source>Not set. Screen annotation also starts from the menu bar icon.</source>
+        <translation>Not set. Screen annotation also starts from the menu bar icon.</translation>
+    </message>
+    <message>
+        <source>This name is reserved.</source>
+        <translation>This name is reserved.</translation>
+    </message>
 </context>
 
 <context>
@@ -2585,31 +2625,31 @@ Replace it?</translation>
         <source>System tray not available</source>
         <translation>System tray not available</translation>
     </message>
-<message>
+    <message>
         <source>Finish capturing or saving before updating. The download has been kept.</source>
         <translation>Finish capturing or saving before updating. The download has been kept.</translation>
     </message>
-<message>
+    <message>
         <source>Finish recording or scrolling and close that window before updating. The download has been kept.</source>
         <translation>Finish recording or scrolling and close that window before updating. The download has been kept.</translation>
     </message>
-<message>
+    <message>
         <source>Finish exporting before updating. The download has been kept.</source>
         <translation>Finish exporting before updating. The download has been kept.</translation>
     </message>
-<message>
+    <message>
         <source>Wait for application initialization to finish before updating.</source>
         <translation>Wait for application initialization to finish before updating.</translation>
     </message>
-<message>
+    <message>
         <source>Finish saving before updating.</source>
         <translation>Finish saving before updating.</translation>
     </message>
-<message>
+    <message>
         <source>Update cancelled because the settings window was not closed.</source>
         <translation>Update cancelled because the settings window was not closed.</translation>
     </message>
-<message>
+    <message>
         <source>Settings could not be saved. Update cancelled.</source>
         <translation>Settings could not be saved. Update cancelled.</translation>
     </message>
@@ -5071,8 +5111,16 @@ You can tweak more options in Settings anytime.</translation>
         <translation>Launch at Startup</translation>
     </message>
     <message>
+        <source>Open at Login</source>
+        <translation>Open at Login</translation>
+    </message>
+    <message>
         <source>开机后在后台静默启动。</source>
         <translation>Starts silently in the background after you sign in.</translation>
+    </message>
+    <message>
+        <source>Starts in the background when you log in.</source>
+        <translation>Starts silently in the background after you log in.</translation>
     </message>
     <message>
         <source>自动更新</source>
@@ -5375,6 +5423,46 @@ You can tweak more options in Settings anytime.</translation>
         <source>把托盘图标从「^」里拖到任务栏上，就能一直看到它。</source>
         <translation>Drag the tray icon from the ^ menu onto the taskbar to keep it in view.</translation>
     </message>
+    <message>
+        <source>打开系统设置</source>
+        <translation>Open Settings</translation>
+    </message>
+    <message>
+        <source>✓ 已经允许</source>
+        <translation>✓ Allowed</translation>
+    </message>
+    <message>
+        <source>还没有允许</source>
+        <translation>Not allowed yet</translation>
+    </message>
+    <message>
+        <source>点菜单栏里的图标，就能截图和打开设置。</source>
+        <translation>Click the icon in the menu bar to take screenshots and open Settings.</translation>
+    </message>
+    <message>
+        <source>游戏在前台时暂停全局快捷键和鼠标快捷键，离开游戏后恢复。菜单栏菜单里也能切换。</source>
+        <translation>Global and mouse shortcuts pause while a game is in front and resume when you leave it. Also in the menu bar menu.</translation>
+    </message>
+        <message>
+            <source>系统权限</source>
+            <translation>System Permissions</translation>
+        </message>
+        <message>
+            <source>截图和录屏需要录屏权限，鼠标手势和自动粘贴需要辅助功能。现在不开也可以，之后能在设置里打开。</source>
+            <translation>Screenshots and recording need screen recording; mouse gestures and pasting need Accessibility. You can also turn them on later in Settings.</translation>
+        </message>
+        <message>
+            <source>录屏开关打开后，重新打开截图吧才生效。</source>
+            <translation>Screen recording takes effect after jietuba is opened again.</translation>
+        </message>
+        <message>
+            <source>重新打开截图吧</source>
+            <translation>Reopen jietuba</translation>
+        </message>
+        <message>
+            <source>无法重新打开。请退出截图吧后再打开。</source>
+            <translation>Could not reopen. Quit jietuba and open it again.</translation>
+        </message>
 </context>
 
 <!-- ========== GIF Record Toolbar ========== -->
@@ -6594,14 +6682,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>Long screenshot - window position corrected</translation>
     </message>
     <message><source>Couldn't extend. Keep the page still.</source><translation>Couldn't extend. Keep the page still.</translation></message>
-    <message>
-        <source>Accessibility Permission Needed</source>
-        <translation>Accessibility Permission Needed</translation>
-    </message>
-    <message>
-        <source>Scrolling the page for you needs the Accessibility permission. Allow jietuba in System Settings, then try again.</source>
-        <translation>Scrolling the page for you needs the Accessibility permission. Allow jietuba in System Settings, then try again.</translation>
-    </message>
 </context>
 <context>
     <name>ScreenshotWindow</name>
@@ -6723,19 +6803,19 @@ Make sure gifrecorder is installed correctly.</translation>
 </context>
 <context>
     <name>UpdateDialog</name>
-<message>
+    <message>
         <source>Update Available</source>
         <translation>Update Available</translation>
     </message>
-<message>
+    <message>
         <source>No release notes provided.</source>
         <translation>No release notes provided.</translation>
     </message>
-<message>
+    <message>
         <source>The application will restart after the download finishes.</source>
         <translation>The application will restart after the download finishes.</translation>
     </message>
-<message>
+    <message>
         <source>Update and Restart</source>
         <translation>Update and Restart</translation>
     </message>
@@ -6746,50 +6826,50 @@ Make sure gifrecorder is installed correctly.</translation>
 </context>
 <context>
     <name>UpdateController</name>
-<message>
+    <message>
         <source>One-click updates are available in the packaged application.</source>
         <translation>One-click updates are available in the packaged application.</translation>
     </message>
-<message>
+    <message>
         <source>Downloading update...</source>
         <translation>Downloading update...</translation>
     </message>
-<message>
+    <message>
         <source>Preparing to restart...</source>
         <translation>Preparing to restart...</translation>
     </message>
-<message>
+    <message>
         <source>Could not start installing the update.</source>
         <translation>Could not start installing the update.</translation>
     </message>
-<message>
+    <message>
         <source>Update failed: %1</source>
         <translation>Update failed: %1</translation>
     </message>
-<message>
+    <message>
         <source>The update was not completed. The previous version and its recovery record were kept.</source>
         <translation>The update was not completed. The previous version and its recovery record were kept.</translation>
     </message>
 </context>
 <context>
     <name>UpdaterProcess</name>
-<message>
+    <message>
         <source>Could not download the update. Check your network connection and try again.</source>
         <translation>Could not download the update. Check your network connection and try again.</translation>
     </message>
-<message>
+    <message>
         <source>The latest release has no package for this edition and architecture.</source>
         <translation>The latest release has no package for this edition and architecture.</translation>
     </message>
-<message>
+    <message>
         <source>The downloaded package is invalid.</source>
         <translation>The downloaded package is invalid.</translation>
     </message>
-<message>
+    <message>
         <source>The downloaded update does not match this installation.</source>
         <translation>The downloaded update does not match this installation.</translation>
     </message>
-<message>
+    <message>
         <source>Another update or recovery is already running.</source>
         <translation>Another update or recovery is already running.</translation>
     </message>
@@ -6797,23 +6877,23 @@ Make sure gifrecorder is installed correctly.</translation>
         <source>The application did not close or its file is in use. Close it and try again.</source>
         <translation>The application did not close or its file is in use. Close it and try again.</translation>
     </message>
-<message>
+    <message>
         <source>No permission to write to the installation folder.</source>
         <translation>No permission to write to the installation folder.</translation>
     </message>
-<message>
+    <message>
         <source>The application file was changed by another program. The update was stopped.</source>
         <translation>The application file was changed by another program. The update was stopped.</translation>
     </message>
-<message>
+    <message>
         <source>The previous version could not be restored automatically. Its backup was kept in the .jietuba-update folder.</source>
         <translation>The previous version could not be restored automatically. Its backup was kept in the .jietuba-update folder.</translation>
     </message>
-<message>
+    <message>
         <source>The update was cancelled.</source>
         <translation>The update was cancelled.</translation>
     </message>
-<message>
+    <message>
         <source>The updater stopped with an error (%1).</source>
         <translation>The updater stopped with an error (%1).</translation>
     </message>
@@ -7645,6 +7725,10 @@ Make sure gifrecorder is installed correctly.</translation>
         <source>Classic (system dialog)</source>
         <translation>Classic (system dialog)</translation>
     </message>
+    <message>
+        <source>Classic (macOS dialog)</source>
+        <translation>Classic (system dialog)</translation>
+    </message>
 </context>
 <context>
     <name>SaveImageDialog</name>
@@ -7872,6 +7956,10 @@ Replace it?</translation>
     <message><source>Image Size</source><translation>Image Size</translation></message>
     <message><source>A4 Portrait</source><translation>A4 Portrait</translation></message>
     <message><source>A4 Landscape</source><translation>A4 Landscape</translation></message>
+    <message>
+        <source>This name is reserved.</source>
+        <translation>This name is reserved.</translation>
+    </message>
 </context>
 <context>
     <name>ClipboardWindow</name>
@@ -9259,18 +9347,58 @@ Replace it?</translation>
     </message>
 </context>
 <context>
-    <name>CapturePermission</name>
+    <name>PermissionGuide</name>
     <message>
-        <source>Screen Recording Permission Needed</source>
-        <translation>Screen Recording Permission Needed</translation>
+        <source>jietuba needs it to take screenshots and record the screen.</source>
+        <translation>jietuba needs it to take screenshots and record the screen.</translation>
     </message>
     <message>
-        <source>Capturing needs permission to record the screen. Allow jietuba in System Settings, then open jietuba again.</source>
-        <translation>Capturing needs permission to record the screen. Allow jietuba in System Settings, then open jietuba again.</translation>
+        <source>jietuba needs it for mouse shortcuts, to scroll pages and to paste into other programs.</source>
+        <translation>jietuba needs it for mouse shortcuts, to scroll pages and to paste into other programs.</translation>
+    </message>
+    <message>
+        <source>%1 Permission Needed</source>
+        <translation>%1 Permission Needed</translation>
+    </message>
+    <message>
+        <source>In System Settings, open Privacy &amp; Security &gt; %1 and turn on jietuba.</source>
+        <translation>In System Settings, open Privacy &amp; Security &gt; %1 and turn on jietuba.</translation>
     </message>
     <message>
         <source>Open System Settings</source>
         <translation>Open System Settings</translation>
+    </message>
+    <message>
+        <source>Reopen jietuba</source>
+        <translation>Reopen jietuba</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>Later</translation>
+    </message>
+    <message>
+        <source>✓ Allowed</source>
+        <translation>✓ Allowed</translation>
+    </message>
+    <message>
+        <source>Not allowed yet</source>
+        <translation>Not allowed yet</translation>
+    </message>
+    <message>
+        <source>Screen recording works after jietuba is opened again.</source>
+        <translation>Screen recording works after jietuba is opened again.</translation>
+    </message>
+    <message>
+        <source>Could not reopen. Quit jietuba and open it again.</source>
+        <translation>Could not reopen. Quit jietuba and open it again.</translation>
+    </message>
+    <message>
+        <source>Screen &amp; System Audio Recording</source>
+        <translation>Screen &amp; System Audio Recording</translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>Accessibility</translation>
     </message>
 </context>
 

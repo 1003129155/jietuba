@@ -1,4 +1,5 @@
 #include "app/settings_ui/components.h"
+#include "core/constants.h"
 #include "app/settings_ui/dialog.h"
 #include "app/settings_ui/file_name_card.h"
 #include "app/settings_ui/pages.h"
@@ -233,12 +234,14 @@ void build_screenshot_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
     show_suffix();
     // Writes the file path to the clipboard (CF_HDROP). Only an auto-saved capture has a path,
     // decided in deliver_screenshot; the switches are stored independently, with no UI coupling.
-    add_attr_switch_card(dialog, grp, FluentIcon::CommandPrompt, "Write File Path to Clipboard",
-                         "Lets tools that only recognize a file path (e.g. some terminal apps) paste the screenshot too. Only takes effect when the screenshot is auto-saved.",
-                         config->get_clipboard_file_reference_enabled(), "clipboard_file_reference_toggle");
+    // Only the Windows clipboard write carries the path.
+    if (!ON_MAC)
+        add_attr_switch_card(dialog, grp, FluentIcon::CommandPrompt, "Write File Path to Clipboard",
+                             "Lets tools that only recognize a file path (e.g. some terminal apps) paste the screenshot too. Only takes effect when the screenshot is auto-saved.",
+                             config->get_clipboard_file_reference_enabled(), "clipboard_file_reference_toggle");
     // The window behind Save in the capture toolbar, the pin menu and the clipboard.
     add_combo_card(dialog, grp, FluentIcon::Save, "Save Dialog", "Used when saving a screenshot, a pin or a clipboard image.", "save_dialog_style_combo",
-                   {{dialog->tr_text("Modern (with preview)"), QString("modern")}, {dialog->tr_text("Classic (system dialog)"), QString("classic")}},
+                   {{dialog->tr_text("Modern (with preview)"), QString("modern")}, {dialog->tr_text(ON_MAC ? "Classic (macOS dialog)" : "Classic (system dialog)"), QString("classic")}},
                    config->get_save_dialog_style());
     // As wide as the file names, so that the controls of the group share their edges; a switch leaves the room to its title.
     for (auto *card : grp->findChildren<SettingCard *>())

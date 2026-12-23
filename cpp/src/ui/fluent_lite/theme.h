@@ -1,5 +1,6 @@
 #pragma once
 #include "core/ui_theme.h"
+#include "core/constants.h"
 #include "ui/fluent_lite/icons.h"
 #include <QColor>
 #include <QIcon>
@@ -11,8 +12,7 @@
 class QWidget;
 
 namespace jietuba {
-// Latin text in Segoe UI; CJK falls through to the YaHei UI family.
-inline const QString FONT_FAMILY = R"("Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif)";
+inline const QString FONT_FAMILY = UI_FONT_STACK;
 // The same stack for QFont::setFamilies.
 const QStringList &FONT_FAMILIES();
 // One restrained blue-grey accent so dialogs do not drift to unrelated blues.

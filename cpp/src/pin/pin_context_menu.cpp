@@ -50,7 +50,7 @@ void PinContextMenu::show(const QPoint &global_pos, const PinMenuState &state) {
 }
 
 void PinContextMenu::setup_font(QMenu *menu) {
-    QFont menu_font("Microsoft YaHei UI", 9);
+    QFont menu_font(DEFAULT_UI_FONT_FAMILY, 9);
     if (!menu_font.exactMatch()) menu_font = QFont("Segoe UI", 9);
     menu->setFont(menu_font);
 }
@@ -63,7 +63,7 @@ QString PinContextMenu::menu_style() {
                 border: 1px solid #ccc;
                 border-radius: 4px;
                 padding: 4px;
-                font-family: %1, "Yu Gothic UI", sans-serif;
+                font-family: %1;
                 font-size: 9pt;
                 color: #000000;
             }
@@ -85,7 +85,7 @@ QString PinContextMenu::menu_style() {
                 background: #ddd;
                 margin: 4px 6px;
             }
-        )").arg(CSS_FONT_FAMILY_UI, tc);
+        )").arg(CSS_FONT_FAMILY_UI + CSS_MENU_FALLBACKS, tc);
 }
 
 void PinContextMenu::add_menu_items(QMenu *menu, const PinMenuState &state) {
@@ -127,12 +127,12 @@ void PinContextMenu::add_menu_items(QMenu *menu, const PinMenuState &state) {
             add(menu, keyed(one ? pin_tr("Copy this file") : pin_tr("Copy selected files"), "inapp_copy_pin"), [chosen] { PinFileCard::copy_files(chosen); });
             add(menu, keyed(one ? pin_tr("Copy this file's path") : pin_tr("Copy selected file paths"), "inapp_copy_pin_text"),
                 [chosen] { PinFileCard::copy_paths(chosen); });
-            add(menu, pin_tr("Show in Explorer"), [chosen] { PinFileCard::reveal(chosen); });
+            add(menu, pin_tr(ON_MAC ? "Show in Finder" : "Show in Explorer"), [chosen] { PinFileCard::reveal(chosen); });
         } else {
             const QStringList files = win->file_card()->files();
             add(menu, pin_tr("Copy all files"), [files] { PinFileCard::copy_files(files); });
             add(menu, shortcut_text(pin_tr("Copy all file paths"), "inapp_copy_pin_text"), [files] { PinFileCard::copy_paths(files); });
-            add(menu, pin_tr("Show in Explorer"), [files] { PinFileCard::reveal(files); });
+            add(menu, pin_tr(ON_MAC ? "Show in Finder" : "Show in Explorer"), [files] { PinFileCard::reveal(files); });
         }
         menu->addSeparator();
     }

@@ -1,4 +1,6 @@
 #include "app/welcome/wizard.h"
+#include "core/platform_utils.h"
+#include "app/permission_guide.h"
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "core/ui_scale.h"
@@ -108,8 +110,10 @@ WelcomeWizard::WelcomeWizard(ToolSettingsManager *config, QWidget *parent) : Fro
     setWindowFlags(windowFlags() | Qt::MSWindowsFixedSizeDialogHint);
     setFixedSize(dialog_scaled(WINDOW_W), dialog_scaled(WINDOW_H));
     // Hotkeys are unregistered and global mouse shortcuts suspended during the wizard; the whole
-    // program is in setup, so other windows are blocked.
-    setWindowModality(Qt::ApplicationModal);
+    // program is in setup, so other windows are blocked. macOS refuses to quit a program with an
+    // application-modal window, when logging out too, so there it blocks nothing.
+    setWindowModality(ON_MAC ? Qt::WindowModal : Qt::ApplicationModal);
+    setProperty(SHOWS_DOCK_ICON, true);
     set_own_style(this, "background: transparent; border: none;");
     build_ui();
     build_pages();
@@ -224,7 +228,13 @@ void WelcomeWizard::build_pages() {
         new StoragePage(config_),
         new FinishPage(config_),
     };
-    if (GLOBAL_INPUT_AVAILABLE) pages_.insert(pages_.begin() + 2, new MouseShortcutPage(config_));
+    // Just before the last: reopening the program for the permission then loses nothing chosen.
+    if (ON_MAC) {
+        auto *page = new PermissionPage;
+        pages_.insert(pages_.end() - 1, page);
+        // Queued: the program quits, and the click must not still be on the stack.
+        connect(page, &PermissionPage::reopen_requested, this, [this, page] { reopen_on_permissions(page); }, Qt::QueuedConnection);
+    }
     for (auto *page : pages_) {
         stack_->addWidget(page);
         stage_->addWidget(page->illus_area);
@@ -304,6 +314,18 @@ void WelcomeWizard::save_all() {
         }
     }
     config_->mark_as_run();
+}
+
+void WelcomeWizard::show_permissions() { go_to_page(page_count() - 2); }
+
+// The next start shows the wizard again at this page, with what was chosen so far kept.
+void WelcomeWizard::reopen_on_permissions(PermissionPage *page) {
+    config_->set_reopen_wizard(true);
+    save_all();
+    if (reopen_program()) return;
+    config_->set_reopen_wizard(false);
+    saved_ = false;
+    page->show_reopen_failed();
 }
 
 void WelcomeWizard::finish() {

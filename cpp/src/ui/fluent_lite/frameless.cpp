@@ -192,6 +192,18 @@ bool FramelessDialog::event(QEvent *event) {
     return QDialog::event(event);
 }
 
+void FramelessDialog::setVisible(bool visible) {
+#ifdef Q_OS_MACOS
+    // Sized before its native window is created: the system reports the size at creation, and that report
+    // may arrive after the layout has given the dialog its own.
+    if (visible && !testAttribute(Qt::WA_WState_Created) && !testAttribute(Qt::WA_Resized)) {
+        adjustSize();
+        setAttribute(Qt::WA_Resized, false);
+    }
+#endif
+    QDialog::setVisible(visible);
+}
+
 void FramelessDialog::keyPressEvent(QKeyEvent *event) {
     if (enter_in_number_box(this, event)) return;
     if (!enter_confirms_ && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) return;

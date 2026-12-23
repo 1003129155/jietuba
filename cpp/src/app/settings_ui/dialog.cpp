@@ -1,4 +1,5 @@
 #include "app/settings_ui/dialog.h"
+#include "core/constants.h"
 #include "core/file_names.h"
 #include "clipboard/ui/theme/themes.h"
 #include "app/auto_update.h"
@@ -198,7 +199,7 @@ std::vector<NavItem> nav_items() {
         {"translation", FluentIcon::Language, "Translation", 4, NavigationItemPosition::TOP},
         {"saving", FluentIcon::Save, "Saving", 14, NavigationItemPosition::TOP},
         {"appearance", FluentIcon::Brush, "Interface", 3, NavigationItemPosition::TOP},
-        {"tray", FluentIcon::DockBottom, "Tray", 13, NavigationItemPosition::TOP},
+        {"tray", FluentIcon::DockBottom, ON_MAC ? "Menu Bar" : "Tray", 13, NavigationItemPosition::TOP},
         {"log", FluentIcon::History, "Log", 5, NavigationItemPosition::TOP},
         {"other", FluentIcon::Application, "Other", 6, NavigationItemPosition::TOP},
         {"about", FluentIcon::Info, "About", 8, NavigationItemPosition::BOTTOM},
@@ -227,6 +228,7 @@ SettingsDialog::SettingsDialog(ToolSettingsManager *manager, const QString &hotk
     : FrostedFramelessDialog(parent), config_manager(manager), current_hotkey(hotkey) {
     // Edits save themselves; there is nothing to confirm.
     setEnterConfirms(false);
+    setProperty(SHOWS_DOCK_ICON, true);
     // The custom title bar comes before setWindowTitle so it receives the change.
     setup_titlebar();
     setWindowTitle("jietuba");
@@ -848,7 +850,8 @@ void SettingsDialog::refresh_screen_annotation_hotkey() {
     QStringList shown;
     for (const auto &value : values)
         if (!value.isEmpty()) shown.append(format_shortcut_text(value));
-    card->setContent(shown.isEmpty() ? tr_text("Not set. Screen annotation also starts from the tray menu.")
+    card->setContent(shown.isEmpty() ? tr_text(ON_MAC ? "Not set. Screen annotation also starts from the menu bar icon."
+                                                  : "Not set. Screen annotation also starts from the tray menu.")
                                      : tr_text("Currently %1").arg(shown.join(QString::fromUtf8("  /  "))));
 }
 

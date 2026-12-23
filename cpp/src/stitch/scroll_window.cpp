@@ -1,4 +1,5 @@
 #include "stitch/scroll_window.h"
+#include "core/permissions.h"
 #include "capture/capture_service.h"
 #include "core/clipboard_utils.h"
 #include "core/i18n.h"
@@ -778,7 +779,7 @@ void ScrollCaptureWindow::toggle_auto_scroll() {
         auto_scroller_->stop();
         return;
     }
-    if (!check_wheel_permission()) { toolbar->set_auto_scrolling(false); return; }
+    if (!permissions::ensure(permissions::Kind::Accessibility)) { toolbar->set_auto_scrolling(false); return; }
     const auto center = capture_rect.center();
     // With the wheel going to the focused window, focus is on this program after the
     // toolbar click, so the captured window is brought to the foreground first.
@@ -837,24 +838,8 @@ void ScrollCaptureWindow::toggle_direction() {
     else stop_keyboard_listener();
 }
 
-bool ScrollCaptureWindow::check_wheel_permission() {
-    if (wheel_allowed()) return true;
-    static QPointer<QDialog> open;
-    if (!open) {
-        open = show_modeless_warning_dialog(
-            nullptr, tr_text("Accessibility Permission Needed"),
-            tr_text("Scrolling the page for you needs the Accessibility permission. Allow jietuba in System Settings, then try again."), false,
-            i18n_tr("Open System Settings", "CapturePermission"), [] { ask_for_wheel(); });
-        // It may lie over the page being captured.
-        set_window_exclude_from_capture(static_cast<quintptr>(open->winId()), true);
-    }
-    open->raise();
-    open->activateWindow();
-    return false;
-}
-
 void ScrollCaptureWindow::send_horizontal_scroll() {
-    if (!check_wheel_permission()) return;
+    if (!permissions::ensure(permissions::Kind::Accessibility)) return;
     // One WHEEL_DELTA to the right.
     const int amount = 1;
     inject_wheel(amount * 120, true);

@@ -1,0 +1,2 @@
+NSScreenCaptureUsageDescription = "jietuba needs to record the screen to take screenshots and screen recordings.";
+NSLocalNetworkUsageDescription = "jietuba connects to the translation and storage servers you set up on your local network.";

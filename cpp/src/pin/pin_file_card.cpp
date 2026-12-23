@@ -1,4 +1,5 @@
 #include "pin/pin_file_card.h"
+#include "core/constants.h"
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "core/theme.h"
@@ -37,7 +38,7 @@ QString pin_tr(const char *text) { return i18n_tr(text, "PinWindow"); }
 constexpr int MANY_OPENED = 15;
 
 QFont card_font(int pixel_size, bool bold = false) {
-    QFont font("Microsoft YaHei UI");
+    QFont font(DEFAULT_UI_FONT_FAMILY);
     if (!font.exactMatch()) font = QFont("Segoe UI");
     font.setPixelSize(pixel_size);
     font.setBold(bold);

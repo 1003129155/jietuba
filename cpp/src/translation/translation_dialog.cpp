@@ -1,4 +1,5 @@
 #include "translation/translation_dialog.h"
+#include "core/constants.h"
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
@@ -177,7 +178,8 @@ void SpeechButton::refresh() {
         button_->set_tooltip(tr_text("Read Aloud"));
     } else {
         button_->setEnabled(false);
-        button_->set_tooltip(tr_text("No voice installed for this language. Add one in Windows Settings > Time & language > Speech."));
+        button_->set_tooltip(tr_text(ON_MAC ? "No voice installed for this language. Add one in System Settings > Accessibility."
+                                            : "No voice installed for this language. Add one in Windows Settings > Time & language > Speech."));
     }
 }
 
@@ -220,7 +222,7 @@ void TranslateButton::paintEvent(QPaintEvent *) {
     painter.setBrush(QColor(color));
     painter.drawRoundedRect(QRectF(rect()), dialog_scaled(17), dialog_scaled(17));
     painter.setPen(QColor(palette_->on_accent));
-    painter.setFont(QFont("Microsoft YaHei UI", dialog_scaled(10), QFont::DemiBold));
+    painter.setFont(QFont(DEFAULT_UI_FONT_FAMILY, dialog_scaled(10), QFont::DemiBold));
     painter.drawText(rect(), Qt::AlignCenter, text());
 }
 
@@ -339,7 +341,7 @@ TranslationDialog::TranslationDialog(const QString &original_text, const QString
     setWindowTitle("jietuba");
     setMinimumSize(dialog_scaled(MINIMUM_WIDTH), dialog_scaled(MINIMUM_HEIGHT));
     resize(dialog_scaled(DEFAULT_WIDTH), dialog_scaled(DEFAULT_HEIGHT));
-    setFont(QFont("Microsoft YaHei UI", dialog_scaled(10)));
+    setFont(QFont(DEFAULT_UI_FONT_FAMILY, dialog_scaled(10)));
     setAttribute(Qt::WA_DeleteOnClose, true);
     setAttribute(Qt::WA_TranslucentBackground, true);
     setAutoFillBackground(false);

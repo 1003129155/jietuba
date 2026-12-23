@@ -813,6 +813,10 @@ Replace it?</source>
         <translation>Windows 시작 시 자동 실행</translation>
     </message>
     <message>
+        <source>Open at Login</source>
+        <translation>로그인 시 열기</translation>
+    </message>
+    <message>
         <source>Register in Windows startup via registry.</source>
         <translation>레지스트리를 통해 Windows 시작 프로그램에 등록합니다.</translation>
     </message>
@@ -1789,6 +1793,42 @@ Replace it?</source>
     <message><source>Unknown variable in { }.</source><translation>{ } 안의 변수가 없습니다.</translation></message>
     <message><source>The extension is added by itself.</source><translation>확장자는 자동으로 붙습니다.</translation></message>
     <message><source>Windows reserves this name.</source><translation>Windows 예약 이름입니다.</translation></message>
+    <message>
+        <source>Menu Bar</source>
+        <translation>메뉴 막대</translation>
+    </message>
+    <message>
+        <source>Start automatically when you log in to your Mac.</source>
+        <translation>Mac에 로그인할 때 자동으로 시작합니다.</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>시스템 권한</translation>
+    </message>
+    <message>
+        <source>Allowed</source>
+        <translation>허용됨</translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <translation>허용 안 됨</translation>
+    </message>
+    <message>
+        <source>💡 Hint: Even with background startup, you can operate from the menu bar.</source>
+        <translation>💡 힌트: 백그라운드로 시작해도 메뉴 막대에서 조작할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Download a model under Manage OCR Models.</source>
+        <translation>‘OCR 모델 관리’에서 모델을 다운로드하세요.</translation>
+    </message>
+    <message>
+        <source>Not set. Screen annotation also starts from the menu bar icon.</source>
+        <translation>설정되지 않았습니다. 메뉴 막대 아이콘에서도 화면 주석을 시작할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>This name is reserved.</source>
+        <translation>예약된 이름입니다.</translation>
+    </message>
 </context>
 
 <context>
@@ -2664,31 +2704,31 @@ Replace it?</source>
         <source>System tray not available</source>
         <translation>시스템 트레이를 사용할 수 없습니다</translation>
     </message>
-<message>
+    <message>
         <source>Finish capturing or saving before updating. The download has been kept.</source>
         <translation>캡처 또는 저장을 마친 후 다시 시도하세요. 다운로드는 보관되었습니다.</translation>
     </message>
-<message>
+    <message>
         <source>Finish recording or scrolling and close that window before updating. The download has been kept.</source>
         <translation>녹화 또는 스크롤 캡처를 마치고 해당 창을 닫은 후 다시 시도하세요. 다운로드는 보관되었습니다.</translation>
     </message>
-<message>
+    <message>
         <source>Finish exporting before updating. The download has been kept.</source>
         <translation>내보내기를 마친 후 다시 시도하세요. 다운로드는 보관되었습니다.</translation>
     </message>
-<message>
+    <message>
         <source>Wait for application initialization to finish before updating.</source>
         <translation>앱 초기화가 완료된 후 다시 시도하세요.</translation>
     </message>
-<message>
+    <message>
         <source>Finish saving before updating.</source>
         <translation>저장을 마친 후 다시 시도하세요.</translation>
     </message>
-<message>
+    <message>
         <source>Update cancelled because the settings window was not closed.</source>
         <translation>설정 창이 닫히지 않아 업데이트를 취소했습니다.</translation>
     </message>
-<message>
+    <message>
         <source>Settings could not be saved. Update cancelled.</source>
         <translation>설정을 저장할 수 없어 업데이트를 취소했습니다.</translation>
     </message>
@@ -5145,8 +5185,16 @@ This action cannot be undone.</source>
         <translation>Windows 시작 시 자동 실행</translation>
     </message>
     <message>
+        <source>Open at Login</source>
+        <translation>로그인 시 열기</translation>
+    </message>
+    <message>
         <source>开机后在后台静默启动。</source>
         <translation>부팅 후 백그라운드에서 조용히 시작합니다.</translation>
+    </message>
+    <message>
+        <source>Starts in the background when you log in.</source>
+        <translation>로그인하면 백그라운드에서 조용히 시작됩니다.</translation>
     </message>
     <message>
         <source>自动更新</source>
@@ -5449,6 +5497,46 @@ This action cannot be undone.</source>
         <source>把托盘图标从「^」里拖到任务栏上，就能一直看到它。</source>
         <translation>트레이 아이콘을 '^'(숨겨진 아이콘 표시) 안에서 작업 표시줄로 끌어다 놓으면 항상 표시됩니다.</translation>
     </message>
+    <message>
+        <source>打开系统设置</source>
+        <translation>설정 열기</translation>
+    </message>
+    <message>
+        <source>✓ 已经允许</source>
+        <translation>✓ 허용됨</translation>
+    </message>
+    <message>
+        <source>还没有允许</source>
+        <translation>아직 허용되지 않음</translation>
+    </message>
+    <message>
+        <source>点菜单栏里的图标，就能截图和打开设置。</source>
+        <translation>메뉴 막대의 아이콘을 클릭하면 캡처하고 설정을 열 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>游戏在前台时暂停全局快捷键和鼠标快捷键，离开游戏后恢复。菜单栏菜单里也能切换。</source>
+        <translation>게임이 활성 창인 동안 전역 단축키와 마우스 단축키를 멈추고, 게임에서 나오면 다시 켭니다. 메뉴 막대 메뉴에서도 바꿀 수 있습니다.</translation>
+    </message>
+        <message>
+            <source>系统权限</source>
+            <translation>시스템 권한</translation>
+        </message>
+        <message>
+            <source>截图和录屏需要录屏权限，鼠标手势和自动粘贴需要辅助功能。现在不开也可以，之后能在设置里打开。</source>
+            <translation>캡처와 녹화에는 화면 기록, 마우스 제스처와 자동 붙여넣기에는 손쉬운 사용 권한이 필요합니다. 나중에 설정에서 켤 수도 있습니다.</translation>
+        </message>
+        <message>
+            <source>录屏开关打开后，重新打开截图吧才生效。</source>
+            <translation>화면 기록을 켠 뒤 jietuba를 다시 열어야 적용됩니다.</translation>
+        </message>
+        <message>
+            <source>重新打开截图吧</source>
+            <translation>jietuba 다시 열기</translation>
+        </message>
+        <message>
+            <source>无法重新打开。请退出截图吧后再打开。</source>
+            <translation>다시 열 수 없습니다. jietuba를 종료한 뒤 다시 여세요.</translation>
+        </message>
 </context>
 
 <!-- ========== GIF Record Toolbar ========== -->
@@ -6671,14 +6759,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>스크롤 캡처 - 창 위치를 보정했습니다</translation>
     </message>
     <message><source>Couldn't extend. Keep the page still.</source><translation>이어서 캡처하지 못했습니다. 페이지를 움직이지 않게 한 뒤 다시 시도하세요.</translation></message>
-    <message>
-        <source>Accessibility Permission Needed</source>
-        <translation>손쉬운 사용 권한이 필요합니다</translation>
-    </message>
-    <message>
-        <source>Scrolling the page for you needs the Accessibility permission. Allow jietuba in System Settings, then try again.</source>
-        <translation>페이지를 대신 스크롤하려면 손쉬운 사용 권한이 필요합니다. 시스템 설정에서 jietuba를 허용한 뒤 다시 시도해 주세요.</translation>
-    </message>
 </context>
 <context>
     <name>ScreenshotWindow</name>
@@ -6793,19 +6873,19 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
 </context>
 <context>
     <name>UpdateDialog</name>
-<message>
+    <message>
         <source>Update Available</source>
         <translation>업데이트 가능</translation>
     </message>
-<message>
+    <message>
         <source>No release notes provided.</source>
         <translation>릴리스 노트가 없습니다.</translation>
     </message>
-<message>
+    <message>
         <source>The application will restart after the download finishes.</source>
         <translation>다운로드가 완료되면 업데이트를 설치하고 앱을 다시 시작합니다.</translation>
     </message>
-<message>
+    <message>
         <source>Update and Restart</source>
         <translation>업데이트 및 재시작</translation>
     </message>
@@ -6816,50 +6896,50 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
 </context>
 <context>
     <name>UpdateController</name>
-<message>
+    <message>
         <source>One-click updates are available in the packaged application.</source>
         <translation>원클릭 업데이트는 배포 버전에서만 사용할 수 있습니다.</translation>
     </message>
-<message>
+    <message>
         <source>Downloading update...</source>
         <translation>업데이트 다운로드 중…</translation>
     </message>
-<message>
+    <message>
         <source>Preparing to restart...</source>
         <translation>설치 및 재시작 준비 중…</translation>
     </message>
-<message>
+    <message>
         <source>Could not start installing the update.</source>
         <translation>업데이트 설치를 시작하지 못했습니다.</translation>
     </message>
-<message>
+    <message>
         <source>Update failed: %1</source>
         <translation>업데이트 실패: %1</translation>
     </message>
-<message>
+    <message>
         <source>The update was not completed. The previous version and its recovery record were kept.</source>
         <translation>업데이트를 완료하지 못했습니다. 이전 버전과 복구 기록은 보존되었습니다.</translation>
     </message>
 </context>
 <context>
     <name>UpdaterProcess</name>
-<message>
+    <message>
         <source>Could not download the update. Check your network connection and try again.</source>
         <translation>업데이트를 다운로드할 수 없습니다. 네트워크 연결을 확인한 후 다시 시도하세요.</translation>
     </message>
-<message>
+    <message>
         <source>The latest release has no package for this edition and architecture.</source>
         <translation>최신 릴리스에 현재 에디션과 아키텍처용 패키지가 없습니다.</translation>
     </message>
-<message>
+    <message>
         <source>The downloaded package is invalid.</source>
         <translation>다운로드한 업데이트 패키지가 올바르지 않습니다.</translation>
     </message>
-<message>
+    <message>
         <source>The downloaded update does not match this installation.</source>
         <translation>다운로드한 업데이트가 현재 설치와 일치하지 않습니다.</translation>
     </message>
-<message>
+    <message>
         <source>Another update or recovery is already running.</source>
         <translation>다른 업데이트 또는 복구가 이미 진행 중입니다.</translation>
     </message>
@@ -6867,23 +6947,23 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <source>The application did not close or its file is in use. Close it and try again.</source>
         <translation>앱이 종료되지 않았거나 파일이 사용 중입니다. 닫은 후 다시 시도하세요.</translation>
     </message>
-<message>
+    <message>
         <source>No permission to write to the installation folder.</source>
         <translation>설치 폴더에 대한 쓰기 권한이 없습니다.</translation>
     </message>
-<message>
+    <message>
         <source>The application file was changed by another program. The update was stopped.</source>
         <translation>다른 프로그램이 앱 파일을 변경하여 업데이트를 중단했습니다.</translation>
     </message>
-<message>
+    <message>
         <source>The previous version could not be restored automatically. Its backup was kept in the .jietuba-update folder.</source>
         <translation>이전 버전을 자동으로 복원하지 못했습니다. 백업은 .jietuba-update 폴더에 보존되었습니다.</translation>
     </message>
-<message>
+    <message>
         <source>The update was cancelled.</source>
         <translation>업데이트가 취소되었습니다.</translation>
     </message>
-<message>
+    <message>
         <source>The updater stopped with an error (%1).</source>
         <translation>업데이트 프로그램이 오류로 중지되었습니다(%1).</translation>
     </message>
@@ -7695,6 +7775,10 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <source>Classic (system dialog)</source>
         <translation>클래식(시스템 대화 상자)</translation>
     </message>
+    <message>
+        <source>Classic (macOS dialog)</source>
+        <translation>클래식(시스템 대화 상자)</translation>
+    </message>
 </context>
 <context>
     <name>SaveImageDialog</name>
@@ -7922,6 +8006,10 @@ Replace it?</source>
     <message><source>Image Size</source><translation>이미지 크기</translation></message>
     <message><source>A4 Portrait</source><translation>A4 세로</translation></message>
     <message><source>A4 Landscape</source><translation>A4 가로</translation></message>
+    <message>
+        <source>This name is reserved.</source>
+        <translation>예약된 이름입니다.</translation>
+    </message>
 </context>
 <context>
     <name>ClipboardWindow</name>
@@ -9303,18 +9391,58 @@ Replace it?</source>
     </message>
 </context>
 <context>
-    <name>CapturePermission</name>
+    <name>PermissionGuide</name>
     <message>
-        <source>Screen Recording Permission Needed</source>
-        <translation>화면 기록 권한이 필요합니다</translation>
+        <source>jietuba needs it to take screenshots and record the screen.</source>
+        <translation>jietuba가 스크린샷과 화면 녹화에 사용합니다.</translation>
     </message>
     <message>
-        <source>Capturing needs permission to record the screen. Allow jietuba in System Settings, then open jietuba again.</source>
-        <translation>캡처하려면 화면 기록 권한이 필요합니다. 시스템 설정에서 jietuba를 허용한 뒤 jietuba를 다시 열어 주세요.</translation>
+        <source>jietuba needs it for mouse shortcuts, to scroll pages and to paste into other programs.</source>
+        <translation>jietuba가 마우스 제스처, 페이지 자동 스크롤, 다른 프로그램에 붙여넣기에 사용합니다.</translation>
+    </message>
+    <message>
+        <source>%1 Permission Needed</source>
+        <translation>‘%1’ 권한이 필요합니다</translation>
+    </message>
+    <message>
+        <source>In System Settings, open Privacy &amp; Security &gt; %1 and turn on jietuba.</source>
+        <translation>시스템 설정의 ‘개인정보 보호 및 보안 &gt; %1’에서 jietuba를 켜세요.</translation>
     </message>
     <message>
         <source>Open System Settings</source>
         <translation>시스템 설정 열기</translation>
+    </message>
+    <message>
+        <source>Reopen jietuba</source>
+        <translation>다시 열기</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>나중에</translation>
+    </message>
+    <message>
+        <source>✓ Allowed</source>
+        <translation>✓ 허용됨</translation>
+    </message>
+    <message>
+        <source>Not allowed yet</source>
+        <translation>아직 허용되지 않음</translation>
+    </message>
+    <message>
+        <source>Screen recording works after jietuba is opened again.</source>
+        <translation>화면 녹화는 jietuba를 다시 열어야 적용됩니다.</translation>
+    </message>
+    <message>
+        <source>Could not reopen. Quit jietuba and open it again.</source>
+        <translation>다시 열 수 없습니다. jietuba를 종료한 뒤 다시 여세요.</translation>
+    </message>
+    <message>
+        <source>Screen &amp; System Audio Recording</source>
+        <translation>화면 및 시스템 오디오 녹음</translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>손쉬운 사용</translation>
     </message>
 </context>
 

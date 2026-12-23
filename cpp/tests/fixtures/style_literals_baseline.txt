@@ -17,6 +17,7 @@
 8 app/welcome/page6_finish.cpp
 4 app/welcome/page_hotkeys.cpp
 2 app/welcome/page_mouse_shortcuts.cpp
+3 app/welcome/page_permissions.cpp
 1 app/welcome/page_storage.cpp
 4 canvas/handle_editor.cpp
 10 canvas/handle_editor.h

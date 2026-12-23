@@ -1,4 +1,7 @@
 #include "core/mac_windows.h"
+#include "core/platform_utils.h"
+#include <QApplication>
+#include <QWidget>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QPointer>
@@ -165,6 +168,15 @@ void leave_front(QWindow *window) {
     }, Qt::QueuedConnection);
 }
 
+// A Dock icon while a window that asks for one is shown. A minimized window counts as shown.
+void update_dock_icon() {
+    bool wanted = false;
+    for (const auto *widget : QApplication::topLevelWidgets())
+        wanted = wanted || (widget->isVisible() && widget->property(SHOWS_DOCK_ICON).toBool());
+    const auto policy = wanted ? NSApplicationActivationPolicyRegular : NSApplicationActivationPolicyAccessory;
+    if (NSApp.activationPolicy != policy) [NSApp setActivationPolicy:policy];
+}
+
 class WindowBehavior : public QObject {
 public:
     using QObject::QObject;
@@ -174,6 +186,8 @@ public:
         if (event->type() == QEvent::Hide) {
             end_cover(window);
             leave_front(window);
+            // Queued: another window may be about to take its place.
+            QMetaObject::invokeMethod(qGuiApp, update_dock_icon, Qt::QueuedConnection);
             return false;
         }
         window->setProperty(CAME_OVER, !NSApp.active);

@@ -815,6 +815,10 @@ Replace it?</source>
         <translation>Windows 起動時に自動で起動</translation>
     </message>
     <message>
+        <source>Open at Login</source>
+        <translation>ログイン時に開く</translation>
+    </message>
+    <message>
         <source>Register in Windows startup via registry.</source>
         <translation>レジストリに登録して、Windows 起動時に自動で起動します。</translation>
     </message>
@@ -1815,6 +1819,42 @@ Replace it?</source>
     <message><source>Unknown variable in { }.</source><translation>{ } の変数が見つかりません。</translation></message>
     <message><source>The extension is added by itself.</source><translation>拡張子は自動で付きます。</translation></message>
     <message><source>Windows reserves this name.</source><translation>Windows の予約名です。</translation></message>
+    <message>
+        <source>Menu Bar</source>
+        <translation>メニューバー</translation>
+    </message>
+    <message>
+        <source>Start automatically when you log in to your Mac.</source>
+        <translation>Mac にログインすると自動的に起動します。</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>システムの許可</translation>
+    </message>
+    <message>
+        <source>Allowed</source>
+        <translation>許可済み</translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <translation>未許可</translation>
+    </message>
+    <message>
+        <source>💡 Hint: Even with background startup, you can operate from the menu bar.</source>
+        <translation>💡 ヒント: バックグラウンドで起動しても、メニューバーから操作できます。</translation>
+    </message>
+    <message>
+        <source>Download a model under Manage OCR Models.</source>
+        <translation>「OCR モデルの管理」でモデルをダウンロードしてください。</translation>
+    </message>
+    <message>
+        <source>Not set. Screen annotation also starts from the menu bar icon.</source>
+        <translation>未設定です。メニューバーのアイコンからも画面への書き込みを開始できます。</translation>
+    </message>
+    <message>
+        <source>This name is reserved.</source>
+        <translation>予約されている名前です。</translation>
+    </message>
 </context>
 
 <context>
@@ -2692,31 +2732,31 @@ Replace it?</source>
         <source>System tray not available</source>
         <translation>システムトレイを利用できません</translation>
     </message>
-<message>
+    <message>
         <source>Finish capturing or saving before updating. The download has been kept.</source>
         <translation>撮影または保存を終了してから再試行してください。ダウンロードは保持されています。</translation>
     </message>
-<message>
+    <message>
         <source>Finish recording or scrolling and close that window before updating. The download has been kept.</source>
         <translation>録画またはスクロールキャプチャを終了し、そのウィンドウを閉じてから再試行してください。ダウンロードは保持されています。</translation>
     </message>
-<message>
+    <message>
         <source>Finish exporting before updating. The download has been kept.</source>
         <translation>書き出しを終了してから再試行してください。ダウンロードは保持されています。</translation>
     </message>
-<message>
+    <message>
         <source>Wait for application initialization to finish before updating.</source>
         <translation>アプリの初期化が完了してから再試行してください。</translation>
     </message>
-<message>
+    <message>
         <source>Finish saving before updating.</source>
         <translation>保存を終了してから再試行してください。</translation>
     </message>
-<message>
+    <message>
         <source>Update cancelled because the settings window was not closed.</source>
         <translation>設定ウィンドウが閉じられなかったため、更新をキャンセルしました。</translation>
     </message>
-<message>
+    <message>
         <source>Settings could not be saved. Update cancelled.</source>
         <translation>設定を保存できなかったため、更新をキャンセルしました。</translation>
     </message>
@@ -5157,8 +5197,16 @@ This action cannot be undone.</source>
         <translation>スタートアップ起動</translation>
     </message>
     <message>
+        <source>Open at Login</source>
+        <translation>ログイン時に開く</translation>
+    </message>
+    <message>
         <source>开机后在后台静默启动。</source>
         <translation>PC の起動後、バックグラウンドで静かに起動します。</translation>
+    </message>
+    <message>
+        <source>Starts in the background when you log in.</source>
+        <translation>ログイン後、バックグラウンドで静かに起動します。</translation>
     </message>
     <message>
         <source>自动更新</source>
@@ -5461,6 +5509,46 @@ This action cannot be undone.</source>
         <source>把托盘图标从「^」里拖到任务栏上，就能一直看到它。</source>
         <translation>トレイアイコンを「^」の中からタスクバーへドラッグすると、常に表示されます。</translation>
     </message>
+    <message>
+        <source>打开系统设置</source>
+        <translation>設定を開く</translation>
+    </message>
+    <message>
+        <source>✓ 已经允许</source>
+        <translation>✓ 許可されました</translation>
+    </message>
+    <message>
+        <source>还没有允许</source>
+        <translation>まだ許可されていません</translation>
+    </message>
+    <message>
+        <source>点菜单栏里的图标，就能截图和打开设置。</source>
+        <translation>メニューバーのアイコンをクリックすると、撮影や設定を開けます。</translation>
+    </message>
+    <message>
+        <source>游戏在前台时暂停全局快捷键和鼠标快捷键，离开游戏后恢复。菜单栏菜单里也能切换。</source>
+        <translation>ゲームが前面にある間はグローバルとマウスのショートカットを止め、離れると再開します。メニューバーのメニューでも切り替えられます。</translation>
+    </message>
+        <message>
+            <source>系统权限</source>
+            <translation>システムの許可</translation>
+        </message>
+        <message>
+            <source>截图和录屏需要录屏权限，鼠标手势和自动粘贴需要辅助功能。现在不开也可以，之后能在设置里打开。</source>
+            <translation>撮影と収録には画面収録、マウスジェスチャと自動貼り付けにはアクセシビリティの許可が必要です。後で設定から許可することもできます。</translation>
+        </message>
+        <message>
+            <source>录屏开关打开后，重新打开截图吧才生效。</source>
+            <translation>画面収録をオンにした後、jietuba を開き直すと有効になります。</translation>
+        </message>
+        <message>
+            <source>重新打开截图吧</source>
+            <translation>jietuba を開き直す</translation>
+        </message>
+        <message>
+            <source>无法重新打开。请退出截图吧后再打开。</source>
+            <translation>開き直せませんでした。jietuba を終了して、もう一度開いてください。</translation>
+        </message>
 </context>
 
 <!-- ========== GIF Record Toolbar ========== -->
@@ -6682,14 +6770,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>スクロールキャプチャ - ウィンドウ位置を補正しました</translation>
     </message>
     <message><source>Couldn't extend. Keep the page still.</source><translation>継ぎ足しできませんでした。ページを動かさずに再試行してください。</translation></message>
-    <message>
-        <source>Accessibility Permission Needed</source>
-        <translation>アクセシビリティの許可が必要です</translation>
-    </message>
-    <message>
-        <source>Scrolling the page for you needs the Accessibility permission. Allow jietuba in System Settings, then try again.</source>
-        <translation>ページを自動でスクロールするにはアクセシビリティの許可が必要です。システム設定で jietuba を許可してから、もう一度お試しください。</translation>
-    </message>
 </context>
 <context>
     <name>ScreenshotWindow</name>
@@ -6804,19 +6884,19 @@ gifrecorder が正しくインストールされているか確認してくだ�
 </context>
 <context>
     <name>UpdateDialog</name>
-<message>
+    <message>
         <source>Update Available</source>
         <translation>アップデートがあります</translation>
     </message>
-<message>
+    <message>
         <source>No release notes provided.</source>
         <translation>リリースノートはありません。</translation>
     </message>
-<message>
+    <message>
         <source>The application will restart after the download finishes.</source>
         <translation>ダウンロード完了後に更新をインストールし、アプリを再起動します。</translation>
     </message>
-<message>
+    <message>
         <source>Update and Restart</source>
         <translation>更新して再起動</translation>
     </message>
@@ -6827,50 +6907,50 @@ gifrecorder が正しくインストールされているか確認してくだ�
 </context>
 <context>
     <name>UpdateController</name>
-<message>
+    <message>
         <source>One-click updates are available in the packaged application.</source>
         <translation>ワンクリック更新はパッケージ版で利用できます。</translation>
     </message>
-<message>
+    <message>
         <source>Downloading update...</source>
         <translation>更新をダウンロード中…</translation>
     </message>
-<message>
+    <message>
         <source>Preparing to restart...</source>
         <translation>インストールと再起動を準備中…</translation>
     </message>
-<message>
+    <message>
         <source>Could not start installing the update.</source>
         <translation>更新のインストールを開始できませんでした。</translation>
     </message>
-<message>
+    <message>
         <source>Update failed: %1</source>
         <translation>更新できませんでした：%1</translation>
     </message>
-<message>
+    <message>
         <source>The update was not completed. The previous version and its recovery record were kept.</source>
         <translation>更新を完了できませんでした。以前のバージョンと復元記録は保持されています。</translation>
     </message>
 </context>
 <context>
     <name>UpdaterProcess</name>
-<message>
+    <message>
         <source>Could not download the update. Check your network connection and try again.</source>
         <translation>更新をダウンロードできませんでした。ネットワーク接続を確認して再試行してください。</translation>
     </message>
-<message>
+    <message>
         <source>The latest release has no package for this edition and architecture.</source>
         <translation>最新リリースには、このエディションとアーキテクチャ用のパッケージがありません。</translation>
     </message>
-<message>
+    <message>
         <source>The downloaded package is invalid.</source>
         <translation>ダウンロードした更新パッケージが無効です。</translation>
     </message>
-<message>
+    <message>
         <source>The downloaded update does not match this installation.</source>
         <translation>ダウンロードした更新は現在のインストールと一致しません。</translation>
     </message>
-<message>
+    <message>
         <source>Another update or recovery is already running.</source>
         <translation>別の更新または復元が実行中です。</translation>
     </message>
@@ -6878,23 +6958,23 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <source>The application did not close or its file is in use. Close it and try again.</source>
         <translation>アプリが終了しないか、ファイルが使用中です。閉じてから再試行してください。</translation>
     </message>
-<message>
+    <message>
         <source>No permission to write to the installation folder.</source>
         <translation>インストールフォルダーへの書き込み権限がありません。</translation>
     </message>
-<message>
+    <message>
         <source>The application file was changed by another program. The update was stopped.</source>
         <translation>アプリのファイルが別のプログラムによって変更されたため、更新を中止しました。</translation>
     </message>
-<message>
+    <message>
         <source>The previous version could not be restored automatically. Its backup was kept in the .jietuba-update folder.</source>
         <translation>以前のバージョンを自動で復元できませんでした。バックアップは .jietuba-update フォルダーに保持されています。</translation>
     </message>
-<message>
+    <message>
         <source>The update was cancelled.</source>
         <translation>更新はキャンセルされました。</translation>
     </message>
-<message>
+    <message>
         <source>The updater stopped with an error (%1).</source>
         <translation>更新プログラムがエラーで停止しました（%1）。</translation>
     </message>
@@ -7706,6 +7786,10 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <source>Classic (system dialog)</source>
         <translation>クラシック（OS 標準）</translation>
     </message>
+    <message>
+        <source>Classic (macOS dialog)</source>
+        <translation>クラシック（OS 標準）</translation>
+    </message>
 </context>
 <context>
     <name>SaveImageDialog</name>
@@ -7933,6 +8017,10 @@ Replace it?</source>
     <message><source>Image Size</source><translation>画像サイズ</translation></message>
     <message><source>A4 Portrait</source><translation>A4 縦</translation></message>
     <message><source>A4 Landscape</source><translation>A4 横</translation></message>
+    <message>
+        <source>This name is reserved.</source>
+        <translation>予約されている名前です。</translation>
+    </message>
 </context>
 <context>
     <name>ClipboardWindow</name>
@@ -9314,18 +9402,58 @@ Replace it?</source>
     </message>
 </context>
 <context>
-    <name>CapturePermission</name>
+    <name>PermissionGuide</name>
     <message>
-        <source>Screen Recording Permission Needed</source>
-        <translation>画面収録の許可が必要です</translation>
+        <source>jietuba needs it to take screenshots and record the screen.</source>
+        <translation>jietuba は撮影と画面収録にこの許可を使います。</translation>
     </message>
     <message>
-        <source>Capturing needs permission to record the screen. Allow jietuba in System Settings, then open jietuba again.</source>
-        <translation>撮影には画面収録の許可が必要です。システム設定で jietuba を許可してから、jietuba を開き直してください。</translation>
+        <source>jietuba needs it for mouse shortcuts, to scroll pages and to paste into other programs.</source>
+        <translation>jietuba はマウスジェスチャ、ページの自動スクロール、他のアプリへの貼り付けに使います。</translation>
+    </message>
+    <message>
+        <source>%1 Permission Needed</source>
+        <translation>「%1」の許可が必要です</translation>
+    </message>
+    <message>
+        <source>In System Settings, open Privacy &amp; Security &gt; %1 and turn on jietuba.</source>
+        <translation>システム設定の「プライバシーとセキュリティ &gt; %1」で jietuba をオンにしてください。</translation>
     </message>
     <message>
         <source>Open System Settings</source>
         <translation>システム設定を開く</translation>
+    </message>
+    <message>
+        <source>Reopen jietuba</source>
+        <translation>開き直す</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>あとで</translation>
+    </message>
+    <message>
+        <source>✓ Allowed</source>
+        <translation>✓ 許可されました</translation>
+    </message>
+    <message>
+        <source>Not allowed yet</source>
+        <translation>まだ許可されていません</translation>
+    </message>
+    <message>
+        <source>Screen recording works after jietuba is opened again.</source>
+        <translation>画面収録は jietuba を開き直すと有効になります。</translation>
+    </message>
+    <message>
+        <source>Could not reopen. Quit jietuba and open it again.</source>
+        <translation>開き直せませんでした。jietuba を終了して、もう一度開いてください。</translation>
+    </message>
+    <message>
+        <source>Screen &amp; System Audio Recording</source>
+        <translation>画面収録とシステムオーディオ録音</translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>アクセシビリティ</translation>
     </message>
 </context>
 

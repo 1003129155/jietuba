@@ -1028,7 +1028,7 @@ QString SaveImageDialog::file_name_problem(const QString &name) {
     if (name.contains(invalid)) return tr_text("A file name cannot contain any of these characters: \\ / : * ? \" < > |");
     if (name.endsWith('.') || name.endsWith(' ')) return tr_text("A file name cannot end with a dot or a space.");
     static const QRegularExpression reserved(R"(^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$)", QRegularExpression::CaseInsensitiveOption);
-    if (reserved.match(name.trimmed()).hasMatch()) return tr_text("This name is reserved by Windows.");
+    if (reserved.match(name.trimmed()).hasMatch()) return tr_text(ON_MAC ? "This name is reserved." : "This name is reserved by Windows.");
     return {};
 }
 

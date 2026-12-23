@@ -815,6 +815,10 @@ Replace it?</source>
         <translation>開機自動啟動</translation>
     </message>
     <message>
+        <source>Open at Login</source>
+        <translation>開機自動啟動</translation>
+    </message>
+    <message>
         <source>Register in Windows startup via registry.</source>
         <translation>透過登錄檔註冊 Windows 開機啟動。</translation>
     </message>
@@ -1758,6 +1762,42 @@ Replace it?</source>
     <message><source>Unknown variable in { }.</source><translation>{ } 裡的變數不存在。</translation></message>
     <message><source>The extension is added by itself.</source><translation>副檔名會自動加上，不用寫。</translation></message>
     <message><source>Windows reserves this name.</source><translation>這是 Windows 保留的名稱。</translation></message>
+    <message>
+        <source>Menu Bar</source>
+        <translation>選單列</translation>
+    </message>
+    <message>
+        <source>Start automatically when you log in to your Mac.</source>
+        <translation>登入 Mac 時自動啟動。</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>系統權限</translation>
+    </message>
+    <message>
+        <source>Allowed</source>
+        <translation>已允許</translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <translation>未允許</translation>
+    </message>
+    <message>
+        <source>💡 Hint: Even with background startup, you can operate from the menu bar.</source>
+        <translation>💡 提示: 即使在背景啟動，也可以透過選單列圖示操作。</translation>
+    </message>
+    <message>
+        <source>Download a model under Manage OCR Models.</source>
+        <translation>請在「管理 OCR 模型」中下載模型。</translation>
+    </message>
+    <message>
+        <source>Not set. Screen annotation also starts from the menu bar icon.</source>
+        <translation>未設定。也可以從選單列圖示開始螢幕標註。</translation>
+    </message>
+    <message>
+        <source>This name is reserved.</source>
+        <translation>此名稱為保留名稱。</translation>
+    </message>
 </context>
 <context>
     <name>ActionTools</name>
@@ -5217,8 +5257,16 @@ This action cannot be undone.</source>
         <translation>開機自動啟動</translation>
     </message>
     <message>
+        <source>Open at Login</source>
+        <translation>開機自動啟動</translation>
+    </message>
+    <message>
         <source>开机后在后台静默启动。</source>
         <translation>開機後在背景靜默啟動。</translation>
+    </message>
+    <message>
+        <source>Starts in the background when you log in.</source>
+        <translation>登入後在背景靜默啟動。</translation>
     </message>
     <message>
         <source>自动更新</source>
@@ -5500,6 +5548,46 @@ This action cannot be undone.</source>
         <source>把托盘图标从「^」里拖到任务栏上，就能一直看到它。</source>
         <translation>把系統匣圖示從「^」裡拖到工作列上，就能一直看到它。</translation>
     </message>
+    <message>
+        <source>打开系统设置</source>
+        <translation>打開系統設定</translation>
+    </message>
+    <message>
+        <source>✓ 已经允许</source>
+        <translation>✓ 已經允許</translation>
+    </message>
+    <message>
+        <source>还没有允许</source>
+        <translation>還沒有允許</translation>
+    </message>
+    <message>
+        <source>点菜单栏里的图标，就能截图和打开设置。</source>
+        <translation>點選單列裡的圖示，就能截圖和打開設定。</translation>
+    </message>
+    <message>
+        <source>游戏在前台时暂停全局快捷键和鼠标快捷键，离开游戏后恢复。菜单栏菜单里也能切换。</source>
+        <translation>遊戲在前景時暫停全域快速鍵和滑鼠快速鍵，離開遊戲後恢復。選單列選單裡也能切換。</translation>
+    </message>
+        <message>
+            <source>系统权限</source>
+            <translation>系統權限</translation>
+        </message>
+        <message>
+            <source>截图和录屏需要录屏权限，鼠标手势和自动粘贴需要辅助功能。现在不开也可以，之后能在设置里打开。</source>
+            <translation>截圖和錄影需要螢幕錄製權限，滑鼠手勢和自動貼上需要輔助使用。現在不開也可以，之後能在設定裡打開。</translation>
+        </message>
+        <message>
+            <source>录屏开关打开后，重新打开截图吧才生效。</source>
+            <translation>螢幕錄製開關打開後，重新開啟截圖吧才會生效。</translation>
+        </message>
+        <message>
+            <source>重新打开截图吧</source>
+            <translation>重新開啟截圖吧</translation>
+        </message>
+        <message>
+            <source>无法重新打开。请退出截图吧后再打开。</source>
+            <translation>無法重新開啟。請結束截圖吧後再開啟。</translation>
+        </message>
 </context>
 <context>
     <name>GifRecordToolbar</name>
@@ -7080,14 +7168,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>長截圖 - 視窗位置已校正</translation>
     </message>
     <message><source>Couldn't extend. Keep the page still.</source><translation>無法補截，請保持頁面不動後重試。</translation></message>
-    <message>
-        <source>Accessibility Permission Needed</source>
-        <translation>需要輔助使用權限</translation>
-    </message>
-    <message>
-        <source>Scrolling the page for you needs the Accessibility permission. Allow jietuba in System Settings, then try again.</source>
-        <translation>替你捲動頁面需要「輔助使用」權限。請在系統設定中允許 jietuba，然後再試一次。</translation>
-    </message>
 </context>
 <context>
     <name>ScreenshotWindow</name>
@@ -8102,6 +8182,10 @@ Make sure gifrecorder is installed correctly.</source>
         <source>Classic (system dialog)</source>
         <translation>經典（系統對話方塊）</translation>
     </message>
+    <message>
+        <source>Classic (macOS dialog)</source>
+        <translation>經典（系統對話方塊）</translation>
+    </message>
 </context>
 <context>
     <name>SaveImageDialog</name>
@@ -8329,6 +8413,10 @@ Replace it?</source>
     <message><source>Image Size</source><translation>圖片大小</translation></message>
     <message><source>A4 Portrait</source><translation>A4 直向</translation></message>
     <message><source>A4 Landscape</source><translation>A4 橫向</translation></message>
+    <message>
+        <source>This name is reserved.</source>
+        <translation>此名稱為保留名稱。</translation>
+    </message>
 </context>
 <context>
     <name>ClipboardWindow</name>
@@ -9710,18 +9798,58 @@ Replace it?</source>
     </message>
 </context>
 <context>
-    <name>CapturePermission</name>
+    <name>PermissionGuide</name>
     <message>
-        <source>Screen Recording Permission Needed</source>
-        <translation>需要螢幕錄製權限</translation>
+        <source>jietuba needs it to take screenshots and record the screen.</source>
+        <translation>截圖吧需要它來截圖和錄影。</translation>
     </message>
     <message>
-        <source>Capturing needs permission to record the screen. Allow jietuba in System Settings, then open jietuba again.</source>
-        <translation>截圖需要錄製螢幕的權限。請在系統設定中允許 jietuba，然後重新開啟 jietuba。</translation>
+        <source>jietuba needs it for mouse shortcuts, to scroll pages and to paste into other programs.</source>
+        <translation>截圖吧需要它來回應滑鼠手勢、自動捲動頁面、向其他程式貼上。</translation>
+    </message>
+    <message>
+        <source>%1 Permission Needed</source>
+        <translation>需要「%1」權限</translation>
+    </message>
+    <message>
+        <source>In System Settings, open Privacy &amp; Security &gt; %1 and turn on jietuba.</source>
+        <translation>在系統設定裡打開「隱私權與安全性 &gt; %1」，開啟 jietuba 的開關。</translation>
     </message>
     <message>
         <source>Open System Settings</source>
         <translation>打開系統設定</translation>
+    </message>
+    <message>
+        <source>Reopen jietuba</source>
+        <translation>重新打開</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>稍後</translation>
+    </message>
+    <message>
+        <source>✓ Allowed</source>
+        <translation>✓ 已允許</translation>
+    </message>
+    <message>
+        <source>Not allowed yet</source>
+        <translation>尚未允許</translation>
+    </message>
+    <message>
+        <source>Screen recording works after jietuba is opened again.</source>
+        <translation>錄影權限在重新打開截圖吧後才生效。</translation>
+    </message>
+    <message>
+        <source>Could not reopen. Quit jietuba and open it again.</source>
+        <translation>無法重新打開。請結束截圖吧後再打開。</translation>
+    </message>
+    <message>
+        <source>Screen &amp; System Audio Recording</source>
+        <translation>螢幕與系統錄音</translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>輔助使用</translation>
     </message>
 </context>
 

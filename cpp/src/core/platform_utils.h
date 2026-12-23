@@ -74,6 +74,10 @@ bool set_window_exclude_from_capture(quintptr hwnd, bool exclude);
 // Call once, right after QApplication is created.
 void install_window_behavior();
 
+// A widget property: while a top-level window carrying it is shown, macOS lists the program in the Dock and the
+// app switcher; otherwise it lives in the menu bar alone. Set before the window shows. Windows ignores it.
+inline constexpr char SHOWS_DOCK_ICON[] = "_jietuba_shows_dock_icon";
+
 // Marks a topmost window that covers the screen for a capture. Topmost windows already cover everything on
 // Windows; macOS keeps open menus above them. Call before the window shows.
 void set_covers_screen(QWidget &window);

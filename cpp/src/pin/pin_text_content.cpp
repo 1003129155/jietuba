@@ -1,4 +1,5 @@
 #include "pin/pin_text_content.h"
+#include "core/constants.h"
 #include "pin/ocr_text_layout.h"
 #include <QAbstractTextDocumentLayout>
 #include <QCoreApplication>
@@ -28,7 +29,7 @@ const QColor TEXT_COLOR(31, 31, 31);
 constexpr int MAX_TEXT_WIDTH = 800, PAGE_MARGIN = 16;
 
 // Code keeps a fixed-pitch face; Qt's own is Courier New.
-const char RICH_STYLE[] = "code, pre, tt, kbd, samp { font-family: Consolas, 'Courier New', monospace; }";
+const QString RICH_STYLE = "code, pre, tt, kbd, samp { font-family: " + MONO_FONT_STACK + "; }";
 // A copied background stays when the page's text reads on it, a copied text color when it reads on
 // its background: text from a dark page turns dark on the white page, colored text keeps its color.
 constexpr double KEPT_BACKGROUND_CONTRAST = 4.5, KEPT_TEXT_CONTRAST = 2.0;
@@ -150,7 +151,7 @@ void tidy_rich_text(QTextDocument &document) {
 // The text laid out unwrapped; true when it keeps html's formatting. Formatting that leaves no
 // text falls back to the plain text.
 bool load_text(QTextDocument &document, const QString &text, const QString &html) {
-    QFont font("Microsoft YaHei UI");
+    QFont font(DEFAULT_UI_FONT_FAMILY);
     font.setPixelSize(PinTextContent::PIXEL_SIZE);
     document.setDefaultFont(font);
     auto option = document.defaultTextOption();

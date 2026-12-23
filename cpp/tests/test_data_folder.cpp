@@ -150,7 +150,8 @@ private slots:
                                      "app/video_record_microphone", "app/video_record_microphone_name",
                                      "app/pin_save_path", "collage/save_path", "app/recognition_save_path", "app/recognition_last_dir",
                                      "app/clipboard_save_path", "app/clipboard_last_dir", "clipboard/db_path", "app/log_dir",
-                                     "app/autostart_enabled", "app/run_as_admin", "app/has_run_before", "app/welcome_wizard_done"};
+                                     "app/autostart_enabled", "app/run_as_admin", "app/has_run_before", "app/welcome_wizard_done",
+                                     "app/reopen_wizard"};
         QCOMPARE(LOCAL_SETTING_PATHS(), expected);
         QCOMPARE(LOCAL_SETTINGS_KEY, QString("HKEY_CURRENT_USER\\Software\\Jietuba\\ToolSettings"));
     }

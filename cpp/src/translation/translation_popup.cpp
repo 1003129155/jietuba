@@ -1,4 +1,5 @@
 #include "translation/translation_popup.h"
+#include "core/constants.h"
 #include "core/i18n.h"
 #include "core/input_hub.h"
 #include "core/ui_scale.h"
@@ -37,7 +38,7 @@ TranslationPopup::TranslationPopup(QWidget *parent)
     setObjectName("translationPopup");
     setAttribute(Qt::WA_TranslucentBackground, true);
     setAttribute(Qt::WA_ShowWithoutActivating, true);
-    setFont(QFont("Microsoft YaHei UI", dialog_scaled(10)));
+    setFont(QFont(DEFAULT_UI_FONT_FAMILY, dialog_scaled(10)));
     setFixedWidth(dialog_scaled(WIDTH));
     setMinimumHeight(dialog_scaled(MIN_HEIGHT));
 
