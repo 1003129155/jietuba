@@ -8,8 +8,10 @@
 #include <QThread>
 #include <cstdio>
 #include <cstdlib>
+#ifdef Q_OS_WIN
 #include <fcntl.h>
 #include <io.h>
+#endif
 #include <iostream>
 #include <string>
 
@@ -38,7 +40,9 @@ QJsonObject release(const QString &tag) {
 
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
+#ifdef Q_OS_WIN
     _setmode(_fileno(stdout), _O_BINARY);
+#endif
     const QStringList args = app.arguments();
     const QString scenario = qEnvironmentVariable("JIETUBA_FAKE_UPDATER");
     const qsizetype at = args.indexOf("--transaction");

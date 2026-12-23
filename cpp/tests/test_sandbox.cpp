@@ -5,6 +5,7 @@
 #include "ui/motion.h"
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QtGlobal>
@@ -53,6 +54,14 @@ struct TestSandbox {
         qputenv("JIETUBA_TEST_SANDBOX", QDir::toNativeSeparators(dir->path()).toLocal8Bit());
         qputenv("LOCALAPPDATA", QDir::toNativeSeparators(root.filePath("LocalAppData")).toLocal8Bit());
         qputenv("APPDATA", QDir::toNativeSeparators(root.filePath("AppData")).toLocal8Bit());
+#ifdef Q_OS_MACOS
+        // Foundation and QDir take the home folder from these, so settings, the desktop and the other
+        // user folders are the sandbox's.
+        root.mkpath("Home/Library/Preferences");
+        const QByteArray home = QFile::encodeName(root.filePath("Home"));
+        qputenv("HOME", home);
+        qputenv("CFFIXED_USER_HOME", home);
+#endif
     }
 };
 

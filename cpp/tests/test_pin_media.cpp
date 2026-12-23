@@ -8,6 +8,7 @@
 #include "pin/pin_canvas_view.h"
 #include "pin/pin_file_card.h"
 #include "pin/pin_file_selection.h"
+#include "core/constants.h"
 #include "core/folder_drop.h"
 #include "core/i18n.h"
 #include "core/ui_scale.h"
@@ -57,13 +58,16 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#ifdef Q_OS_WIN
 #include <windows.h>
 #include <shlobj.h>
 #include <wrl/client.h>
+#endif
 
 using namespace jietuba;
 
 namespace {
+#ifdef Q_OS_WIN
 // The data Explorer drags its files with.
 Microsoft::WRL::ComPtr<IDataObject> shell_data(const QStringList &paths) {
     std::vector<PIDLIST_ABSOLUTE> items;
@@ -78,6 +82,7 @@ Microsoft::WRL::ComPtr<IDataObject> shell_data(const QStringList &paths) {
     for (auto *item : items) CoTaskMemFree(item);
     return data;
 }
+#endif
 
 const QColor PALETTE[] = {Qt::red, Qt::green, Qt::blue, Qt::white};
 
@@ -1128,6 +1133,18 @@ private slots:
         QCOMPARE(pins().size(), 1);
     }
 
+    void laterFramesKeepTheDensityOfTheFirst() {
+        auto source = load_animation(three_frames());
+        QVERIFY(source);
+        source->first_frame.setDevicePixelRatio(2);
+        auto *pin = PinManager::instance()->create_animation_pin(std::move(*source), QPoint(100, 100), config_);
+        // On macOS a pin shows one image pixel per screen pixel.
+        const qreal density = ON_MAC ? pin->devicePixelRatio() : 2.0;
+        QCOMPARE(pin->size(), (QSizeF(6, 4) / density).toSize());
+        QTRY_COMPARE_WITH_TIMEOUT(pin->base_pixmap().toImage().pixelColor(0, 0), PALETTE[1], 5000);
+        QCOMPARE(pin->base_pixmap().devicePixelRatio(), density);
+    }
+
     void copyingAnAnimationGivesItsFileAndBytes() {
         const auto original = three_frames();
         QFile file(original);
@@ -1255,7 +1272,7 @@ private slots:
         const auto global = [pin](const QPointF &scene_pos) { return pin->view->viewport()->mapToGlobal(pin->view->mapFromScene(scene_pos)); };
         int open_highlights = -1;
         auto entries = run_menu(pin, global(card.cell_rect(1).center()), "Copy this file's path", [&] { open_highlights = highlights(pin); });
-        for (const char *entry : {"Open", "Copy this file", "Copy this file's path", "Show in Explorer", "Copy image", "Save as", "Toolbar", "Hide annotations"})
+        for (const char *entry : {"Open", "Copy this file", "Copy this file's path", ON_MAC ? "Show in Finder" : "Show in Explorer", "Copy image", "Save as", "Toolbar", "Hide annotations"})
             QVERIFY2(has_entry(entries, entry), entry);
         for (const char *entry : {"Copy all files", "Copy plain text", "Translate", "Image transform", "Text selection", "Pin as text"})
             QVERIFY2(!has_entry(entries, entry), entry);
@@ -1269,7 +1286,7 @@ private slots:
         ctrl_click(0);
         ctrl_click(1);
         entries = run_menu(pin, global(card.cell_rect(1).center()), "Copy selected file paths");
-        for (const char *entry : {"Open", "Copy selected files", "Show in Explorer"}) QVERIFY2(has_entry(entries, entry), entry);
+        for (const char *entry : {"Open", "Copy selected files", ON_MAC ? "Show in Finder" : "Show in Explorer"}) QVERIFY2(has_entry(entries, entry), entry);
         QVERIFY(!has_entry(entries, "Copy this file"));
         QVERIFY(entries.contains(QString("Copy image")));
         QCOMPARE(QApplication::clipboard()->text(), QDir::toNativeSeparators(QStringList({a, b}).join('\n')));
@@ -1485,6 +1502,9 @@ private slots:
     }
 
     void aFolderOnACardTakesWhatIsDroppedOnItAsInExplorer() {
+#ifndef Q_OS_WIN
+        QSKIP("drops go through the shell's drag and drop objects");
+#else
         const HRESULT ole = OleInitialize(nullptr);
         const auto uninitialize = qScopeGuard([ole] {
             if (SUCCEEDED(ole)) OleUninitialize();
@@ -1550,6 +1570,7 @@ private slots:
         QCOMPARE(effect, DWORD(DROPEFFECT_NONE));
         QCOMPARE(pin->file_selection()->drop_target(), -1);
         target->DragLeave();
+#endif
     }
 
     // ---- Dragging content out ----
@@ -1566,8 +1587,10 @@ private slots:
         QCOMPARE(drag->supportedActions(), Qt::CopyAction);
         QVERIFY(drag->mimeData()->hasImage());
         QVERIFY(drag->mimeData()->hasFormat(DragOutMimeData::FILES_MIME));
+#ifdef Q_OS_WIN
         // A URL list would make Word insert a link instead of the picture.
         QVERIFY(!drag->mimeData()->hasUrls());
+#endif
         // The pin shrunk to fit the preview, held at the point it was grabbed.
         const QSize shown = pin->view->viewport()->size();
         const double factor = 240.0 / std::max(shown.width(), shown.height());
@@ -1667,7 +1690,7 @@ private slots:
         // Elsewhere the drag takes the image, selection or not.
         DragOutMimeData off_text(pin->prepare_drag_out(viewport_global(pin, QPoint(60, 90))).content, root);
         QVERIFY(off_text.hasImage());
-        QVERIFY(!off_text.hasText());
+        QVERIFY(!off_text.hasFormat("text/plain"));
         QVERIFY(pin->text_selection()->has_selection());
         // A Ctrl+drag on the text leaves the selection as it was.
         QDrag *drag = drag_from(pin, QPoint(60, 20), Qt::ControlModifier);

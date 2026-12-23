@@ -100,7 +100,11 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#ifdef Q_OS_WIN
 #include <windows.h>
+#else
+#include "mac_test_pasteboard.h"
+#endif
 
 using namespace jietuba;
 
@@ -143,6 +147,7 @@ void drag(ScreenshotWindow *window, const QPoint &start, const QPoint &end) {
     QApplication::processEvents();
 }
 
+#ifdef Q_OS_WIN
 // The bitmap size on the system clipboard, read back through Win32: the offscreen
 // platform's QClipboard is a separate in-process one.
 QSize clipboard_bitmap_size() {
@@ -168,6 +173,18 @@ void clear_clipboard() {
         CloseClipboard();
     }
 }
+#else
+QSize clipboard_bitmap_size() {
+    QSize size;
+    for (int attempt = 0; attempt < 20 && size.isEmpty(); ++attempt) {
+        size = mac_test::pasteboard_image_size();
+        if (size.isEmpty()) QTest::qWait(25);
+    }
+    return size;
+}
+
+void clear_clipboard() { mac_test::clear_pasteboard(); }
+#endif
 
 void click(ScreenshotWindow *window, Qt::MouseButton button, const QPoint &pos = QPoint(30, 30)) {
     send_mouse(window, QEvent::MouseButtonPress, button, pos, button);
@@ -732,20 +749,28 @@ private slots:
     // Windows paints the thread's current cursor when the window appears; left alone it is the last
     // cursor of the capture before (a tool's, on Esc), flashed for a frame.
     void theWindowShowsWithTheCaptureCursorNotTheLastOne() {
+#ifndef Q_OS_WIN
+        QSKIP("checks the Win32 cursor");
+#else
         SetCursor(LoadCursorW(nullptr, IDC_HAND));
         auto *window = open_unprocessed();
         QCOMPARE(GetCursor(), LoadCursorW(nullptr, IDC_CROSS));
         // Before the first mouse event the window's own cursor is what Qt answers a cursor request with; it
         // is the arrow unless set, which would show for a frame between two crosses.
         QCOMPARE(window->windowHandle()->cursor().shape(), Qt::CrossCursor);
+#endif
     }
 
     void theFullscreenCrosshairShowsWithNoSystemCursor() {
+#ifndef Q_OS_WIN
+        QSKIP("checks the Win32 cursor");
+#else
         config_->set_app_setting("capture_fullscreen_crosshair", true);
         SetCursor(LoadCursorW(nullptr, IDC_HAND));
         auto *window = open_unprocessed();
         QVERIFY(!GetCursor());
         QCOMPARE(window->windowHandle()->cursor().shape(), Qt::BlankCursor);
+#endif
     }
 
     void fullscreenCrosshairIsRebuiltPerSession() {
@@ -1827,6 +1852,9 @@ private slots:
 
     // Holding the refresh button recaptures the screens behind the selection.
     void refreshReplacesTheBackground() {
+#ifndef Q_OS_WIN
+        QSKIP("no screen to capture under the offscreen platform there");
+#endif
         auto *window = open_with_selection();
         const QImage before = window->original_image;
         QTest::mousePress(window->info_panel->btn_refresh, Qt::LeftButton);
@@ -2888,7 +2916,7 @@ private slots:
         QCOMPARE(tools->ctx.color, QColor("#ff0000"));
         QFile ready(base + ".ready");
         QVERIFY(ready.open(QIODevice::WriteOnly | QIODevice::Truncate));
-        ready.write(QByteArray::number(static_cast<qulonglong>(GetCurrentProcessId())));
+        ready.write(QByteArray::number(static_cast<qulonglong>(QCoreApplication::applicationPid())));
         ready.close();
         const auto quit = [&base] { return QFile::exists(base + ".quit"); };
         if (qEnvironmentVariable("JIETUBA_CANVAS_BENCH_LOOP") == "qwait") {

@@ -1,3 +1,4 @@
+#include "test_fonts.h"
 #include "save_dialog_answerer.h"
 #include "scripted_translation.h"
 #include "ocr/ocr_manager.h"
@@ -42,6 +43,7 @@
 #include "pin/pin_toolbar.h"
 #include "collage/collage_card.h"
 #include "collage/collage_window.h"
+#include "core/constants.h"
 #include "core/i18n.h"
 #include "pin/pin_window.h"
 #include "core/clipboard_utils.h"
@@ -102,7 +104,11 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#ifdef Q_OS_WIN
 #include <windows.h>
+#else
+#include "mac_test_pasteboard.h"
+#endif
 
 using namespace jietuba;
 namespace tl = jietuba::toolbar_layout;
@@ -219,6 +225,7 @@ QLabel *move_handle(PinClickThroughBar *bar) {
     return nullptr;
 }
 
+#ifdef Q_OS_WIN
 LONG_PTR ex_style(QWidget *widget) { return GetWindowLongPtrW(reinterpret_cast<HWND>(widget->winId()), GWL_EXSTYLE); }
 
 // Compares the screen over a window, plus a 2 px band left, right and below, with what the window
@@ -259,6 +266,7 @@ QString screen_differs_from_painting(QWidget *window) {
     }
     return {};
 }
+#endif
 
 const QString LOCKED_HINT = "Locked, right-click to unlock";
 
@@ -388,7 +396,12 @@ QStringList run_menu(const std::function<void()> &open, const QString &trigger =
 }
 
 QStringList pin_menu(PinWindow *pin, const QString &trigger = {}) {
-    return run_menu([pin] { pin->show_context_menu(pin->mapToGlobal(QPoint(10, 10))); }, trigger);
+    auto entries = run_menu([pin] { pin->show_context_menu(pin->mapToGlobal(QPoint(10, 10))); }, trigger);
+#ifdef Q_OS_MACOS
+    // The hints as this system writes them, spelled back the way the expectations are.
+    for (auto &entry : entries) entry.replace("(⇧⌘", "(CTRL+SHIFT+").replace("(⌘", "(CTRL+").replace("(Space)", "(SPACE)").replace("(⎋)", "(ESC)");
+#endif
+    return entries;
 }
 
 void press_key(PinWindow *pin, Qt::Key key, Qt::KeyboardModifiers modifiers = Qt::NoModifier) { QTest::keyClick(pin, key, modifiers); }
@@ -459,7 +472,7 @@ private:
     // The offscreen platform has no font directory; the font file is loaded once per process,
     // so a repeated run (check.ps1 -Mode Leak) does not add it again. Empty when the system has none.
     static QString yahei_family() {
-        static const int id = QFontDatabase::addApplicationFont(QDir(qEnvironmentVariable("WINDIR")).filePath("Fonts/msyh.ttc"));
+        static const int id = QFontDatabase::addApplicationFont(system_font_file("msyh.ttc"));
         return id < 0 ? QString() : QFontDatabase::applicationFontFamilies(id).value(0);
     }
 
@@ -474,7 +487,7 @@ private:
         click(pin, local, Qt::LeftButton);
     }
     static QString arial_family() {
-        static const int id = QFontDatabase::addApplicationFont(QDir(qEnvironmentVariable("WINDIR")).filePath("Fonts/arial.ttf"));
+        static const int id = QFontDatabase::addApplicationFont(system_font_file("arial.ttf"));
         return id < 0 ? QString() : QFontDatabase::applicationFontFamilies(id).value(0);
     }
 
@@ -1065,7 +1078,7 @@ private slots:
         QCOMPARE(pin_menu(first), (QStringList{"Add selected to collage (2)", "Close selected pins (2)"}));
         // A right click on another pin is about that one, and the selection stays.
         const auto entries = run_menu([other] { click(other, QPoint(100, 60), Qt::RightButton); });
-        QCOMPARE(entries.value(0), QString("Copy (CTRL+C)"));
+        QCOMPARE(entries.value(0), ON_MAC ? QString::fromUtf8("Copy (⌘C)") : QString("Copy (CTRL+C)"));
         QCOMPARE(PinSelection::instance().pins().size(), 2);
         // As the menu's Close does for one, it closes a locked pin too.
         second->set_locked(true);
@@ -1469,6 +1482,9 @@ private slots:
 
     // The real window style; offscreen windows have no handle to inspect.
     void clickThroughStyleSurvivesStayOnTopToggles() {
+#ifndef Q_OS_WIN
+        QSKIP("reads Windows window styles and order");
+#else
         if (!desktop()) QSKIP("needs -platform windows");
         auto *pin = make_pin();
         QVERIFY(!(ex_style(pin) & WS_EX_TRANSPARENT));
@@ -1481,11 +1497,15 @@ private slots:
         QVERIFY(click_through_bar(pin)->isVisible());
         pin->set_click_through(false);
         QVERIFY(!(ex_style(pin) & WS_EX_TRANSPARENT));
+#endif
     }
 
     // The pin toolbar and its panels are top-level windows; the screen shows only their own
     // rounded panel, like the capture toolbar, with no system outline or shadow around it.
     void thePinToolbarShowsNoSystemOutlineOrShadow() {
+#ifndef Q_OS_WIN
+        QSKIP("compares Windows screen pixels");
+#else
         if (!desktop()) QSKIP("needs -platform windows");
         const auto area = QGuiApplication::primaryScreen()->availableGeometry();
         QWidget backdrop(nullptr, Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
@@ -1509,6 +1529,7 @@ private slots:
         QVERIFY(panel && panel->isWindow());
         QVERIFY(QTest::qWaitForWindowExposed(panel));
         QTRY_COMPARE_WITH_TIMEOUT(screen_differs_from_painting(panel), QString(), 3000);
+#endif
     }
 
     // ---- Thumbnail mode ----
@@ -1646,10 +1667,14 @@ private slots:
         auto *upper = manager->create_pin(blue, QPoint(40, 40), config_);
         // Whether a stands above b on the real desktop; offscreen windows have no handles to order.
         const auto above = [](QWidget *a, QWidget *b) {
+#ifdef Q_OS_WIN
             for (HWND hwnd = GetTopWindow(nullptr); hwnd; hwnd = GetWindow(hwnd, GW_HWNDNEXT)) {
                 if (hwnd == reinterpret_cast<HWND>(a->winId())) return true;
                 if (hwnd == reinterpret_cast<HWND>(b->winId())) return false;
             }
+#else
+            Q_UNUSED(a); Q_UNUSED(b);
+#endif
             return false;
         };
         lower->raise();
@@ -1772,6 +1797,9 @@ private slots:
     // The pins keep their band and their order under a capture; one pinned during it goes right below
     // the capture window, still topmost, so nothing has to be put back afterwards.
     void aPinMadeDuringACaptureGoesRightBelowIt() {
+#ifndef Q_OS_WIN
+        QSKIP("reads Windows window styles and order");
+#else
         if (!desktop()) QSKIP("needs -platform windows");
         auto *manager = PinManager::instance();
         auto *lower = manager->create_pin(solid(QSize(80, 60)), QPoint(10, 20), config_);
@@ -1802,6 +1830,7 @@ private slots:
         QVERIFY(above(hwnd(upper), hwnd(lower)));
         QVERIFY(above(hwnd(late), hwnd(upper)));
         QVERIFY(!(ex_style(plain) & WS_EX_TOPMOST));
+#endif
     }
 
     // ---- Hover controls ----
@@ -2461,7 +2490,7 @@ private slots:
     void aRightClickOpensTheMenu() {
         auto *pin = make_pin();
         const auto entries = run_menu([pin] { click(pin, QPoint(100, 60), Qt::RightButton); });
-        QCOMPARE(entries.value(0), QString("Copy (CTRL+C)"));
+        QCOMPARE(entries.value(0), ON_MAC ? QString::fromUtf8("Copy (⌘C)") : QString("Copy (CTRL+C)"));
         // A right drag selects a region instead and opens no menu.
         QVERIFY(run_menu([pin] { drag(pin, QPoint(20, 20), QPoint(120, 80), Qt::RightButton); }).isEmpty());
         QVERIFY(pin->thumbnail_mode());
@@ -2764,12 +2793,20 @@ private slots:
         pin->canvas->deactivate_tool();
         press_key(pin, Qt::Key_Escape);
         QVERIFY(!pin->is_closed());
+#ifdef Q_OS_WIN
         QVERIFY(OpenClipboard(nullptr));
         EmptyClipboard();
         CloseClipboard();
+#else
+        mac_test::clear_pasteboard();
+#endif
         click(pin, QPoint(150, 100), Qt::MiddleButton);
         QVERIFY(wait_for_clipboard_writes(10.0));
+#ifdef Q_OS_WIN
         QVERIFY(IsClipboardFormatAvailable(CF_DIB));
+#else
+        QVERIFY(!mac_test::pasteboard_image_size().isEmpty());
+#endif
         // A non-modal active window leaves the keys to the pin.
         QVERIFY(activate(Qt::NonModal));
         press_key(pin, Qt::Key_Escape);
@@ -3129,7 +3166,7 @@ private slots:
         };
         // With the system's ICU, Chinese by its words, not character by character.
         QCOMPARE(words(QString::fromUtf8("今天天气很好，我们去公园散步。")),
-                 QString::fromUtf8("今天|天气|很好|，|我们|去|公园|散步|。").split('|'));
+                 QString::fromUtf8(ON_MAC ? "今天|天气|很|好|，|我们|去|公园|散步|。" : "今天|天气|很好|，|我们|去|公园|散步|。").split('|'));
         QCOMPARE(words("Hello world, it's fine"), QStringList({"Hello", " ", "world", ",", " ", "it's", " ", "fine"}));
         QCOMPARE(words(QString::fromUtf8("用Qt的QTextEdit测试abc中文")), QString::fromUtf8("用|Qt|的|QTextEdit|测试|abc|中文").split('|'));
         QCOMPARE(word_boundaries(QString()), QList<int>({0}));
@@ -3485,7 +3522,7 @@ private slots:
         const auto *document = content->document();
         // Structure and styles stay.
         QCOMPARE(format_of(document, "bold").fontWeight(), int(QFont::Bold));
-        QVERIFY(format_of(document, "code()").font().families().contains("Consolas"));
+        QVERIFY(format_of(document, "code()").font().families().contains(ON_MAC ? "Menlo" : "Consolas"));
         QVERIFY(document->find("item").block().textList());
         QVERIFY(document->find("cell").currentTable());
         // Colors that read on white stay.
@@ -4973,9 +5010,11 @@ private slots:
         config_->set_app_setting("mouse_pin_close", "middle");
         config_->set_app_setting("mouse_pin_reset", "doublemiddle");
         auto *pin = make_pin();
+        // Closing deletes it.
+        const QPointer<PinWindow> guard(pin);
         click(pin, QPoint(100, 60), Qt::MiddleButton);
-        QVERIFY(!pin->is_closed());
-        QTRY_VERIFY_WITH_TIMEOUT(pin->is_closed(), QApplication::doubleClickInterval() + 1000);
+        QVERIFY(guard && !guard->is_closed());
+        QTRY_VERIFY_WITH_TIMEOUT(!guard || guard->is_closed(), QApplication::doubleClickInterval() + 1000);
     }
 
     // With the classic dialog, saving asks for a file, starting in the folder last picked for an image, or in the save

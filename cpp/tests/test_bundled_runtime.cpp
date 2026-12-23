@@ -161,6 +161,9 @@ private slots:
     }
 
     void theFallbackIsDefaultedUnderLocalAppData() {
+#ifndef Q_OS_WIN
+        QSKIP("the app bundle carries the runtime");
+#endif
         const QString fallback = QDir::fromNativeSeparators(ppocr_models::fallback_runtime_path());
         QVERIFY(fallback.startsWith(QDir::fromNativeSeparators(qEnvironmentVariable("LOCALAPPDATA")) + "/Jietuba/runtime/"));
         QVERIFY(fallback.endsWith("/onnxruntime.dll"));

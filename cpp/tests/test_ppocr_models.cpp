@@ -268,10 +268,14 @@ private slots:
         QVERIFY(request.open(QIODevice::ReadOnly));
         const auto file = QJsonDocument::fromJson(request.readAll()).object().value("files").toArray().first().toObject();
         request.close();
-        QCOMPARE(file.value("name").toString(), QString("onnxruntime.dll"));
-        QCOMPARE(file.value("archive").toObject().value("member").toString(), QString("onnxruntime/capi/onnxruntime.dll"));
+        QCOMPARE(file.value("name").toString(), QString(ppocr_models::RUNTIME_FILE));
+        const QString member = file.value("archive").toObject().value("member").toString();
+        QVERIFY2(member.startsWith("onnxruntime/capi/") && member.contains("onnxruntime"), qPrintable(member));
+#ifdef Q_OS_WIN
+        QCOMPARE(member, QString("onnxruntime/capi/onnxruntime.dll"));
+#endif
         QVERIFY(file.value("urls").toArray().first().toString().endsWith(".whl"));
-        write_file(QDir(root_).filePath(".download-runtime/onnxruntime.dll"), file.value("size").toVariant().toLongLong());
+        write_file(QDir(root_).filePath(QString(".download-runtime/") + ppocr_models::RUNTIME_FILE), file.value("size").toVariant().toLongLong());
         runner->event("downloaded");
         runner->finish();
         QCOMPARE(finished.size(), 1);
@@ -495,7 +499,7 @@ private slots:
         downloads_->download()->set_runner(runner);
         QVERIFY(downloads_->start(ModelDownload::RUNTIME));
         const auto file = ppocr_models::runtime_entry()->value("file").toObject();
-        write_file(QDir(root_).filePath(".download-runtime/onnxruntime.dll"), file.value("size").toVariant().toLongLong());
+        write_file(QDir(root_).filePath(QString(".download-runtime/") + ppocr_models::RUNTIME_FILE), file.value("size").toVariant().toLongLong());
         runner->event("downloaded");
         runner->finish();
         PpocrModelDialog reopened(nullptr, downloads_);

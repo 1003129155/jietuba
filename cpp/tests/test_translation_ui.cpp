@@ -837,6 +837,9 @@ private slots:
         visible_popup()->hide();
         QVERIFY(controller.hotkey().owner == &controller);
 
+#ifdef Q_OS_MACOS
+        QSKIP("the hotkey reads the selection through accessibility there, not from a clipboard item");
+#endif
         // With clipboard monitoring, the copied text arrives as a clipboard item.
         controller.clipboard_monitor_available = [] { return true; };
         controller.on_clipboard_item("text", "ignored before a probe");

@@ -37,10 +37,16 @@
 #define NOMINMAX
 #endif
 #include <cstring>
+#ifdef Q_OS_WIN
 #include <windows.h>
 #include <imm.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#else
+#include "mac_test_pasteboard.h"
+// The codes set_key_sender_for_test reports; "ctrl" is the Command key outside Windows.
+constexpr unsigned char VK_CONTROL = 0x11;
+#endif
 #include <atomic>
 #include <cstdlib>
 #include <memory>
@@ -60,6 +66,7 @@ std::optional<ClipboardItem> find_item(const QString &content_type, const std::f
     return std::nullopt;
 }
 
+#ifdef Q_OS_WIN
 // Read through Win32: under the offscreen platform QClipboard is a private one, not the system's.
 QSize system_clipboard_image_size() {
     QSize size;
@@ -73,9 +80,13 @@ QSize system_clipboard_image_size() {
     CloseClipboard();
     return size;
 }
+#else
+QSize system_clipboard_image_size() { return mac_test::pasteboard_image_size(); }
+#endif
 
 // Writes text with the color picker's marker format, as the picker does through Qt.
 // Text plus one more format holding size bytes of data.
+#ifdef Q_OS_WIN
 bool write_text_with_format(const QString &text, const char *format, const void *data, size_t size) {
     if (!OpenClipboard(nullptr)) return false;
     EmptyClipboard();
@@ -91,6 +102,11 @@ bool write_text_with_format(const QString &text, const char *format, const void 
     CloseClipboard();
     return true;
 }
+#else
+bool write_text_with_format(const QString &text, const char *format, const void *data, size_t size) {
+    return mac_test::write_text_with_type(text, format, QByteArray(static_cast<const char *>(data), static_cast<qsizetype>(size)));
+}
+#endif
 
 bool write_marked_color(const QString &text) { return write_text_with_format(text, jb_clipboard_color_marker_format(), "1", 1); }
 
@@ -100,6 +116,7 @@ bool write_history_marked_text(const QString &text, const char *format, quint32 
     return write_text_with_format(text, format, &value, sizeof value);
 }
 
+#ifdef Q_OS_WIN
 QStringList system_clipboard_files() {
     QStringList files;
     if (!OpenClipboard(nullptr)) return files;
@@ -116,6 +133,9 @@ QStringList system_clipboard_files() {
     CloseClipboard();
     return files;
 }
+#else
+QStringList system_clipboard_files() { return mac_test::pasteboard_files(); }
+#endif
 
 ClipboardItem stored_image_item(qint64 id, const QString &image_id, const QString &thumbnail = {}) {
     ClipboardItem item;
@@ -239,7 +259,13 @@ private slots:
         QVERIFY(QFileInfo(path).isFile());
         QVERIFY(QFileInfo(manager().get_images_dir().value_or(QString())).isDir());
         // The backend's own default, shared with the Python version; the test sandbox moves %APPDATA%.
-        QCOMPARE(ClipboardManager::default_db_path(), QDir::toNativeSeparators(QDir(qEnvironmentVariable("APPDATA")).filePath("pyclipboard/clipboard.db")));
+#ifdef Q_OS_WIN
+        const QString default_file = "pyclipboard/clipboard.db";
+#else
+        // No older version there: the history sits with the settings.
+        const QString default_file = "Jietuba/clipboard.db";
+#endif
+        QCOMPARE(ClipboardManager::default_db_path(), QDir::toNativeSeparators(QDir(qEnvironmentVariable("APPDATA")).filePath(default_file)));
         QVERIFY(ClipboardManager::default_db_path().startsWith(QDir::toNativeSeparators(test_sandbox_dir())));
         QCOMPARE(ClipboardManager::max_stitched_pixels(), quint64(60'000'000));
         QVERIFY(add_texts({"kept"}).first() > 0);
@@ -275,9 +301,13 @@ private slots:
     // A save folder that cannot be created (an unplugged drive) still puts the capture on
     // the clipboard, only without its file path, and both parts of the delivery finish.
     void anUnwritableSaveFolderStillCopies() {
+#ifdef Q_OS_WIN
         QVERIFY(OpenClipboard(nullptr));
         EmptyClipboard();
         CloseClipboard();
+#else
+        mac_test::clear_pasteboard();
+#endif
         QFile blocker(env_.dir.filePath("blocker"));
         QVERIFY(blocker.open(QIODevice::WriteOnly));
         blocker.close();
@@ -288,10 +318,17 @@ private slots:
         QVERIFY(delivery->join(10.0));
         QVERIFY(wait_for_clipboard_writes(5.0));
         QTRY_COMPARE(system_clipboard_image_size(), QSize(12, 9));
+#ifdef Q_OS_WIN
         QVERIFY(!IsClipboardFormatAvailable(CF_HDROP));
+#else
+        QVERIFY(mac_test::pasteboard_files().isEmpty());
+#endif
     }
 
     void theFileReferenceIsAWindowsPath() {
+#ifndef Q_OS_WIN
+        QSKIP("DROPFILES is the Windows file clipboard format");
+#else
         // Save paths come from Qt with forward slashes, which some paste targets refuse in a file name.
         const QByteArray bytes = build_hdrop("C:/shots/2026/a b.png");
         const auto *header = reinterpret_cast<const DROPFILES *>(bytes.constData());
@@ -299,10 +336,14 @@ private slots:
         QVERIFY(header->fWide);
         QCOMPARE(QString::fromUtf16(reinterpret_cast<const char16_t *>(bytes.constData() + header->pFiles)), QString("C:\\shots\\2026\\a b.png"));
         QVERIFY(bytes.endsWith(QByteArray(4, '\0')));
+#endif
     }
 
     // The bitmap's rows run bottom-up after its 124-byte header, each pixel blue, green, red, alpha.
     void theBitmapRowsRunBottomUp() {
+#ifndef Q_OS_WIN
+        QSKIP("CF_DIBV5 is a Windows clipboard format");
+#else
         QImage image(2, 3, QImage::Format_ARGB32_Premultiplied);
         image.setPixel(0, 0, qRgba(10, 20, 30, 255));
         image.setPixel(1, 0, qRgba(40, 50, 60, 255));
@@ -319,6 +360,7 @@ private slots:
                                   "\x5a\x50\x46\xff\x78\x6e\x64\xff"
                                   "\x1e\x14\x0a\xff\x3c\x32\x28\xff", 24);
         QCOMPARE(bytes.mid(124), expected);
+#endif
     }
 
     void groupsAndOrderingThroughTheBackend() {
@@ -460,7 +502,11 @@ private slots:
             QTest::qWait(600);
             return copied && ClipboardManager::set_clipboard_text(plain) && QTest::qWaitFor([&] { return recorded(plain); }, 10000);
         };
+#ifdef Q_OS_WIN
         const char *private_formats[] = {"CanIncludeInClipboardHistory", "ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore"};
+#else
+        const char *private_formats[] = {"org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType", "org.nspasteboard.AutoGeneratedType"};
+#endif
         QVERIFY(!env_.config->get_clipboard_record_private());
         start_watching();
         for (const char *format : private_formats) {
@@ -494,15 +540,20 @@ private slots:
         const auto image = record_image(solid(QSize(40, 30), Qt::red));
         QVERIFY(image);
         QCOMPARE(image->display_text(), QString("40x30"));
-        // Our writes own the clipboard, so the history knows they came from this program.
+        // Our writes own the clipboard, so the history knows they came from this program; on macOS only a bundled one
+        // can name itself.
+#ifdef Q_OS_WIN
         QVERIFY2(image->source_app && image->source_app->startsWith("jietuba", Qt::CaseInsensitive), qPrintable(image->source_app.value_or("none")));
+#endif
         // The same from the background thread that delivers captures.
         const auto delivery = deliver_image_async(solid(QSize(24, 12), Qt::yellow), true);
         QVERIFY(delivery && delivery->join(10.0));
         std::optional<ClipboardItem> delivered;
         QVERIFY(QTest::qWaitFor([&] { return (delivered = find_item("image", [](const ClipboardItem &item) { return item.content == "[24x12]"; })).has_value(); }, 10000));
+#ifdef Q_OS_WIN
         QVERIFY2(delivered->source_app && delivered->source_app->startsWith("jietuba", Qt::CaseInsensitive), qPrintable(delivered->source_app.value_or("none")));
         QCOMPARE(ids_of(manager().get_history(0, 50, std::nullopt, FilterRule{QString("image"), OWN_SOURCE_APP})).size(), 2);
+#endif
 
         // Text with the color picker's marker is a color whatever it says.
         QVERIFY(write_marked_color("255, 0, 0"));
@@ -802,6 +853,9 @@ private slots:
     }
 
     void theKeysWaitForTheTargetThenComeApart() {
+#ifndef Q_OS_WIN
+        QSKIP("the key sender for tests is the Windows one");
+#endif
         struct Event {
             unsigned char vk;
             bool up;
@@ -824,6 +878,9 @@ private slots:
     }
 
     void endingACompositionKeepsTheInputMethodsState() {
+#ifndef Q_OS_WIN
+        QSKIP("uses the Windows input method context");
+#else
         const HWND edit = CreateWindowExW(0, L"EDIT", L"", WS_OVERLAPPEDWINDOW, 0, 0, 200, 80, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
         QVERIFY(edit);
         const auto destroy = qScopeGuard([edit] { DestroyWindow(edit); });
@@ -836,6 +893,7 @@ private slots:
             end_composition(reinterpret_cast<Hwnd>(edit));
             QCOMPARE(ImmGetOpenStatus(context), before);
         }
+#endif
     }
 
     void imagesStayOutOfOtherMixedPastes() {
@@ -1356,6 +1414,17 @@ private slots:
     }
 
     void theFileCheckRecognisesServersAndOfflineFiles() {
+#ifdef Q_OS_MACOS
+        const QString path = env_.dir.filePath("hazard.png");
+        QVERIFY(solid(QSize(4, 4), Qt::red).save(path, "PNG"));
+        QCOMPARE(file_hazard(path), FileHazard::None);
+        QCOMPARE(file_hazard(env_.dir.filePath("missing.png")), FileHazard::None);
+        // The automounter's folder is on every Mac and not local.
+        QCOMPARE(file_hazard("/System/Volumes/Data/home/a.png"), FileHazard::Remote);
+        QCOMPARE(file_hazard("/System/Volumes/Data/homes/a.png"), FileHazard::None);
+#elif !defined(Q_OS_WIN)
+        QSKIP("no such files here");
+#else
         QCOMPARE(file_hazard(R"(\\server\share\a.png)"), FileHazard::Remote);
         QCOMPARE(file_hazard("//server/share/a.png"), FileHazard::Remote);
         QCOMPARE(file_hazard(R"(\\?\UNC\server\share\a.png)"), FileHazard::Remote);
@@ -1370,6 +1439,7 @@ private slots:
         const auto restore = qScopeGuard([&] { SetFileAttributesW(wide.c_str(), FILE_ATTRIBUTE_NORMAL); });
         QVERIFY(SetFileAttributesW(wide.c_str(), FILE_ATTRIBUTE_OFFLINE));
         QCOMPARE(file_hazard(path), FileHazard::CloudOnly);
+#endif
     }
 };
 

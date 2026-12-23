@@ -359,6 +359,17 @@ public slots:
     void open(const QUrl &url) { urls << url; }
 };
 
+// Values that differ by platform: a shortcut the system keeps, a free function key and the screenshot default.
+#ifdef Q_OS_MACOS
+constexpr const char *RESERVED_HOTKEY = "ctrl+shift+3";
+constexpr const char *FUNCTION_HOTKEY = "f5";
+constexpr const char *SCREENSHOT_DEFAULT = "alt+win+1";
+#else
+constexpr const char *RESERVED_HOTKEY = "win+l";
+constexpr const char *FUNCTION_HOTKEY = "f11";
+constexpr const char *SCREENSHOT_DEFAULT = "ctrl+1";
+#endif
+
 class SettingsWindowTests : public QObject {
     Q_OBJECT
 private:
@@ -696,6 +707,7 @@ private slots:
     // Run as administrator sits under autostart and hides with it. Without elevation it is the same
     // plain switch: applying goes through UAC, and turning it on hands off to the elevated instance.
     void runAsAdminCardFollowsElevation() {
+        if (ON_MAC) QSKIP("no elevated start");
         const auto restore = qScopeGuard([this] {
             elevation::set_environment_for_test(std::nullopt, std::nullopt, std::nullopt);
             elevation::set_schtasks_runner_for_test({});
@@ -762,7 +774,7 @@ private slots:
     void storeAutostartCardShowsTheStartupTask() {
         using State = startup_task::State;
         const auto restore = qScopeGuard([this] { config_->set_autostart_enabled(true); });
-        const QString plain = settings_tr("Start automatically when you sign in to Windows.");
+        const QString plain = settings_tr(ON_MAC ? "Start automatically when you log in to your Mac." : "Start automatically when you sign in to Windows.");
         struct Case {
             State state;
             bool on, enabled;
@@ -856,12 +868,13 @@ private slots:
         dialog.refresh_external_state();
         QTRY_VERIFY(card->isChecked());
         QVERIFY(card->isEnabled());
-        QCOMPARE(card->contentLabel->text(), settings_tr("Start automatically when you sign in to Windows."));
+        QCOMPARE(card->contentLabel->text(), settings_tr(ON_MAC ? "Start automatically when you log in to your Mac." : "Start automatically when you sign in to Windows."));
         QCOMPARE(fake.changes(), 0);
     }
 
     // Other builds keep the Run entry and its stored switch, and never ask for the startup task.
     void portableAutostartCardKeepsTheRunEntry() {
+        if (ON_MAC) QSKIP("the system keeps the startup state there");
         FakeStartupTask fake(startup_task::State::Enabled);
         set_packaged_for_test(false);
         config_->set_autostart_enabled(false);
@@ -877,6 +890,7 @@ private slots:
 
     // Task Manager's switch shows on the other builds' card, read again when the window comes back.
     void portableAutostartCardTellsWhenTaskManagerTurnedItOff() {
+        if (ON_MAC) QSKIP("the system keeps the startup state there");
         set_packaged_for_test(false);
         set_autostart_disabled_by_system_for_test(true);
         const auto restore = qScopeGuard([] {
@@ -1088,7 +1102,7 @@ private slots:
         QVERIFY(own && group_of(text) == own && group_of(files) == own);
         auto groups = own->parentWidget()->findChildren<SettingCardGroup *>(Qt::FindDirectChildrenOnly);
         std::sort(groups.begin(), groups.end(), [](QWidget *a, QWidget *b) { return a->y() < b->y(); });
-        QCOMPARE(groups.indexOf(own), groups.size() - 3);
+        QCOMPARE(groups.indexOf(own), groups.size() - (ON_MAC ? 2 : 3));
         QVERIFY(!groups.last()->findChildren<QPushButton *>().isEmpty());
         QVERIFY(group_of(formatting) == group_of(dialog.attr_widget("pin_auto_toolbar_toggle")));
         // Stacked, one row per kind.
@@ -1174,6 +1188,7 @@ private slots:
 
     // The Explorer entry's group follows the clipboard hotkey's; its choice saves and resets with the page.
     void explorerMenuChoiceSavesAndResets() {
+        if (ON_MAC) QSKIP("no File Explorer");
         config_->set_explorer_context_menu("off");
         SettingsDialog dialog(config_, config_->get_hotkey());
         dialog.show();
@@ -1222,6 +1237,7 @@ private slots:
 
     // Windows 11 hides a registry entry under "Show more options"; the packaged build's entry is on the first level.
     void explorerMenuCardTellsWhereTheEntryIsPerBuild() {
+        if (ON_MAC) QSKIP("no File Explorer");
         const auto description = [this](bool packaged) {
             set_packaged_for_test(packaged);
             SettingsDialog dialog(config_, config_->get_hotkey());
@@ -1305,11 +1321,12 @@ private slots:
         dialog.show();
         dialog.on_nav_changed(14, "saving");
         // The number is a file_names::Kind.
-        const QStringList names = {"save_path_lbl", "filename_card_0", "filename_card_2", "screenshot_format_combo", "png_compression_combo", "save_toggle",
+        QStringList names = {"save_path_lbl", "filename_card_0", "filename_card_2", "screenshot_format_combo", "png_compression_combo", "save_toggle",
                                    "screenshot_save_original_toggle", "clipboard_file_reference_toggle", "save_dialog_style_combo",
                                    "pin_location_combo", "filename_card_1", "screenshot_pin_save_toggle", "collage_location_combo", "filename_card_6",
                                    "recording_location_combo", "filename_card_3", "filename_card_4", "recognition_location_combo", "filename_card_7",
                                    "clipboard_location_combo", "filename_card_8", "upload_default_combo", "upload_format_combo"};
+        if (ON_MAC) names.removeOne("clipboard_file_reference_toggle");
         QWidget *page = dialog.content_stack->widget(14);
         int above = -1;
         for (const auto &name : names) {
@@ -1565,6 +1582,7 @@ private slots:
     // The tray icon's left and middle click each run what the page picks: nothing, an item that runs
     // something, showing or hiding the pins, or the settings; Reset This Page brings back screenshot and nothing.
     void trayClickActionsArePickedOnThePage() {
+        if (ON_MAC) QSKIP("a click on the menu bar icon opens its menu");
         const auto restore = qScopeGuard([this] {
             config_->set_tray_click_action("screenshot");
             config_->set_tray_middle_click_action("none");
@@ -1738,9 +1756,9 @@ private slots:
         QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/collage_hotkey"));
         QVERIFY(settings_transfer::IMPORTED_KEYS().contains("app/collage_hotkey_4"));
         edits[0]->setText("ctrl+alt+j");
-        edits[2]->setText("f11");
+        edits[2]->setText(FUNCTION_HOTKEY);
         QVERIFY(dialog.apply_settings());
-        QCOMPARE(config.get_global_hotkeys("collage"), QStringList({"ctrl+alt+j", "", "f11", ""}));
+        QCOMPARE(config.get_global_hotkeys("collage"), QStringList({"ctrl+alt+j", "", FUNCTION_HOTKEY, ""}));
         settings.sync();
         QSettings reopened(settings.fileName(), QSettings::IniFormat);
         QCOMPARE(ToolSettingsManager(reopened).get_global_hotkeys("collage").first(), QString("ctrl+alt+j"));
@@ -1964,7 +1982,7 @@ private slots:
             return QToolTip::isVisible() ? QToolTip::text() : QString();
         };
         QCOMPARE(tooltip_at({strip.width() - 2, strip.height() / 2}), format_shortcut_text("ctrl+alt+shift+f7") + "\n" + format_shortcut_text("ctrl+alt+shift+f8"));
-        edits[0]->setText("win+l");
+        edits[0]->setText(RESERVED_HOTKEY);
         strip.resize(strip.minimumSizeHint());
         QCOMPARE(edits[0]->status_state(), QString("error"));
         QCOMPARE(tooltip_at({2, strip.height() / 2}), edits[0]->status_icon->toolTip());
@@ -2107,7 +2125,12 @@ private slots:
         QVERIFY(!config_->get_app_setting("clipboard_take_over_win_v").toBool());
         // Reset puts Win+V back in the third clipboard slot.
         reset_page(dialog);
+#ifdef Q_OS_MACOS
+        // No Win+V there.
+        QCOMPARE(dialog.attr<HotkeyEdit>("clipboard_hotkey_edit_3")->text(), QString());
+#else
         QCOMPARE(dialog.attr<HotkeyEdit>("clipboard_hotkey_edit_3")->text(), QString("win+v"));
+#endif
         config_->set_global_hotkeys("translation", {"", "", "", ""});
         config_->set_hotkey("ctrl+alt+shift+f10");
         config_->set_global_hotkeys("clipboard", {"", "", "", ""});
@@ -2210,16 +2233,23 @@ private slots:
     void hotkeyEditorShowsHowAValueRegisters() {
         const auto tip = [](const char *text) { return i18n_tr(text, "HotkeyEdit"); };
         HotkeyEdit edit;
-        edit.setText("win+l");
+        edit.setText(RESERVED_HOTKEY);
         QCOMPARE(edit.status_state(), QString("error"));
+#ifdef Q_OS_MACOS
+        QCOMPARE(edit.status_icon->toolTip(), tip("macOS uses this shortcut. Turn it off in System Settings > Keyboard > Keyboard Shortcuts to use it here."));
+#else
         QCOMPARE(edit.status_icon->toolTip(), tip("Reserved by Windows. No app can use it."));
+#endif
         QVERIFY(!edit.validate_now());
         edit.setText("ctrl+!");
         QCOMPARE(edit.status_icon->toolTip(), tip("This key can't be used as a global hotkey."));
+#ifndef Q_OS_MACOS
+        // macOS shortcuts are never taken over.
         edit.setText("print");
         QCOMPARE(edit.status_state(), QString("ok"));
         QVERIFY(edit.taken_over());
         QCOMPARE(edit.edit->toolTip(), tip("Windows uses this shortcut too. This app takes it over while running; clear it to give it back."));
+#endif
         edit.setText("ctrl+alt+shift+home");
         QVERIFY(!edit.taken_over());
         QKeyEvent unknown(QEvent::KeyPress, Qt::Key_unknown, Qt::MetaModifier);
@@ -2276,7 +2306,11 @@ private slots:
             auto fresh = open("fresh.ini", [](QSettings &) {});
             ToolSettingsManager config(*fresh);
             config.keep_older_hotkey_defaults();
+#ifdef Q_OS_MACOS
+            QCOMPARE(hotkeys(config), QStringList({"alt+win+1", "alt+win+2", "alt+win+3", "alt+win+4", "alt+win+5"}));
+#else
             QCOMPARE(hotkeys(config), QStringList({"ctrl+1", "ctrl+2", "ctrl+3", "ctrl+4", "ctrl+5"}));
+#endif
             QVERIFY(!fresh->contains("clipboard/hotkey"));
         }
         // Run before, or any setting stored: an earlier version. What the user set stays.
@@ -2284,6 +2318,12 @@ private slots:
                  [](QSettings &s) { s.setValue("app/has_run_before", true); }, [](QSettings &s) { s.setValue("app/translation_hotkey", "f3"); }}) {
             auto older = open("older.ini", before);
             ToolSettingsManager config(*older);
+#ifdef Q_OS_MACOS
+            // No earlier macOS version: nothing is pinned to older defaults.
+            const QString translation = config.get_translation_hotkey() == "f3" ? "f3" : "alt+win+4";
+            config.keep_older_hotkey_defaults();
+            QCOMPARE(hotkeys(config), QStringList({"alt+win+1", "alt+win+2", "alt+win+3", translation, "alt+win+5"}));
+#else
             const QString translation = config.get_translation_hotkey() == "f3" ? "f3" : "";
             config.keep_older_hotkey_defaults();
             QCOMPARE(hotkeys(config), QStringList({"ctrl+1", "", "ctrl+2", translation, ""}));
@@ -2291,11 +2331,15 @@ private slots:
             older->remove("clipboard/hotkey");
             config.keep_older_hotkey_defaults();
             QCOMPARE(config.get_clipboard_hotkey(), QString("ctrl+3"));
+#endif
         }
     }
 
     // Until the third clipboard slot is saved it follows the old switch, without writing.
     void winVMigrationFollowsTheOldSwitch() {
+#ifndef Q_OS_WIN
+        QSKIP("Win+V is a Windows shortcut");
+#else
         // A repeated run (check.ps1 -Mode Leak) would find the slots the first run saved.
         QFile::remove(dir_.filePath("migration.ini"));
         QSettings settings(dir_.filePath("migration.ini"), QSettings::IniFormat);
@@ -2317,6 +2361,7 @@ private slots:
         config.set_global_hotkeys("clipboard", {"win+v", "", "", ""});
         QVERIFY(config.get_app_setting("clipboard_take_over_win_v").toBool());
         QVERIFY_THROWS_EXCEPTION(std::invalid_argument, config.set_global_hotkeys("clipboard", {"ctrl+2"}));
+#endif
     }
 
     // Off by default; saved, reloaded, imported and conflict-checked like the other actions.
@@ -3565,7 +3610,7 @@ private slots:
 
     void wizardNavigatesAcrossEveryPage() {
         WelcomeWizard wizard(config_);
-        QCOMPARE(wizard.page_count(), 5);
+        QCOMPARE(wizard.page_count(), ON_MAC ? 6 : 5);
         QCOMPARE(wizard.current_page(), 0);
         wizard.go_to_page(3);
         QCOMPARE(wizard.current_page(), 3);
@@ -3622,7 +3667,7 @@ private slots:
             capture->setText(key);
             QVERIFY(!capture->validation_error().isEmpty());
             page.save();
-            QCOMPARE(config.get_hotkey(), QString("ctrl+1"));
+            QCOMPARE(config.get_hotkey(), QString(SCREENSHOT_DEFAULT));
         }
         capture->setText("ctrl+f11");
         QVERIFY(capture->validation_error().isEmpty());
@@ -3710,7 +3755,8 @@ private slots:
         const auto editors = page.findChildren<MouseBindingEditor *>();
         QCOMPARE(editors.size(), qsizetype(QUICK_CAPTURE_ACTIONS().size()));
         const auto copy = editors[0], pin = editors[1], ocr = editors[3];
-        QCOMPARE(pin->currentData(), QString("win+dragleft"));
+        const QString gesture = ON_MAC ? "alt+win+dragleft" : "win+dragleft";
+        QCOMPARE(pin->currentData(), gesture);
         QLabel *conflict = nullptr;
         for (auto *label : page.findChildren<QLabel *>())
             if (label->styleSheet().contains("#D9534F")) conflict = label;
@@ -3723,16 +3769,16 @@ private slots:
         QCOMPARE(get_quick_capture_binding(config_, "ocr"), QString(""));
         QCOMPARE(get_quick_capture_binding(config_, "scan_code"), QString("ctrl+alt+dragright"));
         ocr->setBinding("ctrl+win+dragleft");
-        copy->setBinding("win+dragleft");
+        copy->setBinding(gesture);
         QVERIFY(conflict->text().contains(settings_tr("Pin to Screen")));
         page.save();
         QCOMPARE(get_quick_capture_binding(config_, "ocr"), QString("ctrl+win+dragleft"));
         QCOMPARE(get_quick_capture_binding(config_, "copy"), QString(""));
-        QCOMPARE(get_quick_capture_binding(config_, "pin"), QString("win+dragleft"));
+        QCOMPARE(get_quick_capture_binding(config_, "pin"), gesture);
         pin->setBinding("");
         QVERIFY(conflict->isHidden());
         page.save();
-        QCOMPARE(get_quick_capture_binding(config_, "copy"), QString("win+dragleft"));
+        QCOMPARE(get_quick_capture_binding(config_, "copy"), gesture);
         QCOMPARE(get_quick_capture_binding(config_, "pin"), QString(""));
         editors[2]->setBinding("shift+win+dragmiddle");
         editors[5]->setBinding("alt+win+dragx1");
@@ -3974,7 +4020,7 @@ private slots:
     void wizardFinishPageShowsTheStoreStartupTask() {
         using State = startup_task::State;
         const auto restore = qScopeGuard([this] { config_->set_autostart_enabled(true); });
-        const QString plain = welcome_tr("开机后在后台静默启动。");
+        const QString plain = welcome_tr(ON_MAC ? "Starts in the background when you log in." : "开机后在后台静默启动。");
         for (const State state : {State::Disabled, State::Enabled, State::DisabledByUser, State::DisabledByPolicy, State::Unavailable}) {
             FakeStartupTask fake(state);
             config_->set_autostart_enabled(!startup_task::is_on(state));
@@ -4128,7 +4174,7 @@ private slots:
         wizard.show();
         QVERIFY(QTest::qWaitForWindowExposed(&wizard));
         auto steps = wizard.findChildren<StepItem *>();
-        QCOMPARE(steps.size(), 5);
+        QCOMPARE(steps.size(), ON_MAC ? 6 : 5);
         QTest::mouseClick(steps[2], Qt::LeftButton);
         QCOMPARE(wizard.current_page(), 2);
         steps[1]->setFocus();
@@ -4387,7 +4433,7 @@ private slots:
         QVERIFY(hotkey_card);
         QVERIFY2(hotkey_card->findChildren<QLabel *>().size() > 0, "card labels");
         bool shown = false;
-        for (auto *label : hotkey_card->findChildren<QLabel *>()) shown = shown || label->text().contains("Ctrl + Alt + F9");
+        for (auto *label : hotkey_card->findChildren<QLabel *>()) shown = shown || label->text().contains(ON_MAC ? QString("⌥⌘F9") : QString("Ctrl + Alt + F9"));
         QVERIFY(shown);
         dialog.show_hotkey_row("screen_annotation_hotkey_edit");
         QCOMPARE(dialog.content_stack->currentIndex(), 0);
@@ -4399,6 +4445,9 @@ private slots:
     // choice per language next to choices for languages not installed now, preview the row's
     // current voice and style, and reset to the automatic choice.
     void readAloudVoicesSaveResetAndPreview() {
+#ifndef Q_OS_WIN
+        QSKIP("the system lists the voices there, not the registry");
+#endif
         const QString root = QString("HKEY_CURRENT_USER\\Software\\jietuba_tests\\settings_speech_%1").arg(QCoreApplication::applicationPid());
         const QStringList categories{root + "\\Classic", root + "\\Modern"};
         const std::tuple<QString, QString, QString, QString> tokens[] = {{categories[0], "ZhA", "Microsoft Alpha - Chinese", "804"},
@@ -4514,6 +4563,9 @@ private slots:
     }
 
     void voiceRefreshPreservesPendingEditsAndUnavailablePreferences() {
+#ifndef Q_OS_WIN
+        QSKIP("the system lists the voices there, not the registry");
+#endif
         const QString root = QString("HKEY_CURRENT_USER\\Software\\jietuba_tests\\refresh_speech_%1").arg(QCoreApplication::applicationPid());
         const QString category = root + "\\Voices";
         const QString token_a = category + "\\Tokens\\A", token_b = category + "\\Tokens\\B";
@@ -6373,14 +6425,15 @@ private slots:
 
     void excludedProgramsDialogAddsByFileNameAndRemoves() {
         QCOMPARE(ExcludedProgramsDialog::program_name(R"( C:\Apps\Foo.exe )"), QString("Foo.exe"));
-        QCOMPARE(ExcludedProgramsDialog::program_name("D:/tools/bar"), QString("bar.exe"));
+        QCOMPARE(ExcludedProgramsDialog::program_name("D:/tools/bar"), QString(ON_MAC ? "bar" : "bar.exe"));
         QCOMPARE(ExcludedProgramsDialog::program_name("tool.com"), QString("tool.com"));
         QCOMPARE(ExcludedProgramsDialog::program_name(R"(C:\Apps\)"), QString());
         // A name listed twice in different case shows once.
-        ExcludedProgramsDialog editor({"a.exe", "A.EXE", "b.exe"});
+        const QStringList names = ON_MAC ? QStringList{"a", "b", "qgis"} : QStringList{"a.exe", "b.exe", "qgis.exe"};
+        ExcludedProgramsDialog editor({names[0], names[0].toUpper(), names[1]});
         editor.setAttribute(Qt::WA_DontShowOnScreen);
         editor.show();
-        QCOMPARE(editor.programs(), (QStringList{"a.exe", "b.exe"}));
+        QCOMPARE(editor.programs(), names.first(2));
         auto *edit = editor.findChild<QLineEdit *>("excluded_program_edit");
         auto *add = editor.findChild<QPushButton *>("excluded_program_add");
         auto *empty = editor.findChild<QLabel *>("excluded_programs_empty");
@@ -6392,7 +6445,7 @@ private slots:
         QVERIFY(add->isEnabled());
         // Enter adds rather than closing the dialog.
         QTest::keyClick(edit, Qt::Key_Return);
-        QCOMPARE(editor.programs(), (QStringList{"a.exe", "b.exe", "qgis.exe"}));
+        QCOMPARE(editor.programs(), names);
         QVERIFY(edit->text().isEmpty());
         QVERIFY(editor.isVisible());
         QVERIFY(empty->isHidden());
@@ -6422,8 +6475,9 @@ private slots:
         QVERIFY(toggle->isHidden());
         combo->setCurrentIndex(SMART_SELECTION_MODES.indexOf("element"));
         QVERIFY(!card->isHidden());
-        QVERIFY(!toggle->isHidden());
+        QCOMPARE(toggle->isHidden(), ON_MAC);
         QVERIFY(toggle->isChecked());
+        const QString added = ON_MAC ? "new" : "new.exe";
         QTimer::singleShot(0, [] {
             auto *modal = QApplication::activeModalWidget();
             QVERIFY(modal);
@@ -6434,7 +6488,7 @@ private slots:
         button->click();
         toggle->setChecked(false);
         QVERIFY(dialog.apply_settings());
-        QCOMPARE(config.get_smart_selection_excluded_programs(), (QStringList{"old.exe", "new.exe"}));
+        QCOMPARE(config.get_smart_selection_excluded_programs(), (QStringList{"old.exe", added}));
         QVERIFY(!config.get_smart_selection_auto_exclude());
         QTimer::singleShot(0, [] {
             auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
@@ -6447,7 +6501,7 @@ private slots:
         QVERIFY(config.add_smart_selection_excluded_program("learned.exe"));
         toggle->setChecked(true);
         QVERIFY(dialog.apply_settings());
-        QCOMPARE(config.get_smart_selection_excluded_programs(), (QStringList{"old.exe", "new.exe", "learned.exe"}));
+        QCOMPARE(config.get_smart_selection_excluded_programs(), (QStringList{"old.exe", added, "learned.exe"}));
         // Resetting the page resets the switch and keeps the programs.
         toggle->setChecked(false);
         QVERIFY(dialog.apply_settings());
@@ -6455,7 +6509,7 @@ private slots:
         reset_page(dialog);
         QVERIFY(dialog.apply_settings());
         QVERIFY(config.get_smart_selection_auto_exclude());
-        QCOMPARE(config.get_smart_selection_excluded_programs(), (QStringList{"old.exe", "new.exe", "learned.exe"}));
+        QCOMPARE(config.get_smart_selection_excluded_programs(), (QStringList{"old.exe", added, "learned.exe"}));
     }
 
     // A new target starts from the first provider; a mistake shows beside its own field, and the link a screenshot

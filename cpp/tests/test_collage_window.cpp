@@ -68,11 +68,15 @@
 #include <QToolButton>
 #include <QToolTip>
 #include <QWheelEvent>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #include <psapi.h>
+#else
+#include <sys/resource.h>
+#endif
 
 using namespace jietuba;
 using namespace jietuba::collage;
@@ -1725,11 +1729,20 @@ private:
 private slots:
     // 画布再大，画标注、加图层、挪图、缩放都不会多出一整张画布大小的缓冲（10000 × 10000 要 381 MiB）。
     void editingAHugeCanvasTakesNoBufferOfItsSize() {
+#ifdef Q_OS_WIN
         const auto memory = [] {
             PROCESS_MEMORY_COUNTERS_EX counters{};
             GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&counters), sizeof(counters));
             return counters;
         };
+#else
+        // The peak resident size, in bytes.
+        const auto memory = [] {
+            rusage usage{};
+            getrusage(RUSAGE_SELF, &usage);
+            return quint64(usage.ru_maxrss);
+        };
+#endif
         const auto edit = [&](int edge) {
             Recorder recorder;
             auto window = make_window(recorder);
@@ -1765,7 +1778,11 @@ private slots:
         if (QTest::currentTestFailed()) return;
         const auto huge = memory();
         constexpr quint64 allowed = 64ull << 20;
+#ifdef Q_OS_WIN
         QVERIFY2(huge.PeakPagefileUsage < usual.PeakPagefileUsage + allowed, qPrintable(QString::number((huge.PeakPagefileUsage - usual.PeakPagefileUsage) >> 20)));
+#else
+        QVERIFY2(huge < usual + allowed, qPrintable(QString::number((huge - usual) >> 20)));
+#endif
     }
 
     // 事情做到一半就关窗口：不崩、不留控件，也不再交付。

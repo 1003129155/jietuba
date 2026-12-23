@@ -1,3 +1,4 @@
+#include "test_fonts.h"
 #include "canvas/handle_editor.h"
 #include "canvas/items/arrow_item.h"
 #include "canvas/items/arrow_styled_item.h"
@@ -222,7 +223,7 @@ private slots:
         settings_ = new QSettings(dir_.filePath("settings.ini"), QSettings::IniFormat, this);
         config_ = get_tool_settings_manager(settings_);
         // The offscreen platform has no font directory; text needs a real font for its geometry.
-        const int font_id = QFontDatabase::addApplicationFont(QDir(qEnvironmentVariable("WINDIR")).filePath("Fonts/arial.ttf"));
+        const int font_id = QFontDatabase::addApplicationFont(system_font_file("arial.ttf"));
         QVERIFY(font_id >= 0);
         font_family = QFontDatabase::applicationFontFamilies(font_id).value(0);
     }

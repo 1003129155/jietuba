@@ -1,4 +1,5 @@
 #include "app_version.h"
+#include "core/constants.h"
 #include "core/http_client.h"
 #include "translation/deepl_service.h"
 #include "translation/providers/amazon.h"
@@ -71,6 +72,7 @@ public:
     void queue(const Reply &reply) {
         QMutexLocker lock(&mutex_);
         replies_.push_back(reply);
+        dropped_.clear();
     }
     QList<Exchange> exchanges() const {
         QMutexLocker lock(&mutex_);
@@ -110,6 +112,10 @@ private:
                 if (!replies_.empty()) {
                     reply = replies_.front();
                     replies_.pop_front();
+                    dropped_ = reply.drop ? exchange.path : QByteArray();
+                } else if (exchange.path == dropped_) {
+                    // The system may send a dropped GET once more by itself.
+                    reply.drop = true;
                 }
             }
             const auto answer = [socket = QPointer<QTcpSocket>(socket), reply] {
@@ -134,6 +140,7 @@ private:
     quint16 port_ = 0;
     mutable QMutex mutex_;
     std::deque<Reply> replies_;
+    QByteArray dropped_;
     QList<Exchange> exchanges_;
 };
 
@@ -572,7 +579,8 @@ private slots:
             return deepl.translate("Hello", "de").error;
         };
         QCOMPARE(failure({456, "Quota", {}}), QString("Quota exceeded"));
-        QCOMPARE(failure({418, "Teapot", {}}), QString("HTTP 418: Teapot"));
+        // macOS does not pass on the server's own words.
+        QCOMPARE(failure({418, "Teapot", {}}), QString(ON_MAC ? "HTTP 418: " : "HTTP 418: Teapot"));
         QCOMPARE(failure({200, "OK", "nope"}), QString("Failed to parse API response"));
         QCOMPARE(failure({200, "OK", "{\"translations\":[]}"}), QString("Invalid API response format"));
         QVERIFY(failure({200, "OK", {}, 0, true}).startsWith("Network error"));

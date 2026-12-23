@@ -10,9 +10,14 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <cstring>
+#ifdef Q_OS_WIN
 #include <windows.h>
 #include <shlobj.h>
 #include <shellapi.h>
+#else
+#include <ctime>
+#include <utime.h>
+#endif
 
 using namespace jietuba::clipboard;
 
@@ -56,6 +61,7 @@ QStringList file_names(const QStringList &paths) {
 QStringList entries(const QString &dir) { return QDir(dir).entryList(QDir::AllEntries | QDir::NoDotAndDotDot); }
 
 bool age_folder(const QString &path, qint64 seconds) {
+#ifdef Q_OS_WIN
     HANDLE handle = CreateFileW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(path).utf16()), FILE_WRITE_ATTRIBUTES,
                                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
     if (handle == INVALID_HANDLE_VALUE) return false;
@@ -64,6 +70,11 @@ bool age_folder(const QString &path, qint64 seconds) {
     const bool ok = SetFileTime(handle, nullptr, nullptr, &time);
     CloseHandle(handle);
     return ok;
+#else
+    const time_t old = std::time(nullptr) - seconds;
+    const utimbuf times{old, old};
+    return utime(QFile::encodeName(path).constData(), &times) == 0;
+#endif
 }
 }
 
@@ -86,8 +97,10 @@ private slots:
         QCOMPARE(data.formats(), (QStringList{ItemDragMimeData::FILES_MIME, "text/plain"}));
         QCOMPARE(data.text(), QString("你好 world"));
         QVERIFY(!data.hasImage());
+#ifdef Q_OS_WIN
         // Qt's own file list would add a URL format that Word inserts as a link.
         QVERIFY(!data.hasUrls());
+#endif
         QVERIFY(!QDir(temp_root()).exists());
     }
 
@@ -97,7 +110,12 @@ private slots:
         ItemDragMimeData data({first, text_item(2, "b")}, images_dir(), temp_root());
         QCOMPARE(data.text(), QString("你好 world\nb"));
         QVERIFY(!QDir(temp_root()).exists());
+#ifdef Q_OS_WIN
         const QStringList paths = QString::fromUtf8(data.data(ItemDragMimeData::FILES_MIME)).split(u'\n');
+#else
+        QStringList paths;
+        for (const auto &url : data.urls()) paths << url.toLocalFile();
+#endif
         QCOMPARE(file_names(paths), (QStringList{"clipboard_text_20261020_090807_1.txt", "clipboard_text_2.txt"}));
         QCOMPARE(read_all(paths.front()), QString("你好 world").toUtf8());
         // Asking again hands out the same files.
@@ -180,6 +198,9 @@ private slots:
     }
 
     void theFilesGoOutAsADropFilesList() {
+#ifndef Q_OS_WIN
+        QSKIP("DROPFILES is the Windows file drag format");
+#else
         const QStringList paths{"C:/drag/a.txt", QString::fromUtf8("D:/有 空格/图.png")};
         const QByteArray bytes = jietuba::drop_files_bytes(paths);
         DROPFILES header{};
@@ -199,9 +220,13 @@ private slots:
             QCOMPARE(QString::fromWCharArray(name), QDir::toNativeSeparators(paths[int(i)]));
         }
         GlobalFree(global);
+#endif
     }
 
     void writtenFilesAreRemovedAfterTheDrop() {
+#ifndef Q_OS_WIN
+        QSKIP("they stay ten minutes there");
+#endif
         QString folder;
         {
             ItemDragMimeData data({text_item(1, "x")}, images_dir(), temp_root());

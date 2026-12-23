@@ -19,7 +19,12 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#ifdef Q_OS_WIN
 #include <windows.h>
+#else
+#include <ctime>
+#include <utime.h>
+#endif
 
 using namespace jietuba;
 
@@ -31,6 +36,7 @@ const QString ID = QString(32, '1');
 
 // Back-dates a file or directory past the cache's 7-day limit.
 void make_old(const QString &path) {
+#ifdef Q_OS_WIN
     HANDLE handle = CreateFileW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(path).utf16()), FILE_WRITE_ATTRIBUTES,
                                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
     QVERIFY(handle != INVALID_HANDLE_VALUE);
@@ -40,6 +46,11 @@ void make_old(const QString &path) {
     FILETIME old{value.LowPart, value.HighPart};
     SetFileTime(handle, nullptr, &old, &old);
     CloseHandle(handle);
+#else
+    const time_t old = std::time(nullptr) - 8 * 86400;
+    const utimbuf times{old, old};
+    QCOMPARE(utime(QFile::encodeName(path).constData(), &times), 0);
+#endif
 }
 
 QString directory(const QString &root, const QString &name, const QMap<QString, QByteArray> &files, bool old = false) {
@@ -179,9 +190,13 @@ private slots:
     }
 
     void helpersCannotOpenMissingDllDialogs() {
+#ifndef Q_OS_WIN
+        QSKIP("the error mode that keeps missing-DLL dialogs away is a Windows one");
+#else
         // The helpers below are copied away from the Qt DLLs; one that cannot load them must fail,
         // not leave a system dialog on the user's screen. They inherit this process's error mode.
         QVERIFY(GetErrorMode() & SEM_FAILCRITICALERRORS);
+#endif
     }
 
     void comparableVersionAcceptsCommonReleaseTags_data() {
@@ -438,7 +453,12 @@ private slots:
         QCOMPARE(stopped.size(), 1);
         QCOMPARE(failed.size(), 1);
         if (scenario == "protocol") QVERIFY(failed.first().first().toString().contains("cancelled"));
+#ifdef Q_OS_WIN
         QVERIFY(!QFileInfo::exists(helper));
+#else
+        // The bundle's own, run where it is.
+        QVERIFY(QFileInfo::exists(helper));
+#endif
     }
 
     void processReportsMissingHelperAndIncompleteExit() {
@@ -503,6 +523,9 @@ private slots:
     }
 
     void bundledHelperIsCopiedOutForEachRun() {
+#ifndef Q_OS_WIN
+        QSKIP("the bundle's helper runs where it is");
+#endif
         const QString embedded = QDir(local_->path()).filePath("bundle/jietuba_updater.exe");
         QDir().mkpath(QFileInfo(embedded).absolutePath());
         QFile file(embedded);
@@ -911,6 +934,7 @@ private slots:
     }
 
     void cleanupRefusesLinks() {
+#ifdef Q_OS_WIN
         QTemporaryDir outside_root;
         const QString outside = directory(outside_root.path(), QString(32, 'b'), {{"app.exe", "preserve"}});
         const QString link = QDir(cache_).filePath(QString(32, 'a'));
@@ -920,6 +944,15 @@ private slots:
         QVERIFY(QFileInfo::exists(QDir(outside).filePath("app.exe")));
         // Remove only the junction before the temporary folders are deleted recursively.
         QVERIFY(RemoveDirectoryW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(link).utf16())));
+#else
+        QTemporaryDir outside_root;
+        const QString outside = directory(outside_root.path(), QString(32, 'b'), {{"app.exe", "preserve"}});
+        const QString link = QDir(cache_).filePath(QString(32, 'a'));
+        QVERIFY(QFile::link(outside, link));
+        update_cache::remove_directory(link);
+        QVERIFY(QFileInfo::exists(QDir(outside).filePath("app.exe")));
+        QVERIFY(QFile::remove(link));
+#endif
     }
 };
 

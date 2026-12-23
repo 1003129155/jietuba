@@ -232,11 +232,12 @@ private slots:
             QCOMPARE(buttons[i]->text(), expected[i]);
             QVERIFY(!buttons[i]->autoDefault());
         }
-        const int reserved_height = container->layout()->heightForWidth(container->width());
+        const int width = container->width();
+        const int reserved_height = container->layout()->heightForWidth(width);
         buttons.first()->click();
         QCOMPARE(dialog->icon_input->text(), expected.first());
         QTRY_VERIFY(container->findChildren<QPushButton *>().size() > buttons.size());
-        QCOMPARE(container->layout()->heightForWidth(container->width()), reserved_height);
+        QCOMPARE(container->layout()->heightForWidth(width), reserved_height);
 
         dialog->emoji_tab_buttons[2]->click();
         container = scroll->widget();

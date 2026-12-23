@@ -45,7 +45,11 @@
 #include <algorithm>
 #include <atomic>
 #include <memory>
+#ifdef Q_OS_WIN
 #include <windows.h>
+#else
+#include "mac_test_pasteboard.h"
+#endif
 
 using namespace clipboard_test;
 
@@ -79,6 +83,7 @@ QColor icon_color(const QIcon &icon) {
     return QColor(best.rgb());
 }
 
+#ifdef Q_OS_WIN
 // Read through Win32: under the offscreen platform QClipboard is a private one, not the system's.
 // Programs watching the clipboard open it for a moment after each change, so opening is retried.
 QString system_clipboard_text() {
@@ -95,6 +100,9 @@ QString system_clipboard_text() {
     CloseClipboard();
     return text;
 }
+#else
+QString system_clipboard_text() { return mac_test::pasteboard_text(); }
+#endif
 
 // How far two colors are apart, the largest difference of any channel.
 int color_distance(const QColor &a, const QColor &b) {
@@ -324,6 +332,9 @@ private slots:
     }
 
     void afterAPasteThatKeepsItOpenAClickOutsideClosesIt() {
+#ifndef Q_OS_WIN
+        QSKIP("clicks outside come from the system there, not from the hub");
+#endif
         const auto ids = add_texts({"older", "newer"});
         env_.config->set_clipboard_close_on_click_outside(true);
         StubHub stub(ClipboardWindow::CLICK_WATCHER);
@@ -411,6 +422,9 @@ private slots:
     }
 
     void theClaimHoldsTheKeysTheWindowUses() {
+#ifndef Q_OS_WIN
+        QSKIP("keys for a window without the focus are claimed through the Windows keyboard hook");
+#else
         const QList<KeyBinding> bindings{{Qt::Key_F, Qt::ControlModifier}, {Qt::Key_Tab, Qt::NoModifier}, {Qt::Key_Semicolon, Qt::ControlModifier}};
         const auto keys = no_activate::claimed_keys(bindings);
         const auto claims = [&keys](const QStringList &modifiers, quint32 vk) {
@@ -430,9 +444,13 @@ private slots:
             QVERIFY2(!claims({}, vk), qPrintable(QString::number(vk, 16)));
         QVERIFY(!claims({"ctrl"}, 'V'));
         QVERIFY(!claims({"alt"}, VK_TAB));
+#endif
     }
 
     void aClaimedKeyBecomesTheEventAFocusedWindowGets() {
+#ifndef Q_OS_WIN
+        QSKIP("keys for a window without the focus are claimed through the Windows keyboard hook");
+#else
         const auto down = no_activate::key_event(VK_DOWN, true, {"shift"}, true);
         QVERIFY(down);
         QCOMPARE(down->type(), QEvent::KeyPress);
@@ -456,10 +474,14 @@ private slots:
         QCOMPARE(shifted->text().size(), 1);
         QCOMPARE(shifted->key(), int(shifted->text().at(0).toUpper().unicode()));
         QVERIFY(!no_activate::key_event(VK_LAUNCH_MAIL, true, {}, false));
+#endif
     }
 
     // Desktop: the offscreen platform activates every window it shows.
     void withDontTakeFocusTheProgramInFrontKeepsTheFocus() {
+#ifndef Q_OS_WIN
+        QSKIP("keys for a window without the focus are claimed through the Windows keyboard hook");
+#else
         if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
         const auto ids = add_texts({"older", "newer"});
         StubHub stub(ClipboardWindow::KEY_WATCHER);
@@ -505,9 +527,13 @@ private slots:
         window->show();
         stub.tap('1');
         QTRY_COMPARE(env_.kept_focus, QList<bool>{true});
+#endif
     }
 
     void withoutFocusEscDuringADragOnlyCancelsIt() {
+#ifndef Q_OS_WIN
+        QSKIP("keys for a window without the focus are claimed through the Windows keyboard hook");
+#else
         if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
         env_.config->set_clipboard_close_on_click_outside(true);
         env_.config->set_clipboard_close_after_paste(true);
@@ -532,6 +558,7 @@ private slots:
         QVERIFY(env_.pastes.isEmpty());
         QVERIFY(window->isVisible());
         QVERIFY(window->shows_without_focus());
+#endif
     }
 
     void leavingTheWindowWithoutFocusFollowsCloseWhenClickingOutside() {
@@ -1488,9 +1515,13 @@ private slots:
         QVERIFY(!env_.config->get_clipboard_close_on_click_outside());
         panel->close_on_click_outside_switch->click();
         QVERIFY(env_.config->get_clipboard_close_on_click_outside());
+#ifdef Q_OS_WIN
         QVERIFY(!panel->no_activate_switch->isChecked());
         panel->no_activate_switch->click();
         QVERIFY(env_.config->get_clipboard_no_activate());
+#else
+        QVERIFY(!panel->no_activate_switch);
+#endif
         QVERIFY2(!window->shows_without_focus(), "the open window keeps how it opened");
         panel->paste_html_switch->click();
         QVERIFY(!window->controller->paste_with_html);
@@ -1612,6 +1643,9 @@ private slots:
     }
 
     void theClearConfirmationStaysAboveTheClipboardWindow() {
+#ifndef Q_OS_WIN
+        QSKIP("checks the Windows window order");
+#else
         if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
         auto *window = open_window();
         auto *panel = open_gear_panel();
@@ -1632,6 +1666,7 @@ private slots:
         });
         panel->clear_button->click();
         QVERIFY(shown);
+#endif
     }
 
     void theSearchKeyGoesIntoTheSearchBoxAndBackOut() {

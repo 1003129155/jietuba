@@ -21,6 +21,7 @@
 #include <QTest>
 #include "capture/capture_service.h"
 #include "canvas/selection_model.h"
+#include "core/constants.h"
 #include "settings/tool_settings.h"
 #include "app/screenshot_window.h"
 #include <iostream>
@@ -269,6 +270,8 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(selection(view), QRectF(80, 10, 40, 50), 1000);
         // 140 is still being answered when the pointer reaches 150; its control covers 150.
         hover(view, QPointF(140, 30));
+        // A slow start of the lookup thread would drop 140 as out of date.
+        if (ON_MAC) QTest::qWait(30);
         hover(view, QPointF(150, 30));
         QTRY_COMPARE_WITH_TIMEOUT(selection(view), QRectF(120, 10, 40, 50), 1000);
         QTRY_COMPARE_WITH_TIMEOUT(selection(view), QRectF(130, 10, 40, 50), 3000);
@@ -305,10 +308,13 @@ private slots:
         std::vector<QRectF> applied;
         SmartSelectionAnimator animator([&](const QRectF &rect) { applied.push_back(rect); });
         const QRectF a(0, 0, 100, 100), b(200, 0, 100, 100), c(400, 0, 100, 100);
+        QElapsedTimer since_start;
+        since_start.start();
         animator.animate_to(a, b);
         QVERIFY(animator.is_running());
         // Blocking sleeps let time pass without ticks: only the clock decides.
         QTest::qSleep(SmartSelectionAnimator::DURATION_MS * 3 / 4);
+        if (since_start.elapsed() >= SmartSelectionAnimator::DURATION_MS) QSKIP("the machine slept past the deadline");
         animator.animate_to(QRectF(150, 0, 100, 100), c);
         QVERIFY(animator.is_running());
         QCOMPARE(animator.target(), c);

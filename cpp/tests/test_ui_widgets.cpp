@@ -1,3 +1,4 @@
+#include "test_fonts.h"
 #include "annotation/annotation_toolbar.h"
 #include "canvas/items/drawing_items.h"
 #include "canvas/items/watermark_item.h"
@@ -281,6 +282,15 @@ private slots:
     void shortcutValuesShowAsReadableKeys_data() {
         QTest::addColumn<QString>("value");
         QTest::addColumn<QString>("expected");
+#ifdef Q_OS_MACOS
+        QTest::newRow("empty") << "" << "";
+        QTest::newRow("combo") << "ctrl+shift+a" << "⇧⌘A";
+        QTest::newRow("function") << "f3" << "F3";
+        QTest::newRow("named") << "pageup" << "⇞";
+        QTest::newRow("escape") << "escape" << "⎋";
+        QTest::newRow("unfinished") << "ctrl+" << "⌘";
+        QTest::newRow("plus") << "ctrl++" << "⌘+";
+#else
         QTest::newRow("empty") << "" << "";
         QTest::newRow("combo") << "ctrl+shift+a" << "Ctrl + Shift + A";
         QTest::newRow("function") << "f3" << "F3";
@@ -288,6 +298,7 @@ private slots:
         QTest::newRow("escape") << "escape" << "Esc";
         QTest::newRow("unfinished") << "ctrl+" << "Ctrl +";
         QTest::newRow("plus") << "ctrl++" << "Ctrl + +";
+#endif
         QTest::newRow("mouse") << "mouseforward" << "Mouse Forward";
     }
 
@@ -298,8 +309,14 @@ private slots:
     }
 
     void menusShowShortcutsWithoutSpaces() {
+#ifdef Q_OS_MACOS
+        // Symbols, in the order the system lists modifiers.
+        QCOMPARE(shortcut_menu_text("ctrl+shift+pageup"), QString("⇧⌘⇞"));
+        QCOMPARE(shortcut_menu_text("win+v"), QString("⌃V"));
+#else
         QCOMPARE(shortcut_menu_text("ctrl+shift+pageup"), QString("Ctrl+Shift+PageUp"));
         QCOMPARE(shortcut_menu_text("win+v"), QString("Win+V"));
+#endif
         QCOMPARE(shortcut_menu_text(""), QString());
     }
 
@@ -2291,7 +2308,7 @@ private slots:
 
     // A family the menu offers is kept; one that is not installed falls back to the default.
     void installedFontsPassTheTextFontCheck() {
-        const int font_id = QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + "/Fonts/consola.ttf");
+        const int font_id = QFontDatabase::addApplicationFont(system_font_file("consola.ttf"));
         QVERIFY(font_id >= 0);
         const auto family = QFontDatabase::applicationFontFamilies(font_id).value(0);
         QVERIFY(!get_common_text_fonts().contains(family));
@@ -2300,7 +2317,7 @@ private slots:
         QCOMPARE(normalize_text_font_family(family.toLower(), &zh), family.toLower());
         QCOMPARE(normalize_text_font_family("No Such Font Family", &zh), get_default_text_font_for_language(&zh));
         QCOMPARE(normalize_text_font_family(QString(), &zh), get_default_text_font_for_language(&zh));
-        QCOMPARE(normalize_text_font_family("SimSun", &zh), QString("SimSun"));
+        QCOMPARE(normalize_text_font_family("SimSun", &zh), ON_MAC ? get_default_text_font_for_language(&zh) : QString("SimSun"));
     }
 
     // The panels' stylesheet makes every widget transparent; a combo list left to it opens as a

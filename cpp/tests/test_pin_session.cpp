@@ -10,6 +10,7 @@
 #include "canvas/scene.h"
 #include "canvas/smart_edit_controller.h"
 #include "canvas/undo.h"
+#include "core/constants.h"
 #include "ocr/ocr_manager.h"
 #include "pin/pin_animation.h"
 #include "pin/pin_canvas.h"
@@ -49,7 +50,8 @@ using namespace jietuba;
 namespace {
 constexpr PinSession::Delays QUICK{120, 60, 40, 200};
 // Longer than any of these, for telling that nothing happens.
-constexpr int SETTLED_MS = 500;
+// A busy machine without Windows' scheduling keeps the low-priority writer waiting longer.
+constexpr int SETTLED_MS = ON_MAC ? 1500 : 500;
 
 // Three frames, red, blue and green, 40 x 30.
 const char *const ANIMATED_GIF =
@@ -69,6 +71,12 @@ QImage plain_pixels(const QImage &image) { return image.convertToFormat(QImage::
 
 ItemReference reference_of(QGraphicsItem *item) { return ItemReference(dynamic_cast<TrackedItem *>(item)); }
 }
+
+// The offscreen platform activates every window it shows, also those shown without activating.
+class NoActivation : public QObject {
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override { return event->type() == QEvent::WindowActivate && qobject_cast<PinWindow *>(watched); }
+};
 
 class PinSessionTests : public QObject {
     Q_OBJECT
@@ -435,6 +443,8 @@ private slots:
         QCoreApplication::sendEvent(manager()->get_all_pins()[0], &activated);
         QVERIFY(settle());
         kill();
+        NoActivation filter;
+        qApp->installEventFilter(&filter);
         QCOMPARE(start(), 3);
         // Loaded side by side, so the order they open in is not told; the order they stand in is the desktop
         // test's. What is stored must not have changed by opening them.

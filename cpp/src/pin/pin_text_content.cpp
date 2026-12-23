@@ -295,11 +295,14 @@ QThreadPool &workers() {
     return pool;
 }
 
-// Runs done on the application's thread while context lives. Callers move done and value in, so neither is
-// released on the worker thread when context is gone.
-template <typename Value> void deliver(const QPointer<QObject> &context, std::function<void(Value)> done, std::shared_ptr<Value> value) {
-    QMetaObject::invokeMethod(qApp, [context, done = std::move(done), value] {
-        if (context) done(std::move(*value));
+// Runs done on the application's thread while context lives. done and value are taken from the caller, so
+// neither is released on the worker thread when context is gone. done is swapped out: moving a std::function
+// may leave the source holding its target.
+template <typename Value> void deliver(const QPointer<QObject> &context, std::function<void(Value)> &done, std::shared_ptr<Value> value) {
+    auto call = std::make_shared<std::function<void(Value)>>();
+    call->swap(done);
+    QMetaObject::invokeMethod(qApp, [context, call = std::move(call), value = std::move(value)] {
+        if (context) (*call)(std::move(*value));
     }, Qt::QueuedConnection);
 }
 }
@@ -346,7 +349,7 @@ void PinTextContent::build_async(const QString &text, const QString &html, bool 
         // Converting a long page takes the UI thread a frame or more.
         if (page_pixmap) (*content)->page_pixmap_ = QPixmap::fromImage((*content)->page_);
         (*content)->document_->moveToThread(target);
-        deliver<std::unique_ptr<PinTextContent>>(context, std::move(done), std::move(content));
+        deliver<std::unique_ptr<PinTextContent>>(context, done, std::move(content));
     });
 }
 
@@ -363,7 +366,7 @@ void PinTextContent::render_async(const QSize &size, double device_pixel_ratio, 
         load_text(document, source->text, source->html);
         document.setTextWidth(source->text_width);
         if (source->latest != ticket) return;
-        deliver<QImage>(context, std::move(done), std::make_shared<QImage>(draw_page(document, source->page, size, device_pixel_ratio)));
+        deliver<QImage>(context, done, std::make_shared<QImage>(draw_page(document, source->page, size, device_pixel_ratio)));
     });
 }
 }
