@@ -123,7 +123,7 @@ void RecordToolbar::apply_scale() {
     if (arrow_panel) arrow_panel->apply_scale();
     if (number_panel) number_panel->apply_scale();
     if (text_panel) text_panel->apply_scale();
-    adjustSize();
+    fit_contents();
     reposition_panels();
 }
 
@@ -132,6 +132,12 @@ void RecordToolbar::set_button_icon(QPushButton *button, const QString &svg) {
     if (it == button_svgs_.end()) button_svgs_.emplace_back(button, svg);
     else it->second = svg;
     button->setIcon(svg_icon(svg, scaled(BASE_ICON)));
+}
+
+// adjustSize() keeps a window within two thirds of the screen, where the buttons would overlap.
+void RecordToolbar::fit_contents() {
+    ensurePolished();
+    resize(sizeHint());
 }
 
 void RecordToolbar::apply_scale_sizes() {
@@ -331,7 +337,7 @@ void RecordToolbar::build_ui() {
     refresh_recording_options();
 
     apply_scale_sizes();
-    adjustSize();
+    fit_contents();
 }
 
 // ── Settings panels ──
@@ -603,7 +609,7 @@ void RecordToolbar::reset_state() {
     move_handle_->setToolTip("");
     time_label_->setText("00:00");
     time_label_->setStyleSheet(time_label_qss());
-    adjustSize();
+    fit_contents();
 }
 
 void RecordToolbar::close_option_menu() {
@@ -662,7 +668,7 @@ void RecordToolbar::show_video_result(const QString &path) {
     result_buttons_[2]->setText(tr_text("复制文件"));
     container_->hide();
     result_container_->show();
-    adjustSize();
+    fit_contents();
 }
 
 void RecordToolbar::show_video_copied() { result_buttons_[2]->setText(tr_text("已复制")); }
@@ -733,7 +739,7 @@ void RecordToolbar::refresh_recording_options() {
     cursor_btn_->setVisible(mode_ == "mp4");
     cursor_btn_->setChecked(video_options_.cursor);
     set_button_icon(audio_btn_, QString::fromUtf8(video_options_.system_audio ? "录制声音.svg" : "录制静音.svg"));
-    adjustSize();
+    fit_contents();
 }
 
 namespace {

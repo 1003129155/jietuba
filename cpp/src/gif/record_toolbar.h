@@ -122,6 +122,7 @@ private:
     void set_button_icon(QPushButton *button, const QString &svg);
     void update_capture_exclusion(QWidget *window);
     void apply_scale_sizes();
+    void fit_contents();
     void build_ui();
     // The drawing tools' settings panels, shared with the screenshot UI.
     void init_settings_panels();

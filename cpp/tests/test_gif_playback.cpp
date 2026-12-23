@@ -12,12 +12,14 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QLineEdit>
+#include <QPushButton>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QImageReader>
 #include <QTest>
+#include <algorithm>
 #include <cstdlib>
 
 using namespace jietuba;
@@ -54,13 +56,16 @@ std::pair<QImage, int> wait_for_frame(QSignalSpy &spy) {
 
 class GifPlaybackTests : public QObject {
     Q_OBJECT
+    // The settings manager keeps the settings it is given first.
+    QTemporaryDir settings_dir_;
+    QSettings settings_{settings_dir_.filePath("settings.ini"), QSettings::IniFormat};
+    ToolSettingsManager *const config_ = get_tool_settings_manager(&settings_);
 private slots:
     // A GIF is saved as the recording location says: straight to the folder, named in a message as the window closes, or
     // to the file asked for. A folder that cannot be written to asks as well.
     void savingFollowsTheRecordingLocation() {
         QTemporaryDir dir;
-        QSettings settings(dir.filePath("settings.ini"), QSettings::IniFormat);
-        auto *config = get_tool_settings_manager(&settings);
+        auto *config = config_;
         config->set_screenshot_save_path(dir.filePath("shots"));
         QString asked_in;
         const auto save = [&](const QString &answer) {
@@ -212,6 +217,27 @@ private slots:
         QVERIFY(index > 0);
         QCOMPARE(image.size(), QSize(W, H));
         QVERIFY2(near(image.pixelColor(W - 1, H - 1), COLORS[index]), qPrintable(image.pixelColor(W - 1, H - 1).name()));
+    }
+
+    // The buttons keep their places however narrow the screen is, here with the toolbar at twice its size.
+    void theRecordingToolbarIsNotSqueezedOnANarrowScreen() {
+        config_->set_ui_scale_percent(200);
+        for (const char *format : {"gif", "mp4"}) {
+            config_->set_recording_format(format);
+            RecordToolbar toolbar;
+            toolbar.show();
+            int last_right = 0;
+            auto buttons = toolbar.findChildren<QPushButton *>();
+            buttons.removeIf([](const QPushButton *button) { return !button->isVisible(); });
+            QVERIFY(buttons.size() > 10);
+            std::sort(buttons.begin(), buttons.end(), [](const QPushButton *a, const QPushButton *b) { return a->x() < b->x(); });
+            for (const auto *button : buttons) {
+                QVERIFY2(button->x() >= last_right, qPrintable(QString("%1: %2 starts at %3, before %4").arg(format, button->toolTip()).arg(button->x()).arg(last_right)));
+                last_right = button->geometry().right() + 1;
+            }
+            QVERIFY2(last_right <= toolbar.width(), qPrintable(QString("%1: %2 of %3").arg(format).arg(last_right).arg(toolbar.width())));
+        }
+        config_->set_ui_scale_percent(100);
     }
 };
 
