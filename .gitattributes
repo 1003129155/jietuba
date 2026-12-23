@@ -17,4 +17,5 @@
 *.png binary
 *.jpg binary
 *.ico binary
+*.icns binary
 *.svg text

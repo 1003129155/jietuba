@@ -204,6 +204,11 @@ elseif(JIETUBA_LITE_EXE)
 else()
     set(JIETUBA_EXE_NAME jietuba_cpp CACHE INTERNAL "")
 endif()
+# scripts/package_macos.sh: the released bundle and its program are named jietuba.
+option(JIETUBA_MAC_PACKAGE "Name the macOS bundle and program jietuba" OFF)
+if(APPLE AND JIETUBA_MAC_PACKAGE)
+    set(JIETUBA_EXE_NAME jietuba CACHE INTERNAL "")
+endif()
 # The exe icon and the version resource; SignPath checks the product name and version.
 # The icon is the repository's app.ico, copied next to the generated rc and qrc that embed it.
 configure_file(${JIETUBA_REPO_ROOT}/app.ico ${CMAKE_BINARY_DIR}/generated/app.ico COPYONLY)
@@ -218,6 +223,17 @@ endif()
 qt_add_executable(jietuba_cpp WIN32 MACOSX_BUNDLE src/main.cpp ${JIETUBA_ICON_QRC} ${JIETUBA_APP_RC})
 if(APPLE)
     set_target_properties(jietuba_cpp PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/resources/Info.plist.in)
+    # The bundle's icon and the localized permission texts; scripts/package_macos.sh adds the rest.
+    target_sources(jietuba_cpp PRIVATE resources/macos/AppIcon.icns)
+    set_source_files_properties(resources/macos/AppIcon.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    foreach(language en zh-Hans zh-Hant ja ko ru)
+        set(strings resources/macos/${language}.lproj/InfoPlist.strings)
+        target_sources(jietuba_cpp PRIVATE ${strings})
+        set_source_files_properties(${strings} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/${language}.lproj)
+    endforeach()
+    # The Dock and menu bar pictures (main_app.cpp).
+    qt_add_resources(jietuba_lib "jietuba_mac_resources" PREFIX "/" BASE resources
+        FILES resources/macos/appicon.svg resources/macos/menubar.svg)
 endif()
 # The identity in the manifest Qt generates for the exe.
 set_target_properties(jietuba_cpp PROPERTIES AUTORCC ON OUTPUT_NAME ${JIETUBA_EXE_NAME} QT_WINDOWS_APP_PROJECT_IDENTIFIER jietuba)

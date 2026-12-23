@@ -66,6 +66,7 @@
 #include <QFile>
 #include <QGuiApplication>
 #include <QStandardPaths>
+#include <QSvgRenderer>
 #include <thread>
 #include <QMenu>
 #include <QPainter>
@@ -152,6 +153,27 @@ QIcon create_app_icon() {
     return create_fallback_app_icon();
 }
 
+#ifndef Q_OS_WIN
+namespace {
+// A template image: macOS draws it in the colour that suits the menu bar.
+QIcon create_menu_bar_icon() {
+    QSvgRenderer svg(QStringLiteral(":/macos/menubar.svg"));
+    if (!svg.isValid()) return create_app_icon();
+    QIcon icon;
+    for (const int side : {18, 36}) {
+        QPixmap pixmap(side, side);
+        pixmap.fill(Qt::transparent);
+        QPainter painter(&pixmap);
+        svg.render(&painter);
+        painter.end();
+        icon.addPixmap(pixmap);
+    }
+    icon.setIsMask(true);
+    return icon;
+}
+}
+#endif
+
 MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(argc, argv)) {
     app->setQuitOnLastWindowClosed(false);
     install_window_behavior();
@@ -204,7 +226,12 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     // Windows without an icon of their own use it in the title bar and on the taskbar. Without it
     // Qt looks for an icon named IDI_ICON1 in the exe, which only has icon 1, and shows the
     // generic Windows one.
+#ifdef Q_OS_WIN
     app->setWindowIcon(create_app_icon());
+#else
+    // Also the Dock and alert picture, so it is the tiled icon of the bundle.
+    app->setWindowIcon(QIcon(QStringLiteral(":/macos/appicon.svg")));
+#endif
 
     // Qt's automatic high-DPI scaling is off. Before the welcome wizard first runs, both
     // UI scales get a start value from Windows' display scaling; existing values stay.
@@ -497,7 +524,11 @@ void MainApp::setup_tray() {
     if (tray_icon) return;
     if (!QSystemTrayIcon::isSystemTrayAvailable()) show_error_dialog(nullptr, tr_text("Error"), tr_text("System tray not available"));
     tray_icon = new QSystemTrayIcon(this);
+#ifdef Q_OS_WIN
     tray_icon->setIcon(create_app_icon());
+#else
+    tray_icon->setIcon(create_menu_bar_icon());
+#endif
     tray_icon->setToolTip(tray_tooltip());
     tray_icon->setContextMenu(create_tray_menu(this));
     connect(tray_icon, &QSystemTrayIcon::activated, this, &MainApp::on_tray_activated);

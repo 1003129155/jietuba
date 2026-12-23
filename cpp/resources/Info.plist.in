@@ -6,12 +6,24 @@
     <string>en</string>
     <key>CFBundleExecutable</key>
     <string>${JIETUBA_EXE_NAME}</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>io.github.1003129155.jietuba</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
     <string>jietuba</string>
+    <!-- Each has an InfoPlist.strings in resources/macos, which also sets the language of system panels. -->
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>zh-Hans</string>
+        <string>zh-Hant</string>
+        <string>ja</string>
+        <string>ko</string>
+        <string>ru</string>
+    </array>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -33,6 +45,35 @@
     <string>jietuba connects to the translation and storage servers you set up on your local network.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.utilities</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright © 2025 JYAARU. MIT License.</string>
+    <!-- Images opened with the program are pinned. It is offered in "Open With" without taking over as the default viewer. -->
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Image</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.png</string>
+                <string>public.jpeg</string>
+                <string>com.compuserve.gif</string>
+                <string>com.microsoft.bmp</string>
+                <string>public.tiff</string>
+                <string>org.webmproject.webp</string>
+                <string>com.microsoft.ico</string>
+                <string>public.svg-image</string>
+            </array>
+        </dict>
+    </array>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>jietuba needs to record the screen to take screenshots and screen recordings.</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
 </dict>
