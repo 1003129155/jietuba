@@ -7719,8 +7719,8 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>公式识别</translation>
     </message>
     <message>
-        <source>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</source>
-        <translation>缺少：请把 onnxruntime.dll（1.24 或更新版本）放进 models 文件夹。</translation>
+        <source>Missing: put %1 (version 1.24 or later) in the models folder.</source>
+        <translation>缺少：请把 %1（1.24 或更新版本）放进 models 文件夹。</translation>
     </message>
 </context>
 <context>

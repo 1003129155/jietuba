@@ -16,7 +16,7 @@ use crate::engine::Engine;
 pub const DEFAULT_DET: &str = "PP-OCRv6_det_small.onnx";
 pub const DEFAULT_REC: &str = "PP-OCRv6_rec_small.onnx";
 pub const MANIFEST: &str = "model.json";
-pub const RUNTIME_DLL: &str = "onnxruntime.dll";
+pub const RUNTIME_DLL: &str = if cfg!(target_os = "macos") { "libonnxruntime.dylib" } else { "onnxruntime.dll" };
 /// 运行时下载到的临时目录名，和模型的 `.download-<id>` 共用前缀。
 pub const RUNTIME_STAGING: &str = ".download-runtime";
 const STAGING_PREFIXES: [&str; 2] = [".download-", ".import-"];
@@ -59,7 +59,7 @@ pub struct CatalogModel {
 }
 
 /// 动态加载 ONNX Runtime 的构建（C++ 轻量版）要下载的运行库，按架构（x64、arm64）各一份。
-/// 取自 PyPI 上微软发布的 onnxruntime wheel，带微软签名；镜像站给的是同一个文件。
+/// 取自 PyPI 上微软发布的 onnxruntime wheel（Windows 的带微软签名）；镜像站给的是同一个文件。macOS 的 arch 是 `macos-arm64`。
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CatalogRuntime {
     pub arch: String,
@@ -583,12 +583,15 @@ mod tests {
             }
         }
         let arches: Vec<_> = c.runtimes.iter().map(|r| r.arch.as_str()).collect();
-        assert_eq!(arches, ["x64", "arm64"]);
+        assert_eq!(arches, ["x64", "arm64", "macos-arm64"]);
         for r in &c.runtimes {
-            assert_eq!(r.file.name, RUNTIME_DLL);
+            let name = if r.arch == "macos-arm64" { "libonnxruntime.dylib" } else { "onnxruntime.dll" };
+            assert_eq!(r.file.name, name);
             assert!(r.version.starts_with("1.") && r.version[2..].split('.').next().unwrap().parse::<u32>().unwrap() >= 24);
             let archive = r.file.archive.as_ref().expect("运行库取自 wheel");
-            assert!(archive.member.ends_with(&format!("/{RUNTIME_DLL}")) && archive.size > 0);
+            // macOS 的轮子里文件名带版本号。
+            let stem = name.split('.').next().unwrap();
+            assert!(archive.member.rsplit('/').next().unwrap().starts_with(stem) && archive.size > 0);
             assert!(archive.sha256.len() == 64 && r.file.urls.iter().all(|u| u.starts_with("https://") && u.ends_with(".whl")));
         }
     }

@@ -56,6 +56,6 @@ SeedResult seed_with_fallback(QByteArrayView bytes, const QString &primary, cons
 }
 
 SeedResult seed_embedded(QString *written, QString *error) {
-    return seed_with_fallback(data(), QDir(ppocr_models::models_root()).filePath("onnxruntime.dll"), ppocr_models::fallback_runtime_path(), written, error);
+    return seed_with_fallback(data(), QDir(ppocr_models::models_root()).filePath(ppocr_models::RUNTIME_FILE), ppocr_models::fallback_runtime_path(), written, error);
 }
 }

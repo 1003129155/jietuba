@@ -171,6 +171,38 @@ private slots:
         QVERIFY(QDir(root_).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden).isEmpty());
     }
 
+    // A program that ships a models/ folder of its own (macOS): both are listed, the writable
+    // one wins, and nothing shipped is ever removed.
+    void shippedModelsAreListedWithTheOwnOnesAndCannotBeRemoved() {
+        const QString shipped = dir_.filePath("shipped");
+        QDir(shipped).removeRecursively();
+        for (const char *name : {"PP-OCRv6_det_small.onnx", "PP-OCRv6_rec_small.onnx"}) write_file(QDir(shipped).filePath(name), 1);
+        ppocr_models::set_bundled_models_root_for_test(shipped);
+        const auto restore = qScopeGuard([] { ppocr_models::set_bundled_models_root_for_test({}); });
+        write_model(root_, "local", "local");
+
+        const auto ids = [] {
+            QStringList result;
+            for (const auto &value : ppocr_models::installed()) result << value.toObject().value("id").toString();
+            return result;
+        };
+        QCOMPARE(ids(), (QStringList{"", "local"}));
+        QVERIFY(ppocr_models::installed().first().toObject().value("bundled").toBool());
+        QVERIFY(!ppocr_models::installed().last().toObject().value("bundled").toBool());
+        QCOMPARE(ppocr_models::auto_choice()->value("id").toString(), QString());
+        QVERIFY(ppocr_models::resolve("")->value("bundled").toBool());
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, ppocr_models::remove(""));
+        QVERIFY(QFileInfo::exists(QDir(shipped).filePath("PP-OCRv6_det_small.onnx")));
+
+        // The same model downloaded by the user takes over, and removing it brings the shipped one back.
+        install_default();
+        QCOMPARE(ids(), (QStringList{"", "local"}));
+        QVERIFY(!ppocr_models::resolve("")->value("bundled").toBool());
+        QCOMPARE(QDir::fromNativeSeparators(ppocr_models::resolve("")->value("det").toString()), QDir(root_).filePath("PP-OCRv6_det_small.onnx"));
+        ppocr_models::remove("");
+        QVERIFY(ppocr_models::resolve("")->value("bundled").toBool());
+    }
+
     void defaultModelCanBeRemovedAndAutoMovesOn() {
         install_default();
         write_model(root_, "local", "local");
@@ -252,6 +284,19 @@ private slots:
         QVERIFY(runner.error_text({{"code", "network"}}).contains("network"));
         QVERIFY(runner.error_text({{"code", "hash"}}).contains("damaged"));
         QVERIFY(runner.error_text({{"code", "cancelled"}}).contains("cancelled"));
+    }
+
+    // macOS takes the shipped library alone: a file in the user's folder must not be loaded over it.
+    void aShippedRuntimeRulesOutTheUsersOwn() {
+        const QString own = QDir(root_).filePath("own-runtime"), shipped = QDir(root_).filePath("shipped-runtime");
+        const auto any = [](const QString &) { return true; };
+        const auto own_only = [&](const QString &path) { return path == own; };
+        write_file(own, 1);
+        QCOMPARE(ppocr_models::choose_runtime(own, shipped, true, any), own);
+        write_file(shipped, 1);
+        QCOMPARE(ppocr_models::choose_runtime(own, shipped, true, any), shipped);
+        QCOMPARE(ppocr_models::choose_runtime(own, shipped, true, own_only), QString());
+        QCOMPARE(ppocr_models::choose_runtime(own, shipped, false, any), own);
     }
 
     // The runtime's failures name the runtime, so they never read as the model's.

@@ -7721,8 +7721,8 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <translation>수식 인식</translation>
     </message>
     <message>
-        <source>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</source>
-        <translation>없음: onnxruntime.dll(버전 1.24 이상)을 models 폴더에 넣으세요.</translation>
+        <source>Missing: put %1 (version 1.24 or later) in the models folder.</source>
+        <translation>없음: %1(버전 1.24 이상)을 models 폴더에 넣으세요.</translation>
     </message>
 </context>
 <context>

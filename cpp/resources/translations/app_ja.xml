@@ -7732,8 +7732,8 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>数式認識</translation>
     </message>
     <message>
-        <source>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</source>
-        <translation>見つかりません：onnxruntime.dll（バージョン 1.24 以降）を models フォルダーに置いてください。</translation>
+        <source>Missing: put %1 (version 1.24 or later) in the models folder.</source>
+        <translation>見つかりません：%1（バージョン 1.24 以降）を models フォルダーに置いてください。</translation>
     </message>
 </context>
 <context>

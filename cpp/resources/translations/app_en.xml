@@ -7671,8 +7671,8 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>Formula recognition</translation>
     </message>
     <message>
-        <source>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</source>
-        <translation>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</translation>
+        <source>Missing: put %1 (version 1.24 or later) in the models folder.</source>
+        <translation>Missing: put %1 (version 1.24 or later) in the models folder.</translation>
     </message>
 </context>
 <context>

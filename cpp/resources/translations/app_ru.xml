@@ -8234,8 +8234,8 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Распознавание формул</translation>
         </message>
         <message>
-            <source>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</source>
-            <translation>Поместите onnxruntime.dll версии 1.24 или новее в папку models.</translation>
+            <source>Missing: put %1 (version 1.24 or later) in the models folder.</source>
+            <translation>Поместите %1 версии 1.24 или новее в папку models.</translation>
         </message>
     </context>
     <context>

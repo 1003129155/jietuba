@@ -97,7 +97,7 @@ void TitleBarPinButton::paintEvent(QPaintEvent *) {
     }
     // Rendered at twice the size and scaled back; the rotated icon would look ragged otherwise.
     const int side = widget_scaled(this, 18);
-    QPixmap pixmap = icon_.pixmap(side * 2, side * 2);
+    QPixmap pixmap = icon_.pixmap(QSize(side * 2, side * 2), 1.0);
     if (pixmap.isNull()) return;
     QPainter tint(&pixmap);
     tint.setCompositionMode(QPainter::CompositionMode_SourceIn);

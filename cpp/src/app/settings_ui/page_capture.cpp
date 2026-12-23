@@ -143,7 +143,7 @@ void ensure_ocr_refresh(SettingsDialog *dialog) {
     const QString root = ppocr_models::models_root();
     const QString fallback = ppocr_models::fallback_runtime_path();
     dialog->ocr_refresh = dialog->add_external_refresh([root, fallback] {
-        const bool runtime = ppocr_runtime_supported(QDir(root).filePath("onnxruntime.dll")) || ppocr_runtime_supported(fallback);
+        const bool runtime = !ppocr_models::choose_runtime(QDir(root).filePath(ppocr_models::RUNTIME_FILE), fallback, ON_MAC).isEmpty();
         return QVariantMap{{"has_oneocr", snipping_tool_ocr_installed()}, {"runtime_ready", runtime},
                            {"installed_models", ppocr_models::installed(root)}, {"catalog_models", ppocr_models::catalog().value("models").toArray()}};
     }, [dialog](const QVariantMap &state) {
@@ -420,9 +420,10 @@ void fill_ocr_engines(SettingsDialog *dialog, const QString &engine, const QStri
     for (const auto &model : models) items.push_back({model.value("name").toString(), PPOCR_PREFIX + model.value("id").toString(), runtime_ready});
     const bool any = std::any_of(items.begin(), items.end(), [](const Item &item) { return item.enabled; });
     items.insert(items.begin(), {dialog->tr_text("Auto (Recommended)"), OCRManager::ENGINE_AUTO, any});
-    const QString selected = engine == OCRManager::ENGINE_PP_RUST ? PPOCR_PREFIX + model_id : engine;
+    const QString preference = platform_ocr_preference(engine);
+    const QString selected = preference == OCRManager::ENGINE_PP_RUST ? PPOCR_PREFIX + model_id : preference;
     if (std::none_of(items.begin(), items.end(), [&](const Item &item) { return item.data == selected; })) {
-        const QString name = engine == OCRManager::ENGINE_PP_RUST ? (model_id.isEmpty() ? QString("PP-OCRv6 small") : model_id) : dialog->tr_text("Snipping Tool OCR");
+        const QString name = preference == OCRManager::ENGINE_PP_RUST ? (model_id.isEmpty() ? QString("PP-OCRv6 small") : model_id) : dialog->tr_text("Snipping Tool OCR");
         items.push_back({dialog->tr_text("%1 (not installed)").replace("%1", name), selected, false});
     }
     const QSignalBlocker blocker(combo);
