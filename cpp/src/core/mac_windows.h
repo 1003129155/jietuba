@@ -1,0 +1,23 @@
+#pragma once
+#include <QtGlobal>
+#include <vector>
+
+class QWindow;
+
+// macOS window behaviour Qt has no setting for. Implemented in mac_windows.mm; the rest of the program
+// goes through core/platform_utils.
+namespace jietuba::mac {
+// From now on every window that shows gets the behaviour the program expects of its kind: tool windows
+// stay up while another application is in front and on every desktop, topmost ones above the menu bar and
+// the Dock, and a window above the one that owns it. Call once, before the first window shows.
+void install_window_behavior();
+// Marks a window that covers the screen for a capture: it also covers open menus. When it hides, the
+// application in front before gets the keys back, unless another window of the program took them. Call
+// before it shows.
+void set_covers_screen(QWindow &window);
+bool set_topmost(quintptr view, bool topmost);
+bool set_click_through(quintptr view, bool enabled);
+bool set_exclude_from_capture(quintptr view, bool exclude);
+// The window numbers set_exclude_from_capture() holds excluded. Safe on any thread.
+std::vector<quint32> windows_excluded_from_capture();
+}

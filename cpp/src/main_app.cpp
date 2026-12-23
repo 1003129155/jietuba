@@ -148,6 +148,7 @@ QIcon create_app_icon() {
 
 MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(argc, argv)) {
     app->setQuitOnLastWindowClosed(false);
+    install_window_behavior();
     // The reference also installs a main-thread Python garbage collector here; C++ has none.
 
     config_manager = get_tool_settings_manager();

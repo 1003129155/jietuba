@@ -29,6 +29,14 @@ get_filename_component(JIETUBA_REPO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/.. ABSOLUTE
 file(GLOB_RECURSE JIETUBA_SOURCES CONFIGURE_DEPENDS
     src/*.cpp src/*.h src/*.inc)
 list(REMOVE_ITEM JIETUBA_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
+if(APPLE)
+    enable_language(OBJCXX)
+    set(CMAKE_OBJCXX_STANDARD 20)
+    set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
+    file(GLOB_RECURSE JIETUBA_MAC_SOURCES CONFIGURE_DEPENDS src/*.mm)
+    set_source_files_properties(${JIETUBA_MAC_SOURCES} PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+    list(APPEND JIETUBA_SOURCES ${JIETUBA_MAC_SOURCES})
+endif()
 
 add_library(jietuba_lib STATIC ${JIETUBA_SOURCES} resources/settings.qrc)
 set_target_properties(jietuba_lib PROPERTIES AUTORCC ON)

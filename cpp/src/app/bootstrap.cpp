@@ -127,6 +127,10 @@ void setup_environment() {
     // DPI is handled manually, so Qt's DPI warnings are noise.
     qputenv("QT_LOGGING_RULES", "qt.qpa.window=false");
     set_dpi_awareness();
+#ifdef Q_OS_MACOS
+    // Starting must not take the keys from the application in use; the windows that need them ask when they show.
+    qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
+#endif
 }
 
 void ensure_single_instance() {

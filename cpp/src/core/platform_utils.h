@@ -8,6 +8,8 @@
 #include <optional>
 #include <utility>
 
+class QWidget;
+
 namespace jietuba {
 // Memory
 void trim_working_set();
@@ -66,6 +68,15 @@ bool is_game_in_foreground();
 constexpr unsigned WDA_NONE = 0x00000000;
 constexpr unsigned WDA_EXCLUDEFROMCAPTURE = 0x00000011;
 bool set_window_exclude_from_capture(quintptr hwnd, bool exclude);
+
+// Gives every window the behaviour the program expects of its kind where Qt's own differs: on macOS tool
+// windows hide while another application is in front, and topmost ones stay below the menu bar and the Dock.
+// Call once, right after QApplication is created.
+void install_window_behavior();
+
+// Marks a topmost window that covers the screen for a capture. Topmost windows already cover everything on
+// Windows; macOS keeps open menus above them. Call before the window shows.
+void set_covers_screen(QWidget &window);
 
 // The thread's current cursor, which Windows paints the moment one of its windows next appears under
 // the mouse. It stays at the last cursor the thread set, so a new window flashes that one for a frame

@@ -39,7 +39,7 @@ using Pair = std::pair<QString, QString>;
 std::map<Pair, QString> scan_sources() {
     const QDir root(JIETUBA_LAYERS_SOURCE_DIR);
     std::map<Pair, QString> pairs;
-    QDirIterator files(root.absolutePath(), {"*.cpp", "*.h", "*.inc"}, QDir::Files, QDirIterator::Subdirectories);
+    QDirIterator files(root.absolutePath(), {"*.cpp", "*.h", "*.inc", "*.mm"}, QDir::Files, QDirIterator::Subdirectories);
     while (files.hasNext()) {
         const auto path = files.next();
         const auto relative = root.relativeFilePath(path);

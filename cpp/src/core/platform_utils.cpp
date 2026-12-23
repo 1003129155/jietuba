@@ -10,6 +10,7 @@
 #include <QGuiApplication>
 #include <QOperatingSystemVersion>
 #include <QTimer>
+#include <QWidget>
 #include <QWindow>
 #include <atomic>
 #include <cmath>
@@ -23,6 +24,7 @@
 #include <shobjidl.h>
 #include <winver.h>
 #else
+#include "core/mac_windows.h"
 #include <libproc.h>
 #include <signal.h>
 #endif
@@ -390,8 +392,22 @@ bool set_window_exclude_from_capture(quintptr hwnd, bool exclude) {
     }
     return SetWindowDisplayAffinity(to_hwnd(hwnd), exclude ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE) != FALSE;
 #else
-    Q_UNUSED(hwnd); Q_UNUSED(exclude);
-    return false;
+    return mac::set_exclude_from_capture(hwnd, exclude);
+#endif
+}
+
+void install_window_behavior() {
+#ifndef Q_OS_WIN
+    mac::install_window_behavior();
+#endif
+}
+
+void set_covers_screen(QWidget &window) {
+#ifdef Q_OS_WIN
+    Q_UNUSED(window);
+#else
+    window.winId();
+    mac::set_covers_screen(*window.windowHandle());
 #endif
 }
 
@@ -413,8 +429,7 @@ bool set_window_topmost(quintptr hwnd, bool topmost) {
     return SetWindowPos(to_hwnd(hwnd), topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
                         SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE) != FALSE;
 #else
-    Q_UNUSED(hwnd); Q_UNUSED(topmost);
-    return false;
+    return mac::set_topmost(hwnd, topmost);
 #endif
 }
 
@@ -437,13 +452,7 @@ bool set_window_click_through(quintptr hwnd, bool enabled) {
     // Returns the previous value, which may itself be 0; LastError tells failure apart.
     return SetWindowLongPtrW(to_hwnd(hwnd), GWL_EXSTYLE, new_style) != 0 || GetLastError() == 0;
 #else
-    for (auto *window : QGuiApplication::allWindows()) {
-        // winId() would create the native window of one that has none.
-        if (!window->handle() || window->winId() != hwnd) continue;
-        window->setFlag(Qt::WindowTransparentForInput, enabled);
-        return true;
-    }
-    return false;
+    return mac::set_click_through(hwnd, enabled);
 #endif
 }
 
