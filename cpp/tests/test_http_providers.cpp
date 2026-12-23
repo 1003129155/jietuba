@@ -193,6 +193,13 @@ private slots:
         QCOMPARE(python_urlencode({{"q", "a b&c"}, {"to", QString::fromUtf8("中")}}), QString("q=a+b%26c&to=%E4%B8%AD"));
     }
 
+    void statusReasonsAreTheStandardPhrases() {
+        QCOMPARE(http_reason(200), QString("OK"));
+        QCOMPARE(http_reason(429), QString("Too Many Requests"));
+        QCOMPARE(http_reason(503), QString("Service Unavailable"));
+        QCOMPARE(http_reason(299), QString());
+    }
+
     // A cancel from another thread ends a waiting exchange at once; later ones on that thread send nothing.
     void aCancelAbortsTheExchangeAtOnce() {
         server_->queue({200, "OK", "{}", 8000});

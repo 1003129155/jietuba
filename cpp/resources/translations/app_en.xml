@@ -2747,6 +2747,10 @@ Replace it?</translation>
         <translation>No voice installed for this language. Add one in Windows Settings &gt; Time &amp; language &gt; Speech.</translation>
     </message>
     <message>
+        <source>No voice installed for this language. Add one in System Settings &gt; Accessibility.</source>
+        <translation>No voice installed for this language. Add one in System Settings &gt; Accessibility.</translation>
+    </message>
+    <message>
         <source>Enter or paste text...</source>
         <translation>Enter or paste text...</translation>
     </message>
@@ -8033,6 +8037,10 @@ Replace it?</translation>
     <message>
         <source>Install voices for more languages in Windows Settings.</source>
         <translation>Install voices for more languages in Windows Settings.</translation>
+    </message>
+    <message>
+        <source>Install voices for more languages in System Settings.</source>
+        <translation>Install voices for more languages in System Settings.</translation>
     </message>
     <message>
         <source>Open Settings</source>

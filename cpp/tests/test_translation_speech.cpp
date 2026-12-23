@@ -159,6 +159,34 @@ private slots:
 
     // ---- Voice matching ----
 
+    void systemVoicesAreRankedForTheAutomaticChoice() {
+        const auto found = rank_system_voices({
+            {"Bells", "en-US", "com.apple.speech.synthesis.voice.Bells", 1, true, false},
+            {"Eddy", "en-US", "com.apple.eloquence.en-US.Eddy", 1, false, false},
+            {"Eddy", "en-GB", "com.apple.eloquence.en-GB.Eddy", 1, false, false},
+            {"Zoe", "en-US", "com.apple.voice.premium.en-US.Zoe", 3, false, false},
+            {"Alex", "en-US", "com.apple.voice.compact.en-US.Alex", 1, false, false},
+            {"Samantha", "en-US", "com.apple.voice.compact.en-US.Samantha", 1, false, true},
+            {"Tingting", "zh-CN", "com.apple.voice.compact.zh-CN.Tingting", 1, false, true},
+        });
+        QStringList names;
+        for (const auto &voice : found) names << voice.name;
+        // Defaults first, then by quality, the robotic set last; the joke voice is gone and a name
+        // used in two regions says which.
+        QCOMPARE(names, QStringList({"Samantha", "Tingting", "Zoe", "Alex", "Eddy (en-GB)", "Eddy (en-US)"}));
+        QCOMPARE(found[1].locale, QLocale("zh_CN"));
+        QCOMPARE(found[1].token, QString("com.apple.voice.compact.zh-CN.Tingting"));
+    }
+
+    void theSystemRateFollowsTheSapiSteps() {
+        QCOMPARE(av_speech_rate(0), 0.5f);
+        for (int rate = -10; rate < 10; ++rate) QVERIFY(av_speech_rate(rate) < av_speech_rate(rate + 1));
+        QVERIFY(av_speech_rate(-10) > 0.0f);
+        QVERIFY(av_speech_rate(10) < 1.0f);
+        QCOMPARE(av_speech_rate(-50), av_speech_rate(-10));
+        QCOMPARE(av_speech_rate(50), av_speech_rate(10));
+    }
+
     void lcidAttributesMatchReference() {
         for (const auto &value : fixtures_["speech_lcid"].toArray()) {
             const auto item = value.toObject();

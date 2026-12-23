@@ -795,6 +795,28 @@ private slots:
 
     // ---- The selection probe behind the translation hotkey ----
 
+    // The rules of the probe that reads the focused element before it copies.
+    void theAccessibilityAnswerDecidesTheNextStep() {
+        QCOMPARE(selection_step(false, "picked words"), SelectionStep::Translate);
+        QCOMPARE(selection_step(false, {}), SelectionStep::Copy);
+        QCOMPARE(selection_step(false, " \n\t"), SelectionStep::Copy);
+        QCOMPARE(selection_step(true, "secret"), SelectionStep::GiveUp);
+        QCOMPARE(selection_step(true, {}), SelectionStep::GiveUp);
+    }
+
+    void aCopyIsAwaitedUntilItsTextArrives() {
+        // Nothing written: keep waiting, then give up.
+        QCOMPARE(copy_state(false, false, 0, 0), CopyState::Waiting);
+        QCOMPARE(copy_state(false, false, COPY_LIMIT_MS - 1, 0), CopyState::Waiting);
+        QCOMPARE(copy_state(false, false, COPY_LIMIT_MS, 0), CopyState::Nothing);
+        // Text ends the wait at once; a write without it has a moment to be filled.
+        QCOMPARE(copy_state(true, true, 20, 0), CopyState::Text);
+        QCOMPARE(copy_state(true, false, 200, COPY_SETTLE_MS - 1), CopyState::Waiting);
+        QCOMPARE(copy_state(true, false, 200, COPY_SETTLE_MS), CopyState::NotText);
+        // A write just before the limit still gets that moment.
+        QCOMPARE(copy_state(true, false, COPY_LIMIT_MS + 20, 20), CopyState::Waiting);
+    }
+
     // The probe uses the application's manager; DeepL without a key answers locally,
     // so nothing goes to the network.
     void theSelectionProbeOpensThePopupWithTheCopiedText() {

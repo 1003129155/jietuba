@@ -2834,6 +2834,10 @@ Replace it?</source>
         <translation>이 언어의 음성이 설치되어 있지 않습니다. Windows 설정 &gt; 시간 및 언어 &gt; 음성에서 추가할 수 있습니다.</translation>
     </message>
     <message>
+        <source>No voice installed for this language. Add one in System Settings &gt; Accessibility.</source>
+        <translation>이 언어의 음성이 설치되어 있지 않습니다. 시스템 설정 &gt; 손쉬운 사용에서 추가하세요.</translation>
+    </message>
+    <message>
         <source>Enter or paste text...</source>
         <translation>텍스트를 입력하거나 붙여넣으세요...</translation>
     </message>
@@ -8083,6 +8087,10 @@ Replace it?</source>
     <message>
         <source>Install voices for more languages in Windows Settings.</source>
         <translation>Windows 설정에서 다른 언어의 읽기 음성을 설치할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Install voices for more languages in System Settings.</source>
+        <translation>시스템 설정에서 다른 언어의 음성을 설치하세요.</translation>
     </message>
     <message>
         <source>Open Settings</source>

@@ -584,6 +584,7 @@
 "显示热键错误提示: {failed_hotkeys}": "Showing hotkey error prompt: {failed_hotkeys}",
 "显示编辑面板失败: {e}": "Failed to show edit panel: {e}",
 "智能翻译忽略非文本内容: {content_type_display}": "Smart translation ignored non-text content: {content_type_display}",
+"智能翻译探测": "Smart translation probe",
 "智能翻译探测开始: token={token}": "Smart translation probe started: token={token}",
 "智能翻译获取文本成功: {char_count} 字符": "Smart translation text captured successfully: {char_count} characters",
 "智能翻译转入小窗手动输入: {reason}": "Smart translation fell back to compact popup manual input: {reason}",

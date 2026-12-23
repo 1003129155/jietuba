@@ -23,6 +23,14 @@
     <!-- The program lives in the menu bar, without a Dock icon. -->
     <key>LSUIElement</key>
     <true/>
+    <!-- Translation services and S3 storage may be plain http, on this machine or the local network. -->
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoads</key>
+        <true/>
+    </dict>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>jietuba connects to the translation and storage servers you set up on your local network.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSPrincipalClass</key>

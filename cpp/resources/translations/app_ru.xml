@@ -2857,6 +2857,10 @@ Replace it?</source>
             <translation>Для этого языка нет голоса. Добавьте его в «Параметры Windows → Время и язык → Речь».</translation>
         </message>
         <message>
+            <source>No voice installed for this language. Add one in System Settings &gt; Accessibility.</source>
+            <translation>Для этого языка не установлен голос. Добавьте его в «Системные настройки &gt; Универсальный доступ».</translation>
+        </message>
+        <message>
             <source>Enter or paste text...</source>
             <translation>Введите или вставьте текст…</translation>
         </message>
@@ -8595,6 +8599,10 @@ Replace it?</source>
         <message>
             <source>Install voices for more languages in Windows Settings.</source>
             <translation>Установите голоса для других языков в настройках Windows.</translation>
+        </message>
+        <message>
+            <source>Install voices for more languages in System Settings.</source>
+            <translation>Установите голоса для других языков в Системных настройках.</translation>
         </message>
         <message>
             <source>Open Settings</source>

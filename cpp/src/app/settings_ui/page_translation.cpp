@@ -1144,12 +1144,13 @@ SettingsCardGroup *build_speech_group(SettingsDialog *dialog, QWidget *page, std
     speech_style_combo(dialog, volume_card, "speech_volume", volumes);
     group->addSettingCard(volume_card);
 
-    auto *add_card = new SettingCard(FluentIcon::Download, dialog->tr_text("Add Voices"), dialog->tr_text("Install voices for more languages in Windows Settings."),
-                                     group);
+    const QString add_hint = dialog->tr_text(ON_MAC ? "Install voices for more languages in System Settings." : "Install voices for more languages in Windows Settings.");
+    const QUrl voice_settings(ON_MAC ? "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent" : "ms-settings:speech");
+    auto *add_card = new SettingCard(FluentIcon::Download, dialog->tr_text("Add Voices"), add_hint, group);
     auto *open_button = new PushButton(dialog->tr_text("Open Settings"), add_card->controlContainer);
     open_button->setFixedHeight(dialog_scaled(32));
     adjust_button_width(open_button, 60);
-    QObject::connect(open_button, &QPushButton::clicked, dialog, [] { QDesktopServices::openUrl(QUrl("ms-settings:speech")); });
+    QObject::connect(open_button, &QPushButton::clicked, dialog, [voice_settings] { QDesktopServices::openUrl(voice_settings); });
     add_card->addControl(open_button, Qt::AlignRight);
     group->addSettingCard(add_card);
     return group;

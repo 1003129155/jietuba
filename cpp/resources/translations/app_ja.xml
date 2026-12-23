@@ -2874,6 +2874,10 @@ Replace it?</source>
         <translation>この言語の音声がインストールされていません。Windows の設定 &gt; 時刻と言語 &gt; 音声認識 で追加できます。</translation>
     </message>
     <message>
+        <source>No voice installed for this language. Add one in System Settings &gt; Accessibility.</source>
+        <translation>この言語の音声がインストールされていません。「システム設定 &gt; アクセシビリティ」で追加できます。</translation>
+    </message>
+    <message>
         <source>Enter or paste text...</source>
         <translation>テキストを入力または貼り付け…</translation>
     </message>
@@ -8094,6 +8098,10 @@ Replace it?</source>
     <message>
         <source>Install voices for more languages in Windows Settings.</source>
         <translation>Windows の設定で他の言語の読み上げ音声を追加できます。</translation>
+    </message>
+    <message>
+        <source>Install voices for more languages in System Settings.</source>
+        <translation>システム設定で他の言語の音声をインストールできます。</translation>
     </message>
     <message>
         <source>Open Settings</source>

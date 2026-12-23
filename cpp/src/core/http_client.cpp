@@ -10,9 +10,8 @@
 #include <windows.h>
 #include <winhttp.h>
 #else
+#include "core/mac_http.h"
 #include <chrono>
-#include <condition_variable>
-#include <mutex>
 #endif
 
 namespace jietuba {
@@ -110,13 +109,6 @@ DWORD wait_step(const Completion &completion, const HttpCancellation *cancellati
     default: return GetLastError();
     }
 }
-#else
-// What the event is on Windows: set once by cancel() and never reset.
-struct CancelEvent {
-    std::mutex mutex;
-    std::condition_variable wake;
-    bool set = false;
-};
 #endif
 }
 
@@ -232,13 +224,55 @@ HttpResponse http_request(const QString &method, const QString &url, const HttpH
     return response;
 }
 #else
-// No HTTP stack is connected here yet.
-HttpResponse http_request(const QString &, const QString &, const HttpHeaders &, const QByteArray &, double, const HttpOptions &) {
-    HttpResponse response;
-    response.reason = "Network requests are not available on this system";
-    return response;
+HttpResponse http_request(const QString &method, const QString &url, const HttpHeaders &headers, const QByteArray &body, double timeout_seconds,
+                          const HttpOptions &options) {
+    CancelEvent never;
+    CancelEvent &cancel = current_cancellation ? *static_cast<CancelEvent *>(current_cancellation->native_event()) : never;
+    if (current_cancellation && current_cancellation->cancelled()) {
+        HttpResponse response;
+        response.reason = "[WinError 12017] The operation was cancelled";
+        return response;
+    }
+    return mac::http_request(method, url, headers, body, timeout_seconds, options, cancel);
 }
 #endif
+
+QString http_reason(int status) {
+    switch (status) {
+    case 200: return "OK";
+    case 201: return "Created";
+    case 202: return "Accepted";
+    case 204: return "No Content";
+    case 206: return "Partial Content";
+    case 301: return "Moved Permanently";
+    case 302: return "Found";
+    case 303: return "See Other";
+    case 304: return "Not Modified";
+    case 307: return "Temporary Redirect";
+    case 308: return "Permanent Redirect";
+    case 400: return "Bad Request";
+    case 401: return "Unauthorized";
+    case 402: return "Payment Required";
+    case 403: return "Forbidden";
+    case 404: return "Not Found";
+    case 405: return "Method Not Allowed";
+    case 407: return "Proxy Authentication Required";
+    case 408: return "Request Timeout";
+    case 409: return "Conflict";
+    case 411: return "Length Required";
+    case 413: return "Content Too Large";
+    case 415: return "Unsupported Media Type";
+    case 422: return "Unprocessable Content";
+    case 429: return "Too Many Requests";
+    case 456: return "Quota Exceeded";
+    case 500: return "Internal Server Error";
+    case 501: return "Not Implemented";
+    case 502: return "Bad Gateway";
+    case 503: return "Service Unavailable";
+    case 504: return "Gateway Timeout";
+    default: return {};
+    }
+}
 
 QString python_urlencode(const std::vector<std::pair<QString, QString>> &query) {
     static const QByteArray safe = "_.-~";

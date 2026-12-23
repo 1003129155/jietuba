@@ -2848,6 +2848,10 @@ Replace it?</source>
         <translation>没有安装这种语言的语音，可在 Windows 设置 &gt; 时间和语言 &gt; 语音 中添加。</translation>
     </message>
     <message>
+        <source>No voice installed for this language. Add one in System Settings &gt; Accessibility.</source>
+        <translation>没有安装这种语言的语音，可在“系统设置 &gt; 辅助功能”中添加。</translation>
+    </message>
+    <message>
         <source>Enter or paste text...</source>
         <translation>输入或粘贴文本...</translation>
     </message>
@@ -8081,6 +8085,10 @@ Replace it?</source>
     <message>
         <source>Install voices for more languages in Windows Settings.</source>
         <translation>在 Windows 设置中为更多语言安装朗读语音。</translation>
+    </message>
+    <message>
+        <source>Install voices for more languages in System Settings.</source>
+        <translation>在系统设置中为更多语言安装朗读语音。</translation>
     </message>
     <message>
         <source>Open Settings</source>
