@@ -337,6 +337,23 @@ private slots:
         QCOMPARE(packaged, elevation::STANDARD);
     }
 
+    // Only an application categorized as a game, in a window that leaves nothing of a screen, counts as one on macOS.
+    void macGameCategoriesAndScreenCoverage() {
+        for (const auto &[category, game] : {std::pair<const char *, bool>{"public.app-category.games", true}, {"public.app-category.action-games", true},
+                                             {"public.app-category.role-playing-games", true}, {"public.app-category.utilities", false},
+                                             {"public.app-category.board-gamesx", false}, {"com.example.my-games", false}, {"", false}})
+            QCOMPARE(is_game_category(category), game);
+        const QRectF screen(0, 0, 1512, 982), second(1512, 0, 1920, 1080);
+        QVERIFY(covers_screen_area(screen, screen, 0));
+        // Below a camera housing 38 points high.
+        QVERIFY(covers_screen_area(QRectF(0, 38, 1512, 944), screen, 38));
+        QVERIFY(!covers_screen_area(QRectF(0, 38, 1512, 944), screen, 0));
+        QVERIFY(!covers_screen_area(QRectF(0, 0, 1512, 900), screen, 38));
+        QVERIFY(covers_screen_area(second, second, 0));
+        QVERIFY(!covers_screen_area(screen, second, 0));
+        QVERIFY(!covers_screen_area(screen, QRectF(), 0));
+    }
+
     // Only Disabled and Enabled are the program's to change; the user's and a policy's choices say why.
     void startupTaskStatesDecideTheSwitch() {
         using startup_task::State;
@@ -345,7 +362,8 @@ private slots:
             bool on, locked, reason;
         };
         for (const auto &c : {Case{State::Disabled, false, false, false}, Case{State::Enabled, true, false, false}, Case{State::DisabledByUser, false, true, true},
-                              Case{State::DisabledByPolicy, false, true, true}, Case{State::EnabledByPolicy, true, true, true}, Case{State::Unavailable, false, true, false}}) {
+                              Case{State::DisabledByPolicy, false, true, true}, Case{State::EnabledByPolicy, true, true, true}, Case{State::Unavailable, false, true, false},
+                              Case{State::NeedsApproval, false, false, true}}) {
             QCOMPARE(startup_task::is_on(c.state), c.on);
             QCOMPARE(startup_task::is_locked(c.state), c.locked);
             QCOMPARE(!startup_task::locked_reason(c.state).isEmpty(), c.reason);

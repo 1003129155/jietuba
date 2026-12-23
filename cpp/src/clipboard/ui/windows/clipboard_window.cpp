@@ -52,6 +52,10 @@
 #include <QUrl>
 #include <QWheelEvent>
 #include <QWindow>
+#ifndef Q_OS_WIN
+#include "core/mac_system.h"
+#include "core/mac_front_app.h"
+#endif
 
 namespace jietuba::clipboard {
 namespace {
@@ -1590,6 +1594,7 @@ void ClipboardWindow::open_file_location(qint64 item_id) {
     if (files.isEmpty()) return;
     const QString file_path = QDir::toNativeSeparators(QDir::cleanPath(files.front()));
     const QFileInfo info(file_path);
+#ifdef Q_OS_WIN
     if (info.isDir()) {
         QTimer::singleShot(0, this, [file_path] { QProcess::startDetached("explorer", {file_path}); });
     } else if (info.exists()) {
@@ -1597,6 +1602,13 @@ void ClipboardWindow::open_file_location(qint64 item_id) {
     } else if (const QString parent = QDir::toNativeSeparators(info.path()); QFileInfo::exists(parent)) {
         QTimer::singleShot(0, this, [parent] { QProcess::startDetached("explorer", {parent}); });
     }
+#else
+    if (info.exists() && !info.isDir()) {
+        QTimer::singleShot(0, this, [file_path] { mac::reveal_in_finder({file_path}); });
+    } else if (const QString folder = info.isDir() ? file_path : info.path(); QFileInfo::exists(folder)) {
+        QTimer::singleShot(0, this, [folder] { QDesktopServices::openUrl(QUrl::fromLocalFile(folder)); });
+    }
+#endif
 }
 
 void ClipboardWindow::open_link(qint64 item_id) {

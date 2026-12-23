@@ -807,6 +807,16 @@ private slots:
         QCOMPARE(window->scene->tool_controller->current_tool_id(), QString("cursor"));
     }
 
+    void theArrowsNudgeThePointer() {
+        auto *window = open_with_selection();
+        const auto restore = qScopeGuard([at = QCursor::pos()] { QCursor::setPos(at); });
+        QCursor::setPos(100, 100);
+        // The arrows come with the keypad mark on macOS.
+        QTest::keyClick(window, Qt::Key_Right, Qt::KeypadModifier);
+        QTest::keyClick(window, Qt::Key_Down);
+        QCOMPARE(QCursor::pos(), QPoint(101, 101));
+    }
+
     // ---- A polyline being placed ----
 
     int polylines(ScreenshotWindow *window) {

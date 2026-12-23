@@ -2286,6 +2286,10 @@ Replace it?</source>
             <translation>Копировать путь к файлу</translation>
         </message>
         <message>
+            <source>Show in Finder</source>
+            <translation>Показать в Finder</translation>
+        </message>
+        <message>
             <source>Show in Explorer</source>
             <translation>Показать в Проводнике</translation>
         </message>
@@ -9131,6 +9135,10 @@ Replace it?</source>
         <message>
             <source>Set by your organization's policy and cannot be changed here.</source>
             <translation>Параметр задан политикой организации. Изменить его здесь нельзя.</translation>
+        </message>
+        <message>
+            <source>Waiting for your approval. Allow jietuba in System Settings &gt; General &gt; Login Items.</source>
+            <translation>Требуется ваше разрешение. Разрешите jietuba в разделе «Системные настройки &gt; Основные &gt; Объекты входа».</translation>
         </message>
     </context>
     <context>

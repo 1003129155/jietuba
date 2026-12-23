@@ -357,7 +357,7 @@ private slots:
         QCOMPARE(manager().get_groups().last().id, groups.last().id);
         // Alt+Up moves the current group too.
         dialog->group_list->setCurrentRow(1);
-        QTest::keyClick(dialog->group_list, Qt::Key_Up, Qt::AltModifier);
+        QTest::keyClick(dialog->group_list, Qt::Key_Up, Qt::AltModifier | Qt::KeypadModifier);
         QCOMPARE(manager().get_groups().first().id, groups.last().id);
         emit dialog->group_list->itemDoubleClicked(dialog->group_list->item(0));
         QCOMPARE(dialog->editing_group_id, std::optional<qint64>(groups.last().id));

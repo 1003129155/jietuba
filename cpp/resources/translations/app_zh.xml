@@ -2284,6 +2284,10 @@ Replace it?</source>
         <translation>复制此文件路径</translation>
     </message>
     <message>
+        <source>Show in Finder</source>
+        <translation>在访达中显示</translation>
+    </message>
+    <message>
         <source>Show in Explorer</source>
         <translation>在资源管理器中查看</translation>
     </message>
@@ -8599,6 +8603,10 @@ Replace it?</source>
     <message>
         <source>Set by your organization's policy and cannot be changed here.</source>
         <translation>由组织的策略设定，无法在这里更改。</translation>
+    </message>
+    <message>
+        <source>Waiting for your approval. Allow jietuba in System Settings &gt; General &gt; Login Items.</source>
+        <translation>等待你批准。请在“系统设置 › 通用 › 登录项”里允许 jietuba。</translation>
     </message>
 </context>
 <context>

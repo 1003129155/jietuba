@@ -687,6 +687,8 @@ int event_key(QInputEvent *event) {
     return Qt::Key_unknown;
 }
 
+Qt::KeyboardModifiers event_modifiers(const QInputEvent *event) { return event->modifiers() & ~Qt::KeypadModifier; }
+
 bool event_is_auto_repeat(QInputEvent *event) {
     if (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) return static_cast<QKeyEvent *>(event)->isAutoRepeat();
     return false;

@@ -2351,6 +2351,10 @@ Replace it?</source>
         <translation>このファイルのパスをコピー</translation>
     </message>
     <message>
+        <source>Show in Finder</source>
+        <translation>Finder に表示</translation>
+    </message>
+    <message>
         <source>Show in Explorer</source>
         <translation>エクスプローラーで表示</translation>
     </message>
@@ -8612,6 +8616,10 @@ Replace it?</source>
     <message>
         <source>Set by your organization's policy and cannot be changed here.</source>
         <translation>組織のポリシーで設定されているため、ここでは変更できません。</translation>
+    </message>
+    <message>
+        <source>Waiting for your approval. Allow jietuba in System Settings &gt; General &gt; Login Items.</source>
+        <translation>承認を待っています。「システム設定 &gt; 一般 &gt; ログイン項目」で jietuba を許可してください。</translation>
     </message>
 </context>
 <context>

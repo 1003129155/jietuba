@@ -778,6 +778,8 @@
 "设置历史限制失败: {e}": "Failed to set history limit: {e}",
 "设置变换矩阵": "Set transform matrix",
 "设置开机自启": "Setting autostart",
+"设置开机自启失败: {error}": "Failed to set autostart: {error}",
+"提示音播放失败": "Failed to play the sound",
 "设置数据层rect": "Set data-layer rect",
 "设置旋转原点": "Set rotation origin",
 "设置旋转角度": "Set rotation angle",

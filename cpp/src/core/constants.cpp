@@ -1,6 +1,7 @@
 #include "core/constants.h"
 #include "core/i18n.h"
 #include "core/logger.h"
+#include <QCoreApplication>
 #include <QDir>
 #include <QFontDatabase>
 #include <QHash>
@@ -17,6 +18,14 @@ QString get_app_data_dir() {
     return QDir(QDir::homePath()).filePath("AppData/Local/" + folder);
 #else
     return QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)).filePath(folder);
+#endif
+}
+
+QString external_files_dir() {
+#ifdef Q_OS_WIN
+    return QCoreApplication::applicationDirPath();
+#else
+    return get_app_data_dir();
 #endif
 }
 

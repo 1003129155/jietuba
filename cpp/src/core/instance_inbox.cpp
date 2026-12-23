@@ -13,6 +13,7 @@
 #endif
 #include <windows.h>
 #else
+#include "core/mac_system.h"
 #include <cstdlib>
 #endif
 
@@ -76,10 +77,9 @@ InstanceInbox::~InstanceInbox() {
     if (window_) DestroyWindow(static_cast<HWND>(window_));
 }
 #else
-// Processes cannot reach each other here yet: no inbox is valid, and a request finds nobody.
-InstanceInbox::InstanceInbox(const QString &) {}
+InstanceInbox::InstanceInbox(const QString &name) : window_(mac::open_port(name, [this](const QByteArray &payload) { return receive(payload); })) {}
 
-InstanceInbox::~InstanceInbox() = default;
+InstanceInbox::~InstanceInbox() { mac::close_port(window_); }
 #endif
 
 namespace {
@@ -122,7 +122,14 @@ SendResult send_request(const QString &inbox_name, const InstanceRequest &reques
     return answer ? SendResult::Delivered : SendResult::Failed;
 }
 #else
-SendResult send_request(const QString &, const InstanceRequest &, unsigned) { return SendResult::NoWindow; }
+SendResult send_request(const QString &inbox_name, const InstanceRequest &request, unsigned timeout_ms) {
+    switch (mac::send_to_port(inbox_name, pack_request(request), timeout_ms)) {
+    case mac::PortSend::NoPort: return SendResult::NoWindow;
+    case mac::PortSend::Delivered: return SendResult::Delivered;
+    case mac::PortSend::Failed: break;
+    }
+    return SendResult::Failed;
+}
 #endif
 
 PrimaryInstance::PrimaryInstance(const QString &instance_name) : name_(instance_name) {}

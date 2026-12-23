@@ -12,6 +12,12 @@ struct DataLocation {
     bool beside_program = false;
     QString settings_file() const;
 };
+// Whether the settings file can be kept beside the program; a signed application bundle takes no files.
+#ifdef Q_OS_WIN
+inline constexpr bool GREEN_MODE_AVAILABLE = true;
+#else
+inline constexpr bool GREEN_MODE_AVAILABLE = false;
+#endif
 // The clipboard window's geometry, a group of the settings file.
 inline const QString CLIPBOARD_WINDOW_SETTINGS_GROUP = "clipboard_window";
 

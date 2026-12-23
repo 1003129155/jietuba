@@ -312,8 +312,8 @@ void FinishPage::build_controls(QVBoxLayout *layout) {
     if (updater_bundled()) row = make_startup_update_card();
     else std::tie(row, autostart_lbl_, autostart_desc_) = make_setting_row_with_refs(welcome_tr(AUTOSTART), autostart_switch_, welcome_tr(AUTOSTART_NOTE));
     layout->addWidget(row);
-    if (is_packaged()) {
-        // The Store build's switch shows the startup task Windows keeps; off until Windows answers.
+    if (startup_task::in_use()) {
+        // The switch shows the startup state the system keeps; off until it answers.
         startup_task_ = new StartupTaskSwitch(this);
         connect(startup_task_, &StartupTaskSwitch::state_changed, this, &FinishPage::show_startup_task);
         startup_task_->refresh();

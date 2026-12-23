@@ -8,6 +8,7 @@
 #include <QPainter>
 #include <QPointer>
 #include <QTimer>
+#include <QUrl>
 #include <QUuid>
 #include <QWidget>
 #include <algorithm>
@@ -128,7 +129,11 @@ DragOutMimeData::~DragOutMimeData() {
     if (folder_.isEmpty() || !QCoreApplication::instance()) return;
     qint64 bytes = 0;
     for (const auto &path : written_files()) bytes += QFileInfo(path).size();
-    QTimer::singleShot(removal_delay_ms(bytes), QCoreApplication::instance(), [folder = folder_] { QDir(folder).removeRecursively(); });
+    int delay = removal_delay_ms(bytes);
+#ifndef Q_OS_WIN
+    delay = std::max(delay, MIN_REMOVAL_DELAY_MS);
+#endif
+    QTimer::singleShot(delay, QCoreApplication::instance(), [folder = folder_] { QDir(folder).removeRecursively(); });
 }
 
 const QStringList &DragOutMimeData::write_files() const {
@@ -165,6 +170,7 @@ QVariant DragOutMimeData::retrieveData(const QString &mime_type, QMetaType type)
     if (mime_type == QLatin1String("text/plain")) return content_.text.isEmpty() ? QVariant() : QVariant(content_.text);
     if (mime_type == QLatin1String("text/html")) return content_.html.valid() ? QVariant(content_.html.get()) : QVariant();
     if (mime_type == IMAGE_MIME) return content_.image.valid() && !content_.image.get().isNull() ? QVariant(content_.image.get()) : QVariant();
+#ifdef Q_OS_WIN
     if (mime_type == FILES_MIME) return content_.has_files() ? file_paths().join(u'\n').toUtf8() : QVariant();
     for (const auto &[type, bytes] : content_.data)
         if (type == mime_type && bytes.valid()) return bytes.get();

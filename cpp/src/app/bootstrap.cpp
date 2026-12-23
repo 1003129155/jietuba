@@ -41,6 +41,7 @@
 #include <windows.h>
 #include <shellapi.h>
 #else
+#include "core/mac_system.h"
 #include <crt_externs.h>
 #include <cstdlib>
 #endif
@@ -136,6 +137,8 @@ void setup_environment() {
     QSurfaceFormat::setDefaultFormat(format);
     // Starting must not take the keys from the application in use; the windows that need them ask when they show.
     qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
+    mac::keep_arguments_out_of_open_events();
+    mac::stay_responsive();
 #endif
 }
 

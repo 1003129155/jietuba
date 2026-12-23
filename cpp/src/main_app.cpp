@@ -19,6 +19,9 @@
 #include "core/elevation.h"
 #include "core/explorer_menu.h"
 #include "core/instance_inbox.h"
+#ifndef Q_OS_WIN
+#include "core/mac_system.h"
+#endif
 #include "core/package_identity.h"
 #include "core/pin_request_queue.h"
 #include "core/game_mode_monitor.h"
@@ -269,6 +272,17 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     connect(this, &MainApp::clipboard_item_received, this, &MainApp::on_clipboard_item_received);
     connect(this, &MainApp::clipboard_item_received, smart_translation_controller,
             [this](const clipboard::ClipboardItem &item) { smart_translation_controller->on_clipboard_item(item.content_type, item.content); });
+
+#ifndef Q_OS_WIN
+    // Finder and "open" hand files and a second launch to the running application instead of starting another.
+    mac::watch_open_requests(
+        this, [this](const QString &file) { run_request({new_request_id(), PinFiles{{file}}}); },
+        [this] {
+            // A capture or a dialog in progress keeps the front.
+            if ((screenshot_window && screenshot_window->session_active()) || activate_blocking_modal()) return;
+            open_settings();
+        });
+#endif
 
     // Start-up: OCR engine choice -> clipboard -> hotkeys and tray, then preloading of
     // capture -> toolbar -> OCR -> settings, then the main UI.

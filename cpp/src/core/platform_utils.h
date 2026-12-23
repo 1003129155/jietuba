@@ -1,4 +1,5 @@
 #pragma once
+#include <QRectF>
 #include <QString>
 #include <QStringList>
 #include <QVersionNumber>
@@ -62,6 +63,10 @@ QStringList recognized_game_executables(const QString &children_key = {});
 // A game holds the foreground: a recognized game, windowed or not, or any program in exclusive full
 // screen. Full-screen video and browsers report the same "busy" state as borderless games, hence the list.
 bool is_game_in_foreground();
+// macOS: whether an LSApplicationCategoryType names games, and whether a window leaves nothing of a screen
+// uncovered below the camera housing, top_inset high.
+bool is_game_category(const QString &category);
+bool covers_screen_area(const QRectF &window, const QRectF &screen, double top_inset);
 
 // Capture exclusion (Windows 10 2004+): the window stays visible but is absent from screenshots.
 // Fails on earlier versions, where the window then shows in captures as before.

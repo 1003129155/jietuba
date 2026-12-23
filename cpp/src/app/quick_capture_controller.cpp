@@ -8,6 +8,7 @@
 #include "core/input_hub.h"
 #include "core/last_capture_region.h"
 #include "core/logger.h"
+#include "core/permissions.h"
 #include "core/platform_utils.h"
 #include "core/qt_utils.h"
 #include "core/quick_capture_input.h"
@@ -35,6 +36,8 @@
 #endif
 #include <windows.h>
 #include <mmsystem.h>
+#else
+#include "core/mac_system.h"
 #endif
 
 namespace jietuba {
@@ -42,13 +45,15 @@ namespace {
 std::function<void()> capture_sound_override;
 
 // Played from memory at the app's own volume, apart from the system sounds the user may have muted.
-// The system plays it on a thread of its own after this returns, so the bytes stay loaded; a new sound
-// cuts off the last one.
+// The system plays it after this returns, so the bytes stay loaded; a new sound cuts off the last one.
 void play_capture_sound() {
     if (capture_sound_override) return capture_sound_override();
 #ifdef Q_OS_WIN
     static const QByteArray wave = capture_sound_wave();
     if (!wave.isEmpty()) PlaySoundW(reinterpret_cast<LPCWSTR>(wave.constData()), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+#else
+    static const QByteArray wave = capture_sound_wave();
+    if (!wave.isEmpty()) mac::play_sound(wave);
 #endif
 }
 
@@ -138,9 +143,7 @@ QuickCaptureController::QuickCaptureController(MainApp *app) : QObject(app), mai
     input = new QuickCaptureInput(this);
     connect(input, &QuickCaptureInput::event, this, &QuickCaptureController::on_input, Qt::QueuedConnection);
     connect(input, &QuickCaptureInput::moved, this, &QuickCaptureController::on_moved, Qt::QueuedConnection);
-    // Without hooks every feature that asks for one fails, and none of them is a capture.
-    if (GLOBAL_INPUT_AVAILABLE)
-        connect(input, &QuickCaptureInput::failure, this, [this](const QString &message) { on_failure(message); }, Qt::QueuedConnection);
+    connect(input, &QuickCaptureInput::failure, this, [this](const QString &message) { on_failure(message); }, Qt::QueuedConnection);
 }
 
 void QuickCaptureController::refresh() {

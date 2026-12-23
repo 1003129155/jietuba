@@ -5,6 +5,9 @@
 namespace jietuba {
 QString get_app_data_dir();
 QString get_log_dir();
+// Where files the user may add are looked for: beside the program; in the data folder on macOS, whose signed
+// application bundle takes none.
+QString external_files_dir();
 // The log folder is shared with the Python version (runtime_YYYYMMDD.log, crash.log,
 // faulthandler.log); own names keep two running versions out of each other's files.
 inline const QString RUNTIME_LOG_PREFIX = "runtime_cpp_";

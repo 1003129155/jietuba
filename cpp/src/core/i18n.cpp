@@ -1,4 +1,5 @@
 #include "core/i18n.h"
+#include "core/constants.h"
 #include "core/logger.h"
 #include <QApplication>
 #include <QDir>
@@ -111,8 +112,8 @@ const QMap<QString, QString> &I18nManager::LANGUAGES() {
 }
 
 QStringList I18nManager::get_translations_dirs() {
-    // The catalogs are embedded; a translations folder next to the exe can override them.
-    return {QDir(QCoreApplication::applicationDirPath()).filePath("translations"), ":/translations"};
+    // The catalogs are embedded; a translations folder of the user's can override them.
+    return {QDir(external_files_dir()).filePath("translations"), ":/translations"};
 }
 
 bool I18nManager::load_language(const QString &lang_code) {

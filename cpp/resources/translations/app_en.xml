@@ -2264,6 +2264,10 @@ Replace it?</translation>
         <translation>Copy this file's path</translation>
     </message>
     <message>
+        <source>Show in Finder</source>
+        <translation>Show in Finder</translation>
+    </message>
+    <message>
         <source>Show in Explorer</source>
         <translation>Show in Explorer</translation>
     </message>
@@ -8551,6 +8555,10 @@ Replace it?</translation>
     <message>
         <source>Set by your organization's policy and cannot be changed here.</source>
         <translation>Set by your organization's policy and cannot be changed here.</translation>
+    </message>
+    <message>
+        <source>Waiting for your approval. Allow jietuba in System Settings &gt; General &gt; Login Items.</source>
+        <translation>Waiting for your approval. Allow jietuba in System Settings &gt; General &gt; Login Items.</translation>
     </message>
 </context>
 <context>

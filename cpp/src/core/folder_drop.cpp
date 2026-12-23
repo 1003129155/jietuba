@@ -1,5 +1,6 @@
 #include "core/folder_drop.h"
 #include <QDir>
+#include <QPointer>
 #include <atomic>
 #include <optional>
 #include <string>
@@ -11,6 +12,13 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <wrl/client.h>
+#else
+#include "core/platform_utils.h"
+#include <QCoreApplication>
+#include <QDropEvent>
+#include <QMimeData>
+#include <QUrl>
+#include <QWidget>
 #endif
 
 namespace jietuba {
@@ -271,14 +279,72 @@ bool FolderDrop::attach(quintptr hwnd) {
 
 IDropTarget *FolderDrop::target() const { return target_; }
 #else
-// Folders take no drops here yet: attach() says so, and the window keeps Qt's own drop handling.
-class FolderDrop::Target {};
+// Qt's drag events of the window and its children; a drop copies into the folder, never moves.
+class FolderDrop::Target final : public QObject {
+public:
+    Target(FolderAt folder_at, Hovered hovered) : folder_at_(std::move(folder_at)), hovered_(std::move(hovered)) {}
 
-FolderDrop::FolderDrop(FolderAt, Hovered, Choose) : target_(nullptr) {}
+    QPointer<QWidget> window;
 
-FolderDrop::~FolderDrop() = default;
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        const auto type = event->type();
+        if (type != QEvent::DragEnter && type != QEvent::DragMove && type != QEvent::DragLeave && type != QEvent::Drop) return false;
+        auto *widget = qobject_cast<QWidget *>(watched);
+        if (!widget || !window || widget->window() != window) return false;
+        if (type == QEvent::DragLeave) {
+            show({});
+            return true;
+        }
+        auto *drag = static_cast<QDropEvent *>(event);
+        QStringList sources;
+        for (const auto &url : drag->mimeData()->urls())
+            if (url.isLocalFile()) sources.append(QDir::cleanPath(url.toLocalFile()));
+        QString folder = folder_at_(widget->mapToGlobal(drag->position().toPoint()));
+        // A folder dropped into itself or into one inside it is refused.
+        for (const auto &source : sources)
+            if (folder.compare(source, Qt::CaseInsensitive) == 0 || folder.startsWith(source + u'/', Qt::CaseInsensitive)) folder.clear();
+        const bool allowed = !sources.isEmpty() && !folder.isEmpty();
+        show(allowed && type != QEvent::Drop ? folder : QString());
+        if (allowed) {
+            drag->setDropAction(Qt::CopyAction);
+            drag->accept();
+            if (type == QEvent::Drop) copy_into_folder(sources, folder, {});
+        } else if (type == QEvent::DragEnter) {
+            // Entering is accepted all the same, so that moves over the window keep coming.
+            drag->setDropAction(Qt::CopyAction);
+            drag->accept();
+        } else {
+            drag->setDropAction(Qt::IgnoreAction);
+            drag->ignore();
+        }
+        return true;
+    }
 
-bool FolderDrop::attach(quintptr) { return false; }
+private:
+    void show(const QString &folder) {
+        if (folder == shown_) return;
+        shown_ = folder;
+        if (hovered_) hovered_(folder);
+    }
+
+    FolderAt folder_at_;
+    Hovered hovered_;
+    QString shown_;
+};
+
+FolderDrop::FolderDrop(FolderAt folder_at, Hovered hovered, Choose) : target_(new Target(std::move(folder_at), std::move(hovered))) {
+    QCoreApplication::instance()->installEventFilter(target_);
+}
+
+FolderDrop::~FolderDrop() { delete target_; }
+
+bool FolderDrop::attach(quintptr view) {
+    target_->window = QWidget::find(static_cast<WId>(view));
+    if (!target_->window) return false;
+    target_->window->setAcceptDrops(true);
+    return true;
+}
 
 IDropTarget *FolderDrop::target() const { return nullptr; }
 #endif

@@ -2323,6 +2323,10 @@ Replace it?</source>
         <translation>이 파일 경로 복사</translation>
     </message>
     <message>
+        <source>Show in Finder</source>
+        <translation>Finder에서 보기</translation>
+    </message>
+    <message>
         <source>Show in Explorer</source>
         <translation>탐색기에서 보기</translation>
     </message>
@@ -8601,6 +8605,10 @@ Replace it?</source>
     <message>
         <source>Set by your organization's policy and cannot be changed here.</source>
         <translation>조직의 정책으로 설정되어 여기서 변경할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Waiting for your approval. Allow jietuba in System Settings &gt; General &gt; Login Items.</source>
+        <translation>승인을 기다리는 중입니다. &quot;시스템 설정 &gt; 일반 &gt; 로그인 항목&quot;에서 jietuba를 허용하세요.</translation>
     </message>
 </context>
 <context>

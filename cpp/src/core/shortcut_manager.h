@@ -271,6 +271,8 @@ QHash<QString, KeyBinding> load_inapp_bindings(const QStringList &keys_of_intere
 QHash<QString, MouseBinding> load_inapp_mouse_bindings(const QStringList &keys_of_interest = {});
 // The event's key; Key_unknown for mouse events, so key-only branches skip them.
 int event_key(QInputEvent *event);
+// The modifiers held, without the keypad mark, which macOS puts on the arrow keys as well.
+Qt::KeyboardModifiers event_modifiers(const QInputEvent *event);
 // Keyboard auto-repeat; mouse events never repeat.
 bool event_is_auto_repeat(QInputEvent *event);
 bool is_mouse_shortcut_event(QInputEvent *event);

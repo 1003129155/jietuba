@@ -53,8 +53,9 @@ void add_run_as_admin_card(SettingsDialog *dialog, SettingsCardGroup *group, Swi
 void attach_startup_task(SettingsDialog *dialog, SettingsCardGroup *group, SwitchSettingCard *card) {
     auto *task = new StartupTaskSwitch(card);
     dialog->startup_task = task;
-    card->setContent(dialog->tr_text("Start automatically when you sign in to Windows."));
-    QObject::connect(task, &StartupTaskSwitch::state_changed, card, [dialog, group, card](startup_task::State state) {
+    const char *description = ON_MAC ? "Start automatically when you log in to your Mac." : "Start automatically when you sign in to Windows.";
+    card->setContent(dialog->tr_text(description));
+    QObject::connect(task, &StartupTaskSwitch::state_changed, card, [dialog, group, card, description](startup_task::State state) {
         const bool on = startup_task::is_on(state);
         {
             const QSignalBlocker block(card);
@@ -64,7 +65,7 @@ void attach_startup_task(SettingsDialog *dialog, SettingsCardGroup *group, Switc
         dialog->update_snapshot("autostart_toggle", on);
         card->setEnabled(!startup_task::is_locked(state));
         const QString reason = startup_task::locked_reason(state);
-        card->setContent(reason.isEmpty() ? dialog->tr_text("Start automatically when you sign in to Windows.") : reason);
+        card->setContent(reason.isEmpty() ? dialog->tr_text(description) : reason);
         // The answer comes after the window is shown, and the group's height is fixed to its cards.
         group->refreshHeight();
     });
@@ -148,7 +149,7 @@ PageBuild create_misc_page(SettingsDialog *dialog) {
     auto *autostart_card = new SwitchSettingCard(FluentIcon::PowerButton, dialog->tr_text(ON_MAC ? "Open at Login" : "Launch on Startup"), dialog->tr_text("Register in Windows startup via registry."), grp_startup);
     dialog->set_attr("autostart_toggle", autostart_card);
     grp_startup->addSettingCard(autostart_card);
-    if (is_packaged()) {
+    if (startup_task::in_use()) {
         attach_startup_task(dialog, grp_startup, autostart_card);
     } else {
         autostart_card->setChecked(config->get_autostart_enabled());

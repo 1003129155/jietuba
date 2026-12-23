@@ -28,6 +28,8 @@
 #include <commoncontrols.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#else
+#include "core/mac_system.h"
 #endif
 
 namespace jietuba {
@@ -250,8 +252,7 @@ void PinFileCard::reveal(const QStringList &files) {
     QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
     thread->start();
 #else
-    // The folders open without the files selected.
-    for (auto it = by_folder.begin(); it != by_folder.end(); ++it) QDesktopServices::openUrl(QUrl::fromLocalFile(it.key()));
+    mac::reveal_in_finder(files);
 #endif
 }
 

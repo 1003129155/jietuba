@@ -24,6 +24,7 @@
 #include <shobjidl.h>
 #include <winver.h>
 #else
+#include "core/mac_system.h"
 #include "core/mac_windows.h"
 #include <libproc.h>
 #include <signal.h>
@@ -102,6 +103,8 @@ void copy_into_folder(const QStringList &sources, const QString &folder, std::fu
     std::function<bool(const QStringList &, const QString &)> copy = copy_override;
 #ifdef Q_OS_WIN
     if (!copy) copy = &shell_copy;
+#else
+    if (!copy) copy = &mac::copy_into_folder;
 #endif
     std::thread([sources, folder, copy = std::move(copy), done = std::move(done)]() mutable {
 #ifdef Q_OS_WIN
@@ -379,8 +382,22 @@ bool is_game_in_foreground() {
         if (QDir::fromNativeSeparators(game).compare(exe, Qt::CaseInsensitive) == 0) return true;
     return false;
 #else
+    const auto front = mac::other_front_application();
+    if (!front || !is_game_category(front->category)) return false;
+    for (const auto &window : front->windows)
+        for (qsizetype i = 0; i < front->screens.size(); ++i)
+            if (covers_screen_area(window, front->screens[i], front->top_insets.value(i))) return true;
     return false;
 #endif
+}
+
+bool is_game_category(const QString &category) {
+    const QString prefix = QStringLiteral("public.app-category.");
+    return category.startsWith(prefix) && (category == prefix + "games" || category.endsWith("-games"));
+}
+
+bool covers_screen_area(const QRectF &window, const QRectF &screen, double top_inset) {
+    return !screen.isEmpty() && window.contains(screen.adjusted(0, top_inset, 0, 0));
 }
 
 bool set_window_exclude_from_capture(quintptr hwnd, bool exclude) {

@@ -201,7 +201,7 @@ bool ScreenshotShortcutHandler::handle_key(QInputEvent *event) {
         }
     }
     // Cursor nudge, after configured actions and tools.
-    if (!is_text_editing && move_keys_.contains(key) && event->modifiers() == Qt::NoModifier) {
+    if (!is_text_editing && move_keys_.contains(key) && event_modifiers(event) == Qt::NoModifier) {
         const auto delta = move_keys_.value(key);
         const auto p = QCursor::pos();
         QCursor::setPos(p.x() + delta.first, p.y() + delta.second);
