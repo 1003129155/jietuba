@@ -1,6 +1,7 @@
 #include "core/input_hub.h"
 #include "core/input_hooks.h"
 #include "core/logger.h"
+#include "core/permissions.h"
 
 namespace jietuba {
 namespace {
@@ -103,7 +104,7 @@ public:
         hooks_.with_engine([&](Engine &engine, Events &) { bound = engine.bind_hotkey(name.toStdString(), *parsed, vk); });
         return bound;
 #else
-        // No system hook delivers the key here yet.
+        // Hotkeys are registered with the system here (core/mac_hotkeys), which needs no hook.
         Q_UNUSED(name);
         Q_UNUSED(vk);
         return false;
@@ -113,7 +114,12 @@ public:
         hooks_.with_engine([&](Engine &engine, Events &) { engine.unbind_hotkey(name.toStdString()); });
     }
     void configure_key_capture(bool enabled) override {
+#ifdef Q_OS_WIN
         hooks_.with_engine([&](Engine &engine, Events &) { engine.configure_key_capture(enabled); });
+#else
+        // The recording edit receives every combination the program can take.
+        Q_UNUSED(enabled);
+#endif
     }
     void watch_wheel(const QString &watcher, const std::optional<InputHubRect> &rect) override {
         std::optional<input::Rect> area;
@@ -316,6 +322,8 @@ InputHub *input_hub() {
 }
 
 InputHub *existing_input_hub() { return hub_instance; }
+
+bool ensure_input_permission() { return permissions::ensure(permissions::Kind::Accessibility); }
 
 void close_input_hub() {
     if (hub_instance) {

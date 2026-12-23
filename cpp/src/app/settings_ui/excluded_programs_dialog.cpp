@@ -11,6 +11,7 @@
 #include <QPointer>
 #include <QScreen>
 #include <QScrollArea>
+#include <QSettings>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -23,7 +24,9 @@ QString text(const char *s) { return i18n_tr(s, "ExcludedProgramsDialog"); }
 QString ExcludedProgramsDialog::program_name(const QString &typed) {
     QString name = typed.trimmed();
     name = name.mid(std::max(name.lastIndexOf('\\'), name.lastIndexOf('/')) + 1).trimmed();
+#ifndef Q_OS_MACOS
     if (!name.isEmpty() && QFileInfo(name).suffix().isEmpty()) name += ".exe";
+#endif
     return name;
 }
 
@@ -56,8 +59,12 @@ ExcludedProgramsDialog::ExcludedProgramsDialog(const QStringList &programs, QWid
     entry_layout->setSpacing(dialog_scaled(8));
     edit_ = new LineEdit(entry);
     edit_->setObjectName("excluded_program_edit");
-    edit_->setPlaceholderText(text("Program file name, such as app.exe"));
-    edit_->setAccessibleName(text("Program file name, such as app.exe"));
+    QString example = text("Program file name, such as app.exe");
+#ifdef Q_OS_MACOS
+    example.replace("app.exe", "Safari");
+#endif
+    edit_->setPlaceholderText(example);
+    edit_->setAccessibleName(example);
     entry_layout->addWidget(edit_, 1);
     auto *browse = new PushButton(text("Browse..."), entry);
     browse->setObjectName("excluded_program_browse");
@@ -72,9 +79,17 @@ ExcludedProgramsDialog::ExcludedProgramsDialog(const QStringList &programs, QWid
     connect(edit_, &QLineEdit::textChanged, this, [this] { refresh(); });
     connect(add_, &QPushButton::clicked, this, [this] { add_typed(); });
     connect(browse, &QPushButton::clicked, this, [this] {
+#ifdef Q_OS_MACOS
+        const auto [path, filter] = get_open_file_name(this, text("Choose a Program"), "/Applications", text("Programs (*.exe)").replace("*.exe", "*.app"));
+        if (path.isEmpty()) return;
+        // Programs are told apart by the name of their executable, not of the bundle.
+        const QString executable = path.endsWith(".app") ? QSettings(path + "/Contents/Info.plist", QSettings::NativeFormat).value("CFBundleExecutable").toString() : QString();
+        edit_->setText(executable.isEmpty() ? QFileInfo(path).fileName() : executable);
+#else
         const auto [path, filter] = get_open_file_name(this, text("Choose a Program"), {}, text("Programs (*.exe)"));
         if (path.isEmpty()) return;
         edit_->setText(QFileInfo(path).fileName());
+#endif
         add_typed();
     });
 

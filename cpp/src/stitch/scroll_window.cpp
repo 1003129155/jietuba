@@ -851,8 +851,9 @@ void ScrollCaptureWindow::start_keyboard_listener() {
     horizontal_scroll_key_pressed = false;
 #ifdef Q_OS_MACOS
     shift_timer_.start(SHIFT_POLL_MS);
-#endif
+#else
     input_hub_->native->watch_keys(INPUT_WATCHER, SHIFT_KEYS);
+#endif
     log_stitch(T("[OK] 键盘监听器已启动（横向模式，按Shift触发）"));
 }
 

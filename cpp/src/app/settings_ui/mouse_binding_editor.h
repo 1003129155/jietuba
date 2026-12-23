@@ -13,6 +13,8 @@ public:
     explicit MouseBindingEditor(const QString &kind, QWidget *parent = nullptr);
     QString currentData() const;
     void setBinding(const QString &binding);
+    // Asks for the system's permission as the user picks a gesture that needs global input.
+    void ask_permission_when_bound();
     ComboBox *modifiers;
     ComboBox *gesture;
 private:

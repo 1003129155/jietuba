@@ -54,7 +54,7 @@ SETTING(remembered_answers, "app/remembered_answers", QStringList, {}, Internal,
 SETTING(hotkey_defaults_version, "app/hotkey_defaults_version", int, 0, Internal, Gen, Gen)
 SETTING(pause_hotkeys_in_games, "app/pause_hotkeys_in_games", bool, false, Internal, Gen, Gen)
 SETTING(quick_capture_copy, "app/quick_capture_copy", QString, "", Import, Gen, Gen)
-SETTING(quick_capture_pin, "app/quick_capture_pin", QString, "win+dragleft", Import, Gen, Gen)
+SETTING(quick_capture_pin, "app/quick_capture_pin", QString, per_system("win+dragleft", "alt+win+dragleft"), Import, Gen, Gen)
 SETTING(quick_capture_copy_pin, "app/quick_capture_copy_pin", QString, "", Import, Gen, Gen)
 SETTING(quick_capture_ocr, "app/quick_capture_ocr", QString, "", Import, Gen, Gen)
 SETTING(quick_capture_translate, "app/quick_capture_translate", QString, "", Import, Gen, Gen)

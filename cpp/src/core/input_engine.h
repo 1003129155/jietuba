@@ -208,9 +208,15 @@ public:
     // One event per change, however many watch.
     void on_foreground(intptr_t hwnd, Events &out);
 
+    // A mouse event seen where it cannot be swallowed: only the wheel and mouse watchers hear of it.
+    void observe(const MouseInput &input, Events &out);
+    bool mouse_watched() const { return !closed_ && (!wheel_watchers_.empty() || !mouse_watchers_.empty()); }
+
     // Whether the low-level hooks are needed: a feature is on, or a swallowed press still
     // waits for its release.
     bool hooks_needed() const;
+    // Whether they are needed for more than watching the mouse.
+    bool interception_needed() const;
     bool foreground_needed() const;
     // Takes the request to re-evaluate which hooks are needed.
     bool take_sync_request();

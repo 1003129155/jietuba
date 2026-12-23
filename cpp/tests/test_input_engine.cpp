@@ -1,5 +1,6 @@
 #include "core/input_engine.h"
 #include "core/input_hub.h"
+#include "core/mac_input_map.h"
 #include <QTest>
 #include <algorithm>
 #include <map>
@@ -1053,6 +1054,93 @@ private slots:
         QVERIFY(converted.flag);
         QVERIFY(converted.repeat);
         QCOMPARE(converted.modifiers, QStringList{"shift"});
+    }
+
+    void watchingTheMouseNeedsNoInterception() {
+        Engine engine;
+        Events events;
+        engine.watch_mouse("popup");
+        engine.watch_wheel("recorder", std::nullopt);
+        QVERIFY(engine.hooks_needed());
+        QVERIFY(engine.mouse_watched());
+        QVERIFY(!engine.interception_needed());
+        engine.watch_keys("stitch", {0xA0});
+        QVERIFY(engine.interception_needed());
+        engine.unwatch_keys("stitch");
+        engine.configure_gestures({{Modifiers::ALT, Button::Left}}, true, events);
+        QVERIFY(engine.interception_needed());
+    }
+
+    void anObservedEventNeverStartsAGesture() {
+        Rig rig;
+        Events events;
+        rig.engine.configure_gestures({{ctrl(), Button::Left}}, true, events);
+        rig.engine.configure_side_buttons(true, {Button::X1}, false);
+        rig.engine.watch_mouse("popup");
+        rig.hold(LCTRL);
+        events.clear();
+        rig.engine.observe(MouseInput::down(Button::Left, 7, 8), events);
+        rig.engine.observe(MouseInput::down(Button::X1, 7, 8), events);
+        QCOMPARE(events.size(), size_t(2));
+        QCOMPARE(events[0], Event::mouse_button("popup", Button::Left, true, 7, 8));
+        QCOMPARE(events[1], Event::mouse_button("popup", Button::X1, true, 7, 8));
+        QVERIFY(!rig.engine.dragging());
+    }
+
+    void macModifiersFollowTheFlagsOfEachEvent() {
+        using namespace mac_map;
+        HeldModifiers held;
+        std::vector<std::pair<uint32_t, bool>> seen;
+        const auto update = [&](uint64_t flags) {
+            seen.clear();
+            held.update(flags, [&](uint32_t vk, bool pressed) {
+                // Still answers as before the change.
+                QCOMPARE(held.held(vk), !pressed);
+                seen.emplace_back(vk, pressed);
+            });
+        };
+        using Seen = std::vector<std::pair<uint32_t, bool>>;
+        // Right Control with its device bit, then left Option named by no side bit.
+        update(FLAG_CONTROL | 0x2000);
+        QCOMPARE(seen, (Seen{{RWIN, true}}));
+        update(FLAG_CONTROL | 0x2000 | FLAG_OPTION);
+        QCOMPARE(seen, (Seen{{LALT, true}}));
+        // Both sides of Command, one released.
+        update(FLAG_COMMAND | 0x18);
+        QCOMPARE(seen, (Seen{{RWIN, false}, {LALT, false}, {LCTRL, true}, {RCTRL, true}}));
+        update(FLAG_COMMAND | 0x10);
+        QCOMPARE(seen, (Seen{{LCTRL, false}}));
+        // A release that went unreported shows in the next event's flags.
+        update(0);
+        QCOMPARE(seen, (Seen{{RCTRL, false}}));
+        QVERIFY(!held.held(RCTRL));
+    }
+
+    void macScrollingMakesWheelNotches() {
+        using mac_map::ScrollNotches;
+        ScrollNotches scroll;
+        QCOMPARE(scroll.wheel(1, 10), 120);
+        QCOMPARE(scroll.wheel(-3, -90), -360);
+        QCOMPARE(scroll.wheel(0, -2), -120);
+        QCOMPARE(scroll.wheel(0, 0), 0);
+        // A trackpad's stream: nothing until a notch's worth has passed, the rest carried on.
+        QCOMPARE(scroll.continuous(60), 0);
+        QCOMPARE(scroll.continuous(60), 120);
+        QCOMPARE(scroll.continuous(80), 120);
+        QCOMPARE(scroll.continuous(90), 0);
+        QCOMPARE(scroll.continuous(-40), 0);
+        QCOMPARE(scroll.continuous(-60), -120);
+        QCOMPARE(scroll.continuous(250), 240);
+    }
+
+    void macButtonNumbers() {
+        using mac_map::button_of_number;
+        QCOMPARE(button_of_number(0), std::optional(Button::Left));
+        QCOMPARE(button_of_number(1), std::optional(Button::Right));
+        QCOMPARE(button_of_number(2), std::optional(Button::Middle));
+        QCOMPARE(button_of_number(3), std::optional(Button::X1));
+        QCOMPARE(button_of_number(4), std::optional(Button::X2));
+        QVERIFY(!button_of_number(5));
     }
 };
 

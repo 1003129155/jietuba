@@ -1,4 +1,5 @@
 #include "core/i18n.h"
+#include "core/input_hub.h"
 #include "core/resource_manager.h"
 #include "core/shortcut_manager.h"
 #include "core/ui_scale.h"
@@ -55,10 +56,38 @@ IconSource clipboard_mouse_icon(const QString &action) {
     return icons.value(action);
 }
 
+// Python str.title(): each run of letters starts upper case.
+QString title_case(const QString &text) {
+    QString result = text;
+    bool start = true;
+    for (auto &c : result) {
+        if (c.isLetter()) {
+            c = start ? c.toUpper() : c.toLower();
+            start = false;
+        } else {
+            start = true;
+        }
+    }
+    return result;
+}
+
 const QStringList INAPP_MODIFIERS = {"", "ctrl", "shift", "alt", "ctrl+shift", "ctrl+alt", "shift+alt", "ctrl+shift+alt"};
 // Global gestures need a modifier. Win combinations come first: Ctrl / Shift / Alt alone
 // plus a drag are common operations and easy to trigger by accident.
+#ifdef Q_OS_MACOS
+// Control and Option lead: Control alone with the left button is the right click.
+const QStringList GLOBAL_MODIFIERS = {"", "alt+win", "win", "ctrl+win", "shift+win", "ctrl+alt", "ctrl+shift", "shift+alt", "ctrl", "shift", "alt"};
+#else
 const QStringList GLOBAL_MODIFIERS = {"", "win", "ctrl+win", "shift+win", "alt+win", "ctrl+alt", "ctrl+shift", "shift+alt", "ctrl", "shift", "alt"};
+#endif
+
+QString modifier_label(const QString &value) {
+#ifdef Q_OS_MACOS
+    return format_shortcut_text(value);
+#else
+    return title_case(value);
+#endif
+}
 
 using Gestures = std::vector<std::pair<QString, const char *>>;
 const std::map<QString, Gestures> &MOUSE_GESTURES() {
@@ -92,21 +121,6 @@ const char *gesture_label(const QString &value) {
     return nullptr;
 }
 
-// Python str.title(): each run of letters starts upper case.
-QString title_case(const QString &text) {
-    QString result = text;
-    bool start = true;
-    for (auto &c : result) {
-        if (c.isLetter()) {
-            c = start ? c.toUpper() : c.toLower();
-            start = false;
-        } else {
-            start = true;
-        }
-    }
-    return result;
-}
-
 // The row card of an action: icon, title and the binding editor.
 void add_mouse_row(SettingsDialog *dialog, SettingsCardGroup *group, const MouseAction &action, const QString &key_prefix,
                    IconSource (*action_icons)(const QString &), QString (*binding_getter)(const ToolSettingsManager *, const QString &)) {
@@ -120,6 +134,8 @@ void add_mouse_row(SettingsDialog *dialog, SettingsCardGroup *group, const Mouse
     auto *editor = new MouseBindingEditor(action.kind, card);
     editor->setFixedWidth(dialog_scaled(320));
     editor->setBinding(binding_getter(dialog->config_manager, action.key));
+    // The long screenshot window takes these from the programs under it, as the global gestures do.
+    if (key_prefix == "mouse_long_") editor->ask_permission_when_bound();
     dialog->behavior_controls.emplace_back(key_prefix + action.key, editor);
     row->addWidget(editor);
     group->addSettingCard(card);
@@ -150,7 +166,7 @@ MouseBindingEditor::MouseBindingEditor(const QString &kind, QWidget *parent) : Q
     layout->setSpacing(dialog_scaled(8));
     modifiers = new ComboBox(this);
     for (const auto &value : kind == "global" ? GLOBAL_MODIFIERS : INAPP_MODIFIERS) {
-        const QString label = !value.isEmpty() ? title_case(value) : (kind == "global" ? QString::fromUtf8("—") : settings_tr("No Modifier"));
+        const QString label = !value.isEmpty() ? modifier_label(value) : (kind == "global" ? QString::fromUtf8("—") : settings_tr("No Modifier"));
         modifiers->addItem(label, value);
     }
     gesture = new ComboBox(this);
@@ -166,17 +182,29 @@ MouseBindingEditor::MouseBindingEditor(const QString &kind, QWidget *parent) : Q
     if (modifier_required_) {
         connect(gesture, &QComboBox::currentIndexChanged, this, &MouseBindingEditor::pair_modifiers);
         connect(modifiers, &QComboBox::currentIndexChanged, this, &MouseBindingEditor::pair_gesture);
+        ask_permission_when_bound();
     }
+}
+
+void MouseBindingEditor::ask_permission_when_bound() {
+    // activated: the user's own choices only, never a saved binding being shown.
+    for (auto *combo : {modifiers, gesture})
+        connect(combo, &QComboBox::activated, this, [this] {
+            if (!gesture->currentData().toString().isEmpty()) ensure_input_permission();
+        });
 }
 
 void MouseBindingEditor::pair_modifiers() {
     const int index = gesture->currentData().toString().isEmpty() ? 0 : 1;
-    if (modifiers->currentData().toString().isEmpty() == (index == 0)) return;
-    modifiers->setCurrentIndex(index);
+    if (modifiers->currentData().toString().isEmpty() != (index == 0)) modifiers->setCurrentIndex(index);
+    pair_gesture();
 }
 
 void MouseBindingEditor::pair_gesture() {
     if (modifiers->currentData().toString().isEmpty() && gesture->currentIndex()) gesture->setCurrentIndex(0);
+#ifdef Q_OS_MACOS
+    if (modifiers->currentData().toString() == "win" && gesture->currentData().toString() == "dragleft") modifiers->setCurrentIndex(modifiers->findData("alt+win"));
+#endif
 }
 
 QString MouseBindingEditor::currentData() const {

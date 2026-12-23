@@ -225,6 +225,7 @@ void WelcomeWizard::build_pages() {
     pages_ = {
         new WelcomePage(config_, this),
         new HotkeyPage(config_),
+        new MouseShortcutPage(config_),
         new StoragePage(config_),
         new FinishPage(config_),
     };

@@ -150,7 +150,7 @@ void QuickCaptureController::refresh() {
     cancel();
     auto *config = main_app->config_manager;
     actions_ = get_quick_capture_bindings(config);
-    enabled_ = GLOBAL_INPUT_AVAILABLE && !actions_.empty() && !closed_ && !ShortcutManager::instance()->global_hotkeys_suppressed();
+    enabled_ = !actions_.empty() && !closed_ && !ShortcutManager::instance()->global_hotkeys_suppressed();
     sync_input_availability();
     std::vector<std::pair<QStringList, QString>> bindings;
     QStringList gestures;
@@ -200,6 +200,11 @@ void QuickCaptureController::on_input(const QString &kind, int token, int x, int
         }
         if (!enabled_ || !action || busy() || blocked()) {
             log_debug("Quick capture ignored: disabled, busy, or a capture/modal window is active", "QuickCapture");
+            input->cancel();
+            return;
+        }
+        // Said as the drag starts, not after it ends in nothing.
+        if (!permissions::ensure(permissions::Kind::ScreenRecording)) {
             input->cancel();
             return;
         }

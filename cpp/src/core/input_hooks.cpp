@@ -12,6 +12,8 @@
 #include <utility>
 #ifdef Q_OS_WIN
 #include <windows.h>
+#else
+#include "core/mac_input_hooks.h"
 #endif
 
 namespace jietuba::input {
@@ -56,7 +58,12 @@ void CALLBACK foreground_proc(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG, LONG,
 }
 
 struct InputHooks::State {
-    std::mutex engine_mutex;
+#ifdef Q_OS_WIN
+    using EngineMutex = std::mutex;
+#else
+    using EngineMutex = std::timed_mutex;
+#endif
+    EngineMutex engine_mutex;
     Engine engine;
     std::mutex queue_mutex;
     std::condition_variable queue_ready;
@@ -72,14 +79,14 @@ struct InputHooks::State {
     HHOOK keyboard_hook = nullptr;
     HWINEVENTHOOK foreground_hook = nullptr;
 #else
-    bool running = true;
+    std::unique_ptr<mac::InputTap> tap;
 #endif
 
     // Events are queued before the engine lock is released, so they keep the engine's order
     // across threads.
     template <class F>
     auto with_engine(F &&f) {
-        std::unique_lock<std::mutex> lock(engine_mutex);
+        std::unique_lock<EngineMutex> lock(engine_mutex);
         Events events;
         if constexpr (std::is_void_v<decltype(f(engine, events))>) {
             f(engine, events);
@@ -91,7 +98,7 @@ struct InputHooks::State {
         }
     }
 
-    void finish(std::unique_lock<std::mutex> &lock, Events &events) {
+    void finish(std::unique_lock<EngineMutex> &lock, Events &events) {
         if (!events.empty()) {
             std::lock_guard<std::mutex> queue_lock(queue_mutex);
             if (!queue_closed) {
@@ -123,15 +130,22 @@ struct InputHooks::State {
     void remove_low_level();
     void remove_foreground();
 #else
-    // No system hook can be installed here yet. Whoever needs one is told so rather than left waiting for
-    // input that never comes.
-    void request_sync() {
-        with_engine([](Engine &engine, Events &out) {
-            if (!engine.hooks_needed()) return;
-            engine.fail("global input is not available on this system", out);
-            // The watchers stay, so the sync fail() asks for would end up here again.
-            engine.take_sync_request();
-        });
+    void request_sync() const {
+        if (tap) tap->sync();
+    }
+
+    bool run_for_tap(const mac::InputTap::Run &run, bool may_wait) {
+        std::unique_lock<EngineMutex> lock(engine_mutex, std::defer_lock);
+        if (may_wait) lock.lock();
+        else if (!lock.try_lock_for(std::chrono::milliseconds(20))) return false;
+        Events events;
+        try {
+            run(engine, events);
+        } catch (...) {
+            engine.fail("input tap failed", events);
+        }
+        finish(lock, events);
+        return true;
     }
 #endif
 };
@@ -338,6 +352,9 @@ InputHooks::InputHooks() {
         // The promise moves into the thread: set_value may still be finishing when wait returns.
         state_->thread = std::thread([state = state_.get(), ready = std::move(ready)]() mutable { state->run(ready); });
         started.wait();
+#else
+        state_->tap = std::make_unique<mac::InputTap>(
+            [state = state_.get()](const mac::InputTap::Run &run, bool may_wait) { return state->run_for_tap(run, may_wait); });
 #endif
     } catch (const std::exception &e) {
         state_.reset();
@@ -377,11 +394,26 @@ void InputHooks::stop() {
         hooks_exist.store(false);
     }
 #else
-    if (std::exchange(state_->running, false)) hooks_exist.store(false);
+    if (state_->tap) {
+        state_->tap.reset();
+        hooks_exist.store(false);
+    }
 #endif
 }
 
-void InputHooks::set_test_marker(uintptr_t marker) { state_->test_marker.store(marker, std::memory_order_release); }
+void InputHooks::set_test_marker(uintptr_t marker) {
+#ifdef Q_OS_WIN
+    state_->test_marker.store(marker, std::memory_order_release);
+#else
+    if (state_->tap) state_->tap->set_test_marker(marker);
+#endif
+}
 
-bool InputHooks::hooks_installed() const { return state_->hooks_installed.load(std::memory_order_acquire); }
+bool InputHooks::hooks_installed() const {
+#ifdef Q_OS_WIN
+    return state_->hooks_installed.load(std::memory_order_acquire);
+#else
+    return state_->tap && state_->tap->installed();
+#endif
+}
 }
