@@ -19,7 +19,7 @@ namespace jietuba {
 class InputHub;
 
 // Unified shortcut handling, merging four mechanisms:
-//   1. System-wide hotkeys (RegisterHotKey / WM_HOTKEY)
+//   1. System-wide hotkeys (RegisterHotKey / WM_HOTKEY; core/mac_hotkeys on macOS)
 //   2. Mouse side-button hotkeys (the input hub's native hooks)
 //   3. Win combinations and PrtSc (taken over by the input hub, system registration as a backstop),
 //      and system hotkeys another program holds
@@ -163,7 +163,7 @@ public:
         if (it == registrations_.end()) return std::nullopt;
         return std::make_pair(it->mods, it->vk);
     }
-    // The WM_HOTKEY entry point; returns whether the message was handled.
+    // Where the system's hotkeys arrive, as WM_HOTKEY on Windows; returns whether the hotkey was handled.
     bool on_wm_hotkey(int hotkey_id);
     // While a handler runs: the top-level window the input was sent to, or the window a global
     // hotkey is offered for. Null outside dispatch.

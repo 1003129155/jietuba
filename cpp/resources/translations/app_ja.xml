@@ -6305,6 +6305,10 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>Windows で予約されているため、どのアプリでも使えません。</translation>
     </message>
     <message>
+        <source>macOS uses this shortcut. Turn it off in System Settings &gt; Keyboard &gt; Keyboard Shortcuts to use it here.</source>
+        <translation>macOS が使用中のショートカットです。使うには「システム設定 &gt; キーボード &gt; キーボードショートカット」でオフにしてください。</translation>
+    </message>
+    <message>
         <source>This key can't be used as a global hotkey.</source>
         <translation>このキーはグローバルホットキーに使えません。</translation>
     </message>

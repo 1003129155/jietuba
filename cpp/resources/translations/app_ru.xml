@@ -6751,6 +6751,10 @@ Replace: move the current data there; the data already in that folder will be de
             <translation>Сочетание зарезервировано Windows.</translation>
         </message>
         <message>
+            <source>macOS uses this shortcut. Turn it off in System Settings &gt; Keyboard &gt; Keyboard Shortcuts to use it here.</source>
+            <translation>Это сочетание занято macOS. Отключите его: Системные настройки &gt; Клавиатура &gt; Сочетания клавиш.</translation>
+        </message>
+        <message>
             <source>This key can't be used as a global hotkey.</source>
             <translation>Эту клавишу нельзя назначить как глобальную.</translation>
         </message>

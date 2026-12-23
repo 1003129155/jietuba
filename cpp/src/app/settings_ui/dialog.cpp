@@ -847,12 +847,8 @@ void SettingsDialog::refresh_screen_annotation_hotkey() {
     }
     if (!editors) values = config_manager->get_global_hotkeys("screen_annotation");
     QStringList shown;
-    for (const auto &value : values) {
-        if (value.isEmpty()) continue;
-        QStringList keys = value.split('+');
-        for (auto &key : keys) key = key.left(1).toUpper() + key.mid(1);
-        shown.append(keys.join(" + "));
-    }
+    for (const auto &value : values)
+        if (!value.isEmpty()) shown.append(format_shortcut_text(value));
     card->setContent(shown.isEmpty() ? tr_text("Not set. Screen annotation also starts from the tray menu.")
                                      : tr_text("Currently %1").arg(shown.join(QString::fromUtf8("  /  "))));
 }

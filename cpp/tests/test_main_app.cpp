@@ -1066,8 +1066,8 @@ private slots:
         UnregisterHotKey(nullptr, OTHER_PROGRAM_ID);
         UnregisterHotKey(nullptr, OTHER_PROGRAM_BARE_ID);
         config->set_global_hotkeys("pin_clipboard", {"", "", "", ""});
-        QVERIFY2(message.contains("f14") && message.contains("(3)"), qPrintable(message));
-        QVERIFY2(!message.contains("f11"), qPrintable(message));
+        QVERIFY2(message.contains("F14") && message.contains("(3)"), qPrintable(message));
+        QVERIFY2(!message.contains("F11"), qPrintable(message));
         QVERIFY(ShortcutManager::instance()->has_registered_hotkeys());
         main_app_->update_hotkey();
     }

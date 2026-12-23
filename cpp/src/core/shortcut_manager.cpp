@@ -23,6 +23,9 @@
 #endif
 #include <windows.h>
 #endif
+#ifdef Q_OS_MACOS
+#include "core/mac_hotkeys.h"
+#endif
 
 namespace jietuba {
 namespace {
@@ -31,6 +34,8 @@ namespace {
 bool register_system_hotkey(int id, int mods, int vk) {
 #ifdef Q_OS_WIN
     return RegisterHotKey(nullptr, id, static_cast<UINT>(mods), static_cast<UINT>(vk)) != FALSE;
+#elif defined(Q_OS_MACOS)
+    return mac::register_hotkey(id, mods, vk);
 #else
     Q_UNUSED(id); Q_UNUSED(mods); Q_UNUSED(vk);
     return false;
@@ -40,6 +45,8 @@ bool register_system_hotkey(int id, int mods, int vk) {
 void unregister_system_hotkey(int id) {
 #ifdef Q_OS_WIN
     UnregisterHotKey(nullptr, id);
+#elif defined(Q_OS_MACOS)
+    mac::unregister_hotkey(id);
 #else
     Q_UNUSED(id);
 #endif
@@ -169,6 +176,10 @@ ShortcutManager *ShortcutManager::instance() {
         if (auto *app = QCoreApplication::instance()) {
             app->installEventFilter(manager);
             app->installNativeEventFilter(&manager->native_filter_);
+#ifdef Q_OS_MACOS
+            // Queued: the hotkey's work may run an event loop, which does not belong inside the system's dispatch.
+            mac::set_hotkey_handler([](int id) { QMetaObject::invokeMethod(manager, [id] { manager->on_wm_hotkey(id); }, Qt::QueuedConnection); });
+#endif
             log_debug(T("ShortcutManager 已安装（KeyPress + WM_HOTKEY）"), "Shortcut");
         }
     }

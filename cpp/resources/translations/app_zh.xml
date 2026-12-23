@@ -6295,6 +6295,10 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>被 Windows 保留，任何软件都无法使用。</translation>
     </message>
     <message>
+        <source>macOS uses this shortcut. Turn it off in System Settings &gt; Keyboard &gt; Keyboard Shortcuts to use it here.</source>
+        <translation>macOS 正在用这个快捷键。请先在“系统设置 &gt; 键盘 &gt; 键盘快捷键”里关掉它。</translation>
+    </message>
+    <message>
         <source>This key can't be used as a global hotkey.</source>
         <translation>这个键不能用作全局快捷键。</translation>
     </message>

@@ -6294,6 +6294,10 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>Windows에서 예약된 키라 어떤 앱도 사용할 수 없습니다.</translation>
     </message>
     <message>
+        <source>macOS uses this shortcut. Turn it off in System Settings &gt; Keyboard &gt; Keyboard Shortcuts to use it here.</source>
+        <translation>macOS에서 사용 중인 단축키입니다. 사용하려면 시스템 설정 &gt; 키보드 &gt; 키보드 단축키에서 끄세요.</translation>
+    </message>
+    <message>
         <source>This key can't be used as a global hotkey.</source>
         <translation>이 키는 전역 단축키로 사용할 수 없습니다.</translation>
     </message>

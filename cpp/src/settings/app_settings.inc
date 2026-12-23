@@ -4,30 +4,32 @@
 // SETTING(name, path, type, default, scope, getter, setter)
 // SETTING_AS(accessor, name, path, ...) when the accessors are named differently from the setting.
 //   name    the key of get_app_setting and app_defaults
+//   default per_system(Windows, macOS) where the two differ
 //   scope   Import: taken from an imported settings file; Local: bound to this computer, kept in the
 //           registry rather than the settings file (SettingsStore) and never imported;
 //           Internal: no settings page shows it, so imports leave it out
 //   getter  Gen: generated; Own: written by hand in ToolSettingsManager
 //   setter  Gen: generated; Notify: also signals changes; Trim: stores the text trimmed; Own: by hand; None: read-only
-// Ctrl+1 to Ctrl+5 in the order the hotkey page lists them. Settings from before 2.2.2 keep
-// the older defaults (see keep_older_hotkey_defaults).
-SETTING(hotkey, "app/hotkey", QString, "ctrl+1", Import, Gen, Gen)
+// Ctrl+1 to Ctrl+5 in the order the hotkey page lists them. On macOS Control+Option ("win", "alt"): a digit
+// with Command alone switches tabs, with Control alone desktops, and with Option alone types a symbol in
+// many keyboard layouts. Settings from before 2.2.2 keep the older defaults (see keep_older_hotkey_defaults).
+SETTING(hotkey, "app/hotkey", QString, per_system("ctrl+1", "alt+win+1"), Import, Gen, Gen)
 SETTING(hotkey_2, "app/hotkey_2", QString, "", Import, Gen, Gen)
-SETTING(clipboard_hotkey, "clipboard/hotkey", QString, "ctrl+3", Import, Gen, Gen)
+SETTING(clipboard_hotkey, "clipboard/hotkey", QString, per_system("ctrl+3", "alt+win+3"), Import, Gen, Gen)
 SETTING(clipboard_hotkey_2, "clipboard/hotkey_2", QString, "", Import, Gen, Gen)
-SETTING(pin_clipboard_hotkey, "clipboard/pin_hotkey", QString, "ctrl+2", Import, Gen, Gen)
+SETTING(pin_clipboard_hotkey, "clipboard/pin_hotkey", QString, per_system("ctrl+2", "alt+win+2"), Import, Gen, Gen)
 SETTING(pin_clipboard_hotkey_2, "clipboard/pin_hotkey_2", QString, "", Import, Gen, Gen)
-SETTING(translation_hotkey, "app/translation_hotkey", QString, "ctrl+4", Import, Gen, Gen)
+SETTING(translation_hotkey, "app/translation_hotkey", QString, per_system("ctrl+4", "alt+win+4"), Import, Gen, Gen)
 SETTING(translation_hotkey_2, "app/translation_hotkey_2", QString, "", Import, Gen, Gen)
 SETTING(hotkey_3, "app/hotkey_3", QString, "", Import, Gen, Gen)
 SETTING(hotkey_4, "app/hotkey_4", QString, "", Import, Gen, Gen)
-SETTING(clipboard_hotkey_3, "clipboard/hotkey_3", QString, "win+v", Import, Gen, Gen)
+SETTING(clipboard_hotkey_3, "clipboard/hotkey_3", QString, per_system("win+v", ""), Import, Gen, Gen)
 SETTING(clipboard_hotkey_4, "clipboard/hotkey_4", QString, "", Import, Gen, Gen)
 SETTING(pin_clipboard_hotkey_3, "clipboard/pin_hotkey_3", QString, "", Import, Gen, Gen)
 SETTING(pin_clipboard_hotkey_4, "clipboard/pin_hotkey_4", QString, "", Import, Gen, Gen)
 SETTING(translation_hotkey_3, "app/translation_hotkey_3", QString, "", Import, Gen, Gen)
 SETTING(translation_hotkey_4, "app/translation_hotkey_4", QString, "", Import, Gen, Gen)
-SETTING(screen_annotation_hotkey, "app/screen_annotation_hotkey", QString, "ctrl+5", Import, Gen, Gen)
+SETTING(screen_annotation_hotkey, "app/screen_annotation_hotkey", QString, per_system("ctrl+5", "alt+win+5"), Import, Gen, Gen)
 SETTING(screen_annotation_hotkey_2, "app/screen_annotation_hotkey_2", QString, "", Import, Gen, Gen)
 SETTING(screen_annotation_hotkey_3, "app/screen_annotation_hotkey_3", QString, "", Import, Gen, Gen)
 SETTING(screen_annotation_hotkey_4, "app/screen_annotation_hotkey_4", QString, "", Import, Gen, Gen)
@@ -152,7 +154,7 @@ SETTING(screen_annotation_hide_toolbar_in_captures, "app/screen_annotation_hide_
 SETTING(screen_annotation_cursor_highlight, "app/screen_annotation_cursor_highlight", bool, false, Import, Gen, Gen)
 SETTING_AS(ocr_copy_directly_enabled, ocr_copy_directly, "app/ocr_copy_directly", bool, false, Import, Gen, Notify)
 SETTING_AS(barcode_copy_single_enabled, barcode_copy_single, "app/barcode_copy_single", bool, false, Import, Gen, Notify)
-SETTING(clipboard_take_over_win_v, "app/clipboard_take_over_win_v", bool, true, Import, Gen, Gen)
+SETTING(clipboard_take_over_win_v, "app/clipboard_take_over_win_v", bool, per_system(true, false), Import, Gen, Gen)
 SETTING(smart_selection, "app/smart_selection", bool, true, Import, Gen, Gen)
 SETTING(smart_selection_mode, "app/smart_selection_mode", QString, "window", Import, Own, Own)
 SETTING(smart_selection_animation, "app/smart_selection_animation", bool, true, Import, Gen, Gen)

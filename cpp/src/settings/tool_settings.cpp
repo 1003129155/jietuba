@@ -75,6 +75,13 @@ template <> QVariant default_value<QVariantList>(const QVariantList &values) {
     for (const auto &value : values) result.append(value.typeId() == QMetaType::Int ? default_value(value.toInt()) : value);
     return result;
 }
+template <typename T> constexpr T per_system([[maybe_unused]] T windows, [[maybe_unused]] T mac) {
+#ifdef Q_OS_MACOS
+    return mac;
+#else
+    return windows;
+#endif
+}
 }
 
 const std::vector<AppSetting> &APP_SETTINGS() {
@@ -360,7 +367,8 @@ void ToolSettingsManager::import_settings(const QVariantMap &values) {
 void ToolSettingsManager::keep_older_hotkey_defaults() {
     constexpr int CURRENT = 2;
     if (get_hotkey_defaults_version() >= CURRENT) return;
-    // A settings file with anything in it, or a computer this ran on, means an earlier version.
+#ifdef Q_OS_WIN
+    // A settings file with anything in it, or a computer this ran on, means an earlier version; elsewhere there was none.
     if (!is_first_run() || !qsettings.settings().allKeys().isEmpty()) {
         static const std::pair<const char *, const char *> OLDER[] = {
             {"clipboard/hotkey", "ctrl+2"},
@@ -371,6 +379,7 @@ void ToolSettingsManager::keep_older_hotkey_defaults() {
         for (const auto &[path, value] : OLDER)
             if (!qsettings.contains(path)) qsettings.setValue(path, QString::fromLatin1(value));
     }
+#endif
     set_hotkey_defaults_version(CURRENT);
 }
 void ToolSettingsManager::split_clipboard_close_switch() {

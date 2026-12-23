@@ -296,6 +296,12 @@ private slots:
         QCOMPARE(format_shortcut_text(value), expected);
     }
 
+    void menusShowShortcutsWithoutSpaces() {
+        QCOMPARE(shortcut_menu_text("ctrl+shift+pageup"), QString("Ctrl+Shift+PageUp"));
+        QCOMPARE(shortcut_menu_text("win+v"), QString("Win+V"));
+        QCOMPARE(shortcut_menu_text(""), QString());
+    }
+
     // Over a window: shows after its delay unless dismissed first, tells done of total or runs back
     // and forth, and lets clicks through.
     void aWaitBarWaitsBeforeShowingAndTellsProgress() {

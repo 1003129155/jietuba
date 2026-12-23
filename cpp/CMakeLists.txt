@@ -146,7 +146,7 @@ if(WIN32)
     target_link_options(jietuba_lib INTERFACE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /IGNORE:4199)
 elseif(APPLE)
     target_link_libraries(jietuba_lib PUBLIC "-framework AppKit" "-framework CoreGraphics" "-framework Foundation" "-framework CoreFoundation"
-        "-framework ScreenCaptureKit" iconv objc)
+        "-framework ScreenCaptureKit" "-framework Carbon" iconv objc)
 endif()
 if(MSVC)
     # C4828: rcc writes non-ASCII resource names into comments of generated sources.

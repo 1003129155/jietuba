@@ -78,8 +78,8 @@ void save_all_pins_as(PinManager *pin_manager) {
 // The function's first hotkey, in the column right of the entry's text.
 QString with_hotkey(MainApp *app, const QString &text, const QString &function) {
     for (const auto &hotkey : app->config_manager->get_global_hotkeys(function)) {
-        const auto parts = shortcut_display_parts(hotkey).first;
-        if (!parts.isEmpty()) return text + '\t' + parts.join('+');
+        const QString keys = shortcut_menu_text(hotkey);
+        if (!keys.isEmpty()) return text + '\t' + keys;
     }
     return text;
 }

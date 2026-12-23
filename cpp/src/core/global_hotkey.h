@@ -24,7 +24,7 @@ constexpr int VK_L = 'L';
 enum class Route {
     Unset,     // empty
     Invalid,   // unparseable, or a typing key without modifiers
-    Reserved,  // handled by the system before any hook
+    Reserved,  // handled by the system before any hook; on macOS, taken by one of its shortcuts
     Mouse,     // side button, through the hook
     Register,  // system registration; the hook takes it over while another app holds it
     Hook,      // the hook takes it over, with the system registration as a backstop
@@ -48,7 +48,7 @@ Route route_of(int mods, int vk);
 bool is_function_key(int vk);
 // Whether the input hub can take the key over: it binds only combinations with a modifier, and
 // PrtSc, so a key bound alone that another app holds stays unavailable. A hook-first hotkey may
-// also be a function key alone.
+// also be a function key alone. Never where there is no hook.
 bool hook_can_bind(int mods, int vk, bool hook_first = false);
 }
 }

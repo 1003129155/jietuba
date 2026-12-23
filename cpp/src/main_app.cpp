@@ -52,6 +52,7 @@
 #include "translation/smart_translation_controller.h"
 #include "translation/translation_manager.h"
 #include "ui/dialogs.h"
+#include "ui/key_chip.h"
 #include "ui/motion.h"
 #include "ui/screenshot_countdown.h"
 #include "app/screenshot_window.h"
@@ -457,7 +458,7 @@ void MainApp::show_hotkey_error(const std::vector<std::pair<QString, QString>> &
     QStringList lines;
     QStringList listed;
     for (const auto &[name, key] : failed_hotkeys) {
-        lines << QString::fromUtf8("• %1: %2").arg(name, key);
+        lines << QString::fromUtf8("• %1: %2").arg(name, format_shortcut_text(key));
         listed << QString("('%1', '%2')").arg(name, key);
     }
     QString message = tr_text("The following hotkeys failed to register:") + "\n\n";

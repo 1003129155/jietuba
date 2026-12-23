@@ -9,6 +9,7 @@
 #include "pin/pin_selection.h"
 #include "pin/pin_window.h"
 #include "settings/tool_settings.h"
+#include "ui/key_chip.h"
 #include <QAction>
 #include <QMenu>
 #include <QPointer>
@@ -30,7 +31,11 @@ QString pin_shortcut_display(const QString &cfg_key) {
     const auto text = get_tool_settings_manager()->get_inapp_shortcut(cfg_key);
     // Defaults come from the settings reader; a binding the user cleared must not come back here.
     if (!parse_shortcut_to_qt(text) || is_reserved_inapp_shortcut(text)) return {};
+#ifdef Q_OS_MACOS
+    return shortcut_menu_text(text);
+#else
     return inapp_shortcut_display_text(text);
+#endif
 }
 
 void PinContextMenu::show(const QPoint &global_pos, const PinMenuState &state) {
