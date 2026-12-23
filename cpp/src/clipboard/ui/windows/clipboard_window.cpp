@@ -1637,10 +1637,17 @@ void ClipboardWindow::showEvent(QShowEvent *event) {
     controller->on_window_show();
     controller->target_keeps_focus = false;
     begin_no_activate();
+#ifndef Q_OS_WIN
+    set_keyboard_panel(*this);
+#endif
 
     QElapsedTimer timer;
     timer.start();
     QWidget::showEvent(event);
+#ifndef Q_OS_WIN
+    // The panel was never the active program, so losing the focus does not tell that it was left.
+    if (config->get_clipboard_close_on_click_outside()) watch_outside_clicks(true);
+#endif
     if (emoji_release_timer_) emoji_release_timer_->stop();
     list_widget->setFocus();
     // The first emoji take the font's load as well; begun while the history shows, the emoji page then opens filled.
@@ -1742,7 +1749,10 @@ void ClipboardWindow::changeEvent(QEvent *event) {
         // Activated after all (a menu closed onto it, say): from here on it behaves as a focused window.
         controller->target_keeps_focus = false;
         end_no_activate();
+#ifdef Q_OS_WIN
+        // On macOS the panel is active while another program is in front, and only the press watch sees it left.
         watch_outside_clicks(false);
+#endif
     } else {
         QTimer::singleShot(100, this, [this] { check_and_hide(); });
     }
@@ -1767,6 +1777,10 @@ void ClipboardWindow::check_and_hide() {
 
 void ClipboardWindow::watch_outside_clicks(bool on) {
     if (on == watching_clicks_) return;
+#ifndef Q_OS_WIN
+    watching_clicks_ = on;
+    outside_press_ = on ? mac::watch_outside_press([this] { on_global_press(QCursor::pos()); }) : nullptr;
+#else
     auto *source = hub_ ? hub_ : on ? input_hub() : existing_input_hub();
     watching_clicks_ = on;
     if (!source) return;
@@ -1780,6 +1794,7 @@ void ClipboardWindow::watch_outside_clicks(bool on) {
         if (watcher == CLICK_WATCHER && pressed) on_global_press(QPoint(x, y));
     }, Qt::QueuedConnection);
     source->native->watch_mouse(CLICK_WATCHER);
+#endif
 }
 
 void ClipboardWindow::on_global_press(const QPoint &global) {

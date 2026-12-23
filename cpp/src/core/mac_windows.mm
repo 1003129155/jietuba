@@ -53,6 +53,19 @@ void keep_front(NSWindow *native, bool takes_keys) {
     if ([native isKindOfClass:NSPanel.class]) static_cast<NSPanel *>(native).becomesKeyOnlyIfNeeded = !takes_keys;
 }
 
+bool keyboard_panel(const QWindow *window) { return window->property(KEEPS_FRONT).toBool() && window->property(TAKES_KEYS).toBool(); }
+
+// Whether the window belongs to a panel that takes the keys without bringing the program forward, so it
+// has to do the same. A menu without an owner belongs to the panel on screen.
+bool of_keyboard_panel(const QWindow *window) {
+    for (const QWindow *owner = window->transientParent(); owner; owner = owner->transientParent())
+        if (keyboard_panel(owner)) return true;
+    if (window->type() == Qt::Popup && !window->transientParent())
+        for (const auto *other : QGuiApplication::topLevelWindows())
+            if (other->isVisible() && keyboard_panel(other)) return true;
+    return false;
+}
+
 void settle(QWindow *window) {
     NSWindow *native = native_window(window);
     if (!native || window->parent()) return;
@@ -64,6 +77,7 @@ void settle(QWindow *window) {
         if (window->flags().testFlag(Qt::WindowStaysOnTopHint)) level = std::max(level, topmost_level() + (window->property(ABOVE_TOPMOST).toBool() ? 1 : 0));
         if (window->property(KEEPS_FRONT).toBool()) keep_front(native, window->property(TAKES_KEYS).toBool());
     }
+    if (of_keyboard_panel(window)) keep_front(native, true);
     const QWindow *owner = window->transientParent();
     if (covers_screen(window)) {
         level = covering_level();
@@ -93,9 +107,7 @@ Cover &cover() {
 
 void begin_cover(QWindow *window) {
     if (window->flags().testFlag(Qt::WindowDoesNotAcceptFocus)) return;
-    NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
-    const bool ours = front.processIdentifier == NSRunningApplication.currentApplication.processIdentifier;
-    cover() = Cover{window, ours ? nil : front, true};
+    cover() = Cover{window, program_in_front() ? nil : NSWorkspace.sharedWorkspace.frontmostApplication, true};
 }
 
 void bring_front(NSRunningApplication *application) {
@@ -190,7 +202,7 @@ public:
             QMetaObject::invokeMethod(qGuiApp, update_dock_icon, Qt::QueuedConnection);
             return false;
         }
-        window->setProperty(CAME_OVER, !NSApp.active);
+        window->setProperty(CAME_OVER, !program_in_front());
         if (covers_screen(window) || wants_front(window)) ++front_windows_shown();
         if (covers_screen(window)) begin_cover(window);
         settle(window);
@@ -198,7 +210,8 @@ public:
         QMetaObject::invokeMethod(window, [window] {
             if (!window->isVisible()) return;
             settle(window);
-            if (wants_front(window) && !NSApp.active) [NSApp activateIgnoringOtherApps:YES];
+            update_dock_icon();
+            if (wants_front(window) && !program_in_front()) [NSApp activateIgnoringOtherApps:YES];
         }, Qt::QueuedConnection);
         return false;
     }
@@ -206,6 +219,10 @@ public:
 
 std::mutex excluded_mutex;
 std::set<quint32> excluded;
+}
+
+bool program_in_front() {
+    return NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier == NSProcessInfo.processInfo.processIdentifier;
 }
 
 void install_window_behavior() {

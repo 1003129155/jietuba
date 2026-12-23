@@ -927,7 +927,8 @@ void MainApp::open_clipboard_window() {
         // Not WindowActive: activating before show would hide the previous foreground window (the paste target) from showEvent.
         clipboard_window->setWindowState(clipboard_window->windowState() & ~Qt::WindowMinimized);
         clipboard_window->show();
-        clipboard_window->raise();
+        // QWidget::raise() would bring the program forward on macOS.
+        raise_in_place(*clipboard_window);
         if (!clipboard_window->shows_without_focus()) clipboard_window->activateWindow();
         log_debug(T("剪切板窗口已打开"), "Clipboard");
     } catch (const std::exception &e) {

@@ -200,7 +200,8 @@ bool is_mouse_activate(const QByteArray &event_type, void *message) {
 
 qintptr mouse_activate_result() { return MA_NOACTIVATE; }
 #else
-// focus_host() finds no window here, so the clipboard window always takes the focus and none of these is reached.
+// The clipboard window is a panel that takes the keys and leaves the program in front as it is, so
+// focus_host() finds no window here and none of these is reached.
 void set_style(QWidget *, bool) {}
 
 std::vector<std::pair<QStringList, quint32>> claimed_keys(const QList<KeyBinding> &) { return {}; }

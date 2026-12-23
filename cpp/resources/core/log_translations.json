@@ -923,5 +923,10 @@
 "恢复钉图": "Restoring pins",
 "上次开着 {total} 个钉图，只恢复最近用过的 {count} 个": "{total} pins were open last time; only the {count} used last are restored",
 "已恢复上次的 {count} 个钉图": "Restored {count} pin(s) of the last run",
-"钉图存档读不出内容: {id}": "Saved pin cannot be read: {id}"
+"钉图存档读不出内容: {id}": "Saved pin cannot be read: {id}",
+"无法重新打开程序": "Could not reopen the program",
+"发送粘贴按键失败": "Failed to send the paste keys",
+"前台程序切换回调失败": "Front application callback failed",
+"剪贴板外部点击回调失败": "Clipboard outside click callback failed",
+"已复制到剪切板": "Copied to the clipboard"
 }

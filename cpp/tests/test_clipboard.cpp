@@ -372,6 +372,18 @@ private slots:
         }
     }
 
+    // Hand-written: the byte Windows reads as the euro sign, and back again.
+    void aGbkFileKeepsTheEuroSign() {
+        const QString path = dir_.filePath("euro.csv");
+        write_csv_rows(path, {"group", "content", "title"}, {{QStringLiteral("中文"), QStringLiteral("测试 €100"), QStringLiteral("标题")}}, "gbk");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(file.readAll().contains("\x20\x80" "100"));
+        const auto rows = read_import_rows(path);
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(std::get<1>(rows[0]), QStringLiteral("测试 €100"));
+    }
+
     // Hand-written: the system's reason and the path as Windows writes it.
     void csvErrorsNameTheReason() {
         const QString missing = dir_.filePath("no such folder/missing.csv");

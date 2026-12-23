@@ -19,12 +19,20 @@
 #endif
 
 namespace jietuba {
+#ifdef Q_OS_WIN
 const QString DragOutMimeData::FILES_MIME = QStringLiteral("application/x-jietuba-drag-files");
+#else
+const QString DragOutMimeData::FILES_MIME = QStringLiteral("text/uri-list");
+#endif
 
 namespace {
 const QString IMAGE_MIME = QStringLiteral("application/x-qt-image");
 // The preview lets the place it will land show through.
 constexpr double PREVIEW_OPACITY = 0.8;
+#ifndef Q_OS_WIN
+// A receiver may keep only the path and read the file later.
+constexpr int MIN_REMOVAL_DELAY_MS = 600000;
+#endif
 
 std::function<Qt::DropAction(QDrag *)> test_drag_loop;
 std::function<void()> test_drag_cancel;
@@ -172,6 +180,13 @@ QVariant DragOutMimeData::retrieveData(const QString &mime_type, QMetaType type)
     if (mime_type == IMAGE_MIME) return content_.image.valid() && !content_.image.get().isNull() ? QVariant(content_.image.get()) : QVariant();
 #ifdef Q_OS_WIN
     if (mime_type == FILES_MIME) return content_.has_files() ? file_paths().join(u'\n').toUtf8() : QVariant();
+#else
+    if (mime_type == FILES_MIME) {
+        QList<QVariant> urls;
+        for (const auto &path : file_paths()) urls.append(QUrl::fromLocalFile(path));
+        return urls.isEmpty() ? QVariant() : QVariant(urls);
+    }
+#endif
     for (const auto &[type, bytes] : content_.data)
         if (type == mime_type && bytes.valid()) return bytes.get();
     return {};

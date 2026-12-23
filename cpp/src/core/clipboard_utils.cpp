@@ -1,6 +1,7 @@
 #include "core/clipboard_utils.h"
 #include "core/background_tasks.h"
 #include "core/logger.h"
+#include "core/qt_utils.h"
 #include "core/save.h"
 #include "core/file_names.h"
 #include "settings/tool_settings.h"
@@ -56,11 +57,7 @@ void copy_qt_fallback(const QImage &image) {
         QMetaObject::invokeMethod(main_thread_relay, [image] { copy_qt_fallback(image); }, Qt::QueuedConnection);
         return;
     }
-#ifdef Q_OS_MACOS
-    if (!mac::copy_image(image)) QApplication::clipboard()->setImage(image);
-#else
     QApplication::clipboard()->setImage(image);
-#endif
     log_info(T("已复制到剪切板 (Qt)"), "Clipboard");
 }
 
@@ -237,6 +234,12 @@ void copy_image_to_clipboard(const QImage &image, const QString &file_reference)
     } catch (const std::exception &e) {
         log_warning(T("剪切板: Win32 写入失败 ({e})", {{"e", exception_text(e)}}), "Clipboard");
     }
+#elif defined(Q_OS_MACOS)
+    // Written from the calling thread, so the encoding stays off the main one for background deliveries.
+    if (mac::copy_image(as_pixels(image))) {
+        log_info(T("已复制到剪切板"), "Clipboard");
+        return;
+    }
 #endif
     copy_qt_fallback(image);
 }
@@ -290,14 +293,17 @@ std::shared_ptr<Delivery> deliver_image_async(const QImage &image, bool copy_to_
         log_warning(T("图像投递: 未请求复制或保存，跳过"), "Clipboard");
         return nullptr;
     }
-#ifndef Q_OS_WIN
-    const bool windows = false;
+#ifdef Q_OS_WIN
+    const bool queued = true, references = true;
+#elif defined(Q_OS_MACOS)
+    // The clipboard takes no file path here, so no save path is reserved for one.
+    const bool queued = true, references = false;
 #else
-    const bool windows = true;
+    const bool queued = false, references = false;
 #endif
     // Read here, on the caller's thread; the saves below run on worker threads.
     const SaveOptions options = save_service ? save_service->options() : SaveOptions{};
-    if (!copy_to_clipboard || !windows) {
+    if (!copy_to_clipboard || !queued) {
         if (copy_to_clipboard) {
             log_debug(T("图像投递: 非 Windows 平台，剪贴板仍走主线程回退"), "Clipboard");
             copy_image_to_clipboard(image);
@@ -308,7 +314,7 @@ std::shared_ptr<Delivery> deliver_image_async(const QImage &image, bool copy_to_
         return delivery;
     }
     auto delivery = std::make_shared<Delivery>(save_service ? 2 : 1);
-    const bool reserve = save_service && write_file_reference;
+    const bool reserve = save_service && write_file_reference && references;
     ensure_main_thread_clipboard();
     enqueue_clipboard_job([delivery, image, save_service, save_kwargs, options, reserve, original] {
         // This part counts as done however the job ends.

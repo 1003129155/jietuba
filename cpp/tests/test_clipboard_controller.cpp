@@ -1,6 +1,8 @@
 #include "clipboard_test_support.h"
 #include "clipboard/controllers/clipboard_controller.h"
+#include "clipboard/controllers/paste_keystroke.h"
 #include "clipboard/ui/dialogs/manage_dialog.h"
+#include "core/mac_front_app.h"
 #include "core/ui_scale.h"
 #include <QComboBox>
 #include <QSignalSpy>
@@ -38,6 +40,13 @@ private slots:
             dialog->hide();
             destroy_manage_dialog();
         }
+    }
+
+    void thePasteKeyIsFoundInTheLayout() {
+        // A Dvorak layout types v on the key that types a period on a US one.
+        const auto dvorak = [](int code) { return code == 9 ? QStringLiteral("k") : code == 47 ? QStringLiteral("v") : QString(); };
+        QCOMPARE(mac::key_code_typing(u'v', dvorak), 47);
+        QCOMPARE(mac::key_code_typing(u'v', [](int) { return QStringLiteral("м"); }), -1);
     }
 
     void settingsAreReadAndWrittenThrough() {

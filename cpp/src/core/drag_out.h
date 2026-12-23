@@ -68,7 +68,8 @@ template <typename F> std::shared_future<std::invoke_result_t<F>> prepare_in_bac
 // as the drag starts.
 class DragOutMimeData : public QMimeData {
 public:
-    // The private type the files are offered under.
+    // The type the files are offered under: a private one the converter turns into CF_HDROP, or on macOS the list
+    // of URLs the system's own drag takes.
     static const QString FILES_MIME;
 
     // Each drag writes into its own folder under `temp_root`.

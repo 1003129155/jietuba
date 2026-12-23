@@ -215,8 +215,11 @@ private:
             if (scaled.isNull()) continue;
             // Made into a pixmap here too, which takes the UI thread a frame or more for a large image.
             auto pixmap = std::make_shared<QPixmap>(QPixmap::fromImage(scaled));
-            QMetaObject::invokeMethod(qApp, [context = job.context, done = std::move(job.done), pixmap] {
-                if (context) done(std::move(*pixmap));
+            // Held by pointer: a std::function moved from may still hold its target.
+            auto done = std::make_shared<std::function<void(QPixmap)>>();
+            done->swap(job.done);
+            QMetaObject::invokeMethod(qApp, [context = job.context, done = std::move(done), pixmap] {
+                if (context) (*done)(std::move(*pixmap));
             }, Qt::QueuedConnection);
         }
     }

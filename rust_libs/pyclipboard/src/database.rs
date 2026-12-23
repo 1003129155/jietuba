@@ -2121,7 +2121,9 @@ mod maintenance_tests {
         dir
     }
 
+    // 用文件夹占住 -shm 只在 Windows 上表现为文件访问错误
     #[test]
+    #[cfg_attr(not(windows), ignore)]
     fn an_unusable_shm_file_falls_back_to_a_single_file_database_keeping_every_record() {
         let dir = copy_of_open_wal_database("shm_blocked", "没合并的记录");
         // -shm 的位置被一个文件夹占了：WAL 要的共享内存文件建不起来

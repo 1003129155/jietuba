@@ -1,10 +1,13 @@
 #pragma once
 #include "clipboard/controllers/foreground_tracker.h"
+#include <QString>
 #include <functional>
 
 // Gives focus back to the target window, then presses Ctrl+V. Simulated keys have no
 // recipient: they land wherever focus is at that moment, so activation comes first,
 // retried on a timer because SetForegroundWindow returning does not mean it happened.
+// On macOS the key is Command+V, sent once Command, Control, Option and Shift are all up, and it takes
+// the accessibility permission; without it the content stays on the clipboard.
 namespace jietuba::clipboard {
 // Brings hwnd to the foreground, attaching to its input queue for the call.
 bool set_foreground_window(Hwnd hwnd);

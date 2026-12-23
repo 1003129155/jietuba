@@ -8,12 +8,19 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include "core/mac_front_app.h"
 #endif
 
 namespace jietuba::clipboard {
 namespace {
 const QSet<QString> &shell_classes() {
+#ifdef Q_OS_WIN
     static const QSet<QString> classes{"Shell_TrayWnd", "NotifyIconOverflowWindow", "TrayNotifyWnd", "Progman", "WorkerW"};
+#else
+    static const QSet<QString> classes{"com.apple.dock", "com.apple.loginwindow", "com.apple.systemuiserver", "com.apple.controlcenter",
+                                       "com.apple.notificationcenterui"};
+#endif
     return classes;
 }
 
@@ -47,16 +54,19 @@ bool can_take_focus(Hwnd hwnd) { return !(GetWindowLongW(as_hwnd(hwnd), GWL_EXST
 
 quint32 get_current_pid() { return GetCurrentProcessId(); }
 #else
-// Other programs' windows cannot be read here yet: there is never a window to paste to.
-Hwnd get_foreground_hwnd() { return 0; }
+Hwnd get_foreground_hwnd() { return mac::front_application(); }
 
-bool is_alive(Hwnd) { return false; }
+bool is_alive(Hwnd hwnd) { return mac::application_alive(hwnd); }
 
-std::optional<quint32> get_window_pid(Hwnd) { return std::nullopt; }
+std::optional<quint32> get_window_pid(Hwnd hwnd) {
+    if (!hwnd) return std::nullopt;
+    return static_cast<quint32>(hwnd);
+}
 
-QString get_window_class(Hwnd) { return {}; }
+// The bundle identifier stands for the window class.
+QString get_window_class(Hwnd hwnd) { return mac::application_bundle_id(hwnd); }
 
-bool can_take_focus(Hwnd) { return false; }
+bool can_take_focus(Hwnd hwnd) { return mac::application_takes_keys(hwnd); }
 
 quint32 get_current_pid() { return static_cast<quint32>(QCoreApplication::applicationPid()); }
 #endif
@@ -68,17 +78,25 @@ Hwnd ForegroundWindowTracker::target_hwnd() const { return is_alive(target_hwnd_
 void ForegroundWindowTracker::start() {
     sample();
     if (watching_) return;
+#ifdef Q_OS_WIN
     auto *hub = input_hub();
     connection_ = connect(hub, &InputHub::foreground, this, [this](quintptr hwnd) { on_foreground(hwnd); }, Qt::QueuedConnection);
     hub->native->watch_foreground(WATCHER);
+#else
+    observation_ = mac::watch_front_application([this](quintptr pid) { on_foreground(pid); });
+#endif
     watching_ = true;
 }
 
 void ForegroundWindowTracker::stop() {
     if (!watching_) return;
     watching_ = false;
+#ifdef Q_OS_WIN
     if (auto *hub = existing_input_hub()) hub->native->unwatch_foreground(WATCHER);
     disconnect(connection_);
+#else
+    observation_.reset();
+#endif
 }
 
 bool ForegroundWindowTracker::sample() { return consider(get_foreground_hwnd()); }

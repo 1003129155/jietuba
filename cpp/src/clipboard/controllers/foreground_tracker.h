@@ -3,10 +3,12 @@
 #include <QObject>
 #include <QString>
 #include <functional>
+#include <memory>
 #include <optional>
 
 namespace jietuba::clipboard {
-// Window handles as integers; 0 is no window.
+// Window handles as integers; 0 is no window. On macOS keys go to a program rather than to a window:
+// the handle is the program's process id.
 using Hwnd = quintptr;
 
 // The current foreground window; 0 when unavailable.
@@ -47,5 +49,7 @@ private:
     std::function<bool(Hwnd)> is_excluded_;
     bool watching_ = false;
     QMetaObject::Connection connection_;
+    // The system's notification on macOS, removed with it.
+    std::shared_ptr<void> observation_;
 };
 }

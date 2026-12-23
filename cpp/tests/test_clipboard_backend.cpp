@@ -763,7 +763,7 @@ private slots:
         controller.load_history();
         const auto restore = qScopeGuard([this] { env_.config->set_clipboard_multi_paste_keep_merged(false); });
         env_.config->set_clipboard_multi_paste_keep_merged(true);
-        const auto merged_item = [this] { return find_item("text", [](const ClipboardItem &item) { return item.content == "https://example.com/a\r\nafter"; }); };
+        const auto merged_item = [this] { return find_item("text", [](const ClipboardItem &item) { return item.content == (ON_MAC ? "https://example.com/a\nafter" : "https://example.com/a\r\nafter"); }); };
 
         // Plain text leaves the image out, and is written before the call returns.
         QVERIFY(controller.paste_items(ids, {}, false, true));

@@ -335,6 +335,8 @@ private:
     InputHub *hub_ = nullptr;
     QMetaObject::Connection press_connection_;
     bool watching_clicks_ = false;
+    // The system's watch on presses in other programs on macOS, removed with it.
+    std::shared_ptr<void> outside_press_;
     bool no_activate_ = false;
     bool keys_claimed_ = false;
     QPointer<InputHub> no_activate_hub_;

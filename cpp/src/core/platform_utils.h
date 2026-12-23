@@ -95,6 +95,9 @@ void set_shows_in_place(QWidget &window);
 // it gets the keys only with a focus policy. Includes set_shows_in_place. Call after setting the window flags
 // and the focus policy.
 void set_keeps_front(QWidget &window);
+// A tool window that takes the keys when shown while the application in front stays in front; nothing
+// on Windows. Call before the window shows.
+void set_keyboard_panel(QWidget &window);
 // For a topmost window that belongs above the program's other ones, as a toolbar over the layer drawn on. macOS puts
 // a clicked window in front of all of its level after the click is handled, so the window gets a level above; on
 // Windows raising it again is enough and this does nothing. Call after setting the window flags, before it shows.

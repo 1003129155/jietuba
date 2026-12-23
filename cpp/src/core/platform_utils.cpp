@@ -106,7 +106,9 @@ void copy_into_folder(const QStringList &sources, const QString &folder, std::fu
 #else
     if (!copy) copy = &mac::copy_into_folder;
 #endif
-    std::thread([sources, folder, copy = std::move(copy), done = std::move(done)]() mutable {
+    // Held by pointer: a std::function moved from may still hold its target.
+    auto handed = done ? std::make_shared<std::function<void(bool, const QStringList &)>>(std::move(done)) : nullptr;
+    std::thread([sources, folder, copy = std::move(copy), handed = std::move(handed)]() mutable {
 #ifdef Q_OS_WIN
         SetThreadDescription(GetCurrentThread(), L"CopyIntoFolder");
 #endif
@@ -115,8 +117,8 @@ void copy_into_folder(const QStringList &sources, const QString &folder, std::fu
         bool ok = present.isEmpty();
         if (!present.isEmpty()) run_thread_guarded("CopyIntoFolder", [&] { ok = copy && copy(present, folder); });
         // done goes to the main thread whole, so what it holds is released there.
-        if (done && QCoreApplication::instance())
-            QMetaObject::invokeMethod(QCoreApplication::instance(), [done = std::move(done), ok, missing] { done(ok, missing); }, Qt::QueuedConnection);
+        if (handed && QCoreApplication::instance())
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [handed = std::move(handed), ok, missing] { (*handed)(ok, missing); }, Qt::QueuedConnection);
     }).detach();
 }
 
@@ -452,6 +454,15 @@ void set_keeps_front(QWidget &window) {
 #ifndef Q_OS_WIN
     window.winId();
     mac::set_keeps_front(*window.windowHandle(), window.focusPolicy() != Qt::NoFocus);
+#endif
+}
+
+void set_keyboard_panel(QWidget &window) {
+#ifdef Q_OS_WIN
+    Q_UNUSED(window);
+#else
+    window.winId();
+    mac::set_keeps_front(*window.windowHandle(), true);
 #endif
 }
 

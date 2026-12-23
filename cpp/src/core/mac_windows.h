@@ -12,6 +12,9 @@ namespace jietuba::mac {
 // the Dock, and a window above the one that owns it. Closing the window the user typed in gives the keys
 // back to the application it came up over. Call once, before the first window shows.
 void install_window_behavior();
+// Whether this program is the one in front. NSApp.active also says so while a panel of it holds the keys over
+// another program.
+bool program_in_front();
 // Marks a window that covers the screen for a capture: it also covers open menus. When it hides, the
 // application in front before gets the keys back, unless another window of the program took them. Call
 // before it shows.

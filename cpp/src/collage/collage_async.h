@@ -26,11 +26,12 @@ void run_async(QObject *guard, const QString &name, std::function<Result()> work
     const QPointer<QObject> alive(guard);
     try {
         background_tasks::start_thread(
-            [guarded, alive, done]() mutable {
+            [guarded, alive, handed = std::make_shared<std::function<void(const Result &)>>(done)]() mutable {
                 const auto result = std::make_shared<Result>(guarded());
-                // done 整个交出去：它可能抓着场景之类的界面对象，后台线程留一份，最后一次释放就会落在这里。
-                QMetaObject::invokeMethod(qApp, [alive, done = std::move(done), result] {
-                    if (alive) done(*result);
+                // 回调整个交出去：它可能抓着场景之类的界面对象，后台线程留一份，最后一次释放就会落在这里。
+                // 交的是指针：移动 std::function 之后，原来那份可能还抓着东西。
+                QMetaObject::invokeMethod(qApp, [alive, handed = std::move(handed), result] {
+                    if (alive) (*handed)(*result);
                 }, Qt::QueuedConnection);
             },
             name);

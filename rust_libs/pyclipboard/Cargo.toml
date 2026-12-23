@@ -30,3 +30,9 @@ image.workspace = true
 
 # zstd 压缩（用于超过 100KB 的格式数据）
 zstd = "0.13"
+
+# NSPasteboard，clipboard-rs 在 macOS 上用的同一套绑定
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-foundation = "0.3"
