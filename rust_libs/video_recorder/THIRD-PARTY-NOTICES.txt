@@ -77,7 +77,7 @@ DEALINGS IN THE SOFTWARE.
 ================================================================================
 MIT License
 
-Applies to: video_recorder 0.1.0, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2, windows-interface 0.59.3, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-threading 0.2.1, windows 0.62.2
+Applies to: screen_source 0.1.0, video_recorder 0.1.0, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2, windows-interface 0.59.3, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-threading 0.2.1, windows 0.62.2
 
 MIT License
 
