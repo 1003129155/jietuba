@@ -1,4 +1,5 @@
 #include "ui/fluent_lite/frameless.h"
+#include "core/platform_utils.h"
 #include "ui/fluent_lite/inputs.h"
 #include "ui/fluent_lite/theme.h"
 #include <QChildEvent>
@@ -60,6 +61,7 @@ private:
 void FramelessHelper::install() {
     paint_gate_ = new PaintGate(window_);
     window_->setWindowFlags(window_->windowFlags() | Qt::FramelessWindowHint);
+    set_resize_enabled(resize_enabled_);
 #ifdef Q_OS_WIN
     // Not winId(): it marks a dialog native, and Qt then makes every other child of the dialog's parent a
     // native window too. A native overlay takes the mouse over its whole area, so the parent stops answering.
@@ -72,6 +74,11 @@ void FramelessHelper::install() {
     DwmExtendFrameIntoClientArea(hwnd, &margins);
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 #endif
+}
+
+void FramelessHelper::set_resize_enabled(bool enabled) {
+    resize_enabled_ = enabled;
+    window_->setProperty(RESIZES_BY_EDGES, enabled);
 }
 
 bool FramelessHelper::hold_paint() { return paint_gate_ && paint_gate_->hold(); }
@@ -98,7 +105,7 @@ bool FramelessHelper::native_event(const QByteArray &event_type, void *message, 
         *result = 0;
         return true;
     }
-    if (msg->message == WM_NCHITTEST && resize_enabled && !IsZoomed(msg->hwnd)) {
+    if (msg->message == WM_NCHITTEST && resize_enabled_ && !IsZoomed(msg->hwnd)) {
         const QPoint global(GET_X_LPARAM(msg->lParam), GET_Y_LPARAM(msg->lParam));
         RECT rect;
         GetWindowRect(msg->hwnd, &rect);

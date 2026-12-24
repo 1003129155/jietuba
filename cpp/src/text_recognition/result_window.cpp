@@ -57,6 +57,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(Q_OS_MACOS)
+#include "core/mac_windows.h"
 #endif
 
 namespace jietuba {
@@ -355,6 +357,9 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     scale_dialog_font(*this);
     setAttribute(Qt::WA_DeleteOnClose, true);
     setEnterConfirms(false);
+#ifdef Q_OS_MACOS
+    edge_resize_watch_ = mac::watch_edge_resize([this] { return static_cast<quintptr>(internalWinId()); }, [this] { remember_size(); });
+#endif
     auto *title_bar = new FluentTitleBar(this);
     configure_dialog_control(*title_bar);
     setTitleBar(title_bar);

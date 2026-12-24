@@ -1,5 +1,7 @@
 #pragma once
 #include <QtGlobal>
+#include <functional>
+#include <memory>
 #include <vector>
 
 class QWindow;
@@ -28,6 +30,9 @@ bool set_topmost(quintptr view, bool topmost);
 bool set_click_through(quintptr view, bool enabled);
 bool drop_shadow(quintptr view);
 void raise_in_place(quintptr view);
+// Calls back when the user has dragged an edge of the view's window, until the returned handle is destroyed. The
+// view is asked for each time, as showing can replace it.
+std::shared_ptr<void> watch_edge_resize(std::function<quintptr()> view, std::function<void()> resized);
 bool set_exclude_from_capture(quintptr view, bool exclude);
 // The window numbers set_exclude_from_capture() holds excluded. Safe on any thread.
 std::vector<quint32> windows_excluded_from_capture();

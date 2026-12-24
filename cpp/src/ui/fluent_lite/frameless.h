@@ -11,7 +11,7 @@ class PaintGate;
 
 // Native frameless window: the system frame is removed in WM_NCCALCSIZE while
 // WS_THICKFRAME/WS_CAPTION stay, so Windows still provides the shadow, snap
-// layouts and minimise/maximise animations. Resize borders come from WM_NCHITTEST.
+// layouts and minimise/maximise animations. Resize borders come from WM_NCHITTEST; on macOS from the system.
 class FramelessHelper {
 public:
     static constexpr int BORDER_WIDTH = 5;
@@ -20,9 +20,10 @@ public:
     bool native_event(const QByteArray &event_type, void *message, qintptr *result);
     // Whether a paint of the window waits for layouts still settling; it is requested again.
     bool hold_paint();
-    bool resize_enabled = true;
+    void set_resize_enabled(bool enabled);
 private:
     QWidget *window_;
+    bool resize_enabled_ = true;
     PaintGate *paint_gate_ = nullptr;
 };
 
@@ -32,7 +33,7 @@ public:
     explicit FramelessWindow(QWidget *parent = nullptr);
     void setTitleBar(TitleBar *title_bar);
     TitleBar *titleBar() const { return title_bar_; }
-    void setResizeEnabled(bool enabled) { helper_.resize_enabled = enabled; }
+    void setResizeEnabled(bool enabled) { helper_.set_resize_enabled(enabled); }
 protected:
     bool nativeEvent(const QByteArray &event_type, void *message, qintptr *result) override;
     // Lays out fully before each paint, so a fold or a resize shows no in-between frames.
@@ -50,7 +51,7 @@ public:
     explicit FramelessDialog(QWidget *parent = nullptr);
     void setTitleBar(TitleBar *title_bar);
     TitleBar *titleBar() const { return title_bar_; }
-    void setResizeEnabled(bool enabled) { helper_.resize_enabled = enabled; }
+    void setResizeEnabled(bool enabled) { helper_.set_resize_enabled(enabled); }
     // Off for a window without a confirm button: QDialog makes some button of it the default all the same, and Enter
     // in an input would press that one.
     void setEnterConfirms(bool confirms) { enter_confirms_ = confirms; }

@@ -66,10 +66,18 @@ bool of_keyboard_panel(const QWindow *window) {
     return false;
 }
 
+bool resizes_by_edges(const QWindow *window) {
+    for (const auto *widget : QApplication::topLevelWidgets())
+        if (widget->windowHandle() == window) return widget->property(RESIZES_BY_EDGES).toBool();
+    return false;
+}
+
 void settle(QWindow *window) {
     NSWindow *native = native_window(window);
     if (!native || window->parent()) return;
     const auto type = window->type();
+    // Qt makes every window resizable, and the system then takes the presses on the edges of a frameless one too.
+    if (window->flags().testFlag(Qt::FramelessWindowHint) && !resizes_by_edges(window)) native.styleMask &= ~NSWindowStyleMaskResizable;
     NSInteger level = native.level;
     if (type == Qt::Tool) {
         native.hidesOnDeactivate = NO;
@@ -259,6 +267,17 @@ bool set_click_through(quintptr view, bool enabled) {
 }
 
 void raise_in_place(quintptr view) { [native_window(view) orderFrontRegardless]; }
+
+std::shared_ptr<void> watch_edge_resize(std::function<quintptr()> view, std::function<void()> resized) {
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    id observer = [center addObserverForName:NSWindowDidEndLiveResizeNotification object:nil queue:nil usingBlock:^(NSNotification *notification) {
+        const quintptr current = view();
+        if (current && native_window(current) == notification.object) resized();
+    }];
+    return std::shared_ptr<void>(const_cast<void *>(CFBridgingRetain(observer)), [](void *handle) {
+        [NSNotificationCenter.defaultCenter removeObserver:CFBridgingRelease(handle)];
+    });
+}
 
 bool drop_shadow(quintptr view) {
     NSWindow *window = native_window(view);
