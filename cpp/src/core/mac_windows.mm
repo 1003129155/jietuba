@@ -221,6 +221,17 @@ void leave_front(QWindow *window) {
     }, Qt::QueuedConnection);
 }
 
+// On the first key the system fills the Services menu to look for its shortcuts, and waits seconds for
+// another process.
+void drop_services_menu() {
+    NSMenu *services = NSApp.servicesMenu, *menu = services.supermenu;
+    NSApp.servicesMenu = nil;
+    const NSInteger index = menu && services ? [menu indexOfItemWithSubmenu:services] : -1;
+    if (index < 0) return;
+    if (index + 1 < menu.numberOfItems && [menu itemAtIndex:index + 1].separatorItem) [menu removeItemAtIndex:index + 1];
+    [menu removeItemAtIndex:index];
+}
+
 // A Dock icon while a window that asks for one is shown. A minimized window counts as shown.
 void update_dock_icon() {
     bool wanted = false;
@@ -268,6 +279,7 @@ bool program_in_front() {
 }
 
 void install_window_behavior() {
+    drop_services_menu();
     show_dialogs_as_windows();
     qGuiApp->installEventFilter(new WindowBehavior(qGuiApp));
     QObject::connect(qGuiApp, &QGuiApplication::focusWindowChanged, qGuiApp, follow_keys);
