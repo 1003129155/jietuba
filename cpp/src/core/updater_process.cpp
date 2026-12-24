@@ -167,7 +167,6 @@ QString UpdaterProcess::error_text(const QJsonObject &payload) const {
     if (code == "archive" || code == "size" || code == "architecture" || code == "signature" || code == "hash") return tr_process("The downloaded package is invalid.");
     if (code == "version") return tr_process("The downloaded update does not match this installation.");
     if (code == "busy") return tr_process("Another update or recovery is already running.");
-    if (code == "pending_recovery") return tr_process("An earlier update was not finished. Recover it from the .jietuba-update folder first.");
     if (code == "file_in_use" || code == "process" || code == "exit_timeout")
         return tr_process("The application did not close or its file is in use. Close it and try again.");
     if (code == "permission") return tr_process("No permission to write to the installation folder.");

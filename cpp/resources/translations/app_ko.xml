@@ -6826,10 +6826,6 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <translation>다른 업데이트 또는 복구가 이미 진행 중입니다.</translation>
     </message>
 <message>
-        <source>An earlier update was not finished. Recover it from the .jietuba-update folder first.</source>
-        <translation>이전 업데이트가 완료되지 않았습니다. 먼저 .jietuba-update 폴더에서 복구하세요.</translation>
-    </message>
-<message>
         <source>The application did not close or its file is in use. Close it and try again.</source>
         <translation>앱이 종료되지 않았거나 파일이 사용 중입니다. 닫은 후 다시 시도하세요.</translation>
     </message>

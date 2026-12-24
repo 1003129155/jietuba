@@ -111,8 +111,9 @@ fn wait_file(dir: &Path, name: &str, timeout: Duration) -> Result<()> {
         let result = core::safe_join(dir, "result.json")?;
         if result.exists() {
             let data: serde_json::Value = serde_json::from_slice(&fs::read(result)?)?;
+            // 应用按 code 选提示，所以原样传回；进程随后就退出，泄漏这几个字节无妨。
             return core::fail(
-                "worker",
+                data["code"].as_str().unwrap_or("worker").to_owned().leak(),
                 data["message"].as_str().unwrap_or("更新 worker 已结束"),
             );
         }

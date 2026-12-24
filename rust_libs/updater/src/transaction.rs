@@ -1,4 +1,4 @@
-use crate::{fail, hash_file, platform, safe_join, valid_id, write_json, Result};
+use crate::{cache, fail, hash_file, platform, safe_join, valid_id, write_json, Result};
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -58,33 +58,29 @@ fn durable_copy(source: &Path, dest: &Path) -> Result<()> {
     output.sync_all()?;
     Ok(())
 }
-pub fn pending(executable: &Path) -> Result<()> {
-    for entry in fs::read_dir(root(executable)?)? {
-        let entry = entry?;
-        let id = entry.file_name().to_string_lossy().into_owned();
-        if valid_id(&id).is_err() {
-            continue;
-        }
-        let dir = safe_join(&root(executable)?, &id)?;
-        let record = safe_join(&dir, "journal.json")?;
-        if record.exists() {
-            let j: Journal = serde_json::from_slice(&fs::read(record)?)?;
-            if j.executable != executable || !["complete", "recovered"].contains(&j.phase.as_str())
-            {
-                return fail("pending_recovery", format!("请先恢复未完成事务 {id}"));
-            }
-        }
-    }
-    Ok(())
+/// 记录属于同一文件夹里的另一个主程序。原路径上已经没有文件的，是当前主程序挪位置或改名前留下的。
+fn belongs_to_another(j: &Journal, executable: &Path) -> bool {
+    j.executable != executable
+        && j.executable.parent() == executable.parent()
+        && j.executable.exists()
 }
+/// 调用方已持有锁，所以没走完的旧记录都是中断留下的。替换是原子的，主程序不是旧版就是新版，
+/// 不必先恢复；旧记录在这次更新完成后清理。
 pub fn prepare(executable: &Path, staged: &Path, id: &str) -> Result<Journal> {
     valid_id(id)?;
-    pending(executable)?;
     if platform::pe_arch(executable)? != platform::pe_arch(staged)? {
         return fail("architecture", "主程序架构不匹配");
     }
-    let dir = safe_join(&root(executable)?, id)?;
+    let root = root(executable)?;
+    let dir = safe_join(&root, id)?;
     fs::create_dir(&dir)?;
+    let journal = stage(executable, staged, id, &dir);
+    if journal.is_err() {
+        cache::remove(&root, id);
+    }
+    journal
+}
+fn stage(executable: &Path, staged: &Path, id: &str, dir: &Path) -> Result<Journal> {
     let mut journal = Journal {
         transaction: id.into(),
         executable: executable.into(),
@@ -93,8 +89,8 @@ pub fn prepare(executable: &Path, staged: &Path, id: &str) -> Result<Journal> {
         new_hash: hash_file(staged)?,
     };
     save(&journal)?;
-    durable_copy(executable, &safe_join(&dir, "backup.exe")?)?;
-    durable_copy(staged, &safe_join(&dir, "new.exe")?)?;
+    durable_copy(executable, &safe_join(dir, "backup.exe")?)?;
+    durable_copy(staged, &safe_join(dir, "new.exe")?)?;
     journal.phase = "prepared".into();
     save(&journal)?;
     Ok(journal)
@@ -124,9 +120,10 @@ pub fn recover(executable: &Path, id: &str) -> Result<()> {
     valid_id(id)?;
     let dir = safe_join(&root(executable)?, id)?;
     let mut j: Journal = serde_json::from_slice(&fs::read(safe_join(&dir, "journal.json")?)?)?;
-    if j.executable != executable || j.transaction != id {
+    if j.transaction != id || belongs_to_another(&j, executable) {
         return fail("path", "恢复事务不属于当前主程序");
     }
+    j.executable = executable.into();
     let current = if executable.exists() {
         Some(hash_file(executable)?)
     } else {
@@ -152,26 +149,18 @@ pub fn recover(executable: &Path, id: &str) -> Result<()> {
 pub fn complete(j: &mut Journal) -> Result<()> {
     j.phase = "complete".into();
     save(j)?;
-    // Remove only known files from older updater transactions and keep the latest backup.
-    for entry in fs::read_dir(root(&j.executable)?)? {
-        let entry = entry?;
+    // 只留最近一次的备份；同一文件夹里另一个主程序的记录不动。
+    let root = root(&j.executable)?;
+    for entry in fs::read_dir(&root)?.flatten() {
         let id = entry.file_name().to_string_lossy().into_owned();
         if id == j.transaction || valid_id(&id).is_err() {
             continue;
         }
-        let dir = safe_join(&root(&j.executable)?, &id)?;
-        let record = safe_join(&dir, "journal.json")?;
-        if let Ok(bytes) = fs::read(&record) {
-            if let Ok(old) = serde_json::from_slice::<Journal>(&bytes) {
-                if old.executable == j.executable
-                    && ["complete", "recovered"].contains(&old.phase.as_str())
-                {
-                    for name in ["backup.exe", "new.exe", "journal.json"] {
-                        let _ = fs::remove_file(safe_join(&dir, name)?);
-                    }
-                    let _ = fs::remove_dir(dir);
-                }
-            }
+        let old = fs::read(entry.path().join("journal.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Journal>(&bytes).ok());
+        if !old.is_some_and(|old| belongs_to_another(&old, &j.executable)) {
+            cache::remove(&root, &id);
         }
     }
     Ok(())

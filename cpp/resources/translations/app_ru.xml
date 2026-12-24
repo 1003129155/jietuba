@@ -7316,10 +7316,6 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Другое обновление или восстановление уже запущено.</translation>
         </message>
         <message>
-            <source>An earlier update was not finished. Recover it from the .jietuba-update folder first.</source>
-            <translation>Предыдущее обновление не завершено. Сначала выполните восстановление из папки .jietuba-update.</translation>
-        </message>
-        <message>
             <source>The application did not close or its file is in use. Close it and try again.</source>
             <translation>Приложение ещё открыто или его файл занят. Закройте приложение и попробуйте снова.</translation>
         </message>

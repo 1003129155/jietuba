@@ -6824,10 +6824,6 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>已有更新或恢复正在进行。</translation>
     </message>
 <message>
-        <source>An earlier update was not finished. Recover it from the .jietuba-update folder first.</source>
-        <translation>上次更新未完成，请先从 .jietuba-update 文件夹恢复。</translation>
-    </message>
-<message>
         <source>The application did not close or its file is in use. Close it and try again.</source>
         <translation>程序未能退出或文件被占用，请关闭后重试。</translation>
     </message>

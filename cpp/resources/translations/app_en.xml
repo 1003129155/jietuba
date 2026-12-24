@@ -6756,10 +6756,6 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>Another update or recovery is already running.</translation>
     </message>
 <message>
-        <source>An earlier update was not finished. Recover it from the .jietuba-update folder first.</source>
-        <translation>An earlier update was not finished. Recover it from the .jietuba-update folder first.</translation>
-    </message>
-<message>
         <source>The application did not close or its file is in use. Close it and try again.</source>
         <translation>The application did not close or its file is in use. Close it and try again.</translation>
     </message>
