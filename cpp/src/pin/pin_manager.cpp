@@ -22,6 +22,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(Q_OS_MACOS)
+#include "core/mac_windows.h"
 #endif
 
 namespace jietuba {
@@ -222,6 +224,10 @@ void PinManager::set_all_hidden(bool hidden) {
         for (HWND hwnd = GetTopWindow(nullptr); hwnd; hwnd = GetWindow(hwnd, GW_HWNDNEXT))
             for (auto *pin : pins)
                 if (reinterpret_cast<HWND>(pin->winId()) == hwnd) hidden_order_.append(pin);
+#elif defined(Q_OS_MACOS)
+        for (const auto view : mac::views_front_to_back())
+            for (auto *pin : pins)
+                if (pin->winId() == view) hidden_order_.append(pin);
 #endif
         for (auto *pin : pins) {
             // The toolbar is a window of its own and would stay.
@@ -249,6 +255,9 @@ void PinManager::set_all_hidden(bool hidden) {
         if (above) SetWindowPos(hwnd, above, 0, 0, 0, 0, SWP_FLAGS | SWP_NOOWNERZORDER);
         above = hwnd;
     }
+#else
+    for (auto pin = hidden_order_.crbegin(); pin != hidden_order_.crend(); ++pin)
+        if (*pin && !(*pin)->is_closed()) raise_in_place(**pin);
 #endif
     hidden_order_.clear();
     log_debug(T("显示了 {count} 个钉图窗口", {{"count", count()}}), "PinManager");

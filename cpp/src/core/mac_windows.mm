@@ -268,6 +268,13 @@ bool set_click_through(quintptr view, bool enabled) {
 
 void raise_in_place(quintptr view) { [native_window(view) orderFrontRegardless]; }
 
+std::vector<quintptr> views_front_to_back() {
+    std::vector<quintptr> views;
+    for (NSNumber *number in [NSWindow windowNumbersWithOptions:0])
+        if (NSView *view = [NSApp windowWithWindowNumber:number.integerValue].contentView) views.push_back(reinterpret_cast<quintptr>((__bridge void *)view));
+    return views;
+}
+
 std::shared_ptr<void> watch_edge_resize(std::function<quintptr()> view, std::function<void()> resized) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     id observer = [center addObserverForName:NSWindowDidEndLiveResizeNotification object:nil queue:nil usingBlock:^(NSNotification *notification) {
