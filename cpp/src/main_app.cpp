@@ -1050,6 +1050,8 @@ bool MainApp::quit_app() {
         }
         clipboard_window = nullptr;
     }
+    // It answers a close by only hiding. Qt then stops closing windows, and any still open keeps the application running.
+    if (auto *dialog = clipboard::get_existing_manage_dialog()) dialog->hide();
     if (clipboard_manager && clipboard_manager->is_available()) {
         try {
             clipboard_manager->stop_monitoring();

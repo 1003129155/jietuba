@@ -1389,12 +1389,27 @@ private slots:
     }
 
     void quittingClosesEverythingOnce() {
+        auto *manage = clipboard::get_manage_dialog();
+        manage->show_and_activate();
+        QTRY_VERIFY(manage->isVisible());
+        // Qt closes windows in no fixed order; among this many the management window is hardly ever the last.
+        std::vector<std::unique_ptr<QWidget>> others;
+        for (int i = 0; i < 20; ++i) {
+            others.push_back(std::make_unique<QWidget>(nullptr, Qt::Tool | Qt::FramelessWindowHint));
+            others.back()->setGeometry(0, 0, 20, 20);
+            others.back()->show();
+        }
         main_app_->start_screenshot();
         QTRY_VERIFY(main_app_->screenshot_window && main_app_->screenshot_window->session_active());
         QSignalSpy quitting(main_app_->app.get(), &QCoreApplication::aboutToQuit);
         // Quitting, like the tray's Exit, happens inside the running event loop.
         bool quit = false;
         QTimer::singleShot(0, main_app_, [&] { quit = main_app_->quit_app(); });
+        // A window that refuses to close leaves the loop running.
+        QTimer stuck;
+        stuck.setSingleShot(true);
+        connect(&stuck, &QTimer::timeout, main_app_, [] { QCoreApplication::exit(1); });
+        stuck.start(10000);
         QCOMPARE(main_app_->run(), 0);
         QVERIFY(quit);
         QCOMPARE(quitting.count(), 1);
