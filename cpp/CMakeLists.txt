@@ -744,6 +744,11 @@ if(BUILD_TESTING)
     target_link_libraries(jietuba_pin_media_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME pin_media COMMAND jietuba_pin_media_tests -o ${JIETUBA_TEST_REPORTS}/pin_media.txt,txt)
     set_tests_properties(pin_media PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    if(WIN32)
+        # The question about a drop in every language, measured with the desktop's fonts.
+        add_test(NAME drop_question_desktop COMMAND jietuba_pin_media_tests -o ${JIETUBA_TEST_REPORTS}/drop_question_desktop.txt,txt -platform windows theDropQuestionFitsEveryLanguage)
+        set_tests_properties(drop_question_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
+    endif()
     # The offscreen run has two screens and changes them at run time through the offscreen platform's
     # native interface, a private header.
     find_package(Qt6 QUIET COMPONENTS GuiPrivate)

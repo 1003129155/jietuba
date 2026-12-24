@@ -1893,7 +1893,7 @@ void ClipboardWindow::take_focus(bool claim_lost) {
     if (!no_activate_) return;
     no_activate::set_style(this, false);
     // Until the window is in front the claim keeps the typing in it.
-    if (!no_activate::bring_forward(this) && !claim_lost) {
+    if (!bring_forward(this) && !claim_lost) {
         no_activate::set_style(this, true);
         return;
     }

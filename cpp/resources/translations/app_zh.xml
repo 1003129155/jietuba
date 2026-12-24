@@ -9294,6 +9294,26 @@ Replace it?</source>
 </context>
 
 <context>
+    <name>PinWindow</name>
+    <message>
+        <source>Copy or Move?</source>
+        <translation>复制还是移动？</translation>
+    </message>
+    <message>
+        <source>Put "{name}" into the folder "{folder}".</source>
+        <translation>把「{name}」放进文件夹「{folder}」。</translation>
+    </message>
+    <message>
+        <source>Put {count} items into the folder "{folder}".</source>
+        <translation>把 {count} 个项目放进文件夹「{folder}」。</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>移动</translation>
+    </message>
+</context>
+
+<context>
     <name>SettingsDialog</name>
     <message>
         <source>Confirmations</source>

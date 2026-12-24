@@ -147,21 +147,6 @@ void set_style(QWidget *window, bool on) {
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }
 
-bool bring_forward(QWidget *window) {
-    if (QGuiApplication::platformName() != QLatin1String("windows")) return false;
-    const auto hwnd = reinterpret_cast<HWND>(window->winId());
-    // The keys that asked for it went to the hook, not to this program, so the foreground lock applies;
-    // sharing the input state of the program in front lifts it.
-    const DWORD current_thread = GetCurrentThreadId();
-    const HWND foreground = GetForegroundWindow();
-    const DWORD foreground_thread = foreground ? GetWindowThreadProcessId(foreground, nullptr) : 0;
-    const bool attached = foreground_thread && foreground_thread != current_thread && AttachThreadInput(current_thread, foreground_thread, TRUE);
-    BringWindowToTop(hwnd);
-    const bool result = SetForegroundWindow(hwnd);
-    if (attached) AttachThreadInput(current_thread, foreground_thread, FALSE);
-    return result;
-}
-
 std::vector<std::pair<QStringList, quint32>> claimed_keys(const QList<KeyBinding> &bindings) {
     std::vector<std::pair<QStringList, quint32>> keys;
     for (quint32 vk : typing_keys()) {
@@ -217,8 +202,6 @@ qintptr mouse_activate_result() { return MA_NOACTIVATE; }
 #else
 // focus_host() finds no window here, so the clipboard window always takes the focus and none of these is reached.
 void set_style(QWidget *, bool) {}
-
-bool bring_forward(QWidget *) { return false; }
 
 std::vector<std::pair<QStringList, quint32>> claimed_keys(const QList<KeyBinding> &) { return {}; }
 

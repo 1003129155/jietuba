@@ -9307,6 +9307,26 @@ Replace it?</source>
 </context>
 
 <context>
+    <name>PinWindow</name>
+    <message>
+        <source>Copy or Move?</source>
+        <translation>コピーしますか、移動しますか？</translation>
+    </message>
+    <message>
+        <source>Put "{name}" into the folder "{folder}".</source>
+        <translation>「{name}」をフォルダー「{folder}」に入れます。</translation>
+    </message>
+    <message>
+        <source>Put {count} items into the folder "{folder}".</source>
+        <translation>{count} 個の項目をフォルダー「{folder}」に入れます。</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>移動</translation>
+    </message>
+</context>
+
+<context>
     <name>SettingsDialog</name>
     <message>
         <source>Confirmations</source>

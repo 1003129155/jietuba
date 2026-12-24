@@ -2,6 +2,7 @@
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "core/theme.h"
+#include "core/ui_scale.h"
 #include "ui/dialogs.h"
 #include <QApplication>
 #include <QClipboard>
@@ -260,5 +261,18 @@ void PinFileCard::open(const QStringList &files, QWidget *parent) {
         !confirm_unless_remembered(parent, RememberedQuestion::MANY_FILES, pin_tr("Open Many Files"), pin_tr("Open %1 files at once?").arg(files.size())))
         return;
     for (const auto &file : files) open(file);
+}
+
+FolderDrop::Action PinFileCard::choose_drop(const QString &folder, const QStringList &files, QWidget *parent) {
+    // Shortened to stay on the dialog's lines: a name without spaces cannot wrap.
+    const auto name = [](const QString &path) {
+        const QString text = QFileInfo(path).fileName();
+        return QFontMetrics(card_font(dialog_scaled(13))).elidedText(text.isEmpty() ? QDir::toNativeSeparators(path) : text, Qt::ElideMiddle, dialog_scaled(300));
+    };
+    const QString message = files.size() == 1 ? pin_tr("Put \"{name}\" into the folder \"{folder}\".").replace("{name}", name(files.front()))
+                                              : pin_tr("Put {count} items into the folder \"{folder}\".").replace("{count}", QString::number(files.size()));
+    const QString answer = choose_unless_remembered(parent, RememberedQuestion::DROP_INTO_FOLDER, pin_tr("Copy or Move?"), QString(message).replace("{folder}", name(folder)),
+                                                    {{"copy", pin_tr("Copy")}, {"move", pin_tr("Move")}});
+    return answer == "copy" ? FolderDrop::Action::COPY : answer == "move" ? FolderDrop::Action::MOVE : FolderDrop::Action::NONE;
 }
 }

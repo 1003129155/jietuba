@@ -459,6 +459,26 @@ void set_thread_cursor(Qt::CursorShape shape) {
 #endif
 }
 
+bool bring_forward(QWidget *window) {
+#ifdef Q_OS_WIN
+    if (QGuiApplication::platformName() != QLatin1String("windows")) return false;
+    const HWND hwnd = to_hwnd(window->winId());
+    // The input that asked for it went to a hook or to the program in front, so the foreground lock applies;
+    // sharing that program's input state lifts it.
+    const DWORD current_thread = GetCurrentThreadId();
+    const HWND foreground = GetForegroundWindow();
+    const DWORD foreground_thread = foreground ? GetWindowThreadProcessId(foreground, nullptr) : 0;
+    const bool attached = foreground_thread && foreground_thread != current_thread && AttachThreadInput(current_thread, foreground_thread, TRUE);
+    BringWindowToTop(hwnd);
+    const bool result = SetForegroundWindow(hwnd);
+    if (attached) AttachThreadInput(current_thread, foreground_thread, FALSE);
+    return result;
+#else
+    Q_UNUSED(window);
+    return false;
+#endif
+}
+
 bool set_window_topmost(quintptr hwnd, bool topmost) {
 #ifdef Q_OS_WIN
     return SetWindowPos(to_hwnd(hwnd), topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,

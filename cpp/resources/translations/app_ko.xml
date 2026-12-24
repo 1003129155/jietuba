@@ -9296,6 +9296,26 @@ Replace it?</source>
 </context>
 
 <context>
+    <name>PinWindow</name>
+    <message>
+        <source>Copy or Move?</source>
+        <translation>복사할까요, 이동할까요?</translation>
+    </message>
+    <message>
+        <source>Put "{name}" into the folder "{folder}".</source>
+        <translation>'{name}'을(를) '{folder}' 폴더에 넣습니다.</translation>
+    </message>
+    <message>
+        <source>Put {count} items into the folder "{folder}".</source>
+        <translation>항목 {count}개를 '{folder}' 폴더에 넣습니다.</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>이동</translation>
+    </message>
+</context>
+
+<context>
     <name>SettingsDialog</name>
     <message>
         <source>Confirmations</source>

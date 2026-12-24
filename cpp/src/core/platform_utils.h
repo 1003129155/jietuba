@@ -98,6 +98,9 @@ void raise_in_place(QWidget &window);
 // (a tool's cursor from the capture before). Only arrow, cross and blank map to a system cursor.
 void set_thread_cursor(Qt::CursorShape shape);
 
+// Activates a visible window although another program is in front; false when Windows refused.
+bool bring_forward(QWidget *window);
+
 // Changes only the z-order band; toggling WindowStaysOnTopHint would make Qt
 // recreate the native window and lose its state.
 bool set_window_topmost(quintptr hwnd, bool topmost);

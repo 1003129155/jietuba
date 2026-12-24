@@ -249,6 +249,8 @@ QString ask_unless_remembered(QWidget *parent, RememberedQuestion question, cons
             return answer;
     }
     GuardedDialog<QuestionDialog> dialog(parent, title, message, choices, remember_text);
+    // After a drop the program dragged from is still in front and would get the Enter and Esc meant for the question.
+    QTimer::singleShot(0, dialog.get(), [asked = dialog.get()] { bring_forward(asked); });
     if (exec_dialog(dialog.get()) != QDialog::Accepted || !dialog) return {};
     const QString answer = dialog->choice_box ? dialog->choice_box->currentData().toString() : YES;
     if (dialog->remember_box->isChecked()) {

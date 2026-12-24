@@ -1183,7 +1183,8 @@ void PinWindow::open_files(const PinFileCard &card) {
     folder_drop_ = std::make_unique<FolderDrop>([this](const QPoint &screen) { return drop_folder_at(screen); },
                                                 [this](const QString &folder) {
                                                     file_selection_->set_drop_target(folder.isEmpty() ? -1 : static_cast<int>(file_card_->files().indexOf(folder)));
-                                                });
+                                                },
+                                                [this](const QString &folder, const QStringList &files) { return PinFileCard::choose_drop(folder, files, this); });
     folder_drop_->attach(winId());
     // At 100% too: the first image has the screen's logical pixels only.
     last_background_scale_size_.reset();

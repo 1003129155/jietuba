@@ -10,6 +10,7 @@
 #include "pin/pin_file_selection.h"
 #include "core/folder_drop.h"
 #include "core/i18n.h"
+#include "core/ui_scale.h"
 #include "pin/pin_manager.h"
 #include "pin/pin_ocr_manager.h"
 #include "pin/pin_selection.h"
@@ -17,11 +18,14 @@
 #include "pin/pin_text_content.h"
 #include "pin/pin_window.h"
 #include "settings/tool_settings.h"
+#include "ui/dialogs.h"
 #include "ui/toast.h"
 #include "ui/wait_bar.h"
 #include <QApplication>
 #include <QBuffer>
+#include <QCheckBox>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -29,12 +33,15 @@
 #include <QDrag>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileDialog>
 #include <QGraphicsRectItem>
 #include <QImageReader>
 #include <QImageWriter>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMimeData>
 #include <QSettings>
@@ -45,6 +52,7 @@
 #include <QTranslator>
 #include <QScopeGuard>
 #include <QUrl>
+#include <functional>
 #include <optional>
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -275,6 +283,23 @@ private:
     QTimer small_pin_answerer_;
     bool small_pin_answer_ = true;
     int small_pin_asked_ = 0;
+
+    // Answers the next question about a drop with the choice of that text.
+    void answer_drop(const char *choice, bool remember, QString *question, std::function<void()> check = {}) {
+        QTimer::singleShot(0, this, [=] {
+            auto *dialog = qobject_cast<StandardDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto close = qScopeGuard([dialog] { dialog->reject(); });
+            *question = dialog->label->text();
+            if (check) check();
+            dialog->findChild<QCheckBox *>("remember_answer")->setChecked(remember);
+            auto *choices = dialog->findChild<QComboBox *>("question_choices");
+            choices->setCurrentText(i18n_tr(choice, "PinWindow"));
+            QCOMPARE(choices->currentText(), i18n_tr(choice, "PinWindow"));
+            close.dismiss();
+            dialog->accept();
+        });
+    }
 
 public slots:
     // Stands in for the shell while a test opens files.
@@ -1156,6 +1181,47 @@ private slots:
             if (qobject_cast<Toast *>(widget)) widget->close();
     }
 
+    // An animation that cannot be written warns; only a written one moves the folder the dialog starts in.
+    void savingAnAnimationWarnsWhenTheWriteFails() {
+        QTemporaryDir out;
+        QFile blocker(out.filePath("not-a-folder"));
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        blocker.close();
+        const QString kept = QDir::toNativeSeparators(dir_.path());
+        config_->set_screenshot_save_path(kept);
+        config_->set_save_dialog_last_dir(kept);
+        auto source = load_animation(three_frames());
+        QVERIFY(source);
+        auto *pin = PinManager::instance()->create_animation_pin(std::move(*source), QPoint(100, 100), config_);
+        QString name;
+        QStringList warning;
+        QTimer poll;
+        connect(&poll, &QTimer::timeout, this, [&] {
+            auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!modal || !modal->isVisible()) return;
+            if (auto *dialog = qobject_cast<QFileDialog *>(modal)) {
+                dialog->setDirectory(out.path());
+                dialog->findChild<QLineEdit *>("fileNameEdit")->setText(name);
+            } else {
+                for (auto *label : modal->findChildren<QLabel *>()) warning.append(label->text());
+            }
+            modal->accept();
+        });
+        poll.start(20);
+
+        name = "not-a-folder/three.gif";
+        pin->save_image();
+        QVERIFY2(warning.contains("Save Failed") && warning.filter(name).size() == 1, qPrintable(warning.join(" | ")));
+        QCOMPARE(config_->get_save_dialog_last_dir(), kept);
+
+        warning.clear();
+        name = "three.gif";
+        pin->save_image();
+        QVERIFY2(warning.isEmpty(), qPrintable(warning.join(" | ")));
+        QVERIFY(QFileInfo::exists(out.filePath("three.gif")));
+        QCOMPARE(QDir(config_->get_save_dialog_last_dir()), QDir(out.path()));
+    }
+
     void theAnimationMenuControlsPlayback() {
         auto source = load_animation(three_frames());
         QVERIFY(source);
@@ -1384,6 +1450,40 @@ private slots:
         QVERIFY(opened_.isEmpty());
     }
 
+    // The question about a drop keeps every word in every language, long names included, without growing wider.
+    void theDropQuestionFitsEveryLanguage() {
+        // Text widths need real fonts, which the offscreen platform does not have.
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        auto &scale = get_dialog_scale();
+        const int percent_before = scale.percent();
+        const QString language = I18nManager::get_current_language();
+        const auto restore = qScopeGuard([&scale, percent_before, language] {
+            scale.set_percent(percent_before);
+            I18nManager::load_language(language);
+        });
+        const QString long_name = QString("quarterly-report-final-").repeated(8) + ".xlsx";
+        QStringList problems;
+        for (const int percent : {100, 150, 200})
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"})
+                for (const auto &files : {QStringList{"C:/a.txt"}, QStringList{"C:/" + long_name}, QStringList{"C:/a.txt", "C:/b.txt"}}) {
+                    scale.set_percent(percent);
+                    QVERIFY(I18nManager::load_language(code));
+                    const QString where = QString("%1 at %2%, %3").arg(code).arg(percent).arg(files.size() > 1 ? "two files" : files[0].left(8));
+                    QTimer::singleShot(0, this, [&problems, where, percent] {
+                        auto *dialog = qobject_cast<StandardDialog *>(QApplication::activeModalWidget());
+                        QVERIFY(dialog);
+                        const auto close = qScopeGuard([dialog] { dialog->reject(); });
+                        if (dialog->width() != dialog_scaled(400)) problems << where + QString(": the dialog is %1 wide").arg(dialog->width() * 100 / percent);
+                        for (auto *label : {dialog->title_label, dialog->label})
+                            if (label->height() < label->heightForWidth(label->width())) problems << where + ": cut text: " + label->text();
+                        for (auto *button : dialog->findChildren<QAbstractButton *>())
+                            if (!button->text().isEmpty() && button->width() < button->sizeHint().width()) problems << where + ": cut button: " + button->text();
+                    });
+                    QCOMPARE(PinFileCard::choose_drop("D:/" + long_name.left(60), files, nullptr), FolderDrop::Action::NONE);
+                }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
     void aFolderOnACardTakesWhatIsDroppedOnItAsInExplorer() {
         const HRESULT ole = OleInitialize(nullptr);
         const auto uninitialize = qScopeGuard([ole] {
@@ -1418,11 +1518,30 @@ private slots:
         QCOMPARE(pin->file_selection()->drop_target(), 1);
         QVERIFY(pin->view->viewport()->grab().toImage() != plain);
         QCOMPARE(pin->get_current_image(), clean);
+        // Dropped, it is asked about, with the folder still outlined.
+        QString question;
+        answer_drop("Move", false, &question, [pin] { QCOMPARE(pin->file_selection()->drop_target(), 1); });
         effect = DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK;
         QCOMPARE(target->Drop(data.Get(), MK_LBUTTON, over, &effect), S_OK);
+        QVERIFY2(question.contains("moved.txt") && question.contains("box"), qPrintable(question));
         QCOMPARE(pin->file_selection()->drop_target(), -1);
         QTRY_VERIFY(QFileInfo::exists(QDir(box).filePath("moved.txt")));
         QTRY_VERIFY(!QFileInfo::exists(moved));
+        // A copy kept for good is not asked about again.
+        for (const char *name : {"first.txt", "second.txt"}) {
+            const QString copied = write(name, "c");
+            data = shell_data({copied});
+            effect = DROPEFFECT_COPY | DROPEFFECT_MOVE;
+            target->DragEnter(data.Get(), MK_LBUTTON, over, &effect);
+            question.clear();
+            const bool first = QString(name) == "first.txt";
+            if (first) answer_drop("Copy", true, &question);
+            effect = DROPEFFECT_COPY | DROPEFFECT_MOVE;
+            QCOMPARE(target->Drop(data.Get(), MK_LBUTTON, over, &effect), S_OK);
+            QCOMPARE(question.isEmpty(), !first);
+            QTRY_VERIFY(QFileInfo::exists(QDir(box).filePath(name)));
+            QVERIFY(QFileInfo::exists(copied));
+        }
         // The file is no folder.
         const POINTL beside{global(0).x(), global(0).y()};
         data = shell_data({notes});
@@ -1682,6 +1801,9 @@ private slots:
             {"PinWindow", "Open Many Files"}, {"PinWindow", "Open %1 files at once?"},
             {"SettingsDialog", "Select Multiple Pins"}, {"PinWindow", "Add selected to collage (%1)"}, {"PinWindow", "Close selected pins (%1)"},
             {"PinWindow", "Pin Too Small"}, {"PinWindow", "This pin is only %1 × %2 pixels. Pin it anyway?"},
+            {"PinWindow", "Copy or Move?"}, {"PinWindow", "Put \"{name}\" into the folder \"{folder}\"."},
+            {"PinWindow", "Put {count} items into the folder \"{folder}\"."}, {"PinWindow", "Copy"}, {"PinWindow", "Move"},
+            {"StandardDialog", "Don't ask again"}, {"StandardDialog", "Remember my choice"}, {"StandardDialog", "OK"}, {"StandardDialog", "Cancel"},
         };
         for (const char *language : {"zh", "zh_TW", "en", "ja", "ko"}) {
             XmlTranslator translator;

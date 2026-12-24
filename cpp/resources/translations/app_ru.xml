@@ -9838,6 +9838,26 @@ Replace it?</source>
     </context>
 
     <context>
+        <name>PinWindow</name>
+        <message>
+            <source>Copy or Move?</source>
+            <translation>Копировать или переместить?</translation>
+        </message>
+        <message>
+            <source>Put "{name}" into the folder "{folder}".</source>
+            <translation>Поместить «{name}» в папку «{folder}».</translation>
+        </message>
+        <message>
+            <source>Put {count} items into the folder "{folder}".</source>
+            <translation>Поместить элементы ({count}) в папку «{folder}».</translation>
+        </message>
+        <message>
+            <source>Move</source>
+            <translation>Переместить</translation>
+        </message>
+    </context>
+
+    <context>
         <name>SettingsDialog</name>
         <message>
             <source>Confirmations</source>

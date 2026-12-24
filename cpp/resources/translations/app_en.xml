@@ -9252,6 +9252,26 @@ Replace it?</translation>
 </context>
 
 <context>
+    <name>PinWindow</name>
+    <message>
+        <source>Copy or Move?</source>
+        <translation>Copy or Move?</translation>
+    </message>
+    <message>
+        <source>Put "{name}" into the folder "{folder}".</source>
+        <translation>Put "{name}" into the folder "{folder}".</translation>
+    </message>
+    <message>
+        <source>Put {count} items into the folder "{folder}".</source>
+        <translation>Put {count} items into the folder "{folder}".</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Move</translation>
+    </message>
+</context>
+
+<context>
     <name>SettingsDialog</name>
     <message>
         <source>Confirmations</source>
