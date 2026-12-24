@@ -79,6 +79,8 @@ public:
     std::pair<int, int> get_trim_range() const { return slider_->get_trim_range(); }
     double speed() const;
     bool cursor_shown() const;
+    // Sets the switch without a cursor_toggled().
+    void set_cursor_shown(bool shown);
     RangeSlider *slider() const { return slider_; }
 signals:
     void play_pause();

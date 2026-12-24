@@ -45,7 +45,7 @@ void PlaybackController::set_context(const QRect &rect, FrameRecorder *recorder,
 
 // ── Entering / leaving playback ──
 
-void PlaybackController::start_playback(std::vector<FrameData> &frames) {
+void PlaybackController::start_playback(std::vector<FrameData> &frames, bool show_cursor) {
     log_info(T("切换到回放模式, {frame_count} 帧", {{"frame_count", static_cast<qlonglong>(frames.size())}}), "GIF");
 
     // The preview layer above the overlay shows frame images.
@@ -62,6 +62,7 @@ void PlaybackController::start_playback(std::vector<FrameData> &frames) {
     // The cursor overlay above the preview layer.
     cursor_overlay_ = new CursorOverlay;
     cursor_overlay_->update_rect(rect_);
+    cursor_overlay_->set_cursor_visible(show_cursor);
     cursor_overlay_->show();
     raise_in_place(*cursor_overlay_);
 
@@ -69,6 +70,7 @@ void PlaybackController::start_playback(std::vector<FrameData> &frames) {
     const int fps = recorder_->fps();
     const int total_ms = recorder_->total_duration_ms();
     playback_toolbar_ = new PlaybackToolbar;
+    playback_toolbar_->set_cursor_shown(show_cursor);
     connect_playback_toolbar();
     playback_toolbar_->set_total_frames(static_cast<int>(frames.size()), fps, total_ms);
     playback_toolbar_->show();

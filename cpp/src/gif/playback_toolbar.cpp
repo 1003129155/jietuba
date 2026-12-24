@@ -267,6 +267,8 @@ double PlaybackToolbar::speed() const { return speed_label_->current_value().toD
 
 bool PlaybackToolbar::cursor_shown() const { return cursor_btn_->isChecked(); }
 
+void PlaybackToolbar::set_cursor_shown(bool shown) { cursor_btn_->setChecked(shown); }
+
 void PlaybackToolbar::set_playing(bool playing) {
     playing_ = playing;
     if (playing) {

@@ -1,6 +1,7 @@
 #include "core/native.h"
 #include "core/ui_scale.h"
 #include "gif/composer.h"
+#include "gif/cursor_overlay.h"
 #include "gif/frame_recorder.h"
 #include "gif/gifrecorder.h"
 #include "gif/playback_controller.h"
@@ -21,6 +22,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -150,6 +152,57 @@ private slots:
         QVERIFY(!save({}));
         QCOMPARE(asked_in, dir.filePath("picked"));
         QCOMPARE(gifs("shots").size(), 1);
+    }
+
+    // Playback and the exported file start from the recording's cursor switch; changing it there is for this GIF only.
+    void theCursorIsShownAsItWasRecorded_data() {
+        QTest::addColumn<bool>("recorded");
+        QTest::addColumn<bool>("toggled");
+        QTest::newRow("recorded") << true << false;
+        QTest::newRow("left out") << false << false;
+        QTest::newRow("recorded, then hidden") << true << true;
+        QTest::newRow("left out, then shown") << false << true;
+    }
+    void theCursorIsShownAsItWasRecorded() {
+        QFETCH(const bool, recorded);
+        QFETCH(const bool, toggled);
+        const bool shown = recorded != toggled;
+        QTemporaryDir dir;
+        config_->set_screenshot_save_path(dir.path());
+        config_->set_recording_save_location("screenshot");
+        config_->set_video_record_cursor(recorded);
+        const auto restore = qScopeGuard([this] { config_->set_video_record_cursor(true); });
+        FrameRecorder recorder;
+        recorder.load_for_test(solid_store());
+        for (auto &frame : recorder.frames()) frame.cursor = CursorSnapshot{2, 2};
+        PlaybackController playback;
+        playback.set_context(QRect(100, 100, W + 2, H + 2), &recorder, [](QWidget *) {});
+        playback.start_playback(recorder.frames(), recorded);
+        QPushButton *button = nullptr;
+        for (auto *candidate : playback.playback_toolbar()->findChildren<QPushButton *>())
+            if (candidate->toolTip() == QString::fromUtf8("显示鼠标光标")) button = candidate;
+        QVERIFY(button);
+        QCOMPARE(button->isChecked(), recorded);
+        QCOMPARE(playback.cursor_overlay()->is_cursor_visible(), recorded);
+        if (toggled) button->click();
+        QCOMPARE(playback.cursor_overlay()->is_cursor_visible(), shown);
+        QCOMPARE(config_->get_video_record_cursor(), recorded);
+
+        QSignalSpy closed(&playback, &PlaybackController::close_requested);
+        emit playback.playback_toolbar()->save_requested();
+        QVERIFY(!closed.isEmpty() || closed.wait(10000));
+        playback.teardown();
+        const auto files = QDir(dir.path()).entryInfoList({"*.gif"}, QDir::Files);
+        QCOMPARE(files.size(), 1);
+        QImageReader reader(files.first().filePath());
+        for (const auto &colour : COLORS) {
+            const auto frame = reader.read();
+            QCOMPARE(frame.size(), QSize(W, H));
+            int other = 0;
+            for (int y = 0; y < H; ++y)
+                for (int x = 0; x < W; ++x) other += !near(frame.pixelColor(x, y), colour);
+            QCOMPARE(other > 0, shown);
+        }
     }
 
     void compositionReturnsBeforeCompletionAndSurvivesAClosedReceiver() {

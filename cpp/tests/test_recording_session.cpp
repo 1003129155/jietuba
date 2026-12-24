@@ -404,6 +404,34 @@ private slots:
         QCOMPARE(time_button->isEnabled(), editable);
         QCOMPARE(button({"录制格式"})->isEnabled(), editable);
         QCOMPARE(button({"画质"})->isEnabled(), editable);
+        QCOMPARE(button({"录制鼠标指针"})->isEnabled(), editable);
+    }
+
+    // One switch, offered with either format and saved at once.
+    void theCursorSwitchServesBothFormats() {
+        RecordToolbar toolbar;
+        toolbar.show();
+        QPushButton *cursor = nullptr;
+        for (auto *button : toolbar.findChildren<QPushButton *>())
+            if (button->toolTip() == QString::fromUtf8("录制鼠标指针")) cursor = button;
+        QVERIFY(cursor);
+        QVERIFY(cursor->isVisible());
+        QVERIFY(cursor->isChecked());
+        cursor->click();
+        QVERIFY(!config_->get_video_record_cursor());
+        QVERIFY(!toolbar.settings().cursor());
+
+        config_->set_recording_format("mp4");
+        RecordToolbar mp4;
+        mp4.show();
+        for (auto *button : mp4.findChildren<QPushButton *>())
+            if (button->toolTip() == QString::fromUtf8("录制鼠标指针")) cursor = button;
+        QVERIFY(cursor->isVisible());
+        QVERIFY(!cursor->isChecked());
+        QVERIFY(!mp4.settings().video().cursor);
+        cursor->click();
+        QVERIFY(config_->get_video_record_cursor());
+        QVERIFY(mp4.settings().video().cursor);
     }
 
     void theToolbarOffersTheFinishedFile() {

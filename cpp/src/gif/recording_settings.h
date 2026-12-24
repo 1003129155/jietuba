@@ -19,11 +19,14 @@ public:
     int fps() const { return is_mp4() ? video_.fps : gif_fps_; }
     int start_delay() const { return start_delay_; }
     const QList<int> &gif_fps_options() const { return gif_fps_options_; }
+    // Whether the pointer is recorded, for both formats. A GIF always samples it; this decides how playback starts.
+    bool cursor() const { return video_.cursor; }
     // Hardware encoding belongs to the settings window and is read anew.
     RecordingOptions video() const;
     void set_format(RecordingFormat format);
     void set_fps(int fps);
     void set_start_delay(int seconds);
+    void set_cursor(bool recorded);
     void set_video(const RecordingOptions &options);
 signals:
     void changed();

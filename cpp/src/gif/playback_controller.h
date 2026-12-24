@@ -33,8 +33,8 @@ public:
     bool is_active() const { return engine_ != nullptr; }
     bool exporting() const { return exporting_; }
     void close_after_export() { close_after_export_ = true; }
-    // Creates the engine, preview layer and toolbar and enters playback.
-    void start_playback(std::vector<FrameData> &frames);
+    // Creates the engine, preview layer and toolbar and enters playback, with the cursor switch as given.
+    void start_playback(std::vector<FrameData> &frames, bool show_cursor = true);
     // Destroys everything playback created (re-record / close).
     void teardown();
     // Hides all playback UI (close_all hides first, releases asynchronously).

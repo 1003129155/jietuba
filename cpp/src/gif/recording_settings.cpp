@@ -48,6 +48,12 @@ void RecordingSettings::set_start_delay(int seconds) {
     emit changed();
 }
 
+void RecordingSettings::set_cursor(bool recorded) {
+    video_.cursor = recorded;
+    get_tool_settings_manager()->set_video_record_cursor(recorded);
+    emit changed();
+}
+
 void RecordingSettings::set_video(const RecordingOptions &options) {
     video_ = options;
     video_.save_to_config(get_tool_settings_manager());

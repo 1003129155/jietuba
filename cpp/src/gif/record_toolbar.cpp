@@ -273,11 +273,7 @@ void RecordToolbar::build_ui() {
     cursor_btn_->setCheckable(true);
     set_button_icon(cursor_btn_, QString::fromUtf8("鼠标指针.svg"));
     cursor_btn_->setToolTip(tr_text("录制鼠标指针"));
-    connect(cursor_btn_, &QPushButton::clicked, this, [this](bool checked) {
-        auto options = settings_->video();
-        options.cursor = checked;
-        settings_->set_video(options);
-    });
+    connect(cursor_btn_, &QPushButton::clicked, settings_, &RecordingSettings::set_cursor);
     layout->addWidget(cursor_btn_);
 
     auto add_separator = [this, layout] {
@@ -723,8 +719,7 @@ void RecordToolbar::refresh_recording_options() {
     quality_btn_->set_options(std::move(qualities), static_cast<int>(video.quality));
     quality_btn_->setVisible(mp4);
     audio_btn_->setVisible(mp4);
-    cursor_btn_->setVisible(mp4);
-    cursor_btn_->setChecked(video.cursor);
+    cursor_btn_->setChecked(settings_->cursor());
     set_button_icon(audio_btn_, QString::fromUtf8(video.system_audio ? "录制声音.svg" : "录制静音.svg"));
     fit_contents();
 }

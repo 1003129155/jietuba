@@ -967,6 +967,35 @@ private slots:
         QTRY_VERIFY(active_gif_window().isNull());
     }
 
+    // The recording toolbar's switch decides how playback starts; the one in playback does not write back.
+    void theCursorSwitchCarriesIntoPlayback() {
+        auto *config = get_tool_settings_manager();
+        config->set_app_setting("recording_format", "gif");
+        config->set_app_setting("recording_delay", 0);
+        config->set_video_record_cursor(true);
+        const auto restore = qScopeGuard([config] { config->set_video_record_cursor(true); });
+        auto *window = new GifRecordWindow(centred_rect(QSize(320, 200)));
+        active_gif_window() = window;
+        RecordToolbar *toolbar = nullptr;
+        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
+        button_with_tooltip(toolbar, "录制鼠标指针")->click();
+        button_with_tooltip(toolbar, "开始录制")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 3000);
+        QVERIFY(!button_with_tooltip(toolbar, "录制鼠标指针")->isEnabled());
+        QTest::qWait(300);
+        button_with_tooltip(toolbar, "停止录制")->click();
+        PlaybackToolbar *playback = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((playback = visible_top_level<PlaybackToolbar>()), 10000);
+        auto *shown = button_with_tooltip(playback, "显示鼠标光标");
+        QVERIFY(!shown->isChecked());
+        shown->click();
+        QVERIFY(!config->get_video_record_cursor());
+        button_with_tooltip(playback, "重新录制")->click();
+        QVERIFY(!button_with_tooltip(toolbar, "录制鼠标指针")->isChecked());
+        window->close_all();
+        QTRY_VERIFY(active_gif_window().isNull());
+    }
+
     // Resizing the frame and dragging the handle move the area, the layers and the toolbar.
     void theAreaResizesAndMovesWithItsToolbar() {
         get_tool_settings_manager()->set_app_setting("recording_format", "gif");

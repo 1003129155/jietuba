@@ -369,7 +369,7 @@ void GifRecordWindow::switch_to_playback() {
     overlay_->set_recording(false);
     overlay_->set_mode(OverlayMode::PASSTHROUGH);
     playback_->set_context(rect_, recorder_, [this](QWidget *toolbar) { reposition_toolbar(toolbar); });
-    playback_->start_playback(recorder_->frames());
+    playback_->start_playback(recorder_->frames(), session_->settings().cursor());
 }
 
 // ── Closing ──
