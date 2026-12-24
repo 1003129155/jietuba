@@ -5009,6 +5009,53 @@ private slots:
         QVERIFY(wait_for_clipboard_writes(10.0));
     }
 
+    // A write that fails warns and moves no folder; a pin with a folder of its own starts there and leaves the
+    // captures' folder where it was.
+    void theClassicSaveOfAPinWarnsOnFailureAndKeepsTheFolders() {
+        QTemporaryDir out;
+        QFile blocker(out.filePath("not-a-folder"));
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        blocker.close();
+        const QString kept = QDir::toNativeSeparators(dir_.filePath("kept"));
+        QVERIFY(QDir().mkpath(kept));
+        config_->set_app_setting("save_dialog_style", "classic");
+        config_->set_save_dialog_last_dir(kept);
+        auto *pin = make_pin(QSize(120, 80));
+        QString name, opened_in, title;
+        QStringList warning;
+        QTimer poll;
+        QObject::connect(&poll, &QTimer::timeout, [&] {
+            auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!modal || !modal->isVisible()) return;
+            if (auto *dialog = qobject_cast<QFileDialog *>(modal)) {
+                opened_in = dialog->directory().absolutePath();
+                title = dialog->windowTitle();
+                dialog->setDirectory(out.path());
+                dialog->findChild<QLineEdit *>("fileNameEdit")->setText(name);
+            } else {
+                for (auto *label : modal->findChildren<QLabel *>()) warning.append(label->text());
+            }
+            modal->accept();
+        });
+        poll.start(20);
+
+        name = "not-a-folder/plain.png";
+        pin->save_image();
+        QCOMPARE(title, i18n_tr("Save Pin Image", "PinWindow"));
+        QVERIFY2(warning.contains("Save Failed") && warning.filter(name).size() == 1, qPrintable(warning.join(" | ")));
+        QCOMPARE(config_->get_save_dialog_last_dir(), kept);
+
+        config_->set_pin_save_location("custom");
+        config_->set_pin_save_path(dir_.filePath("pin-own"));
+        warning.clear();
+        name = "plain.png";
+        pin->save_image();
+        QVERIFY2(warning.isEmpty(), qPrintable(warning.join(" | ")));
+        QCOMPARE(QDir(opened_in), QDir(dir_.filePath("pin-own")));
+        QCOMPARE(QImageReader(out.filePath("plain.png")).size(), QSize(120, 80));
+        QCOMPARE(config_->get_save_dialog_last_dir(), kept);
+    }
+
     // In overlay mode the translation is laid over the pin's own text, as on a capture. The pin's
     // text is recognized once; while it runs a band sweeps over the pin, following it, and mosaic,
     // smart erase and selecting text wait. The original is a switch away, and the text to select

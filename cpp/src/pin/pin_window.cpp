@@ -58,7 +58,6 @@
 #include <QMutex>
 #include <QPropertyAnimation>
 #include <QPainter>
-#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QScreen>
 #include <QStandardPaths>
@@ -1647,15 +1646,10 @@ void PinWindow::save_image() {
     }
     // The save window opens once a smart erase still rebuilding is done; the pin shows it at work meanwhile.
     when_pixels_ready([this] {
-        if (use_modern_save_dialog(config_manager)) {
-            QImage image;
-            with_edit_paused([this, &image] { image = get_current_image(); });
-            const auto base_name = file_names::stem(*(config_manager ? config_manager : get_tool_settings_manager()), file_names::Pin);
-            const auto [outcome, path] = SaveImageDialog::run(this, image, base_name, config_manager, save_locations::Pin);
-            if (outcome == SaveImageDialog::Outcome::SAVED) log_info(T("保存成功: {file_path}", {{"file_path", path}}), "PinWindow");
-            if (outcome != SaveImageDialog::Outcome::CLASSIC) return;
-        }
-        save_image_with_system_dialog();
+        QImage image;
+        with_edit_paused([this, &image] { image = get_current_image(); });
+        auto &config = *(config_manager ? config_manager : get_tool_settings_manager());
+        save_image_interactively(this, image, file_names::stem(config, file_names::Pin), &config, std::make_shared<SaveService>(config), save_locations::Pin);
     });
 }
 
@@ -1712,33 +1706,6 @@ void PinWindow::quick_save_image() {
     });
 }
 
-void PinWindow::save_image_with_system_dialog() {
-    const auto fmt = (config_manager ? config_manager->get_screenshot_format() : QString("PNG")).toLower();
-    const auto default_name = file_names::stem(*(config_manager ? config_manager : get_tool_settings_manager()), file_names::Pin) + "." + fmt;
-    const SaveService save_service(config_manager ? *config_manager : *get_tool_settings_manager());
-    auto [file_path, selected_filter] = get_save_file_name(this, pin_tr("Save Pin Image"), save_service.suggest_path(default_name, save_locations::Pin), "PNG (*.png);;JPG (*.jpg);;BMP (*.bmp);;WebP (*.webp);;PDF (*.pdf)");
-    if (file_path.isEmpty()) return;
-    const auto ext = QFileInfo(file_path).suffix();
-    QString image_format;
-    if (!ext.isEmpty()) {
-        image_format = ext.toUpper();
-    } else {
-        static const QRegularExpression pattern(R"(\*\.(\w+))");
-        const auto match = pattern.match(selected_filter);
-        image_format = match.hasMatch() ? match.captured(1).toUpper() : QString("PNG");
-        file_path = file_path + "." + image_format.toLower();
-    }
-    save_locations::remember_file(save_service.config_manager, save_locations::Pin, file_path);
-    const auto options = save_service.options();
-    when_pixels_ready([this, file_path, image_format, options] {
-        with_edit_paused([this, file_path, image_format, options] {
-            const auto image = get_current_image();
-            if (SaveService::save_qimage_to_path(image, file_path, image_format, options)) log_info(T("保存成功: {file_path}", {{"file_path", file_path}}), "PinWindow");
-            else log_error(T("保存失败: {file_path}", {{"file_path", file_path}}), "PinWindow");
-        });
-    });
-}
-
 void PinWindow::save_animation() {
     const auto &source = animation_->source();
     const auto suffix = QString::fromLatin1(source.format).toLower();
@@ -1749,9 +1716,13 @@ void PinWindow::save_animation() {
         get_save_file_name(this, pin_tr("Save Animation"), save_service.suggest_path(name, save_locations::Pin), QString("%1 (*.%2)").arg(suffix.toUpper(), suffix));
     if (file_path.isEmpty()) return;
     if (QFileInfo(file_path).suffix().isEmpty()) file_path += "." + suffix;
-    save_locations::remember_file(save_service.config_manager, save_locations::Pin, file_path);
-    if (SaveService::copy_animation_file(source.path(), file_path)) log_info(T("保存成功: {file_path}", {{"file_path", file_path}}), "PinWindow");
-    else log_error(T("保存失败: {file_path}", {{"file_path", file_path}}), "PinWindow");
+    if (SaveService::copy_animation_file(source.path(), file_path)) {
+        save_locations::remember_file(save_service.config_manager, save_locations::Pin, file_path);
+        log_info(T("保存成功: {file_path}", {{"file_path", file_path}}), "PinWindow");
+    } else {
+        log_error(T("保存失败: {file_path}", {{"file_path", file_path}}), "PinWindow");
+        show_warning_dialog(this, pin_tr("Save Failed"), file_path);
+    }
 }
 
 void PinWindow::copy_animation() {

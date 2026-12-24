@@ -167,20 +167,21 @@ bool use_modern_save_dialog(ToolSettingsManager *config) {
 }
 
 void save_image_interactively(QWidget *parent, const QImage &image, const QString &base_name, ToolSettingsManager *config,
-                              const std::shared_ptr<SaveService> &service) {
+                              const std::shared_ptr<SaveService> &service, save_locations::Kind kind) {
     if (use_modern_save_dialog(config)) {
-        const auto [outcome, path] = SaveImageDialog::run(parent, image, base_name, config);
+        const auto [outcome, path] = SaveImageDialog::run(parent, image, base_name, config, kind);
         if (outcome == SaveImageDialog::Outcome::SAVED) log_info(T("已保存到: {file_path}", {{"file_path", path}}), "Action");
         if (outcome != SaveImageDialog::Outcome::CLASSIC) return;
     }
     const auto fmt = (config ? config->get_screenshot_format() : QString("PNG")).toLower();
-    auto [file_path, selected_filter] = get_save_file_name(parent, i18n_tr("Save Screenshot", "ActionTools"), service->suggest_path(base_name + "." + fmt),
+    const auto title = kind == save_locations::Pin ? i18n_tr("Save Pin Image", "PinWindow") : i18n_tr("Save Screenshot", "ActionTools");
+    auto [file_path, selected_filter] = get_save_file_name(parent, title, service->suggest_path(base_name + "." + fmt, kind),
                                                            "PNG (*.png);;JPG (*.jpg);;BMP (*.bmp);;WebP (*.webp);;PDF (*.pdf)");
     if (file_path.isEmpty()) return;
     const auto image_format = SaveService::format_from_save_path(file_path, selected_filter);
     if (QFileInfo(file_path).suffix().isEmpty()) file_path = file_path + "." + image_format.toLower();
     if (SaveService::save_qimage_to_path(image, file_path, image_format, service->options())) {
-        save_locations::remember_file(service->config_manager, save_locations::Image, file_path);
+        save_locations::remember_file(service->config_manager, kind, file_path);
         log_info(T("已保存到: {file_path}", {{"file_path", file_path}}), "Action");
     } else show_warning_dialog(parent, i18n_tr("Save Failed", "ActionTools"), file_path);
 }

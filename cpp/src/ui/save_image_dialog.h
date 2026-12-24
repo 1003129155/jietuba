@@ -34,7 +34,7 @@ std::vector<std::pair<QString, QVariant>> pdf_page_size_choices();
 bool use_modern_save_dialog(ToolSettingsManager *config);
 // The save window, or the system Save As dialog when the setting asks for it.
 void save_image_interactively(QWidget *parent, const QImage &image, const QString &base_name, ToolSettingsManager *config,
-                              const std::shared_ptr<SaveService> &service);
+                              const std::shared_ptr<SaveService> &service, save_locations::Kind kind = save_locations::Image);
 
 // A frequently used save folder, shown as a tag under the folder field.
 struct PathTag {
