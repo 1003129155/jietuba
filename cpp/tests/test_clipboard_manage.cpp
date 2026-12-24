@@ -926,6 +926,44 @@ private slots:
         QVERIFY(!destroy_manage_dialog());
     }
 
+    void editingAnItemWithSeveralFilesKeepsThemAll() {
+        const auto notes = manager().create_group("Notes");
+        const QString content = R"({"files":["C:\\a\\one.bas","C:\\a\\two.bas","C:\\a\\three.bas"]})";
+        const auto id = manager().add_item(content, "file");
+        QVERIFY(notes && id);
+        QVERIFY(manager().move_to_group(*id, *notes));
+        auto *dialog = open_dialog();
+        const auto edit = [&] {
+            // A click on the item already open keeps the form as it is.
+            dialog->add_item_btn->click();
+            emit dialog->item_list->itemClicked(dialog->item_list->item(0));
+            QCOMPARE(dialog->editing_item_id, id);
+            QApplication::processEvents();
+        };
+        edit();
+        QVERIFY(dialog->file_list_view && dialog->file_list_view->isVisible());
+        QVERIFY(dialog->file_path_input->isHidden());
+        QCOMPARE(dialog->file_list_view->toPlainText(), QString(R"(C:\a\one.bas)" "\n" R"(C:\a\two.bas)" "\n" R"(C:\a\three.bas)"));
+
+        dialog->title_input->setText("Modules");
+        dialog->save_btn->click();
+        QCOMPARE(manager().get_item(*id)->title, std::optional<QString>("Modules"));
+        QCOMPARE(manager().get_item(*id)->content, content);
+
+        // Choosing a file replaces the whole list, which the form shows before saving.
+        edit();
+        dialog->set_selected_file_path("C:/a/other.bas");
+        QVERIFY(dialog->file_list_view->isHidden());
+        QVERIFY(dialog->file_path_input->isVisible());
+        dialog->save_btn->click();
+        QCOMPARE(item_paths(*manager().get_item(*id)), QStringList{R"(C:\a\other.bas)"});
+
+        // One file needs no list.
+        edit();
+        QVERIFY(!dialog->file_list_view);
+        QCOMPARE(dialog->file_path_input->text(), QString(R"(C:\a\other.bas)"));
+    }
+
     void dropZonesTakeFilesAndImages() {
         const auto notes = manager().create_group("Notes");
         QVERIFY(notes);

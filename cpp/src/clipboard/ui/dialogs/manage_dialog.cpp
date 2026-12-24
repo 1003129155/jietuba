@@ -902,6 +902,7 @@ void ManageDialog::clear_detail_layout() {
     editing_image_size.reset();
     image_drop_zone = nullptr;
     paste_image_btn = nullptr;
+    file_list_view = nullptr;
     emoji_tab_buttons.clear();
     emoji_group_order.clear();
     emoji_groups.clear();
@@ -1175,7 +1176,11 @@ void ManageDialog::browse_image_file() {
 void ManageDialog::set_selected_file_path(const QString &path) {
     const QString normalized_path = QDir::toNativeSeparators(QDir::cleanPath(path));
     selected_file_path = normalized_path;
-    if (file_path_input) file_path_input->setText(normalized_path);
+    if (file_list_view) file_list_view->hide();
+    if (file_path_input) {
+        file_path_input->setText(normalized_path);
+        file_path_input->show();
+    }
 }
 
 void ManageDialog::on_browse_file() {
@@ -1207,7 +1212,7 @@ void ManageDialog::show_edit_content_form(qint64 item_id) {
     }
 
     if (item->content_type == "file") {
-        build_edit_file_content_form(this, *item, item->content_type == "file" ? extract_first_file_path_from_content(item->content) : QString());
+        build_edit_file_content_form(this, *item);
         detail_layout->addStretch();
     } else if (item->content_type == "image") {
         const auto image_data = item->image_id && !item->image_id->isEmpty() ? manager->get_image_data(*item->image_id) : std::nullopt;
@@ -1431,7 +1436,10 @@ void ManageDialog::save_file_content() {
         return;
     }
     const auto title = title_input ? stripped_or_none(title_input->text()) : std::nullopt;
-    const auto result = clipboard::save_file_content(*manager, editing_item_id, selected_group_id.value_or(0), path, title);
+    // Without a newly chosen file an edited item keeps all of its files; a damaged record is rewritten from its path.
+    const auto item = editing_item_id && !selected_file_path ? manager->get_item(*editing_item_id) : std::nullopt;
+    const auto result = item && !item_paths(*item).isEmpty() ? save_file_title(*manager, *item, title)
+                                                             : clipboard::save_file_content(*manager, editing_item_id, selected_group_id.value_or(0), path, title);
     if (!result.success) {
         content_save_failed(result.error);
         return;

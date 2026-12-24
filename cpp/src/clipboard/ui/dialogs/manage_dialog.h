@@ -120,8 +120,11 @@ public:
     QPointer<LineEdit> title_input;
     QPointer<TextEdit> content_edit;
     QPointer<LineEdit> file_path_input;
+    // Every path of an edited item with several files, in place of file_path_input until another file is chosen.
+    QPointer<TextEdit> file_list_view;
     QPointer<FileDropZone> file_drop_zone;
     QPointer<ComboBox> export_encoding_combo;
+    // The file chosen in the form; while editing, empty until the user picks a replacement.
     std::optional<QString> selected_file_path;
     std::optional<QSize> editing_image_size;
     QList<QPushButton *> emoji_tab_buttons;
