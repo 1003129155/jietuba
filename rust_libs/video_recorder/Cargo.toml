@@ -2,7 +2,7 @@
 name = "video_recorder"
 version = "0.1.0"
 edition = "2021"
-description = "Windows Media Foundation MP4 recording"
+description = "Windows Media Foundation MP4 recording, playback and export"
 license = "MIT"
 publish = false
 
@@ -11,12 +11,15 @@ publish = false
 # HDR 屏上 GDI 会截断超出桌面白的内容；DXGI 路径经它在 GPU 上转成 sRGB
 hdrcapture = { path = "../hdrcapture" }
 screen_source = { path = "../screen_source" }
+# implement 宏展开后直接引用这个包
+windows-core = "0.62.2"
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",
     "Win32_Graphics_Direct3D",
     "Win32_Graphics_Direct3D_Fxc",
     "Win32_Graphics_Direct3D10",
     "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_DirectComposition",
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",

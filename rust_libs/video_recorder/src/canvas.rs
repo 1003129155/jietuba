@@ -1,11 +1,11 @@
 //! 录制画面全程留在显存：选区画布、叠加指针、转成编码器要的 NV12。
 
-use std::slice;
+use std::{ptr, slice, thread};
 
 use windows::{
-    core::{s, Interface, PCSTR},
+    core::{s, Interface, BOOL, PCSTR},
     Win32::Graphics::{
-        Direct3D::{Fxc::D3DCompile, ID3DBlob, ID3DInclude, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST},
+        Direct3D::{Fxc::D3DCompile, ID3DBlob, ID3DInclude, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST, D3D_SRV_DIMENSION_TEXTURE2D},
         Direct3D10::ID3D10Multithread,
         Direct3D11::*,
         Dxgi::Common::{DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_NV12,
@@ -15,7 +15,8 @@ use windows::{
 
 use crate::{capture::bgra_to_nv12, cursor::CursorImage, error::{Failure, Result}};
 
-/// ps_luma 和 ps_chroma 必须与 capture::bgra_to_nv12 逐值一致，两条路径录出的颜色才相同。
+/// ps_luma 和 ps_chroma 必须与 capture::bgra_to_nv12 逐值一致，ps_colour 与 capture::nv12_to_bgra 一致，
+/// 经显存和经内存得到的颜色才相同。
 const SHADERS: &str = r"
 struct Vertex { float4 position : SV_Position; float2 uv : TEXCOORD0; };
 Vertex vs_main(uint id : SV_VertexID) {
@@ -44,6 +45,14 @@ float4 ps_chroma(Vertex input) : SV_Target {
                     (112 * c.r - 94 * c.g - 18 * c.b + 128) >> 8) + 128;
     }
     return float4(((sum + 2) >> 2) / 255.0, 0, 0);
+}
+
+float4 ps_colour(Vertex input) : SV_Target {
+    int2 at = int2(input.position.xy);
+    int y = 298 * (int(round(first.Load(int3(at, 0)).r * 255.0)) - 16) + 128;
+    int2 c = int2(round(second.Load(int3(at / 2, 0)).rg * 255.0)) - 128;
+    int3 colour = int3(y + 409 * c.y, y - 100 * c.x - 208 * c.y, y + 516 * c.x) >> 8;
+    return float4(clamp(colour, 0, 255) / 255.0, 1);
 }
 
 struct Blend { float4 on_black : SV_Target0; float4 on_white : SV_Target1; };
@@ -87,7 +96,21 @@ pub struct Canvas {
     chroma: ID3D11PixelShader,
     cursor: ID3D11PixelShader,
     cursor_blend: ID3D11BlendState,
-    shape: Option<(CursorImage, [Option<ID3D11ShaderResourceView>; 2])>,
+    shape: Option<(CursorImage, Picture)>,
+}
+
+/// 已经放进显存、可以反复画的图案。
+pub struct Picture {
+    width: u32,
+    height: u32,
+    views: [Option<ID3D11ShaderResourceView>; 2],
+}
+
+/// 解码出的 NV12 画面在这里中转，再转成画布的颜色。
+pub struct Decoded {
+    texture: ID3D11Texture2D,
+    views: [Option<ID3D11ShaderResourceView>; 2],
+    colour: ID3D11PixelShader,
 }
 
 impl Canvas {
@@ -154,22 +177,76 @@ impl Canvas {
 
     /// 指针图案的左上角落在画布的 (x, y)，超出画布的部分由视口裁掉。
     pub fn draw_cursor(&mut self, image: CursorImage, x: i32, y: i32) -> Result<()> {
-        let (width, height) = (image.width, image.height);
         if self.shape.as_ref().is_none_or(|(current, _)| *current != image) {
-            let view = |pixels: &[u8]| -> Result<Option<ID3D11ShaderResourceView>> {
-                let texture = create_texture(&self.device, width, height, DXGI_FORMAT_B8G8R8A8_UNORM,
-                    D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE.0, 0, Some((pixels, width * 4)))?;
-                let mut view = None;
-                check(unsafe { self.device.CreateShaderResourceView(&texture, None, Some(&mut view)) }, "Cursor view")?;
-                Ok(view)
-            };
-            let views = [view(&image.on_black)?, view(&image.on_white)?];
-            self.shape = Some((image, views));
+            let picture = self.picture(&image)?;
+            self.shape = Some((image, picture));
         }
-        let Some((_, views)) = &self.shape else { return Ok(()); };
-        let _lock = ContextLock::new(&self.lock);
-        self.draw(&self.target, (x as f32, y as f32, width as f32, height as f32), &self.cursor, views, Some(&self.cursor_blend));
+        if let Some((_, picture)) = &self.shape { self.draw_picture(picture, x, y); }
         Ok(())
+    }
+
+    pub fn picture(&self, image: &CursorImage) -> Result<Picture> {
+        let (width, height) = (image.width, image.height);
+        let view = |pixels: &[u8]| -> Result<Option<ID3D11ShaderResourceView>> {
+            let texture = create_texture(&self.device, width, height, DXGI_FORMAT_B8G8R8A8_UNORM,
+                D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE.0, 0, Some((pixels, width * 4)))?;
+            let mut view = None;
+            check(unsafe { self.device.CreateShaderResourceView(&texture, None, Some(&mut view)) }, "Cursor view")?;
+            Ok(view)
+        };
+        Ok(Picture { width, height, views: [view(&image.on_black)?, view(&image.on_white)?] })
+    }
+
+    /// 与 `draw_cursor` 同一套坐标和混合方式。
+    pub fn draw_picture(&self, picture: &Picture, x: i32, y: i32) {
+        let _lock = ContextLock::new(&self.lock);
+        self.draw(&self.target, (x as f32, y as f32, picture.width as f32, picture.height as f32), &self.cursor,
+            &picture.views, Some(&self.cursor_blend));
+    }
+
+    pub fn decoded(&self) -> Result<Decoded> {
+        let texture = create_texture(&self.device, self.width, self.height, DXGI_FORMAT_NV12, D3D11_USAGE_DEFAULT,
+            D3D11_BIND_SHADER_RESOURCE.0, 0, None)?;
+        let view = |format: DXGI_FORMAT| -> Result<Option<ID3D11ShaderResourceView>> {
+            let desc = D3D11_SHADER_RESOURCE_VIEW_DESC {
+                Format: format, ViewDimension: D3D_SRV_DIMENSION_TEXTURE2D,
+                Anonymous: D3D11_SHADER_RESOURCE_VIEW_DESC_0 { Texture2D: D3D11_TEX2D_SRV { MostDetailedMip: 0, MipLevels: 1 } },
+            };
+            let mut view = None;
+            check(unsafe { self.device.CreateShaderResourceView(&texture, Some(&desc), Some(&mut view)) }, "Decoded plane")?;
+            Ok(view)
+        };
+        let views = [view(DXGI_FORMAT_R8_UNORM)?, view(DXGI_FORMAT_R8G8_UNORM)?];
+        let mut colour = None;
+        check(unsafe { self.device.CreatePixelShader(&compile(s!("ps_colour"), s!("ps_4_0"))?, None, Some(&mut colour)) }, "Colour shader")?;
+        Ok(Decoded { texture, views, colour: created(colour, "Colour shader")? })
+    }
+
+    /// 把 `texture` 第 `slice` 层左上角的画面放到画布上；返回后 `texture` 就可以还给解码器。
+    pub fn show_decoded(&self, decoded: &Decoded, texture: &ID3D11Texture2D, slice: u32) -> Result<()> {
+        let area = D3D11_BOX { left: 0, top: 0, front: 0, right: self.width, bottom: self.height, back: 1 };
+        unsafe { self.context.CopySubresourceRegion(&decoded.texture, 0, 0, 0, 0, texture, slice, Some(&area)); }
+        // 解码器不等排队中的复制，画面一还回去就会写入后面的内容。
+        self.finish()?;
+        let _lock = ContextLock::new(&self.lock);
+        self.draw(&self.target, (0.0, 0.0, self.width as f32, self.height as f32), &decoded.colour, &decoded.views, None);
+        Ok(())
+    }
+
+    /// 等显卡做完已经提交给它的工作。
+    fn finish(&self) -> Result<()> {
+        let mut query = None;
+        let desc = D3D11_QUERY_DESC { Query: D3D11_QUERY_EVENT, MiscFlags: 0 };
+        check(unsafe { self.device.CreateQuery(&desc, Some(&mut query)) }, "Completion query")?;
+        let query = created(query, "Completion query")?;
+        unsafe { self.context.End(&query); }
+        loop {
+            // 没做完时返回 S_FALSE，包装后的函数分不出来，看写回的标记。
+            let mut done = BOOL(0);
+            check(unsafe { self.context.GetData(&query, Some(ptr::from_mut(&mut done).cast()), size_of::<BOOL>() as u32, 0) }, "Completion query")?;
+            if done.as_bool() { return Ok(()); }
+            thread::yield_now();
+        }
     }
 
     /// 把画布转成 NV12，写入 `output` 的第 `slice` 层。
@@ -285,7 +362,7 @@ fn compile(entry: PCSTR, target: PCSTR) -> Result<Vec<u8>> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::writer::create_device;
+    use crate::{capture::nv12_to_bgra, export::copy_nv12, writer::create_device};
 
     /// 系统自带的软件光栅化器，任何机器上都有。
     fn software_device() -> (ID3D11Device, ID3D11DeviceContext) {
@@ -330,6 +407,21 @@ pub(crate) mod tests {
     fn conversion_matches_on_the_software_rasterizer() {
         let (device, context) = software_device();
         Canvas::new(&device, &context, 64, 48).unwrap();
+    }
+
+    #[test]
+    fn decoded_pictures_match_the_memory_path_exactly() {
+        let larger = canvas(336, 192);
+        larger.upload(&colours(336, 192)).unwrap();
+        // 解码器给的画面带补边，比录像大一圈。
+        let frame = create_texture(&larger.device, 336, 192, DXGI_FORMAT_NV12, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET.0, 0, None).unwrap();
+        larger.convert_to(&frame, 0).unwrap();
+        let canvas = Canvas::new(&larger.device, &larger.context, 322, 182).unwrap();
+        canvas.show_decoded(&canvas.decoded().unwrap(), &frame, 0).unwrap();
+        let (padded, mut frame, mut expected) = (larger.read_nv12().unwrap(), vec![0; 322 * 182 * 3 / 2], vec![0; 322 * 182 * 4]);
+        copy_nv12(&padded, 336, 192, &mut frame, 322).unwrap();
+        nv12_to_bgra(&frame, &mut expected, 322, 182).unwrap();
+        assert_eq!(read_canvas(&canvas), expected);
     }
 
     #[test]

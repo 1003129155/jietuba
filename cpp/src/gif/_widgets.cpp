@@ -7,8 +7,28 @@
 #include <QApplication>
 #include <QCursor>
 #include <QScreen>
+#include <QTimer>
 
 namespace jietuba {
+namespace {
+class PaintWatch : public QObject {
+public:
+    PaintWatch(QWidget &widget, QObject *context, std::function<void()> then) : QObject(&widget), context_(context), then_(std::move(then)) { widget.installEventFilter(this); }
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        if (event->type() == QEvent::Paint) {
+            watched->removeEventFilter(this);
+            // The picture goes to the screen once the paint event is over.
+            if (context_) QTimer::singleShot(0, context_, std::move(then_));
+            deleteLater();
+        }
+        return false;
+    }
+private:
+    QPointer<QObject> context_;
+    std::function<void()> then_;
+};
+}
+
 QString toolbar_style() {
     // Button fills match the capture toolbar.
     const auto tc = get_theme().theme_color();
@@ -69,6 +89,8 @@ void popup_menu(QMenu *menu, QWidget *anchor, bool below) {
     menu->popup(QPoint(x, y));
 }
 
+void when_painted(QWidget &widget, QObject *context, std::function<void()> then) { new PaintWatch(widget, context, std::move(then)); }
+
 QIcon svg_icon(const QString &name, int size) { return ResourceManager::get_icon(ResourceManager::get_icon_path(name), size); }
 
 ClickMenuButton::ClickMenuButton(std::vector<std::pair<QString, QVariant>> options, int default_index, QWidget *parent)
@@ -80,11 +102,10 @@ ClickMenuButton::ClickMenuButton(std::vector<std::pair<QString, QVariant>> optio
 }
 
 void ClickMenuButton::apply_style() {
-    const QString color = enabled_flag_ ? "#333" : "#bbb";
-    setStyleSheet(QString("QPushButton { font-size: %1px; color: %2; padding: %3px %4px; border: none; border-radius: %5px; background: transparent; }"
+    setStyleSheet(QString("QPushButton { font-size: %1px; color: #333; padding: %2px %3px; border: none; border-radius: %4px; background: transparent; }"
+                          "QPushButton:disabled { color: #bbb; }"
                           "QPushButton:hover { background: rgba(15,23,42,0.07); }")
                       .arg(scaled(12))
-                      .arg(color)
                       .arg(scaled(1))
                       .arg(scaled(5))
                       .arg(scaled(7)));
@@ -92,9 +113,7 @@ void ClickMenuButton::apply_style() {
 
 void ClickMenuButton::set_enabled(bool enabled) {
     if (!enabled && menu_) menu_->close();
-    enabled_flag_ = enabled;
     setEnabled(enabled);
-    apply_style();
 }
 
 void ClickMenuButton::show_menu() {

@@ -2976,6 +2976,10 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!first, Toast::HOLD_MS + 3000);
         QPointer<Toast> next = show_corner_toast("three", area);
         QVERIFY(next && next->isVisible());
+        // Text wider than a small area stays on the screen.
+        const QPoint corner = QGuiApplication::primaryScreen()->geometry().topLeft();
+        show_corner_toast("three", QRect(corner, QSize(20, 10)));
+        QCOMPARE(next->pos(), corner);
         next->close();
     }
 

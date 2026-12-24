@@ -1,5 +1,5 @@
 #pragma once
-#include "gif/frame_recorder.h"
+#include "gif/cursor_tracker.h"
 #include "gif/gifrecorder.h"
 #include <QRect>
 #include <QTimer>
@@ -20,6 +20,9 @@ class QSvgRenderer;
 namespace jietuba {
 // Firework animation frames: three, each with longer rays.
 constexpr int BURST_FRAMES = 3;
+
+// Makes widget a transparent window above the picture that lets the mouse through. Call before it shows.
+void make_see_through_layer(QWidget &widget);
 
 class CursorOverlay : public QWidget {
     Q_OBJECT

@@ -3,6 +3,7 @@
 #include "core/logger.h"
 #include "gif/frame_recorder.h"
 #include "gif/recording_settings.h"
+#include "gif/video_player.h"
 #include "gif/video_recorder.h"
 #include <QCoreApplication>
 
@@ -51,20 +52,65 @@ void GifBackend::on_stopped() {
     emit failed(i18n_tr("The recording is empty. Please record again.", "GifRecorder"));
 }
 
-Mp4Backend::Mp4Backend(QObject *parent) : RecordingBackend(parent), recorder_(new VideoRecorder(this)) {
-    connect(recorder_, &VideoRecorder::ready, this, &Mp4Backend::started);
-    connect(recorder_, &VideoRecorder::progress, this, &Mp4Backend::progress);
-    connect(recorder_, &VideoRecorder::paused_changed, this, &Mp4Backend::paused_changed);
-    connect(recorder_, &VideoRecorder::completed, this, &Mp4Backend::finished);
+Mp4Backend::Mp4Backend(QObject *parent, QStringList worker_command)
+    : RecordingBackend(parent), recorder_(new VideoRecorder(this, std::move(worker_command))), clicks_(this), sampling_(this) {
+    connect(recorder_, &VideoRecorder::ready, this, &Mp4Backend::on_started);
+    connect(recorder_, &VideoRecorder::progress, this, &Mp4Backend::on_progress);
+    connect(recorder_, &VideoRecorder::paused_changed, this, &Mp4Backend::on_paused);
+    connect(recorder_, &VideoRecorder::completed, this, [this] {
+        stop_sampling();
+        emit finished();
+    });
     connect(recorder_, &VideoRecorder::failed, this, [this](const QString &code, const QString &message) {
+        stop_sampling();
         log_error(T("视频录制失败: {code}: {message}", {{"code", code}, {"message", message}}), "Video");
         emit failed(failure_message(code, message));
     });
     connect(qApp, &QCoreApplication::aboutToQuit, recorder_, &VideoRecorder::shutdown);
+    sampling_.setTimerType(Qt::PreciseTimer);
+    sampling_.setInterval(CursorTracker::INTERVAL);
+    connect(&sampling_, &QTimer::timeout, this, [this] { clicks_.sample(clock_.elapsed()); });
 }
 
-void Mp4Backend::start(const QRect &area, const RecordingSettings &settings, const QString &file) { recorder_->start(area, file, settings.video()); }
+void Mp4Backend::start(const QRect &area, const RecordingSettings &settings, const QString &file) {
+    area_ = recorded_rect(area);
+    recorder_->start(area, file, settings.video());
+}
+
+void Mp4Backend::on_started() {
+    if constexpr (VideoPlayer::SUPPORTED) {
+        clicks_.start(area_, true);
+        clock_.start();
+        sampling_.start();
+    }
+    emit started();
+}
+
+void Mp4Backend::on_paused(bool paused) {
+    if (paused) {
+        sampling_.stop();
+        clock_.pause();
+    } else if (VideoPlayer::SUPPORTED) {
+        clock_.resume();
+        sampling_.start();
+    }
+    emit paused_changed(paused);
+}
+
+void Mp4Backend::on_progress(double seconds) {
+    if (const int moved = clock_.report(qRound(seconds * 1000))) clicks_.shift(moved, clock_.since());
+    emit progress(seconds);
+}
+
+void Mp4Backend::stop_sampling() {
+    sampling_.stop();
+    clicks_.stop();
+}
+
 void Mp4Backend::pause(bool paused) { recorder_->pause(paused); }
-void Mp4Backend::stop() { recorder_->stop(); }
+void Mp4Backend::stop() {
+    stop_sampling();
+    recorder_->stop();
+}
 bool Mp4Backend::must_finish() const { return recorder_->active(); }
 }

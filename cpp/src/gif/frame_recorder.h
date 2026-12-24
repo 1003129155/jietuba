@@ -1,6 +1,6 @@
 #pragma once
+#include "gif/cursor_tracker.h"
 #include <QObject>
-#include <QPointer>
 #include <QRect>
 #include <QTimer>
 #include <QVariantList>
@@ -16,10 +16,6 @@
 // After stopping, store() holds every frame and frames() the per-frame metadata
 // (elapsed_ms and annotations); PlaybackEngine decodes images from the store.
 namespace jietuba {
-class InputHub;
-namespace mac {
-class WheelMonitor;
-}
 namespace gifrecorder {
 class FrameStore;
 class RecordSession;
@@ -27,18 +23,6 @@ class RecordSession;
 
 enum class RecordState { IDLE, RECORDING, PAUSED, STOPPED };
 QString record_state_name(RecordState state);
-
-// One frame's mouse state, relative to the recording region's top-left.
-struct CursorSnapshot {
-    int x = 0;
-    int y = 0;
-    // 0 none, 1 left button, 2 right button.
-    int press = 0;
-    // Whether the cursor is inside the recording region.
-    bool visible = true;
-    // 0 none, 1 up, -1 down.
-    int scroll = 0;
-};
 
 // One frame's metadata; images are decoded on demand from the store.
 struct FrameData {
@@ -50,22 +34,11 @@ struct FrameData {
     std::optional<CursorSnapshot> cursor;
 };
 
-// The mouse at one moment of the recording, on the clock that dates the frames.
-struct CursorSample {
-    int elapsed_ms = 0;
-    CursorSnapshot cursor;
-};
-
-// The mouse for each frame: where it was when the frame was captured, with any click or wheel turn since the
-// frame before. Both lists are in time order.
-std::vector<std::optional<CursorSnapshot>> cursors_at(const std::vector<int> &frame_times, const std::vector<CursorSample> &samples);
-
 // Grabs the screen at the configured rate through a native RecordSession, which keeps the time.
 class FrameRecorder : public QObject {
     Q_OBJECT
 public:
     explicit FrameRecorder(QObject *parent = nullptr);
-    ~FrameRecorder() override;
     RecordState state() const { return state_; }
     std::vector<FrameData> &frames() { return frames_; }
     int fps() const { return fps_; }
@@ -114,10 +87,6 @@ private:
     // Takes timestamps from the store into frames and binds the cursor track.
     void sync_frames_from_store();
     void tick();
-    void start_scroll_listener();
-    void stop_scroll_listener();
-    void on_wheel(const QString &watcher, int x, int y, int delta, bool horizontal);
-    void sample_cursor(int elapsed_ms);
     void on_stop_worker_done();
 
     QRect rect_;
@@ -132,16 +101,7 @@ private:
     bool hdr_lent_ = false;
     int rec_width_ = 0;
     int rec_height_ = 0;
-    std::vector<CursorSample> cursor_track_;
+    CursorTracker cursor_tracker_;
     int reported_ms_ = 0;
-    int rec_left_ = 0;
-    int rec_top_ = 0;
-    // Global vertical wheel while recording, read and cleared by each sample.
-    int scroll_value_ = 0;
-    QPointer<InputHub> input_hub_;
-    QMetaObject::Connection wheel_connection_;
-#ifndef Q_OS_WIN
-    std::unique_ptr<mac::WheelMonitor> wheel_monitor_;
-#endif
 };
 }

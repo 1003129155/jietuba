@@ -14,7 +14,9 @@ mod longstitch;
 mod panic;
 mod smart_erase;
 mod text;
-// Only the Windows recorder process calls it.
+// Only the Windows recorder and player processes call them.
+#[cfg(windows)]
+mod playback;
 #[cfg(windows)]
 mod video;
 mod ppocr;

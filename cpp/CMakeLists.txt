@@ -140,10 +140,10 @@ add_custom_target(jietuba_native DEPENDS ${JIETUBA_NATIVE_LIB})
 target_link_libraries(jietuba_lib PUBLIC ${JIETUBA_NATIVE_LIB})
 if(WIN32)
     target_link_libraries(jietuba_lib PUBLIC ntdll userenv ws2_32 dbghelp)
-    # Media Foundation is used only by the MP4 recorder worker; delay loading lets the app start on
-    # Windows editions without the Media Feature Pack (see video/worker.cpp).
-    target_link_libraries(jietuba_lib PUBLIC delayimp)
-    target_link_options(jietuba_lib INTERFACE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /IGNORE:4199)
+    # Media Foundation is used only by the MP4 worker processes; delay loading lets the app start on
+    # Windows editions without the Media Feature Pack (see video/worker_pipe.cpp).
+    target_link_libraries(jietuba_lib PUBLIC delayimp dcomp)
+    target_link_options(jietuba_lib INTERFACE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /DELAYLOAD:dcomp.dll /IGNORE:4199)
 elseif(APPLE)
     target_link_libraries(jietuba_lib PUBLIC "-framework AppKit" "-framework CoreGraphics" "-framework Foundation" "-framework CoreFoundation"
         "-framework ScreenCaptureKit" "-framework Carbon" "-framework ApplicationServices" "-framework AVFoundation"
@@ -403,6 +403,16 @@ if(BUILD_TESTING)
         add_dependencies(jietuba_gif_tests jietuba_cpp)
         add_test(NAME gif_recording_desktop COMMAND jietuba_gif_tests -o ${JIETUBA_TEST_REPORTS}/gif_recording_desktop.txt,txt -platform windows)
         set_tests_properties(gif_recording_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
+        # Playback and export of a recorded MP4 through the real worker process; only the
+        # composed picture needs a desktop.
+        qt_add_executable(jietuba_video_playback_tests tests/test_video_playback.cpp)
+        target_link_libraries(jietuba_video_playback_tests PRIVATE jietuba_lib Qt6::Test)
+        target_compile_definitions(jietuba_video_playback_tests PRIVATE JIETUBA_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+        add_test(NAME video_playback COMMAND jietuba_video_playback_tests -o ${JIETUBA_TEST_REPORTS}/video_playback.txt,txt)
+        set_tests_properties(video_playback PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        add_test(NAME video_surface_desktop COMMAND jietuba_video_playback_tests -o ${JIETUBA_TEST_REPORTS}/video_surface_desktop.txt,txt -platform windows
+                 thePictureShowsInTheWindowAndFollowsItsSize)
+        set_tests_properties(video_surface_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
         # The application object with its tray, hotkeys and capture on the real desktop.
         qt_add_executable(jietuba_main_app_tests tests/test_main_app.cpp ${JIETUBA_ICON_QRC})
         set_target_properties(jietuba_main_app_tests PROPERTIES AUTORCC ON)

@@ -59,7 +59,7 @@
 </td>
 <td width="50%" valign="top">
 <img width="100%" alt="GIF 与 MP4 录制" src="https://github.com/user-attachments/assets/284f09b1-24b2-4569-9bc7-278c3bcd34da" />
-<p><b>GIF / MP4 录制</b><br>录制中可标注，GIF 可回放剪辑；MP4 可调帧率码率，可录系统声音和鼠标指针，不录麦克风。</p>
+<p><b>GIF / MP4 录制</b><br>录制中可标注，录完可回放剪辑；MP4 可调帧率码率，可录系统声音和鼠标指针，不录麦克风。</p>
 </td>
 </tr>
 <tr>

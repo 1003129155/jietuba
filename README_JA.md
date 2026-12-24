@@ -59,7 +59,7 @@ C++（Qt6）で実装し、画像処理・クリップボード・PP-OCR エン�
 </td>
 <td width="50%" valign="top">
 <img width="100%" alt="GIF と MP4 の録画" src="https://github.com/user-attachments/assets/284f09b1-24b2-4569-9bc7-278c3bcd34da" />
-<p><b>GIF / MP4 録画</b><br>録画中に注釈でき、GIF は再生しながら編集。MP4 はフレームレートとビットレートを指定でき、システム音声とマウスポインターを録画（マイクは非対応）。</p>
+<p><b>GIF / MP4 録画</b><br>録画中に注釈でき、録画後は再生しながら編集。MP4 はフレームレートとビットレートを指定でき、システム音声とマウスポインターを録画（マイクは非対応）。</p>
 </td>
 </tr>
 <tr>

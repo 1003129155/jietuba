@@ -5708,6 +5708,38 @@ This action cannot be undone.</source>
         <source>显示鼠标光标</source>
         <translation>顯示滑鼠游標</translation>
     </message>
+    <message>
+        <source>关闭声音</source>
+        <translation>關閉聲音</translation>
+    </message>
+    <message>
+        <source>打开声音</source>
+        <translation>開啟聲音</translation>
+    </message>
+    <message>
+        <source>视频没有声音</source>
+        <translation>影片沒有聲音</translation>
+    </message>
+    <message>
+        <source>显示点击效果</source>
+        <translation>顯示點擊效果</translation>
+    </message>
+    <message>
+        <source>录制时没有点击</source>
+        <translation>錄製時沒有點擊</translation>
+    </message>
+    <message>
+        <source>打开文件夹</source>
+        <translation>開啟資料夾</translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation>儲存</translation>
+    </message>
+    <message>
+        <source>取消保存</source>
+        <translation>取消儲存</translation>
+    </message>
 </context>
 <context>
     <name>SelectionInfoPanel</name>
@@ -7257,6 +7289,14 @@ Make sure gifrecorder is installed correctly.</source>
     <message>
         <source>视频文件不存在，可能已被移动或删除。</source>
         <translation>影片檔案不存在，可能已被移動或刪除。</translation>
+    </message>
+    <message>
+        <source>视频保存失败</source>
+        <translation>影片儲存失敗</translation>
+    </message>
+    <message>
+        <source>无法保存修改后的视频，原来的视频没有改动。</source>
+        <translation>無法儲存修改後的影片，原來的影片沒有變更。</translation>
     </message>
     <message>
         <source>无法打开，请检查默认播放器或文件管理器。</source>

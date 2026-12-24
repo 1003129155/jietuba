@@ -25,6 +25,8 @@ QStringList worker_command();
 
 // The size in pixels of a video recorded from rect.
 QSize recorded_pixels(const QRect &rect);
+// The part of a selection that is recorded.
+QRect recorded_rect(const QRect &rect);
 
 class VideoRecorder : public QObject {
     Q_OBJECT

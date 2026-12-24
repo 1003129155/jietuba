@@ -93,7 +93,7 @@ impl Capture {
 }
 
 /// 与画布上的指针混合同一公式，超出画面的部分跳过。
-fn blend_cursor(pixels: &mut [u8], width: u32, image: &CursorImage, x: i32, y: i32) {
+pub(crate) fn blend_cursor(pixels: &mut [u8], width: u32, image: &CursorImage, x: i32, y: i32) {
     let height = pixels.len() as i64 / 4 / i64::from(width);
     for (at, (black, white)) in image.on_black.chunks_exact(4).zip(image.on_white.chunks_exact(4)).enumerate() {
         let column = i64::from(x) + at as i64 % i64::from(image.width);
@@ -172,6 +172,27 @@ pub fn bgra_to_nv12(source: &[u8], destination: &mut [u8], width: u32, height: u
     Ok(())
 }
 
+/// 与 `bgra_to_nv12` 相反，两边都没有补边。
+pub fn nv12_to_bgra(source: &[u8], destination: &mut [u8], width: u32, height: u32) -> Result<()> {
+    let (width, pixels) = (width as usize, width as usize * height as usize);
+    if pixels == 0 || width % 2 != 0 || height % 2 != 0 || source.len() != pixels * 3 / 2 || destination.len() != pixels * 4 {
+        return Err(Failure::new("encoding", "Invalid NV12 or BGRA frame dimensions"));
+    }
+    let (luma, chroma) = source.split_at(pixels);
+    for (y, line) in destination.chunks_exact_mut(width * 4).enumerate() {
+        let (luma, chroma) = (&luma[y * width..][..width], &chroma[y / 2 * width..][..width]);
+        for (x, pixel) in line.chunks_exact_mut(4).enumerate() {
+            let y = 298 * (i32::from(luma[x]) - 16) + 128;
+            let (u, v) = (i32::from(chroma[x & !1]) - 128, i32::from(chroma[x | 1]) - 128);
+            for (value, colour) in pixel.iter_mut().zip([y + 516 * u, y - 100 * u - 208 * v, y + 409 * v]) {
+                *value = (colour >> 8).clamp(0, 255) as u8;
+            }
+            pixel[3] = 255;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -237,6 +258,20 @@ mod tests {
         let pixels = [0, 0, 255, 255, 0, 255, 0, 255, 255, 0, 0, 255, 255, 255, 255, 255];
         bgra_to_nv12(&pixels, &mut output, 2, 2).unwrap();
         assert_eq!(output, [82, 144, 41, 235, 128, 128]);
+    }
+
+    #[test]
+    fn colours_survive_the_way_there_and_back() {
+        // 蓝、绿、红、白、黑、灰，每种 2×2。
+        let colours = [[255u8, 0, 0], [0, 255, 0], [0, 0, 255], [255; 3], [0; 3], [128; 3]];
+        let bgra: Vec<u8> = (0..24).flat_map(|at: usize| { let [b, g, r] = colours[at % 12 / 2]; [b, g, r, 255] }).collect();
+        let (mut nv12, mut back) = (vec![0; 36], vec![0; bgra.len()]);
+        bgra_to_nv12(&bgra, &mut nv12, 12, 2).unwrap();
+        nv12_to_bgra(&nv12, &mut back, 12, 2).unwrap();
+        for (at, (got, want)) in back.iter().zip(&bgra).enumerate() { assert!(got.abs_diff(*want) <= 3, "byte {at}: {got} instead of {want}"); }
+        assert!(nv12_to_bgra(&nv12, &mut back, 11, 2).is_err());
+        assert!(nv12_to_bgra(&nv12[1..], &mut back, 12, 2).is_err());
+        assert!(nv12_to_bgra(&nv12, &mut back[4..], 12, 2).is_err());
     }
 
     #[test]

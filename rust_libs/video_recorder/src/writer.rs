@@ -34,7 +34,7 @@ fn check<T>(result: windows::core::Result<T>, operation: &str) -> Result<T> {
     result.map_err(|error| Failure::new("encoding", format!("{operation}: 0x{:08x}", error.code().0 as u32)))
 }
 
-fn wide_path(path: &Path) -> Vec<u16> {
+pub(crate) fn wide_path(path: &Path) -> Vec<u16> {
     path.as_os_str().encode_wide().chain(Some(0)).collect()
 }
 
@@ -226,8 +226,15 @@ impl Writer {
     }
 
     pub fn write_video(&mut self, bgra: &[u8], width: u32, height: u32, timestamp: i64) -> Result<()> {
+        self.write_memory(width as usize * height as usize * 3 / 2, timestamp, |frame| bgra_to_nv12(bgra, frame, width, height))
+    }
+
+    pub fn write_nv12(&mut self, frame: &[u8], timestamp: i64) -> Result<()> {
+        self.write_memory(frame.len(), timestamp, |buffer| { buffer.copy_from_slice(frame); Ok(()) })
+    }
+
+    fn write_memory(&mut self, length: usize, timestamp: i64, fill: impl FnOnce(&mut [u8]) -> Result<()>) -> Result<()> {
         self.flush_video(timestamp)?;
-        let length = width as usize * height as usize * 3 / 2;
         let length = u32::try_from(length).map_err(|_| Failure::new("encoding", "Video frame exceeds buffer limit"))?;
         unsafe {
             let buffer = check(MFCreateMemoryBuffer(length), "Video buffer allocation")?;
@@ -235,7 +242,7 @@ impl Writer {
             check(buffer.Lock(&mut bytes, None, None), "Video buffer Lock")?;
             let lock = BufferLock(&buffer);
             if bytes.is_null() { return Err(Failure::new("encoding", "Video buffer Lock returned null")); }
-            bgra_to_nv12(bgra, slice::from_raw_parts_mut(bytes, length as usize), width, height)?;
+            fill(slice::from_raw_parts_mut(bytes, length as usize))?;
             lock.unlock()?;
             check(buffer.SetCurrentLength(length), "Video buffer length")?;
             let sample = check(MFCreateSample(), "Video sample")?;

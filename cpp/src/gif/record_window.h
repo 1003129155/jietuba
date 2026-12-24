@@ -7,11 +7,12 @@
 class QFileDialog;
 
 // The recording window: the selection border, the drawing layer and the toolbar around one area, and what they
-// show at each stage of the RecordingSession. PlaybackController holds the playback of a GIF and its export.
+// show at each stage of the RecordingSession. PlaybackController holds what follows: the playback and its export.
 namespace jietuba {
 class CaptureOverlay;
 class FrameRecorder;
 class GifDrawingView;
+class Mp4Backend;
 class PlaybackController;
 class RecordingSession;
 class RecordToolbar;
@@ -28,6 +29,8 @@ public:
 signals:
     void closed();
 private:
+    // The playback's while there is one.
+    QWidget *current_toolbar() const;
     void reposition_current_toolbar();
     void connect_record_toolbar();
     // Shows the stage of the recording on every layer.
@@ -50,7 +53,12 @@ private:
     void use_video_result(const QString &action);
     void rerecord();
     void on_drawing_tool_selected(const QString &tool_id);
-    void switch_to_playback();
+    // Takes the place of the recording layers.
+    void make_room_for_playback();
+    void play_gif();
+    void play_video();
+    void set_playback(PlaybackController *playback);
+    void drop_playback();
 
     // The application lives until the recording is saved or dropped.
     QEventLoopLocker hold_;
@@ -58,12 +66,16 @@ private:
     // The session's GIF recorder, whose frames playback shows.
     FrameRecorder *recorder_ = nullptr;
     RecordingSession *session_ = nullptr;
+    Mp4Backend *mp4_ = nullptr;
     QPointer<QFileDialog> save_dialog_;
     QPointer<WaitBar> stop_bar_;
     CaptureOverlay *overlay_ = nullptr;
     GifDrawingView *drawing_view_ = nullptr;
     RecordToolbar *record_toolbar_ = nullptr;
+    // From the end of a recording to the next one.
     PlaybackController *playback_ = nullptr;
+    // The video could not be played: the toolbar's result row stands in.
+    bool unplayable_ = false;
 };
 
 // The single recording window, kept here so it outlives the screenshot window that opened it.

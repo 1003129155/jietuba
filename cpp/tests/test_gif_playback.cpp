@@ -4,7 +4,7 @@
 #include "gif/cursor_overlay.h"
 #include "gif/frame_recorder.h"
 #include "gif/gifrecorder.h"
-#include "gif/playback_controller.h"
+#include "gif/gif_playback.h"
 #include "gif/playback_engine.h"
 #include "gif/playback_toolbar.h"
 #include "gif/record_toolbar.h"
@@ -102,9 +102,8 @@ private slots:
             asked_in.clear();
             FrameRecorder recorder;
             recorder.load_for_test(solid_store());
-            PlaybackController playback;
-            playback.set_context(QRect(100, 100, W + 2, H + 2), &recorder, [](QWidget *) {});
-            playback.start_playback(recorder.frames());
+            GifPlayback playback(QRect(100, 100, W + 2, H + 2), &recorder, [](QWidget *) {});
+            playback.start_playback();
             QSignalSpy closed(&playback, &PlaybackController::close_requested);
             QTimer picker;
             QObject::connect(&picker, &QTimer::timeout, &picker, [&] {
@@ -175,9 +174,8 @@ private slots:
         FrameRecorder recorder;
         recorder.load_for_test(solid_store());
         for (auto &frame : recorder.frames()) frame.cursor = CursorSnapshot{2, 2};
-        PlaybackController playback;
-        playback.set_context(QRect(100, 100, W + 2, H + 2), &recorder, [](QWidget *) {});
-        playback.start_playback(recorder.frames(), recorded);
+        GifPlayback playback(QRect(100, 100, W + 2, H + 2), &recorder, [](QWidget *) {});
+        playback.start_playback(recorded);
         QPushButton *button = nullptr;
         for (auto *candidate : playback.playback_toolbar()->findChildren<QPushButton *>())
             if (candidate->toolTip() == QString::fromUtf8("显示鼠标光标")) button = candidate;

@@ -1,89 +1,65 @@
 #pragma once
-#include <QImage>
 #include <QObject>
-#include <QPointer>
 #include <QRect>
+#include <QString>
 #include <functional>
-#include <utility>
-#include <vector>
 
-class QLabel;
+class QWidget;
 
-// The playback controller: engine, preview layer, cursor overlay, toolbar and export.
+// Playing back a finished recording over its area: the picture, the layer for the mouse above it and the toolbar.
+// It lasts until the recording is saved, closed or made again; GifPlayback and VideoPlayback know the material.
 namespace jietuba {
-class CursorOverlay;
-struct FrameData;
-class FrameRecorder;
-class PlaybackEngine;
 class PlaybackToolbar;
 
 class PlaybackController : public QObject {
     Q_OBJECT
 public:
     using RepositionFn = std::function<void(QWidget *)>;
-    explicit PlaybackController(QObject *parent = nullptr);
-    // Injects the record window's shared context.
-    void set_context(const QRect &rect, FrameRecorder *recorder, RepositionFn reposition_fn);
-    void update_rect(const QRect &rect) { rect_ = rect; }
-    PlaybackEngine *engine() const { return engine_; }
+    // reposition_fn places the toolbar next to the area.
+    PlaybackController(const QRect &rect, RepositionFn reposition_fn, QObject *parent = nullptr);
+    ~PlaybackController() override;
     PlaybackToolbar *playback_toolbar() const { return playback_toolbar_; }
-    QLabel *preview_label() const { return preview_label_; }
-    CursorOverlay *cursor_overlay() const { return cursor_overlay_; }
-    // Active while an engine exists.
-    bool is_active() const { return engine_ != nullptr; }
+    // A file is being written, which closing waits for.
     bool exporting() const { return exporting_; }
     void close_after_export() { close_after_export_ = true; }
-    // Creates the engine, preview layer and toolbar and enters playback, with the cursor switch as given.
-    void start_playback(std::vector<FrameData> &frames, bool show_cursor = true);
-    // Destroys everything playback created (re-record / close).
-    void teardown();
-    // Hides all playback UI (close_all hides first, releases asynchronously).
-    void hide_all();
-    // Disconnects the engine signals so close_all gets no late callbacks.
-    void disconnect_engine_signals();
-    // Detaches the engine and toolbar for a background cleanup; the caller deletes them later.
-    std::pair<PlaybackEngine *, PlaybackToolbar *> detach_for_cleanup();
+    // Takes everything off the screen.
+    virtual void teardown();
+    // Names the file in a message by the cursor, or in the corner of corner_area.
+    static void tell_saved(const QString &path, const QRect &corner_area = {});
 signals:
-    // Export finished or the user closed: the whole window should close.
+    // The user is done or the recording is saved: the whole window should close.
     void close_requested();
+    // The playback stays on the screen until it is torn down.
     void rerecord_requested();
-private:
-    void connect_playback_toolbar();
-    void disconnect_and_destroy_playback_toolbar();
-    void on_play_pause();
-    void on_speed_changed(double speed);
-    void on_seek(int index);
-    void on_trim_changed(int start, int end);
-    void on_rerecord();
-    // A still preview of one frame (seek / first frame / after pausing), decoded from the store.
-    void render_frame(int index);
-    // The resident decoder produced a frame: show it.
-    void on_frame_ready(const QImage &image, int index);
-    // frame_changed: only the progress (seek / paused).
-    void on_playback_frame_index(int index);
-    void update_playhead(int index);
-    void on_playback_finished();
-    void update_cursor_for_frame(int index);
-    void on_cursor_toggled(bool visible);
-    void destroy_preview_label();
-    std::pair<int, int> get_trim_range() const;
-    void on_save();
-    void on_copy();
-    // Shows the progress bar while exporting, then writes the file or copies it.
-    void compose_and_export(const QString &output_path, bool copy_to_clipboard);
-    // Writes the file to the clipboard as a URL plus the raw bytes.
-    static void copy_file_to_clipboard(const QString &path, const QString &mime_type = "image/gif");
-    // A GIF path in the screenshot save directory (created if missing).
-    static QString make_save_path();
+protected:
+    // Makes layer a window of its own over the area.
+    static void prepare_layer(QWidget &layer);
+    // Puts the layers and the toolbar on the screen; they belong to this from here on.
+    void show_layers(QWidget *picture, QWidget *mouse, PlaybackToolbar *toolbar);
+    void begin_export();
+    // Goes back to the playback, or closes when it is done or closing was asked for meanwhile.
+    void end_export(bool done);
+    // Puts the file on the clipboard, with its bytes as mime_type if one is given.
+    static void copy_file(const QString &path, const QString &mime_type = {});
 
-    PlaybackEngine *engine_ = nullptr;
+    // From the toolbar; positions are the slider's.
+    virtual void toggle_play() = 0;
+    virtual void set_speed(double speed) = 0;
+    virtual void seek(int position) = 0;
+    virtual void set_trim(int start, int end) = 0;
+    virtual void save() = 0;
+    virtual void copy() = 0;
+    virtual void close() { emit close_requested(); }
+
+    const QRect rect_;
+    QWidget *picture_ = nullptr;
+    QWidget *mouse_ = nullptr;
     PlaybackToolbar *playback_toolbar_ = nullptr;
-    QLabel *preview_label_ = nullptr;
-    CursorOverlay *cursor_overlay_ = nullptr;
+private:
+    void rerecord();
+
+    RepositionFn reposition_fn_;
     bool exporting_ = false;
     bool close_after_export_ = false;
-    QRect rect_;
-    FrameRecorder *recorder_ = nullptr;
-    RepositionFn reposition_fn_;
 };
 }

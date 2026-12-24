@@ -5776,6 +5776,38 @@ This action cannot be undone.</source>
             <source>显示鼠标光标</source>
             <translation>Показывать курсор</translation>
         </message>
+        <message>
+            <source>关闭声音</source>
+            <translation>Выключить звук</translation>
+        </message>
+        <message>
+            <source>打开声音</source>
+            <translation>Включить звук</translation>
+        </message>
+        <message>
+            <source>视频没有声音</source>
+            <translation>В видео нет звука</translation>
+        </message>
+        <message>
+            <source>显示点击效果</source>
+            <translation>Показывать щелчки</translation>
+        </message>
+        <message>
+            <source>录制时没有点击</source>
+            <translation>Во время записи не было щелчков</translation>
+        </message>
+        <message>
+            <source>打开文件夹</source>
+            <translation>Открыть папку</translation>
+        </message>
+        <message>
+            <source>保存</source>
+            <translation>Сохранить</translation>
+        </message>
+        <message>
+            <source>取消保存</source>
+            <translation>Отменить сохранение</translation>
+        </message>
     </context>
     <!-- ========== Selection Info Panel ========== -->
     <context>
@@ -7341,6 +7373,14 @@ Make sure gifrecorder is installed correctly.</source>
         <message>
             <source>视频文件不存在，可能已被移动或删除。</source>
             <translation>Видеофайл не найден. Возможно, его переместили или удалили.</translation>
+        </message>
+        <message>
+            <source>视频保存失败</source>
+            <translation>Не удалось сохранить видео</translation>
+        </message>
+        <message>
+            <source>无法保存修改后的视频，原来的视频没有改动。</source>
+            <translation>Не удалось сохранить изменённое видео. Исходное видео не изменено.</translation>
         </message>
         <message>
             <source>无法打开，请检查默认播放器或文件管理器。</source>

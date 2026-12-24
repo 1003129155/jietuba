@@ -35,15 +35,15 @@ QString value_text(const QJsonValue &value) {
 }
 
 QString absolute_path(const QString &path) { return QDir::toNativeSeparators(QFileInfo(path).absoluteFilePath()); }
+}
 
 // Inset by the border as GIF does, trimming only a trailing odd pixel, so the blue / red frame stays out.
-QSize recorded_area(const QRect &rect) { return {(rect.width() - 2) & ~1, (rect.height() - 2) & ~1}; }
-}
+QRect recorded_rect(const QRect &rect) { return {rect.x() + 1, rect.y() + 1, (rect.width() - 2) & ~1, (rect.height() - 2) & ~1}; }
 
 QSize recorded_pixels(const QRect &rect) {
     // rect counts pixels on Windows, where Qt's scaling is off, and points on macOS.
     const auto *screen = QGuiApplication::screenAt(rect.center());
-    return recorded_area(rect) * (screen ? screen->devicePixelRatio() : 1.0);
+    return recorded_rect(rect).size() * (screen ? screen->devicePixelRatio() : 1.0);
 }
 
 QString failure_message(const QString &code, const QString &detail) {
@@ -90,7 +90,7 @@ bool VideoRecorder::start(const QRect &rect, const QString &output, const Record
         emit failed("output_exists", tr_text("目标文件已存在，请选择新的文件名。"));
         return false;
     }
-    const QSize area = recorded_area(rect);
+    const QRect area = recorded_rect(rect);
     if (area.width() < 2 || area.height() < 2) {
         emit failed("invalid_region", tr_text("录制区域太小，请重新调整。"));
         return false;
@@ -111,7 +111,7 @@ bool VideoRecorder::start(const QRect &rect, const QString &output, const Record
     connect(process, &QProcess::errorOccurred, this, &VideoRecorder::on_process_error);
     connect(process, &QProcess::finished, this, &VideoRecorder::on_finished);
     QStringList args = command.mid(1);
-    args << "--output" << target << "--left" << QString::number(rect.x() + 1) << "--top" << QString::number(rect.y() + 1) << "--width"
+    args << "--output" << target << "--left" << QString::number(area.x()) << "--top" << QString::number(area.y()) << "--width"
          << QString::number(area.width()) << "--height" << QString::number(area.height()) << "--fps" << QString::number(options.fps) << "--bitrate"
          << QString::number(options.bitrate_for(recorded_pixels(rect))) << "--audio" << (options.system_audio ? "system" : "none") << "--encoder"
          << (options.hardware ? "auto" : "software") << "--cursor" << (options.cursor ? "on" : "off")

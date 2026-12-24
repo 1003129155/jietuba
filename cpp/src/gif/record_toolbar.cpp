@@ -278,7 +278,7 @@ void RecordToolbar::build_ui() {
 
     auto add_separator = [this, layout] {
         auto *sep = new QWidget;
-        set_own_style(sep, "background: rgba(15,23,42,0.12); border: none;");
+        set_own_style(sep, QString("background: %1; border: none;").arg(DIVIDER_COLOR.name(QColor::HexArgb)));
         separators_.push_back(sep);
         layout->addWidget(sep);
     };

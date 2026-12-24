@@ -5613,6 +5613,14 @@ This action cannot be undone.</source>
     <message><source>另存为</source><translation>名前を付けて保存</translation></message>
     <message><source>关闭</source><translation>閉じる</translation></message>
     <message><source>显示鼠标光标</source><translation>マウスカーソルを表示</translation></message>
+    <message><source>关闭声音</source><translation>音声をオフ</translation></message>
+    <message><source>打开声音</source><translation>音声をオン</translation></message>
+    <message><source>视频没有声音</source><translation>動画に音声がありません</translation></message>
+    <message><source>显示点击效果</source><translation>クリックを表示</translation></message>
+    <message><source>录制时没有点击</source><translation>録画中のクリックはありません</translation></message>
+    <message><source>打开文件夹</source><translation>フォルダーを開く</translation></message>
+    <message><source>保存</source><translation>保存</translation></message>
+    <message><source>取消保存</source><translation>保存をキャンセル</translation></message>
 </context>
 
 <!-- ========== Selection Info Panel ========== -->
@@ -6886,6 +6894,14 @@ gifrecorder が正しくインストールされているか確認してくだ�
     <message>
         <source>视频文件不存在，可能已被移动或删除。</source>
         <translation>動画ファイルが見つかりません。移動または削除された可能性があります。</translation>
+    </message>
+    <message>
+        <source>视频保存失败</source>
+        <translation>動画の保存に失敗しました</translation>
+    </message>
+    <message>
+        <source>无法保存修改后的视频，原来的视频没有改动。</source>
+        <translation>編集した動画を保存できませんでした。元の動画は変更されていません。</translation>
     </message>
     <message>
         <source>无法打开，请检查默认播放器或文件管理器。</source>

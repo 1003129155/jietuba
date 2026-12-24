@@ -5601,6 +5601,14 @@ This action cannot be undone.</source>
     <message><source>另存为</source><translation>다른 이름으로 저장</translation></message>
     <message><source>关闭</source><translation>닫기</translation></message>
     <message><source>显示鼠标光标</source><translation>마우스 커서 표시</translation></message>
+    <message><source>关闭声音</source><translation>소리 끄기</translation></message>
+    <message><source>打开声音</source><translation>소리 켜기</translation></message>
+    <message><source>视频没有声音</source><translation>동영상에 소리가 없습니다</translation></message>
+    <message><source>显示点击效果</source><translation>클릭 효과 표시</translation></message>
+    <message><source>录制时没有点击</source><translation>녹화 중 클릭이 없습니다</translation></message>
+    <message><source>打开文件夹</source><translation>폴더 열기</translation></message>
+    <message><source>保存</source><translation>저장</translation></message>
+    <message><source>取消保存</source><translation>저장 취소</translation></message>
 </context>
 
 <!-- ========== Selection Info Panel ========== -->
@@ -6875,6 +6883,14 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
     <message>
         <source>视频文件不存在，可能已被移动或删除。</source>
         <translation>동영상 파일이 없습니다. 이동하거나 삭제되었을 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>视频保存失败</source>
+        <translation>동영상 저장 실패</translation>
+    </message>
+    <message>
+        <source>无法保存修改后的视频，原来的视频没有改动。</source>
+        <translation>수정한 동영상을 저장하지 못했습니다. 원본 동영상은 변경되지 않았습니다.</translation>
     </message>
     <message>
         <source>无法打开，请检查默认播放器或文件管理器。</source>

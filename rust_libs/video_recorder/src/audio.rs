@@ -379,7 +379,7 @@ impl Drop for LockedBuffer<'_> {
     }
 }
 
-fn audio_sample(pcm: &[i16], timestamp: i64, duration: i64) -> Result<IMFSample> {
+pub(crate) fn audio_sample(pcm: &[i16], timestamp: i64, duration: i64) -> Result<IMFSample> {
     unsafe {
         let bytes = (pcm.len() * std::mem::size_of::<i16>()) as u32;
         let buffer = checked(MFCreateMemoryBuffer(bytes), "Audio buffer allocation")?;

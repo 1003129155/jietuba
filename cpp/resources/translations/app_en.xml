@@ -5527,6 +5527,14 @@ You can tweak more options in Settings anytime.</translation>
     <message><source>另存为</source><translation>Save as</translation></message>
     <message><source>关闭</source><translation>Close</translation></message>
     <message><source>显示鼠标光标</source><translation>Show mouse cursor</translation></message>
+    <message><source>关闭声音</source><translation>Turn sound off</translation></message>
+    <message><source>打开声音</source><translation>Turn sound on</translation></message>
+    <message><source>视频没有声音</source><translation>The video has no sound</translation></message>
+    <message><source>显示点击效果</source><translation>Show clicks</translation></message>
+    <message><source>录制时没有点击</source><translation>No clicks were recorded</translation></message>
+    <message><source>打开文件夹</source><translation>Open folder</translation></message>
+    <message><source>保存</source><translation>Save</translation></message>
+    <message><source>取消保存</source><translation>Cancel saving</translation></message>
 </context>
 
 <!-- ========== Selection Info Panel ========== -->
@@ -6805,6 +6813,14 @@ Make sure gifrecorder is installed correctly.</translation>
     <message>
         <source>视频文件不存在，可能已被移动或删除。</source>
         <translation>The video file is missing. It may have been moved or deleted.</translation>
+    </message>
+    <message>
+        <source>视频保存失败</source>
+        <translation>Could not save the video</translation>
+    </message>
+    <message>
+        <source>无法保存修改后的视频，原来的视频没有改动。</source>
+        <translation>The edited video could not be saved. The original video is unchanged.</translation>
     </message>
     <message>
         <source>无法打开，请检查默认播放器或文件管理器。</source>

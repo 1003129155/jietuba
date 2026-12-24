@@ -1,5 +1,8 @@
 #pragma once
+#include "gif/cursor_tracker.h"
 #include "gif/recording_session.h"
+#include <QStringList>
+#include <QTimer>
 
 // The two recorders as the recording session drives them.
 namespace jietuba {
@@ -28,13 +31,25 @@ private:
 class Mp4Backend : public RecordingBackend {
     Q_OBJECT
 public:
-    explicit Mp4Backend(QObject *parent = nullptr);
+    // worker_command is an injection point for automated tests.
+    explicit Mp4Backend(QObject *parent = nullptr, QStringList worker_command = {});
     bool needs_file() const override { return true; }
     void start(const QRect &area, const RecordingSettings &settings, const QString &file) override;
     void pause(bool paused) override;
     void stop() override;
     bool must_finish() const override;
+    // The clicks and wheel turns of the last recording, on its own time. Empty where an MP4 cannot be played back.
+    const std::vector<CursorSample> &clicks() const { return clicks_.samples(); }
 private:
+    void on_started();
+    void on_paused(bool paused);
+    void on_progress(double seconds);
+    void stop_sampling();
+
     VideoRecorder *recorder_;
+    QRect area_;
+    CursorTracker clicks_;
+    ReportedClock clock_;
+    QTimer sampling_;
 };
 }

@@ -8,13 +8,15 @@
 #include "gif/drawing_view.h"
 #include "gif/frame_recorder.h"
 #include "gif/overlay.h"
-#include "gif/playback_controller.h"
-#include "gif/playback_engine.h"
+#include "gif/gif_playback.h"
 #include "gif/playback_toolbar.h"
 #include "gif/record_toolbar.h"
 #include "gif/recording_backends.h"
 #include "gif/recording_session.h"
 #include "gif/recording_settings.h"
+#include "gif/video_playback.h"
+#include "gif/video_player.h"
+#include "gif/video_recorder.h"
 #include "settings/tool_settings.h"
 #include "core/file_names.h"
 #include "core/save_locations.h"
@@ -32,6 +34,7 @@
 #include <QPointer>
 #include <QScreen>
 #include <QUrl>
+#include <utility>
 
 namespace jietuba {
 namespace {
@@ -51,7 +54,8 @@ GifRecordWindow::GifRecordWindow(const QRect &capture_rect, QObject *parent) : Q
 
     // Prepares the capture while the selection is adjusted, so recording starts at once.
     recorder_ = new FrameRecorder(this);
-    session_ = new RecordingSession(new GifBackend(recorder_), new Mp4Backend, this);
+    mp4_ = new Mp4Backend;
+    session_ = new RecordingSession(new GifBackend(recorder_), mp4_, this);
     session_->set_area(rect_);
     connect(session_, &RecordingSession::status_changed, this, &GifRecordWindow::show_session);
     connect(session_, &RecordingSession::file_needed, this, &GifRecordWindow::on_file_needed);
@@ -73,10 +77,6 @@ GifRecordWindow::GifRecordWindow(const QRect &capture_rect, QObject *parent) : Q
     drawing_view_->set_tool_selector([toolbar = QPointer<RecordToolbar>(record_toolbar_)](const QString &tool_id) { return toolbar && toolbar->select_tool(tool_id); });
     drawing_view_->set_shortcut_scope([toolbar = QPointer<RecordToolbar>(record_toolbar_)](const QWidget *window) { return toolbar && toolbar->owns_window(window); });
 
-    playback_ = new PlaybackController(this);
-    connect(playback_, &PlaybackController::close_requested, this, &GifRecordWindow::close_all);
-    connect(playback_, &PlaybackController::rerecord_requested, this, &GifRecordWindow::rerecord);
-
     overlay_->show();
     drawing_view_->show();
     record_toolbar_->show();
@@ -90,15 +90,16 @@ GifRecordWindow::GifRecordWindow(const QRect &capture_rect, QObject *parent) : Q
     log_debug(T("GifRecordWindow 初始化完成"), "GIF");
 }
 
-bool GifRecordWindow::video_busy() const { return playback_->exporting() || session_->making_file(); }
+bool GifRecordWindow::video_busy() const { return (playback_ && playback_->exporting()) || session_->making_file(); }
 
 bool GifRecordWindow::overlay_visible() const { return overlay_ && overlay_->isVisible(); }
 
-void GifRecordWindow::reposition_current_toolbar() {
-    auto *pb_tb = playback_->playback_toolbar();
-    QWidget *toolbar = pb_tb && pb_tb->isVisible() ? static_cast<QWidget *>(pb_tb) : record_toolbar_;
-    reposition_toolbar(toolbar);
+QWidget *GifRecordWindow::current_toolbar() const {
+    if (playback_ && playback_->playback_toolbar()) return playback_->playback_toolbar();
+    return record_toolbar_;
 }
+
+void GifRecordWindow::reposition_current_toolbar() { reposition_toolbar(current_toolbar()); }
 
 // ── Signal wiring ──
 
@@ -156,9 +157,13 @@ void GifRecordWindow::show_session() {
     const auto &status = session_->status();
     if (status.phase == RecordingPhase::Stopping && !session_->making_file()) show_stop_progress();
     else dismiss_stop_progress();
-    // A GIF ends in playback, an MP4 in the toolbar's result row.
-    if (status.phase == RecordingPhase::Finished && status.file.isEmpty()) {
-        switch_to_playback();
+    if (status.phase != RecordingPhase::Finished) {
+        unplayable_ = false;
+    } else if (status.file.isEmpty()) {
+        play_gif();
+        return;
+    } else if (VideoPlayer::SUPPORTED && !unplayable_) {
+        play_video();
         return;
     }
     const bool locked = session_->area_locked();
@@ -192,7 +197,6 @@ void GifRecordWindow::sync_geometry(const QRect &rect, bool reposition) {
     if (drawing_view_) drawing_view_->update_rect(rect);
     // The recording area decides which side the panels open on.
     record_toolbar_->set_record_rect(rect_);
-    playback_->update_rect(rect_);
     if (reposition) reposition_current_toolbar();
     record_toolbar_->reposition_panels();
 }
@@ -248,18 +252,16 @@ void GifRecordWindow::reposition_toolbar(QWidget *toolbar) {
 }
 
 void GifRecordWindow::on_rect_changed(const QRect &rect) {
-    if (session_->area_locked()) return;
+    if (session_->area_locked() || playback_) return;
     sync_geometry(rect);
     leave_drawing();
 }
 
 void GifRecordWindow::on_move_requested(const QPoint &delta) {
-    if (session_->area_locked()) return;
+    if (session_->area_locked() || playback_) return;
     // While dragging the toolbar follows without smart placement; on_drag_ended aligns it.
     sync_geometry(rect_.translated(delta), false);
-    auto *pb_tb = playback_->playback_toolbar();
-    QWidget *tb = pb_tb && pb_tb->isVisible() ? static_cast<QWidget *>(pb_tb) : record_toolbar_;
-    tb->move(tb->pos() + delta);
+    record_toolbar_->move(record_toolbar_->pos() + delta);
 }
 
 void GifRecordWindow::on_drag_ended() { reposition_current_toolbar(); }
@@ -328,7 +330,7 @@ void GifRecordWindow::use_video_result(const QString &action) {
     const QString path = session_->status().file;
     if (path.isEmpty()) return;
     if (!QFileInfo(path).isFile()) {
-        show_modeless_warning_dialog(record_toolbar_, tr_text("视频录制"), tr_text("视频文件不存在，可能已被移动或删除。"));
+        show_modeless_warning_dialog(current_toolbar(), tr_text("视频录制"), tr_text("视频文件不存在，可能已被移动或删除。"));
         return;
     }
     if (action == "copy") {
@@ -340,17 +342,27 @@ void GifRecordWindow::use_video_result(const QString &action) {
     }
     const QString target = action == "folder" ? QFileInfo(path).absolutePath() : path;
     if (!QDesktopServices::openUrl(QUrl::fromLocalFile(target)))
-        show_modeless_warning_dialog(record_toolbar_, tr_text("视频录制"), tr_text("无法打开，请检查默认播放器或文件管理器。"));
+        show_modeless_warning_dialog(current_toolbar(), tr_text("视频录制"), tr_text("无法打开，请检查默认播放器或文件管理器。"));
 }
 
 void GifRecordWindow::rerecord() {
     if (video_busy()) return;
     log_info(T("重新录制"), "GIF");
+    // The toolbars change places without a gap between them.
+    if (auto *done = std::exchange(playback_, nullptr)) {
+        done->disconnect(this);
+        when_painted(*record_toolbar_, done, [done] {
+            done->teardown();
+            done->deleteLater();
+        });
+    }
     drawing_view_->clear_all();
     drawing_view_->update_rect(rect_);
     drawing_view_->show();
     session_->reset();
     record_toolbar_->show();
+    // It may not have been hidden yet, and the playback goes with its next paint.
+    record_toolbar_->update();
     reposition_toolbar(record_toolbar_);
 }
 
@@ -362,20 +374,69 @@ void GifRecordWindow::on_drawing_tool_selected(const QString &tool_id) {
     record_toolbar_->restore_active_tool_state(tool_id, &drawing_view_->tool_controller()->ctx, drawing_view_->canvas_scene);
 }
 
-void GifRecordWindow::switch_to_playback() {
-    record_toolbar_->hide();
+// ── Playback ──
+
+void GifRecordWindow::set_playback(PlaybackController *playback) {
+    playback_ = playback;
+    connect(playback, &PlaybackController::close_requested, this, &GifRecordWindow::close_all);
+    connect(playback, &PlaybackController::rerecord_requested, this, &GifRecordWindow::rerecord);
+}
+
+void GifRecordWindow::drop_playback() {
+    if (!playback_) return;
+    playback_->teardown();
+    // It may have asked for this itself.
+    std::exchange(playback_, nullptr)->deleteLater();
+}
+
+void GifRecordWindow::make_room_for_playback() {
+    // Nothing goes until the playback is there: no gap between the toolbars, and what was drawn is in the picture too.
+    when_painted(*playback_->playback_toolbar(), this, [this, playback = playback_] {
+        // Already left again: the recording layers are in use.
+        if (playback_ != playback) return;
+        record_toolbar_->hide();
+        drawing_view_->hide();
+    });
     leave_drawing();
-    drawing_view_->hide();
     overlay_->set_recording(false);
     overlay_->set_mode(OverlayMode::PASSTHROUGH);
-    playback_->set_context(rect_, recorder_, [this](QWidget *toolbar) { reposition_toolbar(toolbar); });
-    playback_->start_playback(recorder_->frames(), session_->settings().cursor());
+}
+
+void GifRecordWindow::play_gif() {
+    auto *playback = new GifPlayback(rect_, recorder_, [this](QWidget *toolbar) { reposition_toolbar(toolbar); }, this);
+    set_playback(playback);
+    playback->start_playback(session_->settings().cursor());
+    make_room_for_playback();
+}
+
+void GifRecordWindow::play_video() {
+    const auto options = session_->settings().video();
+    const VideoClip clip{session_->status().file, options.fps, options.bitrate_for(recorded_pixels(rect_)), options.hardware, mp4_->clicks()};
+    auto *playback = new VideoPlayback(clip, rect_, [this](QWidget *toolbar) { reposition_toolbar(toolbar); }, this);
+    set_playback(playback);
+    // Until then the toolbar still says that the video is being saved.
+    connect(playback, &VideoPlayback::opened, this, [this, file = clip.file] {
+        make_room_for_playback();
+        // Not by the cursor: it is where the recording was stopped, and the toolbar is there now.
+        PlaybackController::tell_saved(file, rect_);
+        request_trim_working_set(1000);
+    });
+    // The recording itself is safe: the toolbar offers to open it elsewhere.
+    connect(playback, &VideoPlayback::failed, this, [this] {
+        drop_playback();
+        unplayable_ = true;
+        drawing_view_->show();
+        record_toolbar_->show();
+        show_session();
+    });
+    connect(playback, &VideoPlayback::folder_requested, this, [this] { use_video_result("folder"); });
+    playback->open();
 }
 
 // ── Closing ──
 
 void GifRecordWindow::close_all() {
-    if (playback_->exporting()) {
+    if (playback_ && playback_->exporting()) {
         playback_->close_after_export();
         return;
     }
@@ -391,10 +452,7 @@ void GifRecordWindow::close_all() {
     for (QWidget *w : std::initializer_list<QWidget *>{overlay_, drawing_view_, record_toolbar_})
         if (w) w->hide();
 
-    playback_->hide_all();
-    playback_->disconnect_engine_signals();
-
-    auto [engine, playback_toolbar] = playback_->detach_for_cleanup();
+    drop_playback();
     auto *overlay = overlay_;
     auto *drawing_view = drawing_view_;
     auto *record_toolbar = record_toolbar_;
@@ -403,17 +461,12 @@ void GifRecordWindow::close_all() {
     drawing_view_ = nullptr;
     record_toolbar_ = nullptr;
 
-    if (engine) {
-        engine->stop_timer();
-        engine->cleanup(true);
-    }
-
     if (active_gif_window() == this) {
         active_gif_window() = nullptr;
         log_debug(T("清除 app._gif_window"), "GIF");
     }
 
-    for (QObject *w : std::initializer_list<QObject *>{engine, overlay, drawing_view, record_toolbar, playback_toolbar})
+    for (QObject *w : std::initializer_list<QObject *>{overlay, drawing_view, record_toolbar})
         if (w) w->deleteLater();
 
     request_trim_working_set(1000);

@@ -42,7 +42,7 @@
 1 gif/drawing_view.cpp
 3 gif/overlay.cpp
 4 gif/playback_toolbar.cpp
-4 gif/record_toolbar.cpp
+3 gif/record_toolbar.cpp
 2 main_app.cpp
 3 pin/pin_border_overlay.h
 3 pin/pin_click_through_bar.cpp

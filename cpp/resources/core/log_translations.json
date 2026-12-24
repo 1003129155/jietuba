@@ -858,8 +858,6 @@
 "预加载设置窗口...": "Preloading settings window...",
 "预热PNG编码器": "Warming up PNG encoder",
 "预热马赛克缩小图": "Prewarming the mosaic downscaled image",
-"预览层创建, geometry={geometry}": "Preview layer created, geometry={geometry}",
-"预览层销毁": "Preview layer destroyed",
 "首次创建截图窗口": "Creating screenshot window for the first time",
 "首次启动，检测到系统语言: {saved_lang}": "First launch, detected system language: {saved_lang}",
 "鼠标({x}, {y})处找到窗口: '{title}', 大小: {width}x{height}, Z-order: {idx}": "Found window at cursor ({x}, {y}): '{title}', size: {width}x{height}, Z-order: {idx}",

@@ -41,7 +41,8 @@ impl Default for Options {
 }
 
 impl Options {
-    pub fn validate(&self) -> Result<()> {
+    /// 与抓屏无关的部分：尺寸、帧率、码率和文件位置。
+    pub fn validate_encoding(&self) -> Result<()> {
         if self.width < 2 || self.height < 2 || self.width > 8192 || self.height > 8192
             || self.width % 2 != 0 || self.height % 2 != 0
             || u64::from(self.width) * u64::from(self.height) > 33_177_600
@@ -51,15 +52,20 @@ impl Options {
         if !(1..=60).contains(&self.fps) || !(500_000..=50_000_000).contains(&self.bitrate) {
             return Err(Failure::new("arguments", "FPS must be 1..60 and bitrate 500000..50000000"));
         }
-        if self.duration.is_some_and(|value| !value.is_finite() || value <= 0.0 || value > 86400.0) {
-            return Err(Failure::new("arguments", "Invalid test duration"));
-        }
         if !self.output.is_absolute()
             || !self.output.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("mp4"))
             || self.output.to_str().is_none()
             || self.output.to_string_lossy().contains('\0')
         {
             return Err(Failure::new("arguments", "Output must be an absolute Unicode MP4 path"));
+        }
+        Ok(())
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        self.validate_encoding()?;
+        if self.duration.is_some_and(|value| !value.is_finite() || value <= 0.0 || value > 86400.0) {
+            return Err(Failure::new("arguments", "Invalid test duration"));
         }
         if !self.synthetic {
             // 物理像素边界使用宽整数，防止负坐标或极大坐标发生整数溢出。

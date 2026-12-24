@@ -22,6 +22,18 @@ pub struct CursorImage {
     pub on_white: Vec<u8>,
 }
 
+impl CursorImage {
+    /// 由预乘透明度的 RGBA 像素得到；长度不符时为空。
+    pub fn from_premultiplied(width: u32, height: u32, rgba: &[u8]) -> Option<Self> {
+        if width == 0 || height == 0 || rgba.len() != width as usize * height as usize * 4 { return None; }
+        let on = |white: bool| rgba.chunks_exact(4).flat_map(|pixel| {
+            let below = if white { 255 - pixel[3] } else { 0 };
+            [pixel[2].saturating_add(below), pixel[1].saturating_add(below), pixel[0].saturating_add(below), 255]
+        }).collect();
+        Some(Self { width, height, on_black: on(false), on_white: on(true) })
+    }
+}
+
 /// 当前可见的指针及其左上角的屏幕坐标；隐藏或读取失败时为空。
 ///
 /// 句柄释放后数值会被别的指针重用，所以每次都重画图案，不按句柄缓存。

@@ -236,6 +236,47 @@ void jb_video_recorder_stop(const JbVideoRecorder *recorder);
 void jb_video_recorder_cancel(const JbVideoRecorder *recorder);
 bool jb_video_recorder_run(const JbVideoRecorder *recorder, JbVideoEventCallback callback, void *user, char *code, size_t code_len, char *message,
                            size_t message_len);
+// video_recorder: playing an MP4 and exporting it again, on the thread that calls run; controls from
+// any thread. Times are in 100 ns units of the recording. Events are described in native/src/playback.rs.
+struct JbVideoPlayer;
+JbVideoPlayer *jb_video_player_new();
+void jb_video_player_free(JbVideoPlayer *player);
+void jb_video_player_play(const JbVideoPlayer *player, bool playing);
+void jb_video_player_seek(const JbVideoPlayer *player, int64_t time);
+void jb_video_player_set_range(const JbVideoPlayer *player, int64_t start, int64_t end);
+void jb_video_player_set_rate(const JbVideoPlayer *player, double rate);
+void jb_video_player_set_muted(const JbVideoPlayer *player, bool muted);
+void jb_video_player_close(const JbVideoPlayer *player);
+bool jb_video_player_run(const JbVideoPlayer *player, const char *path, JbVideoEventCallback callback, void *user, char *code, size_t code_len,
+                         char *message, size_t message_len);
+// Tightly packed premultiplied RGBA.
+struct JbVideoImage {
+    uint32_t width, height;
+    const uint8_t *rgba;
+};
+// images[image] with its top-left corner at (x, y) on the pictures from start up to end.
+struct JbVideoMark {
+    int64_t start, end;
+    uint32_t image;
+    int32_t x, y;
+};
+struct JbVideoExportTask {
+    const char *source, *output;
+    int64_t start, end;
+    double rate;
+    uint32_t fps, bitrate;
+    bool audio, hardware;
+    const JbVideoImage *images;
+    size_t image_count;
+    const JbVideoMark *marks;
+    size_t mark_count;
+};
+struct JbVideoExport;
+JbVideoExport *jb_video_export_new(const JbVideoExportTask *task);
+void jb_video_export_free(JbVideoExport *task);
+void jb_video_export_cancel(const JbVideoExport *task);
+bool jb_video_export_run(const JbVideoExport *task, JbVideoEventCallback callback, void *user, char *code, size_t code_len, char *message,
+                         size_t message_len);
 // pyclipboard: history database, watcher thread and writing items back. Items and groups
 // are JSON; returned text, bytes and id lists are freed by their _free function.
 struct JbClipboard;
