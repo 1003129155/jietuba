@@ -77,7 +77,10 @@ GifDrawingShortcutHandler::GifDrawingShortcutHandler(GifDrawingView *view) : vie
     mouse_bindings_ = load_inapp_mouse_bindings(keys);
 }
 
-bool GifDrawingShortcutHandler::owns_window(const QWidget *window) const { return view_ && view_->in_shortcut_scope(window); }
+bool GifDrawingShortcutHandler::owns_window(const QWidget *window) const {
+    // A dialog opened from the toolbar takes its own keys.
+    return view_ && !window->isModal() && view_->in_shortcut_scope(window);
+}
 
 bool GifDrawingShortcutHandler::is_active() { return view_ && view_->isVisible() && !view_->passthrough(); }
 
