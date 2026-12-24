@@ -170,13 +170,20 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     data_folder::write_deferred_log();
     connect(app.get(), &QCoreApplication::aboutToQuit, this, &MainApp::on_about_to_quit);
     // Every save to the save folder that runs after the capture has closed: copy and save, auto-save, the
-    // full-screen save. In the corner, where it takes no focus, from a game too.
+    // full-screen save; and copies the clipboard history could not take. In the corner, where it takes no
+    // focus, from a game too.
     set_save_failure_handler([](SaveFailure failure) {
         auto *screen = QGuiApplication::screenAt(QCursor::pos());
         if (!screen) screen = QGuiApplication::primaryScreen();
         if (!screen) return;
-        show_corner_toast(tr_text(failure == SaveFailure::Folder ? "Not saved: cannot create the save folder" : "Not saved: cannot write the file"),
-                          screen->availableGeometry());
+        const char *message = "Not saved: cannot write the file";
+        switch (failure) {
+        case SaveFailure::Folder: message = "Not saved: cannot create the save folder"; break;
+        case SaveFailure::Write: break;
+        case SaveFailure::History: message = "Not in the clipboard history: cannot write its data"; break;
+        case SaveFailure::HistoryDiskFull: message = "Not in the clipboard history: the disk is full"; break;
+        }
+        show_corner_toast(tr_text(message), screen->availableGeometry());
     });
     set_translation_settings_opener([this] { open_settings_page(4, "translation"); });
     set_formula_model_opener([this] {

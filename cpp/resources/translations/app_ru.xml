@@ -2589,6 +2589,8 @@ Replace it?</source>
         <name>MainApp</name>
         <message><source>Not saved: cannot create the save folder</source><translation>Не сохранено: не удалось создать папку</translation></message>
         <message><source>Not saved: cannot write the file</source><translation>Не сохранено: не удалось записать файл</translation></message>
+        <message><source>Not in the clipboard history: cannot write its data</source><translation>Не сохранено в историю буфера: ошибка записи</translation></message>
+        <message><source>Not in the clipboard history: the disk is full</source><translation>Не сохранено в историю буфера: диск заполнен</translation></message>
         <message>
             <source>Recognize formula</source>
             <translation>Распознать формулу</translation>

@@ -1,6 +1,7 @@
 #pragma once
 #include "clipboard/core/models.h"
 #include <QByteArray>
+#include <QElapsedTimer>
 #include <QList>
 #include <QString>
 #include <functional>
@@ -122,12 +123,15 @@ private:
     void set_backend(std::shared_ptr<JbClipboard> backend);
     void drop_backend();
     static void on_native_item(const char *item_json, void *user);
+    static void on_native_failure(bool disk_full, const char *message, void *user);
     void on_item(const ClipboardItem &item, qint64 encoded_sizes);
 
     mutable std::mutex backend_lock_;
     std::shared_ptr<JbClipboard> backend_;
     Callback callback_;
     std::function<void()> recovered_handler_;
+    // When a copy that could not be recorded was last reported; used on the watcher thread only.
+    QElapsedTimer failure_reported_;
     bool resume_monitoring_after_reset_ = false;
 };
 }

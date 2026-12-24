@@ -159,6 +159,13 @@ struct LoadGate {
 };
 }
 
+// SQLite is linked into the native library.
+extern "C" {
+int sqlite3_open(const char *filename, void **connection);
+int sqlite3_exec(void *connection, const char *statement, int (*callback)(void *, int, char **, char **), void *user, char **error);
+int sqlite3_close(void *connection);
+}
+
 // The backend over a real database, and the watcher reading the real system clipboard:
 // copied text, images and files are recorded, images keep their pixels for pins, previews,
 // stitching and the manage window. Writes the system clipboard; needs no visible desktop.
@@ -197,6 +204,15 @@ class ClipboardBackendTests : public QObject {
         return recorded ? found : std::nullopt;
     }
 
+    // Runs a statement on the history's database through a connection of its own.
+    bool run_sql(const char *statement) {
+        void *connection = nullptr;
+        const bool ok = sqlite3_open(QDir(env_.db_folder()).filePath("clipboard.db").toUtf8().constData(), &connection) == 0 &&
+                        sqlite3_exec(connection, statement, nullptr, nullptr, nullptr) == 0;
+        sqlite3_close(connection);
+        return ok;
+    }
+
 private slots:
     void initTestCase() { QVERIFY(env_.init(this)); }
 
@@ -233,6 +249,27 @@ private slots:
         QVERIFY(!manager().get_db_path());
         QVERIFY(manager().reset_storage(path));
         QCOMPARE(contents_of(manager().get_history()), QStringList{"kept"});
+    }
+
+    // A copy the history cannot take leaves nothing behind and is reported, once rather than at every copy.
+    void copiesTheHistoryCannotTakeAreReported() {
+        QList<SaveFailure> reported;
+        set_save_failure_handler([&reported](SaveFailure failure) { reported << failure; });
+        const auto restore = qScopeGuard([] { set_save_failure_handler({}); });
+        const auto images = [this] { return QDir(*manager().get_images_dir()).entryList(QDir::Files).size(); };
+        start_watching();
+        QVERIFY(run_sql("CREATE TRIGGER refuse BEFORE INSERT ON clipboard BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END"));
+        copy_image_to_clipboard(solid(QSize(13, 7), Qt::darkGreen));
+        QTRY_COMPARE_WITH_TIMEOUT(reported, QList<SaveFailure>{SaveFailure::HistoryDiskFull}, 10000);
+        copy_image_to_clipboard(solid(QSize(14, 7), Qt::darkGreen));
+        QTest::qWait(1500);
+        QCOMPARE(reported.size(), 1);
+        QVERIFY(manager().get_history().isEmpty());
+        QCOMPARE(images(), 0);
+        QVERIFY(run_sql("DROP TRIGGER refuse"));
+        QVERIFY(record_image(solid(QSize(15, 7), Qt::darkGreen)));
+        QCOMPARE(images(), 1);
+        QCOMPARE(reported.size(), 1);
     }
 
     // A save folder that cannot be created (an unplugged drive) still puts the capture on

@@ -6,6 +6,7 @@
 use std::ffi::{c_char, c_void, CString};
 use std::sync::Arc;
 
+use pyclipboard::database::CaptureFailure;
 use pyclipboard::group_kind::{self, FilterRule};
 use pyclipboard::manager::{self, ClipboardManager, MultiPasteOptions};
 use pyclipboard::multi_paste;
@@ -22,21 +23,33 @@ pub struct JbClipboard {
 /// Receives each recorded item as JSON on the watcher thread; the text is valid only during the call.
 pub type JbClipboardItemCallback = Option<unsafe extern "C" fn(item_json: *const c_char, user: *mut c_void)>;
 
-struct CallbackTarget {
-    callback: unsafe extern "C" fn(*const c_char, *mut c_void),
+/// Told on the watcher thread of a copy that could not be recorded; the text is valid only during the call.
+pub type JbClipboardFailureCallback = Option<unsafe extern "C" fn(disk_full: bool, message: *const c_char, user: *mut c_void)>;
+
+struct CallbackTarget<F> {
+    callback: F,
     user: *mut c_void,
 }
 
 // SAFETY: the caller keeps `user` valid and callable from the watcher thread until
 // jb_clipboard_stop_monitor returns.
-unsafe impl Send for CallbackTarget {}
-unsafe impl Sync for CallbackTarget {}
+unsafe impl<F> Send for CallbackTarget<F> {}
+unsafe impl<F> Sync for CallbackTarget<F> {}
 
-impl CallbackTarget {
+impl CallbackTarget<unsafe extern "C" fn(*const c_char, *mut c_void)> {
     fn notify(&self, item: &PyClipboardItem) {
         if let Ok(json) = CString::new(item_json(item).replace('\0', "")) {
             // SAFETY: see the Send impl above.
             unsafe { (self.callback)(json.as_ptr(), self.user) };
+        }
+    }
+}
+
+impl CallbackTarget<unsafe extern "C" fn(bool, *const c_char, *mut c_void)> {
+    fn notify(&self, failure: &CaptureFailure) {
+        if let Ok(message) = CString::new(failure.message.replace('\0', "")) {
+            // SAFETY: see the Send impl above.
+            unsafe { (self.callback)(failure.disk_full, message.as_ptr(), self.user) };
         }
     }
 }
@@ -290,11 +303,12 @@ fn run_callback(call: &mut dyn FnMut()) {
     call();
 }
 
-/// Starts the watcher thread; a null callback records without notifying.
+/// Starts the watcher thread; a null callback records without notifying. Neither callback is called after jb_clipboard_stop_monitor.
 #[no_mangle]
 pub unsafe extern "C" fn jb_clipboard_start_monitor(
     ptr: *const JbClipboard,
     callback: JbClipboardItemCallback,
+    on_failure: JbClipboardFailureCallback,
     user: *mut c_void,
     error: *mut c_char,
     error_len: usize,
@@ -305,7 +319,11 @@ pub unsafe extern "C" fn jb_clipboard_start_monitor(
             let target = CallbackTarget { callback, user };
             Arc::new(move |item: &PyClipboardItem| target.notify(item)) as manager::ItemCallback
         });
-        finish(manager.start_monitor(callback, run_callback), error, error_len, |_| {})
+        let on_failure = on_failure.map(|callback| {
+            let target = CallbackTarget { callback, user };
+            Arc::new(move |failure: &CaptureFailure| target.notify(failure)) as manager::FailureCallback
+        });
+        finish(manager.start_monitor(callback, on_failure, run_callback), error, error_len, |_| {})
     })
 }
 

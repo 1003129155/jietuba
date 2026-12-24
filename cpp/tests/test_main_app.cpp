@@ -753,6 +753,11 @@ private slots:
         QTRY_VERIFY(saved_toast() && saved_toast()->label->text() == not_saved);
         QVERIFY(in_the_corner(saved_toast()));
         QVERIFY(!QApplication::activeModalWidget());
+        // So is a copy the clipboard history could not take.
+        report_save_failure(SaveFailure::HistoryDiskFull);
+        const QString disk_full = i18n_tr("Not in the clipboard history: the disk is full", "MainApp");
+        QTRY_VERIFY(saved_toast() && saved_toast()->label->text() == disk_full);
+        QVERIFY(in_the_corner(saved_toast()));
         // Not left for the next test, which counts the messages shown.
         saved_toast()->close();
         config->set_screenshot_save_path(folder);

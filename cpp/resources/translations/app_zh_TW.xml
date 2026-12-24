@@ -2585,6 +2585,8 @@ Replace it?</source>
     <name>MainApp</name>
     <message><source>Not saved: cannot create the save folder</source><translation>儲存失敗：無法建立儲存資料夾</translation></message>
     <message><source>Not saved: cannot write the file</source><translation>儲存失敗：無法寫入檔案</translation></message>
+    <message><source>Not in the clipboard history: cannot write its data</source><translation>沒能存進剪貼簿歷史：無法寫入資料</translation></message>
+    <message><source>Not in the clipboard history: the disk is full</source><translation>磁碟已滿，沒能存進剪貼簿歷史</translation></message>
     <message>
         <source>Recognize formula</source>
         <translation>公式辨識</translation>

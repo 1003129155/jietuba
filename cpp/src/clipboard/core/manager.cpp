@@ -1,4 +1,5 @@
 #include "clipboard/core/manager.h"
+#include "core/clipboard_utils.h"
 #include "core/constants.h"
 #include "core/data_location.h"
 #include "core/logger.h"
@@ -12,6 +13,7 @@
 namespace jietuba::clipboard {
 namespace {
 constexpr size_t ERROR_LEN = 1024;
+constexpr qint64 FAILURE_REPORT_INTERVAL_MS = 5 * 60 * 1000;
 std::mutex callback_lock;
 
 QByteArray utf8(const QString &text) { return text.toUtf8(); }
@@ -203,6 +205,19 @@ void ClipboardManager::on_native_item(const char *item_json, void *user) {
     }
 }
 
+void ClipboardManager::on_native_failure(bool disk_full, const char *message, void *user) {
+    try {
+        log_error(T("剪贴板内容保存失败: {e}", {{"e", QString::fromUtf8(message)}}), "Clipboard");
+        // Every copy fails while the cause lasts; one message now and then is enough.
+        auto &reported = static_cast<ClipboardManager *>(user)->failure_reported_;
+        if (reported.isValid() && !reported.hasExpired(FAILURE_REPORT_INTERVAL_MS)) return;
+        reported.start();
+        report_save_failure(disk_full ? SaveFailure::HistoryDiskFull : SaveFailure::History);
+    } catch (const std::exception &e) {
+        log_exception(e, LogMsg("ClipboardManager.on_native_failure"));
+    }
+}
+
 void ClipboardManager::on_item(const ClipboardItem &item, qint64 encoded) {
     // Line breaks removed so the log line stays whole.
     QString preview = left_chars(item.display_text(), 50);
@@ -242,7 +257,7 @@ void ClipboardManager::start_monitoring(Callback callback) {
         callback_ = std::move(callback);
     }
     char error[ERROR_LEN] = {};
-    if (jb_clipboard_start_monitor(backend.get(), &ClipboardManager::on_native_item, this, error, ERROR_LEN))
+    if (jb_clipboard_start_monitor(backend.get(), &ClipboardManager::on_native_item, &ClipboardManager::on_native_failure, this, error, ERROR_LEN))
         log_info(T("开始监听剪贴板"), "Clipboard");
     else
         log_error(T("启动监听失败: {e}", {{"e", QString::fromUtf8(error)}}), "Clipboard");

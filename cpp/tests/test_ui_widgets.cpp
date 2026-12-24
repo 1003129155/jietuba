@@ -1009,7 +1009,9 @@ private slots:
             for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 for (const auto &[source, context] : {std::pair{"Not saved: cannot create the save folder", "MainApp"},
-                                                      std::pair{"Not saved: cannot write the file", "MainApp"}, std::pair{"Screenshot saved", "ActionTools"}}) {
+                                                      std::pair{"Not saved: cannot write the file", "MainApp"},
+                                                      std::pair{"Not in the clipboard history: cannot write its data", "MainApp"},
+                                                      std::pair{"Not in the clipboard history: the disk is full", "MainApp"}, std::pair{"Screenshot saved", "ActionTools"}}) {
                     const QString message = i18n_tr(source, context);
                     const auto where = [&](const QString &what) { return QString("%1 at %2%: %3").arg(code).arg(percent).arg(what); };
                     if (QString(code) != "en") QVERIFY2(message != QString(source), qPrintable(where("not translated")));

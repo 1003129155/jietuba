@@ -35,16 +35,22 @@ struct SaveKwargs {
     QString image_format = "PNG";
 };
 
-// Why a background save wrote no file.
+// Why a background save wrote no file, or a copy did not get into the clipboard history.
 enum class SaveFailure {
     // The save folder is not there and could not be made.
     Folder,
     // No file could be written in the folder, as on a full disk or without permission.
     Write,
+    // The clipboard history could not take a copy.
+    History,
+    // The same on a full disk.
+    HistoryDiskFull,
 };
 // Told on the main thread of every background save that wrote no file. The capture is gone by then, so only
 // the application can show it; the core stays without UI.
 void set_save_failure_handler(std::function<void(SaveFailure)> handler);
+// Passes a failure to that handler, from any thread.
+void report_save_failure(SaveFailure failure);
 
 // Copies and/or saves in the background so callers never wait for encoding.
 // Clipboard writes share one queue, so consecutive captures leave the last one.

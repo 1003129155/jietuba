@@ -2538,6 +2538,8 @@ Replace it?</translation>
     <name>MainApp</name>
     <message><source>Not saved: cannot create the save folder</source><translation>Not saved: cannot create the save folder</translation></message>
     <message><source>Not saved: cannot write the file</source><translation>Not saved: cannot write the file</translation></message>
+    <message><source>Not in the clipboard history: cannot write its data</source><translation>Not in the clipboard history: cannot write its data</translation></message>
+    <message><source>Not in the clipboard history: the disk is full</source><translation>Not in the clipboard history: the disk is full</translation></message>
     <message>
         <source>Recognize formula</source>
         <translation>Recognize formula</translation>

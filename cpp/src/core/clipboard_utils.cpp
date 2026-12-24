@@ -187,15 +187,6 @@ void enqueue_clipboard_job(std::function<void()> job) {
 // Set and called on the main thread only.
 std::function<void(SaveFailure)> save_failure_handler;
 
-void report_save_failure(SaveFailure failure) {
-    auto *app = QCoreApplication::instance();
-    if (!app) return;
-    // A capture-once process would otherwise end with this thread, before the message is up.
-    QMetaObject::invokeMethod(app, [failure, hold = std::make_shared<QEventLoopLocker>()] {
-        if (save_failure_handler) save_failure_handler(failure);
-    }, Qt::QueuedConnection);
-}
-
 void start_save(const std::shared_ptr<Delivery> &delivery, const QImage &image, const std::shared_ptr<SaveService> &save_service,
                 const SaveKwargs &save_kwargs, const SaveOptions &options, const QString &target_path, const QImage &original) {
     const auto original_suffix = file_names::load(save_service->config_manager).at(file_names::OriginalSuffix);
@@ -268,6 +259,15 @@ bool Delivery::join(std::optional<double> timeout_seconds) {
 bool Delivery::is_alive() {
     std::lock_guard guard(lock_);
     return pending_ > 0;
+}
+
+void report_save_failure(SaveFailure failure) {
+    auto *app = QCoreApplication::instance();
+    if (!app) return;
+    // A capture-once process would otherwise end with this thread, before the message is up.
+    QMetaObject::invokeMethod(app, [failure, hold = std::make_shared<QEventLoopLocker>()] {
+        if (save_failure_handler) save_failure_handler(failure);
+    }, Qt::QueuedConnection);
 }
 
 void set_save_failure_handler(std::function<void(SaveFailure)> handler) { save_failure_handler = std::move(handler); }

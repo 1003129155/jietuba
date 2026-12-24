@@ -1,3 +1,4 @@
+use parking_lot::Mutex;
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use rusqlite::functions::FunctionFlags;
 use rusqlite::types::{Value, ValueRef};
@@ -240,6 +241,52 @@ fn contains_ignore_ascii_case(text: &[u8], needle: &[u8]) -> bool {
 /// 图片按 image_id 存成 images 目录下的 PNG
 pub fn image_file(images_dir: &Path, image_id: &str) -> PathBuf {
     images_dir.join(format!("{image_id}.png"))
+}
+
+/// 存一张图片。image_id 取自 PNG 内容，所以大小一致的文件就是同一张，不一致的是没写完的，要重写。
+/// 先写临时文件再换名，写到一半失败（如磁盘满）时不留下残缺的图片。返回之前是不是还没有这个文件
+pub fn store_image_file(images_dir: &Path, image_id: &str, png: &[u8]) -> std::io::Result<bool> {
+    let path = image_file(images_dir, image_id);
+    let stored = std::fs::metadata(&path).ok();
+    if stored.as_ref().is_some_and(|stored| stored.is_file() && stored.len() == png.len() as u64) {
+        return Ok(false);
+    }
+    let temporary = images_dir.join(format!("{image_id}.png.tmp"));
+    let result = std::fs::write(&temporary, png).and_then(|_| std::fs::rename(&temporary, &path));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    result.map(|_| stored.is_none())
+}
+
+/// 复制的内容没能存进历史
+#[derive(Debug)]
+pub struct CaptureFailure {
+    pub disk_full: bool,
+    pub message: String,
+}
+
+/// 连同图片文件一起保存一次复制，png 是 item.image_id 的图片；写图片文件时不占数据库锁。
+/// 只有图片文件没写成时仍算存好：图片由库里的原始格式现场生成。记录没存成时不留下刚写的图片
+pub fn store_capture_with_image(
+    db: &Mutex<Database>,
+    images_dir: &Path,
+    item: &PyClipboardItem,
+    formats: &[(u32, String, Vec<u8>, bool)],
+    png: Option<&[u8]>,
+    limit: i64,
+) -> Result<i64, CaptureFailure> {
+    let image = item.image_id.as_deref().zip(png);
+    let written = image.map(|(image_id, png)| store_image_file(images_dir, image_id, png));
+    let stored = db.lock().store_capture(item, formats, limit);
+    stored.map_err(|message| {
+        if let (Some((image_id, _)), Some(Ok(true))) = (image, &written) {
+            let _ = std::fs::remove_file(image_file(images_dir, image_id));
+        }
+        let file_disk_full = matches!(&written, Some(Err(e)) if e.kind() == std::io::ErrorKind::StorageFull);
+        // SQLITE_FULL 的固定文字
+        CaptureFailure { disk_full: file_disk_full || message.contains("database or disk is full"), message }
+    })
 }
 
 /// 超过阈值的格式数据用 zstd 压缩，返回 (要存的数据, 是否已压缩)；压缩失败时存原始数据
@@ -1387,7 +1434,8 @@ mod update_item_tests {
 
 #[cfg(test)]
 mod maintenance_tests {
-    use super::{Database, OrderScope};
+    use super::{image_file, store_capture_with_image, store_image_file, Database, OrderScope};
+    use parking_lot::Mutex;
     use crate::group_kind::{self, FilterRule};
     use crate::types::PyClipboardItem;
 
@@ -1860,6 +1908,76 @@ mod maintenance_tests {
             db.cleanup_old_items(5).unwrap();
             assert_eq!(history_contents(&db), vec!["新", "乙", "甲", "4", "3"]);
         }
+    }
+
+    #[test]
+    fn an_image_file_is_either_complete_or_absent() {
+        let dir = std::env::temp_dir().join(format!("pyclipboard_store_image_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let names = || {
+            let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+            names.sort();
+            names
+        };
+        assert!(store_image_file(&dir, "new", b"whole picture").unwrap());
+        assert!(!store_image_file(&dir, "new", b"whole picture").unwrap());
+        assert_eq!(std::fs::read(image_file(&dir, "new")).unwrap(), b"whole picture");
+        // 早先写到一半的文件和留下的临时文件，再次复制同一张图时换成完整的
+        std::fs::write(image_file(&dir, "cut"), b"whole").unwrap();
+        std::fs::write(dir.join("cut.png.tmp"), b"who").unwrap();
+        assert!(!store_image_file(&dir, "cut", b"whole picture").unwrap());
+        assert_eq!(std::fs::read(image_file(&dir, "cut")).unwrap(), b"whole picture");
+        assert_eq!(names(), ["cut.png", "new.png"]);
+        // 换名失败时报错，不留临时文件
+        std::fs::create_dir_all(image_file(&dir, "blocked").join("inside")).unwrap();
+        assert!(store_image_file(&dir, "blocked", b"whole picture").is_err());
+        assert_eq!(names(), ["blocked.png", "cut.png", "new.png"]);
+        assert!(store_image_file(&dir.join("missing"), "new", b"whole picture").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_full_disk_leaves_neither_a_record_nor_its_image() {
+        let dir = std::env::temp_dir().join(format!("pyclipboard_disk_full_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        {
+            let db = Mutex::new(Database::new(&dir.join("clipboard.db").to_string_lossy()).unwrap());
+            let images_dir = db.lock().get_images_dir();
+            let store = |item: &PyClipboardItem, formats: &[(u32, String, Vec<u8>, bool)], png: &[u8]| store_capture_with_image(&db, &images_dir, item, formats, Some(png), 0);
+            let picture = |image_id: &str| {
+                let mut item = PyClipboardItem::new(0, format!("[{image_id}]"), "image".to_string());
+                item.image_id = Some(image_id.to_string());
+                item
+            };
+            let formats = |size: usize| vec![(8u32, "PNG".to_string(), vec![7u8; size], false)];
+            let file = |image_id: &str| image_file(&images_dir, image_id);
+            store(&picture("kept"), &formats(10), b"kept").unwrap();
+            // 页数封顶后 SQLite 报的就是磁盘满
+            let pages: i64 = db.lock().conn.query_row("PRAGMA page_count", [], |row| row.get(0)).unwrap();
+            db.lock().conn.query_row(&format!("PRAGMA max_page_count = {}", pages + 2), [], |row| row.get::<_, i64>(0)).unwrap();
+            let failure = store(&picture("lost"), &formats(1 << 20), b"lost").unwrap_err();
+            assert!(failure.disk_full, "{}", failure.message);
+            assert!(!file("lost").exists());
+            // 别的记录在用的图片不删
+            let mut same = picture("kept");
+            same.content = "[again]".to_string();
+            assert!(store(&same, &formats(1 << 20), b"kept").is_err());
+            assert!(file("kept").exists());
+            db.lock().conn.query_row("PRAGMA max_page_count = 1000000", [], |row| row.get::<_, i64>(0)).unwrap();
+            store(&picture("lost"), &formats(1 << 20), b"lost").unwrap();
+            assert!(file("lost").exists());
+            // 图片文件写不成时记录照常入库
+            std::fs::create_dir_all(file("blocked").join("inside")).unwrap();
+            store(&picture("blocked"), &formats(10), b"blocked").unwrap();
+            // 其他原因的失败
+            db.lock().conn.execute_batch("CREATE TRIGGER refuse BEFORE INSERT ON clipboard BEGIN SELECT RAISE(ABORT, 'refused'); END").unwrap();
+            let failure = store(&picture("refused"), &[], b"refused").unwrap_err();
+            assert!(!failure.disk_full && failure.message.contains("refused"), "{}", failure.message);
+            assert!(!file("refused").exists());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

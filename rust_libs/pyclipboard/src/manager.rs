@@ -2,7 +2,7 @@
 //! 回调是 Rust 闭包；pyo3 绑定在 python.rs。
 
 use crate::cf_html;
-use crate::database::{compress_format, image_file, Database};
+use crate::database::{compress_format, image_file, store_capture_with_image, CaptureFailure, Database};
 use crate::group_kind::FilterRule;
 use crate::multi_paste;
 use crate::text_kind;
@@ -20,6 +20,8 @@ use std::time::{Duration, Instant};
 
 /// 监听线程每记下一条就调用一次
 pub type ItemCallback = Arc<dyn Fn(&PyClipboardItem) + Send + Sync>;
+/// 复制的内容没能存进历史时调用，在监听线程上
+pub type FailureCallback = Arc<dyn Fn(&CaptureFailure) + Send + Sync>;
 /// 监听线程调用回调前先经过它；Python 绑定在这里拿 GIL（见 start_monitor）
 pub type CallbackGate = fn(&mut dyn FnMut());
 
@@ -493,7 +495,7 @@ impl ClipboardManager {
     ///     >>> def on_change(item):
     ///     ...     print(f"New: {item.content}")
     ///     >>> manager.start_monitor(callback=on_change)
-    pub fn start_monitor(&self, callback: Option<ItemCallback>, gate: CallbackGate) -> Result<(), String> {
+    pub fn start_monitor(&self, callback: Option<ItemCallback>, on_failure: Option<FailureCallback>, gate: CallbackGate) -> Result<(), String> {
         use clipboard_rs::{ClipboardHandler, ClipboardWatcher, ClipboardWatcherContext};
         
         if IS_RUNNING.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
@@ -551,6 +553,7 @@ impl ClipboardManager {
             struct Handler {
                 db: Arc<Mutex<Database>>,
                 images_dir: PathBuf,
+                on_failure: Option<FailureCallback>,
                 #[cfg(target_os = "windows")]
                 window: Option<win_clipboard::ClipboardWindow>,
                 gate: CallbackGate,
@@ -661,6 +664,7 @@ impl ClipboardManager {
 
                     // ── 第三步：构造主记录 ────────────────────────────────────
                     let mut main_item: PyClipboardItem;
+                    let mut main_png: Option<Vec<u8>> = None;
 
                     // 图片优先于文件路径判断：剪贴板带图片数据时，无论是否同时
                     // 带 CF_HDROP（例如截图工具为兼容只认文件路径的粘贴目标而
@@ -690,11 +694,6 @@ impl ClipboardManager {
                         let hash = format!("{:x}", hasher.finalize());
                         let image_id = hash[..16].to_string();
 
-                        let image_path = image_file(&self.images_dir, &image_id);
-                        if !image_path.exists() {
-                            let _ = std::fs::write(&image_path, &png_data);
-                        }
-
                         let thumbnail = generate_thumbnail(&rgba, 64);
 
                         main_item = PyClipboardItem::new(
@@ -703,6 +702,7 @@ impl ClipboardManager {
                             "image".to_string(),
                         );
                         main_item.image_id = Some(image_id);
+                        main_png = Some(png_data);
                         main_item.thumbnail = thumbnail;
                         main_item.source_app = source_app;
                     } else if let Some(files) = files_val {
@@ -771,13 +771,17 @@ impl ClipboardManager {
                         })
                         .collect();
 
-                    let id = {
-                        let db = self.db.lock();
-                        let limit = HISTORY_LIMIT.load(Ordering::Relaxed);
-                        let Ok(id) = db.store_capture(&main_item, &formats_to_store, limit) else {
+                    let limit = HISTORY_LIMIT.load(Ordering::Relaxed);
+                    let stored = store_capture_with_image(
+                        &self.db, &self.images_dir, &main_item, &formats_to_store, main_png.as_deref(), limit);
+                    let id = match stored {
+                        Ok(id) => id,
+                        Err(failure) => {
+                            if let Some(on_failure) = &self.on_failure {
+                                on_failure(&failure);
+                            }
                             return;
-                        };
-                        id
+                        }
                     };
                     // 回调可能要拿绑定层的锁（Python 的 GIL），而持有它的线程可能正等着数据库锁，所以先放锁再回调
                     main_item.id = id;
@@ -802,6 +806,7 @@ impl ClipboardManager {
             let handler = Handler {
                 db,
                 images_dir,
+                on_failure,
                 #[cfg(target_os = "windows")]
                 window: win_clipboard::ClipboardWindow::new(),
                 gate,

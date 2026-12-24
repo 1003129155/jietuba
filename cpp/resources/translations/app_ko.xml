@@ -2597,6 +2597,8 @@ Replace it?</source>
     <name>MainApp</name>
     <message><source>Not saved: cannot create the save folder</source><translation>저장하지 못했습니다: 저장 폴더를 만들 수 없습니다</translation></message>
     <message><source>Not saved: cannot write the file</source><translation>저장하지 못했습니다: 파일을 쓸 수 없습니다</translation></message>
+    <message><source>Not in the clipboard history: cannot write its data</source><translation>클립보드 기록에 저장하지 못함: 데이터를 쓸 수 없음</translation></message>
+    <message><source>Not in the clipboard history: the disk is full</source><translation>디스크가 가득 차 클립보드 기록에 저장하지 못함</translation></message>
     <message>
         <source>Recognize formula</source>
         <translation>수식 인식</translation>
