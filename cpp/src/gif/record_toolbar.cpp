@@ -170,6 +170,8 @@ void RecordToolbar::set_button_icon(QPushButton *button, const QString &svg) {
 // adjustSize() keeps a window within two thirds of the screen, where the buttons would overlap.
 void RecordToolbar::fit_contents() {
     ensurePolished();
+    // A button just hidden or renamed reaches the window's size hint only once the row's layout has run.
+    row_layout_->activate();
     resize(sizeHint());
 }
 

@@ -434,6 +434,47 @@ private slots:
         QVERIFY(mp4.settings().video().cursor);
     }
 
+    // As wide as its buttons whatever was chosen before, with no gap left by the ones that went.
+    void theToolbarFitsWhatItShows() {
+        config_->set_recording_format("mp4");
+        RecordingSettings settings;
+        RecordToolbar toolbar(&settings);
+        toolbar.show();
+        QStringList problems;
+        const auto check = [&](const char *step) {
+            const int taken = toolbar.width();
+            QApplication::processEvents();
+            const int needed = toolbar.sizeHint().width();
+            if (taken != needed) problems << QString("%1: %2 wide, needs %3").arg(step).arg(taken).arg(needed);
+            return needed;
+        };
+        const int mp4 = check("MP4");
+        settings.set_format(RecordingFormat::Gif);
+        const int gif = check("to GIF");
+        QVERIFY(gif < mp4);
+        settings.set_format(RecordingFormat::Mp4);
+        QCOMPARE(check("back to MP4"), mp4);
+        auto video = settings.video();
+        video.fps = 120;
+        settings.set_video(video);
+        check("a longer frame rate");
+        video.fps = 5;
+        settings.set_video(video);
+        check("a shorter frame rate");
+        settings.set_format(RecordingFormat::Gif);
+        check("to GIF again");
+
+        RecordingStatus status;
+        status.phase = RecordingPhase::Finished;
+        status.file = "clip.mp4";
+        toolbar.show_session(status);
+        check("the finished file");
+        toolbar.show_video_copied();
+        toolbar.show_session({});
+        QCOMPARE(check("recording again"), gif);
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
     void theToolbarOffersTheFinishedFile() {
         RecordToolbar toolbar;
         toolbar.show();
