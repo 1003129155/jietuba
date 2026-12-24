@@ -2799,7 +2799,37 @@ private slots:
         auto *message = qobject_cast<StandardDialog *>(warning);
         QVERIFY(message);
         QVERIFY(message->label->text().contains(i18n_tr("Upload failed: network error", "CloudUpload")));
+        // The file is there, so the clipboard is left alone.
+        QVERIFY(!message->label->text().contains(i18n_tr("The image was copied to the clipboard.", "CloudUpload")));
         warning->close();
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (qobject_cast<Toast *>(widget)) widget->close();
+    }
+
+    // With auto-save off nothing else holds the capture, so a failed upload leaves it on the clipboard and says so.
+    void aFailedUploadLeavesAnUnsavedCaptureOnTheClipboard() {
+        upload::Target target;
+        target.id = "t1";
+        target.name = "Closed port";
+        target.endpoint = "http://127.0.0.1:1";
+        target.region = "us-east-1";
+        target.bucket = "b";
+        target.access_key_id = "AKID";
+        target.secret_access_key = "secret";
+        config_->set_upload_targets(upload::serialize_targets({target}));
+        config_->set_upload_default_target("t1");
+        config_->set_screenshot_save_enabled(false);
+        auto *window = open_with_selection();
+        const QSize selected = window->scene->selection_model->rect().size().toSize();
+        clear_clipboard();
+        window->toolbar->upload_btn->click();
+        QVERIFY(!window->session_active());
+        StandardDialog *message = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((message = visible_window<StandardDialog>()), 10000);
+        QVERIFY(message->label->text().contains(i18n_tr("The image was copied to the clipboard.", "CloudUpload")));
+        QCOMPARE(clipboard_bitmap_size(), selected);
+        QVERIFY(saved_files().isEmpty());
+        message->close();
         for (auto *widget : QApplication::topLevelWidgets())
             if (qobject_cast<Toast *>(widget)) widget->close();
     }

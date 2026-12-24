@@ -8200,6 +8200,10 @@ Replace it?</source>
         <translation>업로드 완료, 링크를 복사했습니다</translation>
     </message>
     <message>
+        <source>The image was copied to the clipboard.</source>
+        <translation>이미지를 클립보드에 복사했습니다.</translation>
+    </message>
+    <message>
         <source>Upload</source>
         <translation>업로드</translation>
     </message>

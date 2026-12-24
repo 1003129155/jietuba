@@ -8730,6 +8730,10 @@ Replace it?</source>
             <translation>Загружено. Ссылка скопирована.</translation>
         </message>
         <message>
+            <source>The image was copied to the clipboard.</source>
+            <translation>Изображение скопировано в буфер обмена.</translation>
+        </message>
+        <message>
             <source>Upload</source>
             <translation>Загрузить</translation>
         </message>

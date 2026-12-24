@@ -8211,6 +8211,10 @@ Replace it?</source>
         <translation>アップロードしました。リンクをコピーしました</translation>
     </message>
     <message>
+        <source>The image was copied to the clipboard.</source>
+        <translation>画像をクリップボードにコピーしました。</translation>
+    </message>
+    <message>
         <source>Upload</source>
         <translation>アップロード</translation>
     </message>

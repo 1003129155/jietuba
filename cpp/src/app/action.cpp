@@ -82,8 +82,8 @@ void ActionTools::copy_save_and_close(bool close_after, bool as_link) {
         QImage original;
         if (has_annotations(scene->get_drawing_items_in_rect(selection_rect))) original = export_service.export_base_image_only(selection_rect);
         // An upload leaves the clipboard to the link.
-        deliver_screenshot(image, config_manager, !as_link, "capture", {}, original, save_service);
-        if (as_link) upload::start_upload(image, save_service->config_manager, upload::Source::Screenshot);
+        const auto saving = deliver_screenshot(image, config_manager, !as_link, "capture", {}, original, save_service);
+        if (as_link) upload::start_upload(image, save_service->config_manager, upload::Source::Screenshot, {}, !saving);
         else log_debug(T("已交给后台复制到剪贴板"), "Action");
         if (parent_window && close_after) cleanup_and_close();
     };

@@ -8198,6 +8198,10 @@ Replace it?</source>
         <translation>已上传，链接已复制</translation>
     </message>
     <message>
+        <source>The image was copied to the clipboard.</source>
+        <translation>图片已复制到剪贴板。</translation>
+    </message>
+    <message>
         <source>Upload</source>
         <translation>上传</translation>
     </message>

@@ -8607,6 +8607,10 @@ Replace it?</source>
         <translation>已上傳，連結已複製</translation>
     </message>
     <message>
+        <source>The image was copied to the clipboard.</source>
+        <translation>圖片已複製到剪貼簿。</translation>
+    </message>
+    <message>
         <source>Upload</source>
         <translation>上傳</translation>
     </message>

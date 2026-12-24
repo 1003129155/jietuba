@@ -8150,6 +8150,10 @@ Replace it?</translation>
         <translation>Uploaded, link copied</translation>
     </message>
     <message>
+        <source>The image was copied to the clipboard.</source>
+        <translation>The image was copied to the clipboard.</translation>
+    </message>
+    <message>
         <source>Upload</source>
         <translation>Upload</translation>
     </message>
