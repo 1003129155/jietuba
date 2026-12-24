@@ -503,6 +503,20 @@ pub unsafe extern "C" fn jb_frame_decoder_try_next_frame(ptr: *mut JbFrameDecode
     })
 }
 
+/// The newest decoded RGB24 frame no later than `wanted`, dropping older ones and leaving frames before it
+/// undecoded: 1 with the frame and its index in the store, 0 when none is ready, -1 once stopped.
+#[no_mangle]
+pub unsafe extern "C" fn jb_frame_decoder_newest_frame(ptr: *mut JbFrameDecoder, wanted: usize, out: *mut *mut u8, out_len: *mut usize, index: *mut usize) -> i32 {
+    guard(-1, || {
+        let Some(decoder) = ptr.as_mut().and_then(|d| d.inner.as_mut()) else { return -1 };
+        let frame = decoder.newest_frame(wanted);
+        if let (Some(frame), Some(index)) = (&frame, index.as_mut()) {
+            *index = frame.index;
+        }
+        deliver_frame(frame, out, out_len, std::ptr::null_mut())
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn jb_frame_decoder_buffered_count(ptr: *const JbFrameDecoder) -> usize {
     guard(0, || {
@@ -685,6 +699,12 @@ pub unsafe extern "C" fn jb_record_session_backend(ptr: *const JbRecordSession) 
 #[no_mangle]
 pub unsafe extern "C" fn jb_record_session_diagnostics(ptr: *const JbRecordSession, out: *mut c_char, out_len: usize) {
     guard((), || write_text(ptr.as_ref().map_or("", |s| &s.stopped_diagnostics), out, out_len))
+}
+
+/// Milliseconds recorded so far without pauses, on the clock that dates the frames; 0 once stopped.
+#[no_mangle]
+pub unsafe extern "C" fn jb_record_session_elapsed_ms(ptr: *const JbRecordSession) -> u32 {
+    guard(0, || ptr.as_ref().and_then(|s| s.inner.as_ref()).map_or(0, |session| session.elapsed().as_millis() as u32))
 }
 
 /// 0 idle, 1 recording, 2 paused, 3 stopped.

@@ -3,15 +3,22 @@
 #include "gif/gifrecorder.h"
 
 namespace jietuba {
-PlaybackEngine::PlaybackEngine(QObject *parent) : QObject(parent), timer_(this) { connect(&timer_, &QTimer::timeout, this, &PlaybackEngine::advance); }
+namespace {
+constexpr int DECODER_POLL = 3;
+}
+
+PlaybackEngine::PlaybackEngine(QObject *parent) : QObject(parent), timer_(this) {
+    timer_.setTimerType(Qt::PreciseTimer);
+    timer_.setSingleShot(true);
+    connect(&timer_, &QTimer::timeout, this, &PlaybackEngine::advance);
+}
 
 PlaybackEngine::~PlaybackEngine() { stop_decoder(); }
 
-void PlaybackEngine::load(std::vector<FrameData> *frames, int fps, std::shared_ptr<gifrecorder::FrameStore> store) {
+void PlaybackEngine::load(std::vector<FrameData> *frames, std::shared_ptr<gifrecorder::FrameStore> store) {
     stop_decoder();
     timer_.stop();
     frames_ = frames;
-    fps_ = fps;
     store_ = std::move(store);
     current_ = 0;
     trim_start_ = 0;
@@ -31,7 +38,7 @@ void PlaybackEngine::play() {
     if (state_ == PlayState::PLAYING) return;
     state_ = PlayState::PLAYING;
     if (!decoder_) restart_decoder_from(current_);
-    timer_.start(interval_ms());
+    restart_clock();
 }
 
 void PlaybackEngine::pause() {
@@ -46,6 +53,7 @@ void PlaybackEngine::stop() {
 }
 
 void PlaybackEngine::cleanup(bool) {
+    timer_.stop();
     stop_decoder();
     frames_ = nullptr;
     store_.reset();
@@ -56,8 +64,12 @@ void PlaybackEngine::cleanup(bool) {
 void PlaybackEngine::seek(int index) {
     index = std::max(trim_start_, std::min(index, trim_end_));
     current_ = index;
-    if (state_ == PlayState::PLAYING) restart_decoder_from(index);
-    else stop_decoder();
+    if (state_ == PlayState::PLAYING) {
+        restart_decoder_from(index);
+        restart_clock();
+    } else {
+        stop_decoder();
+    }
     emit frame_changed(index);
 }
 
@@ -65,7 +77,7 @@ void PlaybackEngine::set_speed(double speed) {
     speed = std::max(0.1, speed);
     if (speed_ == speed) return;
     speed_ = speed;
-    timer_.setInterval(interval_ms());
+    if (state_ == PlayState::PLAYING) restart_clock();
 }
 
 void PlaybackEngine::set_trim(int start, int end) {
@@ -89,7 +101,14 @@ QImage PlaybackEngine::get_frame_image(int index, int display_width, int display
     return QImage(reinterpret_cast<const uchar *>(rgb.constData()), display_width, display_height, display_width * 3, QImage::Format_RGB888).copy();
 }
 
-int PlaybackEngine::interval_ms() const { return std::max(10, static_cast<int>(1000.0 / fps_ / speed_)); }
+void PlaybackEngine::restart_clock() {
+    clock_.invalidate();
+    timer_.start(0);
+}
+
+int PlaybackEngine::due_in(int index) const {
+    return qRound(((*frames_)[static_cast<size_t>(index)].elapsed_ms - clock_from_ms_) / speed_) - static_cast<int>(clock_.elapsed());
+}
 
 void PlaybackEngine::stop_decoder() {
     if (decoder_) {
@@ -113,7 +132,10 @@ void PlaybackEngine::restart_decoder_from(int index) {
 
 void PlaybackEngine::advance() {
     if (!decoder_) return;
-    const auto result = decoder_->try_next_frame();
+    // When late, the frames whose successor is due as well are left out, so the speed holds.
+    int wanted = current_;
+    while (clock_.isValid() && wanted < trim_end_ && due_in(wanted + 1) <= 0) ++wanted;
+    const auto result = decoder_->newest_frame(wanted);
     if (!result) {
         // The decoder may be momentarily empty, or done.
         if (decoder_->is_finished()) {
@@ -121,8 +143,15 @@ void PlaybackEngine::advance() {
             timer_.stop();
             state_ = PlayState::IDLE;
             emit playback_finished();
+        } else {
+            timer_.start(DECODER_POLL);
         }
         return;
+    }
+    current_ = result->second;
+    if (!clock_.isValid()) {
+        clock_.start();
+        clock_from_ms_ = (*frames_)[static_cast<size_t>(current_)].elapsed_ms;
     }
     const auto &rgb_data = result->first;
     // The display size may change while paused without restarting the decoder, so frames keep the size it was started with.
@@ -134,6 +163,11 @@ void PlaybackEngine::advance() {
         log_warning(T("播放帧大小不符 {w}x{h}: {len} 字节", {{"w", w}, {"h", h}, {"len", static_cast<qlonglong>(rgb_data.size())}}), "PlaybackEngine");
     }
     emit frame_changed(current_);
+    // A receiver may have paused or closed the playback; the decoder has handed this frame out, so playing on needs a new one.
+    if (state_ != PlayState::PLAYING) {
+        stop_decoder();
+        return;
+    }
     const int next = current_ + 1;
     if (next > trim_end_) {
         stop_decoder();
@@ -143,5 +177,6 @@ void PlaybackEngine::advance() {
         return;
     }
     current_ = next;
+    timer_.start(std::max(0, due_in(next)));
 }
 }

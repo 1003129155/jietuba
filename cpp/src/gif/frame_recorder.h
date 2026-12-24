@@ -1,5 +1,4 @@
 #pragma once
-#include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
 #include <QRect>
@@ -13,7 +12,7 @@
 // Frame capture controller over the native gifrecorder.
 //
 // Recording: a native thread grabs the screen, compresses to JPEG and stores frames;
-// here a QTimer only tells the UI the frame count and never touches pixels.
+// here a QTimer samples the mouse and tells the UI the time, and never touches pixels.
 // After stopping, store() holds every frame and frames() the per-frame metadata
 // (elapsed_ms and annotations); PlaybackEngine decodes images from the store.
 namespace jietuba {
@@ -51,8 +50,17 @@ struct FrameData {
     std::optional<CursorSnapshot> cursor;
 };
 
-// Grabs the screen at the configured rate through a native RecordSession; this side
-// only ticks to report frame counts, so it never competes with the capture thread.
+// The mouse at one moment of the recording, on the clock that dates the frames.
+struct CursorSample {
+    int elapsed_ms = 0;
+    CursorSnapshot cursor;
+};
+
+// The mouse for each frame: where it was when the frame was captured, with any click or wheel turn since the
+// frame before. Both lists are in time order.
+std::vector<std::optional<CursorSnapshot>> cursors_at(const std::vector<int> &frame_times, const std::vector<CursorSample> &samples);
+
+// Grabs the screen at the configured rate through a native RecordSession, which keeps the time.
 class FrameRecorder : public QObject {
     Q_OBJECT
 public:
@@ -95,8 +103,8 @@ public:
     void load_for_test(std::shared_ptr<gifrecorder::FrameStore> store);
     int max_duration_s = 60;
 signals:
-    // The current frame count.
-    void frame_captured(int count);
+    // Recorded so far, without pauses.
+    void progress(double seconds);
     // "IDLE" / "RECORDING" / ...
     void state_changed(const QString &state);
     // The maximum duration was reached; stopping follows.
@@ -111,7 +119,7 @@ private:
     void start_scroll_listener();
     void stop_scroll_listener();
     void on_wheel(const QString &watcher, int x, int y, int delta, bool horizontal);
-    void sample_cursor();
+    void sample_cursor(int elapsed_ms);
     void on_stop_worker_done();
 
     QRect rect_;
@@ -119,9 +127,6 @@ private:
     std::vector<FrameData> frames_;
     RecordState state_ = RecordState::IDLE;
     QTimer timer_;
-    QElapsedTimer clock_;
-    double pause_offset_ = 0;
-    double pause_start_ = 0;
     std::shared_ptr<gifrecorder::FrameStore> store_;
     std::shared_ptr<gifrecorder::RecordSession> session_;
     std::optional<std::shared_future<std::shared_ptr<gifrecorder::RecordSession>>> prepared_;
@@ -129,10 +134,11 @@ private:
     bool hdr_lent_ = false;
     int rec_width_ = 0;
     int rec_height_ = 0;
-    std::vector<CursorSnapshot> cursor_track_;
+    std::vector<CursorSample> cursor_track_;
+    int reported_ms_ = 0;
     int rec_left_ = 0;
     int rec_top_ = 0;
-    // Global vertical wheel while recording, read and cleared each frame.
+    // Global vertical wheel while recording, read and cleared by each sample.
     int scroll_value_ = 0;
     QPointer<InputHub> input_hub_;
     QMetaObject::Connection wheel_connection_;

@@ -191,6 +191,7 @@ void jb_frame_decoder_free(JbFrameDecoder *decoder);
 // 1 with a frame, 0 when all frames are taken (or none ready for try_), -1 once stopped.
 int32_t jb_frame_decoder_next_frame(JbFrameDecoder *decoder, uint8_t **out, size_t *out_len, uint32_t *elapsed_ms);
 int32_t jb_frame_decoder_try_next_frame(JbFrameDecoder *decoder, uint8_t **out, size_t *out_len, uint32_t *elapsed_ms);
+int32_t jb_frame_decoder_newest_frame(JbFrameDecoder *decoder, size_t wanted, uint8_t **out, size_t *out_len, size_t *index);
 size_t jb_frame_decoder_buffered_count(const JbFrameDecoder *decoder);
 bool jb_frame_decoder_is_finished(const JbFrameDecoder *decoder);
 size_t jb_frame_decoder_total_frames(const JbFrameDecoder *decoder);
@@ -218,6 +219,7 @@ bool jb_record_session_resume(const JbRecordSession *session);
 void jb_record_session_stop(JbRecordSession *session);
 // 1 dxgi, 2 gdi, 0 before any frame.
 int32_t jb_record_session_backend(const JbRecordSession *session);
+uint32_t jb_record_session_elapsed_ms(const JbRecordSession *session);
 void jb_record_session_diagnostics(const JbRecordSession *session, char *out, size_t out_len);
 uint8_t jb_record_session_state(const JbRecordSession *session);
 bool jb_record_session_is_stopped(const JbRecordSession *session);

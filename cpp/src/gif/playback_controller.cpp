@@ -37,10 +37,9 @@ QString rect_text(const QRect &rect) {
 
 PlaybackController::PlaybackController(QObject *parent) : QObject(parent) {}
 
-void PlaybackController::set_context(const QRect &rect, FrameRecorder *recorder, RecordToolbar *record_toolbar, RepositionFn reposition_fn) {
+void PlaybackController::set_context(const QRect &rect, FrameRecorder *recorder, RepositionFn reposition_fn) {
     rect_ = rect;
     recorder_ = recorder;
-    record_toolbar_ = record_toolbar;
     reposition_fn_ = std::move(reposition_fn);
 }
 
@@ -67,7 +66,7 @@ void PlaybackController::start_playback(std::vector<FrameData> &frames) {
     raise_in_place(*cursor_overlay_);
 
     // The playback toolbar.
-    const int fps = record_toolbar_->get_current_fps();
+    const int fps = recorder_->fps();
     const int total_ms = recorder_->total_duration_ms();
     playback_toolbar_ = new PlaybackToolbar;
     connect_playback_toolbar();
@@ -77,7 +76,7 @@ void PlaybackController::start_playback(std::vector<FrameData> &frames) {
 
     // The playback engine.
     engine_ = new PlaybackEngine;
-    engine_->load(&frames, fps, recorder_->store());
+    engine_->load(&frames, recorder_->store());
     engine_->set_display_size(preview_label_->width(), preview_label_->height());
     connect(engine_, &PlaybackEngine::frame_ready, this, &PlaybackController::on_frame_ready);
     connect(engine_, &PlaybackEngine::frame_changed, this, &PlaybackController::on_playback_frame_index);
@@ -219,7 +218,7 @@ void PlaybackController::update_playhead(int index) {
     if (!playback_toolbar_) return;
     const auto &frames = recorder_->frames();
     const int total = static_cast<int>(frames.size());
-    const int fps = record_toolbar_->get_current_fps();
+    const int fps = recorder_->fps();
     const int current_ms = index < total ? frames[static_cast<size_t>(index)].elapsed_ms : -1;
     playback_toolbar_->set_playhead(index, total, fps, current_ms);
 }
@@ -235,7 +234,7 @@ void PlaybackController::on_playback_finished() {
         playback_toolbar_->set_playing(false);
         const auto &frames = recorder_->frames();
         const int total = static_cast<int>(frames.size());
-        const int fps = record_toolbar_->get_current_fps();
+        const int fps = recorder_->fps();
         const int start_ms = start < total ? frames[static_cast<size_t>(start)].elapsed_ms : -1;
         playback_toolbar_->set_playhead(start, total, fps, start_ms);
     }

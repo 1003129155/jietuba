@@ -17,6 +17,8 @@
 namespace jietuba {
 namespace {
 const QString WHEEL_WATCHER = "gif";
+// Milliseconds between mouse samples, shorter than a frame at the highest rate.
+constexpr int SAMPLE_INTERVAL = 10;
 
 // The native recording thread has exited: logs which capture path (DXGI / GDI) it used.
 void session_stopped(const std::shared_ptr<gifrecorder::RecordSession> &session) {
@@ -39,6 +41,29 @@ std::shared_future<void> completed_void() {
 }
 }
 
+std::vector<std::optional<CursorSnapshot>> cursors_at(const std::vector<int> &frame_times, const std::vector<CursorSample> &samples) {
+    std::vector<std::optional<CursorSnapshot>> cursors;
+    cursors.reserve(frame_times.size());
+    size_t next = 0;
+    for (const int time : frame_times) {
+        int press = 0, scroll = 0;
+        for (; next < samples.size() && samples[next].elapsed_ms <= time; ++next) {
+            if (samples[next].cursor.press) press = samples[next].cursor.press;
+            if (samples[next].cursor.scroll) scroll = samples[next].cursor.scroll;
+        }
+        if (samples.empty()) {
+            cursors.emplace_back();
+            continue;
+        }
+        // Frames before the first sample show it already.
+        auto cursor = samples[next ? next - 1 : 0].cursor;
+        cursor.press = press;
+        cursor.scroll = scroll;
+        cursors.emplace_back(cursor);
+    }
+    return cursors;
+}
+
 QString record_state_name(RecordState state) {
     switch (state) {
     case RecordState::IDLE: return "IDLE";
@@ -50,7 +75,8 @@ QString record_state_name(RecordState state) {
 }
 
 FrameRecorder::FrameRecorder(QObject *parent) : QObject(parent), timer_(this) {
-    // The timer only reports frame counts and checks the time limit.
+    timer_.setTimerType(Qt::PreciseTimer);
+    timer_.setInterval(SAMPLE_INTERVAL);
     connect(&timer_, &QTimer::timeout, this, &FrameRecorder::tick);
 }
 
@@ -62,10 +88,7 @@ int FrameRecorder::total_duration_ms() const {
     return frames_.back().elapsed_ms;
 }
 
-void FrameRecorder::set_fps(int fps) {
-    fps_ = fps;
-    if (state_ == RecordState::RECORDING) timer_.setInterval(1000 / fps);
-}
+void FrameRecorder::set_fps(int fps) { fps_ = fps; }
 
 void FrameRecorder::prepare() {
     if (prepared_) return;
@@ -164,11 +187,9 @@ void FrameRecorder::start() {
         return;
     }
 
-    clock_.start();
-    pause_offset_ = 0;
-    pause_start_ = 0;
+    reported_ms_ = 0;
     state_ = RecordState::RECORDING;
-    timer_.start(1000 / fps_);
+    timer_.start();
     start_scroll_listener();
     emit state_changed(record_state_name(state_));
     log_info(T("录制开始: {w}x{h} @ {fps}fps", {{"w", w}, {"h", h}, {"fps", fps_}}), "GIF");
@@ -177,7 +198,6 @@ void FrameRecorder::start() {
 void FrameRecorder::pause() {
     if (state_ != RecordState::RECORDING) return;
     timer_.stop();
-    pause_start_ = clock_.nsecsElapsed() / 1e9;
     if (session_) session_->pause();
     if (store_) store_->set_state(gifrecorder::STATE_PAUSED);
     state_ = RecordState::PAUSED;
@@ -186,12 +206,10 @@ void FrameRecorder::pause() {
 
 void FrameRecorder::resume() {
     if (state_ != RecordState::PAUSED) return;
-    pause_offset_ += clock_.nsecsElapsed() / 1e9 - pause_start_;
-    pause_start_ = 0;
     if (session_) session_->resume();
     if (store_) store_->set_state(gifrecorder::STATE_RECORDING);
     state_ = RecordState::RECORDING;
-    timer_.start(1000 / fps_);
+    timer_.start();
     emit state_changed(record_state_name(state_));
 }
 
@@ -282,18 +300,8 @@ void FrameRecorder::sync_frames_from_store() {
     if (!store_) return;
     frames_.clear();
     const auto timestamps = store_->frame_timestamps();
-    const auto n_frames = timestamps.size();
-    const auto n_cursor = cursor_track_.size();
-    for (size_t i = 0; i < n_frames; ++i) {
-        // Cursor samples (GUI timer) and frames (native thread) need not match in count:
-        // aligned by index, or mapped proportionally when there are fewer samples.
-        std::optional<CursorSnapshot> cursor;
-        if (n_cursor > 0) {
-            const size_t ci = n_frames <= n_cursor ? std::min(i, n_cursor - 1) : static_cast<size_t>(static_cast<double>(i) * n_cursor / n_frames);
-            cursor = cursor_track_[ci];
-        }
-        frames_.push_back(FrameData{timestamps[i], rec_width_, rec_height_, {}, cursor});
-    }
+    const auto cursors = cursors_at(timestamps, cursor_track_);
+    for (size_t i = 0; i < timestamps.size(); ++i) frames_.push_back(FrameData{timestamps[i], rec_width_, rec_height_, {}, cursors[i]});
 }
 
 void FrameRecorder::load_for_test(std::shared_ptr<gifrecorder::FrameStore> store) {
@@ -304,12 +312,16 @@ void FrameRecorder::load_for_test(std::shared_ptr<gifrecorder::FrameStore> store
 }
 
 void FrameRecorder::tick() {
-    const int count = store_ ? store_->frame_count() : static_cast<int>(frames_.size());
-    sample_cursor();
-    emit frame_captured(count);
+    if (!session_) return;
+    const int elapsed_ms = session_->elapsed_ms();
+    sample_cursor(elapsed_ms);
+    // The time shown has whole seconds.
+    if (elapsed_ms / 1000 != reported_ms_ / 1000) {
+        reported_ms_ = elapsed_ms;
+        emit progress(elapsed_ms / 1000.0);
+    }
     // Past the maximum duration: stop automatically.
-    const double elapsed = clock_.nsecsElapsed() / 1e9 - pause_offset_;
-    if (max_duration_s > 0 && elapsed >= max_duration_s) {
+    if (max_duration_s > 0 && elapsed_ms >= max_duration_s * 1000) {
         timer_.stop();
         emit limit_reached();
     }
@@ -352,7 +364,7 @@ void FrameRecorder::on_wheel(const QString &watcher, int, int, int delta, bool h
     if (watcher == WHEEL_WATCHER && !horizontal && delta) scroll_value_ = delta > 0 ? 1 : -1;
 }
 
-void FrameRecorder::sample_cursor() {
+void FrameRecorder::sample_cursor(int elapsed_ms) {
 #ifdef Q_OS_WIN
     POINT point{};
     GetCursorPos(&point);
@@ -370,9 +382,8 @@ void FrameRecorder::sample_cursor() {
     int press = 0;
     if (left_down) press = 1;
     else if (right_down) press = 2;
-    // The wheel state is read and cleared: once per frame.
     const int scroll = scroll_value_;
     scroll_value_ = 0;
-    cursor_track_.push_back(CursorSnapshot{rx, ry, press, visible, scroll});
+    cursor_track_.push_back(CursorSample{elapsed_ms, CursorSnapshot{rx, ry, press, visible, scroll}});
 }
 }

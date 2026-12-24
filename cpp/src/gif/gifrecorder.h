@@ -88,6 +88,9 @@ public:
     // Blocks for the next frame: (RGB24, elapsed_ms), nullopt when all are taken.
     std::optional<std::pair<QByteArray, int>> next_frame();
     std::optional<std::pair<QByteArray, int>> try_next_frame();
+    // The newest decoded frame no later than this one with its index, dropping older ones, for a playback that is
+    // late; nullopt when none is ready.
+    std::optional<std::pair<QByteArray, int>> newest_frame(int wanted);
     int buffered_count() const;
     bool is_finished() const;
     int total_frames() const;
@@ -115,6 +118,8 @@ public:
     void stop();
     // "dxgi" or "gdi"; empty before any frame. Kept after stopping.
     QString backend() const;
+    // Recorded so far without pauses, on the clock that dates the frames; 0 once stopped.
+    int elapsed_ms() const;
     // Why the capture path changed while recording, one reason a line; known once stopped.
     QString diagnostics() const;
     quint8 state() const;

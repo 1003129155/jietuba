@@ -16,7 +16,6 @@ struct FrameData;
 class FrameRecorder;
 class PlaybackEngine;
 class PlaybackToolbar;
-class RecordToolbar;
 
 class PlaybackController : public QObject {
     Q_OBJECT
@@ -24,7 +23,7 @@ public:
     using RepositionFn = std::function<void(QWidget *)>;
     explicit PlaybackController(QObject *parent = nullptr);
     // Injects the record window's shared context.
-    void set_context(const QRect &rect, FrameRecorder *recorder, RecordToolbar *record_toolbar, RepositionFn reposition_fn);
+    void set_context(const QRect &rect, FrameRecorder *recorder, RepositionFn reposition_fn);
     void update_rect(const QRect &rect) { rect_ = rect; }
     PlaybackEngine *engine() const { return engine_; }
     PlaybackToolbar *playback_toolbar() const { return playback_toolbar_; }
@@ -85,7 +84,6 @@ private:
     bool close_after_export_ = false;
     QRect rect_;
     FrameRecorder *recorder_ = nullptr;
-    RecordToolbar *record_toolbar_ = nullptr;
     RepositionFn reposition_fn_;
 };
 }

@@ -5,7 +5,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -33,6 +33,14 @@ struct SessionControl {
     backend: AtomicU8,
     /// 录制线程已定好截取来源（DXGI 会话建好或已放弃），此后 begin 即刻开始截取
     ready: AtomicBool,
+    /// 录制的时钟，每帧的时间戳出自它；还没开始抓时为空
+    clock: Mutex<Option<FrameClock>>,
+}
+
+impl SessionControl {
+    fn with_clock<T>(&self, act: impl FnOnce(&mut Option<FrameClock>) -> T) -> T {
+        act(&mut self.clock.lock().unwrap_or_else(PoisonError::into_inner))
+    }
 }
 
 /// 暂停时的兜底轮询间隔：resume()/stop() 会 unpark，正常用不到它。
@@ -70,6 +78,7 @@ impl RecordSession {
             paused: AtomicBool::new(false),
             backend: AtomicU8::new(0),
             ready: AtomicBool::new(false),
+            clock: Mutex::new(None),
         });
         let (sender, receiver) = mpsc::channel();
         let ctrl = control.clone();
@@ -192,6 +201,11 @@ impl RecordSession {
         }
     }
 
+    /// 不含暂停的录制时长，与帧的时间戳同一个时钟；还没开始抓时为 0
+    pub fn elapsed(&self) -> Duration {
+        self.control.with_clock(|clock| clock.as_ref().map_or(Duration::ZERO, |clock| clock.elapsed(Instant::now())))
+    }
+
     /// 录制中抓屏方式变化的原因，每条一行；没有变化时为空
     pub fn diagnostics(&self) -> String {
         self.notes.lock().unwrap_or_else(PoisonError::into_inner).join("\n")
@@ -234,20 +248,24 @@ fn session_thread(begin: Receiver<Begin>, ctrl: Arc<SessionControl>, prefer_dxgi
 /// 截屏循环（在录制线程运行）
 fn capture_loop(store: Arc<FrameStore>, ctrl: &SessionControl, mut source: FrameSource, fps: u32) {
     let mut encoders = Encoders::new(store, thread::current());
-    let mut clock = FrameClock::new(fps, Instant::now());
+    ctrl.with_clock(|clock| *clock = Some(FrameClock::new(fps, Instant::now())));
 
     while !ctrl.stop.load(Ordering::Acquire) {
         let now = Instant::now();
-        if ctrl.paused.load(Ordering::Acquire) {
-            clock.pause(now);
+        let paused = ctrl.paused.load(Ordering::Acquire);
+        let (left, elapsed) = ctrl.with_clock(|clock| {
+            let clock = clock.get_or_insert_with(|| FrameClock::new(fps, now));
+            if paused { clock.pause(now); } else { clock.resume(now); }
+            (clock.remaining(now), clock.elapsed(now))
+        });
+        if paused {
             thread::park_timeout(PAUSE_POLL);
             continue;
         }
-        clock.resume(now);
 
         // park 而不是 sleep：stop()/pause() 会 unpark，停止不必等满一个帧间隔。
         // park 可能提前返回，所以醒来后回到循环顶部重新检查。
-        if let Some(left) = clock.remaining(now).filter(|left| *left > Duration::from_micros(500)) {
+        if let Some(left) = left.filter(|left| *left > Duration::from_micros(500)) {
             thread::park_timeout(left);
             continue;
         }
@@ -256,15 +274,14 @@ fn capture_loop(store: Arc<FrameStore>, ctrl: &SessionControl, mut source: Frame
             thread::park_timeout(Duration::from_millis(5));
             continue;
         };
-        let elapsed_ms = clock.elapsed(now).as_millis() as u32;
         let grabbed = Arc::get_mut(&mut pixels).is_some_and(|bgra| source.grab(bgra));
         if grabbed {
             ctrl.backend.store(source.backend(), Ordering::Release);
-            encoders.submit(pixels, elapsed_ms);
+            encoders.submit(pixels, elapsed.as_millis() as u32);
         } else {
             encoders.return_buffer(pixels);
         }
-        clock.advance(Instant::now());
+        ctrl.with_clock(|clock| clock.as_mut().map(|clock| clock.advance(Instant::now())));
     }
 }
 
@@ -434,6 +451,29 @@ mod tests {
         let next_frame = wait_for_frames(&store, paused_count + 1, Duration::from_secs(3));
         session.stop();
         assert!(next_frame < PAUSE_POLL / 2, "first frame after resume took {next_frame:?}");
+    }
+
+    #[test]
+    fn the_session_clock_stops_while_paused_and_dates_the_frames() {
+        let store = small_store(20);
+        let mut session = RecordSession::prepare(false);
+        assert_eq!(session.elapsed(), Duration::ZERO);
+        session.begin(store.clone(), 0, 0, 64, 48, 20).unwrap();
+        wait_for_frames(&store, 3, Duration::from_secs(3));
+        session.pause();
+        thread::sleep(Duration::from_millis(50));
+        let held = session.elapsed();
+        assert!(held > Duration::ZERO);
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(session.elapsed(), held);
+        let before = store.frame_count();
+        session.resume();
+        wait_for_frames(&store, before + 2, Duration::from_secs(3));
+        session.stop();
+        let times = store.frame_timestamps();
+        assert!(times.windows(2).all(|pair| pair[0] < pair[1]), "{times:?}");
+        // 暂停的 300 毫秒不在时间戳里。
+        assert!(u128::from(times[before]) < held.as_millis() + 150, "{times:?}, held {held:?}");
     }
 
     #[test]

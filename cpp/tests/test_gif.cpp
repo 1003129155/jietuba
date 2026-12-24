@@ -499,7 +499,7 @@ private slots:
         RecordToolbar toolbar;
         PlaybackController playback;
         QRect placed;
-        playback.set_context(QRect(100, 100, 202, 122), &recorder, &toolbar, [&placed](QWidget *widget) { placed = widget->geometry(); });
+        playback.set_context(QRect(100, 100, 202, 122), &recorder, [&placed](QWidget *widget) { placed = widget->geometry(); });
         playback.start_playback(frames);
         QVERIFY(playback.is_active());
         QVERIFY(placed.isValid());

@@ -136,6 +136,13 @@ std::optional<std::pair<QByteArray, int>> FrameDecoder::try_next_frame() {
     return deliver(outcome, data, len, elapsed);
 }
 
+std::optional<std::pair<QByteArray, int>> FrameDecoder::newest_frame(int wanted) {
+    uint8_t *data = nullptr;
+    size_t len = 0, index = 0;
+    const int32_t outcome = jb_frame_decoder_newest_frame(handle_, static_cast<size_t>(std::max(0, wanted)), &data, &len, &index);
+    return deliver(outcome, data, len, static_cast<uint32_t>(index));
+}
+
 int FrameDecoder::buffered_count() const { return static_cast<int>(jb_frame_decoder_buffered_count(handle_)); }
 bool FrameDecoder::is_finished() const { return jb_frame_decoder_is_finished(handle_); }
 int FrameDecoder::total_frames() const { return static_cast<int>(jb_frame_decoder_total_frames(handle_)); }
@@ -173,6 +180,8 @@ QString RecordSession::backend() const {
     default: return {};
     }
 }
+
+int RecordSession::elapsed_ms() const { return static_cast<int>(jb_record_session_elapsed_ms(handle_)); }
 
 QString RecordSession::diagnostics() const {
     char text[4096] = {};

@@ -160,8 +160,7 @@ void GifRecordWindow::connect_record_toolbar() {
     connect(tb, &RecordToolbar::number_style_changed, this, [this](const QString &style) {
         NumberTool::apply_style_change(style, drawing_view_, drawing_view_->canvas_scene->undo_stack);
     });
-    // Captured frames update the elapsed time.
-    connect(recorder_, &FrameRecorder::frame_captured, this, &GifRecordWindow::on_record_frame_count);
+    connect(recorder_, &FrameRecorder::progress, tb, &RecordToolbar::set_elapsed);
     // The time limit runs the same stop as the stop button.
     connect(recorder_, &FrameRecorder::limit_reached, this, &GifRecordWindow::on_record_stop);
 }
@@ -299,12 +298,6 @@ void GifRecordWindow::on_mode_changed(const QString &mode) {
         recorder_->prepare();
     }
     reposition_current_toolbar();
-}
-
-void GifRecordWindow::on_record_frame_count(int count) {
-    const int fps = record_toolbar_->get_current_fps();
-    const double elapsed_s = fps > 0 ? static_cast<double>(count) / fps : 0;
-    record_toolbar_->set_elapsed(elapsed_s);
 }
 
 void GifRecordWindow::on_record_start() {
@@ -670,7 +663,7 @@ void GifRecordWindow::switch_to_playback(std::vector<FrameData> &frames) {
     drawing_view_->activate_tool("cursor");
     drawing_view_->hide();
 
-    playback_->set_context(rect_, recorder_, record_toolbar_, [this](QWidget *toolbar) { reposition_toolbar(toolbar); });
+    playback_->set_context(rect_, recorder_, [this](QWidget *toolbar) { reposition_toolbar(toolbar); });
     playback_->start_playback(frames);
     enter_state(AppState::PLAYBACK);
 }
@@ -723,7 +716,7 @@ void GifRecordWindow::close_all() {
     log_info(T("关闭 GIF 窗口"), "GIF");
 
     // Queued recorder signals must not reach a destroyed toolbar.
-    disconnect(recorder_, &FrameRecorder::frame_captured, nullptr, nullptr);
+    disconnect(recorder_, &FrameRecorder::progress, nullptr, nullptr);
     disconnect(recorder_, &FrameRecorder::limit_reached, nullptr, nullptr);
 
     for (QWidget *w : std::initializer_list<QWidget *>{overlay_, drawing_view_, record_toolbar_})

@@ -49,6 +49,27 @@ std::shared_ptr<gifrecorder::FrameStore> solid_store() {
     return store;
 }
 
+std::vector<FrameData> solid_frames() {
+    std::vector<FrameData> frames;
+    for (const int elapsed : ELAPSED) frames.push_back(FrameData{elapsed, W, H, {}, std::nullopt});
+    return frames;
+}
+
+// Frames of one colour captured at these times.
+std::pair<std::shared_ptr<gifrecorder::FrameStore>, std::vector<FrameData>> frames_captured_at(const std::vector<int> &times) {
+    auto store = std::make_shared<gifrecorder::FrameStore>(W, H, 60);
+    std::vector<FrameData> frames;
+    const QByteArray rgb(W * H * 3, '\x50');
+    for (const int time : times) {
+        char error[256] = {};
+        if (jb_frame_store_push_rgb(store->handle(), reinterpret_cast<const uint8_t *>(rgb.constData()), static_cast<size_t>(rgb.size()),
+                                    static_cast<uint32_t>(time), error, sizeof error) != 1)
+            qFatal("push_rgb: %s", error);
+        frames.push_back(FrameData{time, W, H, {}, std::nullopt});
+    }
+    return {store, frames};
+}
+
 bool near(const QColor &a, const QColor &b) {
     return std::abs(a.red() - b.red()) <= 8 && std::abs(a.green() - b.green()) <= 8 && std::abs(a.blue() - b.blue()) <= 8;
 }
@@ -78,9 +99,8 @@ private slots:
             asked_in.clear();
             FrameRecorder recorder;
             recorder.load_for_test(solid_store());
-            RecordToolbar toolbar;
             PlaybackController playback;
-            playback.set_context(QRect(100, 100, W + 2, H + 2), &recorder, &toolbar, [](QWidget *) {});
+            playback.set_context(QRect(100, 100, W + 2, H + 2), &recorder, [](QWidget *) {});
             playback.start_playback(recorder.frames());
             QSignalSpy closed(&playback, &PlaybackController::close_requested);
             QTimer picker;
@@ -190,9 +210,9 @@ private slots:
 
     void playbackShowsEveryFrameAtTheDisplaySize() {
         auto store = solid_store();
-        std::vector<FrameData> frames(static_cast<size_t>(COLORS.size()), FrameData{0, W, H, {}, std::nullopt});
+        auto frames = solid_frames();
         PlaybackEngine engine;
-        engine.load(&frames, 30, store);
+        engine.load(&frames, store);
         engine.set_display_size(8, 6);
         QSignalSpy shown(&engine, &PlaybackEngine::frame_ready);
         QSignalSpy finished(&engine, &PlaybackEngine::playback_finished);
@@ -206,11 +226,106 @@ private slots:
         QVERIFY(finished.count() == 1 || finished.wait(3000));
     }
 
+    // Frames left out while recording leave a longer gap, not a faster playback.
+    void playbackTakesAsLongAsTheRecording_data() {
+        QTest::addColumn<double>("speed");
+        QTest::addColumn<int>("expected");
+        QTest::newRow("normal") << 1.0 << 600;
+        QTest::newRow("double speed") << 2.0 << 300;
+    }
+
+    void playbackTakesAsLongAsTheRecording() {
+        QFETCH(double, speed);
+        QFETCH(int, expected);
+        auto [store, frames] = frames_captured_at({0, 40, 400, 440, 600});
+        PlaybackEngine engine;
+        engine.load(&frames, store);
+        engine.set_display_size(W, H);
+        engine.set_speed(speed);
+        QElapsedTimer clock;
+        QList<qint64> shown;
+        connect(&engine, &PlaybackEngine::frame_ready, this, [&](const QImage &, int) {
+            if (shown.isEmpty()) clock.start();
+            shown.append(clock.elapsed());
+        });
+        QSignalSpy finished(&engine, &PlaybackEngine::playback_finished);
+        engine.play();
+        QVERIFY(finished.wait(5000));
+        QVERIFY2(shown.last() >= expected - 5 && shown.last() < expected + 200, qPrintable(QString::number(shown.last())));
+    }
+
+    // A preview that cannot keep up leaves frames out instead of falling behind.
+    void playbackLeavesFramesOutWhenDrawingIsSlow() {
+        std::vector<int> times;
+        for (int i = 0; i < 60; ++i) times.push_back(i * 10);
+        auto [store, frames] = frames_captured_at(times);
+        PlaybackEngine engine;
+        engine.load(&frames, store);
+        engine.set_display_size(W, H);
+        QElapsedTimer clock;
+        QList<int> shown;
+        connect(&engine, &PlaybackEngine::frame_ready, this, [&](const QImage &, int index) {
+            if (shown.isEmpty()) clock.start();
+            shown.append(index);
+            QTest::qSleep(30);
+        });
+        QSignalSpy finished(&engine, &PlaybackEngine::playback_finished);
+        engine.play();
+        QVERIFY(finished.wait(5000));
+        // Every frame drawn would take 1800 ms.
+        QVERIFY2(clock.elapsed() < 1200, qPrintable(QString::number(clock.elapsed())));
+        QCOMPARE(shown.first(), 0);
+        QCOMPARE(shown.last(), 59);
+        QVERIFY2(shown.size() >= 12 && shown.size() < 45, qPrintable(QString::number(shown.size())));
+        QVERIFY(std::is_sorted(shown.begin(), shown.end()));
+    }
+
+    void pausingFromAFrameSignalHoldsAndSeekingShowsTheFrameAtOnce() {
+        auto [store, frames] = frames_captured_at({0, 20, 5000, 5020, 5040});
+        PlaybackEngine engine;
+        engine.load(&frames, store);
+        engine.set_display_size(W, H);
+        QSignalSpy shown(&engine, &PlaybackEngine::frame_ready);
+        const auto pause = connect(&engine, &PlaybackEngine::frame_changed, &engine, &PlaybackEngine::pause);
+        engine.play();
+        QCOMPARE(wait_for_frame(shown).second, 0);
+        QTest::qWait(100);
+        QVERIFY(shown.isEmpty());
+        disconnect(pause);
+        engine.play();
+        QCOMPARE(engine.state(), PlayState::PLAYING);
+        while (shown.size() < 1) QVERIFY(shown.wait(1000));
+        // Five seconds before the next frame is due, the seek does not wait for it.
+        shown.clear();
+        QSignalSpy finished(&engine, &PlaybackEngine::playback_finished);
+        engine.seek(3);
+        QVERIFY(finished.wait(1500));
+        QCOMPARE(shown.first().at(1).toInt(), 3);
+    }
+
+    void eachFrameGetsTheMouseOfItsOwnMoment() {
+        const auto at = [](int elapsed_ms, int x, int press = 0, int scroll = 0) { return CursorSample{elapsed_ms, CursorSnapshot{x, 0, press, true, scroll}}; };
+        // Between 100 and 400 frames were left out: the click and the wheel turn in there go to the frame at 400.
+        const auto cursors = cursors_at({0, 100, 400, 500}, {at(5, 1), at(50, 2), at(100, 3), at(200, 4, 1), at(300, 5, 0, -1), at(390, 6), at(450, 7)});
+        QCOMPARE(cursors.size(), size_t{4});
+        const auto check = [&](size_t frame, int x, int press, int scroll) {
+            QVERIFY(cursors[frame]);
+            QCOMPARE(cursors[frame]->x, x);
+            QCOMPARE(cursors[frame]->press, press);
+            QCOMPARE(cursors[frame]->scroll, scroll);
+        };
+        check(0, 1, 0, 0);
+        check(1, 3, 0, 0);
+        check(2, 6, 1, -1);
+        check(3, 7, 0, 0);
+        for (const auto &cursor : cursors_at({0, 100}, {})) QVERIFY(!cursor);
+    }
+
     void resizingWhilePausedKeepsTheFramesWhole() {
         auto store = solid_store();
-        std::vector<FrameData> frames(static_cast<size_t>(COLORS.size()), FrameData{0, W, H, {}, std::nullopt});
+        auto frames = solid_frames();
         PlaybackEngine engine;
-        engine.load(&frames, 30, store);
+        engine.load(&frames, store);
         engine.set_display_size(W, H);
         QSignalSpy shown(&engine, &PlaybackEngine::frame_ready);
         engine.play();

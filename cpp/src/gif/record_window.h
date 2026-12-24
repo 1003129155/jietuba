@@ -64,8 +64,6 @@ private:
     void on_drag_ended();
     void on_fps_changed(int fps);
     void on_mode_changed(const QString &mode);
-    // Shows the frame count as elapsed time.
-    void on_record_frame_count(int count);
     void on_record_start();
     void start_gif_recording();
     // stop_async waits for the capture thread in the background, then playback starts.
