@@ -6341,6 +6341,23 @@ private slots:
         QVERIFY(card->edit->width() - card->edit->textMargins().right() <= button.left() + dialog_scaled(8));
     }
 
+    void destroyingTheOpenWindowLeavesItsFieldFirst() {
+        QList<bool> whole;
+        {
+            SettingsDialog dialog(config_, config_->get_hotkey());
+            dialog.show();
+            dialog.activateWindow();
+            QVERIFY(QTest::qWaitForWindowActive(&dialog));
+            dialog.on_nav_changed(14, "saving");
+            dialog.build_all_pages();
+            auto *edit = dialog.attr<FileNameCard>("filename_card_0")->edit;
+            edit->setFocus();
+            QTRY_VERIFY(edit->hasFocus());
+            connect(edit, &QLineEdit::editingFinished, edit, [edit, &whole] { whole << (qobject_cast<SettingsDialog *>(edit->window()) != nullptr); });
+        }
+        QCOMPARE(whole, QList<bool>{true});
+    }
+
     // Each example ends as the files of that feature do; those of images follow the chosen format.
     void fileNameExamplesFollowTheFormat() {
         QSettings settings(dir_.filePath("name-example.ini"), QSettings::IniFormat);
