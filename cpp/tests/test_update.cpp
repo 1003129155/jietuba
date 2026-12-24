@@ -808,11 +808,15 @@ private slots:
         const QString requests = directory(cache_, "requests", {{QString(32, 'c') + ".json", "{}"}, {"user.json", "keep"}}, true);
         const QString recent_stage = directory(cache_, QString(32, 'd'), {{"app.exe", "recent"}});
         const QString backup = directory(QDir(cache_).filePath("../.jietuba-update"), QString(32, 'e'), {{"backup.exe", "backup"}}, true);
+        const QString old_part = QDir(cache_).filePath(QString(64, 'a') + ".part"), recent_part = QDir(cache_).filePath(QString(64, 'b') + ".part");
+        directory(cache_, ".", {{QFileInfo(old_part).fileName(), "old"}, {QFileInfo(recent_part).fileName(), "recent"}});
+        make_old(old_part);
         update_cache::begin_session();
         QVERIFY(!QFileInfo::exists(old_stage) && !QFileInfo::exists(old_helper));
         QVERIFY(!QFileInfo::exists(QDir(requests).filePath(QString(32, 'c') + ".json")));
         QVERIFY(QFileInfo::exists(QDir(requests).filePath("user.json")));
         QVERIFY(QFileInfo::exists(recent_stage) && QFileInfo::exists(backup));
+        QVERIFY(!QFileInfo::exists(old_part) && QFileInfo::exists(recent_part));
     }
 
     void liveApplicationSessionPreventsSweep() {

@@ -182,7 +182,6 @@ void ModelDownload::cancel() { runner_->cancel(); }
 void ModelDownload::shutdown() {
     runner_->shutdown();
     remove_request();
-    if (!catalog_id_.isEmpty()) QDir(QDir(ppocr_models::models_root()).filePath(".download-" + catalog_id_)).removeRecursively();
 }
 
 void ModelDownload::on_event(const QString &event, const QString &, const QJsonObject &data) {

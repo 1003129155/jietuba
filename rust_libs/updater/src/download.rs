@@ -2,10 +2,11 @@ use crate::{
     contract::{self, AppVariant, Arch, DownloadArtifact, Release},
     fail, manifest, Result,
 };
+use reqwest::{header::RANGE, StatusCode};
 use serde_json::Value;
 use std::{
     fs,
-    io::Write,
+    io::{Seek, SeekFrom, Write},
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
@@ -108,7 +109,7 @@ pub fn parse_release(data: &Value, arch: Arch, variant: AppVariant) -> Result<Re
 const STALL: Duration = Duration::from_secs(30);
 #[cfg(test)]
 const STALL: Duration = Duration::from_secs(1);
-/// 一个文件最多下这么久；太慢的源重试也一样，直接换下一个。
+/// 一个文件在一个源上最多下这么久，太慢就换下一个。
 #[cfg(not(test))]
 const FILE_LIMIT: Duration = Duration::from_secs(900);
 #[cfg(test)]
@@ -272,14 +273,15 @@ async fn mirrored_release(client: &reqwest::Client, mirror: &Host<'_>, keys: &st
         published_at: Some(manifest.published_at.clone()),
     })
 }
-/// 按签过名的清单下载发布包。
-pub async fn download_package(release: &Release, destination: &Path, flag: &AtomicBool, progress: impl FnMut(u64, Option<u64>, &str) -> Result<()>) -> Result<()> {
-    package_from(&HOSTS, manifest::RELEASE_KEYS, release, destination, flag, progress).await
+/// 按签过名的清单下载发布包。没下完的部分按内容的哈希存在 `store` 里，下次接着下。
+pub async fn download_package(release: &Release, store: &Path, destination: &Path, flag: &AtomicBool, progress: impl FnMut(u64, Option<u64>, &str) -> Result<()>) -> Result<()> {
+    package_from(&HOSTS, manifest::RELEASE_KEYS, release, store, destination, flag, progress).await
 }
 async fn package_from(
     hosts: &[Host<'_>],
     keys: &str,
     release: &Release,
+    store: &Path,
     destination: &Path,
     flag: &AtomicBool,
     progress: impl FnMut(u64, Option<u64>, &str) -> Result<()>,
@@ -303,7 +305,15 @@ async fn package_from(
         // 刚才没拿到清单的站点放到最后，不必先等它再失败几次。
         let urls: Vec<_> = hosts[i..].iter().chain(&hosts[..i]).map(|h| h.file(tag, &package.name)).collect();
         let expected = Expected { size: package.size, sha256: &package.sha256 };
-        return download_file(&urls, destination, flag, expected, ATTEMPTS, progress).await.map(|_| ());
+        // 用时改名搬走，同时运行的两个更新器不会写同一个文件。
+        let partial = destination.with_extension("part");
+        let kept = store.join(format!("{}.part", package.sha256));
+        let _ = fs::rename(&kept, &partial);
+        let result = download_file(&urls, destination, flag, expected, ATTEMPTS, progress).await;
+        if result.is_err() {
+            let _ = fs::rename(&partial, &kept);
+        }
+        return result.map(|_| ());
     }
     Err(last_error.unwrap())
 }
@@ -314,7 +324,15 @@ pub struct Expected<'a> {
     pub size: u64,
     pub sha256: &'a str,
 }
+/// 断线前多下了这么多就算有进展，不计入连续失败。
+#[cfg(not(test))]
+const HEADWAY: u64 = 1024 * 1024;
+#[cfg(test)]
+const HEADWAY: u64 = 4;
 /// 依次试每个地址，各连续失败 `attempts` 次才换下一个。返回下载成功的那个地址。
+///
+/// 断线后从已有的部分接着下，换了源也一样：最后按 `expected` 核对，不必先确认两个源是同一份文件。
+/// 失败或取消时，没下完的部分留在 `destination` 旁的 `.part` 里。
 pub async fn download_file(
     urls: &[String],
     destination: &Path,
@@ -328,60 +346,132 @@ pub async fn download_file(
     }
     let client = client()?;
     let partial = destination.with_extension("part");
+    let length = || fs::metadata(&partial).map_or(0, |meta| meta.len());
     let mut last_error = crate::Error {
         code: "network",
         message: "下载失败".into(),
     };
+    let mut wrong_file_seen = false;
     for url in urls {
         contract::validate_url(url)?;
-        for attempt in 0..attempts {
-            let started = Instant::now();
-            let result = async {
-                if flag.load(Ordering::Acquire) { return fail("cancelled", "下载已取消"); }
-                let mut response = tokio::select! { r = client.get(url).send() => r.map_err(network)?.error_for_status().map_err(network)?, _ = cancelled(flag) => return fail("cancelled", "下载已取消") };
-                if response.content_length().is_some_and(|n| n != expected.size) { return fail("size", "下载源的文件大小不符"); }
-                let total = Some(expected.size);
-                let mut output = fs::OpenOptions::new().write(true).create_new(true).open(&partial)?;
-                let mut received = 0; let mut last = Instant::now(); progress(0, total, url)?;
-                loop {
-                    let chunk = tokio::select! { r = response.chunk() => r.map_err(network)?, _ = cancelled(flag) => return fail("cancelled", "下载已取消") };
-                    let Some(chunk) = chunk else { break; };
-                    received += chunk.len() as u64;
-                    // 没声明长度的响应开始前没法比大小，超出清单就不必收完。
-                    if received > expected.size { return fail("size", "下载源的文件大小不符"); }
-                    output.write_all(&chunk)?;
-                    if last.elapsed() >= Duration::from_millis(100) { progress(received, total, url)?; last = Instant::now(); }
+        let started = Instant::now();
+        let mut failures = 0;
+        let mut restarted = false;
+        loop {
+            let kept = length();
+            let limit = FILE_LIMIT.saturating_sub(started.elapsed());
+            let error = match transfer(&client, url, &partial, limit, flag, expected, &mut progress).await {
+                Ok(()) => {
+                    crate::platform::durable_rename(&partial, destination)?;
+                    return Ok(url.clone());
                 }
-                output.sync_all()?; drop(output);
-                if received != expected.size { return fail("size", "下载源的文件大小不符"); }
-                if crate::hash_file(&partial)? != expected.sha256 { return fail("hash", "下载源的文件校验失败"); }
-                progress(received, total, url)?;
-                crate::platform::durable_rename(&partial, destination)
-            }.await;
-            match result {
-                Ok(()) => return Ok(url.clone()),
-                Err(e) => {
-                    let _ = fs::remove_file(&partial);
-                    if e.code == "cancelled" || e.code == "protocol" {
-                        return Err(e);
-                    }
-                    let content_error = |e: &crate::Error| e.code == "size" || e.code == "hash";
-                    let wrong_content = content_error(&e);
-                    // 有源给了不对的文件时报这个，不被后面的网络错误盖掉。
-                    if wrong_content || !content_error(&last_error) {
-                        last_error = e;
-                    }
-                    if wrong_content || started.elapsed() >= FILE_LIMIT {
-                        break;
-                    }
-                }
+                Err(e) => e,
+            };
+            if error.code == "hash" || length() == 0 {
+                let _ = fs::remove_file(&partial);
             }
-            if attempt + 1 < attempts {
-                pause(attempt, flag).await?;
+            if error.code == "cancelled" || error.code == "protocol" {
+                return Err(error);
             }
+            // 接着下的文件对不上，错的可能是以前那部分，从头再下一次才算这个源的。
+            let restart = error.code == "hash" && kept > 0 && !restarted;
+            let wrong_file = (error.code == "size" || error.code == "hash") && !restart;
+            // 有源给了不对的文件时报这个，不被后面的网络错误盖掉。
+            if wrong_file || !wrong_file_seen {
+                last_error = error;
+                wrong_file_seen = wrong_file;
+            }
+            if wrong_file || started.elapsed() >= FILE_LIMIT {
+                break;
+            }
+            if restart {
+                restarted = true;
+                continue;
+            }
+            failures = if length() >= kept + HEADWAY { 1 } else { failures + 1 };
+            if failures >= attempts {
+                break;
+            }
+            pause(failures - 1, flag).await?;
         }
     }
     Err(last_error)
+}
+/// 从 `partial` 的末尾接着下完并核对。响应的内容不对时撤掉这次写入的部分。
+async fn transfer(
+    client: &reqwest::Client,
+    url: &str,
+    partial: &Path,
+    limit: Duration,
+    flag: &AtomicBool,
+    expected: Expected<'_>,
+    progress: &mut impl FnMut(u64, Option<u64>, &str) -> Result<()>,
+) -> Result<()> {
+    let mut output = fs::OpenOptions::new().create(true).truncate(false).write(true).open(partial)?;
+    let kept = output.seek(SeekFrom::End(0))?;
+    if kept < expected.size {
+        let received = receive(client, url, &mut output, kept, limit, flag, expected.size, progress).await;
+        if received.as_ref().is_err_and(|e| e.code == "size") {
+            output.set_len(kept)?;
+        }
+        received?;
+        output.sync_all()?;
+    }
+    drop(output);
+    if crate::hash_file(partial)? != expected.sha256 {
+        return fail("hash", "下载源的文件校验失败");
+    }
+    progress(expected.size, Some(expected.size), url)
+}
+#[allow(clippy::too_many_arguments)]
+async fn receive(
+    client: &reqwest::Client,
+    url: &str,
+    output: &mut fs::File,
+    kept: u64,
+    limit: Duration,
+    flag: &AtomicBool,
+    size: u64,
+    progress: &mut impl FnMut(u64, Option<u64>, &str) -> Result<()>,
+) -> Result<()> {
+    const WRONG_SIZE: &str = "下载源的文件大小不符";
+    let mut request = client.get(url).timeout(limit);
+    if kept > 0 {
+        request = request.header(RANGE, format!("bytes={kept}-"));
+    }
+    let mut response = tokio::select! {
+        r = request.send() => r.map_err(network)?.error_for_status().map_err(network)?,
+        _ = cancelled(flag) => return fail("cancelled", "下载已取消"),
+    };
+    // 不支持续传的源回 200，从头发整个文件，已有的部分收下但不写。
+    let mut received = if response.status() == StatusCode::PARTIAL_CONTENT { kept } else { 0 };
+    if response.content_length().is_some_and(|n| received + n != size) {
+        return fail("size", WRONG_SIZE);
+    }
+    progress(received, Some(size), url)?;
+    let mut last = Instant::now();
+    loop {
+        let chunk = tokio::select! {
+            r = response.chunk() => r.map_err(network)?,
+            _ = cancelled(flag) => return fail("cancelled", "下载已取消"),
+        };
+        let Some(chunk) = chunk else { break };
+        let skip = kept.saturating_sub(received).min(chunk.len() as u64);
+        received += chunk.len() as u64;
+        // 没声明长度的响应开始前没法比大小，超出清单就不必收完。
+        if received > size {
+            return fail("size", WRONG_SIZE);
+        }
+        output.write_all(&chunk[skip as usize..])?;
+        if last.elapsed() >= Duration::from_millis(100) {
+            progress(received, Some(size), url)?;
+            last = Instant::now();
+        }
+    }
+    if received != size {
+        return fail("size", WRONG_SIZE);
+    }
+    Ok(())
 }
 
 /// 本机假下载源：每个路径回一种固定响应，并记下各路径被请求的次数。
@@ -404,17 +494,22 @@ pub(crate) mod fake_source {
         Stall { declared: usize, sent: Vec<u8> },
         /// 200，分块传输不声明长度，发出 `sent` 后不再发送也不结束。
         Unsized(Vec<u8>),
+        /// 不声明长度，正常发完。
+        Page(Vec<u8>),
         /// 200，每 200 毫秒发一个字节。
         Drip(Vec<u8>),
         /// 200，分 10 份发，每份等 600 毫秒。
         Slow(Vec<u8>),
         /// 前几次请求回 503，之后正常。
         FailFirst(usize, Vec<u8>),
+        /// 支持续传，每次发出这么多字节就断开。其余几种都不支持，总是从头发。
+        Ranged(Vec<u8>, usize),
     }
 
     pub struct Source {
         base: String,
         hits: Arc<Mutex<HashMap<String, usize>>>,
+        ranges: Arc<Mutex<Vec<(String, String)>>>,
     }
 
     impl Source {
@@ -425,10 +520,12 @@ pub(crate) mod fake_source {
             let routes: Arc<HashMap<String, Reply>> = Arc::new(routes.into_iter().map(|(p, r)| (p.to_string(), r)).collect());
             let hits = Arc::new(Mutex::new(HashMap::new()));
             let counter = hits.clone();
+            let ranges = Arc::new(Mutex::new(Vec::new()));
+            let seen = ranges.clone();
             thread::spawn(move || {
                 for stream in listener.incoming() {
                     let Ok(mut stream) = stream else { continue };
-                    let (routes, counter) = (routes.clone(), counter.clone());
+                    let (routes, counter, seen) = (routes.clone(), counter.clone(), seen.clone());
                     thread::spawn(move || {
                         let mut request = Vec::new();
                         let mut buf = [0u8; 1024];
@@ -445,6 +542,9 @@ pub(crate) mod fake_source {
                             *hits += 1;
                             *hits
                         };
+                        let text = String::from_utf8_lossy(&request).to_lowercase();
+                        let range = text.lines().find_map(|line| line.strip_prefix("range: ")).unwrap_or("").to_string();
+                        seen.lock().unwrap().push((path.clone(), range.clone()));
                         let head = |len: usize| format!("HTTP/1.1 200 OK\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n");
                         let _ = match routes.get(&path).cloned() {
                             Some(Reply::Body(body)) => stream.write_all(head(body.len()).as_bytes()).and_then(|_| stream.write_all(&body)),
@@ -460,6 +560,10 @@ pub(crate) mod fake_source {
                                 thread::sleep(Duration::from_secs(3));
                                 sent
                             }
+                            Some(Reply::Page(body)) => {
+                                let head = format!("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n{:x}\r\n", body.len());
+                                [head.as_bytes(), &body, b"\r\n0\r\n\r\n"].iter().try_for_each(|part| stream.write_all(part))
+                            }
                             Some(Reply::Drip(body)) => stream.write_all(head(body.len()).as_bytes()).and_then(|_| {
                                 body.iter().try_for_each(|byte| {
                                     thread::sleep(Duration::from_millis(200));
@@ -472,6 +576,15 @@ pub(crate) mod fake_source {
                                     stream.write_all(part)
                                 })
                             }),
+                            Some(Reply::Ranged(body, each)) => {
+                                let from: usize = range.strip_prefix("bytes=").map_or(0, |r| r.trim_end_matches('-').parse().unwrap());
+                                let head = match from {
+                                    0 => head(body.len()),
+                                    _ => format!("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {from}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len() - 1, body.len(), body.len() - from),
+                                };
+                                let end = body.len().min(from.saturating_add(each));
+                                stream.write_all(head.as_bytes()).and_then(|_| stream.write_all(&body[from..end]))
+                            }
                             Some(Reply::FailFirst(failures, _)) if hit <= failures => {
                                 stream.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                             }
@@ -481,11 +594,16 @@ pub(crate) mod fake_source {
                     });
                 }
             });
-            Self { base, hits }
+            Self { base, hits, ranges }
         }
 
         pub fn url(&self, path: &str) -> String {
             format!("{}{path}", self.base)
+        }
+
+        /// 这个路径历次请求的 Range 头，没带的为空。
+        pub fn ranges(&self, path: &str) -> Vec<String> {
+            self.ranges.lock().unwrap().iter().filter(|(p, _)| p == path).map(|(_, range)| range.clone()).collect()
         }
 
         pub fn hits(&self, path: &str) -> usize {
@@ -595,6 +713,127 @@ mod source_fallback_tests {
 }
 
 #[cfg(test)]
+mod resume_tests {
+    use super::fake_source::{block_on, sha256, Reply, Source};
+    use super::source_fallback_tests::temp_dir;
+    use super::*;
+    use std::path::PathBuf;
+
+    const CONTENT: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+
+    struct Attempt {
+        dir: PathBuf,
+        attempts: u32,
+        /// 收到这么多字节时取消。
+        cancel_at: u64,
+    }
+    impl Attempt {
+        fn new(name: &str) -> Self {
+            Self { dir: temp_dir(&format!("resume-{name}")), attempts: 2, cancel_at: u64::MAX }
+        }
+        fn kept(self, kept: &[u8]) -> Self {
+            fs::write(self.part(), kept).unwrap();
+            self
+        }
+        fn attempts(mut self, attempts: u32) -> Self {
+            self.attempts = attempts;
+            self
+        }
+        fn part(&self) -> PathBuf {
+            self.dir.join("file.part")
+        }
+        /// 返回历次报告的进度。
+        fn run(&self, source: &Source, paths: &[&str]) -> Result<Vec<u64>> {
+            let urls: Vec<_> = paths.iter().map(|path| source.url(path)).collect();
+            let hash = sha256(CONTENT);
+            let expected = Expected { size: CONTENT.len() as u64, sha256: &hash };
+            let flag = AtomicBool::new(false);
+            let mut seen = Vec::new();
+            let target = self.dir.join("file.bin");
+            let result = block_on(download_file(&urls, &target, &flag, expected, self.attempts, |received, _, _| {
+                seen.push(received);
+                if received >= self.cancel_at {
+                    flag.store(true, Ordering::Release);
+                }
+                Ok(())
+            }));
+            if result.is_ok() {
+                assert_eq!(fs::read(&target).unwrap(), CONTENT);
+                assert!(!self.part().exists());
+            }
+            result.map(|_| seen)
+        }
+    }
+    impl Drop for Attempt {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    #[test]
+    fn a_source_that_keeps_dropping_is_followed_as_long_as_it_gets_ahead() {
+        let source = Source::start(vec![("/a", Reply::Ranged(CONTENT.to_vec(), 10)), ("/b", Reply::Body(CONTENT.to_vec()))]);
+        let seen = Attempt::new("dropping").run(&source, &["/a", "/b"]).unwrap();
+        assert_eq!(source.ranges("/a"), ["", "bytes=10-", "bytes=20-", "bytes=30-"]);
+        assert_eq!(source.hits("/b"), 0);
+        assert!(seen.is_sorted(), "{seen:?}");
+    }
+
+    #[test]
+    fn the_next_source_goes_on_where_the_last_one_gave_up() {
+        let source = Source::start(vec![("/a", Reply::Ranged(CONTENT.to_vec(), 1)), ("/b", Reply::Ranged(CONTENT.to_vec(), usize::MAX))]);
+        Attempt::new("next-source").attempts(3).run(&source, &["/a", "/b"]).unwrap();
+        assert_eq!(source.ranges("/a"), ["", "bytes=1-", "bytes=2-"]);
+        assert_eq!(source.ranges("/b"), ["bytes=3-"]);
+    }
+
+    #[test]
+    fn a_source_that_cannot_resume_sends_everything_again() {
+        let source = Source::start(vec![("/a", Reply::Body(CONTENT.to_vec()))]);
+        let seen = Attempt::new("whole").kept(b"0123456789").run(&source, &["/a"]).unwrap();
+        assert_eq!(source.ranges("/a"), ["bytes=10-"]);
+        // 进度跟着重新接收的字节走，不停在原处。
+        assert_eq!((seen[0], *seen.last().unwrap()), (0, CONTENT.len() as u64));
+    }
+
+    #[test]
+    fn a_wrong_page_does_not_spoil_what_was_kept() {
+        let source = Source::start(vec![
+            ("/page", Reply::Body(b"<html>busy</html>".to_vec())),
+            ("/short", Reply::Page(vec![b'x'; CONTENT.len() - 1])),
+            ("/endless", Reply::Unsized(vec![b'x'; CONTENT.len() + 1])),
+            ("/good", Reply::Ranged(CONTENT.to_vec(), usize::MAX)),
+        ]);
+        Attempt::new("page").kept(b"0123456789").run(&source, &["/page", "/short", "/endless", "/good"]).unwrap();
+        assert_eq!(source.ranges("/good"), ["bytes=10-"]);
+    }
+
+    #[test]
+    fn what_was_kept_is_dropped_when_the_whole_does_not_match() {
+        let source = Source::start(vec![("/good", Reply::Ranged(CONTENT.to_vec(), usize::MAX)), ("/bad", Reply::Ranged(vec![b'x'; CONTENT.len()], usize::MAX))]);
+        for (name, kept) in [("damaged", &b"01234x6789"[..]), ("complete", &[b'y'; CONTENT.len()]), ("too-long", &[b'y'; CONTENT.len() + 5])] {
+            Attempt::new(name).kept(kept).attempts(1).run(&source, &["/good"]).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+        assert_eq!(source.ranges("/good"), ["bytes=10-", "", "", ""]);
+        // 从头下的还是不对，就是这个源的问题，不再试。
+        let attempt = Attempt::new("bad").kept(b"0123456789").attempts(5);
+        assert_eq!(attempt.run(&source, &["/bad"]).unwrap_err().code, "hash");
+        assert_eq!(source.ranges("/bad"), ["bytes=10-", ""]);
+        assert!(!attempt.part().exists());
+    }
+
+    #[test]
+    fn a_cancelled_download_keeps_what_arrived() {
+        let source = Source::start(vec![("/a", Reply::Drip(CONTENT.to_vec()))]);
+        let mut attempt = Attempt::new("cancelled");
+        attempt.cancel_at = 2;
+        assert_eq!(attempt.run(&source, &["/a"]).unwrap_err().code, "cancelled");
+        let kept = fs::read(attempt.part()).unwrap();
+        assert!(kept.len() >= 2 && CONTENT.starts_with(&kept));
+    }
+}
+
+#[cfg(test)]
 mod release_host_tests {
     use super::fake_source::{block_on, sha256, Reply, Source};
     use super::source_fallback_tests::temp_dir;
@@ -647,12 +886,20 @@ mod release_host_tests {
             block_on(latest_from(&self.hosts(), &public_key(1), Arch::X64, AppVariant::Lite, &AtomicBool::new(false)))
         }
         fn package(&self, name: &str) -> Result<Vec<u8>> {
+            let store = temp_dir(name);
+            let result = self.package_in(&store);
+            // 内容不对或一个字节都没下到时，不留任何东西。
+            assert_eq!(fs::read_dir(&store).unwrap().count(), 0);
+            let _ = fs::remove_dir_all(&store);
+            result
+        }
+        fn package_in(&self, store: &Path) -> Result<Vec<u8>> {
             let release = parse_release(&serde_json::from_slice(&github_page()).unwrap(), Arch::X64, AppVariant::Lite).unwrap();
-            let dir = temp_dir(name);
+            let dir = store.join("stage");
+            fs::create_dir(&dir).unwrap();
             let target = dir.join("package.zip");
-            let result = block_on(package_from(&self.hosts(), &public_key(1), &release, &target, &AtomicBool::new(false), |_, _, _| Ok(())));
+            let result = block_on(package_from(&self.hosts(), &public_key(1), &release, store, &target, &AtomicBool::new(false), |_, _, _| Ok(())));
             let content = fs::read(&target);
-            // 失败时不能留下任何东西。
             assert_eq!(result.is_ok(), content.is_ok());
             assert_eq!(fs::read_dir(&dir).unwrap().count(), usize::from(result.is_ok()));
             let _ = fs::remove_dir_all(&dir);
@@ -714,6 +961,20 @@ mod release_host_tests {
         let hosts = Hosts::start(vec![("/github/manifest", Reply::Body(signed(TAG, 1))), ("/gitee/package", Reply::Body(CONTENT.to_vec()))]);
         assert_eq!(hosts.package("partial").unwrap(), CONTENT);
         assert_eq!(hosts.hits(["/github/package", "/gitee/package", "/gitee/manifest"]), [3, 1, 0]);
+    }
+
+    #[test]
+    fn the_next_update_goes_on_with_the_unfinished_package() {
+        let store = temp_dir("unfinished");
+        let dropping = Hosts::start(vec![("/github/manifest", Reply::Body(signed(TAG, 1))), ("/github/package", Reply::Ranged(CONTENT.to_vec(), 1))]);
+        assert_eq!(dropping.package_in(&store).unwrap_err().code, "network");
+        let kept = store.join(format!("{}.part", sha256(CONTENT)));
+        assert_eq!(fs::read(&kept).unwrap(), &CONTENT[..3]);
+        let good = Hosts::start(vec![("/github/manifest", Reply::Body(signed(TAG, 1))), ("/github/package", Reply::Ranged(CONTENT.to_vec(), usize::MAX))]);
+        assert_eq!(good.package_in(&store).unwrap(), CONTENT);
+        assert_eq!(good.source.ranges(&Hosts::path("/github/package")), ["bytes=3-"]);
+        assert_eq!(fs::read_dir(&store).unwrap().count(), 0);
+        let _ = fs::remove_dir_all(&store);
     }
 
     #[test]

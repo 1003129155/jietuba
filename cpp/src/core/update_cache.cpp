@@ -77,6 +77,11 @@ void sweep(const QString &root) {
             protected_ids.insert(QFileInfo(QFileInfo(staged.toString()).absolutePath()).fileName());
         }
     }
+    // Unfinished packages wait here for the next download to go on with them.
+    for (const auto &entry : entries(root)) {
+        const QString path = entry.absoluteFilePath();
+        if (entry.suffix() == "part" && plain(path) && mtime(path) < cutoff) QFile::remove(path);
+    }
     for (const QString &parent : {root, child(root, "helpers"), child(root, "requests")}) {
         if (!QFileInfo::exists(parent) || !plain(parent, true)) continue;
         const bool requests = QFileInfo(parent).fileName() == "requests" && parent != root;

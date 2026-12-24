@@ -459,19 +459,17 @@ private slots:
         QVERIFY(!downloads_->busy());
     }
 
-    void shutdownCancelsAndCleansOnlyTheCurrentStaging() {
+    void shutdownCancelsAndKeepsWhatArrived() {
         auto *runner = new FakeRunner;
         runner->setParent(downloads_->download());
         downloads_->download()->set_runner(runner);
         QVERIFY(downloads_->start("ppocr-v6-tiny"));
         const QString request_path = runner->started.second.at(runner->started.second.indexOf("--model-file") + 1);
         write_file(QDir(root_).filePath(".download-ppocr-v6-tiny/file.part"), 1);
-        write_file(QDir(root_).filePath(".download-other/file.part"), 1);
         downloads_->shutdown();
         QVERIFY(runner->cancelled && !downloads_->busy());
         QVERIFY(!QFileInfo::exists(request_path));
-        QVERIFY(!QDir(root_).exists(".download-ppocr-v6-tiny"));
-        QVERIFY(QDir(root_).exists(".download-other"));
+        QVERIFY(QFileInfo::exists(QDir(root_).filePath(".download-ppocr-v6-tiny/file.part")));
         QVERIFY(!downloads_->start(ModelDownload::RUNTIME));
     }
 

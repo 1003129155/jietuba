@@ -353,7 +353,7 @@ bool PreloadManager::seed_bundled_runtime() {
 }
 
 bool PreloadManager::apply_ocr_engine_setting() {
-    // No download runs yet at startup, so leftovers of unfinished ones can go.
+    // No download runs yet at startup, so what was left unfinished long ago can go.
     ppocr_models::clean_staging();
     set_ppocr_model(config_->get_ppocr_model());
     set_ocr_engine(config_->get_ocr_engine());

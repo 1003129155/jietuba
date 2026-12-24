@@ -7,6 +7,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -442,14 +443,24 @@ pub fn remove(root: &Path, id: &str) -> Result<(), String> {
     fs::remove_dir_all(&dir).map_err(|e| format!("删除模型失败: {e}"))
 }
 
-/// 删掉上次没做完的下载和添加留下的临时目录。只在没有下载进行时调用（启动时）。
+/// 没下完的模型留这么久，期间再下载会接着下。
+const KEEP_UNFINISHED: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+fn recently_written(dir: &Path) -> bool {
+    let files = fs::read_dir(dir).into_iter().flatten().flatten();
+    let written = files.filter_map(|file| file.metadata().ok()?.modified().ok());
+    written.max().is_some_and(|time| time.elapsed().map_or(true, |age| age < KEEP_UNFINISHED))
+}
+
+/// 删掉上次没做完的添加和过期的下载留下的临时目录。只在没有下载进行时调用（启动时）。
 pub fn clean_staging(root: &Path) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
     };
     for entry in entries.filter_map(|e| e.ok()) {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if entry.file_type().is_ok_and(|t| t.is_dir()) && STAGING_PREFIXES.iter().any(|p| name.starts_with(p)) {
+        let unfinished = name.starts_with(".download-") && recently_written(&entry.path());
+        if entry.file_type().is_ok_and(|t| t.is_dir()) && STAGING_PREFIXES.iter().any(|p| name.starts_with(p)) && !unfinished {
             let _ = fs::remove_dir_all(entry.path());
         }
     }
@@ -809,15 +820,20 @@ mod tests {
     }
 
     #[test]
-    fn clean_staging_keeps_models() {
+    fn clean_staging_keeps_models_and_recent_downloads() {
         let t = TempDir::new("clean");
         let root = &t.0;
-        for dir in [".download-a", ".import-b", "keep", ".other"] {
-            write(&root.join(dir).join("f"), b"x");
+        for dir in [".download-old", ".download-new", ".import-b", "keep", ".other"] {
+            write(&root.join(dir).join("f.part"), b"x");
+        }
+        fs::create_dir(root.join(".download-empty")).unwrap();
+        for dir in [".download-old", "keep"] {
+            let file = fs::File::options().write(true).open(root.join(dir).join("f.part")).unwrap();
+            file.set_modified(std::time::SystemTime::now() - KEEP_UNFINISHED - Duration::from_secs(60)).unwrap();
         }
         clean_staging(root);
-        assert!(!root.join(".download-a").exists() && !root.join(".import-b").exists());
-        assert!(root.join("keep").exists() && root.join(".other").exists());
+        assert!([".download-old", ".download-empty", ".import-b"].iter().all(|dir| !root.join(dir).exists()));
+        assert!([".download-new", "keep", ".other"].iter().all(|dir| root.join(dir).exists()));
     }
 
     /// 用仓库根目录 `models/` 里的默认模型跑真实加载；静态链接 ONNX Runtime 时才跑得了。
