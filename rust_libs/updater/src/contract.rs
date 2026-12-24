@@ -74,13 +74,6 @@ pub struct DownloadArtifact {
     pub size: Option<u64>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct ModelArtifact {
-    pub model_id: String,
-    pub version: String,
-    pub format: String,
-    pub artifact: DownloadArtifact,
-}
-#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Release {
     pub tag_name: String,
     pub title: String,
@@ -93,15 +86,6 @@ pub struct Release {
     /// installing a release on its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published_at: Option<String>,
-}
-pub trait ReleaseSource {
-    fn candidates(&self, release: &Release) -> Result<Vec<String>>;
-}
-pub struct GitHubSource;
-impl ReleaseSource for GitHubSource {
-    fn candidates(&self, release: &Release) -> Result<Vec<String>> {
-        Ok(release.artifact.urls.clone())
-    }
 }
 pub fn validate_url(url: &str) -> Result<()> {
     let parsed = reqwest::Url::parse(url).map_err(|_| crate::Error {

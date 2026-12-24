@@ -2,7 +2,15 @@
 
 支持 Windows x64 / ARM64，按主程序通过 `--variant` 报告的版本类型选择 GitHub Release ZIP：`full` 取完整版包里的 `jietuba_pp.exe`，`lite` 取轻量版包里的 `jietuba_lite.exe`。只提取对应 EXE 并原地替换当前主程序，主程序改过文件名也照常更新；不修改配置、剪贴板历史、模型或其他文件。
 版本类型由打包脚本写入程序内的 `updater/app_variant.txt`。缺少对应下载包时停止更新，不切换版本类型。
-校验 ZIP 可读、根目录 EXE 唯一、PE 格式有效且匹配已安装应用的架构；不要求上游提供清单、签名或哈希附件。
+校验 ZIP 可读、根目录 EXE 唯一、PE 格式有效且匹配已安装应用的架构。
+
+## 发布清单与下载源
+
+每个发布带一个 `jietuba-update.json`，写明版本号、更新说明和各个包的大小、SHA-256，由发布流程（`scripts/sign_update.py`）用 Ed25519 私钥签名。更新器用编进程序的公钥（`release_keys.txt`）验签名，并核对版本号和包的内容；对不上就不装，不管是从哪里下载的。
+
+平时只访问 GitHub。查版本、取清单、下载包各自连续失败 3 次才换 Gitee 上的社区镜像；一个包 15 分钟没下完、或下到的内容不对，不再重试，直接换。GitHub 能连上但慢，不算失败：10 秒连不上，或连上后 30 秒没有数据才算。镜像发布页只用来得知版本号，更新说明和发布时间取自清单。
+
+公钥有两把：第一把的私钥在仓库的 `signing` 环境里（`UPDATE_SIGNING_KEY`），第二把只离线保存。第一把泄露时用第二把签名，已装的版本仍能更新到换了公钥的新版。
 
 ## 构建
 
@@ -20,7 +28,7 @@ C++ 版的单文件构建（`cpp/CMakeLists.txt`）自动构建并内嵌更新�
 ## 命令与协议
 
 - `check --install-exe PATH --current-version VERSION --variant full|lite`：检查新版本。结果带 GitHub 的 `published_at`，应用据此推迟自动安装。
-- `download --install-exe PATH --current-version VERSION --variant full|lite --release-file PATH`：下载检查结果中固定的 Release 和资产。
+- `download --install-exe PATH --current-version VERSION --variant full|lite --release-file PATH`：按发布清单下载检查结果中的那个版本。
 - `apply --install-exe PATH --current-version VERSION --variant full|lite --transaction ID --parent-pid PID [--failure-message TEXT]`：准备安装并等待应用授权退出。`--failure-message` 是交接后失败时原生提示的正文，由应用按界面语言传入。
 - `recover --install-exe PATH --transaction ID`：关闭应用后恢复指定事务。
 
@@ -32,7 +40,7 @@ C++ 版的单文件构建（`cpp/CMakeLists.txt`）自动构建并内嵌更新�
 标准输入接受 `{"protocol":1,"transaction":"...","command":"cancel"}` 或 `go`。
 收到 `ready` 后才能发送 `go`；交接前断连视为取消。收到 `handed_off` 后应用正常退出，worker 独立等待已确认的应用及 onefile 父进程退出，最多 60 秒，不强杀。
 
-`DownloadArtifact` / `download_file` 支持候选源、重试、进度和取消；给了期望的大小和 SHA-256 时，某个源的内容对不上就不再重试它，直接换下一个源。连上后 30 秒收不到数据也算失败。`ReleaseSource`、`ModelArtifact` 预留镜像接口，应用更新目前只用 GitHub。
+`download_file` 支持候选源、重试、进度和取消，程序包和模型都用它；某个源的内容和期望的大小或 SHA-256 对不上就不再重试它，直接换下一个源。连上后 30 秒收不到数据也算失败。
 
 ## 恢复与限制
 

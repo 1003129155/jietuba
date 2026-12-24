@@ -1,4 +1,5 @@
 #include "app/update_controller.h"
+#include "core/logger.h"
 #include "core/update_cache.h"
 #include "main_app.h"
 #include "ui/update_dialog.h"
@@ -6,6 +7,7 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
+#include <QUrl>
 #include <QUuid>
 #include <algorithm>
 
@@ -14,6 +16,8 @@ namespace {
 QString tr_controller(const char *text) { return QCoreApplication::translate("UpdateController", text); }
 // An install at start-up holds start-up, so it gives up well before an interactive one.
 constexpr int BACKGROUND_INSTALL_TIMEOUT_MS = 45000;
+// The helper gives each host 15 minutes for the package; the mirror's turn has to fit in as well.
+constexpr int DOWNLOAD_TIMEOUT_MS = 35 * 60 * 1000;
 }
 
 UpdateController::UpdateController(UpdateHost *host, QObject *parent, UpdaterProcess *runner_) : QObject(parent), runner(runner_ ? runner_ : new UpdaterProcess), host_(host) {
@@ -67,6 +71,7 @@ QStringList UpdateController::arguments() const {
 
 bool UpdateController::begin_download() {
     kept_ = false;
+    source_.clear();
     try {
         const QString path = QDir(update_cache::cache_subdirectory("requests")).filePath(QUuid::createUuid().toString(QUuid::Id128) + ".json");
         request_ = path;
@@ -78,7 +83,7 @@ bool UpdateController::begin_download() {
         file.close();
         mode = "download";
         if (dialog) dialog->status->setText(tr_controller("Downloading update..."));
-        if (runner->start("download", arguments() << "--release-file" << path)) return true;
+        if (runner->start("download", arguments() << "--release-file" << path, DOWNLOAD_TIMEOUT_MS)) return true;
         remove_request();
     } catch (const std::exception &e) {
         remove_request();
@@ -158,6 +163,10 @@ bool UpdateController::install(int timeout_ms) {
 
 void UpdateController::on_event(const QString &event, const QString &transaction, const QJsonObject &data) {
     if (event == "progress") {
+        if (const QString source = QUrl(data.value("source").toString()).host(); source != source_) {
+            source_ = source;
+            log_info(T("更新包下载自 {host}", {{"host", source}}), "Update");
+        }
         if (!dialog) return;
         const double total = data.value("total").toDouble();
         const double received = data.value("received").toDouble();

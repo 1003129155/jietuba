@@ -3,7 +3,7 @@
 //! 文件也可以取自一个 ZIP（例如官方 wheel 里的 onnxruntime.dll）：先校验整个压缩包，再取出
 //! 那一个成员并校验它，压缩包随后删掉。
 
-use crate::{contract::DownloadArtifact, download, fail, hash_file, safe_join, Result};
+use crate::{download, fail, hash_file, safe_join, Result};
 use serde::Deserialize;
 use std::{
     fs,
@@ -144,12 +144,11 @@ pub async fn download(
                 let url = urls.remove(i);
                 urls.insert(0, url);
             }
-            let artifact = DownloadArtifact { urls, size: Some(download_size(file)) };
             let expected = match &file.archive {
                 Some(archive) => download::Expected { size: archive.size, sha256: &archive.sha256 },
                 None => download::Expected { size: file.size, sha256: &file.sha256 },
             };
-            let used = download::download_file(&artifact, &downloaded, flag, Some(expected), |received, _, source| progress(done + received, total, source)).await?;
+            let used = download::download_file(&urls, &downloaded, flag, expected, 2, |received, _, source| progress(done + received, total, source)).await?;
             served_by = origin(&used);
             if flag.load(Ordering::Acquire) {
                 return fail("cancelled", "下载已取消");

@@ -2,6 +2,7 @@ pub mod archive;
 pub mod cache;
 pub mod contract;
 pub mod download;
+pub mod manifest;
 pub mod models;
 pub mod platform;
 pub mod protocol;
@@ -63,7 +64,6 @@ pub fn valid_id(id: &str) -> Result<()> {
     }
     Ok(())
 }
-// Fingerprints protect local backup and recovery files; releases need no hash or manifest.
 pub fn hash_file(path: &Path) -> Result<String> {
     use sha2::{Digest, Sha256};
     let mut file = fs::File::open(path)?;

@@ -64,10 +64,12 @@ class FakeRunner : public UpdaterProcess {
 public:
     bool fake_busy = false;
     QList<QPair<QString, QStringList>> calls;
+    int timeout = 0;
     QStringList sent;
     bool busy() const override { return fake_busy; }
-    bool start(const QString &command, const QStringList &arguments, int) override {
+    bool start(const QString &command, const QStringList &arguments, int timeout_ms) override {
         if (fake_busy) return false;
+        timeout = timeout_ms;
         calls.append({command, arguments});
         fake_busy = true;
         return true;
@@ -234,6 +236,8 @@ private slots:
         qputenv("JIETUBA_FAKE_UPDATER", "check-available");
         const QString record = QDir(local_->path()).filePath("args.txt");
         qputenv("JIETUBA_FAKE_UPDATER_ARGS", QDir::toNativeSeparators(record).toLocal8Bit());
+        // Three tries at GitHub and two pages of the mirror, each up to 30 seconds without an answer.
+        QVERIFY(GitHubReleaseChecker::TIMEOUT_MS > 5 * 30 * 1000);
         GitHubReleaseChecker checker(nullptr, 4321);
         QSignalSpy found(&checker, &GitHubReleaseChecker::release_found);
         QVERIFY(checker.check());
@@ -270,6 +274,8 @@ private slots:
         controller_->start();
         controller_->start();
         QCOMPARE(runner_->calls.size(), 1);
+        // 15 minutes for GitHub and as long again for the mirror.
+        QVERIFY(runner_->timeout > 2 * 15 * 60 * 1000);
         emit runner_->event_received("progress", ID, {{"received", 50}, {"total", 100}});
         QCOMPARE(controller_->dialog->progress->value(), 50);
         downloaded();
@@ -470,6 +476,7 @@ private slots:
         UpdaterProcess runner;
         QVERIFY(runner.error_text({{"code", "network"}, {"message", "下载失败"}}).startsWith("Could not download the update"));
         QVERIFY(runner.error_text({{"code", "recovery_failed"}, {"message", "备份损坏"}}).startsWith("The previous version"));
+        for (const char *code : {"signature", "hash"}) QCOMPARE(runner.error_text({{"code", code}, {"message", "签名不对"}}), QString("The downloaded package is invalid."));
         QCOMPARE(runner.error_text({{"code", "mystery"}, {"message", "未知"}}), QString("The updater stopped with an error (mystery)."));
     }
 

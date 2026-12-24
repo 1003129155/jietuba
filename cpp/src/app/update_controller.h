@@ -69,6 +69,8 @@ private:
     // The download waits for the next start, so closing the window or quitting keeps it.
     bool kept_ = false;
     QString failure_;
+    // The host the package is coming from, for the log.
+    QString source_;
     QString request_;
 };
 }

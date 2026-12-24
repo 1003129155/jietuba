@@ -384,19 +384,9 @@ fn run(command: &str, args: &HashMap<String, String>, id: &str) -> Result<()> {
                 keep: false,
             };
             let zip = core::safe_join(&dir, "package.zip")?;
-            runtime()?.block_on(download::download_file(
-                &release.artifact,
-                &zip,
-                &flag,
-                None,
-                |received, total, source| {
-                    protocol::emit(
-                        "progress",
-                        id,
-                        json!({"received":received,"total":total,"source":source}),
-                    )
-                },
-            ))?;
+            runtime()?.block_on(download::download_package(&release, &zip, &flag, |received, total, source| {
+                protocol::emit("progress", id, json!({"received":received,"total":total,"source":source}))
+            }))?;
             if flag.load(Ordering::Acquire) {
                 return core::fail("cancelled", "下载已取消");
             }

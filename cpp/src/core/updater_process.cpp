@@ -164,7 +164,7 @@ QString UpdaterProcess::error_text(const QJsonObject &payload) const {
     log_warning(T("更新器报错 {code}: {message}", {{"code", payload.value("code").toVariant().toString()}, {"message", payload.value("message").toVariant().toString()}}), "Update");
     if (code == "network" || code == "source") return tr_process("Could not download the update. Check your network connection and try again.");
     if (code == "release" || code == "asset") return tr_process("The latest release has no package for this edition and architecture.");
-    if (code == "archive" || code == "size" || code == "architecture") return tr_process("The downloaded package is invalid.");
+    if (code == "archive" || code == "size" || code == "architecture" || code == "signature" || code == "hash") return tr_process("The downloaded package is invalid.");
     if (code == "version") return tr_process("The downloaded update does not match this installation.");
     if (code == "busy") return tr_process("Another update or recovery is already running.");
     if (code == "pending_recovery") return tr_process("An earlier update was not finished. Recover it from the .jietuba-update folder first.");
