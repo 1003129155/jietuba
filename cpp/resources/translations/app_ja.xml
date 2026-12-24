@@ -9292,4 +9292,37 @@ Replace it?</source>
         <translation>システム設定を開く</translation>
     </message>
 </context>
+
+<!-- ========== Questions answered for good ========== -->
+<context>
+    <name>StandardDialog</name>
+    <message>
+        <source>Don't ask again</source>
+        <translation>今後表示しない</translation>
+    </message>
+    <message>
+        <source>Remember my choice</source>
+        <translation>選択を記憶する</translation>
+    </message>
+</context>
+
+<context>
+    <name>SettingsDialog</name>
+    <message>
+        <source>Confirmations</source>
+        <translation>確認メッセージ</translation>
+    </message>
+    <message>
+        <source>Restore Confirmations</source>
+        <translation>確認メッセージを元に戻す</translation>
+    </message>
+    <message>
+        <source>Ask again wherever "Don't ask again" was ticked.</source>
+        <translation>「今後表示しない」にした操作で、もう一度確認します。</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>元に戻す</translation>
+    </message>
+</context>
 </TS>

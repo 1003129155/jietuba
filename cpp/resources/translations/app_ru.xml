@@ -9823,4 +9823,37 @@ Replace it?</source>
             <translation>Открыть Системные настройки</translation>
         </message>
     </context>
+
+    <!-- ========== Questions answered for good ========== -->
+    <context>
+        <name>StandardDialog</name>
+        <message>
+            <source>Don't ask again</source>
+            <translation>Больше не спрашивать</translation>
+        </message>
+        <message>
+            <source>Remember my choice</source>
+            <translation>Запомнить выбор</translation>
+        </message>
+    </context>
+
+    <context>
+        <name>SettingsDialog</name>
+        <message>
+            <source>Confirmations</source>
+            <translation>Подтверждения</translation>
+        </message>
+        <message>
+            <source>Restore Confirmations</source>
+            <translation>Вернуть подтверждения</translation>
+        </message>
+        <message>
+            <source>Ask again wherever "Don't ask again" was ticked.</source>
+            <translation>Снова спрашивать там, где отмечено «Больше не спрашивать».</translation>
+        </message>
+        <message>
+            <source>Restore</source>
+            <translation>Вернуть</translation>
+        </message>
+    </context>
 </TS>

@@ -2845,6 +2845,22 @@ private slots:
         QCOMPARE(QDir::cleanPath(catcher.urls[0].toLocalFile()), QDir::cleanPath(data_location().dir));
     }
 
+    // The button can be pressed only while some question is no longer asked, also when that happened behind the window.
+    void miscPageRestoresTheConfirmations() {
+        const auto restore = qScopeGuard([this] { config_->set_remembered_answers({}); });
+        config_->set_remembered_answers({});
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        auto *button = dialog.attr<QPushButton>("restore_confirmations_button");
+        QVERIFY(button && !button->isEnabled());
+        config_->set_remembered_answers({"small_pin=yes", "drop_into_folder=copy"});
+        dialog.refresh_external_state();
+        QVERIFY(button->isEnabled());
+        button->click();
+        QVERIFY(config_->get_remembered_answers().isEmpty());
+        QVERIFY(!button->isEnabled());
+    }
+
     // No page has a control for the toolbar layouts; imported ones are written each to its own key.
     void importedToolbarLayoutsAreSaved() {
         SettingsDialog dialog(config_, config_->get_hotkey());

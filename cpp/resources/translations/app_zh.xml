@@ -9279,4 +9279,37 @@ Replace it?</source>
         <translation>打开系统设置</translation>
     </message>
 </context>
+
+<!-- ========== Questions answered for good ========== -->
+<context>
+    <name>StandardDialog</name>
+    <message>
+        <source>Don't ask again</source>
+        <translation>下次不再提示</translation>
+    </message>
+    <message>
+        <source>Remember my choice</source>
+        <translation>记住我的选择</translation>
+    </message>
+</context>
+
+<context>
+    <name>SettingsDialog</name>
+    <message>
+        <source>Confirmations</source>
+        <translation>确认提示</translation>
+    </message>
+    <message>
+        <source>Restore Confirmations</source>
+        <translation>恢复确认提示</translation>
+    </message>
+    <message>
+        <source>Ask again wherever "Don't ask again" was ticked.</source>
+        <translation>勾选过「下次不再提示」的操作，重新开始询问。</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>恢复</translation>
+    </message>
+</context>
 </TS>

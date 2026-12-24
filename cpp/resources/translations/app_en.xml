@@ -9237,4 +9237,37 @@ Replace it?</translation>
         <translation>Open System Settings</translation>
     </message>
 </context>
+
+<!-- ========== Questions answered for good ========== -->
+<context>
+    <name>StandardDialog</name>
+    <message>
+        <source>Don't ask again</source>
+        <translation>Don't ask again</translation>
+    </message>
+    <message>
+        <source>Remember my choice</source>
+        <translation>Remember my choice</translation>
+    </message>
+</context>
+
+<context>
+    <name>SettingsDialog</name>
+    <message>
+        <source>Confirmations</source>
+        <translation>Confirmations</translation>
+    </message>
+    <message>
+        <source>Restore Confirmations</source>
+        <translation>Restore Confirmations</translation>
+    </message>
+    <message>
+        <source>Ask again wherever "Don't ask again" was ticked.</source>
+        <translation>Ask again wherever "Don't ask again" was ticked.</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Restore</translation>
+    </message>
+</context>
 </TS>

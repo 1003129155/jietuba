@@ -43,8 +43,8 @@ bool PinManager::is_small_pin(const QSize &size) { return size.width() < MIN_SID
 
 bool PinManager::confirm_small_pin(const QSize &size, QWidget *parent) {
     if (!is_small_pin(size)) return true;
-    return show_confirm_dialog(parent, i18n_tr("Pin Too Small", "PinWindow"),
-                               i18n_tr("This pin is only %1 × %2 pixels. Pin it anyway?", "PinWindow").arg(size.width()).arg(size.height()));
+    return confirm_unless_remembered(parent, RememberedQuestion::SMALL_PIN, i18n_tr("Pin Too Small", "PinWindow"),
+                                     i18n_tr("This pin is only %1 × %2 pixels. Pin it anyway?", "PinWindow").arg(size.width()).arg(size.height()));
 }
 
 PinWindow *PinManager::create_pin(const QImage &image, const QPoint &position, ToolSettingsManager *config_manager, const QList<QGraphicsItem *> &drawing_items,

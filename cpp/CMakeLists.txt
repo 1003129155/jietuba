@@ -620,6 +620,9 @@ if(BUILD_TESTING)
         # The save messages' corner toast in every language, measured with the desktop's fonts.
         add_test(NAME save_toast_desktop COMMAND jietuba_ui_widgets_tests -o ${JIETUBA_TEST_REPORTS}/save_toast_desktop.txt,txt -platform windows saveMessagesFitTheToastInEveryLanguage)
         set_tests_properties(save_toast_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
+        # The confirmations that can be answered for good, likewise.
+        add_test(NAME question_dialog_desktop COMMAND jietuba_ui_widgets_tests -o ${JIETUBA_TEST_REPORTS}/question_dialog_desktop.txt,txt -platform windows theQuestionDialogFitsEveryLanguage)
+        set_tests_properties(question_dialog_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
     endif()
     qt_add_executable(jietuba_save_image_dialog_tests tests/test_save_image_dialog.cpp)
     target_link_libraries(jietuba_save_image_dialog_tests PRIVATE jietuba_lib Qt6::Test)

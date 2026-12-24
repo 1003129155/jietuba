@@ -20,6 +20,7 @@
 #include "pin/pin_text_content.h"
 #include "pin/pin_window.h"
 #include "stub_input_hub.h"
+#include "ui/dialogs.h"
 #include "ui/fluent_lite/inputs.h"
 #include <QBuffer>
 #include <QCursor>
@@ -1583,6 +1584,31 @@ private slots:
         }
         QVERIFY(!manager().get_item(ids[0]));
         QCOMPARE(row_ids(), (QList<qint64>{ids[2], ids[1]}));
+    }
+
+    // Deleting one item can be told not to ask; deleting several still does.
+    void deletingOneItemCanStopAskingButDeletingSeveralCannot() {
+        const auto restore = qScopeGuard([] { forget_remembered_answers(); });
+        const auto ids = add_texts({"one", "two", "three", "four"});
+        auto *window = open_window();
+        QTRY_COMPARE(window->list_widget->count(), 4);
+        {
+            ModalAnswerer yes(true, true);
+            right_click_pick(ids[0], "Delete");
+            QTRY_VERIFY(!manager().get_item(ids[0]));
+            QCOMPARE(yes.answered(), 1);
+        }
+        {
+            ModalAnswerer none(false);
+            right_click_pick(ids[1], "Delete");
+            QTRY_VERIFY(!manager().get_item(ids[1]));
+            QCOMPARE(none.answered(), 0);
+            window->toggle_item_mark(ids[2]);
+            window->toggle_item_mark(ids[3]);
+            right_click_pick(ids[3], "Delete Selected");
+            QCOMPARE(none.answered(), 1);
+        }
+        QVERIFY(manager().get_item(ids[2]) && manager().get_item(ids[3]));
     }
 
     void theClearConfirmationStaysAboveTheClipboardWindow() {

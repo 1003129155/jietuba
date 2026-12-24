@@ -5,6 +5,7 @@
 #include "core/qt_utils.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
+#include "settings/tool_settings.h"
 #include "ui/fluent_lite/fluent_lite.h"
 #include <QApplication>
 #include <QDesktopServices>
@@ -17,6 +18,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWindow>
+#include <algorithm>
 
 namespace jietuba {
 namespace {
@@ -175,6 +177,102 @@ QVariant show_custom_confirm_dialog(QWidget *parent, const QString &title, const
     exec_dialog(dialog);
     return guarded ? guarded->result_action : rejected;
 }
+
+namespace {
+// A small dialog in one surface: the message, the answers to pick from if there are several, and a single row with the
+// box to tick at the left and Cancel and OK at the right. More answers never change that row.
+class QuestionDialog : public StandardDialog {
+public:
+    QuestionDialog(QWidget *parent, const QString &title, const QString &message, const std::vector<DialogChoice> &choices, const QString &remember_text)
+        : StandardDialog(parent, title, message), remember_box(new CheckBox(remember_text, this)) {
+        const int side = dialog_scaled(20);
+        content_layout()->setContentsMargins(side, dialog_scaled(18), side, 0);
+        content_layout()->setSpacing(dialog_scaled(10));
+        button_box->layout()->setContentsMargins(side, dialog_scaled(24), side, dialog_scaled(18));
+        if (!choices.empty()) {
+            choice_box = new ComboBox(this);
+            choice_box->setObjectName("question_choices");
+            for (const auto &choice : choices) choice_box->addItem(choice.text, choice.id);
+            content_layout()->addSpacing(dialog_scaled(2));
+            content_layout()->addWidget(choice_box);
+        }
+        remember_box->setObjectName("remember_answer");
+        button_box->setLeading(remember_box);
+        auto *ok = button_box->addButton(dialog_tr("OK"), QDialogButtonBox::YesRole);
+        connect(ok, &QPushButton::clicked, this, &QDialog::accept);
+        connect(button_box->addButton(dialog_tr("Cancel"), QDialogButtonBox::NoRole), &QPushButton::clicked, this, &QDialog::reject);
+        configure_dialog_controls(*this);
+        const auto apply_theme = [this] {
+            const auto &t = ui_tokens(this);
+            set_own_style(title_label, QString("color: %1; font: 600 %2px %3; background: transparent;").arg(t.fg).arg(dialog_scaled(16)).arg(FONT_FAMILY));
+            set_own_style(label, QString("color: %1; font: %2px %3; background: transparent;").arg(t.fg_muted).arg(dialog_scaled(13)).arg(FONT_FAMILY));
+        };
+        apply_theme();
+        connect(get_ui_theme(), &UIThemeManager::theme_changed, this, apply_theme);
+        // The arrow keys change the answer and Enter gives it.
+        if (choice_box) choice_box->setFocus();
+        else ok->setFocus();
+    }
+    QSize sizeHint() const override {
+        const int width = std::max(dialog_scaled(400), layout()->minimumSize().width());
+        return {width, layout()->totalHeightForWidth(width)};
+    }
+    CheckBox *remember_box;
+    ComboBox *choice_box = nullptr;
+protected:
+    void paintEvent(QPaintEvent *) override { paint_dialog_frame(this, frosted_corner_radius_, rect(), ui_tokens(this).card); }
+};
+
+// The names are stored, so they stay as they are.
+QString stored_name(RememberedQuestion question) {
+    switch (question) {
+    case RememberedQuestion::SMALL_PIN: return "small_pin";
+    case RememberedQuestion::MANY_PINS: return "many_pins";
+    case RememberedQuestion::MANY_FILES: return "many_files";
+    case RememberedQuestion::DELETE_CLIPBOARD_ITEM: return "delete_clipboard_item";
+    case RememberedQuestion::DROP_INTO_FOLDER: return "drop_into_folder";
+    }
+    return {};
+}
+
+// The answer to a question without choices.
+const QString YES = "yes";
+
+QString ask_unless_remembered(QWidget *parent, RememberedQuestion question, const QString &title, const QString &message,
+                              const std::vector<DialogChoice> &choices, const QString &remember_text) {
+    auto *config = get_tool_settings_manager();
+    const QString prefix = stored_name(question) + "=";
+    for (const auto &entry : config->get_remembered_answers()) {
+        if (!entry.startsWith(prefix)) continue;
+        const QString answer = entry.mid(prefix.size());
+        if (choices.empty() ? answer == YES : std::any_of(choices.begin(), choices.end(), [&answer](const auto &choice) { return choice.id == answer; }))
+            return answer;
+    }
+    GuardedDialog<QuestionDialog> dialog(parent, title, message, choices, remember_text);
+    if (exec_dialog(dialog.get()) != QDialog::Accepted || !dialog) return {};
+    const QString answer = dialog->choice_box ? dialog->choice_box->currentData().toString() : YES;
+    if (dialog->remember_box->isChecked()) {
+        // Read again: another window may have kept an answer while this one was asking.
+        auto entries = config->get_remembered_answers();
+        entries.removeIf([&prefix](const QString &entry) { return entry.startsWith(prefix); });
+        config->set_remembered_answers(entries << prefix + answer);
+    }
+    return answer;
+}
+}
+
+bool confirm_unless_remembered(QWidget *parent, RememberedQuestion question, const QString &title, const QString &message) {
+    return !ask_unless_remembered(parent, question, title, message, {}, dialog_tr("Don't ask again")).isEmpty();
+}
+
+QString choose_unless_remembered(QWidget *parent, RememberedQuestion question, const QString &title, const QString &message,
+                                 const std::vector<DialogChoice> &choices) {
+    return ask_unless_remembered(parent, question, title, message, choices, dialog_tr("Remember my choice"));
+}
+
+bool has_remembered_answers() { return !get_tool_settings_manager()->get_remembered_answers().isEmpty(); }
+
+void forget_remembered_answers() { get_tool_settings_manager()->set_remembered_answers({}); }
 
 bool show_confirm_dialog(QWidget *parent, const QString &title, const QString &message) {
     const std::vector<DialogButton> config = {

@@ -9688,4 +9688,37 @@ Replace it?</source>
         <translation>打開系統設定</translation>
     </message>
 </context>
+
+<!-- ========== Questions answered for good ========== -->
+<context>
+    <name>StandardDialog</name>
+    <message>
+        <source>Don't ask again</source>
+        <translation>下次不再提示</translation>
+    </message>
+    <message>
+        <source>Remember my choice</source>
+        <translation>記住我的選擇</translation>
+    </message>
+</context>
+
+<context>
+    <name>SettingsDialog</name>
+    <message>
+        <source>Confirmations</source>
+        <translation>確認提示</translation>
+    </message>
+    <message>
+        <source>Restore Confirmations</source>
+        <translation>恢復確認提示</translation>
+    </message>
+    <message>
+        <source>Ask again wherever "Don't ask again" was ticked.</source>
+        <translation>勾選過「下次不再提示」的操作，重新開始詢問。</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>恢復</translation>
+    </message>
+</context>
 </TS>

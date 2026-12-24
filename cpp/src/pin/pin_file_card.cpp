@@ -257,7 +257,7 @@ void PinFileCard::open(const QString &file) { QDesktopServices::openUrl(QUrl::fr
 
 void PinFileCard::open(const QStringList &files, QWidget *parent) {
     if (files.size() > MANY_OPENED &&
-        !show_confirm_dialog(parent, pin_tr("Open Many Files"), pin_tr("Open %1 files at once?").arg(files.size())))
+        !confirm_unless_remembered(parent, RememberedQuestion::MANY_FILES, pin_tr("Open Many Files"), pin_tr("Open %1 files at once?").arg(files.size())))
         return;
     for (const auto &file : files) open(file);
 }

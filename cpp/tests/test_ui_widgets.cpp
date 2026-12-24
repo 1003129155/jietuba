@@ -416,6 +416,188 @@ private slots:
         QVERIFY(fluent_box);
     }
 
+    // Ticked and answered yes, a question answers itself from then on, until every question is restored.
+    void aYesCanBeKeptButNeverANo() {
+        QWidget parent;
+        int asked = 0;
+        const auto answer = [&asked](const char *button, bool tick) {
+            on_next_modal([&asked, button, tick](QWidget *modal) {
+                ++asked;
+                auto *box = modal->findChild<QCheckBox *>("remember_answer");
+                // Never ticked beforehand.
+                QVERIFY(box && !box->isChecked());
+                box->setChecked(tick);
+                button_with_text(modal, button)->click();
+            });
+        };
+        const auto ask = [&parent](RememberedQuestion question = RememberedQuestion::SMALL_PIN) {
+            return confirm_unless_remembered(&parent, question, "Pin Too Small", "Pin it anyway?");
+        };
+        QVERIFY(!has_remembered_answers());
+        answer("OK", false);
+        QVERIFY(ask());
+        answer("Cancel", true);
+        QVERIFY(!ask());
+        QVERIFY(!has_remembered_answers());
+        answer("OK", true);
+        QVERIFY(ask());
+        QCOMPARE(asked, 3);
+        QVERIFY(has_remembered_answers());
+        // No dialog, so nothing to answer it.
+        QVERIFY(ask());
+        QCOMPARE(asked, 3);
+        // The others still ask.
+        answer("Cancel", false);
+        QVERIFY(!ask(RememberedQuestion::MANY_FILES));
+        QCOMPARE(asked, 4);
+        forget_remembered_answers();
+        QVERIFY(!has_remembered_answers());
+        answer("OK", false);
+        QVERIFY(ask());
+        QCOMPARE(asked, 5);
+    }
+
+    void aChoiceKeepsWhichAnswerWasPicked() {
+        QWidget parent;
+        const auto ask = [&parent] {
+            return choose_unless_remembered(&parent, RememberedQuestion::DROP_INTO_FOLDER, "Copy or Move?", "a.txt", {{"copy", "Copy"}, {"move", "Move"}});
+        };
+        const auto tick_and = [](const std::function<void(QWidget *)> &close) {
+            on_next_modal([close](QWidget *modal) {
+                modal->findChild<QCheckBox *>("remember_answer")->setChecked(true);
+                close(modal);
+            });
+        };
+        tick_and([](QWidget *modal) { button_with_text(modal, "Cancel")->click(); });
+        QCOMPARE(ask(), QString());
+        tick_and([](QWidget *modal) { static_cast<QDialog *>(modal)->reject(); });
+        QCOMPARE(ask(), QString());
+        QVERIFY(!has_remembered_answers());
+        // An answer another window keeps meanwhile is not lost.
+        tick_and([this](QWidget *modal) {
+            config_->set_remembered_answers({"small_pin=yes"});
+            // The keys alone will do: down to the next answer, Enter to give it.
+            auto *choices = modal->findChild<QComboBox *>("question_choices");
+            QCOMPARE(modal->focusWidget(), choices);
+            QCOMPARE(choices->currentText(), QString("Copy"));
+            QTest::keyClick(choices, Qt::Key_Down);
+            QTest::keyClick(choices, Qt::Key_Return);
+        });
+        QCOMPARE(ask(), QString("move"));
+        QCOMPARE(ask(), QString("move"));
+        QCOMPARE(config_->get_remembered_answers(), (QStringList{"small_pin=yes", "drop_into_folder=move"}));
+        // One that is no longer among the answers is asked for again and replaced.
+        config_->set_remembered_answers({"drop_into_folder=link"});
+        tick_and([](QWidget *modal) { button_with_text(modal, "OK")->click(); });
+        QCOMPARE(ask(), QString("copy"));
+        QCOMPARE(config_->get_remembered_answers(), QStringList{"drop_into_folder=copy"});
+    }
+
+    // One row at the bottom whatever is asked: the box at the left, Cancel and then OK at the right, all on one line.
+    void theQuestionDialogKeepsItsBottomRow() {
+        QWidget parent;
+        QList<QRect> rows;
+        for (const int count : {0, 2, 6}) {
+            std::vector<DialogChoice> choices;
+            for (int i = 0; i < count; ++i) choices.push_back({QString::number(i), QString("Answer %1").arg(i)});
+            on_next_modal([&rows, count](QWidget *modal) {
+                const auto place = [modal](QWidget *widget) { return QRect(widget->mapTo(modal, QPoint()), widget->size()); };
+                const QRect box = place(modal->findChild<QCheckBox *>("remember_answer"));
+                const QRect cancel = place(button_with_text(modal, "Cancel")), ok = place(button_with_text(modal, "OK"));
+                QCOMPARE(modal->findChildren<QPushButton *>().size(), 2);
+                QVERIFY(box.right() < cancel.left() && cancel.right() < ok.left());
+                QVERIFY(std::abs(box.center().y() - ok.center().y()) <= 1 && cancel.top() == ok.top());
+                QCOMPARE(cancel.width(), ok.width());
+                QCOMPARE(box.left(), modal->width() - ok.right() - 1);
+                if (auto *list = modal->findChild<QComboBox *>("question_choices")) QCOMPARE(list->count(), count);
+                rows.append(ok.translated(-modal->width(), -modal->height()));
+                static_cast<QDialog *>(modal)->reject();
+            });
+            if (count) choose_unless_remembered(&parent, RememberedQuestion::DROP_INTO_FOLDER, "Title", "Message", choices);
+            else confirm_unless_remembered(&parent, RememberedQuestion::SMALL_PIN, "Title", "Message");
+        }
+        QCOMPARE(rows.size(), 3);
+        QCOMPARE(rows[1], rows[0]);
+        QCOMPARE(rows[2], rows[0]);
+    }
+
+    void theQuestionDialogFollowsTheWindowScale() {
+        const auto restore = qScopeGuard([] {
+            get_dialog_scale().set_percent(100);
+            get_ui_scale().set_percent(100);
+        });
+        const auto measure = [](int dialog_percent, int panel_percent) {
+            get_dialog_scale().set_percent(dialog_percent);
+            get_ui_scale().set_percent(panel_percent);
+            QSize size;
+            int margin = 0, title = 0;
+            on_next_modal([&](QWidget *modal) {
+                // The hint, as a small screen would limit the window itself.
+                size = modal->sizeHint();
+                margin = static_cast<StandardDialog *>(modal)->content_layout()->contentsMargins().left();
+                title = static_cast<StandardDialog *>(modal)->title_label->font().pixelSize();
+                static_cast<QDialog *>(modal)->reject();
+            });
+            choose_unless_remembered(nullptr, RememberedQuestion::DROP_INTO_FOLDER, "Title", "Message", {{"a", "A"}, {"b", "B"}});
+            return std::tuple(size, margin, title);
+        };
+        const auto [size, margin, title] = measure(100, 100);
+        QCOMPARE(margin, 20);
+        QCOMPARE(title, 16);
+        // The width depends on the fonts here; theQuestionDialogFitsEveryLanguage has the exact one.
+        QVERIFY(size.width() >= 400);
+        const auto large = measure(150, 100);
+        const QSize grown = std::get<0>(large);
+        QVERIFY2(std::abs(grown.width() - size.width() * 1.5) <= 12 && std::abs(grown.height() - size.height() * 1.5) <= 12,
+                 qPrintable(QString("%1x%2 from %3x%4").arg(grown.width()).arg(grown.height()).arg(size.width()).arg(size.height())));
+        QCOMPARE(std::get<1>(large), 30);
+        QCOMPARE(std::get<2>(large), 24);
+        QVERIFY(measure(150, 200) == large);
+    }
+
+    // The questions answered by yes alone; the one about a drop is measured with the pins.
+    void theQuestionDialogFitsEveryLanguage() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        const QString language = I18nManager::get_current_language();
+        const auto restore = qScopeGuard([language] {
+            get_dialog_scale().set_percent(100);
+            I18nManager::load_language(language);
+        });
+        struct Question {
+            RememberedQuestion id;
+            const char *context, *title, *message;
+        };
+        const Question questions[] = {
+            {RememberedQuestion::SMALL_PIN, "PinWindow", "Pin Too Small", "This pin is only %1 × %2 pixels. Pin it anyway?"},
+            {RememberedQuestion::MANY_PINS, "PinWindow", "Pin Many Images", "Pin %1 images at once? So many windows may slow the computer down."},
+            {RememberedQuestion::MANY_FILES, "PinWindow", "Open Many Files", "Open %1 files at once?"},
+            {RememberedQuestion::DELETE_CLIPBOARD_ITEM, "ClipboardWindow", "Confirm Delete", "Are you sure you want to delete this item?"},
+        };
+        QStringList problems;
+        int measured = 0;
+        for (const int percent : {100, 150, 200})
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+                get_dialog_scale().set_percent(percent);
+                QVERIFY(I18nManager::load_language(code));
+                for (const auto &question : questions) {
+                    const QString where = QString("%1 at %2%, %3").arg(code).arg(percent).arg(question.title);
+                    on_next_modal([&, where](QWidget *modal) {
+                        auto *dialog = static_cast<StandardDialog *>(modal);
+                        ++measured;
+                        if (dialog->width() != dialog_scaled(400)) problems << where + QString(": %1 wide").arg(dialog->width());
+                        for (auto *label : {dialog->title_label, dialog->label})
+                            if (label->height() < label->heightForWidth(label->width())) problems << where + ": cut text: " + label->text();
+                        for (auto *button : dialog->findChildren<QAbstractButton *>())
+                            if (!button->text().isEmpty() && button->width() < button->sizeHint().width()) problems << where + ": cut button: " + button->text();
+                        dialog->reject();
+                    });
+                    confirm_unless_remembered(nullptr, question.id, i18n_tr(question.title, question.context), i18n_tr(question.message, question.context));
+                }
+            }
+        QCOMPARE(measured, 72);
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
     void messageDialogsShowTheirTextAndClose() {
         QWidget parent;
         QStringList seen;
@@ -527,6 +709,8 @@ private slots:
         std::pair<bool, bool> answer{true, false};
         close_owner_while_running([&](QWidget *owner) { answer = show_confirm_checkbox_dialog(owner, "Title", "Message", "Remember", true); });
         QCOMPARE(answer, std::make_pair(false, true));
+        close_owner_while_running([&](QWidget *owner) { confirmed = confirm_unless_remembered(owner, RememberedQuestion::SMALL_PIN, "Title", "Message"); });
+        QVERIFY(!confirmed && !has_remembered_answers());
         close_owner_while_running([](QWidget *owner) { show_text_dialog(owner, "Title", "Content"); });
         close_owner_while_running([](QWidget *owner) { show_update_dialog(owner, "Title", "Notes", "Download", "https://example.invalid", "Get"); });
     }

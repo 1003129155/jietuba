@@ -1546,7 +1546,8 @@ QPixmap ClipboardWindow::drag_pixmap(qint64 item_id, int count, QPoint *hot_spot
 }
 
 void ClipboardWindow::delete_item(qint64 item_id) {
-    if (show_confirm_dialog(this, tr_text("Confirm Delete"), tr_text("Are you sure you want to delete this item?"))) controller->delete_item(item_id);
+    if (confirm_unless_remembered(this, RememberedQuestion::DELETE_CLIPBOARD_ITEM, tr_text("Confirm Delete"), tr_text("Are you sure you want to delete this item?")))
+        controller->delete_item(item_id);
 }
 
 void ClipboardWindow::open_file_item(qint64 item_id) {

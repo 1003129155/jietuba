@@ -48,6 +48,8 @@ SETTING(fullscreen_capture_sound, "app/fullscreen_capture_sound", bool, true, Im
 SETTING(fullscreen_capture_toast, "app/fullscreen_capture_toast", bool, false, Import, Gen, Gen)
 SETTING(fullscreen_capture_in_games, "app/fullscreen_capture_in_games", bool, true, Import, Gen, Gen)
 SETTING(global_hotkeys_disabled, "app/global_hotkeys_disabled", bool, false, Internal, Gen, Gen)
+// Questions answered for good, one "question=answer" each; see RememberedQuestion.
+SETTING(remembered_answers, "app/remembered_answers", QStringList, {}, Internal, Gen, Gen)
 // 2 once the settings are known to hold the hotkey defaults they started with.
 SETTING(hotkey_defaults_version, "app/hotkey_defaults_version", int, 0, Internal, Gen, Gen)
 SETTING(pause_hotkeys_in_games, "app/pause_hotkeys_in_games", bool, false, Internal, Gen, Gen)

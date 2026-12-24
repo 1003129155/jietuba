@@ -345,7 +345,8 @@ bool start_batch(const QStringList &card_files, const QList<Piece> &pieces, bool
     if (card_files.isEmpty() && pieces.isEmpty()) return false;
     const auto pictures = std::count_if(pieces.begin(), pieces.end(), [](const Piece &piece) { return piece.kind != Piece::Text; });
     if (pictures > MANY_PICTURES &&
-        !show_confirm_dialog(parent, pin_tr("Pin Many Images"), pin_tr("Pin %1 images at once? So many windows may slow the computer down.").arg(pictures)))
+        !confirm_unless_remembered(parent, RememberedQuestion::MANY_PINS, pin_tr("Pin Many Images"),
+                                   pin_tr("Pin %1 images at once? So many windows may slow the computer down.").arg(pictures)))
         return true;
     const auto *screen = target_screen(nullptr, origin);
     new PinBatch(card_files, pieces, cards, card_limit(screen), origin, false, empty_text);

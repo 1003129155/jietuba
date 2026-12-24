@@ -9281,4 +9281,37 @@ Replace it?</source>
         <translation>시스템 설정 열기</translation>
     </message>
 </context>
+
+<!-- ========== Questions answered for good ========== -->
+<context>
+    <name>StandardDialog</name>
+    <message>
+        <source>Don't ask again</source>
+        <translation>다시 묻지 않기</translation>
+    </message>
+    <message>
+        <source>Remember my choice</source>
+        <translation>선택 기억</translation>
+    </message>
+</context>
+
+<context>
+    <name>SettingsDialog</name>
+    <message>
+        <source>Confirmations</source>
+        <translation>확인 메시지</translation>
+    </message>
+    <message>
+        <source>Restore Confirmations</source>
+        <translation>확인 메시지 복원</translation>
+    </message>
+    <message>
+        <source>Ask again wherever "Don't ask again" was ticked.</source>
+        <translation>'다시 묻지 않기'를 선택한 작업에서 다시 확인합니다.</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>복원</translation>
+    </message>
+</context>
 </TS>

@@ -189,6 +189,24 @@ PageBuild create_misc_page(SettingsDialog *dialog) {
     layout->addWidget(grp_backup);
     co_await next_piece;
 
+    // ════ Confirmations ════
+    auto *grp_confirm = new SettingsCardGroup(dialog->tr_text("Confirmations"), view);
+    auto *ask_card = new SettingCard(FluentIcon::Message, dialog->tr_text("Restore Confirmations"),
+                                     dialog->tr_text("Ask again wherever \"Don't ask again\" was ticked."), grp_confirm);
+    auto *ask_button = new PushButton(dialog->tr_text("Restore"), ask_card->controlContainer);
+    const auto show_state = [ask_button] { ask_button->setEnabled(has_remembered_answers()); };
+    QObject::connect(ask_button, &QPushButton::clicked, dialog, [show_state] {
+        forget_remembered_answers();
+        show_state();
+    });
+    dialog->set_attr("restore_confirmations_button", ask_button);
+    ask_card->addControl(ask_button);
+    grp_confirm->addSettingCard(ask_card);
+    layout->addWidget(grp_confirm);
+    // Answers are given in other windows while this one is hidden.
+    dialog->add_external_refresh(show_state);
+    co_await next_piece;
+
     layout->addWidget(page_hint(view, dialog->tr_text("💡 Hint: Even with background startup, you can operate from system tray.")));
     layout->addStretch();
     scroll->setWidget(view);
