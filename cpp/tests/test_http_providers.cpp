@@ -1,3 +1,4 @@
+#include "app_version.h"
 #include "core/http_client.h"
 #include "translation/deepl_service.h"
 #include "translation/providers/amazon.h"
@@ -169,6 +170,7 @@ private slots:
         QCOMPARE(sent.method, QByteArray("POST"));
         QCOMPARE(sent.path, QByteArray("/echo?x=1"));
         QCOMPARE(sent.headers.value("x-test"), QByteArray("yes"));
+        QCOMPARE(sent.headers.value("user-agent"), QByteArray("jietuba/" JIETUBA_APP_VERSION));
         QCOMPARE(sent.body, QByteArray("payload"));
         // 400 and above are HTTP errors with their body.
         server_->queue({429, "Too Many Requests", "{\"error\":\"slow down\"}"});

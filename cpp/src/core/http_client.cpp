@@ -1,4 +1,5 @@
 #include "core/http_client.h"
+#include "app_version.h"
 #include <QStringList>
 #include <algorithm>
 #include <memory>
@@ -167,8 +168,8 @@ HttpResponse http_request(const QString &method, const QString &url, const HttpH
     if (!WinHttpCrackUrl(wide_url.c_str(), 0, 0, &parts)) return failure(GetLastError());
     const std::wstring host(parts.lpszHostName, parts.dwHostNameLength);
     const std::wstring path = std::wstring(parts.lpszUrlPath, parts.dwUrlPathLength) + std::wstring(parts.lpszExtraInfo, parts.dwExtraInfoLength);
-    // The same User-Agent the reference's urllib sends.
-    InternetHandle session(WinHttpOpen(L"Python-urllib/3.11", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC));
+    // Named after the program: some services refuse the default names of scripting HTTP libraries.
+    InternetHandle session(WinHttpOpen(L"jietuba/" JIETUBA_APP_VERSION, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC));
     if (!session) return failure(GetLastError());
     const int timeout_ms = static_cast<int>(timeout_seconds * 1000);
     WinHttpSetTimeouts(session.handle, timeout_ms, timeout_ms, timeout_ms, timeout_ms);
