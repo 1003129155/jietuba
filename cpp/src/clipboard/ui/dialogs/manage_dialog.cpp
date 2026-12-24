@@ -1453,7 +1453,9 @@ void ManageDialog::save_file_content() {
 }
 
 void ManageDialog::save_text_content() {
-    const QString content = content_edit ? content_edit->toPlainText().trimmed() : QString();
+    const QString shown = content_edit ? content_edit->toPlainText() : QString();
+    const auto unchanged = editing_item_id && shown == shown_content ? manager->get_item(*editing_item_id) : std::nullopt;
+    const QString content = unchanged ? unchanged->content : shown.trimmed();
     if (content.isEmpty()) {
         show_warning_dialog(this, tr_text("Hint"), tr_text("Please enter content"));
         return;
@@ -1474,6 +1476,7 @@ void ManageDialog::save_text_content() {
         content_save_failed(result.error);
         return;
     }
+    shown_content = shown;
     if (result.action == "created") {
         content_edit->clear();
         if (title_input) title_input->clear();

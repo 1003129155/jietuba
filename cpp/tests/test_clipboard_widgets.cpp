@@ -886,6 +886,12 @@ private slots:
         popup.close_for_focus_loss();
         result = finished.last().first().value<QuickEditResult>();
         QVERIFY(result.focus_left && result.save && !result.paste);
+        // The editor shows line ends and no-break spaces as others; text left as it was is still the item's own.
+        const QString content = QString("one\r\ntwo") + QChar(0xA0) + "three";
+        popup.open_for(make_item(6, "text", content), QPoint(200, 200), QRect(), theme);
+        QVERIFY(popup.editor->toPlainText() != content);
+        popup.close_for_focus_loss();
+        QCOMPARE(finished.last().first().value<QuickEditResult>().text.value_or(QString()), content);
         // Finishing twice reports once.
         const int count = finished.size();
         popup.cancel();

@@ -119,6 +119,9 @@ public:
     QPointer<QPushButton> paste_image_btn;
     QPointer<LineEdit> title_input;
     QPointer<TextEdit> content_edit;
+    // What content_edit showed when the item was opened or last saved; left as it is, the item's content is kept,
+    // which the editor may show with other line ends and spaces.
+    QString shown_content;
     QPointer<LineEdit> file_path_input;
     // Every path of an edited item with several files, in place of file_path_input until another file is chosen.
     QPointer<TextEdit> file_list_view;

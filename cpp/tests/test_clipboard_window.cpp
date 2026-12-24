@@ -1132,6 +1132,19 @@ private slots:
         QVERIFY(!window->edit_selected());
     }
 
+    void quickEditLeftAsItWasKeepsTheItem() {
+        const QString content = QString("one\r\ntwo") + QChar(0xA0) + "three";
+        const auto ids = add_texts({content});
+        auto *window = open_window();
+        QCOMPARE(manager().get_item(ids[0])->content, content);
+        window->quick_edit_item(ids[0]);
+        window->quick_edit_popup->close_for_focus_loss();
+        QCOMPARE(manager().get_item(ids[0])->content, content);
+        window->quick_edit_item(ids[0]);
+        window->quick_edit_popup->commit();
+        QCOMPARE(manager().get_item(ids[0])->content, content);
+    }
+
     void quickEditPastesWithoutSaving() {
         const auto ids = add_texts({"original"});
         auto *window = open_window();

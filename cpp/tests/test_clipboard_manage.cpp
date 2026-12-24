@@ -659,6 +659,30 @@ private slots:
         QCOMPARE(dialog->list_stack->currentWidget(), static_cast<QWidget *>(dialog->empty_label));
     }
 
+    // Saving a new title alone keeps the content as it was copied, which the editor shows with other line ends and
+    // spaces. Once edited and saved, typing the old text back is an edit too.
+    void savingATitleKeepsTheContent() {
+        const auto notes = manager().create_group("Notes");
+        const QString content = QString("one\r\ntwo") + QChar(0xA0) + "three ";
+        const auto id = manager().add_item(content);
+        QVERIFY(notes && id && manager().move_to_group(*id, *notes));
+        QCOMPARE(manager().get_item(*id)->content, content);
+        auto *dialog = open_dialog();
+        emit dialog->item_list->itemClicked(dialog->item_list->item(0));
+        const QString shown = dialog->content_edit->toPlainText();
+        QVERIFY(shown != content);
+        dialog->title_input->setText("named");
+        dialog->save_btn->click();
+        QCOMPARE(manager().get_item(*id)->title.value_or(QString()), QString("named"));
+        QCOMPARE(manager().get_item(*id)->content, content);
+        dialog->content_edit->setPlainText("changed");
+        dialog->save_btn->click();
+        QCOMPARE(manager().get_item(*id)->content, QString("changed"));
+        dialog->content_edit->setPlainText(shown);
+        dialog->save_btn->click();
+        QCOMPARE(manager().get_item(*id)->content, shown.trimmed());
+    }
+
     void fileAndImageItemsUseTheirForms() {
         const auto notes = manager().create_group("Notes");
         const auto apps = manager().create_group("Apps", std::nullopt, std::nullopt, static_cast<int>(GroupType::FILE));
