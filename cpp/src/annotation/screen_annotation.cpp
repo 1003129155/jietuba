@@ -381,14 +381,12 @@ void ScreenAnnotation::clear_drawings() {
 
 void ScreenAnnotation::undo() {
     if (!view_) return;
-    end_text_editing(view_);
-    view_->undo_stack()->undo();
+    view_->undo();
 }
 
 void ScreenAnnotation::redo() {
     if (!view_) return;
-    end_text_editing(view_);
-    view_->undo_stack()->redo();
+    view_->redo();
 }
 
 bool ScreenAnnotation::can_undo() const { return view_ && view_->undo_stack()->canUndo(); }

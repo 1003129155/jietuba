@@ -95,11 +95,11 @@ bool GifDrawingShortcutHandler::handle_key(QInputEvent *event) {
         return true;
     }
     if (match(event, "inapp_undo")) {
-        view_->undo_stack()->undo();
+        view_->undo();
         return true;
     }
     if (match(event, "inapp_redo")) {
-        view_->undo_stack()->redo();
+        view_->redo();
         return true;
     }
     // Deletes the selected item.

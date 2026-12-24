@@ -1496,6 +1496,28 @@ void CanvasView::end_text_edit(QGraphicsTextItem *text_item) {
     finalize_text_edit_state(text_item);
 }
 
+void CanvasView::end_open_text_edit() {
+    auto *item = canvas_scene ? dynamic_cast<QGraphicsTextItem *>(canvas_scene->focusItem()) : nullptr;
+    if (!item || !(item->textInteractionFlags() & Qt::TextEditorInteraction)) return;
+    if (!item->hasFocus()) {
+        // A toolbar that is a window of its own took the activation with the click. The text waits for it to come
+        // back and has no focus to clear, so it is told that typing ended.
+        QFocusEvent ended(QEvent::FocusOut, Qt::OtherFocusReason);
+        canvas_scene->sendEvent(item, &ended);
+    }
+    end_text_edit(item);
+}
+
+void CanvasView::undo() {
+    end_open_text_edit();
+    canvas_scene->undo_stack->undo();
+}
+
+void CanvasView::redo() {
+    end_open_text_edit();
+    canvas_scene->undo_stack->redo();
+}
+
 void CanvasView::finalize_text_edit_state(QGraphicsTextItem *text_item) {
     if (text_item) disconnect_text_geometry_updates(text_item);
     if (auto *controller = smart_edit_controller.get(); controller && controller->selected_item() == text_item) controller->clear_selection(true);

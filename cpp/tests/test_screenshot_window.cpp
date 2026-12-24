@@ -455,6 +455,25 @@ private slots:
         QVERIFY(!window->session_active());
     }
 
+    // The toolbar's undo while typing takes back the text typed, not the annotation made before it, and redo
+    // brings the text back.
+    void undoOnTheToolbarWhileTypingTakesBackTheText() {
+        auto *window = open_with_selection();
+        auto *rect = new RectItem(QRectF(150, 60, 40, 30), QPen(Qt::blue, 4));
+        window->scene->addItem(rect);
+        window->scene->undo_stack->push(new AddItemCommand(window->scene, ItemReference(rect)));
+        auto *text = start_typing(window);
+        QVERIFY(text);
+        QTest::keyClicks(window->view, "hi");
+        window->toolbar->undo_btn->click();
+        QVERIFY(!window->is_text_editing());
+        QVERIFY(rect->scene());
+        QVERIFY(!text->scene());
+        window->toolbar->redo_btn->click();
+        QVERIFY(text->scene());
+        QCOMPARE(text->toPlainText(), QString("hi"));
+    }
+
     // A window shown over the capture, such as the clipboard history, keeps its keys.
     void keysOfAWindowOverTheCaptureStayThere() {
         auto *window = open_with_selection();

@@ -195,8 +195,8 @@ void PinCanvas::deactivate_tool() {
 
 void PinCanvas::connect_toolbar(PinToolbar *toolbar, CanvasView *view) {
     connect(toolbar, &Toolbar::tool_changed, this, [this, toolbar, view](const QString &name) { on_tool_changed(name, toolbar, view); });
-    connect(toolbar, &Toolbar::undo_clicked, this, [this] { undo_stack->undo(); });
-    connect(toolbar, &Toolbar::redo_clicked, this, [this] { undo_stack->redo(); });
+    connect(toolbar, &Toolbar::undo_clicked, view, &CanvasView::undo);
+    connect(toolbar, &Toolbar::redo_clicked, view, &CanvasView::redo);
     toolbar->bind_canvas(view);
     // Saving and copying stay with the window.
     connect(toolbar, &Toolbar::save_clicked, parent_window, &PinWindow::save_image);

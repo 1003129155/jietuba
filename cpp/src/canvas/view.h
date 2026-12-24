@@ -114,6 +114,9 @@ public:
     // Ends editing: focus-out lets the item settle its content (commit, discard
     // or undoable clear), then view-side state is cleared.
     void end_text_edit(QGraphicsTextItem *text_item);
+    // For toolbars and keys: text being typed is no step yet, so it is ended first and becomes the step undone.
+    void undo();
+    void redo();
     void export_and_close();
 
     CanvasScene *canvas_scene = nullptr;
@@ -216,6 +219,7 @@ private:
     MagnifierOverlay *get_magnifier_overlay() const;
     void connect_text_geometry_updates(QGraphicsTextItem *item);
     void disconnect_text_geometry_updates(QGraphicsTextItem *item);
+    void end_open_text_edit();
     void finalize_text_edit_state(QGraphicsTextItem *text_item);
 
     std::optional<DoubleClickCandidate> double_click_candidate_;

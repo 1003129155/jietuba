@@ -138,11 +138,11 @@ bool ScreenshotShortcutHandler::handle_key(QInputEvent *event) {
     }
     if (match(event, "inapp_pin") && pin_if_confirmed()) return true;
     if (match(event, "inapp_undo")) {
-        if (w->scene && w->scene->undo_stack->canUndo()) w->scene->undo_stack->undo();
+        if (w->view) w->view->undo();
         return true;
     }
     if (match(event, "inapp_redo")) {
-        if (w->scene && w->scene->undo_stack->canRedo()) w->scene->undo_stack->redo();
+        if (w->view) w->view->redo();
         return true;
     }
     // While editing text this key (Delete by default) deletes characters, so the event
@@ -751,11 +751,11 @@ void ScreenshotWindow::remember_watermark() {
 }
 
 void ScreenshotWindow::on_undo() {
-    if (scene->undo_stack->canUndo()) scene->undo_stack->undo();
+    if (view) view->undo();
 }
 
 void ScreenshotWindow::on_redo() {
-    if (scene->undo_stack->canRedo()) scene->undo_stack->redo();
+    if (view) view->redo();
 }
 
 void ScreenshotWindow::start_gif_record_mode() {

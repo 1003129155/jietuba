@@ -123,8 +123,8 @@ void GifRecordWindow::connect_record_toolbar() {
         log_debug(T("退出绘制模式"), "GIF");
         leave_drawing();
     });
-    connect(tb, &RecordToolbar::undo_requested, this, [this] { drawing_view_->undo_stack()->undo(); });
-    connect(tb, &RecordToolbar::redo_requested, this, [this] { drawing_view_->undo_stack()->redo(); });
+    connect(tb, &RecordToolbar::undo_requested, drawing_view_, &CanvasView::undo);
+    connect(tb, &RecordToolbar::redo_requested, drawing_view_, &CanvasView::redo);
     // A selected annotation and the tool both take a style, unless the selection belongs to another tool.
     connect(tb, &RecordToolbar::color_changed, drawing_view_, &CanvasView::apply_toolbar_color);
     connect(tb, &RecordToolbar::width_changed, drawing_view_, [view = drawing_view_](int width) { view->apply_toolbar_width(width); });

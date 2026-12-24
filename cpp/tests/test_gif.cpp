@@ -660,6 +660,17 @@ private slots:
         QCOMPARE(rects(), 0);
         button_with_tooltip(toolbar, "重做")->click();
         QCOMPARE(rects(), 1);
+        // Undo while typing takes back the text and leaves the rectangle.
+        button_with_tooltip(toolbar, "文字")->click();
+        send(QEvent::MouseButtonPress, QPoint(200, 50), Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, QPoint(200, 50), Qt::NoButton);
+        QTRY_VERIFY(view->get_active_text_item());
+        auto *text = view->get_active_text_item();
+        QTest::keyClicks(view, "hi");
+        button_with_tooltip(toolbar, "撤销")->click();
+        QVERIFY(!text->scene());
+        QCOMPARE(rects(), 1);
+        rect_button->click();
         // Clicking the active tool again leaves drawing; the layer lets clicks through again.
         rect_button->click();
         QVERIFY(!rect_button->isChecked());

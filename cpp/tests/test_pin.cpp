@@ -4732,6 +4732,37 @@ private slots:
         QCOMPARE(config_->get_tool_settings("text")->get("font_size").toInt(), 16);
     }
 
+    // A click on the toolbar, a window of its own, takes the activation from the pin first. Undo still takes back
+    // the text being typed rather than the annotation before it, and typing does not go on afterwards.
+    void undoOnThePinToolbarWhileTypingTakesBackTheText() {
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *toolbar = pin->toolbar;
+        auto *rect = new RectItem(QRectF(170, 110, 80, 50), QPen(Qt::blue, 6));
+        pin->canvas->scene->addItem(rect);
+        pin->canvas->undo_stack->push(new AddItemCommand(pin->canvas->scene, ItemReference(rect)));
+        toolbar->select_tool("text");
+        pin->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(pin));
+        click(pin, pin->view->mapFromScene(QPointF(60, 60)), Qt::LeftButton);
+        auto *text = pin->view->get_active_text_item();
+        QVERIFY(text);
+        QTest::keyClicks(pin->view, "hi");
+        toolbar->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(toolbar));
+        QVERIFY(!pin->view->is_text_editing());
+        toolbar->undo_btn->click();
+        QVERIFY(rect->scene());
+        QVERIFY(!text->scene());
+        toolbar->redo_btn->click();
+        QVERIFY(text->scene());
+        QCOMPARE(text->toPlainText(), QString("hi"));
+        pin->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(pin));
+        QVERIFY(!pin->view->is_text_editing());
+    }
+
     void ctrlClickSwitchesThePinToolbarToTheAnnotationsTool() {
         auto *pin = make_pin(QSize(300, 200));
         pin->show();
