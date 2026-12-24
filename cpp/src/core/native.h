@@ -323,7 +323,8 @@ bool jb_clipboard_move_item_between(const JbClipboard *clipboard, int64_t id, co
 bool jb_clipboard_create_group(const JbClipboard *clipboard, const char *name, const char *color, const char *icon, int64_t group_type,
                                const char *filter_rule, int64_t *out_id, char *error, size_t error_len);
 bool jb_clipboard_get_groups(const JbClipboard *clipboard, char **out_json, char *error, size_t error_len);
-bool jb_clipboard_delete_group(const JbClipboard *clipboard, int64_t id, char *error, size_t error_len);
+bool jb_clipboard_group_contents(const JbClipboard *clipboard, int64_t id, char **out_json, char *error, size_t error_len);
+bool jb_clipboard_delete_group(const JbClipboard *clipboard, int64_t id, const int64_t *move_to, bool at_top, char *error, size_t error_len);
 bool jb_clipboard_rename_group(const JbClipboard *clipboard, int64_t id, const char *name, char *error, size_t error_len);
 bool jb_clipboard_update_group(const JbClipboard *clipboard, int64_t id, const char *name, const char *color, const char *icon, int64_t group_type,
                                const char *filter_rule, char *error, size_t error_len);

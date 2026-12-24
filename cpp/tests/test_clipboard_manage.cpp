@@ -18,8 +18,10 @@
 #include "pin/pin_manager.h"
 #include "pin/pin_text_content.h"
 #include "pin/pin_window.h"
+#include "ui/dialogs.h"
 #include "ui/fluent_lite/inputs.h"
 #include "ui/fluent_lite/segmented.h"
+#include "ui/fluent_lite/theme.h"
 #include "caption_check.h"
 #include <QComboBox>
 #include <QDragEnterEvent>
@@ -34,6 +36,7 @@
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QTest>
+#include <functional>
 
 using namespace clipboard_test;
 
@@ -79,6 +82,22 @@ class ClipboardManageTests : public QObject {
 
     static QPoint row_center(QListWidget *list, int row) { return list->visualItemRect(list->item(row)).center(); }
 
+    // Deletes the group in this row through its menu and hands over the question that opens.
+    static void with_delete_dialog(ManageDialog *dialog, int row, const std::function<void(QDialog *)> &answer) {
+        bool asked = false;
+        QTimer timer;
+        connect(&timer, &QTimer::timeout, &timer, [&] {
+            auto *question = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!question) return;
+            timer.stop();
+            asked = true;
+            answer(question);
+            // A failed check returned before answering.
+            if (question->isVisible()) question->reject();
+        });
+        timer.start(10);
+        QVERIFY(menu_pick(dialog->group_list, row, QCoreApplication::translate("ManageDialog", "Delete Group")) && asked);
+    }
     static bool menu_pick(QListWidget *list, int row, const QString &entry, QStringList *seen = nullptr) {
         MenuPicker picker(entry);
         emit list->customContextMenuRequested(row_center(list, row));
@@ -348,7 +367,7 @@ private slots:
             ModalAnswerer no(false);
             dialog->delete_btn->click();
             QCOMPARE(manager().get_groups().size(), 2);
-            QVERIFY(no.texts.join(" ").contains("moved back to clipboard history"));
+            QVERIFY(no.texts.join(" ").contains("delete \"Apps\""));
         }
         {
             ModalAnswerer yes(true);
@@ -681,6 +700,163 @@ private slots:
         dialog->content_edit->setPlainText(shown);
         dialog->save_btn->click();
         QCOMPARE(manager().get_item(*id)->content, shown.trimmed());
+    }
+
+    // Deleting a group with more in it than the history keeps says that the rest goes.
+    void deletingAGroupLargerThanTheHistorySaysWhatIsLost() {
+        const auto group = manager().create_group("Favorites");
+        QVERIFY(group);
+        for (const char *text : {"one", "two", "three"}) {
+            const auto id = manager().add_item(text);
+            QVERIFY(id && manager().move_to_group(*id, *group));
+        }
+        const auto restore = qScopeGuard([limit = env_.config->get_clipboard_history_limit()] { get_tool_settings_manager()->set_clipboard_history_limit(limit); });
+        auto *dialog = open_dialog();
+        const auto asked = [&] {
+            ModalAnswerer no(false);
+            return menu_pick(dialog->group_list, 0, "Delete Group") ? no.texts.join(" ") : QString();
+        };
+        env_.config->set_clipboard_history_limit(3);
+        QVERIFY(asked().contains("moved back to clipboard history"));
+        QVERIFY(!asked().contains("at most"));
+        env_.config->set_clipboard_history_limit(2);
+        QVERIFY(asked().contains("keeps 2 items at most"));
+        // Another group takes them all, so it only applies while the history is chosen; the dialog keeps its size.
+        QVERIFY(manager().create_group("Archive"));
+        dialog->refresh_after_external_change(std::nullopt);
+        with_delete_dialog(dialog, 0, [&](QDialog *question) {
+            auto *target = question->findChild<QComboBox *>("delete_group_target");
+            auto *loss = question->findChild<QLabel *>("delete_group_loss");
+            QVERIFY(target && loss && loss->isVisible());
+            const QSize size = question->size();
+            const QSize hint = question->sizeHint();
+            target->setCurrentIndex(1);
+            QVERIFY(!loss->isVisible());
+            QCOMPARE(question->size(), size);
+            QCOMPARE(question->sizeHint(), hint);
+            target->setCurrentIndex(0);
+            QVERIFY(loss->isVisible());
+            auto *ui_theme = get_ui_theme();
+            const auto theme = qScopeGuard([ui_theme, original = ui_theme_mode_value(ui_theme->mode())] { ui_theme->set_mode(original, false); });
+            for (const char *mode : {"dark", "light"}) {
+                ui_theme->set_mode(QString(mode), false);
+                QVERIFY(loss->styleSheet().contains(ui_tokens(loss).fg_muted));
+            }
+            question->reject();
+        });
+        QCOMPARE(manager().get_groups().size(), 2);
+        QCOMPARE(manager().get_by_group(*group).size(), 3);
+    }
+
+    // The items go where the box says, in their order. Only groups that take every item are offered.
+    void deletingAGroupAsksWhereItsItemsGo() {
+        const auto work = manager().create_group("<b>Work</b>");
+        const auto apps = manager().create_group("Apps", std::nullopt, std::nullopt, static_cast<int>(GroupType::FILE));
+        FilterRule images;
+        images.kind = "image";
+        QVERIFY(manager().create_group("Images", std::nullopt, std::nullopt, static_cast<int>(GroupType::FILTER), images));
+        const auto notes = manager().create_group("Notes");
+        QVERIFY(work && apps && notes);
+        QList<qint64> ids;
+        for (const char *text : {"one", "two", "kept"}) ids.append(*manager().add_item(text));
+        QVERIFY(manager().move_items_to_group({ids[1], ids[0]}, *work));
+        QVERIFY(manager().move_to_group(ids[2], *notes));
+        auto *dialog = open_dialog();
+        with_delete_dialog(dialog, 0, [&](QDialog *question) {
+            auto *target = question->findChild<QComboBox *>("delete_group_target");
+            QVERIFY(target);
+            QStringList offered;
+            for (int i = 0; i < target->count(); ++i) offered.append(target->itemText(i));
+            QCOMPARE(offered, (QStringList{"Clipboard History", "Notes"}));
+            QCOMPARE(target->currentIndex(), 0);
+            auto *label = static_cast<StandardDialog *>(question)->label;
+            QVERIFY(label->text().contains("\"<b>Work</b>\"") && label->text().contains("(2)"));
+            QCOMPARE(label->textFormat(), Qt::PlainText);
+            target->setCurrentIndex(1);
+            question->accept();
+        });
+        QCOMPARE(ids_of(manager().get_by_group(*notes)), (QList<qint64>{ids[2], ids[1], ids[0]}));
+        QVERIFY(manager().get_by_group(std::nullopt).isEmpty());
+        QCOMPARE(row_texts(dialog->group_list), (QStringList{"Apps", "Images", "Notes"}));
+
+        // Nothing to move out of an empty group or a filter group.
+        for (const int row : {0, 1})
+            with_delete_dialog(dialog, row, [&](QDialog *question) {
+                QVERIFY(!question->findChild<QComboBox *>("delete_group_target"));
+                QVERIFY(!static_cast<StandardDialog *>(question)->label->text().contains("history", Qt::CaseInsensitive));
+                question->reject();
+            });
+        // Left on the first entry they go back to the history.
+        const auto last = manager().create_group("Last");
+        dialog->refresh_after_external_change(std::nullopt);
+        with_delete_dialog(dialog, 2, [](QDialog *question) { question->accept(); });
+        QCOMPARE(manager().get_by_group(std::nullopt).size(), 3);
+        QVERIFY(manager().get_by_group(*last).isEmpty());
+    }
+
+    void theDeleteGroupDialogFollowsTheWindowScale() {
+        const auto restore = qScopeGuard([] {
+            get_dialog_scale().set_percent(100);
+            get_ui_scale().set_percent(100);
+        });
+        const auto group = manager().create_group("Work");
+        QVERIFY(group && manager().create_group("Notes") && manager().move_to_group(*manager().add_item("one"), *group));
+        const auto sizes = [this] {
+            QList<QSize> result;
+            auto *dialog = open_dialog();
+            with_delete_dialog(dialog, 0, [&](QDialog *question) {
+                result = {question->size(), question->findChild<QComboBox *>("delete_group_target")->size()};
+                question->reject();
+            });
+            dialog->hide();
+            destroy_manage_dialog();
+            return result;
+        };
+        const auto normal = sizes();
+        get_dialog_scale().set_percent(150);
+        const auto large = sizes();
+        QVERIFY(large[0].width() > normal[0].width() && large[0].height() > normal[0].height() && large[1].height() > normal[1].height());
+        get_dialog_scale().set_percent(100);
+        get_ui_scale().set_percent(150);
+        QCOMPARE(sizes(), normal);
+    }
+
+    void theDeleteGroupDialogFitsEveryLanguage() {
+        // Text widths need real fonts, which the offscreen platform does not have.
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        const auto group = manager().create_group("Favorites");
+        QVERIFY(group && manager().create_group(QString("A group with a rather long name ").repeated(4)));
+        for (const char *text : {"one", "two", "three"}) QVERIFY(manager().move_to_group(*manager().add_item(text), *group));
+        const QString language = I18nManager::get_current_language();
+        const auto restore = qScopeGuard([language, limit = env_.config->get_clipboard_history_limit()] {
+            get_dialog_scale().set_percent(100);
+            I18nManager::load_language(language);
+            get_tool_settings_manager()->set_clipboard_history_limit(limit);
+        });
+        env_.config->set_clipboard_history_limit(2);
+        for (const int percent : {100, 200}) {
+            get_dialog_scale().set_percent(percent);
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+                QVERIFY(I18nManager::load_language(code));
+                if (auto *old = get_existing_manage_dialog()) {
+                    old->hide();
+                    destroy_manage_dialog();
+                }
+                with_delete_dialog(open_dialog(), 0, [&](QDialog *question) {
+                    QTest::qWait(30);
+                    auto *target = question->findChild<ComboBox *>("delete_group_target");
+                    QVERIFY(target);
+                    const QByteArray where = QByteArray(code) + " " + QByteArray::number(percent);
+                    QVERIFY2(question->width() <= dialog_scaled(440), where);
+                    QVERIFY2(target->text_rect().width() >= target->fontMetrics().horizontalAdvance(target->currentText()), where);
+                    for (auto *button : question->findChildren<QPushButton *>())
+                        if (button->isVisible() && !button->text().isEmpty()) QVERIFY2(button->width() >= button->sizeHint().width(), where);
+                    for (auto *label : question->findChildren<QLabel *>())
+                        if (label->isVisible() && !label->text().isEmpty()) QVERIFY2(label->height() >= label->heightForWidth(label->width()), where);
+                    question->reject();
+                });
+            }
+        }
     }
 
     void fileAndImageItemsUseTheirForms() {
@@ -1243,15 +1419,15 @@ private slots:
     void theDeleteGroupTextIsTranslated() {
         const char *moved = "Items in the group will be moved back to clipboard history.";
         QVERIFY(I18nManager::load_language("zh"));
-        QCOMPARE(QCoreApplication::translate("ManageDialog", moved), QString::fromUtf8("分组内的内容会移回剪贴板历史。"));
-        QCOMPARE(QCoreApplication::translate("ManageDialog", "Are you sure you want to delete this group?"), QString::fromUtf8("确定要删除这个分组吗？"));
+        QCOMPARE(QCoreApplication::translate("DeleteGroupDialog", moved), QString::fromUtf8("分组内的内容会移回剪贴板历史。"));
+        QCOMPARE(QCoreApplication::translate("DeleteGroupDialog", "Move its items ({n}) to:"), QString::fromUtf8("里面的 {n} 条内容移到："));
         QVERIFY(I18nManager::load_language("zh_TW"));
-        QCOMPARE(QCoreApplication::translate("ManageDialog", moved), QString::fromUtf8("分組內的內容會移回剪貼簿歷史。"));
-        QCOMPARE(QCoreApplication::translate("ManageDialog", "Are you sure you want to delete this group?"), QString::fromUtf8("確定要刪除這個分組嗎？"));
+        QCOMPARE(QCoreApplication::translate("DeleteGroupDialog", moved), QString::fromUtf8("分組內的內容會移回剪貼簿歷史。"));
+        QCOMPARE(QCoreApplication::translate("DeleteGroupDialog", "Move its items ({n}) to:"), QString::fromUtf8("裡面的 {n} 條內容移到："));
         QVERIFY(I18nManager::load_language("ja"));
-        QCOMPARE(QCoreApplication::translate("GroupBar", moved), QString::fromUtf8("グループ内のアイテムはクリップボード履歴に戻ります。"));
+        QCOMPARE(QCoreApplication::translate("DeleteGroupDialog", moved), QString::fromUtf8("グループ内のアイテムはクリップボード履歴に戻ります。"));
         QVERIFY(I18nManager::load_language("en"));
-        QCOMPARE(QCoreApplication::translate("ClipboardWindow", moved), QString::fromUtf8(moved));
+        QCOMPARE(QCoreApplication::translate("DeleteGroupDialog", moved), QString::fromUtf8(moved));
     }
 
     void theInterfaceThemeRestylesTheWindow() {

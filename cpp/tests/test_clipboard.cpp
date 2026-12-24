@@ -211,7 +211,6 @@ private slots:
             for (const auto &name : value.toObject()["used"].toArray()) used.insert(name.toString());
             QCOMPARE(make_unique_group_name(value.toObject()["base"].toString(), used), value.toObject()["expected"].toString());
         }
-        QCOMPARE(build_delete_group_confirm_message([](const char *text) { return "<" + QString::fromUtf8(text) + ">"; }), g["delete_message"].toString());
     }
 
     void theKindCatalogNamesWhatTheCoreLists() {

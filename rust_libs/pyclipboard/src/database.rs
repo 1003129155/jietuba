@@ -56,6 +56,68 @@ fn now() -> i64 {
     chrono::Local::now().timestamp()
 }
 
+/// 把几条记录整块排到历史最前，彼此的先后不变，不存在的跳过。
+/// 离开分组的记录也走这里：留在原来的位置就是最旧的，会先被条数上限清掉
+fn raise_to_top(conn: &Connection, ids: &[i64]) -> rusqlite::Result<()> {
+    let mut ordered: Vec<(i64, i64)> = Vec::with_capacity(ids.len());
+    for id in ids {
+        let order = conn.query_row("SELECT item_order FROM clipboard WHERE id = ?", params![id], |row| row.get(0)).optional()?;
+        if let Some(order) = order {
+            ordered.push((order, *id));
+        }
+    }
+    // 原来靠下的先挪，最后挪的排在最上面
+    ordered.sort();
+    let top: i64 = conn.query_row("SELECT COALESCE(MAX(item_order), 0) FROM clipboard", [], |row| row.get(0))?;
+    for (index, (_, id)) in ordered.iter().enumerate() {
+        conn.execute("UPDATE clipboard SET item_order = ? WHERE id = ?", params![top + 1000 * (index as i64 + 1), id])?;
+    }
+    Ok(())
+}
+
+/// 把几条记录按传入的先后整块放进分组，见 move_items_to_group；不接受其中任何一条时报错，由调用方放弃事务
+fn join_group(tx: &Connection, ids: &[i64], group_id: i64, at_top: bool) -> Result<(), String> {
+    let failed = |e: rusqlite::Error| format!("移动到分组失败: {}", e);
+    let now = now();
+    let group_type: Option<i64> = tx
+        .query_row("SELECT group_type FROM groups WHERE id = ?", params![group_id], |row| row.get(0))
+        .optional()
+        .map_err(failed)?;
+    let Some(group_type) = group_type else {
+        return Err("分组不存在".to_string());
+    };
+    let mut joining: Vec<i64> = Vec::with_capacity(ids.len());
+    for id in ids {
+        let item: Option<(String, String, bool)> = tx
+            .query_row(
+                "SELECT content_type, COALESCE(sub_kind, ''), group_id IS ?2 FROM clipboard WHERE id = ?1",
+                params![id, group_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(failed)?;
+        let Some((content_type, sub_kind, in_group)) = item else { continue };
+        if !group_kind::accepts(group_type, &content_type, &sub_kind) {
+            return Err("该分组不接受这类内容".to_string());
+        }
+        if !in_group && !joining.contains(id) {
+            joining.push(*id);
+        }
+    }
+    // 边缘序号是块里离现有内容最近的一条：最前时块从它往上排，最后时从它往下排
+    let edge: i64 = tx
+        .query_row(&format!("SELECT {} FROM clipboard WHERE group_id = ?", OrderScope::GroupItems(group_id).edge_expr(at_top)), params![group_id], |row| row.get(0))
+        .map_err(failed)?;
+    for (index, id) in joining.iter().enumerate() {
+        let offset = if at_top { index as i64 + 1 - joining.len() as i64 } else { index as i64 };
+        tx.execute(
+            "UPDATE clipboard SET group_id = ?, group_order = ?, updated_at = ? WHERE id = ?",
+            params![group_id, edge + 1000 * offset, now, id],
+        ).map_err(failed)?;
+    }
+    Ok(())
+}
+
 fn item_from_row(row: &rusqlite::Row) -> rusqlite::Result<PyClipboardItem> {
     Ok(PyClipboardItem {
         id: row.get(0)?,
@@ -802,14 +864,39 @@ impl Database {
         .map_err(|e| format!("查询分组失败: {}", e))
     }
 
-    /// 删除分组，里面的内容回到历史区
-    pub fn delete_group(&self, id: i64) -> Result<(), String> {
+    /// 分组里有几条内容，以及别的哪些分组放得下它的全部内容（按分组顺序）：删除分组时可以选的去处
+    pub fn group_contents(&self, id: i64) -> Result<(i64, Vec<i64>), String> {
+        let kinds: Vec<(String, String, i64)> = self.conn
+            .prepare("SELECT content_type, COALESCE(sub_kind, ''), COUNT(*) FROM clipboard WHERE group_id = ? GROUP BY 1, 2")
+            .and_then(|mut stmt| stmt.query_map(params![id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?.collect())
+            .map_err(|e| format!("读取分组内容失败: {}", e))?;
+        let targets = self.get_groups()?.into_iter()
+            .filter(|group| group.id != id && kinds.iter().all(|(content_type, sub_kind, _)| group_kind::accepts(group.group_type, content_type, sub_kind)))
+            .map(|group| group.id)
+            .collect();
+        Ok((kinds.iter().map(|(_, _, count)| count).sum(), targets))
+    }
+
+    /// 删除分组，里面的内容按原来的先后移到 move_to 分组，at_top 的含义同 move_items_to_group；
+    /// move_to 为 None 时回到历史区。目标分组放不下其中任何一条时什么都不改并报错
+    pub fn delete_group(&self, id: i64, move_to: Option<i64>, at_top: bool) -> Result<(), String> {
         let tx = self.conn.unchecked_transaction()
             .map_err(|e| format!("删除分组失败: {}", e))?;
-        tx.execute(
-            "UPDATE clipboard SET group_id = NULL, group_order = NULL WHERE group_id = ?",
-            params![id],
-        ).map_err(|e| format!("更新项目失败: {}", e))?;
+        let ids: Vec<i64> = tx.prepare("SELECT id FROM clipboard WHERE group_id = ? ORDER BY group_order ASC")
+            .and_then(|mut stmt| stmt.query_map(params![id], |row| row.get(0))?.collect())
+            .map_err(|e| format!("读取分组内容失败: {}", e))?;
+        if let Some(target) = move_to {
+            if target == id {
+                return Err("不能把内容移到要删除的分组".to_string());
+            }
+            join_group(&tx, &ids, target, at_top)?;
+        } else {
+            tx.execute(
+                "UPDATE clipboard SET group_id = NULL, group_order = NULL WHERE group_id = ?",
+                params![id],
+            ).map_err(|e| format!("更新项目失败: {}", e))?;
+            raise_to_top(&tx, &ids).map_err(|e| format!("更新项目失败: {}", e))?;
+        }
         tx.execute("DELETE FROM groups WHERE id = ?", params![id])
             .map_err(|e| format!("删除分组失败: {}", e))?;
         tx.commit().map_err(|e| format!("删除分组失败: {}", e))
@@ -875,50 +962,24 @@ impl Database {
     pub fn move_items_to_group(&self, ids: &[i64], group_id: Option<i64>, at_top: bool) -> Result<(), String> {
         let failed = |e: rusqlite::Error| format!("移动到分组失败: {}", e);
         let tx = self.conn.unchecked_transaction().map_err(failed)?;
-        let now = now();
         let Some(group_id) = group_id else {
+            let now = now();
+            let mut left = Vec::with_capacity(ids.len());
             for id in ids {
-                tx.execute("UPDATE clipboard SET group_id = NULL, group_order = NULL, updated_at = ? WHERE id = ?", params![now, id])
+                let changed = tx
+                    .execute(
+                        "UPDATE clipboard SET group_id = NULL, group_order = NULL, updated_at = ? WHERE id = ? AND group_id IS NOT NULL",
+                        params![now, id],
+                    )
                     .map_err(failed)?;
+                if changed > 0 {
+                    left.push(*id);
+                }
             }
+            raise_to_top(&tx, &left).map_err(failed)?;
             return tx.commit().map_err(failed);
         };
-        let group_type: Option<i64> = tx
-            .query_row("SELECT group_type FROM groups WHERE id = ?", params![group_id], |row| row.get(0))
-            .optional()
-            .map_err(failed)?;
-        let Some(group_type) = group_type else {
-            return Err("分组不存在".to_string());
-        };
-        let mut joining: Vec<i64> = Vec::with_capacity(ids.len());
-        for id in ids {
-            let item: Option<(String, String, bool)> = tx
-                .query_row(
-                    "SELECT content_type, COALESCE(sub_kind, ''), group_id IS ?2 FROM clipboard WHERE id = ?1",
-                    params![id, group_id],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-                )
-                .optional()
-                .map_err(failed)?;
-            let Some((content_type, sub_kind, in_group)) = item else { continue };
-            if !group_kind::accepts(group_type, &content_type, &sub_kind) {
-                return Err("该分组不接受这类内容".to_string());
-            }
-            if !in_group && !joining.contains(id) {
-                joining.push(*id);
-            }
-        }
-        // 边缘序号是块里离现有内容最近的一条：最前时块从它往上排，最后时从它往下排
-        let edge: i64 = tx
-            .query_row(&format!("SELECT {} FROM clipboard WHERE group_id = ?", OrderScope::GroupItems(group_id).edge_expr(at_top)), params![group_id], |row| row.get(0))
-            .map_err(failed)?;
-        for (index, id) in joining.iter().enumerate() {
-            let offset = if at_top { index as i64 + 1 - joining.len() as i64 } else { index as i64 };
-            tx.execute(
-                "UPDATE clipboard SET group_id = ?, group_order = ?, updated_at = ? WHERE id = ?",
-                params![group_id, edge + 1000 * offset, now, id],
-            ).map_err(failed)?;
-        }
+        join_group(&tx, ids, group_id, at_top)?;
         tx.commit().map_err(failed)
     }
 
@@ -957,28 +1018,14 @@ impl Database {
 
     /// 把几条记录一起移到最前，彼此的先后不变
     pub fn move_items_to_top(&self, ids: &[i64]) -> Result<(), String> {
-        let tx = self.conn.unchecked_transaction()
-            .map_err(|e| format!("移动到最前失败: {}", e))?;
-        let mut ordered: Vec<(i64, i64)> = Vec::with_capacity(ids.len());
-        for id in ids {
-            match tx.query_row("SELECT item_order FROM clipboard WHERE id = ?", params![id], |row| row.get::<_, i64>(0)) {
-                Ok(order) => ordered.push((order, *id)),
-                Err(rusqlite::Error::QueryReturnedNoRows) => {}
-                Err(e) => return Err(format!("移动到最前失败: {}", e)),
-            }
-        }
-        // 原来靠下的先挪，最后挪的排在最上面
-        ordered.sort();
-        let top: i64 = tx.query_row("SELECT COALESCE(MAX(item_order), 0) FROM clipboard", [], |row| row.get(0))
-            .map_err(|e| format!("移动到最前失败: {}", e))?;
+        let failed = |e: rusqlite::Error| format!("移动到最前失败: {}", e);
+        let tx = self.conn.unchecked_transaction().map_err(failed)?;
+        raise_to_top(&tx, ids).map_err(failed)?;
         let now = now();
-        for (index, (_, id)) in ordered.iter().enumerate() {
-            tx.execute(
-                "UPDATE clipboard SET item_order = ?, updated_at = ? WHERE id = ?",
-                params![top + 1000 * (index as i64 + 1), now, id],
-            ).map_err(|e| format!("移动到最前失败: {}", e))?;
+        for id in ids {
+            tx.execute("UPDATE clipboard SET updated_at = ? WHERE id = ?", params![now, id]).map_err(failed)?;
         }
-        tx.commit().map_err(|e| format!("移动到最前失败: {}", e))
+        tx.commit().map_err(failed)
     }
 
     /// 在分组内拖拽排序：放到 before_id（界面上方）和 after_id（界面下方）之间，
@@ -1604,9 +1651,9 @@ mod maintenance_tests {
         assert_eq!(history(false, None), vec!["置顶又分组", "select 1", "select * from"]);
         assert_eq!(history(true, None), vec!["select 1"]);
         assert_eq!(history(true, Some("select")), vec!["select 1"]);
-        // 移出分组后回到历史
+        // 移出分组后回到历史，排在最前
         db.move_items_to_group(&[grouped], None, false).unwrap();
-        assert_eq!(history(true, None), vec!["select 1", "select * from"]);
+        assert_eq!(history(true, None), vec!["select * from", "select 1"]);
     }
 
     #[test]
@@ -1791,6 +1838,63 @@ mod maintenance_tests {
         db.move_items_to_group(&[ids[0], ids[2]], None, false).unwrap();
         assert_eq!(group_contents(&db, Some(group)), vec!["乙"]);
         assert_eq!(group_contents(&db, None), vec!["甲", "丙"]);
+    }
+
+    #[test]
+    fn items_that_leave_a_group_outlive_a_full_history() {
+        for delete_the_group in [true, false] {
+            let db = Database::new(":memory:").unwrap();
+            let group = db.create_group("收藏", None, None, 0, None).unwrap();
+            let kept: Vec<i64> = ["甲", "乙"].iter().map(|text| add(&db, text)).collect();
+            db.move_items_to_group(&kept, Some(group), false).unwrap();
+            for n in 0..5 {
+                add(&db, &n.to_string());
+            }
+            if delete_the_group {
+                db.delete_group(group, None, false).unwrap();
+            } else {
+                db.move_items_to_group(&kept, None, false).unwrap();
+            }
+            assert_eq!(history_contents(&db), vec!["乙", "甲", "4", "3", "2", "1", "0"]);
+            add(&db, "新");
+            db.cleanup_old_items(5).unwrap();
+            assert_eq!(history_contents(&db), vec!["新", "乙", "甲", "4", "3"]);
+        }
+    }
+
+    #[test]
+    fn a_deleted_groups_items_can_go_to_another_group() {
+        for at_top in [false, true] {
+            let db = Database::new(":memory:").unwrap();
+            let doomed = db.create_group("旧", None, None, 0, None).unwrap();
+            let kept = db.create_group("新", None, None, 0, None).unwrap();
+            let ids: Vec<i64> = ["一", "二", "三"].iter().map(|text| add(&db, text)).collect();
+            db.move_items_to_group(&[ids[2], ids[0], ids[1]], Some(doomed), false).unwrap();
+            db.move_items_to_group(&[add(&db, "原有")], Some(kept), false).unwrap();
+            db.delete_group(doomed, Some(kept), at_top).unwrap();
+            let expected = if at_top { ["三", "一", "二", "原有"] } else { ["原有", "三", "一", "二"] };
+            assert_eq!(group_contents(&db, Some(kept)), expected);
+            assert!(group_contents(&db, None).is_empty());
+            assert_eq!(db.get_groups().unwrap().len(), 1);
+        }
+    }
+
+    #[test]
+    fn a_group_stays_when_the_other_cannot_take_all_of_it() {
+        let db = Database::new(":memory:").unwrap();
+        let doomed = db.create_group("旧", None, None, 0, None).unwrap();
+        let files = db.create_group("快速启动", None, None, group_kind::FILE, None).unwrap();
+        let filter = db.create_group("图片", None, None, group_kind::FILTER, Some(&FilterRule { kind: Some("image".to_string()), app: None })).unwrap();
+        let plain = db.create_group("普通", None, None, 0, None).unwrap();
+        db.move_items_to_group(&[add_file(&db, "C:/a.txt")], Some(doomed), false).unwrap();
+        assert_eq!(db.group_contents(doomed).unwrap(), (1, vec![files, plain]));
+        db.move_items_to_group(&[add(&db, "文本")], Some(doomed), false).unwrap();
+        assert_eq!(db.group_contents(doomed).unwrap(), (2, vec![plain]));
+        for target in [files, filter, doomed, 999] {
+            assert!(db.delete_group(doomed, Some(target), false).is_err());
+        }
+        assert_eq!(db.get_groups().unwrap().len(), 4);
+        assert_eq!(db.group_contents(doomed).unwrap().0, 2);
     }
 
     #[test]

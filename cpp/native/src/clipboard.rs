@@ -564,11 +564,30 @@ pub unsafe extern "C" fn jb_clipboard_get_groups(ptr: *const JbClipboard, out_js
     })
 }
 
+/// {"count": items in the group, "accepted_by": ids of the other groups that take all of them}
 #[no_mangle]
-pub unsafe extern "C" fn jb_clipboard_delete_group(ptr: *const JbClipboard, id: i64, error: *mut c_char, error_len: usize) -> bool {
+pub unsafe extern "C" fn jb_clipboard_group_contents(ptr: *const JbClipboard, id: i64, out_json: *mut *mut c_char, error: *mut c_char, error_len: usize) -> bool {
     guard_error(false, error, error_len, || {
         let manager = manager_or_fail!(ptr, error, error_len);
-        finish(manager.delete_group(id), error, error_len, |_| {})
+        finish(manager.group_contents(id), error, error_len, |(count, accepted_by)| {
+            put_text(&serde_json::json!({ "count": count, "accepted_by": accepted_by }).to_string(), out_json)
+        })
+    })
+}
+
+/// The group's items go to the group move_to, first there when at_top, else last; a null move_to puts them back in the history.
+#[no_mangle]
+pub unsafe extern "C" fn jb_clipboard_delete_group(
+    ptr: *const JbClipboard,
+    id: i64,
+    move_to: *const i64,
+    at_top: bool,
+    error: *mut c_char,
+    error_len: usize,
+) -> bool {
+    guard_error(false, error, error_len, || {
+        let manager = manager_or_fail!(ptr, error, error_len);
+        finish(manager.delete_group(id, opt_i64(move_to), at_top), error, error_len, |_| {})
     })
 }
 

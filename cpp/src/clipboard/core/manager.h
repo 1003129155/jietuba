@@ -81,7 +81,14 @@ public:
     std::optional<qint64> create_group(const QString &name, const std::optional<QString> &color = std::nullopt, const std::optional<QString> &icon = std::nullopt,
                                        int group_type = 0, const std::optional<FilterRule> &filter_rule = std::nullopt);
     QList<Group> get_groups();
-    bool delete_group(qint64 group_id);
+    // How many items a group holds, and the other groups that take every one of them, in the groups' order.
+    struct GroupContents {
+        qint64 count = 0;
+        QList<qint64> accepted_by;
+    };
+    GroupContents group_contents(qint64 group_id);
+    // Its items go to the group move_to, placed there as move_items_to_group places them, or back to the history.
+    bool delete_group(qint64 group_id, std::optional<qint64> move_to = std::nullopt);
     bool rename_group(qint64 group_id, const QString &name);
     bool update_group(qint64 group_id, const QString &name, const std::optional<QString> &color = std::nullopt, const std::optional<QString> &icon = std::nullopt,
                       int group_type = 0, const std::optional<FilterRule> &filter_rule = std::nullopt);

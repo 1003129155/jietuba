@@ -3781,14 +3781,6 @@ This action cannot be undone.</translation>
         <translation>Confirm Delete</translation>
     </message>
     <message>
-        <source>Are you sure you want to delete this group?</source>
-        <translation>Are you sure you want to delete this group?</translation>
-    </message>
-    <message>
-        <source>Items in the group will be moved back to clipboard history.</source>
-        <translation>Items in the group will be moved back to clipboard history.</translation>
-    </message>
-    <message>
         <source>Are you sure you want to delete this group?
 Items in the group will be moved back to clipboard history.</source>
         <translation>Are you sure you want to delete this group?
@@ -5664,6 +5656,41 @@ SOFTWARE.</translation></message>
 </context>
 
 <context>
+    <name>DeleteGroupDialog</name>
+    <message>
+        <source>Are you sure you want to delete "{name}"?</source>
+        <translation>Are you sure you want to delete "{name}"?</translation>
+    </message>
+    <message>
+        <source>Items in the group will be moved back to clipboard history.</source>
+        <translation>Items in the group will be moved back to clipboard history.</translation>
+    </message>
+    <message>
+        <source>Move its items ({n}) to:</source>
+        <translation>Move its items ({n}) to:</translation>
+    </message>
+    <message>
+        <source>The history keeps {n} items at most; older ones in this group will be deleted.</source>
+        <translation>The history keeps {n} items at most; older ones in this group will be deleted.</translation>
+    </message>
+    <message>
+        <source>Confirm Delete</source>
+        <translation>Confirm Delete</translation>
+    </message>
+    <message>
+        <source>Clipboard History</source>
+        <translation>Clipboard History</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Delete</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
+</context>
+<context>
     <name>GroupBar</name>
     <message>
         <source>New Group</source>
@@ -5696,18 +5723,6 @@ SOFTWARE.</translation></message>
     <message>
         <source>Delete Group</source>
         <translation>Delete Group</translation>
-    </message>
-    <message>
-        <source>Confirm Delete</source>
-        <translation>Confirm Delete</translation>
-    </message>
-    <message>
-        <source>Are you sure you want to delete this group?</source>
-        <translation>Are you sure you want to delete this group?</translation>
-    </message>
-    <message>
-        <source>Items in the group will be moved back to clipboard history.</source>
-        <translation>Items in the group will be moved back to clipboard history.</translation>
     </message>
     <message>
         <source>Are you sure you want to delete this group?

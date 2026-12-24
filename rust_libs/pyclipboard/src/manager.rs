@@ -1142,13 +1142,21 @@ impl ClipboardManager {
         db.get_groups()
     }
 
+    /// 分组里有几条内容，以及放得下它全部内容的其他分组
+    pub fn group_contents(&self, id: i64) -> Result<(i64, Vec<i64>), String> {
+        let db = self.db.lock();
+        db.group_contents(id)
+    }
+
     /// 删除分组
     /// 
     /// Args:
     ///     id: 分组 ID
-    pub fn delete_group(&self, id: i64) -> Result<(), String> {
+    ///     move_to: 内容移到哪个分组，None 表示回到历史
+    ///     at_top: 排在那个分组的最前还是最后
+    pub fn delete_group(&self, id: i64, move_to: Option<i64>, at_top: bool) -> Result<(), String> {
         let db = self.db.lock();
-        db.delete_group(id)
+        db.delete_group(id, move_to, at_top)
     }
 
     /// 重命名分组

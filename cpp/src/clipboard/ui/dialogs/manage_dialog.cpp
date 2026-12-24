@@ -5,6 +5,7 @@
 #include "clipboard/services/group_service.h"
 #include "clipboard/services/import_export_service.h"
 #include "clipboard/services/manage_dialog_service.h"
+#include "clipboard/ui/dialogs/delete_group_dialog.h"
 #include "clipboard/ui/forms/file_content_form.h"
 #include "clipboard/ui/forms/form_widgets.h"
 #include "clipboard/ui/forms/group_form.h"
@@ -1485,8 +1486,9 @@ void ManageDialog::save_text_content() {
 }
 
 void ManageDialog::delete_group(qint64 group_id) {
-    if (!show_confirm_dialog(this, tr_text("Confirm Delete"), build_delete_group_confirm_message([](const char *text) { return tr_text(text); }))) return;
-    if (!manager->delete_group(group_id)) {
+    const auto choice = ask_delete_group(this, *manager, group_id);
+    if (!choice) return;
+    if (!manager->delete_group(group_id, choice->move_to)) {
         show_warning_dialog(this, tr_text("Failed"), tr_text("Failed to delete group"));
         return;
     }

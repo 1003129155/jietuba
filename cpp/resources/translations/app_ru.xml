@@ -3933,14 +3933,6 @@ This action cannot be undone.</source>
             <translation>Удалить?</translation>
         </message>
         <message>
-            <source>Are you sure you want to delete this group?</source>
-            <translation>Удалить группу?</translation>
-        </message>
-        <message>
-            <source>Items in the group will be moved back to clipboard history.</source>
-            <translation>Элементы группы вернутся в историю буфера обмена.</translation>
-        </message>
-        <message>
             <source>Are you sure you want to delete this group?
 Items in the group will be moved back to clipboard history.</source>
             <translation>Удалить группу?
@@ -6127,6 +6119,41 @@ SOFTWARE.</translation>
         </message>
     </context>
     <context>
+    <name>DeleteGroupDialog</name>
+    <message>
+        <source>Are you sure you want to delete "{name}"?</source>
+        <translation>Удалить «{name}»?</translation>
+    </message>
+    <message>
+        <source>Items in the group will be moved back to clipboard history.</source>
+        <translation>Элементы группы вернутся в историю буфера обмена.</translation>
+    </message>
+    <message>
+        <source>Move its items ({n}) to:</source>
+        <translation>Переместить её элементы ({n}) в:</translation>
+    </message>
+    <message>
+        <source>The history keeps {n} items at most; older ones in this group will be deleted.</source>
+        <translation>В истории хранится не более {n} элементов; более старые элементы этой группы будут удалены.</translation>
+    </message>
+    <message>
+        <source>Confirm Delete</source>
+        <translation>Удалить?</translation>
+    </message>
+    <message>
+        <source>Clipboard History</source>
+        <translation>Историю буфера</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Удалить</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    </context>
+    <context>
         <name>GroupBar</name>
         <message>
             <source>New Group</source>
@@ -6159,18 +6186,6 @@ SOFTWARE.</translation>
         <message>
             <source>Delete Group</source>
             <translation>Удалить группу</translation>
-        </message>
-        <message>
-            <source>Confirm Delete</source>
-            <translation>Удалить?</translation>
-        </message>
-        <message>
-            <source>Are you sure you want to delete this group?</source>
-            <translation>Удалить группу?</translation>
-        </message>
-        <message>
-            <source>Items in the group will be moved back to clipboard history.</source>
-            <translation>Элементы группы вернутся в историю буфера обмена.</translation>
         </message>
         <message>
             <source>Are you sure you want to delete this group?

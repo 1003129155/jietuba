@@ -476,7 +476,7 @@ void GroupBar::show_group_context_menu(QPushButton *btn, qint64 group_id, const 
 }
 
 void GroupBar::delete_group(qint64 group_id) {
-    if (controller_->delete_group(group_id, this, [](const char *text) { return tr_text(text); })) refresh_buttons();
+    if (controller_->delete_group(group_id, this)) refresh_buttons();
 }
 
 void GroupBar::move_group_order(qint64 group_id, int direction) {

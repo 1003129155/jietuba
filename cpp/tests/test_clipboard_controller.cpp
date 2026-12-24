@@ -2,6 +2,7 @@
 #include "clipboard/controllers/clipboard_controller.h"
 #include "clipboard/ui/dialogs/manage_dialog.h"
 #include "core/ui_scale.h"
+#include <QComboBox>
 #include <QSignalSpy>
 #include <QTest>
 #include <functional>
@@ -204,6 +205,27 @@ private slots:
         // The group's items go back to the history rather than being deleted.
         QVERIFY(manager().get_item(item));
         QVERIFY(ids_of(manager().get_by_group(std::nullopt)).contains(item));
+
+        // Asked first, they can go to another group instead.
+        const auto more = add_texts({"in B"}).first();
+        QVERIFY(manager().move_to_group(more, *b));
+        QWidget parent;
+        QTimer picker;
+        connect(&picker, &QTimer::timeout, &picker, [&] {
+            auto *question = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!question) return;
+            picker.stop();
+            if (auto *target = question->findChild<QComboBox *>("delete_group_target")) target->setCurrentIndex(target->findData(*c));
+            question->accept();
+        });
+        picker.start(10);
+        QVERIFY(controller.delete_group(*b, &parent));
+        QCOMPARE(ids_of(manager().get_by_group(*c)), QList<qint64>{more});
+        // Cancelled, nothing changes.
+        ModalAnswerer no(false);
+        QVERIFY(!controller.delete_group(*c, &parent));
+        QCOMPARE(no.answered(), 1);
+        QCOMPARE(controller.get_groups().size(), 1);
     }
 
     void itemsAddedToAGroupGoWhereTheSettingSays() {

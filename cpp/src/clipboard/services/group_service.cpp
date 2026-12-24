@@ -76,10 +76,6 @@ QString make_unique_group_name(const QString &base_name, const QSet<QString> &us
     }
 }
 
-QString build_delete_group_confirm_message(const std::function<QString(const char *)> &translate) {
-    return translate("Are you sure you want to delete this group?") + "\n" + translate("Items in the group will be moved back to clipboard history.");
-}
-
 void seed_starter_groups(ClipboardManager &manager, ToolSettingsManager *config, const std::function<QString(const char *)> &translate) {
     if (config->get_clipboard_starter_groups_seeded()) return;
     // Someone who already made groups knows the feature; an unreadable database is retried next start.

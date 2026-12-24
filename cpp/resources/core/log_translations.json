@@ -728,6 +728,7 @@
 "获取layer rect": "Get layer rect",
 "获取sceneBoundingRect": "Get sceneBoundingRect",
 "获取分组失败: {e}": "Failed to get groups: {e}",
+"获取分组内容失败: {e}": "Failed to read the group's contents: {e}",
 "获取剪贴板数据库路径": "Getting clipboard database path",
 "获取剪贴板每页数量": "Getting clipboard page size",
 "获取历史失败: {e}": "Failed to get history: {e}",
