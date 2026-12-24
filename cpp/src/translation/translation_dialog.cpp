@@ -562,6 +562,13 @@ void TranslationDialog::swap_languages() {
     source_language->setCurrentIndex(source_index);
     target_language->setCurrentIndex(target_index);
 
+    // The target box holds no translation then, so the original stays where it is.
+    if (target_edit->property("loading").toBool()) {
+        if (source_edit->isEnabled()) request_translation();
+        return;
+    }
+    if (target_edit->property("error").toBool()) return;
+
     const auto source_text = source_edit->toPlainText();
     const auto target_text = target_edit->toPlainText();
     if (!target_text.isEmpty()) {

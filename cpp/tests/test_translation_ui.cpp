@@ -331,6 +331,35 @@ private slots:
         QVERIFY(!m->is_dialog_open());
     }
 
+    // While translating, or after a failure, the target box holds no translation: swapping changes the languages
+    // and leaves the original where it is, asking again when a translation was under way.
+    void swappingWithoutATranslationKeepsTheOriginal() {
+        auto *m = manager();
+        QSignalSpy finished(m, &TranslationManager::translation_finished);
+        m->translate("please fail");
+        QTRY_COMPARE(finished.count(), 1);
+        TranslationDialog *window = nullptr;
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (auto *found = qobject_cast<TranslationDialog *>(widget); found && found->isVisible()) window = found;
+        QVERIFY(window);
+        window->source_language->setCurrentIndex(window->source_language->findData("JA"));
+        window->target_language->setCurrentIndex(window->target_language->findData("EN"));
+        QSignalSpy requests(window, &TranslationDialog::translate_requested);
+        window->swap_button->click();
+        QCOMPARE(window->get_source_lang(), QString("EN"));
+        QCOMPARE(window->get_target_lang(), QString("JA"));
+        QCOMPARE(window->source_edit->toPlainText(), QString("please fail"));
+        QVERIFY(window->target_edit->property("error").toBool());
+        QCOMPARE(requests.count(), 0);
+        window->set_loading();
+        window->swap_button->click();
+        QCOMPARE(window->source_edit->toPlainText(), QString("please fail"));
+        QCOMPARE(requests.count(), 1);
+        QCOMPARE(requests.first().at(1).toString(), QString("JA"));
+        QCOMPARE(requests.first().at(2).toString(), QString("EN"));
+        QTRY_COMPARE(finished.count(), 2);
+    }
+
     void failuresAndAMissingEngineShowInTheWindow() {
         auto *m = manager();
         QSignalSpy finished(m, &TranslationManager::translation_finished);
