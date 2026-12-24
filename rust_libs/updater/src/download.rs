@@ -114,11 +114,15 @@ const FILE_LIMIT: Duration = Duration::from_secs(900);
 #[cfg(test)]
 const FILE_LIMIT: Duration = Duration::from_secs(9);
 pub fn client() -> Result<reqwest::Client> {
-    reqwest::Client::builder()
+    let mut builder = reqwest::Client::builder()
         .user_agent("jietuba-updater")
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(STALL)
-        .timeout(FILE_LIMIT)
+        .timeout(FILE_LIMIT);
+    if let Some(proxy) = crate::proxy::system() {
+        builder = builder.proxy(proxy);
+    }
+    builder
         .build()
         .map_err(network)
 }
