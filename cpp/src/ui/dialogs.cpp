@@ -61,6 +61,8 @@ int exec_dialog(QDialog *dialog, QWidget *owner) {
 }
 
 void open_dialog(QDialog *dialog) {
+    // Set first: open() setting it on macOS gives the dialog a system frame.
+    if (dialog->windowModality() == Qt::NonModal) dialog->setWindowModality(Qt::WindowModal);
     prepare_dialog_owner(dialog);
     dialog->open();
 }

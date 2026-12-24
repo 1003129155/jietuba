@@ -10,6 +10,7 @@
 #include <mutex>
 #include <set>
 #import <AppKit/AppKit.h>
+#import <objc/runtime.h>
 
 @interface NSWindow (JietubaPreventsActivation)
 - (void)_setPreventsActivation:(BOOL)prevents;
@@ -152,6 +153,31 @@ int &front_windows_shown() {
 // What Qt::WA_ShowWithoutActivating becomes on the window.
 bool shows_in_place(const QWindow *window) { return window->property("_q_showWithoutActivating").toBool(); }
 
+// Qt shows a dialog that blocks its owner as a sheet: over the top of the owner wherever the dialog was placed,
+// and fixed there. The program's become windows of their own above the owner; the system's panels stay sheets.
+void show_dialogs_as_windows() {
+    using Begin = void (*)(NSWindow *, SEL, NSWindow *, void (^)(NSModalResponse));
+    for (NSString *name in @[@"QNSWindow", @"QNSPanel"]) {
+        for (const SEL selector : {@selector(beginSheet:completionHandler:), @selector(beginCriticalSheet:completionHandler:)}) {
+            const auto begin_sheet = reinterpret_cast<Begin>([NSWindow instanceMethodForSelector:selector]);
+            const auto begin = ^(NSWindow *owner, NSWindow *dialog, void (^done)(NSModalResponse)) {
+                if (![NSStringFromClass(dialog.class) hasPrefix:@"QNS"]) return begin_sheet(owner, selector, dialog, done);
+                [owner addChildWindow:dialog ordered:NSWindowAbove];
+                [dialog makeKeyAndOrderFront:nil];
+            };
+            class_addMethod(NSClassFromString(name), selector, imp_implementationWithBlock(begin),
+                            method_getTypeEncoding(class_getInstanceMethod(NSWindow.class, selector)));
+        }
+    }
+}
+
+// The dialog that blocks the window, if any.
+QWindow *blocking_dialog(const QWindow *window) {
+    for (auto *other : QGuiApplication::topLevelWindows())
+        if (other != window && other->isVisible() && other->modality() == Qt::WindowModal && owned_by(other, window)) return other;
+    return nullptr;
+}
+
 // Hiding the window makes the system pick another of the program's windows for the keys; the window is no
 // longer visible by then, so only what took them before counts.
 void follow_keys(QWindow *focus) {
@@ -159,6 +185,8 @@ void follow_keys(QWindow *focus) {
     // None has them for a moment while windows close one after another; the last to have had them still counts.
     if (!focus && NSApp.active) return;
     if (!keys_window() || keys_window()->isVisible()) keys_window() = focus;
+    // The system keeps the keys from the owner of a sheet only.
+    if (auto *dialog = focus ? blocking_dialog(focus) : nullptr) QMetaObject::invokeMethod(dialog, [dialog] { dialog->requestActivate(); }, Qt::QueuedConnection);
     // The system gives them to a window that shows in place too, as to one a capture opens before it hides.
     if (focus && !shows_in_place(focus) && cover().window && cover().window->isVisible()) cover().holds_keys = owned_by(focus, cover().window);
 }
@@ -175,6 +203,11 @@ bool wants_front(const QWindow *window) {
 void leave_front(QWindow *window) {
     if (keys_window() != window) return;
     QWindow *focus = QGuiApplication::focusWindow(), *owner = window->transientParent();
+    if (window->modality() == Qt::WindowModal) {
+        QWindow *next = owner;
+        while (next && next->flags().testFlag(Qt::WindowDoesNotAcceptFocus)) next = next->transientParent();
+        if (next && next->isVisible()) next->requestActivate();
+    }
     // Closed before its owner, it leaves the keys to that one.
     keys_window() = focus && focus->isVisible() ? focus : owner && owner->isVisible() ? owner : nullptr;
     const auto type = window->type();
@@ -204,6 +237,7 @@ public:
         if ((event->type() != QEvent::Show && event->type() != QEvent::Hide) || !watched->isWindowType()) return false;
         auto *window = static_cast<QWindow *>(watched);
         if (event->type() == QEvent::Hide) {
+            if (NSWindow *native = native_window(window); native.parentWindow) [native.parentWindow removeChildWindow:native];
             end_cover(window);
             leave_front(window);
             // Queued: another window may be about to take its place.
@@ -219,7 +253,7 @@ public:
             if (!window->isVisible()) return;
             settle(window);
             update_dock_icon();
-            if (wants_front(window) && !program_in_front()) [NSApp activateIgnoringOtherApps:YES];
+            if (wants_front(window) && !of_keyboard_panel(window) && !program_in_front()) [NSApp activateIgnoringOtherApps:YES];
         }, Qt::QueuedConnection);
         return false;
     }
@@ -234,6 +268,7 @@ bool program_in_front() {
 }
 
 void install_window_behavior() {
+    show_dialogs_as_windows();
     qGuiApp->installEventFilter(new WindowBehavior(qGuiApp));
     QObject::connect(qGuiApp, &QGuiApplication::focusWindowChanged, qGuiApp, follow_keys);
     const pid_t own = NSRunningApplication.currentApplication.processIdentifier;

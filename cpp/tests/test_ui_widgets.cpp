@@ -680,6 +680,17 @@ private slots:
         }
     }
 
+    void anOpenedDialogKeepsItsOwnFrame() {
+        QWidget owner;
+        owner.show();
+        StandardDialog dialog(&owner, "Title", "Message");
+        open_dialog(&dialog);
+        QVERIFY(dialog.isVisible());
+        QCOMPARE(dialog.windowModality(), Qt::WindowModal);
+        QVERIFY(dialog.windowFlags().testFlag(Qt::FramelessWindowHint));
+        QCOMPARE(dialog.windowType(), Qt::Dialog);
+    }
+
     // The way a message dialog is shown decides whether it blocks: run, it is bound to its window;
     // shown, it does not block at all.
     void aStandardDialogIsModalOnlyWhileItRuns() {
