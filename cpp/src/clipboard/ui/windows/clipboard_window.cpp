@@ -18,6 +18,7 @@
 #include "core/input_hub.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
+#include "core/qt_utils.h"
 #include "core/resource_manager.h"
 #include "core/save_locations.h"
 #include "core/ui_scale.h"
@@ -86,8 +87,8 @@ bool ClipboardShortcutHandler::owns_window(const QWidget *window) const { return
 
 bool ClipboardShortcutHandler::is_active() {
     ClipboardWindow *w = window_;
-    // An open popup menu takes its own keys.
-    return w && w->isVisible() && !QApplication::activePopupWidget();
+    // An open popup menu or a dialog over the window takes its own keys.
+    return w && w->isVisible() && !QApplication::activePopupWidget() && !blocking_modal(w);
 }
 
 bool ClipboardShortcutHandler::handle_key(QInputEvent *event) {

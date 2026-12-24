@@ -32,6 +32,7 @@
 #include "ui/toast.h"
 #include "video/player_worker.h"
 #include "video/worker.h"
+#include "ui/color_picker_dialog.h"
 #include <QApplication>
 #include <QDesktopServices>
 #include <QDialog>
@@ -734,6 +735,13 @@ private slots:
         QCOMPARE(tool(), QString("cursor"));
         QVERIFY(!arrow_button->isChecked());
         arrow_button->click();
+        QCOMPARE(tool(), QString("arrow"));
+        // A dialog over the toolbar takes its own keys: Esc closes it and the tool stays.
+        ColorPickerDialog picker(QColor(Qt::red), {}, toolbar);
+        open_dialog(&picker);
+        QVERIFY(picker.isVisible());
+        QTest::keyClick(&picker, Qt::Key_Escape);
+        QVERIFY(!picker.isVisible());
         QCOMPARE(tool(), QString("arrow"));
         // S is the cursor tool.
         QTest::keyClick(view, Qt::Key_S);

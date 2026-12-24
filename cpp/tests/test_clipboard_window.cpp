@@ -1617,6 +1617,40 @@ private slots:
         QCOMPARE(row_ids(), (QList<qint64>{ids[2], ids[1]}));
     }
 
+    // Through the application, as the keys come: the window's own Esc, Enter and pick keys must not take them.
+    void theQuestionOverTheWindowTakesItsKeys() {
+        const auto ids = add_texts({"older", "newer"});
+        auto *window = open_window();
+        QTRY_COMPARE(window->list_widget->count(), 2);
+        window->selection_manager->move_cursor_to(ids[1]);
+        const auto ask = [&](QList<int> keys) {
+            int pressed = 0;
+            // Polled: the menu opens first, and the question from it.
+            QTimer poll;
+            connect(&poll, &QTimer::timeout, this, [&] {
+                QPointer<QDialog> dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                if (!dialog) return;
+                poll.stop();
+                for (const int key : keys) {
+                    if (!dialog || !dialog->isVisible()) break;
+                    QTest::keyClick(dialog.data(), static_cast<Qt::Key>(key));
+                    ++pressed;
+                }
+                if (dialog && dialog->isVisible()) dialog->reject();
+            });
+            poll.start(10);
+            right_click_pick(ids[1], "Delete");
+            return pressed;
+        };
+        QCOMPARE(ask({Qt::Key_1, Qt::Key_Escape}), 2);
+        QVERIFY(window->isVisible());
+        QVERIFY(manager().get_item(ids[1]));
+        QCOMPARE(ask({Qt::Key_Return}), 1);
+        QVERIFY(window->isVisible());
+        QVERIFY(!manager().get_item(ids[1]));
+        QTRY_COMPARE(window->list_widget->count(), 1);
+    }
+
     // Deleting one item can be told not to ask; deleting several still does.
     void deletingOneItemCanStopAskingButDeletingSeveralCannot() {
         const auto restore = qScopeGuard([] { forget_remembered_answers(); });
