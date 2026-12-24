@@ -5724,6 +5724,26 @@ This action cannot be undone.</source>
             <source>已复制</source>
             <translation>Скопировано</translation>
         </message>
+        <message>
+            <source>正在保存…</source>
+            <translation>Сохранение…</translation>
+        </message>
+        <message>
+            <source>正在准备…</source>
+            <translation>Подготовка…</translation>
+        </message>
+        <message>
+            <source>正在恢复…</source>
+            <translation>Возобновление…</translation>
+        </message>
+        <message>
+            <source>正在暂停…</source>
+            <translation>Пауза…</translation>
+        </message>
+        <message>
+            <source>倒计时 {seconds}</source>
+            <translation>Запись через {seconds} с</translation>
+        </message>
     </context>
     <!-- ========== GIF Playback Toolbar ========== -->
     <context>
@@ -7303,26 +7323,6 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Сохранить MP4-видео</translation>
         </message>
         <message>
-            <source>无法释放之前的录制会话，请稍后重试。</source>
-            <translation>Не удалось завершить предыдущий сеанс записи. Попробуйте позже.</translation>
-        </message>
-        <message>
-            <source>正在保存…</source>
-            <translation>Сохранение…</translation>
-        </message>
-        <message>
-            <source>正在准备…</source>
-            <translation>Подготовка…</translation>
-        </message>
-        <message>
-            <source>正在恢复…</source>
-            <translation>Возобновление…</translation>
-        </message>
-        <message>
-            <source>正在暂停…</source>
-            <translation>Пауза…</translation>
-        </message>
-        <message>
             <source>目标文件已存在，请选择新的文件名。</source>
             <translation>Файл уже существует. Выберите другое имя.</translation>
         </message>
@@ -7339,16 +7339,19 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Ошибка записи видео</translation>
         </message>
         <message>
-            <source>倒计时 {seconds}</source>
-            <translation>Запись через {seconds} с</translation>
-        </message>
-        <message>
             <source>视频文件不存在，可能已被移动或删除。</source>
             <translation>Видеофайл не найден. Возможно, его переместили или удалили.</translation>
         </message>
         <message>
             <source>无法打开，请检查默认播放器或文件管理器。</source>
             <translation>Не удалось открыть файл или папку. Проверьте проигрыватель или файловый менеджер по умолчанию.</translation>
+        </message>
+    </context>
+    <context>
+        <name>RecordingSession</name>
+        <message>
+            <source>无法释放之前的录制会话，请稍后重试。</source>
+            <translation>Не удалось завершить предыдущий сеанс записи. Попробуйте позже.</translation>
         </message>
     </context>
     <context>

@@ -1,5 +1,4 @@
 #pragma once
-#include "gif/video_settings.h"
 #include "tools/drawing_panel_host.h"
 #include <QColor>
 #include <QFont>
@@ -19,10 +18,13 @@ class QMenu;
 class QPushButton;
 
 // The recording toolbar: frame rate, record, pause, drawing tools, undo / redo, drag and close.
+// It shows the recording session and asks it for things; how far a recording is and what it is made with live there.
 // Drawing tool buttons sit on the toolbar itself; a click opens that tool's settings panel.
 namespace jietuba {
 class ClickMenuButton;
+class RecordingSettings;
 class ToolSettingsManager;
+struct RecordingStatus;
 
 class RecordToolbar : public QWidget, public DrawingPanelHost {
     Q_OBJECT
@@ -35,7 +37,8 @@ public:
     static constexpr int BASE_SEP_HEIGHT = 24;
     static constexpr int BASE_HANDLE_WIDTH = 28;
     static constexpr int BASE_HANDLE_ICON = 18;
-    explicit RecordToolbar(QWidget *parent = nullptr);
+    // Without settings the toolbar reads and saves its own.
+    explicit RecordToolbar(RecordingSettings *settings = nullptr, QWidget *parent = nullptr);
     ~RecordToolbar() override;
 
     // Recomputes the toolbar and panel sizes; recording state and tool choice stay.
@@ -65,27 +68,16 @@ public:
     // Only the selected tool's panel shows: another tool's, or none for "cursor", hides them all.
     void restore_active_tool_state(const QString &tool_id, const ToolContext *ctx = nullptr, QGraphicsScene *scene = nullptr) override;
     void set_elapsed(double seconds);
-    // Restores the initial state for re-recording.
-    void reset_state();
-    int get_current_fps() const { return mode_ == "mp4" ? video_options_.fps : gif_fps_; }
-    QString get_recording_mode() const { return mode_; }
-    RecordingOptions get_video_options() const;
-    int get_start_delay() const { return start_delay_; }
-    void show_video_result(const QString &path);
+    // Texts, icons and which controls work, all from the session's state.
+    void show_session(const RecordingStatus &status);
     void show_video_copied();
-    // Startup, pause hand-over and muxing do not allow repeated clicks or encoder changes.
-    void set_busy(const QString &text, bool allow_stop = false);
-    void set_video_ready();
-    void set_video_paused(bool paused);
+    const RecordingSettings &settings() const { return *settings_; }
     // Hides the toolbar and every panel.
     void hide();
 
 signals:
-    void fps_changed(int fps);
-    void mode_changed(const QString &mode);
-    void record_start();
-    void record_stop();
-    void pause_toggled(bool paused);
+    void record_clicked();
+    void pause_clicked();
     void move_requested(const QPoint &delta);
     void drag_ended();
     void close_requested();
@@ -145,21 +137,17 @@ private:
     void close_option_menu();
     void popup_options(QMenu *menu, QWidget *anchor);
     void show_delay_menu();
-    void set_start_delay(int seconds);
     void show_audio_menu();
-    void save_quick_option(std::optional<bool> system_audio, std::optional<bool> cursor);
-    void on_mode_selected(const QString &mode);
     void refresh_recording_options();
     // value is a VideoQuality, or invalid to ask for a bitrate.
     void on_quality_selected(const QVariant &value);
     // Asks for one number from low to high in a dialog of the toolbar's.
     void ask_number(const QString &title, double value, double low, double high, int decimals, const QString &unit, std::function<void(double)> accepted);
-    void on_record_clicked();
-    void on_pause_clicked();
     void on_fps_selected(const QVariant &fps);
 
-    bool recording_ = false;
-    bool paused_ = false;
+    // As last shown: nothing recorded or asked for, and the time running.
+    bool idle_ = true;
+    bool timing_ = false;
     std::optional<QPoint> drag_pos_;
     std::optional<QString> current_tool_;
     std::vector<std::pair<QString, QPushButton *>> tool_buttons_;
@@ -167,13 +155,9 @@ private:
     std::vector<QPointer<QWidget>> capture_tracked_;
     bool toolbar_below_record_rect_ = true;
     ToolSettingsManager *config_;
-    QString mode_;
-    RecordingOptions video_options_;
+    RecordingSettings *settings_;
     QPointer<QDialog> number_dialog_;
     QPointer<QMenu> option_menu_;
-    int start_delay_ = 0;
-    int gif_fps_ = 16;
-    std::vector<std::pair<QString, QVariant>> gif_fps_pairs_;
     QMap<QString, QWidget *> panel_map_;
 
     QWidget *container_ = nullptr;

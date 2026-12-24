@@ -1,0 +1,70 @@
+#include "gif/recording_backends.h"
+#include "core/i18n.h"
+#include "core/logger.h"
+#include "gif/frame_recorder.h"
+#include "gif/recording_settings.h"
+#include "gif/video_recorder.h"
+#include <QCoreApplication>
+
+namespace jietuba {
+GifBackend::GifBackend(FrameRecorder *recorder, QObject *parent) : RecordingBackend(parent), recorder_(recorder) {
+    connect(recorder, &FrameRecorder::progress, this, &GifBackend::progress);
+    connect(recorder, &FrameRecorder::limit_reached, this, &GifBackend::limit_reached);
+    connect(recorder, &FrameRecorder::stop_finished, this, &GifBackend::on_stopped);
+}
+
+void GifBackend::prepare() {
+    recorder_->reset();
+    recorder_->prepare();
+}
+
+std::shared_future<void> GifBackend::release() { return recorder_->release(); }
+
+void GifBackend::start(const QRect &area, const RecordingSettings &settings, const QString &) {
+    log_info(T("开始录制, fps={fps}, 区域={rect}", {{"fps", settings.fps()}, {"rect", QString("QRect(%1, %2, %3, %4)").arg(area.x()).arg(area.y()).arg(area.width()).arg(area.height())}}), "GIF");
+    recorder_->set_fps(settings.fps());
+    recorder_->set_rect(area);
+    recorder_->start();
+    if (recorder_->state() == RecordState::RECORDING) emit started();
+    // The recorder has logged why.
+    else emit failed(i18n_tr("The recording is empty. Please record again.", "GifRecorder"));
+}
+
+void GifBackend::pause(bool paused) {
+    log_debug(paused ? T("录制暂停") : T("录制恢复"), "GIF");
+    if (paused) recorder_->pause();
+    else recorder_->resume();
+    emit paused_changed(recorder_->state() == RecordState::PAUSED);
+}
+
+void GifBackend::stop() { recorder_->stop_async(); }
+
+void GifBackend::on_stopped() {
+    const auto frame_count = static_cast<qlonglong>(recorder_->frames().size());
+    if (recorder_->store()) log_info(T("停止录制, 共 {frame_count} 帧, store=有", {{"frame_count", frame_count}}), "GIF");
+    else log_info(T("停止录制, 共 {frame_count} 帧, store=无", {{"frame_count", frame_count}}), "GIF");
+    if (frame_count) {
+        emit finished();
+        return;
+    }
+    log_warning(T("录制帧为空，不进入回放"), "GIF");
+    emit failed(i18n_tr("The recording is empty. Please record again.", "GifRecorder"));
+}
+
+Mp4Backend::Mp4Backend(QObject *parent) : RecordingBackend(parent), recorder_(new VideoRecorder(this)) {
+    connect(recorder_, &VideoRecorder::ready, this, &Mp4Backend::started);
+    connect(recorder_, &VideoRecorder::progress, this, &Mp4Backend::progress);
+    connect(recorder_, &VideoRecorder::paused_changed, this, &Mp4Backend::paused_changed);
+    connect(recorder_, &VideoRecorder::completed, this, &Mp4Backend::finished);
+    connect(recorder_, &VideoRecorder::failed, this, [this](const QString &code, const QString &message) {
+        log_error(T("视频录制失败: {code}: {message}", {{"code", code}, {"message", message}}), "Video");
+        emit failed(failure_message(code, message));
+    });
+    connect(qApp, &QCoreApplication::aboutToQuit, recorder_, &VideoRecorder::shutdown);
+}
+
+void Mp4Backend::start(const QRect &area, const RecordingSettings &settings, const QString &file) { recorder_->start(area, file, settings.video()); }
+void Mp4Backend::pause(bool paused) { recorder_->pause(paused); }
+void Mp4Backend::stop() { recorder_->stop(); }
+bool Mp4Backend::must_finish() const { return recorder_->active(); }
+}

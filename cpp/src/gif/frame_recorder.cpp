@@ -275,14 +275,6 @@ void FrameRecorder::reset() {
     emit state_changed(record_state_name(state_));
 }
 
-void FrameRecorder::reset_data() {
-    stop_session();
-    if (store_) store_->clear();
-    store_.reset();
-    frames_.clear();
-    state_ = RecordState::IDLE;
-}
-
 void FrameRecorder::stop_session() {
     stop_scroll_listener();
     if (session_) {

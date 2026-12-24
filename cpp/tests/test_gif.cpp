@@ -12,6 +12,7 @@
 #include "gif/playback_toolbar.h"
 #include "gif/record_toolbar.h"
 #include "gif/record_window.h"
+#include "gif/recording_settings.h"
 #include "gif/video_settings.h"
 #include "gif/video_recorder.h"
 #include "core/i18n.h"
@@ -315,27 +316,6 @@ private slots:
         QFile log(logger.log_file_path());
         QVERIFY(log.open(QIODevice::ReadOnly));
         QVERIFY(QString::fromUtf8(log.readAll()).contains(reported));
-    }
-
-    // The frame rate comes from the GIF setting or the MP4 options, by the saved format.
-    void toolbarFrameRateFollowsSavedFormat() {
-        auto *config = get_tool_settings_manager();
-        config->set_app_setting("recording_format", "gif");
-        config->set_gif_fps(24);
-        {
-            RecordToolbar toolbar;
-            QCOMPARE(toolbar.get_recording_mode(), QString("gif"));
-            QCOMPARE(toolbar.get_current_fps(), 24);
-        }
-        config->set_app_setting("recording_format", "mp4");
-        config->set_app_setting("video_record_fps", 48);
-        // A damaged delay falls back to none.
-        config->set_app_setting("recording_delay", 7);
-        RecordToolbar toolbar;
-        QCOMPARE(toolbar.get_recording_mode(), QString("mp4"));
-        QCOMPARE(toolbar.get_current_fps(), 48);
-        QCOMPARE(toolbar.get_start_delay(), 0);
-        config->set_app_setting("recording_format", "gif");
     }
 
     // The settings panels are windows of their own, without a parent; they go with the toolbar.
@@ -1277,7 +1257,6 @@ private slots:
         silent_options().save_to_config(config);
         RecordToolbar toolbar;
         toolbar.show();
-        QSignalSpy fps_changed(&toolbar, &RecordToolbar::fps_changed);
         const auto verify_stacking = [&toolbar](QDialog *dialog) {
             const auto owner = reinterpret_cast<HWND>(toolbar.winId());
             const auto child = reinterpret_cast<HWND>(dialog->winId());
@@ -1327,10 +1306,9 @@ private slots:
         QCOMPARE(config->get_app_setting("video_record_fps").toInt(), 60);
         QVERIFY(pick_from_menu(fps, QString::fromUtf8("自定义帧率…")));
         type_number("37");
-        QCOMPARE(fps_changed.last().at(0).toInt(), 37);
         QCOMPARE(config->get_app_setting("video_record_fps").toInt(), 37);
         QCOMPARE(fps->text(), QString("37 fps"));
-        QCOMPARE(toolbar.get_current_fps(), 37);
+        QCOMPARE(toolbar.settings().fps(), 37);
         // A cancelled custom rate keeps the current one.
         QVERIFY(pick_from_menu(fps, QString::fromUtf8("自定义帧率…")));
         auto *cancelled = visible_child<StandardDialog>(&toolbar);
@@ -1342,7 +1320,7 @@ private slots:
         QVERIFY(!button_with_tooltip(&toolbar, "画质"));
         QVERIFY(pick_from_menu(fps, "10 fps"));
         QCOMPARE(config->get_gif_fps(), 10);
-        QCOMPARE(toolbar.get_current_fps(), 10);
+        QCOMPARE(toolbar.settings().fps(), 10);
         silent_options().save_to_config(config);
         config->set_app_setting("recording_format", "gif");
     }

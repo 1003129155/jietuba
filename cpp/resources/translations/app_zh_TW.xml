@@ -5657,6 +5657,26 @@ This action cannot be undone.</source>
         <source>已复制</source>
         <translation>已複製</translation>
     </message>
+    <message>
+        <source>正在保存…</source>
+        <translation>正在儲存…</translation>
+    </message>
+    <message>
+        <source>正在准备…</source>
+        <translation>正在準備…</translation>
+    </message>
+    <message>
+        <source>正在恢复…</source>
+        <translation>正在繼續…</translation>
+    </message>
+    <message>
+        <source>正在暂停…</source>
+        <translation>正在暫停…</translation>
+    </message>
+    <message>
+        <source>倒计时 {seconds}</source>
+        <translation>倒計時 {seconds}</translation>
+    </message>
 </context>
 <context>
     <name>GifPlaybackToolbar</name>
@@ -7219,26 +7239,6 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>儲存 MP4 影片</translation>
     </message>
     <message>
-        <source>无法释放之前的录制会话，请稍后重试。</source>
-        <translation>無法釋放之前的錄製工作階段，請稍後重試。</translation>
-    </message>
-    <message>
-        <source>正在保存…</source>
-        <translation>正在儲存…</translation>
-    </message>
-    <message>
-        <source>正在准备…</source>
-        <translation>正在準備…</translation>
-    </message>
-    <message>
-        <source>正在恢复…</source>
-        <translation>正在繼續…</translation>
-    </message>
-    <message>
-        <source>正在暂停…</source>
-        <translation>正在暫停…</translation>
-    </message>
-    <message>
         <source>目标文件已存在，请选择新的文件名。</source>
         <translation>目標檔案已存在，請選擇新的檔名。</translation>
     </message>
@@ -7255,16 +7255,19 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>影片錄製失敗</translation>
     </message>
     <message>
-        <source>倒计时 {seconds}</source>
-        <translation>倒計時 {seconds}</translation>
-    </message>
-    <message>
         <source>视频文件不存在，可能已被移动或删除。</source>
         <translation>影片檔案不存在，可能已被移動或刪除。</translation>
     </message>
     <message>
         <source>无法打开，请检查默认播放器或文件管理器。</source>
         <translation>無法開啟，請檢查預設播放器或檔案管理器。</translation>
+    </message>
+</context>
+<context>
+    <name>RecordingSession</name>
+    <message>
+        <source>无法释放之前的录制会话，请稍后重试。</source>
+        <translation>無法釋放之前的錄製工作階段，請稍後重試。</translation>
     </message>
 </context>
 <context>

@@ -5569,6 +5569,26 @@ This action cannot be undone.</source>
         <source>已复制</source>
         <translation>복사 완료</translation>
     </message>
+    <message>
+        <source>正在保存…</source>
+        <translation>저장 중…</translation>
+    </message>
+    <message>
+        <source>正在准备…</source>
+        <translation>준비 중…</translation>
+    </message>
+    <message>
+        <source>正在恢复…</source>
+        <translation>재개 중…</translation>
+    </message>
+    <message>
+        <source>正在暂停…</source>
+        <translation>일시 정지 중…</translation>
+    </message>
+    <message>
+        <source>倒计时 {seconds}</source>
+        <translation>시작까지 {seconds}</translation>
+    </message>
 </context>
 
 <!-- ========== GIF Playback Toolbar ========== -->
@@ -6837,26 +6857,6 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <translation>MP4 동영상 저장</translation>
     </message>
     <message>
-        <source>无法释放之前的录制会话，请稍后重试。</source>
-        <translation>이전 녹화 세션을 해제할 수 없습니다. 나중에 다시 시도하세요.</translation>
-    </message>
-    <message>
-        <source>正在保存…</source>
-        <translation>저장 중…</translation>
-    </message>
-    <message>
-        <source>正在准备…</source>
-        <translation>준비 중…</translation>
-    </message>
-    <message>
-        <source>正在恢复…</source>
-        <translation>재개 중…</translation>
-    </message>
-    <message>
-        <source>正在暂停…</source>
-        <translation>일시 정지 중…</translation>
-    </message>
-    <message>
         <source>目标文件已存在，请选择新的文件名。</source>
         <translation>대상 파일이 이미 있습니다. 새 파일 이름을 선택하세요.</translation>
     </message>
@@ -6873,16 +6873,19 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <translation>동영상 녹화 실패</translation>
     </message>
     <message>
-        <source>倒计时 {seconds}</source>
-        <translation>시작까지 {seconds}</translation>
-    </message>
-    <message>
         <source>视频文件不存在，可能已被移动或删除。</source>
         <translation>동영상 파일이 없습니다. 이동하거나 삭제되었을 수 있습니다.</translation>
     </message>
     <message>
         <source>无法打开，请检查默认播放器或文件管理器。</source>
         <translation>열 수 없습니다. 기본 플레이어나 파일 관리자를 확인하세요.</translation>
+    </message>
+</context>
+<context>
+    <name>RecordingSession</name>
+    <message>
+        <source>无法释放之前的录制会话，请稍后重试。</source>
+        <translation>이전 녹화 세션을 해제할 수 없습니다. 나중에 다시 시도하세요.</translation>
     </message>
 </context>
 <context>

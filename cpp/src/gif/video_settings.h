@@ -23,8 +23,4 @@ struct RecordingOptions {
     // All but hardware, which the settings window saves.
     void save_to_config(ToolSettingsManager *config) const;
 };
-
-QString get_recording_mode(const ToolSettingsManager *config);
-// Throws std::invalid_argument for anything but "gif" or "mp4".
-void set_recording_mode(ToolSettingsManager *config, const QString &mode);
 }

@@ -5,6 +5,8 @@
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
 #include "gif/_widgets.h"
+#include "gif/recording_session.h"
+#include "gif/recording_settings.h"
 #include "gif/video_recorder.h"
 #include "settings/tool_settings.h"
 #include "tools/arrow_settings_panel.h"
@@ -27,7 +29,9 @@
 #include <QScreen>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <iterator>
 #include <set>
+#include <utility>
 
 namespace jietuba {
 namespace {
@@ -97,23 +101,19 @@ void prepare_panel(Panel *panel) {
 }
 }
 
-RecordToolbar::RecordToolbar(QWidget *parent) : QWidget(parent), config_(get_tool_settings_manager()) {
+RecordToolbar::RecordToolbar(RecordingSettings *settings, QWidget *parent)
+    : QWidget(parent), config_(get_tool_settings_manager()), settings_(settings ? settings : new RecordingSettings(this)) {
     setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
     setAttribute(Qt::WA_TranslucentBackground);
     setFocusPolicy(Qt::NoFocus);
     set_keeps_front(*this);
     set_above_topmost(*this);
 
-    mode_ = jietuba::get_recording_mode(config_);
-    video_options_ = RecordingOptions::from_config(config_);
-    const int delay = config_->get_recording_delay();
-    const std::set<int> delays{0, 1, 2, 3, 5, 10};
-    start_delay_ = delays.count(delay) ? delay : 0;
-
     build_ui();
     init_settings_panels();
     track_capture_exclusion(this);
     for (QWidget *panel : unique_panels()) track_capture_exclusion(panel);
+    connect(settings_, &RecordingSettings::changed, this, &RecordToolbar::refresh_recording_options);
     // Recomputes sizes on scale changes; the connection ends with this widget.
     connect(&get_ui_scale(), &UIScaleManager::scale_changed, this, &RecordToolbar::apply_scale);
 }
@@ -226,35 +226,14 @@ void RecordToolbar::build_ui() {
     layout->addWidget(time_label_);
 
     // ── Left: recording control ──
-    mode_btn_ = new ClickMenuButton({{"GIF", "gif"}, {"MP4", "mp4"}}, mode_ == "mp4" ? 1 : 0);
+    // In the order of RecordingFormat.
+    mode_btn_ = new ClickMenuButton({{"GIF", static_cast<int>(RecordingFormat::Gif)}, {"MP4", static_cast<int>(RecordingFormat::Mp4)}}, static_cast<int>(settings_->format()));
     mode_btn_->setToolTip(tr_text("录制格式"));
-    connect(mode_btn_, &ClickMenuButton::option_selected, this, [this](const QVariant &value) { on_mode_selected(value.toString()); });
+    connect(mode_btn_, &ClickMenuButton::option_selected, this, [this](const QVariant &value) { settings_->set_format(static_cast<RecordingFormat>(value.toInt())); });
     layout->addWidget(mode_btn_);
 
-    // Frame rate.
-    QList<qint64> fps_options{5, 10, 16, 24, 48, 60};
-    qint64 fps_default = 16;
-    try {
-        const auto options = config_->get_gif_fps_options().toList();
-        fps_options.clear();
-        for (const auto &value : options) fps_options.append(value.toLongLong());
-        fps_default = config_->get_gif_fps();
-    } catch (const std::exception &e) {
-        log_exception(e, T("加载 GIF 帧率设置"));
-        fps_options = {5, 10, 16, 24, 48, 60};
-        fps_default = 16;
-    }
-    for (const auto value : fps_options) gif_fps_pairs_.emplace_back(QString("%1 fps").arg(value), value);
-    int default_index = 0;
-    for (int i = 0; i < static_cast<int>(gif_fps_pairs_.size()); ++i) {
-        if (gif_fps_pairs_[i].second.toLongLong() == fps_default) {
-            default_index = i;
-            break;
-        }
-    }
-    fps_btn_ = new ClickMenuButton(gif_fps_pairs_, default_index);
-    // An old configuration may keep a removed frame rate; it falls back to the first item like the menu.
-    gif_fps_ = gif_fps_pairs_[default_index].second.toInt();
+    // Frame rate; refresh_recording_options fills it.
+    fps_btn_ = new ClickMenuButton({{QString(), QVariant()}});
     connect(fps_btn_, &ClickMenuButton::option_selected, this, &RecordToolbar::on_fps_selected);
     layout->addWidget(fps_btn_);
 
@@ -263,7 +242,7 @@ void RecordToolbar::build_ui() {
     quality_btn_->setToolTip(tr_text("画质"));
     quality_btn_->detail = [this](const QVariant &value) {
         if (!value.isValid()) return QString();
-        RecordingOptions options = video_options_;
+        RecordingOptions options = settings_->video();
         options.quality = static_cast<VideoQuality>(value.toInt());
         const double megabytes = options.bitrate_for(recorded_pixels(record_rect_)) * 60.0 / 8e6;
         return tr_text("{size} MB/分").replace("{size}", QString::number(qRound(megabytes)));
@@ -275,7 +254,7 @@ void RecordToolbar::build_ui() {
     record_btn_ = new QPushButton;
     set_button_icon(record_btn_, QString::fromUtf8("开始录制.svg"));
     record_btn_->setToolTip(tr_text("开始录制"));
-    connect(record_btn_, &QPushButton::clicked, this, &RecordToolbar::on_record_clicked);
+    connect(record_btn_, &QPushButton::clicked, this, &RecordToolbar::record_clicked);
     layout->addWidget(record_btn_);
 
     // Pause / resume.
@@ -283,7 +262,7 @@ void RecordToolbar::build_ui() {
     set_button_icon(pause_btn_, QString::fromUtf8("暂停不可.svg"));
     pause_btn_->setToolTip(tr_text("暂停录制"));
     pause_btn_->setEnabled(false);
-    connect(pause_btn_, &QPushButton::clicked, this, &RecordToolbar::on_pause_clicked);
+    connect(pause_btn_, &QPushButton::clicked, this, &RecordToolbar::pause_clicked);
     layout->addWidget(pause_btn_);
 
     audio_btn_ = new QPushButton;
@@ -294,7 +273,11 @@ void RecordToolbar::build_ui() {
     cursor_btn_->setCheckable(true);
     set_button_icon(cursor_btn_, QString::fromUtf8("鼠标指针.svg"));
     cursor_btn_->setToolTip(tr_text("录制鼠标指针"));
-    connect(cursor_btn_, &QPushButton::clicked, this, [this](bool checked) { save_quick_option(std::nullopt, checked); });
+    connect(cursor_btn_, &QPushButton::clicked, this, [this](bool checked) {
+        auto options = settings_->video();
+        options.cursor = checked;
+        settings_->set_video(options);
+    });
     layout->addWidget(cursor_btn_);
 
     auto add_separator = [this, layout] {
@@ -631,32 +614,47 @@ void RecordToolbar::set_elapsed(double seconds) {
     time_label_->setText(QString("%1:%2").arg(whole / 60, 2, 10, QChar('0')).arg(whole % 60, 2, 10, QChar('0')));
 }
 
-void RecordToolbar::reset_state() {
-    recording_ = false;
-    paused_ = false;
-    current_tool_.reset();
-    update_tool_checked();
-    hide_all_panels();
-    result_container_->hide();
-    container_->show();
-    time_label_->setEnabled(true);
-    set_button_icon(record_btn_, QString::fromUtf8("开始录制.svg"));
-    record_btn_->setToolTip(tr_text("开始录制"));
-    pause_btn_->setEnabled(false);
-    set_button_icon(pause_btn_, QString::fromUtf8("暂停不可.svg"));
-    pause_btn_->setToolTip(tr_text("暂停录制"));
-    fps_btn_->set_enabled(true);
-    mode_btn_->set_enabled(true);
-    quality_btn_->set_enabled(true);
-    audio_btn_->setEnabled(true);
-    cursor_btn_->setEnabled(true);
-    record_btn_->setEnabled(true);
-    move_handle_->setEnabled(true);
-    move_handle_->setCursor(QCursor(Qt::SizeAllCursor));
-    move_handle_->setToolTip("");
-    time_label_->setText("00:00");
-    time_label_->setStyleSheet(time_label_qss());
-    fit_contents();
+void RecordToolbar::show_session(const RecordingStatus &status) {
+    const auto phase = status.phase;
+    const bool idle = phase == RecordingPhase::Idle || phase == RecordingPhase::Finished;
+    const bool editable = idle && !status.waiting;
+    const bool paused = phase == RecordingPhase::Paused;
+    const bool running = paused || phase == RecordingPhase::Recording;
+    if (std::exchange(idle_, idle) && !idle) hide_all_panels();
+    if (!editable) close_option_menu();
+
+    time_label_->setEnabled(editable);
+    fps_btn_->set_enabled(editable);
+    mode_btn_->set_enabled(editable);
+    quality_btn_->set_enabled(editable);
+    audio_btn_->setEnabled(editable);
+    cursor_btn_->setEnabled(editable);
+    record_btn_->setEnabled(editable || running || phase == RecordingPhase::Countdown);
+    set_button_icon(record_btn_, QString::fromUtf8(idle ? "开始录制.svg" : "结束录制.svg"));
+    record_btn_->setToolTip(idle ? tr_text("开始录制") : tr_text("停止录制"));
+    pause_btn_->setEnabled(running && !status.switching);
+    set_button_icon(pause_btn_, QString::fromUtf8(idle ? "暂停不可.svg" : paused ? "重开录制.svg" : "暂停录制.svg"));
+    pause_btn_->setToolTip(paused ? tr_text("恢复录制") : tr_text("暂停录制"));
+    move_handle_->setEnabled(editable);
+    move_handle_->setCursor(QCursor(idle ? Qt::SizeAllCursor : Qt::ArrowCursor));
+    move_handle_->setToolTip(idle ? QString() : tr_text("录制中无法移动"));
+
+    if (phase == RecordingPhase::Countdown) time_label_->setText(tr_text("倒计时 {seconds}").replace("{seconds}", QString::number(status.countdown)));
+    else if (phase == RecordingPhase::Preparing || status.waiting) time_label_->setText(tr_text("正在准备…"));
+    else if (status.switching) time_label_->setText(paused ? tr_text("正在恢复…") : tr_text("正在暂停…"));
+    else if (phase == RecordingPhase::Stopping && settings_->is_mp4()) time_label_->setText(tr_text("正在保存…"));
+    // The first progress follows; until then nothing has been recorded. A pause keeps the time.
+    else if (idle || !timing_) set_elapsed(0);
+    timing_ = running;
+
+    const bool result = phase == RecordingPhase::Finished && !status.file.isEmpty();
+    if (result) {
+        result_label_->setToolTip(status.file);
+        result_buttons_[2]->setText(tr_text("复制文件"));
+    }
+    (result ? container_ : result_container_)->hide();
+    (result ? result_container_ : container_)->show();
+    if (editable) fit_contents();
 }
 
 void RecordToolbar::close_option_menu() {
@@ -674,148 +672,78 @@ void RecordToolbar::show_delay_menu() {
     if (!time_label_->isEnabled()) return;
     auto *menu = new QMenu(this);
     menu->addSection(tr_text("录制延迟"));
-    for (int seconds : {0, 1, 2, 3, 5, 10}) {
+    for (const int seconds : RecordingSettings::START_DELAYS) {
         auto *action = menu->addAction(seconds_text(seconds));
         action->setCheckable(true);
-        action->setChecked(start_delay_ == seconds);
-        connect(action, &QAction::triggered, this, [this, seconds] { set_start_delay(seconds); });
+        action->setChecked(settings_->start_delay() == seconds);
+        connect(action, &QAction::triggered, this, [this, seconds] {
+            settings_->set_start_delay(seconds);
+            time_label_->setToolTip(tr_text("录制延迟") + ": " + seconds_text(seconds));
+        });
     }
     popup_options(menu, time_label_);
 }
 
-void RecordToolbar::set_start_delay(int seconds) {
-    start_delay_ = seconds;
-    config_->set_recording_delay(seconds);
-    time_label_->setToolTip(tr_text("录制延迟") + ": " + seconds_text(seconds));
-}
-
 void RecordToolbar::show_audio_menu() {
-    if (!audio_btn_->isEnabled() || mode_ != "mp4") return;
+    if (!audio_btn_->isEnabled() || !settings_->is_mp4()) return;
     auto *menu = new QMenu(this);
     auto *action = menu->addAction(tr_text("录制系统声音"));
     action->setCheckable(true);
-    action->setChecked(video_options_.system_audio);
-    connect(action, &QAction::triggered, this, [this](bool checked) { save_quick_option(checked, std::nullopt); });
+    action->setChecked(settings_->video().system_audio);
+    connect(action, &QAction::triggered, this, [this](bool checked) {
+        auto options = settings_->video();
+        options.system_audio = checked;
+        settings_->set_video(options);
+    });
     menu->addSeparator();
     menu->addAction(tr_text("系统声音不包含麦克风"))->setEnabled(false);
     popup_options(menu, audio_btn_);
 }
 
-void RecordToolbar::save_quick_option(std::optional<bool> system_audio, std::optional<bool> cursor) {
-    if (system_audio) video_options_.system_audio = *system_audio;
-    if (cursor) video_options_.cursor = *cursor;
-    video_options_.save_to_config(config_);
-    refresh_recording_options();
-}
-
-void RecordToolbar::show_video_result(const QString &path) {
-    hide_all_panels();
-    result_label_->setText(tr_text("视频已保存"));
-    result_label_->setToolTip(path);
-    result_buttons_[2]->setText(tr_text("复制文件"));
-    container_->hide();
-    result_container_->show();
-    fit_contents();
-}
-
 void RecordToolbar::show_video_copied() { result_buttons_[2]->setText(tr_text("已复制")); }
 
-void RecordToolbar::set_busy(const QString &text, bool allow_stop) {
-    close_option_menu();
-    time_label_->setEnabled(false);
-    record_btn_->setEnabled(allow_stop);
-    pause_btn_->setEnabled(false);
-    fps_btn_->set_enabled(false);
-    mode_btn_->set_enabled(false);
-    quality_btn_->set_enabled(false);
-    audio_btn_->setEnabled(false);
-    cursor_btn_->setEnabled(false);
-    move_handle_->setEnabled(false);
-    time_label_->setText(text);
-}
-
-void RecordToolbar::set_video_ready() {
-    recording_ = true;
-    record_btn_->setEnabled(true);
-    pause_btn_->setEnabled(true);
-    set_button_icon(pause_btn_, QString::fromUtf8("暂停录制.svg"));
-    set_button_icon(record_btn_, QString::fromUtf8("结束录制.svg"));
-    record_btn_->setToolTip(tr_text("停止录制"));
-    time_label_->setText("00:00");
-}
-
-void RecordToolbar::set_video_paused(bool paused) {
-    paused_ = paused;
-    record_btn_->setEnabled(true);
-    pause_btn_->setEnabled(true);
-    set_button_icon(pause_btn_, QString::fromUtf8(paused ? "重开录制.svg" : "暂停录制.svg"));
-    pause_btn_->setToolTip(paused ? tr_text("恢复录制") : tr_text("暂停录制"));
-}
-
-void RecordToolbar::on_mode_selected(const QString &mode) {
-    // Choosing the current format again does not release the GIF session, keeping a pending hand-back.
-    if (mode == mode_) return;
-    mode_ = mode;
-    set_recording_mode(config_, mode);
-    refresh_recording_options();
-    emit mode_changed(mode);
-}
-
 void RecordToolbar::refresh_recording_options() {
+    const bool mp4 = settings_->is_mp4();
+    const auto video = settings_->video();
+    const QList<int> offered = mp4 ? QList<int>{15, 24, 30, 48, 60} : settings_->gif_fps_options();
+    std::set<int> rates(offered.begin(), offered.end());
+    rates.insert(settings_->fps());
     std::vector<std::pair<QString, QVariant>> pairs;
-    QVariant current;
-    if (mode_ == "mp4") {
-        std::set<int> values{15, 24, 30, 48, 60, video_options_.fps};
-        for (int value : values) pairs.emplace_back(QString("%1 fps").arg(value), value);
-        pairs.emplace_back(tr_text("自定义帧率…"), QVariant());
-        current = video_options_.fps;
-    } else {
-        pairs = gif_fps_pairs_;
-        current = gif_fps_;
-    }
-    int index = 0;
-    for (int i = 0; i < static_cast<int>(pairs.size()); ++i) {
-        if (pairs[i].second.isValid() && pairs[i].second.toLongLong() == current.toLongLong()) {
-            index = i;
-            break;
-        }
-    }
+    for (const int fps : rates) pairs.emplace_back(QString("%1 fps").arg(fps), fps);
+    const int index = static_cast<int>(std::distance(rates.begin(), rates.find(settings_->fps())));
+    if (mp4) pairs.emplace_back(tr_text("自定义帧率…"), QVariant());
     fps_btn_->set_options(std::move(pairs), index);
     const auto megabits = [](int bitrate) { return QString::number(bitrate / 1e6) + " Mbps"; };
     // In the order of VideoQuality.
     std::vector<std::pair<QString, QVariant>> qualities{{tr_text("标准画质"), static_cast<int>(VideoQuality::Standard)},
                                                         {tr_text("高画质"), static_cast<int>(VideoQuality::High)},
                                                         {tr_text("最高画质"), static_cast<int>(VideoQuality::Highest)}};
-    if (video_options_.quality == VideoQuality::Custom) qualities.emplace_back(megabits(video_options_.bitrate), static_cast<int>(VideoQuality::Custom));
+    if (video.quality == VideoQuality::Custom) qualities.emplace_back(megabits(video.bitrate), static_cast<int>(VideoQuality::Custom));
     qualities.emplace_back(tr_text("自定义码率…"), QVariant());
-    quality_btn_->set_options(std::move(qualities), static_cast<int>(video_options_.quality));
-    quality_btn_->setVisible(mode_ == "mp4");
-    audio_btn_->setVisible(mode_ == "mp4");
-    cursor_btn_->setVisible(mode_ == "mp4");
-    cursor_btn_->setChecked(video_options_.cursor);
-    set_button_icon(audio_btn_, QString::fromUtf8(video_options_.system_audio ? "录制声音.svg" : "录制静音.svg"));
+    quality_btn_->set_options(std::move(qualities), static_cast<int>(video.quality));
+    quality_btn_->setVisible(mp4);
+    audio_btn_->setVisible(mp4);
+    cursor_btn_->setVisible(mp4);
+    cursor_btn_->setChecked(video.cursor);
+    set_button_icon(audio_btn_, QString::fromUtf8(video.system_audio ? "录制声音.svg" : "录制静音.svg"));
     fit_contents();
 }
 
-RecordingOptions RecordToolbar::get_video_options() const {
-    RecordingOptions options = video_options_;
-    options.hardware = config_->get_video_record_hardware();
-    return options;
-}
-
 void RecordToolbar::on_quality_selected(const QVariant &value) {
-    if (!value.isValid()) {
-        // The menu's "custom" entry is not a quality; cancelling keeps the current one.
-        refresh_recording_options();
-        ask_number(tr_text("自定义码率"), video_options_.bitrate_for(recorded_pixels(record_rect_)) / 1e6, 0.5, 50, 1, " Mbps", [this](double megabits) {
-            video_options_.bitrate = qRound(megabits * 1e6);
-            on_quality_selected(static_cast<int>(VideoQuality::Custom));
-        });
+    auto options = settings_->video();
+    if (value.isValid()) {
+        options.quality = static_cast<VideoQuality>(value.toInt());
+        settings_->set_video(options);
         return;
     }
-    video_options_.quality = static_cast<VideoQuality>(value.toInt());
-    video_options_.save_to_config(config_);
+    // The menu's "custom" entry is not a quality; cancelling keeps the current one.
     refresh_recording_options();
+    ask_number(tr_text("自定义码率"), options.bitrate_for(recorded_pixels(record_rect_)) / 1e6, 0.5, 50, 1, " Mbps", [this](double megabits) {
+        auto custom = settings_->video();
+        custom.quality = VideoQuality::Custom;
+        custom.bitrate = qRound(megabits * 1e6);
+        settings_->set_video(custom);
+    });
 }
 
 void RecordToolbar::ask_number(const QString &title, double value, double low, double high, int decimals, const QString &unit, std::function<void(double)> accepted) {
@@ -832,65 +760,6 @@ void RecordToolbar::ask_number(const QString &title, double value, double low, d
     });
     track_capture_exclusion(dialog);
     open_dialog(dialog);
-}
-
-// ── Recording ──
-
-void RecordToolbar::on_record_clicked() {
-    if (!recording_) {
-        hide_all_panels();
-        recording_ = true;
-        set_button_icon(record_btn_, QString::fromUtf8("结束录制.svg"));
-        record_btn_->setToolTip(tr_text("停止录制"));
-        pause_btn_->setEnabled(true);
-        set_button_icon(pause_btn_, QString::fromUtf8("暂停录制.svg"));
-        pause_btn_->setToolTip(tr_text("暂停录制"));
-        fps_btn_->set_enabled(false);
-        mode_btn_->set_enabled(false);
-        quality_btn_->set_enabled(false);
-        audio_btn_->setEnabled(false);
-        cursor_btn_->setEnabled(false);
-        time_label_->setEnabled(false);
-        move_handle_->setEnabled(false);
-        move_handle_->setCursor(QCursor(Qt::ArrowCursor));
-        move_handle_->setToolTip(tr_text("录制中无法移动"));
-        emit record_start();
-    } else {
-        recording_ = false;
-        paused_ = false;
-        set_button_icon(record_btn_, QString::fromUtf8("开始录制.svg"));
-        record_btn_->setToolTip(tr_text("开始录制"));
-        pause_btn_->setEnabled(false);
-        set_button_icon(pause_btn_, QString::fromUtf8("暂停不可.svg"));
-        pause_btn_->setToolTip(tr_text("暂停录制"));
-        fps_btn_->set_enabled(true);
-        mode_btn_->set_enabled(true);
-        quality_btn_->set_enabled(true);
-        audio_btn_->setEnabled(true);
-        cursor_btn_->setEnabled(true);
-        time_label_->setEnabled(true);
-        move_handle_->setEnabled(true);
-        move_handle_->setCursor(QCursor(Qt::SizeAllCursor));
-        move_handle_->setToolTip("");
-        emit record_stop();
-    }
-}
-
-void RecordToolbar::on_pause_clicked() {
-    // MP4 button states follow the worker's confirmation; nothing shows paused while the request is pending.
-    if (mode_ == "mp4") {
-        emit pause_toggled(!paused_);
-        return;
-    }
-    paused_ = !paused_;
-    if (paused_) {
-        set_button_icon(pause_btn_, QString::fromUtf8("重开录制.svg"));
-        pause_btn_->setToolTip(tr_text("恢复录制"));
-    } else {
-        set_button_icon(pause_btn_, QString::fromUtf8("暂停录制.svg"));
-        pause_btn_->setToolTip(tr_text("暂停录制"));
-    }
-    emit pause_toggled(paused_);
 }
 
 // ── Dragging ──
@@ -956,27 +825,13 @@ bool RecordToolbar::eventFilter(QObject *watched, QEvent *event) {
 }
 
 void RecordToolbar::on_fps_selected(const QVariant &value) {
-    if (mode_ == "mp4") {
-        if (!value.isValid()) {
-            // The menu's "custom" entry is not a real frame rate; cancelling keeps the current one.
-            refresh_recording_options();
-            ask_number(tr_text("自定义帧率"), video_options_.fps, 1, 60, 0, " fps", [this](double fps) { on_fps_selected(qRound(fps)); });
-            return;
-        }
-        video_options_.fps = value.toInt();
-        video_options_.save_to_config(config_);
-        refresh_recording_options();
-        emit fps_changed(video_options_.fps);
+    if (value.isValid()) {
+        settings_->set_fps(value.toInt());
         return;
     }
-    const int fps = value.toInt();
-    gif_fps_ = fps;
-    emit fps_changed(fps);
-    try {
-        config_->set_gif_fps(fps);
-    } catch (const std::exception &e) {
-        log_exception(e, T("保存 GIF 帧率"));
-    }
+    // The menu's "custom" entry is not a real frame rate; cancelling keeps the current one.
+    refresh_recording_options();
+    ask_number(tr_text("自定义帧率"), settings_->fps(), 1, 60, 0, " fps", [this](double fps) { settings_->set_fps(qRound(fps)); });
 }
 
 void RecordToolbar::hide() {

@@ -5581,6 +5581,26 @@ This action cannot be undone.</source>
         <source>已复制</source>
         <translation>コピーしました</translation>
     </message>
+    <message>
+        <source>正在保存…</source>
+        <translation>保存中…</translation>
+    </message>
+    <message>
+        <source>正在准备…</source>
+        <translation>準備中…</translation>
+    </message>
+    <message>
+        <source>正在恢复…</source>
+        <translation>再開中…</translation>
+    </message>
+    <message>
+        <source>正在暂停…</source>
+        <translation>一時停止中…</translation>
+    </message>
+    <message>
+        <source>倒计时 {seconds}</source>
+        <translation>開始まで {seconds}</translation>
+    </message>
 </context>
 
 <!-- ========== GIF Playback Toolbar ========== -->
@@ -6848,26 +6868,6 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>MP4 動画を保存</translation>
     </message>
     <message>
-        <source>无法释放之前的录制会话，请稍后重试。</source>
-        <translation>前の録画セッションを解放できませんでした。しばらくしてから再試行してください。</translation>
-    </message>
-    <message>
-        <source>正在保存…</source>
-        <translation>保存中…</translation>
-    </message>
-    <message>
-        <source>正在准备…</source>
-        <translation>準備中…</translation>
-    </message>
-    <message>
-        <source>正在恢复…</source>
-        <translation>再開中…</translation>
-    </message>
-    <message>
-        <source>正在暂停…</source>
-        <translation>一時停止中…</translation>
-    </message>
-    <message>
         <source>目标文件已存在，请选择新的文件名。</source>
         <translation>保存先のファイルが既に存在します。別のファイル名を選択してください。</translation>
     </message>
@@ -6884,16 +6884,19 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>動画録画に失敗しました</translation>
     </message>
     <message>
-        <source>倒计时 {seconds}</source>
-        <translation>開始まで {seconds}</translation>
-    </message>
-    <message>
         <source>视频文件不存在，可能已被移动或删除。</source>
         <translation>動画ファイルが見つかりません。移動または削除された可能性があります。</translation>
     </message>
     <message>
         <source>无法打开，请检查默认播放器或文件管理器。</source>
         <translation>開けませんでした。既定のプレーヤーまたはファイルマネージャーを確認してください。</translation>
+    </message>
+</context>
+<context>
+    <name>RecordingSession</name>
+    <message>
+        <source>无法释放之前的录制会话，请稍后重试。</source>
+        <translation>前の録画セッションを解放できませんでした。しばらくしてから再試行してください。</translation>
     </message>
 </context>
 <context>

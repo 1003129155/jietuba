@@ -7,6 +7,7 @@
 #include "gif/playback_engine.h"
 #include "gif/playback_toolbar.h"
 #include "gif/record_toolbar.h"
+#include "gif/recording_settings.h"
 #include "gif/video_recorder.h"
 #include "gif/video_settings.h"
 #include "settings/tool_settings.h"
@@ -459,7 +460,7 @@ private slots:
         config_->set_video_record_hardware(false);
         menu(QString::fromUtf8("高画质"));
         QVERIFY(!config_->get_video_record_hardware());
-        QVERIFY(!toolbar.get_video_options().hardware);
+        QVERIFY(!toolbar.settings().video().hardware);
         config_->set_video_record_hardware(true);
         config_->set_recording_format("gif");
     }

@@ -5495,6 +5495,26 @@ You can tweak more options in Settings anytime.</translation>
         <source>已复制</source>
         <translation>Copied</translation>
     </message>
+    <message>
+        <source>正在保存…</source>
+        <translation>Saving…</translation>
+    </message>
+    <message>
+        <source>正在准备…</source>
+        <translation>Preparing…</translation>
+    </message>
+    <message>
+        <source>正在恢复…</source>
+        <translation>Resuming…</translation>
+    </message>
+    <message>
+        <source>正在暂停…</source>
+        <translation>Pausing…</translation>
+    </message>
+    <message>
+        <source>倒计时 {seconds}</source>
+        <translation>Starting in {seconds}</translation>
+    </message>
 </context>
 
 <!-- ========== GIF Playback Toolbar ========== -->
@@ -6767,26 +6787,6 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>Save MP4 video</translation>
     </message>
     <message>
-        <source>无法释放之前的录制会话，请稍后重试。</source>
-        <translation>The previous recording session could not be released. Try again later.</translation>
-    </message>
-    <message>
-        <source>正在保存…</source>
-        <translation>Saving…</translation>
-    </message>
-    <message>
-        <source>正在准备…</source>
-        <translation>Preparing…</translation>
-    </message>
-    <message>
-        <source>正在恢复…</source>
-        <translation>Resuming…</translation>
-    </message>
-    <message>
-        <source>正在暂停…</source>
-        <translation>Pausing…</translation>
-    </message>
-    <message>
         <source>目标文件已存在，请选择新的文件名。</source>
         <translation>The destination file already exists. Choose a new filename.</translation>
     </message>
@@ -6803,16 +6803,19 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>Video recording failed</translation>
     </message>
     <message>
-        <source>倒计时 {seconds}</source>
-        <translation>Starting in {seconds}</translation>
-    </message>
-    <message>
         <source>视频文件不存在，可能已被移动或删除。</source>
         <translation>The video file is missing. It may have been moved or deleted.</translation>
     </message>
     <message>
         <source>无法打开，请检查默认播放器或文件管理器。</source>
         <translation>Could not open the file or folder. Check your default player or file manager.</translation>
+    </message>
+</context>
+<context>
+    <name>RecordingSession</name>
+    <message>
+        <source>无法释放之前的录制会话，请稍后重试。</source>
+        <translation>The previous recording session could not be released. Try again later.</translation>
     </message>
 </context>
 <context>

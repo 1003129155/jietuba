@@ -5561,6 +5561,26 @@ This action cannot be undone.</source>
         <source>已复制</source>
         <translation>已复制</translation>
     </message>
+    <message>
+        <source>正在保存…</source>
+        <translation>正在保存…</translation>
+    </message>
+    <message>
+        <source>正在准备…</source>
+        <translation>正在准备…</translation>
+    </message>
+    <message>
+        <source>正在恢复…</source>
+        <translation>正在恢复…</translation>
+    </message>
+    <message>
+        <source>正在暂停…</source>
+        <translation>正在暂停…</translation>
+    </message>
+    <message>
+        <source>倒计时 {seconds}</source>
+        <translation>倒计时 {seconds}</translation>
+    </message>
 </context>
 
 <!-- ========== GIF Playback Toolbar ========== -->
@@ -6835,26 +6855,6 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>保存 MP4 视频</translation>
     </message>
     <message>
-        <source>无法释放之前的录制会话，请稍后重试。</source>
-        <translation>无法释放之前的录制会话，请稍后重试。</translation>
-    </message>
-    <message>
-        <source>正在保存…</source>
-        <translation>正在保存…</translation>
-    </message>
-    <message>
-        <source>正在准备…</source>
-        <translation>正在准备…</translation>
-    </message>
-    <message>
-        <source>正在恢复…</source>
-        <translation>正在恢复…</translation>
-    </message>
-    <message>
-        <source>正在暂停…</source>
-        <translation>正在暂停…</translation>
-    </message>
-    <message>
         <source>目标文件已存在，请选择新的文件名。</source>
         <translation>目标文件已存在，请选择新的文件名。</translation>
     </message>
@@ -6871,16 +6871,19 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>视频录制失败</translation>
     </message>
     <message>
-        <source>倒计时 {seconds}</source>
-        <translation>倒计时 {seconds}</translation>
-    </message>
-    <message>
         <source>视频文件不存在，可能已被移动或删除。</source>
         <translation>视频文件不存在，可能已被移动或删除。</translation>
     </message>
     <message>
         <source>无法打开，请检查默认播放器或文件管理器。</source>
         <translation>无法打开，请检查默认播放器或文件管理器。</translation>
+    </message>
+</context>
+<context>
+    <name>RecordingSession</name>
+    <message>
+        <source>无法释放之前的录制会话，请稍后重试。</source>
+        <translation>无法释放之前的录制会话，请稍后重试。</translation>
     </message>
 </context>
 <context>

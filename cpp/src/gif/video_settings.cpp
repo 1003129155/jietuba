@@ -3,7 +3,6 @@
 #include <QStringList>
 #include <algorithm>
 #include <cmath>
-#include <stdexcept>
 
 namespace jietuba {
 namespace {
@@ -43,15 +42,5 @@ void RecordingOptions::save_to_config(ToolSettingsManager *config) const {
     config->set_video_record_bitrate(bitrate);
     config->set_video_record_system_audio(system_audio);
     config->set_video_record_cursor(cursor);
-}
-
-QString get_recording_mode(const ToolSettingsManager *config) {
-    const auto mode = config->get_recording_format();
-    return mode == "gif" || mode == "mp4" ? mode : QString("gif");
-}
-
-void set_recording_mode(ToolSettingsManager *config, const QString &mode) {
-    if (mode != "gif" && mode != "mp4") throw std::invalid_argument("Recording format must be gif or mp4");
-    config->set_recording_format(mode);
 }
 }

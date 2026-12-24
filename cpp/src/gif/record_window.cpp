@@ -7,13 +7,14 @@
 #include "gif/_widgets.h"
 #include "gif/drawing_view.h"
 #include "gif/frame_recorder.h"
-#include "gif/gifrecorder.h"
 #include "gif/overlay.h"
 #include "gif/playback_controller.h"
 #include "gif/playback_engine.h"
 #include "gif/playback_toolbar.h"
 #include "gif/record_toolbar.h"
-#include "gif/video_recorder.h"
+#include "gif/recording_backends.h"
+#include "gif/recording_session.h"
+#include "gif/recording_settings.h"
 #include "settings/tool_settings.h"
 #include "core/file_names.h"
 #include "core/save_locations.h"
@@ -23,7 +24,6 @@
 #include "ui/wait_bar.h"
 #include <QApplication>
 #include <QClipboard>
-#include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
@@ -38,11 +38,7 @@ namespace {
 QString gif_tr(const char *text) { return i18n_tr(text, "GifRecorder"); }
 QString tr_text(const char *text) { return i18n_tr(text, "GifRecordWindow"); }
 
-QString countdown_text(int seconds) { return tr_text("倒计时 {seconds}").replace("{seconds}", QString::number(seconds)); }
-
 QString rect_text(const QRect &rect) { return QString("QRect(%1, %2, %3, %4)").arg(rect.x()).arg(rect.y()).arg(rect.width()).arg(rect.height()); }
-
-bool future_done(const std::shared_future<void> &future) { return future.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }
 }
 
 QPointer<GifRecordWindow> &active_gif_window() {
@@ -50,23 +46,17 @@ QPointer<GifRecordWindow> &active_gif_window() {
     return window;
 }
 
-GifRecordWindow::GifRecordWindow(const QRect &capture_rect, QObject *parent) : QObject(parent), rect_(capture_rect), countdown_timer_(this), release_timer_(this) {
+GifRecordWindow::GifRecordWindow(const QRect &capture_rect, QObject *parent) : QObject(parent), rect_(capture_rect) {
     log_info(T("GifRecordWindow 初始化, 区域={capture_rect}", {{"capture_rect", rect_text(capture_rect)}}), "GIF");
 
-    // Recorders.
+    // Prepares the capture while the selection is adjusted, so recording starts at once.
     recorder_ = new FrameRecorder(this);
-    video_ = new VideoRecorder(this);
-    connect(video_, &VideoRecorder::ready, this, &GifRecordWindow::on_video_ready);
-    connect(video_, &VideoRecorder::progress, this, &GifRecordWindow::on_video_progress);
-    connect(video_, &VideoRecorder::paused_changed, this, &GifRecordWindow::on_video_paused);
-    connect(video_, &VideoRecorder::completed, this, &GifRecordWindow::on_video_completed);
-    connect(video_, &VideoRecorder::failed, this, &GifRecordWindow::on_video_failed);
-    connect(video_, &VideoRecorder::finished, this, &GifRecordWindow::on_video_finished);
-    countdown_timer_.setInterval(1000);
-    connect(&countdown_timer_, &QTimer::timeout, this, &GifRecordWindow::advance_countdown);
-    release_timer_.setInterval(25);
-    connect(&release_timer_, &QTimer::timeout, this, &GifRecordWindow::start_pending_video);
-    connect(qApp, &QCoreApplication::aboutToQuit, video_, &VideoRecorder::shutdown);
+    session_ = new RecordingSession(new GifBackend(recorder_), new Mp4Backend, this);
+    session_->set_area(rect_);
+    connect(session_, &RecordingSession::status_changed, this, &GifRecordWindow::show_session);
+    connect(session_, &RecordingSession::file_needed, this, &GifRecordWindow::on_file_needed);
+    connect(session_, &RecordingSession::failed, this, &GifRecordWindow::on_failed);
+    connect(session_, &RecordingSession::closed, this, &GifRecordWindow::close_all);
 
     // Three window layers.
     overlay_ = new CaptureOverlay(rect_);
@@ -76,7 +66,7 @@ GifRecordWindow::GifRecordWindow(const QRect &capture_rect, QObject *parent) : Q
     drawing_view_ = new GifDrawingView(rect_);
     set_keeps_front(*drawing_view_);
 
-    record_toolbar_ = new RecordToolbar;
+    record_toolbar_ = new RecordToolbar(&session_->settings());
     connect_record_toolbar();
     drawing_view_->set_panel_host(record_toolbar_);
     connect(drawing_view_, &GifDrawingView::came_forward, record_toolbar_, &RecordToolbar::raise_with_panels);
@@ -85,7 +75,7 @@ GifRecordWindow::GifRecordWindow(const QRect &capture_rect, QObject *parent) : Q
 
     playback_ = new PlaybackController(this);
     connect(playback_, &PlaybackController::close_requested, this, &GifRecordWindow::close_all);
-    connect(playback_, &PlaybackController::rerecord_requested, this, &GifRecordWindow::on_rerecord);
+    connect(playback_, &PlaybackController::rerecord_requested, this, &GifRecordWindow::rerecord);
 
     overlay_->show();
     drawing_view_->show();
@@ -96,16 +86,11 @@ GifRecordWindow::GifRecordWindow(const QRect &capture_rect, QObject *parent) : Q
     // Toolbars recompute their own sizes on scale changes, but the side they stick to is decided here.
     connect(&get_ui_scale(), &UIScaleManager::scale_changed, this, &GifRecordWindow::reposition_current_toolbar);
 
-    enter_state(AppState::IDLE);
-    // Builds the capture thread while the selection is adjusted, so recording starts at once.
-    if (record_toolbar_->get_recording_mode() == "gif") recorder_->prepare();
+    show_session();
     log_debug(T("GifRecordWindow 初始化完成"), "GIF");
 }
 
-bool GifRecordWindow::video_busy() const {
-    return playback_->exporting() || save_dialog_ || pending_video_ || video_->active() ||
-           (countdown_action_ && record_toolbar_ && record_toolbar_->get_recording_mode() == "mp4");
-}
+bool GifRecordWindow::video_busy() const { return playback_->exporting() || session_->making_file(); }
 
 bool GifRecordWindow::overlay_visible() const { return overlay_ && overlay_->isVisible(); }
 
@@ -119,21 +104,24 @@ void GifRecordWindow::reposition_current_toolbar() {
 
 void GifRecordWindow::connect_record_toolbar() {
     auto *tb = record_toolbar_;
-    connect(tb, &RecordToolbar::fps_changed, this, &GifRecordWindow::on_fps_changed);
-    connect(tb, &RecordToolbar::mode_changed, this, &GifRecordWindow::on_mode_changed);
-    connect(tb, &RecordToolbar::record_start, this, &GifRecordWindow::on_record_start);
-    connect(tb, &RecordToolbar::record_stop, this, &GifRecordWindow::on_record_stop);
-    connect(tb, &RecordToolbar::pause_toggled, this, &GifRecordWindow::on_pause_toggled);
+    connect(tb, &RecordToolbar::record_clicked, session_, &RecordingSession::toggle);
+    connect(tb, &RecordToolbar::pause_clicked, session_, &RecordingSession::toggle_pause);
+    connect(session_, &RecordingSession::progress, tb, &RecordToolbar::set_elapsed);
+    // The toolbar has taken the new format's size by then.
+    connect(&session_->settings(), &RecordingSettings::format_changed, this, &GifRecordWindow::reposition_current_toolbar);
     connect(tb, &RecordToolbar::move_requested, this, &GifRecordWindow::on_move_requested);
     connect(tb, &RecordToolbar::drag_ended, this, &GifRecordWindow::on_drag_ended);
     connect(tb, &RecordToolbar::close_requested, this, &GifRecordWindow::close_all);
     connect(tb, &RecordToolbar::video_open_requested, this, [this] { use_video_result("open"); });
     connect(tb, &RecordToolbar::video_folder_requested, this, [this] { use_video_result("folder"); });
     connect(tb, &RecordToolbar::video_copy_requested, this, [this] { use_video_result("copy"); });
-    connect(tb, &RecordToolbar::video_rerecord_requested, this, &GifRecordWindow::rerecord_video);
+    connect(tb, &RecordToolbar::video_rerecord_requested, this, &GifRecordWindow::rerecord);
     // Drawing tools.
     connect(tb, &RecordToolbar::tool_selected, this, &GifRecordWindow::on_drawing_tool_selected);
-    connect(tb, &RecordToolbar::deactivate_requested, this, &GifRecordWindow::on_drawing_deactivate);
+    connect(tb, &RecordToolbar::deactivate_requested, this, [this] {
+        log_debug(T("退出绘制模式"), "GIF");
+        leave_drawing();
+    });
     connect(tb, &RecordToolbar::undo_requested, this, [this] { drawing_view_->undo_stack()->undo(); });
     connect(tb, &RecordToolbar::redo_requested, this, [this] { drawing_view_->undo_stack()->redo(); });
     // A selected annotation and the tool both take a style, unless the selection belongs to another tool.
@@ -154,53 +142,52 @@ void GifRecordWindow::connect_record_toolbar() {
         if (drawing_view_->smart_edit_controller) drawing_view_->smart_edit_controller->on_text_shadow_changed(enabled, color);
     });
     // Styles.
-    connect(tb, &RecordToolbar::arrow_style_changed, this, &GifRecordWindow::on_drawing_arrow_style_changed);
+    connect(tb, &RecordToolbar::arrow_style_changed, this, [this](const QString &style) { drawing_view_->apply_arrow_style_change_to_selection(style); });
     connect(tb, &RecordToolbar::line_style_changed, this, [this](const QString &style) { drawing_view_->apply_line_style_change_to_selection(style); });
     connect(tb, &RecordToolbar::number_next_changed, this, [this](int next) { NumberTool::set_next_number_and_refresh(drawing_view_->canvas_scene, next); });
     connect(tb, &RecordToolbar::number_style_changed, this, [this](const QString &style) {
         NumberTool::apply_style_change(style, drawing_view_, drawing_view_->canvas_scene->undo_stack);
     });
-    connect(recorder_, &FrameRecorder::progress, tb, &RecordToolbar::set_elapsed);
-    // The time limit runs the same stop as the stop button.
-    connect(recorder_, &FrameRecorder::limit_reached, this, &GifRecordWindow::on_record_stop);
 }
 
-// ── State machine ──
+// ── The recording ──
 
-void GifRecordWindow::enter_state(AppState state) {
-    state_ = state;
-    if (state == AppState::IDLE) {
-        // Leaving annotation changes only mouse interaction, never the real recording / pause state.
-        const auto video_state = video_->state();
-        const bool gif_active = recorder_->state() == RecordState::RECORDING || recorder_->state() == RecordState::PAUSED;
-        const bool video_recording = video_state == "recording" || video_state == "pausing" || video_state == "paused" || video_state == "resuming" || video_state == "stopping";
-        const bool recording = video_recording || gif_active;
-        const bool paused = video_state == "paused" || video_state == "resuming" || recorder_->state() == RecordState::PAUSED;
-        overlay_->set_recording(recording, paused);
-        const bool locked = video_->active() || gif_active || countdown_action_;
-        overlay_->set_mode(locked ? OverlayMode::PASSTHROUGH : OverlayMode::RESIZE);
-        drawing_view_->activate_tool("cursor");
-        record_toolbar_->highlight_tool(std::nullopt);
-    } else if (state == AppState::RESIZING) {
-        overlay_->set_mode(OverlayMode::RESIZE);
-        drawing_view_->activate_tool("cursor");
-        record_toolbar_->highlight_tool(std::nullopt);
-    } else if (state == AppState::DRAWING) {
-        // The record toolbar decides the drawing layer's tool.
-        overlay_->set_mode(OverlayMode::PASSTHROUGH);
-    } else if (state == AppState::PLAYBACK) {
-        overlay_->set_recording(false);
-        overlay_->set_mode(OverlayMode::PASSTHROUGH);
-        drawing_view_->activate_tool("cursor");
-        drawing_view_->hide();
-        record_toolbar_->highlight_tool(std::nullopt);
+void GifRecordWindow::show_session() {
+    const auto &status = session_->status();
+    if (status.phase == RecordingPhase::Stopping && !session_->making_file()) show_stop_progress();
+    else dismiss_stop_progress();
+    // A GIF ends in playback, an MP4 in the toolbar's result row.
+    if (status.phase == RecordingPhase::Finished && status.file.isEmpty()) {
+        switch_to_playback();
+        return;
     }
+    const bool locked = session_->area_locked();
+    if (status.phase == RecordingPhase::Recording || status.phase == RecordingPhase::Paused) overlay_->set_recording(true, status.phase == RecordingPhase::Paused);
+    else if (!locked) overlay_->set_recording(false);
+    overlay_->set_mode(locked ? OverlayMode::PASSTHROUGH : OverlayMode::RESIZE);
+    record_toolbar_->show_session(status);
+    if (locked) return;
+    leave_drawing();
+    reposition_current_toolbar();
+    if (status.phase == RecordingPhase::Finished) request_trim_working_set(1000);
+}
+
+void GifRecordWindow::leave_drawing() {
+    drawing_view_->activate_tool("cursor");
+    record_toolbar_->highlight_tool(std::nullopt);
+}
+
+void GifRecordWindow::on_failed(const QString &message) {
+    const QString title = session_->settings().is_mp4() ? tr_text("视频录制失败") : gif_tr("Recording error");
+    show_modeless_warning_dialog(record_toolbar_, title, message);
+    request_trim_working_set(1000);
 }
 
 // ── Geometry ──
 
 void GifRecordWindow::sync_geometry(const QRect &rect, bool reposition) {
     rect_ = rect;
+    session_->set_area(rect);
     overlay_->update_rect(rect);
     if (drawing_view_) drawing_view_->update_rect(rect);
     // The recording area decides which side the panels open on.
@@ -261,14 +248,13 @@ void GifRecordWindow::reposition_toolbar(QWidget *toolbar) {
 }
 
 void GifRecordWindow::on_rect_changed(const QRect &rect) {
-    if (video_->active() || pending_video_ || countdown_action_ || recorder_->state() == RecordState::RECORDING || recorder_->state() == RecordState::PAUSED) return;
+    if (session_->area_locked()) return;
     sync_geometry(rect);
-    // Back to IDLE once resizing is done.
-    enter_state(AppState::IDLE);
+    leave_drawing();
 }
 
 void GifRecordWindow::on_move_requested(const QPoint &delta) {
-    if (video_->active() || pending_video_ || countdown_action_ || recorder_->state() == RecordState::RECORDING || recorder_->state() == RecordState::PAUSED) return;
+    if (session_->area_locked()) return;
     // While dragging the toolbar follows without smart placement; on_drag_ended aligns it.
     sync_geometry(rect_.translated(delta), false);
     auto *pb_tb = playback_->playback_toolbar();
@@ -277,107 +263,6 @@ void GifRecordWindow::on_move_requested(const QPoint &delta) {
 }
 
 void GifRecordWindow::on_drag_ended() { reposition_current_toolbar(); }
-
-// ── Recording ──
-
-void GifRecordWindow::on_fps_changed(int fps) {
-    log_debug(T("FPS 切换: {fps}", {{"fps", fps}}), "GIF");
-    if (record_toolbar_->get_recording_mode() == "gif") recorder_->set_fps(fps);
-}
-
-void GifRecordWindow::on_mode_changed(const QString &mode) {
-    if (mode == "mp4") {
-        // Switching the format alone releases the GIF capture thread; MP4 never holds a FrameStore.
-        gif_release_ = recorder_->release();
-        recorder_->reset_data();
-    } else if (gif_release_) {
-        // The capture session can be lent again only after it came back, so an old task cannot clear a new loan.
-        record_toolbar_->set_busy(tr_text("正在准备…"));
-        start_pending_video();
-    } else {
-        recorder_->prepare();
-    }
-    reposition_current_toolbar();
-}
-
-void GifRecordWindow::on_record_start() {
-    completed_video_path_.reset();
-    if (record_toolbar_->get_recording_mode() == "mp4") {
-        start_video();
-        return;
-    }
-    if (gif_release_) {
-        record_toolbar_->set_busy(tr_text("正在准备…"));
-        start_pending_video();
-        return;
-    }
-    begin_countdown([this] { start_gif_recording(); });
-}
-
-void GifRecordWindow::start_gif_recording() {
-    const int fps = record_toolbar_->get_current_fps();
-    log_info(T("开始录制, fps={fps}, 区域={rect}", {{"fps", fps}, {"rect", rect_text(rect_)}}), "GIF");
-    recorder_->set_fps(fps);
-    recorder_->set_rect(rect_);
-    recorder_->start();
-    // Red border, no dragging.
-    overlay_->set_recording(true);
-    overlay_->set_mode(OverlayMode::PASSTHROUGH);
-}
-
-void GifRecordWindow::on_record_stop() {
-    if (countdown_action_) {
-        cancel_countdown();
-        reset_video_controls();
-        return;
-    }
-    if (video_->active()) {
-        record_toolbar_->set_busy(tr_text("正在保存…"));
-        video_->stop();
-        return;
-    }
-    if (recorder_->state() != RecordState::RECORDING && recorder_->state() != RecordState::PAUSED) return;
-    // A stop already waiting on the capture thread; the button is ignored until it lands.
-    if (stop_pending_) return;
-
-    show_stop_progress();
-    // Waiting for the capture thread must not run a nested event loop: the user can close the
-    // window while it waits, and the deferred deletes a nested loop processes would destroy this
-    // object in the middle of the call. The frames are synced back only once the thread exits, so
-    // everything that reads them continues in on_stop_finished().
-    stop_pending_ = true;
-    connect(recorder_, &FrameRecorder::stop_finished, this, &GifRecordWindow::on_stop_finished, Qt::UniqueConnection);
-    recorder_->stop_async();
-}
-
-void GifRecordWindow::on_stop_finished() {
-    if (!stop_pending_) return;
-    stop_pending_ = false;
-    dismiss_stop_progress();
-    // The window closed while the capture thread was stopping; there is nothing to play back.
-    if (!recorder_ || !overlay_ || !record_toolbar_) return;
-    auto &frames = recorder_->frames();
-    const auto store = recorder_->store();
-    if (store) log_info(T("停止录制, 共 {frame_count} 帧, store=有", {{"frame_count", static_cast<qlonglong>(frames.size())}}), "GIF");
-    else log_info(T("停止录制, 共 {frame_count} 帧, store=无", {{"frame_count", static_cast<qlonglong>(frames.size())}}), "GIF");
-    if (store && store->frame_count() == 0) {
-        log_warning(T("FrameStore 为空"), "GIF");
-        show_warning_dialog(nullptr, gif_tr("Recording error"), gif_tr("The recording is empty. Please record again."));
-        // Back to an operable overlay and toolbar instead of the red pass-through state.
-        overlay_->set_recording(false);
-        overlay_->set_mode(OverlayMode::RESIZE);
-        record_toolbar_->reset_state();
-        return;
-    }
-    if (frames.empty()) {
-        log_warning(T("录制帧为空，不进入回放"), "GIF");
-        overlay_->set_recording(false);
-        overlay_->set_mode(OverlayMode::RESIZE);
-        record_toolbar_->reset_state();
-        return;
-    }
-    switch_to_playback(frames);
-}
 
 void GifRecordWindow::show_stop_progress() {
     if (stop_bar_) return;
@@ -398,218 +283,50 @@ void GifRecordWindow::dismiss_stop_progress() {
     bar->deleteLater();
 }
 
-void GifRecordWindow::on_pause_toggled(bool paused) {
-    if (video_->active()) {
-        if (video_->pause(paused)) record_toolbar_->set_busy(paused ? tr_text("正在暂停…") : tr_text("正在恢复…"), true);
-        return;
-    }
-    if (paused) {
-        log_debug(T("录制暂停"), "GIF");
-        recorder_->pause();
-    } else {
-        log_debug(T("录制恢复"), "GIF");
-        recorder_->resume();
-    }
-    overlay_->set_recording(true, recorder_->state() == RecordState::PAUSED);
-}
+// ── The video file ──
 
-void GifRecordWindow::begin_countdown(std::function<void()> action) {
-    const int seconds = record_toolbar_->get_start_delay();
-    if (!seconds) {
-        action();
-        return;
-    }
-    countdown_remaining_ = seconds;
-    countdown_action_ = std::move(action);
-    overlay_->set_mode(OverlayMode::PASSTHROUGH);
-    record_toolbar_->set_busy(countdown_text(seconds), true);
-    countdown_timer_.start();
-}
-
-void GifRecordWindow::advance_countdown() {
-    if (!countdown_action_) return;
-    --countdown_remaining_;
-    if (countdown_remaining_) {
-        record_toolbar_->set_busy(countdown_text(countdown_remaining_), true);
-        return;
-    }
-    auto action = countdown_action_;
-    cancel_countdown();
-    if (record_toolbar_->get_recording_mode() == "mp4") record_toolbar_->set_busy(tr_text("正在准备…"));
-    else record_toolbar_->set_video_ready();
-    action();
-}
-
-void GifRecordWindow::cancel_countdown() {
-    countdown_timer_.stop();
-    countdown_action_ = nullptr;
-}
-
-void GifRecordWindow::start_video() {
-    if (video_busy()) return;
+void GifRecordWindow::on_file_needed() {
     auto *config = get_tool_settings_manager();
     const QString stem = file_names::stem(*config, file_names::Video);
     if (const QString path = save_locations::direct_path(*config, save_locations::Recording, stem, ".mp4"); !path.isEmpty()) {
-        start_video_at(path);
+        session_->set_file(path);
         return;
     }
-    const QString filename = stem + ".mp4";
-    // The asynchronous file dialog enters no nested event loop; this stage belongs to the recording session too.
+    // Opened without a nested event loop: the window may close while it is up.
     auto *dialog = new QFileDialog(record_toolbar_, tr_text("保存 MP4 视频"));
     dialog->setAcceptMode(QFileDialog::AcceptSave);
     dialog->setFileMode(QFileDialog::AnyFile);
     dialog->setNameFilter(tr_text("MP4 视频 (*.mp4)"));
     dialog->setOption(QFileDialog::DontConfirmOverwrite, true);
     dialog->setDirectory(QDir::toNativeSeparators(save_locations::dialog_folder(*config, save_locations::Recording)));
-    dialog->selectFile(filename);
+    dialog->selectFile(stem + ".mp4");
     dialog->setDefaultSuffix("mp4");
-    connect(dialog, &QDialog::accepted, this, &GifRecordWindow::on_video_path_selected);
-    connect(dialog, &QDialog::rejected, this, &GifRecordWindow::on_video_path_cancelled);
+    connect(dialog, &QDialog::accepted, this, &GifRecordWindow::on_file_chosen);
+    connect(dialog, &QDialog::rejected, session_, &RecordingSession::cancel);
+    connect(dialog, &QDialog::finished, dialog, &QObject::deleteLater);
     save_dialog_ = dialog;
-    record_toolbar_->set_busy(tr_text("正在准备…"));
     dialog->open();
 }
 
-QFileDialog *GifRecordWindow::take_save_dialog() {
-    QFileDialog *dialog = save_dialog_;
-    save_dialog_ = nullptr;
-    return dialog;
-}
-
-void GifRecordWindow::on_video_path_cancelled() {
-    if (auto *dialog = take_save_dialog()) dialog->deleteLater();
-    if (!close_after_video_ && record_toolbar_) record_toolbar_->reset_state();
-}
-
-void GifRecordWindow::on_video_path_selected() {
-    auto *dialog = take_save_dialog();
-    if (!dialog) return;
-    const auto paths = dialog->selectedFiles();
-    dialog->deleteLater();
-    if (paths.isEmpty() || close_after_video_) return;
-    QString path = paths.first();
+void GifRecordWindow::on_file_chosen() {
+    QString path = save_dialog_->selectedFiles().value(0);
+    if (path.isEmpty()) {
+        session_->cancel();
+        return;
+    }
     if (!path.toLower().endsWith(".mp4")) path += ".mp4";
     save_locations::remember_file(*get_tool_settings_manager(), save_locations::Recording, path);
     if (QFileInfo::exists(path)) {
+        session_->cancel();
         show_modeless_warning_dialog(record_toolbar_, tr_text("视频录制"), tr_text("目标文件已存在，请选择新的文件名。"));
-        record_toolbar_->reset_state();
         return;
     }
-    start_video_at(path);
-}
-
-void GifRecordWindow::start_video_at(const QString &path) {
-    if (!gif_release_) gif_release_ = recorder_->release();
-    recorder_->reset_data();
-    pending_video_ = PendingVideo{path, record_toolbar_->get_video_options(), std::chrono::steady_clock::now()};
-    record_toolbar_->set_busy(tr_text("正在准备…"));
-    overlay_->set_mode(OverlayMode::PASSTHROUGH);
-    start_pending_video();
-}
-
-void GifRecordWindow::start_pending_video() {
-    if (!recorder_) {
-        release_timer_.stop();
-        return;
-    }
-    if (!pending_video_) {
-        if (gif_release_ && record_toolbar_->get_recording_mode() == "gif") {
-            if (!future_done(*gif_release_)) {
-                release_timer_.start();
-                return;
-            }
-            const auto release = *gif_release_;
-            gif_release_.reset();
-            try {
-                release.get();
-            } catch (const std::exception &error) {
-                log_exception(error, T("释放 GIF 会话"));
-                release_timer_.stop();
-                on_video_failed("release_failed", tr_text("无法释放之前的录制会话，请稍后重试。"));
-                return;
-            }
-            recorder_->prepare();
-            record_toolbar_->reset_state();
-        }
-        release_timer_.stop();
-        return;
-    }
-    const auto [path, options, started] = *pending_video_;
-    if (gif_release_ && !future_done(*gif_release_)) {
-        if (std::chrono::steady_clock::now() - started > std::chrono::seconds(30)) {
-            pending_video_.reset();
-            release_timer_.stop();
-            on_video_failed("release_timeout", tr_text("无法释放之前的录制会话，请稍后重试。"));
-            return;
-        }
-        release_timer_.start();
-        return;
-    }
-    try {
-        if (gif_release_) gif_release_->get();
-    } catch (const std::exception &error) {
-        log_exception(error, T("释放 GIF 会话"));
-        pending_video_.reset();
-        release_timer_.stop();
-        on_video_failed("release_failed", tr_text("无法释放之前的录制会话，请稍后重试。"));
-        return;
-    }
-    release_timer_.stop();
-    pending_video_.reset();
-    gif_release_.reset();
-    begin_countdown([this, path = path, options = options] { video_->start(rect_, path, options); });
-}
-
-void GifRecordWindow::on_video_ready() {
-    record_toolbar_->set_video_ready();
-    overlay_->set_recording(true);
-    overlay_->set_mode(OverlayMode::PASSTHROUGH);
-}
-
-void GifRecordWindow::on_video_progress(double elapsed) {
-    if (record_toolbar_) record_toolbar_->set_elapsed(elapsed);
-}
-
-void GifRecordWindow::on_video_paused(bool paused) {
-    record_toolbar_->set_video_paused(paused);
-    overlay_->set_recording(true, paused);
-}
-
-void GifRecordWindow::on_video_completed(const QString &path) {
-    // Re-recording opens only after the helper has exited too, so the capture session is never shared.
-    completed_video_path_ = path;
-}
-
-void GifRecordWindow::on_video_failed(const QString &code, const QString &message) {
-    completed_video_path_.reset();
-    log_error(T("视频录制失败: {code}: {message}", {{"code", code}, {"message", message}}), "Video");
-    if (!close_after_video_) show_modeless_warning_dialog(record_toolbar_, tr_text("视频录制失败"), failure_message(code, message));
-    if (!video_->active()) reset_video_controls();
-}
-
-void GifRecordWindow::reset_video_controls() {
-    if (!record_toolbar_) return;
-    record_toolbar_->reset_state();
-    enter_state(AppState::IDLE);
-    reposition_current_toolbar();
-    request_trim_working_set(1000);
-}
-
-void GifRecordWindow::on_video_finished() {
-    if (close_after_video_) {
-        close_all();
-    } else {
-        reset_video_controls();
-        if (completed_video_path_) {
-            record_toolbar_->show_video_result(*completed_video_path_);
-            reposition_current_toolbar();
-        }
-    }
+    session_->set_file(path);
 }
 
 void GifRecordWindow::use_video_result(const QString &action) {
-    if (!completed_video_path_) return;
-    const QString path = *completed_video_path_;
+    const QString path = session_->status().file;
+    if (path.isEmpty()) return;
     if (!QFileInfo(path).isFile()) {
         show_modeless_warning_dialog(record_toolbar_, tr_text("视频录制"), tr_text("视频文件不存在，可能已被移动或删除。"));
         return;
@@ -626,14 +343,15 @@ void GifRecordWindow::use_video_result(const QString &action) {
         show_modeless_warning_dialog(record_toolbar_, tr_text("视频录制"), tr_text("无法打开，请检查默认播放器或文件管理器。"));
 }
 
-void GifRecordWindow::rerecord_video() {
+void GifRecordWindow::rerecord() {
     if (video_busy()) return;
-    completed_video_path_.reset();
+    log_info(T("重新录制"), "GIF");
     drawing_view_->clear_all();
     drawing_view_->update_rect(rect_);
     drawing_view_->show();
-    reset_video_controls();
-    reposition_current_toolbar();
+    session_->reset();
+    record_toolbar_->show();
+    reposition_toolbar(record_toolbar_);
 }
 
 // ── Drawing tools ──
@@ -644,44 +362,14 @@ void GifRecordWindow::on_drawing_tool_selected(const QString &tool_id) {
     record_toolbar_->restore_active_tool_state(tool_id, &drawing_view_->tool_controller()->ctx, drawing_view_->canvas_scene);
 }
 
-void GifRecordWindow::on_drawing_deactivate() {
-    log_debug(T("退出绘制模式"), "GIF");
-    drawing_view_->activate_tool("cursor");
-    record_toolbar_->highlight_tool(std::nullopt);
-}
-
-void GifRecordWindow::on_drawing_arrow_style_changed(const QString &style) {
-    drawing_view_->apply_arrow_style_change_to_selection(style);
-}
-
-// ── Recording to playback ──
-
-void GifRecordWindow::switch_to_playback(std::vector<FrameData> &frames) {
+void GifRecordWindow::switch_to_playback() {
     record_toolbar_->hide();
-    // Resets icon states; the limit_reached path skips the button callback.
-    record_toolbar_->reset_state();
-    drawing_view_->activate_tool("cursor");
+    leave_drawing();
     drawing_view_->hide();
-
+    overlay_->set_recording(false);
+    overlay_->set_mode(OverlayMode::PASSTHROUGH);
     playback_->set_context(rect_, recorder_, [this](QWidget *toolbar) { reposition_toolbar(toolbar); });
-    playback_->start_playback(frames);
-    enter_state(AppState::PLAYBACK);
-}
-
-void GifRecordWindow::on_rerecord() {
-    log_info(T("重新录制"), "GIF");
-    // Clears every frame and frees native memory.
-    recorder_->reset();
-    record_toolbar_->reset_state();
-    if (drawing_view_) {
-        drawing_view_->clear_all();
-        drawing_view_->update_rect(rect_);
-        drawing_view_->show();
-    }
-    record_toolbar_->show();
-    reposition_toolbar(record_toolbar_);
-    enter_state(AppState::IDLE);
-    recorder_->prepare();
+    playback_->start_playback(recorder_->frames());
 }
 
 // ── Closing ──
@@ -691,45 +379,22 @@ void GifRecordWindow::close_all() {
         playback_->close_after_export();
         return;
     }
-    cancel_countdown();
-    release_timer_.stop();
-    // A stop still waiting on the capture thread continues in on_stop_finished(), which finds no
-    // recorder once this returns; its progress bar must not outlive the window.
-    dismiss_stop_progress();
-    stop_pending_ = false;
-    if (!recorder_) return;
-    if (save_dialog_) {
-        close_after_video_ = true;
-        save_dialog_->reject();
-    }
-    if (pending_video_) {
-        pending_video_.reset();
-        release_timer_.stop();
-    }
-    if (video_->active()) {
-        // QObject / QProcess stay until MP4 muxing and the process exit finish; no early deleteLater.
-        close_after_video_ = true;
-        record_toolbar_->set_busy(tr_text("正在保存…"));
-        video_->stop();
-        return;
-    }
+    if (!overlay_) return;
+    // Closing it gives the recording up.
+    if (save_dialog_) save_dialog_->reject();
+    // An MP4 is written to its end first; closed() comes back here.
+    if (!session_->close()) return;
     log_info(T("关闭 GIF 窗口"), "GIF");
-
-    // Queued recorder signals must not reach a destroyed toolbar.
-    disconnect(recorder_, &FrameRecorder::progress, nullptr, nullptr);
-    disconnect(recorder_, &FrameRecorder::limit_reached, nullptr, nullptr);
+    dismiss_stop_progress();
+    disconnect(session_, nullptr, this, nullptr);
 
     for (QWidget *w : std::initializer_list<QWidget *>{overlay_, drawing_view_, record_toolbar_})
         if (w) w->hide();
-
-    // Stopping the capture thread and handing back the session run in the background; closing does not wait.
-    recorder_->release();
 
     playback_->hide_all();
     playback_->disconnect_engine_signals();
 
     auto [engine, playback_toolbar] = playback_->detach_for_cleanup();
-    auto *recorder = recorder_;
     auto *overlay = overlay_;
     auto *drawing_view = drawing_view_;
     auto *record_toolbar = record_toolbar_;
@@ -737,15 +402,11 @@ void GifRecordWindow::close_all() {
     overlay_ = nullptr;
     drawing_view_ = nullptr;
     record_toolbar_ = nullptr;
-    // Late callbacks find no recorder.
-    recorder_ = nullptr;
 
-    // The capture thread stops in the background; the rest is light and finishes here.
     if (engine) {
         engine->stop_timer();
         engine->cleanup(true);
     }
-    if (recorder) recorder->reset_data();
 
     if (active_gif_window() == this) {
         active_gif_window() = nullptr;
