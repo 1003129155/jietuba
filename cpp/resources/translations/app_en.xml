@@ -5761,6 +5761,7 @@ Items in the group will be moved back to clipboard history.</translation>
     <message><source>Info</source><translation>Info</translation></message>
     <message><source>The selected folder is already the current location.</source><translation>The selected folder is already the current location.</translation></message>
     <message><source>Please choose a folder outside the current clipboard images folder.</source><translation>Please choose a folder outside the current clipboard images folder.</translation></message>
+    <message><source>The selected folder already has an images folder with other files in it. Please choose another folder.</source><translation>The selected folder already has an images folder with other files in it. Please choose another folder.</translation></message>
     <message><source>Existing Clipboard Data</source><translation>Existing Clipboard Data</translation></message>
     <message><source>The selected folder already contains clipboard data.
 Use That Data: switch to it and leave the current data where it is.

@@ -6158,6 +6158,10 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>請選擇目前剪貼簿圖片資料夾之外的位置。</translation>
     </message>
     <message>
+        <source>The selected folder already has an images folder with other files in it. Please choose another folder.</source>
+        <translation>所選資料夾裡已有一個存放其他檔案的 images 資料夾，請換一個資料夾。</translation>
+    </message>
+    <message>
         <source>Existing Clipboard Data</source>
         <translation>已有剪貼簿資料</translation>
     </message>

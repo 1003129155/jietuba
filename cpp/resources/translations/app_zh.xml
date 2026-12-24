@@ -5832,6 +5832,7 @@ Items in the group will be moved back to clipboard history.</source>
     <message><source>Info</source><translation>提示</translation></message>
     <message><source>The selected folder is already the current location.</source><translation>所选文件夹已经是当前位置。</translation></message>
     <message><source>Please choose a folder outside the current clipboard images folder.</source><translation>请选择当前剪贴板图片文件夹之外的位置。</translation></message>
+    <message><source>The selected folder already has an images folder with other files in it. Please choose another folder.</source><translation>所选文件夹里已有一个存着其他文件的 images 文件夹，请换一个文件夹。</translation></message>
     <message><source>Existing Clipboard Data</source><translation>已有剪贴板数据</translation></message>
     <message><source>The selected folder already contains clipboard data.
 Use That Data: switch to it and leave the current data where it is.

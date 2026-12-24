@@ -28,6 +28,7 @@
 #include <QTimer>
 #include <QUrl>
 #include <QWidgetAction>
+#include <algorithm>
 #include <memory>
 
 namespace jietuba {
@@ -114,8 +115,11 @@ void set_clipboard_single_file(SettingsDialog *dialog, bool on) {
 
 bool target_has_clipboard_data(const QString &target_dir) {
     const QString db_path = path_join(target_dir, "clipboard.db");
-    for (const char *suffix : {"", "-wal", "-shm"})
-        if (QFileInfo::exists(db_path + suffix)) return true;
+    return std::ranges::any_of(QStringList{"", "-wal", "-shm"}, [&](const QString &suffix) { return QFileInfo::exists(db_path + suffix); });
+}
+
+// Moving data in replaces the folder's "images"; without a database beside it, that folder is something else's.
+bool target_has_other_images(const QString &target_dir) {
     const QString images_dir = path_join(target_dir, "images");
     if (!QFileInfo(images_dir).isDir()) return false;
     return !QDir(images_dir).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System).isEmpty();
@@ -225,6 +229,11 @@ QThread *change_clipboard_data_location(QWidget *parent, std::function<void(cons
             show_warning_dialog(parent, settings_tr("Error"), settings_tr("Please choose a folder outside the current clipboard images folder."));
             return nullptr;
         }
+    }
+    if (!target_has_clipboard_data(target_dir) && target_has_other_images(target_dir)) {
+        show_warning_dialog(parent, settings_tr("Error"),
+                            settings_tr("The selected folder already has an images folder with other files in it. Please choose another folder."));
+        return nullptr;
     }
     if (target_has_clipboard_data(target_dir)) {
         const QVariant choice = show_custom_confirm_dialog(

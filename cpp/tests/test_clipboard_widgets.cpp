@@ -1324,6 +1324,22 @@ private slots:
         }
         QCOMPARE(ClipboardManager::instance().get_db_path().value_or(QString()), new_db);
 
+        // An "images" folder with no clipboard database beside it is someone else's: moving there would replace it.
+        const QString pictures = env_.dir.filePath("pictures");
+        QVERIFY(QDir().mkpath(QDir(pictures).filePath("images")));
+        QFile photo(QDir(pictures).filePath("images/holiday.jpg"));
+        QVERIFY(photo.open(QIODevice::WriteOnly));
+        photo.close();
+        {
+            FileDialogAnswerer pick(pictures);
+            ModalAnswerer ok(true);
+            button("Change")->click();
+            QCOMPARE(ok.answered(), 1);
+            QVERIFY(ok.texts.first().contains("images folder with other files"));
+        }
+        QVERIFY(photo.exists());
+        QCOMPARE(ClipboardManager::instance().get_db_path().value_or(QString()), new_db);
+
         // Using the data already there switches to it and leaves both folders as they are.
         const QString other = QDir::toNativeSeparators(env_.dir.filePath("other"));
         const QString other_db = QDir::toNativeSeparators(QDir(other).filePath("clipboard.db"));

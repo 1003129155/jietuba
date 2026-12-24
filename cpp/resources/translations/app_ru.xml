@@ -6237,6 +6237,10 @@ Items in the group will be moved back to clipboard history.</source>
             <translation>Выберите папку за пределами текущей папки изображений буфера обмена.</translation>
         </message>
         <message>
+            <source>The selected folder already has an images folder with other files in it. Please choose another folder.</source>
+            <translation>В выбранной папке уже есть папка images с другими файлами. Выберите другую папку.</translation>
+        </message>
+        <message>
             <source>Existing Clipboard Data</source>
             <translation>Найдены данные буфера</translation>
         </message>

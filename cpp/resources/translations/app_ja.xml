@@ -5842,6 +5842,7 @@ Items in the group will be moved back to clipboard history.</source>
     <message><source>Info</source><translation>お知らせ</translation></message>
     <message><source>The selected folder is already the current location.</source><translation>選択したフォルダーは現在の場所です。</translation></message>
     <message><source>Please choose a folder outside the current clipboard images folder.</source><translation>現在のクリップボード画像フォルダーの外側を選択してください。</translation></message>
+    <message><source>The selected folder already has an images folder with other files in it. Please choose another folder.</source><translation>選択したフォルダーには、ほかのファイルが入った images フォルダーがすでにあります。別のフォルダーを選択してください。</translation></message>
     <message><source>Existing Clipboard Data</source><translation>既存のクリップボードデータ</translation></message>
     <message><source>The selected folder already contains clipboard data.
 Use That Data: switch to it and leave the current data where it is.
