@@ -247,6 +247,11 @@ SettingsDialog::SettingsDialog(ToolSettingsManager *manager, const QString &hotk
     connect(get_ui_theme(), &UIThemeManager::theme_changed, this, [this] { on_ui_theme_changed(); });
 }
 
+SettingsDialog::~SettingsDialog() {
+    // An open window hides after the members are gone, and what a field does on losing the focus reads them.
+    if (auto *field = focusWidget()) field->clearFocus();
+}
+
 void SettingsDialog::fit_to_screen() {
     if (isVisible()) return;
     auto *screen = QGuiApplication::screenAt(QCursor::pos());

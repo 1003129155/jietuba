@@ -56,6 +56,7 @@ class SettingsDialog : public FrostedFramelessDialog {
     Q_OBJECT
 public:
     explicit SettingsDialog(ToolSettingsManager *config_manager, const QString &current_hotkey = "ctrl+shift+a", QWidget *parent = nullptr);
+    ~SettingsDialog() override;
     QString tr_text(const char *text) const { return settings_tr(text); }
 
     // Sizes the dialog for the screen it is about to open on; a size the user dragged is kept and only
