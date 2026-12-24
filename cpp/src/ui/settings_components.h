@@ -9,9 +9,6 @@
 
 // Cards, rows and text styles of the settings window, shared with other windows laid out like it.
 namespace jietuba {
-// Settings pages scroll with the pointer often over a combo or spin box; the wheel must not change their values.
-void disable_wheel_on_value_controls(QWidget *root);
-
 QString theme_text_style(int font_size = 14, bool bold = false, const QString &extra = {});
 QString theme_caption_style(int font_size = 13, const QString &extra = {});
 // Applies a semantic text style and registers it for refresh on theme changes.

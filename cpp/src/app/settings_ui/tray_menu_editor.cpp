@@ -164,7 +164,7 @@ void TrayMenuEditor::add_separator() {
     list->add_row(row);
     follow_drop(row);
     fit_height();
-    // Rows added after the page was built miss the page's scaling and wheel guard.
+    // Rows added after the page was built miss the page's scaling.
     configure_dialog_controls(*row);
     emit edited();
 }

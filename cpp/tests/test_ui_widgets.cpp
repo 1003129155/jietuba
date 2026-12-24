@@ -90,6 +90,7 @@
 #include <QTest>
 #include <QTimer>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QStackedWidget>
 #include <QToolButton>
 #ifdef Q_OS_WIN
@@ -1251,6 +1252,82 @@ private slots:
         QVERIFY(restore);
         restore->click();
         QCOMPARE(dialog.entries(), tl::default_layout());
+    }
+
+    // Scrolling the list with the pointer over the drop-downs moves the list and leaves every choice alone.
+    void theWheelOverTheLayoutChoicesScrollsTheList() {
+        QMap<QString, QIcon> icons;
+        for (const auto &key : tl::default_order()) icons[key] = QIcon();
+        ToolbarLayoutDialog dialog(tl::default_layout(), icons);
+        dialog.resize(dialog.width(), 560);
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        auto *list = dialog.findChild<ReorderableRowList *>();
+        auto *bar = list->verticalScrollBar();
+        QVERIFY(bar->maximum() > 0);
+        QList<QSignalSpy *> spies;
+        for (auto *row : dialog_rows(dialog)) spies.append(new QSignalSpy(row->combo, &QComboBox::currentIndexChanged));
+        const auto cleanup = qScopeGuard([&] { qDeleteAll(spies); });
+        for (const int delta : {-120, 120}) {
+            for (int notch = 0; notch < 4; ++notch) {
+                // The choice nearest the middle of the list, wherever the last notch left it.
+                ComboBox *under = nullptr;
+                for (auto *row : dialog_rows(dialog)) {
+                    const QPoint at = row->combo->mapTo(list, row->combo->rect().center());
+                    if (std::abs(at.y() - list->height() / 2) <= row->height() / 2 + 4) under = row->combo;
+                }
+                QVERIFY(under);
+                const int before = bar->value();
+                QTest::wheelEvent(dialog.windowHandle(), under->mapTo(&dialog, under->rect().center()), QPoint(0, delta));
+                QVERIFY(delta < 0 ? bar->value() > before : bar->value() < before);
+                QVERIFY(!under->hasFocus());
+            }
+        }
+        for (auto *spy : spies) QCOMPARE(spy->count(), 0);
+        QCOMPARE(dialog.entries(), tl::default_layout());
+    }
+
+    // Every input that steps with the wheel leaves it to a scroll area around it, and keeps it where nothing scrolls.
+    void inputsStepWithTheWheelOnlyOutsideScrollAreas() {
+        for (const bool scrolls : {true, false}) {
+            QWidget window;
+            window.resize(300, 200);
+            auto *content = scrolls ? new QWidget : &window;
+            auto *layout = new QVBoxLayout(content);
+            auto *combo = new ComboBox;
+            combo->addItems({"a", "b", "c"});
+            combo->setCurrentIndex(1);
+            auto *spin = new SpinBox;
+            spin->setValue(50);
+            auto *decimals = new DoubleSpinBox;
+            decimals->setValue(50);
+            auto *slider = new ValueSlider;
+            slider->setValue(50);
+            for (QWidget *control : std::initializer_list<QWidget *>{combo, spin, decimals, slider}) layout->addWidget(control);
+            QScrollArea *area = nullptr;
+            if (scrolls) {
+                content->setMinimumHeight(1000);
+                layout->addStretch(1);
+                area = new QScrollArea(&window);
+                area->setWidgetResizable(true);
+                area->setWidget(content);
+                area->setGeometry(window.rect());
+            }
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            const std::pair<QWidget *, std::function<double()>> controls[] = {{combo, [&] { return combo->currentIndex(); }},
+                                                                              {spin, [&] { return spin->value(); }},
+                                                                              {decimals, [&] { return decimals->value(); }},
+                                                                              {slider->slider(), [&] { return slider->value(); }}};
+            for (const auto &[control, value] : controls) {
+                const char *name = control->metaObject()->className();
+                if (area) area->verticalScrollBar()->setValue(0);
+                const double before = value();
+                QTest::wheelEvent(window.windowHandle(), control->mapTo(&window, control->rect().center()), QPoint(0, -120));
+                QVERIFY2((value() == before) == scrolls, name);
+                if (area) QVERIFY2(area->verticalScrollBar()->value() > 0, name);
+            }
+        }
     }
 
     // A button that must stay on the toolbar can still be moved: only its visibility is fixed.

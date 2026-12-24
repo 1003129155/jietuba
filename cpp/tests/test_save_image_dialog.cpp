@@ -213,6 +213,27 @@ private slots:
         VERIFY_STANDARD_CAPTION(tag_name);
     }
 
+    // The options panel scrolls on a small screen: the wheel over any of its values never changes them.
+    void theWheelOverTheOptionsChangesNothing() {
+        SaveImageDialog dialog(noisy_image(), "shot", config_);
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        select_format(dialog, "JPG");
+        QApplication::processEvents();
+        dialog.quality_slider->setValue(50);
+        QSignalSpy quality(dialog.quality_slider, &QSlider::valueChanged);
+        QSignalSpy width(dialog.width_spin, &QSpinBox::valueChanged);
+        QSignalSpy limit(dialog.size_limit_spin, &QSpinBox::valueChanged);
+        QSignalSpy format(dialog.format_combo, &QComboBox::currentIndexChanged);
+        for (QWidget *control : std::initializer_list<QWidget *>{dialog.quality_slider, dialog.width_spin, dialog.size_limit_spin, dialog.format_combo}) {
+            dialog.panel_scroll->ensureWidgetVisible(control);
+            QApplication::processEvents();
+            for (const int delta : {-120, 120})
+                QTest::wheelEvent(dialog.windowHandle(), control->mapTo(&dialog, control->rect().center()), QPoint(0, delta));
+        }
+        QCOMPARE(quality.count() + width.count() + limit.count() + format.count(), 0);
+    }
+
     // The window the dialog belongs to can close under it, as a capture closed with Esc: the
     // save is cancelled like a dismissed dialog.
     void aSaveWhoseWindowClosesIsCancelled() {

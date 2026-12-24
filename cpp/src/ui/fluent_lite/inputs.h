@@ -20,6 +20,10 @@ QString text_edit_qss(const QWidget *widget = nullptr);
 // last one. False when the key or the focus is something else; true means the window's default button is not pressed.
 bool enter_in_number_box(const QWidget *scope, const QKeyEvent *event);
 
+// Inside a scroll area the wheel scrolls the area and never changes the value or takes the focus; elsewhere it still
+// steps the value. The inputs below do this themselves; plain Qt combo boxes, number boxes and sliders have to ask.
+void leave_wheel_to_scroll_area(QWidget *control);
+
 class ComboBox : public QComboBox {
     Q_OBJECT
 public:

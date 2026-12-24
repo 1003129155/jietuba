@@ -1535,6 +1535,33 @@ private slots:
         dialog.hide();
     }
 
+    // The rows sit in a list inside the page: the wheel over a choice scrolls the page and changes nothing.
+    void theWheelOverATrayChoiceScrollsThePage() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        dialog.on_nav_changed(13, "tray");
+        dialog.resize(1200, 600);
+        QApplication::processEvents();
+        auto *editor = dialog.attr<TrayMenuEditor>("tray_menu_editor");
+        QVERIFY(editor);
+        auto *page = qobject_cast<QScrollArea *>(dialog.content_stack->currentWidget());
+        QVERIFY(page && page->verticalScrollBar()->maximum() > 0);
+        auto *combo = editor->item_row("capture_ocr")->combo;
+        page->ensureWidgetVisible(combo);
+        QApplication::processEvents();
+        const QPoint at = combo->mapTo(&dialog, combo->rect().center());
+        QCOMPARE(dialog.childAt(at), combo);
+        const auto entries = editor->entries();
+        const int before = page->verticalScrollBar()->value();
+        const int delta = before < page->verticalScrollBar()->maximum() ? -120 : 120;
+        QTest::wheelEvent(dialog.windowHandle(), at, QPoint(0, delta));
+        QTRY_VERIFY(page->verticalScrollBar()->value() != before);
+        QCOMPARE(editor->entries(), entries);
+        QVERIFY(!combo->hasFocus());
+        dialog.hide();
+    }
+
     // The tray icon's left and middle click each run what the page picks: nothing, an item that runs
     // something, showing or hiding the pins, or the settings; Reset This Page brings back screenshot and nothing.
     void trayClickActionsArePickedOnThePage() {

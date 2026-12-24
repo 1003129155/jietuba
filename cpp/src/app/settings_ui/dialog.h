@@ -138,7 +138,7 @@ public:
     }
     // Queues the registered queries; repeated requests are coalesced by each job.
     Q_INVOKABLE void refresh_external_state();
-    // Prepares controls added after their page was built: scaling, the wheel guard and autosave.
+    // Prepares controls added after their page was built: scaling and autosave.
     void adopt_controls(QWidget *root);
     // In-app shortcut editors by configuration key, in creation order, and their conflict group.
     std::vector<std::pair<QString, InAppKeyEdit *>> inapp_edits;

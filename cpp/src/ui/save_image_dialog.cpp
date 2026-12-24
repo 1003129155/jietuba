@@ -795,6 +795,7 @@ SaveImageDialog::SaveImageDialog(const QImage &image, const QString &base_name, 
         layout->setContentsMargins(0, 0, dialog_scaled(12), 0);
         layout->setSpacing(0);
         spin = new QSpinBox(frame);
+        leave_wheel_to_scroll_area(spin);
         spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
         spin->setFrame(false);
         suffix = new QLabel(letter, frame);
@@ -853,6 +854,7 @@ SaveImageDialog::SaveImageDialog(const QImage &image, const QString &base_name, 
     auto *quality_row = new QHBoxLayout;
     quality_row->setSpacing(dialog_scaled(8));
     quality_slider = new QSlider(Qt::Horizontal, panel_);
+    leave_wheel_to_scroll_area(quality_slider);
     quality_slider->setRange(1, 100);
     quality_slider->setValue(config_->get_save_dialog_quality());
     quality_value = new QLabel(panel_);
@@ -888,6 +890,7 @@ SaveImageDialog::SaveImageDialog(const QImage &image, const QString &base_name, 
     limit_layout->setContentsMargins(0, 0, dialog_scaled(12), 0);
     limit_layout->setSpacing(0);
     size_limit_spin = new QSpinBox(limit_frame);
+    leave_wheel_to_scroll_area(size_limit_spin);
     size_limit_spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
     size_limit_spin->setFrame(false);
     size_limit_spin->setRange(SIZE_LIMIT_KB_MIN, SIZE_LIMIT_KB_MAX);

@@ -467,7 +467,6 @@ void SettingsDialog::install_page(int index, QWidget *page) {
     content_stack->insertWidget(index, page);
     if (was_current) content_stack->setCurrentIndex(index);
     configure_dialog_controls(*page);
-    disable_wheel_on_value_controls(page);
     connect_save_tracking(page);
     extend_snapshot();
 }
@@ -1426,7 +1425,6 @@ void SettingsDialog::refresh_external_state() {
 
 void SettingsDialog::adopt_controls(QWidget *root) {
     configure_dialog_controls(*root);
-    disable_wheel_on_value_controls(root);
     connect_save_tracking(root);
 }
 

@@ -3,35 +3,12 @@
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
 #include "ui/fluent_lite/labels.h"
-#include <QAbstractScrollArea>
-#include <QAbstractSpinBox>
-#include <QApplication>
-#include <QComboBox>
 #include <QPainter>
 #include <QPushButton>
 #include <QResizeEvent>
-#include <QWheelEvent>
 
 namespace jietuba {
 namespace {
-// Hands wheel events to the nearest enclosing scroll area instead of the control.
-// Forwarded explicitly: Qt does not propagate synthesised wheel events.
-class WheelPassThrough : public QObject {
-public:
-    using QObject::QObject;
-protected:
-    bool eventFilter(QObject *obj, QEvent *event) override {
-        if (event->type() != QEvent::Wheel) return false;
-        auto *widget = qobject_cast<QWidget *>(obj);
-        QWidget *parent = widget ? widget->parentWidget() : nullptr;
-        while (parent && !qobject_cast<QAbstractScrollArea *>(parent)) parent = parent->parentWidget();
-        if (parent) QApplication::sendEvent(static_cast<QAbstractScrollArea *>(parent)->viewport(), event);
-        // Already forwarded; accepted so Qt does not bubble it up the parents again.
-        event->accept();
-        return true;
-    }
-};
-
 class Separator : public QWidget {
 public:
     explicit Separator(QWidget *parent = nullptr) : QWidget(parent) {
@@ -43,12 +20,6 @@ protected:
 };
 
 QString suffix_of(const QString &extra) { return extra.trimmed().isEmpty() ? QString() : " " + extra.trimmed(); }
-}
-
-void disable_wheel_on_value_controls(QWidget *root) {
-    auto *wheel_filter = new WheelPassThrough(root);
-    for (auto *widget : root->findChildren<QWidget *>())
-        if (qobject_cast<QComboBox *>(widget) || qobject_cast<QAbstractSpinBox *>(widget)) widget->installEventFilter(wheel_filter);
 }
 
 QString theme_text_style(int font_size, bool bold, const QString &extra) {
