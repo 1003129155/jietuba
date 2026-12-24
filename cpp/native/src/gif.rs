@@ -24,6 +24,8 @@ pub struct JbRecordSession {
     inner: Option<RecordSession>,
     /// The capture path noted before stop() takes the session.
     stopped_backend: Option<&'static str>,
+    /// The same for the reasons its capture path changed.
+    stopped_diagnostics: String,
 }
 
 /// One premultiplied RGBA32 sprite of w x h.
@@ -580,7 +582,7 @@ pub unsafe extern "C" fn jb_record_session_new(
             return std::ptr::null_mut();
         };
         match RecordSession::start(store.inner.clone(), left, top, width, height, fps, prefer_dxgi) {
-            Ok(session) => Box::into_raw(Box::new(JbRecordSession { inner: Some(session), stopped_backend: None })),
+            Ok(session) => Box::into_raw(Box::new(JbRecordSession { inner: Some(session), stopped_backend: None, stopped_diagnostics: String::new() })),
             Err(e) => {
                 write_text(&e, error, error_len);
                 std::ptr::null_mut()
@@ -593,7 +595,7 @@ pub unsafe extern "C" fn jb_record_session_new(
 #[no_mangle]
 pub extern "C" fn jb_record_session_prepare(prefer_dxgi: bool) -> *mut JbRecordSession {
     guard(std::ptr::null_mut(), || {
-        Box::into_raw(Box::new(JbRecordSession { inner: Some(RecordSession::prepare(prefer_dxgi)), stopped_backend: None }))
+        Box::into_raw(Box::new(JbRecordSession { inner: Some(RecordSession::prepare(prefer_dxgi)), stopped_backend: None, stopped_diagnostics: String::new() }))
     })
 }
 
@@ -660,6 +662,7 @@ pub unsafe extern "C" fn jb_record_session_stop(ptr: *mut JbRecordSession) {
             if let Some(mut session) = wrapper.inner.take() {
                 session.stop();
                 wrapper.stopped_backend = session.backend();
+                wrapper.stopped_diagnostics = session.diagnostics();
             }
         }
     })
@@ -676,6 +679,12 @@ pub unsafe extern "C" fn jb_record_session_backend(ptr: *const JbRecordSession) 
             None => 0,
         }
     })
+}
+
+/// Why the capture path changed while recording, one reason a line; empty until stopped.
+#[no_mangle]
+pub unsafe extern "C" fn jb_record_session_diagnostics(ptr: *const JbRecordSession, out: *mut c_char, out_len: usize) {
+    guard((), || write_text(ptr.as_ref().map_or("", |s| &s.stopped_diagnostics), out, out_len))
 }
 
 /// 0 idle, 1 recording, 2 paused, 3 stopped.

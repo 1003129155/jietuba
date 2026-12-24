@@ -7,6 +7,9 @@ description = "GIF screen recording: capture → JPEG compress → store → dec
 
 [dependencies]
 
+# 录制的节拍和抓屏
+screen_source = { path = "../screen_source" }
+
 # JPEG 编解码 (纯 Rust, 无需 NASM / libjpeg-turbo)
 jpeg-encoder = "0.6"
 

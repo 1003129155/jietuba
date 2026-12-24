@@ -115,6 +115,8 @@ public:
     void stop();
     // "dxgi" or "gdi"; empty before any frame. Kept after stopping.
     QString backend() const;
+    // Why the capture path changed while recording, one reason a line; known once stopped.
+    QString diagnostics() const;
     quint8 state() const;
     bool is_stopped() const;
 private:

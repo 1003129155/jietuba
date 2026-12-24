@@ -1,16 +1,17 @@
 //! 录制会话 — 在独立 Rust 线程中执行截屏循环
 //!
-//! Rust 线程: FrameSource::grab() → FrameStore::push_bgra()，截屏和 JPEG 压缩都不占 GIL；
-//! 截取 DXGI 优先、GDI BitBlt 兜底，见 frame_source。
-//! Python 侧只调用 prepare/begin/pause/resume/stop，不碰像素。
+//! 录制线程抓屏并压缩；宿主只调用 prepare/begin/pause/resume/stop，不碰像素。
+//! 每帧的时间戳是抓取那一刻的录制时长，回放和导出都以它为准，抓慢了跳过的帧不补。
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crate::frame_source::{self, Backend, DxgiCapture, FrameSource};
+use screen_source::FrameClock;
+
+use crate::frame_source::{self, FrameSource, Notes, Prepared};
 use crate::frame_store::FrameStore;
 
 /// 录制会话状态
@@ -53,6 +54,7 @@ pub struct RecordSession {
     handle: Option<JoinHandle<()>>,
     begin: Option<Sender<Begin>>,
     store: Option<Arc<FrameStore>>,
+    notes: Notes,
 }
 
 impl RecordSession {
@@ -70,13 +72,16 @@ impl RecordSession {
         });
         let (sender, receiver) = mpsc::channel();
         let ctrl = control.clone();
-        let handle = thread::spawn(move || session_thread(receiver, ctrl, prefer_dxgi));
+        let notes = Notes::default();
+        let log = notes.clone();
+        let handle = thread::spawn(move || session_thread(receiver, ctrl, prefer_dxgi, log));
 
         Self {
             control,
             handle: Some(handle),
             begin: Some(sender),
             store: None,
+            notes,
         }
     }
 
@@ -186,6 +191,11 @@ impl RecordSession {
         }
     }
 
+    /// 录制中抓屏方式变化的原因，每条一行；没有变化时为空
+    pub fn diagnostics(&self) -> String {
+        self.notes.lock().unwrap_or_else(PoisonError::into_inner).join("\n")
+    }
+
     /// 获取 FrameStore 引用；begin 之前为 None
     pub fn store(&self) -> Option<&Arc<FrameStore>> {
         self.store.as_ref()
@@ -204,95 +214,50 @@ impl Drop for RecordSession {
 }
 
 /// 录制线程：先建 DXGI 会话（它绑定在创建它的线程上），再等 begin 的参数
-fn session_thread(begin: Receiver<Begin>, ctrl: Arc<SessionControl>, prefer_dxgi: bool) {
-    let dxgi = if prefer_dxgi {
-        DxgiCapture::new()
-            .map_err(|e| eprintln!("[gifrecorder] DXGI 会话建立失败，改用 GDI: {e}"))
-            .ok()
-    } else {
-        None
-    };
+fn session_thread(begin: Receiver<Begin>, ctrl: Arc<SessionControl>, prefer_dxgi: bool, notes: Notes) {
+    let prepared = Prepared::new(prefer_dxgi);
     ctrl.ready.store(true, Ordering::Release);
     // 通道关闭说明还没开始录制就被停止了
     let Ok(Begin { store, left, top, width, height, fps }) = begin.recv() else {
         return;
     };
-    let capturer = match FrameSource::new(dxgi, left, top, width, height, fps) {
-        Ok(c) => c,
+    match FrameSource::new(prepared, left, top, width, height, fps, notes) {
+        Ok(source) => capture_loop(store, &ctrl, source, fps),
         Err(e) => {
             eprintln!("[gifrecorder] FrameSource 创建失败: {e}");
             ctrl.state.store(SESSION_STOPPED, Ordering::Release);
-            return;
         }
-    };
-    capture_loop(store, ctrl, capturer, fps);
+    }
 }
 
 /// 截屏循环（在录制线程运行）
-fn capture_loop(store: Arc<FrameStore>, ctrl: Arc<SessionControl>, mut capturer: FrameSource, fps: u32) {
-    let frame_interval = Duration::from_secs_f64(1.0 / fps as f64);
-    let record_start = Instant::now();
-    let mut frame_count: u64 = 0;
-    let mut pause_offset = Duration::ZERO;
-    let mut pause_start: Option<Instant> = None;
+fn capture_loop(store: Arc<FrameStore>, ctrl: &SessionControl, mut source: FrameSource, fps: u32) {
+    let mut pixels = vec![0; store.width() as usize * store.height() as usize * 4];
+    let mut clock = FrameClock::new(fps, Instant::now());
 
-    loop {
-        // ── 检查停止 ──
-        if ctrl.stop.load(Ordering::Acquire) {
-            break;
-        }
-
-        // ── 暂停处理 ──
+    while !ctrl.stop.load(Ordering::Acquire) {
+        let now = Instant::now();
         if ctrl.paused.load(Ordering::Acquire) {
-            if pause_start.is_none() {
-                pause_start = Some(Instant::now());
-            }
+            clock.pause(now);
             thread::park_timeout(PAUSE_POLL);
             continue;
-        } else if let Some(ps) = pause_start.take() {
-            // 刚从暂停恢复：累加暂停时长
-            pause_offset += ps.elapsed();
         }
+        clock.resume(now);
 
-        // ── fps 节拍控制 ──
         // park 而不是 sleep：stop()/pause() 会 unpark，停止不必等满一个帧间隔。
         // park 可能提前返回，所以醒来后回到循环顶部重新检查。
-        let target_time = frame_interval * frame_count as u32;
-        let wall_elapsed = record_start.elapsed() - pause_offset;
-        if wall_elapsed < target_time {
-            let remaining = target_time - wall_elapsed;
-            if remaining > Duration::from_micros(500) {
-                thread::park_timeout(remaining);
-                continue;
-            }
+        if let Some(left) = clock.remaining(now).filter(|left| *left > Duration::from_micros(500)) {
+            thread::park_timeout(left);
+            continue;
         }
-
-        // ── 截屏 ──
-        let bgra = match capturer.grab() {
-            Ok(data) => data,
-            Err(_) => {
-                frame_count += 1;
-                continue; // 偶尔截屏失败（例如切换桌面）跳过
-            }
-        };
-
-        // ── 计算 elapsed_ms（排除暂停时间）──
-        let elapsed = record_start.elapsed() - pause_offset;
-        let elapsed_ms = elapsed.as_millis() as u32;
-
-        // ── 存入 FrameStore（JPEG 压缩在此发生）──
-        let _ = store.push_bgra(bgra, elapsed_ms);
-        let backend = match capturer.last_backend() {
-            Some(Backend::Dxgi) => 1,
-            Some(Backend::Gdi) => 2,
-            None => 0,
-        };
-        ctrl.backend.store(backend, Ordering::Release);
-
-        frame_count += 1;
+        let elapsed_ms = clock.elapsed(now).as_millis() as u32;
+        if source.grab(&mut pixels) {
+            ctrl.backend.store(source.backend(), Ordering::Release);
+            // JPEG 编码失败跳过该帧
+            let _ = store.push_bgra(&pixels, elapsed_ms);
+        }
+        clock.advance(Instant::now());
     }
-
-    // 线程结束，capturer 在 Drop 中释放 DXGI 会话与 GDI 资源
 }
 
 #[cfg(all(test, not(windows)))]

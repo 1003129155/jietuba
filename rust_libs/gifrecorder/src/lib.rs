@@ -1,9 +1,7 @@
 //! gifrecorder — Rust 实现的 GIF 录制器
 //!
-//! 提供帧存储、JPEG 压缩、后台解码、GIF 导出、屏幕截取（DXGI 优先，GDI 兜底）。
+//! 提供帧存储、JPEG 压缩、后台解码、GIF 导出、录制线程。
 
-#[cfg(windows)]
-pub mod capture;
 pub mod decoder;
 pub mod frame_diff;
 #[cfg(windows)]

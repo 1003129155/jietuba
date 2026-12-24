@@ -816,6 +816,7 @@ dependencies = [
  "image 0.25.9",
  "jpeg-encoder",
  "rayon",
+ "screen_source",
 ]
 
 [[package]]
@@ -2436,6 +2437,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
+name = "screen_source"
+version = "0.1.0"
+dependencies = [
+ "hdrcapture",
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "security-framework"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2997,6 +3006,7 @@ name = "video_recorder"
 version = "0.1.0"
 dependencies = [
  "hdrcapture",
+ "screen_source",
  "windows 0.62.2",
 ]
 

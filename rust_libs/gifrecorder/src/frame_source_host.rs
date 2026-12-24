@@ -1,4 +1,4 @@
-//! 画面由宿主程序提供的系统：接口与 frame_source 相同，录制节拍、暂停和时间戳仍由 recorder 负责。
+//! 画面由宿主程序提供的系统：接口与 frame_source 相同。
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -26,44 +26,33 @@ pub(crate) fn available() -> bool {
     screen().is_some()
 }
 
-pub(crate) struct DxgiCapture;
+/// 抓屏方式变化的记录；画面由宿主提供时没有内容。
+pub(crate) type Notes = Arc<Mutex<Vec<String>>>;
 
-impl DxgiCapture {
-    pub fn new() -> Result<Self, &'static str> {
-        Err("not available on this system")
+pub(crate) struct Prepared;
+
+impl Prepared {
+    pub fn new(_prefer_dxgi: bool) -> Self {
+        Self
     }
 }
 
-#[allow(dead_code)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Backend {
-    Dxgi,
-    Gdi,
-}
-
-pub(crate) struct FrameSource {
-    grabber: Box<dyn ScreenGrabber>,
-    pixels: Vec<u8>,
-}
+pub(crate) struct FrameSource(Box<dyn ScreenGrabber>);
 
 impl FrameSource {
-    pub fn new(_dxgi: Option<DxgiCapture>, left: i32, top: i32, width: i32, height: i32, fps: u32) -> Result<Self, String> {
+    pub fn new(_: Prepared, left: i32, top: i32, width: i32, height: i32, fps: u32, _: Notes) -> Result<Self, String> {
         if width <= 0 || height <= 0 {
             return Err(format!("invalid capture size: {width}x{height}"));
         }
-        let open = screen().ok_or("no screen source")?;
-        Ok(Self { grabber: open(left, top, width, height, fps)?, pixels: vec![0; width as usize * height as usize * 4] })
+        screen().ok_or("no screen source")?(left, top, width, height, fps).map(Self)
     }
 
-    pub fn last_backend(&self) -> Option<Backend> {
-        None
+    /// 截取路径由宿主决定，这里没有可报告的
+    pub fn backend(&self) -> u8 {
+        0
     }
 
-    pub fn grab(&mut self) -> Result<&[u8], String> {
-        if self.grabber.grab(&mut self.pixels) {
-            Ok(&self.pixels)
-        } else {
-            Err("no picture".into())
-        }
+    pub fn grab(&mut self, bgra: &mut [u8]) -> bool {
+        self.0.grab(bgra)
     }
 }

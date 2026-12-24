@@ -22,6 +22,7 @@ const QString WHEEL_WATCHER = "gif";
 void session_stopped(const std::shared_ptr<gifrecorder::RecordSession> &session) {
     const auto backend = session->backend();
     log_info(T("录制截取路径: {backend}", {{"backend", backend.isEmpty() ? QString("None") : backend}}), "GIF");
+    if (const QString reasons = session->diagnostics(); !reasons.isEmpty()) log_info("GIF recorder:\n" + reasons, "GIF");
 }
 
 template <class T>

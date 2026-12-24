@@ -3,6 +3,7 @@ use windows::Win32::{
     System::Threading::{GetCurrentThread, GetThreadPriority, SetThreadPriority, THREAD_PRIORITY, THREAD_PRIORITY_HIGHEST},
     UI::HiDpi::{SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2},
 };
+use screen_source::FrameClock;
 use crate::{audio::{AudioCapture, qpc_ticks_100ns}, canvas::Canvas, capture::Capture,
     diagnostic::diagnostic, error::Result, options::Options,
     session::{ControlState, Event, Statistics}, writer::{create_device, Input, MfRuntime, OwnedOutput, Writer}};
@@ -131,11 +132,7 @@ fn record_with(mut writer: Writer, mut audio: AudioCapture, canvas: &mut Option<
     let mut dropped = 0u64;
     let mut max_queued = 0u64;
     let mut active = 0.0;
-    let start = Instant::now();
-    let mut deadline = start;
-    let mut paused = Duration::ZERO;
-    let mut pause_start = None;
-    let interval = Duration::from_nanos(1_000_000_000 / u64::from(options.fps));
+    let mut clock = FrameClock::new(options.fps, Instant::now());
     // 重录途中按下的停止或暂停，等录到第一帧再执行，否则用户已经开始的录制会变成空的。
     let restarted = reported.ready;
     audio.start(qpc_ticks_100ns()?)?;
@@ -148,29 +145,24 @@ fn record_with(mut writer: Writer, mut audio: AudioCapture, canvas: &mut Option<
         }
         while !controls.is_stopped() || (restarted && frames == 0 && !controls.is_cancelled()) {
             let now = Instant::now();
-            active = pause_start.unwrap_or(now).duration_since(start).saturating_sub(paused).as_secs_f64();
+            active = clock.elapsed(now).as_secs_f64();
             if options.duration.is_some_and(|limit| active >= limit) { break; }
             let pausing = controls.is_paused() && !(restarted && frames == 0);
-            if pausing && pause_start.is_none() {
+            if pausing && !clock.is_paused() {
                 audio.pause()?;
                 audio.write_until(&writer, active)?;
-                pause_start = Some(now);
+                clock.pause(now);
                 emit(Event::Paused(stats(frames, active, dropped)))?; continue;
             }
-            if !controls.is_paused() {
-                if let Some(since) = pause_start.take() {
-                    let duration = now.duration_since(since);
-                    paused += duration;
-                    deadline += duration;
-                    audio.resume((paused.as_secs_f64()*10_000_000.0) as i64)?;
-                    emit(Event::Resumed(stats(frames, active, dropped)))?; continue;
-                }
+            if !controls.is_paused() && clock.resume(now) {
+                audio.resume((clock.paused_total().as_secs_f64()*10_000_000.0) as i64)?;
+                emit(Event::Resumed(stats(frames, active, dropped)))?; continue;
             }
-            if pause_start.is_some() { thread::sleep(Duration::from_millis(10)); continue; }
+            if clock.is_paused() { thread::sleep(Duration::from_millis(10)); continue; }
             audio.poll()?;
             audio.write_until(&writer, active - 0.10)?;
-            if now < deadline {
-                thread::sleep((deadline.duration_since(now)+Duration::from_millis(1)).min(Duration::from_millis(10)));
+            if let Some(left) = clock.remaining(now) {
+                thread::sleep((left+Duration::from_millis(1)).min(Duration::from_millis(10)));
                 continue;
             }
             let timestamp = if frames == 0 { 0 } else { (active*10_000_000.0) as i64 };
@@ -189,20 +181,18 @@ fn record_with(mut writer: Writer, mut audio: AudioCapture, canvas: &mut Option<
             if accepted { frames += 1; } else { dropped += 1; }
             let queued = writer.queued_bytes();
             max_queued = max_queued.max(queued);
-            let written = Instant::now();
-            deadline += interval;
             // 系统编码器保持背压，过期机会丢弃，绝不积累整个录像的帧历史。
-            while deadline + interval < written { deadline += interval; dropped += 1; }
+            dropped += clock.advance(Instant::now());
             if active >= reported.next_progress {
                 emit(Event::Progress { statistics: stats(frames, active, dropped),
                     queued_bytes: queued, max_queued_bytes: max_queued })?;
                 reported.next_progress = active + 1.0;
             }
         }
-        active = pause_start.unwrap_or_else(Instant::now).duration_since(start).saturating_sub(paused).as_secs_f64();
+        active = clock.elapsed(Instant::now()).as_secs_f64();
         if let Some(limit) = options.duration { active = active.min(limit); }
         if frames == 0 { return emit(Event::Cancelled(stats(frames, active, dropped))); }
-        if pause_start.is_none() {
+        if !clock.is_paused() {
             let drain = Instant::now();
             while drain.elapsed() < Duration::from_millis(100) {
                 audio.poll()?;
@@ -222,7 +212,7 @@ fn record_with(mut writer: Writer, mut audio: AudioCapture, canvas: &mut Option<
     })();
     if let Err(error) = &recording {
         // Python 回调失败也经过同一收尾路径，不再调用已失败的观察者。
-        active = pause_start.unwrap_or_else(Instant::now).duration_since(start).saturating_sub(paused).as_secs_f64();
+        active = clock.elapsed(Instant::now()).as_secs_f64();
         if canvas.is_some() && error.code == "encoding" && active < GPU_TRIAL_SECONDS && !controls.is_stopped() {
             diagnostic("gpu_fallback", &error.message);
             return Ok(false);

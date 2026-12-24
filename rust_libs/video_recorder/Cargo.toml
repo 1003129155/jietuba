@@ -10,6 +10,7 @@ publish = false
 
 # HDR 屏上 GDI 会截断超出桌面白的内容；DXGI 路径经它在 GPU 上转成 sRGB
 hdrcapture = { path = "../hdrcapture" }
+screen_source = { path = "../screen_source" }
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",
     "Win32_Graphics_Direct3D",

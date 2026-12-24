@@ -115,7 +115,7 @@ endif()
 file(GLOB_RECURSE JIETUBA_NATIVE_INPUTS CONFIGURE_DEPENDS
     native/src/*.rs native/Cargo.toml native/Cargo.lock native/*/src/*.rs native/*/Cargo.toml)
 # Crate by crate: a glob over the whole of rust_libs would also walk its target directory.
-foreach(crate longstitch gifrecorder video_recorder hdrcapture ppocr_rust pyclipboard smart_erase)
+foreach(crate longstitch gifrecorder video_recorder screen_source hdrcapture ppocr_rust pyclipboard smart_erase)
     file(GLOB_RECURSE crate_inputs CONFIGURE_DEPENDS
         ${JIETUBA_RUST_LIBS}/${crate}/src/*.rs ${JIETUBA_RUST_LIBS}/${crate}/*.toml ${JIETUBA_RUST_LIBS}/${crate}/build.rs)
     list(APPEND JIETUBA_NATIVE_INPUTS ${crate_inputs})

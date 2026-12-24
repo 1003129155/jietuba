@@ -1,0 +1,16 @@
+[package]
+name = "screen_source"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Pictures of a screen region and the frame clock shared by GIF and MP4 recording"
+
+[target.'cfg(windows)'.dependencies]
+hdrcapture = { path = "../hdrcapture" }
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+] }

@@ -174,6 +174,12 @@ QString RecordSession::backend() const {
     }
 }
 
+QString RecordSession::diagnostics() const {
+    char text[4096] = {};
+    jb_record_session_diagnostics(handle_, text, sizeof text);
+    return QString::fromUtf8(text);
+}
+
 quint8 RecordSession::state() const { return jb_record_session_state(handle_); }
 bool RecordSession::is_stopped() const { return jb_record_session_is_stopped(handle_); }
 }

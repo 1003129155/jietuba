@@ -8,6 +8,7 @@ members = [
     "updater",
     "video_recorder",
     "smart_erase",
+    "screen_source",
 ]
 resolver = "2"
 

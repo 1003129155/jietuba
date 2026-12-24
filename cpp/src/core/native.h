@@ -218,6 +218,7 @@ bool jb_record_session_resume(const JbRecordSession *session);
 void jb_record_session_stop(JbRecordSession *session);
 // 1 dxgi, 2 gdi, 0 before any frame.
 int32_t jb_record_session_backend(const JbRecordSession *session);
+void jb_record_session_diagnostics(const JbRecordSession *session, char *out, size_t out_len);
 uint8_t jb_record_session_state(const JbRecordSession *session);
 bool jb_record_session_is_stopped(const JbRecordSession *session);
 void jb_record_session_free(JbRecordSession *session);
