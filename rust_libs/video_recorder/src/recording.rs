@@ -4,7 +4,7 @@ use windows::Win32::{
     UI::HiDpi::{SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2},
 };
 use screen_source::FrameClock;
-use crate::{audio::{AudioCapture, qpc_ticks_100ns}, canvas::Canvas, capture::Capture,
+use crate::{audio::AudioCapture, canvas::Canvas, capture::Capture,
     diagnostic::diagnostic, error::Result, options::Options,
     session::{ControlState, Event, Statistics}, writer::{create_device, Input, MfRuntime, OwnedOutput, Writer}};
 
@@ -86,13 +86,13 @@ pub fn record(options: &Options, controls: &ControlState,
     let mut canvas = if options.hardware { open_canvas(&mut capture, options) } else { None };
     let mut hardware = options.hardware;
     let mut reported = Reported::default();
+    let mut audio = AudioCapture::new(options.audio)?;
     loop {
         let input = match &canvas {
             Some(canvas) => Input::Gpu(canvas.device()),
             None if hardware => Input::Memory,
             None => Input::Software,
         };
-        let audio = AudioCapture::new(options.audio)?;
         let writer = match Writer::new(options, &mut output, input) {
             Ok(writer) => writer,
             Err(error) if hardware => {
@@ -104,7 +104,7 @@ pub fn record(options: &Options, controls: &ControlState,
             Err(error) => return Err(error),
         };
         let _priority = canvas.is_some().then(RaisedPriority::new);
-        if record_with(writer, audio, &mut canvas, &mut capture, &mut output, &mut reported, options, controls, emit)? {
+        if record_with(writer, &mut audio, &mut canvas, &mut capture, &mut output, &mut reported, options, controls, emit)? {
             return Ok(());
         }
         canvas = None;
@@ -115,7 +115,7 @@ pub fn record(options: &Options, controls: &ControlState,
 
 /// 录到停止为止；返回 false 表示显存路径刚开始就失败，调用方应换一种方式从头再录。
 #[allow(clippy::too_many_arguments)]
-fn record_with(mut writer: Writer, mut audio: AudioCapture, canvas: &mut Option<Canvas>, capture: &mut Capture,
+fn record_with(mut writer: Writer, audio: &mut AudioCapture, canvas: &mut Option<Canvas>, capture: &mut Capture,
     output: &mut OwnedOutput, reported: &mut Reported, options: &Options, controls: &ControlState,
     emit: &mut impl FnMut(Event) -> Result<()>) -> Result<bool>
 {
@@ -132,10 +132,11 @@ fn record_with(mut writer: Writer, mut audio: AudioCapture, canvas: &mut Option<
     let mut dropped = 0u64;
     let mut max_queued = 0u64;
     let mut active = 0.0;
-    let mut clock = FrameClock::new(options.fps, Instant::now());
+    let start = Instant::now();
+    let mut clock = FrameClock::new(options.fps, start);
     // 重录途中按下的停止或暂停，等录到第一帧再执行，否则用户已经开始的录制会变成空的。
     let restarted = reported.ready;
-    audio.start(qpc_ticks_100ns()?)?;
+    audio.start(start);
     let recording = (|| -> Result<()> {
         if !reported.ready {
             emit(Event::Ready { encoder: encoder.clone(), hardware, encoder_identified: identified,
@@ -149,18 +150,16 @@ fn record_with(mut writer: Writer, mut audio: AudioCapture, canvas: &mut Option<
             if options.duration.is_some_and(|limit| active >= limit) { break; }
             let pausing = controls.is_paused() && !(restarted && frames == 0);
             if pausing && !clock.is_paused() {
-                audio.pause()?;
-                audio.write_until(&writer, active)?;
+                audio.pause(now);
                 clock.pause(now);
                 emit(Event::Paused(stats(frames, active, dropped)))?; continue;
             }
             if !controls.is_paused() && clock.resume(now) {
-                audio.resume((clock.paused_total().as_secs_f64()*10_000_000.0) as i64)?;
+                audio.resume(now);
                 emit(Event::Resumed(stats(frames, active, dropped)))?; continue;
             }
+            audio.write(&writer, now)?;
             if clock.is_paused() { thread::sleep(Duration::from_millis(10)); continue; }
-            audio.poll()?;
-            audio.write_until(&writer, active - 0.10)?;
             if let Some(left) = clock.remaining(now) {
                 thread::sleep((left+Duration::from_millis(1)).min(Duration::from_millis(10)));
                 continue;
@@ -189,19 +188,14 @@ fn record_with(mut writer: Writer, mut audio: AudioCapture, canvas: &mut Option<
                 reported.next_progress = active + 1.0;
             }
         }
-        active = clock.elapsed(Instant::now()).as_secs_f64();
-        if let Some(limit) = options.duration { active = active.min(limit); }
-        if frames == 0 { return emit(Event::Cancelled(stats(frames, active, dropped))); }
-        if !clock.is_paused() {
-            let drain = Instant::now();
-            while drain.elapsed() < Duration::from_millis(100) {
-                audio.poll()?;
-                thread::sleep(Duration::from_millis(5));
-            }
-            audio.pause()?;
+        let mut end = Instant::now();
+        active = clock.elapsed(end).as_secs_f64();
+        if let Some(limit) = options.duration.filter(|limit| *limit < active) {
+            end -= Duration::from_secs_f64(active - limit);
+            active = limit;
         }
-        audio.write_until(&writer, active)?;
-        audio.finish_log();
+        if frames == 0 { return emit(Event::Cancelled(stats(frames, active, dropped))); }
+        audio.finish(&writer, end)?;
         writer.finalize((active*10_000_000.0) as i64)?;
         if controls.is_cancelled() { return emit(Event::Cancelled(stats(frames, active, dropped))); }
         // 先关闭所有文件引用，后通知 Python，界面不把尚未封装的 MP4 当作成功。
