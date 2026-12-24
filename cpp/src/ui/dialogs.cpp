@@ -9,6 +9,7 @@
 #include "ui/fluent_lite/fluent_lite.h"
 #include <QApplication>
 #include <QDesktopServices>
+#include <QDir>
 #include <QFileDialog>
 #include <QPointer>
 #include <QPushButton>
@@ -27,6 +28,7 @@ QString dialog_tr(const char *text) { return i18n_tr(text, "StandardDialog"); }
 std::pair<QString, QString> run_file_dialog(QFileDialog *raw_dialog) {
     // The parent may close while the dialog is open and take the dialog with it.
     QPointer<QFileDialog> dialog(raw_dialog);
+    come_forward_for(*dialog);
     const int accepted = exec_dialog(dialog);
     if (!accepted || !dialog) {
         delete dialog.data();
@@ -89,7 +91,8 @@ QString get_existing_directory(QWidget *parent, const QString &caption, const QS
     auto *dialog = new QFileDialog(parent, caption, directory);
     dialog->setFileMode(QFileDialog::Directory);
     dialog->setOption(QFileDialog::ShowDirsOnly);
-    return run_file_dialog(dialog).first;
+    // macOS ends a folder with a slash.
+    return QDir::cleanPath(run_file_dialog(dialog).first);
 }
 
 StandardDialog::StandardDialog(QWidget *parent, const QString &title, const QString &message) : FrostedFramelessDialog(parent) {

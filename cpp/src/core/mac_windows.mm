@@ -198,6 +198,16 @@ bool wants_front(const QWindow *window) {
         && !window->flags().testFlag(Qt::WindowDoesNotAcceptFocus) && !shows_in_place(window);
 }
 
+// Queued: another window may be about to take the place of the one that closes.
+void go_back_unless_replaced(bool came_over) {
+    QMetaObject::invokeMethod(qGuiApp, [came_over, shown = front_windows_shown()] {
+        if (front_windows_shown() != shown) return;
+        for (const auto *other : QGuiApplication::topLevelWindows())
+            if (!came_over && other->isVisible() && (covers_screen(other) || wants_front(other))) return;
+        bring_front(other_application());
+    }, Qt::QueuedConnection);
+}
+
 // Closing the window the user typed in leaves the program in front, with nothing or only pinned images to
 // take the keys. They go back to the application the window came up over.
 void leave_front(QWindow *window) {
@@ -212,13 +222,7 @@ void leave_front(QWindow *window) {
     keys_window() = focus && focus->isVisible() ? focus : owner && owner->isVisible() ? owner : nullptr;
     const auto type = window->type();
     if (covers_screen(window) || (type != Qt::Window && type != Qt::Dialog && type != Qt::Tool) || (owner && owner->isVisible())) return;
-    // Queued: another window may be about to take its place.
-    QMetaObject::invokeMethod(qGuiApp, [came_over = window->property(CAME_OVER).toBool(), shown = front_windows_shown()] {
-        if (front_windows_shown() != shown) return;
-        for (const auto *other : QGuiApplication::topLevelWindows())
-            if (!came_over && other->isVisible() && (covers_screen(other) || wants_front(other))) return;
-        bring_front(other_application());
-    }, Qt::QueuedConnection);
+    go_back_unless_replaced(window->property(CAME_OVER).toBool());
 }
 
 // On the first key the system fills the Services menu to look for its shortcuts, and waits seconds for
@@ -291,6 +295,14 @@ void install_window_behavior() {
     [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceDidActivateApplicationNotification object:nil queue:nil
                                                             usingBlock:^(NSNotification *notification) { remember(notification.userInfo[NSWorkspaceApplicationKey]); }];
 }
+
+bool come_forward() {
+    if (program_in_front()) return false;
+    [NSApp activateIgnoringOtherApps:YES];
+    return true;
+}
+
+void go_back() { go_back_unless_replaced(true); }
 
 void set_covers_screen(QWindow &window) { window.setProperty(COVERS_SCREEN, true); }
 

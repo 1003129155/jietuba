@@ -315,6 +315,7 @@ void GifRecordWindow::on_file_needed() {
     connect(dialog, &QDialog::rejected, session_, &RecordingSession::cancel);
     connect(dialog, &QDialog::finished, dialog, &QObject::deleteLater);
     save_dialog_ = dialog;
+    come_forward_for(*dialog);
     dialog->open();
 }
 

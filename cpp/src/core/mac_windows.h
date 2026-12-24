@@ -19,6 +19,10 @@ void install_window_behavior();
 // Whether this program is the one in front. NSApp.active also says so while a panel of it holds the keys over
 // another program.
 bool program_in_front();
+// Brings the program to the front; false when it was there already.
+bool come_forward();
+// Gives the front back to the application that had it last, unless a window of the program is about to take it.
+void go_back();
 // Marks a window that covers the screen for a capture: it also covers open menus. When it hides, the
 // application in front before gets the keys back, unless another window of the program took them. Call
 // before it shows.

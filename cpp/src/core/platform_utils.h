@@ -9,6 +9,7 @@
 #include <optional>
 #include <utility>
 
+class QDialog;
 class QWidget;
 
 namespace jietuba {
@@ -102,6 +103,10 @@ void set_keeps_front(QWidget &window);
 // A tool window that takes the keys when shown while the application in front stays in front; nothing
 // on Windows. Call before the window shows.
 void set_keyboard_panel(QWidget &window);
+// Call before a file dialog shows. On macOS the keys go to the application in front, and the system's open and
+// save panels do not bring the program there. Over a window that shows in place, or none, the front goes back
+// when the dialog closes.
+void come_forward_for(QDialog &dialog);
 // For a topmost window that belongs above the program's other ones, as a toolbar over the layer drawn on. macOS puts
 // a clicked window in front of all of its level after the click is handled, so the window gets a level above; on
 // Windows raising it again is enough and this does nothing. Call after setting the window flags, before it shows.

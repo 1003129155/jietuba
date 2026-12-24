@@ -2,6 +2,7 @@
 #include <QDir>
 #include <QFile>
 #include <QCoreApplication>
+#include <QDialog>
 #include "core/constants.h"
 #include "core/crash_handler.h"
 #include "core/logger.h"
@@ -463,6 +464,16 @@ void set_keyboard_panel(QWidget &window) {
 #else
     window.winId();
     mac::set_keeps_front(*window.windowHandle(), true);
+#endif
+}
+
+void come_forward_for(QDialog &dialog) {
+#ifdef Q_OS_WIN
+    Q_UNUSED(dialog);
+#else
+    if (!mac::come_forward()) return;
+    const auto *parent = dialog.parentWidget();
+    if (!parent || parent->window()->testAttribute(Qt::WA_ShowWithoutActivating)) QObject::connect(&dialog, &QDialog::finished, qApp, [] { mac::go_back(); });
 #endif
 }
 
