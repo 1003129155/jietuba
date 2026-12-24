@@ -12,8 +12,8 @@ class SaveService;
 class ToolSettingsManager;
 
 // Copies image to the clipboard: on Windows CF_DIBV5 + PNG, retrying while
-// another program holds the clipboard. A non-empty file_reference adds CF_HDROP
-// in the same transaction, so listeners see one change, not two. The file must exist.
+// another program holds the clipboard. A non-empty file_reference adds the file (CF_HDROP; a file URL
+// on macOS) in the same transaction, so listeners see one change, not two. The file must exist.
 void copy_image_to_clipboard(const QImage &image, const QString &file_reference = {});
 
 // Background progress of one delivery; join() returns once clipboard and save are both done.
@@ -56,6 +56,7 @@ void report_save_failure(SaveFailure failure);
 // Clipboard writes share one queue, so consecutive captures leave the last one.
 // With both copy and save, the save path is reserved first (an empty file) so
 // CF_HDROP can go out with the bitmap without waiting for the file to be written.
+// On macOS the file's address goes out only if the file is written soon after the picture is encoded.
 // original, when given, is saved beside the file with the configured original-image suffix.
 std::shared_ptr<Delivery> deliver_image_async(const QImage &image, bool copy_to_clipboard = true, std::shared_ptr<SaveService> save_service = nullptr,
                                               const SaveKwargs &save_kwargs = {}, bool write_file_reference = true, const QImage &original = QImage());

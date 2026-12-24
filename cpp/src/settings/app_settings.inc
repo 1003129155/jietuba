@@ -186,7 +186,8 @@ SETTING(save_dialog_path_tags, "app/save_dialog_path_tags", QStringList, {}, Int
 SETTING(save_dialog_aspect_locked, "app/save_dialog_aspect_locked", bool, false, Internal, Gen, Gen)
 SETTING(save_dialog_size_limited, "app/save_dialog_size_limited", bool, false, Internal, Gen, Gen)
 SETTING(save_dialog_size_limit_kb, "app/save_dialog_size_limit_kb", int, 200, Internal, Gen, Gen)
-SETTING(clipboard_file_reference_enabled, "app/clipboard_file_reference_enabled", bool, true, Import, Gen, Gen)
+// Off on macOS, where programs offered both the file and the picture mostly take the file.
+SETTING(clipboard_file_reference_enabled, "app/clipboard_file_reference_enabled", bool, per_system(true, false), Import, Gen, Gen)
 // Cloud upload: the targets as a JSON array (upload/s3_target.h), the id of the one the upload buttons use, and the copied link's form.
 SETTING(upload_targets, "upload/targets", QString, "", Import, Gen, Gen)
 SETTING(upload_default_target, "upload/default_target", QString, "", Import, Gen, Gen)

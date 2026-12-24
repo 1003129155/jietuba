@@ -1326,7 +1326,6 @@ private slots:
                                    "pin_location_combo", "filename_card_1", "screenshot_pin_save_toggle", "collage_location_combo", "filename_card_6",
                                    "recording_location_combo", "filename_card_3", "filename_card_4", "recognition_location_combo", "filename_card_7",
                                    "clipboard_location_combo", "filename_card_8", "upload_default_combo", "upload_format_combo"};
-        if (ON_MAC) names.removeOne("clipboard_file_reference_toggle");
         QWidget *page = dialog.content_stack->widget(14);
         int above = -1;
         for (const auto &name : names) {

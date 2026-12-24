@@ -325,6 +325,23 @@ private slots:
 #endif
     }
 
+    // The picture and its saved file go out together; the file is whole by the time the delivery is done.
+    void aSavedCaptureCarriesItsFile() {
+        SaveKwargs kwargs;
+        kwargs.directory = env_.dir.filePath("with file");
+        const auto service = std::make_shared<SaveService>(*env_.config);
+        for (const bool with_file : {true, false}) {
+            const auto delivery = deliver_image_async(solid(QSize(with_file ? 14 : 15, 9), Qt::darkCyan), true, service, kwargs, with_file);
+            QVERIFY(delivery && delivery->join(10.0));
+            QTRY_COMPARE(system_clipboard_image_size(), QSize(with_file ? 14 : 15, 9));
+            const QStringList files = system_clipboard_files();
+            QCOMPARE(files.size(), with_file ? 1 : 0);
+            if (!with_file) continue;
+            QCOMPARE(QFileInfo(files.first()).canonicalPath(), QFileInfo(kwargs.directory).canonicalFilePath());
+            QCOMPARE(QImage(files.first()).size(), QSize(14, 9));
+        }
+    }
+
     void theFileReferenceIsAWindowsPath() {
 #ifndef Q_OS_WIN
         QSKIP("DROPFILES is the Windows file clipboard format");

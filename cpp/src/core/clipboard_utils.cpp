@@ -18,6 +18,7 @@
 #include <cstring>
 #include <deque>
 #include <functional>
+#include <future>
 #include <stdexcept>
 #include <thread>
 #ifdef Q_OS_WIN
@@ -184,14 +185,18 @@ void enqueue_clipboard_job(std::function<void()> job) {
 // Set and called on the main thread only.
 std::function<void(SaveFailure)> save_failure_handler;
 
-void start_save(const std::shared_ptr<Delivery> &delivery, const QImage &image, const std::shared_ptr<SaveService> &save_service,
-                const SaveKwargs &save_kwargs, const SaveOptions &options, const QString &target_path, const QImage &original) {
+// The file's path once it is written; empty when none was.
+std::future<QString> start_save(const std::shared_ptr<Delivery> &delivery, const QImage &image, const std::shared_ptr<SaveService> &save_service,
+                                const SaveKwargs &save_kwargs, const SaveOptions &options, const QString &target_path, const QImage &original) {
+    auto written = std::make_shared<std::promise<QString>>();
+    auto path = written->get_future();
     const auto original_suffix = file_names::load(save_service->config_manager).at(file_names::OriginalSuffix);
-    auto worker = [delivery, image, save_service, save_kwargs, options, target_path, original, original_suffix] {
+    auto worker = [delivery, image, save_service, save_kwargs, options, target_path, original, original_suffix, written] {
         const auto started = std::chrono::steady_clock::now();
         try {
             const auto [save_ok, saved_path] = save_service->save_qimage(image, save_kwargs.directory, save_kwargs.prefix, {},
                                                                          save_kwargs.image_format, options, target_path);
+            written->set_value(save_ok ? saved_path.value_or(QString()) : QString());
             // No path comes back when no name could be reserved, which an existing but unwritable folder also causes.
             if (!save_ok)
                 report_save_failure(saved_path || QFileInfo(save_service->save_folder(save_kwargs.directory)).isDir() ? SaveFailure::Write : SaveFailure::Folder);
@@ -209,6 +214,43 @@ void start_save(const std::shared_ptr<Delivery> &delivery, const QImage &image, 
         log_warning(T("图像投递: 后台任务失败 ({exc})", {{"exc", exception_text(e)}}), "Clipboard");
         delivery->part_done();
     }
+    return path;
+}
+
+#ifdef Q_OS_MACOS
+// Most programs offered both take the file rather than the picture, so a name is given only to a file already written.
+QString written_soon(std::future<QString> &path) {
+    constexpr auto LONGEST_WAIT = std::chrono::seconds(1);
+    if (!path.valid() || path.wait_for(LONGEST_WAIT) != std::future_status::ready) return {};
+    try {
+        return path.get();
+    } catch (const std::future_error &) {
+        // The save ended without an answer.
+        return {};
+    }
+}
+#endif
+
+void copy_image(const QImage &image, const std::function<QString()> &file_reference) {
+    if (image.isNull()) {
+        log_warning(T("剪切板: 图像为空"), "Clipboard");
+        return;
+    }
+#ifdef Q_OS_WIN
+    try {
+        copy_win32(image, file_reference());
+        return;
+    } catch (const std::exception &e) {
+        log_warning(T("剪切板: Win32 写入失败 ({e})", {{"e", exception_text(e)}}), "Clipboard");
+    }
+#elif defined(Q_OS_MACOS)
+    // Written from the calling thread, so the encoding stays off the main one for background deliveries.
+    if (mac::copy_image(as_pixels(image), file_reference)) {
+        log_info(T("已复制到剪切板"), "Clipboard");
+        return;
+    }
+#endif
+    copy_qt_fallback(image);
 }
 }
 
@@ -223,25 +265,7 @@ bool auto_save_enabled(ToolSettingsManager *config_manager, const QString &trigg
 }
 
 void copy_image_to_clipboard(const QImage &image, const QString &file_reference) {
-    if (image.isNull()) {
-        log_warning(T("剪切板: 图像为空"), "Clipboard");
-        return;
-    }
-#ifdef Q_OS_WIN
-    try {
-        copy_win32(image, file_reference);
-        return;
-    } catch (const std::exception &e) {
-        log_warning(T("剪切板: Win32 写入失败 ({e})", {{"e", exception_text(e)}}), "Clipboard");
-    }
-#elif defined(Q_OS_MACOS)
-    // Written from the calling thread, so the encoding stays off the main one for background deliveries.
-    if (mac::copy_image(as_pixels(image))) {
-        log_info(T("已复制到剪切板"), "Clipboard");
-        return;
-    }
-#endif
-    copy_qt_fallback(image);
+    copy_image(image, [&file_reference] { return file_reference; });
 }
 
 void Delivery::part_done() {
@@ -294,12 +318,12 @@ std::shared_ptr<Delivery> deliver_image_async(const QImage &image, bool copy_to_
         return nullptr;
     }
 #ifdef Q_OS_WIN
-    const bool queued = true, references = true;
+    const bool queued = true, reserves = true;
 #elif defined(Q_OS_MACOS)
-    // The clipboard takes no file path here, so no save path is reserved for one.
-    const bool queued = true, references = false;
+    // The file's path is awaited rather than reserved.
+    const bool queued = true, reserves = false;
 #else
-    const bool queued = false, references = false;
+    const bool queued = false, reserves = false;
 #endif
     // Read here, on the caller's thread; the saves below run on worker threads.
     const SaveOptions options = save_service ? save_service->options() : SaveOptions{};
@@ -314,9 +338,9 @@ std::shared_ptr<Delivery> deliver_image_async(const QImage &image, bool copy_to_
         return delivery;
     }
     auto delivery = std::make_shared<Delivery>(save_service ? 2 : 1);
-    const bool reserve = save_service && write_file_reference && references;
+    const bool reserve = save_service && write_file_reference && reserves;
     ensure_main_thread_clipboard();
-    enqueue_clipboard_job([delivery, image, save_service, save_kwargs, options, reserve, original] {
+    enqueue_clipboard_job([delivery, image, save_service, save_kwargs, options, reserve, write_file_reference, original] {
         // This part counts as done however the job ends.
         struct PartDone {
             Delivery &delivery;
@@ -331,8 +355,14 @@ std::shared_ptr<Delivery> deliver_image_async(const QImage &image, bool copy_to_
                 log_warning(T("图像投递: 预留保存路径失败，剪贴板不写入文件路径 ({exc})", {{"exc", exception_text(e)}}), "Clipboard");
             }
         }
-        if (save_service) start_save(delivery, image, save_service, save_kwargs, options, target_path, original);
+        std::future<QString> written;
+        if (save_service) written = start_save(delivery, image, save_service, save_kwargs, options, target_path, original);
+#ifdef Q_OS_MACOS
+        copy_image(image, [&] { return write_file_reference ? written_soon(written) : QString(); });
+#else
+        Q_UNUSED(write_file_reference);
         copy_image_to_clipboard(image, target_path);
+#endif
     });
     return delivery;
 }

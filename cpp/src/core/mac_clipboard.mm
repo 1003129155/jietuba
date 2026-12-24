@@ -10,7 +10,7 @@ PasteboardTurn::~PasteboardTurn() {
     if (held_) jb_pasteboard_end_turn();
 }
 
-bool copy_image(const QImage &image) {
+bool copy_image(const QImage &image, const std::function<QString()> &file) {
     @autoreleasepool {
         CGImageRef pixels = image.toCGImage();
         if (!pixels) return false;
@@ -28,6 +28,8 @@ bool copy_image(const QImage &image) {
         [item setData:tiff forType:NSPasteboardTypeTIFF];
         // The clipboard history names the program that wrote the picture by this.
         if (NSString *bundle = NSBundle.mainBundle.bundleIdentifier) [item setString:bundle forType:@"org.nspasteboard.source"];
+        if (const QString path = file ? file() : QString(); !path.isEmpty())
+            [item setString:[NSURL fileURLWithPath:path.toNSString()].absoluteString forType:NSPasteboardTypeFileURL];
         const PasteboardTurn turn;
         NSPasteboard *clipboard = NSPasteboard.generalPasteboard;
         [clipboard clearContents];

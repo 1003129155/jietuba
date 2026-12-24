@@ -40,7 +40,7 @@ const QHash<QString, const char *> HOTKEY_DEFAULTS_SINCE_222 = {
 #endif
 // Defaults C++ changed in 2.2.5: the settings window is built when first opened.
 #ifdef Q_OS_MACOS
-const QHash<QString, bool> SWITCH_DEFAULTS_SINCE_225 = {{"preload_settings", false}, {"clipboard_take_over_win_v", false}};
+const QHash<QString, bool> SWITCH_DEFAULTS_SINCE_225 = {{"preload_settings", false}, {"clipboard_take_over_win_v", false}, {"clipboard_file_reference_enabled", false}};
 #else
 const QHash<QString, bool> SWITCH_DEFAULTS_SINCE_225 = {{"preload_settings", false}};
 #endif
@@ -267,6 +267,7 @@ private slots:
             // The fixture holds a placeholder for the log folder; the real one depends on the machine.
             if (it.key() == "get_log_dir") QCOMPARE(actual->toString(), QDir::toNativeSeparators(get_log_dir()));
             else if (HOTKEY_DEFAULTS_SINCE_222.contains(it.key().mid(4))) QCOMPARE(actual->toString(), QString(HOTKEY_DEFAULTS_SINCE_222.value(it.key().mid(4))));
+            else if (SWITCH_DEFAULTS_SINCE_225.contains(it.key().mid(4))) QCOMPARE(actual->toBool(), SWITCH_DEFAULTS_SINCE_225.value(it.key().mid(4)));
             else QVERIFY2(QJsonValue::fromVariant(*actual) == it.value(), qPrintable(it.key()));
         }
         for (const auto &v : fixtures_["accessor_setters"].toArray()) {
