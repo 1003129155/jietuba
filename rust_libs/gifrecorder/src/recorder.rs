@@ -1,6 +1,6 @@
 //! 录制会话 — 在独立 Rust 线程中执行截屏循环
 //!
-//! 录制线程抓屏并压缩；宿主只调用 prepare/begin/pause/resume/stop，不碰像素。
+//! 录制线程只抓屏，压缩交给 encoders 里的线程；宿主只调用 prepare/begin/pause/resume/stop，不碰像素。
 //! 每帧的时间戳是抓取那一刻的录制时长，回放和导出都以它为准，抓慢了跳过的帧不补。
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use screen_source::FrameClock;
 
+use crate::encoders::Encoders;
 use crate::frame_source::{self, FrameSource, Notes, Prepared};
 use crate::frame_store::FrameStore;
 
@@ -232,7 +233,7 @@ fn session_thread(begin: Receiver<Begin>, ctrl: Arc<SessionControl>, prefer_dxgi
 
 /// 截屏循环（在录制线程运行）
 fn capture_loop(store: Arc<FrameStore>, ctrl: &SessionControl, mut source: FrameSource, fps: u32) {
-    let mut pixels = vec![0; store.width() as usize * store.height() as usize * 4];
+    let mut encoders = Encoders::new(store, thread::current());
     let mut clock = FrameClock::new(fps, Instant::now());
 
     while !ctrl.stop.load(Ordering::Acquire) {
@@ -250,11 +251,18 @@ fn capture_loop(store: Arc<FrameStore>, ctrl: &SessionControl, mut source: Frame
             thread::park_timeout(left);
             continue;
         }
+        // 压缩跟不上时等一个缓冲空出来，空出来会 unpark
+        let Some(mut pixels) = encoders.take_buffer() else {
+            thread::park_timeout(Duration::from_millis(5));
+            continue;
+        };
         let elapsed_ms = clock.elapsed(now).as_millis() as u32;
-        if source.grab(&mut pixels) {
+        let grabbed = Arc::get_mut(&mut pixels).is_some_and(|bgra| source.grab(bgra));
+        if grabbed {
             ctrl.backend.store(source.backend(), Ordering::Release);
-            // JPEG 编码失败跳过该帧
-            let _ = store.push_bgra(&pixels, elapsed_ms);
+            encoders.submit(pixels, elapsed_ms);
+        } else {
+            encoders.return_buffer(pixels);
         }
         clock.advance(Instant::now());
     }

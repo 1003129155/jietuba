@@ -10,8 +10,8 @@ description = "GIF screen recording: capture → JPEG compress → store → dec
 # 录制的节拍和抓屏
 screen_source = { path = "../screen_source" }
 
-# JPEG 编解码 (纯 Rust, 无需 NASM / libjpeg-turbo)
-jpeg-encoder = "0.6"
+# JPEG 编解码 (纯 Rust, 无需 NASM / libjpeg-turbo)；支持 AVX2 的 x64 上快一倍多
+jpeg-encoder = { version = "0.6", features = ["simd"] }
 
 # GIF 低层编码（帧差分 + NeuQuant 量化）
 gif = "0.13"

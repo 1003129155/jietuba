@@ -7,7 +7,7 @@
 //! 内存管理：支持帧数上限和内存上限，超限时丢弃最旧帧。
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use crate::jpeg;
 use crate::resize::resize_rgb;
@@ -16,8 +16,8 @@ use crate::resize::resize_rgb;
 
 /// 一帧压缩后的数据
 pub(crate) struct JpegFrame {
-    /// JPEG 压缩后的字节
-    data: Vec<u8>,
+    /// JPEG 压缩后的字节；画面没变的相邻帧共用一份
+    data: Arc<Vec<u8>>,
     /// 距录制开始的毫秒数
     elapsed_ms: u32,
 }
@@ -167,110 +167,57 @@ impl FrameStore {
     //  录制阶段：接收帧
     // ══════════════════════════════════════════════
 
-    /// 接收一帧 BGRA 数据（来自 mss 截屏），压缩为 JPEG 存储
+    /// 按本次录制的画质压缩一帧 BGRA 画面，不存入
+    pub(crate) fn encode(&self, bgra: &[u8]) -> Result<Vec<u8>, String> {
+        jpeg::encode_bgra(bgra, self.width, self.height, self.config.jpeg_quality)
+    }
+
+    /// 压缩并存入一帧 BGRA 数据
     ///
-    /// 返回 Ok(true) 表示正常存储，Ok(false) 表示被丢弃（超限），Err 表示编码失败
+    /// 返回 Ok(true) 表示正常存储，Ok(false) 表示因超限丢弃了旧帧，Err 表示编码失败
     pub fn push_bgra(&self, bgra: &[u8], elapsed_ms: u32) -> Result<bool, String> {
-        let expected = (self.width * self.height * 4) as usize;
-        if bgra.len() != expected {
-            return Err(format!(
-                "BGRA size mismatch: got {} expected {} ({}x{})",
-                bgra.len(),
-                expected,
-                self.width,
-                self.height
-            ));
-        }
+        Ok(self.push_jpeg(self.encode(bgra)?, elapsed_ms))
+    }
 
-        let jpeg_data = jpeg::encode_bgra(bgra, self.width, self.height, self.config.jpeg_quality)?;
-        let jpeg_size = jpeg_data.len() as u64;
+    /// 压缩并存入一帧 RGB24 数据，返回值同 push_bgra
+    pub fn push_rgb(&self, rgb: &[u8], elapsed_ms: u32) -> Result<bool, String> {
+        let data = jpeg::encode_rgb(rgb, self.width, self.height, self.config.jpeg_quality)?;
+        Ok(self.push_jpeg(data, elapsed_ms))
+    }
 
+    /// 存入压缩好的一帧；因超限丢弃了旧帧时返回 false
+    pub(crate) fn push_jpeg(&self, data: Vec<u8>, elapsed_ms: u32) -> bool {
+        let size = data.len() as u64;
+        self.push(&mut self.frames.lock().unwrap(), Arc::new(data), size, elapsed_ms)
+    }
+
+    /// 画面与上一帧相同，只多记一个时间点；还没有帧时不做任何事
+    pub(crate) fn push_repeat(&self, elapsed_ms: u32) {
         let mut frames = self.frames.lock().unwrap();
+        if let Some(data) = frames.last().map(|frame| frame.data.clone()) {
+            self.push(&mut frames, data, 0, elapsed_ms);
+        }
+    }
 
-        // ── 超限策略：丢弃最旧帧 ──
+    /// `added` 是这一帧新占的字节数，共用上一帧的数据时为 0
+    fn push(&self, frames: &mut Vec<JpegFrame>, data: Arc<Vec<u8>>, added: u64, elapsed_ms: u32) -> bool {
+        // 超限策略：丢弃最旧帧
         let mut dropped = false;
-
-        // 检查帧数上限
-        if self.config.max_frames > 0 && frames.len() >= self.config.max_frames {
-            if let Some(old) = frames.first() {
-                let old_size = old.data.len() as u64;
-                self.total_bytes.fetch_sub(old_size, Ordering::Relaxed);
+        while !frames.is_empty()
+            && ((self.config.max_frames > 0 && frames.len() >= self.config.max_frames)
+                || (self.config.max_memory_bytes > 0
+                    && self.total_bytes.load(Ordering::Relaxed) + added > self.config.max_memory_bytes as u64))
+        {
+            // 还有别的帧共用时，数据并没有释放
+            if let Some(old) = Arc::into_inner(frames.remove(0).data) {
+                self.total_bytes.fetch_sub(old.len() as u64, Ordering::Relaxed);
             }
-            frames.remove(0);
             self.dropped_frames.fetch_add(1, Ordering::Relaxed);
             dropped = true;
         }
-
-        // 检查内存上限
-        if self.config.max_memory_bytes > 0 {
-            while self.total_bytes.load(Ordering::Relaxed) + jpeg_size
-                > self.config.max_memory_bytes as u64
-                && !frames.is_empty()
-            {
-                let old_size = frames[0].data.len() as u64;
-                self.total_bytes.fetch_sub(old_size, Ordering::Relaxed);
-                frames.remove(0);
-                self.dropped_frames.fetch_add(1, Ordering::Relaxed);
-                dropped = true;
-            }
-        }
-
-        self.total_bytes.fetch_add(jpeg_size, Ordering::Relaxed);
-        frames.push(JpegFrame {
-            data: jpeg_data,
-            elapsed_ms,
-        });
-
-        Ok(!dropped)
-    }
-
-    /// 接收一帧 RGB24 数据，压缩为 JPEG 存储
-    pub fn push_rgb(&self, rgb: &[u8], elapsed_ms: u32) -> Result<bool, String> {
-        let expected = (self.width * self.height * 3) as usize;
-        if rgb.len() != expected {
-            return Err(format!(
-                "RGB size mismatch: got {} expected {} ({}x{})",
-                rgb.len(),
-                expected,
-                self.width,
-                self.height
-            ));
-        }
-
-        let jpeg_data = jpeg::encode_rgb(rgb, self.width, self.height, self.config.jpeg_quality)?;
-        let jpeg_size = jpeg_data.len() as u64;
-
-        let mut frames = self.frames.lock().unwrap();
-
-        // 同 push_bgra 的超限策略
-        if self.config.max_frames > 0 && frames.len() >= self.config.max_frames {
-            if let Some(old) = frames.first() {
-                let old_size = old.data.len() as u64;
-                self.total_bytes.fetch_sub(old_size, Ordering::Relaxed);
-            }
-            frames.remove(0);
-            self.dropped_frames.fetch_add(1, Ordering::Relaxed);
-        }
-
-        if self.config.max_memory_bytes > 0 {
-            while self.total_bytes.load(Ordering::Relaxed) + jpeg_size
-                > self.config.max_memory_bytes as u64
-                && !frames.is_empty()
-            {
-                let old_size = frames[0].data.len() as u64;
-                self.total_bytes.fetch_sub(old_size, Ordering::Relaxed);
-                frames.remove(0);
-                self.dropped_frames.fetch_add(1, Ordering::Relaxed);
-            }
-        }
-
-        self.total_bytes.fetch_add(jpeg_size, Ordering::Relaxed);
-        frames.push(JpegFrame {
-            data: jpeg_data,
-            elapsed_ms,
-        });
-
-        Ok(true)
+        self.total_bytes.fetch_add(added, Ordering::Relaxed);
+        frames.push(JpegFrame { data, elapsed_ms });
+        !dropped
     }
 
     // ══════════════════════════════════════════════
@@ -345,8 +292,8 @@ impl FrameStore {
         f(&frames)
     }
 
-    /// 获取单帧 JPEG 数据的克隆（用于跨线程传递）
-    pub(crate) fn clone_jpeg(&self, index: usize) -> Option<(Vec<u8>, u32)> {
+    /// 获取单帧 JPEG 数据（用于跨线程传递）
+    pub(crate) fn clone_jpeg(&self, index: usize) -> Option<(Arc<Vec<u8>>, u32)> {
         let frames = self.frames.lock().unwrap();
         frames
             .get(index)

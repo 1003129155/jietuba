@@ -3,6 +3,7 @@
 //! 提供帧存储、JPEG 压缩、后台解码、GIF 导出、录制线程。
 
 pub mod decoder;
+mod encoders;
 pub mod frame_diff;
 #[cfg(windows)]
 mod frame_source;
@@ -14,3 +15,8 @@ pub mod gif_export;
 pub mod jpeg;
 pub mod recorder;
 pub mod resize;
+
+/// 压缩或解码用几个线程：只占一部分核心，别的程序还要用。
+fn worker_count() -> usize {
+    std::thread::available_parallelism().map_or(1, |cores| cores.get() / 3).clamp(1, 4)
+}
