@@ -125,12 +125,15 @@ if(APPLE)
     # The C sources inside the crates otherwise target the SDK's own macOS version.
     set(JIETUBA_CARGO ${CMAKE_COMMAND} -E env MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET} ${CARGO_EXECUTABLE})
 endif()
+# Passed explicitly: cargo only finds it by itself when the build directory is inside the repository.
+set(JIETUBA_CARGO_CONFIG ${JIETUBA_REPO_ROOT}/.cargo/config.toml)
 # PP-OCR is always built; ONNX Runtime is not linked but loaded from the PP-OCR pack at run time.
 add_custom_command(OUTPUT ${JIETUBA_NATIVE_LIB}
     COMMAND ${JIETUBA_CARGO} build --release --locked ${JIETUBA_NATIVE_CARGO_TARGET}
         --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/native/Cargo.toml
+        --config ${JIETUBA_CARGO_CONFIG}
         --target-dir ${JIETUBA_NATIVE_TARGET_DIR}
-    DEPENDS ${JIETUBA_NATIVE_INPUTS} ${JIETUBA_RUST_LIBS}/ppocr_rust/catalog.json
+    DEPENDS ${JIETUBA_NATIVE_INPUTS} ${JIETUBA_CARGO_CONFIG} ${JIETUBA_RUST_LIBS}/ppocr_rust/catalog.json
     COMMENT "Building native Rust libraries"
     VERBATIM)
 add_custom_target(jietuba_native DEPENDS ${JIETUBA_NATIVE_LIB})
@@ -230,19 +233,19 @@ add_dependencies(jietuba_cpp jietuba_native)
 option(JIETUBA_UPDATES "Bundle the updater helper and offer one-click updates" OFF)
 if(JIETUBA_UPDATES)
     set(JIETUBA_UPDATER_TARGET_DIR ${CMAKE_BINARY_DIR}/updater)
-    set(JIETUBA_UPDATER_EXE ${JIETUBA_UPDATER_TARGET_DIR}/release/jietuba_updater.exe)
+    set(JIETUBA_UPDATER_EXE ${JIETUBA_UPDATER_TARGET_DIR}/updater/jietuba_updater.exe)
     if(JIETUBA_NATIVE_CARGO_TARGET)
-        set(JIETUBA_UPDATER_EXE ${JIETUBA_UPDATER_TARGET_DIR}/aarch64-pc-windows-msvc/release/jietuba_updater.exe)
+        set(JIETUBA_UPDATER_EXE ${JIETUBA_UPDATER_TARGET_DIR}/aarch64-pc-windows-msvc/updater/jietuba_updater.exe)
     endif()
     file(GLOB_RECURSE JIETUBA_UPDATER_INPUTS CONFIGURE_DEPENDS
         ${JIETUBA_RUST_LIBS}/updater/src/* ${JIETUBA_RUST_LIBS}/updater/Cargo.toml ${JIETUBA_RUST_LIBS}/updater/build.rs
         ${JIETUBA_RUST_LIBS}/updater/release_keys.txt)
     # A static CRT, so the copy runs on its own.
     add_custom_command(OUTPUT ${JIETUBA_UPDATER_EXE}
-        COMMAND ${CARGO_EXECUTABLE} rustc --release --locked -p jietuba-updater --bin jietuba_updater ${JIETUBA_NATIVE_CARGO_TARGET}
+        COMMAND ${CARGO_EXECUTABLE} rustc --profile updater --locked -p jietuba-updater --bin jietuba_updater ${JIETUBA_NATIVE_CARGO_TARGET}
             --manifest-path ${JIETUBA_RUST_LIBS}/Cargo.toml
             --target-dir ${JIETUBA_UPDATER_TARGET_DIR} -- -C target-feature=+crt-static
-        DEPENDS ${JIETUBA_UPDATER_INPUTS} ${JIETUBA_RUST_LIBS}/Cargo.lock
+        DEPENDS ${JIETUBA_UPDATER_INPUTS} ${JIETUBA_RUST_LIBS}/Cargo.toml ${JIETUBA_RUST_LIBS}/Cargo.lock
         COMMENT "Building the updater helper"
         VERBATIM)
     get_filename_component(JIETUBA_UPDATER_DIR ${JIETUBA_UPDATER_EXE} DIRECTORY)

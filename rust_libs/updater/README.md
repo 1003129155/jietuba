@@ -15,7 +15,7 @@
 ## 构建
 
 ```powershell
-cargo rustc --locked --release --target x86_64-pc-windows-msvc --manifest-path rust_libs/Cargo.toml -p jietuba-updater --bin jietuba_updater -- -C target-feature=+crt-static
+cargo rustc --locked --profile updater --target x86_64-pc-windows-msvc --manifest-path rust_libs/Cargo.toml -p jietuba-updater --bin jietuba_updater -- -C target-feature=+crt-static
 ```
 
 以上命令在仓库根目录执行。ARM64 将目标改为 `aarch64-pc-windows-msvc`。

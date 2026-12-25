@@ -18,14 +18,17 @@ resolver = "2"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
-# 图片处理
-image = "0.25"
-
 # 统一的 release 优化配置
 [profile.release]
 opt-level = 3
 lto = true
 codegen-units = 1
+
+# 更新器整个内嵌在主程序里，按体积编译
+[profile.updater]
+inherits = "release"
+opt-level = "s"
+panic = "abort"
 
 # 录制扩展侧重分发体积，不改变其余扩展的优化配置。
 [profile.release.package.video_recorder]
