@@ -5615,6 +5615,26 @@ This action cannot be undone.</source>
         <source>麦克风无法使用</source>
         <translation>マイクを使用できません</translation>
     </message>
+    <message>
+        <source>摄像头</source>
+        <translation>カメラ</translation>
+    </message>
+    <message>
+        <source>不显示摄像头</source>
+        <translation>カメラを表示しない</translation>
+    </message>
+    <message>
+        <source>没有找到摄像头</source>
+        <translation>カメラが見つかりません</translation>
+    </message>
+    <message>
+        <source>圆形</source>
+        <translation>円形</translation>
+    </message>
+    <message>
+        <source>镜像</source>
+        <translation>左右反転</translation>
+    </message>
 </context>
 
 <!-- ========== GIF Playback Toolbar ========== -->
@@ -6957,6 +6977,18 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <source>录制中麦克风断开过，有 {seconds} 秒没录到。</source>
         <translation>録画中にマイクが切断され、{seconds} 秒分が録音されていません。</translation>
     </message>
+    <message>
+        <source>摄像头无法使用</source>
+        <translation>カメラを使用できません</translation>
+    </message>
+    <message>
+        <source>摄像头断开过</source>
+        <translation>カメラが切断されました</translation>
+    </message>
+    <message>
+        <source>录制中摄像头断开了，之后的画面里没有摄像头。</source>
+        <translation>録画中にカメラが切断されました。それ以降の映像にカメラは映っていません。</translation>
+    </message>
 </context>
 <context>
     <name>RecordingSession</name>
@@ -7074,6 +7106,22 @@ gifrecorder が正しくインストールされているか確認してくだ�
     <message>
         <source>无法打开麦克风，请重新连接或改选其他麦克风后重试。</source>
         <translation>マイクを開けません。接続し直すか、別のマイクを選んで再試行してください。</translation>
+    </message>
+    <message>
+        <source>找不到摄像头，请重新连接或改选其他摄像头后重试。</source>
+        <translation>カメラが見つかりません。接続し直すか、別のカメラを選んでからもう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>Windows 不允许使用摄像头。请打开 Windows 设置的「隐私和安全性 &gt; 相机」，允许桌面应用访问相机后重试。</source>
+        <translation>Windows がカメラの使用を許可していません。Windows の設定で「プライバシーとセキュリティ &gt; カメラ」を開き、デスクトップ アプリのアクセスを許可してからもう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>摄像头正被其他程序使用，请关闭那个程序后重试。</source>
+        <translation>カメラは別のプログラムが使用中です。そのプログラムを閉じてからもう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>无法打开摄像头，请重新连接或改选其他摄像头后重试。</source>
+        <translation>カメラを開けませんでした。接続し直すか、別のカメラを選んでからもう一度お試しください。</translation>
     </message>
 </context>
 <context>

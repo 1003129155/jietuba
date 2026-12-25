@@ -143,10 +143,10 @@ add_custom_target(jietuba_native DEPENDS ${JIETUBA_NATIVE_LIB})
 target_link_libraries(jietuba_lib PUBLIC ${JIETUBA_NATIVE_LIB})
 if(WIN32)
     target_link_libraries(jietuba_lib PUBLIC ntdll userenv ws2_32 dbghelp)
-    # Media Foundation is used only by the MP4 worker processes; delay loading lets the app start on
+    # Media Foundation is used only by the recording workers and to list cameras; delay loading lets the app start on
     # Windows editions without the Media Feature Pack (see video/worker_pipe.cpp).
-    target_link_libraries(jietuba_lib PUBLIC delayimp dcomp)
-    target_link_options(jietuba_lib INTERFACE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /DELAYLOAD:dcomp.dll /IGNORE:4199)
+    target_link_libraries(jietuba_lib PUBLIC delayimp dcomp mf mfplat mfreadwrite mfuuid)
+    target_link_options(jietuba_lib INTERFACE /DELAYLOAD:mf.dll /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /DELAYLOAD:dcomp.dll /IGNORE:4199)
 elseif(APPLE)
     target_link_libraries(jietuba_lib PUBLIC "-framework AppKit" "-framework CoreGraphics" "-framework Foundation" "-framework CoreFoundation"
         "-framework ScreenCaptureKit" "-framework Carbon" "-framework ApplicationServices" "-framework AVFoundation"
@@ -344,6 +344,13 @@ if(BUILD_TESTING)
     target_link_libraries(jietuba_recording_session_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME recording_session COMMAND jietuba_recording_session_tests -o ${JIETUBA_TEST_REPORTS}/recording_session.txt,txt)
     set_tests_properties(recording_session PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # A video file stands in for the camera; the worker process that reads it is real.
+    qt_add_executable(jietuba_camera_tests tests/test_camera.cpp)
+    target_link_libraries(jietuba_camera_tests PRIVATE jietuba_lib Qt6::Test)
+    target_compile_definitions(jietuba_camera_tests PRIVATE JIETUBA_APP_PATH="$<TARGET_FILE:jietuba_cpp>")
+    add_dependencies(jietuba_camera_tests jietuba_cpp)
+    add_test(NAME camera COMMAND jietuba_camera_tests -o ${JIETUBA_TEST_REPORTS}/camera.txt,txt)
+    set_tests_properties(camera PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     qt_add_executable(jietuba_stitch_tests tests/test_stitch.cpp)
     target_link_libraries(jietuba_stitch_tests PRIVATE jietuba_lib Qt6::Test)
     target_compile_definitions(jietuba_stitch_tests PRIVATE JIETUBA_STITCH_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")

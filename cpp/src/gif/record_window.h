@@ -3,12 +3,14 @@
 #include <QObject>
 #include <QPointer>
 #include <QRect>
+#include <memory>
 
 class QFileDialog;
 
 // The recording window: the selection border, the drawing layer and the toolbar around one area, and what they
 // show at each stage of the RecordingSession. PlaybackController holds what follows: the playback and its export.
 namespace jietuba {
+class CameraBubble;
 class CaptureOverlay;
 class FrameRecorder;
 class GifDrawingView;
@@ -17,11 +19,13 @@ class PlaybackController;
 class RecordingSession;
 class RecordToolbar;
 class WaitBar;
+struct Camera;
 
 class GifRecordWindow : public QObject {
     Q_OBJECT
 public:
     explicit GifRecordWindow(const QRect &capture_rect, QObject *parent = nullptr);
+    ~GifRecordWindow() override;
     // A file is being recorded or exported, which closing or quitting must not lose.
     bool video_busy() const;
     bool overlay_visible() const;
@@ -49,6 +53,15 @@ private:
     void on_failed(const QString &message);
     // Told after the recording, so that the warning is not in the picture.
     void warn_microphone_lost();
+    void on_camera_selected(const Camera &camera);
+    // While recording it only leaves the picture; told once that has ended.
+    void on_camera_failed(const QString &code, const QString &message);
+    void warn_camera_lost();
+    // The camera is off while there is something to play, and back for the next recording.
+    void rest_camera();
+    void resume_camera();
+    // The drawing layer covers both when it comes to the front.
+    void raise_over_drawing();
     // A frameless progress bar, shown late so it is not recorded at the end.
     void show_stop_progress();
     void dismiss_stop_progress();
@@ -73,6 +86,10 @@ private:
     QPointer<WaitBar> stop_bar_;
     CaptureOverlay *overlay_ = nullptr;
     GifDrawingView *drawing_view_ = nullptr;
+    // From the first time a camera is chosen.
+    CameraBubble *camera_ = nullptr;
+    std::unique_ptr<Camera> resting_camera_;
+    bool camera_lost_ = false;
     RecordToolbar *record_toolbar_ = nullptr;
     // From the end of a recording to the next one.
     PlaybackController *playback_ = nullptr;

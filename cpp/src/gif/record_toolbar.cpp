@@ -314,6 +314,12 @@ void RecordToolbar::build_ui() {
     microphone_btn_->setToolTip(tr_text("录制麦克风"));
     connect(microphone_btn_, &QPushButton::clicked, this, &RecordToolbar::show_microphone_menu);
     layout->addWidget(microphone_btn_);
+    camera_btn_ = new QPushButton;
+    camera_btn_->setToolTip(tr_text("摄像头"));
+    set_button_icon(camera_btn_, QString::fromUtf8("摄像头关闭.svg"));
+    camera_btn_->setVisible(CAMERA_SUPPORTED);
+    connect(camera_btn_, &QPushButton::clicked, this, &RecordToolbar::show_camera_menu);
+    layout->addWidget(camera_btn_);
     cursor_btn_ = new QPushButton;
     cursor_btn_->setCheckable(true);
     set_button_icon(cursor_btn_, QString::fromUtf8("鼠标指针.svg"));
@@ -674,6 +680,8 @@ void RecordToolbar::show_session(const RecordingStatus &status) {
         microphone_level_ = 0;
         show_microphone_choice();
     }
+    // It is a window in the picture, so it can come and go while recording.
+    camera_btn_->setEnabled(editable || running);
     cursor_btn_->setEnabled(editable);
     record_btn_->setEnabled(editable || running || phase == RecordingPhase::Countdown);
     set_button_icon(record_btn_, QString::fromUtf8(idle ? "开始录制.svg" : "结束录制.svg"));
@@ -786,6 +794,14 @@ void RecordToolbar::show_audio_menu() {
     popup_options(menu, audio_btn_);
 }
 
+QAction *RecordToolbar::add_device(QMenu *menu, const QString &name, bool checked) {
+    auto *action = menu->addAction(QFontMetrics(font()).elidedText(name, Qt::ElideMiddle, scaled(MAX_NAME_WIDTH)).replace('&', "&&"));
+    action->setToolTip(name);
+    action->setCheckable(true);
+    action->setChecked(checked);
+    return action;
+}
+
 void RecordToolbar::show_microphone_menu() {
     if (!microphone_btn_->isEnabled() || !settings_->is_mp4()) return;
     auto *menu = new QMenu(this);
@@ -800,11 +816,7 @@ void RecordToolbar::show_microphone_menu() {
         else microphones.push_back({chosen.microphone, chosen.microphone_name});
     }
     const auto add = [&](const Microphone &one, const QString &text) {
-        auto *action = menu->addAction(QFontMetrics(font()).elidedText(text, Qt::ElideMiddle, scaled(MAX_NAME_WIDTH)).replace('&', "&&"));
-        action->setToolTip(text);
-        action->setCheckable(true);
-        action->setChecked(is_chosen(one));
-        connect(action, &QAction::triggered, this, [this, one] { select_microphone(one); });
+        connect(add_device(menu, text, is_chosen(one)), &QAction::triggered, this, [this, one] { select_microphone(one); });
     };
     add({}, tr_text("不录麦克风"));
     add({"default", {}}, tr_text("跟随系统默认"));
@@ -829,6 +841,40 @@ void RecordToolbar::select_microphone(const Microphone &microphone) {
         settings_->set_video(now);
         show_modeless_warning_dialog(this, tr_text("麦克风无法使用"), failure_message(code, message));
     });
+}
+
+void RecordToolbar::show_camera_menu() {
+    if (!camera_btn_->isEnabled()) return;
+    auto *menu = new QMenu(this);
+    menu->setToolTipsVisible(true);
+    const auto add = [&](const Camera &one, const QString &text) {
+        connect(add_device(menu, text, one.id == camera_.id), &QAction::triggered, this, [this, one] { emit camera_selected(one); });
+    };
+    add({}, tr_text("不显示摄像头"));
+    const auto cameras = list_cameras();
+    for (const auto &one : cameras) add(one, one.name);
+    if (cameras.empty()) menu->addAction(tr_text("没有找到摄像头"))->setEnabled(false);
+    menu->addSeparator();
+    const auto add_look = [&](const char *text, bool checked, std::function<void()> chosen) {
+        auto *action = menu->addAction(tr_text(text));
+        action->setCheckable(true);
+        action->setChecked(checked);
+        connect(action, &QAction::triggered, this, [this, chosen = std::move(chosen)] {
+            chosen();
+            emit camera_look_changed();
+        });
+    };
+    const bool circle = config_->get_camera_circle(), mirror = config_->get_camera_mirror();
+    add_look("圆形", circle, [this] { config_->set_camera_circle(true); });
+    add_look("矩形", !circle, [this] { config_->set_camera_circle(false); });
+    menu->addSeparator();
+    add_look("镜像", mirror, [this, mirror] { config_->set_camera_mirror(!mirror); });
+    popup_options(menu, camera_btn_);
+}
+
+void RecordToolbar::show_camera(const Camera &camera) {
+    camera_ = camera;
+    set_button_icon(camera_btn_, QString::fromUtf8(camera.id.isEmpty() ? "摄像头关闭.svg" : "摄像头.svg"));
 }
 
 void RecordToolbar::show_microphone_choice() {

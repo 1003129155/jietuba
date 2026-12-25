@@ -1,7 +1,9 @@
-﻿#include "capture/capture_service.h"
+﻿#include "camera_video.h"
+#include "capture/capture_service.h"
 #include "canvas/items/drawing_items.h"
 #include "canvas/items/line_item.h"
 #include "canvas/scene.h"
+#include "gif/camera_bubble.h"
 #include "gif/composer.h"
 #include "gif/drawing_view.h"
 #include "gif/_widgets.h"
@@ -30,6 +32,7 @@
 #include "ui/fluent_lite/fluent_lite.h"
 #include "tools/text_settings_panel.h"
 #include "ui/toast.h"
+#include "video/camera_worker.h"
 #include "video/player_worker.h"
 #include "video/worker.h"
 #include "ui/color_picker_dialog.h"
@@ -129,6 +132,31 @@ QPushButton *time_button(QWidget *toolbar) {
 QRect centred_rect(const QSize &size) {
     const auto available = QGuiApplication::primaryScreen()->availableGeometry();
     return QRect(available.center() - QPoint(size.width() / 2, size.height() / 2), size);
+}
+
+bool is_above(const QWidget *upper, const QWidget *lower) {
+    for (HWND at = GetWindow(HWND(lower->winId()), GW_HWNDPREV); at; at = GetWindow(at, GW_HWNDPREV))
+        if (at == HWND(upper->winId())) return true;
+    return false;
+}
+
+// A magenta picture in place of a camera; it is read as fast as it is drawn.
+class CameraFile {
+public:
+    explicit CameraFile(int frames) {
+        QImage picture(64, 48, QImage::Format_BGR888);
+        picture.fill(Qt::magenta);
+        QFile file(path());
+        if (file.open(QIODevice::WriteOnly)) file.write(video_of(picture, frames));
+    }
+    QString path() const { return dir_.filePath("camera.avi"); }
+private:
+    QTemporaryDir dir_;
+};
+
+bool shows_camera(QWidget *bubble) {
+    const QColor middle = bubble->grab().toImage().pixelColor(bubble->rect().center());
+    return middle.red() > 200 && middle.green() < 60 && middle.blue() > 200;
 }
 
 // Clicks a button that pops up a menu and triggers the entry with this text.
@@ -1032,6 +1060,84 @@ private slots:
         QCOMPARE(warnings().size(), 1);
     }
 
+    // It is recorded with the screen, is off while the recording is played, and comes back for the next one.
+    void theCameraIsInTheRecording() {
+        auto *config = get_tool_settings_manager();
+        config->set_app_setting("recording_format", "gif");
+        config->set_app_setting("recording_delay", 0);
+        config->set_camera_size(0.5);
+        const auto restore = qScopeGuard([config] { config->set_camera_size(0.22); });
+        const CameraFile file(3000);
+        const QRect rect = centred_rect(QSize(320, 200));
+        AnimatedWindow page;
+        page.setGeometry(rect);
+        page.show();
+        auto *window = new GifRecordWindow(rect);
+        active_gif_window() = window;
+        RecordToolbar *toolbar = nullptr;
+        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
+        emit toolbar->camera_selected({file.path(), "Camera"});
+        auto *bubble = visible_top_level<CameraBubble>();
+        QVERIFY(bubble);
+        // Over the drawing layer, also once a tool has brought that forward, and under the toolbar.
+        button_with_tooltip(toolbar, "矩形")->click();
+        QVERIFY(is_above(bubble, drawing_view()));
+        QVERIFY(is_above(toolbar, bubble));
+        QTRY_VERIFY(shows_camera(bubble));
+        const QPoint middle = bubble->geometry().center() - recorded_rect(rect).topLeft();
+        button_with_tooltip(toolbar, "开始录制")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 5000);
+        QTest::qWait(500);
+        button_with_tooltip(toolbar, "停止录制")->click();
+        PlaybackToolbar *playback = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((playback = visible_top_level<PlaybackToolbar>()), 10000);
+        QTRY_VERIFY(!bubble->isVisible());
+        QVERIFY(!bubble->on());
+        auto *recorder = window->findChild<FrameRecorder *>();
+        const auto rgb = recorder->store()->get_frame_rgb(int(recorder->frames().size()) - 1);
+        const auto *pixel = reinterpret_cast<const uchar *>(rgb.constData()) + (qsizetype(middle.y()) * recorder->store()->width() + middle.x()) * 3;
+        QVERIFY2(pixel[0] > 200 && pixel[1] < 60 && pixel[2] > 200, qPrintable(QString("%1 %2 %3").arg(pixel[0]).arg(pixel[1]).arg(pixel[2])));
+        button_with_tooltip(playback, "重新录制")->click();
+        QVERIFY(bubble->isVisible());
+        QTRY_VERIFY(shows_camera(bubble));
+        emit toolbar->camera_selected({});
+        QVERIFY(!bubble->isVisible());
+        window->close_all();
+        QTRY_VERIFY(active_gif_window().isNull());
+    }
+
+    void aCameraLostWhileRecordingIsReportedAfterwards() {
+        auto *config = get_tool_settings_manager();
+        config->set_app_setting("recording_format", "gif");
+        config->set_app_setting("recording_delay", 0);
+        const CameraFile file(400);
+        auto *window = new GifRecordWindow(centred_rect(QSize(320, 200)));
+        active_gif_window() = window;
+        RecordToolbar *toolbar = nullptr;
+        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
+        const auto warned = [](const char *part) {
+            for (auto *widget : QApplication::topLevelWidgets())
+                if (qobject_cast<QDialog *>(widget) && widget->isVisible())
+                    for (auto *label : widget->findChildren<QLabel *>())
+                        if (label->text().contains(QString::fromUtf8(part))) return true;
+            return false;
+        };
+        button_with_tooltip(toolbar, "开始录制")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 5000);
+        emit toolbar->camera_selected({file.path(), "Camera"});
+        auto *bubble = visible_top_level<CameraBubble>();
+        QVERIFY(bubble);
+        QTRY_VERIFY_WITH_TIMEOUT(!bubble->isVisible(), 15000);
+        QVERIFY(button_with_tooltip(toolbar, "停止录制"));
+        QTest::qWait(200);
+        QVERIFY(!warned("摄像头"));
+        button_with_tooltip(toolbar, "停止录制")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(warned("录制中摄像头断开了"), 10000);
+        QVERIFY(!bubble->isVisible());
+        window->close_all();
+        QTRY_VERIFY(active_gif_window().isNull());
+    }
+
     // Closing with the save dialog open drops it and closes at once.
     void closingWithTheSaveDialogOpenCloses() {
         get_tool_settings_manager()->set_recording_save_location("ask");
@@ -1226,11 +1332,7 @@ private slots:
         QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
         auto *view = drawing_view();
         QVERIFY(view);
-        const auto above = [](const QWidget *upper, const QWidget *lower) {
-            for (HWND at = GetWindow(HWND(lower->winId()), GW_HWNDPREV); at; at = GetWindow(at, GW_HWNDPREV))
-                if (at == HWND(upper->winId())) return true;
-            return false;
-        };
+        const auto above = is_above;
         QVERIFY(above(toolbar, view));
         button_with_tooltip(toolbar, "矩形")->click();
         QVERIFY(!view->passthrough());
@@ -1703,7 +1805,7 @@ private slots:
 int main(int argc, char **argv) {
     // The MP4 worker the recording window starts is this executable, as it is the application.
     const std::string first = argc > 1 ? argv[1] : "";
-    if (first == "--video-recorder-worker" || first == "--video-player-worker") {
+    if (first == "--video-recorder-worker" || first == "--video-player-worker" || first == "--camera-worker") {
         if (first == "--video-player-worker" && qEnvironmentVariableIsSet("JIETUBA_TEST_NO_PLAYER")) return 3;
         std::vector<std::string> args;
         int count = 0;
@@ -1711,6 +1813,7 @@ int main(int argc, char **argv) {
             for (int i = 2; i < count; ++i) args.push_back(QString::fromWCharArray(wide[i]).toStdString());
             LocalFree(wide);
         }
+        if (first == "--camera-worker") return video::camera_main(args);
         return first == "--video-player-worker" ? video::player_main(args) : video::worker_main(args);
     }
     // Qt's own file dialog can be driven from the test; the native one runs its own loop.

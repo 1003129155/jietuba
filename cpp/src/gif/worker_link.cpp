@@ -49,7 +49,11 @@ void WorkerLink::release() {
         return;
     }
     connect(process, &QProcess::finished, process, finish);
-    connect(process, &QProcess::finished, this, &WorkerLink::gone);
+    ++leaving_;
+    connect(process, &QProcess::finished, this, [this] {
+        --leaving_;
+        emit gone();
+    });
     process->closeWriteChannel();
     QTimer::singleShot(GRACE, process, &QProcess::kill);
 }

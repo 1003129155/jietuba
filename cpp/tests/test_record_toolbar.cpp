@@ -281,6 +281,53 @@ private slots:
     }
 
     // Needs real fonts, so it runs on the desktop.
+    // The camera is off in every new window, and can come and go while recording.
+    void aCameraIsChosenFromTheMenu() {
+        get_tool_settings_manager()->set_camera_circle(true);
+        get_tool_settings_manager()->set_camera_mirror(false);
+        Fixture test;
+        QList<Camera> chosen;
+        connect(test.toolbar.get(), &RecordToolbar::camera_selected, this, [&](const Camera &camera) {
+            chosen << camera;
+            test.toolbar->show_camera(camera);
+        });
+        QSignalSpy looks(test.toolbar.get(), &RecordToolbar::camera_look_changed);
+        test.toolbar->list_cameras = [] { return std::vector<Camera>{{"cam-1", "Desk (USB & Co)"}, {"cam-2", "Lid"}}; };
+        const auto off = test.icon("摄像头");
+        auto *menu = test.open("摄像头");
+        QVERIFY(menu);
+        QCOMPARE(Fixture::checked(menu), (QStringList{u("不显示摄像头"), u("圆形")}));
+        Fixture::entry(menu, "Desk (USB & Co)")->trigger();
+        menu->close();
+        QCOMPARE(chosen.size(), 1);
+        QCOMPARE(chosen.last().id, "cam-1");
+        QVERIFY(test.icon("摄像头") != off);
+
+        test.record(RecordingPhase::Preparing);
+        QVERIFY(!test.button("摄像头")->isEnabled());
+        test.record(RecordingPhase::Recording);
+        menu = test.open("摄像头");
+        QCOMPARE(Fixture::checked(menu), (QStringList{"Desk (USB & Co)", u("圆形")}));
+        Fixture::entry(menu, u("矩形"))->trigger();
+        menu->close();
+        menu = test.open("摄像头");
+        Fixture::entry(menu, u("镜像"))->trigger();
+        menu->close();
+        QCOMPARE(looks.size(), 2);
+        menu = test.open("摄像头");
+        QCOMPARE(Fixture::checked(menu), (QStringList{"Desk (USB & Co)", u("矩形"), u("镜像")}));
+        Fixture::entry(menu, u("不显示摄像头"))->trigger();
+        menu->close();
+        QVERIFY(chosen.last().id.isEmpty());
+        QCOMPARE(test.icon("摄像头"), off);
+
+        test.record(RecordingPhase::Idle);
+        test.toolbar->list_cameras = [] { return std::vector<Camera>(); };
+        menu = test.open("摄像头");
+        QVERIFY(!Fixture::entry(menu, u("没有找到摄像头"))->isEnabled());
+        menu->close();
+    }
+
     void theVolumeLineFitsEveryLanguage() {
         if (QGuiApplication::platformName() == "offscreen") QSKIP("no fonts");
         const auto restore = qScopeGuard([] { I18nManager::load_language("zh"); });

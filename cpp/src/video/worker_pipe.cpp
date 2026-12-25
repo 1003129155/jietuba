@@ -2,6 +2,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <algorithm>
+#include <chrono>
 #include <system_error>
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -24,7 +25,7 @@ constexpr size_t MAX_MESSAGE = 16 * 1024;
 // Media Foundation is delay loaded so the app itself starts without the Media Feature Pack;
 // a missing DLL is reported here, as the original reports a failed `import video_recorder`.
 void require_media_foundation() {
-    for (const wchar_t *dll : {L"mfplat.dll", L"mfreadwrite.dll"}) {
+    for (const wchar_t *dll : {L"mfplat.dll", L"mfreadwrite.dll", L"mf.dll"}) {
         if (!LoadLibraryExW(dll, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32))
             throw WorkerError("helper_missing", "DLL load failed while importing video_recorder: " +
                                                     std::system_category().message(static_cast<int>(GetLastError())));
@@ -139,5 +140,57 @@ int with_standard_pipes(const std::function<int(Pipe, Pipe)> &body) {
 #else
     return body(STDIN_FILENO, STDOUT_FILENO);
 #endif
+}
+
+int report_failure(Pipe output, const std::function<void()> &body) {
+    QString code = "backend";
+    std::string message;
+    try {
+        body();
+        return 0;
+    } catch (const WorkerError &error) {
+        code = QString::fromStdString(error.code);
+        message = error.what();
+    } catch (const std::exception &error) {
+        message = error.what();
+    }
+    try {
+        emit_error(output, code, QString::fromStdString(message));
+    } catch (const std::exception &) {
+    }
+    return 1;
+}
+
+LineReader::LineReader(Pipe input, std::function<void(const QByteArray &)> line, std::function<void()> ended)
+    : thread_([this, input, line = std::move(line), ended = std::move(ended)] {
+          try {
+              read(input, line);
+          } catch (const std::exception &) {
+              // A broken pipe ends the input as closing it does.
+          }
+          ended();
+      }) {}
+
+LineReader::~LineReader() {
+    done_ = true;
+    thread_.join();
+}
+
+void LineReader::read(Pipe input, const std::function<void(const QByteArray &)> &line) {
+    QByteArray pending;
+    while (!done_) {
+        const auto chunk = read_available(input);
+        if (!chunk) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+            continue;
+        }
+        if (chunk->empty()) return;
+        const qsizetype known = pending.size();
+        pending.append(chunk->data(), static_cast<qsizetype>(chunk->size()));
+        for (qsizetype end = pending.indexOf('\n', known); end >= 0; end = pending.indexOf('\n')) {
+            line(pending.left(end));
+            pending.remove(0, end + 1);
+        }
+    }
 }
 }

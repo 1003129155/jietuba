@@ -221,6 +221,13 @@ SETTING(video_record_microphone_name, "app/video_record_microphone_name", QStrin
 SETTING(video_record_microphone_volume, "app/video_record_microphone_volume", int, 100, Internal, Gen, Gen)
 SETTING(video_record_hardware, "app/video_record_hardware", bool, true, Import, Gen, Gen)
 SETTING(video_record_cursor, "app/video_record_cursor", bool, true, Internal, Gen, Gen)
+// The camera shown while recording: height as a share of the area's shorter side, and place from 0 (left, top) to 1;
+// negative until it has been moved.
+SETTING(camera_circle, "app/camera_circle", bool, true, Internal, Gen, Gen)
+SETTING(camera_mirror, "app/camera_mirror", bool, false, Internal, Gen, Gen)
+SETTING(camera_size, "app/camera_size", double, 0.22, Internal, Gen, Gen)
+SETTING(camera_x, "app/camera_x", double, -1.0, Internal, Gen, Gen)
+SETTING(camera_y, "app/camera_y", double, -1.0, Internal, Gen, Gen)
 SETTING(recording_hide_toolbar_in_captures, "app/recording_hide_toolbar_in_captures", bool, true, Import, Gen, Gen)
 // Where recordings are saved: "screenshot" (the screenshot save folder), "ask" (each time: an MP4 before it is
 // recorded, a GIF when it is saved) or "custom" (recording_save_path). last_dir: the folder last picked when asked.

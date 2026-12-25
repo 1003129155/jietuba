@@ -5691,6 +5691,26 @@ This action cannot be undone.</source>
         <source>麦克风无法使用</source>
         <translation>無法使用麥克風</translation>
     </message>
+    <message>
+        <source>摄像头</source>
+        <translation>攝影機</translation>
+    </message>
+    <message>
+        <source>不显示摄像头</source>
+        <translation>不顯示攝影機</translation>
+    </message>
+    <message>
+        <source>没有找到摄像头</source>
+        <translation>找不到攝影機</translation>
+    </message>
+    <message>
+        <source>圆形</source>
+        <translation>圓形</translation>
+    </message>
+    <message>
+        <source>镜像</source>
+        <translation>鏡像</translation>
+    </message>
 </context>
 <context>
     <name>GifPlaybackToolbar</name>
@@ -7355,6 +7375,18 @@ Make sure gifrecorder is installed correctly.</source>
         <source>录制中麦克风断开过，有 {seconds} 秒没录到。</source>
         <translation>錄製中麥克風曾中斷連接，有 {seconds} 秒沒錄到。</translation>
     </message>
+    <message>
+        <source>摄像头无法使用</source>
+        <translation>攝影機無法使用</translation>
+    </message>
+    <message>
+        <source>摄像头断开过</source>
+        <translation>攝影機中斷過</translation>
+    </message>
+    <message>
+        <source>录制中摄像头断开了，之后的画面里没有摄像头。</source>
+        <translation>錄製中攝影機中斷連線，之後的畫面裡沒有攝影機。</translation>
+    </message>
 </context>
 <context>
     <name>RecordingSession</name>
@@ -7472,6 +7504,22 @@ Make sure gifrecorder is installed correctly.</source>
     <message>
         <source>无法打开麦克风，请重新连接或改选其他麦克风后重试。</source>
         <translation>無法開啟麥克風，請重新連接或改選其他麥克風後重試。</translation>
+    </message>
+    <message>
+        <source>找不到摄像头，请重新连接或改选其他摄像头后重试。</source>
+        <translation>找不到攝影機，請重新連接或改選其他攝影機後重試。</translation>
+    </message>
+    <message>
+        <source>Windows 不允许使用摄像头。请打开 Windows 设置的「隐私和安全性 &gt; 相机」，允许桌面应用访问相机后重试。</source>
+        <translation>Windows 不允許使用攝影機。請開啟 Windows 設定的「隱私權與安全性 &gt; 相機」，允許傳統型應用程式存取相機後重試。</translation>
+    </message>
+    <message>
+        <source>摄像头正被其他程序使用，请关闭那个程序后重试。</source>
+        <translation>攝影機正被其他程式使用，請關閉該程式後重試。</translation>
+    </message>
+    <message>
+        <source>无法打开摄像头，请重新连接或改选其他摄像头后重试。</source>
+        <translation>無法開啟攝影機，請重新連接或改選其他攝影機後重試。</translation>
     </message>
 </context>
 <context>

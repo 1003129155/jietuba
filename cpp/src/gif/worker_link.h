@@ -22,6 +22,8 @@ public:
     // Ends the input and hears nothing more; the process finishes on its own.
     void release();
     bool running() const { return !process_.isNull(); }
+    // Processes that were let go and are not over yet.
+    int leaving() const { return leaving_; }
     qint64 process_id() const { return process_ ? process_->processId() : 0; }
 signals:
     void received(const QString &event, const QJsonObject &data);
@@ -33,5 +35,6 @@ private:
     void read();
     QPointer<QProcess> process_;
     QByteArray pending_;
+    int leaving_ = 0;
 };
 }

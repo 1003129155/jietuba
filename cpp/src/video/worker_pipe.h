@@ -1,10 +1,12 @@
 #pragma once
 #include <QByteArray>
 #include <QString>
+#include <atomic>
 #include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 // What the worker processes of this executable share: commands arrive as JSON lines on
 // stdin, events leave as JSON lines on stdout.
@@ -33,4 +35,17 @@ void emit_error(Pipe output, const QString &code, const QString &message);
 std::optional<std::string> read_available(Pipe input);
 // Runs body(input, output) on the standard handles and returns its exit code.
 int with_standard_pipes(const std::function<int(Pipe input, Pipe output)> &body);
+// Runs body and reports what it throws as an error event; the exit code.
+int report_failure(Pipe output, const std::function<void()> &body);
+
+// Hands on each line of input from its own thread, then reports the end of the input once.
+class LineReader {
+public:
+    LineReader(Pipe input, std::function<void(const QByteArray &)> line, std::function<void()> ended);
+    ~LineReader();
+private:
+    void read(Pipe input, const std::function<void(const QByteArray &)> &line);
+    std::atomic_bool done_ = false;
+    std::thread thread_;
+};
 }

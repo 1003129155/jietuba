@@ -5758,6 +5758,26 @@ This action cannot be undone.</source>
             <source>麦克风无法使用</source>
             <translation>Микрофон недоступен</translation>
         </message>
+        <message>
+            <source>摄像头</source>
+            <translation>Камера</translation>
+        </message>
+        <message>
+            <source>不显示摄像头</source>
+            <translation>Без камеры</translation>
+        </message>
+        <message>
+            <source>没有找到摄像头</source>
+            <translation>Камера не найдена</translation>
+        </message>
+        <message>
+            <source>圆形</source>
+            <translation>Круг</translation>
+        </message>
+        <message>
+            <source>镜像</source>
+            <translation>Зеркально</translation>
+        </message>
     </context>
     <!-- ========== GIF Playback Toolbar ========== -->
     <context>
@@ -7439,6 +7459,18 @@ Make sure gifrecorder is installed correctly.</source>
             <source>录制中麦克风断开过，有 {seconds} 秒没录到。</source>
             <translation>Во время записи микрофон отключался: {seconds} с не записано.</translation>
         </message>
+        <message>
+            <source>摄像头无法使用</source>
+            <translation>Камера недоступна</translation>
+        </message>
+        <message>
+            <source>摄像头断开过</source>
+            <translation>Камера отключалась</translation>
+        </message>
+        <message>
+            <source>录制中摄像头断开了，之后的画面里没有摄像头。</source>
+            <translation>Камера отключилась во время записи, дальше в записи её нет.</translation>
+        </message>
     </context>
     <context>
         <name>RecordingSession</name>
@@ -7556,6 +7588,22 @@ Make sure gifrecorder is installed correctly.</source>
         <message>
             <source>无法打开麦克风，请重新连接或改选其他麦克风后重试。</source>
             <translation>Не удалось открыть микрофон. Переподключите его или выберите другой и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>找不到摄像头，请重新连接或改选其他摄像头后重试。</source>
+            <translation>Камера не найдена. Подключите её заново или выберите другую и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>Windows 不允许使用摄像头。请打开 Windows 设置的「隐私和安全性 &gt; 相机」，允许桌面应用访问相机后重试。</source>
+            <translation>Windows не разрешает использовать камеру. В параметрах Windows откройте «Конфиденциальность и защита &gt; Камера», разрешите доступ классическим приложениям и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>摄像头正被其他程序使用，请关闭那个程序后重试。</source>
+            <translation>Камеру использует другая программа. Закройте её и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>无法打开摄像头，请重新连接或改选其他摄像头后重试。</source>
+            <translation>Не удалось открыть камеру. Подключите её заново или выберите другую и повторите попытку.</translation>
         </message>
     </context>
     <context>
