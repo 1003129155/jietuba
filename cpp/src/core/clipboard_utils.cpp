@@ -296,7 +296,7 @@ std::shared_ptr<Delivery> deliver_image_async(const QImage &image, bool copy_to_
     const bool windows = true;
 #endif
     // Read here, on the caller's thread; the saves below run on worker threads.
-    const SaveOptions options = save_service ? save_service->options() : SaveOptions{};
+    const SaveOptions options = save_kwargs.options ? *save_kwargs.options : save_service ? save_service->options() : SaveOptions{};
     if (!copy_to_clipboard || !windows) {
         if (copy_to_clipboard) {
             log_debug(T("图像投递: 非 Windows 平台，剪贴板仍走主线程回退"), "Clipboard");
@@ -366,12 +366,14 @@ std::shared_ptr<Delivery> deliver_screenshot(const QImage &image, ToolSettingsMa
     QImage original = original_in;
     if (auto_save_enabled(config_manager, trigger)) {
         if (!save_service) save_service = std::make_shared<SaveService>(*config_manager);
-        save_kwargs.directory = save_locations::folder(*config_manager, trigger == "pin" ? save_locations::Pin : save_locations::Image);
+        const auto how = trigger == "copy_save" ? DirectSave::quick(*config_manager) : DirectSave::automatic(*config_manager);
+        save_kwargs.directory = how.folder;
+        save_kwargs.options = how.options;
         save_kwargs.prefix = file_prefix.isEmpty() && trigger == "pin" ? QString("pinned") : file_prefix;
-        save_kwargs.image_format = SaveService::format_for_size(config_manager->get_screenshot_format(), image.width(), image.height(), save_service->options());
+        save_kwargs.image_format = SaveService::format_for_size(how.format, image.width(), image.height(), how.options);
         // A file path exists only once auto-save writes the file, so this switch is read only then.
         write_file_reference = config_manager->get_clipboard_file_reference_enabled();
-        if (!config_manager->get_screenshot_save_original_enabled()) original = QImage();
+        if (!how.original) original = QImage();
     } else {
         save_service.reset();
         original = QImage();

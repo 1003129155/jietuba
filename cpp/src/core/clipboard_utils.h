@@ -1,4 +1,5 @@
 #pragma once
+#include "core/save.h"
 #include <QImage>
 #include <QString>
 #include <condition_variable>
@@ -8,7 +9,6 @@
 #include <optional>
 
 namespace jietuba {
-class SaveService;
 class ToolSettingsManager;
 
 // Copies image to the clipboard: on Windows CF_DIBV5 + PNG, retrying while
@@ -33,6 +33,8 @@ struct SaveKwargs {
     QString directory;
     QString prefix;
     QString image_format = "PNG";
+    // Auto-save's when unset.
+    std::optional<SaveOptions> options;
 };
 
 // Why a background save wrote no file, or a copy did not get into the clipboard history.
@@ -64,7 +66,7 @@ bool wait_for_clipboard_writes(std::optional<double> timeout_seconds = std::null
 // Whether deliver_screenshot saves to the save folder at this moment ("capture" or "pin").
 bool auto_save_enabled(ToolSettingsManager *config_manager, const QString &trigger);
 // The exit of every capture. trigger is the auto-save moment: "capture" or "pin", "copy_save" to always save,
-// or "none" to save only under the command line's save folder.
+// as Quick Save does, or "none" to save only under the command line's save folder.
 // original is the image before annotations or watermark, saved too when enabled.
 std::shared_ptr<Delivery> deliver_screenshot(const QImage &image, ToolSettingsManager *config_manager, bool copy_to_clipboard = true,
                                              const QString &trigger = "capture", const QString &file_prefix = {}, const QImage &original = QImage(),

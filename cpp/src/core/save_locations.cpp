@@ -18,7 +18,6 @@ struct Settings {
 
 const Settings &settings_of(Kind kind) {
     static const Settings image{nullptr, nullptr, &Config::get_save_dialog_last_dir, &Config::set_save_dialog_last_dir};
-    static const Settings pin{&Config::get_pin_save_location, &Config::get_pin_save_path, image.last, image.set_last};
     static const Settings collage{&Config::get_collage_save_location, &Config::get_collage_save_path, image.last, image.set_last};
     static const Settings recording{&Config::get_recording_save_location, &Config::get_recording_save_path, &Config::get_recording_last_dir,
                                     &Config::set_recording_last_dir};
@@ -27,12 +26,12 @@ const Settings &settings_of(Kind kind) {
     static const Settings clipboard{&Config::get_clipboard_save_location, &Config::get_clipboard_save_path, &Config::get_clipboard_last_dir,
                                     &Config::set_clipboard_last_dir};
     switch (kind) {
-    case Pin: return pin;
     case Collage: return collage;
     case Recording: return recording;
     case Recognition: return recognition;
     case Clipboard: return clipboard;
-    case Image: break;
+    case Image:
+    case Pin: break;
     }
     return image;
 }

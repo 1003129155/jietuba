@@ -6,12 +6,12 @@ namespace jietuba {
 class ToolSettingsManager;
 namespace save_locations {
 enum Kind { Image, Pin, Collage, Recording, Recognition, Clipboard };
-// The folder the settings give: the screenshots' one, unless this kind has a custom one.
+// The folder the settings give: auto-save's, unless this kind has a custom one.
 QString folder(const ToolSettingsManager &config, Kind kind);
 // Whether the settings ask for the file each time.
 bool asks(const ToolSettingsManager &config, Kind kind);
 // The folder a file dialog starts in: the one last picked while it exists, otherwise folder(). Screenshots, pins
-// and collages share the last one, except for a kind with a custom folder: its dialog always starts there.
+// and collages share the last one, except for collages with a custom folder: their dialog always starts there.
 QString start_folder(const ToolSettingsManager &config, Kind kind);
 // start_folder, made when missing, or the home folder when it cannot be.
 QString dialog_folder(const ToolSettingsManager &config, Kind kind);

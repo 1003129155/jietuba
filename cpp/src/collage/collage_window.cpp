@@ -157,6 +157,7 @@ CollageWindow::CollageWindow(QWidget *parent) : FramelessWindow(parent), documen
     };
     panel_ = new CollageSettingsPanel(document_, this);
     action_bar_ = new CollageActionBar(this);
+    show_save_choice();
     add_popup_ = new CollageAddPopup(this);
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(dialog_scaled(1), title_bar->height(), dialog_scaled(1), dialog_scaled(1));
@@ -967,6 +968,14 @@ void CollageWindow::showEvent(QShowEvent *event) {
     if (!event->spontaneous() && pin_button_->isChecked()) set_window_topmost(static_cast<quintptr>(winId()), true);
     if (!event->spontaneous()) refresh_history();
 }
+
+void CollageWindow::changeEvent(QEvent *event) {
+    FramelessWindow::changeEvent(event);
+    // 设置可能在别的窗口里改过。
+    if (event->type() == QEvent::ActivationChange && action_bar_) show_save_choice();
+}
+
+void CollageWindow::show_save_choice() { action_bar_->set_save_asks(save_locations::asks(*get_tool_settings_manager(), save_locations::Collage)); }
 
 void CollageWindow::refresh_history() {
     const quint64 seq = ++history_seq_;

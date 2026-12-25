@@ -170,12 +170,20 @@ SETTING(screenshot_save_original_enabled, "app/screenshot_save_original_enabled"
 // Absolute paths seldom exist on another computer: the save, dialog, log and clipboard database folders stay Local.
 SETTING(screenshot_save_path, "app/screenshot_save_path", QString, QDir::toNativeSeparators(QDir::homePath() + "/Pictures/jietuba_photos"), Local, Own, Own)
 SETTING(screenshot_format, "app/screenshot_format", QString, "PNG", Import, Gen, Own)
-// JPG and WebP quality of every save that does not go through the save dialog.
+// JPG and WebP quality of the saves that ask nothing, unless they have their own.
 SETTING(screenshot_quality, "app/screenshot_quality", int, 85, Import, Gen, Own)
 // low / medium / high: zlib level 1 / 6 / 9 of every PNG written.
 SETTING(png_compression, "app/png_compression", QString, "medium", Import, Own, Own)
 // image / a4_portrait / a4_landscape: the page of a PDF written by a save.
 SETTING(pdf_page_size, "app/pdf_page_size", QString, "image", Import, Own, Own)
+// Quick Save: "auto" (saves as auto-save does) or "custom" (by the quick_save_ settings below).
+SETTING(quick_save_mode, "app/quick_save_mode", QString, "auto", Import, Gen, Gen)
+SETTING(quick_save_path, "app/quick_save_path", QString, "", Local, Gen, Gen)
+SETTING(quick_save_format, "app/quick_save_format", QString, "PNG", Import, Gen, Gen)
+SETTING(quick_save_quality, "app/quick_save_quality", int, 85, Import, Gen, Gen)
+SETTING(quick_save_png_compression, "app/quick_save_png_compression", QString, "medium", Import, Gen, Gen)
+SETTING(quick_save_pdf_page_size, "app/quick_save_pdf_page_size", QString, "image", Import, Gen, Gen)
+SETTING(quick_save_original_enabled, "app/quick_save_original_enabled", bool, false, Import, Gen, Gen)
 // The save dialog's own quality; before it is first written it reads as screenshot_quality.
 SETTING(save_dialog_quality, "app/save_dialog_quality", int, 85, Internal, Own, Own)
 SETTING(save_filename_patterns, "app/save_filename_patterns", QStringList, {}, Import, Gen, Gen)
@@ -229,7 +237,7 @@ SETTING(camera_size, "app/camera_size", double, 0.22, Internal, Gen, Gen)
 SETTING(camera_x, "app/camera_x", double, -1.0, Internal, Gen, Gen)
 SETTING(camera_y, "app/camera_y", double, -1.0, Internal, Gen, Gen)
 SETTING(recording_hide_toolbar_in_captures, "app/recording_hide_toolbar_in_captures", bool, true, Import, Gen, Gen)
-// Where recordings are saved: "screenshot" (the screenshot save folder), "ask" (each time: an MP4 before it is
+// Where recordings are saved: "screenshot" (auto-save's folder), "ask" (each time: an MP4 before it is
 // recorded, a GIF when it is saved) or "custom" (recording_save_path). last_dir: the folder last picked when asked.
 SETTING(recording_save_location, "app/recording_save_location", QString, "screenshot", Import, Gen, Gen)
 SETTING(recording_save_path, "app/recording_save_path", QString, "", Local, Gen, Gen)
@@ -241,10 +249,7 @@ SETTING(recognition_last_dir, "app/recognition_last_dir", QString, "", Local, Ge
 SETTING(clipboard_save_location, "app/clipboard_save_location", QString, "ask", Import, Gen, Gen)
 SETTING(clipboard_save_path, "app/clipboard_save_path", QString, "", Local, Gen, Gen)
 SETTING(clipboard_last_dir, "app/clipboard_last_dir", QString, "", Local, Gen, Gen)
-// Pins saved without asking go to "screenshot" (the screenshot save folder) or "custom"; collages also "ask".
-// Their file dialogs share save_dialog_last_dir.
-SETTING(pin_save_location, "app/pin_save_location", QString, "screenshot", Import, Gen, Gen)
-SETTING(pin_save_path, "app/pin_save_path", QString, "", Local, Gen, Gen)
+// The same for collages, whose file dialog shares save_dialog_last_dir with screenshots and pins.
 SETTING(collage_save_location, "collage/save_location", QString, "ask", Import, Gen, Gen)
 SETTING(collage_save_path, "collage/save_path", QString, "", Local, Gen, Gen)
 SETTING(gif_fps_options, "app/gif_fps_options", QVariantList, (QVariantList{5, 10, 16, 24}), Internal, Own, None)

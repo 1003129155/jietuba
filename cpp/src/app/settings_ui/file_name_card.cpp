@@ -1,4 +1,5 @@
 #include "app/settings_ui/file_name_card.h"
+#include "ui/settings_components.h"
 #include "app/settings_ui/dialog.h"
 #include "core/qt_utils.h"
 #include "core/ui_scale.h"
@@ -53,8 +54,23 @@ protected:
 };
 }
 
+static IconSource icon_of(file_names::Kind kind) {
+    switch (kind) {
+    case file_names::Screenshot: return FluentIcon::Camera;
+    case file_names::LongScreenshot: return icon_ref(QString::fromUtf8("长截图.svg"));
+    case file_names::Pin: return FluentIcon::Pin;
+    case file_names::Collage: return icon_ref("collage.svg");
+    case file_names::Gif: return icon_ref("gif.svg");
+    case file_names::Video: return icon_ref("clipboard_file_video.svg");
+    case file_names::Recognition: return icon_ref(QString::fromUtf8("文字识别.svg"));
+    case file_names::ClipboardExport: return FluentIcon::Paste;
+    case file_names::OriginalSuffix: return FluentIcon::History;
+    }
+    return FluentIcon::Document;
+}
+
 FileNameCard::FileNameCard(file_names::Kind kind, const QString &title, QWidget *parent)
-    : SettingCard(FluentIcon::Document, title, " ", parent), edit(new LineEdit(controlContainer)), kind_(kind) {
+    : SettingCard(icon_of(kind), title, " ", parent), edit(new LineEdit(controlContainer)), kind_(kind) {
     contentLabel->setWordWrap(false);
     contentLabel->setTextFormat(Qt::PlainText);
     contentLabel->installEventFilter(this);

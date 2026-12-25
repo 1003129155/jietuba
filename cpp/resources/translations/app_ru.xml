@@ -657,10 +657,6 @@ Replace it?</source>
             <translation>Выберите папку для снимков</translation>
         </message>
         <message>
-            <source>Ask Every Time</source>
-            <translation>Спрашивать каждый раз</translation>
-        </message>
-        <message>
             <source>Custom…</source>
             <translation>Своя папка…</translation>
         </message>
@@ -1728,21 +1724,23 @@ Replace it?</source>
     <message><source>Saving</source><translation>Сохранение</translation></message>
     <message><source>Save folder, formats, file names, auto-save and upload.</source><translation>Папка, форматы, имена файлов, автосохранение и загрузка.</translation></message>
         <message><source>Save To</source><translation>Куда сохранять</translation></message>
-        <message><source>Screenshot File Name</source><translation>Имя файла снимка</translation></message>
-        <message><source>Long Screenshot File Name</source><translation>Имя файла снимка с прокруткой</translation></message>
-        <message><source>File Name</source><translation>Имя файла</translation></message>
-        <message><source>GIF File Name</source><translation>Имя файла GIF</translation></message>
-        <message><source>MP4 File Name</source><translation>Имя файла MP4</translation></message>
         <message><source>Image Format</source><translation>Формат изображений</translation></message>
-        <message><source>For images saved without the save window.</source><translation>Для изображений, сохраняемых без окна сохранения.</translation></message>
-        <message><source>Auto-save Finished Screenshots</source><translation>Автосохранение снимков</translation></message>
+        <message><source>Auto-Save</source><translation>Автосохранение</translation></message>
+    <message><source>Regular Save</source><translation>Обычное сохранение</translation></message>
+    <message><source>Default File Names</source><translation>Имена файлов по умолчанию</translation></message>
+    <message><source>Save Settings</source><translation>Настройки сохранения</translation></message>
+    <message><source>Same as Auto-Save</source><translation>Как автосохранение</translation></message>
+    <message><source>Open the Save Window</source><translation>Открывать окно сохранения</translation></message>
+    <message><source>Save Directly</source><translation>Сохранять сразу</translation></message>
+    <message><source>Clipboard Export</source><translation>Экспорт буфера обмена</translation></message>
+    <message><source>Save Window Style</source><translation>Вид окна сохранения</translation></message>
+    <message><source>Used when saving screenshots, pins, collages and clipboard images.</source><translation>Для снимков, закреплённых изображений, коллажей и изображений из буфера обмена.</translation></message>
+    <message><source>Auto-save Finished Screenshots</source><translation>Автосохранение снимков</translation></message>
         <message><source>Confirmed screenshots, long screenshots, global mouse shortcut screenshots and more.</source><translation>Обычные снимки, снимки с прокруткой и сделанные кнопками мыши.</translation></message>
         <message><source>Saves another copy without the annotations or watermark when there are any.</source><translation>Если есть аннотации или водяной знак, сохраняется и копия без них.</translation></message>
         <message><source>Original Suffix</source><translation>Суффикс оригинала</translation></message>
         <message><source>Auto-save New Pins</source><translation>Автосохранение при закреплении</translation></message>
         <message><source>Regular pins, global mouse shortcut pins, long screenshot pins and more.</source><translation>Обычное закрепление, снимки с прокруткой и сделанные кнопками мыши.</translation></message>
-        <message><source>You choose where each time.</source><translation>Место выбирается при каждом сохранении.</translation></message>
-        <message><source>Same as Screenshots</source><translation>Как для снимков</translation></message>
         <message><source>Select Save Folder</source><translation>Выберите папку сохранения</translation></message>
         <message><source>Recognition Results</source><translation>Результаты распознавания</translation></message>
         <message><source>Insert Variable</source><translation>Вставить переменную</translation></message>
@@ -8236,14 +8234,6 @@ Make sure gifrecorder is installed correctly.</source>
     <context>
         <name>SettingsDialog</name>
         <message>
-            <source>Save Dialog</source>
-            <translation>Окно сохранения</translation>
-        </message>
-        <message>
-            <source>Used when saving a screenshot, a pin or a clipboard image.</source>
-            <translation>Используется при сохранении снимка экрана, закреплённого изображения или изображения буфера обмена.</translation>
-        </message>
-        <message>
             <source>PNG Compression</source>
             <translation>Сжатие PNG</translation>
         </message>
@@ -8395,8 +8385,8 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Использовать окно сохранения Windows</translation>
         </message>
         <message>
-            <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Dialog.</source>
-            <translation>Использовать окно Windows для сохранения изображений? Это можно изменить в разделе «Настройки → Сохранение → Окно сохранения».</translation>
+            <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Window Style.</source>
+            <translation>Использовать окно Windows для сохранения изображений? Это можно изменить в разделе «Настройки → Сохранение → Вид окна сохранения».</translation>
         </message>
         <message>
             <source>Use classic dialog</source>
@@ -9445,6 +9435,10 @@ Replace it?</source>
             <translation>Копировать</translation>
         </message>
         <message>
+        <source>Save</source>
+        <translation>Сохранить</translation>
+    </message>
+    <message>
             <source>Save...</source>
             <translation>Сохранить…</translation>
         </message>

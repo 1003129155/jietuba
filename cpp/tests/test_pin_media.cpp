@@ -1177,6 +1177,17 @@ private slots:
         QVERIFY(copy.open(QIODevice::ReadOnly));
         QCOMPARE(copy.readAll(), bytes);
         QVERIFY(!pin->is_closed() && pin->isVisible());
+        // Into Quick Save's own folder when it has one; an animation keeps its format.
+        const auto restore = qScopeGuard([this] {
+            config_->set_quick_save_mode("auto");
+            config_->set_quick_save_path(QString());
+        });
+        const QDir own(dir_.filePath("own-quick-saves"));
+        config_->set_quick_save_mode("custom");
+        config_->set_quick_save_path(own.path());
+        pin->quick_save_image();
+        QCOMPARE(own.entryList({"*.gif"}, QDir::Files).size(), 1);
+        QCOMPARE(folder.entryList(QDir::Files).size(), 1);
         for (auto *widget : QApplication::topLevelWidgets())
             if (qobject_cast<Toast *>(widget)) widget->close();
     }

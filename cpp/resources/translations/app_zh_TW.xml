@@ -643,10 +643,6 @@ Replace it?</source>
         <translation>選擇截圖儲存資料夾</translation>
     </message>
     <message>
-        <source>Ask Every Time</source>
-        <translation>每次詢問</translation>
-    </message>
-    <message>
         <source>Custom…</source>
         <translation>自訂…</translation>
     </message>
@@ -1730,21 +1726,23 @@ Replace it?</source>
     <message><source>Saving</source><translation>儲存</translation></message>
     <message><source>Save folder, formats, file names, auto-save and upload.</source><translation>儲存位置、格式、檔案名稱、自動儲存和上傳。</translation></message>
     <message><source>Save To</source><translation>儲存到</translation></message>
-    <message><source>Screenshot File Name</source><translation>截圖檔名</translation></message>
-    <message><source>Long Screenshot File Name</source><translation>長截圖檔名</translation></message>
-    <message><source>File Name</source><translation>檔名</translation></message>
-    <message><source>GIF File Name</source><translation>GIF 檔名</translation></message>
-    <message><source>MP4 File Name</source><translation>MP4 檔名</translation></message>
     <message><source>Image Format</source><translation>格式</translation></message>
-    <message><source>For images saved without the save window.</source><translation>不開啟儲存視窗時，圖片按這個格式儲存。</translation></message>
+    <message><source>Auto-Save</source><translation>自動儲存</translation></message>
+    <message><source>Regular Save</source><translation>一般儲存</translation></message>
+    <message><source>Default File Names</source><translation>預設儲存檔名</translation></message>
+    <message><source>Save Settings</source><translation>儲存設定</translation></message>
+    <message><source>Same as Auto-Save</source><translation>與自動儲存相同</translation></message>
+    <message><source>Open the Save Window</source><translation>開啟儲存視窗</translation></message>
+    <message><source>Save Directly</source><translation>直接儲存</translation></message>
+    <message><source>Clipboard Export</source><translation>剪貼簿匯出</translation></message>
+    <message><source>Save Window Style</source><translation>儲存視窗樣式</translation></message>
+    <message><source>Used when saving screenshots, pins, collages and clipboard images.</source><translation>儲存截圖、釘圖、拼圖和剪貼簿圖片時使用。</translation></message>
     <message><source>Auto-save Finished Screenshots</source><translation>截圖完成時自動儲存</translation></message>
     <message><source>Confirmed screenshots, long screenshots, global mouse shortcut screenshots and more.</source><translation>包括確定截圖、長截圖、全域滑鼠截圖等。</translation></message>
     <message><source>Saves another copy without the annotations or watermark when there are any.</source><translation>加了標註或浮水印時，再另存一張沒有它們的原圖。</translation></message>
     <message><source>Original Suffix</source><translation>原圖後綴</translation></message>
     <message><source>Auto-save New Pins</source><translation>建立釘圖時自動儲存</translation></message>
     <message><source>Regular pins, global mouse shortcut pins, long screenshot pins and more.</source><translation>包括普通釘圖、全域滑鼠釘圖、長截圖釘圖等。</translation></message>
-    <message><source>You choose where each time.</source><translation>儲存時選擇位置。</translation></message>
-    <message><source>Same as Screenshots</source><translation>與截圖相同</translation></message>
     <message><source>Select Save Folder</source><translation>選擇儲存資料夾</translation></message>
     <message><source>Recognition Results</source><translation>辨識結果</translation></message>
     <message><source>Insert Variable</source><translation>插入變數</translation></message>
@@ -8131,14 +8129,6 @@ Make sure gifrecorder is installed correctly.</source>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <source>Save Dialog</source>
-        <translation>儲存對話方塊</translation>
-    </message>
-    <message>
-        <source>Used when saving a screenshot, a pin or a clipboard image.</source>
-        <translation>儲存截圖、釘圖和剪貼簿圖片時使用。</translation>
-    </message>
-    <message>
         <source>PNG Compression</source>
         <translation>PNG 壓縮</translation>
     </message>
@@ -8290,8 +8280,8 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>使用經典對話方塊</translation>
     </message>
     <message>
-        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Dialog.</source>
-        <translation>要讓目前和之後所有的圖片儲存，都改用系統內建的「另存新檔」對話方塊嗎？之後可以在「設定 → 儲存 → 儲存對話方塊」中改回來。</translation>
+        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Window Style.</source>
+        <translation>要讓目前和之後所有的圖片儲存，都改用系統內建的「另存新檔」對話方塊嗎？之後可以在「設定 → 儲存 → 儲存視窗樣式」中改回來。</translation>
     </message>
     <message>
         <source>Use classic dialog</source>
@@ -9316,6 +9306,10 @@ Replace it?</source>
     <message>
         <source>Copy collage</source>
         <translation>複製拼圖</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>儲存</translation>
     </message>
     <message>
         <source>Save...</source>

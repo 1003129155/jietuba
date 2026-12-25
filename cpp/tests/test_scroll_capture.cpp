@@ -339,6 +339,12 @@ private slots:
         const auto restore = qScopeGuard([&] { native_ctrl(false); QCursor::setPos(original_pointer); });
         const QString folder = dir_.filePath("mouse-" + action);
         config_->set_screenshot_save_path(folder);
+        if (action == "quick_save") {
+            config_->set_screenshot_save_path(dir_.filePath("captures"));
+            config_->set_quick_save_mode("custom");
+            config_->set_quick_save_path(folder);
+        }
+        const auto restore_quick_save = qScopeGuard([this] { config_->set_quick_save_mode("auto"); });
         config_->set_app_setting("mouse_long_" + action, "ctrl+middle");
         auto *window = static_cast<MouseActionWindow *>(open(true));
         QVERIFY(window);

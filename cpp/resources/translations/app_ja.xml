@@ -637,10 +637,6 @@ Replace it?</source>
         <translation>スクリーンショットの保存フォルダを選択</translation>
     </message>
     <message>
-        <source>Ask Every Time</source>
-        <translation>毎回確認</translation>
-    </message>
-    <message>
         <source>Custom…</source>
         <translation>カスタム…</translation>
     </message>
@@ -1787,21 +1783,23 @@ Replace it?</source>
     <message><source>Saving</source><translation>保存</translation></message>
     <message><source>Save folder, formats, file names, auto-save and upload.</source><translation>保存場所、形式、ファイル名、自動保存、アップロードの設定です。</translation></message>
     <message><source>Save To</source><translation>保存先</translation></message>
-    <message><source>Screenshot File Name</source><translation>スクリーンショットのファイル名</translation></message>
-    <message><source>Long Screenshot File Name</source><translation>スクロールキャプチャのファイル名</translation></message>
-    <message><source>File Name</source><translation>ファイル名</translation></message>
-    <message><source>GIF File Name</source><translation>GIF のファイル名</translation></message>
-    <message><source>MP4 File Name</source><translation>MP4 のファイル名</translation></message>
     <message><source>Image Format</source><translation>画像の形式</translation></message>
-    <message><source>For images saved without the save window.</source><translation>保存ウィンドウを開かずに保存する画像に使います。</translation></message>
+    <message><source>Auto-Save</source><translation>自動保存</translation></message>
+    <message><source>Regular Save</source><translation>通常の保存</translation></message>
+    <message><source>Default File Names</source><translation>既定のファイル名</translation></message>
+    <message><source>Save Settings</source><translation>保存設定</translation></message>
+    <message><source>Same as Auto-Save</source><translation>自動保存と同じ</translation></message>
+    <message><source>Open the Save Window</source><translation>保存ウィンドウを開く</translation></message>
+    <message><source>Save Directly</source><translation>直接保存</translation></message>
+    <message><source>Clipboard Export</source><translation>クリップボードの書き出し</translation></message>
+    <message><source>Save Window Style</source><translation>保存ウィンドウのスタイル</translation></message>
+    <message><source>Used when saving screenshots, pins, collages and clipboard images.</source><translation>スクリーンショット、ピン留め、コラージュ、クリップボードの画像を保存するときに使います。</translation></message>
     <message><source>Auto-save Finished Screenshots</source><translation>スクリーンショット完了時に自動保存</translation></message>
     <message><source>Confirmed screenshots, long screenshots, global mouse shortcut screenshots and more.</source><translation>確定したもの、スクロールキャプチャ、グローバルマウスショートカットでの撮影など。</translation></message>
     <message><source>Saves another copy without the annotations or watermark when there are any.</source><translation>注釈や透かしを加えたとき、それらのない元画像も保存します。</translation></message>
     <message><source>Original Suffix</source><translation>元画像の接尾辞</translation></message>
     <message><source>Auto-save New Pins</source><translation>ピン留め時に自動保存</translation></message>
     <message><source>Regular pins, global mouse shortcut pins, long screenshot pins and more.</source><translation>通常のピン留め、グローバルマウスショートカットやスクロールキャプチャのピン留めなど。</translation></message>
-    <message><source>You choose where each time.</source><translation>保存するたびに場所を選びます。</translation></message>
-    <message><source>Same as Screenshots</source><translation>スクリーンショットと同じ</translation></message>
     <message><source>Select Save Folder</source><translation>保存フォルダを選択</translation></message>
     <message><source>Recognition Results</source><translation>認識結果</translation></message>
     <message><source>Insert Variable</source><translation>変数を挿入</translation></message>
@@ -7735,14 +7733,6 @@ gifrecorder が正しくインストールされているか確認してくだ�
 <context>
     <name>SettingsDialog</name>
     <message>
-        <source>Save Dialog</source>
-        <translation>保存ダイアログ</translation>
-    </message>
-    <message>
-        <source>Used when saving a screenshot, a pin or a clipboard image.</source>
-        <translation>スクリーンショット、ピン、クリップボードの画像を保存するときに使います。</translation>
-    </message>
-    <message>
         <source>PNG Compression</source>
         <translation>PNG 圧縮</translation>
     </message>
@@ -7894,8 +7884,8 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>クラシックのダイアログを使う</translation>
     </message>
     <message>
-        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Dialog.</source>
-        <translation>今回と今後のすべての画像の保存で、システムの「名前を付けて保存」ダイアログを使いますか？「設定 &gt; 保存 &gt; 保存ダイアログ」で元に戻せます。</translation>
+        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Window Style.</source>
+        <translation>今回と今後のすべての画像の保存で、システムの「名前を付けて保存」ダイアログを使いますか？「設定 &gt; 保存 &gt; 保存ウィンドウのスタイル」で元に戻せます。</translation>
     </message>
     <message>
         <source>Use classic dialog</source>
@@ -8920,6 +8910,10 @@ Replace it?</source>
     <message>
         <source>Copy collage</source>
         <translation>コピー</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
     </message>
     <message>
         <source>Save...</source>

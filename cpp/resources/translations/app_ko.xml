@@ -635,10 +635,6 @@ Replace it?</source>
         <translation>스크린샷 저장 폴더 선택</translation>
     </message>
     <message>
-        <source>Ask Every Time</source>
-        <translation>매번 묻기</translation>
-    </message>
-    <message>
         <source>Custom…</source>
         <translation>사용자 지정…</translation>
     </message>
@@ -1761,21 +1757,23 @@ Replace it?</source>
     <message><source>Saving</source><translation>저장</translation></message>
     <message><source>Save folder, formats, file names, auto-save and upload.</source><translation>저장 위치, 형식, 파일 이름, 자동 저장, 업로드를 설정합니다.</translation></message>
     <message><source>Save To</source><translation>저장 위치</translation></message>
-    <message><source>Screenshot File Name</source><translation>스크린샷 파일 이름</translation></message>
-    <message><source>Long Screenshot File Name</source><translation>스크롤 캡처 파일 이름</translation></message>
-    <message><source>File Name</source><translation>파일 이름</translation></message>
-    <message><source>GIF File Name</source><translation>GIF 파일 이름</translation></message>
-    <message><source>MP4 File Name</source><translation>MP4 파일 이름</translation></message>
     <message><source>Image Format</source><translation>이미지 형식</translation></message>
-    <message><source>For images saved without the save window.</source><translation>저장 창을 열지 않고 저장하는 이미지에 사용합니다.</translation></message>
+    <message><source>Auto-Save</source><translation>자동 저장</translation></message>
+    <message><source>Regular Save</source><translation>일반 저장</translation></message>
+    <message><source>Default File Names</source><translation>기본 파일 이름</translation></message>
+    <message><source>Save Settings</source><translation>저장 설정</translation></message>
+    <message><source>Same as Auto-Save</source><translation>자동 저장과 동일</translation></message>
+    <message><source>Open the Save Window</source><translation>저장 창 열기</translation></message>
+    <message><source>Save Directly</source><translation>바로 저장</translation></message>
+    <message><source>Clipboard Export</source><translation>클립보드 내보내기</translation></message>
+    <message><source>Save Window Style</source><translation>저장 창 스타일</translation></message>
+    <message><source>Used when saving screenshots, pins, collages and clipboard images.</source><translation>스크린샷, 고정 이미지, 콜라주, 클립보드 이미지를 저장할 때 사용합니다.</translation></message>
     <message><source>Auto-save Finished Screenshots</source><translation>스크린샷 완료 시 자동 저장</translation></message>
     <message><source>Confirmed screenshots, long screenshots, global mouse shortcut screenshots and more.</source><translation>확정한 스크린샷, 스크롤 캡처, 전역 마우스 단축키 스크린샷 등이 포함됩니다.</translation></message>
     <message><source>Saves another copy without the annotations or watermark when there are any.</source><translation>주석이나 워터마크를 넣으면 이를 제외한 원본도 함께 저장합니다.</translation></message>
     <message><source>Original Suffix</source><translation>원본 접미사</translation></message>
     <message><source>Auto-save New Pins</source><translation>고정할 때 자동 저장</translation></message>
     <message><source>Regular pins, global mouse shortcut pins, long screenshot pins and more.</source><translation>일반 고정, 전역 마우스 단축키 고정, 스크롤 캡처 고정 등이 포함됩니다.</translation></message>
-    <message><source>You choose where each time.</source><translation>저장할 때마다 위치를 선택합니다.</translation></message>
-    <message><source>Same as Screenshots</source><translation>스크린샷과 같은 위치</translation></message>
     <message><source>Select Save Folder</source><translation>저장 폴더 선택</translation></message>
     <message><source>Recognition Results</source><translation>인식 결과</translation></message>
     <message><source>Insert Variable</source><translation>변수 삽입</translation></message>
@@ -7724,14 +7722,6 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <source>Save Dialog</source>
-        <translation>저장 대화 상자</translation>
-    </message>
-    <message>
-        <source>Used when saving a screenshot, a pin or a clipboard image.</source>
-        <translation>스크린샷, 고정 이미지, 클립보드 이미지를 저장할 때 사용합니다.</translation>
-    </message>
-    <message>
         <source>PNG Compression</source>
         <translation>PNG 압축</translation>
     </message>
@@ -7883,8 +7873,8 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <translation>클래식 대화 상자 사용</translation>
     </message>
     <message>
-        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Dialog.</source>
-        <translation>이번과 이후의 모든 이미지 저장에 시스템의 '다른 이름으로 저장' 대화 상자를 사용하시겠습니까? 설정 &gt; 저장 &gt; 저장 대화 상자에서 되돌릴 수 있습니다.</translation>
+        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Window Style.</source>
+        <translation>이번과 이후의 모든 이미지 저장에 시스템의 '다른 이름으로 저장' 대화 상자를 사용하시겠습니까? 설정 &gt; 저장 &gt; 저장 창 스타일에서 되돌릴 수 있습니다.</translation>
     </message>
     <message>
         <source>Use classic dialog</source>
@@ -8909,6 +8899,10 @@ Replace it?</source>
     <message>
         <source>Copy collage</source>
         <translation>복사</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>저장</translation>
     </message>
     <message>
         <source>Save...</source>

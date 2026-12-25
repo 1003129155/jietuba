@@ -1297,7 +1297,7 @@ private slots:
         dialog.hide();
     }
 
-    // Where files go, what they are called and how they are encoded is on the saving page, one group per feature;
+    // Where files go, what they are called and how they are encoded is on the saving page, one group per way of saving;
     // the screenshot page keeps one row that leads there.
     void theSavingPageHoldsEverythingAboutFiles() {
         SettingsDialog dialog(config_, config_->get_hotkey());
@@ -1305,11 +1305,12 @@ private slots:
         dialog.show();
         dialog.on_nav_changed(14, "saving");
         // The number is a file_names::Kind.
-        const QStringList names = {"save_path_lbl", "filename_card_0", "filename_card_2", "screenshot_format_combo", "png_compression_combo", "save_toggle",
-                                   "screenshot_save_original_toggle", "clipboard_file_reference_toggle", "save_dialog_style_combo",
-                                   "pin_location_combo", "filename_card_1", "screenshot_pin_save_toggle", "collage_location_combo", "filename_card_6",
-                                   "recording_location_combo", "filename_card_3", "filename_card_4", "recognition_location_combo", "filename_card_7",
-                                   "clipboard_location_combo", "filename_card_8", "upload_default_combo", "upload_format_combo"};
+        const QStringList names = {"save_path_lbl", "screenshot_format_combo", "png_compression_combo", "save_toggle", "screenshot_pin_save_toggle",
+                                   "screenshot_save_original_toggle", "clipboard_file_reference_toggle",
+                                   "collage_location_how", "recording_location_how", "recognition_location_how", "clipboard_location_how", "save_dialog_style_combo",
+                                   "quick_save_mode_combo",
+                                   "filename_card_0", "filename_card_2", "filename_card_1", "filename_card_6", "filename_card_3", "filename_card_4", "filename_card_7",
+                                   "filename_card_8", "filename_card_5", "upload_default_combo", "upload_format_combo"};
         QWidget *page = dialog.content_stack->widget(14);
         int above = -1;
         for (const auto &name : names) {
@@ -2534,28 +2535,24 @@ private slots:
                     const QString problem = card_problem(card, every_choice);
                     if (!problem.isEmpty()) problems << QString("%1 at %2%%, %3: %4").arg(code).arg(percent).arg(card->titleLabel->text(), problem);
                 };
-                // The Open button comes and goes with the choice, so each is measured on its own.
-                QSet<SettingCard *> locations;
-                for (const char *kind : {"pin", "collage", "recording", "recognition", "clipboard"}) {
-                    auto *combo = dialog.attr<QComboBox>(QString("%1_location_combo").arg(kind));
-                    auto *card = dialog.attr<SettingCard>(QString("%1_location_card").arg(kind));
-                    locations.insert(card);
-                    for (int index = combo->count() - 1; index >= 0; --index) {
-                        combo->setCurrentIndex(index);
-                        QApplication::processEvents();
-                        report(card, false);
-                    }
+                for (const char *kind : {"collage", "recording", "recognition", "clipboard"}) {
+                    auto *how = dialog.attr<QComboBox>(QString("%1_location_how").arg(kind));
+                    how->setCurrentIndex(how->findData("direct"));
                 }
+                auto *mode = dialog.attr<QComboBox>("quick_save_mode_combo");
+                mode->setCurrentIndex(mode->findData("custom"));
+                auto *quick_format = dialog.attr<QComboBox>("quick_save_format_combo");
                 auto *format = dialog.attr<QComboBox>("screenshot_format_combo");
                 QWidget *page = dialog.content_stack->currentWidget();
                 QSet<SettingCard *> measured;
                 for (const char *name : {"PNG", "JPG", "PDF"}) {
                     format->setCurrentIndex(format->findData(name));
+                    quick_format->setCurrentIndex(quick_format->findData(name));
                     QTest::qWait(250);
                     for (auto *card : page->findChildren<SettingCard *>()) {
                         if (!card->isVisible() || measured.contains(card)) continue;
                         measured.insert(card);
-                        report(card, !locations.contains(card));
+                        report(card, true);
                     }
                 }
                 QCOMPARE(measured.size(), page->findChildren<SettingCard *>().size());
@@ -5208,19 +5205,19 @@ private slots:
         QCOMPARE(QDir::cleanPath(catcher.urls[1].toLocalFile()), QDir::cleanPath(config_->get_log_dir()));
     }
 
-    void customSaveLocationAsksForAFolder_data() {
+    void regularSavesAskOrGoToAFolder_data() {
         QTest::addColumn<QString>("kind");
         QTest::addColumn<QString>("normal");
-        QTest::newRow("pins") << "pin" << "screenshot";
         QTest::newRow("collages") << "collage" << "ask";
         QTest::newRow("recordings") << "recording" << "screenshot";
         QTest::newRow("recognition results") << "recognition" << "ask";
         QTest::newRow("clipboard") << "clipboard" << "ask";
     }
 
-    // Where a feature saves to: Custom asks for a folder and shows it under its title. Cancelling a
-    // switch to it goes back, cancelling a later pick keeps the folder, and Reset This Page goes back to the default.
-    void customSaveLocationAsksForAFolder() {
+    // Whether a save opens the save window and, when it does not, where the file goes: Custom asks for a folder and shows
+    // it under its title. Cancelling a switch to it goes back, cancelling a later pick keeps the folder, and Reset This
+    // Page goes back to the default.
+    void regularSavesAskOrGoToAFolder() {
         QFETCH(QString, kind);
         QFETCH(QString, normal);
         const QString location = kind + "_save_location";
@@ -5230,62 +5227,153 @@ private slots:
             config_->set_app_setting(path, QString());
         });
         QCOMPARE(config_->get_app_setting(location).toString(), normal);
-        config_->set_app_setting(location, "screenshot");
+        // As 2.2.7 and later stored it for recordings.
+        config_->set_app_setting(location, "ask");
         QTemporaryDir chosen;
         SettingsDialog dialog(config_, config_->get_hotkey());
         dialog.build_all_pages();
         dialog.show();
         QVERIFY(QTest::qWaitForWindowExposed(&dialog));
         dialog.on_nav_changed(14, "saving");
+        auto *how = dialog.attr<QComboBox>(kind + "_location_how");
         auto *combo = dialog.attr<QComboBox>(kind + "_location_combo");
         auto *card = dialog.attr<SettingCard>(kind + "_location_card");
-        QVERIFY(combo && card);
-        QCOMPARE(combo->currentData().toString(), QString("screenshot"));
         auto *open = dialog.attr<QPushButton>(kind + "_location_open");
-        QVERIFY(open && open->isVisible());
+        QVERIFY(how && combo && card && open);
+        QCOMPARE(how->currentData().toString(), QString("ask"));
+        QVERIFY(!card->isVisible());
+        const auto stored = [&] {
+            dialog.apply_settings();
+            return config_->get_app_setting(location).toString();
+        };
+        QTest::keyClick(how, Qt::Key_Down);
+        QCOMPARE(how->currentData().toString(), QString("direct"));
+        QTRY_VERIFY(card->isVisible() && open->isVisible());
+        QCOMPARE(combo->currentData().toString(), QString("screenshot"));
+        QCOMPARE(stored(), QString("screenshot"));
         const QString shots = config_->get_screenshot_save_path();
         QCOMPARE(card->contentLabel->text(), shots);
-        const bool can_ask = combo->findData("ask") >= 0;
-        QCOMPARE(can_ask, kind != "pin");
         const auto answer = [&](bool accept) { answer_folder_dialog(&dialog, accept ? chosen.path() : QString()); };
-        // Down to Custom, past Ask when there is one; its folder dialog is cancelled.
-        if (can_ask) {
-            QTest::keyClick(combo, Qt::Key_Down);
-            QCOMPARE(combo->currentData().toString(), QString("ask"));
-            QCOMPARE(card->contentLabel->text(), settings_tr("You choose where each time."));
-            QVERIFY(!open->isVisible());
-        }
-        const QString before = combo->currentData().toString();
-        const QString shown_before = card->contentLabel->text();
         answer(false);
         QTest::keyClick(combo, Qt::Key_Down);
-        QCOMPARE(combo->currentData().toString(), before);
-        QCOMPARE(card->contentLabel->text(), shown_before);
+        QCOMPARE(combo->currentData().toString(), QString("screenshot"));
+        QCOMPARE(card->contentLabel->text(), shots);
         answer(true);
         QTest::keyClick(combo, Qt::Key_Down);
         QCOMPARE(combo->currentData().toString(), QString("custom"));
-        QVERIFY(card->contentLabel->isVisible() && open->isVisible());
-        QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(card->contentLabel->text())), QDir::cleanPath(chosen.path()));
+        const auto shown_folder = [card] { return QDir::cleanPath(QDir::fromNativeSeparators(card->contentLabel->text())); };
+        QCOMPARE(shown_folder(), QDir::cleanPath(chosen.path()));
         UrlCatcher catcher;
         QDesktopServices::setUrlHandler("file", &catcher, "open");
         open->click();
         QDesktopServices::unsetUrlHandler("file");
         QCOMPARE(catcher.urls.size(), 1);
         QCOMPARE(QDir::cleanPath(catcher.urls[0].toLocalFile()), QDir::cleanPath(chosen.path()));
-        QVERIFY(dialog.apply_settings());
-        QCOMPARE(config_->get_app_setting(location).toString(), QString("custom"));
+        QCOMPARE(stored(), QString("custom"));
         QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(config_->get_app_setting(path).toString())), QDir::cleanPath(chosen.path()));
         // Custom picked again from its list, as the popup does it.
         answer(false);
         emit combo->activated(combo->currentIndex());
         QCOMPARE(combo->currentData().toString(), QString("custom"));
-        QVERIFY(card->contentLabel->text() != shots);
+        QCOMPARE(shown_folder(), QDir::cleanPath(chosen.path()));
+        // Back to the save window and to the folder again.
+        how->setCurrentIndex(how->findData("ask"));
+        QCOMPARE(stored(), QString("ask"));
+        QTRY_VERIFY(!card->isVisible());
+        how->setCurrentIndex(how->findData("direct"));
+        QCOMPARE(stored(), QString("custom"));
+        QCOMPARE(shown_folder(), QDir::cleanPath(chosen.path()));
+        // A change made elsewhere shows after a refresh.
+        for (const char *value : {"ask", "screenshot", "custom"}) {
+            config_->set_app_setting(location, value);
+            dialog.refresh_settings();
+            QCOMPARE(how->currentData().toString(), QString(qstrcmp(value, "ask") == 0 ? "ask" : "direct"));
+            QCOMPARE(stored(), QString(value));
+        }
         reset_page(dialog);
-        QCOMPARE(combo->currentData().toString(), normal);
-        QCOMPARE(card->contentLabel->text(), normal == "ask" ? settings_tr("You choose where each time.") : config_->get_screenshot_save_path());
-        QCOMPARE(config_->get_app_setting(location).toString(), normal);
+        QCOMPARE(how->currentData().toString(), normal == "ask" ? QString("ask") : QString("direct"));
+        QCOMPARE(stored(), normal);
+        QCOMPARE(card->contentLabel->text(), config_->get_screenshot_save_path());
     }
 
+    // Quick Save saves as auto-save does or by settings of its own, which start as auto-save's and are then left alone.
+    void quickSaveTakesSettingsOfItsOwn() {
+        QSettings settings(dir_.filePath("quick-save.ini"), QSettings::IniFormat);
+        ToolSettingsManager config(settings);
+        QTemporaryDir shots, chosen;
+        config.set_screenshot_save_path(QDir::toNativeSeparators(shots.path()));
+        config.set_screenshot_format("JPG");
+        config.set_screenshot_quality(70);
+        config.set_png_compression("high");
+        config.set_pdf_page_size("a4_landscape");
+        config.set_screenshot_save_original_enabled(true);
+        SettingsDialog dialog(&config, config.get_hotkey());
+        dialog.build_all_pages();
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        dialog.on_nav_changed(14, "saving");
+        auto *mode = dialog.attr<QComboBox>("quick_save_mode_combo");
+        auto *path = dialog.attr<SettingCard>("quick_save_path_card");
+        QVERIFY(mode && path);
+        QCOMPARE(mode->currentData().toString(), QString("auto"));
+        const auto shown = [&dialog] {
+            QStringList names;
+            for (const char *name : {"quick_save_path_card", "quick_save_format_combo", "quick_save_png_compression_combo", "quick_save_quality_slider",
+                                     "quick_save_pdf_page_size_combo", "quick_save_original_toggle"})
+                if (dialog.attr_widget(name)->isVisible()) names << QString(name).mid(11).section('_', 0, 0);
+            return names;
+        };
+        QCOMPARE(shown(), QStringList());
+        QTest::keyClick(mode, Qt::Key_Down);
+        QCOMPARE(mode->currentData().toString(), QString("custom"));
+        QTRY_COMPARE(shown(), QStringList({"path", "format", "quality", "original"}));
+        dialog.apply_settings();
+        QCOMPARE(config.get_quick_save_mode(), QString("custom"));
+        QCOMPARE(QDir(config.get_quick_save_path()), QDir(shots.path()));
+        QCOMPARE(config.get_quick_save_format(), QString("JPG"));
+        QCOMPARE(config.get_quick_save_quality(), 70);
+        QCOMPARE(config.get_quick_save_png_compression(), QString("high"));
+        QCOMPARE(config.get_quick_save_pdf_page_size(), QString("a4_landscape"));
+        QVERIFY(config.get_quick_save_original_enabled());
+
+        auto *format = dialog.attr<QComboBox>("quick_save_format_combo");
+        format->setCurrentIndex(format->findData("PDF"));
+        QTRY_COMPARE(shown(), QStringList({"path", "format", "pdf", "original"}));
+        format->setCurrentIndex(format->findData("PNG"));
+        QTRY_COMPARE(shown(), QStringList({"path", "format", "png", "original"}));
+        auto *change = path->findChildren<QPushButton *>().first();
+        answer_folder_dialog(&dialog, QString());
+        change->click();
+        QCOMPARE(QDir(path->contentLabel->text()), QDir(shots.path()));
+        answer_folder_dialog(&dialog, chosen.path());
+        change->click();
+        QCOMPARE(QDir(path->contentLabel->text()), QDir(chosen.path()));
+        // Auto-save's settings are not touched, and choosing Custom again does not copy them over.
+        mode->setCurrentIndex(mode->findData("auto"));
+        QTRY_COMPARE(shown(), QStringList());
+        QTest::keyClick(mode, Qt::Key_Down);
+        dialog.apply_settings();
+        QCOMPARE(QDir(config.get_quick_save_path()), QDir(chosen.path()));
+        QCOMPARE(config.get_quick_save_format(), QString("PNG"));
+        QCOMPARE(config.get_screenshot_format(), QString("JPG"));
+        QCOMPARE(QDir(config.get_screenshot_save_path()), QDir(shots.path()));
+
+        // Another window shows what was stored.
+        {
+            SettingsDialog again(&config, config.get_hotkey());
+            again.build_all_pages();
+            QCOMPARE(again.attr<QComboBox>("quick_save_mode_combo")->currentData().toString(), QString("custom"));
+            QCOMPARE(again.attr<QComboBox>("quick_save_format_combo")->currentData().toString(), QString("PNG"));
+            QCOMPARE(again.attr<ValueSlider>("quick_save_quality_slider")->value(), 70);
+            QCOMPARE(QDir(again.attr<SettingCard>("quick_save_path_card")->contentLabel->text()), QDir(chosen.path()));
+        }
+        reset_page(dialog);
+        dialog.apply_settings();
+        QCOMPARE(config.get_quick_save_mode(), QString("auto"));
+        QCOMPARE(config.get_quick_save_path(), QString());
+        QCOMPARE(config.get_quick_save_quality(), 85);
+        QVERIFY(!config.get_quick_save_original_enabled());
+    }
 
     void inAppShortcutIconsRenderAtRowSize() {
         for (const auto &key : INAPP_KEYS()) {
@@ -5641,6 +5729,23 @@ private slots:
         QTRY_COMPARE(nav->currentSubRoute(), QString("mouse"));
         QTRY_COMPARE(nav->subItem(nav->currentSubRoute(), nav->currentSubItem())->text(), pin_group);
         QTRY_VERIFY(target && flash_over(target));
+    }
+
+    // Several rows of the saving page share a title; the path tells which one a result is.
+    void searchTellsRowsOfTheSameNameApart() {
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        while (dialog.build_next_page()) {}
+        const QString page = settings_tr("Saving");
+        const QString regular = page + " / " + settings_tr("Regular Save") + " / ";
+        QStringList seen, folders;
+        for (const auto &entry : dialog.search_entries()) {
+            if (entry.route_key != "saving" || entry.kind != SettingsSearchEntry::Kind::Item) continue;
+            const QString shown = entry.path + " > " + entry.title;
+            QVERIFY2(!seen.contains(shown), qPrintable(shown));
+            seen << shown;
+            if (entry.title == settings_tr("Save To") && entry.path.startsWith(regular)) folders << entry.path.mid(regular.size());
+        }
+        QCOMPARE(folders, (QStringList{settings_tr("Collage"), settings_tr("Screen Recording"), settings_tr("Recognition Results"), settings_tr("Clipboard Export")}));
     }
 
     // The groups of the two shortcut pages are listed under their navigation items: the global group, then one per window.
@@ -6027,7 +6132,13 @@ private slots:
         for (const char *format : {"PNG", "JPG", "PDF"}) {
             auto *combo = dialog.attr<QComboBox>("screenshot_format_combo");
             combo->setCurrentIndex(combo->findData(format));
-            dialog.attr<SwitchSettingCard>("screenshot_save_original_toggle")->setChecked(QString(format) == "JPG");
+            const bool all_rows = QString(format) == "JPG";
+            for (const char *kind : {"collage", "recording", "recognition", "clipboard"}) {
+                auto *how = dialog.attr<QComboBox>(QString("%1_location_how").arg(kind));
+                how->setCurrentIndex(how->findData(all_rows || kind == QLatin1String("recording") ? "direct" : "ask"));
+            }
+            auto *quick = dialog.attr<QComboBox>("quick_save_mode_combo");
+            quick->setCurrentIndex(quick->findData(all_rows ? "custom" : "auto"));
             QTest::qWait(400);
             auto *scroll = qobject_cast<QScrollArea *>(dialog.content_stack->currentWidget());
             QVERIFY(scroll->widget()->grab().save(QDir(out).filePath(QString("14_saving_%1_full.png").arg(QString(format).toLower()))));
@@ -6331,7 +6442,7 @@ private slots:
         QCOMPARE(example(file_names::OriginalSuffix), QString("shot_raw.png"));
     }
 
-    // Under the format only the options it has, and the original's suffix only while originals are saved.
+    // Under the format only the options it has, and under a save only what applies to the way chosen.
     void rowsThatDoNotApplyAreHidden() {
         QSettings settings(dir_.filePath("dependent-rows.ini"), QSettings::IniFormat);
         ToolSettingsManager config(settings);
@@ -6353,10 +6464,6 @@ private slots:
             format->setCurrentIndex(format->findData(name));
             QTRY_COMPARE_WITH_TIMEOUT(shown(), expected, 1000);
         }
-        auto *original = dialog.attr<SwitchSettingCard>("screenshot_save_original_toggle");
-        auto *suffix = dialog.attr<FileNameCard>("filename_card_5");
-        original->setChecked(false);
-        QTRY_VERIFY_WITH_TIMEOUT(!suffix->isVisible(), 1000);
         // Searching for a hidden row leads to the setting that rules it out.
         const auto target_of = [&dialog](const char *title) -> QWidget * {
             for (const auto &entry : dialog.search_entries())
@@ -6366,10 +6473,6 @@ private slots:
         format->setCurrentIndex(format->findData("BMP"));
         QTRY_COMPARE_WITH_TIMEOUT(shown(), QStringList(), 1000);
         QVERIFY(target_of("PDF Page Size") && target_of("PDF Page Size")->isAncestorOf(format));
-        QCOMPARE(target_of("Original Suffix"), original);
-        original->setChecked(true);
-        QTRY_VERIFY_WITH_TIMEOUT(suffix->isVisible(), 1000);
-        QCOMPARE(target_of("Original Suffix"), suffix);
     }
 
     // The fields scale with the window, not with the capture panels.

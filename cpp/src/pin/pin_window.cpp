@@ -1685,7 +1685,7 @@ void PinWindow::quick_save_image() {
         const auto &source = animation_->source();
         std::optional<QString> path;
         try {
-            path = SaveService(config).reserve_save_path(save_locations::folder(config, save_locations::Pin), "pinned", {}, QString::fromLatin1(source.format));
+            path = SaveService(config).reserve_save_path(DirectSave::quick(config).folder, "pinned", {}, QString::fromLatin1(source.format));
         } catch (const std::exception &) {
         }
         const bool copied = path && SaveService::copy_animation_file(source.path(), *path);
@@ -1694,15 +1694,16 @@ void PinWindow::quick_save_image() {
         return;
     }
     when_pixels_ready([this, &config, report] {
+        const auto how = DirectSave::quick(config);
         QImage image;
         QImage original;
-        with_edit_paused([this, &image, &original, &config] {
+        with_edit_paused([this, &image, &original, &how] {
             image = get_current_image();
-            if (annotations_shown() && config.get_screenshot_save_original_enabled()) original = get_current_image(true);
+            if (annotations_shown() && how.original) original = get_current_image(true);
         });
         const SaveService save_service(config);
-        const auto [success, path] = save_service.save_qimage(image, save_locations::folder(config, save_locations::Pin), "pinned", {}, config.get_screenshot_format(), save_service.options());
-        if (success) save_service.save_original_beside(original, *path);
+        const auto [success, path] = save_service.save_qimage(image, how.folder, "pinned", {}, how.format, how.options);
+        if (success) save_service.save_original_beside(original, *path, how);
         report(success, path);
     });
 }

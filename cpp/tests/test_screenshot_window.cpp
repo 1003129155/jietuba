@@ -1948,6 +1948,28 @@ private slots:
         QVERIFY(!window->session_active());
     }
 
+    // Quick Save's own folder and format, and its own choice about the original.
+    void quickSaveUsesItsOwnSettings() {
+        const QDir own(dir_.filePath("quick"));
+        config_->set_screenshot_save_original_enabled(true);
+        config_->set_quick_save_mode("custom");
+        config_->set_quick_save_path(own.path());
+        config_->set_quick_save_format("JPG");
+        const auto save = [this] {
+            auto *window = open_with_selection();
+            window->toolbar->rect_btn->click();
+            drag(window, QPoint(80, 70), QPoint(160, 130));
+            return window->action_handler->handle_capture_action("quick_save");
+        };
+        QVERIFY(save());
+        QTRY_COMPARE(own.entryList({"*.jpg"}, QDir::Files).size(), 1);
+        config_->set_quick_save_original_enabled(true);
+        QVERIFY(save());
+        QTRY_COMPARE(own.entryList({"*.jpg"}, QDir::Files).size(), 3);
+        QCOMPARE(own.entryList({"*_original*"}, QDir::Files).size(), 1);
+        QVERIFY(saved_files().isEmpty());
+    }
+
     // A smart erase still rebuilding: the capture is gone and the session over at once, and the file
     // carries the rebuilt pixels once they are in.
     void quickSaveHandsOverWhileSmartEraseRebuilds() {

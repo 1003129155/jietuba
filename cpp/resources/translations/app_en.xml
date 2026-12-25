@@ -636,10 +636,6 @@ Replace it?</translation>
         <translation>Select Screenshot Save Folder</translation>
     </message>
     <message>
-        <source>Ask Every Time</source>
-        <translation>Ask Every Time</translation>
-    </message>
-    <message>
         <source>Custom…</source>
         <translation>Custom…</translation>
     </message>
@@ -1702,21 +1698,23 @@ Replace it?</translation>
     <message><source>Saving</source><translation>Saving</translation></message>
     <message><source>Save folder, formats, file names, auto-save and upload.</source><translation>Save folder, formats, file names, auto-save and upload.</translation></message>
     <message><source>Save To</source><translation>Save To</translation></message>
-    <message><source>Screenshot File Name</source><translation>Screenshot File Name</translation></message>
-    <message><source>Long Screenshot File Name</source><translation>Long Screenshot File Name</translation></message>
-    <message><source>File Name</source><translation>File Name</translation></message>
-    <message><source>GIF File Name</source><translation>GIF File Name</translation></message>
-    <message><source>MP4 File Name</source><translation>MP4 File Name</translation></message>
     <message><source>Image Format</source><translation>Image Format</translation></message>
-    <message><source>For images saved without the save window.</source><translation>For images saved without the save window.</translation></message>
+    <message><source>Auto-Save</source><translation>Auto-Save</translation></message>
+    <message><source>Regular Save</source><translation>Regular Save</translation></message>
+    <message><source>Default File Names</source><translation>Default File Names</translation></message>
+    <message><source>Save Settings</source><translation>Save Settings</translation></message>
+    <message><source>Same as Auto-Save</source><translation>Same as Auto-Save</translation></message>
+    <message><source>Open the Save Window</source><translation>Open the Save Window</translation></message>
+    <message><source>Save Directly</source><translation>Save Directly</translation></message>
+    <message><source>Clipboard Export</source><translation>Clipboard Export</translation></message>
+    <message><source>Save Window Style</source><translation>Save Window Style</translation></message>
+    <message><source>Used when saving screenshots, pins, collages and clipboard images.</source><translation>Used when saving screenshots, pins, collages and clipboard images.</translation></message>
     <message><source>Auto-save Finished Screenshots</source><translation>Auto-save Finished Screenshots</translation></message>
     <message><source>Confirmed screenshots, long screenshots, global mouse shortcut screenshots and more.</source><translation>Confirmed screenshots, long screenshots, global mouse shortcut screenshots and more.</translation></message>
     <message><source>Saves another copy without the annotations or watermark when there are any.</source><translation>Saves another copy without the annotations or watermark when there are any.</translation></message>
     <message><source>Original Suffix</source><translation>Original Suffix</translation></message>
     <message><source>Auto-save New Pins</source><translation>Auto-save New Pins</translation></message>
     <message><source>Regular pins, global mouse shortcut pins, long screenshot pins and more.</source><translation>Regular pins, global mouse shortcut pins, long screenshot pins and more.</translation></message>
-    <message><source>You choose where each time.</source><translation>You choose where each time.</translation></message>
-    <message><source>Same as Screenshots</source><translation>Same as Screenshots</translation></message>
     <message><source>Select Save Folder</source><translation>Select Save Folder</translation></message>
     <message><source>Recognition Results</source><translation>Recognition Results</translation></message>
     <message><source>Insert Variable</source><translation>Insert Variable</translation></message>
@@ -7674,14 +7672,6 @@ Make sure gifrecorder is installed correctly.</translation>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <source>Save Dialog</source>
-        <translation>Save Dialog</translation>
-    </message>
-    <message>
-        <source>Used when saving a screenshot, a pin or a clipboard image.</source>
-        <translation>Used when saving a screenshot, a pin or a clipboard image.</translation>
-    </message>
-    <message>
         <source>PNG Compression</source>
         <translation>PNG Compression</translation>
     </message>
@@ -7833,8 +7823,8 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>Use Classic Dialog</translation>
     </message>
     <message>
-        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Dialog.</source>
-        <translation>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Dialog.</translation>
+        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Window Style.</source>
+        <translation>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Window Style.</translation>
     </message>
     <message>
         <source>Use classic dialog</source>
@@ -8861,6 +8851,10 @@ Replace it?</translation>
     <message>
         <source>Copy collage</source>
         <translation>Copy collage</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Save</translation>
     </message>
     <message>
         <source>Save...</source>

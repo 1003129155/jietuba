@@ -152,6 +152,7 @@ void set_text(QWidget *widget, const QString &text) {
 QVariant behavior_value(QWidget *control) {
     if (auto *editor = qobject_cast<MouseBindingEditor *>(control)) return editor->currentData();
     if (auto *combo = qobject_cast<QComboBox *>(control)) return combo->currentData();
+    if (auto *slider = qobject_cast<ValueSlider *>(control)) return slider->value();
     return checked_of(control);
 }
 
@@ -939,19 +940,17 @@ void SettingsDialog::reset_screenshot_settings_page() {
 void SettingsDialog::reset_saving_page() {
     const auto &defaults = config_manager->app_defaults();
     // Upload targets and the default one are not reset: they hold keys that would be lost.
-    refresh_behavior_controls(true, {}, std::set<QString>{"pin_save_location", "collage_save_location", "recording_save_location", "recognition_save_location",
-                                                             "clipboard_save_location", "upload_link_format"});
+    refresh_behavior_controls(true, {}, std::set<QString>{"screenshot_format", "screenshot_quality", "png_compression", "pdf_page_size", "upload_link_format"});
+    refresh_behavior_controls(true, "quick_save_");
+    // The custom folders stay for the next time, but Quick Save starts from auto-save's settings again.
+    for (auto &[key, value] : save_targets)
+        if (key.endsWith("_save_location") || key == "quick_save_path") value = defaults.value(key).toString();
     for (const auto &[attr_name, key] : {std::make_pair("save_toggle", "screenshot_save_enabled"), std::make_pair("screenshot_pin_save_toggle", "screenshot_pin_save_enabled"),
                                          std::make_pair("screenshot_save_original_toggle", "screenshot_save_original_enabled"),
                                          std::make_pair("clipboard_file_reference_toggle", "clipboard_file_reference_enabled")})
         if (auto *toggle = attr_widget(attr_name)) set_checked(toggle, defaults.value(key).toBool());
     if (auto *label = attr_widget("save_path_lbl")) set_text(label, defaults.value("screenshot_save_path").toString());
-    if (auto *combo = attr<QComboBox>("screenshot_format_combo"))
-        combo->setCurrentIndex(std::max<int>(0, QStringList{"PNG", "JPG", "BMP", "WEBP", "PDF"}.indexOf(defaults.value("screenshot_format").toString().toUpper())));
     select_data(attr<QComboBox>("save_dialog_style_combo"), defaults.value("save_dialog_style"));
-    if (auto *slider = attr<ValueSlider>("screenshot_quality_slider")) slider->setValue(defaults.value("screenshot_quality").toInt());
-    select_data(attr<QComboBox>("png_compression_combo"), defaults.value("png_compression"));
-    select_data(attr<QComboBox>("pdf_page_size_combo"), defaults.value("pdf_page_size"));
     if (save_filename_patterns) save_filename_patterns = file_names::defaults();
     show_save_choices(this);
 }
@@ -1123,19 +1122,15 @@ void SettingsDialog::save_changes(QSet<QString> changed) {
         config_manager->set_clipboard_file_reference_enabled(checked_of(toggle));
     if (auto *toggle = attr_widget("watermark_auto_toggle"); toggle && has("watermark_auto_toggle")) config_manager->set_screenshot_watermark_auto(checked_of(toggle));
     if (auto *label = attr_widget("save_path_lbl"); label && has("save_path_lbl")) config_manager->set_screenshot_save_path(text_of(label));
-    if (auto *combo = attr<QComboBox>("screenshot_format_combo"); combo && has("screenshot_format_combo")) config_manager->set_screenshot_format(combo->currentData().toString());
     if (auto *combo = attr<QComboBox>("save_dialog_style_combo"); combo && has("save_dialog_style_combo")) config_manager->set_save_dialog_style(combo->currentData().toString());
-    if (auto *slider = attr<ValueSlider>("screenshot_quality_slider"); slider && has("screenshot_quality_slider")) config_manager->set_screenshot_quality(slider->value());
-    if (auto *combo = attr<QComboBox>("png_compression_combo"); combo && has("png_compression_combo")) config_manager->set_png_compression(combo->currentData().toString());
-    if (auto *combo = attr<QComboBox>("pdf_page_size_combo"); combo && has("pdf_page_size_combo")) config_manager->set_pdf_page_size(combo->currentData().toString());
 
     // 3.5 Magnifier.
     for (const auto &[attr_name, key] : {std::make_pair("magnifier_enabled_toggle", "magnifier_enabled"), std::make_pair("magnifier_grid_toggle", "magnifier_grid"),
                                          std::make_pair("magnifier_selection_toggle", "magnifier_selection"), std::make_pair("magnifier_hint_toggle", "magnifier_hint")})
         if (auto *toggle = attr_widget(attr_name); toggle && has(attr_name)) config_manager->set_app_setting(key, checked_of(toggle));
     if (has("save_filename_patterns")) config_manager->set_save_filename_patterns(*save_filename_patterns);
-    for (const auto &[key, folder] : save_folders)
-        if (has(key)) config_manager->set_app_setting(key, folder);
+    for (const auto &[key, value] : save_targets)
+        if (has(key)) config_manager->set_app_setting(key, value);
     if (has("magnifier_color_formats")) save_magnifier_color_formats();
     if (auto *editor = attr<TrayMenuEditor>("tray_menu_editor"); editor && has("tray_menu_editor")) tray_layout::save(*config_manager, editor->entries());
 
@@ -1471,7 +1466,7 @@ QVariantMap SettingsDialog::snapshot_settings() const {
                              "preload_screenshot_toggle", "preload_toolbar_toggle", "preload_ocr_toggle", "preload_settings_toggle", "preload_clipboard_toggle"})
         if (auto *widget = attr_widget(name)) snap[name] = checked_of(widget);
     // Combos.
-    for (const char *name : {"screenshot_format_combo", "png_compression_combo", "pdf_page_size_combo", "save_dialog_style_combo", "shift_line_angle_combo", "ocr_result_position_combo", "translation_provider_combo", "translation_target_combo",
+    for (const char *name : {"save_dialog_style_combo", "shift_line_angle_combo", "ocr_result_position_combo", "translation_provider_combo", "translation_target_combo",
                              "screenshot_translate_mode_combo", "log_level_combo", "language_combo", "cursor_move_combo", "clipboard_pick_combo", "log_retention_combo", "_ui_theme_combo",
                              "_ui_scale_combo", "_dialog_scale_combo", "_selection_border_combo", "_selection_handle_combo", "_selection_handle_size_combo",
                              "_color_picker_style_combo", "smart_mode_combo", "capture_engine_combo"})
@@ -1483,14 +1478,13 @@ QVariantMap SettingsDialog::snapshot_settings() const {
         if (auto *spin = attr<QSpinBox>(name)) snap[name] = spin->value();
         else if (auto *double_spin = attr<QDoubleSpinBox>(name)) snap[name] = double_spin->value();
     }
-    if (auto *slider = attr<ValueSlider>("screenshot_quality_slider")) snap["screenshot_quality_slider"] = slider->value();
     // In-app shortcuts.
     for (const auto &[cfg_key, edit] : inapp_edits) snap["inapp_" + cfg_key] = edit->text();
     // Colours.
     if (appearance_theme_color) snap["theme_color"] = appearance_theme_color->name();
     if (appearance_mask_color) snap["mask_color"] = appearance_mask_color->name();
     if (save_filename_patterns) snap["save_filename_patterns"] = *save_filename_patterns;
-    for (const auto &[key, folder] : save_folders) snap[key] = folder;
+    for (const auto &[key, value] : save_targets) snap[key] = value;
     if (smart_selection_excluded_programs) snap["smart_selection_excluded_programs"] = *smart_selection_excluded_programs;
     // Colour formats are edited in their own window, with no control to read.
     if (magnifier_color_formats) {
@@ -1588,6 +1582,8 @@ void SettingsDialog::refresh_behavior_controls(bool defaults, const QString &pre
         } else if (auto *combo = qobject_cast<QComboBox *>(control)) {
             const int index = combo->findData(value);
             combo->setCurrentIndex(index >= 0 ? index : combo->findData(default_value));
+        } else if (auto *slider = qobject_cast<ValueSlider *>(control)) {
+            slider->setValue(value.toInt());
         } else {
             set_checked(control, value.toBool());
         }
@@ -1632,18 +1628,13 @@ void SettingsDialog::refresh_settings() {
     if (auto *toggle = attr_widget("clipboard_file_reference_toggle")) set_checked(toggle, config_manager->get_clipboard_file_reference_enabled());
     if (auto *toggle = attr_widget("watermark_auto_toggle")) set_checked(toggle, config_manager->get_screenshot_watermark_auto());
     if (auto *label = attr_widget("save_path_lbl")) set_text(label, config_manager->get_screenshot_save_path());
-    if (auto *combo = attr<QComboBox>("screenshot_format_combo"))
-        combo->setCurrentIndex(std::max<int>(0, QStringList{"PNG", "JPG", "BMP", "WEBP", "PDF"}.indexOf(config_manager->get_screenshot_format().toUpper())));
     select_data(attr<QComboBox>("save_dialog_style_combo"), config_manager->get_save_dialog_style());
-    if (auto *slider = attr<ValueSlider>("screenshot_quality_slider")) slider->setValue(std::clamp(config_manager->get_screenshot_quality(), 1, 100));
-    select_data(attr<QComboBox>("png_compression_combo"), config_manager->get_png_compression());
-    select_data(attr<QComboBox>("pdf_page_size_combo"), config_manager->get_pdf_page_size());
     if (has_attr("upload_group")) refresh_upload_group(this);
     for (const auto &[attr_name, key] : {std::make_pair("magnifier_enabled_toggle", "magnifier_enabled"), std::make_pair("magnifier_grid_toggle", "magnifier_grid"),
                                          std::make_pair("magnifier_selection_toggle", "magnifier_selection"), std::make_pair("magnifier_hint_toggle", "magnifier_hint")})
         if (auto *toggle = attr_widget(attr_name)) set_checked(toggle, config_manager->get_app_setting(key).toBool());
     if (save_filename_patterns) save_filename_patterns = file_names::load(*config_manager);
-    for (auto &[key, folder] : save_folders) folder = config_manager->get_app_setting(key).toString();
+    for (auto &[key, value] : save_targets) value = config_manager->get_app_setting(key).toString();
     show_save_choices(this);
     if (magnifier_color_formats) magnifier_color_formats = color_formats::load(config_manager);
     if (auto *editor = attr<TrayMenuEditor>("tray_menu_editor")) editor->set_entries(tray_layout::load(*config_manager));
