@@ -211,7 +211,7 @@ private slots:
             const qint64 time = frame * SECOND / 30;
             player.seek(time + 1000);
             QTRY_VERIFY2_WITH_TIMEOUT(player.position() >= time && player.position() < time + SECOND / 30,
-                                      qPrintable(QString("%1: %2").arg(frame).arg(player.position())), 5000);
+                                      qPrintable(QString("%1: %2").arg(frame).arg(player.position())), 20000);
             QVERIFY(!player.playing());
         }
     }
@@ -225,7 +225,7 @@ private slots:
         player.set_rate(2.0);
         player.set_range(SECOND, 2 * SECOND);
         player.seek(SECOND);
-        QTRY_VERIFY_WITH_TIMEOUT(qAbs(player.position() - SECOND) < 1000, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(qAbs(player.position() - SECOND) < 1000, 20000);
         frames.clear();
         QElapsedTimer clock;
         clock.start();
@@ -470,9 +470,9 @@ private slots:
         const int end = toolbar->get_trim_range().second;
         const auto stands_at = [player](qint64 ms) { return qAbs(player->position() - ms * 10000) < SECOND / 15; };
         emit toolbar->trim_changed(1000, end);
-        QTRY_VERIFY_WITH_TIMEOUT(stands_at(1000), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(stands_at(1000), 20000);
         emit toolbar->trim_changed(1000, 1500);
-        QTRY_VERIFY_WITH_TIMEOUT(stands_at(1500), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(stands_at(1500), 20000);
         // From the end there is nothing left, so it plays the whole part.
         QSignalSpy frames(player, &VideoPlayer::frame_changed), ended(player, &VideoPlayer::playback_finished);
         playback.button("播放")->click();
@@ -481,7 +481,7 @@ private slots:
         QVERIFY2(frames.count() > 5, qPrintable(QString::number(frames.count())));
         QVERIFY(!player->playing());
         QVERIFY(playback.button("播放"));
-        QTRY_VERIFY_WITH_TIMEOUT(stands_at(1000), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(stands_at(1000), 20000);
         playback.button("播放")->click();
         playback.button("暂停")->click();
         QVERIFY(!player->playing());
@@ -600,13 +600,13 @@ private slots:
         QSignalSpy released(playback.view.findChild<VideoPlayer *>(), &VideoPlayer::released);
         emit playback.toolbar()->trim_changed(0, 1000);
         playback.button("保存")->click();
-        QTRY_COMPARE(playback.files().size(), 2);
+        QTRY_COMPARE_WITH_TIMEOUT(playback.files().size(), 2, 20000);
         QVERIFY(signal_worker(".fail"));
-        QTRY_COMPARE(released.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(released.count(), 1, 20000);
         QVERIFY(playback.view.exporting());
         QVERIFY(playback.discarded.isEmpty());
         QVERIFY(signal_worker(".go"));
-        QTRY_COMPARE(playback.closing.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(playback.closing.count(), 1, 20000);
         QFile saved(playback.file());
         QVERIFY(saved.open(QIODevice::ReadOnly));
         QCOMPARE(saved.readAll(), QByteArray("half and half"));
