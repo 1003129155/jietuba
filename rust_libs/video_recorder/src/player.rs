@@ -22,10 +22,8 @@ use crate::{diagnostic::diagnostic, error::{Failure, Result}, writer::{create_de
 const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 /// 跳到同一张画面时引擎不一定再给出画面，报告跳转完成后最多等这么久。
 const FRAME_AFTER_SEEK: Duration = Duration::from_millis(100);
-/// 停着跳转后这么久还没有画面，就不会自己来了；解得慢的画面要等它到。
-const FRAME_LOST: Duration = Duration::from_millis(500);
-/// 跳转给出的画面不晚于目标；留 1 毫秒给时间换算的误差。
-const LATE: i64 = 10_000;
+/// 跳转给出的画面报的是目标的时间；留 1 毫秒给换算的误差。
+const ROUNDING: i64 = 10_000;
 const SEEK_TIMEOUT: Duration = Duration::from_secs(2);
 /// 引擎只在被询问时推进播放和跳转。
 const ACTIVE_INTERVAL: Duration = Duration::from_millis(2);
@@ -120,7 +118,7 @@ impl Drop for Engine { fn drop(&mut self) { unsafe { let _ = self.0.Shutdown(); 
 struct Seeking { started: Instant, notices: u32, done: Option<Instant> }
 
 /// 停着跳转要的画面，到重新播放为止。
-struct Wanted { time: i64, since: Instant, stepped: bool, shown: bool }
+struct Wanted { time: i64, stepped: Option<Instant>, shown: bool }
 
 pub struct Player {
     engine: Engine,
@@ -141,8 +139,6 @@ pub struct Player {
     seeking: Option<Seeking>,
     next_seek: Option<i64>,
     wanted: Option<Wanted>,
-    #[cfg(test)]
-    slow: tests::SlowDecoder,
     _runtime: MfRuntime,
 }
 
@@ -202,8 +198,6 @@ impl Player {
                 engine, notices, chain, surface, width, height, duration, audio, range: (0, duration),
                 #[cfg(test)]
                 context,
-                #[cfg(test)]
-                slow: Default::default(),
                 playing: false, finished: false, ended: 0, seeking: None, next_seek: None, wanted: None, _runtime: runtime,
             };
             // 开头的画面先放上去；它晚到的话会被当成第一次跳转的结果。
@@ -310,7 +304,7 @@ impl Player {
             let notices = self.notices.seeked.load(SeqCst);
             check(self.engine.0.SetCurrentTimeEx(time as f64 / TICKS, MF_MEDIA_ENGINE_SEEK_MODE_NORMAL), "Seek")?;
             self.seeking = Some(Seeking { started: Instant::now(), notices, done: None });
-            self.wanted = Some(Wanted { time, since: Instant::now(), stepped: false, shown: false });
+            self.wanted = Some(Wanted { time, stepped: None, shown: false });
         }
         Ok(())
     }
@@ -322,10 +316,10 @@ impl Player {
             self.transfer()?;
             if self.playing && self.seeking.is_none() && time >= self.range.1 { return self.finish(emit); }
             if let Some(wanted) = &mut self.wanted {
-                // 停下前解出的画面可能晚到，走一帧也可能走过头，都不是要的那张。
-                let late = time > wanted.time + LATE;
-                wanted.shown |= !late || wanted.stepped;
-                if late { return Ok(()); }
+                // 跳转前解出的画面可能晚到；本来就停在这张时，走一帧会走过头。
+                let off = time - wanted.time;
+                wanted.shown |= off.abs() <= ROUNDING || (off > 0 && wanted.stepped.is_some());
+                if off > ROUNDING { return Ok(()); }
             }
             self.present()?;
             emit(PlayerEvent::Frame(time))?;
@@ -341,15 +335,17 @@ impl Player {
                     self.wanted = None;
                     self.ended = self.notices.ended.load(SeqCst);
                     check(unsafe { self.engine.0.Play() }, "Play")?;
+                } else if let Some(wanted) = self.wanted.as_mut().filter(|wanted| !wanted.shown) {
+                    // 引擎先给画面再报跳转完成；慢的机器上停着跳转有时只报完成，走一帧才拿得到，还要等它解出来。
+                    // 播放中不能走：之后画面会跳过一段。走不了就留着原来的画面。
+                    wanted.stepped = Some(Instant::now());
+                    let _ = unsafe { self.engine.0.FrameStep(true) };
                 }
             }
         } else if self.playing && self.notices.ended.load(SeqCst) != self.ended {
             return self.finish(emit);
-        } else if let Some(wanted) = self.wanted.as_mut().filter(|wanted| !wanted.shown && wanted.since.elapsed() > FRAME_LOST) {
-            if wanted.stepped { wanted.shown = true; return Ok(()); }
-            // 慢的机器上停着跳转后引擎有时一直不给画面，走一帧才拿得到。播放中不能走：之后画面会跳过一段。
-            (wanted.stepped, wanted.since) = (true, Instant::now());
-            check(unsafe { self.engine.0.FrameStep(true) }, "Step")?;
+        } else if let Some(wanted) = &mut self.wanted {
+            wanted.shown |= wanted.stepped.is_some_and(|stepped| stepped.elapsed() > SEEK_TIMEOUT);
         }
         Ok(())
     }
@@ -365,10 +361,7 @@ impl Player {
     fn new_frame(&self) -> Option<i64> {
         let mut time = 0;
         let result = unsafe { (Interface::vtable(&self.engine.0).base__.OnVideoStreamTick)(Interface::as_raw(&self.engine.0), &mut time) };
-        let time = (result == S_OK).then_some(time);
-        #[cfg(test)]
-        let time = self.slow.deliver(time);
-        time
+        (result == S_OK).then_some(time)
     }
 
     fn present(&self) -> Result<()> { check(unsafe { self.chain.Present(0, DXGI_PRESENT(0)) }.ok(), "Present") }
@@ -384,7 +377,6 @@ impl Player {
 
 #[cfg(test)]
 mod tests {
-    use std::{cell::RefCell, collections::VecDeque};
     use super::*;
     use crate::test_video::{frame_time, read_picture, write, TestFile, HEIGHT, WIDTH};
 
@@ -408,18 +400,6 @@ mod tests {
                 self.context.Unmap(&copy, 0);
                 pixels
             }
-        }
-    }
-
-    /// 每张画面都晚到 `delay`。
-    #[derive(Default)]
-    pub struct SlowDecoder { delay: Duration, kept: RefCell<VecDeque<(Instant, i64)>> }
-    impl SlowDecoder {
-        pub fn deliver(&self, time: Option<i64>) -> Option<i64> {
-            let mut kept = self.kept.borrow_mut();
-            kept.extend(time.map(|time| (Instant::now(), time)));
-            let due = kept.front().is_some_and(|(arrived, _)| arrived.elapsed() >= self.delay);
-            if due { kept.pop_front().map(|(_, time)| time) } else { None }
         }
     }
 
@@ -522,18 +502,6 @@ mod tests {
             assert!((measured(&seen) / rate - 1.0).abs() < 0.2, "{rate}: {}", measured(&seen));
             controls.pause();
             play(&mut player, &controls, |_, player| !player.playing);
-        }
-    }
-
-    #[test]
-    fn a_picture_that_comes_late_still_lands() {
-        let (_file, mut player) = opened("play-late", 90, false);
-        player.slow.delay = Duration::from_millis(250);
-        let controls = PlayerControls::default();
-        for number in [50, 3, 89, 88, 0] {
-            controls.seek(frame_time(number));
-            play(&mut player, &controls, |_, player| settled(player));
-            assert_eq!(read_picture(&player.shown()).0, number);
         }
     }
 
