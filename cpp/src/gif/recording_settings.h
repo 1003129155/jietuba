@@ -3,9 +3,10 @@
 #include <QList>
 #include <QObject>
 
-// What the next recording is made with, for both formats. A change is saved at once.
+// What the next recording is made with, for every format. A change is saved at once.
 namespace jietuba {
-enum class RecordingFormat { Gif, Mp4 };
+// GIF and WebP are recorded alike and only differ in the file written afterwards.
+enum class RecordingFormat { Gif, WebP, Mp4 };
 
 class RecordingSettings : public QObject {
     Q_OBJECT
@@ -15,11 +16,11 @@ public:
     explicit RecordingSettings(QObject *parent = nullptr);
     RecordingFormat format() const { return format_; }
     bool is_mp4() const { return format_ == RecordingFormat::Mp4; }
-    // Frames a second of the current format.
+    // Frames a second of the current format; GIF and WebP share theirs.
     int fps() const { return is_mp4() ? video_.fps : gif_fps_; }
     int start_delay() const { return start_delay_; }
     const QList<int> &gif_fps_options() const { return gif_fps_options_; }
-    // Whether the pointer is recorded, for both formats. A GIF always samples it; this decides how playback starts.
+    // Whether the pointer is recorded, for every format. A GIF or WebP always samples it; this decides how playback starts.
     bool cursor() const { return video_.cursor; }
     // Hardware encoding belongs to the settings window and is read anew.
     RecordingOptions video() const;

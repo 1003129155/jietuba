@@ -71,7 +71,7 @@ public:
     static constexpr int BASE_BTN_H = 30;
     static constexpr int BASE_ICON = 22;
     static constexpr int BASE_HEIGHT = 76;
-    // What is played back: a GIF still to be written, or a video already on disk.
+    // What is played back: a GIF or WebP still to be written, or a video already on disk.
     enum class Kind { Gif, Video };
     explicit PlaybackToolbar(Kind kind = Kind::Gif, QWidget *parent = nullptr);
     void set_toolbar_side(bool below);

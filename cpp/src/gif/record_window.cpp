@@ -413,7 +413,8 @@ void GifRecordWindow::make_room_for_playback() {
 void GifRecordWindow::play_gif() {
     auto *playback = new GifPlayback(rect_, recorder_, [this](QWidget *toolbar) { reposition_toolbar(toolbar); }, this);
     set_playback(playback);
-    playback->start_playback(session_->settings().cursor());
+    const auto &settings = session_->settings();
+    playback->start_playback(settings.cursor(), settings.format() == RecordingFormat::WebP ? gifrecorder::AnimationFormat::WebP : gifrecorder::AnimationFormat::Gif);
     make_room_for_playback();
 }
 

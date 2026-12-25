@@ -1,13 +1,14 @@
 //! gifrecorder for C. Mirrors the reference Python binding: FrameStore (JPEG frames),
 //! FrameDecoder (background decoding for playback) and RecordSession (capture thread).
 
-use std::ffi::c_char;
+use std::ffi::{c_char, c_void};
 use std::sync::Arc;
 
 use gifrecorder::decoder::FrameDecoder;
 use gifrecorder::frame_store::{FrameStore, RecordConfig, RecordState};
-use gifrecorder::gif_export::{self, CursorInfo, CursorSprites, GifExportOptions, Sprite};
+use gifrecorder::gif_export::{self, CursorInfo, CursorSprites, ExportOptions, ProgressCallback, Sprite};
 use gifrecorder::recorder::RecordSession;
+use gifrecorder::webp_export;
 
 use crate::panic::{guard, guard_error};
 use crate::text::{str_arg, write_text};
@@ -65,15 +66,15 @@ pub struct JbCursorInfo {
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct JbScreenSource {
-    pub open: unsafe extern "C" fn(left: i32, top: i32, width: i32, height: i32, fps: u32, error: *mut c_char, error_len: usize) -> *mut std::ffi::c_void,
-    pub grab: unsafe extern "C" fn(source: *mut std::ffi::c_void, bgra: *mut u8, len: usize) -> bool,
-    pub close: unsafe extern "C" fn(source: *mut std::ffi::c_void),
+    pub open: unsafe extern "C" fn(left: i32, top: i32, width: i32, height: i32, fps: u32, error: *mut c_char, error_len: usize) -> *mut c_void,
+    pub grab: unsafe extern "C" fn(source: *mut c_void, bgra: *mut u8, len: usize) -> bool,
+    pub close: unsafe extern "C" fn(source: *mut c_void),
 }
 
 #[cfg(not(windows))]
 struct OpenedScreen {
     functions: JbScreenSource,
-    source: *mut std::ffi::c_void,
+    source: *mut c_void,
 }
 
 #[cfg(not(windows))]
@@ -107,15 +108,15 @@ pub extern "C" fn jb_record_set_screen_source(functions: JbScreenSource) {
     })
 }
 
-pub type JbProgressCallback = Option<unsafe extern "C" fn(current: usize, total: usize, user: *mut std::ffi::c_void) -> bool>;
+pub type JbProgressCallback = Option<unsafe extern "C" fn(current: usize, total: usize, user: *mut c_void) -> bool>;
 
 struct ProgressTarget {
-    callback: unsafe extern "C" fn(usize, usize, *mut std::ffi::c_void) -> bool,
-    user: *mut std::ffi::c_void,
+    callback: unsafe extern "C" fn(usize, usize, *mut c_void) -> bool,
+    user: *mut c_void,
 }
 
 // SAFETY: the caller keeps `user` valid and callable from the export's worker threads
-// until jb_frame_store_export_gif returns.
+// until jb_frame_store_export_animation returns.
 unsafe impl Send for ProgressTarget {}
 
 unsafe fn hand_over_bytes(bytes: Vec<u8>, out: *mut *mut u8, out_len: *mut usize) {
@@ -355,20 +356,33 @@ unsafe fn sprite(source: &JbSprite) -> Sprite {
     Sprite { data, w: source.w, h: source.h }
 }
 
-/// Exports a GIF; decoding and scaling run in parallel, encoding in order. progress
-/// returning false cancels. sprites and infos (count entries) may be null.
+/// Takes a compressed picture from the callback that made it.
+pub type JbByteSink = unsafe extern "C" fn(sink: *mut c_void, data: *const u8, len: usize);
+/// Compresses width x height RGBA32 pixels into a WebP file and hands it to write(sink, ...). opaque means every
+/// alpha is 255. Called from several threads at once.
+pub type JbPictureEncoder = Option<unsafe extern "C" fn(rgba: *const u8, width: u32, height: u32, opaque: bool, write: JbByteSink, sink: *mut c_void) -> bool>;
+
+unsafe extern "C" fn append_bytes(sink: *mut c_void, data: *const u8, len: usize) {
+    if !data.is_null() {
+        (*sink.cast::<Vec<u8>>()).extend_from_slice(std::slice::from_raw_parts(data, len));
+    }
+}
+
+/// Exports a GIF, or an animated WebP when webp_encoder is given; decoding and scaling run in parallel, writing in
+/// order. progress returning false cancels. sprites and infos (count entries) may be null.
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn jb_frame_store_export_gif(
+pub unsafe extern "C" fn jb_frame_store_export_animation(
     ptr: *const JbFrameStore,
     path: *const c_char,
+    webp_encoder: JbPictureEncoder,
     width: u32,
     height: u32,
     repeat: u16,
     frame_start: usize,
     frame_end: usize,
     progress: JbProgressCallback,
-    progress_user: *mut std::ffi::c_void,
+    progress_user: *mut c_void,
     sprites: *const JbCursorSprites,
     infos: *const JbCursorInfo,
     info_count: usize,
@@ -407,7 +421,7 @@ pub unsafe extern "C" fn jb_frame_store_export_gif(
                     .collect(),
             )
         };
-        let opts = GifExportOptions {
+        let opts = ExportOptions {
             path: path.to_owned(),
             width,
             height,
@@ -418,14 +432,28 @@ pub unsafe extern "C" fn jb_frame_store_export_gif(
             cursor_infos,
             speed_multiplier: if speed > 0.0 { speed } else { 1.0 },
         };
-        let progress: Option<gif_export::ProgressCallback> = progress.map(|callback| {
+        let progress: Option<ProgressCallback> = progress.map(|callback| {
             let target = ProgressTarget { callback, user: progress_user };
             Box::new(move |current: usize, total: usize| {
                 let target = &target;
                 (target.callback)(current, total, target.user)
-            }) as gif_export::ProgressCallback
+            }) as ProgressCallback
         });
-        match gif_export::export_gif(&store.inner, &opts, progress) {
+        let exported = match webp_encoder {
+            None => gif_export::export_gif(&store.inner, &opts, progress),
+            Some(encoder) => {
+                let encode = |rgba: &[u8], width: u32, height: u32, opaque: bool| {
+                    let mut file = Vec::new();
+                    if encoder(rgba.as_ptr(), width, height, opaque, append_bytes, (&raw mut file).cast()) {
+                        Ok(file)
+                    } else {
+                        Err("the picture could not be compressed".to_string())
+                    }
+                };
+                webp_export::export_webp(&store.inner, &opts, &encode, progress)
+            }
+        };
+        match exported {
             Ok(()) => true,
             Err(e) => {
                 write_text(&e, error, error_len);

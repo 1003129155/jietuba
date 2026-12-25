@@ -1,5 +1,7 @@
 #include "gif/gifrecorder.h"
 #include "core/native.h"
+#include <QBuffer>
+#include <QImageWriter>
 #include <algorithm>
 #include <stdexcept>
 
@@ -22,6 +24,25 @@ bool progress_trampoline(size_t current, size_t total, void *user) {
         return (*callback)(current, total);
     } catch (...) {
         // A failing callback cancels, as an exception in the reference's callback does.
+        return false;
+    }
+}
+
+// Colours are stored at half resolution whatever the quality, so a higher one only makes the file bigger.
+constexpr int WEBP_QUALITY = 80;
+
+bool encode_webp(const uint8_t *rgba, uint32_t width, uint32_t height, bool opaque, JbByteSink write, void *sink) {
+    try {
+        const QImage picture(rgba, static_cast<int>(width), static_cast<int>(height), static_cast<qsizetype>(width) * 4,
+                             opaque ? QImage::Format_RGBX8888 : QImage::Format_RGBA8888);
+        QBuffer file;
+        file.open(QIODevice::WriteOnly);
+        QImageWriter writer(&file, "webp");
+        writer.setQuality(WEBP_QUALITY);
+        if (!writer.write(picture)) return false;
+        write(sink, reinterpret_cast<const uint8_t *>(file.data().constData()), static_cast<size_t>(file.data().size()));
+        return true;
+    } catch (...) {
         return false;
     }
 }
@@ -73,8 +94,9 @@ std::unique_ptr<FrameDecoder> FrameStore::start_decoder(int display_w, int displ
                                                                       static_cast<size_t>(prefetch), static_cast<size_t>(start_frame)));
 }
 
-void FrameStore::export_gif(const QString &path, int width, int height, int repeat, int frame_start, int frame_end, std::function<bool(size_t, size_t)> progress,
-                            const CursorSprites *cursor_sprites, const std::vector<std::optional<CursorInfo>> *cursor_infos, std::optional<double> speed) const {
+void FrameStore::export_animation(AnimationFormat format, const QString &path, int width, int height, int repeat, int frame_start, int frame_end,
+                                  std::function<bool(size_t, size_t)> progress, const CursorSprites *cursor_sprites,
+                                  const std::vector<std::optional<CursorInfo>> *cursor_infos, std::optional<double> speed) const {
     JbCursorSprites sprites{};
     if (cursor_sprites) {
         sprites.cursor = sprite_view(cursor_sprites->cursor);
@@ -99,10 +121,11 @@ void FrameStore::export_gif(const QString &path, int width, int height, int repe
     }
     char error[512] = {};
     const auto encoded = path.toUtf8();
-    const bool ok = jb_frame_store_export_gif(handle_, encoded.constData(), static_cast<uint32_t>(width), static_cast<uint32_t>(height), static_cast<uint16_t>(repeat),
-                                              static_cast<size_t>(frame_start), static_cast<size_t>(frame_end), progress ? progress_trampoline : nullptr,
-                                              progress ? &progress : nullptr, cursor_sprites ? &sprites : nullptr, cursor_infos ? infos.data() : nullptr,
-                                              infos.size(), speed ? static_cast<float>(*speed) : 1.0f, error, sizeof error);
+    const bool ok = jb_frame_store_export_animation(
+        handle_, encoded.constData(), format == AnimationFormat::WebP ? encode_webp : nullptr, static_cast<uint32_t>(width), static_cast<uint32_t>(height),
+        static_cast<uint16_t>(repeat), static_cast<size_t>(frame_start), static_cast<size_t>(frame_end), progress ? progress_trampoline : nullptr,
+        progress ? &progress : nullptr, cursor_sprites ? &sprites : nullptr, cursor_infos ? infos.data() : nullptr, infos.size(),
+        speed ? static_cast<float>(*speed) : 1.0f, error, sizeof error);
     if (!ok) throw std::runtime_error(error);
 }
 

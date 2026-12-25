@@ -59,7 +59,7 @@ C++(Qt6)로 구현되었으며 이미지 처리, 클립보드, PP-OCR 엔진 등
 </td>
 <td width="50%" valign="top">
 <img width="100%" alt="GIF 및 MP4 녹화" src="https://github.com/user-attachments/assets/284f09b1-24b2-4569-9bc7-278c3bcd34da" />
-<p><b>GIF / MP4 녹화</b><br>녹화 중 주석을 남길 수 있고 녹화 후 재생하며 편집할 수 있습니다. MP4는 프레임 속도와 비트레이트를 조절하며 시스템 사운드, 마이크, 마우스 커서를 담습니다.</p>
+<p><b>GIF / WebP / MP4 녹화</b><br>녹화 중 주석을 남길 수 있고 녹화 후 재생하며 편집할 수 있습니다. MP4는 프레임 속도와 비트레이트를 조절하며 시스템 사운드, 마이크, 마우스 커서를 담습니다.</p>
 </td>
 </tr>
 <tr>

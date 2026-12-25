@@ -219,6 +219,30 @@ private slots:
         QVERIFY(!test.button("录制麦克风")->isVisible());
     }
 
+    void theFormatIsChosenFromTheMenu() {
+        Fixture test;
+        auto *format = test.button("录制格式");
+        const auto choose = [&](const QString &text) {
+            auto *menu = test.open("录制格式");
+            QStringList offered;
+            for (auto *action : menu->actions()) offered << action->text();
+            for (auto *action : menu->actions())
+                if (action->text() == text) action->trigger();
+            menu->close();
+            return offered;
+        };
+        QCOMPARE(format->text(), "MP4");
+        QCOMPARE(choose("WebP"), (QStringList{"GIF", "WebP", "MP4"}));
+        QCOMPARE(format->text(), "WebP");
+        QVERIFY(format->width() >= format->sizeHint().width());
+        // Like a GIF: without sound and the choices of a video.
+        for (const char *tip : {"画质", "录制系统声音", "录制麦克风"}) QVERIFY2(!test.button(tip)->isVisible(), tip);
+        RecordToolbar next;
+        QCOMPARE(next.settings().format(), RecordingFormat::WebP);
+        for (const auto *button : next.findChildren<QPushButton *>())
+            if (button->toolTip() == u("录制格式")) QCOMPARE(button->text(), "WebP");
+    }
+
     void damagedVolumesFallBackAlone() {
         auto *config = get_tool_settings_manager();
         RecordingOptions().save_to_config(config);

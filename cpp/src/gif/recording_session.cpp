@@ -77,7 +77,9 @@ void RecordingSession::enter_idle() {
 }
 
 void RecordingSession::on_format_changed() {
-    backend_ = settings_->is_mp4() ? mp4_ : gif_;
+    auto *backend = settings_->is_mp4() ? mp4_ : gif_;
+    if (backend == backend_) return;
+    backend_ = backend;
     if (settings_->is_mp4()) {
         capture_release_ = gif_->release();
     } else if (capture_release_.valid()) {

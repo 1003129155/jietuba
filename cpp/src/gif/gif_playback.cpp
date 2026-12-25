@@ -21,6 +21,8 @@
 namespace jietuba {
 namespace {
 QString tr_text(const char *text) { return i18n_tr(text, "GifRecorder"); }
+
+bool is_webp(const QString &path) { return path.endsWith(".webp", Qt::CaseInsensitive); }
 }
 
 GifPlayback::GifPlayback(const QRect &rect, FrameRecorder *recorder, RepositionFn reposition_fn, QObject *parent)
@@ -32,7 +34,8 @@ QLabel *GifPlayback::preview_label() const { return static_cast<QLabel *>(pictur
 
 CursorOverlay *GifPlayback::cursor_overlay() const { return static_cast<CursorOverlay *>(mouse_); }
 
-void GifPlayback::start_playback(bool show_cursor) {
+void GifPlayback::start_playback(bool show_cursor, gifrecorder::AnimationFormat format) {
+    format_ = format;
     auto &frames = recorder_->frames();
     log_info(T("切换到回放模式, {frame_count} 帧", {{"frame_count", static_cast<qlonglong>(frames.size())}}), "GIF");
 
@@ -159,11 +162,14 @@ void GifPlayback::save() {
     if (exporting() || !playback_toolbar_) return;
     auto &config = *get_tool_settings_manager();
     const QString stem = file_names::stem(config, file_names::Gif);
-    QString path = save_locations::direct_path(config, save_locations::Recording, stem, ".gif");
+    const QString ext = extension();
+    QString path = save_locations::direct_path(config, save_locations::Recording, stem, ext);
     if (path.isEmpty()) {
         const QPointer<GifPlayback> alive(this);
-        const QString suggested = QDir(save_locations::dialog_folder(config, save_locations::Recording)).filePath(stem + ".gif");
-        path = get_save_file_name(playback_toolbar_, tr_text("Save GIF"), suggested, tr_text("GIF animation (*.gif)")).first;
+        const QString suggested = QDir(save_locations::dialog_folder(config, save_locations::Recording)).filePath(stem + ext);
+        path = (is_webp(ext) ? get_save_file_name(playback_toolbar_, tr_text("Save WebP"), suggested, tr_text("WebP animation (*.webp)"))
+                             : get_save_file_name(playback_toolbar_, tr_text("Save GIF"), suggested, tr_text("GIF animation (*.gif)")))
+                   .first;
         if (!alive || !playback_toolbar_ || exporting()) return;
         if (path.isEmpty()) {
             log_debug(T("保存取消"), "GIF");
@@ -177,7 +183,7 @@ void GifPlayback::save() {
 
 void GifPlayback::copy() {
     if (exporting() || !playback_toolbar_) return;
-    const QString out = make_save_path();
+    const QString out = make_save_path(extension());
     log_info(T("复制 GIF → {out}", {{"out", out}}), "GIF");
     compose_and_export(out, true);
 }
@@ -205,6 +211,8 @@ void GifPlayback::compose_and_export(const QString &output_path, bool copy_to_cl
 
     // Cursor export parameters.
     ComposeOptions options;
+    // A name typed with the other suffix is that format.
+    options.format = is_webp(output_path) ? gifrecorder::AnimationFormat::WebP : gifrecorder::AnimationFormat::Gif;
     options.path = output_path;
     options.store = store;
     options.frame_start = trim_start;
@@ -252,14 +260,14 @@ void GifPlayback::compose_and_export(const QString &output_path, bool copy_to_cl
         }
         log_info(T("GIF 导出完成: {result}", {{"result", output_path}}), "GIF");
         // A saved file is named in a message: the window closes, and nothing else shows where it went.
-        if (copy_to_clipboard) copy_file(output_path, "image/gif");
+        if (copy_to_clipboard) copy_file(output_path, is_webp(output_path) ? "image/webp" : "image/gif");
         else tell_saved(output_path);
         end_export(true);
     });
     dialog->start(std::move(options), rect_.center());
 }
 
-QString GifPlayback::make_save_path() {
+QString GifPlayback::make_save_path(const QString &ext) {
     QString save_dir;
     try {
         save_dir = save_locations::folder(*get_tool_settings_manager(), save_locations::Recording);
@@ -268,6 +276,6 @@ QString GifPlayback::make_save_path() {
         save_dir = QDir(QDir::homePath()).filePath("Desktop");
     }
     QDir().mkpath(save_dir);
-    return save_locations::first_free_path(save_dir, file_names::stem(*get_tool_settings_manager(), file_names::Gif), ".gif");
+    return save_locations::first_free_path(save_dir, file_names::stem(*get_tool_settings_manager(), file_names::Gif), ext);
 }
 }

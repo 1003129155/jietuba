@@ -21,6 +21,8 @@ constexpr quint8 STATE_STOPPED = 3;
 
 class FrameDecoder;
 
+enum class AnimationFormat { Gif, WebP };
+
 // One RGBA32 cursor sprite.
 struct Sprite {
     QByteArray data;
@@ -36,7 +38,7 @@ struct CursorSprites {
     Sprite scroll_down;
 };
 
-// One frame's cursor in GIF coordinates: (x, y, press, scroll, burst_frame, burst_side).
+// One frame's cursor in output coordinates: (x, y, press, scroll, burst_frame, burst_side).
 struct CursorInfo {
     int x = 0, y = 0;
     int press = 0;
@@ -68,9 +70,9 @@ public:
     QByteArray get_frame_rgb(int index, int display_w = 0, int display_h = 0) const;
     std::unique_ptr<FrameDecoder> start_decoder(int display_w = 0, int display_h = 0, int prefetch = 4, int start_frame = 0) const;
     // progress(current, total) returning false cancels; failures and cancellation throw.
-    void export_gif(const QString &path, int width = 0, int height = 0, int repeat = 0, int frame_start = 0, int frame_end = 0,
-                    std::function<bool(size_t, size_t)> progress = {}, const CursorSprites *cursor_sprites = nullptr,
-                    const std::vector<std::optional<CursorInfo>> *cursor_infos = nullptr, std::optional<double> speed = std::nullopt) const;
+    void export_animation(AnimationFormat format, const QString &path, int width = 0, int height = 0, int repeat = 0, int frame_start = 0, int frame_end = 0,
+                          std::function<bool(size_t, size_t)> progress = {}, const CursorSprites *cursor_sprites = nullptr,
+                          const std::vector<std::optional<CursorInfo>> *cursor_infos = nullptr, std::optional<double> speed = std::nullopt) const;
     void cancel_export() const;
     void clear() const;
     JbFrameStore *handle() const { return handle_; }

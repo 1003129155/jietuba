@@ -6729,6 +6729,14 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <source>GIF animation (*.gif)</source>
         <translation>GIF 애니메이션 (*.gif)</translation>
     </message>
+    <message>
+        <source>Save WebP</source>
+        <translation>WebP 저장</translation>
+    </message>
+    <message>
+        <source>WebP animation (*.webp)</source>
+        <translation>WebP 애니메이션 (*.webp)</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>

@@ -6652,6 +6652,14 @@ Make sure gifrecorder is installed correctly.</translation>
         <source>GIF animation (*.gif)</source>
         <translation>GIF animation (*.gif)</translation>
     </message>
+    <message>
+        <source>Save WebP</source>
+        <translation>Save WebP</translation>
+    </message>
+    <message>
+        <source>WebP animation (*.webp)</source>
+        <translation>WebP animation (*.webp)</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>

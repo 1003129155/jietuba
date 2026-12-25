@@ -59,7 +59,7 @@ It is written in C++ (Qt6), with image processing, clipboard access, the PP-OCR 
 </td>
 <td width="50%" valign="top">
 <img width="100%" alt="GIF and MP4 recording" src="https://github.com/user-attachments/assets/284f09b1-24b2-4569-9bc7-278c3bcd34da" />
-<p><b>GIF / MP4 recording</b><br>Annotate while recording, then play back and trim; MP4 with custom frame rate and bitrate, system audio, microphone and the pointer.</p>
+<p><b>GIF / WebP / MP4 recording</b><br>Annotate while recording, then play back and trim. MP4 with custom frame rate and bitrate, system audio, microphone and the pointer.</p>
 </td>
 </tr>
 <tr>

@@ -44,15 +44,15 @@ struct GlobalPalette {
     quantizer: NeuQuant,
 }
 
-/// GIF 导出选项
-pub struct GifExportOptions {
+/// 动图导出选项
+pub struct ExportOptions {
     /// 输出路径
     pub path: String,
     /// 输出宽度 (0=原始)
     pub width: u32,
     /// 输出高度 (0=原始)
     pub height: u32,
-    /// GIF 重复次数: 0=无限循环
+    /// 重复次数: 0=无限循环
     pub repeat: u16,
     /// 起始帧索引（含，0 表示从头）
     pub frame_start: usize,
@@ -82,7 +82,7 @@ pub struct CursorSprites {
     pub scroll_down: Sprite,
 }
 
-/// 单帧的光标信息（已缩放到 GIF 坐标系）
+/// 单帧的光标信息（已缩放到输出坐标系）
 pub struct CursorInfo {
     pub x: i32,           // 光标左上角 X
     pub y: i32,           // 光标左上角 Y
@@ -98,17 +98,17 @@ pub struct CursorInfo {
 pub type ProgressCallback = Box<dyn Fn(usize, usize) -> bool + Send>;
 
 // 临时文件与目标同目录，只有完整写入后才用一次改名替换目标。
-struct PendingGif(PathBuf);
+pub(crate) struct PendingFile(PathBuf);
 
-impl PendingGif {
-    fn create(target: &Path) -> io::Result<(Self, File)> {
+impl PendingFile {
+    pub(crate) fn create(target: &Path) -> io::Result<(Self, File)> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         if target.file_name().is_none() {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         loop {
             let id = NEXT.fetch_add(1, Ordering::Relaxed);
-            let path = target.with_file_name(format!(".jietuba-gif-{}-{id}.tmp", std::process::id()));
+            let path = target.with_file_name(format!(".jietuba-anim-{}-{id}.tmp", std::process::id()));
             if path == target {
                 continue;
             }
@@ -120,14 +120,14 @@ impl PendingGif {
         }
     }
 
-    fn commit(mut self, target: &Path) -> io::Result<()> {
+    pub(crate) fn commit(mut self, target: &Path) -> io::Result<()> {
         fs::rename(&self.0, target)?;
         self.0.clear();
         Ok(())
     }
 }
 
-impl Drop for PendingGif {
+impl Drop for PendingFile {
     fn drop(&mut self) {
         if !self.0.as_os_str().is_empty() {
             let _ = fs::remove_file(&self.0);
@@ -139,6 +139,66 @@ fn finish_encoding<W: Write>(encoder: GifLowEncoder<W>) -> io::Result<()> {
     encoder.into_inner()?.flush()
 }
 
+/// 要导出的帧范围和输出尺寸
+pub(crate) struct ExportPlan {
+    /// 起始帧索引
+    pub start: usize,
+    /// 帧数，至少为 1
+    pub count: usize,
+    pub width: u32,
+    pub height: u32,
+    pub need_resize: bool,
+    /// 范围内每帧的时间戳（毫秒）
+    pub timestamps: Vec<u32>,
+}
+
+impl ExportPlan {
+    /// 同时清掉上一次导出留下的取消标志
+    pub(crate) fn new(store: &FrameStore, opts: &ExportOptions) -> Result<Self, String> {
+        let total_n = store.frame_count();
+        if total_n == 0 {
+            return Err("no frames to export".into());
+        }
+        let start = opts.frame_start.min(total_n - 1);
+        let end = if opts.frame_end == 0 { total_n - 1 } else { opts.frame_end.min(total_n - 1) };
+        let end = end.max(start);
+        let (src_w, src_h) = (store.width(), store.height());
+        let width = if opts.width > 0 { opts.width } else { src_w };
+        let height = if opts.height > 0 { opts.height } else { src_h };
+        store.set_cancel(false);
+        let timestamps = store.frame_timestamps();
+        if timestamps.len() <= end {
+            return Err(format!("timestamps count ({}) < required ({})", timestamps.len(), end + 1));
+        }
+        Ok(Self {
+            start,
+            count: end - start + 1,
+            width,
+            height,
+            need_resize: width != src_w || height != src_h,
+            timestamps: timestamps[start..=end].to_vec(),
+        })
+    }
+
+    /// 并行渲染范围内第 `from..to` 帧（解码、缩放、叠加光标），按顺序返回 RGBA
+    pub(crate) fn render(&self, store: &Arc<FrameStore>, opts: &ExportOptions, from: usize, to: usize) -> Result<Vec<Vec<u8>>, String> {
+        (from..to)
+            .into_par_iter()
+            .map(|i| {
+                render_frame_rgba(
+                    store,
+                    self.start + i,
+                    self.width,
+                    self.height,
+                    self.need_resize,
+                    opts.cursor_sprites.as_ref(),
+                    opts.cursor_infos.as_deref(),
+                )
+            })
+            .collect()
+    }
+}
+
 /// 导出 GIF
 ///
 /// 流水线步骤 (按 BATCH_SIZE 分批):
@@ -148,58 +208,26 @@ fn finish_encoding<W: Write>(encoder: GifLowEncoder<W>) -> io::Result<()> {
 /// 内存峰值 ≈ BATCH_SIZE × 单帧 RGBA，远小于全量解码。
 pub fn export_gif(
     store: &Arc<FrameStore>,
-    opts: &GifExportOptions,
+    opts: &ExportOptions,
     progress: Option<ProgressCallback>,
 ) -> Result<(), String> {
-    let total_n = store.frame_count();
-    if total_n == 0 {
-        return Err("no frames to export".into());
-    }
-
-    // 计算实际导出的帧范围 [start, end]（均含）
-    let start = opts.frame_start.min(total_n - 1);
-    let end = if opts.frame_end == 0 || opts.frame_end >= total_n {
-        total_n - 1
-    } else {
-        opts.frame_end.min(total_n - 1)
-    };
-    let end = end.max(start);
-    let n = end - start + 1; // 实际要导出的帧数
-
-    let src_w = store.width();
-    let src_h = store.height();
-    let dst_w = if opts.width > 0 { opts.width } else { src_w };
-    let dst_h = if opts.height > 0 { opts.height } else { src_h };
-    let need_resize = dst_w != src_w || dst_h != src_h;
-
-    // 重置取消标志
-    store.set_cancel(false);
-
-    // ── 预计算每帧延迟 (需要全部时间戳，但只是 u32 很小) ──
-    let timestamps = store.frame_timestamps();
-    if timestamps.len() <= end {
-        return Err(format!(
-            "timestamps count ({}) < required ({})",
-            timestamps.len(),
-            end + 1
-        ));
-    }
-
-    let delays_cs = frame_delays_cs(&timestamps[start..=end], opts.speed_multiplier);
+    let plan = ExportPlan::new(store, opts)?;
+    let (start, n, dst_w, dst_h) = (plan.start, plan.count, plan.width, plan.height);
+    let delays_cs = frame_delays(&plan.timestamps, opts.speed_multiplier, 10.0, MIN_DELAY_CS, u16::MAX as i64);
 
     let global_palette = build_global_palette(
         store,
         opts,
         start,
-        end,
+        start + n - 1,
         dst_w,
         dst_h,
-        need_resize,
+        plan.need_resize,
     )?;
 
     // ── gif crate 编码器（固定全局调色板 + 帧差分） ──
     let target = Path::new(&opts.path);
-    let (pending, file) = PendingGif::create(target).map_err(|e| format!("create file: {e}"))?;
+    let (pending, file) = PendingFile::create(target).map_err(|e| format!("create file: {e}"))?;
     let writer = BufWriter::with_capacity(256 * 1024, file); // 256KB 写缓冲
     let mut encoder = GifLowEncoder::new(
         writer,
@@ -226,40 +254,16 @@ pub fn export_gif(
         }
 
         let batch_end = (batch_start + BATCH_SIZE).min(n);
-        // 将批次内偏移量转换为真实帧索引
-        let indices: Vec<usize> = (batch_start..batch_end).map(|i| start + i).collect();
-
-        // 并行: clone_jpeg → decode → resize → RGBA → cursor blend
-        // sprites/infos 通过 Arc 共享，满足 par_iter 的 Send 要求
-        let batch_rgba: Vec<Result<(Vec<u8>, usize), String>> = indices
-            .par_iter()
-            .map(|&idx| {
-                render_frame_rgba(
-                    store,
-                    idx,
-                    dst_w,
-                    dst_h,
-                    need_resize,
-                    opts.cursor_sprites.as_ref(),
-                    opts.cursor_infos.as_deref(),
-                )
-                .map(|rgba| (rgba, idx))
-            })
-            .collect();
+        let batch = plan.render(store, opts, batch_start, batch_end)?;
 
         // 顺序: 帧差分 + GIF 编码（按原始顺序）
-        for r in batch_rgba {
-            let (rgba, idx) = match r {
-                Ok(f) => f,
-                Err(e) if e == "cancelled" => return Err("cancelled".into()),
-                Err(e) => return Err(e),
-            };
-
+        for (offset, rgba) in batch.into_iter().enumerate() {
+            let idx = batch_start + offset;
             if store.is_cancelled() {
                 return Err("cancelled".into());
             }
 
-            let delay_cs = delays_cs[idx - start];
+            let delay_cs = delays_cs[idx] as u16;
 
             if let Some(ref prev) = prev_rgba {
                 // ── 帧差分编码 ──
@@ -334,16 +338,16 @@ pub fn export_gif(
 /// GIF 延迟的下限（厘秒）：小于 2 的延迟会被多数播放器按 10 播放。
 const MIN_DELAY_CS: i64 = 2;
 
-/// 按每帧结束时刻的绝对时间换算成厘秒再求差，取整误差结转到下一帧，总时长不漂移。
-/// 末帧时长取平均帧间隔。间隔不足下限时按下限写，多出的时间从后面较长的间隔里扣回；
-/// 一直不足（输出帧率高于 50fps）时整体变慢。
-fn frame_delays_cs(timestamps: &[u32], speed_multiplier: f32) -> Vec<u16> {
+/// 按每帧结束时刻的绝对时间换算成 `unit_ms` 毫秒一格再求差，取整误差结转到下一帧，总时长不漂移。
+/// 末帧时长取平均帧间隔。间隔不足 `min` 格时按 `min` 写，多出的时间从后面较长的间隔里扣回；
+/// 一直不足时整体变慢。
+pub(crate) fn frame_delays(timestamps: &[u32], speed_multiplier: f32, unit_ms: f64, min: i64, max: i64) -> Vec<u32> {
     let n = timestamps.len();
     let base = timestamps[0];
     let speed = speed_multiplier.max(0.1) as f64;
     let span_ms = timestamps[n - 1].saturating_sub(base) as f64;
     let last_ms = if n > 1 { span_ms / (n - 1) as f64 } else { 100.0 };
-    let mut emitted_cs = 0i64;
+    let mut emitted = 0i64;
     (0..n)
         .map(|k| {
             let end_ms = if k + 1 < n {
@@ -351,10 +355,10 @@ fn frame_delays_cs(timestamps: &[u32], speed_multiplier: f32) -> Vec<u16> {
             } else {
                 span_ms + last_ms
             };
-            let target_cs = (end_ms / speed / 10.0).round() as i64;
-            let delay = (target_cs - emitted_cs).clamp(MIN_DELAY_CS, u16::MAX as i64);
-            emitted_cs += delay;
-            delay as u16
+            let target = (end_ms / speed / unit_ms).round() as i64;
+            let delay = (target - emitted).clamp(min, max);
+            emitted += delay;
+            delay as u32
         })
         .collect()
 }
@@ -426,7 +430,7 @@ fn render_frame_rgba(
 
 fn build_global_palette(
     store: &Arc<FrameStore>,
-    opts: &GifExportOptions,
+    opts: &ExportOptions,
     start: usize,
     end: usize,
     dst_w: u32,
@@ -664,7 +668,7 @@ mod tests {
         }
 
         let path = std::env::temp_dir().join(format!("jietuba_export_test_{}.gif", std::process::id()));
-        let opts = GifExportOptions {
+        let opts = ExportOptions {
             path: path.to_string_lossy().into_owned(),
             width: 0,
             height: 0,
@@ -743,7 +747,7 @@ mod tests {
         fs::create_dir(&dir).unwrap();
         let path = dir.join("existing.gif");
         fs::write(&path, b"original").unwrap();
-        let opts = GifExportOptions {
+        let opts = ExportOptions {
             path: path.to_string_lossy().into_owned(), width: 0, height: 0, repeat: 0,
             frame_start: 0, frame_end: 0, cursor_sprites: None, cursor_infos: None, speed_multiplier: 1.0,
         };
@@ -795,7 +799,7 @@ mod tests {
             "jietuba_delay_test_{}_{tag}.gif",
             std::process::id()
         ));
-        let opts = GifExportOptions {
+        let opts = ExportOptions {
             path: path.to_string_lossy().into_owned(),
             width: 0,
             height: 0,

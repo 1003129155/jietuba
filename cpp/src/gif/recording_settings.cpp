@@ -4,9 +4,15 @@
 #include <iterator>
 
 namespace jietuba {
+namespace {
+// In the order of RecordingFormat.
+constexpr const char *FORMATS[] = {"gif", "webp", "mp4"};
+}
+
 RecordingSettings::RecordingSettings(QObject *parent) : QObject(parent) {
     const auto *config = get_tool_settings_manager();
-    if (config->get_recording_format() == "mp4") format_ = RecordingFormat::Mp4;
+    const auto format = std::find(std::begin(FORMATS), std::end(FORMATS), config->get_recording_format());
+    if (format != std::end(FORMATS)) format_ = static_cast<RecordingFormat>(format - std::begin(FORMATS));
     for (const auto &fps : config->get_gif_fps_options().toList()) gif_fps_options_ << fps.toInt();
     // An older configuration may hold a value that is no longer offered.
     gif_fps_ = config->get_gif_fps();
@@ -25,7 +31,7 @@ RecordingOptions RecordingSettings::video() const {
 void RecordingSettings::set_format(RecordingFormat format) {
     if (format == format_) return;
     format_ = format;
-    get_tool_settings_manager()->set_recording_format(is_mp4() ? "mp4" : "gif");
+    get_tool_settings_manager()->set_recording_format(FORMATS[static_cast<int>(format)]);
     emit changed();
     emit format_changed();
 }

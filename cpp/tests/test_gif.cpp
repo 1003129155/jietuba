@@ -1576,7 +1576,8 @@ private slots:
         QTRY_VERIFY(active_gif_window().isNull());
     }
 
-    // A new recording starts at normal speed with the cursor shown, whatever the last playback was set to.
+    // A new recording starts at normal speed with the cursor shown, whatever the last playback was set to, and is saved in
+    // the format picked for it.
     void reRecordingExportsWithTheNewToolbarSettings() {
         auto *config = get_tool_settings_manager();
         config->set_app_setting("recording_format", "gif");
@@ -1613,19 +1614,23 @@ private slots:
         button_with_tooltip(playback, "重新录制")->click();
         QTRY_VERIFY(!visible_top_level<PlaybackToolbar>());
 
+        const auto restore_format = qScopeGuard([config] { config->set_app_setting("recording_format", "gif"); });
+        QVERIFY(pick_from_menu(button_with_tooltip(toolbar, "录制格式"), "WebP"));
         QElapsedTimer second;
         playback = record(second);
         QVERIFY(playback);
         const qint64 recorded = second.elapsed();
         QCOMPARE(speed_button(playback)->text(), QString("1.0x"));
         QVERIFY(button_with_tooltip(playback, "显示鼠标光标")->isChecked());
-        get_tool_settings_manager()->set_recording_save_location("ask");
-        const auto restore_location = qScopeGuard([] { get_tool_settings_manager()->set_recording_save_location("screenshot"); });
         QTemporaryDir out;
-        SaveDialogAnswer answer(out.path(), "again.gif");
+        const auto restore_folder = qScopeGuard([this, config] { config->set_screenshot_save_path(settings_dir_.path()); });
+        config->set_screenshot_save_path(out.path());
         button_with_tooltip(playback, "另存为")->click();
         QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 30000);
-        QImageReader reader(out.filePath("again.gif"));
+        const auto saved = QDir(out.path()).entryList(QDir::Files);
+        QCOMPARE(saved.size(), 1);
+        QImageReader reader(out.filePath(saved.first()));
+        QCOMPARE(reader.format(), "webp");
         QVERIFY2(reader.canRead(), qPrintable(reader.errorString()));
         int total_delay = 0;
         while (reader.canRead() && !reader.read().isNull()) total_delay += reader.nextImageDelay();

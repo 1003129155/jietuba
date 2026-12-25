@@ -7138,6 +7138,14 @@ Make sure gifrecorder is installed correctly.</source>
         <source>GIF animation (*.gif)</source>
         <translation>GIF 動畫 (*.gif)</translation>
     </message>
+    <message>
+        <source>Save WebP</source>
+        <translation>儲存 WebP</translation>
+    </message>
+    <message>
+        <source>WebP animation (*.webp)</source>
+        <translation>WebP 動畫 (*.webp)</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>

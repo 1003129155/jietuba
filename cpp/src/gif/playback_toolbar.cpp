@@ -176,7 +176,9 @@ PlaybackToolbar::PlaybackToolbar(Kind kind, QWidget *parent) : QWidget(parent), 
 
 void PlaybackToolbar::paintEvent(QPaintEvent *) { paint_rounded_panel(this); }
 
-void PlaybackToolbar::set_toolbar_side(bool below) { speed_label_->popup_below = below; }
+void PlaybackToolbar::set_toolbar_side(bool below) {
+    speed_label_->popup_below = below;
+}
 
 void PlaybackToolbar::set_button_icon(QPushButton *button, const QString &svg) {
     auto it = std::find_if(button_svgs_.begin(), button_svgs_.end(), [button](const auto &entry) { return entry.first == button; });

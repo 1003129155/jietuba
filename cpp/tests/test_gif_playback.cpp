@@ -15,11 +15,14 @@
 #include "ui/dialogs.h"
 #include "ui/toast.h"
 #include <QApplication>
+#include <QClipboard>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMimeData>
+#include <QPainter>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScopeGuard>
@@ -151,6 +154,108 @@ private slots:
         QVERIFY(!save({}));
         QCOMPARE(asked_in, dir.filePath("picked"));
         QCOMPARE(gifs("shots").size(), 1);
+    }
+
+    // Saved and copied as what it was recorded for, with nothing to pick afterwards; a name typed with the other suffix is
+    // that format.
+    void aRecordingIsSavedInTheFormatItWasMadeFor() {
+        using gifrecorder::AnimationFormat;
+        QTemporaryDir dir;
+        config_->set_screenshot_save_path(dir.path());
+        config_->set_recording_save_location("screenshot");
+        const auto restore = qScopeGuard([this] { config_->set_recording_save_location("screenshot"); });
+        QString suggested;
+        const auto finish = [&](AnimationFormat format, bool copied, const QString &typed) {
+            FrameRecorder recorder;
+            recorder.load_for_test(solid_store());
+            GifPlayback playback(QRect(100, 100, W + 2, H + 2), &recorder, [](QWidget *) {});
+            playback.start_playback(true, format);
+            auto *toolbar = playback.playback_toolbar();
+            for (const auto *button : toolbar->findChildren<QPushButton *>())
+                if (button->text() == "GIF" || button->text() == "WebP") return false;
+            QTimer picker;
+            QObject::connect(&picker, &QTimer::timeout, &picker, [&] {
+                auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+                auto *edit = dialog ? dialog->findChild<QLineEdit *>("fileNameEdit") : nullptr;
+                if (!edit || !dialog->isVisible()) return;
+                picker.stop();
+                suggested = edit->text();
+                edit->setText(typed);
+                static_cast<QDialog *>(dialog)->accept();
+            });
+            picker.start(20);
+            QSignalSpy closed(&playback, &PlaybackController::close_requested);
+            if (copied) emit toolbar->copy_requested();
+            else emit toolbar->save_requested();
+            const bool done = !closed.isEmpty() || closed.wait(10000);
+            playback.teardown();
+            return done;
+        };
+        const auto files = [&dir](const char *filter) { return QDir(dir.path()).entryInfoList({filter}, QDir::Files); };
+
+        QVERIFY(finish(AnimationFormat::Gif, false, {}));
+        QCOMPARE(files("*.gif").size(), 1);
+        QCOMPARE(files("*.webp").size(), 0);
+        QVERIFY(finish(AnimationFormat::WebP, false, {}));
+        QCOMPARE(files("*.webp").size(), 1);
+        QVERIFY(finish(AnimationFormat::WebP, true, {}));
+        QCOMPARE(files("*.webp").size(), 2);
+        QCOMPARE(files("*.gif").size(), 1);
+        QVERIFY(QApplication::clipboard()->mimeData()->hasFormat("image/webp"));
+
+        // An empty folder: the dialog asks before it replaces a file saved in the same second.
+        config_->set_screenshot_save_path(dir.filePath("asked"));
+        config_->set_recording_save_location("ask");
+        QVERIFY(finish(AnimationFormat::WebP, false, "typed.gif"));
+        QVERIFY2(suggested.endsWith(".webp"), qPrintable(suggested));
+        QCOMPARE(QImageReader(dir.filePath("asked/typed.gif")).format(), "gif");
+
+        QImageReader reader(files("jietuba*.webp").first().filePath());
+        QCOMPARE(reader.format(), "webp");
+        QCOMPARE(reader.imageCount(), 3);
+        QCOMPARE(reader.loopCount(), -1);
+        for (const auto &colour : COLORS) {
+            const auto frame = reader.read();
+            QCOMPARE(frame.size(), QSize(W, H));
+            QCOMPARE(reader.nextImageDelay(), 125);
+            QVERIFY2(near(frame.pixelColor(2, 2), colour), qPrintable(frame.pixelColor(2, 2).name()));
+        }
+    }
+
+    // Only what changed is written, so every picture is made of parts of several frames.
+    void anAnimatedWebpShowsTheRecordedPictures() {
+        constexpr int width = 150, height = 90, count = 20;
+        gifrecorder::FrameStore store(width, height, 10, 90);
+        for (int i = 0; i < count; ++i) {
+            QImage picture(width, height, QImage::Format_RGB888);
+            picture.fill(QColor(245, 245, 245));
+            QPainter painter(&picture);
+            for (int y = 6; y < height; y += 14) painter.fillRect(8, y, 100, 3, QColor(40, 40, 60));
+            painter.fillRect(10 + i * 6, 5 + i * 3, 21, 17, QColor(200, 70, 40));
+            painter.fillRect(130, 60, 12, 12, QColor(60, 120, 200 - i * 8));
+            painter.end();
+            QByteArray rgb;
+            for (int y = 0; y < height; ++y) rgb.append(reinterpret_cast<const char *>(picture.constScanLine(y)), width * 3);
+            QCOMPARE(jb_frame_store_push_rgb(store.handle(), reinterpret_cast<const uint8_t *>(rgb.constData()), size_t(rgb.size()), uint32_t(i * 100), nullptr, 0), 1);
+        }
+        QTemporaryDir dir;
+        const QString path = dir.filePath("moving.webp");
+        store.export_animation(gifrecorder::AnimationFormat::WebP, path);
+        QImageReader reader(path);
+        QCOMPARE(reader.imageCount(), count);
+        for (int i = 0; i < count; ++i) {
+            const auto shown = reader.read().convertToFormat(QImage::Format_RGB888);
+            QCOMPARE(shown.size(), QSize(width, height));
+            const auto stored = store.get_frame_rgb(i);
+            // By 8 x 8 blocks: a part left over from an older frame would stand out in one of them.
+            for (int top = 0; top + 8 <= height; top += 8)
+                for (int left = 0; left + 8 <= width; left += 8) {
+                    int difference = 0;
+                    for (int y = top; y < top + 8; ++y)
+                        for (int x = left * 3; x < (left + 8) * 3; ++x) difference += std::abs(shown.constScanLine(y)[x] - uchar(stored[(y * width) * 3 + x]));
+                    QVERIFY2(difference < 8 * 8 * 3 * 22, qPrintable(QString("frame %1 at %2,%3: %4").arg(i).arg(left).arg(top).arg(difference / 192.0)));
+                }
+        }
     }
 
     // Playback and the exported file start from the recording's cursor switch; changing it there is for this GIF only.

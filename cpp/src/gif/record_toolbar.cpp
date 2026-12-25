@@ -267,7 +267,8 @@ void RecordToolbar::build_ui() {
 
     // ── Left: recording control ──
     // In the order of RecordingFormat.
-    mode_btn_ = new ClickMenuButton({{"GIF", static_cast<int>(RecordingFormat::Gif)}, {"MP4", static_cast<int>(RecordingFormat::Mp4)}}, static_cast<int>(settings_->format()));
+    mode_btn_ = new ClickMenuButton({{"GIF", static_cast<int>(RecordingFormat::Gif)}, {"WebP", static_cast<int>(RecordingFormat::WebP)}, {"MP4", static_cast<int>(RecordingFormat::Mp4)}},
+                                    static_cast<int>(settings_->format()));
     mode_btn_->setToolTip(tr_text("录制格式"));
     connect(mode_btn_, &ClickMenuButton::option_selected, this, [this](const QVariant &value) { settings_->set_format(static_cast<RecordingFormat>(value.toInt())); });
     layout->addWidget(mode_btn_);

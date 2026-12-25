@@ -182,9 +182,13 @@ int32_t jb_frame_store_push_rgb(const JbFrameStore *store, const uint8_t *rgb, s
 bool jb_frame_store_get_frame_rgb(const JbFrameStore *store, size_t index, uint32_t display_w, uint32_t display_h, uint8_t **out, size_t *out_len, char *error,
                                   size_t error_len);
 JbFrameDecoder *jb_frame_store_start_decoder(const JbFrameStore *store, uint32_t display_w, uint32_t display_h, size_t prefetch, size_t start_frame);
-bool jb_frame_store_export_gif(const JbFrameStore *store, const char *path, uint32_t width, uint32_t height, uint16_t repeat, size_t frame_start, size_t frame_end,
-                               JbProgressCallback progress, void *progress_user, const JbCursorSprites *sprites, const JbCursorInfo *infos, size_t info_count,
-                               float speed, char *error, size_t error_len);
+typedef void (*JbByteSink)(void *sink, const uint8_t *data, size_t len);
+// Compresses RGBA32 pixels into a WebP file and hands it to write(sink, ...); called from several threads at once.
+typedef bool (*JbPictureEncoder)(const uint8_t *rgba, uint32_t width, uint32_t height, bool opaque, JbByteSink write, void *sink);
+// A GIF, or an animated WebP when webp_encoder is given.
+bool jb_frame_store_export_animation(const JbFrameStore *store, const char *path, JbPictureEncoder webp_encoder, uint32_t width, uint32_t height, uint16_t repeat,
+                                     size_t frame_start, size_t frame_end, JbProgressCallback progress, void *progress_user, const JbCursorSprites *sprites,
+                                     const JbCursorInfo *infos, size_t info_count, float speed, char *error, size_t error_len);
 void jb_frame_store_cancel_export(const JbFrameStore *store);
 void jb_frame_store_clear(const JbFrameStore *store);
 void jb_frame_decoder_free(JbFrameDecoder *decoder);

@@ -205,6 +205,7 @@ SETTING(screenshot_watermark_last_on, "app/screenshot_watermark_last_on", bool, 
 SETTING(screenshot_watermark_time_format, "app/screenshot_watermark_time_format", QString, "yyyy-MM-dd HH:mm:ss", Internal, Own, Gen)
 SETTING(shift_line_angle, "app/shift_line_angle", int, 15, Import, Own, Own)
 SETTING(gif_fps, "gif/fps", int, 10, Internal, Gen, Gen)
+// "gif", "webp" or "mp4".
 SETTING(recording_format, "app/recording_format", QString, "gif", Internal, Gen, Gen)
 SETTING(recording_delay, "app/recording_delay", int, 0, Internal, Gen, Gen)
 SETTING(video_record_fps, "app/video_record_fps", int, 30, Internal, Gen, Gen)

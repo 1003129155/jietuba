@@ -6740,6 +6740,14 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <source>GIF animation (*.gif)</source>
         <translation>GIF アニメーション (*.gif)</translation>
     </message>
+    <message>
+        <source>Save WebP</source>
+        <translation>WebP を保存</translation>
+    </message>
+    <message>
+        <source>WebP animation (*.webp)</source>
+        <translation>WebP アニメーション (*.webp)</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>

@@ -11,16 +11,17 @@
 #include <variant>
 #include <vector>
 
-// GIF composition with a progress overlay. FrameStore::export_gif decodes, scales,
+// Composes a GIF or an animated WebP with a progress overlay. FrameStore::export_animation decodes, scales,
 // overlays the cursor and encodes in parallel natively, reporting progress by callback.
 namespace jietuba {
 class WaitBar;
 constexpr int DEFAULT_GIF_WIDTH = 0;
 
-// A file path, the GIF bytes, or nothing (cancelled or failed).
+// A file path, the file's bytes, or nothing (cancelled or failed).
 using ComposeResult = std::variant<std::monostate, QString, QByteArray>;
 
 struct ComposeOptions {
+    gifrecorder::AnimationFormat format = gifrecorder::AnimationFormat::Gif;
     std::optional<QString> path;
     std::shared_ptr<gifrecorder::FrameStore> store;
     int gif_width = DEFAULT_GIF_WIDTH;
