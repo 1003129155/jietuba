@@ -74,6 +74,8 @@
     </array>
     <key>NSScreenCaptureUsageDescription</key>
     <string>jietuba needs to record the screen to take screenshots and screen recordings.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>jietuba needs the microphone to record your voice in screen recordings.</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
 </dict>

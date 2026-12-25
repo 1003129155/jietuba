@@ -115,7 +115,7 @@ endif()
 file(GLOB_RECURSE JIETUBA_NATIVE_INPUTS CONFIGURE_DEPENDS
     native/src/*.rs native/Cargo.toml native/Cargo.lock native/*/src/*.rs native/*/Cargo.toml)
 # Crate by crate: a glob over the whole of rust_libs would also walk its target directory.
-foreach(crate longstitch gifrecorder video_recorder screen_source hdrcapture ppocr_rust pyclipboard smart_erase)
+foreach(crate longstitch gifrecorder video_recorder sound_mixer screen_source hdrcapture ppocr_rust pyclipboard smart_erase)
     file(GLOB_RECURSE crate_inputs CONFIGURE_DEPENDS
         ${JIETUBA_RUST_LIBS}/${crate}/src/*.rs ${JIETUBA_RUST_LIBS}/${crate}/*.toml ${JIETUBA_RUST_LIBS}/${crate}/build.rs)
     list(APPEND JIETUBA_NATIVE_INPUTS ${crate_inputs})
@@ -147,6 +147,7 @@ if(WIN32)
 elseif(APPLE)
     target_link_libraries(jietuba_lib PUBLIC "-framework AppKit" "-framework CoreGraphics" "-framework Foundation" "-framework CoreFoundation"
         "-framework ScreenCaptureKit" "-framework Carbon" "-framework ApplicationServices" "-framework AVFoundation"
+        "-framework AudioToolbox" "-framework CoreAudio"
         "-framework CoreMedia" "-framework CoreVideo" "-framework VideoToolbox" "-framework IOKit"
         "-framework ServiceManagement" "-framework UniformTypeIdentifiers" iconv objc)
 endif()

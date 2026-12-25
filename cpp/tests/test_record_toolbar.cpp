@@ -119,7 +119,7 @@ private slots:
         QVERIFY(dialog);
         QStringList texts;
         for (auto *label : dialog->findChildren<QLabel *>()) texts << label->text();
-        QVERIFY2(texts.join('\n').contains(u("Windows 不允许使用麦克风")), qPrintable(texts.join('\n')));
+        QVERIFY2(texts.join('\n').contains(u(ON_MAC ? "macOS 不允许 jietuba 使用麦克风" : "Windows 不允许使用麦克风")), qPrintable(texts.join('\n')));
         dialog->close();
     }
 

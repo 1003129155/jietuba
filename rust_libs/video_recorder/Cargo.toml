@@ -11,6 +11,7 @@ publish = false
 # HDR 屏上 GDI 会截断超出桌面白的内容；DXGI 路径经它在 GPU 上转成 sRGB
 hdrcapture = { path = "../hdrcapture" }
 screen_source = { path = "../screen_source" }
+sound_mixer = { path = "../sound_mixer" }
 # implement 宏展开后直接引用这个包
 windows-core = "0.62.2"
 windows = { version = "0.62.2", features = [

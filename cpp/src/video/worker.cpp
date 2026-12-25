@@ -170,9 +170,23 @@ private:
 #else
 class Recorder : public MacRecorder {
 public:
-    explicit Recorder(const Arguments &args)
-        : MacRecorder({args.output, QRect(checked<int>(args.left), checked<int>(args.top), checked<int>(args.width), checked<int>(args.height)), checked<int>(args.fps),
-                       checked<int>(args.bitrate), args.audio == "system", args.encoder == "auto", args.cursor == "on", getppid()}) {}
+    explicit Recorder(const Arguments &args) : MacRecorder(options_of(args)) {}
+private:
+    static MacRecorderOptions options_of(const Arguments &args) {
+        MacRecorderOptions options;
+        options.output = args.output;
+        options.region = QRect(checked<int>(args.left), checked<int>(args.top), checked<int>(args.width), checked<int>(args.height));
+        options.fps = checked<int>(args.fps);
+        options.bitrate = checked<int>(args.bitrate);
+        options.sound = args.audio == "system";
+        options.sound_gain = args.system_volume / 100.0F;
+        options.microphone_gain = args.microphone_volume / 100.0F;
+        if (!args.microphone.empty()) options.microphone = {args.microphone, args.microphone_name};
+        options.hardware = args.encoder == "auto";
+        options.pointer = args.cursor == "on";
+        options.program = getppid();
+        return options;
+    }
 };
 #endif
 

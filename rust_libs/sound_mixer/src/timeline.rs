@@ -3,7 +3,6 @@
 use std::collections::VecDeque;
 
 use super::AUDIO_RATE;
-use crate::diagnostic::diagnostic;
 
 const MS: f64 = AUDIO_RATE as f64 / 1000.0;
 /// 偏差超过它才可能是断开。
@@ -61,7 +60,7 @@ pub struct Timeline {
 }
 
 impl Timeline {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self { buffer: VecDeque::new(), cursor: 0, next: None, drifts: VecDeque::with_capacity(WINDOW + 1), strays: 0,
             distrusted: 0, by_arrival: false, correcting: 0, since_correction: 0, stretched: Vec::new(), counts: Counts::default() }
     }
@@ -103,7 +102,7 @@ impl Timeline {
         if !self.by_arrival {
             self.distrusted = if trusted.is_some() { 0 } else { self.distrusted + 1 };
             if self.distrusted >= CONFIRM {
-                diagnostic("audio_timestamps_ignored", &format!("begin={begin:?}, arrived={arrived}"));
+                eprintln!("audio_timestamps_ignored: begin={begin:?}, arrived={arrived}");
                 self.by_arrival = true;
                 self.drifts.clear();
             }

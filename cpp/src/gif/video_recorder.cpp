@@ -1,4 +1,5 @@
 #include "gif/video_recorder.h"
+#include "core/constants.h"
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "settings/tool_settings.h"
@@ -54,7 +55,8 @@ QString failure_message(const QString &code, const QString &detail) {
         {"audio_format", "当前播放设备的音频格式不受支持，请在 Windows 声音设置中选择立体声格式，或关闭系统声音后重试。"},
         {"audio", "系统声音录制失败，请检查播放设备，或关闭系统声音后重试。"},
         {"microphone_missing", "找不到麦克风，请连接麦克风或改选其他麦克风后重试。"},
-        {"microphone_denied", "Windows 不允许使用麦克风。请打开 Windows 设置的「隐私和安全性 > 麦克风」，允许桌面应用访问麦克风后重试。"},
+        {"microphone_denied", ON_MAC ? "macOS 不允许 jietuba 使用麦克风。请在系统设置里打开「隐私与安全性 > 麦克风」，打开 jietuba 的开关后重试。"
+                                     : "Windows 不允许使用麦克风。请打开 Windows 设置的「隐私和安全性 > 麦克风」，允许桌面应用访问麦克风后重试。"},
         {"microphone_busy", "麦克风正被其他程序独占，请关闭那个程序后重试。"},
         {"microphone", "无法打开麦克风，请重新连接或改选其他麦克风后重试。"},
         {"encoding", "视频编码失败，请尝试降低分辨率或帧率，或在设置里关闭硬件编码后重试。"},

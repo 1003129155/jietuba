@@ -1,2 +1,3 @@
 NSScreenCaptureUsageDescription = "截图吧需要录制屏幕，才能截图和录屏。";
 NSLocalNetworkUsageDescription = "截图吧会连接你在局域网里设置的翻译服务和存储服务。";
+NSMicrophoneUsageDescription = "截图吧需要使用麦克风，才能在录屏时录下你的声音。";

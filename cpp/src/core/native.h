@@ -307,6 +307,26 @@ void jb_clipboard_set_history_limit(const JbClipboard *clipboard, int64_t limit)
 int64_t jb_clipboard_history_limit(const JbClipboard *clipboard);
 void jb_clipboard_set_record_private(const JbClipboard *clipboard, bool on);
 #ifdef __APPLE__
+// The sounds of a recording on one 48 kHz timeline; positions are its frames, with the pauses.
+typedef struct JbSoundMixer JbSoundMixer;
+// One lane for each volume; 1 leaves a sound as it is.
+JbSoundMixer *jb_sound_mixer_new(const float *gains, size_t count);
+void jb_sound_mixer_free(JbSoundMixer *mixer);
+// Interleaved stereo. begin is where the device says it belongs, NaN when it does not say; arrived goes by its arrival.
+// reopened: nothing ties it to what came before.
+void jb_sound_mixer_place(JbSoundMixer *mixer, size_t lane, const float *pcm, size_t frames, double begin, double arrived, bool reopened);
+void jb_sound_mixer_pause(JbSoundMixer *mixer, int64_t at);
+void jb_sound_mixer_resume(JbSoundMixer *mixer, int64_t at);
+// Whether the lane has all the sound a recording that ends at end needs.
+bool jb_sound_mixer_complete(const JbSoundMixer *mixer, size_t lane, int64_t end);
+// The next sound before until, up to JB_SOUND_CHUNK frames of interleaved stereo; start is its first frame without the
+// pauses. Returns its frames, 0 when there is none left.
+#define JB_SOUND_CHUNK 960
+size_t jb_sound_mixer_next(JbSoundMixer *mixer, int64_t until, int16_t *pcm, int64_t *start);
+// What happened to a lane's sound, as JSON fields for the log.
+void jb_sound_mixer_counts(const JbSoundMixer *mixer, size_t lane, char *text, size_t text_len);
+#endif
+#ifdef __APPLE__
 bool jb_pasteboard_begin_turn();
 void jb_pasteboard_end_turn();
 #endif

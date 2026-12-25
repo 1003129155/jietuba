@@ -151,10 +151,13 @@ step "Sign ($IDENTITY)"
 xattr -cr "$APP"
 options=(--force --sign "$IDENTITY")
 runtime=()
+entitlements=()
 case $IDENTITY in
     "Developer ID Application"*)
         options+=(--timestamp)
-        runtime=(--options runtime) ;;
+        runtime=(--options runtime)
+        # Without it the hardened runtime keeps the microphone from the program.
+        entitlements=(--entitlements "$CPP/resources/macos/entitlements.plist") ;;
     *) options+=(--timestamp=none) ;;
 esac
 # Inside out: a bundle's signature covers the signatures within it.
@@ -163,7 +166,7 @@ for f in "$CONTENTS"/Frameworks/*.framework; do codesign "${options[@]}" "$f"; d
 for f in "$CONTENTS"/Helpers/*; do
     if [ -f "$f" ]; then codesign "${options[@]}" ${runtime[@]+"${runtime[@]}"} "$f"; fi
 done
-codesign "${options[@]}" ${runtime[@]+"${runtime[@]}"} "$APP"
+codesign "${options[@]}" ${runtime[@]+"${runtime[@]}"} ${entitlements[@]+"${entitlements[@]}"} "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 
 step "Check the binaries"

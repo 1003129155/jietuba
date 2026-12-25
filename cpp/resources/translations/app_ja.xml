@@ -7168,6 +7168,10 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>Windows でマイクの使用が許可されていません。Windows の設定の「プライバシーとセキュリティ &gt; マイク」で、デスクトップ アプリのアクセスを許可して再試行してください。</translation>
     </message>
     <message>
+        <source>macOS 不允许 jietuba 使用麦克风。请在系统设置里打开「隐私与安全性 &gt; 麦克风」，打开 jietuba 的开关后重试。</source>
+        <translation>macOS でマイクの使用が許可されていません。システム設定の「プライバシーとセキュリティ &gt; マイク」で jietuba をオンにして、再試行してください。</translation>
+    </message>
+    <message>
         <source>麦克风正被其他程序独占，请关闭那个程序后重试。</source>
         <translation>マイクは別のアプリが占有しています。そのアプリを終了して再試行してください。</translation>
     </message>

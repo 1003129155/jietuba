@@ -7155,6 +7155,10 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>Windows 不允许使用麦克风。请打开 Windows 设置的「隐私和安全性 &gt; 麦克风」，允许桌面应用访问麦克风后重试。</translation>
     </message>
     <message>
+        <source>macOS 不允许 jietuba 使用麦克风。请在系统设置里打开「隐私与安全性 &gt; 麦克风」，打开 jietuba 的开关后重试。</source>
+        <translation>macOS 不允许 jietuba 使用麦克风。请在系统设置里打开「隐私与安全性 &gt; 麦克风」，打开 jietuba 的开关后重试。</translation>
+    </message>
+    <message>
         <source>麦克风正被其他程序独占，请关闭那个程序后重试。</source>
         <translation>麦克风正被其他程序独占，请关闭那个程序后重试。</translation>
     </message>

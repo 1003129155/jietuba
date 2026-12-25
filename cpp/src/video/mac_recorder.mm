@@ -1,5 +1,6 @@
 #include "video/mac_recorder.h"
 #include "capture/mac_screen_stream.h"
+#include "video/mac_sound.h"
 #include "video/worker.h"
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -8,7 +9,6 @@
 #include <chrono>
 #include <cstring>
 #include <fcntl.h>
-#include <mutex>
 #include <optional>
 #include <pthread.h>
 #include <thread>
@@ -71,7 +71,7 @@ private:
     throw WorkerError(full ? "disk_full" : "encoding", error.description.UTF8String ?: "The video writer stopped");
 }
 
-// Pictures come from one thread and sound from another; the times count from the start of the video.
+// The times count from the start of the video.
 class Writer {
 public:
     Writer(const MacRecorderOptions &options, QSize size) {
@@ -101,17 +101,27 @@ public:
         pictures_.expectsMediaDataInRealTime = YES;
         adaptor_ = [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:pictures_ sourcePixelBufferAttributes:nil];
         [writer_ addInput:pictures_];
-        if (options.sound) {
+        if (options.sound || options.microphone) {
             NSDictionary *audio = @{AVFormatIDKey: @(kAudioFormatMPEG4AAC), AVSampleRateKey: @48000, AVNumberOfChannelsKey: @2, AVEncoderBitRateKey: @192000};
             sound_ = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio outputSettings:audio];
             sound_.expectsMediaDataInRealTime = YES;
             [writer_ addInput:sound_];
+            AudioStreamBasicDescription pcm{};
+            pcm.mSampleRate = mac::MicrophoneSource::RATE;
+            pcm.mFormatID = kAudioFormatLinearPCM;
+            pcm.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked;
+            pcm.mBitsPerChannel = 16;
+            pcm.mChannelsPerFrame = 2;
+            pcm.mFramesPerPacket = 1;
+            pcm.mBytesPerFrame = pcm.mBytesPerPacket = 4;
+            CMAudioFormatDescriptionCreate(nullptr, &pcm, 0, nullptr, 0, nullptr, nullptr, &sound_format_);
         }
         if (![writer_ startWriting]) writer_failed(writer_.error);
         [writer_ startSessionAtSourceTime:kCMTimeZero];
     }
     ~Writer() {
         if (writer_.status == AVAssetWriterStatusWriting) [writer_ cancelWriting];
+        if (sound_format_) CFRelease(sound_format_);
     }
     Writer(const Writer &) = delete;
     Writer &operator=(const Writer &) = delete;
@@ -123,18 +133,19 @@ public:
         if (![adaptor_ appendPixelBuffer:picture withPresentationTime:at]) writer_failed(writer_.error);
         return true;
     }
-    void add_sound(CMSampleBufferRef sound, CMTime at) {
-        // Sound that overlaps what is there would push everything after it back; the clock's own jitter stays well below this.
-        if (CMTimeCompare(CMTimeAdd(at, CMTimeMake(1, 100)), sound_end_) < 0) return;
-        if (writer_.status != AVAssetWriterStatusWriting || !sound_.readyForMoreMediaData) return;
-        // One entry stands for every sample.
-        CMSampleTimingInfo timing{};
-        if (CMSampleBufferGetSampleTimingInfo(sound, 0, &timing) != noErr) return;
-        timing.presentationTimeStamp = at;
-        CMSampleBufferRef moved = nullptr;
-        if (CMSampleBufferCreateCopyWithNewTiming(nullptr, sound, 1, &timing, &moved) != noErr) return;
-        if ([sound_ appendSampleBuffer:moved]) sound_end_ = CMTimeAdd(at, CMSampleBufferGetDuration(sound));
-        CFRelease(moved);
+    // False without a sound track, or while the encoder is still busy with earlier sound.
+    bool takes_sound() const { return writer_.status == AVAssetWriterStatusWriting && sound_.readyForMoreMediaData; }
+    void add_sound(const MacSound::Chunk &sound) {
+        const size_t bytes = sound.samples.size() * sizeof(int16_t);
+        CMBlockBufferRef block = nullptr;
+        CMSampleBufferRef sample = nullptr;
+        if (CMBlockBufferCreateWithMemoryBlock(nullptr, nullptr, bytes, nullptr, nullptr, 0, bytes, kCMBlockBufferAssureMemoryNowFlag, &block) == noErr
+            && CMBlockBufferReplaceDataBytes(sound.samples.data(), block, 0, bytes) == noErr
+            && CMAudioSampleBufferCreateReadyWithPacketDescriptions(nullptr, block, sound_format_, sound.frames(), CMTimeMake(sound.start, mac::MicrophoneSource::RATE), nullptr, &sample) == noErr)
+            // A failure shows with the next picture.
+            [sound_ appendSampleBuffer:sample];
+        if (sample) CFRelease(sample);
+        if (block) CFRelease(block);
     }
     // The last picture lasts until the end. No sound may be added from now on.
     void finish(CMTime end) {
@@ -151,31 +162,27 @@ private:
     AVAssetWriter *writer_ = nil;
     AVAssetWriterInput *pictures_ = nil, *sound_ = nil;
     AVAssetWriterInputPixelBufferAdaptor *adaptor_ = nil;
-    CMTime sound_end_ = kCMTimeZero;
+    CMAudioFormatDescriptionRef sound_format_ = nullptr;
 };
 
-CMTime host_now() { return CMClockGetTime(CMClockGetHostTimeClock()); }
+CMTime clock_now() { return CMClockGetTime(CMClockGetHostTimeClock()); }
+
+int64_t nanoseconds(CMTime time) { return CMTimeConvertScale(time, NSEC_PER_SEC, kCMTimeRoundingMethod_Default).value; }
 
 // The time recorded so far: from the start to now without the pauses.
 class Timeline {
 public:
-    void start(CMTime now) { start_ = resumed_ = now; }
+    void start(CMTime now) { start_ = now; }
     bool paused() const { return paused_since_.has_value(); }
     void pause(CMTime now) { paused_since_ = now; }
     void resume(CMTime now) {
         left_out_ = CMTimeAdd(left_out_, CMTimeSubtract(now, *paused_since_));
         paused_since_.reset();
-        resumed_ = now;
     }
-    CMTime elapsed(CMTime now) const { return CMTimeSubtract(CMTimeSubtract(paused_since_.value_or(now), *start_), left_out_); }
-    // Where sound heard at that moment belongs; nullopt before the start and during a pause.
-    std::optional<CMTime> place(CMTime heard) const {
-        if (!start_ || CMTimeCompare(heard, resumed_) < 0 || (paused_since_ && CMTimeCompare(heard, *paused_since_) >= 0)) return std::nullopt;
-        return CMTimeSubtract(CMTimeSubtract(heard, *start_), left_out_);
-    }
+    CMTime elapsed(CMTime now) const { return CMTimeSubtract(CMTimeSubtract(paused_since_.value_or(now), start_), left_out_); }
 private:
-    std::optional<CMTime> start_, paused_since_;
-    CMTime left_out_ = kCMTimeZero, resumed_ = kCMTimeZero;
+    CMTime start_ = kCMTimeZero, left_out_ = kCMTimeZero;
+    std::optional<CMTime> paused_since_;
 };
 
 void validate(const MacRecorderOptions &options) {
@@ -203,16 +210,8 @@ void MacRecorder::run(const Listener &listener) {
         if (stopped_) return emit_event("cancelled", so_far.json());
         OutputFile output(options_.output);
 
-        // Guards the timeline and the writer against the thread the sound comes on.
-        std::mutex mutex;
-        Timeline timeline;
-        std::optional<Writer> writer;
-        bool sound_over = false;
-        const auto hear = [&](CMSampleBufferRef sound) {
-            const std::lock_guard lock(mutex);
-            if (!writer || sound_over) return;
-            if (const auto at = timeline.place(CMSampleBufferGetPresentationTimeStamp(sound))) writer->add_sound(sound, *at);
-        };
+        std::optional<MacSound> sound;
+        if (options_.sound || options_.microphone) sound.emplace(MacSoundOptions{options_.sound, options_.sound_gain, options_.microphone_gain, options_.microphone});
         mac::StreamSettings settings;
         settings.region = options_.region;
         settings.sized = [this](QSize dense) { return video_size(dense, options_.hardware); };
@@ -222,34 +221,52 @@ void MacRecorder::run(const Listener &listener) {
         settings.program = options_.program;
         std::optional<mac::ScreenStream> stream;
         try {
-            stream.emplace(settings, options_.sound ? std::function<void(CMSampleBufferRef)>(hear) : nullptr);
+            stream.emplace(settings, options_.sound ? [&sound](CMSampleBufferRef heard) { sound->hear(heard); } : std::function<void(CMSampleBufferRef)>());
         } catch (const std::exception &error) {
             throw WorkerError("capture", error.what());
         }
         if (stopped_) return emit_event("cancelled", so_far.json());
 
-        const auto finish = [&] {
-            const std::lock_guard lock(mutex);
-            sound_over = true;
+        Timeline timeline;
+        std::optional<Writer> writer;
+        const auto finish = [&](CMTime end) {
+            if (sound) {
+                sound->collect(nanoseconds(end));
+                // The encoder may need a moment for the rest.
+                for (int waits = 0; waits < 200;) {
+                    if (!writer->takes_sound()) {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                        ++waits;
+                    } else if (const auto chunk = sound->before(nanoseconds(end))) writer->add_sound(*chunk);
+                    else break;
+                }
+                sound->log();
+            }
             writer->finish(so_far.elapsed);
         };
         try {
-            {
-                const std::lock_guard lock(mutex);
-                writer.emplace(options_, stream->size());
-                timeline.start(host_now());
-            }
+            writer.emplace(options_, stream->size());
+            const CMTime start = clock_now();
+            timeline.start(start);
+            if (sound) sound->start(nanoseconds(start));
             emit_event("ready", {{"width", stream->size().width()}, {"height", stream->size().height()}, {"fps", options_.fps}, {"bitrate", options_.bitrate},
                                  {"audio", options_.sound ? "system" : "none"}});
             qint64 next = 0, next_progress = 0;
             while (!stopped_) {
                 @autoreleasepool {
-                    const CMTime now = host_now();
-                    if (const bool wanted = paused_; wanted != timeline.paused()) {
-                        {
-                            const std::lock_guard lock(mutex);
-                            wanted ? timeline.pause(now) : timeline.resume(now);
+                    const CMTime now = clock_now();
+                    if (sound) {
+                        while (writer->takes_sound()) {
+                            const auto chunk = sound->next(nanoseconds(now));
+                            if (!chunk) break;
+                            writer->add_sound(*chunk);
                         }
+                        if (const auto microphone = sound->microphone(nanoseconds(now)))
+                            emit_event("microphone", {{"level", microphone->level}, {"connected", microphone->connected}, {"lost_ms", static_cast<qint64>(microphone->lost_ms)}});
+                    }
+                    if (const bool wanted = paused_; wanted != timeline.paused()) {
+                        wanted ? timeline.pause(now) : timeline.resume(now);
+                        if (sound) wanted ? sound->pause(nanoseconds(now)) : sound->resume(nanoseconds(now));
                         so_far.elapsed = timeline.elapsed(now);
                         emit_event(wanted ? "paused" : "resumed", so_far.json());
                     }
@@ -284,16 +301,17 @@ void MacRecorder::run(const Listener &listener) {
                     }
                 }
             }
-            so_far.elapsed = timeline.elapsed(host_now());
+            const CMTime end = clock_now();
+            so_far.elapsed = timeline.elapsed(end);
             if (cancelled_ || so_far.frames == 0) return emit_event("cancelled", so_far.json());
-            // Sound arrives a little after it was heard.
-            if (options_.sound && !timeline.paused()) std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            finish();
+            finish(end);
         } catch (const std::exception &) {
             // What was recorded until then stays when it can be played.
             if (writer && so_far.frames > 0 && !cancelled_) {
                 try {
-                    finish();
+                    const CMTime end = clock_now();
+                    so_far.elapsed = timeline.elapsed(end);
+                    finish(end);
                     output.keep();
                 } catch (const std::exception &) {
                 }
