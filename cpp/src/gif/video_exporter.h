@@ -31,7 +31,7 @@ public:
     // worker_command is an injection point for automated tests.
     explicit VideoExporter(QObject *parent = nullptr, QStringList worker_command = {});
     // Exactly one of completed, cancelled and failed follows, unless this is deleted first.
-    // Only completed leaves an output file; a crash may leave an unfinished one.
+    // Only completed leaves an output file; a process that crashes or is killed may leave an unfinished one.
     void start(const VideoExport &task);
     // completed no longer follows, even if the file was just finished.
     void cancel();

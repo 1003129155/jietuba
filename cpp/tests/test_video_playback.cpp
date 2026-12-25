@@ -63,6 +63,7 @@ VideoExport half_second(const QString &output) {
 // A worker that misbehaves as told.
 int fake_worker(const std::string &how, const std::string &task) {
     if (how == "crash") return 3;
+    if (how == "deaf") Sleep(INFINITE);
     if (how == "full") {
         std::cout << "{\"event\":\"error\",\"data\":{\"code\":\"disk_full\"}}\n" << std::flush;
         return 0;
@@ -368,6 +369,16 @@ private slots:
         exporter.start(half_second(output));
         QTRY_COMPARE_WITH_TIMEOUT(progress.count(), 2, 10000);
         QVERIFY(exporter.active());
+    }
+
+    void cancellingAProcessThatDoesNotAnswerIsNoFailure() {
+        VideoExporter exporter(nullptr, own_worker("--fake-worker=deaf"));
+        QSignalSpy cancelled(&exporter, &VideoExporter::cancelled), failed(&exporter, &VideoExporter::failed);
+        exporter.start(half_second("somewhere.mp4"));
+        exporter.cancel();
+        QTRY_COMPARE_WITH_TIMEOUT(cancelled.count() + failed.count(), 1, WorkerLink::GRACE + 10000);
+        QCOMPARE(failed.count(), 0);
+        QVERIFY(!exporter.active());
     }
 
     void anExportNeverReplacesAFile() {

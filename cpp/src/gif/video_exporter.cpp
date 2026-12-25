@@ -16,7 +16,11 @@ QJsonObject image_json(const QImage &image) {
 VideoExporter::VideoExporter(QObject *parent, QStringList worker_command)
     : QObject(parent), worker_command_(worker_command.isEmpty() ? player_worker_command() : std::move(worker_command)), link_(this) {
     connect(&link_, &WorkerLink::received, this, &VideoExporter::on_received);
-    connect(&link_, &WorkerLink::ended, this, [this] { emit failed("process_crashed", "The export process ended unexpectedly"); });
+    connect(&link_, &WorkerLink::ended, this, [this] {
+        // A slow process may not answer in time and is killed; that is still what was asked for.
+        if (cancelling_) emit cancelled();
+        else emit failed("process_crashed", "The export process ended unexpectedly");
+    });
 }
 
 void VideoExporter::start(const VideoExport &task) {
