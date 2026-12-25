@@ -108,6 +108,7 @@ void GifRecordWindow::connect_record_toolbar() {
     connect(tb, &RecordToolbar::record_clicked, session_, &RecordingSession::toggle);
     connect(tb, &RecordToolbar::pause_clicked, session_, &RecordingSession::toggle_pause);
     connect(session_, &RecordingSession::progress, tb, &RecordToolbar::set_elapsed);
+    connect(mp4_, &Mp4Backend::microphone_changed, tb, &RecordToolbar::show_microphone);
     // The toolbar has taken the new format's size by then.
     connect(&session_->settings(), &RecordingSettings::format_changed, this, &GifRecordWindow::reposition_current_toolbar);
     connect(tb, &RecordToolbar::move_requested, this, &GifRecordWindow::on_move_requested);
@@ -164,6 +165,7 @@ void GifRecordWindow::show_session() {
         return;
     } else if (VideoPlayer::SUPPORTED && !unplayable_) {
         play_video();
+        warn_microphone_lost();
         return;
     }
     const bool locked = session_->area_locked();
@@ -175,6 +177,12 @@ void GifRecordWindow::show_session() {
     leave_drawing();
     reposition_current_toolbar();
     if (status.phase == RecordingPhase::Finished) request_trim_working_set(1000);
+}
+
+void GifRecordWindow::warn_microphone_lost() {
+    const int seconds = qRound(mp4_->microphone_lost());
+    if (seconds < 1) return;
+    show_modeless_warning_dialog(current_toolbar(), tr_text("麦克风断开过"), tr_text("录制中麦克风断开过，有 {seconds} 秒没录到。").replace("{seconds}", QString::number(seconds)));
 }
 
 void GifRecordWindow::leave_drawing() {

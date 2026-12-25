@@ -2,9 +2,11 @@
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
+#include "core/theme.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
 #include "gif/_widgets.h"
+#include "gif/microphones.h"
 #include "gif/recording_session.h"
 #include "gif/recording_settings.h"
 #include "gif/video_recorder.h"
@@ -25,10 +27,15 @@
 #include <QLabel>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
 #include <QScreen>
+#include <QSlider>
 #include <QVBoxLayout>
+#include <QWidgetAction>
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <set>
 #include <utility>
@@ -90,6 +97,37 @@ protected:
 private:
     NumberBox *box_;
 };
+
+// The unchanged volume is in the middle of the slider: 5% a step below it, 15% above.
+constexpr int VOLUME_MIDDLE = 20;
+int volume_at(int step) { return step <= VOLUME_MIDDLE ? step * 5 : 100 + (step - VOLUME_MIDDLE) * 15; }
+int step_of(int volume) { return volume <= 100 ? qRound(volume / 5.0) : VOLUME_MIDDLE + qRound((volume - 100) / 15.0); }
+
+// The microphone filled up to level (0 to 1).
+QIcon microphone_icon(double level, int size) {
+    QPixmap pixmap = svg_icon(QString::fromUtf8("麦克风.svg"), size).pixmap(QSize(size, size));
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setCompositionMode(QPainter::CompositionMode_DestinationOver);
+    painter.scale(size / 24.0, size / 24.0);
+    // The capsule of the SVG, inside its outline.
+    const QRectF capsule(9.2, 3.2, 5.6, 10.6);
+    QPainterPath path;
+    path.addRoundedRect(capsule, 2.8, 2.8);
+    painter.setClipRect(QRectF(capsule.left(), capsule.bottom() - capsule.height() * level, capsule.width(), capsule.height() * level));
+    painter.fillPath(path, css_color(LIGHT_TOKENS().success));
+    painter.end();
+    // The button is disabled while recording, which must not grey it out.
+    QIcon icon(pixmap);
+    icon.addPixmap(pixmap, QIcon::Disabled);
+    return icon;
+}
+
+QIcon undimmed(const QIcon &source, int size) {
+    QIcon icon(source);
+    icon.addPixmap(source.pixmap(QSize(size, size)), QIcon::Disabled);
+    return icon;
+}
 
 template <class Panel>
 void prepare_panel(Panel *panel) {
@@ -271,6 +309,10 @@ void RecordToolbar::build_ui() {
     audio_btn_->setToolTip(tr_text("录制系统声音"));
     connect(audio_btn_, &QPushButton::clicked, this, &RecordToolbar::show_audio_menu);
     layout->addWidget(audio_btn_);
+    microphone_btn_ = new QPushButton;
+    microphone_btn_->setToolTip(tr_text("录制麦克风"));
+    connect(microphone_btn_, &QPushButton::clicked, this, &RecordToolbar::show_microphone_menu);
+    layout->addWidget(microphone_btn_);
     cursor_btn_ = new QPushButton;
     cursor_btn_->setCheckable(true);
     set_button_icon(cursor_btn_, QString::fromUtf8("鼠标指针.svg"));
@@ -626,6 +668,11 @@ void RecordToolbar::show_session(const RecordingStatus &status) {
     mode_btn_->set_enabled(editable);
     quality_btn_->set_enabled(editable);
     audio_btn_->setEnabled(editable);
+    microphone_btn_->setEnabled(editable);
+    if (!running) {
+        microphone_level_ = 0;
+        show_microphone_choice();
+    }
     cursor_btn_->setEnabled(editable);
     record_btn_->setEnabled(editable || running || phase == RecordingPhase::Countdown);
     set_button_icon(record_btn_, QString::fromUtf8(idle ? "开始录制.svg" : "结束录制.svg"));
@@ -682,6 +729,46 @@ void RecordToolbar::show_delay_menu() {
     popup_options(menu, time_label_);
 }
 
+void RecordToolbar::add_volume(QMenu *menu, int RecordingOptions::*volume, bool enabled) {
+    auto *row = new QWidget;
+    auto *layout = new QHBoxLayout(row);
+    layout->setContentsMargins(scaled(10), scaled(4), scaled(10), scaled(4));
+    layout->setSpacing(scaled(8));
+    auto *name = new QLabel(tr_text("音量"));
+    auto *slider = new QSlider(Qt::Horizontal);
+    auto *value = new QLabel;
+    // Past "400%" in every font.
+    value->setFixedWidth(scaled(36));
+    value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    slider->setMinimumWidth(scaled(120));
+    slider->setRange(0, step_of(RecordingOptions::MAX_VOLUME));
+    slider->setPageStep(4);
+    slider->setValue(step_of(settings_->video().*volume));
+    value->setText(QString("%1%").arg(settings_->video().*volume));
+    connect(slider, &QSlider::valueChanged, this, [this, value, volume](int step) {
+        value->setText(QString("%1%").arg(volume_at(step)));
+        auto options = settings_->video();
+        options.*volume = volume_at(step);
+        settings_->set_video(options);
+    });
+    for (QWidget *widget : std::initializer_list<QWidget *>{name, slider, value}) layout->addWidget(widget, widget == slider ? 1 : 0);
+    // The menu is light in either theme.
+    const auto &colors = LIGHT_TOKENS();
+    row->setStyleSheet(QString(R"(
+        QLabel { color: %9; background: transparent; font-size: %1px; }
+        QLabel:disabled { color: %10; }
+        QSlider { background: transparent; min-height: %2px; }
+        QSlider::groove:horizontal { height: %3px; background: %11; border-radius: %4px; }
+        QSlider::sub-page:horizontal { background: %5; border-radius: %4px; }
+        QSlider::sub-page:horizontal:disabled { background: %10; }
+        QSlider::handle:horizontal { width: %6px; height: %6px; margin: %7px 0; background: white; border: 1px solid %10; border-radius: %8px; }
+    )").arg(scaled(12)).arg(scaled(20)).arg(scaled(4)).arg(scaled(2)).arg(get_theme().theme_color_hex()).arg(scaled(12)).arg(-scaled(4)).arg(scaled(6)).arg(colors.fg, colors.fg_disabled, colors.control_border_bottom));
+    row->setEnabled(enabled);
+    auto *action = new QWidgetAction(menu);
+    action->setDefaultWidget(row);
+    menu->addAction(action);
+}
+
 void RecordToolbar::show_audio_menu() {
     if (!audio_btn_->isEnabled() || !settings_->is_mp4()) return;
     auto *menu = new QMenu(this);
@@ -694,8 +781,73 @@ void RecordToolbar::show_audio_menu() {
         settings_->set_video(options);
     });
     menu->addSeparator();
-    menu->addAction(tr_text("系统声音不包含麦克风"))->setEnabled(false);
+    add_volume(menu, &RecordingOptions::system_volume, action->isChecked());
     popup_options(menu, audio_btn_);
+}
+
+void RecordToolbar::show_microphone_menu() {
+    if (!microphone_btn_->isEnabled() || !settings_->is_mp4()) return;
+    auto *menu = new QMenu(this);
+    menu->setToolTipsVisible(true);
+    const auto chosen = settings_->video();
+    auto microphones = list_microphones();
+    // Its id may have changed since; a microphone that is not connected stays listed while it is chosen.
+    const auto is_chosen = [&chosen](const Microphone &one) { return one.id == chosen.microphone; };
+    if (!chosen.microphone.isEmpty() && chosen.microphone != "default" && std::none_of(microphones.begin(), microphones.end(), is_chosen)) {
+        const auto same = std::find_if(microphones.begin(), microphones.end(), [&chosen](const Microphone &one) { return one.name == chosen.microphone_name; });
+        if (same != microphones.end()) same->id = chosen.microphone;
+        else microphones.push_back({chosen.microphone, chosen.microphone_name});
+    }
+    const auto add = [&](const Microphone &one, const QString &text) {
+        auto *action = menu->addAction(QFontMetrics(font()).elidedText(text, Qt::ElideMiddle, scaled(MAX_NAME_WIDTH)).replace('&', "&&"));
+        action->setToolTip(text);
+        action->setCheckable(true);
+        action->setChecked(is_chosen(one));
+        connect(action, &QAction::triggered, this, [this, one] { select_microphone(one); });
+    };
+    add({}, tr_text("不录麦克风"));
+    add({"default", {}}, tr_text("跟随系统默认"));
+    for (const auto &one : microphones) add(one, one.name);
+    menu->addSeparator();
+    add_volume(menu, &RecordingOptions::microphone_volume, !chosen.microphone.isEmpty());
+    popup_options(menu, microphone_btn_);
+}
+
+void RecordToolbar::select_microphone(const Microphone &microphone) {
+    auto options = settings_->video();
+    options.microphone = microphone.id;
+    options.microphone_name = microphone.name;
+    settings_->set_video(options);
+    if (microphone.id.isEmpty()) return;
+    probe(microphone, this, [this, id = microphone.id](const QString &code, const QString &message) {
+        // Another choice, or a recording that reports the failure itself, came first.
+        auto now = settings_->video();
+        if (now.microphone != id || !idle_) return;
+        now.microphone.clear();
+        now.microphone_name.clear();
+        settings_->set_video(now);
+        show_modeless_warning_dialog(this, tr_text("麦克风无法使用"), failure_message(code, message));
+    });
+}
+
+void RecordToolbar::show_microphone_choice() {
+    set_button_icon(microphone_btn_, QString::fromUtf8(settings_->video().microphone.isEmpty() ? "麦克风关闭.svg" : "麦克风.svg"));
+    microphone_btn_->setToolTip(tr_text("录制麦克风"));
+}
+
+void RecordToolbar::show_microphone(double level, bool connected) {
+    if (!timing_) return;
+    const int size = scaled(BASE_ICON);
+    microphone_btn_->setToolTip(connected ? tr_text("录制麦克风") : tr_text("麦克风已断开"));
+    if (!connected) {
+        microphone_level_ = 0;
+        microphone_btn_->setIcon(undimmed(svg_icon(QString::fromUtf8("麦克风断开.svg"), size), size));
+        return;
+    }
+    // From the noise of a quiet room to a loud voice, in decibels.
+    const double decibels = 20 * std::log10(std::max(level, 1e-6));
+    microphone_level_ = std::max(std::clamp((decibels + 50) / 45, 0.0, 1.0), microphone_level_ * 0.7);
+    microphone_btn_->setIcon(microphone_icon(microphone_level_, size));
 }
 
 void RecordToolbar::show_video_copied() { result_buttons_[2]->setText(tr_text("已复制")); }
@@ -721,8 +873,10 @@ void RecordToolbar::refresh_recording_options() {
     quality_btn_->set_options(std::move(qualities), static_cast<int>(video.quality));
     quality_btn_->setVisible(mp4);
     audio_btn_->setVisible(mp4);
+    microphone_btn_->setVisible(mp4 && MICROPHONE_SUPPORTED);
     cursor_btn_->setChecked(settings_->cursor());
     set_button_icon(audio_btn_, QString::fromUtf8(video.system_audio ? "录制声音.svg" : "录制静音.svg"));
+    show_microphone_choice();
     fit_contents();
 }
 

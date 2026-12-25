@@ -5691,10 +5691,6 @@ This action cannot be undone.</source>
             <translation>{seconds} с</translation>
         </message>
         <message>
-            <source>系统声音不包含麦克风</source>
-            <translation>Звук системы не включает микрофон.</translation>
-        </message>
-        <message>
             <source>视频已保存</source>
             <translation>Видео сохранено</translation>
         </message>
@@ -5737,6 +5733,30 @@ This action cannot be undone.</source>
         <message>
             <source>倒计时 {seconds}</source>
             <translation>Запись через {seconds} с</translation>
+        </message>
+        <message>
+            <source>录制麦克风</source>
+            <translation>Запись с микрофона</translation>
+        </message>
+        <message>
+            <source>不录麦克风</source>
+            <translation>Без микрофона</translation>
+        </message>
+        <message>
+            <source>跟随系统默认</source>
+            <translation>По умолчанию в системе</translation>
+        </message>
+        <message>
+            <source>音量</source>
+            <translation>Громкость</translation>
+        </message>
+        <message>
+            <source>麦克风已断开</source>
+            <translation>Микрофон отключён</translation>
+        </message>
+        <message>
+            <source>麦克风无法使用</source>
+            <translation>Микрофон недоступен</translation>
         </message>
     </context>
     <!-- ========== GIF Playback Toolbar ========== -->
@@ -7403,6 +7423,14 @@ Make sure gifrecorder is installed correctly.</source>
             <source>无法打开，请检查默认播放器或文件管理器。</source>
             <translation>Не удалось открыть файл или папку. Проверьте проигрыватель или файловый менеджер по умолчанию.</translation>
         </message>
+        <message>
+            <source>麦克风断开过</source>
+            <translation>Микрофон отключался</translation>
+        </message>
+        <message>
+            <source>录制中麦克风断开过，有 {seconds} 秒没录到。</source>
+            <translation>Во время записи микрофон отключался: {seconds} с не записано.</translation>
+        </message>
     </context>
     <context>
         <name>RecordingSession</name>
@@ -7470,20 +7498,12 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Запись не завершилась перед выходом.</translation>
         </message>
         <message>
-            <source>找不到可用的播放设备，请连接音箱或耳机，或关闭系统声音后重试。</source>
-            <translation>Нет устройства воспроизведения. Подключите колонки или наушники либо отключите звук системы и повторите попытку.</translation>
-        </message>
-        <message>
             <source>当前播放设备的音频格式不受支持，请在 Windows 声音设置中选择立体声格式，或关闭系统声音后重试。</source>
             <translation>Формат звука не поддерживается. Выберите стерео в настройках звука Windows либо отключите звук системы и повторите попытку.</translation>
         </message>
         <message>
             <source>系统声音录制失败，请检查播放设备，或关闭系统声音后重试。</source>
             <translation>Не удалось записать звук системы. Проверьте устройство вывода либо отключите звук системы и повторите попытку.</translation>
-        </message>
-        <message>
-            <source>播放设备的声音时间戳异常，录制已停止。请重新连接设备，或关闭系统声音后重试。</source>
-            <translation>Запись остановлена из-за сбоя синхронизации звука. Переподключите устройство либо отключите звук системы и повторите попытку.</translation>
         </message>
         <message>
             <source>视频编码失败，请尝试降低分辨率或帧率，或在设置里关闭硬件编码后重试。</source>
@@ -7512,6 +7532,22 @@ Make sure gifrecorder is installed correctly.</source>
         <message>
             <source>暂停或恢复录制超时，录制已停止，视频未确认保存成功。</source>
             <translation>Команда паузы или продолжения не выполнена вовремя. Запись остановлена, сохранение видео не подтверждено.</translation>
+        </message>
+        <message>
+            <source>找不到麦克风，请连接麦克风或改选其他麦克风后重试。</source>
+            <translation>Микрофон не найден. Подключите его или выберите другой и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>Windows 不允许使用麦克风。请打开 Windows 设置的「隐私和安全性 &gt; 麦克风」，允许桌面应用访问麦克风后重试。</source>
+            <translation>Windows не разрешает доступ к микрофону. В параметрах Windows откройте «Конфиденциальность и защита &gt; Микрофон», разрешите доступ классическим приложениям и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>麦克风正被其他程序独占，请关闭那个程序后重试。</source>
+            <translation>Микрофон занят другой программой. Закройте её и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>无法打开麦克风，请重新连接或改选其他麦克风后重试。</source>
+            <translation>Не удалось открыть микрофон. Переподключите его или выберите другой и повторите попытку.</translation>
         </message>
     </context>
     <context>

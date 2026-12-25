@@ -47,6 +47,8 @@ private:
     void on_file_needed();
     void on_file_chosen();
     void on_failed(const QString &message);
+    // Told after the recording, so that the warning is not in the picture.
+    void warn_microphone_lost();
     // A frameless progress bar, shown late so it is not recorded at the end.
     void show_stop_progress();
     void dismiss_stop_progress();

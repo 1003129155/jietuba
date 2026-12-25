@@ -86,7 +86,7 @@ pub fn record(options: &Options, controls: &ControlState,
     let mut canvas = if options.hardware { open_canvas(&mut capture, options) } else { None };
     let mut hardware = options.hardware;
     let mut reported = Reported::default();
-    let mut audio = AudioCapture::new(options.audio)?;
+    let mut audio = AudioCapture::new(options)?;
     loop {
         let input = match &canvas {
             Some(canvas) => Input::Gpu(canvas.device()),
@@ -159,6 +159,9 @@ fn record_with(mut writer: Writer, audio: &mut AudioCapture, canvas: &mut Option
                 emit(Event::Resumed(stats(frames, active, dropped)))?; continue;
             }
             audio.write(&writer, now)?;
+            if let Some((level, connected, lost)) = audio.microphone(now) {
+                emit(Event::Microphone { level, connected, lost_ms: lost.as_millis() as u64 })?;
+            }
             if clock.is_paused() { thread::sleep(Duration::from_millis(10)); continue; }
             if let Some(left) = clock.remaining(now) {
                 thread::sleep((left+Duration::from_millis(1)).min(Duration::from_millis(10)));
@@ -268,6 +271,7 @@ mod tests {
         record(&options, controls, &mut |event| {
             events.push(match event {
                 Event::Ready { hardware, .. } => { encoder_is_hardware = hardware; "ready" }
+                Event::Microphone { .. } => "microphone",
                 Event::Progress { .. } => "progress",
                 Event::Paused(at) => { statistics = at; controls.stop(); "paused" }
                 Event::Resumed(_) => "resumed",

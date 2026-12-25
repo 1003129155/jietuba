@@ -5624,10 +5624,6 @@ This action cannot be undone.</source>
         <translation>{seconds} 秒</translation>
     </message>
     <message>
-        <source>系统声音不包含麦克风</source>
-        <translation>系統聲音不包含麥克風</translation>
-    </message>
-    <message>
         <source>视频已保存</source>
         <translation>影片已儲存</translation>
     </message>
@@ -5670,6 +5666,30 @@ This action cannot be undone.</source>
     <message>
         <source>倒计时 {seconds}</source>
         <translation>倒計時 {seconds}</translation>
+    </message>
+    <message>
+        <source>录制麦克风</source>
+        <translation>錄製麥克風</translation>
+    </message>
+    <message>
+        <source>不录麦克风</source>
+        <translation>不錄麥克風</translation>
+    </message>
+    <message>
+        <source>跟随系统默认</source>
+        <translation>跟隨系統預設</translation>
+    </message>
+    <message>
+        <source>音量</source>
+        <translation>音量</translation>
+    </message>
+    <message>
+        <source>麦克风已断开</source>
+        <translation>麥克風已中斷連接</translation>
+    </message>
+    <message>
+        <source>麦克风无法使用</source>
+        <translation>無法使用麥克風</translation>
     </message>
 </context>
 <context>
@@ -7319,6 +7339,14 @@ Make sure gifrecorder is installed correctly.</source>
         <source>无法打开，请检查默认播放器或文件管理器。</source>
         <translation>無法開啟，請檢查預設播放器或檔案管理器。</translation>
     </message>
+    <message>
+        <source>麦克风断开过</source>
+        <translation>麥克風曾中斷連接</translation>
+    </message>
+    <message>
+        <source>录制中麦克风断开过，有 {seconds} 秒没录到。</source>
+        <translation>錄製中麥克風曾中斷連接，有 {seconds} 秒沒錄到。</translation>
+    </message>
 </context>
 <context>
     <name>RecordingSession</name>
@@ -7386,20 +7414,12 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>結束時錄製未能完成。</translation>
     </message>
     <message>
-        <source>找不到可用的播放设备，请连接音箱或耳机，或关闭系统声音后重试。</source>
-        <translation>找不到可用的播放裝置，請連接喇叭或耳機，或關閉系統聲音後重試。</translation>
-    </message>
-    <message>
         <source>当前播放设备的音频格式不受支持，请在 Windows 声音设置中选择立体声格式，或关闭系统声音后重试。</source>
         <translation>目前播放裝置的音訊格式不受支援，請在 Windows 聲音設定中選擇立體聲格式，或關閉系統聲音後重試。</translation>
     </message>
     <message>
         <source>系统声音录制失败，请检查播放设备，或关闭系统声音后重试。</source>
         <translation>系統聲音錄製失敗，請檢查播放裝置，或關閉系統聲音後重試。</translation>
-    </message>
-    <message>
-        <source>播放设备的声音时间戳异常，录制已停止。请重新连接设备，或关闭系统声音后重试。</source>
-        <translation>播放裝置的聲音時間戳記異常，錄製已停止。請重新連接裝置，或關閉系統聲音後重試。</translation>
     </message>
     <message>
         <source>视频编码失败，请尝试降低分辨率或帧率，或在设置里关闭硬件编码后重试。</source>
@@ -7428,6 +7448,22 @@ Make sure gifrecorder is installed correctly.</source>
     <message>
         <source>暂停或恢复录制超时，录制已停止，视频未确认保存成功。</source>
         <translation>暫停或繼續錄製逾時，錄製已停止，影片未確認儲存成功。</translation>
+    </message>
+    <message>
+        <source>找不到麦克风，请连接麦克风或改选其他麦克风后重试。</source>
+        <translation>找不到麥克風，請連接麥克風或改選其他麥克風後重試。</translation>
+    </message>
+    <message>
+        <source>Windows 不允许使用麦克风。请打开 Windows 设置的「隐私和安全性 &gt; 麦克风」，允许桌面应用访问麦克风后重试。</source>
+        <translation>Windows 不允許使用麥克風。請開啟 Windows 設定的「隱私權與安全性 &gt; 麥克風」，允許傳統型應用程式存取麥克風後重試。</translation>
+    </message>
+    <message>
+        <source>麦克风正被其他程序独占，请关闭那个程序后重试。</source>
+        <translation>麥克風正被其他程式獨占，請關閉該程式後重試。</translation>
+    </message>
+    <message>
+        <source>无法打开麦克风，请重新连接或改选其他麦克风后重试。</source>
+        <translation>無法開啟麥克風，請重新連接或改選其他麥克風後重試。</translation>
     </message>
 </context>
 <context>

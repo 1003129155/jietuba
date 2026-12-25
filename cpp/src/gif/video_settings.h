@@ -9,11 +9,18 @@ class ToolSettingsManager;
 enum class VideoQuality { Standard, High, Highest, Custom };
 
 struct RecordingOptions {
+    static constexpr int MAX_VOLUME = 400;
     int fps = 30;
     VideoQuality quality = VideoQuality::High;
     // Of VideoQuality::Custom, in bits per second.
     int bitrate = 4000000;
     bool system_audio = true;
+    // Empty for none, "default" for the system's choice, or a device id with the name that finds it once the id has changed.
+    QString microphone;
+    QString microphone_name;
+    // In percent, up to MAX_VOLUME.
+    int system_volume = 100;
+    int microphone_volume = 100;
     bool hardware = true;
     bool cursor = true;
     // Bits per second for a video of this many pixels.

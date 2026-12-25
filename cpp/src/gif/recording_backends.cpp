@@ -57,6 +57,10 @@ Mp4Backend::Mp4Backend(QObject *parent, QStringList worker_command)
     connect(recorder_, &VideoRecorder::ready, this, &Mp4Backend::on_started);
     connect(recorder_, &VideoRecorder::progress, this, &Mp4Backend::on_progress);
     connect(recorder_, &VideoRecorder::paused_changed, this, &Mp4Backend::on_paused);
+    connect(recorder_, &VideoRecorder::microphone_changed, this, [this](double level, bool connected, double lost_seconds) {
+        microphone_lost_ = lost_seconds;
+        emit microphone_changed(level, connected);
+    });
     connect(recorder_, &VideoRecorder::completed, this, [this] {
         stop_sampling();
         emit finished();
@@ -74,6 +78,7 @@ Mp4Backend::Mp4Backend(QObject *parent, QStringList worker_command)
 
 void Mp4Backend::start(const QRect &area, const RecordingSettings &settings, const QString &file) {
     area_ = recorded_rect(area);
+    microphone_lost_ = 0;
     recorder_->start(area, file, settings.video());
 }
 

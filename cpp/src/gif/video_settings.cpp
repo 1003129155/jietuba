@@ -31,6 +31,10 @@ RecordingOptions RecordingOptions::from_config(const ToolSettingsManager *config
     const auto quality = QUALITIES.indexOf(config->get_video_record_quality());
     values.quality = quality >= 0 ? static_cast<VideoQuality>(quality) : values.bitrate == defaults.bitrate ? VideoQuality::High : VideoQuality::Custom;
     values.system_audio = config->get_video_record_system_audio(defaults.system_audio);
+    values.system_volume = in_range(config->get_video_record_system_volume(defaults.system_volume), defaults.system_volume, 0, MAX_VOLUME);
+    values.microphone = config->get_video_record_microphone();
+    values.microphone_name = config->get_video_record_microphone_name();
+    values.microphone_volume = in_range(config->get_video_record_microphone_volume(defaults.microphone_volume), defaults.microphone_volume, 0, MAX_VOLUME);
     values.hardware = config->get_video_record_hardware(defaults.hardware);
     values.cursor = config->get_video_record_cursor(defaults.cursor);
     return values;
@@ -41,6 +45,10 @@ void RecordingOptions::save_to_config(ToolSettingsManager *config) const {
     config->set_video_record_quality(QUALITIES[static_cast<int>(quality)]);
     config->set_video_record_bitrate(bitrate);
     config->set_video_record_system_audio(system_audio);
+    config->set_video_record_system_volume(system_volume);
+    config->set_video_record_microphone(microphone);
+    config->set_video_record_microphone_name(microphone_name);
+    config->set_video_record_microphone_volume(microphone_volume);
     config->set_video_record_cursor(cursor);
 }
 }

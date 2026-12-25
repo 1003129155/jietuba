@@ -66,8 +66,6 @@ impl Timeline {
             distrusted: 0, by_arrival: false, correcting: 0, since_correction: 0, stretched: Vec::new(), counts: Counts::default() }
     }
 
-    pub fn cursor(&self) -> i64 { self.cursor }
-
     /// 已收到的声音到哪里为止。
     pub fn end(&self) -> i64 { self.next.unwrap_or(0) }
 
@@ -221,7 +219,7 @@ mod tests {
         output
     }
 
-    fn take_all(line: &mut Timeline) -> Vec<f32> { let count = line.end() - line.cursor(); take(line, count) }
+    fn take_all(line: &mut Timeline) -> Vec<f32> { let count = line.end() - line.cursor; take(line, count) }
 
     /// 连续 `count` 个准时的包，时间戳比到达时间早 `lead`。
     fn steady(line: &mut Timeline, count: usize, lead: f64) {
@@ -248,15 +246,16 @@ mod tests {
 
     #[test]
     fn a_fast_or_slow_device_clock_never_drifts_far() {
-        for ppm in [100.0, -100.0] {
+        // USB 麦克风实测慢 450 ppm。
+        for ppm in [100.0, -100.0, 500.0, -500.0] {
             let (mut line, mut noise, pcm) = (Timeline::new(), Noise(3), [[0.25; 2]; PACKET]);
             let mut worst = 0.0f64;
-            // 20 分钟：不纠正的话会偏 120 毫秒。
+            // 20 分钟：不纠正的话至少会偏 120 毫秒。
             for index in 0..120_000 {
                 let at = (index * PACKET) as f64 / (1.0 + ppm / 1e6);
                 line.place(&pcm, Some(at + noise.next() * MS), at, Break::None);
                 worst = worst.max((line.end() as f64 - PACKET as f64 - at).abs());
-                line.skip(line.end() - line.cursor());
+                line.skip(line.end() - line.cursor);
             }
             assert!(worst < 10.0 * MS, "{ppm} ppm drifted {:.2} ms", worst / MS);
             assert!(line.counts.corrections > 0 && line.counts.realigned == 0 && line.counts.silence == 0, "{:?}", line.counts);

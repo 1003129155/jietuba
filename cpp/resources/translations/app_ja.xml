@@ -5548,10 +5548,6 @@ This action cannot be undone.</source>
         <translation>{seconds} 秒</translation>
     </message>
     <message>
-        <source>系统声音不包含麦克风</source>
-        <translation>システム音声にマイクは含まれません</translation>
-    </message>
-    <message>
         <source>视频已保存</source>
         <translation>動画を保存しました</translation>
     </message>
@@ -5594,6 +5590,30 @@ This action cannot be undone.</source>
     <message>
         <source>倒计时 {seconds}</source>
         <translation>開始まで {seconds}</translation>
+    </message>
+    <message>
+        <source>录制麦克风</source>
+        <translation>マイクを録音</translation>
+    </message>
+    <message>
+        <source>不录麦克风</source>
+        <translation>マイクを録音しない</translation>
+    </message>
+    <message>
+        <source>跟随系统默认</source>
+        <translation>システムの既定</translation>
+    </message>
+    <message>
+        <source>音量</source>
+        <translation>音量</translation>
+    </message>
+    <message>
+        <source>麦克风已断开</source>
+        <translation>マイクが切断されました</translation>
+    </message>
+    <message>
+        <source>麦克风无法使用</source>
+        <translation>マイクを使用できません</translation>
     </message>
 </context>
 
@@ -6921,6 +6941,14 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <source>无法打开，请检查默认播放器或文件管理器。</source>
         <translation>開けませんでした。既定のプレーヤーまたはファイルマネージャーを確認してください。</translation>
     </message>
+    <message>
+        <source>麦克风断开过</source>
+        <translation>マイクが切断されていました</translation>
+    </message>
+    <message>
+        <source>录制中麦克风断开过，有 {seconds} 秒没录到。</source>
+        <translation>録画中にマイクが切断され、{seconds} 秒分が録音されていません。</translation>
+    </message>
 </context>
 <context>
     <name>RecordingSession</name>
@@ -6988,20 +7016,12 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>終了までに録画を完了できませんでした。</translation>
     </message>
     <message>
-        <source>找不到可用的播放设备，请连接音箱或耳机，或关闭系统声音后重试。</source>
-        <translation>再生デバイスが見つかりません。スピーカーやヘッドホンを接続するか、システム音声をオフにして再試行してください。</translation>
-    </message>
-    <message>
         <source>当前播放设备的音频格式不受支持，请在 Windows 声音设置中选择立体声格式，或关闭系统声音后重试。</source>
         <translation>再生デバイスの音声形式に対応していません。Windows のサウンド設定でステレオを選択するか、システム音声をオフにして再試行してください。</translation>
     </message>
     <message>
         <source>系统声音录制失败，请检查播放设备，或关闭系统声音后重试。</source>
         <translation>システム音声の録音に失敗しました。再生デバイスを確認するか、システム音声をオフにして再試行してください。</translation>
-    </message>
-    <message>
-        <source>播放设备的声音时间戳异常，录制已停止。请重新连接设备，或关闭系统声音后重试。</source>
-        <translation>再生デバイスの音声タイムスタンプが異常なため録画を停止しました。デバイスを再接続するか、システム音声をオフにして再試行してください。</translation>
     </message>
     <message>
         <source>视频编码失败，请尝试降低分辨率或帧率，或在设置里关闭硬件编码后重试。</source>
@@ -7030,6 +7050,22 @@ gifrecorder が正しくインストールされているか確認してくだ�
     <message>
         <source>暂停或恢复录制超时，录制已停止，视频未确认保存成功。</source>
         <translation>一時停止または再開がタイムアウトしました。録画を停止し、動画の保存成功を確認できませんでした。</translation>
+    </message>
+    <message>
+        <source>找不到麦克风，请连接麦克风或改选其他麦克风后重试。</source>
+        <translation>マイクが見つかりません。マイクを接続するか、別のマイクを選んで再試行してください。</translation>
+    </message>
+    <message>
+        <source>Windows 不允许使用麦克风。请打开 Windows 设置的「隐私和安全性 &gt; 麦克风」，允许桌面应用访问麦克风后重试。</source>
+        <translation>Windows でマイクの使用が許可されていません。Windows の設定の「プライバシーとセキュリティ &gt; マイク」で、デスクトップ アプリのアクセスを許可して再試行してください。</translation>
+    </message>
+    <message>
+        <source>麦克风正被其他程序独占，请关闭那个程序后重试。</source>
+        <translation>マイクは別のアプリが占有しています。そのアプリを終了して再試行してください。</translation>
+    </message>
+    <message>
+        <source>无法打开麦克风，请重新连接或改选其他麦克风后重试。</source>
+        <translation>マイクを開けません。接続し直すか、別のマイクを選んで再試行してください。</translation>
     </message>
 </context>
 <context>

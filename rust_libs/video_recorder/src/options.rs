@@ -6,6 +6,18 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SM_YVIRTUALSCREEN,
 };
 
+/// 录哪个麦克风。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Microphone {
+    /// 跟随系统默认，换了就跟着换
+    Default,
+    /// 编号找不到时按名字找
+    Device { id: String, name: String },
+}
+
+/// 两路声音的音量范围，1 是原样。
+pub const MAX_GAIN: f32 = 4.0;
+
 #[derive(Clone, Debug)]
 pub struct Options {
     pub output: PathBuf,
@@ -16,6 +28,9 @@ pub struct Options {
     pub fps: u32,
     pub bitrate: u32,
     pub audio: bool,
+    pub audio_gain: f32,
+    pub microphone: Option<Microphone>,
+    pub microphone_gain: f32,
     pub hardware: bool,
     pub cursor: bool,
     /// 优先用 DXGI 截取并映射 HDR；为 false 或 DXGI 不可用时用 GDI
@@ -32,7 +47,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             output: PathBuf::new(), x: 0, y: 0, width: 0, height: 0, fps: 30,
-            bitrate: 4_000_000, audio: true, hardware: true, cursor: true, prefer_dxgi: true,
+            bitrate: 4_000_000, audio: true, audio_gain: 1.0, microphone: None, microphone_gain: 1.0, hardware: true, cursor: true, prefer_dxgi: true,
             synthetic: false, synthetic_medium: false, duration: None,
             #[cfg(test)]
             fail_gpu_at: None,
@@ -41,6 +56,9 @@ impl Default for Options {
 }
 
 impl Options {
+    /// 录像里有没有声音。
+    pub fn has_audio(&self) -> bool { self.audio || self.microphone.is_some() }
+
     /// 与抓屏无关的部分：尺寸、帧率、码率和文件位置。
     pub fn validate_encoding(&self) -> Result<()> {
         if self.width < 2 || self.height < 2 || self.width > 8192 || self.height > 8192
@@ -64,6 +82,9 @@ impl Options {
 
     pub fn validate(&self) -> Result<()> {
         self.validate_encoding()?;
+        if [self.audio_gain, self.microphone_gain].iter().any(|gain| !(0.0..=MAX_GAIN).contains(gain)) {
+            return Err(Failure::new("arguments", "Volume must be 0..4"));
+        }
         if self.duration.is_some_and(|value| !value.is_finite() || value <= 0.0 || value > 86400.0) {
             return Err(Failure::new("arguments", "Invalid test duration"));
         }
@@ -118,6 +139,15 @@ mod tests {
         }
         value.output = PathBuf::from(r"\\server\share\中文.MP4");
         assert!(value.validate().is_ok());
+    }
+
+    #[test]
+    fn volumes_outside_the_range_are_rejected() {
+        for gain in [-0.1, 4.1, f32::NAN] {
+            assert!(Options { audio_gain: gain, ..valid() }.validate().is_err());
+            assert!(Options { microphone_gain: gain, ..valid() }.validate().is_err());
+        }
+        assert!(Options { audio_gain: 0.0, microphone_gain: 4.0, ..valid() }.validate().is_ok());
     }
 
     #[test]

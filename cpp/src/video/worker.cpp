@@ -69,6 +69,10 @@ struct Arguments {
     std::string output;
     qint64 left = 0, top = 0, width = 0, height = 0;
     qint64 fps = 30, bitrate = 4000000;
+    // Of the sounds, in percent.
+    qint64 system_volume = 100, microphone_volume = 100;
+    // Empty for none, "default", or a device id with its name.
+    std::string microphone, microphone_name;
     std::string audio = "system", encoder = "auto", cursor = "on", capture = "dxgi";
 };
 
@@ -84,13 +88,14 @@ Arguments parse_arguments(const std::vector<std::string> &argv) {
     std::set<std::string> seen;
     static const std::map<std::string, std::set<std::string>> choices{
         {"audio", {"system", "none"}}, {"encoder", {"auto", "software"}}, {"cursor", {"on", "off"}}, {"capture", {"dxgi", "gdi"}}};
-    static const std::set<std::string> ints{"left", "top", "width", "height", "fps", "bitrate"};
+    static const std::set<std::string> ints{"left", "top", "width", "height", "fps", "bitrate", "system-volume", "microphone-volume"};
+    static const std::set<std::string> texts{"output", "microphone", "microphone-name"};
     for (size_t i = 0; i < argv.size(); ++i) {
         std::string token = argv[i], value;
         if (token.rfind("--", 0) != 0) throw std::invalid_argument("unrecognized arguments: " + token);
         const auto equals = token.find('=');
         std::string name = token.substr(2, equals == std::string::npos ? std::string::npos : equals - 2);
-        if (name != "output" && !ints.count(name) && !choices.count(name)) throw std::invalid_argument("unrecognized arguments: " + token);
+        if (!texts.count(name) && !ints.count(name) && !choices.count(name)) throw std::invalid_argument("unrecognized arguments: " + token);
         if (equals != std::string::npos) {
             value = token.substr(equals + 1);
         } else {
@@ -99,6 +104,8 @@ Arguments parse_arguments(const std::vector<std::string> &argv) {
         }
         seen.insert(name);
         if (name == "output") args.output = value;
+        else if (name == "microphone") args.microphone = value;
+        else if (name == "microphone-name") args.microphone_name = value;
         else if (const auto choice = choices.find(name); choice != choices.end()) {
             if (!choice->second.count(value)) throw std::invalid_argument("argument --" + name + ": invalid choice: '" + value + "'");
             if (name == "audio") args.audio = value;
@@ -112,6 +119,8 @@ Arguments parse_arguments(const std::vector<std::string> &argv) {
             else if (name == "width") args.width = number;
             else if (name == "height") args.height = number;
             else if (name == "fps") args.fps = number;
+            else if (name == "system-volume") args.system_volume = number;
+            else if (name == "microphone-volume") args.microphone_volume = number;
             else args.bitrate = number;
         }
     }
@@ -136,6 +145,7 @@ public:
     explicit Recorder(const Arguments &args)
         : handle_(jb_video_recorder_new(args.output.c_str(), checked<int32_t>(args.left), checked<int32_t>(args.top), checked<uint32_t>(args.width),
                                         checked<uint32_t>(args.height), checked<uint32_t>(args.fps), checked<uint32_t>(args.bitrate), args.audio == "system",
+                                        args.system_volume / 100.0F, microphone_id(args), args.microphone_name.c_str(), args.microphone_volume / 100.0F,
                                         args.encoder == "auto", args.cursor == "on", args.capture == "dxgi")) {}
     ~Recorder() { jb_video_recorder_free(handle_); }
     Recorder(const Recorder &) = delete;
@@ -151,6 +161,10 @@ public:
         if (!jb_video_recorder_run(handle_, pass_on, const_cast<Listener *>(&listener), code, sizeof code, message, sizeof message)) throw WorkerError(code, message);
     }
 private:
+    static const char *microphone_id(const Arguments &args) {
+        if (args.microphone.empty()) return nullptr;
+        return args.microphone == "default" ? "" : args.microphone.c_str();
+    }
     JbVideoRecorder *const handle_;
 };
 #else

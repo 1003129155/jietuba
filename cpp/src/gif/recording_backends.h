@@ -40,6 +40,10 @@ public:
     bool must_finish() const override;
     // The clicks and wheel turns of the last recording, on its own time. Empty where an MP4 cannot be played back.
     const std::vector<CursorSample> &clicks() const { return clicks_.samples(); }
+    // How long the microphone was gone during the last recording, in seconds.
+    double microphone_lost() const { return microphone_lost_; }
+signals:
+    void microphone_changed(double level, bool connected);
 private:
     void on_started();
     void on_paused(bool paused);
@@ -51,5 +55,6 @@ private:
     CursorTracker clicks_;
     ReportedClock clock_;
     QTimer sampling_;
+    double microphone_lost_ = 0;
 };
 }

@@ -14,7 +14,7 @@ use pyclipboard::text_kind;
 use pyclipboard::types::{PyClipboardItem, PyGroup};
 
 use crate::panic::{guard, guard_error};
-use crate::text::{str_arg, write_text};
+use crate::text::{owned_text, str_arg, write_text};
 
 pub struct JbClipboard {
     inner: ClipboardManager,
@@ -52,10 +52,6 @@ impl CallbackTarget<unsafe extern "C" fn(bool, *const c_char, *mut c_void)> {
             unsafe { (self.callback)(failure.disk_full, message.as_ptr(), self.user) };
         }
     }
-}
-
-fn owned_text(text: &str) -> *mut c_char {
-    CString::new(text.replace('\0', "")).map(CString::into_raw).unwrap_or(std::ptr::null_mut())
 }
 
 fn item_json(item: &PyClipboardItem) -> String {

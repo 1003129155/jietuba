@@ -195,7 +195,7 @@ impl Writer {
                 check(encoding.SetUINT32(&CODECAPI_AVEncMPVGOPSize, options.fps * 2), "Set software GOP size")?;
             }
             check(sink.SetInputMediaType(video_stream, &raw, &encoding), "Set video input")?;
-            let audio_stream = if options.audio { Some(add_audio_stream(&sink)?) } else { None };
+            let audio_stream = if options.has_audio() { Some(add_audio_stream(&sink)?) } else { None };
             check(sink.BeginWriting(), "BeginWriting")?;
             let mut writer = Self {
                 sink: Some(sink), video_stream, audio_stream, pending_video: None, gpu_frames: None,

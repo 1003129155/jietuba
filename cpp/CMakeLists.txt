@@ -404,6 +404,14 @@ if(BUILD_TESTING)
         add_dependencies(jietuba_gif_tests jietuba_cpp)
         add_test(NAME gif_recording_desktop COMMAND jietuba_gif_tests -o ${JIETUBA_TEST_REPORTS}/gif_recording_desktop.txt,txt -platform windows)
         set_tests_properties(gif_recording_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
+        # The recording toolbar without recording anything; no microphone is opened.
+        qt_add_executable(jietuba_record_toolbar_tests tests/test_record_toolbar.cpp)
+        target_link_libraries(jietuba_record_toolbar_tests PRIVATE jietuba_lib Qt6::Test)
+        add_test(NAME record_toolbar COMMAND jietuba_record_toolbar_tests -o ${JIETUBA_TEST_REPORTS}/record_toolbar.txt,txt)
+        set_tests_properties(record_toolbar PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        add_test(NAME record_toolbar_desktop COMMAND jietuba_record_toolbar_tests -o ${JIETUBA_TEST_REPORTS}/record_toolbar_desktop.txt,txt -platform windows
+                 theVolumeLineFitsEveryLanguage)
+        set_tests_properties(record_toolbar_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
         # Playback and export of a recorded MP4 through the real worker process; only the
         # composed picture needs a desktop.
         qt_add_executable(jietuba_video_playback_tests tests/test_video_playback.cpp)

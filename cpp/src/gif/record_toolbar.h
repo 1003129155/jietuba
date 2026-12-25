@@ -1,4 +1,5 @@
 #pragma once
+#include "gif/microphones.h"
 #include "tools/drawing_panel_host.h"
 #include <QColor>
 #include <QFont>
@@ -24,6 +25,7 @@ namespace jietuba {
 class ClickMenuButton;
 class RecordingSettings;
 class ToolSettingsManager;
+struct RecordingOptions;
 struct RecordingStatus;
 
 class RecordToolbar : public QWidget, public DrawingPanelHost {
@@ -37,6 +39,8 @@ public:
     static constexpr int BASE_SEP_HEIGHT = 24;
     static constexpr int BASE_HANDLE_WIDTH = 28;
     static constexpr int BASE_HANDLE_ICON = 18;
+    // Of a microphone's name in the menu.
+    static constexpr int MAX_NAME_WIDTH = 260;
     // Without settings the toolbar reads and saves its own.
     explicit RecordToolbar(RecordingSettings *settings = nullptr, QWidget *parent = nullptr);
     ~RecordToolbar() override;
@@ -71,9 +75,14 @@ public:
     // Texts, icons and which controls work, all from the session's state.
     void show_session(const RecordingStatus &status);
     void show_video_copied();
+    // While recording: how loud the microphone was since the last call (0 to 1), and whether it is connected.
+    void show_microphone(double level, bool connected);
     const RecordingSettings &settings() const { return *settings_; }
     // Hides the toolbar and every panel.
     void hide();
+    // Replaced in tests, which must not open a real microphone.
+    std::function<std::vector<Microphone>()> list_microphones = connected_microphones;
+    std::function<void(const Microphone &, QObject *, std::function<void(const QString &, const QString &)>)> probe = probe_microphone;
 
 signals:
     void record_clicked();
@@ -138,6 +147,12 @@ private:
     void popup_options(QMenu *menu, QWidget *anchor);
     void show_delay_menu();
     void show_audio_menu();
+    void show_microphone_menu();
+    // The icon without a recording: on or off.
+    void show_microphone_choice();
+    void select_microphone(const Microphone &microphone);
+    // A line of the menu with a slider for one of the volumes.
+    void add_volume(QMenu *menu, int RecordingOptions::*volume, bool enabled);
     void refresh_recording_options();
     // value is a VideoQuality, or invalid to ask for a bitrate.
     void on_quality_selected(const QVariant &value);
@@ -173,6 +188,9 @@ private:
     QPushButton *record_btn_ = nullptr;
     QPushButton *pause_btn_ = nullptr;
     QPushButton *audio_btn_ = nullptr;
+    QPushButton *microphone_btn_ = nullptr;
+    // As shown on the button; falls slowly.
+    double microphone_level_ = 0;
     QPushButton *cursor_btn_ = nullptr;
     QPushButton *undo_btn_ = nullptr;
     QPushButton *redo_btn_ = nullptr;

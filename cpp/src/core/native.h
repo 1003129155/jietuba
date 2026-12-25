@@ -224,11 +224,17 @@ void jb_record_session_diagnostics(const JbRecordSession *session, char *out, si
 uint8_t jb_record_session_state(const JbRecordSession *session);
 bool jb_record_session_is_stopped(const JbRecordSession *session);
 void jb_record_session_free(JbRecordSession *session);
+// Microphones: a null id means none, an empty one the system default; the name finds a device whose id has changed.
+// jb_microphones returns [{"id", "name"}]; jb_microphone_probe opens one briefly, which is when Windows asks for permission.
+char *jb_microphones(char *error, size_t error_len);
+void jb_microphones_free(char *list);
+bool jb_microphone_probe(const char *id, const char *name, char *code, size_t code_len, char *message, size_t message_len);
 // video_recorder: MP4 recording with Media Foundation; run once, controls from any thread.
 struct JbVideoRecorder;
 typedef bool (*JbVideoEventCallback)(const char *name, const char *json, void *user);
 JbVideoRecorder *jb_video_recorder_new(const char *output, int32_t left, int32_t top, uint32_t width, uint32_t height, uint32_t fps, uint32_t bitrate,
-                                       bool system_audio, bool hardware, bool cursor, bool prefer_dxgi);
+                                       bool system_audio, float system_gain, const char *microphone, const char *microphone_name, float microphone_gain,
+                                       bool hardware, bool cursor, bool prefer_dxgi);
 void jb_video_recorder_free(JbVideoRecorder *recorder);
 void jb_video_recorder_pause(const JbVideoRecorder *recorder);
 void jb_video_recorder_resume(const JbVideoRecorder *recorder);

@@ -51,10 +51,12 @@ QString failure_message(const QString &code, const QString &detail) {
         {"helper_missing", "录制组件不存在，请重新安装或从当前源码构建。"},
         {"output_exists", "目标文件已存在，请选择新的文件名。"},
         {"protocol", "录制进程返回了无效的状态消息。"},
-        {"audio_device", "找不到可用的播放设备，请连接音箱或耳机，或关闭系统声音后重试。"},
         {"audio_format", "当前播放设备的音频格式不受支持，请在 Windows 声音设置中选择立体声格式，或关闭系统声音后重试。"},
         {"audio", "系统声音录制失败，请检查播放设备，或关闭系统声音后重试。"},
-        {"audio_timestamp", "播放设备的声音时间戳异常，录制已停止。请重新连接设备，或关闭系统声音后重试。"},
+        {"microphone_missing", "找不到麦克风，请连接麦克风或改选其他麦克风后重试。"},
+        {"microphone_denied", "Windows 不允许使用麦克风。请打开 Windows 设置的「隐私和安全性 > 麦克风」，允许桌面应用访问麦克风后重试。"},
+        {"microphone_busy", "麦克风正被其他程序独占，请关闭那个程序后重试。"},
+        {"microphone", "无法打开麦克风，请重新连接或改选其他麦克风后重试。"},
         {"encoding", "视频编码失败，请尝试降低分辨率或帧率，或在设置里关闭硬件编码后重试。"},
         {"capture", "无法采集录制区域，请检查屏幕连接和选区后重试。"},
         {"output", "无法创建视频文件，请检查保存位置的写入权限和剩余空间。"},
@@ -116,7 +118,9 @@ bool VideoRecorder::start(const QRect &rect, const QString &output, const Record
          << QString::number(options.bitrate_for(recorded_pixels(rect))) << "--audio" << (options.system_audio ? "system" : "none") << "--encoder"
          << (options.hardware ? "auto" : "software") << "--cursor" << (options.cursor ? "on" : "off")
          // DXGI keeps the picture on the graphics card, so recording uses it for ordinary screens too.
+         << "--system-volume" << QString::number(options.system_volume) << "--microphone-volume" << QString::number(options.microphone_volume)
          << "--capture" << (get_tool_settings_manager()->get_capture_engine() == "mss" ? "gdi" : "dxgi");
+    if (!options.microphone.isEmpty()) args << "--microphone" << options.microphone << "--microphone-name" << options.microphone_name;
     timer_.start(START_TIMEOUT);
     process->start(command.first(), args);
     return true;
@@ -207,6 +211,10 @@ void VideoRecorder::handle_message(const QJsonObject &message) {
         const auto elapsed = data.value("elapsed_ms");
         if (!valid_elapsed(elapsed)) throw std::invalid_argument("elapsed");
         if (state_ == "recording" || state_ == "paused" || state_ == "pausing" || state_ == "resuming") emit progress(elapsed.toDouble() / 1000);
+    } else if (event == "microphone") {
+        const auto level = data.value("level"), lost = data.value("lost_ms");
+        if (!valid_elapsed(level) || !data.value("connected").isBool() || !valid_elapsed(lost)) throw std::invalid_argument("microphone");
+        emit microphone_changed(level.toDouble(), data.value("connected").toBool(), lost.toDouble() / 1000);
     } else if (event == "paused" || event == "resumed") {
         const bool paused = event == "paused";
         const QString expected = paused ? "pausing" : "resuming";

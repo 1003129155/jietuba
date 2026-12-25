@@ -991,6 +991,39 @@ private slots:
         QVERIFY(!visible_top_level<PlaybackToolbar>());
     }
 
+    // Told once, when the recording is over.
+    void aMicrophoneLostWhileRecordingIsReportedAfterwards() {
+        auto *config = get_tool_settings_manager();
+        config->set_app_setting("recording_format", "mp4");
+        config->set_app_setting("recording_delay", 0);
+        silent_options().save_to_config(config);
+        const auto restore = qScopeGuard([config] { config->set_app_setting("recording_format", "gif"); });
+        auto *window = new GifRecordWindow(centred_rect(QSize(320, 200)));
+        active_gif_window() = window;
+        RecordToolbar *toolbar = nullptr;
+        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
+        const auto warnings = [] {
+            QStringList texts;
+            for (auto *widget : QApplication::topLevelWidgets())
+                if (qobject_cast<QDialog *>(widget) && widget->isVisible())
+                    for (auto *label : widget->findChildren<QLabel *>())
+                        if (label->text().contains(QString::fromUtf8("秒没录到"))) texts << label->text();
+            return texts;
+        };
+        button_with_tooltip(toolbar, "开始录制")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "停止录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 10000);
+        auto *recorder = window->findChild<VideoRecorder *>();
+        QVERIFY(recorder);
+        emit recorder->microphone_changed(0, false, 3.4);
+        QVERIFY(button_with_tooltip(toolbar, "麦克风已断开"));
+        QTest::qWait(500);
+        QVERIFY(warnings().isEmpty());
+        button_with_tooltip(toolbar, "停止录制")->click();
+        QTRY_COMPARE_WITH_TIMEOUT(warnings(), QStringList{QString::fromUtf8("录制中麦克风断开过，有 3 秒没录到。")}, 15000);
+        QTest::qWait(300);
+        QCOMPARE(warnings().size(), 1);
+    }
+
     // Closing with the save dialog open drops it and closes at once.
     void closingWithTheSaveDialogOpenCloses() {
         get_tool_settings_manager()->set_recording_save_location("ask");

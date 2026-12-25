@@ -5462,10 +5462,6 @@ You can tweak more options in Settings anytime.</translation>
         <translation>{seconds} seconds</translation>
     </message>
     <message>
-        <source>系统声音不包含麦克风</source>
-        <translation>System audio excludes the microphone</translation>
-    </message>
-    <message>
         <source>视频已保存</source>
         <translation>Video saved</translation>
     </message>
@@ -5508,6 +5504,30 @@ You can tweak more options in Settings anytime.</translation>
     <message>
         <source>倒计时 {seconds}</source>
         <translation>Starting in {seconds}</translation>
+    </message>
+    <message>
+        <source>录制麦克风</source>
+        <translation>Record microphone</translation>
+    </message>
+    <message>
+        <source>不录麦克风</source>
+        <translation>No microphone</translation>
+    </message>
+    <message>
+        <source>跟随系统默认</source>
+        <translation>System default</translation>
+    </message>
+    <message>
+        <source>音量</source>
+        <translation>Volume</translation>
+    </message>
+    <message>
+        <source>麦克风已断开</source>
+        <translation>Microphone disconnected</translation>
+    </message>
+    <message>
+        <source>麦克风无法使用</source>
+        <translation>Microphone unavailable</translation>
     </message>
 </context>
 
@@ -6840,6 +6860,14 @@ Make sure gifrecorder is installed correctly.</translation>
         <source>无法打开，请检查默认播放器或文件管理器。</source>
         <translation>Could not open the file or folder. Check your default player or file manager.</translation>
     </message>
+    <message>
+        <source>麦克风断开过</source>
+        <translation>Microphone was disconnected</translation>
+    </message>
+    <message>
+        <source>录制中麦克风断开过，有 {seconds} 秒没录到。</source>
+        <translation>The microphone was disconnected while recording. {seconds} s of it are missing.</translation>
+    </message>
 </context>
 <context>
     <name>RecordingSession</name>
@@ -6907,20 +6935,12 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>Recording could not finish before exit.</translation>
     </message>
     <message>
-        <source>找不到可用的播放设备，请连接音箱或耳机，或关闭系统声音后重试。</source>
-        <translation>No playback device is available. Connect speakers or headphones, or turn off system audio and try again.</translation>
-    </message>
-    <message>
         <source>当前播放设备的音频格式不受支持，请在 Windows 声音设置中选择立体声格式，或关闭系统声音后重试。</source>
         <translation>The playback device's audio format is unsupported. Select stereo in Windows sound settings, or turn off system audio and try again.</translation>
     </message>
     <message>
         <source>系统声音录制失败，请检查播放设备，或关闭系统声音后重试。</source>
         <translation>System audio recording failed. Check the playback device, or turn off system audio and try again.</translation>
-    </message>
-    <message>
-        <source>播放设备的声音时间戳异常，录制已停止。请重新连接设备，或关闭系统声音后重试。</source>
-        <translation>Recording stopped because the playback device reported invalid audio timestamps. Reconnect the device, or turn off system audio and try again.</translation>
     </message>
     <message>
         <source>视频编码失败，请尝试降低分辨率或帧率，或在设置里关闭硬件编码后重试。</source>
@@ -6949,6 +6969,22 @@ Make sure gifrecorder is installed correctly.</translation>
     <message>
         <source>暂停或恢复录制超时，录制已停止，视频未确认保存成功。</source>
         <translation>Pausing or resuming timed out. Recording stopped, and successful saving could not be confirmed.</translation>
+    </message>
+    <message>
+        <source>找不到麦克风，请连接麦克风或改选其他麦克风后重试。</source>
+        <translation>No microphone was found. Connect it or choose another one, then try again.</translation>
+    </message>
+    <message>
+        <source>Windows 不允许使用麦克风。请打开 Windows 设置的「隐私和安全性 &gt; 麦克风」，允许桌面应用访问麦克风后重试。</source>
+        <translation>Windows does not allow access to the microphone. In Windows Settings, open Privacy &amp; security &gt; Microphone, let desktop apps access it, then try again.</translation>
+    </message>
+    <message>
+        <source>麦克风正被其他程序独占，请关闭那个程序后重试。</source>
+        <translation>Another program is using the microphone exclusively. Close it and try again.</translation>
+    </message>
+    <message>
+        <source>无法打开麦克风，请重新连接或改选其他麦克风后重试。</source>
+        <translation>The microphone could not be opened. Reconnect it or choose another one, then try again.</translation>
     </message>
 </context>
 <context>
