@@ -38,7 +38,7 @@ private:
     void on_playback_frame_index(int index);
     void update_playhead(int index);
     void on_playback_finished();
-    void update_cursor_for_frame(int index);
+    void update_overlays_for_frame(int index);
     // Shows the progress bar while exporting, then writes the file or copies it.
     void compose_and_export(const QString &output_path, bool copy_to_clipboard);
     // A path in the screenshot save directory (created if missing).

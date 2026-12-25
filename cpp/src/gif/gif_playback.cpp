@@ -64,8 +64,10 @@ void GifPlayback::start_playback(bool show_cursor, gifrecorder::AnimationFormat 
 
     // The first frame is there before its window is.
     preview->setPixmap(QPixmap::fromImage(engine_->get_frame_image(0, preview->width(), preview->height())));
+    // The recorder leaves out the outermost pixels.
+    set_keys(recorder_->key_tracker().recorded(), rect_.adjusted(1, 1, -1, -1));
     show_layers(preview, cursor, toolbar);
-    update_cursor_for_frame(0);
+    update_overlays_for_frame(0);
 }
 
 void GifPlayback::teardown() {
@@ -113,7 +115,7 @@ void GifPlayback::render_frame(int index) {
         const QImage img = engine_->get_frame_image(index, w, h);
         if (img.isNull()) return;
         preview_label()->setPixmap(QPixmap::fromImage(img));
-        update_cursor_for_frame(index);
+        update_overlays_for_frame(index);
     } catch (const std::exception &e) {
         log_error(T("帧渲染失败 index={index}: {e}", {{"index", index}, {"e", QString::fromUtf8(e.what())}}), "GIF");
     }
@@ -121,7 +123,7 @@ void GifPlayback::render_frame(int index) {
 
 void GifPlayback::on_frame_ready(const QImage &image, int index) {
     if (preview_label()) preview_label()->setPixmap(QPixmap::fromImage(image));
-    update_cursor_for_frame(index);
+    update_overlays_for_frame(index);
     update_playhead(index);
 }
 
@@ -149,11 +151,12 @@ void GifPlayback::on_playback_finished() {
     update_playhead(start);
 }
 
-void GifPlayback::update_cursor_for_frame(int index) {
+void GifPlayback::update_overlays_for_frame(int index) {
     if (!cursor_overlay()) return;
     const auto &frames = recorder_->frames();
-    if (0 <= index && index < static_cast<int>(frames.size())) cursor_overlay()->set_frame_cursor(frames[static_cast<size_t>(index)].cursor);
-    else cursor_overlay()->set_frame_cursor(std::nullopt);
+    const bool known = 0 <= index && index < static_cast<int>(frames.size());
+    cursor_overlay()->set_frame_cursor(known ? frames[static_cast<size_t>(index)].cursor : std::nullopt);
+    if (known && keys_layer_) keys_layer_->set_time(frames[static_cast<size_t>(index)].elapsed_ms * TICKS_PER_MS);
 }
 
 // ── Export: save / copy ──
@@ -219,6 +222,7 @@ void GifPlayback::compose_and_export(const QString &output_path, bool copy_to_cl
     options.frame_end = trim_end;
     // Read from the toolbar, which a new recording builds afresh.
     options.speed_multiplier = playback_toolbar_->speed();
+    if (shows_keys()) options.pictures = keys_layer_->marks();
     if (playback_toolbar_->cursor_shown() && store) {
         const int src_w = store->width();
         const int gif_width = DEFAULT_GIF_WIDTH;

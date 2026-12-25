@@ -14,6 +14,9 @@ class QVBoxLayout;
 namespace jietuba {
 class ClickMenuButton;
 
+// Where the pressed keys are shown.
+enum class KeyPlace { Hidden, Bottom, Top };
+
 // A slider with trim_start / trim_end handles and a playhead.
 class RangeSlider : public QWidget {
     Q_OBJECT
@@ -92,6 +95,9 @@ public:
     void set_has_clicks(bool has_clicks);
     bool muted() const { return muted_; }
     bool clicks_shown() const;
+    // Adds the button for the pressed keys; without any it only says so. No key_place_selected().
+    void set_keys(bool any, KeyPlace place);
+    KeyPlace key_place() const { return key_place_; }
     // A video is only saved again once something about it was changed.
     void set_changed(bool changed);
     // While a file is written nothing else can be done; saving a video can still be cancelled with the close button.
@@ -108,6 +114,7 @@ signals:
     void close_requested();
     // The cursor display switch.
     void cursor_toggled(bool visible);
+    void key_place_selected(jietuba::KeyPlace place);
     // Of a video.
     void muted_toggled(bool muted);
     void clicks_toggled(bool shown);
@@ -120,6 +127,8 @@ private:
     QPushButton *add_button(const QString &svg, const QString &tip);
     void add_separator();
     void on_audio_clicked();
+    void show_keys_menu();
+    void show_key_place(KeyPlace place);
     // Sets the icon and remembers its SVG: icons are rasterised per size and redrawn on scale changes.
     void set_button_icon(QPushButton *button, const QString &svg);
     static QString fmt(double seconds);
@@ -128,6 +137,8 @@ private:
     const Kind kind_;
     bool playing_ = false;
     bool muted_ = false;
+    bool below_ = true;
+    KeyPlace key_place_ = KeyPlace::Hidden;
     int fps_ = 16;
     int total_frames_ = 1;
     int total_ms_ = 0;
@@ -145,6 +156,7 @@ private:
     QPushButton *cursor_btn_ = nullptr;
     QPushButton *audio_btn_ = nullptr;
     QPushButton *clicks_btn_ = nullptr;
+    QPushButton *keys_btn_ = nullptr;
     QPushButton *folder_btn_ = nullptr;
     QPushButton *copy_btn_ = nullptr;
     QPushButton *save_btn_ = nullptr;

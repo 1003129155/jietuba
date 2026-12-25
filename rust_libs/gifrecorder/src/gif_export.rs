@@ -62,8 +62,25 @@ pub struct ExportOptions {
     pub cursor_sprites: Option<CursorSprites>,
     /// 每帧的光标参数（None = 不叠加，长度 = 帧数）
     pub cursor_infos: Option<Vec<Option<CursorInfo>>>,
+    /// 按录制时间叠加在光标下面的图片
+    pub overlay: Overlay,
     /// 导出速度倍率（1.0 = 原速，2.0 = 2倍速，0.5 = 半速）
     pub speed_multiplier: f32,
+}
+
+#[derive(Default)]
+pub struct Overlay {
+    pub images: Vec<Sprite>,
+    pub marks: Vec<OverlayMark>,
+}
+
+/// `images[image]` 在录制时间 `start_ms..end_ms` 内显示，左上角在输出坐标 (x, y)
+pub struct OverlayMark {
+    pub start_ms: u32,
+    pub end_ms: u32,
+    pub image: usize,
+    pub x: i32,
+    pub y: i32,
 }
 
 /// 单张 sprite（预乘 alpha 的 RGBA32，尺寸 w×h）
@@ -155,6 +172,10 @@ pub(crate) struct ExportPlan {
 impl ExportPlan {
     /// 同时清掉上一次导出留下的取消标志
     pub(crate) fn new(store: &FrameStore, opts: &ExportOptions) -> Result<Self, String> {
+        let Overlay { images, marks } = &opts.overlay;
+        if images.iter().any(|image| image.data.len() != image.w as usize * image.h as usize * 4) || marks.iter().any(|mark| mark.image >= images.len()) {
+            return Err("invalid overlay".into());
+        }
         let total_n = store.frame_count();
         if total_n == 0 {
             return Err("no frames to export".into());
@@ -191,8 +212,7 @@ impl ExportPlan {
                     self.width,
                     self.height,
                     self.need_resize,
-                    opts.cursor_sprites.as_ref(),
-                    opts.cursor_infos.as_deref(),
+                    opts,
                 )
             })
             .collect()
@@ -369,14 +389,13 @@ fn render_frame_rgba(
     dst_w: u32,
     dst_h: u32,
     need_resize: bool,
-    cursor_sprites: Option<&CursorSprites>,
-    cursor_infos: Option<&[Option<CursorInfo>]>,
+    opts: &ExportOptions,
 ) -> Result<Vec<u8>, String> {
     if store.is_cancelled() {
         return Err("cancelled".into());
     }
 
-    let (jpeg_data, _elapsed) = store
+    let (jpeg_data, elapsed) = store
         .clone_jpeg(idx)
         .ok_or_else(|| format!("frame {idx} missing"))?;
 
@@ -389,7 +408,12 @@ fn render_frame_rgba(
 
     let mut rgba = rgb_to_rgba(&rgb, dst_w, dst_h);
 
-    if let (Some(sprites), Some(infos)) = (cursor_sprites, cursor_infos) {
+    for mark in opts.overlay.marks.iter().filter(|mark| (mark.start_ms..mark.end_ms).contains(&elapsed)) {
+        let image = &opts.overlay.images[mark.image];
+        alpha_blend_sprite(&mut rgba, dst_w, dst_h, &image.data, image.w, image.h, mark.x, mark.y);
+    }
+
+    if let (Some(sprites), Some(infos)) = (&opts.cursor_sprites, &opts.cursor_infos) {
         if let Some(Some(ci)) = infos.get(idx) {
             if ci.burst_frame >= 1 && ci.burst_frame <= 3 {
                 let f = (ci.burst_frame - 1) as usize;
@@ -447,8 +471,7 @@ fn build_global_palette(
             dst_w,
             dst_h,
             need_resize,
-            opts.cursor_sprites.as_ref(),
-            opts.cursor_infos.as_deref(),
+            opts,
         )?;
         append_sampled_pixels(&mut sampled_rgba, &rgba, GLOBAL_PALETTE_PIXEL_STEP);
     }
@@ -677,6 +700,7 @@ mod tests {
             frame_end: 0,
             cursor_sprites: None,
             cursor_infos: None,
+            overlay: Overlay::default(),
             speed_multiplier: 1.0,
         };
         let exported = export_gif(&store, &opts, None);
@@ -742,6 +766,27 @@ mod tests {
     }
 
     #[test]
+    fn an_overlay_covers_its_recorded_time_only() {
+        let store = store_with_timestamps(&[0, 100, 200, 300]);
+        let mark = |image| vec![OverlayMark { start_ms: 100, end_ms: 300, image, x: 8, y: 6 }];
+        let mut opts = ExportOptions {
+            path: String::new(), width: 0, height: 0, repeat: 0,
+            frame_start: 0, frame_end: 0, cursor_sprites: None, cursor_infos: None, speed_multiplier: 2.0,
+            overlay: Overlay { images: vec![Sprite { data: [255, 0, 0, 255].repeat(4), w: 2, h: 2 }], marks: mark(0) },
+        };
+        let covered = |opts: &ExportOptions| {
+            let plan = ExportPlan::new(&store, opts).unwrap();
+            let red = |frame: &Vec<u8>| frame[(7 * 16 + 9) * 4..][..3] == [255, 0, 0];
+            plan.render(&store, opts, 0, plan.count).unwrap().iter().map(red).collect::<Vec<_>>()
+        };
+        assert_eq!(covered(&opts), [false, true, true, false]);
+        opts.frame_start = 2;
+        assert_eq!(covered(&opts), [true, false]);
+        opts.overlay.marks = mark(1);
+        assert!(ExportPlan::new(&store, &opts).is_err());
+    }
+
+    #[test]
     fn cancelled_export_preserves_existing_file() {
         let dir = std::env::temp_dir().join(format!("jietuba_gif_cancel_{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
@@ -749,7 +794,7 @@ mod tests {
         fs::write(&path, b"original").unwrap();
         let opts = ExportOptions {
             path: path.to_string_lossy().into_owned(), width: 0, height: 0, repeat: 0,
-            frame_start: 0, frame_end: 0, cursor_sprites: None, cursor_infos: None, speed_multiplier: 1.0,
+            frame_start: 0, frame_end: 0, cursor_sprites: None, cursor_infos: None, overlay: Overlay::default(), speed_multiplier: 1.0,
         };
         let store = store_with_timestamps(&[0, 100]);
         let result = export_gif(&store, &opts, Some(Box::new(|_, _| false)));
@@ -808,6 +853,7 @@ mod tests {
             frame_end: 0,
             cursor_sprites: None,
             cursor_infos: None,
+            overlay: Overlay::default(),
             speed_multiplier: speed,
         };
         let exported = export_gif(store, &opts, None);

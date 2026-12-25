@@ -29,6 +29,8 @@ struct ComposeOptions {
     int frame_end = 0;
     std::optional<gifrecorder::CursorSprites> cursor_sprites;
     std::optional<std::vector<std::optional<gifrecorder::CursorInfo>>> cursor_infos;
+    // Over the frames, in the recording's own time.
+    PictureMarks pictures;
     double speed_multiplier = 1.0;
 };
 

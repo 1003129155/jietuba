@@ -252,6 +252,7 @@ pub fn export_webp(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gif_export::Overlay;
     use crate::frame_store::RecordConfig;
     use std::sync::Mutex;
 
@@ -351,6 +352,7 @@ mod tests {
             frame_end: 0,
             cursor_sprites: None,
             cursor_infos: None,
+            overlay: Overlay::default(),
             speed_multiplier: 1.0,
         }
     }

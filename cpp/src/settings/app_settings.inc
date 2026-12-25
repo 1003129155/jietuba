@@ -236,6 +236,9 @@ SETTING(camera_mirror, "app/camera_mirror", bool, false, Internal, Gen, Gen)
 SETTING(camera_size, "app/camera_size", double, 0.22, Internal, Gen, Gen)
 SETTING(camera_x, "app/camera_x", double, -1.0, Internal, Gen, Gen)
 SETTING(camera_y, "app/camera_y", double, -1.0, Internal, Gen, Gen)
+// Which pressed keys a recording takes down: "off", "shortcuts" or "all"; and whether they are shown at the top of it.
+SETTING(recording_keys, "app/recording_keys", QString, "off", Internal, Gen, Gen)
+SETTING(recording_keys_at_top, "app/recording_keys_at_top", bool, false, Internal, Gen, Gen)
 SETTING(recording_hide_toolbar_in_captures, "app/recording_hide_toolbar_in_captures", bool, true, Import, Gen, Gen)
 // Where recordings are saved: "screenshot" (auto-save's folder), "ask" (each time: an MP4 before it is
 // recorded, a GIF when it is saved) or "custom" (recording_save_path). last_dir: the folder last picked when asked.

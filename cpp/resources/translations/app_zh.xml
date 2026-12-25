@@ -5590,6 +5590,18 @@ This action cannot be undone.</source>
         <translation>麦克风已断开</translation>
     </message>
     <message>
+        <source>管理员程序里的按键录不到</source>
+        <translation>管理员程序里的按键录不到</translation>
+    </message>
+    <message>
+        <source>录完以管理员身份重新打开本程序，就能录到</source>
+        <translation>录完以管理员身份重新打开本程序，就能录到</translation>
+    </message>
+    <message>
+        <source>录完可到设置里开启「{autostart}」下的「{admin}」</source>
+        <translation>录完可到设置里开启「{autostart}」下的「{admin}」</translation>
+    </message>
+    <message>
         <source>麦克风无法使用</source>
         <translation>麦克风无法使用</translation>
     </message>
@@ -5604,6 +5616,22 @@ This action cannot be undone.</source>
     <message>
         <source>没有找到摄像头</source>
         <translation>没有找到摄像头</translation>
+    </message>
+    <message>
+        <source>按键显示</source>
+        <translation>按键显示</translation>
+    </message>
+    <message>
+        <source>不显示按键</source>
+        <translation>不显示按键</translation>
+    </message>
+    <message>
+        <source>只显示快捷键</source>
+        <translation>只显示快捷键</translation>
+    </message>
+    <message>
+        <source>显示全部按键，包括输入的文字</source>
+        <translation>显示全部按键，包括输入的文字</translation>
     </message>
     <message>
         <source>圆形</source>
@@ -5630,6 +5658,11 @@ This action cannot be undone.</source>
     <message><source>视频没有声音</source><translation>视频没有声音</translation></message>
     <message><source>显示点击效果</source><translation>显示点击效果</translation></message>
     <message><source>录制时没有点击</source><translation>录制时没有点击</translation></message>
+    <message><source>按键显示</source><translation>按键显示</translation></message>
+    <message><source>没有录到按键</source><translation>没有录到按键</translation></message>
+    <message><source>不显示按键</source><translation>不显示按键</translation></message>
+    <message><source>显示在下方</source><translation>显示在下方</translation></message>
+    <message><source>显示在上方</source><translation>显示在上方</translation></message>
     <message><source>打开文件夹</source><translation>打开文件夹</translation></message>
     <message><source>保存</source><translation>保存</translation></message>
     <message><source>取消保存</source><translation>取消保存</translation></message>

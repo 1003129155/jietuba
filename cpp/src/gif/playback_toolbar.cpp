@@ -7,6 +7,7 @@
 #include "ui/base_settings_panel.h"
 #include <QCursor>
 #include <QHBoxLayout>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QVBoxLayout>
@@ -177,6 +178,7 @@ PlaybackToolbar::PlaybackToolbar(Kind kind, QWidget *parent) : QWidget(parent), 
 void PlaybackToolbar::paintEvent(QPaintEvent *) { paint_rounded_panel(this); }
 
 void PlaybackToolbar::set_toolbar_side(bool below) {
+    below_ = below;
     speed_label_->popup_below = below;
 }
 
@@ -257,6 +259,9 @@ void PlaybackToolbar::build_ui() {
         clicks_btn_->setCheckable(true);
         connect(clicks_btn_, &QPushButton::clicked, this, [this] { emit clicks_toggled(clicks_btn_->isChecked()); });
     }
+    keys_btn_ = add_button(QString::fromUtf8("按键关闭.svg"), tr_text("按键显示"));
+    keys_btn_->hide();
+    connect(keys_btn_, &QPushButton::clicked, this, &PlaybackToolbar::show_keys_menu);
     add_separator();
 
     rerecord_btn_ = add_button(QString::fromUtf8("重新录制.svg"), tr_text("重新录制"));
@@ -345,6 +350,33 @@ void PlaybackToolbar::on_audio_clicked() {
     set_button_icon(audio_btn_, QString::fromUtf8(muted_ ? "录制静音.svg" : "录制声音.svg"));
     audio_btn_->setToolTip(muted_ ? tr_text("打开声音") : tr_text("关闭声音"));
     emit muted_toggled(muted_);
+}
+
+void PlaybackToolbar::set_keys(bool any, KeyPlace place) {
+    keys_btn_->show();
+    keys_btn_->setEnabled(any);
+    keys_btn_->setToolTip(any ? tr_text("按键显示") : tr_text("没有录到按键"));
+    show_key_place(any ? place : KeyPlace::Hidden);
+}
+
+void PlaybackToolbar::show_key_place(KeyPlace place) {
+    key_place_ = place;
+    set_button_icon(keys_btn_, QString::fromUtf8(place == KeyPlace::Hidden ? "按键关闭.svg" : "按键.svg"));
+}
+
+void PlaybackToolbar::show_keys_menu() {
+    auto *menu = new QMenu(this);
+    const std::pair<const char *, KeyPlace> places[] = {{"不显示按键", KeyPlace::Hidden}, {"显示在下方", KeyPlace::Bottom}, {"显示在上方", KeyPlace::Top}};
+    for (const auto &[text, place] : places) {
+        auto *action = menu->addAction(tr_text(text));
+        action->setCheckable(true);
+        action->setChecked(place == key_place_);
+        connect(action, &QAction::triggered, this, [this, place = place] {
+            show_key_place(place);
+            emit key_place_selected(place);
+        });
+    }
+    popup_menu(menu, keys_btn_, below_);
 }
 
 void PlaybackToolbar::set_changed(bool changed) { save_btn_->setEnabled(changed); }

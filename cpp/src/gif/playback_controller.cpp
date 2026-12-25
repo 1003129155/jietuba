@@ -3,7 +3,9 @@
 #include "core/logger.h"
 #include "core/platform_utils.h"
 #include "core/ui_scale.h"
+#include "gif/key_effects.h"
 #include "gif/playback_toolbar.h"
+#include "settings/tool_settings.h"
 #include "ui/toast.h"
 #include <QApplication>
 #include <QClipboard>
@@ -24,6 +26,18 @@ void PlaybackController::prepare_layer(QWidget &layer) {
     set_keeps_front(layer);
 }
 
+void PlaybackController::set_keys(RecordedKeys keys, const QRect &area) {
+    if (!keys.wanted) return;
+    keys_ = std::move(keys);
+    keys_layer_ = new MarkOverlay;
+    keys_layer_->setGeometry(area);
+    keys_layer_->set_shown(true);
+}
+
+void PlaybackController::show_keys(KeyPlace place) {
+    keys_layer_->set_marks(place == KeyPlace::Hidden ? PictureMarks() : key_effects(keys_.strokes, keys_layer_->size(), place == KeyPlace::Top));
+}
+
 void PlaybackController::show_layers(QWidget *picture, QWidget *mouse, PlaybackToolbar *toolbar) {
     picture_ = picture;
     mouse_ = mouse;
@@ -39,8 +53,21 @@ void PlaybackController::show_layers(QWidget *picture, QWidget *mouse, PlaybackT
     connect(toolbar, &PlaybackToolbar::copy_requested, this, [this] { copy(); });
     connect(toolbar, &PlaybackToolbar::rerecord, this, &PlaybackController::rerecord);
     connect(toolbar, &PlaybackToolbar::close_requested, this, [this] { close(); });
+    if (keys_layer_) {
+        toolbar->set_keys(!keys_.strokes.empty(), get_tool_settings_manager()->get_recording_keys_at_top() ? KeyPlace::Top : KeyPlace::Bottom);
+        show_keys(toolbar->key_place());
+        connect(toolbar, &PlaybackToolbar::key_place_selected, this, [this](KeyPlace place) {
+            if (place != KeyPlace::Hidden) get_tool_settings_manager()->set_recording_keys_at_top(place == KeyPlace::Top);
+            show_keys(place);
+            keys_changed();
+        });
+    }
 
     picture->show();
+    if (keys_layer_) {
+        keys_layer_->show();
+        raise_in_place(*keys_layer_);
+    }
     mouse->show();
     raise_in_place(*mouse);
     toolbar->show();
@@ -55,12 +82,13 @@ void PlaybackController::show_layers(QWidget *picture, QWidget *mouse, PlaybackT
 void PlaybackController::teardown() {
     if (playback_toolbar_) disconnect(playback_toolbar_, nullptr, this, nullptr);
     // This may run inside one of the toolbar's own signals.
-    for (QWidget *widget : {static_cast<QWidget *>(playback_toolbar_), mouse_, picture_}) {
+    for (QWidget *widget : {static_cast<QWidget *>(playback_toolbar_), mouse_, static_cast<QWidget *>(keys_layer_), picture_}) {
         if (!widget) continue;
         widget->hide();
         widget->deleteLater();
     }
     playback_toolbar_ = nullptr;
+    keys_layer_ = nullptr;
     mouse_ = picture_ = nullptr;
 }
 

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use gifrecorder::decoder::FrameDecoder;
 use gifrecorder::frame_store::{FrameStore, RecordConfig, RecordState};
-use gifrecorder::gif_export::{self, CursorInfo, CursorSprites, ExportOptions, ProgressCallback, Sprite};
+use gifrecorder::gif_export::{self, CursorInfo, CursorSprites, ExportOptions, Overlay, OverlayMark, ProgressCallback, Sprite};
 use gifrecorder::recorder::RecordSession;
 use gifrecorder::webp_export;
 
@@ -351,6 +351,25 @@ pub unsafe extern "C" fn jb_frame_store_start_decoder(ptr: *const JbFrameStore, 
     })
 }
 
+/// images[image] with its top-left corner at x, y, over the frames recorded from start_ms up to end_ms.
+#[repr(C)]
+pub struct JbAnimationMark {
+    pub start_ms: u32,
+    pub end_ms: u32,
+    pub image: u32,
+    pub x: i32,
+    pub y: i32,
+}
+
+/// Null pointers for empty arrays.
+unsafe fn slice<'a, T>(data: *const T, len: usize) -> &'a [T] {
+    if data.is_null() {
+        &[]
+    } else {
+        std::slice::from_raw_parts(data, len)
+    }
+}
+
 unsafe fn sprite(source: &JbSprite) -> Sprite {
     let data = if source.data.is_null() { Vec::new() } else { std::slice::from_raw_parts(source.data, source.len).to_vec() };
     Sprite { data, w: source.w, h: source.h }
@@ -369,7 +388,7 @@ unsafe extern "C" fn append_bytes(sink: *mut c_void, data: *const u8, len: usize
 }
 
 /// Exports a GIF, or an animated WebP when webp_encoder is given; decoding and scaling run in parallel, writing in
-/// order. progress returning false cancels. sprites and infos (count entries) may be null.
+/// order. progress returning false cancels. sprites and infos (count entries) may be null, as may images and marks.
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn jb_frame_store_export_animation(
@@ -386,6 +405,10 @@ pub unsafe extern "C" fn jb_frame_store_export_animation(
     sprites: *const JbCursorSprites,
     infos: *const JbCursorInfo,
     info_count: usize,
+    images: *const JbSprite,
+    image_count: usize,
+    marks: *const JbAnimationMark,
+    mark_count: usize,
     speed: f32,
     error: *mut c_char,
     error_len: usize,
@@ -430,6 +453,13 @@ pub unsafe extern "C" fn jb_frame_store_export_animation(
             frame_end,
             cursor_sprites,
             cursor_infos,
+            overlay: Overlay {
+                images: slice(images, image_count).iter().map(|image| sprite(image)).collect(),
+                marks: slice(marks, mark_count)
+                    .iter()
+                    .map(|mark| OverlayMark { start_ms: mark.start_ms, end_ms: mark.end_ms, image: mark.image as usize, x: mark.x, y: mark.y })
+                    .collect(),
+            },
             speed_multiplier: if speed > 0.0 { speed } else { 1.0 },
         };
         let progress: Option<ProgressCallback> = progress.map(|callback| {

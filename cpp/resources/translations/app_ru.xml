@@ -5753,6 +5753,18 @@ This action cannot be undone.</source>
             <translation>Микрофон отключён</translation>
         </message>
         <message>
+            <source>管理员程序里的按键录不到</source>
+            <translation>Клавиши в программах администратора не записываются</translation>
+        </message>
+        <message>
+            <source>录完以管理员身份重新打开本程序，就能录到</source>
+            <translation>После записи откройте программу от имени администратора, и они будут записываться</translation>
+        </message>
+        <message>
+            <source>录完可到设置里开启「{autostart}」下的「{admin}」</source>
+            <translation>После записи включите в настройках «{admin}» под пунктом «{autostart}»</translation>
+        </message>
+        <message>
             <source>麦克风无法使用</source>
             <translation>Микрофон недоступен</translation>
         </message>
@@ -5767,6 +5779,22 @@ This action cannot be undone.</source>
         <message>
             <source>没有找到摄像头</source>
             <translation>Камера не найдена</translation>
+        </message>
+        <message>
+            <source>按键显示</source>
+            <translation>Показ клавиш</translation>
+        </message>
+        <message>
+            <source>不显示按键</source>
+            <translation>Без клавиш</translation>
+        </message>
+        <message>
+            <source>只显示快捷键</source>
+            <translation>Только сочетания клавиш</translation>
+        </message>
+        <message>
+            <source>显示全部按键，包括输入的文字</source>
+            <translation>Все клавиши, включая набранный текст</translation>
         </message>
         <message>
             <source>圆形</source>
@@ -5827,6 +5855,26 @@ This action cannot be undone.</source>
         <message>
             <source>录制时没有点击</source>
             <translation>Во время записи не было щелчков</translation>
+        </message>
+        <message>
+            <source>按键显示</source>
+            <translation>Показ клавиш</translation>
+        </message>
+        <message>
+            <source>没有录到按键</source>
+            <translation>Нажатий клавиш не записано</translation>
+        </message>
+        <message>
+            <source>不显示按键</source>
+            <translation>Без клавиш</translation>
+        </message>
+        <message>
+            <source>显示在下方</source>
+            <translation>Внизу</translation>
+        </message>
+        <message>
+            <source>显示在上方</source>
+            <translation>Вверху</translation>
         </message>
         <message>
             <source>打开文件夹</source>

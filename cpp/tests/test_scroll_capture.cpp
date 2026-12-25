@@ -1193,17 +1193,17 @@ private slots:
         QCursor::setPos(area_.center());
         for (int press = 0; press < 4; ++press) {
             const int before = window->screenshots;
-            emit input_hub()->key("stitch", 0xA0, true);
+            emit input_hub()->key("stitch", 0xA0, true, {});
             // Held, it does not repeat.
-            emit input_hub()->key("stitch", 0xA0, true);
-            emit input_hub()->key("stitch", 0xA0, false);
+            emit input_hub()->key("stitch", 0xA0, true, {});
+            emit input_hub()->key("stitch", 0xA0, false, {});
             QTRY_VERIFY_WITH_TIMEOUT(window->screenshots > before, 5000);
         }
         QCursor::setPos(restore);
         QCOMPARE(page_window_->left(), 4 * 60);
         // Keys of other watchers or other keys are ignored.
-        emit input_hub()->key("other", 0xA0, true);
-        emit input_hub()->key("stitch", 0x41, true);
+        emit input_hub()->key("other", 0xA0, true, {});
+        emit input_hub()->key("stitch", 0x41, true, {});
         QTest::qWait(300);
         QCOMPARE(page_window_->left(), 4 * 60);
         QTRY_VERIFY_WITH_TIMEOUT(window->toolbar->size_label->text().contains(QString::number(PAGE_W + 4 * 60)), 5000);

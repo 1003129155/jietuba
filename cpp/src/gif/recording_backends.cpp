@@ -24,6 +24,7 @@ std::shared_future<void> GifBackend::release() { return recorder_->release(); }
 void GifBackend::start(const QRect &area, const RecordingSettings &settings, const QString &) {
     log_info(T("开始录制, fps={fps}, 区域={rect}", {{"fps", settings.fps()}, {"rect", QString("QRect(%1, %2, %3, %4)").arg(area.x()).arg(area.y()).arg(area.width()).arg(area.height())}}), "GIF");
     recorder_->set_fps(settings.fps());
+    recorder_->set_keys(settings.keys());
     recorder_->set_rect(area);
     recorder_->start();
     if (recorder_->state() == RecordState::RECORDING) emit started();
@@ -53,7 +54,7 @@ void GifBackend::on_stopped() {
 }
 
 Mp4Backend::Mp4Backend(QObject *parent, QStringList worker_command)
-    : RecordingBackend(parent), recorder_(new VideoRecorder(this, std::move(worker_command))), clicks_(this), sampling_(this) {
+    : RecordingBackend(parent), recorder_(new VideoRecorder(this, std::move(worker_command))), clicks_(this), keys_(this), sampling_(this) {
     connect(recorder_, &VideoRecorder::ready, this, &Mp4Backend::on_started);
     connect(recorder_, &VideoRecorder::progress, this, &Mp4Backend::on_progress);
     connect(recorder_, &VideoRecorder::paused_changed, this, &Mp4Backend::on_paused);
@@ -70,6 +71,7 @@ Mp4Backend::Mp4Backend(QObject *parent, QStringList worker_command)
         log_error(T("视频录制失败: {code}: {message}", {{"code", code}, {"message", message}}), "Video");
         emit failed(failure_message(code, message));
     });
+    connect(&keys_, &KeyTracker::admin_in_front, this, &Mp4Backend::admin_in_front);
     connect(qApp, &QCoreApplication::aboutToQuit, recorder_, &VideoRecorder::shutdown);
     sampling_.setTimerType(Qt::PreciseTimer);
     sampling_.setInterval(CursorTracker::INTERVAL);
@@ -78,6 +80,7 @@ Mp4Backend::Mp4Backend(QObject *parent, QStringList worker_command)
 
 void Mp4Backend::start(const QRect &area, const RecordingSettings &settings, const QString &file) {
     area_ = recorded_rect(area);
+    wanted_keys_ = settings.keys();
     microphone_lost_ = 0;
     recorder_->start(area, file, settings.video());
 }
@@ -86,6 +89,7 @@ void Mp4Backend::on_started() {
     if constexpr (VideoPlayer::SUPPORTED) {
         clicks_.start(area_, true);
         clock_.start();
+        keys_.start(wanted_keys_, [this] { return clock_.elapsed(); });
         sampling_.start();
     }
     emit started();
@@ -94,22 +98,28 @@ void Mp4Backend::on_started() {
 void Mp4Backend::on_paused(bool paused) {
     if (paused) {
         sampling_.stop();
+        keys_.set_paused(true);
         clock_.pause();
     } else if (VideoPlayer::SUPPORTED) {
         clock_.resume();
+        keys_.set_paused(false);
         sampling_.start();
     }
     emit paused_changed(paused);
 }
 
 void Mp4Backend::on_progress(double seconds) {
-    if (const int moved = clock_.report(qRound(seconds * 1000))) clicks_.shift(moved, clock_.since());
+    if (const int moved = clock_.report(qRound(seconds * 1000))) {
+        clicks_.shift(moved, clock_.since());
+        keys_.shift(moved, clock_.since());
+    }
     emit progress(seconds);
 }
 
 void Mp4Backend::stop_sampling() {
     sampling_.stop();
     clicks_.stop();
+    keys_.stop();
 }
 
 void Mp4Backend::pause(bool paused) { recorder_->pause(paused); }

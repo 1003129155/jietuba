@@ -96,7 +96,7 @@ std::unique_ptr<FrameDecoder> FrameStore::start_decoder(int display_w, int displ
 
 void FrameStore::export_animation(AnimationFormat format, const QString &path, int width, int height, int repeat, int frame_start, int frame_end,
                                   std::function<bool(size_t, size_t)> progress, const CursorSprites *cursor_sprites,
-                                  const std::vector<std::optional<CursorInfo>> *cursor_infos, std::optional<double> speed) const {
+                                  const std::vector<std::optional<CursorInfo>> *cursor_infos, std::optional<double> speed, const PictureMarks &pictures) const {
     JbCursorSprites sprites{};
     if (cursor_sprites) {
         sprites.cursor = sprite_view(cursor_sprites->cursor);
@@ -119,13 +119,25 @@ void FrameStore::export_animation(AnimationFormat format, const QString &path, i
                                          static_cast<uint8_t>(info->burst_frame), static_cast<uint8_t>(info->burst_side)});
         }
     }
+    std::vector<QImage> pixels;
+    std::vector<JbSprite> images;
+    for (const auto &image : pictures.images) {
+        // Four bytes a pixel, so the lines have no padding.
+        const auto &rgba = pixels.emplace_back(image.convertToFormat(QImage::Format_RGBA8888_Premultiplied));
+        images.push_back({rgba.constBits(), static_cast<size_t>(rgba.sizeInBytes()), static_cast<uint32_t>(rgba.width()), static_cast<uint32_t>(rgba.height())});
+    }
+    std::vector<JbAnimationMark> marks;
+    marks.reserve(pictures.marks.size());
+    for (const auto &mark : pictures.marks)
+        marks.push_back({static_cast<uint32_t>(mark.start / TICKS_PER_MS), static_cast<uint32_t>(mark.end / TICKS_PER_MS), static_cast<uint32_t>(mark.image),
+                         mark.position.x(), mark.position.y()});
     char error[512] = {};
     const auto encoded = path.toUtf8();
     const bool ok = jb_frame_store_export_animation(
         handle_, encoded.constData(), format == AnimationFormat::WebP ? encode_webp : nullptr, static_cast<uint32_t>(width), static_cast<uint32_t>(height),
         static_cast<uint16_t>(repeat), static_cast<size_t>(frame_start), static_cast<size_t>(frame_end), progress ? progress_trampoline : nullptr,
         progress ? &progress : nullptr, cursor_sprites ? &sprites : nullptr, cursor_infos ? infos.data() : nullptr, infos.size(),
-        speed ? static_cast<float>(*speed) : 1.0f, error, sizeof error);
+        images.data(), images.size(), marks.data(), marks.size(), speed ? static_cast<float>(*speed) : 1.0f, error, sizeof error);
     if (!ok) throw std::runtime_error(error);
 }
 

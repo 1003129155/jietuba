@@ -86,7 +86,8 @@ bool ComposeWorker::do_compose(const QString &out_path) {
     try {
         const bool with_cursor = options_.cursor_sprites && options_.cursor_infos && !options_.cursor_infos->empty();
         store.export_animation(options_.format, out_path, gif_width, gif_height, 0, options_.frame_start, options_.frame_end, progress,
-                               with_cursor ? &*options_.cursor_sprites : nullptr, with_cursor ? &*options_.cursor_infos : nullptr, options_.speed_multiplier);
+                               with_cursor ? &*options_.cursor_sprites : nullptr, with_cursor ? &*options_.cursor_infos : nullptr, options_.speed_multiplier,
+                               options_.pictures);
     } catch (const std::exception &e) {
         if (QString::fromUtf8(e.what()).contains("cancelled")) return false;
         log_error(T("动图导出失败: {e}", {{"e", QString::fromUtf8(e.what())}}), "GIF");

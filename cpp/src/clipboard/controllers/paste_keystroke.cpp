@@ -1,4 +1,5 @@
 #include "clipboard/controllers/paste_keystroke.h"
+#include "core/input_engine.h"
 #include "core/logger.h"
 #include <QTimer>
 #include <utility>
@@ -42,7 +43,7 @@ std::function<void(unsigned char, bool)> &key_sender() {
 #ifdef Q_OS_WIN
 void send_key(BYTE vk, bool up) {
     if (key_sender()) key_sender()(vk, up);
-    else keybd_event(vk, 0, up ? KEYEVENTF_KEYUP : 0, 0);
+    else keybd_event(vk, 0, up ? KEYEVENTF_KEYUP : 0, input::OWN_KEYS);
 }
 
 void send_ctrl_v_from(size_t index) {

@@ -222,6 +222,7 @@ InputHubEvent to_hub_event(const input::Event &event) {
         break;
     case Event::Kind::Key:
         out.kind = InputHubEvent::Key;
+        out.modifiers = to_qt(event.modifiers.names());
         out.text = QString::fromStdString(event.text);
         out.value = static_cast<int>(event.vk);
         out.flag = event.pressed;
@@ -285,7 +286,7 @@ void InputHub::dispatch(const InputHubEvent &event) {
     case InputHubEvent::Side: emit side_button(event.text); break;
     case InputHubEvent::Hotkey: emit hotkey(event.text); break;
     case InputHubEvent::Wheel: emit wheel(event.text, event.x, event.y, event.value, event.flag); break;
-    case InputHubEvent::Key: emit key(event.text, event.value, event.flag); break;
+    case InputHubEvent::Key: emit key(event.text, event.value, event.flag, event.modifiers); break;
     case InputHubEvent::ClaimedKey: emit claimed_key(event.text, event.value, event.flag, event.modifiers, event.repeat); break;
     case InputHubEvent::Foreground: emit foreground(event.hwnd); break;
     case InputHubEvent::MouseButton:

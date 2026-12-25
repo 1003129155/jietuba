@@ -79,6 +79,8 @@ public:
     void show_video_copied();
     // While recording: how loud the microphone was since the last call (0 to 1), and whether it is connected.
     void show_microphone(double level, bool connected);
+    // That the keys typed in an administrator program are not recorded, and what helps, next to the toolbar.
+    void tell_admin_in_front();
     // The camera over the recording area; an empty one for none.
     void show_camera(const Camera &camera);
     const RecordingSettings &settings() const { return *settings_; }
@@ -158,6 +160,7 @@ private:
     void show_audio_menu();
     void show_microphone_menu();
     void show_camera_menu();
+    void show_keys_menu();
     // An entry named after a device, shortened to fit.
     QAction *add_device(QMenu *menu, const QString &name, bool checked);
     // The icon without a recording: on or off.
@@ -205,6 +208,7 @@ private:
     double microphone_level_ = 0;
     QPushButton *camera_btn_ = nullptr;
     Camera camera_;
+    QPushButton *keys_btn_ = nullptr;
     QPushButton *cursor_btn_ = nullptr;
     QPushButton *undo_btn_ = nullptr;
     QPushButton *redo_btn_ = nullptr;

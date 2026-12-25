@@ -50,6 +50,12 @@ void Toast::set_text(const QString &text) {
     place();
 }
 
+void Toast::set_lines(const QStringList &lines) {
+    label->setText(lines.join('\n'));
+    adjustSize();
+    place();
+}
+
 void Toast::finish(const QString &text) {
     set_text(text);
     finish();

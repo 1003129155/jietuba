@@ -5686,6 +5686,18 @@ This action cannot be undone.</source>
         <translation>麥克風已中斷連接</translation>
     </message>
     <message>
+        <source>管理员程序里的按键录不到</source>
+        <translation>系統管理員程式裡的按鍵錄不到</translation>
+    </message>
+    <message>
+        <source>录完以管理员身份重新打开本程序，就能录到</source>
+        <translation>錄完以系統管理員身分重新開啟本程式，就能錄到</translation>
+    </message>
+    <message>
+        <source>录完可到设置里开启「{autostart}」下的「{admin}」</source>
+        <translation>錄完可到設定裡開啟「{autostart}」下的「{admin}」</translation>
+    </message>
+    <message>
         <source>麦克风无法使用</source>
         <translation>無法使用麥克風</translation>
     </message>
@@ -5700,6 +5712,22 @@ This action cannot be undone.</source>
     <message>
         <source>没有找到摄像头</source>
         <translation>找不到攝影機</translation>
+    </message>
+    <message>
+        <source>按键显示</source>
+        <translation>按鍵顯示</translation>
+    </message>
+    <message>
+        <source>不显示按键</source>
+        <translation>不顯示按鍵</translation>
+    </message>
+    <message>
+        <source>只显示快捷键</source>
+        <translation>只顯示快速鍵</translation>
+    </message>
+    <message>
+        <source>显示全部按键，包括输入的文字</source>
+        <translation>顯示全部按鍵，包括輸入的文字</translation>
     </message>
     <message>
         <source>圆形</source>
@@ -5759,6 +5787,26 @@ This action cannot be undone.</source>
     <message>
         <source>录制时没有点击</source>
         <translation>錄製時沒有點擊</translation>
+    </message>
+    <message>
+        <source>按键显示</source>
+        <translation>按鍵顯示</translation>
+    </message>
+    <message>
+        <source>没有录到按键</source>
+        <translation>沒有錄到按鍵</translation>
+    </message>
+    <message>
+        <source>不显示按键</source>
+        <translation>不顯示按鍵</translation>
+    </message>
+    <message>
+        <source>显示在下方</source>
+        <translation>顯示在下方</translation>
+    </message>
+    <message>
+        <source>显示在上方</source>
+        <translation>顯示在上方</translation>
     </message>
     <message>
         <source>打开文件夹</source>

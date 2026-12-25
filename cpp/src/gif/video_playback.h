@@ -1,13 +1,13 @@
 #pragma once
 #include "gif/cursor_tracker.h"
+#include "gif/key_tracker.h"
 #include "gif/playback_controller.h"
 #include <QStringList>
 #include <utility>
 
 // Plays back a recorded MP4 and saves it again once something about it was changed: a part of it,
-// another speed, no sound, or the clicks drawn in.
+// another speed, no sound, or the clicks or keys drawn in.
 namespace jietuba {
-class ClickOverlay;
 class VideoExporter;
 class VideoPlayer;
 class VideoSurface;
@@ -19,6 +19,7 @@ struct VideoClip {
     int fps = 30, bitrate = 0;
     bool hardware = true;
     std::vector<CursorSample> clicks;
+    RecordedKeys keys;
 };
 
 // Moves edited to the place of original, which discard takes away, and returns where edited is now. Where the
@@ -35,6 +36,8 @@ public:
     ~VideoPlayback() override;
     // Nothing shows until opened(), on the first picture; failed() follows instead where the video cannot be played.
     void open();
+    bool saves_on_close() const override { return shows_keys() && !keys_settled_; }
+    void save_to_close() override;
     void teardown() override;
     VideoPlayer *player() const { return player_; }
     // Takes a replaced original away: into the recycle bin.
@@ -53,6 +56,7 @@ protected:
     void copy() override;
     // Cancels a save that is under way.
     void close() override;
+    void keys_changed() override;
 private:
     void on_opened();
     void on_frame(qint64 time);
@@ -62,7 +66,8 @@ private:
     void set_clicks_shown(bool shown);
     bool changed() const;
     void show_changed();
-    void start_export(bool copy_afterwards);
+    // With everything chosen on the toolbar, or of the whole recording with only the keys added.
+    void start_export(bool edited);
     void on_exported(const QString &output);
     void put_in_place();
     void on_export_stopped(const QString &code, const QString &message);
@@ -73,7 +78,7 @@ private:
     VideoExporter *exporter_;
     // The window it is on, before it shows.
     QWidget *stage_ = nullptr;
-    ClickOverlay *clicks_ = nullptr;
+    MarkOverlay *clicks_ = nullptr;
     WaitBar *wait_bar_ = nullptr;
     // Of the slider, in milliseconds.
     int last_ = 0;
@@ -81,6 +86,8 @@ private:
     // Written but not yet in place of the recording.
     QString exported_;
     bool copy_afterwards_ = false;
+    // The keys are in the file, or closing has tried that.
+    bool keys_settled_ = false;
     // The player ended while a file was being written.
     bool player_lost_ = false;
 };

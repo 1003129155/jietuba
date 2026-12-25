@@ -19,7 +19,6 @@ namespace jietuba {
 namespace {
 QString tr_text(const char *text) { return i18n_tr(text, "GifRecordWindow"); }
 
-constexpr int TICKS_PER_MS = 10000;
 constexpr int PROGRESS_STEPS = 1000;
 }
 
@@ -65,21 +64,24 @@ void VideoPlayback::open() {
 void VideoPlayback::on_opened() {
     last_ = std::max(1, static_cast<int>((player_->duration() + TICKS_PER_MS - 1) / TICKS_PER_MS));
     trim_ = {0, last_};
-    clicks_ = new ClickOverlay(click_effects(clip_.clicks));
+    clicks_ = new MarkOverlay(click_effects(clip_.clicks));
     clicks_->setGeometry(recorded_rect(rect_));
 
     auto *toolbar = new PlaybackToolbar(PlaybackToolbar::Kind::Video);
     toolbar->set_total_frames(last_ + 1, 1000, last_, MIN_LENGTH);
     toolbar->set_has_audio(player_->has_audio());
-    toolbar->set_has_clicks(!clicks_->effects().marks.empty());
+    toolbar->set_has_clicks(!clicks_->marks().marks.empty());
     connect(toolbar, &PlaybackToolbar::muted_toggled, this, [this](bool muted) {
         player_->set_muted(muted);
         show_changed();
     });
     connect(toolbar, &PlaybackToolbar::clicks_toggled, this, &VideoPlayback::set_clicks_shown);
     connect(toolbar, &PlaybackToolbar::folder_requested, this, &VideoPlayback::folder_requested);
+    set_keys(clip_.keys, recorded_rect(rect_));
     show_layers(std::exchange(stage_, nullptr), clicks_, toolbar);
-    log_info(QString("MP4 playback: %1 ms, %2x%3, %4 click marks").arg(last_).arg(player_->size().width()).arg(player_->size().height()).arg(clicks_->effects().marks.size()), "GIF");
+    show_changed();
+    log_info(QString("MP4 playback: %1 ms, %2x%3, %4 click marks, %5 keys").arg(last_).arg(player_->size().width()).arg(player_->size().height())
+                 .arg(clicks_->marks().marks.size()).arg(clip_.keys.strokes.size()), "GIF");
     emit opened();
 }
 
@@ -109,6 +111,7 @@ void VideoPlayback::on_frame(qint64 time) {
     const int ms = static_cast<int>(time / TICKS_PER_MS);
     playback_toolbar_->set_playhead(ms, std::nullopt, std::nullopt, ms);
     clicks_->set_time(time);
+    if (keys_layer_) keys_layer_->set_time(time);
 }
 
 void VideoPlayback::toggle_play() {
@@ -144,7 +147,12 @@ void VideoPlayback::set_clicks_shown(bool shown) {
 }
 
 bool VideoPlayback::changed() const {
-    return trim_ != std::pair(0, last_) || playback_toolbar_->speed() != 1.0 || playback_toolbar_->muted() || playback_toolbar_->clicks_shown();
+    return trim_ != std::pair(0, last_) || playback_toolbar_->speed() != 1.0 || playback_toolbar_->muted() || playback_toolbar_->clicks_shown() || shows_keys();
+}
+
+void VideoPlayback::keys_changed() {
+    keys_settled_ = false;
+    show_changed();
 }
 
 void VideoPlayback::show_changed() { playback_toolbar_->set_changed(changed()); }
@@ -152,12 +160,15 @@ void VideoPlayback::show_changed() { playback_toolbar_->set_changed(changed()); 
 // ── Saving ──
 
 void VideoPlayback::save() {
-    if (!exporting() && changed()) start_export(false);
+    if (exporting() || !changed()) return;
+    copy_afterwards_ = false;
+    start_export(true);
 }
 
 void VideoPlayback::copy() {
     if (exporting()) return;
     if (changed()) {
+        copy_afterwards_ = true;
         start_export(true);
         return;
     }
@@ -170,8 +181,13 @@ void VideoPlayback::close() {
     else emit close_requested();
 }
 
-void VideoPlayback::start_export(bool copy_afterwards) {
-    copy_afterwards_ = copy_afterwards;
+void VideoPlayback::save_to_close() {
+    keys_settled_ = true;
+    copy_afterwards_ = false;
+    start_export(false);
+}
+
+void VideoPlayback::start_export(bool edited) {
     player_->pause();
     playback_toolbar_->set_playing(false);
     const QFileInfo info(clip_.file);
@@ -179,18 +195,18 @@ void VideoPlayback::start_export(bool copy_afterwards) {
     task.source = clip_.file;
     // Next to the recording, so that taking its place is only a new name.
     task.output = exported_ = save_locations::first_free_path(info.absolutePath(), info.completeBaseName() + ".part", ".mp4");
-    task.start = time_at(trim_.first);
-    task.end = time_at(trim_.second);
-    task.rate = playback_toolbar_->speed();
+    task.start = edited ? time_at(trim_.first) : 0;
+    task.end = edited ? time_at(trim_.second) : player_->duration();
+    if (edited) task.rate = playback_toolbar_->speed();
     task.fps = clip_.fps;
     task.bitrate = clip_.bitrate;
-    task.audio = player_->has_audio() && !playback_toolbar_->muted();
+    task.audio = player_->has_audio() && !(edited && playback_toolbar_->muted());
     task.hardware = clip_.hardware;
-    if (playback_toolbar_->clicks_shown()) {
-        task.images = clicks_->effects().images;
-        task.marks = clicks_->effects().marks;
-    }
-    log_info(QString("Saving the MP4 again: %1-%2 ms at %3x, sound %4, %5 click marks").arg(trim_.first).arg(trim_.second).arg(task.rate).arg(task.audio).arg(task.marks.size()), "GIF");
+    // The mouse is above the keys.
+    if (shows_keys()) task.pictures = keys_layer_->marks();
+    if (edited && playback_toolbar_->clicks_shown()) task.pictures.append(clicks_->marks());
+    log_info(QString("Saving the MP4 again: %1-%2 ms at %3x, sound %4, %5 marks").arg(task.start / TICKS_PER_MS).arg(task.end / TICKS_PER_MS).arg(task.rate)
+                 .arg(task.audio).arg(task.pictures.marks.size()), "GIF");
     begin_export();
     wait_bar_ = new WaitBar;
     wait_bar_->set_progress(0, PROGRESS_STEPS);
@@ -211,6 +227,7 @@ void VideoPlayback::put_in_place() {
     const QString saved = replace_video(clip_.file, exported_, discard);
     log_info(QString("Saved the MP4 again: %1").arg(saved), "GIF");
     drop_wait_bar();
+    keys_settled_ = true;
     if (copy_afterwards_) copy_file(saved);
     else tell_saved(saved);
     end_export(true);

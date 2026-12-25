@@ -27,8 +27,8 @@ void VideoExporter::start(const VideoExport &task) {
     output_ = task.output;
     cancelling_ = false;
     QJsonArray images, marks;
-    for (const auto &image : task.images) images.append(image_json(image));
-    for (const auto &mark : task.marks) marks.append(QJsonArray{mark.start, mark.end, mark.image, mark.position.x(), mark.position.y()});
+    for (const auto &image : task.pictures.images) images.append(image_json(image));
+    for (const auto &mark : task.pictures.marks) marks.append(QJsonArray{mark.start, mark.end, mark.image, mark.position.x(), mark.position.y()});
     link_.start(worker_command_ + QStringList{"export"});
     link_.send({{"source", task.source}, {"output", task.output}, {"start", task.start}, {"end", task.end}, {"rate", task.rate}, {"fps", task.fps},
                 {"bitrate", task.bitrate}, {"audio", task.audio}, {"hardware", task.hardware}, {"images", images}, {"marks", marks}});

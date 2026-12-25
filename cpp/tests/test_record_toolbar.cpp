@@ -1,15 +1,19 @@
+#include "core/elevation.h"
 #include "core/i18n.h"
+#include "gif/key_tracker.h"
 #include "gif/record_toolbar.h"
 #include "gif/recording_session.h"
 #include "gif/recording_settings.h"
 #include "gif/video_recorder.h"
 #include "settings/tool_settings.h"
+#include "ui/toast.h"
 #include <QApplication>
 #include <QDialog>
 #include <QFile>
 #include <QLabel>
 #include <QMenu>
 #include <QPushButton>
+#include <QScreen>
 #include <QSignalSpy>
 #include <QSlider>
 #include <QTemporaryDir>
@@ -70,6 +74,12 @@ struct Fixture {
     QStringList probed;
     Failed failed;
 };
+
+Toast *notice() {
+    for (auto *window : QApplication::topLevelWidgets())
+        if (auto *toast = qobject_cast<Toast *>(window); toast && toast->isVisible()) return toast;
+    return nullptr;
+}
 }
 
 class RecordToolbarTest : public QObject {
@@ -326,6 +336,96 @@ private slots:
         menu = test.open("摄像头");
         QVERIFY(!Fixture::entry(menu, u("没有找到摄像头"))->isEnabled());
         menu->close();
+    }
+
+    // Off until chosen, for both formats; a recording keeps the choice it began with.
+    void theKeysToShowAreChosenFromTheMenu() {
+        Fixture test;
+        QCOMPARE(test.toolbar->settings().keys(), KeyDisplay::Off);
+        const auto off = test.icon("按键显示");
+        auto *menu = test.open("按键显示");
+        QVERIFY(menu);
+        QCOMPARE(Fixture::checked(menu), QStringList{u("不显示按键")});
+        Fixture::entry(menu, u("只显示快捷键"))->trigger();
+        menu->close();
+        QCOMPARE(test.toolbar->settings().keys(), KeyDisplay::Shortcuts);
+        QVERIFY(test.icon("按键显示") != off);
+        test.record(RecordingPhase::Recording);
+        QVERIFY(!test.button("按键显示")->isEnabled());
+        test.record(RecordingPhase::Idle);
+
+        get_tool_settings_manager()->set_recording_format("gif");
+        RecordToolbar next;
+        QCOMPARE(next.settings().keys(), KeyDisplay::Shortcuts);
+        for (auto *button : next.findChildren<QPushButton *>())
+            if (button->toolTip() == u("按键显示")) QVERIFY(!button->isHidden());
+        menu = test.open("按键显示");
+        QCOMPARE(Fixture::checked(menu), QStringList{u("只显示快捷键")});
+        Fixture::entry(menu, u("显示全部按键，包括输入的文字"))->trigger();
+        menu->close();
+        QCOMPARE(RecordingSettings().keys(), KeyDisplay::All);
+        get_tool_settings_manager()->set_recording_keys("something else");
+        QCOMPARE(RecordingSettings().keys(), KeyDisplay::Off);
+    }
+
+    void administratorProgramsAreToldOfNextToTheToolbar() {
+        Fixture test;
+        test.toolbar->tell_admin_in_front();
+        QVERIFY(!notice());
+        test.record(RecordingPhase::Recording);
+        for (const bool below : {true, false}) {
+            const QRect area = test.toolbar->screen()->geometry();
+            test.toolbar->move(area.center() - test.toolbar->rect().center());
+            test.toolbar->set_toolbar_side(below);
+            test.toolbar->tell_admin_in_front();
+            std::unique_ptr<Toast> shown(notice());
+            QVERIFY(shown);
+            QVERIFY(shown->label->text().startsWith(u("管理员程序里的按键录不到\n")));
+            QVERIFY(below ? shown->y() > test.toolbar->geometry().bottom() : shown->geometry().bottom() < test.toolbar->y());
+            shown.reset();
+            // At the edge of the screen it takes the other side.
+            test.toolbar->move(test.toolbar->x(), below ? area.bottom() - test.toolbar->height() : area.top());
+            test.toolbar->tell_admin_in_front();
+            shown.reset(notice());
+            QVERIFY(shown && area.contains(shown->geometry()) && !shown->geometry().intersects(test.toolbar->geometry()));
+        }
+    }
+
+    // The setting is only there for an account that can elevate.
+    void theNoticeAboutAdministratorProgramsTellsWhatHelps() {
+        const auto restore = qScopeGuard([] { elevation::set_environment_for_test({}, {}, {}); });
+        Fixture test;
+        test.record(RecordingPhase::Recording);
+        const std::pair<QString, const char *> cases[] = {{elevation::CAN_ELEVATE, "录完可到设置里开启「开机自启」下的「以管理员身份运行」"}, {elevation::STANDARD, "录完以管理员身份重新打开本程序，就能录到"}};
+        for (const auto &[state, help] : cases) {
+            elevation::set_environment_for_test({}, state, {});
+            test.toolbar->tell_admin_in_front();
+            const std::unique_ptr<Toast> shown(notice());
+            QVERIFY(shown);
+            QCOMPARE(shown->label->text().section('\n', 1), u(help));
+        }
+    }
+
+    void theNoticeAboutAdministratorProgramsFitsEveryLanguage() {
+        if (QGuiApplication::platformName() == "offscreen") QSKIP("no fonts");
+        const auto restore = qScopeGuard([] {
+            I18nManager::load_language("zh");
+            elevation::set_environment_for_test({}, {}, {});
+        });
+        for (const char *language : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+            I18nManager::load_language(language);
+            Fixture test;
+            test.record(RecordingPhase::Recording);
+            for (const auto &state : {elevation::CAN_ELEVATE, elevation::STANDARD}) {
+                elevation::set_environment_for_test({}, state, {});
+                test.toolbar->tell_admin_in_front();
+                const std::unique_ptr<Toast> shown(notice());
+                QVERIFY(shown && !shown->label->text().contains('{'));
+                QCOMPARE(shown->label->text().count('\n'), 1);
+                // No wider than a 1366 pixel screen even with windows at 150%.
+                QVERIFY2(shown->label->width() >= shown->label->sizeHint().width() && shown->width() * 3 / 2 <= 1366, qPrintable(QString("%1: %2").arg(language).arg(shown->width())));
+            }
+        }
     }
 
     void theVolumeLineFitsEveryLanguage() {

@@ -4,6 +4,7 @@
 #include "gif/click_effects.h"
 #include "gif/cursor_tracker.h"
 #include "gif/playback_toolbar.h"
+#include "settings/tool_settings.h"
 #include "gif/video_exporter.h"
 #include "gif/video_playback.h"
 #include "gif/video_player.h"
@@ -17,10 +18,13 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMenu>
 #include <QMimeData>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QScreen>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -99,6 +103,16 @@ int fake_worker(const std::string &how, const std::string &task) {
         std::cout << (write(" and half") ? "{\"event\":\"complete\",\"data\":{}}\n" : "{\"event\":\"error\",\"data\":{}}\n") << std::flush;
         return 0;
     }
+    // Saves what it was asked for.
+    if (how == "asked") {
+        std::string line;
+        std::getline(std::cin, line);
+        QFile file(QJsonDocument::fromJson(QByteArray::fromStdString(line)).object().value("output").toString());
+        if (!file.open(QIODevice::WriteOnly) || file.write(QByteArray::fromStdString(line)) <= 0) return 1;
+        file.close();
+        std::cout << "{\"event\":\"complete\",\"data\":{}}\n" << std::flush;
+        return 0;
+    }
     if (how == "endless") {
         std::cout << "{\"event\":\"progress\",\"data\":{\"part\":0.25}}\n" << std::flush;
         std::string line;
@@ -128,7 +142,8 @@ CursorSample at(int ms, int x, int press = 0, int scroll = 0, bool visible = tru
 
 // A recording in a folder of its own, played back as the recording window does it.
 struct Playback {
-    explicit Playback(std::vector<CursorSample> clicks = {}, QStringList worker = own_worker()) : view({file(), 30, 1'000'000, false, std::move(clicks)}, AREA, [this](QWidget *) { ++placed; }, nullptr, worker) {
+    explicit Playback(std::vector<CursorSample> clicks = {}, QStringList worker = own_worker(), RecordedKeys keys = {})
+        : view({file(), 30, 1'000'000, false, std::move(clicks), std::move(keys)}, AREA, [this](QWidget *) { ++placed; }, nullptr, worker) {
         QFile::copy(RECORDING, file());
         QFile::setPermissions(file(), QFile::ReadOwner | QFile::WriteOwner);
         // Nothing goes into the recycle bin of whoever runs the tests.
@@ -150,6 +165,18 @@ struct Playback {
         return nullptr;
     }
     bool can_save() const { return button("保存")->isEnabled(); }
+    void choose_keys(const char *text) const {
+        QTest::mouseClick(button("按键显示"), Qt::LeftButton);
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        for (auto *action : menu->actions())
+            if (action->text() == QString::fromUtf8(text)) action->trigger();
+        menu->close();
+    }
+    // The task that the file was saved for, by the worker which keeps that.
+    QJsonObject saved_task() const {
+        QFile saved(file());
+        return saved.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(saved.readAll()).object() : QJsonObject();
+    }
     static inline const QRect AREA{100, 100, 328, 248};
     QTemporaryDir dir;
     int placed = 0;
@@ -158,6 +185,8 @@ struct Playback {
     VideoPlayback view;
     QSignalSpy opened{&view, &VideoPlayback::opened}, failed{&view, &VideoPlayback::failed}, closing{&view, &VideoPlayback::close_requested};
 };
+
+const RecordedKeys COPIED{true, {{500, 550, {"Ctrl", "C"}}}};
 
 qint64 length_of(const QString &path) {
     VideoPlayer player(nullptr, own_worker());
@@ -304,8 +333,7 @@ private slots:
         task.audio = false;
         QImage image(20, 10, QImage::Format_ARGB32_Premultiplied);
         image.fill(Qt::red);
-        task.images = {image};
-        task.marks = {{SECOND, 2 * SECOND, 0, {8, 8}}};
+        task.pictures = {{image}, {{SECOND, 2 * SECOND, 0, {8, 8}}}};
         VideoExporter exporter(nullptr, own_worker());
         QSignalSpy progress(&exporter, &VideoExporter::progress), completed(&exporter, &VideoExporter::completed), failed(&exporter, &VideoExporter::failed);
         exporter.start(task);
@@ -395,7 +423,7 @@ private slots:
         QCOMPARE(QFileInfo(output).size(), 4);
         // Nor does a task that makes no sense start one.
         auto task = half_second(directory.filePath("other.mp4"));
-        task.marks = {{0, SECOND, 3, {0, 0}}};
+        task.pictures.marks = {{0, SECOND, 3, {0, 0}}};
         exporter.start(task);
         QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 2, 20000);
         QCOMPARE(failed[1][0].toString(), "arguments");
@@ -508,6 +536,96 @@ private slots:
         const auto length = length_of(playback.file());
         QVERIFY2(qAbs(length - SECOND) < SECOND / 10, qPrintable(QString::number(length)));
         QCOMPARE(QFileInfo(playback.dir.filePath("discarded.mp4")).size(), QFileInfo(RECORDING).size());
+    }
+
+    // The recording on disk is without its keys, so it is saved with them unless they are switched off.
+    void aVideoWithKeysIsSavedWithThemOnClosing() {
+        Playback playback({at(100, 40, 1), at(110, 40)}, own_worker("--fake-worker=asked"), COPIED);
+        QVERIFY(playback.open());
+        QVERIFY(playback.can_save());
+        QVERIFY(playback.view.saves_on_close());
+        playback.choose_keys("不显示按键");
+        QVERIFY(!playback.can_save());
+        QVERIFY(!playback.view.saves_on_close());
+        playback.choose_keys("显示在下方");
+        QVERIFY(playback.view.saves_on_close());
+        // What was tried in the playback but not saved is dropped, as always.
+        emit playback.toolbar()->trim_changed(1000, 2000);
+        playback.button("关闭声音")->click();
+        playback.button("显示点击效果")->click();
+        playback.button("关闭")->click();
+        QCOMPARE(playback.closing.count(), 1);
+        // The window answers with this.
+        playback.view.save_to_close();
+        QVERIFY(playback.view.exporting());
+        QTRY_COMPARE_WITH_TIMEOUT(playback.closing.count(), 2, 20000);
+        QVERIFY(!playback.view.saves_on_close());
+        QCOMPARE(playback.discarded, QStringList{playback.file()});
+        const auto task = playback.saved_task();
+        QCOMPARE(task["start"].toInteger(), 0);
+        QVERIFY(qAbs(task["end"].toInteger() - 3 * SECOND) < SECOND / 10);
+        QCOMPARE(task["rate"].toDouble(), 1.0);
+        QVERIFY(task["audio"].toBool());
+        const auto marks = task["marks"].toArray();
+        QCOMPARE(marks[0][0].toInteger(), SECOND / 2);
+        for (const auto mark : marks) QVERIFY(mark[4].toInt() > 150);
+    }
+
+    // Everything on the toolbar goes into a file saved by hand, and closing has nothing left to save.
+    void savingByHandKeepsKeysAndClicks() {
+        get_tool_settings_manager()->set_recording_keys_at_top(true);
+        const auto restore = qScopeGuard([] { get_tool_settings_manager()->set_recording_keys_at_top(false); });
+        Playback playback({at(100, 40, 1), at(110, 40)}, own_worker("--fake-worker=asked"), COPIED);
+        QVERIFY(playback.open());
+        playback.button("显示点击效果")->click();
+        emit playback.toolbar()->trim_changed(0, 2000);
+        playback.button("保存")->click();
+        QTRY_COMPARE_WITH_TIMEOUT(playback.closing.count(), 1, 20000);
+        QVERIFY(!playback.view.saves_on_close());
+        const auto task = playback.saved_task();
+        QCOMPARE(task["end"].toInteger(), 2 * SECOND);
+        const auto marks = task["marks"].toArray();
+        const int images = task["images"].toArray().size();
+        QCOMPARE(marks[0][0].toInteger(), SECOND / 10);
+        for (int i = 0; i < marks.size(); ++i) {
+            QVERIFY(marks[i][2].toInt() < images);
+            QVERIFY(i == 0 || marks[i - 1][0].toInteger() <= marks[i][0].toInteger());
+            if (marks[i][0].toInteger() >= SECOND / 2) QVERIFY(marks[i][4].toInt() < 50);
+        }
+        QVERIFY(marks.last()[0].toInteger() >= SECOND / 2);
+    }
+
+    // It is tried once: afterwards closing closes, with the recording as it was.
+    void closingIsNotHeldUpByASaveThatDoesNotWork_data() {
+        QTest::addColumn<QString>("worker");
+        QTest::newRow("cancelled") << "--fake-worker=endless";
+        QTest::newRow("failed") << "--fake-worker=full";
+    }
+    void closingIsNotHeldUpByASaveThatDoesNotWork() {
+        QFETCH(const QString, worker);
+        Playback playback({}, own_worker(qPrintable(worker)), COPIED);
+        QVERIFY(playback.open());
+        playback.view.save_to_close();
+        if (worker.endsWith("endless")) playback.button("取消保存")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(!playback.view.exporting(), 10000);
+        if (auto *dialog = visible_dialog()) dialog->close();
+        QCOMPARE(playback.closing.count(), 0);
+        QCOMPARE(playback.files(), QStringList{"clip.mp4"});
+        QVERIFY(playback.can_save());
+        QVERIFY(!playback.view.saves_on_close());
+        // Choosing them again asks for them again.
+        playback.choose_keys("显示在下方");
+        QVERIFY(playback.view.saves_on_close());
+    }
+
+    void theWholeVideoIsSavedWithItsKeys() {
+        Playback playback({}, own_worker(), COPIED);
+        QVERIFY(playback.open());
+        playback.view.save_to_close();
+        QTRY_COMPARE_WITH_TIMEOUT(playback.closing.count(), 1, 30000);
+        QCOMPARE(playback.files(), (QStringList{"clip.mp4", "discarded.mp4"}));
+        const auto length = length_of(playback.file());
+        QVERIFY2(qAbs(length - 3 * SECOND) < SECOND / 10, qPrintable(QString::number(length)));
     }
 
     // Nothing is lost where the recording cannot be taken away, as on a drive without a recycle bin.
@@ -704,7 +822,7 @@ private slots:
 
     void theOverlayDrawsTheMarksOfTheMoment() {
         const auto effects = click_effects({at(100, 40, 1), at(150, 40)});
-        ClickOverlay overlay(effects);
+        MarkOverlay overlay(effects);
         overlay.resize(200, 120);
         overlay.show();
         const auto drawn = [&overlay] {
@@ -809,7 +927,7 @@ private slots:
 int main(int argc, char **argv) {
     const std::string first = argc > 1 ? argv[1] : "";
     // One that only fails at exporting plays as it should.
-    const bool half_real = (first == "--fake-worker=full" || first == "--fake-worker=endless") && argc > 2 && std::string(argv[2]) == "play";
+    const bool half_real = (first == "--fake-worker=full" || first == "--fake-worker=endless" || first == "--fake-worker=asked") && argc > 2 && std::string(argv[2]) == "play";
     if (first.starts_with("--fake-worker=") && !half_real) return fake_worker(first.substr(14), argc > 3 ? argv[3] : "");
     if (first == "--video-player-worker" || half_real) {
         std::vector<std::string> args;

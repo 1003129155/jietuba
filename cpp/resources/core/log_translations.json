@@ -602,6 +602,7 @@
 "构建final state transformOriginPoint": "Building final state transformOriginPoint",
 "枚举窗口失败: {e}": "Failed to enumerate windows: {e}",
 "查找窗口失败: {e}": "Failed to find window: {e}",
+"查询前台程序是不是管理员用了 {ms} 毫秒": "Asking whether the program in front runs as administrator took {ms} ms",
 "查询当前用户名": "Querying current user name",
 "查询提权状态": "Querying elevation state",
 "查询进程标识": "Querying process identity",

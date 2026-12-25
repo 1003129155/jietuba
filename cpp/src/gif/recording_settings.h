@@ -7,6 +7,7 @@
 namespace jietuba {
 // GIF and WebP are recorded alike and only differ in the file written afterwards.
 enum class RecordingFormat { Gif, WebP, Mp4 };
+enum class KeyDisplay;
 
 class RecordingSettings : public QObject {
     Q_OBJECT
@@ -22,12 +23,15 @@ public:
     const QList<int> &gif_fps_options() const { return gif_fps_options_; }
     // Whether the pointer is recorded, for every format. A GIF or WebP always samples it; this decides how playback starts.
     bool cursor() const { return video_.cursor; }
+    // Which pressed keys are taken down, for every format.
+    KeyDisplay keys() const { return keys_; }
     // Hardware encoding belongs to the settings window and is read anew.
     RecordingOptions video() const;
     void set_format(RecordingFormat format);
     void set_fps(int fps);
     void set_start_delay(int seconds);
     void set_cursor(bool recorded);
+    void set_keys(KeyDisplay keys);
     void set_video(const RecordingOptions &options);
 signals:
     void changed();
@@ -38,6 +42,7 @@ private:
     int gif_fps_ = 0;
     QList<int> gif_fps_options_;
     int start_delay_ = 0;
+    KeyDisplay keys_;
     RecordingOptions video_;
 };
 }

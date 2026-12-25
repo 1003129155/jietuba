@@ -5598,6 +5598,18 @@ This action cannot be undone.</source>
         <translation>마이크 연결 끊김</translation>
     </message>
     <message>
+        <source>管理员程序里的按键录不到</source>
+        <translation>관리자 권한 프로그램의 키는 기록할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>录完以管理员身份重新打开本程序，就能录到</source>
+        <translation>녹화가 끝난 뒤 이 프로그램을 관리자 권한으로 다시 열면 기록됩니다</translation>
+    </message>
+    <message>
+        <source>录完可到设置里开启「{autostart}」下的「{admin}」</source>
+        <translation>녹화가 끝난 뒤 설정의 "{autostart}" 아래에서 "{admin}"을 켜세요</translation>
+    </message>
+    <message>
         <source>麦克风无法使用</source>
         <translation>마이크를 사용할 수 없음</translation>
     </message>
@@ -5612,6 +5624,22 @@ This action cannot be undone.</source>
     <message>
         <source>没有找到摄像头</source>
         <translation>카메라를 찾을 수 없음</translation>
+    </message>
+    <message>
+        <source>按键显示</source>
+        <translation>키 표시</translation>
+    </message>
+    <message>
+        <source>不显示按键</source>
+        <translation>키 표시 안 함</translation>
+    </message>
+    <message>
+        <source>只显示快捷键</source>
+        <translation>단축키만</translation>
+    </message>
+    <message>
+        <source>显示全部按键，包括输入的文字</source>
+        <translation>모든 키(입력한 글자 포함)</translation>
     </message>
     <message>
         <source>圆形</source>
@@ -5638,6 +5666,11 @@ This action cannot be undone.</source>
     <message><source>视频没有声音</source><translation>동영상에 소리가 없습니다</translation></message>
     <message><source>显示点击效果</source><translation>클릭 효과 표시</translation></message>
     <message><source>录制时没有点击</source><translation>녹화 중 클릭이 없습니다</translation></message>
+    <message><source>按键显示</source><translation>키 표시</translation></message>
+    <message><source>没有录到按键</source><translation>기록된 키가 없습니다</translation></message>
+    <message><source>不显示按键</source><translation>키 표시 안 함</translation></message>
+    <message><source>显示在下方</source><translation>아래에 표시</translation></message>
+    <message><source>显示在上方</source><translation>위에 표시</translation></message>
     <message><source>打开文件夹</source><translation>폴더 열기</translation></message>
     <message><source>保存</source><translation>저장</translation></message>
     <message><source>取消保存</source><translation>저장 취소</translation></message>

@@ -26,9 +26,12 @@ class GifRecordWindow : public QObject {
 public:
     explicit GifRecordWindow(const QRect &capture_rect, QObject *parent = nullptr);
     ~GifRecordWindow() override;
-    // A file is being recorded or exported, which closing or quitting must not lose.
+    // A file is being recorded or exported.
+    bool writing_file() const;
+    // The same, or it will be before this closes: quitting must not lose it.
     bool video_busy() const;
     bool overlay_visible() const;
+    // A playback may save its video first; asked again meanwhile, this closes whatever comes of that.
     void close_all();
 signals:
     void closed();

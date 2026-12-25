@@ -5610,6 +5610,18 @@ This action cannot be undone.</source>
         <translation>マイクが切断されました</translation>
     </message>
     <message>
+        <source>管理员程序里的按键录不到</source>
+        <translation>管理者として実行中のアプリのキーは記録できません</translation>
+    </message>
+    <message>
+        <source>录完以管理员身份重新打开本程序，就能录到</source>
+        <translation>録画後、本アプリを管理者として開き直すと記録できます</translation>
+    </message>
+    <message>
+        <source>录完可到设置里开启「{autostart}」下的「{admin}」</source>
+        <translation>録画後に設定の「{autostart}」にある「{admin}」をオンにしてください</translation>
+    </message>
+    <message>
         <source>麦克风无法使用</source>
         <translation>マイクを使用できません</translation>
     </message>
@@ -5624,6 +5636,22 @@ This action cannot be undone.</source>
     <message>
         <source>没有找到摄像头</source>
         <translation>カメラが見つかりません</translation>
+    </message>
+    <message>
+        <source>按键显示</source>
+        <translation>キー表示</translation>
+    </message>
+    <message>
+        <source>不显示按键</source>
+        <translation>キーを表示しない</translation>
+    </message>
+    <message>
+        <source>只显示快捷键</source>
+        <translation>ショートカットのみ</translation>
+    </message>
+    <message>
+        <source>显示全部按键，包括输入的文字</source>
+        <translation>すべてのキー（入力した文字も含む）</translation>
     </message>
     <message>
         <source>圆形</source>
@@ -5650,6 +5678,11 @@ This action cannot be undone.</source>
     <message><source>视频没有声音</source><translation>動画に音声がありません</translation></message>
     <message><source>显示点击效果</source><translation>クリックを表示</translation></message>
     <message><source>录制时没有点击</source><translation>録画中のクリックはありません</translation></message>
+    <message><source>按键显示</source><translation>キー表示</translation></message>
+    <message><source>没有录到按键</source><translation>キーは記録されていません</translation></message>
+    <message><source>不显示按键</source><translation>キーを表示しない</translation></message>
+    <message><source>显示在下方</source><translation>下に表示</translation></message>
+    <message><source>显示在上方</source><translation>上に表示</translation></message>
     <message><source>打开文件夹</source><translation>フォルダーを開く</translation></message>
     <message><source>保存</source><translation>保存</translation></message>
     <message><source>取消保存</source><translation>保存をキャンセル</translation></message>

@@ -731,6 +731,26 @@ private slots:
         CHECK_RESULT(rig.key(0x41, true), false);
     }
 
+    // What was held before the press: a release the hook never heard cannot leave a modifier behind.
+    void key_watchers_are_told_the_modifiers_of_a_press() {
+        Rig rig;
+        rig.engine.watch_keys("keys", {LSHIFT, KEY_V});
+        rig.key(LSHIFT, true);
+        CHECK_RESULT(rig.key(KEY_V, true), false, Event::key("keys", KEY_V, true, Modifiers::SHIFT));
+        CHECK_RESULT(rig.key(LSHIFT, true), false, Event::key("keys", LSHIFT, true, Modifiers::SHIFT));
+        CHECK_RESULT(rig.key(KEY_V, false), false, Event::key("keys", KEY_V, false));
+        rig.release(LSHIFT);
+        CHECK_RESULT(rig.key(KEY_V, true), false, Event::key("keys", KEY_V, true));
+    }
+
+    void key_watchers_do_not_hear_keys_nobody_pressed() {
+        Rig rig;
+        rig.engine.watch_keys("keys", {KEY_V});
+        CHECK_RESULT(rig.raw_key(KeyInput{KEY_V, true, true, true}), false);
+        // Another program's are heard, such as those of a remote desktop.
+        QCOMPARE(rig.raw_key(KeyInput{KEY_V, true, true}).second.size(), size_t(1));
+    }
+
     // The pointer's light: every button, and one notice for moves until the position is collected.
     void mouse_watchers_hear_buttons_and_one_move_until_collected() {
         Rig rig;

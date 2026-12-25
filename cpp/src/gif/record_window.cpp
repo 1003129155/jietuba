@@ -93,7 +93,9 @@ GifRecordWindow::GifRecordWindow(const QRect &capture_rect, QObject *parent) : Q
 
 GifRecordWindow::~GifRecordWindow() = default;
 
-bool GifRecordWindow::video_busy() const { return (playback_ && playback_->exporting()) || session_->making_file(); }
+bool GifRecordWindow::writing_file() const { return (playback_ && playback_->exporting()) || session_->making_file(); }
+
+bool GifRecordWindow::video_busy() const { return writing_file() || (playback_ && playback_->saves_on_close()); }
 
 bool GifRecordWindow::overlay_visible() const { return overlay_ && overlay_->isVisible(); }
 
@@ -116,6 +118,8 @@ void GifRecordWindow::connect_record_toolbar() {
     });
     connect(session_, &RecordingSession::progress, tb, &RecordToolbar::set_elapsed);
     connect(mp4_, &Mp4Backend::microphone_changed, tb, &RecordToolbar::show_microphone);
+    connect(mp4_, &Mp4Backend::admin_in_front, tb, &RecordToolbar::tell_admin_in_front);
+    connect(&recorder_->key_tracker(), &KeyTracker::admin_in_front, tb, &RecordToolbar::tell_admin_in_front);
     // The toolbar has taken the new format's size by then.
     connect(&session_->settings(), &RecordingSettings::format_changed, this, &GifRecordWindow::reposition_current_toolbar);
     connect(tb, &RecordToolbar::move_requested, this, &GifRecordWindow::on_move_requested);
@@ -409,7 +413,7 @@ void GifRecordWindow::use_video_result(const QString &action) {
 }
 
 void GifRecordWindow::rerecord() {
-    if (video_busy()) return;
+    if (writing_file()) return;
     log_info(T("重新录制"), "GIF");
     // The toolbars change places without a gap between them.
     if (auto *done = std::exchange(playback_, nullptr)) {
@@ -477,7 +481,7 @@ void GifRecordWindow::play_gif() {
 
 void GifRecordWindow::play_video() {
     const auto options = session_->settings().video();
-    const VideoClip clip{session_->status().file, options.fps, options.bitrate_for(recorded_pixels(rect_)), options.hardware, mp4_->clicks()};
+    const VideoClip clip{session_->status().file, options.fps, options.bitrate_for(recorded_pixels(rect_)), options.hardware, mp4_->clicks(), mp4_->keys()};
     auto *playback = new VideoPlayback(clip, rect_, [this](QWidget *toolbar) { reposition_toolbar(toolbar); }, this);
     set_playback(playback);
     // Until then the toolbar still says that the video is being saved.
@@ -505,6 +509,11 @@ void GifRecordWindow::play_video() {
 void GifRecordWindow::close_all() {
     if (playback_ && playback_->exporting()) {
         playback_->close_after_export();
+        return;
+    }
+    // Comes back here afterwards.
+    if (playback_ && playback_->saves_on_close()) {
+        playback_->save_to_close();
         return;
     }
     if (!overlay_) return;

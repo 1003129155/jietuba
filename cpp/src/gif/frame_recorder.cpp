@@ -40,7 +40,7 @@ QString record_state_name(RecordState state) {
     return {};
 }
 
-FrameRecorder::FrameRecorder(QObject *parent) : QObject(parent), timer_(this), cursor_tracker_(this) {
+FrameRecorder::FrameRecorder(QObject *parent) : QObject(parent), timer_(this), cursor_tracker_(this), key_tracker_(this) {
     timer_.setTimerType(Qt::PreciseTimer);
     timer_.setInterval(CursorTracker::INTERVAL);
     connect(&timer_, &QTimer::timeout, this, &FrameRecorder::tick);
@@ -84,6 +84,7 @@ void FrameRecorder::prepare() {
 std::shared_future<void> FrameRecorder::release() {
     timer_.stop();
     cursor_tracker_.stop();
+    key_tracker_.stop();
     auto prepared = std::move(prepared_);
     prepared_.reset();
     auto session = std::move(session_);
@@ -152,6 +153,7 @@ void FrameRecorder::start() {
     state_ = RecordState::RECORDING;
     timer_.start();
     cursor_tracker_.start(QRect(left, top, w, h));
+    key_tracker_.start(wanted_keys_, [this] { return session_ ? session_->elapsed_ms() : 0; });
     emit state_changed(record_state_name(state_));
     log_info(T("录制开始: {w}x{h} @ {fps}fps", {{"w", w}, {"h", h}, {"fps", fps_}}), "GIF");
 }
@@ -159,6 +161,7 @@ void FrameRecorder::start() {
 void FrameRecorder::pause() {
     if (state_ != RecordState::RECORDING) return;
     timer_.stop();
+    key_tracker_.set_paused(true);
     if (session_) session_->pause();
     if (store_) store_->set_state(gifrecorder::STATE_PAUSED);
     state_ = RecordState::PAUSED;
@@ -170,6 +173,7 @@ void FrameRecorder::resume() {
     if (session_) session_->resume();
     if (store_) store_->set_state(gifrecorder::STATE_RECORDING);
     state_ = RecordState::RECORDING;
+    key_tracker_.set_paused(false);
     timer_.start();
     emit state_changed(record_state_name(state_));
 }
@@ -191,6 +195,7 @@ void FrameRecorder::stop_async() {
     }
     timer_.stop();
     cursor_tracker_.stop();
+    key_tracker_.stop();
     auto session = std::move(session_);
     session_.reset();
     // The worker holds its own references and never this recorder: the window may close and
@@ -239,6 +244,7 @@ void FrameRecorder::reset() {
 
 void FrameRecorder::stop_session() {
     cursor_tracker_.stop();
+    key_tracker_.stop();
     if (session_) {
         try {
             session_->stop();

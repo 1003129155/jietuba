@@ -1,4 +1,5 @@
 #pragma once
+#include "gif/marks.h"
 #include <QByteArray>
 #include <QString>
 #include <functional>
@@ -69,10 +70,11 @@ public:
     // RGB24, display size 0 for the original.
     QByteArray get_frame_rgb(int index, int display_w = 0, int display_h = 0) const;
     std::unique_ptr<FrameDecoder> start_decoder(int display_w = 0, int display_h = 0, int prefetch = 4, int start_frame = 0) const;
-    // progress(current, total) returning false cancels; failures and cancellation throw.
+    // progress(current, total) returning false cancels; failures and cancellation throw. pictures go below the cursor.
     void export_animation(AnimationFormat format, const QString &path, int width = 0, int height = 0, int repeat = 0, int frame_start = 0, int frame_end = 0,
                           std::function<bool(size_t, size_t)> progress = {}, const CursorSprites *cursor_sprites = nullptr,
-                          const std::vector<std::optional<CursorInfo>> *cursor_infos = nullptr, std::optional<double> speed = std::nullopt) const;
+                          const std::vector<std::optional<CursorInfo>> *cursor_infos = nullptr, std::optional<double> speed = std::nullopt,
+                          const PictureMarks &pictures = {}) const;
     void cancel_export() const;
     void clear() const;
     JbFrameStore *handle() const { return handle_; }
