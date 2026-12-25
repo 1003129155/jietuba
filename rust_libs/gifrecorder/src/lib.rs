@@ -16,6 +16,7 @@ pub mod jpeg;
 mod palette;
 pub mod recorder;
 pub mod resize;
+mod spill;
 pub mod webp_export;
 
 /// 压缩或解码用几个线程：只占一部分核心，别的程序还要用。

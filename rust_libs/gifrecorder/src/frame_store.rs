@@ -4,20 +4,23 @@
 //! 回放阶段：按索引 JPEG 解码 → resize → RGB24 返回
 //! 导出阶段：批量解码 → 量化 → GIF 编码
 //!
-//! 内存管理：支持帧数上限和内存上限，超限时丢弃最旧帧。
+//! 压缩数据多了以后写进临时文件，见 [`crate::spill`]。
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::jpeg;
 use crate::resize::resize_rgb;
+use crate::spill::{Slot, Spill};
+
+pub use crate::spill::{BeforeAccess, Trouble};
 
 // ── 单帧数据 ──
 
 /// 一帧压缩后的数据
 pub(crate) struct JpegFrame {
     /// JPEG 压缩后的字节；画面没变的相邻帧共用一份
-    data: Arc<Vec<u8>>,
+    data: Arc<Slot>,
     /// 距录制开始的毫秒数
     elapsed_ms: u32,
 }
@@ -28,19 +31,11 @@ pub(crate) struct JpegFrame {
 pub struct RecordConfig {
     /// JPEG 压缩质量 (1-100)
     pub jpeg_quality: i32,
-    /// 最大帧数 (0 = 不限)
-    pub max_frames: usize,
-    /// 最大内存字节数 (0 = 不限)
-    pub max_memory_bytes: usize,
 }
 
 impl Default for RecordConfig {
     fn default() -> Self {
-        Self {
-            jpeg_quality: 95,
-            max_frames: 0,
-            max_memory_bytes: 0,
-        }
+        Self { jpeg_quality: 95 }
     }
 }
 
@@ -68,10 +63,7 @@ pub struct FrameStore {
 
     /// 帧数据（JPEG 压缩）
     frames: Mutex<Vec<JpegFrame>>,
-    /// 当前 JPEG 数据总字节数（原子，快速查询）
-    total_bytes: AtomicU64,
-    /// 丢弃的帧数
-    dropped_frames: AtomicU64,
+    pub(crate) spill: Spill,
 
     /// 录制状态
     state: Mutex<RecordState>,
@@ -82,14 +74,22 @@ pub struct FrameStore {
 impl FrameStore {
     /// 创建新的帧存储
     pub fn new(width: u32, height: u32, fps: u32, config: RecordConfig) -> Self {
+        Self::with_spill(width, height, fps, config, Spill::default())
+    }
+
+    /// 测试用：内存里只留 `memory` 字节、最多攒 `max_backlog` 字节，硬盘剩余不到 `keep_free` 字节就不写，读写临时文件前先问 `before`
+    pub fn for_test(width: u32, height: u32, fps: u32, memory: u64, max_backlog: u64, keep_free: u64, before: BeforeAccess) -> Self {
+        Self::with_spill(width, height, fps, RecordConfig::default(), Spill::watched(memory, max_backlog, keep_free, before))
+    }
+
+    pub(crate) fn with_spill(width: u32, height: u32, fps: u32, config: RecordConfig, spill: Spill) -> Self {
         Self {
             width,
             height,
             fps,
             config,
             frames: Mutex::new(Vec::with_capacity(256)),
-            total_bytes: AtomicU64::new(0),
-            dropped_frames: AtomicU64::new(0),
+            spill,
             state: Mutex::new(RecordState::Idle),
             cancel_flag: AtomicBool::new(false),
         }
@@ -115,14 +115,9 @@ impl FrameStore {
         self.frames.lock().unwrap().len()
     }
 
-    /// 当前 JPEG 数据占用的总字节数
-    pub fn memory_usage_bytes(&self) -> u64 {
-        self.total_bytes.load(Ordering::Relaxed)
-    }
-
-    /// 累计丢弃的帧数（因超限策略丢弃）
-    pub fn dropped_frames(&self) -> u64 {
-        self.dropped_frames.load(Ordering::Relaxed)
+    /// 数据写不进硬盘、内存里也攒了太多时，录制该停下的原因和给日志看的说明
+    pub fn trouble(&self) -> Option<&(Trouble, String)> {
+        self.spill.trouble()
     }
 
     /// 获取指定帧的时间戳（毫秒）
@@ -173,51 +168,29 @@ impl FrameStore {
     }
 
     /// 压缩并存入一帧 BGRA 数据
-    ///
-    /// 返回 Ok(true) 表示正常存储，Ok(false) 表示因超限丢弃了旧帧，Err 表示编码失败
-    pub fn push_bgra(&self, bgra: &[u8], elapsed_ms: u32) -> Result<bool, String> {
-        Ok(self.push_jpeg(self.encode(bgra)?, elapsed_ms))
+    pub fn push_bgra(&self, bgra: &[u8], elapsed_ms: u32) -> Result<(), String> {
+        self.push_jpeg(self.encode(bgra)?, elapsed_ms);
+        Ok(())
     }
 
-    /// 压缩并存入一帧 RGB24 数据，返回值同 push_bgra
-    pub fn push_rgb(&self, rgb: &[u8], elapsed_ms: u32) -> Result<bool, String> {
-        let data = jpeg::encode_rgb(rgb, self.width, self.height, self.config.jpeg_quality)?;
-        Ok(self.push_jpeg(data, elapsed_ms))
+    /// 压缩并存入一帧 RGB24 数据
+    pub fn push_rgb(&self, rgb: &[u8], elapsed_ms: u32) -> Result<(), String> {
+        self.push_jpeg(jpeg::encode_rgb(rgb, self.width, self.height, self.config.jpeg_quality)?, elapsed_ms);
+        Ok(())
     }
 
-    /// 存入压缩好的一帧；因超限丢弃了旧帧时返回 false
-    pub(crate) fn push_jpeg(&self, data: Vec<u8>, elapsed_ms: u32) -> bool {
-        let size = data.len() as u64;
-        self.push(&mut self.frames.lock().unwrap(), Arc::new(data), size, elapsed_ms)
+    /// 存入压缩好的一帧
+    pub(crate) fn push_jpeg(&self, data: Vec<u8>, elapsed_ms: u32) {
+        let data = self.spill.keep(data);
+        self.frames.lock().unwrap().push(JpegFrame { data, elapsed_ms });
     }
 
     /// 画面与上一帧相同，只多记一个时间点；还没有帧时不做任何事
     pub(crate) fn push_repeat(&self, elapsed_ms: u32) {
         let mut frames = self.frames.lock().unwrap();
         if let Some(data) = frames.last().map(|frame| frame.data.clone()) {
-            self.push(&mut frames, data, 0, elapsed_ms);
+            frames.push(JpegFrame { data, elapsed_ms });
         }
-    }
-
-    /// `added` 是这一帧新占的字节数，共用上一帧的数据时为 0
-    fn push(&self, frames: &mut Vec<JpegFrame>, data: Arc<Vec<u8>>, added: u64, elapsed_ms: u32) -> bool {
-        // 超限策略：丢弃最旧帧
-        let mut dropped = false;
-        while !frames.is_empty()
-            && ((self.config.max_frames > 0 && frames.len() >= self.config.max_frames)
-                || (self.config.max_memory_bytes > 0
-                    && self.total_bytes.load(Ordering::Relaxed) + added > self.config.max_memory_bytes as u64))
-        {
-            // 还有别的帧共用时，数据并没有释放
-            if let Some(old) = Arc::into_inner(frames.remove(0).data) {
-                self.total_bytes.fetch_sub(old.len() as u64, Ordering::Relaxed);
-            }
-            self.dropped_frames.fetch_add(1, Ordering::Relaxed);
-            dropped = true;
-        }
-        self.total_bytes.fetch_add(added, Ordering::Relaxed);
-        frames.push(JpegFrame { data, elapsed_ms });
-        !dropped
     }
 
     // ══════════════════════════════════════════════
@@ -233,12 +206,8 @@ impl FrameStore {
         display_w: u32,
         display_h: u32,
     ) -> Result<Vec<u8>, String> {
-        let frames = self.frames.lock().unwrap();
-        let frame = frames
-            .get(index)
-            .ok_or_else(|| format!("frame index {index} out of range (count={})", frames.len()))?;
-
-        let decoded = jpeg::decode_to_rgb(&frame.data)?;
+        let (data, _) = self.clone_jpeg(index)?;
+        let decoded = jpeg::decode_to_rgb(&data)?;
 
         // 如果需要 resize
         if display_w > 0 && display_h > 0
@@ -248,22 +217,6 @@ impl FrameStore {
         } else {
             Ok(decoded.rgb)
         }
-    }
-
-    // ══════════════════════════════════════════════
-    //  清理
-    // ══════════════════════════════════════════════
-
-    /// 清空所有帧数据，并释放底层堆内存
-    pub fn clear(&self) {
-        let mut frames = self.frames.lock().unwrap();
-        // drop 旧 Vec（释放堆内存），替换为小容量新 Vec
-        // Vec::clear() 只设 len=0 但保留 capacity，不释放内存
-        *frames = Vec::with_capacity(16);
-        self.total_bytes.store(0, Ordering::Relaxed);
-        self.dropped_frames.store(0, Ordering::Relaxed);
-        *self.state.lock().unwrap() = RecordState::Idle;
-        self.cancel_flag.store(false, Ordering::Relaxed);
     }
 
     // ══════════════════════════════════════════════
@@ -282,28 +235,23 @@ impl FrameStore {
     //  内部：访问原始 JPEG 数据 (供 decoder / gif_export 使用)
     // ══════════════════════════════════════════════
 
-    /// 获取指定范围帧的 JPEG 数据引用（在锁内执行闭包）
-    #[allow(dead_code)]
-    pub(crate) fn with_frames<F, R>(&self, f: F) -> R
-    where
-        F: FnOnce(&[JpegFrame]) -> R,
-    {
-        let frames = self.frames.lock().unwrap();
-        f(&frames)
-    }
-
-    /// 获取单帧 JPEG 数据（用于跨线程传递）
-    pub(crate) fn clone_jpeg(&self, index: usize) -> Option<(Arc<Vec<u8>>, u32)> {
-        let frames = self.frames.lock().unwrap();
-        frames
-            .get(index)
-            .map(|f| (f.data.clone(), f.elapsed_ms))
+    /// 取单帧 JPEG 数据和时间戳；写到盘上的在放开锁以后读，硬盘慢时不挡住别的线程
+    pub(crate) fn clone_jpeg(&self, index: usize) -> Result<(Arc<Vec<u8>>, u32), String> {
+        let (data, elapsed_ms) = {
+            let frames = self.frames.lock().unwrap();
+            let frame = frames
+                .get(index)
+                .ok_or_else(|| format!("frame index {index} out of range (count={})", frames.len()))?;
+            (frame.data.clone(), frame.elapsed_ms)
+        };
+        Ok((self.spill.load(&data)?, elapsed_ms))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::spill::tests::{gated, Gate};
 
     fn make_bgra(w: u32, h: u32) -> Vec<u8> {
         vec![128u8; (w * h * 4) as usize]
@@ -314,9 +262,9 @@ mod tests {
         let store = FrameStore::new(64, 48, 15, RecordConfig::default());
         let bgra = make_bgra(64, 48);
 
-        assert!(store.push_bgra(&bgra, 0).unwrap());
-        assert!(store.push_bgra(&bgra, 67).unwrap());
-        assert!(store.push_bgra(&bgra, 133).unwrap());
+        store.push_bgra(&bgra, 0).unwrap();
+        store.push_bgra(&bgra, 67).unwrap();
+        store.push_bgra(&bgra, 133).unwrap();
 
         assert_eq!(store.frame_count(), 3);
         assert_eq!(store.get_elapsed_ms(0), Some(0));
@@ -334,27 +282,56 @@ mod tests {
         assert_eq!(rgb_small.len(), (32 * 24 * 3) as usize);
     }
 
+    /// 前几帧之后都写到盘上的一段录制，每帧一种灰度
+    fn spilled_store(frames: u8) -> (Arc<Gate>, Arc<FrameStore>) {
+        let (gate, spill) = gated(1500, u64::MAX);
+        let store = Arc::new(FrameStore::with_spill(64, 48, 15, RecordConfig::default(), spill));
+        for i in 0..frames {
+            store.push_bgra(&vec![i * 10; 64 * 48 * 4], u32::from(i) * 100).unwrap();
+        }
+        (gate, store)
+    }
+
     #[test]
-    fn max_frames_eviction() {
-        let config = RecordConfig {
-            max_frames: 3,
-            ..Default::default()
-        };
-        let store = FrameStore::new(64, 48, 15, config);
-        let bgra = make_bgra(64, 48);
+    fn frames_read_the_same_from_memory_and_from_the_disk() {
+        let (_, store) = spilled_store(20);
+        let whole = FrameStore::new(64, 48, 15, RecordConfig::default());
+        (0..20u8).for_each(|i| whole.push_bgra(&vec![i * 10; 64 * 48 * 4], 0).unwrap());
+        store.spill.wait_until_written();
+        for i in 0..20 {
+            assert_eq!(store.get_frame_rgb(i, 0, 0).unwrap(), whole.get_frame_rgb(i, 0, 0).unwrap(), "{i}");
+        }
+        assert!(store.get_frame_rgb(20, 0, 0).is_err());
+    }
 
-        store.push_bgra(&bgra, 0).unwrap();
-        store.push_bgra(&bgra, 100).unwrap();
-        store.push_bgra(&bgra, 200).unwrap();
-        assert_eq!(store.frame_count(), 3);
-        assert_eq!(store.dropped_frames(), 0);
+    #[test]
+    fn a_repeated_picture_is_written_once() {
+        let (gate, store) = spilled_store(10);
+        let last = store.get_frame_rgb(9, 0, 0).unwrap();
+        store.spill.wait_until_written();
+        (0..500).for_each(|i| store.push_repeat(1000 + i));
+        store.push_bgra(&vec![200; 64 * 48 * 4], 2000).unwrap();
+        assert_eq!(store.frame_count(), 511);
+        assert_eq!(store.get_frame_rgb(400, 0, 0).unwrap(), last);
+        assert!(gate.written() < 20_000);
+    }
 
-        // 第 4 帧会淘汰第 0 帧
-        let kept = store.push_bgra(&bgra, 300).unwrap();
-        assert!(!kept); // 返回 false 表示发生了淘汰
-        assert_eq!(store.frame_count(), 3);
-        assert_eq!(store.dropped_frames(), 1);
-        assert_eq!(store.get_elapsed_ms(0), Some(100)); // 最旧的是第 1 帧
+    #[test]
+    fn a_stuck_read_does_not_hold_up_recording_or_other_frames() {
+        let (gate, store) = spilled_store(10);
+        store.spill.wait_until_written();
+        gate.set_stuck(true);
+        let reader = std::thread::spawn({
+            let store = store.clone();
+            move || store.get_frame_rgb(3, 0, 0)
+        });
+        gate.wait_for_stuck(1);
+        store.push_bgra(&make_bgra(64, 48), 5000).unwrap();
+        assert_eq!(store.total_duration_ms(), 5000);
+        assert!(store.get_frame_rgb(0, 0, 0).is_ok());
+        assert!(!reader.is_finished());
+        gate.set_stuck(false);
+        assert!(reader.join().unwrap().is_ok());
     }
 
     #[test]
@@ -370,9 +347,6 @@ mod tests {
         store.set_state(RecordState::Paused);
         assert!(store.is_paused());
         assert!(!store.is_recording());
-
-        store.clear();
-        assert_eq!(store.state(), RecordState::Idle);
     }
 
     #[test]

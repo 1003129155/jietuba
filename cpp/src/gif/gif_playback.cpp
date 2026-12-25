@@ -56,10 +56,10 @@ void GifPlayback::start_playback(bool show_cursor, gifrecorder::AnimationFormat 
     connect(toolbar, &PlaybackToolbar::cursor_toggled, cursor, &CursorOverlay::set_cursor_visible);
 
     engine_ = new PlaybackEngine(this);
-    engine_->load(&frames, recorder_->store());
+    engine_->load(recorder_->store());
     engine_->set_display_size(preview->width(), preview->height());
     connect(engine_, &PlaybackEngine::frame_ready, this, &GifPlayback::on_frame_ready);
-    connect(engine_, &PlaybackEngine::frame_changed, this, &GifPlayback::on_playback_frame_index);
+    connect(engine_, &PlaybackEngine::frame_changed, this, &GifPlayback::update_playhead);
     connect(engine_, &PlaybackEngine::playback_finished, this, &GifPlayback::on_playback_finished);
 
     // The first frame is there before its window is.
@@ -98,37 +98,16 @@ void GifPlayback::set_speed(double speed) {
 
 void GifPlayback::seek(int index) {
     log_debug(T("跳转帧: {index}", {{"index", index}}), "GIF");
-    if (!engine_) return;
-    engine_->seek(index);
-    if (!engine_->is_playing()) render_frame(index);
+    if (engine_) engine_->seek(index);
 }
 
 void GifPlayback::set_trim(int start, int end) {
     if (engine_) engine_->set_trim(start, end);
 }
 
-void GifPlayback::render_frame(int index) {
-    if (!engine_ || !preview_label()) return;
-    try {
-        const int w = preview_label()->width();
-        const int h = preview_label()->height();
-        const QImage img = engine_->get_frame_image(index, w, h);
-        if (img.isNull()) return;
-        preview_label()->setPixmap(QPixmap::fromImage(img));
-        update_overlays_for_frame(index);
-    } catch (const std::exception &e) {
-        log_error(T("帧渲染失败 index={index}: {e}", {{"index", index}, {"e", QString::fromUtf8(e.what())}}), "GIF");
-    }
-}
-
 void GifPlayback::on_frame_ready(const QImage &image, int index) {
     if (preview_label()) preview_label()->setPixmap(QPixmap::fromImage(image));
     update_overlays_for_frame(index);
-    update_playhead(index);
-}
-
-void GifPlayback::on_playback_frame_index(int index) {
-    if (engine_ && !engine_->is_playing()) update_playhead(index);
 }
 
 void GifPlayback::update_playhead(int index) {
@@ -142,13 +121,8 @@ void GifPlayback::update_playhead(int index) {
 
 void GifPlayback::on_playback_finished() {
     log_debug(T("回放结束"), "GIF");
-    const int start = engine_ ? engine_->trim_start() : 0;
-    if (engine_) {
-        engine_->seek(start);
-        render_frame(start);
-    }
+    engine_->seek(engine_->trim_start());
     if (playback_toolbar_) playback_toolbar_->set_playing(false);
-    update_playhead(start);
 }
 
 void GifPlayback::update_overlays_for_frame(int index) {
@@ -253,7 +227,7 @@ void GifPlayback::compose_and_export(const QString &output_path, bool copy_to_cl
         options.cursor_infos = std::move(cursor_infos);
     }
 
-    // Closing or re-recording clears the store that the encoder is still reading.
+    // Until then the window stays, and the recording with it.
     begin_export();
     auto *dialog = new ComposerProgressDialog;
     connect(dialog, &ComposerProgressDialog::composed, this, [this, output_path, copy_to_clipboard](const ComposeResult &result) {

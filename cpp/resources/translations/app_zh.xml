@@ -7000,6 +7000,22 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>摄像头无法使用</translation>
     </message>
     <message>
+        <source>录制已自动停止</source>
+        <translation>录制已自动停止</translation>
+    </message>
+    <message>
+        <source>存放临时文件的磁盘空间不足，已录好的部分都还在。</source>
+        <translation>存放临时文件的磁盘空间不足，已录好的部分都还在。</translation>
+    </message>
+    <message>
+        <source>临时文件写不进磁盘，已录好的部分都还在。</source>
+        <translation>临时文件写不进磁盘，已录好的部分都还在。</translation>
+    </message>
+    <message>
+        <source>磁盘写入太慢，跟不上录制，已录好的部分都还在。</source>
+        <translation>磁盘写入太慢，跟不上录制，已录好的部分都还在。</translation>
+    </message>
+    <message>
         <source>摄像头断开过</source>
         <translation>摄像头断开过</translation>
     </message>

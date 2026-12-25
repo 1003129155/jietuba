@@ -162,15 +162,19 @@ struct JbCursorInfo {
 };
 typedef bool (*JbProgressCallback)(size_t current, size_t total, void *user);
 void jb_gif_bytes_free(uint8_t *ptr, size_t len);
-JbFrameStore *jb_frame_store_new(uint32_t width, uint32_t height, uint32_t fps, int32_t jpeg_quality, size_t max_frames, size_t max_memory_bytes);
+JbFrameStore *jb_frame_store_new(uint32_t width, uint32_t height, uint32_t fps, int32_t jpeg_quality);
+// For tests: keeps memory bytes in memory, lets max_backlog wait for the disk and leaves keep_free free on it. Each access
+// to the temporary file asks before(writing) first, which may hold it up, or fail it by returning false.
+JbFrameStore *jb_frame_store_new_for_test(uint32_t width, uint32_t height, uint32_t fps, uint64_t memory, uint64_t max_backlog, uint64_t keep_free, bool (*before)(bool writing));
 void jb_frame_store_free(JbFrameStore *store);
 uint32_t jb_frame_store_width(const JbFrameStore *store);
 uint32_t jb_frame_store_height(const JbFrameStore *store);
 uint32_t jb_frame_store_fps(const JbFrameStore *store);
 size_t jb_frame_store_frame_count(const JbFrameStore *store);
-uint64_t jb_frame_store_memory_usage_bytes(const JbFrameStore *store);
-uint64_t jb_frame_store_dropped_frames(const JbFrameStore *store);
 uint32_t jb_frame_store_total_duration_ms(const JbFrameStore *store);
+// Why recording has to stop, what is recorded being safe: 0 no reason, 1 the disk is full, 2 the temporary file
+// cannot be written, 3 the disk is too slow. detail is for the log.
+int32_t jb_frame_store_trouble(const JbFrameStore *store, char *detail, size_t detail_len);
 size_t jb_frame_store_frame_timestamps(const JbFrameStore *store, uint32_t *out, size_t capacity);
 bool jb_frame_store_get_elapsed_ms(const JbFrameStore *store, size_t index, uint32_t *out);
 bool jb_frame_store_is_recording(const JbFrameStore *store);
@@ -181,7 +185,9 @@ int32_t jb_frame_store_push_bgra(const JbFrameStore *store, const uint8_t *bgra,
 int32_t jb_frame_store_push_rgb(const JbFrameStore *store, const uint8_t *rgb, size_t len, uint32_t elapsed_ms, char *error, size_t error_len);
 bool jb_frame_store_get_frame_rgb(const JbFrameStore *store, size_t index, uint32_t display_w, uint32_t display_h, uint8_t **out, size_t *out_len, char *error,
                                   size_t error_len);
-JbFrameDecoder *jb_frame_store_start_decoder(const JbFrameStore *store, uint32_t display_w, uint32_t display_h, size_t prefetch, size_t start_frame);
+// For the frames from start_frame up to end_frame. Stopping or freeing it does not wait for its threads.
+JbFrameDecoder *jb_frame_store_start_decoder(const JbFrameStore *store, uint32_t display_w, uint32_t display_h, size_t prefetch, size_t start_frame,
+                                             size_t end_frame);
 // images[image] with its top-left corner at x, y, over the frames recorded from start_ms up to end_ms.
 struct JbAnimationMark {
     uint32_t start_ms, end_ms;
@@ -197,7 +203,6 @@ bool jb_frame_store_export_animation(const JbFrameStore *store, const char *path
                                      const JbCursorInfo *infos, size_t info_count, const JbSprite *images, size_t image_count, const JbAnimationMark *marks,
                                      size_t mark_count, float speed, char *error, size_t error_len);
 void jb_frame_store_cancel_export(const JbFrameStore *store);
-void jb_frame_store_clear(const JbFrameStore *store);
 void jb_frame_decoder_free(JbFrameDecoder *decoder);
 // 1 with a frame, 0 when all frames are taken (or none ready for try_), -1 once stopped.
 int32_t jb_frame_decoder_next_frame(JbFrameDecoder *decoder, uint8_t **out, size_t *out_len, uint32_t *elapsed_ms);

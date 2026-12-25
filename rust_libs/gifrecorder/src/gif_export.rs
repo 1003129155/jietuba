@@ -386,9 +386,7 @@ fn render_frame_rgba(
         return Err("cancelled".into());
     }
 
-    let (jpeg_data, elapsed) = store
-        .clone_jpeg(idx)
-        .ok_or_else(|| format!("frame {idx} missing"))?;
+    let (jpeg_data, elapsed) = store.clone_jpeg(idx)?;
 
     let d = jpeg::decode_to_rgb(&jpeg_data)?;
     let rgb = if need_resize {
@@ -613,7 +611,7 @@ mod tests {
             W as u32,
             H as u32,
             10,
-            RecordConfig { jpeg_quality: 90, ..Default::default() },
+            RecordConfig { jpeg_quality: 90 },
         ));
         for f in 0..FRAMES {
             let mut rgb = vec![240u8; W * H * 3];

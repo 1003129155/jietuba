@@ -51,7 +51,7 @@ protected:
     void begin_export();
     // Goes back to the playback, or closes when it is done or closing was asked for meanwhile.
     void end_export(bool done);
-    // Puts the file on the clipboard, with its bytes as mime_type if one is given.
+    // Puts the file on the clipboard, with its bytes as mime_type if one is given and it is not too large for that.
     static void copy_file(const QString &path, const QString &mime_type = {});
 
     // From the toolbar; positions are the slider's.

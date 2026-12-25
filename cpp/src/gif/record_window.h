@@ -55,6 +55,7 @@ private:
     void on_file_chosen();
     void on_failed(const QString &message);
     // Told after the recording, so that the warning is not in the picture.
+    void tell_why_it_stopped();
     void warn_microphone_lost();
     void on_camera_selected(const Camera &camera);
     // While recording it only leaves the picture; told once that has ended.

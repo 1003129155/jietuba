@@ -323,7 +323,7 @@ mod tests {
     }
 
     fn store_of(frames: &[(u32, Vec<u8>)]) -> Arc<FrameStore> {
-        let store = Arc::new(FrameStore::new(W as u32, H as u32, 10, RecordConfig { jpeg_quality: 90, ..Default::default() }));
+        let store = Arc::new(FrameStore::new(W as u32, H as u32, 10, RecordConfig { jpeg_quality: 90 }));
         for (time, rgb) in frames {
             store.push_rgb(rgb, *time).unwrap();
         }

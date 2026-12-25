@@ -30,12 +30,7 @@ protected:
     void save() override;
     void copy() override;
 private:
-    // A still preview of one frame (seek / first frame / after pausing), decoded from the store.
-    void render_frame(int index);
-    // The resident decoder produced a frame: show it.
     void on_frame_ready(const QImage &image, int index);
-    // frame_changed: only the progress (seek / paused).
-    void on_playback_frame_index(int index);
     void update_playhead(int index);
     void on_playback_finished();
     void update_overlays_for_frame(int index);

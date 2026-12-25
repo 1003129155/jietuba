@@ -7013,6 +7013,22 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>カメラを使用できません</translation>
     </message>
     <message>
+        <source>录制已自动停止</source>
+        <translation>録画を自動停止しました</translation>
+    </message>
+    <message>
+        <source>存放临时文件的磁盘空间不足，已录好的部分都还在。</source>
+        <translation>一時ファイルを置くディスクの空き容量が足りません。ここまでの録画は残っています。</translation>
+    </message>
+    <message>
+        <source>临时文件写不进磁盘，已录好的部分都还在。</source>
+        <translation>一時ファイルに書き込めませんでした。ここまでの録画は残っています。</translation>
+    </message>
+    <message>
+        <source>磁盘写入太慢，跟不上录制，已录好的部分都还在。</source>
+        <translation>ディスクの書き込みが遅く、録画に追いつきません。ここまでの録画は残っています。</translation>
+    </message>
+    <message>
         <source>摄像头断开过</source>
         <translation>カメラが切断されました</translation>
     </message>

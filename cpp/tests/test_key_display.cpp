@@ -569,7 +569,7 @@ private slots:
         const int low = size.height() - 29, high = 29;
         QVERIFY(!drawn(low));
         emit toolbar->seek_requested(3);
-        QVERIFY(drawn(low));
+        QTRY_VERIFY(drawn(low));
 
         QPushButton *button = nullptr;
         for (auto *one : toolbar->findChildren<QPushButton *>())

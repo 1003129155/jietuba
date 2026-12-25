@@ -48,9 +48,8 @@ bool encode_webp(const uint8_t *rgba, uint32_t width, uint32_t height, bool opaq
 }
 }
 
-FrameStore::FrameStore(int width, int height, int fps, int jpeg_quality, size_t max_frames, size_t max_memory_bytes)
-    : handle_(jb_frame_store_new(static_cast<uint32_t>(width), static_cast<uint32_t>(height), static_cast<uint32_t>(fps), jpeg_quality, max_frames,
-                                 max_memory_bytes)) {}
+FrameStore::FrameStore(int width, int height, int fps, int jpeg_quality)
+    : handle_(jb_frame_store_new(static_cast<uint32_t>(width), static_cast<uint32_t>(height), static_cast<uint32_t>(fps), jpeg_quality)) {}
 
 FrameStore::~FrameStore() { jb_frame_store_free(handle_); }
 
@@ -58,9 +57,14 @@ int FrameStore::width() const { return static_cast<int>(jb_frame_store_width(han
 int FrameStore::height() const { return static_cast<int>(jb_frame_store_height(handle_)); }
 int FrameStore::fps() const { return static_cast<int>(jb_frame_store_fps(handle_)); }
 int FrameStore::frame_count() const { return static_cast<int>(jb_frame_store_frame_count(handle_)); }
-quint64 FrameStore::memory_usage_bytes() const { return jb_frame_store_memory_usage_bytes(handle_); }
-quint64 FrameStore::dropped_frames() const { return jb_frame_store_dropped_frames(handle_); }
 int FrameStore::total_duration_ms() const { return static_cast<int>(jb_frame_store_total_duration_ms(handle_)); }
+
+StoreTrouble FrameStore::trouble(QString *detail) const {
+    char text[512] = {};
+    const auto trouble = static_cast<StoreTrouble>(jb_frame_store_trouble(handle_, text, sizeof text));
+    if (detail) *detail = QString::fromUtf8(text);
+    return trouble;
+}
 
 std::vector<int> FrameStore::frame_timestamps() const {
     // Frames may arrive between the two calls; only what the buffer received counts.
@@ -89,9 +93,9 @@ QByteArray FrameStore::get_frame_rgb(int index, int display_w, int display_h) co
     return take_bytes(data, len);
 }
 
-std::unique_ptr<FrameDecoder> FrameStore::start_decoder(int display_w, int display_h, int prefetch, int start_frame) const {
+std::unique_ptr<FrameDecoder> FrameStore::start_decoder(int display_w, int display_h, int prefetch, int start_frame, int end_frame) const {
     return std::make_unique<FrameDecoder>(jb_frame_store_start_decoder(handle_, static_cast<uint32_t>(display_w), static_cast<uint32_t>(display_h),
-                                                                      static_cast<size_t>(prefetch), static_cast<size_t>(start_frame)));
+                                                                      static_cast<size_t>(prefetch), static_cast<size_t>(start_frame), static_cast<size_t>(end_frame)));
 }
 
 void FrameStore::export_animation(AnimationFormat format, const QString &path, int width, int height, int repeat, int frame_start, int frame_end,
@@ -142,7 +146,6 @@ void FrameStore::export_animation(AnimationFormat format, const QString &path, i
 }
 
 void FrameStore::cancel_export() const { jb_frame_store_cancel_export(handle_); }
-void FrameStore::clear() const { jb_frame_store_clear(handle_); }
 
 FrameDecoder::~FrameDecoder() { jb_frame_decoder_free(handle_); }
 

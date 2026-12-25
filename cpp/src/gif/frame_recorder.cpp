@@ -235,7 +235,6 @@ void FrameRecorder::on_stop_worker_done() {
 void FrameRecorder::reset() {
     timer_.stop();
     stop_session();
-    if (store_) store_->clear();
     store_.reset();
     frames_.clear();
     state_ = RecordState::IDLE;
@@ -280,9 +279,9 @@ void FrameRecorder::tick() {
         reported_ms_ = elapsed_ms;
         emit progress(elapsed_ms / 1000.0);
     }
-    // Past the maximum duration: stop automatically.
-    if (max_duration_s > 0 && elapsed_ms >= max_duration_s * 1000) {
+    if (QString reason; store_->trouble(&reason) != gifrecorder::StoreTrouble::None) {
         timer_.stop();
+        log_warning(T("录制自动停止: {reason}", {{"reason", reason}}), "GIF");
         emit limit_reached();
     }
 }

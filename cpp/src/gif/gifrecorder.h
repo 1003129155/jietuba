@@ -2,6 +2,7 @@
 #include "gif/marks.h"
 #include <QByteArray>
 #include <QString>
+#include <climits>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -23,6 +24,9 @@ constexpr quint8 STATE_STOPPED = 3;
 class FrameDecoder;
 
 enum class AnimationFormat { Gif, WebP };
+
+// Why a recording has to stop: its frames no longer reach the temporary file, and memory only holds so many.
+enum class StoreTrouble { None, DiskFull, WriteFailed, DiskTooSlow };
 
 // One RGBA32 cursor sprite.
 struct Sprite {
@@ -48,10 +52,12 @@ struct CursorInfo {
     int burst_side = 0;
 };
 
-// Frames stored as JPEG while recording, decoded on demand for playback and export.
+// Frames stored as JPEG while recording, decoded on demand for playback and export. The first ones stay in
+// memory, the rest go to a temporary file in the background.
 class FrameStore {
 public:
-    FrameStore(int width, int height, int fps, int jpeg_quality = 95, size_t max_frames = 0, size_t max_memory_bytes = 0);
+    FrameStore(int width, int height, int fps, int jpeg_quality = 95);
+    explicit FrameStore(JbFrameStore *handle) : handle_(handle) {}
     ~FrameStore();
     FrameStore(const FrameStore &) = delete;
     FrameStore &operator=(const FrameStore &) = delete;
@@ -59,9 +65,9 @@ public:
     int height() const;
     int fps() const;
     int frame_count() const;
-    quint64 memory_usage_bytes() const;
-    quint64 dropped_frames() const;
     int total_duration_ms() const;
+    // What was recorded stays readable. detail receives the system's reason, for the log.
+    StoreTrouble trouble(QString *detail = nullptr) const;
     std::vector<int> frame_timestamps() const;
     bool is_recording() const;
     bool is_paused() const;
@@ -69,20 +75,21 @@ public:
     quint8 state() const;
     // RGB24, display size 0 for the original.
     QByteArray get_frame_rgb(int index, int display_w = 0, int display_h = 0) const;
-    std::unique_ptr<FrameDecoder> start_decoder(int display_w = 0, int display_h = 0, int prefetch = 4, int start_frame = 0) const;
+    // For the frames from start_frame up to end_frame, or to the last.
+    std::unique_ptr<FrameDecoder> start_decoder(int display_w = 0, int display_h = 0, int prefetch = 4, int start_frame = 0, int end_frame = INT_MAX) const;
     // progress(current, total) returning false cancels; failures and cancellation throw. pictures go below the cursor.
     void export_animation(AnimationFormat format, const QString &path, int width = 0, int height = 0, int repeat = 0, int frame_start = 0, int frame_end = 0,
                           std::function<bool(size_t, size_t)> progress = {}, const CursorSprites *cursor_sprites = nullptr,
                           const std::vector<std::optional<CursorInfo>> *cursor_infos = nullptr, std::optional<double> speed = std::nullopt,
                           const PictureMarks &pictures = {}) const;
     void cancel_export() const;
-    void clear() const;
     JbFrameStore *handle() const { return handle_; }
 private:
     JbFrameStore *handle_;
 };
 
-// Decodes JPEG to RGB24 on its own thread ahead of playback.
+// Decodes JPEG to RGB24 on threads of its own ahead of playback. Going away does not wait for them: they may be
+// held up by the disk, and hold nothing but the store.
 class FrameDecoder {
 public:
     explicit FrameDecoder(JbFrameDecoder *handle) : handle_(handle) {}

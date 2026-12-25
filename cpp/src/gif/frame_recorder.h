@@ -76,13 +76,12 @@ public:
     void reset();
     // Takes a store as a finished recording, without capturing the screen.
     void load_for_test(std::shared_ptr<gifrecorder::FrameStore> store);
-    int max_duration_s = 60;
 signals:
     // Recorded so far, without pauses.
     void progress(double seconds);
     // "IDLE" / "RECORDING" / ...
     void state_changed(const QString &state);
-    // The maximum duration was reached; stopping follows.
+    // The store takes no more frames, for the reason in its trouble(); stopping follows.
     void limit_reached();
     void stop_finished();
 private:

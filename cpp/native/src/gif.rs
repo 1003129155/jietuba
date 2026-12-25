@@ -5,7 +5,7 @@ use std::ffi::{c_char, c_void};
 use std::sync::Arc;
 
 use gifrecorder::decoder::FrameDecoder;
-use gifrecorder::frame_store::{FrameStore, RecordConfig, RecordState};
+use gifrecorder::frame_store::{BeforeAccess, FrameStore, RecordConfig, RecordState, Trouble};
 use gifrecorder::gif_export::{self, CursorInfo, CursorSprites, ExportOptions, Overlay, OverlayMark, ProgressCallback, Sprite};
 use gifrecorder::recorder::RecordSession;
 use gifrecorder::webp_export;
@@ -143,10 +143,18 @@ pub unsafe extern "C" fn jb_gif_bytes_free(ptr: *mut u8, len: usize) {
 // ── FrameStore ──
 
 #[no_mangle]
-pub extern "C" fn jb_frame_store_new(width: u32, height: u32, fps: u32, jpeg_quality: i32, max_frames: usize, max_memory_bytes: usize) -> *mut JbFrameStore {
+pub extern "C" fn jb_frame_store_new(width: u32, height: u32, fps: u32, jpeg_quality: i32) -> *mut JbFrameStore {
     guard(std::ptr::null_mut(), || {
-        let config = RecordConfig { jpeg_quality, max_frames, max_memory_bytes };
-        Box::into_raw(Box::new(JbFrameStore { inner: Arc::new(FrameStore::new(width, height, fps, config)) }))
+        Box::into_raw(Box::new(JbFrameStore { inner: Arc::new(FrameStore::new(width, height, fps, RecordConfig { jpeg_quality })) }))
+    })
+}
+
+/// For tests: keeps `memory` bytes in memory, lets `max_backlog` wait for the disk and leaves `keep_free` free on it.
+/// Each access to the temporary file asks `before` first, which may hold it up, or fail it by returning false.
+#[no_mangle]
+pub extern "C" fn jb_frame_store_new_for_test(width: u32, height: u32, fps: u32, memory: u64, max_backlog: u64, keep_free: u64, before: BeforeAccess) -> *mut JbFrameStore {
+    guard(std::ptr::null_mut(), || {
+        Box::into_raw(Box::new(JbFrameStore { inner: Arc::new(FrameStore::for_test(width, height, fps, memory, max_backlog, keep_free, before)) }))
     })
 }
 
@@ -188,23 +196,24 @@ pub unsafe extern "C" fn jb_frame_store_frame_count(ptr: *const JbFrameStore) ->
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn jb_frame_store_memory_usage_bytes(ptr: *const JbFrameStore) -> u64 {
-    guard(0, || {
-        ptr.as_ref().map_or(0, |s| s.inner.memory_usage_bytes())
-    })
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn jb_frame_store_dropped_frames(ptr: *const JbFrameStore) -> u64 {
-    guard(0, || {
-        ptr.as_ref().map_or(0, |s| s.inner.dropped_frames())
-    })
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn jb_frame_store_total_duration_ms(ptr: *const JbFrameStore) -> u32 {
     guard(0, || {
         ptr.as_ref().map_or(0, |s| s.inner.total_duration_ms())
+    })
+}
+
+/// Why recording has to stop, what is recorded being safe: 0 no reason, 1 the disk is full, 2 the temporary file
+/// cannot be written, 3 the disk is too slow. `detail` is for the log.
+#[no_mangle]
+pub unsafe extern "C" fn jb_frame_store_trouble(ptr: *const JbFrameStore, detail: *mut c_char, detail_len: usize) -> i32 {
+    guard(0, || {
+        let Some((trouble, reason)) = ptr.as_ref().and_then(|s| s.inner.trouble()) else { return 0 };
+        write_text(reason, detail, detail_len);
+        match trouble {
+            Trouble::DiskFull => 1,
+            Trouble::WriteFailed => 2,
+            Trouble::TooSlow => 3,
+        }
     })
 }
 
@@ -281,14 +290,14 @@ pub unsafe extern "C" fn jb_frame_store_state(ptr: *const JbFrameStore) -> u8 {
     })
 }
 
-/// 1 stored, 0 stored with an older frame dropped, -1 failure with the reason in `error`.
+/// 1 stored, -1 failure with the reason in `error`.
 #[no_mangle]
 pub unsafe extern "C" fn jb_frame_store_push_bgra(ptr: *const JbFrameStore, bgra: *const u8, len: usize, elapsed_ms: u32, error: *mut c_char, error_len: usize) -> i32 {
     guard_error(-1, error, error_len, || {
         let Some(store) = ptr.as_ref() else { return -1 };
         let data: &[u8] = if bgra.is_null() { &[] } else { std::slice::from_raw_parts(bgra, len) };
         match store.inner.push_bgra(data, elapsed_ms) {
-            Ok(kept) => i32::from(kept),
+            Ok(()) => 1,
             Err(e) => {
                 write_text(&e, error, error_len);
                 -1
@@ -304,7 +313,7 @@ pub unsafe extern "C" fn jb_frame_store_push_rgb(ptr: *const JbFrameStore, rgb: 
         let Some(store) = ptr.as_ref() else { return -1 };
         let data: &[u8] = if rgb.is_null() { &[] } else { std::slice::from_raw_parts(rgb, len) };
         match store.inner.push_rgb(data, elapsed_ms) {
-            Ok(kept) => i32::from(kept),
+            Ok(()) => 1,
             Err(e) => {
                 write_text(&e, error, error_len);
                 -1
@@ -341,12 +350,13 @@ pub unsafe extern "C" fn jb_frame_store_get_frame_rgb(
     })
 }
 
-/// Starts a background decoder for streamed playback.
+/// Starts a background decoder for the frames from start_frame up to end_frame. Stopping or freeing it does not wait
+/// for its threads, which may be held up by the disk.
 #[no_mangle]
-pub unsafe extern "C" fn jb_frame_store_start_decoder(ptr: *const JbFrameStore, display_w: u32, display_h: u32, prefetch: usize, start_frame: usize) -> *mut JbFrameDecoder {
+pub unsafe extern "C" fn jb_frame_store_start_decoder(ptr: *const JbFrameStore, display_w: u32, display_h: u32, prefetch: usize, start_frame: usize, end_frame: usize) -> *mut JbFrameDecoder {
     guard(std::ptr::null_mut(), || {
         let Some(store) = ptr.as_ref() else { return std::ptr::null_mut() };
-        let decoder = FrameDecoder::start(store.inner.clone(), display_w, display_h, prefetch, start_frame);
+        let decoder = FrameDecoder::start(store.inner.clone(), display_w, display_h, prefetch, start_frame..end_frame);
         Box::into_raw(Box::new(JbFrameDecoder { inner: Some(decoder) }))
     })
 }
@@ -498,15 +508,6 @@ pub unsafe extern "C" fn jb_frame_store_cancel_export(ptr: *const JbFrameStore) 
     guard((), || {
         if let Some(store) = ptr.as_ref() {
             store.inner.set_cancel(true);
-        }
-    })
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn jb_frame_store_clear(ptr: *const JbFrameStore) {
-    guard((), || {
-        if let Some(store) = ptr.as_ref() {
-            store.inner.clear();
         }
     })
 }

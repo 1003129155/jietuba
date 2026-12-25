@@ -16,6 +16,11 @@
 #include <utility>
 
 namespace jietuba {
+namespace {
+// What the clipboard holds stays in memory.
+constexpr qint64 MAX_COPIED_BYTES = 100 << 20;
+}
+
 PlaybackController::PlaybackController(const QRect &rect, RepositionFn reposition_fn, QObject *parent)
     : QObject(parent), rect_(rect), reposition_fn_(std::move(reposition_fn)) {}
 
@@ -112,7 +117,7 @@ void PlaybackController::end_export(bool done) {
 void PlaybackController::copy_file(const QString &path, const QString &mime_type) {
     auto *mime = new QMimeData;
     mime->setUrls({QUrl::fromLocalFile(path)});
-    if (!mime_type.isEmpty()) {
+    if (!mime_type.isEmpty() && QFileInfo(path).size() <= MAX_COPIED_BYTES) {
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly)) {
             log_error(T("复制到剪贴板失败: {e}", {{"e", file.errorString()}}), "GIF");

@@ -10,6 +10,7 @@
 #include "gif/frame_recorder.h"
 #include "gif/overlay.h"
 #include "gif/gif_playback.h"
+#include "gif/gifrecorder.h"
 #include "gif/playback_toolbar.h"
 #include "gif/record_toolbar.h"
 #include "gif/recording_backends.h"
@@ -173,6 +174,7 @@ void GifRecordWindow::show_session() {
         unplayable_ = false;
     } else if (status.file.isEmpty()) {
         play_gif();
+        tell_why_it_stopped();
         warn_camera_lost();
         return;
     } else if (VideoPlayer::SUPPORTED && !unplayable_) {
@@ -191,6 +193,17 @@ void GifRecordWindow::show_session() {
     leave_drawing();
     reposition_current_toolbar();
     if (status.phase == RecordingPhase::Finished) request_trim_working_set(1000);
+}
+
+void GifRecordWindow::tell_why_it_stopped() {
+    QString reason;
+    switch (recorder_->store()->trouble()) {
+    case gifrecorder::StoreTrouble::None: return;
+    case gifrecorder::StoreTrouble::DiskFull: reason = tr_text("存放临时文件的磁盘空间不足，已录好的部分都还在。"); break;
+    case gifrecorder::StoreTrouble::WriteFailed: reason = tr_text("临时文件写不进磁盘，已录好的部分都还在。"); break;
+    case gifrecorder::StoreTrouble::DiskTooSlow: reason = tr_text("磁盘写入太慢，跟不上录制，已录好的部分都还在。"); break;
+    }
+    show_modeless_warning_dialog(current_toolbar(), tr_text("录制已自动停止"), reason);
 }
 
 void GifRecordWindow::warn_microphone_lost() {

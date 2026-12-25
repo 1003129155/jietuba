@@ -184,7 +184,7 @@ private slots:
         QCOMPARE(f.phase(), RecordingPhase::Preparing);
     }
 
-    void theTimeLimitStopsOnce() {
+    void theLimitStopsOnce() {
         Fixture f;
         f.session.toggle();
         emit f.gif->started();

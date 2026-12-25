@@ -13,7 +13,7 @@ RecordingSession::RecordingSession(RecordingBackend *gif, RecordingBackend *mp4,
         connect(backend, &RecordingBackend::started, this, &RecordingSession::on_started);
         connect(backend, &RecordingBackend::progress, this, &RecordingSession::progress);
         connect(backend, &RecordingBackend::paused_changed, this, &RecordingSession::on_paused_changed);
-        // The time limit runs the same stop as the button.
+        // It runs the same stop as the button.
         connect(backend, &RecordingBackend::limit_reached, this, &RecordingSession::stop);
         connect(backend, &RecordingBackend::finished, this, &RecordingSession::on_finished);
         connect(backend, &RecordingBackend::failed, this, &RecordingSession::on_failed);

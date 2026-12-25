@@ -38,7 +38,7 @@ impl Shelf {
         self.waiting.insert(order, (encoded, elapsed_ms));
         while let Some((encoded, elapsed_ms)) = self.waiting.remove(&self.next) {
             match encoded {
-                Encoded::Jpeg(data) => { self.store.push_jpeg(data, elapsed_ms); }
+                Encoded::Jpeg(data) => self.store.push_jpeg(data, elapsed_ms),
                 Encoded::Repeat => self.store.push_repeat(elapsed_ms),
                 Encoded::Failed => {}
             }
@@ -176,8 +176,8 @@ mod tests {
         submit(&mut encoders, 80, 200);
         drop(encoders);
         assert_eq!(store.frame_count(), 21);
-        let one = store.encode(&[80; 64 * 48 * 4]).unwrap().len() as u64;
-        assert!(store.memory_usage_bytes() < one * 4, "{} bytes", store.memory_usage_bytes());
+        let picture = |index: usize| store.clone_jpeg(index).unwrap().0;
+        assert!((2..20).all(|index| Arc::ptr_eq(&picture(1), &picture(index))));
         assert!(store.get_frame_rgb(19, 0, 0).unwrap()[0].abs_diff(160) <= 1);
         assert!(store.get_frame_rgb(20, 0, 0).unwrap()[0].abs_diff(80) <= 1);
     }
