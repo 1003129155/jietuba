@@ -30,6 +30,8 @@ fn encode(pixels: &[u8], width: u32, height: u32, quality: i32, color: EncColorT
     Encoder::new(&mut buf, quality.clamp(1, 100) as u8)
         .encode(pixels, w, h, color)
         .map_err(|e| format!("jpeg encode: {e}"))?;
+    // 预留的通常用不满；这份数据要留到录制结束
+    buf.shrink_to_fit();
     Ok(buf)
 }
 
@@ -84,6 +86,12 @@ mod tests {
         assert_eq!(decoded.width, w);
         assert_eq!(decoded.height, h);
         assert_eq!(decoded.rgb.len(), rgb.len());
+    }
+
+    #[test]
+    fn a_stored_picture_keeps_no_spare_memory() {
+        let jpeg = encode_bgra(&[90; 640 * 480 * 4], 640, 480, 90).unwrap();
+        assert_eq!(jpeg.capacity(), jpeg.len());
     }
 
     #[test]
