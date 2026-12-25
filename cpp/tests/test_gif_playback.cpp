@@ -839,10 +839,10 @@ private slots:
         QVERIFY(playback.right);
     }
 
-    // Saving goes on in the background while the disk hangs, and closing waits for it.
+    // Saving goes on in the background while the disk hangs; it can be given up, and closing waits for it.
     void savingWhileTheDiskHangs_data() {
         QTest::addColumn<QString>("then");
-        for (const char *then : {"finish", "close"}) QTest::newRow(then) << then;
+        for (const char *then : {"finish", "cancel", "close"}) QTest::newRow(then) << then;
     }
     void savingWhileTheDiskHangs() {
         QFETCH(const QString, then);
@@ -859,6 +859,7 @@ private slots:
         QVERIFY(playback.view->exporting());
         QTRY_VERIFY(Disk::get().read(&Disk::held) >= 1);
         QVERIFY(!playback.button("播放")->isEnabled());
+        if (then == "cancel") playback.button("取消保存")->click();
         if (then == "close") playback.view->close_after_export();
         QTest::qWait(HANG_MS);
         QVERIFY2(heart.longest() < SMOOTH_MS, qPrintable(QString::number(heart.longest())));
@@ -866,9 +867,51 @@ private slots:
         Disk::get().set(false);
         QTRY_VERIFY_WITH_TIMEOUT(!playback.view->exporting(), 10000);
         const auto files = QDir(dir.path()).entryInfoList(QDir::Files | QDir::Hidden);
-        QCOMPARE(closed.size(), 1);
-        QCOMPARE(files.size(), 1);
-        QCOMPARE(QImageReader(files.first().filePath()).imageCount(), SPILLED);
+        if (then == "cancel") {
+            QCOMPARE(files.size(), 0);
+            QVERIFY(closed.isEmpty() && playback.button("播放")->isEnabled() && playback.button("关闭"));
+            // It can be saved after all.
+            playback.button("另存为")->click();
+            QVERIFY(closed.wait(10000));
+        } else {
+            QCOMPARE(closed.size(), 1);
+            QCOMPARE(files.size(), 1);
+            QCOMPARE(QImageReader(files.first().filePath()).imageCount(), SPILLED);
+        }
+    }
+
+    // The button closes again once saving has stopped, and the second click of a double click must not take the recording along.
+    void aSecondClickOnCancelDoesNotClose_data() {
+        QTest::addColumn<bool>("save");
+        QTest::newRow("then save") << true;
+        QTest::newRow("then close") << false;
+    }
+    void aSecondClickOnCancelDoesNotClose() {
+        QFETCH(const bool, save);
+        const auto free = qScopeGuard([] { Disk::get().set(false); });
+        QTemporaryDir dir;
+        config_->set_screenshot_save_path(dir.path());
+        config_->set_recording_save_location("screenshot");
+        Playback playback(spilled_store());
+        QVERIFY(wait_until_written());
+        QSignalSpy closed(playback.view, &PlaybackController::close_requested);
+        Disk::get().set(true);
+        playback.button("另存为")->click();
+        QTRY_VERIFY(Disk::get().read(&Disk::held) >= 1);
+        playback.button("取消保存")->click();
+        Disk::get().set(false);
+        QTRY_VERIFY(!playback.view->exporting());
+        playback.button("关闭")->click();
+        QVERIFY(closed.isEmpty());
+        if (save) {
+            playback.button("另存为")->click();
+            QVERIFY(closed.wait(10000));
+            QCOMPARE(QDir(dir.path()).entryList(QDir::Files).size(), 1);
+        } else {
+            QTest::qWait(QApplication::doubleClickInterval() + 50);
+            playback.button("关闭")->click();
+            QCOMPARE(closed.size(), 1);
+        }
     }
 
     // The window may go while the capture threads are still stopping.

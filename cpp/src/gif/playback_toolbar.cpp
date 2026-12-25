@@ -382,10 +382,6 @@ void PlaybackToolbar::show_keys_menu() {
 void PlaybackToolbar::set_changed(bool changed) { save_btn_->setEnabled(changed); }
 
 void PlaybackToolbar::set_saving(bool saving) {
-    if (kind_ == Kind::Gif) {
-        setEnabled(!saving);
-        return;
-    }
     slider_->setEnabled(!saving);
     controls_->setEnabled(!saving);
     close_btn_->setToolTip(saving ? tr_text("取消保存") : tr_text("关闭"));

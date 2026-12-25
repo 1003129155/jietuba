@@ -28,7 +28,7 @@ void ComposeWorker::run() {
             return;
         }
         const auto result = compose();
-        emit finished(!cancel_, result, false);
+        emit finished(true, result, false);
     } catch (const std::exception &e) {
         log_error(T("GIF 合成失败: {e}", {{"e", QString::fromUtf8(e.what())}}), "GIF");
         emit finished(false, ComposeResult(), false);
@@ -49,7 +49,7 @@ ComposeResult ComposeWorker::compose() {
         out_path = *options_.path;
     }
     const bool ok = do_compose(out_path);
-    if (!ok || cancel_) {
+    if (!ok) {
         QFile temp(out_path);
         if (need_bytes && !temp.remove()) log_exception(temp.errorString() + ": " + out_path, T("GIF 取消后删除临时文件"));
         return {};
@@ -119,11 +119,17 @@ void ComposerProgressDialog::start(ComposeOptions options, QPoint center) {
     connect(worker, &ComposeWorker::progress, bar_, &WaitBar::set_progress);
     connect(worker, &ComposeWorker::finished, this, &ComposerProgressDialog::on_finished);
     thread_ = thread;
+    worker_ = worker;
     thread->start();
     show();
 }
 
+void ComposerProgressDialog::cancel() {
+    if (worker_) worker_->cancel();
+}
+
 void ComposerProgressDialog::on_finished(bool ok, const ComposeResult &result, bool unavailable) {
+    worker_ = nullptr;
     if (thread_) {
         thread_->quit();
         thread_->wait();

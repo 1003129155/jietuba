@@ -1,13 +1,16 @@
 #pragma once
 #include "gif/gifrecorder.h"
 #include "gif/playback_controller.h"
+#include <QElapsedTimer>
 #include <QImage>
+#include <QPointer>
 #include <utility>
 
 class QLabel;
 
 // Plays back the frames of a GIF or WebP recording in memory, and writes the file the user asks for.
 namespace jietuba {
+class ComposerProgressDialog;
 class CursorOverlay;
 class FrameRecorder;
 class PlaybackEngine;
@@ -29,6 +32,8 @@ protected:
     void set_trim(int start, int end) override;
     void save() override;
     void copy() override;
+    // While saving, gives that up.
+    void close() override;
 private:
     void on_frame_ready(const QImage &image, int index);
     void update_playhead(int index);
@@ -42,6 +47,9 @@ private:
 
     QLabel *preview_label() const;
     PlaybackEngine *engine_ = nullptr;
+    QPointer<ComposerProgressDialog> export_;
+    // Since saving was given up or failed.
+    QElapsedTimer export_stopped_;
     FrameRecorder *recorder_;
     gifrecorder::AnimationFormat format_ = gifrecorder::AnimationFormat::Gif;
 };

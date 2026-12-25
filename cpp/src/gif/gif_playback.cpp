@@ -15,7 +15,6 @@
 #include <QDir>
 #include <QLabel>
 #include <QPixmap>
-#include <QPointer>
 #include <algorithm>
 
 namespace jietuba {
@@ -233,6 +232,7 @@ void GifPlayback::compose_and_export(const QString &output_path, bool copy_to_cl
     connect(dialog, &ComposerProgressDialog::composed, this, [this, output_path, copy_to_clipboard](const ComposeResult &result) {
         if (std::holds_alternative<std::monostate>(result)) {
             log_warning(T("GIF 导出取消或失败"), "GIF");
+            export_stopped_.start();
             end_export(false);
             return;
         }
@@ -242,7 +242,18 @@ void GifPlayback::compose_and_export(const QString &output_path, bool copy_to_cl
         else tell_saved(output_path);
         end_export(true);
     });
+    export_ = dialog;
     dialog->start(std::move(options), rect_.center());
+}
+
+void GifPlayback::close() {
+    if (exporting() && export_) {
+        export_->cancel();
+        return;
+    }
+    // The second click of a double click on "cancel" finds the same button closing again.
+    if (export_stopped_.isValid() && !export_stopped_.hasExpired(QApplication::doubleClickInterval())) return;
+    emit close_requested();
 }
 
 QString GifPlayback::make_save_path(const QString &ext) {

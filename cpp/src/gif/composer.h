@@ -57,6 +57,8 @@ class ComposerProgressDialog : public QFrame {
 public:
     explicit ComposerProgressDialog(QWidget *parent = nullptr);
     void start(ComposeOptions options, QPoint center);
+    // composed() follows, with nothing unless the file is already there.
+    void cancel();
     // Whether a composition thread is running (blocks updates).
     bool exporting() const { return thread_ && thread_->isRunning(); }
 signals:
@@ -65,6 +67,8 @@ private:
     void on_finished(bool ok, const ComposeResult &result, bool unavailable);
     WaitBar *bar_;
     QPointer<QThread> thread_;
+    // Lives on that thread and goes with it.
+    ComposeWorker *worker_ = nullptr;
 };
 }
 

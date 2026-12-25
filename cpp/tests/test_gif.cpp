@@ -609,15 +609,15 @@ private slots:
             config->set_screenshot_save_path(blocked.fileName());
             copy->click();
             QVERIFY(window->video_busy());
-            QVERIFY(!playback->isEnabled());
+            QVERIFY(!copy->isEnabled() && button_with_tooltip(playback, "取消保存"));
             QTRY_VERIFY_WITH_TIMEOUT(!window->video_busy(), 30000);
             QCOMPARE(closed.size(), 0);
-            QVERIFY(playback->isEnabled());
+            QVERIFY(copy->isEnabled() && !button_with_tooltip(playback, "取消保存"));
         }
         // No event processing between these calls: the encoder's completion is still queued.
         copy->click();
         QVERIFY(window->video_busy());
-        QVERIFY(!playback->isEnabled());
+        QVERIFY(!copy->isEnabled());
         playback->copy_requested();
         playback->rerecord();
         int composers = 0;
@@ -1670,7 +1670,7 @@ private slots:
         SaveDialogAnswer answer(out.path(), "saved.gif");
         button_with_tooltip(playback, "另存为")->click();
         QVERIFY(window->video_busy());
-        QVERIFY(!playback->isEnabled());
+        QVERIFY(!button_with_tooltip(playback, "播放")->isEnabled());
         QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 30000);
         QImageReader reader(target);
         QVERIFY2(reader.canRead(), qPrintable(reader.errorString()));
