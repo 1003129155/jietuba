@@ -40,6 +40,22 @@ extern "system" {
         parent: *mut c_void, menu: *mut c_void, instance: *mut c_void, param: *mut c_void,
     ) -> *mut c_void;
     fn DestroyWindow(hwnd: *mut c_void) -> i32;
+    fn AddClipboardFormatListener(hwnd: *mut c_void) -> i32;
+    fn RemoveClipboardFormatListener(hwnd: *mut c_void) -> i32;
+    fn GetMessageW(msg: *mut Message, hwnd: *mut c_void, first: u32, last: u32) -> i32;
+    fn DispatchMessageW(msg: *const Message) -> isize;
+}
+
+/// Win32 的 MSG
+#[repr(C)]
+struct Message {
+    hwnd: *mut c_void,
+    message: u32,
+    wparam: usize,
+    lparam: isize,
+    time: u32,
+    x: i32,
+    y: i32,
 }
 
 #[link(name = "kernel32")]
@@ -127,6 +143,42 @@ impl ClipboardWindow {
 impl Drop for ClipboardWindow {
     fn drop(&mut self) {
         unsafe { DestroyWindow(self.0) };
+    }
+}
+
+/// 登记了剪贴板变化通知的窗口；建它的线程负责收通知
+pub struct ClipboardListener {
+    window: ClipboardWindow,
+}
+
+impl ClipboardListener {
+    pub fn new() -> std::io::Result<Self> {
+        let window = ClipboardWindow::new().ok_or_else(std::io::Error::last_os_error)?;
+        if unsafe { AddClipboardFormatListener(window.0) } == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(Self { window })
+    }
+
+    /// 剪贴板每次变化时调用 `on_change`，直到 `running` 返回 false 或本线程收到 WM_QUIT。
+    ///
+    /// 不按窗口过滤消息：本线程是 COM STA，COM 自己的窗口也要靠这里分发。
+    pub fn run(&self, running: impl Fn() -> bool, mut on_change: impl FnMut(&ClipboardWindow)) {
+        const WM_CLIPBOARDUPDATE: u32 = 0x031D;
+        let mut msg: Message = unsafe { std::mem::zeroed() };
+        while running() && unsafe { GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) } > 0 {
+            if msg.hwnd == self.window.0 && msg.message == WM_CLIPBOARDUPDATE {
+                on_change(&self.window);
+            } else {
+                unsafe { DispatchMessageW(&msg) };
+            }
+        }
+    }
+}
+
+impl Drop for ClipboardListener {
+    fn drop(&mut self) {
+        unsafe { RemoveClipboardFormatListener(self.window.0) };
     }
 }
 

@@ -7,9 +7,6 @@ description = "剪贴板读写与历史管理"
 authors = ["JYAARU"]
 
 [dependencies]
-# 剪贴板操作
-clipboard-rs = "0.3.5"
-
 # SQLite 数据库（bundled 表示自带 SQLite；functions 用来注册分组内搜索的比较函数）
 rusqlite = { version = "0.32", features = ["bundled", "functions"] }
 
@@ -31,3 +28,7 @@ image = { version = "0.25", default-features = false, features = ["bmp", "png"] 
 
 # zstd 压缩（用于超过 100KB 的格式数据）
 zstd = "0.13"
+
+# Windows 上读写和监听都直接调系统接口
+[target.'cfg(not(windows))'.dependencies]
+clipboard-rs = "0.3.5"

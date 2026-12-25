@@ -28,7 +28,10 @@ pub type CallbackGate = fn(&mut dyn FnMut());
 // ============== 全局状态 ==============
 
 static IS_RUNNING: AtomicBool = AtomicBool::new(false);
+// 监听线程的消息循环就绪后才填，停止时往这个线程发 WM_QUIT
+#[cfg(target_os = "windows")]
 static WATCHER_THREAD_ID: AtomicU32 = AtomicU32::new(0);
+#[cfg(not(target_os = "windows"))]
 static WATCHER_SHUTDOWN: Lazy<Mutex<Option<clipboard_rs::WatcherShutdown>>> = Lazy::new(|| Mutex::new(None));
 static WATCHER_THREAD: Lazy<Mutex<Option<thread::JoinHandle<()>>>> = Lazy::new(|| Mutex::new(None));
 static CALLBACK: Lazy<Mutex<Option<ItemCallback>>> = Lazy::new(|| Mutex::new(None));
@@ -187,19 +190,6 @@ fn should_skip_callback(id: i64) -> bool {
     false
 }
 
-/// 获取剪贴板文本
-pub fn get_clipboard_text() -> Result<Option<String>, String> {
-    use clipboard_rs::{Clipboard, ClipboardContext};
-    
-    let ctx = ClipboardContext::new()
-        .map_err(|e| format!("创建剪贴板上下文失败: {}", e))?;
-    
-    match ctx.get_text() {
-        Ok(text) => Ok(Some(text)),
-        Err(_) => Ok(None),
-    }
-}
-
 /// 设置剪贴板文本
 pub fn set_clipboard_text(text: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
@@ -228,114 +218,6 @@ pub fn set_clipboard_text_unrecorded(text: &str) -> Result<(), String> {
     set_clipboard_text(text)?;
     mark_own_clipboard_write();
     Ok(())
-}
-
-/// 获取剪贴板图片（返回 PNG 字节）
-pub fn get_clipboard_image() -> Result<Option<Vec<u8>>, String> {
-    use clipboard_rs::{Clipboard, ClipboardContext, common::RustImage};
-    use image::codecs::png::PngEncoder;
-    use image::ImageEncoder;
-    
-    let ctx = ClipboardContext::new()
-        .map_err(|e| format!("创建剪贴板上下文失败: {}", e))?;
-    
-    match ctx.get_image() {
-        Ok(rust_image) => {
-            let rgba = rust_image.to_rgba8()
-                .map_err(|e| e.to_string())?;
-            
-            let mut png_data = Vec::new();
-            let encoder = PngEncoder::new(&mut png_data);
-            encoder.write_image(
-                rgba.as_raw(),
-                rgba.width(),
-                rgba.height(),
-                image::ExtendedColorType::Rgba8,
-            ).map_err(|e| e.to_string())?;
-            
-            Ok(Some(png_data))
-        }
-        Err(_) => Ok(None),
-    }
-}
-
-/// 设置剪贴板图片（从 PNG 字节）
-pub fn set_clipboard_image(image_bytes: &[u8]) -> Result<(), String> {
-    use clipboard_rs::{Clipboard, ClipboardContext, common::RustImage};
-    
-    let ctx = ClipboardContext::new()
-        .map_err(|e| format!("创建剪贴板上下文失败: {}", e))?;
-    
-    // 从 PNG 字节创建 RustImage
-    let rust_image = RustImage::from_bytes(image_bytes)
-        .map_err(|e| format!("解析图片失败: {}", e))?;
-    
-    ctx.set_image(rust_image)
-        .map_err(|e| format!("设置剪贴板图片失败: {}", e))
-}
-
-/// 获取剪贴板 HTML 内容
-pub fn get_clipboard_html() -> Result<Option<String>, String> {
-    use clipboard_rs::{Clipboard, ClipboardContext};
-    
-    let ctx = ClipboardContext::new()
-        .map_err(|e| format!("创建剪贴板上下文失败: {}", e))?;
-    
-    // 自行解析：头部偏移量算错的内容不能导致 panic
-    Ok(ctx
-        .get_buffer(cf_html::FORMAT_NAME)
-        .ok()
-        .and_then(|raw| cf_html::document(&raw)))
-}
-
-/// 获取剪贴板 RTF 富文本内容
-pub fn get_clipboard_rtf() -> Result<Option<String>, String> {
-    use clipboard_rs::{Clipboard, ClipboardContext};
-    
-    let ctx = ClipboardContext::new()
-        .map_err(|e| format!("创建剪贴板上下文失败: {}", e))?;
-    
-    match ctx.get_rich_text() {
-        Ok(rtf) => Ok(Some(rtf)),
-        Err(_) => Ok(None),
-    }
-}
-
-/// 获取剪贴板文件路径列表
-pub fn get_clipboard_files() -> Result<Vec<String>, String> {
-    use clipboard_rs::{Clipboard, ClipboardContext};
-    
-    let ctx = ClipboardContext::new()
-        .map_err(|e| format!("创建剪贴板上下文失败: {}", e))?;
-    
-    match ctx.get_files() {
-        Ok(files) => Ok(files),
-        Err(_) => Ok(vec![]),
-    }
-}
-
-/// 设置剪贴板文件
-pub fn set_clipboard_files(files: Vec<String>) -> Result<(), String> {
-    use clipboard_rs::{Clipboard, ClipboardContext};
-    
-    let ctx = ClipboardContext::new()
-        .map_err(|e| format!("创建剪贴板上下文失败: {}", e))?;
-    
-    ctx.set_files(files)
-        .map_err(|e| format!("设置剪贴板文件失败: {}", e))
-}
-
-/// 获取剪贴板可用格式列表
-pub fn get_available_formats() -> Result<Vec<String>, String> {
-    use clipboard_rs::{Clipboard, ClipboardContext};
-    
-    let ctx = ClipboardContext::new()
-        .map_err(|e| format!("创建剪贴板上下文失败: {}", e))?;
-    
-    match ctx.available_formats() {
-        Ok(formats) => Ok(formats),
-        Err(_) => Ok(vec![]),
-    }
 }
 
 /// 获取剪贴板内容的来源应用（仅 Windows）
@@ -496,6 +378,7 @@ impl ClipboardManager {
     ///     ...     print(f"New: {item.content}")
     ///     >>> manager.start_monitor(callback=on_change)
     pub fn start_monitor(&self, callback: Option<ItemCallback>, on_failure: Option<FailureCallback>, gate: CallbackGate) -> Result<(), String> {
+        #[cfg(not(target_os = "windows"))]
         use clipboard_rs::{ClipboardHandler, ClipboardWatcher, ClipboardWatcherContext};
         
         if IS_RUNNING.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
@@ -520,17 +403,8 @@ impl ClipboardManager {
         };
         
         let handle = thread::spawn(move || {
-            #[cfg(target_os = "windows")]
-            {
-                #[link(name = "kernel32")]
-                extern "system" {
-                    fn GetCurrentThreadId() -> u32;
-                }
-                WATCHER_THREAD_ID.store(unsafe { GetCurrentThreadId() }, Ordering::SeqCst);
-            }
-
             // ── 初始化 COM STA ─────────────────────────────────────────────
-            // 监听线程内部运行 Windows 消息循环（start_watch），必须先建立
+            // 监听线程内部运行 Windows 消息循环，必须先建立
             // COM STA 公寓，否则与 OLE 剪贴板交互时会在主线程触发
             // RPC_E_WRONG_THREAD (0x8001010e)。
             #[cfg(target_os = "windows")]
@@ -554,8 +428,6 @@ impl ClipboardManager {
                 db: Arc<Mutex<Database>>,
                 images_dir: PathBuf,
                 on_failure: Option<FailureCallback>,
-                #[cfg(target_os = "windows")]
-                window: Option<win_clipboard::ClipboardWindow>,
                 gate: CallbackGate,
             }
             
@@ -587,16 +459,14 @@ impl ClipboardManager {
                 }
             }
 
+            #[cfg(not(target_os = "windows"))]
             impl ClipboardHandler for Handler {
-                fn on_clipboard_change(&mut self) {
-                    #[cfg(target_os = "windows")]
-                    self.record_change();
-                }
+                fn on_clipboard_change(&mut self) {}
             }
 
             #[cfg(target_os = "windows")]
             impl Handler {
-                fn record_change(&mut self) {
+                fn record_change(&mut self, window: &win_clipboard::ClipboardWindow) {
                     use win_clipboard::{CF_DIB, CF_DIBV5, CF_HDROP, CF_UNICODETEXT};
 
                     let Some(_work) = UpdateWork::begin(&UPDATE_WORK) else { return; };
@@ -612,9 +482,6 @@ impl ClipboardManager {
                     }
 
                     // ── 第一步：一次打开剪贴板，按白名单读出原始数据 ──────────
-                    let Some(window) = self.window.as_ref() else {
-                        return;
-                    };
                     let Some(captured) = capture_clipboard(window) else {
                         return;
                     };
@@ -803,14 +670,32 @@ impl ClipboardManager {
                 }
             }
 
-            let handler = Handler {
+            #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
+            let mut handler = Handler {
                 db,
                 images_dir,
                 on_failure,
-                #[cfg(target_os = "windows")]
-                window: win_clipboard::ClipboardWindow::new(),
                 gate,
             };
+            #[cfg(target_os = "windows")]
+            match win_clipboard::ClipboardListener::new() {
+                Ok(listener) => {
+                    #[link(name = "kernel32")]
+                    extern "system" {
+                        fn GetCurrentThreadId() -> u32;
+                    }
+                    // stop_monitor 先清 IS_RUNNING 再取线程号：取不到线程号的停止，
+                    // 由 run 进入循环前检查 IS_RUNNING 接住
+                    WATCHER_THREAD_ID.store(unsafe { GetCurrentThreadId() }, Ordering::SeqCst);
+                    listener.run(|| IS_RUNNING.load(Ordering::SeqCst), |window| handler.record_change(window));
+                }
+                Err(e) => {
+                    if let Some(on_failure) = &handler.on_failure {
+                        on_failure(&CaptureFailure { disk_full: false, message: format!("登记剪贴板通知失败: {}", e) });
+                    }
+                }
+            }
+            #[cfg(not(target_os = "windows"))]
             if let Ok(mut watcher) = ClipboardWatcherContext::new() {
                 watcher.add_handler(handler);
                 // stop_monitor 先清 IS_RUNNING 再取关闭通道：通道登记前到来的停止取不到通道，
@@ -827,8 +712,12 @@ impl ClipboardManager {
                     watcher.start_watch();
                 }
             }
-            *WATCHER_SHUTDOWN.lock() = None;
+            #[cfg(not(target_os = "windows"))]
+            {
+                *WATCHER_SHUTDOWN.lock() = None;
+            }
             IS_RUNNING.store(false, Ordering::SeqCst);
+            #[cfg(target_os = "windows")]
             WATCHER_THREAD_ID.store(0, Ordering::SeqCst);
 
             // 释放 COM 公寓（仅当 CoInitializeEx 成功时：S_OK=0 或 S_FALSE=1）
@@ -838,7 +727,7 @@ impl ClipboardManager {
             }
         });
         *WATCHER_THREAD.lock() = Some(handle);
-        
+
         Ok(())
     }
 
@@ -913,6 +802,7 @@ impl ClipboardManager {
     /// 这样被清掉的回调不会再被调用。
     pub fn stop_monitor(&self, join: impl FnOnce(&mut (dyn FnMut() + Send))) {
         IS_RUNNING.store(false, Ordering::SeqCst);
+        #[cfg(not(target_os = "windows"))]
         if let Some(shutdown) = WATCHER_SHUTDOWN.lock().take() {
             shutdown.stop();
         }
