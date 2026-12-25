@@ -13,6 +13,7 @@ pub mod frame_source;
 pub mod frame_store;
 pub mod gif_export;
 pub mod jpeg;
+mod palette;
 pub mod recorder;
 pub mod resize;
 pub mod webp_export;

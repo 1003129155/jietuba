@@ -6,7 +6,7 @@
 //! 支持鼠标光标 sprite 叠加、进度回调 & 取消。
 //!
 //! 帧差分见 [`crate::frame_diff`]：只编码变化区域，未变化像素标记为透明。
-//! 所有帧共享一个全局 palette，用于消除逐帧独立调色板造成的颜色抖动。
+//! 所有帧共享一个全局 palette，用于消除逐帧独立调色板造成的颜色抖动，见 [`crate::palette`]。
 
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
@@ -14,22 +14,18 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use color_quant::NeuQuant;
 use gif::{DisposalMethod, Encoder as GifLowEncoder, Frame as GifFrame, Repeat as GifRepeat};
 use rayon::prelude::*;
 
 use crate::frame_diff::{Canvas, DiffParams, TRANSPARENT_INDEX};
 use crate::frame_store::FrameStore;
 use crate::jpeg;
+use crate::palette::{sample_frames, Palette, Samples};
 use crate::resize::resize_rgb;
 
 /// 每批并行解码的帧数。
 /// 8 帧 × ~0.7 MB/帧(640×360 RGB) ≈ 6 MB，内存友好且保留并行收益。
 const BATCH_SIZE: usize = 8;
-const GLOBAL_PALETTE_MAX_SAMPLES: usize = 12;
-const GLOBAL_PALETTE_PIXEL_STEP: usize = 4;
-const GLOBAL_PALETTE_SPEED: i32 = 10;
-const GLOBAL_PALETTE_COLORS: usize = 255;
 
 /// `tolerance` 需覆盖 JPEG 在边缘处的量化噪点，又不能大到让缓慢渐变出现肉眼可见的色阶；
 /// `coherent_tolerance` 只需覆盖平坦区域的 DC 取整误差（±1~2）。
@@ -38,11 +34,6 @@ const DIFF_PARAMS: DiffParams = DiffParams {
     coherent_tolerance: 2,
     dense_ratio: 0.9,
 };
-
-struct GlobalPalette {
-    palette_rgb: Vec<u8>,
-    quantizer: NeuQuant,
-}
 
 /// 动图导出选项
 pub struct ExportOptions {
@@ -111,7 +102,7 @@ pub struct CursorInfo {
 
 /// 进度回调: (current_frame, total_frames) → bool
 ///
-/// 返回 false 表示取消
+/// 取样颜色时还没有写出帧，两个数都是 0。返回 false 表示取消
 pub type ProgressCallback = Box<dyn Fn(usize, usize) -> bool + Send>;
 
 // 临时文件与目标同目录，只有完整写入后才用一次改名替换目标。
@@ -203,8 +194,16 @@ impl ExportPlan {
 
     /// 并行渲染范围内第 `from..to` 帧（解码、缩放、叠加光标），按顺序返回 RGBA
     pub(crate) fn render(&self, store: &Arc<FrameStore>, opts: &ExportOptions, from: usize, to: usize) -> Result<Vec<Vec<u8>>, String> {
-        (from..to)
-            .into_par_iter()
+        self.render_each(store, opts, (from..to).into_par_iter())
+    }
+
+    fn render_each(
+        &self,
+        store: &Arc<FrameStore>,
+        opts: &ExportOptions,
+        frames: impl IndexedParallelIterator<Item = usize>,
+    ) -> Result<Vec<Vec<u8>>, String> {
+        frames
             .map(|i| {
                 render_frame_rgba(
                     store,
@@ -232,18 +231,10 @@ pub fn export_gif(
     progress: Option<ProgressCallback>,
 ) -> Result<(), String> {
     let plan = ExportPlan::new(store, opts)?;
-    let (start, n, dst_w, dst_h) = (plan.start, plan.count, plan.width, plan.height);
+    let (n, dst_w, dst_h) = (plan.count, plan.width, plan.height);
     let delays_cs = frame_delays(&plan.timestamps, opts.speed_multiplier, 10.0, MIN_DELAY_CS, u16::MAX as i64);
 
-    let global_palette = build_global_palette(
-        store,
-        opts,
-        start,
-        start + n - 1,
-        dst_w,
-        dst_h,
-        plan.need_resize,
-    )?;
+    let palette = build_palette(store, opts, &plan, progress.as_ref())?;
 
     // ── gif crate 编码器（固定全局调色板 + 帧差分） ──
     let target = Path::new(&opts.path);
@@ -253,7 +244,7 @@ pub fn export_gif(
         writer,
         dst_w as u16,
         dst_h as u16,
-        &global_palette.palette_rgb,
+        &palette.rgb,
     )
         .map_err(|e| format!("create encoder: {e}"))?;
     let repeat = if opts.repeat == 0 {
@@ -290,8 +281,8 @@ pub fn export_gif(
                 let region = canvas.advance(
                     prev,
                     &rgba,
-                    &global_palette.palette_rgb,
-                    &global_palette.quantizer,
+                    &palette.rgb,
+                    &palette,
                     DIFF_PARAMS,
                 );
                 if let Some(region) = region {
@@ -324,7 +315,7 @@ pub fn export_gif(
                 }
             } else {
                 // ── 首帧: 全帧编码 ──
-                let indexed = canvas.start(&rgba, &global_palette.quantizer);
+                let indexed = canvas.start(&rgba, &palette);
                 let mut frame = GifFrame::from_indexed_pixels(
                     dst_w as u16, dst_h as u16, indexed, Some(TRANSPARENT_INDEX),
                 );
@@ -452,70 +443,22 @@ fn render_frame_rgba(
     Ok(rgba)
 }
 
-fn build_global_palette(
+/// 取样并算出全局调色板
+fn build_palette(
     store: &Arc<FrameStore>,
     opts: &ExportOptions,
-    start: usize,
-    end: usize,
-    dst_w: u32,
-    dst_h: u32,
-    need_resize: bool,
-) -> Result<GlobalPalette, String> {
-    let sample_indices = choose_palette_sample_indices(start, end, GLOBAL_PALETTE_MAX_SAMPLES);
-    let mut sampled_rgba = Vec::new();
-
-    for idx in sample_indices {
-        let rgba = render_frame_rgba(
-            store,
-            idx,
-            dst_w,
-            dst_h,
-            need_resize,
-            opts,
-        )?;
-        append_sampled_pixels(&mut sampled_rgba, &rgba, GLOBAL_PALETTE_PIXEL_STEP);
-    }
-
-    if sampled_rgba.is_empty() {
-        return Err("failed to build global palette sample".into());
-    }
-
-    let quantizer = NeuQuant::new(
-        GLOBAL_PALETTE_SPEED,
-        GLOBAL_PALETTE_COLORS,
-        &sampled_rgba,
-    );
-    let mut palette_rgb = Vec::with_capacity(256 * 3);
-    palette_rgb.extend_from_slice(&[0, 0, 0]);
-    palette_rgb.extend_from_slice(&quantizer.color_map_rgb());
-
-    Ok(GlobalPalette {
-        palette_rgb,
-        quantizer,
-    })
-}
-
-fn choose_palette_sample_indices(start: usize, end: usize, max_samples: usize) -> Vec<usize> {
-    let total = end - start + 1;
-    if total <= max_samples {
-        return (start..=end).collect();
-    }
-
-    let mut indices = Vec::with_capacity(max_samples);
-    for i in 0..max_samples {
-        let offset = i * (total - 1) / (max_samples - 1);
-        let idx = start + offset;
-        if indices.last().copied() != Some(idx) {
-            indices.push(idx);
+    plan: &ExportPlan,
+    progress: Option<&ProgressCallback>,
+) -> Result<Palette, String> {
+    let frames = sample_frames(&plan.timestamps);
+    let mut samples = Samples::new(plan.width as usize * plan.height as usize, frames.len());
+    for batch in frames.chunks(BATCH_SIZE) {
+        if progress.is_some_and(|cb| !cb(0, 0)) {
+            return Err("cancelled".into());
         }
+        samples.add(&plan.render_each(store, opts, batch.par_iter().copied())?);
     }
-    indices
-}
-
-fn append_sampled_pixels(dst: &mut Vec<u8>, rgba: &[u8], pixel_step: usize) {
-    for pixel in rgba.chunks_exact(4).step_by(pixel_step) {
-        dst.extend_from_slice(pixel);
-    }
+    Ok(samples.palette())
 }
 
 // ═══════════════════════════════════════════════
@@ -797,7 +740,14 @@ mod tests {
             frame_start: 0, frame_end: 0, cursor_sprites: None, cursor_infos: None, overlay: Overlay::default(), speed_multiplier: 1.0,
         };
         let store = store_with_timestamps(&[0, 100]);
-        let result = export_gif(&store, &opts, Some(Box::new(|_, _| false)));
+        let reports = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = reports.clone();
+        let result = export_gif(&store, &opts, Some(Box::new(move |done, total| {
+            seen.lock().unwrap().push((done, total));
+            false
+        })));
+        // 取样时继续，写帧时才取消
+        let late = export_gif(&store, &opts, Some(Box::new(|done, _| done == 0)));
         let contents = fs::read(&path).unwrap();
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
         #[cfg(windows)]
@@ -814,6 +764,9 @@ mod tests {
         fs::remove_file(path).unwrap();
         fs::remove_dir(dir).unwrap();
         assert_eq!(result.unwrap_err(), "cancelled");
+        // 取样时就停下，不等到写帧
+        assert_eq!(*reports.lock().unwrap(), [(0, 0)]);
+        assert_eq!(late.unwrap_err(), "cancelled");
         assert!(contents == b"original", "cancelled export replaced 8 bytes with {} bytes", contents.len());
         assert!(saved.starts_with(b"GIF89a") && saved.ends_with(&[0x3b]));
     }
