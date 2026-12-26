@@ -1,7 +1,9 @@
 #include "capture/mac_camera.h"
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <mutex>
+#include <utility>
 #import <AVFoundation/AVFoundation.h>
 
 namespace jietuba::mac {
