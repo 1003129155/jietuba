@@ -30,7 +30,7 @@
 8 canvas/magnifier.h
 4 clipboard/ui/forms/image_content_form.cpp
 1 clipboard/ui/panels/setting_panel.cpp
-11 clipboard/ui/theme/theme_styles.cpp
+9 clipboard/ui/theme/theme_styles.cpp
 3 clipboard/ui/widgets/item_delegate.cpp
 8 clipboard/ui/widgets/preview_popup.cpp
 5 clipboard/ui/widgets/selection_bar.cpp

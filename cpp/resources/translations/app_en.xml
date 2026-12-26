@@ -2950,8 +2950,28 @@ Replace it?</translation>
         <translation>Add Group</translation>
     </message>
     <message>
-        <source>Filter Type</source>
-        <translation>Filter Type</translation>
+        <source>All time</source>
+        <translation>All time</translation>
+    </message>
+    <message>
+        <source>Today</source>
+        <translation>Today</translation>
+    </message>
+    <message>
+        <source>Last 7 days</source>
+        <translation>Last 7 days</translation>
+    </message>
+    <message>
+        <source>Last 30 days</source>
+        <translation>Last 30 days</translation>
+    </message>
+    <message>
+        <source>Custom range…</source>
+        <translation>Custom range…</translation>
+    </message>
+    <message>
+        <source>Time range</source>
+        <translation>Time range</translation>
     </message>
     <message>
         <source>Start date</source>
@@ -2960,10 +2980,6 @@ Replace it?</translation>
     <message>
         <source>End date</source>
         <translation>End date</translation>
-    </message>
-    <message>
-        <source>Apply time filter</source>
-        <translation>Apply time filter</translation>
     </message>
     <message>
         <source>Close filters</source>

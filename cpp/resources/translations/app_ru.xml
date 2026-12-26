@@ -3099,8 +3099,28 @@ Replace it?</source>
             <translation>Добавить группу</translation>
         </message>
         <message>
-            <source>Filter Type</source>
-            <translation>Тип фильтра</translation>
+            <source>All time</source>
+            <translation>Всё время</translation>
+        </message>
+        <message>
+            <source>Today</source>
+            <translation>Сегодня</translation>
+        </message>
+        <message>
+            <source>Last 7 days</source>
+            <translation>За 7 дней</translation>
+        </message>
+        <message>
+            <source>Last 30 days</source>
+            <translation>За 30 дней</translation>
+        </message>
+        <message>
+            <source>Custom range…</source>
+            <translation>Указать даты…</translation>
+        </message>
+        <message>
+            <source>Time range</source>
+            <translation>Период</translation>
         </message>
         <message>
             <source>Start date</source>
@@ -3109,10 +3129,6 @@ Replace it?</source>
         <message>
             <source>End date</source>
             <translation>По дату</translation>
-        </message>
-        <message>
-            <source>Apply time filter</source>
-            <translation>Применить фильтр</translation>
         </message>
         <message>
             <source>Close filters</source>

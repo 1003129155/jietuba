@@ -510,7 +510,8 @@ if(BUILD_TESTING)
     if(WIN32)
         # Text fit needs real fonts, and confirmation stacking needs native windows.
         add_test(NAME clipboard_window_desktop COMMAND jietuba_clipboard_window_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_window_desktop.txt,txt -platform windows
-                 theSelectionBarFitsEveryLanguageInTheNarrowestWindow theQuickEditButtonsFitEveryLanguage theGearPanelFitsEveryLanguage
+                 theSelectionBarFitsEveryLanguageInTheNarrowestWindow theFilterBarFitsEveryLanguageInTheNarrowestWindow
+                 theQuickEditButtonsFitEveryLanguage theGearPanelFitsEveryLanguage
                  theClearConfirmationStaysAboveTheClipboardWindow withDontTakeFocusTheProgramInFrontKeepsTheFocus
                  leavingTheWindowWithoutFocusFollowsCloseWhenClickingOutside typingIntoAFieldGivesTheWindowTheFocus)
         set_tests_properties(clipboard_window_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
