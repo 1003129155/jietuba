@@ -31,6 +31,10 @@ constexpr int POPUP_RADIUS = 8;
 constexpr int PADDING = 6;
 constexpr int GAP = 5;
 constexpr int CHEVRON = 7;
+// A line icon's glyph fills two thirds of its box. The period button gives the box less room than it has, and the rest
+// lies over the space on both sides.
+constexpr int LINE_ICON = 20;
+constexpr int ICON_ROOM = 16;
 const QString DATE_FORMAT = QStringLiteral("yyyy/MM/dd");
 
 QString tr_text(const char *text) { return i18n_tr(text, "ClipboardWindow"); }
@@ -105,7 +109,7 @@ void TimeFilterButton::set_colors(const QColor &text, const QColor &chevron) {
 QSize TimeFilterButton::sizeHint() const {
     ensurePolished();
     const int text_width = fontMetrics().horizontalAdvance(text());
-    return {2 * scaled(PADDING) + iconSize().width() + 2 * scaled(GAP) + text_width + scaled(CHEVRON), scaled(26)};
+    return {2 * scaled(PADDING) + scaled(ICON_ROOM) + 2 * scaled(GAP) + text_width + scaled(CHEVRON), scaled(26)};
 }
 
 void TimeFilterButton::paintEvent(QPaintEvent *) {
@@ -117,8 +121,9 @@ void TimeFilterButton::paintEvent(QPaintEvent *) {
     option.icon = QIcon();
     painter.drawComplexControl(QStyle::CC_ToolButton, option);
     const QSize icon_size = iconSize();
-    icon().paint(&painter, QRect(QPoint(scaled(PADDING), (height() - icon_size.height()) / 2), icon_size));
-    const int left = scaled(PADDING) + icon_size.width() + scaled(GAP);
+    const int room = scaled(ICON_ROOM);
+    icon().paint(&painter, QRect(QPoint(scaled(PADDING) + (room - icon_size.width()) / 2, (height() - icon_size.height()) / 2), icon_size));
+    const int left = scaled(PADDING) + room + scaled(GAP);
     painter.setPen(text_color_);
     painter.drawText(QRect(left, 0, width() - left, height()), Qt::AlignVCenter | Qt::AlignLeft, text());
     painter.setRenderHint(QPainter::Antialiasing);
@@ -241,7 +246,7 @@ void FilterBar::apply_style(const Theme &theme) {
     setFixedHeight(scaled(36));
     layout_->setContentsMargins(scaled(8), scaled(4), scaled(4), scaled(4));
     layout_->setSpacing(scaled(2));
-    const QSize icon(scaled(16), scaled(16));
+    const QSize icon(scaled(LINE_ICON), scaled(LINE_ICON));
     for (QToolButton *button : type_buttons) {
         button->setFixedSize(scaled(26), scaled(26));
         button->setIconSize(icon);
