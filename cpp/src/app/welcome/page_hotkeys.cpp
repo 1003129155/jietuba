@@ -1,6 +1,7 @@
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "core/ui_scale.h"
+#include "core/ui_theme.h"
 #include "settings/tool_settings.h"
 #include "ui/hotkey_edit.h"
 #include "core/resource_manager.h"
@@ -126,8 +127,8 @@ private:
         p.restore();
     }
 
-    // Ctrl+4: the text lines are picked up and the translation window opens: the two languages
-    // with the swap between them, the source and the translation side by side.
+    // Ctrl+4: the text lines are picked up and the translation window opens: the source on top, the two languages with
+    // the swap between them, and the translation below.
     static void play_translation(QPainter &p, const WelcomeTheme &theme, const QRectF &screen, int t) {
         const QRectF window = window_rect(screen);
         const QRectF source(window.x() + window.width() * 0.08 - 3, window.y() + window.height() * 0.2 - 3, window.width() * 0.62 + 6, window.height() * 0.1 + 12);
@@ -140,56 +141,48 @@ private:
         p.drawRoundedRect(source, 2, 2);
         const double in = ease(QEasingCurve::OutCubic, phase(t, PLAY_MS + 200, PLAY_MS + 480));
         if (in <= 0) return;
-        const double win_w = screen.width() * 0.8, win_h = screen.height() * 0.56;
-        const QRectF win(screen.center().x() - win_w / 2, screen.bottom() - win_h - screen.height() * 0.08 + 8 * (1 - in), win_w, win_h);
+        const auto &colors = theme.is_dark ? dashboard_dark() : dashboard_light();
+        const double win_h = screen.height() * 0.8, win_w = win_h * 0.76;
+        const QRectF win(screen.right() - win_w - screen.width() * 0.08, screen.center().y() - win_h / 2 + 8 * (1 - in), win_w, win_h);
+        const auto line = [&p](double x, double y, double width, const QColor &color) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(color);
+            p.drawRoundedRect(QRectF(x, y, width, 2.6), 1.3, 1.3);
+        };
+        const QColor text = with_alpha(colors.text, 150), soft = with_alpha(colors.text_2, 110);
         p.save();
         p.setOpacity(p.opacity() * in);
         draw_shadow(p, theme, win, 6);
         p.setPen(QPen(QColor(theme.demo.border), 0.8));
-        p.setBrush(QColor(theme.demo.panel));
+        p.setBrush(QColor(colors.window));
         p.drawRoundedRect(win, 6, 6);
-        // Title bar: the translate icon, the pin button and the window buttons.
+        // Title bar: the pin and the layout button, and the window buttons.
+        const double left = win.x() + 9, inner = win.width() - 18;
+        for (int i = 0; i < 2; ++i) line(left + i * 9, win.y() + 7, 5, soft);
+        for (int i = 0; i < 2; ++i) line(win.right() - 13 - i * 10, win.y() + 7, 5, soft);
+        // The source with the translate button.
+        line(left, win.y() + win_h * 0.16, inner * 0.92, text);
+        line(left, win.y() + win_h * 0.16 + 6, inner * 0.6, text);
+        const QRectF button(win.right() - 9 - 26, win.y() + win_h * 0.31, 26, 10);
+        p.setBrush(QColor(colors.accent_fill));
+        p.drawRoundedRect(button, 3, 3);
+        line(button.center().x() - 6, button.center().y() - 1.3, 12, QColor(255, 255, 255, 220));
+        demo_icon("copy").paint(&p, QRectF(left, button.y() + 2, 6, 6).toRect());
+        // The language band.
+        const QRectF band(win.x(), win.y() + win_h * 0.43, win_w, 14);
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor("#3B82F6"));
-        p.drawRoundedRect(QRectF(win.x() + 6, win.y() + 5, 8, 8), 2, 2);
-        p.setBrush(with_alpha(theme.demo.text_soft, 110));
-        p.drawRoundedRect(QRectF(win.x() + 17, win.y() + 8, 18, 2.5), 1.2, 1.2);
-        for (int i = 0; i < 3; ++i) p.drawRoundedRect(QRectF(win.right() - 10 - i * 10, win.y() + 8, 5, 2), 1, 1);
-        // The language pills with the swap button.
-        const double pill_w = win.width() * 0.24, pills_y = win.y() + 18;
-        const QRectF left_pill(win.center().x() - 9 - pill_w, pills_y, pill_w, 11), right_pill(win.center().x() + 9, pills_y, pill_w, 11);
-        for (const QRectF &pill : {left_pill, right_pill}) {
-            p.setBrush(QColor(theme.demo.panel_subtle));
-            p.drawRoundedRect(pill, 5.5, 5.5);
-            p.setBrush(with_alpha(theme.demo.text, 110));
-            p.drawRoundedRect(QRectF(pill.x() + 6, pill.center().y() - 1.2, 10, 2.4), 1.2, 1.2);
-        }
-        p.setBrush(with_alpha(theme.accent, theme.is_dark ? 70 : 40));
-        p.drawEllipse(QPointF(win.center().x(), pills_y + 5.5), 6, 6);
-        demo_icon("swap").paint(&p, QRectF(win.center().x() - 3.5, pills_y + 2, 7, 7).toRect());
-        // The source and the translation, which types itself in.
-        const double pane_top = pills_y + 17, pane_h = win.bottom() - 20 - pane_top;
-        const double pane_w = (win.width() - 18) / 2;
-        const QRectF left_pane(win.x() + 6, pane_top, pane_w, pane_h), right_pane(left_pane.right() + 6, pane_top, pane_w, pane_h);
-        for (const QRectF &pane : {left_pane, right_pane}) {
-            p.setBrush(QColor(theme.demo.panel_subtle));
-            p.drawRoundedRect(pane, 4, 4);
-        }
-        p.setBrush(with_alpha(theme.demo.text, 120));
-        p.drawRoundedRect(QRectF(left_pane.x() + 5, left_pane.y() + 6, pane_w * 0.75, 2.6), 1.3, 1.3);
-        p.drawRoundedRect(QRectF(left_pane.x() + 5, left_pane.y() + 12, pane_w * 0.5, 2.6), 1.3, 1.3);
+        p.setBrush(QColor(colors.band));
+        p.drawRect(band.adjusted(0.5, 0, -0.5, 0));
+        line(band.center().x() - 12 - 18, band.center().y() - 1.3, 18, text);
+        line(band.center().x() + 12, band.center().y() - 1.3, 18, text);
+        demo_icon("swap").paint(&p, QRectF(band.center().x() - 3.5, band.center().y() - 3.5, 7, 7).toRect());
+        // The engine, and its translation typing itself in.
+        const double result = band.bottom() + 8;
+        line(left, result, inner * 0.24, QColor(colors.accent));
+        demo_icon("copy").paint(&p, QRectF(win.right() - 15, result - 2, 6, 6).toRect());
         const double typed = phase(t, PLAY_MS + 520, PLAY_MS + 1100);
-        p.drawRoundedRect(QRectF(right_pane.x() + 5, right_pane.y() + 6, pane_w * 0.7 * std::min(1.0, typed * 1.6), 2.6), 1.3, 1.3);
-        if (typed > 0.6) p.drawRoundedRect(QRectF(right_pane.x() + 5, right_pane.y() + 12, pane_w * 0.4 * (typed - 0.6) / 0.4, 2.6), 1.3, 1.3);
-        demo_icon("copy").paint(&p, QRectF(left_pane.x() + 4, left_pane.bottom() - 9, 6, 6).toRect());
-        demo_icon("copy").paint(&p, QRectF(right_pane.x() + 4, right_pane.bottom() - 9, 6, 6).toRect());
-        // The translate button.
-        const QRectF button(win.right() - 34, win.bottom() - 15, 28, 10);
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor("#3B82F6"));
-        p.drawRoundedRect(button, 5, 5);
-        p.setBrush(QColor(255, 255, 255, 220));
-        p.drawRoundedRect(QRectF(button.center().x() - 7, button.center().y() - 1, 14, 2), 1, 1);
+        if (typed > 0) line(left, result + 11, std::max(2.6, inner * 0.88 * std::min(1.0, typed * 1.6)), text);
+        if (typed > 0.65) line(left, result + 17, std::max(2.6, inner * 0.5 * (typed - 0.65) / 0.35), text);
         p.restore();
     }
 

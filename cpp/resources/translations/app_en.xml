@@ -27,8 +27,8 @@
     <message><source>Divider</source><translation>Divider</translation></message>
     <message><source>Add Divider</source><translation>Add Divider</translation></message>
     <message>
-        <source>Side-by-side window</source>
-        <translation>Side-by-side window</translation>
+        <source>Separate window</source>
+        <translation>Separate window</translation>
     </message>
     <message>
         <source>Replace the original text</source>
@@ -821,7 +821,7 @@ Replace it?</translation>
     <!-- Translation Settings Page -->
     <message>
         <source>Translation Engine</source>
-        <translation>Translation Engine</translation>
+        <translation>Default Translation Engine</translation>
     </message>
     <message>
         <source>Translation Service</source>
@@ -946,10 +946,6 @@ Replace it?</translation>
     <message>
         <source>Close When Clicking Outside</source>
         <translation>Close When Clicking Outside</translation>
-    </message>
-    <message>
-        <source>The translation popup opened by the shortcut closes when you click outside it or switch windows</source>
-        <translation>The translation popup opened by the shortcut closes when you click outside it or switch windows</translation>
     </message>
     <message><source>Color Formats</source><translation>Color Formats</translation></message>
     <message><source>Which formats Shift cycles through on the magnifier, for C to copy.</source><translation>Which formats Shift cycles through on the magnifier, for C to copy.</translation></message>
@@ -2624,9 +2620,9 @@ Replace it?</translation>
         <source>API key not configured</source>
         <translation>API key not configured. Configure it in Settings.</translation>
     </message>
+    <message><source>Translation settings</source><translation>Translation Settings</translation></message>
     <message><source>Open full window</source><translation>Open Full Window</translation></message>
     <message><source>No translation result</source><translation>No translation result</translation></message>
-    <message><source>Copied</source><translation>Copied</translation></message>
     <message>
         <source>%1 characters</source>
         <translation>%1 characters</translation>
@@ -2642,6 +2638,22 @@ Replace it?</translation>
     <message>
         <source>Switch target language</source>
         <translation>Switch Target Language</translation>
+    </message>
+    <message>
+        <source>Stays open when you click outside</source>
+        <translation>Stays open when you click outside</translation>
+    </message>
+    <message>
+        <source>Closes when you click outside</source>
+        <translation>Closes when you click outside</translation>
+    </message>
+    <message>
+        <source>Switch to stacked layout</source>
+        <translation>Switch to Stacked Layout</translation>
+    </message>
+    <message>
+        <source>Switch to side-by-side layout</source>
+        <translation>Switch to Side-by-Side Layout</translation>
     </message>
     <message>
         <source>Target</source>

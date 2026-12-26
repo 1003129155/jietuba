@@ -96,20 +96,65 @@ void TranslationManager::apply_request_params(const QVariantMap &params) {
     if (params.contains("preserve_formatting")) preserve_formatting_ = params.value("preserve_formatting").toBool();
 }
 
-QVariantMap TranslationManager::provider_overrides() const {
-    if (translation_service_->active_provider_id() != "deepl") return {};
+QVariantMap TranslationManager::provider_overrides(const QString &engine) const {
+    if (engine != "deepl") return {};
     if (!legacy_provider_override_ && api_key_.isEmpty()) return {};
     return {{"api_key", api_key_}, {"use_pro", use_pro_}};
 }
 
-bool TranslationManager::backend_ready() const { return translation_service_->is_configured({}, provider_overrides()); }
+bool TranslationManager::backend_ready(const QString &engine) const { return translation_service_->is_configured(engine, provider_overrides(engine)); }
 
-QString TranslationManager::backend_name() const {
+QString TranslationManager::backend_name(const QString &engine) const {
     try {
-        return translation_service_->provider_label([](const QString &text) { return i18n_tr(text, "TranslationDialog"); }, {}, provider_overrides());
+        return translation_service_->provider_label([](const QString &text) { return i18n_tr(text, "TranslationDialog"); }, engine, provider_overrides(engine));
     } catch (const std::invalid_argument &) {
         return tr_text("Engine not configured");
     }
+}
+
+QString TranslationManager::window_engine() const {
+    const auto chosen = get_tool_settings_manager()->get_translation_window_engine();
+    if (!chosen.isEmpty() && backend_ready(chosen)) return chosen;
+    const auto preferred = translation_service_->active_provider_id();
+    if (backend_ready(preferred)) return preferred;
+    for (const auto &metadata : translation_service_->registry->available_providers())
+        if (backend_ready(metadata.provider_id)) return metadata.provider_id;
+    return preferred;
+}
+
+QList<TranslationEngine> TranslationManager::engines() const {
+    const auto preferred = translation_service_->active_provider_id();
+    QList<TranslationEngine> result;
+    for (const auto &metadata : translation_service_->registry->available_providers()) {
+        if (!backend_ready(metadata.provider_id)) continue;
+        const TranslationEngine engine{metadata.provider_id, backend_name(metadata.provider_id)};
+        if (metadata.provider_id == preferred) result.prepend(engine);
+        else result.append(engine);
+    }
+    if (result.isEmpty()) result.append({preferred, backend_name(preferred)});
+    return result;
+}
+
+void TranslationManager::choose_engine(const QString &engine) {
+    get_tool_settings_manager()->set_translation_window_engine(engine);
+    log_debug(T("翻译窗口改用引擎: {engine}", {{"engine", engine}}), "Translation");
+}
+
+QString TranslationManager::begin_in_dialog() {
+    const auto engine = window_engine();
+    dialog_->set_engines(engines(), engine);
+    dialog_->set_loading(engine);
+    return engine;
+}
+
+void TranslationManager::refresh_engines() {
+    if (is_dialog_valid()) dialog_->set_engines(engines(), window_engine());
+    if (is_popup_valid()) show_engines_in_popup();
+}
+
+void TranslationManager::show_engines_in_popup() {
+    const auto engine = window_engine();
+    popup_->set_engines(engines(), engine, backend_ready(engine));
 }
 
 void TranslationManager::activate_surface(const QString &target) {
@@ -154,31 +199,28 @@ void TranslationManager::translate(const QString &text, std::optional<QPoint> po
 
     // With text, translate; otherwise only show the window.
     if (!text.trimmed().isEmpty()) {
-        if (!backend_ready()) {
+        const auto engine = begin_in_dialog();
+        if (!backend_ready(engine)) {
             log_error(T("翻译引擎未配置"), "Translation");
-            if (is_dialog_valid()) dialog_->set_translation_error(api_key_error());
+            dialog_->set_translation_error(api_key_error());
             return;
         }
         log_info(T("开始翻译: {text_preview}...", {{"text_preview", preview(text)}}), "Translation");
         emit translation_started(text);
         // The target language the user picked in the window wins over the default.
-        auto actual_target_lang = target_lang;
-        if (is_dialog_valid()) {
-            const auto chosen = dialog_->get_target_lang();
-            if (!chosen.isEmpty()) actual_target_lang = chosen;
-        }
-        start_translation(text, actual_target_lang, source_lang.isEmpty() ? std::nullopt : std::optional<QString>(source_lang), "dialog");
+        const auto chosen = dialog_->get_target_lang();
+        start_translation(text, chosen.isEmpty() ? target_lang : chosen, source_lang.isEmpty() ? std::nullopt : std::optional<QString>(source_lang), "dialog", engine);
     } else {
         log_info(T("打开翻译窗口（待用户输入）"), "Translation");
-        if (is_dialog_valid()) {
-            if (backend_ready()) dialog_->target_edit->clear();
-            else dialog_->set_translation_error(api_key_error());
-            dialog_->show();
-            dialog_->raise();
-            dialog_->activateWindow();
-            QPointer<SourceEdit> edit = dialog_->source_edit;
-            QTimer::singleShot(0, edit, [edit] { edit->setFocus(); });
-        }
+        dialog_->clear_results();
+        const auto engine = window_engine();
+        dialog_->set_engines(engines(), engine);
+        if (!backend_ready(engine)) dialog_->set_translation_error(api_key_error());
+        dialog_->show();
+        dialog_->raise();
+        dialog_->activateWindow();
+        QPointer<SourceEdit> edit = dialog_->source_edit;
+        QTimer::singleShot(0, edit, [edit] { edit->setFocus(); });
     }
 }
 
@@ -198,18 +240,19 @@ void TranslationManager::translate_compact(const QString &raw_text, std::optiona
     activate_surface("compact");
     auto *popup = ensure_popup();
     popup->set_target_lang(target_lang);
-    popup->set_backend_status(backend_name(), backend_ready());
+    show_engines_in_popup();
     // Selection translation must not take focus, or the source application's
     // selection and caret are lost.
     popup->show_popup(text, position, false);
 
-    if (!backend_ready()) {
+    const auto engine = window_engine();
+    if (!backend_ready(engine)) {
         popup->show_error(api_key_error());
         return;
     }
     log_info(T("开始划词翻译: {text_preview}...", {{"text_preview", preview(text)}}), "Translation");
     emit translation_started(text);
-    start_translation(text, target_lang, source_lang.isEmpty() ? std::nullopt : std::optional<QString>(source_lang), "compact");
+    start_translation(text, target_lang, source_lang.isEmpty() ? std::nullopt : std::optional<QString>(source_lang), "compact", engine);
 }
 
 void TranslationManager::open_compact_input(std::optional<QPoint> position, const QVariantMap &params) {
@@ -222,10 +265,10 @@ void TranslationManager::open_compact_input(std::optional<QPoint> position, cons
     activate_surface("compact");
     auto *popup = ensure_popup();
     popup->set_target_lang(target_lang);
-    popup->set_backend_status(backend_name(), backend_ready());
+    show_engines_in_popup();
     // Nothing to translate yet: focus goes straight to the input box.
     popup->show_popup({}, position, true);
-    if (!backend_ready()) popup->show_error(api_key_error());
+    if (!backend_ready(window_engine())) popup->show_error(api_key_error());
 }
 
 void TranslationManager::on_popup_input_changed() {
@@ -238,7 +281,8 @@ void TranslationManager::on_popup_translate_requested(const QString &raw_text) {
     if (text.isEmpty()) return;
     stop_current_thread();
     activate_surface("compact");
-    if (!backend_ready()) {
+    const auto engine = window_engine();
+    if (!backend_ready(engine)) {
         if (is_popup_valid()) popup_->show_error(api_key_error());
         return;
     }
@@ -246,7 +290,7 @@ void TranslationManager::on_popup_translate_requested(const QString &raw_text) {
     emit translation_started(text);
     // The popup's currently selected target language.
     const auto target_lang = is_popup_valid() ? popup_->current_target_lang() : target_lang_;
-    start_translation(text, target_lang, QString("auto"), "compact");
+    start_translation(text, target_lang, QString("auto"), "compact", engine);
 }
 
 void TranslationManager::on_popup_target_lang_changed(const QString &new_lang) {
@@ -270,21 +314,27 @@ TranslationPopup *TranslationManager::ensure_popup() {
         connect(popup_, &TranslationPopup::manual_input_changed, this, &TranslationManager::on_popup_input_changed);
         connect(popup_, &TranslationPopup::manual_translate_requested, this, &TranslationManager::on_popup_translate_requested);
         connect(popup_, &TranslationPopup::target_lang_changed, this, &TranslationManager::on_popup_target_lang_changed);
+        connect(popup_, &TranslationPopup::engine_chosen, this, &TranslationManager::choose_engine);
         popup_->set_target_lang(target_lang_);
     }
     return popup_;
 }
 
-void TranslationManager::open_full_from_popup(const QString &source_text, const QString &translated_text, const QString &error_text) {
+void TranslationManager::open_full_from_popup(const QString &source_text, const QString &translated_text, const QString &error_text, const QString &detected_lang) {
     activate_surface("dialog");
     if (thread_ && thread_->isRunning()) request_targets_[request_token_] = "dialog";
     const auto target_lang = get_tool_settings_manager()->get_translation_target_lang();
     ensure_dialog(source_text, std::nullopt, "auto", target_lang);
     if (!is_dialog_valid()) return;
-    if (!translated_text.isEmpty()) dialog_->set_translation_result(translated_text);
+    const bool waiting = thread_ && thread_->isRunning();
+    auto engine = window_engine();
+    // What the popup shows came from the engine it asked last.
+    if (!request_engine_.isEmpty() && backend_ready(engine) && (waiting || !translated_text.isEmpty() || !error_text.isEmpty())) engine = request_engine_;
+    dialog_->clear_results();
+    dialog_->set_engines(engines(), engine);
+    if (waiting || !translated_text.isEmpty() || !error_text.isEmpty()) dialog_->set_loading(engine);
+    if (!translated_text.isEmpty()) dialog_->set_translation_result(translated_text, detected_lang);
     else if (!error_text.isEmpty()) dialog_->set_translation_error(error_text);
-    else if (thread_ && thread_->isRunning()) dialog_->set_loading();
-    else dialog_->target_edit->clear();
     dialog_->show();
     dialog_->raise();
     dialog_->activateWindow();
@@ -298,35 +348,56 @@ void TranslationManager::ensure_dialog(const QString &text, std::optional<QPoint
         connect(dialog_, &QObject::destroyed, this, &TranslationManager::on_dialog_destroyed);
         // (text, source_lang, target_lang)
         connect(dialog_, &TranslationDialog::translate_requested, this, &TranslationManager::on_translate_requested);
-        dialog_->set_backend_badge(backend_name(), backend_ready());
+        connect(dialog_, &TranslationDialog::engine_requested, this, &TranslationManager::on_engine_requested);
+        connect(dialog_, &TranslationDialog::engine_chosen, this, &TranslationManager::choose_engine);
+        dialog_->set_engines(engines(), window_engine());
         dialog_->show();
     } else {
         log_debug(T("复用现有翻译窗口"), "Translation");
         // The target language is left alone: keep the user's choice in the combo box.
         dialog_->update_content(text, {}, source_lang.isEmpty() ? QString("auto") : source_lang);
-        // Loading state only when there is text.
-        if (!text.trimmed().isEmpty()) dialog_->set_loading();
-        dialog_->set_backend_badge(backend_name(), backend_ready());
         dialog_->show();
         dialog_->raise();
         dialog_->activateWindow();
     }
 }
 
-void TranslationManager::start_translation(const QString &text, const QString &target_lang, const std::optional<QString> &source_lang, const QString &result_target) {
-    const auto provider_name = backend_name();
+TranslationWorker *TranslationManager::make_worker(const QString &text, const QString &target_lang, const std::optional<QString> &source_lang,
+                                                   const QString &engine) const {
     log_info(T("调用翻译引擎 {provider_name}: target={target_lang}, preserve_formatting={preserve_formatting}",
-               {{"provider_name", provider_name}, {"target_lang", target_lang}, {"preserve_formatting", preserve_formatting_}}),
+               {{"provider_name", backend_name(engine)}, {"target_lang", target_lang}, {"preserve_formatting", preserve_formatting_}}),
              "Translation");
+    const TranslationRequest request(text, target_lang, source_lang, preserve_formatting_, 10, {{"split_sentences", split_sentences_}});
+    return new TranslationWorker(*translation_service_, request, engine, provider_overrides(engine));
+}
 
+void TranslationManager::start_translation(const QString &text, const QString &target_lang, const std::optional<QString> &source_lang, const QString &result_target,
+                                           const QString &engine) {
     request_token_ += 1;
     const int token = request_token_;
     request_targets_[token] = result_target;
-    const TranslationRequest request(text, target_lang, source_lang, preserve_formatting_, 10, {{"split_sentences", split_sentences_}});
-    auto *thread = new TranslationWorker(*translation_service_, request, {}, provider_overrides());
+    request_engine_ = engine;
+    auto *thread = make_worker(text, target_lang, source_lang, engine);
     thread_ = thread;
     connect(thread, &TranslationWorker::finished_signal, this, [this, thread, token](const TranslationResult &result) {
         on_thread_result(thread, token, result.success, result.translated_text, result.error_message, result.detected_source_lang);
+    });
+    start_worker(thread);
+}
+
+void TranslationManager::on_engine_requested(const QString &engine, const QString &text, const QString &source_lang, const QString &target_lang) {
+    if (!is_dialog_valid()) return;
+    if (!backend_ready(engine)) {
+        dialog_->set_translation_error(api_key_error(), engine);
+        return;
+    }
+    if (auto *earlier = engine_threads_.take(engine)) earlier->abort();
+    auto *thread = make_worker(text, target_lang, source_lang, engine);
+    engine_threads_[engine] = thread;
+    connect(thread, &TranslationWorker::finished_signal, this, [this, thread, engine](const TranslationResult &result) {
+        if (engine_threads_.value(engine) != thread) return;
+        engine_threads_.remove(engine);
+        if (is_dialog_valid()) dialog_->on_translation_finished(result.success, result.translated_text, result.error_message, result.detected_source_lang, engine);
     });
     start_worker(thread);
 }
@@ -345,6 +416,8 @@ void TranslationManager::stop_current_thread() {
     thread_ = nullptr;
     // Its result would be ignored anyway; aborting frees the thread now rather than at the timeout.
     if (thread && thread->isRunning()) thread->abort();
+    for (auto *other : std::as_const(engine_threads_)) other->abort();
+    engine_threads_.clear();
     // A recognition the window still waits for is abandoned with the request.
     if (ocr_ticket_) {
         ocr_ticket_.reset();
@@ -371,6 +444,7 @@ void TranslationManager::on_thread_result(TranslationWorker *thread, int token, 
 void TranslationManager::release_thread(TranslationWorker *thread) {
     threads_.remove(thread);
     if (thread_ == thread) thread_ = nullptr;
+    engine_threads_.removeIf([thread](std::pair<const QString &, TranslationWorker *&> entry) { return entry.second == thread; });
     thread->deleteLater();
 }
 
@@ -381,7 +455,7 @@ void TranslationManager::on_translation_finished(bool success, const QString &tr
         if (success) popup_->show_result(translated_text, detected_lang);
         else popup_->show_error(error.isEmpty() ? tr_text("Translation failed") : error);
     } else if (result_target == "dialog" && is_dialog_valid()) {
-        dialog_->on_translation_finished(success, translated_text, error, detected_lang);
+        dialog_->on_translation_finished(success, translated_text, error, detected_lang, request_engine_);
     }
     emit translation_finished(success, translated_text, error);
 }
@@ -389,17 +463,20 @@ void TranslationManager::on_translation_finished(bool success, const QString &tr
 void TranslationManager::on_translate_requested(const QString &text, const QString &source_lang, const QString &target_lang) {
     // From the window's translate button.
     activate_surface("dialog");
-    if (!backend_ready()) {
-        if (is_dialog_valid()) dialog_->set_translation_error(api_key_error());
+    if (!is_dialog_valid()) return;
+    if (text.trimmed().isEmpty()) {
+        dialog_->set_translation_error(tr_text("Please enter text to translate"));
         return;
     }
-    if (text.trimmed().isEmpty()) {
-        if (is_dialog_valid()) dialog_->set_translation_error(tr_text("Please enter text to translate"));
+    // The settings may have changed since the window last listed its engines.
+    const auto engine = begin_in_dialog();
+    if (!backend_ready(engine)) {
+        dialog_->set_translation_error(api_key_error());
         return;
     }
     log_debug(T("翻译请求: -> {target_lang}", {{"target_lang", target_lang}}), "Translation");
     stop_current_thread();
-    start_translation(text, target_lang, source_lang, "dialog");
+    start_translation(text, target_lang, source_lang, "dialog", engine);
 }
 
 void TranslationManager::on_dialog_destroyed() {
@@ -478,6 +555,7 @@ int TranslationManager::begin_ocr_translation(std::optional<QPoint> position, co
     ensure_dialog({}, position, "auto", target_lang);
 
     if (is_dialog_valid()) {
+        dialog_->clear_results();
         dialog_->source_edit->setPlainText(i18n_tr("Recognizing...", "TranslationLoadingDialog"));
         dialog_->set_recognizing(true);
     }
@@ -525,8 +603,8 @@ void TranslationManager::on_ocr_finished(int ticket, bool success, const QString
         dialog_->source_edit->setPlainText(result);
         log_info(T("OCR识别成功: {result_preview}...", {{"result_preview", preview(result)}}), "Translation");
         const auto chosen = dialog_->get_target_lang();
-        dialog_->set_loading();
-        start_translation(result, chosen.isEmpty() ? pending_target_lang_ : chosen, QString("auto"), "dialog");
+        const auto engine = begin_in_dialog();
+        start_translation(result, chosen.isEmpty() ? pending_target_lang_ : chosen, QString("auto"), "dialog", engine);
     } else {
         dialog_->source_edit->setPlainText("");
         dialog_->source_edit->setPlaceholderText(result.isEmpty() ? tr_text("Recognition failed") : result);

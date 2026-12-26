@@ -28,8 +28,8 @@
     <message><source>Divider</source><translation>区切り線</translation></message>
     <message><source>Add Divider</source><translation>区切り線を追加</translation></message>
     <message>
-        <source>Side-by-side window</source>
-        <translation>左右対照ウィンドウ</translation>
+        <source>Separate window</source>
+        <translation>別ウィンドウ</translation>
     </message>
     <message>
         <source>Replace the original text</source>
@@ -822,7 +822,7 @@ Replace it?</source>
     <!-- Translation Settings Page -->
     <message>
         <source>Translation Engine</source>
-        <translation>翻訳エンジン</translation>
+        <translation>既定の翻訳エンジン</translation>
     </message>
     <message>
         <source>Translation Service</source>
@@ -947,10 +947,6 @@ Replace it?</source>
     <message>
         <source>Close When Clicking Outside</source>
         <translation>外側をクリックしたら閉じる</translation>
-    </message>
-    <message>
-        <source>The translation popup opened by the shortcut closes when you click outside it or switch windows</source>
-        <translation>ショートカットで開いた翻訳ポップアップを、外側のクリックやウィンドウの切り替えで閉じます</translation>
     </message>
     <message>
         <source>Baidu APPID</source>
@@ -2735,9 +2731,9 @@ Replace it?</source>
         <source>API key not configured</source>
         <translation>API キーが設定されていません。設定で入力してください。</translation>
     </message>
+    <message><source>Translation settings</source><translation>翻訳設定</translation></message>
     <message><source>Open full window</source><translation>翻訳ウィンドウで開く</translation></message>
     <message><source>No translation result</source><translation>翻訳結果がありません</translation></message>
-    <message><source>Copied</source><translation>コピーしました</translation></message>
     <message>
         <source>%1 characters</source>
         <translation>%1 文字</translation>
@@ -2753,6 +2749,22 @@ Replace it?</source>
     <message>
         <source>Switch target language</source>
         <translation>翻訳先言語を切り替え</translation>
+    </message>
+    <message>
+        <source>Stays open when you click outside</source>
+        <translation>外側をクリックしても閉じません</translation>
+    </message>
+    <message>
+        <source>Closes when you click outside</source>
+        <translation>外側をクリックすると閉じます</translation>
+    </message>
+    <message>
+        <source>Switch to stacked layout</source>
+        <translation>上下に並べて表示</translation>
+    </message>
+    <message>
+        <source>Switch to side-by-side layout</source>
+        <translation>左右に並べて表示</translation>
     </message>
     <message>
         <source>Target</source>

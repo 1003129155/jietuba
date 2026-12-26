@@ -26,6 +26,8 @@ class TitleBarPinButton : public QAbstractButton {
 public:
     explicit TitleBarPinButton(QWidget *parent = nullptr);
     Q_INVOKABLE void _apply_theme();
+    // The size of a small window's close button, with the fill over all of it.
+    void set_compact(bool on);
     QString icon_path;
 protected:
     // (icon colour, background); checked keeps a contrasting fill after the pointer leaves.
@@ -35,6 +37,7 @@ protected:
     void paintEvent(QPaintEvent *event) override;
 private:
     QIcon icon_;
+    bool compact_ = false;
 };
 
 class FluentTitleBar : public TitleBar {

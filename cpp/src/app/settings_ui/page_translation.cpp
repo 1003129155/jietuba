@@ -1209,19 +1209,12 @@ SettingsCardGroup *build_options_group(const std::shared_ptr<TranslationPage> &p
                                       dialog->tr_text("What the translate button on the capture and long screenshot toolbars does"), group);
     auto *mode_combo = new ComboBox(mode_card->controlContainer);
     // The labels follow SCREENSHOT_TRANSLATE_MODES.
-    const char *mode_labels[] = {"Replace the original text", "Side-by-side window"};
+    const char *mode_labels[] = {"Replace the original text", "Separate window"};
     for (int i = 0; i < SCREENSHOT_TRANSLATE_MODES.size(); ++i) mode_combo->addItem(dialog->tr_text(mode_labels[i]), SCREENSHOT_TRANSLATE_MODES[i]);
     mode_combo->setCurrentIndex(SCREENSHOT_TRANSLATE_MODES.indexOf(config->get_screenshot_translate_mode()));
     dialog->set_attr("screenshot_translate_mode_combo", mode_combo);
     mode_card->addControl(mode_combo);
     group->addSettingCard(mode_card);
-
-    auto *auto_close_card = new SwitchSettingCard(FluentIcon::Hide, dialog->tr_text("Close When Clicking Outside"),
-                                                  dialog->tr_text("The translation popup opened by the shortcut closes when you click outside it or switch windows"),
-                                                  group, "translate");
-    auto_close_card->setChecked(config->get_translation_popup_auto_close());
-    dialog->set_attr("translation_auto_close_toggle", auto_close_card);
-    group->addSettingCard(auto_close_card);
     return group;
 }
 

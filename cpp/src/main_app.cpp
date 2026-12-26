@@ -724,6 +724,7 @@ void MainApp::on_settings_accepted(SettingsDialog *accepted_window) {
     if (saved.contains("tray_menu_editor") || saved.contains("tray_click_action")) update_tray_menu();
     if (saved.contains("translation_target_combo") && TranslationManager::has_instance())
         TranslationManager::instance()->apply_target_lang(config_manager->get_translation_target_lang());
+    if (TranslationManager::has_instance()) TranslationManager::instance()->refresh_engines();
     if (clipboard_window) {
         clipboard_window->load_settings();
         clipboard_window->controller->load_settings();

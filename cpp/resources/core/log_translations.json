@@ -721,6 +721,7 @@
 "翻译服务已配置 (Pro: {use_pro}, split_sentences: {split_sentences}, preserve_formatting: {preserve_formatting})": "Translation service configured (Pro: {use_pro}, split_sentences: {split_sentences}, preserve_formatting: {preserve_formatting})",
 "翻译窗口已关闭，忽略OCR结果": "Translation window closed, ignoring OCR result",
 "翻译窗口已关闭，清理资源": "Translation window closed, cleaning up resources",
+"翻译窗口改用引擎: {engine}": "Translation window now uses engine: {engine}",
 "翻译线程异常: {exc}": "Translation thread exception: {exc}",
 "翻译线程异常: {e}": "Translation thread exception: {e}",
 "翻译请求: -> {target_lang}": "Translation requested: -> {target_lang}",

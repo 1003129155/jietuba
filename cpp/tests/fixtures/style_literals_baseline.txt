@@ -15,7 +15,7 @@
 13 app/welcome/demo_paint.cpp
 2 app/welcome/page1_welcome.cpp
 8 app/welcome/page6_finish.cpp
-4 app/welcome/page_hotkeys.cpp
+2 app/welcome/page_hotkeys.cpp
 2 app/welcome/page_mouse_shortcuts.cpp
 1 app/welcome/page_storage.cpp
 4 canvas/handle_editor.cpp
@@ -66,7 +66,6 @@
 1 tools/toolbar.h
 2 tools/watermark_settings_panel.cpp
 3 translation/overlay_translation.cpp
-2 translation/translation_dialog.cpp
 15 ui/base_settings_panel.cpp
 17 ui/base_settings_panel.h
 6 ui/color_picker_button.cpp

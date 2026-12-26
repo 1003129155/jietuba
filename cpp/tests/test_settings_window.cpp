@@ -2965,21 +2965,6 @@ private slots:
         dialog.hide();
     }
 
-    void thePopupAutoCloseSwitchSavesAndResets() {
-        SettingsDialog dialog(config_, config_->get_hotkey());
-        dialog.on_nav_changed(4, "translation");
-        auto *toggle = dialog.attr<SwitchSettingCard>("translation_auto_close_toggle");
-        QVERIFY(toggle);
-        QVERIFY(!toggle->isChecked());
-        toggle->setChecked(true);
-        QVERIFY(dialog.apply_settings());
-        QVERIFY(config_->get_translation_popup_auto_close());
-        reset_page(dialog);
-        QVERIFY(!toggle->isChecked());
-        QVERIFY(dialog.apply_settings());
-        QVERIFY(!config_->get_translation_popup_auto_close());
-    }
-
     void theScreenshotTranslateModeSavesAndResets() {
         config_->settings().remove("translation/screenshot_mode");
         SettingsDialog dialog(config_, config_->get_hotkey());
@@ -3177,7 +3162,7 @@ private slots:
         QVERIFY(combo->isVisible() && picker->isVisible());
         QVERIFY(groups[0]->isAncestorOf(picker));
         QVERIFY(groups[1]->isAncestorOf(combo));
-        QVERIFY(dialog.attr_widget("translation_auto_close_toggle")->isVisible());
+        QVERIFY(dialog.attr_widget("screenshot_translate_mode_combo")->isVisible());
         // The last group is reached by scrolling, and the outline follows.
         auto *bar = scroll->verticalScrollBar();
         QVERIFY(bar->maximum() > 0);
@@ -7712,6 +7697,25 @@ private slots:
         QVERIFY(dialog.has_attr("translation_provider_combo") && dialog.has_attr("log_toggle"));
         QTRY_COMPARE(dialog.content_stack->currentIndex(), 4);
         QVERIFY(!dialog.has_unsaved_changes());
+    }
+
+    // Another default engine is what the translation window opens with next; saving anything else leaves the one it last used.
+    void aNewDefaultEngineReplacesTheOneTheWindowLastUsed() {
+        const auto restore = qScopeGuard([this] {
+            config_->set_translation_window_engine("");
+            config_->set_translation_provider("deepl");
+        });
+        config_->set_translation_provider("deepl");
+        config_->set_translation_window_engine("deepseek");
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.on_nav_changed(4, "translation");
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config_->get_translation_window_engine(), QString("deepseek"));
+        auto *combo = dialog.attr<QComboBox>("translation_provider_combo");
+        combo->setCurrentIndex(combo->findData("azure"));
+        QVERIFY(dialog.apply_settings());
+        QCOMPARE(config_->get_translation_provider(), QString("azure"));
+        QVERIFY(config_->get_translation_window_engine().isEmpty());
     }
 
     // Of two pages clicked before the first one is built, the second is opened.

@@ -27,8 +27,8 @@
     <message><source>Divider</source><translation>分隔线</translation></message>
     <message><source>Add Divider</source><translation>添加分隔线</translation></message>
     <message>
-        <source>Side-by-side window</source>
-        <translation>左右对照窗口</translation>
+        <source>Separate window</source>
+        <translation>独立弹窗</translation>
     </message>
     <message>
         <source>Replace the original text</source>
@@ -820,7 +820,7 @@ Replace it?</source>
     <!-- Translation Settings Page -->
     <message>
         <source>Translation Engine</source>
-        <translation>翻译引擎</translation>
+        <translation>默认翻译引擎</translation>
     </message>
     <message>
         <source>Translation Service</source>
@@ -977,10 +977,6 @@ Replace it?</source>
     <message>
         <source>Close When Clicking Outside</source>
         <translation>点击窗口外时关闭</translation>
-    </message>
-    <message>
-        <source>The translation popup opened by the shortcut closes when you click outside it or switch windows</source>
-        <translation>用快捷键打开的翻译小窗，点击窗口外或切换窗口时自动关闭</translation>
     </message>
     <message><source>Color Formats</source><translation>颜色格式</translation></message>
     <message><source>Which formats Shift cycles through on the magnifier, for C to copy.</source><translation>放大镜上按 Shift 在哪些格式之间切换，按 C 复制当前显示的那个。</translation></message>
@@ -2713,9 +2709,9 @@ Replace it?</source>
         <source>API key not configured</source>
         <translation>未配置 API 密钥，请前往设置中配置。</translation>
     </message>
+    <message><source>Translation settings</source><translation>翻译设置</translation></message>
     <message><source>Open full window</source><translation>打开完整窗口</translation></message>
     <message><source>No translation result</source><translation>无翻译结果</translation></message>
-    <message><source>Copied</source><translation>已复制</translation></message>
     <message>
         <source>%1 characters</source>
         <translation>%1 个字符</translation>
@@ -2740,6 +2736,22 @@ Replace it?</source>
     <message>
         <source>Switch target language</source>
         <translation>切换目标语言</translation>
+    </message>
+    <message>
+        <source>Stays open when you click outside</source>
+        <translation>点击窗口外时保持打开</translation>
+    </message>
+    <message>
+        <source>Closes when you click outside</source>
+        <translation>点击窗口外时自动关闭</translation>
+    </message>
+    <message>
+        <source>Switch to stacked layout</source>
+        <translation>切换为上下布局</translation>
+    </message>
+    <message>
+        <source>Switch to side-by-side layout</source>
+        <translation>切换为左右布局</translation>
     </message>
     <message>
         <source>Target</source>

@@ -1,3 +1,4 @@
+#include "core/ui_scale.h"
 #include "text_recognition/layout.h"
 #include "text_recognition/placement.h"
 #include "ui/submenu_position.h"

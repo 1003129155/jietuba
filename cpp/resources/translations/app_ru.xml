@@ -24,8 +24,8 @@
         <message><source>Divider</source><translation>Разделитель</translation></message>
         <message><source>Add Divider</source><translation>Добавить разделитель</translation></message>
         <message>
-            <source>Side-by-side window</source>
-            <translation>Окно сравнения</translation>
+            <source>Separate window</source>
+            <translation>Отдельное окно</translation>
         </message>
         <message>
             <source>Replace the original text</source>
@@ -838,7 +838,7 @@ Replace it?</source>
         <!-- Translation Settings Page -->
         <message>
             <source>Translation Engine</source>
-            <translation>Сервис перевода</translation>
+            <translation>Сервис перевода по умолчанию</translation>
         </message>
         <message>
             <source>Translation Service</source>
@@ -963,10 +963,6 @@ Replace it?</source>
         <message>
             <source>Close When Clicking Outside</source>
             <translation>Закрывать по клику вне окна</translation>
-        </message>
-        <message>
-            <source>The translation popup opened by the shortcut closes when you click outside it or switch windows</source>
-            <translation>Окно перевода, открытое клавишами, закрывается при клике снаружи или при смене окна.</translation>
         </message>
         <message>
             <source>Color Formats</source>
@@ -2735,16 +2731,16 @@ Replace it?</source>
             <translation>Укажите ключ API в настройках.</translation>
         </message>
         <message>
+            <source>Translation settings</source>
+            <translation>Настройки перевода</translation>
+        </message>
+        <message>
             <source>Open full window</source>
             <translation>Открыть окно перевода</translation>
         </message>
         <message>
             <source>No translation result</source>
             <translation>Нет результата перевода</translation>
-        </message>
-        <message>
-            <source>Copied</source>
-            <translation>Скопировано</translation>
         </message>
         <message>
             <source>%1 characters</source>
@@ -2761,6 +2757,22 @@ Replace it?</source>
         <message>
             <source>Switch target language</source>
             <translation>Сменить язык перевода</translation>
+        </message>
+        <message>
+            <source>Stays open when you click outside</source>
+            <translation>Остаётся открытым при клике снаружи</translation>
+        </message>
+        <message>
+            <source>Closes when you click outside</source>
+            <translation>Закрывается при клике снаружи</translation>
+        </message>
+        <message>
+            <source>Switch to stacked layout</source>
+            <translation>Расположить друг под другом</translation>
+        </message>
+        <message>
+            <source>Switch to side-by-side layout</source>
+            <translation>Расположить рядом</translation>
         </message>
         <message>
             <source>Target</source>

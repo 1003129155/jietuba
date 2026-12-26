@@ -649,11 +649,12 @@ void build_translation(QVBoxLayout *layout, QWidget *view) {
     const auto &dark = dashboard_dark();
     const auto row = [&](const char *name, const QString DashboardPalette::*field) { return ColorRow{name, {light.*field, dark.*field}}; };
     add_color_table(add_group(layout, view, text("翻译风格")), {text("浅色"), text("深色")},
-                    {row("window", &DashboardPalette::window), row("field", &DashboardPalette::field), row("surface_strong", &DashboardPalette::surface_strong),
-                     row("text", &DashboardPalette::text), row("text_2", &DashboardPalette::text_2), row("text_3", &DashboardPalette::text_3),
-                     row("accent", &DashboardPalette::accent), row("accent_hover", &DashboardPalette::accent_hover), row("accent_tint", &DashboardPalette::accent_tint),
-                     row("fill", &DashboardPalette::fill), row("fill_hover", &DashboardPalette::fill_hover), row("danger", &DashboardPalette::danger),
-                     row("green", &DashboardPalette::green)});
+                    {row("window", &DashboardPalette::window), row("band", &DashboardPalette::band), row("line", &DashboardPalette::line),
+                     row("popup", &DashboardPalette::popup), row("text", &DashboardPalette::text), row("text_2", &DashboardPalette::text_2),
+                     row("text_3", &DashboardPalette::text_3), row("accent", &DashboardPalette::accent), row("accent_tint", &DashboardPalette::accent_tint),
+                     row("accent_fill", &DashboardPalette::accent_fill), row("accent_fill_hover", &DashboardPalette::accent_fill_hover),
+                     row("accent_fill_pressed", &DashboardPalette::accent_fill_pressed), row("on_accent", &DashboardPalette::on_accent),
+                     row("danger", &DashboardPalette::danger), row("danger_fill", &DashboardPalette::danger_fill)});
 }
 
 void build_tools(QVBoxLayout *layout, QWidget *view) {

@@ -415,11 +415,18 @@ SETTING(custom_llm_3_request_interval_ms, "translation/providers/custom_llm_3/re
 SETTING(translation_target_lang, "app/translation_target_lang", QString, "", Import, Own, Gen)
 SETTING(translation_split_sentences, "app/translation_split_sentences", bool, true, Import, Gen, Gen)
 SETTING(translation_preserve_formatting, "app/translation_preserve_formatting", bool, true, Import, Gen, Gen)
-// The compact popup closes on a click outside it or on switching to another window.
-SETTING(translation_popup_auto_close, "app/translation_popup_auto_close", bool, false, Import, Gen, Gen)
+// The compact popup closes on a click outside it or on switching to another window: its pin button, off.
+SETTING(translation_popup_auto_close, "app/translation_popup_auto_close", bool, false, Internal, Gen, Gen)
 // What the capture and long screenshot toolbars' translate button does: one of SCREENSHOT_TRANSLATE_MODES.
 SETTING(screenshot_translate_mode, "translation/screenshot_mode", QString, "compare", Import, Own, Own)
 SETTING(translation_on_top, "app/translation_on_top", bool, true, Internal, Gen, Gen)
+// The engine last unfolded in the translation window; empty follows translation_provider.
+SETTING(translation_window_engine, "translation/window_provider", QString, "", Internal, Gen, Trim)
+// The translation window shows the original beside the translation rather than above it.
+SETTING(translation_window_beside, "app/translation_window_beside", bool, false, Internal, Gen, Gen)
+// "width,height" before scaling, one per layout, once the window's edge was dragged.
+SETTING(translation_window_size, "app/translation_window_size", QString, "", Internal, Gen, Gen)
+SETTING(translation_window_size_beside, "app/translation_window_size_beside", QString, "", Internal, Gen, Gen)
 // The capture's translation panel opens with the part behind its arrow shown.
 SETTING(translation_panel_expanded, "app/translation_panel_expanded", bool, false, Internal, Gen, Gen)
 SETTING(speech_voices, "speech/voices", QStringList, {}, Import, Gen, Gen)
