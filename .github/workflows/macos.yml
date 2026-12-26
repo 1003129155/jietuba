@@ -4,24 +4,34 @@ on:
     branches: ["ci/macos"]
 permissions:
   contents: read
+  actions: read
 jobs:
-  mini:
-    name: trimmini2 ${{ matrix.part }} (${{ matrix.os }})
+  real:
+    name: trimapp ${{ matrix.part }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [xcode-27]
-        part: [window]
-    timeout-minutes: 9
+        include:
+          - { os: xcode-27, part: memory }
+          - { os: xcode-27, part: record }
+          - { os: xcode-27, part: start }
+          - { os: macos-26, part: memory }
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: trimreal-app
+          run-id: 51967674626
+          github-token: ${{ github.token }}
+          path: app
       - name: Run
-        timeout-minutes: 7
+        timeout-minutes: 11
         run: bash .github/mac/${{ matrix.part }}.sh
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: trimmini2-${{ matrix.part }}
+          name: trimapp-${{ matrix.part }}-${{ matrix.os }}
           path: shots
           if-no-files-found: ignore
