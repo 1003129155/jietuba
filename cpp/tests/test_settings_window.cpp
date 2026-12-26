@@ -762,18 +762,17 @@ private slots:
     void storeAutostartCardShowsTheStartupTask() {
         using State = startup_task::State;
         const auto restore = qScopeGuard([this] { config_->set_autostart_enabled(true); });
-        const QString plain = settings_tr("Start automatically when you sign in to Windows.");
         struct Case {
             State state;
             bool on, enabled;
             QString content;
         };
-        const Case cases[] = {{State::Disabled, false, true, plain},
-                              {State::Enabled, true, true, plain},
+        const Case cases[] = {{State::Disabled, false, true, {}},
+                              {State::Enabled, true, true, {}},
                               {State::DisabledByUser, false, false, startup_task::locked_reason(State::DisabledByUser)},
                               {State::DisabledByPolicy, false, false, startup_task::locked_reason(State::DisabledByPolicy)},
                               {State::EnabledByPolicy, true, false, startup_task::locked_reason(State::EnabledByPolicy)},
-                              {State::Unavailable, false, false, plain}};
+                              {State::Unavailable, false, false, {}}};
         for (const auto &c : cases) {
             FakeStartupTask fake(c.state);
             config_->set_autostart_enabled(!c.on);
@@ -856,7 +855,7 @@ private slots:
         dialog.refresh_external_state();
         QTRY_VERIFY(card->isChecked());
         QVERIFY(card->isEnabled());
-        QCOMPARE(card->contentLabel->text(), settings_tr("Start automatically when you sign in to Windows."));
+        QVERIFY(card->contentLabel->text().isEmpty());
         QCOMPARE(fake.changes(), 0);
     }
 
@@ -888,12 +887,11 @@ private slots:
         auto *card = dialog.attr<SwitchSettingCard>("autostart_toggle");
         QVERIFY(card);
         const QString off = dialog.tr_text("Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.");
-        const QString usual = dialog.tr_text("Register in Windows startup via registry.");
         QTRY_COMPARE(card->contentLabel->text(), off);
         QVERIFY(card->isEnabled());
         set_autostart_disabled_by_system_for_test(false);
         dialog.refresh_external_state();
-        QTRY_COMPARE(card->contentLabel->text(), usual);
+        QTRY_VERIFY(card->contentLabel->text().isEmpty());
     }
 
     // The OCR list holds what can be chosen: Auto, the installed models in catalog order with ones

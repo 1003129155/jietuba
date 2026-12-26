@@ -150,10 +150,6 @@
         <translation>ウィザード</translation>
     </message>
     <message>
-        <source>Re-run the initial setup guide.</source>
-        <translation>初期設定ウィザードをもう一度開きます。</translation>
-    </message>
-    <message>
         <source>Open Wizard</source>
         <translation>ウィザードを開く</translation>
     </message>
@@ -162,10 +158,6 @@
     <message>
         <source>Startup Preload</source>
         <translation>起動時プリロード</translation>
-    </message>
-    <message>
-        <source>Control which modules are preloaded at startup. Disable to speed up launch. Changes take effect after restart.</source>
-        <translation>起動時にプリロードするモジュールを制御します。無効にすると起動が速くなります。変更は再起動後に反映されます。</translation>
     </message>
     <message>
         <source>Preload Fonts</source>
@@ -180,40 +172,20 @@
         <translation>スクリーンショットモジュールのプリロード</translation>
     </message>
     <message>
-        <source>Pre-load the capture engine, canvas and tools</source>
-        <translation>キャプチャエンジン、キャンバス、ツールを事前に読み込みます</translation>
-    </message>
-    <message>
         <source>Preload Toolbar</source>
         <translation>ツールバーのウォームアップ</translation>
-    </message>
-    <message>
-        <source>Pre-create toolbar widgets to avoid first-capture lag</source>
-        <translation>ツールバーウィジェットを事前に作成し、初回キャプチャの遅延を防ぎます</translation>
     </message>
     <message>
         <source>Preload OCR Engine</source>
         <translation>OCR エンジンのプリロード</translation>
     </message>
     <message>
-        <source>Pre-load OCR model in background thread</source>
-        <translation>バックグラウンドスレッドで OCR モデルを事前に読み込みます</translation>
-    </message>
-    <message>
         <source>Preload Settings Window</source>
         <translation>設定ウィンドウのプリロード</translation>
     </message>
     <message>
-        <source>Pre-create the settings dialog on startup</source>
-        <translation>起動時に設定ダイアログを事前に作成します</translation>
-    </message>
-    <message>
         <source>Preload Clipboard Manager</source>
         <translation>クリップボードマネージャーのプリロード</translation>
-    </message>
-    <message>
-        <source>Initialize clipboard monitoring on startup</source>
-        <translation>起動時にクリップボード監視を初期化します</translation>
     </message>
 
     <!-- Selection Info Panel -->
@@ -228,10 +200,6 @@
     <message>
         <source>Hide Panel on Drag</source>
         <translation>ドラッグ中にパネルを非表示</translation>
-    </message>
-    <message>
-        <source>Hide the info panel while dragging the selection area</source>
-        <translation>選択範囲のドラッグ中に情報パネルを非表示にします</translation>
     </message>
 
     <!-- Buttons -->
@@ -438,14 +406,6 @@ Replace it?</source>
         <source>Mouse Nudge Keys</source>
         <translation>マウスポインターの微調整キー</translation>
     </message>
-    <message>
-        <source>💡 Hint: Click the input box and press the desired key combination.</source>
-        <translation>💡 ヒント：入力欄をクリックし、設定したいキーの組み合わせを押してください。</translation>
-    </message>
-    <message>
-        <source>💡 Hint: You can use modifier keys like Ctrl, Shift, Alt.</source>
-        <translation>💡 ヒント：Ctrl・Shift・Alt などの修飾キーを組み合わせて使えます。</translation>
-    </message>
     
     <!-- Long Screenshot Page -->
     <message>
@@ -590,22 +550,6 @@ Replace it?</source>
         <source>Adds programs that crash or freeze while their controls are read.</source>
         <translation>コントロールの読み取り中にクラッシュまたはフリーズしたプログラムをリストに追加します。</translation>
     </message>
-    <message>
-        <source>💡 How to use:</source>
-        <translation>💡 使い方：</translation>
-    </message>
-    <message>
-        <source>1. Move cursor over window during capture</source>
-        <translation>1. キャプチャ時にカーソルをウィンドウ上に移動します</translation>
-    </message>
-    <message>
-        <source>2. Area will be highlighted with blue border automatically</source>
-        <translation>2. 自動的に青い枠で範囲がハイライトされます</translation>
-    </message>
-    <message>
-        <source>3. Click to select that area</source>
-        <translation>3. クリックしてその範囲を選択します</translation>
-    </message>
     
     <!-- Save Page -->
     <message>
@@ -671,16 +615,8 @@ Replace it?</source>
         <translation>OCR エンジン</translation>
     </message>
     <message>
-        <source>Switch OCR engines here.</source>
-        <translation>ここで OCR エンジンを切り替えます。</translation>
-    </message>
-    <message>
         <source>OCR Result Window Position</source>
         <translation>OCR 結果ウィンドウの位置</translation>
-    </message>
-    <message>
-        <source>Where text and formula recognition results appear.</source>
-        <translation>文字認識と数式認識の結果ウィンドウを表示する位置です。</translation>
     </message>
     <message>
         <source>Capture display center</source>
@@ -734,10 +670,6 @@ Replace it?</source>
         <source>Scale:</source>
         <translation>倍率：</translation>
     </message>
-    <message>
-        <source>💡 Supports 100+ languages: Chinese, English, Japanese, Korean, Arabic, etc.</source>
-        <translation>💡 100以上の言語に対応：中国語、英語、日本語、韓国語、アラビア語など</translation>
-    </message>
     
     <!-- Log Page -->
     <message>
@@ -745,24 +677,12 @@ Replace it?</source>
         <translation>ログを保存する</translation>
     </message>
     <message>
-        <source>Saves app activity logs to file.</source>
-        <translation>アプリの動作記録をファイルに保存します。</translation>
-    </message>
-    <message>
         <source>Log Level</source>
         <translation>ログレベル</translation>
     </message>
     <message>
-        <source>Minimum log level to record</source>
-        <translation>記録するログの最小レベル</translation>
-    </message>
-    <message>
         <source>Retention Period</source>
         <translation>保持期間</translation>
-    </message>
-    <message>
-        <source>Auto-delete old logs after the selected period</source>
-        <translation>選択した期間後に古いログを自動削除</translation>
     </message>
     <message>
         <source>days</source>
@@ -809,14 +729,6 @@ Replace it?</source>
     <message>
         <source>Launch on Startup</source>
         <translation>Windows 起動時に自動で起動</translation>
-    </message>
-    <message>
-        <source>Register in Windows startup via registry.</source>
-        <translation>レジストリに登録して、Windows 起動時に自動で起動します。</translation>
-    </message>
-    <message>
-        <source>Start automatically when you sign in to Windows.</source>
-        <translation>Windows にサインインしたときに自動で起動します。</translation>
     </message>
     <message>
         <source>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</source>
@@ -869,10 +781,6 @@ Replace it?</source>
     <message>
         <source>Select display language. Restart required after change.</source>
         <translation>表示言語を選択します。変更後は再起動が必要です。</translation>
-    </message>
-    <message>
-        <source>💡 Hint: Even with background startup, you can operate from system tray.</source>
-        <translation>💡 ヒント：バックグラウンド起動でも、タスクトレイから操作できます。</translation>
     </message>
     <message>
         <source>Backup</source>
@@ -1517,10 +1425,6 @@ Replace it?</source>
         <translation>移動とサイズ変更を禁止</translation>
     </message>
     <message>
-        <source>Locked images cannot be dragged, zoomed or resized.</source>
-        <translation>ロック中の画像はドラッグ、拡大縮小、サイズ変更ができません。</translation>
-    </message>
-    <message>
         <source>Block Closing by Mouse</source>
         <translation>マウスで閉じるのを禁止</translation>
     </message>
@@ -1613,10 +1517,6 @@ Replace it?</source>
         <translation>ツールバーの位置</translation>
     </message>
     <message>
-        <source>Where the toolbar appears when screen annotation starts.</source>
-        <translation>画面注釈を開始したときにツールバーを表示する場所。</translation>
-    </message>
-    <message>
         <source>Bottom Center of the Screen</source>
         <translation>画面の下中央</translation>
     </message>
@@ -1707,10 +1607,6 @@ Replace it?</source>
     <message>
         <source>Clear Clipboard History</source>
         <translation>クリップボード履歴をクリア</translation>
-    </message>
-    <message>
-        <source>Delete all clipboard history records</source>
-        <translation>すべてのクリップボード履歴を削除します</translation>
     </message>
     <message>
         <source>Opacity</source>
@@ -4271,10 +4167,6 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>クリップボードマネージャーを有効にする</translation>
     </message>
     <message>
-        <source>Monitor and manage clipboard history</source>
-        <translation>クリップボード履歴を記録</translation>
-    </message>
-    <message>
         <source>Auto Paste After Selection</source>
         <translation>選択後に自動貼り付け</translation>
     </message>
@@ -4285,10 +4177,6 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>Group Bar Position</source>
         <translation>グループバーの位置</translation>
-    </message>
-    <message>
-        <source>Where the group bar sits in the clipboard window</source>
-        <translation>クリップボードウィンドウでグループバーを置く位置</translation>
     </message>
     <message>
         <source>Right</source>
@@ -4319,20 +4207,8 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>時刻を表示</translation>
     </message>
     <message>
-        <source>Show when each item was copied</source>
-        <translation>各項目にコピーした時刻を表示します</translation>
-    </message>
-    <message>
         <source>Max Display Lines</source>
         <translation>最大表示行数</translation>
-    </message>
-    <message>
-        <source>Longer text wraps onto at most this many lines</source>
-        <translation>長いテキストを折り返して表示する最大の行数</translation>
-    </message>
-    <message>
-        <source>Size of image thumbnails in the list</source>
-        <translation>リストに表示する画像サムネイルの大きさ</translation>
     </message>
     <message>
         <source>Hide Grouped Items from History</source>
@@ -4375,10 +4251,6 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>貼り付け後に先頭へ移動</translation>
     </message>
     <message>
-        <source>A pasted item moves to the top of the history</source>
-        <translation>貼り付けた項目を履歴の先頭に移動します</translation>
-    </message>
-    <message>
         <source>Paste with Format</source>
         <translation>書式付きで貼り付け</translation>
     </message>
@@ -4405,10 +4277,6 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>Paste Order</source>
         <translation>貼り付け順</translation>
-    </message>
-    <message>
-        <source>The order the selected items are pasted in</source>
-        <translation>選択した項目を貼り付ける順番</translation>
     </message>
     <message>
         <source>First Selected First</source>
@@ -4485,10 +4353,6 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>If PNG is available, skip storing DIB to save space</source>
         <translation>PNG形式がある場合、DIBの保存をスキップして容量を節約</translation>
-    </message>
-    <message>
-        <source>💡 Hint: Set clipboard hotkey in Shortcuts settings.</source>
-        <translation>💡 ヒント：ショートカット設定でクリップボードホットキーを設定してください。</translation>
     </message>
     <message>
         <source>Confirm Clear</source>
@@ -5964,10 +5828,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>外観テーマ</translation>
     </message>
     <message>
-        <source>Choose a display mode.</source>
-        <translation>表示モードを選択します。</translation>
-    </message>
-    <message>
         <source>Toolbar &amp; Panel Scale</source>
         <translation>ツールバーとパネルの拡大率</translation>
     </message>
@@ -5988,10 +5848,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>選択範囲の枠の太さ</translation>
     </message>
     <message>
-        <source>Thickness of the selection outline.</source>
-        <translation>選択範囲の枠線の太さ。</translation>
-    </message>
-    <message>
         <source>Selection Handles</source>
         <translation>選択ハンドル</translation>
     </message>
@@ -6002,10 +5858,6 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Selection Handle Size</source>
         <translation>選択ハンドルの大きさ</translation>
-    </message>
-    <message>
-        <source>Size of the selection handles.</source>
-        <translation>選択ハンドルの大きさ。</translation>
     </message>
     <message>
         <source>8 handles</source>
@@ -6805,10 +6657,6 @@ gifrecorder が正しくインストールされているか確認してくだ�
     <message>
         <source>Color Picker</source>
         <translation>カラーピッカー</translation>
-    </message>
-    <message>
-        <source>Used when choosing a custom color.</source>
-        <translation>カスタムカラーを選ぶときに使用します。</translation>
     </message>
     <message>
         <source>Modern</source>
@@ -8058,10 +7906,6 @@ Replace it?</source>
         <source>Last Position</source>
         <translation>前回の位置</translation>
     </message>
-    <message>
-        <source>Where the clipboard window appears when it opens</source>
-        <translation>クリップボードウィンドウを開いたときに表示する位置</translation>
-    </message>
 </context>
 <!-- ========== Read Aloud Settings ========== -->
 <context>
@@ -8539,10 +8383,6 @@ Replace it?</source>
     <message>
         <source>Default Upload Target</source>
         <translation>既定のアップロード先</translation>
-    </message>
-    <message>
-        <source>The target the upload buttons and the upload shortcut send to.</source>
-        <translation>アップロードボタンとアップロードのショートカットが送信する先です。</translation>
     </message>
     <message>
         <source>Upload Targets</source>

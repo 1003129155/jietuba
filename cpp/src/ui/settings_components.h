@@ -68,9 +68,6 @@ protected:
     void paintEvent(QPaintEvent *event) override;
 };
 
-// A one-line note under a group: a small info icon and a caption. A leading light-bulb emoji in the
-// text is dropped, so notes look alike in every language.
-QWidget *page_hint(QWidget *parent, const QString &text);
 // Space left below the last group of a page, so its last card does not touch the window's bottom edge.
 int page_bottom_margin();
 // Adds a row to a vertical layout with a theme-coloured separator above it.

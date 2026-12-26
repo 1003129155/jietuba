@@ -2859,28 +2859,17 @@ private slots:
         QCOMPARE(panels_scaled.size(), large.size());
     }
 
-    // A page note is an info icon and the text without the light-bulb emoji; it follows the window scale only.
-    void pageHintDropsTheEmojiAndFollowsTheWindowScale() {
+    // The room below a page's last group follows the window scale only.
+    void pageBottomMarginFollowsTheWindowScale() {
         const auto restore = qScopeGuard([] {
             get_dialog_scale().set_percent(100);
             get_ui_scale().set_percent(100);
         });
-        const auto build = [](int window, int panel) {
-            get_dialog_scale().set_percent(window);
-            get_ui_scale().set_percent(panel);
-            auto parent = std::make_unique<QWidget>();
-            auto *hint = page_hint(parent.get(), QString::fromUcs4(U"💡") + QString(" Hint: Colors apply next time."));
-            return std::make_pair(std::move(parent), hint);
-        };
-        const auto [normal, normal_hint] = build(100, 100);
-        QCOMPARE(normal_hint->findChild<QLabel *>()->text(), QString("Hint: Colors apply next time."));
-        QCOMPARE(normal_hint->findChild<IconBadge *>()->size(), QSize(16, 16));
         QCOMPARE(page_bottom_margin(), 24);
-        const auto [large, large_hint] = build(150, 100);
-        QCOMPARE(large_hint->findChild<IconBadge *>()->size(), QSize(24, 24));
+        get_dialog_scale().set_percent(150);
         QCOMPARE(page_bottom_margin(), 36);
-        const auto [panels, panels_hint] = build(100, 200);
-        QCOMPARE(panels_hint->findChild<IconBadge *>()->size(), QSize(16, 16));
+        get_dialog_scale().set_percent(100);
+        get_ui_scale().set_percent(200);
         QCOMPARE(page_bottom_margin(), 24);
     }
 

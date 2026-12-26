@@ -143,10 +143,6 @@
             <translation>Мастер настройки</translation>
         </message>
         <message>
-            <source>Re-run the initial setup guide.</source>
-            <translation>Заново пройти начальную настройку.</translation>
-        </message>
-        <message>
             <source>Open Wizard</source>
             <translation>Открыть мастер</translation>
         </message>
@@ -154,10 +150,6 @@
         <message>
             <source>Startup Preload</source>
             <translation>Предзагрузка</translation>
-        </message>
-        <message>
-            <source>Control which modules are preloaded at startup. Disable to speed up launch. Changes take effect after restart.</source>
-            <translation>Выберите, что загружать при запуске. Отключение ускорит запуск. Изменения вступят в силу после перезапуска.</translation>
         </message>
         <message>
             <source>Preload Fonts</source>
@@ -172,40 +164,20 @@
             <translation>Загрузить модуль снимков</translation>
         </message>
         <message>
-            <source>Pre-load the capture engine, canvas and tools</source>
-            <translation>Загружать модуль снимков, холст и инструменты заранее.</translation>
-        </message>
-        <message>
             <source>Preload Toolbar</source>
             <translation>Загрузить панель</translation>
-        </message>
-        <message>
-            <source>Pre-create toolbar widgets to avoid first-capture lag</source>
-            <translation>Создавать панель заранее, чтобы первый снимок открывался быстрее.</translation>
         </message>
         <message>
             <source>Preload OCR Engine</source>
             <translation>Загрузить модуль OCR</translation>
         </message>
         <message>
-            <source>Pre-load OCR model in background thread</source>
-            <translation>Загружать модель распознавания в фоне.</translation>
-        </message>
-        <message>
             <source>Preload Settings Window</source>
             <translation>Загрузить окно настроек</translation>
         </message>
         <message>
-            <source>Pre-create the settings dialog on startup</source>
-            <translation>Готовить окно настроек при запуске.</translation>
-        </message>
-        <message>
             <source>Preload Clipboard Manager</source>
             <translation>Загрузить модуль буфера</translation>
-        </message>
-        <message>
-            <source>Initialize clipboard monitoring on startup</source>
-            <translation>Следить за буфером обмена сразу после запуска.</translation>
         </message>
         <!-- Selection Info Panel -->
         <message>
@@ -219,10 +191,6 @@
         <message>
             <source>Hide Panel on Drag</source>
             <translation>Скрывать панель при перетаскивании</translation>
-        </message>
-        <message>
-            <source>Hide the info panel while dragging the selection area</source>
-            <translation>Скрывать панель, пока вы двигаете область снимка.</translation>
         </message>
         <!-- Buttons -->
         <message>
@@ -460,14 +428,6 @@ Replace it?</source>
             <source>Mouse Nudge Keys</source>
             <translation>Клавиши движения курсора</translation>
         </message>
-        <message>
-            <source>💡 Hint: Click the input box and press the desired key combination.</source>
-            <translation>💡 Нажмите на поле и введите сочетание клавиш.</translation>
-        </message>
-        <message>
-            <source>💡 Hint: You can use modifier keys like Ctrl, Shift, Alt.</source>
-            <translation>💡 Можно использовать Ctrl, Shift и Alt.</translation>
-        </message>
         <!-- Long Screenshot Page -->
         <message>
             <source>Capture Engine</source>
@@ -611,22 +571,6 @@ Replace it?</source>
             <source>Adds programs that crash or freeze while their controls are read.</source>
             <translation>Добавляет программы, которые аварийно завершаются или зависают при чтении их элементов.</translation>
         </message>
-        <message>
-            <source>💡 How to use:</source>
-            <translation>💡 Как пользоваться:</translation>
-        </message>
-        <message>
-            <source>1. Move cursor over window during capture</source>
-            <translation>1. Наведите курсор на окно.</translation>
-        </message>
-        <message>
-            <source>2. Area will be highlighted with blue border automatically</source>
-            <translation>2. Появится синяя рамка.</translation>
-        </message>
-        <message>
-            <source>3. Click to select that area</source>
-            <translation>3. Щёлкните, чтобы выделить область.</translation>
-        </message>
         <!-- Save Page -->
         <message>
             <source>Write File Path to Clipboard</source>
@@ -690,16 +634,8 @@ Replace it?</source>
             <translation>Модуль OCR</translation>
         </message>
         <message>
-            <source>Switch OCR engines here.</source>
-            <translation>Выберите модуль распознавания.</translation>
-        </message>
-        <message>
             <source>OCR Result Window Position</source>
             <translation>Положение окна OCR</translation>
-        </message>
-        <message>
-            <source>Where text and formula recognition results appear.</source>
-            <translation>Где показывать результаты распознавания текста и формул.</translation>
         </message>
         <message>
             <source>Capture display center</source>
@@ -753,34 +689,18 @@ Replace it?</source>
             <source>Scale:</source>
             <translation>Масштаб:</translation>
         </message>
-        <message>
-            <source>💡 Supports 100+ languages: Chinese, English, Japanese, Korean, Arabic, etc.</source>
-            <translation>💡 Более 100 языков, включая китайский, английский, японский, корейский и арабский.</translation>
-        </message>
         <!-- Log Page -->
         <message>
             <source>Save Logs</source>
             <translation>Сохранять журналы</translation>
         </message>
         <message>
-            <source>Saves app activity logs to file.</source>
-            <translation>Записывать события приложения в файл.</translation>
-        </message>
-        <message>
             <source>Log Level</source>
             <translation>Уровень журнала</translation>
         </message>
         <message>
-            <source>Minimum log level to record</source>
-            <translation>Минимальный уровень записи</translation>
-        </message>
-        <message>
             <source>Retention Period</source>
             <translation>Срок хранения</translation>
-        </message>
-        <message>
-            <source>Auto-delete old logs after the selected period</source>
-            <translation>Удалять журналы старше выбранного срока.</translation>
         </message>
         <message>
             <source>days</source>
@@ -826,14 +746,6 @@ Replace it?</source>
         <message>
             <source>Launch on Startup</source>
             <translation>Запускать с Windows</translation>
-        </message>
-        <message>
-            <source>Register in Windows startup via registry.</source>
-            <translation>Добавлять в автозагрузку через реестр Windows.</translation>
-        </message>
-        <message>
-            <source>Start automatically when you sign in to Windows.</source>
-            <translation>Запускать при входе в Windows.</translation>
         </message>
         <message>
             <source>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</source>
@@ -886,10 +798,6 @@ Replace it?</source>
         <message>
             <source>Select display language. Restart required after change.</source>
             <translation>Выберите язык интерфейса. Затем перезапустите приложение.</translation>
-        </message>
-        <message>
-            <source>💡 Hint: Even with background startup, you can operate from system tray.</source>
-            <translation>💡 При фоновом запуске меню доступно у значка рядом с часами.</translation>
         </message>
         <message>
             <source>Backup</source>
@@ -1418,10 +1326,6 @@ Replace it?</source>
             <translation>Блокировать положение и размер</translation>
         </message>
         <message>
-            <source>Locked images cannot be dragged, zoomed or resized.</source>
-            <translation>Заблокированное окно нельзя перемещать, масштабировать или менять его размер.</translation>
-        </message>
-        <message>
             <source>Block Closing by Mouse</source>
             <translation>Запретить закрытие мышью</translation>
         </message>
@@ -1512,10 +1416,6 @@ Replace it?</source>
         <message>
             <source>Toolbar Position</source>
             <translation>Положение панели</translation>
-        </message>
-        <message>
-            <source>Where the toolbar appears when screen annotation starts.</source>
-            <translation>Где показывать панель при запуске рисования.</translation>
         </message>
         <message>
             <source>Bottom Center of the Screen</source>
@@ -4328,10 +4228,6 @@ Items in the group will be moved back to clipboard history.</source>
             <translation>Включить историю буфера</translation>
         </message>
         <message>
-            <source>Monitor and manage clipboard history</source>
-            <translation>Записывать историю буфера обмена и работать с ней.</translation>
-        </message>
-        <message>
             <source>Auto Paste After Selection</source>
             <translation>Автовставка при выборе</translation>
         </message>
@@ -4342,10 +4238,6 @@ Items in the group will be moved back to clipboard history.</source>
         <message>
             <source>Group Bar Position</source>
             <translation>Положение панели групп</translation>
-        </message>
-        <message>
-            <source>Where the group bar sits in the clipboard window</source>
-            <translation>Где показывать панель групп в буфере обмена.</translation>
         </message>
         <message>
             <source>Right</source>
@@ -4376,20 +4268,8 @@ Items in the group will be moved back to clipboard history.</source>
             <translation>Показывать время</translation>
         </message>
         <message>
-            <source>Show when each item was copied</source>
-            <translation>Показывать время копирования.</translation>
-        </message>
-        <message>
             <source>Max Display Lines</source>
             <translation>Макс. число строк</translation>
-        </message>
-        <message>
-            <source>Longer text wraps onto at most this many lines</source>
-            <translation>Максимальное число строк для длинного текста.</translation>
-        </message>
-        <message>
-            <source>Size of image thumbnails in the list</source>
-            <translation>Размер миниатюр изображений в списке</translation>
         </message>
         <message>
             <source>Hide Grouped Items from History</source>
@@ -4432,10 +4312,6 @@ Items in the group will be moved back to clipboard history.</source>
             <translation>Поднимать после вставки</translation>
         </message>
         <message>
-            <source>A pasted item moves to the top of the history</source>
-            <translation>После вставки элемент поднимается в начало истории.</translation>
-        </message>
-        <message>
             <source>Paste with Format</source>
             <translation>С форматированием</translation>
         </message>
@@ -4462,10 +4338,6 @@ Items in the group will be moved back to clipboard history.</source>
         <message>
             <source>Paste Order</source>
             <translation>Порядок вставки</translation>
-        </message>
-        <message>
-            <source>The order the selected items are pasted in</source>
-            <translation>В каком порядке вставлять выбранные элементы.</translation>
         </message>
         <message>
             <source>First Selected First</source>
@@ -4536,10 +4408,6 @@ Items in the group will be moved back to clipboard history.</source>
             <translation>Очистить историю буфера обмена</translation>
         </message>
         <message>
-            <source>Delete all clipboard history records</source>
-            <translation>Удалить все записи истории буфера обмена</translation>
-        </message>
-        <message>
             <source>Clear History</source>
             <translation>Очистить историю</translation>
         </message>
@@ -4550,10 +4418,6 @@ Items in the group will be moved back to clipboard history.</source>
         <message>
             <source>If PNG is available, skip storing DIB to save space</source>
             <translation>Если есть PNG, не сохранять DIB, чтобы экономить место.</translation>
-        </message>
-        <message>
-            <source>💡 Hint: Set clipboard hotkey in Shortcuts settings.</source>
-            <translation>💡 Задайте клавишу для буфера в разделе «Горячие клавиши».</translation>
         </message>
         <message>
             <source>Confirm Clear</source>
@@ -6426,10 +6290,6 @@ Replace: move the current data there; the data already in that folder will be de
             <translation>Тема интерфейса</translation>
         </message>
         <message>
-            <source>Choose a display mode.</source>
-            <translation>Выберите режим отображения.</translation>
-        </message>
-        <message>
             <source>Toolbar &amp; Panel Scale</source>
             <translation>Масштаб панелей</translation>
         </message>
@@ -6450,10 +6310,6 @@ Replace: move the current data there; the data already in that folder will be de
             <translation>Ширина рамки выделения</translation>
         </message>
         <message>
-            <source>Thickness of the selection outline.</source>
-            <translation>Толщина обводки выделения.</translation>
-        </message>
-        <message>
             <source>Selection Handles</source>
             <translation>Маркеры выделения</translation>
         </message>
@@ -6464,10 +6320,6 @@ Replace: move the current data there; the data already in that folder will be de
         <message>
             <source>Selection Handle Size</source>
             <translation>Размер маркеров</translation>
-        </message>
-        <message>
-            <source>Size of the selection handles.</source>
-            <translation>Размер маркеров выделения.</translation>
         </message>
         <message>
             <source>8 handles</source>
@@ -7295,10 +7147,6 @@ Make sure gifrecorder is installed correctly.</source>
         <message>
             <source>Color Picker</source>
             <translation>Пипетка</translation>
-        </message>
-        <message>
-            <source>Used when choosing a custom color.</source>
-            <translation>Используется при ручном выборе цвета.</translation>
         </message>
         <message>
             <source>Modern</source>
@@ -8574,10 +8422,6 @@ Replace it?</source>
             <source>Last Position</source>
             <translation>Последнее положение</translation>
         </message>
-        <message>
-            <source>Where the clipboard window appears when it opens</source>
-            <translation>Где открывается окно буфера обмена.</translation>
-        </message>
     </context>
     <!-- ========== Read Aloud Settings ========== -->
     <context>
@@ -9073,10 +8917,6 @@ Replace it?</source>
         <message>
             <source>Default Upload Target</source>
             <translation>Хранилище</translation>
-        </message>
-        <message>
-            <source>The target the upload buttons and the upload shortcut send to.</source>
-            <translation>Куда по умолчанию загружаются файлы по кнопке или горячей клавише.</translation>
         </message>
         <message>
             <source>Upload Targets</source>

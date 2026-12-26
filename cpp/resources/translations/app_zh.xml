@@ -148,10 +148,6 @@
         <translation>初始向导</translation>
     </message>
     <message>
-        <source>Re-run the initial setup guide.</source>
-        <translation>打开初始设置向导界面。</translation>
-    </message>
-    <message>
         <source>Open Wizard</source>
         <translation>打开向导</translation>
     </message>
@@ -160,10 +156,6 @@
     <message>
         <source>Startup Preload</source>
         <translation>启动预加载</translation>
-    </message>
-    <message>
-        <source>Control which modules are preloaded at startup. Disable to speed up launch. Changes take effect after restart.</source>
-        <translation>控制启动时预加载哪些模块。关闭可加快启动速度。修改后重启生效。</translation>
     </message>
     <message>
         <source>Preload Fonts</source>
@@ -178,40 +170,20 @@
         <translation>预加载截图模块</translation>
     </message>
     <message>
-        <source>Pre-load the capture engine, canvas and tools</source>
-        <translation>预加载截图引擎、画布、工具等模块</translation>
-    </message>
-    <message>
         <source>Preload Toolbar</source>
         <translation>预热工具栏</translation>
-    </message>
-    <message>
-        <source>Pre-create toolbar widgets to avoid first-capture lag</source>
-        <translation>预创建工具栏控件，避免首次截图卡顿</translation>
     </message>
     <message>
         <source>Preload OCR Engine</source>
         <translation>预加载 OCR 引擎</translation>
     </message>
     <message>
-        <source>Pre-load OCR model in background thread</source>
-        <translation>在后台线程中预加载 OCR 模型</translation>
-    </message>
-    <message>
         <source>Preload Settings Window</source>
         <translation>预创建设置窗口</translation>
     </message>
     <message>
-        <source>Pre-create the settings dialog on startup</source>
-        <translation>启动时提前创建设置窗口</translation>
-    </message>
-    <message>
         <source>Preload Clipboard Manager</source>
         <translation>预加载剪贴板管理器</translation>
-    </message>
-    <message>
-        <source>Initialize clipboard monitoring on startup</source>
-        <translation>启动时初始化剪贴板监听</translation>
     </message>
 
     <!-- Selection Info Panel -->
@@ -226,10 +198,6 @@
     <message>
         <source>Hide Panel on Drag</source>
         <translation>拖拽时隐藏面板</translation>
-    </message>
-    <message>
-        <source>Hide the info panel while dragging the selection area</source>
-        <translation>拖拽选区时隐藏信息面板</translation>
     </message>
 
     <!-- Buttons -->
@@ -436,14 +404,6 @@ Replace it?</source>
         <source>Mouse Nudge Keys</source>
         <translation>鼠标微移按键</translation>
     </message>
-    <message>
-        <source>💡 Hint: Click the input box and press the desired key combination.</source>
-        <translation>💡 提示: 点击输入框后按下想要的快捷键组合。</translation>
-    </message>
-    <message>
-        <source>💡 Hint: You can use modifier keys like Ctrl, Shift, Alt.</source>
-        <translation>💡 提示: 可以使用 Ctrl, Shift, Alt 等修饰键组合。</translation>
-    </message>
     
     <!-- Long Screenshot Page -->
     <message>
@@ -588,22 +548,6 @@ Replace it?</source>
         <source>Adds programs that crash or freeze while their controls are read.</source>
         <translation>读取控件时崩溃或卡住的程序，自动加入名单。</translation>
     </message>
-    <message>
-        <source>💡 How to use:</source>
-        <translation>💡 使用方法:</translation>
-    </message>
-    <message>
-        <source>1. Move cursor over window during capture</source>
-        <translation>1. 截图时将光标移到窗口上</translation>
-    </message>
-    <message>
-        <source>2. Area will be highlighted with blue border automatically</source>
-        <translation>2. 区域会自动用蓝色边框高亮显示</translation>
-    </message>
-    <message>
-        <source>3. Click to select that area</source>
-        <translation>3. 点击选择该区域</translation>
-    </message>
     
     <!-- Save Page -->
     <message>
@@ -669,16 +613,8 @@ Replace it?</source>
         <translation>OCR 引擎</translation>
     </message>
     <message>
-        <source>Switch OCR engines here.</source>
-        <translation>在这里切换 OCR 引擎。</translation>
-    </message>
-    <message>
         <source>OCR Result Window Position</source>
         <translation>OCR 结果窗口位置</translation>
-    </message>
-    <message>
-        <source>Where text and formula recognition results appear.</source>
-        <translation>文字和公式识别结果窗口的显示位置。</translation>
     </message>
     <message>
         <source>Capture display center</source>
@@ -732,10 +668,6 @@ Replace it?</source>
         <source>Scale:</source>
         <translation>倍率:</translation>
     </message>
-    <message>
-        <source>💡 Supports 100+ languages: Chinese, English, Japanese, Korean, Arabic, etc.</source>
-        <translation>💡 支持100+种语言：中文、英语、日语、韩语、阿拉伯语等</translation>
-    </message>
     
     <!-- Log Page -->
     <message>
@@ -743,24 +675,12 @@ Replace it?</source>
         <translation>保存日志</translation>
     </message>
     <message>
-        <source>Saves app activity logs to file.</source>
-        <translation>将应用活动日志保存到文件。</translation>
-    </message>
-    <message>
         <source>Log Level</source>
         <translation>日志级别</translation>
     </message>
     <message>
-        <source>Minimum log level to record</source>
-        <translation>记录的最低日志级别</translation>
-    </message>
-    <message>
         <source>Retention Period</source>
         <translation>保留期限</translation>
-    </message>
-    <message>
-        <source>Auto-delete old logs after the selected period</source>
-        <translation>按所选期限自动删除旧日志</translation>
     </message>
     <message>
         <source>days</source>
@@ -807,14 +727,6 @@ Replace it?</source>
     <message>
         <source>Launch on Startup</source>
         <translation>开机自启</translation>
-    </message>
-    <message>
-        <source>Register in Windows startup via registry.</source>
-        <translation>通过注册表注册 Windows 开机启动。</translation>
-    </message>
-    <message>
-        <source>Start automatically when you sign in to Windows.</source>
-        <translation>登录 Windows 时自动启动。</translation>
     </message>
     <message>
         <source>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</source>
@@ -867,10 +779,6 @@ Replace it?</source>
     <message>
         <source>Select display language. Restart required after change.</source>
         <translation>选择显示语言。更改后需要重启。</translation>
-    </message>
-    <message>
-        <source>💡 Hint: Even with background startup, you can operate from system tray.</source>
-        <translation>💡 提示: 即使后台启动，也可以通过系统托盘操作。</translation>
     </message>
     <message>
         <source>Backup</source>
@@ -1515,10 +1423,6 @@ Replace it?</source>
         <translation>禁止移动和缩放</translation>
     </message>
     <message>
-        <source>Locked images cannot be dragged, zoomed or resized.</source>
-        <translation>锁定的钉图不能拖动、缩放或调整大小。</translation>
-    </message>
-    <message>
         <source>Block Closing by Mouse</source>
         <translation>禁止鼠标关闭</translation>
     </message>
@@ -1609,10 +1513,6 @@ Replace it?</source>
     <message>
         <source>Toolbar Position</source>
         <translation>工具栏位置</translation>
-    </message>
-    <message>
-        <source>Where the toolbar appears when screen annotation starts.</source>
-        <translation>开始屏幕标注时工具栏出现在哪里。</translation>
     </message>
     <message>
         <source>Bottom Center of the Screen</source>
@@ -4243,10 +4143,6 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>启用剪贴板管理器</translation>
     </message>
     <message>
-        <source>Monitor and manage clipboard history</source>
-        <translation>监控并管理剪贴板历史记录</translation>
-    </message>
-    <message>
         <source>Auto Paste After Selection</source>
         <translation>选择后自动粘贴</translation>
     </message>
@@ -4257,10 +4153,6 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>Group Bar Position</source>
         <translation>分组栏位置</translation>
-    </message>
-    <message>
-        <source>Where the group bar sits in the clipboard window</source>
-        <translation>分组栏在剪贴板窗口中的位置</translation>
     </message>
     <message>
         <source>Right</source>
@@ -4291,20 +4183,8 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>显示时间</translation>
     </message>
     <message>
-        <source>Show when each item was copied</source>
-        <translation>在每条记录旁显示复制的时间</translation>
-    </message>
-    <message>
         <source>Max Display Lines</source>
         <translation>最多显示行数</translation>
-    </message>
-    <message>
-        <source>Longer text wraps onto at most this many lines</source>
-        <translation>较长的文字最多换行显示这么多行</translation>
-    </message>
-    <message>
-        <source>Size of image thumbnails in the list</source>
-        <translation>列表中图片缩略图的大小</translation>
     </message>
     <message>
         <source>Hide Grouped Items from History</source>
@@ -4347,10 +4227,6 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>粘贴后移到最前</translation>
     </message>
     <message>
-        <source>A pasted item moves to the top of the history</source>
-        <translation>粘贴过的内容排到历史最前面</translation>
-    </message>
-    <message>
         <source>Paste with Format</source>
         <translation>粘贴带格式</translation>
     </message>
@@ -4377,10 +4253,6 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>Paste Order</source>
         <translation>粘贴顺序</translation>
-    </message>
-    <message>
-        <source>The order the selected items are pasted in</source>
-        <translation>多条内容按选择的先后顺序排列</translation>
     </message>
     <message>
         <source>First Selected First</source>
@@ -4451,10 +4323,6 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>清空剪贴板历史</translation>
     </message>
     <message>
-        <source>Delete all clipboard history records</source>
-        <translation>删除所有剪贴板历史记录</translation>
-    </message>
-    <message>
         <source>Clear History</source>
         <translation>清空历史</translation>
     </message>
@@ -4465,10 +4333,6 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>If PNG is available, skip storing DIB to save space</source>
         <translation>若剪贴板含PNG格式，跳过DIB存储以节省空间</translation>
-    </message>
-    <message>
-        <source>💡 Hint: Set clipboard hotkey in Shortcuts settings.</source>
-        <translation>💡 提示：在快捷键设置中设置剪贴板热键。</translation>
     </message>
     <message>
         <source>Confirm Clear</source>
@@ -5954,10 +5818,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>界面主题</translation>
     </message>
     <message>
-        <source>Choose a display mode.</source>
-        <translation>选择显示模式。</translation>
-    </message>
-    <message>
         <source>Toolbar &amp; Panel Scale</source>
         <translation>工具栏与面板缩放</translation>
     </message>
@@ -5978,10 +5838,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>选区边框粗细</translation>
     </message>
     <message>
-        <source>Thickness of the selection outline.</source>
-        <translation>选区边框线条的粗细。</translation>
-    </message>
-    <message>
         <source>Selection Handles</source>
         <translation>选区手柄</translation>
     </message>
@@ -5992,10 +5848,6 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Selection Handle Size</source>
         <translation>选区手柄大小</translation>
-    </message>
-    <message>
-        <source>Size of the selection handles.</source>
-        <translation>选区手柄的大小。</translation>
     </message>
     <message>
         <source>8 handles</source>
@@ -6792,10 +6644,6 @@ Make sure gifrecorder is installed correctly.</source>
     <message>
         <source>Color Picker</source>
         <translation>取色器</translation>
-    </message>
-    <message>
-        <source>Used when choosing a custom color.</source>
-        <translation>选择自定义颜色时使用。</translation>
     </message>
     <message>
         <source>Modern</source>
@@ -8045,10 +7893,6 @@ Replace it?</source>
         <source>Last Position</source>
         <translation>上次位置</translation>
     </message>
-    <message>
-        <source>Where the clipboard window appears when it opens</source>
-        <translation>剪贴板窗口打开时出现的位置</translation>
-    </message>
 </context>
 <!-- ========== Read Aloud Settings ========== -->
 <context>
@@ -8526,10 +8370,6 @@ Replace it?</source>
     <message>
         <source>Default Upload Target</source>
         <translation>默认上传目标</translation>
-    </message>
-    <message>
-        <source>The target the upload buttons and the upload shortcut send to.</source>
-        <translation>上传按钮和上传快捷键使用的目标。</translation>
     </message>
     <message>
         <source>Upload Targets</source>

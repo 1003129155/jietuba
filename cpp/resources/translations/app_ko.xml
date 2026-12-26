@@ -147,10 +147,6 @@
         <translation>설정 마법사</translation>
     </message>
     <message>
-        <source>Re-run the initial setup guide.</source>
-        <translation>초기 설정 가이드를 다시 실행합니다.</translation>
-    </message>
-    <message>
         <source>Open Wizard</source>
         <translation>마법사 열기</translation>
     </message>
@@ -159,10 +155,6 @@
     <message>
         <source>Startup Preload</source>
         <translation>시작 시 미리 로드</translation>
-    </message>
-    <message>
-        <source>Control which modules are preloaded at startup. Disable to speed up launch. Changes take effect after restart.</source>
-        <translation>시작 시 어떤 모듈을 미리 로드할지 제어합니다. 끄면 실행 속도가 빨라집니다. 변경 사항은 재시작 후 적용됩니다.</translation>
     </message>
     <message>
         <source>Preload Fonts</source>
@@ -177,40 +169,20 @@
         <translation>스크린샷 모듈 미리 로드</translation>
     </message>
     <message>
-        <source>Pre-load the capture engine, canvas and tools</source>
-        <translation>캡처 엔진, 캔버스, 도구를 미리 로드합니다</translation>
-    </message>
-    <message>
         <source>Preload Toolbar</source>
         <translation>도구 모음 미리 로드</translation>
-    </message>
-    <message>
-        <source>Pre-create toolbar widgets to avoid first-capture lag</source>
-        <translation>첫 캡처 지연을 줄이기 위해 도구 모음 위젯을 미리 생성합니다</translation>
     </message>
     <message>
         <source>Preload OCR Engine</source>
         <translation>OCR 엔진 미리 로드</translation>
     </message>
     <message>
-        <source>Pre-load OCR model in background thread</source>
-        <translation>백그라운드 스레드에서 OCR 모델을 미리 로드합니다</translation>
-    </message>
-    <message>
         <source>Preload Settings Window</source>
         <translation>설정 창 미리 로드</translation>
     </message>
     <message>
-        <source>Pre-create the settings dialog on startup</source>
-        <translation>시작 시 설정 대화상자를 미리 생성합니다</translation>
-    </message>
-    <message>
         <source>Preload Clipboard Manager</source>
         <translation>클립보드 관리자 미리 로드</translation>
-    </message>
-    <message>
-        <source>Initialize clipboard monitoring on startup</source>
-        <translation>시작 시 클립보드 모니터링을 초기화합니다</translation>
     </message>
 
     <!-- Selection Info Panel -->
@@ -225,10 +197,6 @@
     <message>
         <source>Hide Panel on Drag</source>
         <translation>드래그 중 패널 숨기기</translation>
-    </message>
-    <message>
-        <source>Hide the info panel while dragging the selection area</source>
-        <translation>선택 영역을 드래그하는 동안 정보 패널을 숨깁니다</translation>
     </message>
 
     <!-- Buttons -->
@@ -435,14 +403,6 @@ Replace it?</source>
         <source>Mouse Nudge Keys</source>
         <translation>마우스 포인터 미세 이동 키</translation>
     </message>
-    <message>
-        <source>💡 Hint: Click the input box and press the desired key combination.</source>
-        <translation>💡 팁: 입력 상자를 클릭한 뒤 원하는 키 조합을 누르세요.</translation>
-    </message>
-    <message>
-        <source>💡 Hint: You can use modifier keys like Ctrl, Shift, Alt.</source>
-        <translation>💡 팁: Ctrl, Shift, Alt 같은 보조 키를 사용할 수 있습니다.</translation>
-    </message>
     
     <!-- Long Screenshot Page -->
     <message>
@@ -588,22 +548,6 @@ Replace it?</source>
         <source>Adds programs that crash or freeze while their controls are read.</source>
         <translation>컨트롤을 읽는 중 충돌하거나 멈춘 프로그램을 목록에 추가합니다.</translation>
     </message>
-    <message>
-        <source>💡 How to use:</source>
-        <translation>💡 사용 방법:</translation>
-    </message>
-    <message>
-        <source>1. Move cursor over window during capture</source>
-        <translation>1. 캡처 중 커서를 창 위로 이동합니다</translation>
-    </message>
-    <message>
-        <source>2. Area will be highlighted with blue border automatically</source>
-        <translation>2. 영역이 자동으로 파란 테두리로 강조됩니다</translation>
-    </message>
-    <message>
-        <source>3. Click to select that area</source>
-        <translation>3. 클릭하여 해당 영역을 선택합니다</translation>
-    </message>
     
     <!-- Save Page -->
     <message>
@@ -669,16 +613,8 @@ Replace it?</source>
         <translation>OCR 엔진</translation>
     </message>
     <message>
-        <source>Switch OCR engines here.</source>
-        <translation>여기에서 OCR 엔진을 전환합니다.</translation>
-    </message>
-    <message>
         <source>OCR Result Window Position</source>
         <translation>OCR 결과 창 위치</translation>
-    </message>
-    <message>
-        <source>Where text and formula recognition results appear.</source>
-        <translation>문자 및 수식 인식 결과 창이 표시되는 위치입니다.</translation>
     </message>
     <message>
         <source>Capture display center</source>
@@ -732,10 +668,6 @@ Replace it?</source>
         <source>Scale:</source>
         <translation>배율:</translation>
     </message>
-    <message>
-        <source>💡 Supports 100+ languages: Chinese, English, Japanese, Korean, Arabic, etc.</source>
-        <translation>💡 중국어, 영어, 일본어, 한국어, 아랍어 등 100개 이상의 언어를 지원합니다.</translation>
-    </message>
     
     <!-- Log Page -->
     <message>
@@ -743,24 +675,12 @@ Replace it?</source>
         <translation>로그 저장</translation>
     </message>
     <message>
-        <source>Saves app activity logs to file.</source>
-        <translation>앱 활동 로그를 파일로 저장합니다.</translation>
-    </message>
-    <message>
         <source>Log Level</source>
         <translation>로그 레벨</translation>
     </message>
     <message>
-        <source>Minimum log level to record</source>
-        <translation>기록할 최소 로그 레벨</translation>
-    </message>
-    <message>
         <source>Retention Period</source>
         <translation>보관 기간</translation>
-    </message>
-    <message>
-        <source>Auto-delete old logs after the selected period</source>
-        <translation>선택한 기간 이후 오래된 로그 자동 삭제</translation>
     </message>
     <message>
         <source>days</source>
@@ -807,14 +727,6 @@ Replace it?</source>
     <message>
         <source>Launch on Startup</source>
         <translation>Windows 시작 시 자동 실행</translation>
-    </message>
-    <message>
-        <source>Register in Windows startup via registry.</source>
-        <translation>레지스트리를 통해 Windows 시작 프로그램에 등록합니다.</translation>
-    </message>
-    <message>
-        <source>Start automatically when you sign in to Windows.</source>
-        <translation>Windows에 로그인하면 자동으로 시작합니다.</translation>
     </message>
     <message>
         <source>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</source>
@@ -867,10 +779,6 @@ Replace it?</source>
     <message>
         <source>Select display language. Restart required after change.</source>
         <translation>표시 언어를 선택합니다. 변경 후에는 재시작이 필요합니다.</translation>
-    </message>
-    <message>
-        <source>💡 Hint: Even with background startup, you can operate from system tray.</source>
-        <translation>💡 팁: 백그라운드 시작 상태에서도 시스템 트레이에서 조작할 수 있습니다.</translation>
     </message>
     <message>
         <source>Backup</source>
@@ -1515,10 +1423,6 @@ Replace it?</source>
         <translation>이동 및 크기 조절 금지</translation>
     </message>
     <message>
-        <source>Locked images cannot be dragged, zoomed or resized.</source>
-        <translation>잠긴 이미지는 끌기, 확대/축소, 크기 조절을 할 수 없습니다.</translation>
-    </message>
-    <message>
         <source>Block Closing by Mouse</source>
         <translation>마우스로 닫기 금지</translation>
     </message>
@@ -1609,10 +1513,6 @@ Replace it?</source>
     <message>
         <source>Toolbar Position</source>
         <translation>도구 모음 위치</translation>
-    </message>
-    <message>
-        <source>Where the toolbar appears when screen annotation starts.</source>
-        <translation>화면 주석을 시작할 때 도구 모음이 나타나는 위치입니다.</translation>
     </message>
     <message>
         <source>Bottom Center of the Screen</source>
@@ -4251,10 +4151,6 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>클립보드 관리자 사용</translation>
     </message>
     <message>
-        <source>Monitor and manage clipboard history</source>
-        <translation>클립보드 기록을 모니터링하고 관리합니다</translation>
-    </message>
-    <message>
         <source>Auto Paste After Selection</source>
         <translation>선택 후 자동 붙여넣기</translation>
     </message>
@@ -4265,10 +4161,6 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>Group Bar Position</source>
         <translation>그룹 바 위치</translation>
-    </message>
-    <message>
-        <source>Where the group bar sits in the clipboard window</source>
-        <translation>클립보드 창에서 그룹 바를 둘 위치</translation>
     </message>
     <message>
         <source>Right</source>
@@ -4299,20 +4191,8 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>시간 표시</translation>
     </message>
     <message>
-        <source>Show when each item was copied</source>
-        <translation>각 항목에 복사한 시간을 표시합니다</translation>
-    </message>
-    <message>
         <source>Max Display Lines</source>
         <translation>최대 표시 줄 수</translation>
-    </message>
-    <message>
-        <source>Longer text wraps onto at most this many lines</source>
-        <translation>긴 텍스트를 줄바꿈해 보여 주는 최대 줄 수</translation>
-    </message>
-    <message>
-        <source>Size of image thumbnails in the list</source>
-        <translation>목록에 표시되는 이미지 썸네일 크기</translation>
     </message>
     <message>
         <source>Hide Grouped Items from History</source>
@@ -4355,10 +4235,6 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>붙여넣기 후 맨 위로 이동</translation>
     </message>
     <message>
-        <source>A pasted item moves to the top of the history</source>
-        <translation>붙여넣은 항목을 기록 맨 위로 옮깁니다</translation>
-    </message>
-    <message>
         <source>Paste with Format</source>
         <translation>서식 유지 붙여넣기</translation>
     </message>
@@ -4385,10 +4261,6 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>Paste Order</source>
         <translation>붙여넣기 순서</translation>
-    </message>
-    <message>
-        <source>The order the selected items are pasted in</source>
-        <translation>선택한 항목을 붙여넣는 순서</translation>
     </message>
     <message>
         <source>First Selected First</source>
@@ -4459,10 +4331,6 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>클립보드 기록 비우기</translation>
     </message>
     <message>
-        <source>Delete all clipboard history records</source>
-        <translation>모든 클립보드 기록을 삭제합니다</translation>
-    </message>
-    <message>
         <source>Clear History</source>
         <translation>기록 비우기</translation>
     </message>
@@ -4473,10 +4341,6 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>If PNG is available, skip storing DIB to save space</source>
         <translation>PNG를 사용할 수 있으면 DIB 저장을 건너뛰어 공간을 절약합니다</translation>
-    </message>
-    <message>
-        <source>💡 Hint: Set clipboard hotkey in Shortcuts settings.</source>
-        <translation>💡 팁: 단축키 설정에서 클립보드 단축키를 설정하세요.</translation>
     </message>
     <message>
         <source>Confirm Clear</source>
@@ -5957,10 +5821,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>화면 테마</translation>
     </message>
     <message>
-        <source>Choose a display mode.</source>
-        <translation>표시 모드를 선택하세요.</translation>
-    </message>
-    <message>
         <source>Toolbar &amp; Panel Scale</source>
         <translation>도구 모음 및 패널 배율</translation>
     </message>
@@ -5977,10 +5837,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>선택 영역 테두리 두께</translation>
     </message>
     <message>
-        <source>Thickness of the selection outline.</source>
-        <translation>선택 영역 테두리 선의 두께입니다.</translation>
-    </message>
-    <message>
         <source>Selection Handles</source>
         <translation>선택 핸들</translation>
     </message>
@@ -5991,10 +5847,6 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Selection Handle Size</source>
         <translation>선택 핸들 크기</translation>
-    </message>
-    <message>
-        <source>Size of the selection handles.</source>
-        <translation>선택 핸들의 크기입니다.</translation>
     </message>
     <message>
         <source>8 handles</source>
@@ -6794,10 +6646,6 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
     <message>
         <source>Color Picker</source>
         <translation>색 선택기</translation>
-    </message>
-    <message>
-        <source>Used when choosing a custom color.</source>
-        <translation>사용자 지정 색을 고를 때 사용합니다.</translation>
     </message>
     <message>
         <source>Modern</source>
@@ -8047,10 +7895,6 @@ Replace it?</source>
         <source>Last Position</source>
         <translation>마지막 위치</translation>
     </message>
-    <message>
-        <source>Where the clipboard window appears when it opens</source>
-        <translation>클립보드 창이 열릴 때 표시되는 위치</translation>
-    </message>
 </context>
 <!-- ========== Read Aloud Settings ========== -->
 <context>
@@ -8528,10 +8372,6 @@ Replace it?</source>
     <message>
         <source>Default Upload Target</source>
         <translation>기본 업로드 대상</translation>
-    </message>
-    <message>
-        <source>The target the upload buttons and the upload shortcut send to.</source>
-        <translation>업로드 버튼과 업로드 단축키가 사용하는 대상입니다.</translation>
     </message>
     <message>
         <source>Upload Targets</source>

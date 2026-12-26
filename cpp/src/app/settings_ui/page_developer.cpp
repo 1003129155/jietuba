@@ -33,7 +33,7 @@ PageBuild create_developer_page(SettingsDialog *dialog) {
 
     // ════ Tools ════
     auto *grp_tools = new SettingsCardGroup(dialog->tr_text("Tools"), view);
-    auto *wizard_card = new SettingCard(FluentIcon::Setting, dialog->tr_text("Setup Wizard"), dialog->tr_text("Re-run the initial setup guide."), grp_tools);
+    auto *wizard_card = new SettingCard(FluentIcon::Setting, dialog->tr_text("Setup Wizard"), {}, grp_tools);
     auto *btn_wizard = new PrimaryPushButton(dialog->tr_text("Open Wizard"), wizard_card->controlContainer);
     QObject::connect(btn_wizard, &QPushButton::clicked, dialog, &SettingsDialog::open_welcome_wizard);
     wizard_card->addControl(btn_wizard);
@@ -46,28 +46,27 @@ PageBuild create_developer_page(SettingsDialog *dialog) {
     struct PreloadItem {
         const char *attr;
         FluentIcon icon;
-        const char *title, *desc, *key;
+        const char *title, *key;
     };
     const PreloadItem preload_items[] = {
-        {"preload_screenshot_toggle", FluentIcon::Camera, "Preload Screenshot Modules", "Pre-load the capture engine, canvas and tools", "preload_screenshot"},
-        {"preload_toolbar_toggle", FluentIcon::Layout, "Preload Toolbar", "Pre-create toolbar widgets to avoid first-capture lag", "preload_toolbar"},
-        {"preload_ocr_toggle", FluentIcon::Search, "Preload OCR Engine", "Pre-load OCR model in background thread", "preload_ocr"},
-        {"preload_settings_toggle", FluentIcon::Setting, "Preload Settings Window", "Pre-create the settings dialog on startup", "preload_settings"},
-        {"preload_clipboard_toggle", FluentIcon::Paste, "Preload Clipboard Manager", "Initialize clipboard monitoring on startup", "preload_clipboard"},
+        {"preload_screenshot_toggle", FluentIcon::Camera, "Preload Screenshot Modules", "preload_screenshot"},
+        {"preload_toolbar_toggle", FluentIcon::Layout, "Preload Toolbar", "preload_toolbar"},
+        {"preload_ocr_toggle", FluentIcon::Search, "Preload OCR Engine", "preload_ocr"},
+        {"preload_settings_toggle", FluentIcon::Setting, "Preload Settings Window", "preload_settings"},
+        {"preload_clipboard_toggle", FluentIcon::Paste, "Preload Clipboard Manager", "preload_clipboard"},
     };
     for (const auto &item : preload_items) {
-        auto *card = new SwitchSettingCard(item.icon, dialog->tr_text(item.title), dialog->tr_text(item.desc), grp_preload);
+        auto *card = new SwitchSettingCard(item.icon, dialog->tr_text(item.title), {}, grp_preload);
         card->setChecked(config->get_app_setting(item.key).toBool());
         dialog->set_attr(item.attr, card);
         grp_preload->addSettingCard(card);
     }
     layout->addWidget(grp_preload);
     co_await next_piece;
-    layout->addWidget(page_hint(view, dialog->tr_text("Control which modules are preloaded at startup. Disable to speed up launch. Changes take effect after restart.")));
 
     // ════ Selection info panel ════
     auto *grp_panel = new SettingsCardGroup(dialog->tr_text("Selection Info Panel"), view);
-    auto *hide_card = new SwitchSettingCard(FluentIcon::Hide, dialog->tr_text("Hide Panel on Drag"), dialog->tr_text("Hide the info panel while dragging the selection area"), grp_panel);
+    auto *hide_card = new SwitchSettingCard(FluentIcon::Hide, dialog->tr_text("Hide Panel on Drag"), {}, grp_panel);
     hide_card->setChecked(config->get_screenshot_info_hide_on_drag());
     dialog->set_attr("info_hide_on_drag_toggle", hide_card);
     grp_panel->addSettingCard(hide_card);

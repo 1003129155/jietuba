@@ -477,7 +477,7 @@ PageBuild create_clipboard_page(SettingsDialog *dialog) {
 
     // ════ Basic settings ════
     auto *grp_basic = new SettingsCardGroup(dialog->tr_text("General"), view, "clipboard");
-    auto *enabled_card = new SwitchSettingCard(FluentIcon::Paste, dialog->tr_text("Enable Clipboard Manager"), dialog->tr_text("Monitor and manage clipboard history"), grp_basic);
+    auto *enabled_card = new SwitchSettingCard(FluentIcon::Paste, dialog->tr_text("Enable Clipboard Manager"), {}, grp_basic);
     enabled_card->setChecked(dialog->config_manager->get_clipboard_enabled());
     dialog->set_attr("clipboard_enabled_toggle", enabled_card);
     grp_basic->addSettingCard(enabled_card);
@@ -486,7 +486,7 @@ PageBuild create_clipboard_page(SettingsDialog *dialog) {
                     "passwords included, in plain text.",
                     "clipboard_record_private");
 
-    auto *position_card = new SettingCard(FluentIcon::Layout, dialog->tr_text("Window Position"), dialog->tr_text("Where the clipboard window appears when it opens"), grp_basic);
+    auto *position_card = new SettingCard(FluentIcon::Layout, dialog->tr_text("Window Position"), {}, grp_basic);
     auto *position_combo = new ComboBox(position_card->controlContainer);
     position_combo->addItem(dialog->tr_text("Follow Mouse"), QString("cursor"));
     position_combo->addItem(dialog->tr_text("Last Position"), QString("previous"));
@@ -496,7 +496,7 @@ PageBuild create_clipboard_page(SettingsDialog *dialog) {
     position_card->addControl(position_combo);
     grp_basic->addSettingCard(position_card);
 
-    auto *bar_card = new SettingCard(FluentIcon::Layout, dialog->tr_text("Group Bar Position"), dialog->tr_text("Where the group bar sits in the clipboard window"), grp_basic);
+    auto *bar_card = new SettingCard(FluentIcon::Layout, dialog->tr_text("Group Bar Position"), {}, grp_basic);
     choice_combo(dialog, bar_card, "clipboard_group_bar_position",
                  {{dialog->tr_text("Right"), QString("right")}, {dialog->tr_text("Left"), QString("left")}, {dialog->tr_text("Top"), QString("top")}});
     grp_basic->addSettingCard(bar_card);
@@ -543,7 +543,7 @@ PageBuild create_clipboard_page(SettingsDialog *dialog) {
     limit_card->addControl(limit_spin);
     grp_data->addSettingCard(limit_card);
 
-    auto *cleanup_card = new SettingCard(FluentIcon::Delete, dialog->tr_text("Clear Clipboard History"), dialog->tr_text("Delete all clipboard history records"), grp_data);
+    auto *cleanup_card = new SettingCard(FluentIcon::Delete, dialog->tr_text("Clear Clipboard History"), {}, grp_data);
     // The result sits left of the control column so the buttons line up with other cards.
     auto *size_label = new CaptionLabel(QString::fromUtf8("…"), cleanup_card);
     // CaptionLabel wraps and may shrink to zero width (for card descriptions); this one-line result sizes to its content.
@@ -570,13 +570,13 @@ PageBuild create_clipboard_page(SettingsDialog *dialog) {
 
     // ════ List ════
     auto *grp_list = new SettingsCardGroup(dialog->tr_text("List Display"), view, "clipboard");
-    add_switch_card(dialog, grp_list, FluentIcon::DateTime, "Show Time", "Show when each item was copied", "clipboard_show_metadata");
-    auto *lines_card = new SettingCard(FluentIcon::Alignment, dialog->tr_text("Max Display Lines"), dialog->tr_text("Longer text wraps onto at most this many lines"), grp_list);
+    add_switch_card(dialog, grp_list, FluentIcon::DateTime, "Show Time", nullptr, "clipboard_show_metadata");
+    auto *lines_card = new SettingCard(FluentIcon::Alignment, dialog->tr_text("Max Display Lines"), {}, grp_list);
     std::vector<std::pair<QString, QVariant>> lines;
     for (int count = 1; count <= 5; ++count) lines.emplace_back(window_tr("%n line(s)", count), count);
     choice_combo(dialog, lines_card, "clipboard_display_lines", lines);
     grp_list->addSettingCard(lines_card);
-    auto *image_card = new SettingCard(FluentIcon::Camera, dialog->tr_text("Image Size"), dialog->tr_text("Size of image thumbnails in the list"), grp_list);
+    auto *image_card = new SettingCard(FluentIcon::Camera, dialog->tr_text("Image Size"), {}, grp_list);
     choice_combo(dialog, image_card, "clipboard_image_size",
                  {{dialog->tr_text("Small"), QString("small")}, {dialog->tr_text("Medium"), QString("medium")}, {dialog->tr_text("Large"), QString("large")}});
     grp_list->addSettingCard(image_card);
@@ -595,7 +595,7 @@ PageBuild create_clipboard_page(SettingsDialog *dialog) {
     add_switch_card(dialog, grp_paste, FluentIcon::Paste, "Auto Paste After Selection", "Automatically send Ctrl+V after selecting an item", "clipboard_auto_paste");
     add_switch_card(dialog, grp_paste, FluentIcon::Close, "Close After Paste", "Turn off to paste several items in a row", "clipboard_close_after_paste");
     add_switch_card(dialog, grp_paste, FluentIcon::Hide, "Close When Clicking Outside", "Turn off to keep it open while you use other windows", "clipboard_close_on_click_outside");
-    add_switch_card(dialog, grp_paste, FluentIcon::History, "Move to Top After Paste", "A pasted item moves to the top of the history", "clipboard_move_to_top_on_paste");
+    add_switch_card(dialog, grp_paste, FluentIcon::History, "Move to Top After Paste", nullptr, "clipboard_move_to_top_on_paste");
     add_switch_card(dialog, grp_paste, FluentIcon::Font, "Paste with Format", "Keep fonts, colors and links when pasting formatted text", "clipboard_paste_with_html");
     layout->addWidget(grp_paste);
     co_await next_piece;
@@ -603,7 +603,7 @@ PageBuild create_clipboard_page(SettingsDialog *dialog) {
     // ════ Multi-select paste ════
     auto *grp_multi = new SettingsCardGroup(dialog->tr_text("Multi-Select Paste"), view, "clipboard");
     build_separator_card(dialog, grp_multi);
-    auto *order_card = new SettingCard(FluentIcon::Sync, dialog->tr_text("Paste Order"), dialog->tr_text("The order the selected items are pasted in"), grp_multi);
+    auto *order_card = new SettingCard(FluentIcon::Sync, dialog->tr_text("Paste Order"), {}, grp_multi);
     choice_combo(dialog, order_card, "clipboard_multi_paste_order",
                  {{dialog->tr_text("First Selected First"), QString("oldest_first")}, {dialog->tr_text("Last Selected First"), QString("newest_first")}});
     grp_multi->addSettingCard(order_card);
@@ -623,8 +623,6 @@ PageBuild create_clipboard_page(SettingsDialog *dialog) {
     grp_special_paste->addSettingCard(special_paste_card);
     layout->addWidget(grp_special_paste);
     co_await next_piece;
-
-    layout->addWidget(page_hint(view, dialog->tr_text("💡 Hint: Set clipboard hotkey in Shortcuts settings.")));
 
     layout->addStretch();
     scroll->setWidget(view);

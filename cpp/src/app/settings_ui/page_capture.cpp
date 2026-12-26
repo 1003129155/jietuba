@@ -63,7 +63,7 @@ void build_appearance_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
     // Border width steps come from the theme manager rather than a list of their own here.
     std::vector<std::pair<QString, QVariant>> widths;
     for (int width : ThemeManager::BORDER_WIDTH_OPTIONS) widths.emplace_back(QString("%1px").arg(width), width);
-    add_combo_card(dialog, grp, FluentIcon::Edit, "Selection Border Width", "Thickness of the selection outline.", "_selection_border_combo", widths,
+    add_combo_card(dialog, grp, FluentIcon::Edit, "Selection Border Width", nullptr, "_selection_border_combo", widths,
                    theme.selection_border_width());
     // Hidden handles are only not drawn; all eight directions still drag.
     add_combo_card(dialog, grp, FluentIcon::Alignment, "Selection Handles", "Hidden handles can still be dragged to resize.", "_selection_handle_combo",
@@ -72,7 +72,7 @@ void build_appearance_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
                     {dialog->tr_text("None"), ThemeManager::HANDLES_NONE}},
                    theme.selection_handle_style());
     // Diameter and ring width read as one, so only small / medium / large rather than two pixel settings.
-    add_combo_card(dialog, grp, FluentIcon::Edit, "Selection Handle Size", "Size of the selection handles.", "_selection_handle_size_combo",
+    add_combo_card(dialog, grp, FluentIcon::Edit, "Selection Handle Size", nullptr, "_selection_handle_size_combo",
                    {{dialog->tr_text("Small"), ThemeManager::HANDLE_SIZE_SMALL},
                     {dialog->tr_text("Medium size"), ThemeManager::HANDLE_SIZE_MEDIUM},
                     {dialog->tr_text("Large"), ThemeManager::HANDLE_SIZE_LARGE}},
@@ -276,7 +276,7 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     // ── OCR ──
     auto *grp_ocr = new SettingsCardGroup(dialog->tr_text("Text Recognition"), view, "capture");
     dialog->set_attr("ocr_settings_group", grp_ocr);
-    auto *ocr_engine_card = new SettingCard(FluentIcon::Font, dialog->tr_text("OCR Engine"), dialog->tr_text("Switch OCR engines here."), grp_ocr);
+    auto *ocr_engine_card = new SettingCard(FluentIcon::Font, dialog->tr_text("OCR Engine"), {}, grp_ocr);
     auto *ocr_engine_combo = new ComboBox(ocr_engine_card->controlContainer);
     dialog->set_attr("ocr_engine_combo", ocr_engine_combo);
     fill_ocr_engines(dialog, config->get_ocr_engine(), config->get_ppocr_model());
@@ -301,7 +301,7 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     dialog->behavior_controls.emplace_back("ocr_release_when_idle", release_card);
     grp_ocr->addSettingCard(release_card);
 
-    auto *ocr_position_card = new SettingCard(FluentIcon::Layout, dialog->tr_text("OCR Result Window Position"), dialog->tr_text("Where text and formula recognition results appear."), grp_ocr);
+    auto *ocr_position_card = new SettingCard(FluentIcon::Layout, dialog->tr_text("OCR Result Window Position"), {}, grp_ocr);
     auto *position_combo = new ComboBox(ocr_position_card->controlContainer);
     // The labels follow OCR_RESULT_POSITIONS.
     const char *position_labels[] = {"Capture display center", "Primary display center", "Beside capture area", "Near cursor", "Last position"};
