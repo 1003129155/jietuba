@@ -418,18 +418,15 @@ QString ThemeStyleGenerator::generate_time_filter_close_btn_style() const {
     return QString(R"(
             QToolButton {
                 background: transparent;
-                color: %1;
                 border: none;
-                border-radius: %2;
+                border-radius: %1;
                 padding: 0px;
-                font-size: %3;
             }
             QToolButton:hover {
-                background: %4;
-                color: %5;
+                background: %2;
             }
         )")
-        .arg(c.text_tertiary, px(13), px(16), c.bg_hover, c.text_primary);
+        .arg(px(13), c.bg_hover);
 }
 
 QString ThemeStyleGenerator::generate_time_filter_type_btn_style() const {

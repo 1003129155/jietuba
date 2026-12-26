@@ -989,7 +989,7 @@ private slots:
                 bar->layout()->activate();
                 // The bar does not widen the window past its own minimum.
                 QVERIFY2(window->width() <= scaled(390), qPrintable(QString("%1 at %2%: the window is %3 wide").arg(code).arg(percent).arg(window->width())));
-                // Each text gets its whole width; the ··· and ✕ buttons keep their fixed size.
+                // Each text gets its whole width; the icon buttons keep their fixed size.
                 for (QWidget *part : std::initializer_list<QWidget *>{bar->count_label, bar->paste_button, bar->save_button})
                     QVERIFY2(part->width() >= part->sizeHint().width(), qPrintable(QString("%1 at %2%: %3 is %4 wide, needs %5").arg(code).arg(percent).arg(part->property("text").toString()).arg(part->width()).arg(part->sizeHint().width())));
                 for (QWidget *part : std::initializer_list<QWidget *>{bar->count_label, bar->paste_button, bar->save_button, bar->more_button, bar->exit_button})
@@ -1779,11 +1779,12 @@ private slots:
         auto *window = open_window();
         auto overflow_button = [window]() -> QPushButton * {
             for (auto *button : window->group_bar->findChildren<QPushButton *>())
-                if (button->text() == QString::fromUtf8("···") && button->isVisible()) return button;
+                if (button->objectName() == "group_overflow" && button->isVisible()) return button;
             return nullptr;
         };
         QTRY_VERIFY(overflow_button());
         QVERIFY(window->group_bar->group_buttons.size() < 20);
+        QCOMPARE(overflow_button()->geometry().center().x(), window->group_bar->add_group_btn->geometry().center().x());
         MenuPicker picker(last_label);
         overflow_button()->click();
         QVERIFY(picker.picked);

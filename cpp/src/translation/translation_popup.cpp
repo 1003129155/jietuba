@@ -124,12 +124,10 @@ void TranslationPopup::build_ui() {
     // A click leaves the caret in the text being typed.
     pin_button->setFocusPolicy(Qt::TabFocus);
     connect(pin_button, &QAbstractButton::clicked, this, &TranslationPopup::on_toggle_pin);
-    close_button = new QPushButton(QString::fromUtf8("×"), this);
-    close_button->setObjectName("popupClose");
-    close_button->setCursor(Qt::PointingHandCursor);
+    close_button = new VectorToolButton("close", tr_text("Close"), this);
+    close_button->set_danger(true);
     close_button->setFixedSize(dialog_scaled(28), dialog_scaled(26));
-    close_button->setAccessibleName(tr_text("Close"));
-    connect(close_button, &QPushButton::clicked, this, &TranslationPopup::hide_popup);
+    connect(close_button, &QAbstractButton::clicked, this, &TranslationPopup::hide_popup);
     source_tools_ = new SourceTools(palette_, source_edit->verticalScrollBar(), source_band_);
     auto *buttons = new QHBoxLayout(source_tools_);
     buttons->setContentsMargins(dialog_scaled(SOURCE_TOOLS_GAP), dialog_scaled(8), dialog_scaled(8), 0);
@@ -386,16 +384,11 @@ void TranslationPopup::set_engines(const QList<TranslationEngine> &engines, cons
 
 void TranslationPopup::set_theme(const QString &theme_name) {
     palette_ = theme_name == "light" ? &dashboard_light() : &dashboard_dark();
-    for (auto *button : {speak_source_button, speak_result_button, copy_button, settings_button, full_button}) button->apply_palette(*palette_);
+    for (auto *button : {speak_source_button, speak_result_button, copy_button, settings_button, full_button, close_button}) button->apply_palette(*palette_);
     engine_button->apply_palette(*palette_);
     lang_button->apply_palette(*palette_);
     pin_button->apply_palette(*palette_);
     setStyleSheet(fill_dashboard_sheet(R"(
-            QPushButton#popupClose {
-                color: @text_2; background: transparent; border: none;
-                border-radius: @control_radiuspx; font: @s19px @font;
-            }
-            QPushButton#popupClose:hover { color: @on_accent; background: @danger_fill; }
             QTextEdit#popupSource, QTextEdit#popupResult {
                 color: @text; background: transparent; border: none; padding: 0;
                 selection-color: @on_accent; selection-background-color: @accent_fill;

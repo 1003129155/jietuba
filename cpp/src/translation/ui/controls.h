@@ -30,11 +30,14 @@ public:
     void set_icon(const QString &icon_name);
     QString icon_name() const { return icon_name_; }
     void apply_palette(const DashboardPalette &palette);
+    // Fills with the danger colour under the pointer, as a window's close button does.
+    void set_danger(bool on) { danger_ = on; }
 protected:
     void enterEvent(QEnterEvent *event) override;
     void leaveEvent(QEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
 private:
+    bool danger_ = false;
     QString icon_name_;
     const DashboardPalette *palette_;
 };

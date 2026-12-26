@@ -91,7 +91,6 @@ private:
     void build_bar();
     QString icon_btn_style() const;
     QString sidebar_btn_style() const;
-    QString overflow_btn_style() const;
     QString menu_style() const;
     // The clipboard history's button, then the visible groups'.
     QList<QPushButton *> switch_buttons() const;

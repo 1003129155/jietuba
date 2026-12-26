@@ -578,7 +578,6 @@ void ClipboardWindow::setup_ui() {
     time_filter_layout_->addWidget(type_filter_btn);
 
     clear_time_filter_btn = new QToolButton;
-    clear_time_filter_btn->setText(QString::fromUtf8("×"));
     clear_time_filter_btn->setCursor(Qt::PointingHandCursor);
     clear_time_filter_btn->setToolTip(tr_text("Close filters"));
     clear_time_filter_btn->setFocusPolicy(Qt::NoFocus);
@@ -966,7 +965,11 @@ void ClipboardWindow::apply_time_filter_styles() {
         type_filter_menu->setStyleSheet(generator.generate_menu_style());
         refresh_type_filter_button();
     }
-    if (clear_time_filter_btn) clear_time_filter_btn->setStyleSheet(generator.generate_time_filter_close_btn_style());
+    if (clear_time_filter_btn) {
+        clear_time_filter_btn->setStyleSheet(generator.generate_time_filter_close_btn_style());
+        clear_time_filter_btn->setIcon(tinted_icon(FluentIcon::Cancel, current_theme.colors.text_tertiary));
+        clear_time_filter_btn->setIconSize(QSize(scaled(10), scaled(10)));
+    }
 }
 
 void ClipboardWindow::clear_search() {

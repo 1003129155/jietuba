@@ -43,10 +43,10 @@ void draw_chevron(QPainter &painter, const QColor &color, double x, double cente
     painter.drawPolyline(QPolygonF{QPointF(x, center_y - drop), QPointF(x + half, center_y + drop), QPointF(x + width, center_y - drop)});
 }
 
-void draw_hover_fill(QPainter &painter, const QAbstractButton &button, const DashboardPalette &palette) {
+void draw_hover_fill(QPainter &painter, const QAbstractButton &button, const DashboardPalette &palette, bool danger = false) {
     if (!button.isEnabled() || (!button.isDown() && !button.underMouse())) return;
     painter.setPen(Qt::NoPen);
-    painter.setBrush(button.isDown() ? palette.pressed : palette.hover);
+    painter.setBrush(danger ? QColor(palette.danger_fill) : button.isDown() ? palette.pressed : palette.hover);
     painter.drawRoundedRect(QRectF(button.rect()), dialog_scaled(CONTROL_CORNER_RADIUS), dialog_scaled(CONTROL_CORNER_RADIUS));
 }
 
@@ -62,6 +62,9 @@ void draw_icon(QPainter &painter, const QString &name, const QColor &color) {
         back.lineTo(15, 3);
         back.quadTo(16, 3, 16, 4);
         painter.drawPath(back);
+    } else if (name == "close") {
+        lines({{6.5, 6.5}, {17.5, 17.5}});
+        lines({{17.5, 6.5}, {6.5, 17.5}});
     } else if (name == "check") {
         lines({{5, 12.5}, {10, 17.5}, {19.5, 7}});
     } else if (name == "speak") {
@@ -162,8 +165,8 @@ void VectorToolButton::leaveEvent(QEvent *event) {
 void VectorToolButton::paintEvent(QPaintEvent *) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    draw_hover_fill(painter, *this, *palette_);
-    QColor color(!isEnabled() ? palette_->text_3 : underMouse() ? palette_->text : palette_->text_2);
+    draw_hover_fill(painter, *this, *palette_, danger_);
+    QColor color(!isEnabled() ? palette_->text_3 : underMouse() ? (danger_ ? palette_->on_accent : palette_->text) : palette_->text_2);
     if (!isEnabled()) color.setAlpha(150);
     const double side = dialog_scaled_f(16);
     painter.translate((width() - side) / 2, (height() - side) / 2);

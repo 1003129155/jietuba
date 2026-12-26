@@ -1581,6 +1581,33 @@ private slots:
         QCOMPARE(shown.pixelColor(edge, int(pin.center().y() * ratio)), shown.pixelColor(edge, shown.height() / 2));
     }
 
+    void thePopupHeaderIconsShareOneCentreLine() {
+        // Where the drawn pixels of a button are centred, from its top.
+        const auto ink_centre = [](QWidget *button) {
+            QImage image(button->size() * 4, QImage::Format_ARGB32_Premultiplied);
+            image.setDevicePixelRatio(4);
+            image.fill(Qt::transparent);
+            button->render(&image, {}, {}, QWidget::DrawChildren);
+            int top = image.height(), bottom = -1;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    if (qAlpha(image.pixel(x, y)) > 96) {
+                        top = std::min(top, y);
+                        bottom = std::max(bottom, y);
+                    }
+            return button->mapTo(button->window(), QPoint()).y() + (top + bottom + 1) / 8.0;
+        };
+        for (const int percent : {100, 150}) {
+            get_dialog_scale().set_percent(percent);
+            TranslationPopup popup;
+            popup.set_theme("light");
+            popup.show_popup("hello", QPoint(100, 100));
+            const double speaker = ink_centre(popup.speak_source_button), close = ink_centre(popup.close_button);
+            QVERIFY2(std::abs(speaker - close) <= 0.5, qPrintable(QString("%1 vs %2").arg(speaker).arg(close)));
+        }
+        get_dialog_scale().set_percent(100);
+    }
+
     // Beside the close button and as large, so the header keeps its height; a click leaves the caret in the text.
     void thePopupPinFitsTheHeader() {
         for (const int percent : {100, 150}) {

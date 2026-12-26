@@ -53,7 +53,7 @@ public:
     MenuButton *engine_button = nullptr;
     // Checked, the popup stays open; unchecked, a click outside it or switching windows closes it.
     DashboardPinButton *pin_button = nullptr;
-    QPushButton *close_button = nullptr;
+    VectorToolButton *close_button = nullptr;
     ReadingEdit *source_edit = nullptr;
     ReadingEdit *result_edit = nullptr;
     MenuButton *lang_button = nullptr;
