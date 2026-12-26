@@ -4,24 +4,78 @@ on:
     branches: ["ci/macos"]
 permissions:
   contents: read
+  actions: read
 jobs:
-  mini:
-    name: trimmini2 ${{ matrix.part }} (${{ matrix.os }})
+  early:
+    name: trimreal early ${{ matrix.part }}
+    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [memory, record]
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dmg
+          run-id: 51498723073
+          github-token: ${{ github.token }}
+          path: app
+      - name: Run
+        timeout-minutes: 11
+        run: bash .github/mac/${{ matrix.part }}.sh
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trimreal-early-${{ matrix.part }}
+          path: shots
+          if-no-files-found: ignore
+  package:
+    name: trimreal package
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install Qt and Ninja
+        run: |
+          sw_vers; xcodebuild -version; command -v ninja || brew install ninja; command -v cmake || brew install cmake; command -v cargo || { curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal; echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"; }
+          version=$(sed -n "s/^\$QtVersion = '\(.*\)'.*/\1/p" cpp/scripts/qt_sdk.ps1)
+          python3 -m venv "$RUNNER_TEMP/aqt" && "$RUNNER_TEMP/aqt/bin/pip" -q install aqtinstall
+          "$RUNNER_TEMP/aqt/bin/aqt" install-qt mac desktop "$version" clang_64 -m qtimageformats -O "$HOME/Qt" | tail -2
+          echo "JIETUBA_QT=$HOME/Qt/$version/macos" >> "$GITHUB_ENV"
+      - name: Package
+        run: |
+          bash cpp/scripts/package_macos.sh --no-lto > package.log 2>&1 || { grep -nE 'error|FAILED' package.log | head -30; tail -40 package.log; exit 1; }
+          plutil -p cpp/dist/macos/stage/jietuba.app/Contents/Info.plist | grep -A3 LSEnvironment
+          tail -4 package.log; tar czf app.tgz -C cpp/dist/macos/stage jietuba.app; ls -l app.tgz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trimreal-app
+          path: app.tgz
+          compression-level: 0
+  real:
+    needs: package
+    name: trimreal ${{ matrix.part }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [xcode-27]
-        part: [window]
-    timeout-minutes: 9
+        part: [memory, record, start]
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: trimreal-app
+          path: app
       - name: Run
-        timeout-minutes: 7
+        timeout-minutes: 11
         run: bash .github/mac/${{ matrix.part }}.sh
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: trimmini2-${{ matrix.part }}
+          name: trimreal-${{ matrix.part }}-${{ matrix.os }}
           path: shots
           if-no-files-found: ignore

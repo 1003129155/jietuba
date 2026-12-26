@@ -137,6 +137,8 @@ void setup_environment() {
     QSurfaceFormat::setDefaultFormat(format);
     // Starting must not take the keys from the application in use; the windows that need them ask when they show.
     qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
+    // Info.plist sets it for this program only, but applications opened from here would inherit it.
+    qunsetenv("MallocLargeCache");
     mac::keep_arguments_out_of_open_events();
     mac::stay_responsive();
 #endif
