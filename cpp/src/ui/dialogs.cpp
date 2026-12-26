@@ -236,6 +236,7 @@ QString stored_name(RememberedQuestion question) {
     case RememberedQuestion::MANY_FILES: return "many_files";
     case RememberedQuestion::DELETE_CLIPBOARD_ITEM: return "delete_clipboard_item";
     case RememberedQuestion::DROP_INTO_FOLDER: return "drop_into_folder";
+    case RememberedQuestion::DISCARD_RECORDING: return "discard_recording";
     }
     return {};
 }

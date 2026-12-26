@@ -34,6 +34,19 @@ struct SaveOptions {
     static PdfPageSize pdf_page_size(const QString &value);
 };
 
+// How an exit saves an image without asking.
+struct DirectSave {
+    QString folder;
+    QString format;
+    SaveOptions options;
+    // Whether the image without annotations or watermark is saved beside it.
+    bool original = false;
+    // As auto-save does.
+    static DirectSave automatic(const ToolSettingsManager &config);
+    // As Quick Save does: like auto-save unless it has settings of its own. The command line's folder comes first.
+    static DirectSave quick(const ToolSettingsManager &config);
+};
+
 // One page of a PDF: its size and where the rows from source_y on go, in points.
 struct PdfPageSlice {
     QSizeF page;
@@ -52,7 +65,7 @@ public:
     QString save_folder(const QString &directory) const;
     // filename in the folder a file dialog for this kind starts in.
     QString suggest_path(const QString &filename, save_locations::Kind kind = save_locations::Image) const;
-    // The options the settings give for the exits that save without asking.
+    // The options auto-save's settings give.
     SaveOptions options() const { return SaveOptions::from_settings(config_manager); }
     // A supplied path must come from reserve_save_path. Only reserved files are removed on failure.
     std::pair<bool, std::optional<QString>> save_qimage(const QImage &image, QString directory, QString prefix, QString suffix,
@@ -62,9 +75,9 @@ public:
     QString reserve_save_path(QString directory = {}, QString prefix = {}, QString suffix = {}, QString image_format = "PNG") const;
     static QString format_for_size(QString image_format, int width, int height, const SaveOptions &options);
     static std::optional<QString> save_beside(const QImage &image, const QString &saved_path, const QString &tag, const SaveOptions &options);
-    // With "Also save the original" on, saves original beside saved_path in the background. The caller
-    // passes a null image when nothing was drawn over what it saved.
-    void save_original_beside(const QImage &original, const QString &saved_path) const;
+    // Saves original beside saved_path in the background when how asks for it. The caller passes a null
+    // image when nothing was drawn over what it saved.
+    void save_original_beside(const QImage &original, const QString &saved_path, const DirectSave &how) const;
     // Formats without a quality ignore options.quality. An empty image_format is taken from the path's suffix.
     // JPG and BMP have no alpha: what is transparent is saved on white, as in a PDF.
     static bool save_qimage_to_path(const QImage &image, const QString &target_path, QString image_format, const SaveOptions &options);

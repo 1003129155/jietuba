@@ -22,6 +22,8 @@ std::atomic<bool> hooks_exist{false};
 
 #ifdef Q_OS_WIN
 constexpr UINT WM_APP_SYNC = WM_APP + 1;
+// Of the left Ctrl that comes with AltGr on layouts that have one.
+constexpr DWORD ALT_GR_CTRL_SCAN_CODE = 0x21D;
 
 struct Win32Platform final : Platform {
     bool mask_requested = false;
@@ -45,6 +47,7 @@ std::optional<std::string> send_menu_mask() {
     for (INPUT &input : inputs) {
         input.type = INPUT_KEYBOARD;
         input.ki.wVk = static_cast<WORD>(VK_MENU_MASK);
+        input.ki.dwExtraInfo = OWN_KEYS;
     }
     inputs[1].ki.dwFlags = KEYEVENTF_KEYUP;
     if (SendInput(2, inputs, sizeof(INPUT)) == 2) return std::nullopt;
@@ -231,7 +234,8 @@ bool InputHooks::State::handle_key(UINT message, const KBDLLHOOKSTRUCT &data) {
     default: return false;
     }
     const bool injected = (data.flags & (LLKHF_INJECTED | LLKHF_LOWER_IL_INJECTED)) != 0;
-    const KeyInput input{data.vkCode, pressed, !counts_as_real(injected, data.dwExtraInfo)};
+    const bool artificial = data.dwExtraInfo == OWN_KEYS || (data.vkCode == VK_LCONTROL && data.scanCode == ALT_GR_CTRL_SCAN_CODE);
+    const KeyInput input{data.vkCode, pressed, !counts_as_real(injected, data.dwExtraInfo), artificial};
     return handle([&](Engine &engine, Platform &platform, Events &out) { return engine.on_key(input, platform, out); });
 }
 

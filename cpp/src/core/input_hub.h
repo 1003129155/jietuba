@@ -26,7 +26,7 @@ struct InputHubEvent {
     bool flag = false;
     bool repeat = false;  // ClaimedKey auto-repeat
     quintptr hwnd = 0;
-    QStringList modifiers;  // MouseCaptured, held when its press was consumed; ClaimedKey, held with the key.
+    QStringList modifiers;  // MouseCaptured, held when its press was consumed; ClaimedKey, held with the key; Key, held before its press.
 };
 
 // Whether the system lets the program take gestures and side buttons; where it does not yet, explains how
@@ -112,7 +112,7 @@ signals:
     void hotkey(const QString &name);  // the name given to bind_hotkey
     void captured(const QStringList &modifiers, int vk);  // a key taken while recording
     void wheel(const QString &watcher, int x, int y, int delta, bool horizontal);  // delta in WHEEL_DELTA multiples
-    void key(const QString &watcher, int vk, bool pressed);
+    void key(const QString &watcher, int vk, bool pressed, const QStringList &modifiers);  // modifiers: held before a press
     void claimed_key(const QString &watcher, int vk, bool pressed, const QStringList &modifiers, bool repeat);
     void mouse_button(const QString &watcher, const QString &button, bool pressed, int x, int y);  // left / middle / right / x1 / x2, physical pixels
     void mouse_captured(const QString &watcher, const QStringList &modifiers, const QString &button, bool pressed, int x, int y, quint64 timestamp);

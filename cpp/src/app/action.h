@@ -10,6 +10,7 @@ class QGraphicsItem;
 
 namespace jietuba {
 class CanvasScene;
+struct DirectSave;
 class OverlayTranslationSession;
 class SaveService;
 class ToolSettingsManager;
@@ -74,7 +75,7 @@ private:
     void finish_when_ready(const QRectF &selection_rect, std::function<void()> finish);
     static bool has_annotations(const QList<QGraphicsItem *> &drawing_items);
     // Quick save skips deliver_screenshot, so "also save the original" is handled here.
-    void save_original_beside(const QRectF &selection_rect, const QString &saved_path);
+    void save_original_beside(const QRectF &selection_rect, const QString &saved_path, const DirectSave &how);
     // The selection without annotations, which would cover text and codes; warns and
     // returns a null image without a confirmed selection or on export failure.
     QImage selection_base_image();

@@ -387,12 +387,10 @@ mod host_source_tests {
 mod tests {
     use super::*;
     use crate::frame_store::RecordConfig;
+    use crate::spill::tests::gated;
 
     fn small_store(fps: u32) -> Arc<FrameStore> {
-        Arc::new(FrameStore::new(64, 48, fps, RecordConfig {
-            jpeg_quality: 80,
-            ..Default::default()
-        }))
+        Arc::new(FrameStore::new(64, 48, fps, RecordConfig { jpeg_quality: 80 }))
     }
 
     fn wait_for_frames(store: &FrameStore, count: usize, limit: Duration) -> Duration {
@@ -477,6 +475,39 @@ mod tests {
     }
 
     #[test]
+    fn pausing_while_the_disk_hangs_loses_nothing() {
+        let (gate, spill) = gated(2000, u64::MAX);
+        let store = Arc::new(FrameStore::with_spill(64, 48, 50, RecordConfig::default(), spill));
+        let picture = |value: usize| vec![(value * 7) as u8; 64 * 48 * 4];
+        let mut session = RecordSession::prepare(false);
+        session.begin(store.clone(), 0, 0, 64, 48, 50).unwrap();
+        wait_for_frames(&store, 2, Duration::from_secs(3));
+        // 屏幕上的画面可能一直不变，另存几帧各不相同的，让内存放不下
+        for i in 0..8 { store.push_bgra(&picture(i), u32::MAX).unwrap(); }
+        gate.set_stuck(true);
+        store.push_bgra(&picture(8), u32::MAX).unwrap();
+        gate.wait_for_stuck(1);
+        session.pause();
+        thread::sleep(Duration::from_millis(60));
+        let paused = store.frame_count();
+        session.resume();
+        wait_for_frames(&store, paused + 3, Duration::from_secs(3));
+        session.pause();
+        gate.set_stuck(false);
+        session.resume();
+        let resumed = store.frame_count();
+        wait_for_frames(&store, resumed + 3, Duration::from_secs(3));
+        session.stop();
+        store.spill.wait_until_written();
+        assert!(store.frame_count() >= paused + 6 && store.trouble().is_none());
+        let times: Vec<u32> = store.frame_timestamps().into_iter().filter(|time| *time != u32::MAX).collect();
+        assert!(times.windows(2).all(|pair| pair[0] < pair[1]), "{times:?}");
+        for i in 0..store.frame_count() {
+            assert_eq!(store.get_frame_rgb(i, 0, 0).unwrap().len(), 64 * 48 * 3);
+        }
+    }
+
+    #[test]
     fn stopping_a_prepared_session_before_it_begins_records_nothing() {
         let mut session = RecordSession::prepare(false);
         session.stop();
@@ -495,10 +526,7 @@ mod tests {
 
     #[test]
     fn record_session_basic() {
-        let store = Arc::new(FrameStore::new(64, 48, 10, RecordConfig {
-            jpeg_quality: 80,
-            ..Default::default()
-        }));
+        let store = Arc::new(FrameStore::new(64, 48, 10, RecordConfig { jpeg_quality: 80 }));
 
         let mut session = RecordSession::start(
             store.clone(), 0, 0, 64, 48, 10, true,
@@ -521,10 +549,7 @@ mod tests {
 
     #[test]
     fn record_session_pause_resume() {
-        let store = Arc::new(FrameStore::new(64, 48, 10, RecordConfig {
-            jpeg_quality: 80,
-            ..Default::default()
-        }));
+        let store = Arc::new(FrameStore::new(64, 48, 10, RecordConfig { jpeg_quality: 80 }));
 
         let mut session = RecordSession::start(
             store.clone(), 0, 0, 64, 48, 10, true,

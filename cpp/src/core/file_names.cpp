@@ -1,6 +1,5 @@
 #include "core/file_names.h"
 #include "core/constants.h"
-#include "core/i18n.h"
 #include "settings/tool_settings.h"
 #include <QRegularExpression>
 
@@ -11,11 +10,18 @@ const QRegularExpression &extension_pattern(int kind) {
     static const QRegularExpression document(R"(\.(pdf|docx|xlsx|csv)$)", QRegularExpression::CaseInsensitiveOption);
     return kind == Recognition || kind == ClipboardExport ? document : media;
 }
+// These two defaults used to be written in the interface language, and saving any rule stored them too.
+bool is_translated_default(const QString &pattern, int kind) {
+    static const QRegularExpression long_screenshot(QString::fromUtf8(
+        R"(^(长截图|長截圖|スクロールキャプチャ|Long Screenshot|긴 스크린샷|스크롤 캡처|Снимок с прокруткой)_\{direction\}_\{time\}$)"));
+    static const QRegularExpression recognition(QString::fromUtf8(
+        R"(^(识别结果|辨識結果|認識結果|Recognition result|인식 결과|Результат распознавания)_\{time\}$)"));
+    return (kind == LongScreenshot && pattern.contains(long_screenshot)) || (kind == Recognition && pattern.contains(recognition));
+}
 }
 QStringList defaults() {
-    return {"{time}", "pinned_{time}", i18n_tr("Long Screenshot", "ScrollCaptureWindow") + "_{direction}_{time}",
-            "jietuba_gif_{time}", "recording_{time}_{ms}", "original", "collage_{time}",
-            i18n_tr("Recognition result", "TextRecognitionWindow") + "_{time}", "clipboard_export_{time}"};
+    return {"{time}", "pinned_{time}", "long_{direction}_{time}", "jietuba_gif_{time}", "recording_{time}_{ms}", "original",
+            "collage_{time}", "recognition_{time}", "clipboard_export_{time}"};
 }
 QString problem(const QString &pattern, Kind kind) {
     if (pattern.trimmed().isEmpty()) return "Enter a file name.";
@@ -40,8 +46,8 @@ QStringList load(ToolSettingsManager &config) {
     const auto saved = config.get_save_filename_patterns();
     for (int i = 0; i < result.size() && i < saved.size(); ++i) {
         auto pattern = saved[i];
-        if (i == LongScreenshot)
-            pattern.replace("{prefix}", i18n_tr("Long Screenshot", "ScrollCaptureWindow") + "_{direction}");
+        if (is_translated_default(pattern, i)) continue;
+        if (i == LongScreenshot) pattern.replace("{prefix}", "long_{direction}");
         if (i != OriginalSuffix) pattern.remove(extension_pattern(i));
         if (problem(pattern, Kind(i)).isEmpty()) result[i] = pattern;
     }

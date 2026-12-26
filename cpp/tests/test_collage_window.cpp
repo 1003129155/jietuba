@@ -1567,6 +1567,24 @@ private slots:
         QCOMPARE(QImage(folder.filePath("named.jpg")).width(), 30);
     }
 
+    // 会打开保存窗口时按钮带省略号，设置改过后回到拼图窗口就跟着变。
+    void theSaveButtonTellsWhetherItAsks() {
+        const auto restore = qScopeGuard([this] { config_->set_collage_save_location("ask"); });
+        const auto text = [](const char *source) { return i18n_tr(source, "CollageSettingsPanel"); };
+        CollageWindow window;
+        auto *button = window.actions()->save_button;
+        QCOMPARE(button->text(), text("Save..."));
+        for (const char *location : {"screenshot", "ask", "custom"}) {
+            config_->set_collage_save_location(location);
+            QEvent activated(QEvent::ActivationChange);
+            QCoreApplication::sendEvent(&window, &activated);
+            QCOMPARE(button->text(), text(qstrcmp(location, "ask") == 0 ? "Save..." : "Save"));
+        }
+        config_->set_collage_save_location("screenshot");
+        CollageWindow direct;
+        QCOMPARE(direct.actions()->save_button->text(), text("Save"));
+    }
+
     // 拼图设了固定位置就不问，直接按截图格式存进去，重名加序号；文件夹写不进去时照旧弹窗。
     void aFixedLocationSavesWithoutAsking() {
         QTemporaryDir folder;

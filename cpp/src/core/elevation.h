@@ -15,6 +15,8 @@ inline const QString CAN_ELEVATE = "can_elevate";
 inline const QString STANDARD = "standard";
 
 QString elevation_state();
+// False also when the system does not tell. Opens the process, so it is not for the main thread.
+bool process_is_elevated(quint32 pid);
 QString task_name();
 // The task definition handed to schtasks /XML; the tests compare it with a fixed sample.
 QString build_task_xml(const QString &command, const QString &user);

@@ -665,7 +665,7 @@ void TextRecognitionWindow::place() {
     const int image_width = dialog_scaled(OriginalImageView::WIDTH);
     int width = beside ? image_width + splitter->handleWidth() + dialog_scaled(RESULT_WIDTH_BESIDE_IMAGE) : dialog_scaled(WIDTH);
     int height = dialog_scaled(HEIGHT);
-    if (const auto kept = text_placement::parse_size(beside ? manager->get_ocr_result_size_with_original() : manager->get_ocr_result_size())) {
+    if (const auto kept = parse_size(beside ? manager->get_ocr_result_size_with_original() : manager->get_ocr_result_size())) {
         width = dialog_scaled(kept->width());
         height = dialog_scaled(kept->height());
     }
@@ -676,8 +676,7 @@ void TextRecognitionWindow::place() {
 
 void TextRecognitionWindow::remember_size() const {
     if (isMaximized() || isFullScreen()) return;
-    const double factor = get_dialog_scale().factor();
-    const auto size = text_placement::format_size({static_cast<int>(std::lround(width() / factor)), static_cast<int>(std::lround(height() / factor))});
+    const auto size = format_size(unscaled_dialog_size(this->size()));
     auto *manager = get_tool_settings_manager();
     if (original_switch && original_switch->isChecked())
         manager->set_ocr_result_size_with_original(size);

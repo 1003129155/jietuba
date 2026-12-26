@@ -3,7 +3,9 @@
 #include "core/logger.h"
 #include "core/platform_utils.h"
 #include "core/ui_scale.h"
+#include "gif/key_effects.h"
 #include "gif/playback_toolbar.h"
+#include "settings/tool_settings.h"
 #include "ui/toast.h"
 #include <QApplication>
 #include <QClipboard>
@@ -14,6 +16,11 @@
 #include <utility>
 
 namespace jietuba {
+namespace {
+// What the clipboard holds stays in memory.
+constexpr qint64 MAX_COPIED_BYTES = 100 << 20;
+}
+
 PlaybackController::PlaybackController(const QRect &rect, RepositionFn reposition_fn, QObject *parent)
     : QObject(parent), rect_(rect), reposition_fn_(std::move(reposition_fn)) {}
 
@@ -22,6 +29,18 @@ PlaybackController::~PlaybackController() { PlaybackController::teardown(); }
 void PlaybackController::prepare_layer(QWidget &layer) {
     layer.setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
     set_keeps_front(layer);
+}
+
+void PlaybackController::set_keys(RecordedKeys keys, const QRect &area) {
+    if (!keys.wanted) return;
+    keys_ = std::move(keys);
+    keys_layer_ = new MarkOverlay;
+    keys_layer_->setGeometry(area);
+    keys_layer_->set_shown(true);
+}
+
+void PlaybackController::show_keys(KeyPlace place) {
+    keys_layer_->set_marks(place == KeyPlace::Hidden ? PictureMarks() : key_effects(keys_.strokes, keys_layer_->size(), place == KeyPlace::Top));
 }
 
 void PlaybackController::show_layers(QWidget *picture, QWidget *mouse, PlaybackToolbar *toolbar) {
@@ -39,8 +58,20 @@ void PlaybackController::show_layers(QWidget *picture, QWidget *mouse, PlaybackT
     connect(toolbar, &PlaybackToolbar::copy_requested, this, [this] { copy(); });
     connect(toolbar, &PlaybackToolbar::rerecord, this, &PlaybackController::rerecord);
     connect(toolbar, &PlaybackToolbar::close_requested, this, [this] { close(); });
+    if (keys_layer_) {
+        toolbar->set_keys(!keys_.strokes.empty(), get_tool_settings_manager()->get_recording_keys_at_top() ? KeyPlace::Top : KeyPlace::Bottom);
+        show_keys(toolbar->key_place());
+        connect(toolbar, &PlaybackToolbar::key_place_selected, this, [this](KeyPlace place) {
+            if (place != KeyPlace::Hidden) get_tool_settings_manager()->set_recording_keys_at_top(place == KeyPlace::Top);
+            show_keys(place);
+        });
+    }
 
     picture->show();
+    if (keys_layer_) {
+        keys_layer_->show();
+        raise_in_place(*keys_layer_);
+    }
     mouse->show();
     raise_in_place(*mouse);
     toolbar->show();
@@ -55,13 +86,29 @@ void PlaybackController::show_layers(QWidget *picture, QWidget *mouse, PlaybackT
 void PlaybackController::teardown() {
     if (playback_toolbar_) disconnect(playback_toolbar_, nullptr, this, nullptr);
     // This may run inside one of the toolbar's own signals.
-    for (QWidget *widget : {static_cast<QWidget *>(playback_toolbar_), mouse_, picture_}) {
+    for (QWidget *widget : {static_cast<QWidget *>(playback_toolbar_), mouse_, static_cast<QWidget *>(keys_layer_), picture_}) {
         if (!widget) continue;
         widget->hide();
         widget->deleteLater();
     }
     playback_toolbar_ = nullptr;
+    keys_layer_ = nullptr;
     mouse_ = picture_ = nullptr;
+}
+
+void PlaybackController::drop() {
+    teardown();
+    deleteLater();
+}
+
+void PlaybackController::close() {
+    if (exporting_) {
+        cancel_export();
+        return;
+    }
+    // The second click of a double click on "cancel" finds the same button closing again.
+    if (export_stopped_.isValid() && !export_stopped_.hasExpired(QApplication::doubleClickInterval())) return;
+    emit close_requested();
 }
 
 void PlaybackController::rerecord() {
@@ -77,14 +124,18 @@ void PlaybackController::begin_export() {
 
 void PlaybackController::end_export(bool done) {
     exporting_ = false;
-    if (done || close_after_export_) emit close_requested();
-    else if (playback_toolbar_) playback_toolbar_->set_saving(false);
+    if (done || close_after_export_) {
+        emit finished();
+        return;
+    }
+    export_stopped_.start();
+    if (playback_toolbar_) playback_toolbar_->set_saving(false);
 }
 
 void PlaybackController::copy_file(const QString &path, const QString &mime_type) {
     auto *mime = new QMimeData;
     mime->setUrls({QUrl::fromLocalFile(path)});
-    if (!mime_type.isEmpty()) {
+    if (!mime_type.isEmpty() && QFileInfo(path).size() <= MAX_COPIED_BYTES) {
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly)) {
             log_error(T("复制到剪贴板失败: {e}", {{"e", file.errorString()}}), "GIF");
@@ -98,9 +149,5 @@ void PlaybackController::copy_file(const QString &path, const QString &mime_type
     QApplication::clipboard()->setMimeData(mime);
 }
 
-void PlaybackController::tell_saved(const QString &path, const QRect &corner_area) {
-    const QString text = i18n_tr("Saved: %1", "Action").replace("%1", QFileInfo(path).fileName());
-    if (corner_area.isValid()) show_corner_toast(text, corner_area);
-    else show_toast(text);
-}
+void PlaybackController::tell_saved(const QString &path) { show_toast(i18n_tr("Saved: %1", "Action").replace("%1", QFileInfo(path).fileName())); }
 }

@@ -45,15 +45,21 @@ void WindowFinder::set_screen_offset(int offset_x, int offset_y) {
 
 #ifdef Q_OS_WIN
 namespace {
+struct Search {
+    WindowFinder *finder;
+    const std::vector<quintptr> &pictures;
+};
+
 BOOL CALLBACK enum_windows_callback(HWND hwnd, LPARAM param) {
-    auto *finder = reinterpret_cast<WindowFinder *>(param);
+    const auto &[finder, pictures] = *reinterpret_cast<const Search *>(param);
+    const bool picture = std::find(pictures.begin(), pictures.end(), reinterpret_cast<quintptr>(hwnd)) != pictures.end();
     if (!IsWindowVisible(hwnd) || is_window_cloaked(reinterpret_cast<quintptr>(hwnd))) return TRUE;
     const LONG ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE);
-    if (ex_style & WS_EX_TOOLWINDOW) return TRUE;
+    if (ex_style & WS_EX_TOOLWINDOW && !picture) return TRUE;
     wchar_t title_buffer[512] = {};
     const int title_length = GetWindowTextW(hwnd, title_buffer, 512);
     const auto title = QString::fromWCharArray(title_buffer, title_length);
-    if (title.trimmed().isEmpty()) return TRUE;
+    if (title.trimmed().isEmpty() && !picture) return TRUE;
     // Transparent input overlays are not real windows.
     if (ex_style & WS_EX_TRANSPARENT) return TRUE;
     auto rect = get_window_rect_no_shadow(reinterpret_cast<quintptr>(hwnd));
@@ -68,16 +74,17 @@ BOOL CALLBACK enum_windows_callback(HWND hwnd, LPARAM param) {
     rect[1] -= finder->screen_offset_y;
     rect[2] -= finder->screen_offset_x;
     rect[3] -= finder->screen_offset_y;
-    finder->windows.push_back({reinterpret_cast<quintptr>(hwnd), rect, title});
+    finder->windows.push_back({reinterpret_cast<quintptr>(hwnd), rect, title, picture});
     return TRUE;
 }
 }
 #endif
 
-void WindowFinder::find_windows() {
+void WindowFinder::find_windows(const std::vector<quintptr> &pictures) {
     windows.clear();
 #ifdef Q_OS_WIN
-    if (!EnumWindows(&enum_windows_callback, reinterpret_cast<LPARAM>(this))) {
+    const Search search{this, pictures};
+    if (!EnumWindows(&enum_windows_callback, reinterpret_cast<LPARAM>(&search))) {
         log_error(T("枚举窗口失败: {e}", {{"e", QString("[WinError %1]").arg(GetLastError())}}), "SmartSelection");
         windows.clear();
         return;
@@ -95,6 +102,7 @@ void WindowFinder::find_windows() {
         }
     }
 #else
+    Q_UNUSED(pictures);
     for (const auto &window : mac::windows_on_screen()) {
         const auto rect = window.rect.translated(-screen_offset_x, -screen_offset_y);
         // Menu bar items are narrow and the bar itself may be under 30 points high.

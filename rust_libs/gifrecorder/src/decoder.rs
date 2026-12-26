@@ -2,9 +2,10 @@
 //! 或在放慢了时直接取最新的一帧。
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::thread::{self, JoinHandle};
+use std::thread;
 
 use crate::frame_store::FrameStore;
 use crate::resize::resize_rgb;
@@ -76,9 +77,10 @@ impl Shared {
 }
 
 /// 后台帧解码器
+///
+/// 停止时不等它的线程：它们可能正等着硬盘，手里只有共享的数据，读完就自己退出。
 pub struct FrameDecoder {
     shared: Arc<Shared>,
-    threads: Vec<JoinHandle<()>>,
     start_frame: usize,
 }
 
@@ -89,16 +91,16 @@ impl FrameDecoder {
     /// * `display_w`  - 输出宽度 (0 表示保持原始尺寸)
     /// * `display_h`  - 输出高度 (0 表示保持原始尺寸)
     /// * `prefetch`   - 最多提前解几帧 (推荐 4~8)
-    /// * `start_frame` - 首帧索引；超出范围时返回空解码器
+    /// * `frames`     - 要解的帧；超出末尾的部分不算
     pub fn start(
         store: Arc<FrameStore>,
         display_w: u32,
         display_h: u32,
         prefetch: usize,
-        start_frame: usize,
+        frames: Range<usize>,
     ) -> Self {
-        let end = store.frame_count();
-        let start_frame = start_frame.min(end);
+        let end = frames.end.min(store.frame_count());
+        let start_frame = frames.start.min(end);
         let prefetch = prefetch.max(1);
         let shared = Arc::new(Shared {
             queue: Mutex::new(Queue {
@@ -108,11 +110,11 @@ impl FrameDecoder {
             room: Condvar::new(),
             arrived: Condvar::new(),
         });
-        let threads = (0..worker_count().min(prefetch)).map(|_| {
+        for _ in 0..worker_count().min(prefetch).min(end - start_frame) {
             let (shared, store) = (shared.clone(), store.clone());
-            thread::spawn(move || decode_loop(&shared, &store, display_w, display_h, prefetch))
-        }).collect();
-        Self { shared, threads, start_frame }
+            thread::spawn(move || decode_loop(&shared, &store, display_w, display_h, prefetch));
+        }
+        Self { shared, start_frame }
     }
 
     /// 取下一帧 (阻塞直到有帧可用)
@@ -184,13 +186,10 @@ impl FrameDecoder {
         self.shared.lock().next_take - self.start_frame
     }
 
-    /// 停止后台解码线程
+    /// 让后台线程停下，不等它们
     pub fn stop(&mut self) {
         self.shared.lock().stopping = true;
         self.shared.room.notify_all();
-        for thread in self.threads.drain(..) {
-            let _ = thread.join();
-        }
     }
 }
 
@@ -231,7 +230,7 @@ fn decode_loop(shared: &Shared, store: &FrameStore, display_w: u32, display_h: u
 }
 
 fn decode(store: &FrameStore, index: usize, display_w: u32, display_h: u32) -> Option<DecodedFrame> {
-    let (data, elapsed_ms) = store.clone_jpeg(index)?;
+    let (data, elapsed_ms) = store.clone_jpeg(index).ok()?;
     let decoded = jpeg::decode_to_rgb(&data).ok()?;
     let same_size = (display_w, display_h) == (decoded.width, decoded.height);
     let rgb = if display_w == 0 || display_h == 0 || same_size {
@@ -249,6 +248,7 @@ fn decode(store: &FrameStore, index: usize, display_w: u32, display_h: u32) -> O
 mod tests {
     use super::*;
     use crate::frame_store::RecordConfig;
+    use crate::spill::tests::gated;
 
     fn store() -> Arc<FrameStore> {
         let store = Arc::new(FrameStore::new(16, 16, 10, RecordConfig::default()));
@@ -262,7 +262,7 @@ mod tests {
     fn starts_at_requested_frame_and_finishes_after_remaining_frames() {
         let store = store();
         let expected = store.get_frame_rgb(2, 8, 8).unwrap();
-        let mut decoder = FrameDecoder::start(store, 8, 8, 2, 2);
+        let mut decoder = FrameDecoder::start(store, 8, 8, 2, 2..usize::MAX);
         assert_eq!(decoder.total_frames(), 2);
         assert_eq!(decoder.fetched_count(), 0);
         assert!(!decoder.is_finished());
@@ -279,7 +279,7 @@ mod tests {
     #[test]
     fn zero_last_and_out_of_range_starts() {
         for (start, remaining) in [(0, 4), (3, 1), (4, 0), (usize::MAX, 0)] {
-            let mut decoder = FrameDecoder::start(store(), 16, 16, 1, start);
+            let mut decoder = FrameDecoder::start(store(), 16, 16, 1, start..usize::MAX);
             assert_eq!(decoder.total_frames(), remaining);
             for i in 0..remaining {
                 assert_eq!(decoder.next_frame().unwrap().elapsed_ms, ((start + i) * 100) as u32);
@@ -294,7 +294,7 @@ mod tests {
     #[test]
     fn empty_store_finishes_immediately() {
         let store = Arc::new(FrameStore::new(16, 16, 10, RecordConfig::default()));
-        let mut decoder = FrameDecoder::start(store, 16, 16, 1, 0);
+        let mut decoder = FrameDecoder::start(store, 16, 16, 1, 0..usize::MAX);
         assert!(decoder.is_finished());
         assert!(decoder.next_frame().is_none());
         decoder.stop();
@@ -320,7 +320,7 @@ mod tests {
         for i in 0..200u32 {
             store.push_bgra(&[90; 16 * 16 * 4], i * 10).unwrap();
         }
-        let mut decoder = FrameDecoder::start(store, 16, 16, 4, 10);
+        let mut decoder = FrameDecoder::start(store, 16, 16, 4, 10..usize::MAX);
         assert_eq!(shown_until(&mut decoder, 10), [10]);
         let shown = shown_until(&mut decoder, 150);
         assert!(shown.len() <= 2 && shown.is_sorted(), "{shown:?}");
@@ -342,7 +342,7 @@ mod tests {
 
     #[test]
     fn a_frame_is_not_handed_out_before_it_is_wanted() {
-        let mut decoder = FrameDecoder::start(store(), 16, 16, 4, 0);
+        let mut decoder = FrameDecoder::start(store(), 16, 16, 4, 0..usize::MAX);
         while decoder.buffered_count() < 4 {
             thread::sleep(std::time::Duration::from_millis(1));
         }
@@ -354,12 +354,78 @@ mod tests {
     }
 
     #[test]
+    fn a_single_frame_is_all_that_is_decoded() {
+        let mut decoder = FrameDecoder::start(store(), 16, 16, 1, 2..3);
+        assert_eq!(decoder.total_frames(), 1);
+        assert_eq!(decoder.next_frame().unwrap().index, 2);
+        assert!(decoder.is_finished());
+        assert!(decoder.next_frame().is_none());
+    }
+
+    #[test]
+    fn stopping_does_not_wait_for_a_stuck_disk() {
+        let (gate, spill) = gated(0, u64::MAX);
+        let store = Arc::new(FrameStore::with_spill(16, 16, 10, RecordConfig::default(), spill));
+        for i in 0..8u8 { store.push_bgra(&vec![i * 20; 16 * 16 * 4], 0).unwrap(); }
+        store.spill.wait_until_written();
+        gate.set_stuck(true);
+        let mut decoder = FrameDecoder::start(store.clone(), 16, 16, 4, 0..usize::MAX);
+        gate.wait_for_stuck(1);
+        let start = std::time::Instant::now();
+        assert!(decoder.newest_frame(3).is_none());
+        decoder.stop();
+        drop(decoder);
+        // 整段录制也不要了：最后放掉它的是解码线程
+        drop(store);
+        assert!(start.elapsed().as_millis() < 500);
+        gate.set_stuck(false);
+        gate.wait_for_close();
+    }
+
+    /// 每次有一帧还在等硬盘，就已经放到了它后面
+    #[test]
+    fn frames_that_arrive_too_late_give_their_place_back() {
+        // 双数帧太大，都在硬盘上；单数帧放得进内存
+        let (gate, spill) = gated(8000, u64::MAX);
+        let store = Arc::new(FrameStore::with_spill(64, 64, 10, RecordConfig::default(), spill));
+        for i in 0..20u32 {
+            let noise = |p: u32| ((p + i).wrapping_mul(2_654_435_761) >> 24) as u8;
+            let picture: Vec<u8> = (0..64 * 64 * 4).map(|p| if i % 2 == 0 { noise(p) } else { i as u8 * 10 }).collect();
+            store.push_bgra(&picture, i * 100).unwrap();
+        }
+        store.spill.wait_until_written();
+        gate.set_stuck(true);
+        let mut decoder = FrameDecoder::start(store.clone(), 64, 64, 2, 0..usize::MAX);
+        // 核心少的机器上只有一个解码线程，那样不会有帧来晚
+        let shared = decoder.shared.clone();
+        thread::spawn(move || decode_loop(&shared, &store, 64, 64, 2));
+        for late in [0, 4, 8, 12] {
+            decoder.newest_frame(late);
+            gate.wait_for_stuck(1);
+            assert_eq!(shown_until(&mut decoder, late + 1), [late + 1]);
+            gate.set_stuck(false);
+            // 又能提前解满两帧
+            let start = std::time::Instant::now();
+            while decoder.buffered_count() < 2 {
+                assert!(start.elapsed().as_secs() < 5, "after frame {late}");
+                thread::sleep(std::time::Duration::from_millis(1));
+            }
+            gate.set_stuck(true);
+        }
+        gate.set_stuck(false);
+        for index in 14..20 {
+            assert_eq!(decoder.next_frame().unwrap().index, index);
+        }
+        assert!(decoder.is_finished());
+    }
+
+    #[test]
     fn frames_decoded_by_several_threads_stay_in_order() {
         let store = Arc::new(FrameStore::new(320, 200, 60, RecordConfig::default()));
         for i in 0..80u32 {
             store.push_bgra(&vec![(i * 3) as u8; 320 * 200 * 4], i).unwrap();
         }
-        let mut decoder = FrameDecoder::start(store, 0, 0, 6, 0);
+        let mut decoder = FrameDecoder::start(store, 0, 0, 6, 0..usize::MAX);
         for i in 0..80 {
             let frame = decoder.next_frame().unwrap();
             assert_eq!(frame.index, i);

@@ -154,7 +154,7 @@ private slots:
     void localSettingsAreTheTablesLocalRows() {
         const QSet<QString> expected{"app/screenshot_save_path", "app/save_dialog_last_dir", "app/recording_save_path", "app/recording_last_dir",
                                      "app/video_record_microphone", "app/video_record_microphone_name",
-                                     "app/pin_save_path", "collage/save_path", "app/recognition_save_path", "app/recognition_last_dir",
+                                     "app/quick_save_path", "collage/save_path", "app/recognition_save_path", "app/recognition_last_dir",
                                      "app/clipboard_save_path", "app/clipboard_last_dir", "clipboard/db_path", "app/log_dir",
                                      "app/autostart_enabled", "app/run_as_admin", "app/has_run_before", "app/welcome_wizard_done",
                                      "app/reopen_wizard"};

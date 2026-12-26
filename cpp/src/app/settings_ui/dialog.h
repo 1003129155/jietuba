@@ -148,8 +148,8 @@ public:
     QString clipboard_pick_mode;
     // Edited in their own window; a change is saved like any edit.
     std::optional<QStringList> save_filename_patterns;
-    // The custom save folders by setting name, for the kinds of file the saving page has built.
-    std::map<QString, QString> save_folders;
+    // The saving page's folders and choices between them by setting name, for the rows built.
+    std::map<QString, QString> save_targets;
     std::optional<QStringList> smart_selection_excluded_programs;
     std::optional<QVector<color_formats::ColorFormat>> magnifier_color_formats;
     std::optional<QColor> appearance_theme_color;

@@ -1,4 +1,5 @@
 #include "app/bootstrap.h"
+#include "video/camera_worker.h"
 #include "video/player_worker.h"
 #include "video/worker.h"
 #include <QString>
@@ -31,7 +32,7 @@ std::vector<std::string> utf8_arguments(int argc, char **argv) { return {argv, a
 }
 
 int main(int argc, char **argv) {
-    // The MP4 workers branch off before Qt starts.
+    // The recording workers branch off before Qt starts.
     const std::string first = argc > 1 ? argv[1] : "";
     const auto worker_arguments = [&] {
         const auto args = utf8_arguments(argc, argv);
@@ -40,6 +41,7 @@ int main(int argc, char **argv) {
     if (first == "--video-recorder-worker") return jietuba::video::worker_main(worker_arguments());
 #ifdef Q_OS_WIN
     if (first == "--video-player-worker") return jietuba::video::player_main(worker_arguments());
+    if (first == "--camera-worker") return jietuba::video::camera_main(worker_arguments());
 #endif
     return jietuba::run(argc, argv);
 }

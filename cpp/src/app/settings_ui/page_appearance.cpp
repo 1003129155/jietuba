@@ -19,7 +19,7 @@ void build_general_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
     add_combo_card(dialog, grp, FluentIcon::Language, "Display Language", "Select display language. Restart required after change.", "language_combo", languages,
                    dialog->config_manager->get_language("ja"));
     // Follow the system, or force light or dark.
-    add_combo_card(dialog, grp, FluentIcon::Application, "Interface Theme", "Choose a display mode.", "_ui_theme_combo",
+    add_combo_card(dialog, grp, FluentIcon::Application, "Interface Theme", nullptr, "_ui_theme_combo",
                    {{dialog->tr_text("System"), "system"}, {dialog->tr_text("Light"), "light"}, {dialog->tr_text("Dark"), "dark"}},
                    ui_theme_mode_value(get_ui_theme()->mode()));
     add_color_card(dialog, grp, FluentIcon::Brush, "Theme Color", "Select Theme Color", dialog->appearance_theme_color, "_theme_color_btn", get_theme().theme_color());
@@ -32,7 +32,7 @@ void build_general_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
     add_combo_card(dialog, grp, FluentIcon::FontSize, "Window Scale", "Font and size of application windows.", "_dialog_scale_combo", percents,
                    get_dialog_scale().percent());
     // Read by choose_color, the one entry every colour control opens the picker through.
-    add_combo_card(dialog, grp, FluentIcon::Palette, "Color Picker", "Used when choosing a custom color.", "_color_picker_style_combo",
+    add_combo_card(dialog, grp, FluentIcon::Palette, "Color Picker", nullptr, "_color_picker_style_combo",
                    {{dialog->tr_text("Modern"), "modern"}, {dialog->tr_text(ON_MAC ? "Classic (macOS dialog)" : "Classic (system dialog)"), "system"}},
                    dialog->config_manager->get_color_picker_style());
 }

@@ -76,7 +76,8 @@ public:
     bool can_apply_tool_cursor() const;
 
     // "off", "window" or "element" (element adds the control under the pointer, found through MSAA, below windows).
-    void enable_smart_selection(const QString &mode);
+    // pictures: windows to find that are one picture, see WindowFinder.
+    void enable_smart_selection(const QString &mode, const std::vector<quintptr> &pictures = {});
     bool prepare_initial_selection();
     QRectF get_smart_selection_rect(const QPointF &scene_pos);
     // Late answers re-evaluate the hover under the cursor.

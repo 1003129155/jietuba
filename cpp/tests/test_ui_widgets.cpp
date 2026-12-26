@@ -589,6 +589,8 @@ private slots:
             {RememberedQuestion::MANY_PINS, "PinWindow", "Pin Many Images", "Pin %1 images at once? So many windows may slow the computer down."},
             {RememberedQuestion::MANY_FILES, "PinWindow", "Open Many Files", "Open %1 files at once?"},
             {RememberedQuestion::DELETE_CLIPBOARD_ITEM, "ClipboardWindow", "Confirm Delete", "Are you sure you want to delete this item?"},
+            {RememberedQuestion::DISCARD_RECORDING, "GifRecordWindow", "不保留这段录像？", "录像会移到回收站。"},
+            {RememberedQuestion::DISCARD_RECORDING, "GifRecordWindow", "不保留这段录像？", "丢弃后无法找回。"},
         };
         QStringList problems;
         int measured = 0;
@@ -597,7 +599,7 @@ private slots:
                 get_dialog_scale().set_percent(percent);
                 QVERIFY(I18nManager::load_language(code));
                 for (const auto &question : questions) {
-                    const QString where = QString("%1 at %2%, %3").arg(code).arg(percent).arg(question.title);
+                    const QString where = QString("%1 at %2%, %3").arg(code).arg(percent).arg(QString::fromUtf8(question.title));
                     on_next_modal([&, where](QWidget *modal) {
                         auto *dialog = static_cast<StandardDialog *>(modal);
                         ++measured;
@@ -611,7 +613,7 @@ private slots:
                     confirm_unless_remembered(nullptr, question.id, i18n_tr(question.title, question.context), i18n_tr(question.message, question.context));
                 }
             }
-        QCOMPARE(measured, 72);
+        QCOMPARE(measured, 108);
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
@@ -2887,28 +2889,17 @@ private slots:
         QCOMPARE(panels_scaled.size(), large.size());
     }
 
-    // A page note is an info icon and the text without the light-bulb emoji; it follows the window scale only.
-    void pageHintDropsTheEmojiAndFollowsTheWindowScale() {
+    // The room below a page's last group follows the window scale only.
+    void pageBottomMarginFollowsTheWindowScale() {
         const auto restore = qScopeGuard([] {
             get_dialog_scale().set_percent(100);
             get_ui_scale().set_percent(100);
         });
-        const auto build = [](int window, int panel) {
-            get_dialog_scale().set_percent(window);
-            get_ui_scale().set_percent(panel);
-            auto parent = std::make_unique<QWidget>();
-            auto *hint = page_hint(parent.get(), QString::fromUcs4(U"💡") + QString(" Hint: Colors apply next time."));
-            return std::make_pair(std::move(parent), hint);
-        };
-        const auto [normal, normal_hint] = build(100, 100);
-        QCOMPARE(normal_hint->findChild<QLabel *>()->text(), QString("Hint: Colors apply next time."));
-        QCOMPARE(normal_hint->findChild<IconBadge *>()->size(), QSize(16, 16));
         QCOMPARE(page_bottom_margin(), 24);
-        const auto [large, large_hint] = build(150, 100);
-        QCOMPARE(large_hint->findChild<IconBadge *>()->size(), QSize(24, 24));
+        get_dialog_scale().set_percent(150);
         QCOMPARE(page_bottom_margin(), 36);
-        const auto [panels, panels_hint] = build(100, 200);
-        QCOMPARE(panels_hint->findChild<IconBadge *>()->size(), QSize(16, 16));
+        get_dialog_scale().set_percent(100);
+        get_ui_scale().set_percent(200);
         QCOMPARE(page_bottom_margin(), 24);
     }
 

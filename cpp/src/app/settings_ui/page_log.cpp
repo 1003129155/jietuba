@@ -49,12 +49,12 @@ PageBuild create_log_page(SettingsDialog *dialog) {
 
     // ════ Log settings ════
     auto *grp_log = new SettingsCardGroup(dialog->tr_text("General"), view);
-    auto *log_card = new SwitchSettingCard(FluentIcon::History, dialog->tr_text("Save Logs"), dialog->tr_text("Saves app activity logs to file."), grp_log);
+    auto *log_card = new SwitchSettingCard(FluentIcon::History, dialog->tr_text("Save Logs"), {}, grp_log);
     log_card->setChecked(config->get_log_enabled());
     dialog->set_attr("log_toggle", log_card);
     grp_log->addSettingCard(log_card);
 
-    auto *level_card = new SettingCard(FluentIcon::Filter, dialog->tr_text("Log Level"), dialog->tr_text("Minimum log level to record"), grp_log);
+    auto *level_card = new SettingCard(FluentIcon::Filter, dialog->tr_text("Log Level"), {}, grp_log);
     auto *level_combo = new ComboBox(level_card->controlContainer);
     const QStringList levels{"DEBUG", "INFO", "WARNING", "ERROR"};
     for (const auto &level : levels) level_combo->addItem(level, level);
@@ -64,7 +64,7 @@ PageBuild create_log_page(SettingsDialog *dialog) {
     level_card->addControl(level_combo);
     grp_log->addSettingCard(level_card);
 
-    auto *retention_card = new SettingCard(FluentIcon::DateTime, dialog->tr_text("Retention Period"), dialog->tr_text("Auto-delete old logs after the selected period"), grp_log);
+    auto *retention_card = new SettingCard(FluentIcon::DateTime, dialog->tr_text("Retention Period"), {}, grp_log);
     auto *retention_combo = new ComboBox(retention_card->controlContainer);
     for (int days : {3, 7, 14, 28, 48}) retention_combo->addItem(QString("%1 %2").arg(days).arg(dialog->tr_text("days")), days);
     int retention_idx = retention_combo->findData(config->get_log_retention_days());

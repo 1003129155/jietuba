@@ -23,8 +23,8 @@
     <message><source>Divider</source><translation>分隔線</translation></message>
     <message><source>Add Divider</source><translation>新增分隔線</translation></message>
     <message>
-        <source>Side-by-side window</source>
-        <translation>左右對照視窗</translation>
+        <source>Separate window</source>
+        <translation>獨立彈窗</translation>
     </message>
     <message>
         <source>Replace the original text</source>
@@ -139,20 +139,12 @@
         <translation>初始設定精靈</translation>
     </message>
     <message>
-        <source>Re-run the initial setup guide.</source>
-        <translation>開啟初始設定精靈。</translation>
-    </message>
-    <message>
         <source>Open Wizard</source>
         <translation>開啟精靈</translation>
     </message>
     <message>
         <source>Startup Preload</source>
         <translation>啟動預載入</translation>
-    </message>
-    <message>
-        <source>Control which modules are preloaded at startup. Disable to speed up launch. Changes take effect after restart.</source>
-        <translation>控制啟動時預載入哪些模組。關閉可加快啟動速度。修改後需重新啟動才會生效。</translation>
     </message>
     <message>
         <source>Preload Fonts</source>
@@ -167,40 +159,20 @@
         <translation>預載入截圖模組</translation>
     </message>
     <message>
-        <source>Pre-load the capture engine, canvas and tools</source>
-        <translation>預載入截圖引擎、畫布、工具等模組</translation>
-    </message>
-    <message>
         <source>Preload Toolbar</source>
         <translation>預熱工具列</translation>
-    </message>
-    <message>
-        <source>Pre-create toolbar widgets to avoid first-capture lag</source>
-        <translation>預先建立工具列控制項，避免第一次截圖時延遲</translation>
     </message>
     <message>
         <source>Preload OCR Engine</source>
         <translation>預載入 OCR 引擎</translation>
     </message>
     <message>
-        <source>Pre-load OCR model in background thread</source>
-        <translation>在背景執行緒中預載入 OCR 模型</translation>
-    </message>
-    <message>
         <source>Preload Settings Window</source>
         <translation>預建立設定視窗</translation>
     </message>
     <message>
-        <source>Pre-create the settings dialog on startup</source>
-        <translation>啟動時提前建立設定視窗</translation>
-    </message>
-    <message>
         <source>Preload Clipboard Manager</source>
         <translation>預載入剪貼簿管理器</translation>
-    </message>
-    <message>
-        <source>Initialize clipboard monitoring on startup</source>
-        <translation>啟動時初始化剪貼簿監聽</translation>
     </message>
     <message>
         <source>Selection Info Panel</source>
@@ -213,10 +185,6 @@
     <message>
         <source>Hide Panel on Drag</source>
         <translation>拖曳時隱藏面板</translation>
-    </message>
-    <message>
-        <source>Hide the info panel while dragging the selection area</source>
-        <translation>拖曳選取範圍時隱藏資訊面板</translation>
     </message>
     <message>
         <source>Reset This Page</source>
@@ -453,14 +421,6 @@ Replace it?</source>
         <translation>滑鼠微移按鍵</translation>
     </message>
     <message>
-        <source>💡 Hint: Click the input box and press the desired key combination.</source>
-        <translation>💡 提示：點擊輸入框後按下想要的快速鍵組合。</translation>
-    </message>
-    <message>
-        <source>💡 Hint: You can use modifier keys like Ctrl, Shift, Alt.</source>
-        <translation>💡 提示：可以使用 Ctrl, Shift, Alt 等修飾鍵組合。</translation>
-    </message>
-    <message>
         <source>Capture Engine</source>
         <translation>截圖引擎</translation>
     </message>
@@ -599,22 +559,6 @@ Replace it?</source>
         <translation>讀取控制項時當機或卡住的程式，自動加入名單。</translation>
     </message>
     <message>
-        <source>💡 How to use:</source>
-        <translation>💡 使用方法：</translation>
-    </message>
-    <message>
-        <source>1. Move cursor over window during capture</source>
-        <translation>1. 截圖時將游標移到視窗上</translation>
-    </message>
-    <message>
-        <source>2. Area will be highlighted with blue border automatically</source>
-        <translation>2. 區域會自動以藍色邊框標示</translation>
-    </message>
-    <message>
-        <source>3. Click to select that area</source>
-        <translation>3. 點擊選擇該區域</translation>
-    </message>
-    <message>
         <source>Write File Path to Clipboard</source>
         <translation>寫入檔案路徑到剪貼簿</translation>
     </message>
@@ -641,10 +585,6 @@ Replace it?</source>
     <message>
         <source>Select Screenshot Save Folder</source>
         <translation>選擇截圖儲存資料夾</translation>
-    </message>
-    <message>
-        <source>Ask Every Time</source>
-        <translation>每次詢問</translation>
     </message>
     <message>
         <source>Custom…</source>
@@ -679,16 +619,8 @@ Replace it?</source>
         <translation>OCR 引擎</translation>
     </message>
     <message>
-        <source>Switch OCR engines here.</source>
-        <translation>在這裡切換 OCR 引擎。</translation>
-    </message>
-    <message>
         <source>OCR Result Window Position</source>
         <translation>OCR 結果視窗位置</translation>
-    </message>
-    <message>
-        <source>Where text and formula recognition results appear.</source>
-        <translation>文字和公式辨識結果視窗的顯示位置。</translation>
     </message>
     <message>
         <source>Capture display center</source>
@@ -743,32 +675,16 @@ Replace it?</source>
         <translation>倍率：</translation>
     </message>
     <message>
-        <source>💡 Supports 100+ languages: Chinese, English, Japanese, Korean, Arabic, etc.</source>
-        <translation>💡 支援 100+ 種語言：中文、英語、日語、韓語、阿拉伯語等</translation>
-    </message>
-    <message>
         <source>Save Logs</source>
         <translation>儲存日誌</translation>
-    </message>
-    <message>
-        <source>Saves app activity logs to file.</source>
-        <translation>將應用程式活動日誌儲存到檔案。</translation>
     </message>
     <message>
         <source>Log Level</source>
         <translation>日誌層級</translation>
     </message>
     <message>
-        <source>Minimum log level to record</source>
-        <translation>記錄的最低日誌層級</translation>
-    </message>
-    <message>
         <source>Retention Period</source>
         <translation>保留期限</translation>
-    </message>
-    <message>
-        <source>Auto-delete old logs after the selected period</source>
-        <translation>按所選期限自動刪除舊日誌</translation>
     </message>
     <message>
         <source>days</source>
@@ -817,14 +733,6 @@ Replace it?</source>
     <message>
         <source>Open at Login</source>
         <translation>開機自動啟動</translation>
-    </message>
-    <message>
-        <source>Register in Windows startup via registry.</source>
-        <translation>透過登錄檔註冊 Windows 開機啟動。</translation>
-    </message>
-    <message>
-        <source>Start automatically when you sign in to Windows.</source>
-        <translation>登入 Windows 時自動啟動。</translation>
     </message>
     <message>
         <source>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</source>
@@ -879,10 +787,6 @@ Replace it?</source>
         <translation>選擇顯示語言。更改後需要重新啟動。</translation>
     </message>
     <message>
-        <source>💡 Hint: Even with background startup, you can operate from system tray.</source>
-        <translation>💡 提示：即使背景啟動，也可以透過系統匣操作。</translation>
-    </message>
-    <message>
         <source>Backup</source>
         <translation>備份</translation>
     </message>
@@ -920,7 +824,7 @@ Replace it?</source>
     </message>
     <message>
         <source>Translation Engine</source>
-        <translation>翻譯引擎</translation>
+        <translation>預設翻譯引擎</translation>
     </message>
     <message>
         <source>Translation Service</source>
@@ -1079,10 +983,6 @@ Replace it?</source>
         <translation>點擊視窗外時關閉</translation>
     </message>
     <message>
-        <source>The translation popup opened by the shortcut closes when you click outside it or switch windows</source>
-        <translation>用快速鍵開啟的翻譯小視窗，點擊視窗外或切換視窗時自動關閉</translation>
-    </message>
-    <message>
         <source>Color Formats</source>
         <translation>顏色格式</translation>
     </message>
@@ -1141,6 +1041,10 @@ Replace it?</source>
     <message>
         <source>Extra Body</source>
         <translation>附加要求本文</translation>
+    </message>
+    <message>
+        <source>Extra Headers</source>
+        <translation>附加要求標頭</translation>
     </message>
     <message>
         <source>JSON Mode</source>
@@ -1532,10 +1436,6 @@ Replace it?</source>
         <translation>禁止移動和縮放</translation>
     </message>
     <message>
-        <source>Locked images cannot be dragged, zoomed or resized.</source>
-        <translation>鎖定的釘圖不能拖曳、縮放或調整大小。</translation>
-    </message>
-    <message>
         <source>Block Closing by Mouse</source>
         <translation>禁止滑鼠關閉</translation>
     </message>
@@ -1626,10 +1526,6 @@ Replace it?</source>
     <message>
         <source>Toolbar Position</source>
         <translation>工具列位置</translation>
-    </message>
-    <message>
-        <source>Where the toolbar appears when screen annotation starts.</source>
-        <translation>開始螢幕標註時工具列出現在哪裡。</translation>
     </message>
     <message>
         <source>Bottom Center of the Screen</source>
@@ -1734,21 +1630,23 @@ Replace it?</source>
     <message><source>Saving</source><translation>儲存</translation></message>
     <message><source>Save folder, formats, file names, auto-save and upload.</source><translation>儲存位置、格式、檔案名稱、自動儲存和上傳。</translation></message>
     <message><source>Save To</source><translation>儲存到</translation></message>
-    <message><source>Screenshot File Name</source><translation>截圖檔名</translation></message>
-    <message><source>Long Screenshot File Name</source><translation>長截圖檔名</translation></message>
-    <message><source>File Name</source><translation>檔名</translation></message>
-    <message><source>GIF File Name</source><translation>GIF 檔名</translation></message>
-    <message><source>MP4 File Name</source><translation>MP4 檔名</translation></message>
     <message><source>Image Format</source><translation>格式</translation></message>
-    <message><source>For images saved without the save window.</source><translation>不開啟儲存視窗時，圖片按這個格式儲存。</translation></message>
+    <message><source>Auto-Save</source><translation>自動儲存</translation></message>
+    <message><source>Regular Save</source><translation>一般儲存</translation></message>
+    <message><source>Default File Names</source><translation>預設儲存檔名</translation></message>
+    <message><source>Save Settings</source><translation>儲存設定</translation></message>
+    <message><source>Same as Auto-Save</source><translation>與自動儲存相同</translation></message>
+    <message><source>Open the Save Window</source><translation>開啟儲存視窗</translation></message>
+    <message><source>Save Directly</source><translation>直接儲存</translation></message>
+    <message><source>Clipboard Export</source><translation>剪貼簿匯出</translation></message>
+    <message><source>Save Window Style</source><translation>儲存視窗樣式</translation></message>
+    <message><source>Used when saving screenshots, pins, collages and clipboard images.</source><translation>儲存截圖、釘圖、拼圖和剪貼簿圖片時使用。</translation></message>
     <message><source>Auto-save Finished Screenshots</source><translation>截圖完成時自動儲存</translation></message>
     <message><source>Confirmed screenshots, long screenshots, global mouse shortcut screenshots and more.</source><translation>包括確定截圖、長截圖、全域滑鼠截圖等。</translation></message>
     <message><source>Saves another copy without the annotations or watermark when there are any.</source><translation>加了標註或浮水印時，再另存一張沒有它們的原圖。</translation></message>
     <message><source>Original Suffix</source><translation>原圖後綴</translation></message>
     <message><source>Auto-save New Pins</source><translation>建立釘圖時自動儲存</translation></message>
     <message><source>Regular pins, global mouse shortcut pins, long screenshot pins and more.</source><translation>包括普通釘圖、全域滑鼠釘圖、長截圖釘圖等。</translation></message>
-    <message><source>You choose where each time.</source><translation>儲存時選擇位置。</translation></message>
-    <message><source>Same as Screenshots</source><translation>與截圖相同</translation></message>
     <message><source>Select Save Folder</source><translation>選擇儲存資料夾</translation></message>
     <message><source>Recognition Results</source><translation>辨識結果</translation></message>
     <message><source>Insert Variable</source><translation>插入變數</translation></message>
@@ -1767,10 +1665,6 @@ Replace it?</source>
         <translation>選單列</translation>
     </message>
     <message>
-        <source>Start automatically when you log in to your Mac.</source>
-        <translation>登入 Mac 時自動啟動。</translation>
-    </message>
-    <message>
         <source>Permissions</source>
         <translation>系統權限</translation>
     </message>
@@ -1781,10 +1675,6 @@ Replace it?</source>
     <message>
         <source>Not allowed</source>
         <translation>未允許</translation>
-    </message>
-    <message>
-        <source>💡 Hint: Even with background startup, you can operate from the menu bar.</source>
-        <translation>💡 提示: 即使在背景啟動，也可以透過選單列圖示操作。</translation>
     </message>
     <message>
         <source>Download a model under Manage OCR Models.</source>
@@ -2892,16 +2782,16 @@ Replace it?</source>
         <translation>尚未設定 API 金鑰，請前往設定。</translation>
     </message>
     <message>
+        <source>Translation settings</source>
+        <translation>翻譯設定</translation>
+    </message>
+    <message>
         <source>Open full window</source>
         <translation>開啟完整視窗</translation>
     </message>
     <message>
         <source>No translation result</source>
         <translation>無翻譯結果</translation>
-    </message>
-    <message>
-        <source>Copied</source>
-        <translation>已複製</translation>
     </message>
     <message>
         <source>%1 characters</source>
@@ -2926,6 +2816,22 @@ Replace it?</source>
     <message>
         <source>Switch target language</source>
         <translation>切換目標語言</translation>
+    </message>
+    <message>
+        <source>Stays open when you click outside</source>
+        <translation>點擊視窗外時保持開啟</translation>
+    </message>
+    <message>
+        <source>Closes when you click outside</source>
+        <translation>點擊視窗外時自動關閉</translation>
+    </message>
+    <message>
+        <source>Switch to stacked layout</source>
+        <translation>切換為上下版面</translation>
+    </message>
+    <message>
+        <source>Switch to side-by-side layout</source>
+        <translation>切換為左右版面</translation>
     </message>
     <message>
         <source>Target</source>
@@ -3190,8 +3096,28 @@ Replace it?</source>
         <translation>新增分組</translation>
     </message>
     <message>
-        <source>Filter Type</source>
-        <translation>篩選類型</translation>
+        <source>All time</source>
+        <translation>全部時間</translation>
+    </message>
+    <message>
+        <source>Today</source>
+        <translation>今天</translation>
+    </message>
+    <message>
+        <source>Last 7 days</source>
+        <translation>最近 7 天</translation>
+    </message>
+    <message>
+        <source>Last 30 days</source>
+        <translation>最近 30 天</translation>
+    </message>
+    <message>
+        <source>Custom range…</source>
+        <translation>自訂日期…</translation>
+    </message>
+    <message>
+        <source>Time range</source>
+        <translation>時間範圍</translation>
     </message>
     <message>
         <source>Start date</source>
@@ -3200,10 +3126,6 @@ Replace it?</source>
     <message>
         <source>End date</source>
         <translation>結束日期</translation>
-    </message>
-    <message>
-        <source>Apply time filter</source>
-        <translation>套用時間篩選</translation>
     </message>
     <message>
         <source>Close filters</source>
@@ -4326,10 +4248,6 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>啟用剪貼簿管理器</translation>
     </message>
     <message>
-        <source>Monitor and manage clipboard history</source>
-        <translation>監控並管理剪貼簿歷史記錄</translation>
-    </message>
-    <message>
         <source>Auto Paste After Selection</source>
         <translation>選擇後自動貼上</translation>
     </message>
@@ -4340,10 +4258,6 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>Group Bar Position</source>
         <translation>分組欄位置</translation>
-    </message>
-    <message>
-        <source>Where the group bar sits in the clipboard window</source>
-        <translation>分組欄在剪貼簿視窗中的位置</translation>
     </message>
     <message>
         <source>Right</source>
@@ -4374,20 +4288,8 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>顯示時間</translation>
     </message>
     <message>
-        <source>Show when each item was copied</source>
-        <translation>在每筆記錄旁顯示複製的時間</translation>
-    </message>
-    <message>
         <source>Max Display Lines</source>
         <translation>最多顯示行數</translation>
-    </message>
-    <message>
-        <source>Longer text wraps onto at most this many lines</source>
-        <translation>較長的文字最多換行顯示這麼多行</translation>
-    </message>
-    <message>
-        <source>Size of image thumbnails in the list</source>
-        <translation>列表中圖片縮圖的大小</translation>
     </message>
     <message>
         <source>Hide Grouped Items from History</source>
@@ -4430,10 +4332,6 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>貼上後移到最前</translation>
     </message>
     <message>
-        <source>A pasted item moves to the top of the history</source>
-        <translation>貼上過的內容排到歷史最前面</translation>
-    </message>
-    <message>
         <source>Paste with Format</source>
         <translation>貼上帶格式</translation>
     </message>
@@ -4460,10 +4358,6 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>Paste Order</source>
         <translation>貼上順序</translation>
-    </message>
-    <message>
-        <source>The order the selected items are pasted in</source>
-        <translation>多筆內容按選取的先後順序排列</translation>
     </message>
     <message>
         <source>First Selected First</source>
@@ -4534,10 +4428,6 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>清空剪貼簿歷史</translation>
     </message>
     <message>
-        <source>Delete all clipboard history records</source>
-        <translation>刪除所有剪貼簿歷史記錄</translation>
-    </message>
-    <message>
         <source>Clear History</source>
         <translation>清空歷史</translation>
     </message>
@@ -4548,10 +4438,6 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>If PNG is available, skip storing DIB to save space</source>
         <translation>若剪貼簿含 PNG 格式，跳過 DIB 儲存以節省空間</translation>
-    </message>
-    <message>
-        <source>💡 Hint: Set clipboard hotkey in Shortcuts settings.</source>
-        <translation>💡 提示：在快速鍵設定中設定剪貼簿熱鍵。</translation>
     </message>
     <message>
         <source>Confirm Clear</source>
@@ -5792,8 +5678,56 @@ This action cannot be undone.</source>
         <translation>麥克風已中斷連接</translation>
     </message>
     <message>
+        <source>管理员程序里的按键录不到</source>
+        <translation>系統管理員程式裡的按鍵錄不到</translation>
+    </message>
+    <message>
+        <source>录完以管理员身份重新打开本程序，就能录到</source>
+        <translation>錄完以系統管理員身分重新開啟本程式，就能錄到</translation>
+    </message>
+    <message>
+        <source>录完可到设置里开启「{autostart}」下的「{admin}」</source>
+        <translation>錄完可到設定裡開啟「{autostart}」下的「{admin}」</translation>
+    </message>
+    <message>
         <source>麦克风无法使用</source>
         <translation>無法使用麥克風</translation>
+    </message>
+    <message>
+        <source>摄像头</source>
+        <translation>攝影機</translation>
+    </message>
+    <message>
+        <source>不显示摄像头</source>
+        <translation>不顯示攝影機</translation>
+    </message>
+    <message>
+        <source>没有找到摄像头</source>
+        <translation>找不到攝影機</translation>
+    </message>
+    <message>
+        <source>按键显示</source>
+        <translation>按鍵顯示</translation>
+    </message>
+    <message>
+        <source>不显示按键</source>
+        <translation>不顯示按鍵</translation>
+    </message>
+    <message>
+        <source>只显示快捷键</source>
+        <translation>只顯示快速鍵</translation>
+    </message>
+    <message>
+        <source>显示全部按键，包括输入的文字</source>
+        <translation>顯示全部按鍵，包括輸入的文字</translation>
+    </message>
+    <message>
+        <source>圆形</source>
+        <translation>圓形</translation>
+    </message>
+    <message>
+        <source>镜像</source>
+        <translation>鏡像</translation>
     </message>
 </context>
 <context>
@@ -5813,10 +5747,6 @@ This action cannot be undone.</source>
     <message>
         <source>复制到剪贴板</source>
         <translation>複製到剪貼簿</translation>
-    </message>
-    <message>
-        <source>另存为</source>
-        <translation>另存為</translation>
     </message>
     <message>
         <source>关闭</source>
@@ -5845,6 +5775,26 @@ This action cannot be undone.</source>
     <message>
         <source>录制时没有点击</source>
         <translation>錄製時沒有點擊</translation>
+    </message>
+    <message>
+        <source>按键显示</source>
+        <translation>按鍵顯示</translation>
+    </message>
+    <message>
+        <source>没有录到按键</source>
+        <translation>沒有錄到按鍵</translation>
+    </message>
+    <message>
+        <source>不显示按键</source>
+        <translation>不顯示按鍵</translation>
+    </message>
+    <message>
+        <source>显示在下方</source>
+        <translation>顯示在下方</translation>
+    </message>
+    <message>
+        <source>显示在上方</source>
+        <translation>顯示在上方</translation>
     </message>
     <message>
         <source>打开文件夹</source>
@@ -6388,10 +6338,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>介面主題</translation>
     </message>
     <message>
-        <source>Choose a display mode.</source>
-        <translation>選擇顯示模式。</translation>
-    </message>
-    <message>
         <source>Toolbar &amp; Panel Scale</source>
         <translation>工具列與面板縮放</translation>
     </message>
@@ -6412,10 +6358,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>選取範圍邊框粗細</translation>
     </message>
     <message>
-        <source>Thickness of the selection outline.</source>
-        <translation>選取範圍邊框線條的粗細。</translation>
-    </message>
-    <message>
         <source>Selection Handles</source>
         <translation>選取範圍控點</translation>
     </message>
@@ -6426,10 +6368,6 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Selection Handle Size</source>
         <translation>選取範圍控點大小</translation>
-    </message>
-    <message>
-        <source>Size of the selection handles.</source>
-        <translation>選取範圍控點的大小。</translation>
     </message>
     <message>
         <source>8 handles</source>
@@ -7172,10 +7110,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>拼接出錯</translation>
     </message>
     <message>
-        <source>Long Screenshot</source>
-        <translation>長截圖</translation>
-    </message>
-    <message>
         <source>Vertical</source>
         <translation>直向</translation>
     </message>
@@ -7238,16 +7172,20 @@ Make sure gifrecorder is installed correctly.</source>
         <source>GIF animation (*.gif)</source>
         <translation>GIF 動畫 (*.gif)</translation>
     </message>
+    <message>
+        <source>Save WebP</source>
+        <translation>儲存 WebP</translation>
+    </message>
+    <message>
+        <source>WebP animation (*.webp)</source>
+        <translation>WebP 動畫 (*.webp)</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>
     <message>
         <source>Color Picker</source>
         <translation>取色器</translation>
-    </message>
-    <message>
-        <source>Used when choosing a custom color.</source>
-        <translation>選擇自訂顏色時使用。</translation>
     </message>
     <message>
         <source>Modern</source>
@@ -7444,6 +7382,22 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>無法儲存修改後的影片，原來的影片沒有變更。</translation>
     </message>
     <message>
+        <source>不保留这段录像？</source>
+        <translation>不保留這段錄影？</translation>
+    </message>
+    <message>
+        <source>录像会移到回收站。</source>
+        <translation>錄影會移到資源回收筒。</translation>
+    </message>
+    <message>
+        <source>丢弃后无法找回。</source>
+        <translation>捨棄後無法找回。</translation>
+    </message>
+    <message>
+        <source>无法保存到所选位置，请换个位置再试。</source>
+        <translation>無法儲存到所選位置，請換個位置再試。</translation>
+    </message>
+    <message>
         <source>无法打开，请检查默认播放器或文件管理器。</source>
         <translation>無法開啟，請檢查預設播放器或檔案管理器。</translation>
     </message>
@@ -7454,6 +7408,34 @@ Make sure gifrecorder is installed correctly.</source>
     <message>
         <source>录制中麦克风断开过，有 {seconds} 秒没录到。</source>
         <translation>錄製中麥克風曾中斷連接，有 {seconds} 秒沒錄到。</translation>
+    </message>
+    <message>
+        <source>摄像头无法使用</source>
+        <translation>攝影機無法使用</translation>
+    </message>
+    <message>
+        <source>录制已自动停止</source>
+        <translation>錄製已自動停止</translation>
+    </message>
+    <message>
+        <source>存放临时文件的磁盘空间不足，已录好的部分都还在。</source>
+        <translation>存放暫存檔的磁碟空間不足，已錄好的部分都還在。</translation>
+    </message>
+    <message>
+        <source>临时文件写不进磁盘，已录好的部分都还在。</source>
+        <translation>暫存檔寫不進磁碟，已錄好的部分都還在。</translation>
+    </message>
+    <message>
+        <source>磁盘写入太慢，跟不上录制，已录好的部分都还在。</source>
+        <translation>磁碟寫入太慢，跟不上錄製，已錄好的部分都還在。</translation>
+    </message>
+    <message>
+        <source>摄像头断开过</source>
+        <translation>攝影機中斷過</translation>
+    </message>
+    <message>
+        <source>录制中摄像头断开了，之后的画面里没有摄像头。</source>
+        <translation>錄製中攝影機中斷連線，之後的畫面裡沒有攝影機。</translation>
     </message>
 </context>
 <context>
@@ -7576,6 +7558,22 @@ Make sure gifrecorder is installed correctly.</source>
     <message>
         <source>无法打开麦克风，请重新连接或改选其他麦克风后重试。</source>
         <translation>無法開啟麥克風，請重新連接或改選其他麥克風後重試。</translation>
+    </message>
+    <message>
+        <source>找不到摄像头，请重新连接或改选其他摄像头后重试。</source>
+        <translation>找不到攝影機，請重新連接或改選其他攝影機後重試。</translation>
+    </message>
+    <message>
+        <source>Windows 不允许使用摄像头。请打开 Windows 设置的「隐私和安全性 &gt; 相机」，允许桌面应用访问相机后重试。</source>
+        <translation>Windows 不允許使用攝影機。請開啟 Windows 設定的「隱私權與安全性 &gt; 相機」，允許傳統型應用程式存取相機後重試。</translation>
+    </message>
+    <message>
+        <source>摄像头正被其他程序使用，请关闭那个程序后重试。</source>
+        <translation>攝影機正被其他程式使用，請關閉該程式後重試。</translation>
+    </message>
+    <message>
+        <source>无法打开摄像头，请重新连接或改选其他摄像头后重试。</source>
+        <translation>無法開啟攝影機，請重新連接或改選其他攝影機後重試。</translation>
     </message>
 </context>
 <context>
@@ -8191,14 +8189,6 @@ Make sure gifrecorder is installed correctly.</source>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <source>Save Dialog</source>
-        <translation>儲存對話方塊</translation>
-    </message>
-    <message>
-        <source>Used when saving a screenshot, a pin or a clipboard image.</source>
-        <translation>儲存截圖、釘圖和剪貼簿圖片時使用。</translation>
-    </message>
-    <message>
         <source>PNG Compression</source>
         <translation>PNG 壓縮</translation>
     </message>
@@ -8354,8 +8344,8 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>使用經典對話方塊</translation>
     </message>
     <message>
-        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Dialog.</source>
-        <translation>要讓目前和之後所有的圖片儲存，都改用系統內建的「另存新檔」對話方塊嗎？之後可以在「設定 → 儲存 → 儲存對話方塊」中改回來。</translation>
+        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Window Style.</source>
+        <translation>要讓目前和之後所有的圖片儲存，都改用系統內建的「另存新檔」對話方塊嗎？之後可以在「設定 → 儲存 → 儲存視窗樣式」中改回來。</translation>
     </message>
     <message>
         <source>Use classic dialog</source>
@@ -8482,10 +8472,6 @@ Replace it?</source>
     <message>
         <source>Last Position</source>
         <translation>上次位置</translation>
-    </message>
-    <message>
-        <source>Where the clipboard window appears when it opens</source>
-        <translation>剪貼簿視窗開啟時出現的位置</translation>
     </message>
 </context>
 <!-- ========== Read Aloud Settings ========== -->
@@ -8970,10 +8956,6 @@ Replace it?</source>
         <translation>預設上傳目標</translation>
     </message>
     <message>
-        <source>The target the upload buttons and the upload shortcut send to.</source>
-        <translation>上傳按鈕和上傳快速鍵使用的目標。</translation>
-    </message>
-    <message>
         <source>Upload Targets</source>
         <translation>上傳設定</translation>
     </message>
@@ -9392,6 +9374,10 @@ Replace it?</source>
     <message>
         <source>Copy collage</source>
         <translation>複製拼圖</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>儲存</translation>
     </message>
     <message>
         <source>Save...</source>

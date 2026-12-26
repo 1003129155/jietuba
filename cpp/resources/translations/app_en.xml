@@ -27,8 +27,8 @@
     <message><source>Divider</source><translation>Divider</translation></message>
     <message><source>Add Divider</source><translation>Add Divider</translation></message>
     <message>
-        <source>Side-by-side window</source>
-        <translation>Side-by-side window</translation>
+        <source>Separate window</source>
+        <translation>Separate window</translation>
     </message>
     <message>
         <source>Replace the original text</source>
@@ -148,10 +148,6 @@
         <translation>Setup Wizard</translation>
     </message>
     <message>
-        <source>Re-run the initial setup guide.</source>
-        <translation>Re-run the initial setup guide.</translation>
-    </message>
-    <message>
         <source>Open Wizard</source>
         <translation>Open Wizard</translation>
     </message>
@@ -160,10 +156,6 @@
     <message>
         <source>Startup Preload</source>
         <translation>Startup Preload</translation>
-    </message>
-    <message>
-        <source>Control which modules are preloaded at startup. Disable to speed up launch. Changes take effect after restart.</source>
-        <translation>Control which modules are preloaded at startup. Disable to speed up launch. Changes take effect after restart.</translation>
     </message>
     <message>
         <source>Preload Fonts</source>
@@ -178,40 +170,20 @@
         <translation>Preload Screenshot Modules</translation>
     </message>
     <message>
-        <source>Pre-load the capture engine, canvas and tools</source>
-        <translation>Pre-load the capture engine, canvas and tools</translation>
-    </message>
-    <message>
         <source>Preload Toolbar</source>
         <translation>Preload Toolbar</translation>
-    </message>
-    <message>
-        <source>Pre-create toolbar widgets to avoid first-capture lag</source>
-        <translation>Pre-create toolbar widgets to avoid first-capture lag</translation>
     </message>
     <message>
         <source>Preload OCR Engine</source>
         <translation>Preload OCR Engine</translation>
     </message>
     <message>
-        <source>Pre-load OCR model in background thread</source>
-        <translation>Pre-load OCR model in background thread</translation>
-    </message>
-    <message>
         <source>Preload Settings Window</source>
         <translation>Preload Settings Window</translation>
     </message>
     <message>
-        <source>Pre-create the settings dialog on startup</source>
-        <translation>Pre-create the settings dialog on startup</translation>
-    </message>
-    <message>
         <source>Preload Clipboard Manager</source>
         <translation>Preload Clipboard Manager</translation>
-    </message>
-    <message>
-        <source>Initialize clipboard monitoring on startup</source>
-        <translation>Initialize clipboard monitoring on startup</translation>
     </message>
 
     <!-- Selection Info Panel -->
@@ -226,10 +198,6 @@
     <message>
         <source>Hide Panel on Drag</source>
         <translation>Hide Panel on Drag</translation>
-    </message>
-    <message>
-        <source>Hide the info panel while dragging the selection area</source>
-        <translation>Hide the info panel while dragging the selection area</translation>
     </message>
 
     <!-- Buttons -->
@@ -436,14 +404,6 @@ Replace it?</translation>
         <source>Mouse Nudge Keys</source>
         <translation>Mouse Nudge Keys</translation>
     </message>
-    <message>
-        <source>💡 Hint: Click the input box and press the desired key combination.</source>
-        <translation>💡 Hint: Click the input box and press the desired key combination.</translation>
-    </message>
-    <message>
-        <source>💡 Hint: You can use modifier keys like Ctrl, Shift, Alt.</source>
-        <translation>💡 Hint: You can use modifier keys like Ctrl, Shift, Alt.</translation>
-    </message>
     
     <!-- Long Screenshot Page -->
     <message>
@@ -589,22 +549,6 @@ Replace it?</translation>
         <source>Adds programs that crash or freeze while their controls are read.</source>
         <translation>Adds programs that crash or freeze while their controls are read.</translation>
     </message>
-    <message>
-        <source>💡 How to use:</source>
-        <translation>💡 How to use:</translation>
-    </message>
-    <message>
-        <source>1. Move cursor over window during capture</source>
-        <translation>1. Move cursor over window during capture</translation>
-    </message>
-    <message>
-        <source>2. Area will be highlighted with blue border automatically</source>
-        <translation>2. Area will be highlighted with blue border automatically</translation>
-    </message>
-    <message>
-        <source>3. Click to select that area</source>
-        <translation>3. Click to select that area</translation>
-    </message>
     
     <!-- Save Page -->
     <message>
@@ -634,10 +578,6 @@ Replace it?</translation>
     <message>
         <source>Select Screenshot Save Folder</source>
         <translation>Select Screenshot Save Folder</translation>
-    </message>
-    <message>
-        <source>Ask Every Time</source>
-        <translation>Ask Every Time</translation>
     </message>
     <message>
         <source>Custom…</source>
@@ -674,16 +614,8 @@ Replace it?</translation>
         <translation>OCR Engine</translation>
     </message>
     <message>
-        <source>Switch OCR engines here.</source>
-        <translation>Switch OCR engines here.</translation>
-    </message>
-    <message>
         <source>OCR Result Window Position</source>
         <translation>OCR Result Window Position</translation>
-    </message>
-    <message>
-        <source>Where text and formula recognition results appear.</source>
-        <translation>Where text and formula recognition results appear.</translation>
     </message>
     <message>
         <source>Capture display center</source>
@@ -737,10 +669,6 @@ Replace it?</translation>
         <source>Scale:</source>
         <translation>Scale:</translation>
     </message>
-    <message>
-        <source>💡 Supports 100+ languages: Chinese, English, Japanese, Korean, Arabic, etc.</source>
-        <translation>💡 Supports 100+ languages: Chinese, English, Japanese, Korean, Arabic, etc.</translation>
-    </message>
     
     <!-- Log Page -->
     <message>
@@ -748,24 +676,12 @@ Replace it?</translation>
         <translation>Save Logs</translation>
     </message>
     <message>
-        <source>Saves app activity logs to file.</source>
-        <translation>Saves app activity logs to file.</translation>
-    </message>
-    <message>
         <source>Log Level</source>
         <translation>Log Level</translation>
     </message>
     <message>
-        <source>Minimum log level to record</source>
-        <translation>Minimum log level to record</translation>
-    </message>
-    <message>
         <source>Retention Period</source>
         <translation>Retention Period</translation>
-    </message>
-    <message>
-        <source>Auto-delete old logs after the selected period</source>
-        <translation>Auto-delete old logs after the selected period</translation>
     </message>
     <message>
         <source>days</source>
@@ -816,14 +732,6 @@ Replace it?</translation>
     <message>
         <source>Open at Login</source>
         <translation>Open at Login</translation>
-    </message>
-    <message>
-        <source>Register in Windows startup via registry.</source>
-        <translation>Register in Windows startup via registry.</translation>
-    </message>
-    <message>
-        <source>Start automatically when you sign in to Windows.</source>
-        <translation>Start automatically when you sign in to Windows.</translation>
     </message>
     <message>
         <source>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</source>
@@ -878,10 +786,6 @@ Replace it?</translation>
         <translation>Select display language. Restart required after change.</translation>
     </message>
     <message>
-        <source>💡 Hint: Even with background startup, you can operate from system tray.</source>
-        <translation>💡 Hint: Even with background startup, you can operate from system tray.</translation>
-    </message>
-    <message>
         <source>Backup</source>
         <translation>Backup</translation>
     </message>
@@ -921,7 +825,7 @@ Replace it?</translation>
     <!-- Translation Settings Page -->
     <message>
         <source>Translation Engine</source>
-        <translation>Translation Engine</translation>
+        <translation>Default Translation Engine</translation>
     </message>
     <message>
         <source>Translation Service</source>
@@ -1046,10 +950,6 @@ Replace it?</translation>
     <message>
         <source>Close When Clicking Outside</source>
         <translation>Close When Clicking Outside</translation>
-    </message>
-    <message>
-        <source>The translation popup opened by the shortcut closes when you click outside it or switch windows</source>
-        <translation>The translation popup opened by the shortcut closes when you click outside it or switch windows</translation>
     </message>
     <message><source>Color Formats</source><translation>Color Formats</translation></message>
     <message><source>Which formats Shift cycles through on the magnifier, for C to copy.</source><translation>Which formats Shift cycles through on the magnifier, for C to copy.</translation></message>
@@ -1400,10 +1300,6 @@ Replace it?</translation>
         <translation>Block Moving and Resizing</translation>
     </message>
     <message>
-        <source>Locked images cannot be dragged, zoomed or resized.</source>
-        <translation>Locked images cannot be dragged, zoomed or resized.</translation>
-    </message>
-    <message>
         <source>Block Closing by Mouse</source>
         <translation>Block Closing by Mouse</translation>
     </message>
@@ -1496,10 +1392,6 @@ Replace it?</translation>
         <translation>Toolbar Position</translation>
     </message>
     <message>
-        <source>Where the toolbar appears when screen annotation starts.</source>
-        <translation>Where the toolbar appears when screen annotation starts.</translation>
-    </message>
-    <message>
         <source>Bottom Center of the Screen</source>
         <translation>Bottom Center of the Screen</translation>
     </message>
@@ -1578,6 +1470,10 @@ Replace it?</translation>
     <message>
         <source>Extra Body</source>
         <translation>Extra Body</translation>
+    </message>
+    <message>
+        <source>Extra Headers</source>
+        <translation>Extra Headers</translation>
     </message>
     <message>
         <source>JSON Mode</source>
@@ -1706,21 +1602,23 @@ Replace it?</translation>
     <message><source>Saving</source><translation>Saving</translation></message>
     <message><source>Save folder, formats, file names, auto-save and upload.</source><translation>Save folder, formats, file names, auto-save and upload.</translation></message>
     <message><source>Save To</source><translation>Save To</translation></message>
-    <message><source>Screenshot File Name</source><translation>Screenshot File Name</translation></message>
-    <message><source>Long Screenshot File Name</source><translation>Long Screenshot File Name</translation></message>
-    <message><source>File Name</source><translation>File Name</translation></message>
-    <message><source>GIF File Name</source><translation>GIF File Name</translation></message>
-    <message><source>MP4 File Name</source><translation>MP4 File Name</translation></message>
     <message><source>Image Format</source><translation>Image Format</translation></message>
-    <message><source>For images saved without the save window.</source><translation>For images saved without the save window.</translation></message>
+    <message><source>Auto-Save</source><translation>Auto-Save</translation></message>
+    <message><source>Regular Save</source><translation>Regular Save</translation></message>
+    <message><source>Default File Names</source><translation>Default File Names</translation></message>
+    <message><source>Save Settings</source><translation>Save Settings</translation></message>
+    <message><source>Same as Auto-Save</source><translation>Same as Auto-Save</translation></message>
+    <message><source>Open the Save Window</source><translation>Open the Save Window</translation></message>
+    <message><source>Save Directly</source><translation>Save Directly</translation></message>
+    <message><source>Clipboard Export</source><translation>Clipboard Export</translation></message>
+    <message><source>Save Window Style</source><translation>Save Window Style</translation></message>
+    <message><source>Used when saving screenshots, pins, collages and clipboard images.</source><translation>Used when saving screenshots, pins, collages and clipboard images.</translation></message>
     <message><source>Auto-save Finished Screenshots</source><translation>Auto-save Finished Screenshots</translation></message>
     <message><source>Confirmed screenshots, long screenshots, global mouse shortcut screenshots and more.</source><translation>Confirmed screenshots, long screenshots, global mouse shortcut screenshots and more.</translation></message>
     <message><source>Saves another copy without the annotations or watermark when there are any.</source><translation>Saves another copy without the annotations or watermark when there are any.</translation></message>
     <message><source>Original Suffix</source><translation>Original Suffix</translation></message>
     <message><source>Auto-save New Pins</source><translation>Auto-save New Pins</translation></message>
     <message><source>Regular pins, global mouse shortcut pins, long screenshot pins and more.</source><translation>Regular pins, global mouse shortcut pins, long screenshot pins and more.</translation></message>
-    <message><source>You choose where each time.</source><translation>You choose where each time.</translation></message>
-    <message><source>Same as Screenshots</source><translation>Same as Screenshots</translation></message>
     <message><source>Select Save Folder</source><translation>Select Save Folder</translation></message>
     <message><source>Recognition Results</source><translation>Recognition Results</translation></message>
     <message><source>Insert Variable</source><translation>Insert Variable</translation></message>
@@ -1739,10 +1637,6 @@ Replace it?</translation>
         <translation>Menu Bar</translation>
     </message>
     <message>
-        <source>Start automatically when you log in to your Mac.</source>
-        <translation>Start automatically when you log in to your Mac.</translation>
-    </message>
-    <message>
         <source>Permissions</source>
         <translation>Permissions</translation>
     </message>
@@ -1753,10 +1647,6 @@ Replace it?</translation>
     <message>
         <source>Not allowed</source>
         <translation>Not allowed</translation>
-    </message>
-    <message>
-        <source>💡 Hint: Even with background startup, you can operate from the menu bar.</source>
-        <translation>💡 Hint: Even with background startup, you can operate from the menu bar.</translation>
     </message>
     <message>
         <source>Download a model under Manage OCR Models.</source>
@@ -2778,9 +2668,9 @@ Replace it?</translation>
         <source>API key not configured</source>
         <translation>API key not configured. Configure it in Settings.</translation>
     </message>
+    <message><source>Translation settings</source><translation>Translation Settings</translation></message>
     <message><source>Open full window</source><translation>Open Full Window</translation></message>
     <message><source>No translation result</source><translation>No translation result</translation></message>
-    <message><source>Copied</source><translation>Copied</translation></message>
     <message>
         <source>%1 characters</source>
         <translation>%1 characters</translation>
@@ -2796,6 +2686,22 @@ Replace it?</translation>
     <message>
         <source>Switch target language</source>
         <translation>Switch Target Language</translation>
+    </message>
+    <message>
+        <source>Stays open when you click outside</source>
+        <translation>Stays open when you click outside</translation>
+    </message>
+    <message>
+        <source>Closes when you click outside</source>
+        <translation>Closes when you click outside</translation>
+    </message>
+    <message>
+        <source>Switch to stacked layout</source>
+        <translation>Switch to Stacked Layout</translation>
+    </message>
+    <message>
+        <source>Switch to side-by-side layout</source>
+        <translation>Switch to Side-by-Side Layout</translation>
     </message>
     <message>
         <source>Target</source>
@@ -3092,8 +2998,28 @@ Replace it?</translation>
         <translation>Add Group</translation>
     </message>
     <message>
-        <source>Filter Type</source>
-        <translation>Filter Type</translation>
+        <source>All time</source>
+        <translation>All time</translation>
+    </message>
+    <message>
+        <source>Today</source>
+        <translation>Today</translation>
+    </message>
+    <message>
+        <source>Last 7 days</source>
+        <translation>Last 7 days</translation>
+    </message>
+    <message>
+        <source>Last 30 days</source>
+        <translation>Last 30 days</translation>
+    </message>
+    <message>
+        <source>Custom range…</source>
+        <translation>Custom range…</translation>
+    </message>
+    <message>
+        <source>Time range</source>
+        <translation>Time range</translation>
     </message>
     <message>
         <source>Start date</source>
@@ -3102,10 +3028,6 @@ Replace it?</translation>
     <message>
         <source>End date</source>
         <translation>End date</translation>
-    </message>
-    <message>
-        <source>Apply time filter</source>
-        <translation>Apply time filter</translation>
     </message>
     <message>
         <source>Close filters</source>
@@ -4231,10 +4153,6 @@ Items in the group will be moved back to clipboard history.</translation>
         <translation>Enable Clipboard Manager</translation>
     </message>
     <message>
-        <source>Monitor and manage clipboard history</source>
-        <translation>Monitor and manage clipboard history</translation>
-    </message>
-    <message>
         <source>Auto Paste After Selection</source>
         <translation>Auto Paste After Selection</translation>
     </message>
@@ -4245,10 +4163,6 @@ Items in the group will be moved back to clipboard history.</translation>
     <message>
         <source>Group Bar Position</source>
         <translation>Group Bar Position</translation>
-    </message>
-    <message>
-        <source>Where the group bar sits in the clipboard window</source>
-        <translation>Where the group bar sits in the clipboard window</translation>
     </message>
     <message>
         <source>Right</source>
@@ -4279,20 +4193,8 @@ Items in the group will be moved back to clipboard history.</translation>
         <translation>Show Time</translation>
     </message>
     <message>
-        <source>Show when each item was copied</source>
-        <translation>Show when each item was copied</translation>
-    </message>
-    <message>
         <source>Max Display Lines</source>
         <translation>Max Display Lines</translation>
-    </message>
-    <message>
-        <source>Longer text wraps onto at most this many lines</source>
-        <translation>Longer text wraps onto at most this many lines</translation>
-    </message>
-    <message>
-        <source>Size of image thumbnails in the list</source>
-        <translation>Size of image thumbnails in the list</translation>
     </message>
     <message>
         <source>Hide Grouped Items from History</source>
@@ -4335,10 +4237,6 @@ Items in the group will be moved back to clipboard history.</translation>
         <translation>Move to Top After Paste</translation>
     </message>
     <message>
-        <source>A pasted item moves to the top of the history</source>
-        <translation>A pasted item moves to the top of the history</translation>
-    </message>
-    <message>
         <source>Paste with Format</source>
         <translation>Paste with Format</translation>
     </message>
@@ -4365,10 +4263,6 @@ Items in the group will be moved back to clipboard history.</translation>
     <message>
         <source>Paste Order</source>
         <translation>Paste Order</translation>
-    </message>
-    <message>
-        <source>The order the selected items are pasted in</source>
-        <translation>The order the selected items are pasted in</translation>
     </message>
     <message>
         <source>First Selected First</source>
@@ -4439,10 +4333,6 @@ Items in the group will be moved back to clipboard history.</translation>
         <translation>Clear Clipboard History</translation>
     </message>
     <message>
-        <source>Delete all clipboard history records</source>
-        <translation>Delete all clipboard history records</translation>
-    </message>
-    <message>
         <source>Clear History</source>
         <translation>Clear History</translation>
     </message>
@@ -4453,10 +4343,6 @@ Items in the group will be moved back to clipboard history.</translation>
     <message>
         <source>If PNG is available, skip storing DIB to save space</source>
         <translation>If PNG is available, skip storing DIB to save space</translation>
-    </message>
-    <message>
-        <source>💡 Hint: Set clipboard hotkey in Shortcuts settings.</source>
-        <translation>💡 Hint: Set clipboard hotkey in Shortcuts settings.</translation>
     </message>
     <message>
         <source>Confirm Clear</source>
@@ -5630,8 +5516,56 @@ You can tweak more options in Settings anytime.</translation>
         <translation>Microphone disconnected</translation>
     </message>
     <message>
+        <source>管理员程序里的按键录不到</source>
+        <translation>Keys in administrator programs can't be recorded</translation>
+    </message>
+    <message>
+        <source>录完以管理员身份重新打开本程序，就能录到</source>
+        <translation>After recording, reopen this program as administrator to record them</translation>
+    </message>
+    <message>
+        <source>录完可到设置里开启「{autostart}」下的「{admin}」</source>
+        <translation>After recording, turn on "{admin}" under "{autostart}" in Settings</translation>
+    </message>
+    <message>
         <source>麦克风无法使用</source>
         <translation>Microphone unavailable</translation>
+    </message>
+    <message>
+        <source>摄像头</source>
+        <translation>Camera</translation>
+    </message>
+    <message>
+        <source>不显示摄像头</source>
+        <translation>No camera</translation>
+    </message>
+    <message>
+        <source>没有找到摄像头</source>
+        <translation>No camera found</translation>
+    </message>
+    <message>
+        <source>按键显示</source>
+        <translation>Show keys</translation>
+    </message>
+    <message>
+        <source>不显示按键</source>
+        <translation>No keys</translation>
+    </message>
+    <message>
+        <source>只显示快捷键</source>
+        <translation>Shortcuts only</translation>
+    </message>
+    <message>
+        <source>显示全部按键，包括输入的文字</source>
+        <translation>All keys, including typed text</translation>
+    </message>
+    <message>
+        <source>圆形</source>
+        <translation>Circle</translation>
+    </message>
+    <message>
+        <source>镜像</source>
+        <translation>Mirror</translation>
     </message>
 </context>
 
@@ -5642,7 +5576,6 @@ You can tweak more options in Settings anytime.</translation>
     <message><source>暂停</source><translation>Pause</translation></message>
     <message><source>重新录制</source><translation>Re-record</translation></message>
     <message><source>复制到剪贴板</source><translation>Copy to clipboard</translation></message>
-    <message><source>另存为</source><translation>Save as</translation></message>
     <message><source>关闭</source><translation>Close</translation></message>
     <message><source>显示鼠标光标</source><translation>Show mouse cursor</translation></message>
     <message><source>关闭声音</source><translation>Turn sound off</translation></message>
@@ -5650,6 +5583,11 @@ You can tweak more options in Settings anytime.</translation>
     <message><source>视频没有声音</source><translation>The video has no sound</translation></message>
     <message><source>显示点击效果</source><translation>Show clicks</translation></message>
     <message><source>录制时没有点击</source><translation>No clicks were recorded</translation></message>
+    <message><source>按键显示</source><translation>Show keys</translation></message>
+    <message><source>没有录到按键</source><translation>No keys were recorded</translation></message>
+    <message><source>不显示按键</source><translation>No keys</translation></message>
+    <message><source>显示在下方</source><translation>At the bottom</translation></message>
+    <message><source>显示在上方</source><translation>At the top</translation></message>
     <message><source>打开文件夹</source><translation>Open folder</translation></message>
     <message><source>保存</source><translation>Save</translation></message>
     <message><source>取消保存</source><translation>Cancel saving</translation></message>
@@ -5940,10 +5878,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>Interface Theme</translation>
     </message>
     <message>
-        <source>Choose a display mode.</source>
-        <translation>Choose a display mode.</translation>
-    </message>
-    <message>
         <source>Toolbar &amp; Panel Scale</source>
         <translation>Toolbar &amp; Panel Scale</translation>
     </message>
@@ -5964,10 +5898,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>Selection Border Width</translation>
     </message>
     <message>
-        <source>Thickness of the selection outline.</source>
-        <translation>Thickness of the selection outline.</translation>
-    </message>
-    <message>
         <source>Selection Handles</source>
         <translation>Selection Handles</translation>
     </message>
@@ -5978,10 +5908,6 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Selection Handle Size</source>
         <translation>Selection Handle Size</translation>
-    </message>
-    <message>
-        <source>Size of the selection handles.</source>
-        <translation>Size of the selection handles.</translation>
     </message>
     <message>
         <source>8 handles</source>
@@ -6686,10 +6612,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>Stitching failed</translation>
     </message>
     <message>
-        <source>Long Screenshot</source>
-        <translation>Long Screenshot</translation>
-    </message>
-    <message>
         <source>Vertical</source>
         <translation>Vertical</translation>
     </message>
@@ -6752,16 +6674,20 @@ Make sure gifrecorder is installed correctly.</translation>
         <source>GIF animation (*.gif)</source>
         <translation>GIF animation (*.gif)</translation>
     </message>
+    <message>
+        <source>Save WebP</source>
+        <translation>Save WebP</translation>
+    </message>
+    <message>
+        <source>WebP animation (*.webp)</source>
+        <translation>WebP animation (*.webp)</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>
     <message>
         <source>Color Picker</source>
         <translation>Color Picker</translation>
-    </message>
-    <message>
-        <source>Used when choosing a custom color.</source>
-        <translation>Used when choosing a custom color.</translation>
     </message>
     <message>
         <source>Modern</source>
@@ -6965,6 +6891,22 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>The edited video could not be saved. The original video is unchanged.</translation>
     </message>
     <message>
+        <source>不保留这段录像？</source>
+        <translation>Discard this recording?</translation>
+    </message>
+    <message>
+        <source>录像会移到回收站。</source>
+        <translation>The recording will be moved to the Recycle Bin.</translation>
+    </message>
+    <message>
+        <source>丢弃后无法找回。</source>
+        <translation>It cannot be recovered afterwards.</translation>
+    </message>
+    <message>
+        <source>无法保存到所选位置，请换个位置再试。</source>
+        <translation>Could not save there. Please choose another location.</translation>
+    </message>
+    <message>
         <source>无法打开，请检查默认播放器或文件管理器。</source>
         <translation>Could not open the file or folder. Check your default player or file manager.</translation>
     </message>
@@ -6975,6 +6917,34 @@ Make sure gifrecorder is installed correctly.</translation>
     <message>
         <source>录制中麦克风断开过，有 {seconds} 秒没录到。</source>
         <translation>The microphone was disconnected while recording. {seconds} s of it are missing.</translation>
+    </message>
+    <message>
+        <source>摄像头无法使用</source>
+        <translation>Camera unavailable</translation>
+    </message>
+    <message>
+        <source>录制已自动停止</source>
+        <translation>Recording stopped</translation>
+    </message>
+    <message>
+        <source>存放临时文件的磁盘空间不足，已录好的部分都还在。</source>
+        <translation>The disk with the temporary files is almost full. What was recorded is kept.</translation>
+    </message>
+    <message>
+        <source>临时文件写不进磁盘，已录好的部分都还在。</source>
+        <translation>The temporary file could not be written. What was recorded is kept.</translation>
+    </message>
+    <message>
+        <source>磁盘写入太慢，跟不上录制，已录好的部分都还在。</source>
+        <translation>The disk is too slow to keep up with the recording. What was recorded is kept.</translation>
+    </message>
+    <message>
+        <source>摄像头断开过</source>
+        <translation>Camera was disconnected</translation>
+    </message>
+    <message>
+        <source>录制中摄像头断开了，之后的画面里没有摄像头。</source>
+        <translation>The camera was disconnected while recording and is missing from the picture after that.</translation>
     </message>
 </context>
 <context>
@@ -7097,6 +7067,22 @@ Make sure gifrecorder is installed correctly.</translation>
     <message>
         <source>无法打开麦克风，请重新连接或改选其他麦克风后重试。</source>
         <translation>The microphone could not be opened. Reconnect it or choose another one, then try again.</translation>
+    </message>
+    <message>
+        <source>找不到摄像头，请重新连接或改选其他摄像头后重试。</source>
+        <translation>The camera was not found. Reconnect it or choose another one, then try again.</translation>
+    </message>
+    <message>
+        <source>Windows 不允许使用摄像头。请打开 Windows 设置的「隐私和安全性 &gt; 相机」，允许桌面应用访问相机后重试。</source>
+        <translation>Windows does not allow access to the camera. In Windows Settings, open Privacy &amp; security &gt; Camera, let desktop apps access it, then try again.</translation>
+    </message>
+    <message>
+        <source>摄像头正被其他程序使用，请关闭那个程序后重试。</source>
+        <translation>Another program is using the camera. Close it and try again.</translation>
+    </message>
+    <message>
+        <source>无法打开摄像头，请重新连接或改选其他摄像头后重试。</source>
+        <translation>The camera could not be opened. Reconnect it or choose another one, then try again.</translation>
     </message>
 </context>
 <context>
@@ -7734,14 +7720,6 @@ Make sure gifrecorder is installed correctly.</translation>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <source>Save Dialog</source>
-        <translation>Save Dialog</translation>
-    </message>
-    <message>
-        <source>Used when saving a screenshot, a pin or a clipboard image.</source>
-        <translation>Used when saving a screenshot, a pin or a clipboard image.</translation>
-    </message>
-    <message>
         <source>PNG Compression</source>
         <translation>PNG Compression</translation>
     </message>
@@ -7897,8 +7875,8 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>Use Classic Dialog</translation>
     </message>
     <message>
-        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Dialog.</source>
-        <translation>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Dialog.</translation>
+        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Window Style.</source>
+        <translation>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Window Style.</translation>
     </message>
     <message>
         <source>Use classic dialog</source>
@@ -8025,10 +8003,6 @@ Replace it?</translation>
     <message>
         <source>Last Position</source>
         <translation>Last Position</translation>
-    </message>
-    <message>
-        <source>Where the clipboard window appears when it opens</source>
-        <translation>Where the clipboard window appears when it opens</translation>
     </message>
 </context>
 <!-- ========== Read Aloud Settings ========== -->
@@ -8513,10 +8487,6 @@ Replace it?</translation>
         <translation>Default Upload Target</translation>
     </message>
     <message>
-        <source>The target the upload buttons and the upload shortcut send to.</source>
-        <translation>The target the upload buttons and the upload shortcut send to.</translation>
-    </message>
-    <message>
         <source>Upload Targets</source>
         <translation>Upload Targets</translation>
     </message>
@@ -8937,6 +8907,10 @@ Replace it?</translation>
     <message>
         <source>Copy collage</source>
         <translation>Copy collage</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Save</translation>
     </message>
     <message>
         <source>Save...</source>

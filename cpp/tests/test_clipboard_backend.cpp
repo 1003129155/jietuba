@@ -622,6 +622,27 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(find_item("text", [](const ClipboardItem &item) { return item.content == "after moving"; }), 10000);
     }
 
+#ifdef Q_OS_WIN
+    // Stopping returns soon at any point, whether the watcher thread is still starting or recording.
+    void quickRestartsDoNotHang() {
+        QElapsedTimer timer;
+        for (int round = 0; round < 40; ++round) {
+            manager().start_monitoring();
+            QVERIFY(manager().is_monitoring());
+            if (round % 2) QVERIFY(ClipboardManager::set_clipboard_text(QString("round %1").arg(round)));
+            if (round % 4 == 3) QTest::qSleep(round * 4);
+            timer.start();
+            manager().stop_monitoring();
+            QVERIFY2(timer.elapsed() < 3000, qPrintable(QString::number(timer.elapsed())));
+            QVERIFY(!manager().is_monitoring());
+        }
+        // Once left running, the last start records as usual.
+        start_watching();
+        QVERIFY(ClipboardManager::set_clipboard_text("after restarts"));
+        QTRY_VERIFY_WITH_TIMEOUT(find_item("text", [](const ClipboardItem &item) { return item.content == "after restarts"; }), 10000);
+    }
+#endif
+
     void ownPastesAreNotRecordedUnlessKept() {
         const auto ids = add_texts({"left", "right"});
         start_watching();

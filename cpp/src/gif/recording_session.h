@@ -74,6 +74,8 @@ public:
     bool area_locked() const { return status_.phase != RecordingPhase::Idle && status_.phase != RecordingPhase::Finished; }
     // A file is being made: closing or quitting waits for it.
     bool making_file() const { return area_locked() && backend_->needs_file(); }
+    // Of the recording under way or finished; empty without one.
+    const QString &file() const { return file_; }
     void set_area(const QRect &area) { area_ = area; }
     // The record button: starts, cancels the countdown or stops.
     void toggle();

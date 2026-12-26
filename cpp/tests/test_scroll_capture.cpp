@@ -339,6 +339,12 @@ private slots:
         const auto restore = qScopeGuard([&] { native_ctrl(false); QCursor::setPos(original_pointer); });
         const QString folder = dir_.filePath("mouse-" + action);
         config_->set_screenshot_save_path(folder);
+        if (action == "quick_save") {
+            config_->set_screenshot_save_path(dir_.filePath("captures"));
+            config_->set_quick_save_mode("custom");
+            config_->set_quick_save_path(folder);
+        }
+        const auto restore_quick_save = qScopeGuard([this] { config_->set_quick_save_mode("auto"); });
         config_->set_app_setting("mouse_long_" + action, "ctrl+middle");
         auto *window = static_cast<MouseActionWindow *>(open(true));
         QVERIFY(window);
@@ -818,7 +824,7 @@ private slots:
         QCOMPARE(finished.count(), 1);
         const QString path = QDir(folder).filePath("long.png");
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(path), 5000);
-        QVERIFY2(suggested.startsWith(i18n_tr("Long Screenshot", "ScrollCaptureWindow") + "_"), qPrintable(suggested));
+        QVERIFY2(suggested.startsWith("long_vertical_"), qPrintable(suggested));
         QVERIFY2(QRegularExpression("_\\d{8}_\\d{6}$").match(suggested).hasMatch(), qPrintable(suggested));
         const QImage saved(path);
         // The page from the top to the last view: 300 + 300 rows.
@@ -1187,17 +1193,17 @@ private slots:
         QCursor::setPos(area_.center());
         for (int press = 0; press < 4; ++press) {
             const int before = window->screenshots;
-            emit input_hub()->key("stitch", 0xA0, true);
+            emit input_hub()->key("stitch", 0xA0, true, {});
             // Held, it does not repeat.
-            emit input_hub()->key("stitch", 0xA0, true);
-            emit input_hub()->key("stitch", 0xA0, false);
+            emit input_hub()->key("stitch", 0xA0, true, {});
+            emit input_hub()->key("stitch", 0xA0, false, {});
             QTRY_VERIFY_WITH_TIMEOUT(window->screenshots > before, 5000);
         }
         QCursor::setPos(restore);
         QCOMPARE(page_window_->left(), 4 * 60);
         // Keys of other watchers or other keys are ignored.
-        emit input_hub()->key("other", 0xA0, true);
-        emit input_hub()->key("stitch", 0x41, true);
+        emit input_hub()->key("other", 0xA0, true, {});
+        emit input_hub()->key("stitch", 0x41, true, {});
         QTest::qWait(300);
         QCOMPARE(page_window_->left(), 4 * 60);
         QTRY_VERIFY_WITH_TIMEOUT(window->toolbar->size_label->text().contains(QString::number(PAGE_W + 4 * 60)), 5000);

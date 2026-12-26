@@ -1250,7 +1250,7 @@ void SaveImageDialog::choose_directory() {
 void SaveImageDialog::switch_to_classic() {
     if (!show_confirm_dialog(this, tr_text("Use Classic Dialog"),
                              tr_text("Use the system Save As dialog for this and every later image save? "
-                                     "You can change this back in Settings > Saving > Save Dialog.")))
+                                     "You can change this back in Settings > Saving > Save Window Style.")))
         return;
     config_->set_save_dialog_style("classic");
     classic_ = true;

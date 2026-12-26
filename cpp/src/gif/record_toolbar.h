@@ -1,4 +1,5 @@
 #pragma once
+#include "gif/cameras.h"
 #include "gif/microphones.h"
 #include "tools/drawing_panel_host.h"
 #include <QColor>
@@ -12,6 +13,7 @@
 #include <optional>
 #include <vector>
 
+class QAction;
 class QDialog;
 class QHBoxLayout;
 class QLabel;
@@ -77,16 +79,25 @@ public:
     void show_video_copied();
     // While recording: how loud the microphone was since the last call (0 to 1), and whether it is connected.
     void show_microphone(double level, bool connected);
+    // That the keys typed in an administrator program are not recorded, and what helps, next to the toolbar.
+    void tell_admin_in_front();
+    // The camera over the recording area; an empty one for none.
+    void show_camera(const Camera &camera);
     const RecordingSettings &settings() const { return *settings_; }
     // Hides the toolbar and every panel.
     void hide();
     // Replaced in tests, which must not open a real microphone.
     std::function<std::vector<Microphone>()> list_microphones = connected_microphones;
+    std::function<std::vector<Camera>()> list_cameras = connected_cameras;
     std::function<void(const Microphone &, QObject *, std::function<void(const QString &, const QString &)>)> probe = probe_microphone;
 
 signals:
     void record_clicked();
     void pause_clicked();
+    // An empty one for none.
+    void camera_selected(const Camera &camera);
+    // Its shape or mirroring has changed in the settings.
+    void camera_look_changed();
     void move_requested(const QPoint &delta);
     void drag_ended();
     void close_requested();
@@ -148,6 +159,10 @@ private:
     void show_delay_menu();
     void show_audio_menu();
     void show_microphone_menu();
+    void show_camera_menu();
+    void show_keys_menu();
+    // An entry named after a device, shortened to fit.
+    QAction *add_device(QMenu *menu, const QString &name, bool checked);
     // The icon without a recording: on or off.
     void show_microphone_choice();
     void select_microphone(const Microphone &microphone);
@@ -191,6 +206,9 @@ private:
     QPushButton *microphone_btn_ = nullptr;
     // As shown on the button; falls slowly.
     double microphone_level_ = 0;
+    QPushButton *camera_btn_ = nullptr;
+    Camera camera_;
+    QPushButton *keys_btn_ = nullptr;
     QPushButton *cursor_btn_ = nullptr;
     QPushButton *undo_btn_ = nullptr;
     QPushButton *redo_btn_ = nullptr;

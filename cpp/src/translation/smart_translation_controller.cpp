@@ -1,4 +1,5 @@
 #include "translation/smart_translation_controller.h"
+#include "core/input_engine.h"
 #include "core/logger.h"
 #include "settings/tool_settings.h"
 #include "translation/translation_manager.h"
@@ -193,10 +194,10 @@ void SmartTranslationController::read_clipboard_fallback(int token) {
 
 void SmartTranslationController::send_copy_shortcut() {
 #ifdef Q_OS_WIN
-    keybd_event(VK_CONTROL, 0, 0, 0);
-    keybd_event(VK_INSERT, 0, 0, 0);
-    keybd_event(VK_INSERT, 0, KEYEVENTF_KEYUP, 0);
-    keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0);
+    keybd_event(VK_CONTROL, 0, 0, input::OWN_KEYS);
+    keybd_event(VK_INSERT, 0, 0, input::OWN_KEYS);
+    keybd_event(VK_INSERT, 0, KEYEVENTF_KEYUP, input::OWN_KEYS);
+    keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, input::OWN_KEYS);
 #endif
 }
 

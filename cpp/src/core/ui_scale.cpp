@@ -110,6 +110,19 @@ int widget_scaled(const QWidget *widget, double base) {
     }
     return scaled_pixel(base, factor);
 }
+std::optional<QSize> parse_size(const QString &text) {
+    const auto parts = text.split(',');
+    if (parts.size() != 2) return std::nullopt;
+    bool ok_width = false, ok_height = false;
+    const int width = parts[0].trimmed().toInt(&ok_width), height = parts[1].trimmed().toInt(&ok_height);
+    if (!ok_width || !ok_height || width <= 0 || height <= 0) return std::nullopt;
+    return QSize(width, height);
+}
+QString format_size(const QSize &size) { return QString("%1,%2").arg(size.width()).arg(size.height()); }
+QSize unscaled_dialog_size(const QSize &size) {
+    const double factor = get_dialog_scale().factor();
+    return {static_cast<int>(std::lround(size.width() / factor)), static_cast<int>(std::lround(size.height() / factor))};
+}
 void scale_dialog_font(QWidget &widget) {
     const auto factor = get_dialog_scale().factor();
     if (factor == 1) return;

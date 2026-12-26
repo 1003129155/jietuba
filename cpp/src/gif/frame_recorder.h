@@ -1,5 +1,6 @@
 #pragma once
 #include "gif/cursor_tracker.h"
+#include "gif/key_tracker.h"
 #include <QObject>
 #include <QRect>
 #include <QTimer>
@@ -49,6 +50,9 @@ public:
     std::pair<int, int> rec_size() const { return {rec_width_, rec_height_}; }
     void set_rect(const QRect &rect) { rect_ = rect; }
     void set_fps(int fps);
+    // Which pressed keys the next recording takes down.
+    void set_keys(KeyDisplay keys) { wanted_keys_ = keys; }
+    KeyTracker &key_tracker() { return key_tracker_; }
     // When the recording window opens or recording restarts: prepares the capture thread
     // in the background so the first frame comes at once. Each display allows one
     // duplication, so the capture session is lent first and given back in release(),
@@ -72,13 +76,12 @@ public:
     void reset();
     // Takes a store as a finished recording, without capturing the screen.
     void load_for_test(std::shared_ptr<gifrecorder::FrameStore> store);
-    int max_duration_s = 60;
 signals:
     // Recorded so far, without pauses.
     void progress(double seconds);
     // "IDLE" / "RECORDING" / ...
     void state_changed(const QString &state);
-    // The maximum duration was reached; stopping follows.
+    // The store takes no more frames, for the reason in its trouble(); stopping follows.
     void limit_reached();
     void stop_finished();
 private:
@@ -102,6 +105,8 @@ private:
     int rec_width_ = 0;
     int rec_height_ = 0;
     CursorTracker cursor_tracker_;
+    KeyDisplay wanted_keys_ = KeyDisplay::Off;
+    KeyTracker key_tracker_;
     int reported_ms_ = 0;
 };
 }

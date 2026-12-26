@@ -290,6 +290,34 @@ private slots:
         QCOMPARE(selection(view), QRectF(80, 10, 40, 50));
         QTRY_COMPARE_WITH_TIMEOUT(selection(view), QRectF(180, 10, 40, 50), 1000);
     }
+    void picturesAreNotLookedInto() {
+        CursorRestore restore;
+        CanvasScene scene(image(), QRectF(0, 0, 400, 300));
+        CanvasView view(&scene);
+        std::atomic<int> looks = 0;
+        setup_view(view, [&looks](quintptr, int x, int, bool) {
+            ++looks;
+            return Elements{{{x - 20, 10, x + 20, 60}, 0}};
+        });
+        view.window_finder->windows.insert(view.window_finder->windows.begin(), {200, {50, 20, 250, 120}, {}, true});
+        const auto wheel = [&view](const QPoint &at, int delta) {
+            QWheelEvent event(QPointF(at), QPointF(view.viewport()->mapToGlobal(at)), {}, QPoint(0, delta), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QApplication::sendEvent(view.viewport(), &event);
+        };
+        QCursor::setPos(100, 60);
+        QVERIFY(view.prepare_initial_selection());
+        hover(view, QPointF(100, 60));
+        QCOMPARE(selection(view), QRectF(50, 20, 200, 100));
+        wheel(view.mapFromScene(QPointF(100, 60)), 120);
+        QCOMPARE(selection(view), QRectF(0, 0, 400, 300));
+        wheel(view.mapFromScene(QPointF(100, 60)), -120);
+        QCOMPARE(selection(view), QRectF(50, 20, 200, 100));
+        QTest::qWait(100);
+        QCOMPARE(looks.load(), 0);
+        // The window beside it still is.
+        hover(view, QPointF(280, 30));
+        QTRY_COMPARE_WITH_TIMEOUT(selection(view), QRectF(260, 10, 40, 50), 1000);
+    }
     void slowLookupFallsBackToTheWindowAfterTheHold() {
         CursorRestore restore;
         CanvasScene scene(image(), QRectF(0, 0, 400, 300));

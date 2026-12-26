@@ -104,6 +104,14 @@ private slots:
         settings.set_fps(10);
         QCOMPARE(config_->get_gif_fps(), 10);
         QCOMPARE(config_->get_video_record_fps(), 37);
+        // A WebP is recorded like a GIF.
+        settings.set_format(RecordingFormat::WebP);
+        QCOMPARE(config_->get_recording_format(), QString("webp"));
+        QVERIFY(!settings.is_mp4());
+        QCOMPARE(settings.fps(), 10);
+        QCOMPARE(RecordingSettings().format(), RecordingFormat::WebP);
+        config_->set_recording_format("avi");
+        QCOMPARE(RecordingSettings().format(), RecordingFormat::Gif);
         // The settings window owns hardware encoding.
         config_->set_video_record_hardware(false);
         QVERIFY(!settings.video().hardware);
@@ -176,7 +184,7 @@ private slots:
         QCOMPARE(f.phase(), RecordingPhase::Preparing);
     }
 
-    void theTimeLimitStopsOnce() {
+    void theLimitStopsOnce() {
         Fixture f;
         f.session.toggle();
         emit f.gif->started();
@@ -219,6 +227,8 @@ private slots:
         QVERIFY(!f.session.making_file());
         f.session.reset();
         QCOMPARE(f.session.status().file, QString());
+        // Closing now must not throw the finished recording away.
+        QCOMPARE(f.session.file(), QString());
     }
 
     void aCaptureThatDoesNotComeBackIsReported() {
@@ -261,6 +271,17 @@ private slots:
         QCOMPARE(f.gif->prepared, 2);
         f.session.toggle();
         QCOMPARE(f.gif->starts.size(), 1);
+    }
+
+    void changingBetweenGifAndWebpKeepsTheCapture() {
+        Fixture f;
+        f.session.settings().set_format(RecordingFormat::WebP);
+        QCOMPARE(f.gif->prepared, 1);
+        QCOMPARE(f.gif->released, 0);
+        QVERIFY(!f.session.status().waiting);
+        f.session.toggle();
+        QCOMPARE(f.gif->starts.size(), 1);
+        QCOMPARE(f.files.size(), 0);
     }
 
     void aFailureReturnsToTheStart_data() {
@@ -335,6 +356,7 @@ private slots:
         if (recording) emit f.mp4->started();
         QVERIFY(!f.session.close());
         QVERIFY(!f.session.close());
+        QCOMPARE(f.session.file(), QString("clip.mp4"));
         QCOMPARE(f.phase(), RecordingPhase::Stopping);
         QCOMPARE(f.mp4->stops, 1);
         QCOMPARE(f.closed.size(), 0);

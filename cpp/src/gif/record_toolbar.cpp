@@ -1,11 +1,14 @@
 #include "gif/record_toolbar.h"
+#include "core/elevation.h"
 #include "core/i18n.h"
+#include "core/input_hub.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
 #include "core/theme.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
 #include "gif/_widgets.h"
+#include "gif/key_tracker.h"
 #include "gif/microphones.h"
 #include "gif/recording_session.h"
 #include "gif/recording_settings.h"
@@ -15,6 +18,7 @@
 #include "ui/base_settings_panel.h"
 #include "ui/dialogs.h"
 #include "ui/fluent_lite/fluent_lite.h"
+#include "ui/toast.h"
 #include "tools/number_settings_panel.h"
 #include "tools/paint_settings_panel.h"
 #include "tools/shape_settings_panel.h"
@@ -32,6 +36,7 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QSlider>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QWidgetAction>
 #include <algorithm>
@@ -100,6 +105,8 @@ private:
 
 // The unchanged volume is in the middle of the slider: 5% a step below it, 15% above.
 constexpr int VOLUME_MIDDLE = 20;
+// How long the notice about administrator programs stays, in milliseconds.
+constexpr int ADMIN_NOTICE_MS = 3000;
 int volume_at(int step) { return step <= VOLUME_MIDDLE ? step * 5 : 100 + (step - VOLUME_MIDDLE) * 15; }
 int step_of(int volume) { return volume <= 100 ? qRound(volume / 5.0) : VOLUME_MIDDLE + qRound((volume - 100) / 15.0); }
 
@@ -267,7 +274,8 @@ void RecordToolbar::build_ui() {
 
     // ── Left: recording control ──
     // In the order of RecordingFormat.
-    mode_btn_ = new ClickMenuButton({{"GIF", static_cast<int>(RecordingFormat::Gif)}, {"MP4", static_cast<int>(RecordingFormat::Mp4)}}, static_cast<int>(settings_->format()));
+    mode_btn_ = new ClickMenuButton({{"GIF", static_cast<int>(RecordingFormat::Gif)}, {"WebP", static_cast<int>(RecordingFormat::WebP)}, {"MP4", static_cast<int>(RecordingFormat::Mp4)}},
+                                    static_cast<int>(settings_->format()));
     mode_btn_->setToolTip(tr_text("录制格式"));
     connect(mode_btn_, &ClickMenuButton::option_selected, this, [this](const QVariant &value) { settings_->set_format(static_cast<RecordingFormat>(value.toInt())); });
     layout->addWidget(mode_btn_);
@@ -313,6 +321,17 @@ void RecordToolbar::build_ui() {
     microphone_btn_->setToolTip(tr_text("录制麦克风"));
     connect(microphone_btn_, &QPushButton::clicked, this, &RecordToolbar::show_microphone_menu);
     layout->addWidget(microphone_btn_);
+    camera_btn_ = new QPushButton;
+    camera_btn_->setToolTip(tr_text("摄像头"));
+    set_button_icon(camera_btn_, QString::fromUtf8("摄像头关闭.svg"));
+    camera_btn_->setVisible(CAMERA_SUPPORTED);
+    connect(camera_btn_, &QPushButton::clicked, this, &RecordToolbar::show_camera_menu);
+    layout->addWidget(camera_btn_);
+    keys_btn_ = new QPushButton;
+    keys_btn_->setToolTip(tr_text("按键显示"));
+    keys_btn_->setVisible(KEY_DISPLAY_SUPPORTED);
+    connect(keys_btn_, &QPushButton::clicked, this, &RecordToolbar::show_keys_menu);
+    layout->addWidget(keys_btn_);
     cursor_btn_ = new QPushButton;
     cursor_btn_->setCheckable(true);
     set_button_icon(cursor_btn_, QString::fromUtf8("鼠标指针.svg"));
@@ -673,6 +692,9 @@ void RecordToolbar::show_session(const RecordingStatus &status) {
         microphone_level_ = 0;
         show_microphone_choice();
     }
+    // It is a window in the picture, so it can come and go while recording.
+    camera_btn_->setEnabled(editable || running);
+    keys_btn_->setEnabled(editable);
     cursor_btn_->setEnabled(editable);
     record_btn_->setEnabled(editable || running || phase == RecordingPhase::Countdown);
     set_button_icon(record_btn_, QString::fromUtf8(idle ? "开始录制.svg" : "结束录制.svg"));
@@ -785,6 +807,14 @@ void RecordToolbar::show_audio_menu() {
     popup_options(menu, audio_btn_);
 }
 
+QAction *RecordToolbar::add_device(QMenu *menu, const QString &name, bool checked) {
+    auto *action = menu->addAction(QFontMetrics(font()).elidedText(name, Qt::ElideMiddle, scaled(MAX_NAME_WIDTH)).replace('&', "&&"));
+    action->setToolTip(name);
+    action->setCheckable(true);
+    action->setChecked(checked);
+    return action;
+}
+
 void RecordToolbar::show_microphone_menu() {
     if (!microphone_btn_->isEnabled() || !settings_->is_mp4()) return;
     auto *menu = new QMenu(this);
@@ -799,11 +829,7 @@ void RecordToolbar::show_microphone_menu() {
         else microphones.push_back({chosen.microphone, chosen.microphone_name});
     }
     const auto add = [&](const Microphone &one, const QString &text) {
-        auto *action = menu->addAction(QFontMetrics(font()).elidedText(text, Qt::ElideMiddle, scaled(MAX_NAME_WIDTH)).replace('&', "&&"));
-        action->setToolTip(text);
-        action->setCheckable(true);
-        action->setChecked(is_chosen(one));
-        connect(action, &QAction::triggered, this, [this, one] { select_microphone(one); });
+        connect(add_device(menu, text, is_chosen(one)), &QAction::triggered, this, [this, one] { select_microphone(one); });
     };
     add({}, tr_text("不录麦克风"));
     add({"default", {}}, tr_text("跟随系统默认"));
@@ -830,6 +856,53 @@ void RecordToolbar::select_microphone(const Microphone &microphone) {
     });
 }
 
+void RecordToolbar::show_camera_menu() {
+    if (!camera_btn_->isEnabled()) return;
+    auto *menu = new QMenu(this);
+    menu->setToolTipsVisible(true);
+    const auto add = [&](const Camera &one, const QString &text) {
+        connect(add_device(menu, text, one.id == camera_.id), &QAction::triggered, this, [this, one] { emit camera_selected(one); });
+    };
+    add({}, tr_text("不显示摄像头"));
+    const auto cameras = list_cameras();
+    for (const auto &one : cameras) add(one, one.name);
+    if (cameras.empty()) menu->addAction(tr_text("没有找到摄像头"))->setEnabled(false);
+    menu->addSeparator();
+    const auto add_look = [&](const char *text, bool checked, std::function<void()> chosen) {
+        auto *action = menu->addAction(tr_text(text));
+        action->setCheckable(true);
+        action->setChecked(checked);
+        connect(action, &QAction::triggered, this, [this, chosen = std::move(chosen)] {
+            chosen();
+            emit camera_look_changed();
+        });
+    };
+    const bool circle = config_->get_camera_circle(), mirror = config_->get_camera_mirror();
+    add_look("圆形", circle, [this] { config_->set_camera_circle(true); });
+    add_look("矩形", !circle, [this] { config_->set_camera_circle(false); });
+    menu->addSeparator();
+    add_look("镜像", mirror, [this, mirror] { config_->set_camera_mirror(!mirror); });
+    popup_options(menu, camera_btn_);
+}
+
+void RecordToolbar::show_keys_menu() {
+    auto *menu = new QMenu(this);
+    const std::pair<const char *, KeyDisplay> choices[] = {
+        {"不显示按键", KeyDisplay::Off}, {"只显示快捷键", KeyDisplay::Shortcuts}, {"显示全部按键，包括输入的文字", KeyDisplay::All}};
+    for (const auto &[text, keys] : choices) {
+        auto *action = menu->addAction(tr_text(text));
+        action->setCheckable(true);
+        action->setChecked(keys == settings_->keys());
+        connect(action, &QAction::triggered, settings_, [this, keys = keys] { settings_->set_keys(keys); });
+    }
+    popup_options(menu, keys_btn_);
+}
+
+void RecordToolbar::show_camera(const Camera &camera) {
+    camera_ = camera;
+    set_button_icon(camera_btn_, QString::fromUtf8(camera.id.isEmpty() ? "摄像头关闭.svg" : "摄像头.svg"));
+}
+
 void RecordToolbar::show_microphone_choice() {
     set_button_icon(microphone_btn_, QString::fromUtf8(settings_->video().microphone.isEmpty() ? "麦克风关闭.svg" : "麦克风.svg"));
     microphone_btn_->setToolTip(tr_text("录制麦克风"));
@@ -848,6 +921,28 @@ void RecordToolbar::show_microphone(double level, bool connected) {
     const double decibels = 20 * std::log10(std::max(level, 1e-6));
     microphone_level_ = std::max(std::clamp((decibels + 50) / 45, 0.0, 1.0), microphone_level_ * 0.7);
     microphone_btn_->setIcon(microphone_icon(microphone_level_, size));
+}
+
+void RecordToolbar::tell_admin_in_front() {
+    if (!timing_) return;
+    // Named as in the settings, which offer it to accounts that can elevate.
+    const QString help = elevation::elevation_state() == elevation::STANDARD
+                             ? tr_text("录完以管理员身份重新打开本程序，就能录到")
+                             : tr_text("录完可到设置里开启「{autostart}」下的「{admin}」")
+                                   .replace("{autostart}", i18n_tr("Launch on Startup", "SettingsDialog"))
+                                   .replace("{admin}", i18n_tr("Run as Administrator", "SettingsDialog"));
+    const QString what = tr_text("管理员程序里的按键录不到");
+    auto *notice = new Toast(what);
+    notice->set_lines({what, help});
+    const auto *on = screen();
+    const QRect area = on->geometry(), bar = geometry();
+    const int above = bar.top() - scaled(4) - notice->height(), below = bar.bottom() + scaled(4);
+    // Away from the recorded area if there is room.
+    const bool under = toolbar_below_record_rect_ ? below + notice->height() <= area.bottom() : above < area.top();
+    notice->move(std::clamp(bar.center().x() - notice->width() / 2, area.left(), std::max(area.left(), area.right() - notice->width())), under ? below : above);
+    track_capture_exclusion(notice);
+    // It is not about something the user has just done, so it stays longer than other toasts.
+    QTimer::singleShot(ADMIN_NOTICE_MS - Toast::HOLD_MS, notice, qOverload<>(&Toast::finish));
 }
 
 void RecordToolbar::show_video_copied() { result_buttons_[2]->setText(tr_text("已复制")); }
@@ -875,6 +970,7 @@ void RecordToolbar::refresh_recording_options() {
     audio_btn_->setVisible(mp4);
     microphone_btn_->setVisible(mp4 && MICROPHONE_SUPPORTED);
     cursor_btn_->setChecked(settings_->cursor());
+    set_button_icon(keys_btn_, QString::fromUtf8(settings_->keys() == KeyDisplay::Off ? "按键关闭.svg" : "按键.svg"));
     set_button_icon(audio_btn_, QString::fromUtf8(video.system_audio ? "录制声音.svg" : "录制静音.svg"));
     show_microphone_choice();
     fit_contents();

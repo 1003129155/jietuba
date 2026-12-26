@@ -1,6 +1,5 @@
 #include "gif/click_effects.h"
 #include "gif/cursor_overlay.h"
-#include <QPainter>
 #include <algorithm>
 
 namespace jietuba {
@@ -8,7 +7,6 @@ namespace {
 // Milliseconds a picture of the burst lasts, and a wheel turn's arrows.
 constexpr int BURST_MS = 40;
 constexpr int ARROWS_MS = 150;
-constexpr qint64 TICKS_PER_MS = 10000;
 // Images: the left button's burst, the right button's, then the arrows.
 constexpr int ARROWS_UP = 2 * BURST_FRAMES;
 
@@ -17,14 +15,14 @@ QImage to_image(const gifrecorder::Sprite &sprite) {
 }
 
 // Ends whatever still runs at time.
-void cut_at(std::vector<VideoMark> &marks, qint64 time) {
+void cut_at(std::vector<PictureMark> &marks, qint64 time) {
     while (!marks.empty() && marks.back().start >= time) marks.pop_back();
     if (!marks.empty()) marks.back().end = std::min(marks.back().end, time);
 }
 }
 
-ClickEffects click_effects(const std::vector<CursorSample> &samples) {
-    ClickEffects effects;
+PictureMarks click_effects(const std::vector<CursorSample> &samples) {
+    PictureMarks effects;
     const auto sprites = rasterize_cursor_sprites();
     for (const auto *burst : {sprites.burst_left, sprites.burst_right})
         for (int i = 0; i < BURST_FRAMES; ++i) effects.images.push_back(to_image(burst[i]));
@@ -33,7 +31,7 @@ ClickEffects click_effects(const std::vector<CursorSample> &samples) {
     const auto &images = effects.images;
 
     // Times in milliseconds until the end.
-    std::vector<VideoMark> bursts, arrows;
+    std::vector<PictureMark> bursts, arrows;
     int held = 0;
     qint64 pressed_at = 0;
     for (const auto &[time, cursor] : samples) {
@@ -75,36 +73,5 @@ ClickEffects click_effects(const std::vector<CursorSample> &samples) {
         mark.end *= TICKS_PER_MS;
     }
     return effects;
-}
-
-ClickOverlay::ClickOverlay(ClickEffects effects) : effects_(std::move(effects)) { make_see_through_layer(*this); }
-
-void ClickOverlay::set_time(qint64 time) {
-    time_ = time;
-    refresh();
-}
-
-void ClickOverlay::set_shown(bool shown) {
-    shown_ = shown;
-    refresh();
-}
-
-void ClickOverlay::refresh() {
-    std::vector<VideoMark> current;
-    if (shown_) {
-        for (const auto &mark : effects_.marks) {
-            if (mark.start > time_) break;
-            if (time_ < mark.end) current.push_back(mark);
-        }
-    }
-    const auto same = [](const VideoMark &a, const VideoMark &b) { return a.image == b.image && a.position == b.position; };
-    if (std::equal(current.begin(), current.end(), current_.begin(), current_.end(), same)) return;
-    current_ = std::move(current);
-    update();
-}
-
-void ClickOverlay::paintEvent(QPaintEvent *) {
-    QPainter painter(this);
-    for (const auto &mark : current_) painter.drawImage(mark.position, effects_.images[static_cast<size_t>(mark.image)]);
 }
 }

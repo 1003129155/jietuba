@@ -170,12 +170,15 @@ void GroupBar::refresh_buttons() {
     group_buttons_layout->addSpacing(scaled(8));
 
     if (!hidden_groups.isEmpty()) {
-        auto *overflow_btn = new QPushButton(QString::fromUtf8("···"));
-        overflow_btn->setFixedSize(scaled(BUTTON), scaled(28));
+        auto *overflow_btn = new QPushButton;
+        overflow_btn->setObjectName("group_overflow");
+        overflow_btn->setIcon(tinted_icon(ResourceManager::get_icon_path("collage_more.svg"), current_theme_.colors.text_secondary));
+        overflow_btn->setIconSize(QSize(scaled(18), scaled(18)));
+        overflow_btn->setFixedSize(is_top ? scaled(BUTTON) : scaled(BAR) - 1, scaled(28));
         overflow_btn->setCursor(Qt::PointingHandCursor);
         overflow_btn->setFocusPolicy(Qt::NoFocus);
         overflow_btn->setToolTip(tr_text("More groups ({n})").replace("{n}", QString::number(hidden_groups.size())));
-        overflow_btn->setStyleSheet(overflow_btn_style());
+        overflow_btn->setStyleSheet(icon_btn_style());
         connect(overflow_btn, &QPushButton::clicked, this, [this, hidden = hidden_groups] { show_overflow_group_menu(hidden); });
         group_buttons_layout->addWidget(overflow_btn);
     }
@@ -376,27 +379,6 @@ QString GroupBar::sidebar_btn_style() const {
         .arg(scaled(4))
         .arg(scaled(8))
         .arg(scaled(12));
-}
-
-QString GroupBar::overflow_btn_style() const {
-    const auto &theme = current_theme_.colors;
-    return QString(R"(
-            QPushButton {
-                background: transparent;
-                color: %1;
-                border: none;
-                font-size: %2px;
-                font-weight: 600;
-                padding: 0px;
-                letter-spacing: 1px;
-            }
-            QPushButton:hover {
-                color: %3;
-            }
-        )")
-        .arg(theme.text_tertiary)
-        .arg(scaled(24))
-        .arg(theme.text_primary);
 }
 
 QString GroupBar::menu_style() const { return ThemeStyleGenerator(current_theme_).generate_menu_style(); }

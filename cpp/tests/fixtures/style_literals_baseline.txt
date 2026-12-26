@@ -15,7 +15,7 @@
 13 app/welcome/demo_paint.cpp
 2 app/welcome/page1_welcome.cpp
 8 app/welcome/page6_finish.cpp
-4 app/welcome/page_hotkeys.cpp
+2 app/welcome/page_hotkeys.cpp
 2 app/welcome/page_mouse_shortcuts.cpp
 3 app/welcome/page_permissions.cpp
 1 app/welcome/page_storage.cpp
@@ -31,7 +31,7 @@
 8 canvas/magnifier.h
 4 clipboard/ui/forms/image_content_form.cpp
 1 clipboard/ui/panels/setting_panel.cpp
-11 clipboard/ui/theme/theme_styles.cpp
+9 clipboard/ui/theme/theme_styles.cpp
 3 clipboard/ui/widgets/item_delegate.cpp
 8 clipboard/ui/widgets/preview_popup.cpp
 5 clipboard/ui/widgets/selection_bar.cpp
@@ -67,7 +67,6 @@
 1 tools/toolbar.h
 2 tools/watermark_settings_panel.cpp
 3 translation/overlay_translation.cpp
-2 translation/translation_dialog.cpp
 15 ui/base_settings_panel.cpp
 17 ui/base_settings_panel.h
 6 ui/color_picker_button.cpp

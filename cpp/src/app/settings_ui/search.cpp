@@ -148,7 +148,10 @@ void visit(QWidget *child, const SettingsSearchEntry &page_entry, const QString 
     } else if (auto *card = qobject_cast<SettingCard *>(child)) {
         QWidget *shown = stand_in(card);
         const bool ruled_out = shown && !card->isVisibleTo(shown->parentWidget());
-        add_entry(out, page_entry, Kind::Item, label_text(card->titleLabel), label_text(card->contentLabel), {page_entry.title, group, tab},
+        // Rows under different headers of a group may share a title.
+        const auto *header = qobject_cast<SettingCard *>(shown);
+        add_entry(out, page_entry, Kind::Item, label_text(card->titleLabel), label_text(card->contentLabel),
+                  {page_entry.title, group, tab, header ? label_text(header->titleLabel) : QString()},
                   ruled_out ? shown : card, combo_options(card->controlContainer));
     } else if (auto *title = qobject_cast<QLabel *>(child->property(ROW_TITLE).value<QObject *>())) {
         add_entry(out, page_entry, Kind::Item, label_text(title), label_text(qobject_cast<QLabel *>(child->property(ROW_DESCRIPTION).value<QObject *>())),

@@ -34,9 +34,8 @@ public:
     QString generate_filter_toggle_btn_style() const;
     QString generate_time_filter_date_edit_style() const;
     QString generate_time_filter_calendar_style() const;
-    QString generate_time_filter_action_btn_style(bool primary = false) const;
-    QString generate_time_filter_close_btn_style() const;
-    QString generate_time_filter_type_btn_style() const;
+    // The ground of the period button, which draws the rest itself.
+    QString generate_time_filter_button_style() const;
     QString generate_menu_btn_style() const;
     // The lines between the list and the bars around it.
     QString divider_color() const;

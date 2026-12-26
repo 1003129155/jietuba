@@ -1,15 +1,20 @@
+#include "core/constants.h"
+#include "core/elevation.h"
 #include "core/i18n.h"
+#include "gif/key_tracker.h"
 #include "gif/record_toolbar.h"
 #include "gif/recording_session.h"
 #include "gif/recording_settings.h"
 #include "gif/video_recorder.h"
 #include "settings/tool_settings.h"
+#include "ui/toast.h"
 #include <QApplication>
 #include <QDialog>
 #include <QFile>
 #include <QLabel>
 #include <QMenu>
 #include <QPushButton>
+#include <QScreen>
 #include <QSignalSpy>
 #include <QSlider>
 #include <QTemporaryDir>
@@ -70,6 +75,12 @@ struct Fixture {
     QStringList probed;
     Failed failed;
 };
+
+Toast *notice() {
+    for (auto *window : QApplication::topLevelWidgets())
+        if (auto *toast = qobject_cast<Toast *>(window); toast && toast->isVisible()) return toast;
+    return nullptr;
+}
 }
 
 class RecordToolbarTest : public QObject {
@@ -219,6 +230,30 @@ private slots:
         QVERIFY(!test.button("录制麦克风")->isVisible());
     }
 
+    void theFormatIsChosenFromTheMenu() {
+        Fixture test;
+        auto *format = test.button("录制格式");
+        const auto choose = [&](const QString &text) {
+            auto *menu = test.open("录制格式");
+            QStringList offered;
+            for (auto *action : menu->actions()) offered << action->text();
+            for (auto *action : menu->actions())
+                if (action->text() == text) action->trigger();
+            menu->close();
+            return offered;
+        };
+        QCOMPARE(format->text(), "MP4");
+        QCOMPARE(choose("WebP"), (QStringList{"GIF", "WebP", "MP4"}));
+        QCOMPARE(format->text(), "WebP");
+        QVERIFY(format->width() >= format->sizeHint().width());
+        // Like a GIF: without sound and the choices of a video.
+        for (const char *tip : {"画质", "录制系统声音", "录制麦克风"}) QVERIFY2(!test.button(tip)->isVisible(), tip);
+        RecordToolbar next;
+        QCOMPARE(next.settings().format(), RecordingFormat::WebP);
+        for (const auto *button : next.findChildren<QPushButton *>())
+            if (button->toolTip() == u("录制格式")) QCOMPARE(button->text(), "WebP");
+    }
+
     void damagedVolumesFallBackAlone() {
         auto *config = get_tool_settings_manager();
         RecordingOptions().save_to_config(config);
@@ -257,6 +292,143 @@ private slots:
     }
 
     // Needs real fonts, so it runs on the desktop.
+    // The camera is off in every new window, and can come and go while recording.
+    void aCameraIsChosenFromTheMenu() {
+        get_tool_settings_manager()->set_camera_circle(true);
+        get_tool_settings_manager()->set_camera_mirror(false);
+        Fixture test;
+        QList<Camera> chosen;
+        connect(test.toolbar.get(), &RecordToolbar::camera_selected, this, [&](const Camera &camera) {
+            chosen << camera;
+            test.toolbar->show_camera(camera);
+        });
+        QSignalSpy looks(test.toolbar.get(), &RecordToolbar::camera_look_changed);
+        test.toolbar->list_cameras = [] { return std::vector<Camera>{{"cam-1", "Desk (USB & Co)"}, {"cam-2", "Lid"}}; };
+        const auto off = test.icon("摄像头");
+        auto *menu = test.open("摄像头");
+        QVERIFY(menu);
+        QCOMPARE(Fixture::checked(menu), (QStringList{u("不显示摄像头"), u("圆形")}));
+        Fixture::entry(menu, "Desk (USB & Co)")->trigger();
+        menu->close();
+        QCOMPARE(chosen.size(), 1);
+        QCOMPARE(chosen.last().id, "cam-1");
+        QVERIFY(test.icon("摄像头") != off);
+
+        test.record(RecordingPhase::Preparing);
+        QVERIFY(!test.button("摄像头")->isEnabled());
+        test.record(RecordingPhase::Recording);
+        menu = test.open("摄像头");
+        QCOMPARE(Fixture::checked(menu), (QStringList{"Desk (USB & Co)", u("圆形")}));
+        Fixture::entry(menu, u("矩形"))->trigger();
+        menu->close();
+        menu = test.open("摄像头");
+        Fixture::entry(menu, u("镜像"))->trigger();
+        menu->close();
+        QCOMPARE(looks.size(), 2);
+        menu = test.open("摄像头");
+        QCOMPARE(Fixture::checked(menu), (QStringList{"Desk (USB & Co)", u("矩形"), u("镜像")}));
+        Fixture::entry(menu, u("不显示摄像头"))->trigger();
+        menu->close();
+        QVERIFY(chosen.last().id.isEmpty());
+        QCOMPARE(test.icon("摄像头"), off);
+
+        test.record(RecordingPhase::Idle);
+        test.toolbar->list_cameras = [] { return std::vector<Camera>(); };
+        menu = test.open("摄像头");
+        QVERIFY(!Fixture::entry(menu, u("没有找到摄像头"))->isEnabled());
+        menu->close();
+    }
+
+    // Off until chosen, for both formats; a recording keeps the choice it began with.
+    void theKeysToShowAreChosenFromTheMenu() {
+        Fixture test;
+        QCOMPARE(test.toolbar->settings().keys(), KeyDisplay::Off);
+        const auto off = test.icon("按键显示");
+        auto *menu = test.open("按键显示");
+        QVERIFY(menu);
+        QCOMPARE(Fixture::checked(menu), QStringList{u("不显示按键")});
+        Fixture::entry(menu, u("只显示快捷键"))->trigger();
+        menu->close();
+        QCOMPARE(test.toolbar->settings().keys(), KeyDisplay::Shortcuts);
+        QVERIFY(test.icon("按键显示") != off);
+        test.record(RecordingPhase::Recording);
+        QVERIFY(!test.button("按键显示")->isEnabled());
+        test.record(RecordingPhase::Idle);
+
+        get_tool_settings_manager()->set_recording_format("gif");
+        RecordToolbar next;
+        QCOMPARE(next.settings().keys(), KeyDisplay::Shortcuts);
+        for (auto *button : next.findChildren<QPushButton *>())
+            if (button->toolTip() == u("按键显示")) QVERIFY(!button->isHidden());
+        menu = test.open("按键显示");
+        QCOMPARE(Fixture::checked(menu), QStringList{u("只显示快捷键")});
+        Fixture::entry(menu, u("显示全部按键，包括输入的文字"))->trigger();
+        menu->close();
+        QCOMPARE(RecordingSettings().keys(), KeyDisplay::All);
+        get_tool_settings_manager()->set_recording_keys("something else");
+        QCOMPARE(RecordingSettings().keys(), KeyDisplay::Off);
+    }
+
+    void administratorProgramsAreToldOfNextToTheToolbar() {
+        Fixture test;
+        test.toolbar->tell_admin_in_front();
+        QVERIFY(!notice());
+        test.record(RecordingPhase::Recording);
+        for (const bool below : {true, false}) {
+            const QRect area = test.toolbar->screen()->geometry();
+            test.toolbar->move(area.center() - test.toolbar->rect().center());
+            test.toolbar->set_toolbar_side(below);
+            test.toolbar->tell_admin_in_front();
+            std::unique_ptr<Toast> shown(notice());
+            QVERIFY(shown);
+            QVERIFY(shown->label->text().startsWith(u("管理员程序里的按键录不到\n")));
+            QVERIFY(below ? shown->y() > test.toolbar->geometry().bottom() : shown->geometry().bottom() < test.toolbar->y());
+            shown.reset();
+            // At the edge of the screen it takes the other side.
+            test.toolbar->move(test.toolbar->x(), below ? area.bottom() - test.toolbar->height() : area.top());
+            test.toolbar->tell_admin_in_front();
+            shown.reset(notice());
+            QVERIFY(shown && area.contains(shown->geometry()) && !shown->geometry().intersects(test.toolbar->geometry()));
+        }
+    }
+
+    // The setting is only there for an account that can elevate.
+    void theNoticeAboutAdministratorProgramsTellsWhatHelps() {
+        const auto restore = qScopeGuard([] { elevation::set_environment_for_test({}, {}, {}); });
+        Fixture test;
+        test.record(RecordingPhase::Recording);
+        const std::pair<QString, const char *> cases[] = {{elevation::CAN_ELEVATE, "录完可到设置里开启「开机自启」下的「以管理员身份运行」"}, {elevation::STANDARD, "录完以管理员身份重新打开本程序，就能录到"}};
+        for (const auto &[state, help] : cases) {
+            elevation::set_environment_for_test({}, state, {});
+            test.toolbar->tell_admin_in_front();
+            const std::unique_ptr<Toast> shown(notice());
+            QVERIFY(shown);
+            QCOMPARE(shown->label->text().section('\n', 1), u(help));
+        }
+    }
+
+    void theNoticeAboutAdministratorProgramsFitsEveryLanguage() {
+        if (QGuiApplication::platformName() == "offscreen") QSKIP("no fonts");
+        const auto restore = qScopeGuard([] {
+            I18nManager::load_language("zh");
+            elevation::set_environment_for_test({}, {}, {});
+        });
+        for (const char *language : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+            I18nManager::load_language(language);
+            Fixture test;
+            test.record(RecordingPhase::Recording);
+            for (const auto &state : {elevation::CAN_ELEVATE, elevation::STANDARD}) {
+                elevation::set_environment_for_test({}, state, {});
+                test.toolbar->tell_admin_in_front();
+                const std::unique_ptr<Toast> shown(notice());
+                QVERIFY(shown && !shown->label->text().contains('{'));
+                QCOMPARE(shown->label->text().count('\n'), 1);
+                // No wider than a 1366 pixel screen even with windows at 150%.
+                QVERIFY2(shown->label->width() >= shown->label->sizeHint().width() && shown->width() * 3 / 2 <= 1366, qPrintable(QString("%1: %2").arg(language).arg(shown->width())));
+            }
+        }
+    }
+
     void theVolumeLineFitsEveryLanguage() {
         if (QGuiApplication::platformName() == "offscreen") QSKIP("no fonts");
         const auto restore = qScopeGuard([] { I18nManager::load_language("zh"); });

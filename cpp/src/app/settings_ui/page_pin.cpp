@@ -150,8 +150,8 @@ void build_click_through_section(SettingsDialog *dialog, SettingsCardGroup *grp)
 
 // What a lock blocks. The context menu is never blocked: it unlocks and runs explicit actions.
 void build_lock_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
-    add_switch_card(dialog, grp, ResourceManager::get_icon_path(QString::fromUtf8("移动窗口.svg")), "Block Moving and Resizing",
-                    "Locked images cannot be dragged, zoomed or resized.", "pin_lock_block_move");
+    add_switch_card(dialog, grp, ResourceManager::get_icon_path(QString::fromUtf8("移动窗口.svg")), "Block Moving and Resizing", nullptr,
+                    "pin_lock_block_move");
     add_switch_card(dialog, grp, FluentIcon::Close, "Block Closing by Mouse", "The close button and the close mouse shortcut do nothing on locked images.",
                     "pin_lock_block_click_close");
     add_switch_card(dialog, grp, FluentIcon::CommandPrompt, "Block Closing by Keyboard", "Esc does nothing on locked images.", "pin_lock_block_key_close");

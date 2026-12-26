@@ -38,6 +38,22 @@ SaveOptions SaveOptions::from_settings(const ToolSettingsManager &config) {
     return options;
 }
 
+DirectSave DirectSave::automatic(const ToolSettingsManager &config) {
+    return {config.get_screenshot_save_path(), config.get_screenshot_format(), SaveOptions::from_settings(config), config.get_screenshot_save_original_enabled()};
+}
+
+DirectSave DirectSave::quick(const ToolSettingsManager &config) {
+    auto how = automatic(config);
+    if (config.get_quick_save_mode() != "custom") return how;
+    if (const QString own = config.get_quick_save_path(); !config.save_folder_overridden() && ToolSettingsManager::is_absolute_save_path(own)) how.folder = own;
+    how.format = config.get_quick_save_format();
+    how.options.quality = std::clamp(config.get_quick_save_quality(), 1, 100);
+    how.options.png = SaveOptions::png_level(config.get_quick_save_png_compression());
+    how.options.pdf_page = SaveOptions::pdf_page_size(config.get_quick_save_pdf_page_size());
+    how.original = config.get_quick_save_original_enabled();
+    return how;
+}
+
 SaveOptions::PngCompression SaveOptions::png_level(const QString &value) {
     return value == "low" ? PngCompression::Low : value == "high" ? PngCompression::High : PngCompression::Medium;
 }
@@ -412,10 +428,10 @@ std::optional<QString> SaveService::save_beside(const QImage &image, const QStri
     return save_reserved_image(image, target, {}, options) ? std::optional<QString>(target) : std::nullopt;
 }
 
-void SaveService::save_original_beside(const QImage &original, const QString &saved_path) const {
-    if (original.isNull() || saved_path.isEmpty() || !config_manager.get_screenshot_save_original_enabled()) return;
+void SaveService::save_original_beside(const QImage &original, const QString &saved_path, const DirectSave &how) const {
+    if (original.isNull() || saved_path.isEmpty() || !how.original) return;
     const auto suffix = file_names::load(config_manager).at(file_names::OriginalSuffix);
-    const auto save = [original, saved_path, suffix, options = options()] { save_beside(original, saved_path, suffix, options); };
+    const auto save = [original, saved_path, suffix, options = how.options] { save_beside(original, saved_path, suffix, options); };
     try {
         background_tasks::start_thread(save, "SaveOriginal");
     } catch (const std::runtime_error &) {

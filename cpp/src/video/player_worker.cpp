@@ -7,51 +7,11 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <atomic>
-#include <chrono>
 #include <future>
 #include <memory>
-#include <thread>
 
 namespace jietuba::video {
 namespace {
-// Hands on each line of input from its own thread, then reports the end of the input once.
-class LineReader {
-public:
-    LineReader(Pipe input, std::function<void(const QByteArray &)> line, std::function<void()> ended)
-        : thread_([this, input, line = std::move(line), ended = std::move(ended)] {
-              try {
-                  read(input, line);
-              } catch (const std::exception &) {
-                  // A broken pipe ends the input as closing it does.
-              }
-              ended();
-          }) {}
-    ~LineReader() {
-        done_ = true;
-        thread_.join();
-    }
-private:
-    void read(Pipe input, const std::function<void(const QByteArray &)> &line) {
-        QByteArray pending;
-        while (!done_) {
-            const auto chunk = read_available(input);
-            if (!chunk) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(4));
-                continue;
-            }
-            if (chunk->empty()) return;
-            const qsizetype known = pending.size();
-            pending.append(chunk->data(), static_cast<qsizetype>(chunk->size()));
-            for (qsizetype end = pending.indexOf('\n', known); end >= 0; end = pending.indexOf('\n')) {
-                line(pending.left(end));
-                pending.remove(0, end + 1);
-            }
-        }
-    }
-    std::atomic_bool done_ = false;
-    std::thread thread_;
-};
-
 // Runs a native call that reports events to output, and throws its failure as a WorkerError.
 void report_events(Pipe output, const std::function<bool(JbVideoEventCallback, void *, char *, size_t, char *, size_t)> &call) {
     char code[64] = {};
@@ -136,25 +96,12 @@ void run_export(Pipe input, Pipe output) {
 
 int player_main(const std::vector<std::string> &args) {
     return with_standard_pipes([&args](Pipe input, Pipe output) {
-        QString code = "backend";
-        std::string message;
-        try {
+        return report_failure(output, [&] {
             prepare_process();
             if (args.size() == 2 && args[0] == "play") play(args[1], input, output);
             else if (args.size() == 1 && args[0] == "export") run_export(input, output);
             else throw WorkerError("arguments", "Expected: play <file> or export");
-            return 0;
-        } catch (const WorkerError &error) {
-            code = QString::fromStdString(error.code);
-            message = error.what();
-        } catch (const std::exception &error) {
-            message = error.what();
-        }
-        try {
-            emit_error(output, code, QString::fromStdString(message));
-        } catch (const std::exception &) {
-        }
-        return 1;
+        });
     });
 }
 }

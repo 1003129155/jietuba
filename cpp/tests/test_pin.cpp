@@ -2363,19 +2363,22 @@ private slots:
         QVERIFY(alive && alive->isVisible());
     }
 
-    // Pins with a folder of their own are quick-saved there.
-    void quickSaveUsesThePinsOwnFolder() {
-        const QDir own(dir_.filePath("own-pins"));
+    // Quick Save's own folder, format and choice about the original.
+    void quickSaveUsesItsOwnSettings() {
+        const QDir own(dir_.filePath("own-quick"));
         config_->set_screenshot_save_path(dir_.filePath("captures"));
-        config_->set_pin_save_location("custom");
-        config_->set_pin_save_path(own.path());
-        const auto restore = qScopeGuard([this] {
-            config_->set_pin_save_location("screenshot");
-            config_->set_pin_save_path(QString());
-        });
+        config_->set_quick_save_mode("custom");
+        config_->set_quick_save_path(own.path());
+        config_->set_quick_save_format("JPG");
         const int captures = QDir(dir_.filePath("captures")).entryList(QDir::Files).size();
-        make_pin(QSize(120, 80))->quick_save_image();
-        QTRY_COMPARE(own.entryList(QDir::Files).size(), 1);
+        auto *pin = make_pin(QSize(120, 80));
+        pin->canvas->scene->addItem(new RectItem(QRectF(10, 10, 60, 40), QPen(Qt::red, 6)));
+        pin->quick_save_image();
+        QTRY_COMPARE(own.entryList({"*.jpg"}, QDir::Files).size(), 1);
+        config_->set_quick_save_original_enabled(true);
+        pin->quick_save_image();
+        QTRY_COMPARE(own.entryList({"*.jpg"}, QDir::Files).size(), 3);
+        QCOMPARE(own.entryList({"*_original*"}, QDir::Files).size(), 1);
         QCOMPARE(QDir(dir_.filePath("captures")).entryList(QDir::Files).size(), captures);
         for (auto *widget : QApplication::topLevelWidgets())
             if (qobject_cast<Toast *>(widget)) widget->close();
@@ -5115,15 +5118,13 @@ private slots:
         QVERIFY2(warning.contains("Save Failed") && warning.filter(name).size() == 1, qPrintable(warning.join(" | ")));
         QCOMPARE(config_->get_save_dialog_last_dir(), kept);
 
-        config_->set_pin_save_location("custom");
-        config_->set_pin_save_path(dir_.filePath("pin-own"));
         warning.clear();
         name = "plain.png";
         pin->save_image();
         QVERIFY2(warning.isEmpty(), qPrintable(warning.join(" | ")));
-        QCOMPARE(QDir(opened_in), QDir(dir_.filePath("pin-own")));
+        QCOMPARE(QDir(opened_in), QDir(kept));
         QCOMPARE(QImageReader(out.filePath("plain.png")).size(), QSize(120, 80));
-        QCOMPARE(config_->get_save_dialog_last_dir(), kept);
+        QCOMPARE(QDir(config_->get_save_dialog_last_dir()), QDir(out.path()));
     }
 
     // In overlay mode the translation is laid over the pin's own text, as on a capture. The pin's

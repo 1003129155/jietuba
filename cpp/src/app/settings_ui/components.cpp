@@ -44,7 +44,7 @@ ComboBox *choice_combo(SettingsDialog *dialog, SettingCard *card, const QString 
 }
 
 SwitchSettingCard *add_switch_card(SettingsDialog *dialog, SettingsCardGroup *grp, const IconSource &icon, const char *title, const char *desc, const QString &key) {
-    auto *card = new SwitchSettingCard(icon, dialog->tr_text(title), dialog->tr_text(desc), grp);
+    auto *card = new SwitchSettingCard(icon, dialog->tr_text(title), desc ? dialog->tr_text(desc) : QString(), grp);
     card->setChecked(dialog->config_manager->get_app_setting(key).toBool());
     dialog->behavior_controls.emplace_back(key, card);
     grp->addSettingCard(card);

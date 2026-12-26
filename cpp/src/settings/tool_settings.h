@@ -388,5 +388,5 @@ QString clipboard_pick_keys(const QString &mode);
 
 // Save slots of the custom OpenAI-compatible service; the first keeps the single-slot name.
 inline const QStringList CUSTOM_LLM_PROVIDER_IDS = {"custom_llm", "custom_llm_2", "custom_llm_3"};
-inline const QStringList CUSTOM_LLM_TEXT_KEYS = {"name", "base_url", "api_key", "model", "temperature", "timeout", "instructions", "extra_body"};
+inline const QStringList CUSTOM_LLM_TEXT_KEYS = {"name", "base_url", "api_key", "model", "temperature", "timeout", "instructions", "extra_body", "extra_headers"};
 }

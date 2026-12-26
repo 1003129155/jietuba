@@ -125,12 +125,15 @@ if(APPLE)
     # The C sources inside the crates otherwise target the SDK's own macOS version.
     set(JIETUBA_CARGO ${CMAKE_COMMAND} -E env MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET} ${CARGO_EXECUTABLE})
 endif()
+# Passed explicitly: cargo only finds it by itself when the build directory is inside the repository.
+set(JIETUBA_CARGO_CONFIG ${JIETUBA_REPO_ROOT}/.cargo/config.toml)
 # PP-OCR is always built; ONNX Runtime is not linked but loaded from the PP-OCR pack at run time.
 add_custom_command(OUTPUT ${JIETUBA_NATIVE_LIB}
     COMMAND ${JIETUBA_CARGO} build --release --locked ${JIETUBA_NATIVE_CARGO_TARGET}
         --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/native/Cargo.toml
+        --config ${JIETUBA_CARGO_CONFIG}
         --target-dir ${JIETUBA_NATIVE_TARGET_DIR}
-    DEPENDS ${JIETUBA_NATIVE_INPUTS} ${JIETUBA_RUST_LIBS}/ppocr_rust/catalog.json
+    DEPENDS ${JIETUBA_NATIVE_INPUTS} ${JIETUBA_CARGO_CONFIG} ${JIETUBA_RUST_LIBS}/ppocr_rust/catalog.json
     COMMENT "Building native Rust libraries"
     VERBATIM)
 add_custom_target(jietuba_native DEPENDS ${JIETUBA_NATIVE_LIB})
@@ -140,10 +143,10 @@ add_custom_target(jietuba_native DEPENDS ${JIETUBA_NATIVE_LIB})
 target_link_libraries(jietuba_lib PUBLIC ${JIETUBA_NATIVE_LIB})
 if(WIN32)
     target_link_libraries(jietuba_lib PUBLIC ntdll userenv ws2_32 dbghelp)
-    # Media Foundation is used only by the MP4 worker processes; delay loading lets the app start on
+    # Media Foundation is used only by the recording workers and to list cameras; delay loading lets the app start on
     # Windows editions without the Media Feature Pack (see video/worker_pipe.cpp).
-    target_link_libraries(jietuba_lib PUBLIC delayimp dcomp)
-    target_link_options(jietuba_lib INTERFACE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /DELAYLOAD:dcomp.dll /IGNORE:4199)
+    target_link_libraries(jietuba_lib PUBLIC delayimp dcomp mf mfplat mfreadwrite mfuuid)
+    target_link_options(jietuba_lib INTERFACE /DELAYLOAD:mf.dll /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /DELAYLOAD:dcomp.dll /IGNORE:4199)
 elseif(APPLE)
     target_link_libraries(jietuba_lib PUBLIC "-framework AppKit" "-framework CoreGraphics" "-framework Foundation" "-framework CoreFoundation"
         "-framework ScreenCaptureKit" "-framework Carbon" "-framework ApplicationServices" "-framework AVFoundation"
@@ -267,19 +270,19 @@ if(JIETUBA_UPDATES AND APPLE)
         VERBATIM)
 elseif(JIETUBA_UPDATES)
     set(JIETUBA_UPDATER_TARGET_DIR ${CMAKE_BINARY_DIR}/updater)
-    set(JIETUBA_UPDATER_EXE ${JIETUBA_UPDATER_TARGET_DIR}/release/jietuba_updater.exe)
+    set(JIETUBA_UPDATER_EXE ${JIETUBA_UPDATER_TARGET_DIR}/updater/jietuba_updater.exe)
     if(JIETUBA_NATIVE_CARGO_TARGET)
-        set(JIETUBA_UPDATER_EXE ${JIETUBA_UPDATER_TARGET_DIR}/aarch64-pc-windows-msvc/release/jietuba_updater.exe)
+        set(JIETUBA_UPDATER_EXE ${JIETUBA_UPDATER_TARGET_DIR}/aarch64-pc-windows-msvc/updater/jietuba_updater.exe)
     endif()
     file(GLOB_RECURSE JIETUBA_UPDATER_INPUTS CONFIGURE_DEPENDS
         ${JIETUBA_RUST_LIBS}/updater/src/* ${JIETUBA_RUST_LIBS}/updater/Cargo.toml ${JIETUBA_RUST_LIBS}/updater/build.rs
         ${JIETUBA_RUST_LIBS}/updater/release_keys.txt)
     # A static CRT, so the copy runs on its own.
     add_custom_command(OUTPUT ${JIETUBA_UPDATER_EXE}
-        COMMAND ${CARGO_EXECUTABLE} rustc --release --locked -p jietuba-updater --bin jietuba_updater ${JIETUBA_NATIVE_CARGO_TARGET}
+        COMMAND ${CARGO_EXECUTABLE} rustc --profile updater --locked -p jietuba-updater --bin jietuba_updater ${JIETUBA_NATIVE_CARGO_TARGET}
             --manifest-path ${JIETUBA_RUST_LIBS}/Cargo.toml
             --target-dir ${JIETUBA_UPDATER_TARGET_DIR} -- -C target-feature=+crt-static
-        DEPENDS ${JIETUBA_UPDATER_INPUTS} ${JIETUBA_RUST_LIBS}/Cargo.lock
+        DEPENDS ${JIETUBA_UPDATER_INPUTS} ${JIETUBA_RUST_LIBS}/Cargo.toml ${JIETUBA_RUST_LIBS}/Cargo.lock
         COMMENT "Building the updater helper"
         VERBATIM)
     get_filename_component(JIETUBA_UPDATER_DIR ${JIETUBA_UPDATER_EXE} DIRECTORY)
@@ -378,6 +381,17 @@ if(BUILD_TESTING)
     target_link_libraries(jietuba_recording_session_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME recording_session COMMAND jietuba_recording_session_tests -o ${JIETUBA_TEST_REPORTS}/recording_session.txt,txt)
     set_tests_properties(recording_session PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    qt_add_executable(jietuba_key_display_tests tests/test_key_display.cpp)
+    target_link_libraries(jietuba_key_display_tests PRIVATE jietuba_lib Qt6::Test)
+    add_test(NAME key_display COMMAND jietuba_key_display_tests -o ${JIETUBA_TEST_REPORTS}/key_display.txt,txt)
+    set_tests_properties(key_display PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # A video file stands in for the camera; the worker process that reads it is real.
+    qt_add_executable(jietuba_camera_tests tests/test_camera.cpp)
+    target_link_libraries(jietuba_camera_tests PRIVATE jietuba_lib Qt6::Test)
+    target_compile_definitions(jietuba_camera_tests PRIVATE JIETUBA_APP_PATH="$<TARGET_FILE:jietuba_cpp>")
+    add_dependencies(jietuba_camera_tests jietuba_cpp)
+    add_test(NAME camera COMMAND jietuba_camera_tests -o ${JIETUBA_TEST_REPORTS}/camera.txt,txt)
+    set_tests_properties(camera PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     qt_add_executable(jietuba_stitch_tests tests/test_stitch.cpp)
     target_link_libraries(jietuba_stitch_tests PRIVATE jietuba_lib Qt6::Test)
     target_compile_definitions(jietuba_stitch_tests PRIVATE JIETUBA_STITCH_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
@@ -533,7 +547,8 @@ if(BUILD_TESTING)
     if(WIN32)
         # Text fit needs real fonts, and confirmation stacking needs native windows.
         add_test(NAME clipboard_window_desktop COMMAND jietuba_clipboard_window_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_window_desktop.txt,txt -platform windows
-                 theSelectionBarFitsEveryLanguageInTheNarrowestWindow theQuickEditButtonsFitEveryLanguage theGearPanelFitsEveryLanguage
+                 theSelectionBarFitsEveryLanguageInTheNarrowestWindow theFilterBarFitsEveryLanguageInTheNarrowestWindow
+                 theQuickEditButtonsFitEveryLanguage theGearPanelFitsEveryLanguage
                  theClearConfirmationStaysAboveTheClipboardWindow withDontTakeFocusTheProgramInFrontKeepsTheFocus
                  leavingTheWindowWithoutFocusFollowsCloseWhenClickingOutside typingIntoAFieldGivesTheWindowTheFocus)
         set_tests_properties(clipboard_window_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
@@ -583,7 +598,7 @@ if(BUILD_TESTING)
     add_test(NAME motion COMMAND jietuba_motion_tests -o ${JIETUBA_TEST_REPORTS}/motion.txt,txt)
     set_tests_properties(motion PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     qt_add_executable(jietuba_settings_window_tests tests/test_settings_window.cpp)
-    target_link_libraries(jietuba_settings_window_tests PRIVATE jietuba_lib Qt6::Test)
+    target_link_libraries(jietuba_settings_window_tests PRIVATE jietuba_lib Qt6::Test Qt6::Network)
     add_test(NAME settings_window COMMAND jietuba_settings_window_tests -o ${JIETUBA_TEST_REPORTS}/settings_window.txt,txt)
     set_tests_properties(settings_window PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     if(WIN32)
@@ -643,6 +658,11 @@ if(BUILD_TESTING)
     target_link_libraries(jietuba_translation_ui_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME translation_ui COMMAND jietuba_translation_ui_tests -o ${JIETUBA_TEST_REPORTS}/translation_ui.txt,txt)
     set_tests_properties(translation_ui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    if(WIN32)
+        # Whether the texts of the translation window and popup fit needs real fonts.
+        add_test(NAME translation_ui_desktop COMMAND jietuba_translation_ui_tests -o ${JIETUBA_TEST_REPORTS}/translation_ui_desktop.txt,txt -platform windows theTranslationWindowsFitEveryLanguage)
+        set_tests_properties(translation_ui_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
+    endif()
     qt_add_executable(jietuba_translation_speech_tests tests/test_translation_speech.cpp)
     target_link_libraries(jietuba_translation_speech_tests PRIVATE jietuba_lib Qt6::Test)
     target_compile_definitions(jietuba_translation_speech_tests PRIVATE JIETUBA_TRANSLATION_FIXTURE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/translation.json")

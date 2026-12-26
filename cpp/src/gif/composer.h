@@ -11,16 +11,17 @@
 #include <variant>
 #include <vector>
 
-// GIF composition with a progress overlay. FrameStore::export_gif decodes, scales,
+// Composes a GIF or an animated WebP with a progress overlay. FrameStore::export_animation decodes, scales,
 // overlays the cursor and encodes in parallel natively, reporting progress by callback.
 namespace jietuba {
 class WaitBar;
 constexpr int DEFAULT_GIF_WIDTH = 0;
 
-// A file path, the GIF bytes, or nothing (cancelled or failed).
+// A file path, the file's bytes, or nothing (cancelled or failed).
 using ComposeResult = std::variant<std::monostate, QString, QByteArray>;
 
 struct ComposeOptions {
+    gifrecorder::AnimationFormat format = gifrecorder::AnimationFormat::Gif;
     std::optional<QString> path;
     std::shared_ptr<gifrecorder::FrameStore> store;
     int gif_width = DEFAULT_GIF_WIDTH;
@@ -28,6 +29,8 @@ struct ComposeOptions {
     int frame_end = 0;
     std::optional<gifrecorder::CursorSprites> cursor_sprites;
     std::optional<std::vector<std::optional<gifrecorder::CursorInfo>>> cursor_infos;
+    // Over the frames, in the recording's own time.
+    PictureMarks pictures;
     double speed_multiplier = 1.0;
 };
 
@@ -54,6 +57,8 @@ class ComposerProgressDialog : public QFrame {
 public:
     explicit ComposerProgressDialog(QWidget *parent = nullptr);
     void start(ComposeOptions options, QPoint center);
+    // composed() follows, with nothing unless the file is already there.
+    void cancel();
     // Whether a composition thread is running (blocks updates).
     bool exporting() const { return thread_ && thread_->isRunning(); }
 signals:
@@ -62,6 +67,8 @@ private:
     void on_finished(bool ok, const ComposeResult &result, bool unavailable);
     WaitBar *bar_;
     QPointer<QThread> thread_;
+    // Lives on that thread and goes with it.
+    ComposeWorker *worker_ = nullptr;
 };
 }
 

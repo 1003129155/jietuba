@@ -5,7 +5,6 @@
 #include "app/settings_ui/pages.h"
 #include "app/settings_ui/search.h"
 #include "core/file_names.h"
-#include "core/i18n.h"
 #include "core/ui_scale.h"
 #include "settings/tool_settings.h"
 #include "ui/dialogs.h"
@@ -17,7 +16,9 @@
 #include <QDir>
 #include <QTimer>
 #include <QUrl>
-#include <algorithm>
+#include <functional>
+#include <initializer_list>
+#include <vector>
 
 namespace jietuba {
 namespace {
@@ -33,7 +34,7 @@ QString example_name(SettingsDialog *dialog, file_names::Kind kind, const QStrin
     const auto now = QDateTime::currentDateTime();
     switch (kind) {
     case file_names::OriginalSuffix: return file_names::render(dialog->save_filename_patterns->at(file_names::Screenshot), {}, now) + "_" + rule + image_extension(dialog);
-    case file_names::LongScreenshot: return file_names::render(rule, "_" + i18n_tr("Vertical", "ScrollCaptureWindow"), now) + image_extension(dialog);
+    case file_names::LongScreenshot: return file_names::render(rule, "long_vertical", now) + image_extension(dialog);
     case file_names::Gif: return file_names::render(rule, {}, now) + ".gif";
     case file_names::Video: return file_names::render(rule, {}, now) + ".mp4";
     case file_names::Recognition: return file_names::render(rule, {}, now) + ".pdf";
@@ -73,20 +74,36 @@ void add_file_name(SettingsDialog *dialog, SettingsCardGroup *grp, const char *t
     grp->addSettingCard(file_name_card(dialog, grp, title, kind));
 }
 
-// Where the files of one feature are saved: the settings are <name>_save_location and <name>_save_path.
-struct LocationCard {
+// Files whose save opens the save window or goes straight to a folder: <name>_save_location is "ask", "screenshot"
+// (auto-save's folder) or "custom", with the custom folder in <name>_save_path.
+struct RegularSave {
     const char *name;
-    bool can_ask = true;
+    const char *title;
+    const char *icon;
     QString attr(const char *part) const { return QString("%1_location_%2").arg(name, part); }
     QString choice_key() const { return QString("%1_save_location").arg(name); }
     QString folder_key() const { return QString("%1_save_path").arg(name); }
 };
-const LocationCard PIN{"pin", false}, COLLAGE{"collage"}, RECORDING{"recording"}, RECOGNITION{"recognition"}, CLIPBOARD{"clipboard"};
-const LocationCard *const LOCATION_CARDS[] = {&PIN, &COLLAGE, &RECORDING, &RECOGNITION, &CLIPBOARD};
+const RegularSave REGULAR_SAVES[] = {{"collage", "Collage", "collage.svg"},
+                                     {"recording", "Screen Recording", "clipboard_file_video.svg"},
+                                     {"recognition", "Recognition Results", "文字识别.svg"},
+                                     {"clipboard", "Clipboard Export", nullptr}};
+const char *const QUICK_SAVE_PATH = "quick_save_path";
 
-QString screenshot_folder(SettingsDialog *dialog) {
+QString auto_save_folder(SettingsDialog *dialog) {
     auto *label = dialog->attr<QLabel>("save_path_lbl");
     return label ? label->text() : dialog->config_manager->get_screenshot_save_path();
+}
+
+// Auto-save's folder for a kind of file without one of its own.
+QString own_folder(SettingsDialog *dialog, const QString &key) {
+    const QString own = dialog->save_targets[key];
+    return own.isEmpty() ? auto_save_folder(dialog) : own;
+}
+
+void show_folder(SettingCard *card, const QString &folder) {
+    card->setContent(folder);
+    if (auto *group = qobject_cast<SettingsCardGroup *>(card->parentWidget())) group->refreshHeight();
 }
 
 PushButton *open_folder_button(SettingsDialog *dialog, SettingCard *card) {
@@ -99,59 +116,28 @@ PushButton *open_folder_button(SettingsDialog *dialog, SettingCard *card) {
     return button;
 }
 
-// The folder files go to, or that it is asked for.
-void show_save_folder(SettingsDialog *dialog, const LocationCard &kind) {
-    auto *card = dialog->attr<SettingCard>(kind.attr("card"));
-    if (!card) return;
-    const QString choice = dialog->attr<QComboBox>(kind.attr("combo"))->currentData().toString();
-    const QString custom = dialog->save_folders[kind.folder_key()];
-    card->setContent(choice == "ask" ? dialog->tr_text("You choose where each time.") : choice == "custom" && !custom.isEmpty() ? custom : screenshot_folder(dialog));
-    dialog->attr_widget(kind.attr("open"))->setVisible(choice != "ask");
-    if (auto *group = qobject_cast<SettingsCardGroup *>(card->parentWidget())) group->refreshHeight();
+void show_save_folder(SettingsDialog *dialog, const RegularSave &kind) {
+    const bool custom = dialog->attr<QComboBox>(kind.attr("combo"))->currentData().toString() == "custom";
+    show_folder(dialog->attr<SettingCard>(kind.attr("card")), custom ? own_folder(dialog, kind.folder_key()) : auto_save_folder(dialog));
 }
 
-void add_location(SettingsDialog *dialog, SettingsCardGroup *grp, const LocationCard &kind) {
-    auto *config = dialog->config_manager;
-    auto *card = new SettingCard(FluentIcon::Folder, dialog->tr_text("Save To"), " ", grp);
-    card->setControlColumnMax(SettingCard::WIDE_CONTROL_COLUMN_MAX);
-    auto *open = open_folder_button(dialog, card);
-    card->addControl(open, Qt::AlignRight);
-    std::vector<std::pair<QString, QVariant>> choices{{dialog->tr_text("Same as Screenshots"), "screenshot"}, {dialog->tr_text("Custom…"), "custom"}};
-    if (kind.can_ask) choices.insert(choices.begin() + 1, {dialog->tr_text("Ask Every Time"), "ask"});
-    auto *combo = choice_combo(dialog, card, kind.choice_key(), choices);
-    dialog->save_folders[kind.folder_key()] = config->get_app_setting(kind.folder_key()).toString();
-    dialog->set_attr(kind.attr("card"), card);
-    dialog->set_attr(kind.attr("combo"), combo);
-    dialog->set_attr(kind.attr("open"), open);
-    combo->setProperty("shown", combo->currentData());
-    QObject::connect(combo, &QComboBox::currentIndexChanged, dialog, [dialog, combo, &kind] {
-        combo->setProperty("before", combo->property("shown"));
-        combo->setProperty("shown", combo->currentData());
-        // A person's pick is followed at once by activated, which tells switching to Custom from picking it again.
-        combo->setProperty("switched", true);
-        QTimer::singleShot(0, combo, [combo] { combo->setProperty("switched", false); });
-        show_save_folder(dialog, kind);
-    });
-    // Custom asks for the folder each time it is picked; cancelling a switch to it goes back to the choice before.
-    QObject::connect(combo, &QComboBox::activated, dialog, [dialog, combo, &kind](int index) {
-        if (combo->itemData(index).toString() != "custom") return;
-        const bool switched = combo->property("switched").toBool();
-        const QString current = dialog->save_folders[kind.folder_key()];
-        const QPointer<QComboBox> alive(combo);
-        const QString folder = get_existing_directory(dialog, dialog->tr_text("Select Save Folder"), current.isEmpty() ? screenshot_folder(dialog) : current);
-        // The settings window can go while the folder dialog is open.
-        if (!alive) return;
-        if (!folder.isEmpty()) {
-            dialog->save_folders[kind.folder_key()] = QDir::toNativeSeparators(folder);
-            show_save_folder(dialog, kind);
-            dialog->schedule_save();
-        } else if (switched || current.isEmpty()) {
-            const int before = combo->findData(combo->property("before"));
-            combo->setCurrentIndex(before >= 0 && before != index ? before : combo->findData(dialog->config_manager->app_defaults().value(kind.choice_key())));
-        }
-    });
-    grp->addSettingCard(card);
+// Puts the two choices on the stored one.
+void show_regular_save(SettingsDialog *dialog, const RegularSave &kind) {
+    auto *how = dialog->attr<QComboBox>(kind.attr("how"));
+    if (!how) return;
+    QString stored = dialog->save_targets[kind.choice_key()];
+    if (!QStringList{"ask", "screenshot", "custom"}.contains(stored)) stored = dialog->config_manager->app_defaults().value(kind.choice_key()).toString();
+    auto *folder = dialog->attr<QComboBox>(kind.attr("combo"));
+    how->setCurrentIndex(how->findData(stored == "ask" ? "ask" : "direct"));
+    folder->setCurrentIndex(folder->findData(stored == "custom" ? "custom" : "screenshot"));
+    dialog->save_targets[kind.choice_key()] = stored;
     show_save_folder(dialog, kind);
+}
+
+// The controls of a group share their edges; a switch leaves the room to its title.
+void widen(SettingCard *card, QComboBox *combo = nullptr) {
+    card->setControlColumnMax(SettingCard::WIDE_CONTROL_COLUMN_MAX);
+    if (combo) combo->setMinimumWidth(dialog_scaled(SettingCard::WIDE_CONTROL_COLUMN_MAX));
 }
 
 // A row under header that shows only while the setting it depends on makes it apply.
@@ -161,130 +147,240 @@ void add_dependent_row(SettingsCardGroup *grp, SettingCard *header, SettingCard 
     mark_search_stand_in(grp->expander(header)->body(), header);
 }
 
-SettingCard *dependent_combo(SettingsDialog *dialog, SettingsCardGroup *grp, SettingCard *header, const char *title, const QString &attr,
-                             const std::vector<std::pair<QString, QVariant>> &items, const QString &current) {
-    auto *row = new SettingCard(IconSource{}, dialog->tr_text(title), {}, grp);
-    auto *combo = new ComboBox(row->controlContainer);
-    for (const auto &[label, value] : items) combo->addItem(label, value);
-    combo->setCurrentIndex(std::max(0, combo->findData(current)));
-    dialog->set_attr(attr, combo);
-    row->addControl(combo);
+void add_regular_save(SettingsDialog *dialog, SettingsCardGroup *grp, const RegularSave &kind) {
+    auto *config = dialog->config_manager;
+    for (const QString &key : {kind.choice_key(), kind.folder_key()}) dialog->save_targets[key] = config->get_app_setting(key).toString();
+    auto *header = new SettingCard(kind.icon ? icon_ref(QString::fromUtf8(kind.icon)) : IconSource(FluentIcon::Paste), dialog->tr_text(kind.title), {}, grp);
+    auto *how = new ComboBox(header->controlContainer);
+    how->addItem(dialog->tr_text("Open the Save Window"), "ask");
+    how->addItem(dialog->tr_text("Save Directly"), "direct");
+    widen(header, how);
+    header->addControl(how);
+    grp->addSettingCard(header);
+
+    auto *row = new SettingCard(IconSource{}, dialog->tr_text("Save To"), " ", grp);
+    widen(row);
+    auto *open = open_folder_button(dialog, row);
+    row->addControl(open, Qt::AlignRight);
+    auto *folder = new ComboBox(row->controlContainer);
+    folder->addItem(dialog->tr_text("Same as Auto-Save"), "screenshot");
+    folder->addItem(dialog->tr_text("Custom…"), "custom");
+    row->addControl(folder);
     add_dependent_row(grp, header, row);
-    return row;
+    dialog->set_attr(kind.attr("how"), how);
+    dialog->set_attr(kind.attr("card"), row);
+    dialog->set_attr(kind.attr("combo"), folder);
+    dialog->set_attr(kind.attr("open"), open);
+
+    const auto store = [dialog, how, folder, &kind] {
+        dialog->save_targets[kind.choice_key()] = how->currentData() == "ask" ? "ask" : folder->currentData().toString();
+    };
+    const auto show_row = [grp, how, row] { grp->setCardVisible(row, how->currentData() == "direct"); };
+    QObject::connect(how, &QComboBox::currentIndexChanged, dialog, [store, show_row] {
+        store();
+        show_row();
+    });
+    QObject::connect(folder, &QComboBox::currentIndexChanged, dialog, [dialog, folder, store, &kind] {
+        store();
+        // A person's pick is followed at once by activated, which tells switching to Custom from picking it again.
+        folder->setProperty("switched", true);
+        QTimer::singleShot(0, folder, [folder] { folder->setProperty("switched", false); });
+        show_save_folder(dialog, kind);
+    });
+    // Custom asks for the folder each time it is picked; cancelling a switch to it goes back.
+    QObject::connect(folder, &QComboBox::activated, dialog, [dialog, folder, &kind](int index) {
+        if (folder->itemData(index) != "custom") return;
+        const bool switched = folder->property("switched").toBool();
+        const bool has_own = !dialog->save_targets[kind.folder_key()].isEmpty();
+        const QPointer<QComboBox> alive(folder);
+        const QString picked = get_existing_directory(dialog, dialog->tr_text("Select Save Folder"), own_folder(dialog, kind.folder_key()));
+        // The settings window can go while the folder dialog is open.
+        if (!alive) return;
+        if (!picked.isEmpty()) {
+            dialog->save_targets[kind.folder_key()] = QDir::toNativeSeparators(picked);
+            show_save_folder(dialog, kind);
+            dialog->schedule_save();
+        } else if (switched || !has_own) {
+            folder->setCurrentIndex(folder->findData("screenshot"));
+        }
+    });
+    show_regular_save(dialog, kind);
+    show_row();
 }
 
-// The image format, with the options of the chosen one under it.
-void add_format(SettingsDialog *dialog, SettingsCardGroup *grp) {
-    auto *config = dialog->config_manager;
-    auto *card = new SettingCard(FluentIcon::Palette, dialog->tr_text("Image Format"), dialog->tr_text("For images saved without the save window."), grp);
-    auto *combo = new ComboBox(card->controlContainer);
-    for (const char *name : {"PNG", "JPG", "BMP", "WebP", "PDF"}) combo->addItem(name, QString(name).toUpper());
-    combo->setCurrentIndex(std::max(0, combo->findData(config->get_screenshot_format().toUpper())));
-    dialog->set_attr("screenshot_format_combo", combo);
-    card->addControl(combo);
-    grp->addSettingCard(card);
+// The settings of one image format choice; a control is found by the setting's name with _combo or _slider.
+struct ImageSettings {
+    const char *format, *quality, *png, *pdf;
+};
+const ImageSettings AUTO_SAVE_IMAGE{"screenshot_format", "screenshot_quality", "png_compression", "pdf_page_size"};
+const ImageSettings QUICK_SAVE_IMAGE{"quick_save_format", "quick_save_quality", "quick_save_png_compression", "quick_save_pdf_page_size"};
 
-    auto *png = dependent_combo(dialog, grp, card, "PNG Compression", "png_compression_combo", png_compression_choices(), config->get_png_compression());
-    auto *pdf = dependent_combo(dialog, grp, card, "PDF Page Size", "pdf_page_size_combo", pdf_page_size_choices(), config->get_pdf_page_size());
-    auto *quality = new SettingCard(IconSource{}, dialog->tr_text("Image Quality"), {}, grp);
+QString combo_attr(const char *key) { return QString(key) + "_combo"; }
+QString slider_attr(const char *key) { return QString(key) + "_slider"; }
+
+ComboBox *image_combo(SettingsDialog *dialog, SettingCard *card, const char *key, const std::vector<std::pair<QString, QVariant>> &items) {
+    auto *combo = choice_combo(dialog, card, key, items);
+    dialog->set_attr(combo_attr(key), combo);
+    widen(card, combo);
+    return combo;
+}
+
+// The image format, with the options of the chosen one under it. With a header all of them are rows under it, shown
+// while shows_all returns true. The function returned shows and hides the rows.
+std::function<void()> add_format(SettingsDialog *dialog, SettingsCardGroup *grp, const ImageSettings &keys, SettingCard *header = nullptr,
+                                 std::function<bool()> shows_all = {}) {
+    auto *config = dialog->config_manager;
+    auto *card = new SettingCard(header ? IconSource{} : IconSource(FluentIcon::Palette), dialog->tr_text("Image Format"), {}, grp);
+    auto *combo = image_combo(dialog, card, keys.format, {{"PNG", "PNG"}, {"JPG", "JPG"}, {"BMP", "BMP"}, {"WebP", "WEBP"}, {"PDF", "PDF"}});
+    if (header) add_dependent_row(grp, header, card);
+    else grp->addSettingCard(card);
+
+    auto *top = header ? header : card;
+    const auto option_row = [&](const char *title) { return new SettingCard(IconSource{}, dialog->tr_text(title), {}, grp); };
+    auto *png = option_row("PNG Compression");
+    image_combo(dialog, png, keys.png, png_compression_choices());
+    auto *pdf = option_row("PDF Page Size");
+    image_combo(dialog, pdf, keys.pdf, pdf_page_size_choices());
+    auto *quality = option_row("Image Quality");
+    widen(quality);
     auto *slider = new ValueSlider(quality->controlContainer);
     slider->setRange(1, 100);
-    slider->setValue(std::clamp(config->get_screenshot_quality(), 1, 100));
-    dialog->set_attr("screenshot_quality_slider", slider);
+    slider->setValue(config->get_app_setting(keys.quality).toInt());
+    dialog->behavior_controls.emplace_back(keys.quality, slider);
+    dialog->set_attr(slider_attr(keys.quality), slider);
     quality->addControl(slider);
-    add_dependent_row(grp, card, quality);
+    for (auto *row : {png, pdf, quality}) add_dependent_row(grp, top, row);
 
-    const auto show_options = [grp, combo, quality, png, pdf] {
+    const auto show_options = [grp, combo, header, card, quality, png, pdf, shows_all] {
         const QString format = combo->currentData().toString();
-        const std::pair<QWidget *, bool> rows[] = {{png, format == "PNG"}, {pdf, format == "PDF"}, {quality, format == "JPG" || format == "WEBP"}};
+        const bool all = !shows_all || shows_all();
+        std::vector<std::pair<QWidget *, bool>> rows{{png, all && format == "PNG"}, {pdf, all && format == "PDF"}, {quality, all && (format == "JPG" || format == "WEBP")}};
+        if (header) rows.emplace_back(card, all);
         // Those that apply first: with none shown for a moment the rows would fold away and out again.
         for (const bool shown : {true, false})
             for (const auto &[row, applies] : rows)
                 if (applies == shown) grp->setCardVisible(row, shown);
     };
     QObject::connect(combo, &QComboBox::currentIndexChanged, grp, show_options);
-    QObject::connect(combo, &QComboBox::currentIndexChanged, dialog, [dialog] { describe_file_names(dialog); });
     show_options();
+    return show_options;
 }
 
-void build_screenshot_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
+void build_auto_save_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
     auto *config = dialog->config_manager;
     // The path is the card's description, the buttons go in the control column.
     auto *path_card = new SettingCard(FluentIcon::Folder, dialog->tr_text("Save To"), config->get_screenshot_save_path(), grp);
+    widen(path_card);
     dialog->set_attr("save_path_lbl", path_card->contentLabel);
     auto *btn_change = new PushButton(dialog->tr_text("Change"), path_card->controlContainer);
     QObject::connect(btn_change, &QPushButton::clicked, dialog, &SettingsDialog::change_save_dir);
     path_card->addControl(btn_change);
     path_card->addControl(open_folder_button(dialog, path_card));
     grp->addSettingCard(path_card);
-    add_file_name(dialog, grp, "Screenshot File Name", file_names::Screenshot);
-    add_file_name(dialog, grp, "Long Screenshot File Name", file_names::LongScreenshot);
-    add_format(dialog, grp);
+    add_format(dialog, grp, AUTO_SAVE_IMAGE);
+    QObject::connect(dialog->attr<QComboBox>(combo_attr(AUTO_SAVE_IMAGE.format)), &QComboBox::currentIndexChanged, dialog, [dialog] { describe_file_names(dialog); });
     // One switch per moment; deliver_screenshot decides.
     add_attr_switch_card(dialog, grp, FluentIcon::Camera, "Auto-save Finished Screenshots",
                          "Confirmed screenshots, long screenshots, global mouse shortcut screenshots and more.",
                          config->get_screenshot_save_enabled(), "save_toggle");
-    auto *original = add_attr_switch_card(dialog, grp, FluentIcon::History, "Also Save the Original",
-                                          "Saves another copy without the annotations or watermark when there are any.",
-                                          config->get_screenshot_save_original_enabled(), "screenshot_save_original_toggle");
-    auto *suffix = file_name_card(dialog, grp, "Original Suffix", file_names::OriginalSuffix);
-    add_dependent_row(grp, original, suffix);
-    const auto show_suffix = [grp, original, suffix] { grp->setCardVisible(suffix, original->isChecked()); };
-    QObject::connect(original, &SwitchSettingCard::checkedChanged, suffix, show_suffix);
-    show_suffix();
+    add_attr_switch_card(dialog, grp, FluentIcon::Pin, "Auto-save New Pins",
+                         "Regular pins, global mouse shortcut pins, long screenshot pins and more.",
+                         config->get_screenshot_pin_save_enabled(), "screenshot_pin_save_toggle");
+    add_attr_switch_card(dialog, grp, FluentIcon::History, "Also Save the Original",
+                         "Saves another copy without the annotations or watermark when there are any.",
+                         config->get_screenshot_save_original_enabled(), "screenshot_save_original_toggle");
     // Only an auto-saved capture has a path, decided in deliver_screenshot; the switches are stored
     // independently, with no UI coupling.
     add_attr_switch_card(dialog, grp, FluentIcon::CommandPrompt, "Write File Path to Clipboard",
                          "Lets tools that only recognize a file path (e.g. some terminal apps) paste the screenshot too. Only takes effect when the screenshot is auto-saved.",
                          config->get_clipboard_file_reference_enabled(), "clipboard_file_reference_toggle");
-    // The window behind Save in the capture toolbar, the pin menu and the clipboard.
-    add_combo_card(dialog, grp, FluentIcon::Save, "Save Dialog", "Used when saving a screenshot, a pin or a clipboard image.", "save_dialog_style_combo",
-                   {{dialog->tr_text("Modern (with preview)"), QString("modern")}, {dialog->tr_text(ON_MAC ? "Classic (macOS dialog)" : "Classic (system dialog)"), QString("classic")}},
-                   config->get_save_dialog_style());
-    // As wide as the file names, so that the controls of the group share their edges; a switch leaves the room to its title.
-    for (auto *card : grp->findChildren<SettingCard *>())
-        if (!qobject_cast<SwitchSettingCard *>(card)) card->setControlColumnMax(SettingCard::WIDE_CONTROL_COLUMN_MAX);
 }
 
-void build_pin_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
-    add_location(dialog, grp, PIN);
-    add_file_name(dialog, grp, "File Name", file_names::Pin);
-    add_attr_switch_card(dialog, grp, FluentIcon::Pin, "Auto-save New Pins",
-                         "Regular pins, global mouse shortcut pins, long screenshot pins and more.",
-                         dialog->config_manager->get_screenshot_pin_save_enabled(), "screenshot_pin_save_toggle");
+void build_regular_save_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
+    for (const auto &kind : REGULAR_SAVES) add_regular_save(dialog, grp, kind);
+    auto *style = add_combo_card(dialog, grp, FluentIcon::Save, "Save Window Style", "Used when saving screenshots, pins, collages and clipboard images.",
+                                 "save_dialog_style_combo",
+                                 {{dialog->tr_text("Modern (with preview)"), QString("modern")}, {dialog->tr_text(ON_MAC ? "Classic (macOS dialog)" : "Classic (system dialog)"), QString("classic")}},
+                                 dialog->config_manager->get_save_dialog_style());
+    widen(qobject_cast<SettingCard *>(style->parentWidget()->parentWidget()), style);
 }
 
-void build_collage_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
-    add_location(dialog, grp, COLLAGE);
-    add_file_name(dialog, grp, "File Name", file_names::Collage);
+void show_quick_save_folder(SettingsDialog *dialog) {
+    if (auto *row = dialog->attr<SettingCard>("quick_save_path_card")) show_folder(row, own_folder(dialog, QUICK_SAVE_PATH));
 }
 
-void build_recording_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
-    add_location(dialog, grp, RECORDING);
-    add_file_name(dialog, grp, "GIF File Name", file_names::Gif);
-    add_file_name(dialog, grp, "MP4 File Name", file_names::Video);
+// The first time Quick Save gets settings of its own they start as auto-save's.
+void copy_auto_save_to_quick_save(SettingsDialog *dialog) {
+    dialog->save_targets[QUICK_SAVE_PATH] = auto_save_folder(dialog);
+    show_quick_save_folder(dialog);
+    for (const auto &key : {&ImageSettings::format, &ImageSettings::png, &ImageSettings::pdf})
+        dialog->attr<QComboBox>(combo_attr(QUICK_SAVE_IMAGE.*key))->setCurrentIndex(dialog->attr<QComboBox>(combo_attr(AUTO_SAVE_IMAGE.*key))->currentIndex());
+    dialog->attr<ValueSlider>(slider_attr(QUICK_SAVE_IMAGE.quality))->setValue(dialog->attr<ValueSlider>(slider_attr(AUTO_SAVE_IMAGE.quality))->value());
+    dialog->attr<SwitchSettingCard>("quick_save_original_toggle")->setChecked(dialog->attr<SwitchSettingCard>("screenshot_save_original_toggle")->isChecked());
 }
 
-void build_recognition_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
-    add_location(dialog, grp, RECOGNITION);
-    add_file_name(dialog, grp, "File Name", file_names::Recognition);
+void build_quick_save_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
+    dialog->save_targets[QUICK_SAVE_PATH] = dialog->config_manager->get_quick_save_path();
+    auto *header = new SettingCard(icon_ref(QString::fromUtf8("快速保存.svg")), dialog->tr_text("Save Settings"), {}, grp);
+    auto *mode = choice_combo(dialog, header, "quick_save_mode", {{dialog->tr_text("Same as Auto-Save"), "auto"}, {dialog->tr_text("Custom"), "custom"}});
+    widen(header, mode);
+    dialog->set_attr("quick_save_mode_combo", mode);
+    grp->addSettingCard(header);
+
+    auto *path = new SettingCard(IconSource{}, dialog->tr_text("Save To"), " ", grp);
+    widen(path);
+    dialog->set_attr("quick_save_path_card", path);
+    auto *change = new PushButton(dialog->tr_text("Change"), path->controlContainer);
+    QObject::connect(change, &QPushButton::clicked, dialog, [dialog, alive = QPointer<SettingCard>(path)] {
+        const QString picked = get_existing_directory(dialog, dialog->tr_text("Select Save Folder"), own_folder(dialog, QUICK_SAVE_PATH));
+        if (!alive || picked.isEmpty()) return;
+        dialog->save_targets[QUICK_SAVE_PATH] = QDir::toNativeSeparators(picked);
+        show_quick_save_folder(dialog);
+        dialog->schedule_save();
+    });
+    path->addControl(change);
+    path->addControl(open_folder_button(dialog, path));
+    add_dependent_row(grp, header, path);
+
+    const auto custom = [mode] { return mode->currentData() == "custom"; };
+    const auto show_format = add_format(dialog, grp, QUICK_SAVE_IMAGE, header, custom);
+    auto *original = new SwitchSettingCard(IconSource{}, dialog->tr_text("Also Save the Original"), {}, grp);
+    original->setChecked(dialog->config_manager->get_quick_save_original_enabled());
+    dialog->behavior_controls.emplace_back("quick_save_original_enabled", original);
+    dialog->set_attr("quick_save_original_toggle", original);
+    add_dependent_row(grp, header, original);
+
+    const auto show_rows = [grp, custom, path, original, show_format] {
+        for (auto *row : std::initializer_list<QWidget *>{path, original}) grp->setCardVisible(row, custom());
+        show_format();
+    };
+    QObject::connect(mode, &QComboBox::currentIndexChanged, grp, show_rows);
+    QObject::connect(mode, &QComboBox::activated, dialog, [dialog, custom] {
+        if (custom() && dialog->save_targets[QUICK_SAVE_PATH].isEmpty()) copy_auto_save_to_quick_save(dialog);
+    });
+    show_quick_save_folder(dialog);
+    show_rows();
 }
 
-void build_clipboard_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
-    add_location(dialog, grp, CLIPBOARD);
-    add_file_name(dialog, grp, "File Name", file_names::ClipboardExport);
+void build_file_names_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
+    const std::pair<const char *, file_names::Kind> rows[] = {
+        {"Screenshot", file_names::Screenshot}, {"Long Screenshot", file_names::LongScreenshot}, {"Pin", file_names::Pin},
+        {"Collage", file_names::Collage}, {"GIF", file_names::Gif}, {"MP4", file_names::Video},
+        {"Recognition Results", file_names::Recognition}, {"Clipboard Export", file_names::ClipboardExport}, {"Original Suffix", file_names::OriginalSuffix}};
+    for (const auto &[title, kind] : rows) add_file_name(dialog, grp, title, kind);
 }
 }
 
 void show_save_choices(SettingsDialog *dialog) {
-    for (const auto *kind : LOCATION_CARDS) show_save_folder(dialog, *kind);
+    for (const auto &kind : REGULAR_SAVES) show_regular_save(dialog, kind);
+    show_quick_save_folder(dialog);
     if (!dialog->save_filename_patterns) return;
     for (int kind = 0; kind < dialog->save_filename_patterns->size(); ++kind)
         if (auto *card = dialog->attr<FileNameCard>(name_attr(file_names::Kind(kind)))) card->setRule(dialog->save_filename_patterns->at(kind));
     describe_file_names(dialog);
 }
 
-// One group per feature: where its files go, what they are called and how they are written.
+// One group per way of saving, then the names of every kind of file.
 PageBuild create_saving_page(SettingsDialog *dialog) {
     auto [scroll, view] = page_scroll_area(dialog);
     auto *layout = new QVBoxLayout(view);
@@ -296,15 +392,13 @@ PageBuild create_saving_page(SettingsDialog *dialog) {
         build(dialog, group);
         layout->addWidget(group);
     };
-    add_group("Screenshot", build_screenshot_section);
+    add_group("Auto-Save", build_auto_save_section);
     co_await next_piece;
-    add_group("Pin", build_pin_section);
-    add_group("Collage", build_collage_section);
+    add_group("Regular Save", build_regular_save_section);
     co_await next_piece;
-    add_group("Screen Recording", build_recording_section);
+    add_group("Quick Save", build_quick_save_section);
     co_await next_piece;
-    add_group("Recognition Results", build_recognition_section);
-    add_group("Clipboard", build_clipboard_section);
+    add_group("Default File Names", build_file_names_section);
     describe_file_names(dialog);
     co_await next_piece;
     add_upload_group(dialog, view, layout);

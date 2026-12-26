@@ -59,7 +59,7 @@
 </td>
 <td width="50%" valign="top">
 <img width="100%" alt="GIF 與 MP4 錄製" src="https://github.com/user-attachments/assets/284f09b1-24b2-4569-9bc7-278c3bcd34da" />
-<p><b>GIF / MP4 錄製</b><br>錄製中可標註，錄完可回放剪輯；MP4 可調影格率與位元速率，可錄系統聲音、麥克風和滑鼠游標。</p>
+<p><b>GIF / WebP / MP4 錄製</b><br>錄製中可標註、可顯示攝影機，錄完可回放剪輯、可顯示按過的快速鍵；MP4 可調影格率與位元速率，可錄系統聲音、麥克風和滑鼠游標。</p>
 </td>
 </tr>
 <tr>

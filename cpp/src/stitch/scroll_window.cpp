@@ -1360,9 +1360,7 @@ void ScrollCaptureWindow::on_finish() {
 }
 
 QString ScrollCaptureWindow::file_prefix() const {
-    const auto prefix = tr_text("Long Screenshot");
-    const auto direction = scroll_direction == "horizontal" ? tr_text("Horizontal") : tr_text("Vertical");
-    return prefix + "_" + direction;
+    return scroll_direction == "horizontal" ? "long_horizontal" : "long_vertical";
 }
 
 QImage ScrollCaptureWindow::result_qimage() {
@@ -1511,9 +1509,8 @@ void ScrollCaptureWindow::on_quick_save() {
     const QPointer<ScrollCaptureWindow> guard(this);
     std::optional<QString> path;
     try {
-        const SaveService service(*config);
-        path = service.save_qimage_async(image, config->get_screenshot_save_path(), file_prefix(), "", config->get_screenshot_format(),
-        service.options(), [guard](bool ok, QString path) {
+        const auto how = DirectSave::quick(*config);
+        path = SaveService(*config).save_qimage_async(image, how.folder, file_prefix(), "", how.format, how.options, [guard](bool ok, QString path) {
             QMetaObject::invokeMethod(qApp, [guard, ok, path] {
                 if (!guard || !guard->stitcher_) return;
                 guard->quick_saving_ = false;

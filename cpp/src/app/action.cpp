@@ -124,13 +124,13 @@ void ActionTools::handle_quick_save() {
     remember_last_region(rect);
     finish_when_ready(rect, [this, rect] {
         const auto image = export_service.export_image(rect);
-        const auto [success, path] = save_service->save_qimage(image, config_manager->get_screenshot_save_path(), "", "", config_manager->get_screenshot_format(),
-                                                               save_service->options());
+        const auto how = DirectSave::quick(*config_manager);
+        const auto [success, path] = save_service->save_qimage(image, how.folder, "", "", how.format, how.options);
         // A path comes back even when the write failed, so it doubles as the detail line;
         // no path at all means the folder or the file name was the problem.
         const auto failure_detail = path ? *path : action_tr("Cannot create the save folder or reserve a file name.");
         if (success) {
-            save_original_beside(rect, path.value_or(QString()));
+            save_original_beside(rect, path.value_or(QString()), how);
             cleanup_and_close();
             // Nothing else shows that the file was written.
             show_toast(action_tr("Saved: %1").replace("%1", QFileInfo(path.value_or(QString())).fileName()));
@@ -226,11 +226,11 @@ bool ActionTools::has_annotations(const QList<QGraphicsItem *> &drawing_items) {
     return std::any_of(drawing_items.begin(), drawing_items.end(), [](QGraphicsItem *item) { return item->isVisible(); });
 }
 
-void ActionTools::save_original_beside(const QRectF &selection_rect, const QString &saved_path) {
+void ActionTools::save_original_beside(const QRectF &selection_rect, const QString &saved_path, const DirectSave &how) {
     // Checked first so the original is not drawn for nothing.
-    if (!config_manager->get_screenshot_save_original_enabled()) return;
+    if (!how.original) return;
     if (!has_annotations(scene->get_drawing_items_in_rect(selection_rect))) return;
-    save_service->save_original_beside(export_service.export_base_image_only(selection_rect), saved_path);
+    save_service->save_original_beside(export_service.export_base_image_only(selection_rect), saved_path, how);
 }
 
 void ActionTools::handle_screenshot_translate() {

@@ -4,6 +4,7 @@
 #include "settings/tool_settings.h"
 #include <QDir>
 #include <QFileInfo>
+#include <QStandardPaths>
 
 namespace jietuba::save_locations {
 namespace {
@@ -18,7 +19,6 @@ struct Settings {
 
 const Settings &settings_of(Kind kind) {
     static const Settings image{nullptr, nullptr, &Config::get_save_dialog_last_dir, &Config::set_save_dialog_last_dir};
-    static const Settings pin{&Config::get_pin_save_location, &Config::get_pin_save_path, image.last, image.set_last};
     static const Settings collage{&Config::get_collage_save_location, &Config::get_collage_save_path, image.last, image.set_last};
     static const Settings recording{&Config::get_recording_save_location, &Config::get_recording_save_path, &Config::get_recording_last_dir,
                                     &Config::set_recording_last_dir};
@@ -27,12 +27,12 @@ const Settings &settings_of(Kind kind) {
     static const Settings clipboard{&Config::get_clipboard_save_location, &Config::get_clipboard_save_path, &Config::get_clipboard_last_dir,
                                     &Config::set_clipboard_last_dir};
     switch (kind) {
-    case Pin: return pin;
     case Collage: return collage;
     case Recording: return recording;
     case Recognition: return recognition;
     case Clipboard: return clipboard;
-    case Image: break;
+    case Image:
+    case Pin: break;
     }
     return image;
 }
@@ -81,6 +81,12 @@ QString direct_path(const Config &config, Kind kind, const QString &stem, const 
     const QString target = folder(config, kind);
     if (data_folder::folder_writable(target)) return first_free_path(target, stem, ext);
     log_warning(T("无法写入保存文件夹: {folder}", {{"folder", target}}), "Save");
+    return {};
+}
+
+QString waiting_path(const Config &config, Kind kind, const QString &stem, const QString &ext) {
+    for (const QString &target : {dialog_folder(config, kind), QStandardPaths::writableLocation(QStandardPaths::MoviesLocation), QDir::tempPath()})
+        if (data_folder::folder_writable(target)) return first_free_path(target, stem, ext);
     return {};
 }
 

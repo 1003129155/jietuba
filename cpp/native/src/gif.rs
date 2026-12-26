@@ -1,13 +1,14 @@
 //! gifrecorder for C. Mirrors the reference Python binding: FrameStore (JPEG frames),
 //! FrameDecoder (background decoding for playback) and RecordSession (capture thread).
 
-use std::ffi::c_char;
+use std::ffi::{c_char, c_void};
 use std::sync::Arc;
 
 use gifrecorder::decoder::FrameDecoder;
-use gifrecorder::frame_store::{FrameStore, RecordConfig, RecordState};
-use gifrecorder::gif_export::{self, CursorInfo, CursorSprites, GifExportOptions, Sprite};
+use gifrecorder::frame_store::{BeforeAccess, FrameStore, RecordConfig, RecordState, Trouble};
+use gifrecorder::gif_export::{self, CursorInfo, CursorSprites, ExportOptions, Overlay, OverlayMark, ProgressCallback, Sprite};
 use gifrecorder::recorder::RecordSession;
+use gifrecorder::webp_export;
 
 use crate::panic::{guard, guard_error};
 use crate::text::{str_arg, write_text};
@@ -65,15 +66,15 @@ pub struct JbCursorInfo {
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct JbScreenSource {
-    pub open: unsafe extern "C" fn(left: i32, top: i32, width: i32, height: i32, fps: u32, error: *mut c_char, error_len: usize) -> *mut std::ffi::c_void,
-    pub grab: unsafe extern "C" fn(source: *mut std::ffi::c_void, bgra: *mut u8, len: usize) -> bool,
-    pub close: unsafe extern "C" fn(source: *mut std::ffi::c_void),
+    pub open: unsafe extern "C" fn(left: i32, top: i32, width: i32, height: i32, fps: u32, error: *mut c_char, error_len: usize) -> *mut c_void,
+    pub grab: unsafe extern "C" fn(source: *mut c_void, bgra: *mut u8, len: usize) -> bool,
+    pub close: unsafe extern "C" fn(source: *mut c_void),
 }
 
 #[cfg(not(windows))]
 struct OpenedScreen {
     functions: JbScreenSource,
-    source: *mut std::ffi::c_void,
+    source: *mut c_void,
 }
 
 #[cfg(not(windows))]
@@ -107,15 +108,15 @@ pub extern "C" fn jb_record_set_screen_source(functions: JbScreenSource) {
     })
 }
 
-pub type JbProgressCallback = Option<unsafe extern "C" fn(current: usize, total: usize, user: *mut std::ffi::c_void) -> bool>;
+pub type JbProgressCallback = Option<unsafe extern "C" fn(current: usize, total: usize, user: *mut c_void) -> bool>;
 
 struct ProgressTarget {
-    callback: unsafe extern "C" fn(usize, usize, *mut std::ffi::c_void) -> bool,
-    user: *mut std::ffi::c_void,
+    callback: unsafe extern "C" fn(usize, usize, *mut c_void) -> bool,
+    user: *mut c_void,
 }
 
 // SAFETY: the caller keeps `user` valid and callable from the export's worker threads
-// until jb_frame_store_export_gif returns.
+// until jb_frame_store_export_animation returns.
 unsafe impl Send for ProgressTarget {}
 
 unsafe fn hand_over_bytes(bytes: Vec<u8>, out: *mut *mut u8, out_len: *mut usize) {
@@ -142,10 +143,18 @@ pub unsafe extern "C" fn jb_gif_bytes_free(ptr: *mut u8, len: usize) {
 // ── FrameStore ──
 
 #[no_mangle]
-pub extern "C" fn jb_frame_store_new(width: u32, height: u32, fps: u32, jpeg_quality: i32, max_frames: usize, max_memory_bytes: usize) -> *mut JbFrameStore {
+pub extern "C" fn jb_frame_store_new(width: u32, height: u32, fps: u32, jpeg_quality: i32) -> *mut JbFrameStore {
     guard(std::ptr::null_mut(), || {
-        let config = RecordConfig { jpeg_quality, max_frames, max_memory_bytes };
-        Box::into_raw(Box::new(JbFrameStore { inner: Arc::new(FrameStore::new(width, height, fps, config)) }))
+        Box::into_raw(Box::new(JbFrameStore { inner: Arc::new(FrameStore::new(width, height, fps, RecordConfig { jpeg_quality })) }))
+    })
+}
+
+/// For tests: keeps `memory` bytes in memory, lets `max_backlog` wait for the disk and leaves `keep_free` free on it.
+/// Each access to the temporary file asks `before` first, which may hold it up, or fail it by returning false.
+#[no_mangle]
+pub extern "C" fn jb_frame_store_new_for_test(width: u32, height: u32, fps: u32, memory: u64, max_backlog: u64, keep_free: u64, before: BeforeAccess) -> *mut JbFrameStore {
+    guard(std::ptr::null_mut(), || {
+        Box::into_raw(Box::new(JbFrameStore { inner: Arc::new(FrameStore::for_test(width, height, fps, memory, max_backlog, keep_free, before)) }))
     })
 }
 
@@ -187,23 +196,24 @@ pub unsafe extern "C" fn jb_frame_store_frame_count(ptr: *const JbFrameStore) ->
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn jb_frame_store_memory_usage_bytes(ptr: *const JbFrameStore) -> u64 {
-    guard(0, || {
-        ptr.as_ref().map_or(0, |s| s.inner.memory_usage_bytes())
-    })
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn jb_frame_store_dropped_frames(ptr: *const JbFrameStore) -> u64 {
-    guard(0, || {
-        ptr.as_ref().map_or(0, |s| s.inner.dropped_frames())
-    })
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn jb_frame_store_total_duration_ms(ptr: *const JbFrameStore) -> u32 {
     guard(0, || {
         ptr.as_ref().map_or(0, |s| s.inner.total_duration_ms())
+    })
+}
+
+/// Why recording has to stop, what is recorded being safe: 0 no reason, 1 the disk is full, 2 the temporary file
+/// cannot be written, 3 the disk is too slow. `detail` is for the log.
+#[no_mangle]
+pub unsafe extern "C" fn jb_frame_store_trouble(ptr: *const JbFrameStore, detail: *mut c_char, detail_len: usize) -> i32 {
+    guard(0, || {
+        let Some((trouble, reason)) = ptr.as_ref().and_then(|s| s.inner.trouble()) else { return 0 };
+        write_text(reason, detail, detail_len);
+        match trouble {
+            Trouble::DiskFull => 1,
+            Trouble::WriteFailed => 2,
+            Trouble::TooSlow => 3,
+        }
     })
 }
 
@@ -280,14 +290,14 @@ pub unsafe extern "C" fn jb_frame_store_state(ptr: *const JbFrameStore) -> u8 {
     })
 }
 
-/// 1 stored, 0 stored with an older frame dropped, -1 failure with the reason in `error`.
+/// 1 stored, -1 failure with the reason in `error`.
 #[no_mangle]
 pub unsafe extern "C" fn jb_frame_store_push_bgra(ptr: *const JbFrameStore, bgra: *const u8, len: usize, elapsed_ms: u32, error: *mut c_char, error_len: usize) -> i32 {
     guard_error(-1, error, error_len, || {
         let Some(store) = ptr.as_ref() else { return -1 };
         let data: &[u8] = if bgra.is_null() { &[] } else { std::slice::from_raw_parts(bgra, len) };
         match store.inner.push_bgra(data, elapsed_ms) {
-            Ok(kept) => i32::from(kept),
+            Ok(()) => 1,
             Err(e) => {
                 write_text(&e, error, error_len);
                 -1
@@ -303,7 +313,7 @@ pub unsafe extern "C" fn jb_frame_store_push_rgb(ptr: *const JbFrameStore, rgb: 
         let Some(store) = ptr.as_ref() else { return -1 };
         let data: &[u8] = if rgb.is_null() { &[] } else { std::slice::from_raw_parts(rgb, len) };
         match store.inner.push_rgb(data, elapsed_ms) {
-            Ok(kept) => i32::from(kept),
+            Ok(()) => 1,
             Err(e) => {
                 write_text(&e, error, error_len);
                 -1
@@ -340,14 +350,34 @@ pub unsafe extern "C" fn jb_frame_store_get_frame_rgb(
     })
 }
 
-/// Starts a background decoder for streamed playback.
+/// Starts a background decoder for the frames from start_frame up to end_frame. Stopping or freeing it does not wait
+/// for its threads, which may be held up by the disk.
 #[no_mangle]
-pub unsafe extern "C" fn jb_frame_store_start_decoder(ptr: *const JbFrameStore, display_w: u32, display_h: u32, prefetch: usize, start_frame: usize) -> *mut JbFrameDecoder {
+pub unsafe extern "C" fn jb_frame_store_start_decoder(ptr: *const JbFrameStore, display_w: u32, display_h: u32, prefetch: usize, start_frame: usize, end_frame: usize) -> *mut JbFrameDecoder {
     guard(std::ptr::null_mut(), || {
         let Some(store) = ptr.as_ref() else { return std::ptr::null_mut() };
-        let decoder = FrameDecoder::start(store.inner.clone(), display_w, display_h, prefetch, start_frame);
+        let decoder = FrameDecoder::start(store.inner.clone(), display_w, display_h, prefetch, start_frame..end_frame);
         Box::into_raw(Box::new(JbFrameDecoder { inner: Some(decoder) }))
     })
+}
+
+/// images[image] with its top-left corner at x, y, over the frames recorded from start_ms up to end_ms.
+#[repr(C)]
+pub struct JbAnimationMark {
+    pub start_ms: u32,
+    pub end_ms: u32,
+    pub image: u32,
+    pub x: i32,
+    pub y: i32,
+}
+
+/// Null pointers for empty arrays.
+unsafe fn slice<'a, T>(data: *const T, len: usize) -> &'a [T] {
+    if data.is_null() {
+        &[]
+    } else {
+        std::slice::from_raw_parts(data, len)
+    }
 }
 
 unsafe fn sprite(source: &JbSprite) -> Sprite {
@@ -355,23 +385,40 @@ unsafe fn sprite(source: &JbSprite) -> Sprite {
     Sprite { data, w: source.w, h: source.h }
 }
 
-/// Exports a GIF; decoding and scaling run in parallel, encoding in order. progress
-/// returning false cancels. sprites and infos (count entries) may be null.
+/// Takes a compressed picture from the callback that made it.
+pub type JbByteSink = unsafe extern "C" fn(sink: *mut c_void, data: *const u8, len: usize);
+/// Compresses width x height RGBA32 pixels into a WebP file and hands it to write(sink, ...). opaque means every
+/// alpha is 255. Called from several threads at once.
+pub type JbPictureEncoder = Option<unsafe extern "C" fn(rgba: *const u8, width: u32, height: u32, opaque: bool, write: JbByteSink, sink: *mut c_void) -> bool>;
+
+unsafe extern "C" fn append_bytes(sink: *mut c_void, data: *const u8, len: usize) {
+    if !data.is_null() {
+        (*sink.cast::<Vec<u8>>()).extend_from_slice(std::slice::from_raw_parts(data, len));
+    }
+}
+
+/// Exports a GIF, or an animated WebP when webp_encoder is given; decoding and scaling run in parallel, writing in
+/// order. progress returning false cancels. sprites and infos (count entries) may be null, as may images and marks.
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn jb_frame_store_export_gif(
+pub unsafe extern "C" fn jb_frame_store_export_animation(
     ptr: *const JbFrameStore,
     path: *const c_char,
+    webp_encoder: JbPictureEncoder,
     width: u32,
     height: u32,
     repeat: u16,
     frame_start: usize,
     frame_end: usize,
     progress: JbProgressCallback,
-    progress_user: *mut std::ffi::c_void,
+    progress_user: *mut c_void,
     sprites: *const JbCursorSprites,
     infos: *const JbCursorInfo,
     info_count: usize,
+    images: *const JbSprite,
+    image_count: usize,
+    marks: *const JbAnimationMark,
+    mark_count: usize,
     speed: f32,
     error: *mut c_char,
     error_len: usize,
@@ -407,7 +454,7 @@ pub unsafe extern "C" fn jb_frame_store_export_gif(
                     .collect(),
             )
         };
-        let opts = GifExportOptions {
+        let opts = ExportOptions {
             path: path.to_owned(),
             width,
             height,
@@ -416,16 +463,37 @@ pub unsafe extern "C" fn jb_frame_store_export_gif(
             frame_end,
             cursor_sprites,
             cursor_infos,
+            overlay: Overlay {
+                images: slice(images, image_count).iter().map(|image| sprite(image)).collect(),
+                marks: slice(marks, mark_count)
+                    .iter()
+                    .map(|mark| OverlayMark { start_ms: mark.start_ms, end_ms: mark.end_ms, image: mark.image as usize, x: mark.x, y: mark.y })
+                    .collect(),
+            },
             speed_multiplier: if speed > 0.0 { speed } else { 1.0 },
         };
-        let progress: Option<gif_export::ProgressCallback> = progress.map(|callback| {
+        let progress: Option<ProgressCallback> = progress.map(|callback| {
             let target = ProgressTarget { callback, user: progress_user };
             Box::new(move |current: usize, total: usize| {
                 let target = &target;
                 (target.callback)(current, total, target.user)
-            }) as gif_export::ProgressCallback
+            }) as ProgressCallback
         });
-        match gif_export::export_gif(&store.inner, &opts, progress) {
+        let exported = match webp_encoder {
+            None => gif_export::export_gif(&store.inner, &opts, progress),
+            Some(encoder) => {
+                let encode = |rgba: &[u8], width: u32, height: u32, opaque: bool| {
+                    let mut file = Vec::new();
+                    if encoder(rgba.as_ptr(), width, height, opaque, append_bytes, (&raw mut file).cast()) {
+                        Ok(file)
+                    } else {
+                        Err("the picture could not be compressed".to_string())
+                    }
+                };
+                webp_export::export_webp(&store.inner, &opts, &encode, progress)
+            }
+        };
+        match exported {
             Ok(()) => true,
             Err(e) => {
                 write_text(&e, error, error_len);
@@ -440,15 +508,6 @@ pub unsafe extern "C" fn jb_frame_store_cancel_export(ptr: *const JbFrameStore) 
     guard((), || {
         if let Some(store) = ptr.as_ref() {
             store.inner.set_cancel(true);
-        }
-    })
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn jb_frame_store_clear(ptr: *const JbFrameStore) {
-    guard((), || {
-        if let Some(store) = ptr.as_ref() {
-            store.inner.clear();
         }
     })
 }

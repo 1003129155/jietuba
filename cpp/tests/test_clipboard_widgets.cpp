@@ -1085,8 +1085,7 @@ private slots:
                                        styles.generate_menu_style(), styles.generate_search_box_style(true), styles.generate_search_box_style(false),
                                        styles.generate_clear_search_btn_style(), styles.generate_filter_toggle_btn_style(),
                                        styles.generate_time_filter_date_edit_style(), styles.generate_time_filter_calendar_style(),
-                                       styles.generate_time_filter_action_btn_style(true), styles.generate_time_filter_action_btn_style(false),
-                                       styles.generate_time_filter_type_btn_style(), styles.generate_menu_btn_style()})
+                                       styles.generate_time_filter_button_style(), styles.generate_menu_btn_style()})
                 QVERIFY2(css.contains("{") && css.contains("}"), qPrintable(name));
             // The empty search field keeps a faint base so it reads as an input.
             QVERIFY2(styles.generate_search_box_style(false).contains("rgba(" + ThemeStyleGenerator::hex_to_rgb(theme.colors.text_primary)), qPrintable(name));

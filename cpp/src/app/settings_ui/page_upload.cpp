@@ -107,8 +107,7 @@ SettingsCardGroup *build_group(SettingsDialog *dialog, QWidget *view) {
     dialog->set_attr("upload_group", group);
     group->setProperty("targets_json", config->get_upload_targets());
 
-    auto *default_card = new SettingCard(upload_icon(), dialog->tr_text("Default Upload Target"),
-                                         dialog->tr_text("The target the upload buttons and the upload shortcut send to."), group);
+    auto *default_card = new SettingCard(upload_icon(), dialog->tr_text("Default Upload Target"), {}, group);
     std::vector<std::pair<QString, QVariant>> choices = {{dialog->tr_text("Not Configured"), QString()}};
     for (const auto &target : targets) choices.emplace_back(target.name, target.id);
     auto *default_combo = choice_combo(dialog, default_card, DEFAULT_KEY, choices);

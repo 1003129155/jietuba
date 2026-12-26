@@ -11,11 +11,11 @@
 
 namespace jietuba {
 namespace {
-// A combo of (label, stored value); a stored value outside the options shows the default.
+// A combo of (label, stored value); a stored value outside the options shows the default. desc may be null.
 void add_choice_card(SettingsDialog *dialog, SettingsCardGroup *grp, const IconSource &icon, const char *title, const char *desc, const QString &key,
                      const std::vector<std::pair<const char *, const char *>> &items) {
     auto *config = dialog->config_manager;
-    auto *card = new SettingCard(icon, dialog->tr_text(title), dialog->tr_text(desc), grp);
+    auto *card = new SettingCard(icon, dialog->tr_text(title), desc ? dialog->tr_text(desc) : QString(), grp);
     auto *combo = new ComboBox(card->controlContainer);
     for (const auto &[label, value] : items) combo->addItem(dialog->tr_text(label), QString(value));
     int index = combo->findData(config->get_app_setting(key));
@@ -43,7 +43,7 @@ void build_start_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
 }
 
 void build_toolbar_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
-    add_choice_card(dialog, grp, FluentIcon::Layout, "Toolbar Position", "Where the toolbar appears when screen annotation starts.",
+    add_choice_card(dialog, grp, FluentIcon::Layout, "Toolbar Position", nullptr,
                     "screen_annotation_toolbar_position", {{"Where It Was Last", "last"}, {"Bottom Center of the Screen", "bottom"}, {"Top Center of the Screen", "top"}});
     add_switch_card(dialog, grp, FluentIcon::Camera, "Toolbar Invisible to Screen Capture",
                     "Keeps the toolbar and its panels out of recordings, screenshots, screen sharing, remote desktop and other screen capture; you still see them. Turn off to let them be captured, for example when recording a tutorial.",

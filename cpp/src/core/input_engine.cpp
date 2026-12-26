@@ -152,9 +152,10 @@ Event Event::wheel(std::string watcher, int32_t x, int32_t y, int32_t delta, boo
     return e;
 }
 
-Event Event::key(std::string watcher, uint32_t vk, bool pressed) {
+Event Event::key(std::string watcher, uint32_t vk, bool pressed, Modifiers modifiers) {
     Event e;
     e.kind = Kind::Key;
+    e.modifiers = modifiers;
     e.text = std::move(watcher);
     e.vk = vk;
     e.pressed = pressed;
@@ -238,9 +239,10 @@ bool Engine::on_key(const KeyInput &input, Platform &platform, Events &out) {
     // triggering.
     const bool suppress = gesture_key(input, platform, out) || capture_key(input, platform, out)
         || hotkey_key(input, platform, out) || claim_key(input, platform, out);
+    if (input.artificial) return suppress;
     for (const auto &[watcher, keys] : key_watchers_) {
         if (std::find(keys.begin(), keys.end(), input.vk) != keys.end())
-            out.push_back(Event::key(watcher, input.vk, input.pressed));
+            out.push_back(Event::key(watcher, input.vk, input.pressed, input.pressed ? held_modifiers(platform, std::nullopt) : Modifiers()));
     }
     return suppress;
 }

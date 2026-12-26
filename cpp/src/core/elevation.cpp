@@ -264,6 +264,24 @@ QString elevation_state() {
 #endif
 }
 
+bool process_is_elevated(quint32 pid) {
+#ifdef Q_OS_WIN
+    const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return false;
+    TOKEN_ELEVATION elevation{};
+    if (HANDLE token = nullptr; OpenProcessToken(process, TOKEN_QUERY, &token)) {
+        DWORD size = 0;
+        if (!GetTokenInformation(token, TokenElevation, &elevation, sizeof(elevation), &size)) elevation = {};
+        CloseHandle(token);
+    }
+    CloseHandle(process);
+    return elevation.TokenIsElevated != 0;
+#else
+    Q_UNUSED(pid);
+    return false;
+#endif
+}
+
 QString task_name() {
     const QString user = user_name();
     return QString("Jietuba RunAsAdmin (%1)").arg(user.mid(user.lastIndexOf('\\') + 1));

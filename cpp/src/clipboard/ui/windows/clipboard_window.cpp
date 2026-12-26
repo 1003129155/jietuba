@@ -5,6 +5,7 @@
 #include "clipboard/ui/panels/setting_panel.h"
 #include "clipboard/ui/theme/theme_styles.h"
 #include "clipboard/ui/widgets/emoji_page.h"
+#include "clipboard/ui/widgets/filter_bar.h"
 #include "clipboard/ui/widgets/group_bar.h"
 #include "clipboard/ui/widgets/item_delegate.h"
 #include "clipboard/ui/widgets/item_drag.h"
@@ -29,7 +30,6 @@
 #include "ui/fluent_lite/theme.h"
 #include <QAbstractSpinBox>
 #include <QApplication>
-#include <QCalendarWidget>
 #include <QCloseEvent>
 #include <QContextMenuEvent>
 #include <QCursor>
@@ -160,17 +160,6 @@ bool ClipboardShortcutHandler::handle_key(QInputEvent *event) {
 // ==================== Window ====================
 
 namespace {
-// Entries of the type filter menu: the kind it selects (see FilterRule::kind), empty for every type.
-const QStringList &type_filter_kinds() {
-    static const QStringList kinds = {QString(), "text", SUB_KIND_URL, SUB_KIND_COLOR, SUB_KIND_PATH, "image", "file"};
-    return kinds;
-}
-
-QStringList type_filter_label_texts() {
-    return {ClipboardWindow::tr_text("All"),  ClipboardWindow::tr_text("Text"),  ClipboardWindow::tr_text("Link"), ClipboardWindow::tr_text("Color"),
-            ClipboardWindow::tr_text("Path"), ClipboardWindow::tr_text("Image"), ClipboardWindow::tr_text("File")};
-}
-
 QString &geometry_file_for_test() {
     static QString path;
     return path;
@@ -314,9 +303,6 @@ void ClipboardWindow::apply_scale() {
 
 void ClipboardWindow::apply_scale_metrics() {
     setMinimumSize(scaled(390), scaled(400));
-    time_filter_bar->setFixedHeight(scaled(36));
-    time_filter_layout_->setContentsMargins(scaled(8), scaled(4), scaled(8), scaled(4));
-    time_filter_layout_->setSpacing(scaled(4));
     // The bottom bar's 1px top line comes out of its height.
     bottom_bar->setFixedHeight(scaled(46));
     bottom_layout_->setContentsMargins(scaled(8), scaled(6), scaled(6), scaled(6));
@@ -325,9 +311,7 @@ void ClipboardWindow::apply_scale_metrics() {
     static_cast<QHBoxLayout *>(search_box->layout())->setContentsMargins(scaled(10), 0, scaled(6), 0);
     static_cast<QHBoxLayout *>(search_box->layout())->setSpacing(scaled(8));
     const std::tuple<QWidget *, int, int> sizes[] = {
-        {start_date_edit, 108, 26}, {end_date_edit, 108, 26},         {apply_time_filter_btn, 36, 26}, {type_filter_btn, 80, 26},
-        {clear_time_filter_btn, 26, 26}, {time_filter_toggle_btn, 32, 32}, {emoji_toggle_btn, 32, 32}, {clear_search_btn, 20, 20},  {menu_btn, 32, 32},
-        {search_icon, 16, 16},
+        {time_filter_toggle_btn, 32, 32}, {emoji_toggle_btn, 32, 32}, {clear_search_btn, 20, 20}, {menu_btn, 32, 32}, {search_icon, 16, 16},
     };
     for (const auto &[widget, width, height] : sizes) widget->setFixedSize(scaled(width), scaled(height));
 }
@@ -337,10 +321,7 @@ void ClipboardWindow::on_theme_changed(const Theme &theme) {
     apply_theme();
 }
 
-void ClipboardWindow::on_language_changed() {
-    apply_date_filter_locale();
-    retranslate_ui();
-}
+void ClipboardWindow::on_language_changed() { retranslate_ui(); }
 
 void ClipboardWindow::apply_theme() {
     if (item_delegate) item_delegate->set_theme(current_theme);
@@ -365,42 +346,15 @@ void ClipboardWindow::load_settings() {
     group_bar_position = config->get_clipboard_group_bar_position();
 }
 
-QLocale ClipboardWindow::current_date_locale() const {
-    const QString lang_code = I18nManager::get_current_language();
-    if (lang_code == "ja") return QLocale(QLocale::Japanese, QLocale::Japan);
-    if (lang_code == "ko") return QLocale(QLocale::Korean, QLocale::SouthKorea);
-    if (lang_code == "ru") return QLocale(QLocale::Russian, QLocale::Russia);
-    if (lang_code == "en") return QLocale(QLocale::English, QLocale::UnitedStates);
-    if (lang_code == "zh_TW") return QLocale(QLocale::Chinese, QLocale::Taiwan);
-    return QLocale(QLocale::Chinese, QLocale::China);
-}
-
-void ClipboardWindow::apply_date_filter_locale() {
-    if (!start_date_edit) return;
-    const QLocale locale = current_date_locale();
-    for (QDateEdit *date_edit : {start_date_edit, end_date_edit}) {
-        date_edit->setLocale(locale);
-        if (QCalendarWidget *calendar = date_edit->calendarWidget()) calendar->setLocale(locale);
-    }
-}
-
 void ClipboardWindow::retranslate_ui() {
     if (!search_input) return;
     setWindowTitle(tr_text("Clipboard History"));
-    start_date_edit->setToolTip(tr_text("Start date"));
-    end_date_edit->setToolTip(tr_text("End date"));
-    apply_time_filter_btn->setToolTip(tr_text("Apply time filter"));
-    type_filter_btn->setToolTip(tr_text("Filter Type"));
-    clear_time_filter_btn->setToolTip(tr_text("Close filters"));
+    filter_bar->retranslate();
     clear_search_btn->setToolTip(tr_text("Clear search"));
     emoji_toggle_btn->setToolTip(tr_text("Emoji"));
     if (emoji_page) emoji_page->retranslate();
     sync_page_controls();
     selection_bar->retranslate();
-
-    type_filter_labels = type_filter_label_texts();
-    for (int index = 0; index < type_filter_actions.size(); ++index) type_filter_actions[index]->setText(type_filter_labels[index]);
-    update_type_filter_button(type_filter_index);
     if (group_bar) group_bar->refresh_buttons();
 }
 
@@ -409,7 +363,7 @@ void ClipboardWindow::apply_opacity() {
     if (container) container->setStyleSheet(generator.generate_window_style(window_opacity));
     if (list_widget) list_widget->setStyleSheet(generator.generate_list_widget_style(window_opacity));
     if (bottom_bar) bottom_bar->setStyleSheet(generator.generate_search_bar_style(window_opacity));
-    if (time_filter_bar) time_filter_bar->setStyleSheet(generator.generate_time_filter_bar_style(window_opacity));
+    if (filter_bar) filter_bar->setStyleSheet(generator.generate_time_filter_bar_style(window_opacity));
     if (emoji_page) emoji_page->set_theme(current_theme, window_opacity);
     if (group_bar && group_bar->bar_widget) {
         const QString border = group_bar_position == "left" ? "border-right:" : group_bar_position == "top" ? "border-bottom:" : "border-left:";
@@ -528,67 +482,11 @@ void ClipboardWindow::setup_ui() {
     page_stack->addWidget(list_widget);
     left_layout->addWidget(page_stack, 1);
 
-    time_filter_bar = new QWidget;
-    time_filter_bar->setObjectName(BAR_OBJECT_NAME);
-    time_filter_bar->hide();
-    time_filter_layout_ = new QHBoxLayout(time_filter_bar);
-
-    const QDate today = QDate::currentDate();
-    start_date_edit = new QDateEdit(today.addDays(-7));
-    start_date_edit->setCalendarPopup(true);
-    start_date_edit->setDisplayFormat("yyyy/MM/dd");
-    start_date_edit->setToolTip(tr_text("Start date"));
-    start_date_edit->setFocusPolicy(Qt::ClickFocus);
-    time_filter_layout_->addWidget(start_date_edit);
-
-    time_filter_separator = new QLabel(QString::fromUtf8("–"));
-    time_filter_separator->setAlignment(Qt::AlignCenter);
-    time_filter_layout_->addWidget(time_filter_separator);
-
-    end_date_edit = new QDateEdit(today);
-    end_date_edit->setCalendarPopup(true);
-    end_date_edit->setDisplayFormat("yyyy/MM/dd");
-    end_date_edit->setToolTip(tr_text("End date"));
-    end_date_edit->setFocusPolicy(Qt::ClickFocus);
-    time_filter_layout_->addWidget(end_date_edit);
-    apply_date_filter_locale();
-
-    apply_time_filter_btn = new QToolButton;
-    apply_time_filter_btn->setText(tr_text("OK"));
-    apply_time_filter_btn->setCursor(Qt::PointingHandCursor);
-    apply_time_filter_btn->setToolTip(tr_text("Apply time filter"));
-    apply_time_filter_btn->setFocusPolicy(Qt::NoFocus);
-    connect(apply_time_filter_btn, &QToolButton::clicked, this, [this] { apply_time_range_filter(); });
-    time_filter_layout_->addWidget(apply_time_filter_btn);
-    time_filter_layout_->addStretch(1);
-
-    type_filter_labels = type_filter_label_texts();
-    type_filter_index = 0;
-    type_filter_btn = new QToolButton;
-    type_filter_btn->setCursor(Qt::PointingHandCursor);
-    type_filter_btn->setToolTip(tr_text("Filter Type"));
-    type_filter_btn->setFocusPolicy(Qt::NoFocus);
-    type_filter_btn->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    connect(type_filter_btn, &QToolButton::clicked, this, [this] { show_type_filter_menu(); });
-    type_filter_menu = new QMenu(type_filter_btn);
-    for (int idx = 0; idx < type_filter_labels.size(); ++idx) {
-        QAction *action = type_filter_menu->addAction(type_filter_labels[idx]);
-        action->setCheckable(true);
-        action->setChecked(idx == type_filter_index);
-        connect(action, &QAction::triggered, this, [this, idx] { set_type_filter(idx); });
-        type_filter_actions.append(action);
-    }
-    update_type_filter_button(0);
-    time_filter_layout_->addWidget(type_filter_btn);
-
-    clear_time_filter_btn = new QToolButton;
-    clear_time_filter_btn->setText(QString::fromUtf8("×"));
-    clear_time_filter_btn->setCursor(Qt::PointingHandCursor);
-    clear_time_filter_btn->setToolTip(tr_text("Close filters"));
-    clear_time_filter_btn->setFocusPolicy(Qt::NoFocus);
-    connect(clear_time_filter_btn, &QToolButton::clicked, this, [this] { close_time_filter_bar(); });
-    time_filter_layout_->addWidget(clear_time_filter_btn);
-    left_layout->addWidget(time_filter_bar);
+    filter_bar = new FilterBar;
+    filter_bar->hide();
+    connect(filter_bar, &FilterBar::kind_picked, this, [this](const QString &kind) { controller->set_content_type_filter(kind.isEmpty() ? std::nullopt : std::optional(kind)); });
+    connect(filter_bar, &FilterBar::period_picked, this, [this] { apply_time_range_filter(); });
+    left_layout->addWidget(filter_bar);
 
     selection_bar = new SelectionBar;
     selection_bar->apply_style(current_theme);
@@ -725,34 +623,17 @@ void ClipboardWindow::show_main_menu() {
 }
 
 void ClipboardWindow::toggle_time_filter_bar(bool checked) {
-    if (!checked) clear_time_and_type_filters();
+    if (!checked) {
+        filter_bar->reset();
+        controller->clear_time_and_type_filters();
+    }
     time_filter_open_ = checked;
     sync_page_controls();
 }
 
 void ClipboardWindow::apply_time_range_filter() {
-    const QString range_text = start_date_edit->date().toString("yyyy/MM/dd") + "-" + end_date_edit->date().toString("yyyy/MM/dd");
-    const bool ok = controller->set_time_range_text(range_text);
-    for (QDateEdit *edit : {start_date_edit, end_date_edit}) {
-        edit->setProperty("hasError", !ok);
-        edit->style()->unpolish(edit);
-        edit->style()->polish(edit);
-    }
-    apply_time_filter_styles();
-}
-
-void ClipboardWindow::close_time_filter_bar() {
-    toggle_time_filter_bar(false);
-}
-
-void ClipboardWindow::clear_time_and_type_filters() {
-    const QDate today = QDate::currentDate();
-    start_date_edit->setDate(today.addDays(-7));
-    end_date_edit->setDate(today);
-    start_date_edit->setProperty("hasError", false);
-    end_date_edit->setProperty("hasError", false);
-    if (type_filter_btn) update_type_filter_button(0);
-    controller->clear_time_and_type_filters();
+    const auto range = filter_bar->date_range();
+    controller->set_time_range_text(range ? range->first.toString("yyyy/MM/dd") + "-" + range->second.toString("yyyy/MM/dd") : QString());
 }
 
 void ClipboardWindow::set_window_opacity_percent(int percent) {
@@ -835,8 +716,8 @@ void ClipboardWindow::refresh_list() {
 }
 
 void ClipboardWindow::on_load_completed() {
-    // Editing the current group's type in the manage window reloads; the button follows.
-    refresh_type_filter_button();
+    // Editing the current group's type in the manage window reloads; the filter bar follows.
+    refresh_fixed_type();
     QTimer::singleShot(0, this, [this] { check_and_load_more_if_needed(); });
 }
 
@@ -953,24 +834,7 @@ void ClipboardWindow::apply_time_filter_styles() {
         emoji_toggle_btn->setIcon(tinted_icon(FluentIcon::Emoji, emoji_toggle_btn->isChecked() ? colors.text_accent : colors.text_secondary));
         emoji_toggle_btn->setIconSize(QSize(scaled(16), scaled(16)));
     }
-    if (start_date_edit) {
-        const QString date_style = generator.generate_time_filter_date_edit_style();
-        const QString calendar_style = generator.generate_time_filter_calendar_style();
-        start_date_edit->setStyleSheet(date_style);
-        end_date_edit->setStyleSheet(date_style);
-        start_date_edit->calendarWidget()->setStyleSheet(calendar_style);
-        end_date_edit->calendarWidget()->setStyleSheet(calendar_style);
-    }
-    if (time_filter_separator)
-        set_own_style(time_filter_separator,
-                      QString("background: transparent; border: none; color: %1; font-size: %2px;").arg(current_theme.colors.text_secondary).arg(scaled(12)));
-    if (apply_time_filter_btn) apply_time_filter_btn->setStyleSheet(generator.generate_time_filter_action_btn_style(true));
-    if (type_filter_btn) {
-        type_filter_btn->setStyleSheet(generator.generate_time_filter_type_btn_style());
-        type_filter_menu->setStyleSheet(generator.generate_menu_style());
-        refresh_type_filter_button();
-    }
-    if (clear_time_filter_btn) clear_time_filter_btn->setStyleSheet(generator.generate_time_filter_close_btn_style());
+    if (filter_bar) filter_bar->apply_style(current_theme);
 }
 
 void ClipboardWindow::clear_search() {
@@ -978,35 +842,15 @@ void ClipboardWindow::clear_search() {
     search_input->setFocus();
 }
 
-void ClipboardWindow::update_type_filter_button(int index) {
-    type_filter_index = index;
-    for (int action_index = 0; action_index < type_filter_actions.size(); ++action_index) type_filter_actions[action_index]->setChecked(action_index == index);
-    refresh_type_filter_button();
-}
-
-void ClipboardWindow::refresh_type_filter_button() {
-    // A filter group's kind is fixed: the button shows it greyed out; other views show the user's choice.
-    if (!type_filter_btn) return;
+void ClipboardWindow::refresh_fixed_type() {
     const auto rule = controller->current_filter_rule();
-    const auto fixed = rule ? rule->kind : std::nullopt;
-    const int index = fixed ? std::max<int>(0, type_filter_kinds().indexOf(*fixed)) : type_filter_index;
-    type_filter_btn->setText(type_filter_labels[index]);
-    type_filter_btn->setEnabled(!fixed);
-    type_filter_btn->setToolTip(fixed ? tr_text("Fixed by this filter group") : tr_text("Filter Type"));
-}
-
-void ClipboardWindow::show_type_filter_menu() { type_filter_menu->exec(type_filter_btn->mapToGlobal(QPoint(0, type_filter_btn->height()))); }
-
-void ClipboardWindow::set_type_filter(int index) {
-    update_type_filter_button(index);
-    const QString kind = type_filter_kinds().value(index);
-    controller->set_content_type_filter(kind.isEmpty() ? std::nullopt : std::optional(kind));
+    filter_bar->set_fixed_kind(rule ? rule->kind : std::nullopt);
 }
 
 void ClipboardWindow::on_group_switched(std::optional<qint64> group_id) {
     leave_emoji_page();
     group_bar->switch_to_group(group_id);
-    refresh_type_filter_button();
+    refresh_fixed_type();
     list_widget->viewport()->update();
 }
 
@@ -1071,7 +915,7 @@ void ClipboardWindow::set_emoji_strip_open(bool open) {
 void ClipboardWindow::sync_page_controls() {
     const bool emoji = emoji_page_active();
     // Out of sight, not closed: the time filters still apply when the list comes back.
-    time_filter_bar->setVisible(!emoji && time_filter_open_);
+    filter_bar->setVisible(!emoji && time_filter_open_);
     search_input->setPlaceholderText(emoji ? tr_text("Search emoji") : tr_text("Search"));
     selection_manager->set_search_keys_enabled(!emoji);
     emoji_toggle_btn->setChecked(emoji);
@@ -1635,6 +1479,8 @@ void ClipboardWindow::showEvent(QShowEvent *event) {
 
     frameless_.reset();
     selection_manager->reset();
+    // "Today" and the last days count from the day it is now.
+    apply_time_range_filter();
     controller->on_window_show();
     controller->target_keeps_focus = false;
     begin_no_activate();
@@ -1932,16 +1778,6 @@ void ClipboardWindow::take_focus(bool claim_lost) {
 
 bool ClipboardWindow::is_draggable_area(QObject *widget) const { return group_bar && group_bar->bar_widget && widget == group_bar->bar_widget; }
 
-bool ClipboardWindow::is_date_filter_widget(QObject *obj) const {
-    for (QDateEdit *widget : {start_date_edit, end_date_edit}) {
-        if (!widget) continue;
-        if (obj == widget || (obj->isWidgetType() && widget->isAncestorOf(static_cast<QWidget *>(obj)))) return true;
-        if (QCalendarWidget *calendar = widget->calendarWidget())
-            if (obj == calendar || (obj->isWidgetType() && calendar->isAncestorOf(static_cast<QWidget *>(obj)))) return true;
-    }
-    return qobject_cast<QCalendarWidget *>(obj) != nullptr;
-}
-
 bool ClipboardWindow::eventFilter(QObject *obj, QEvent *event) {
     const QEvent::Type event_type = event->type();
 
@@ -1966,9 +1802,6 @@ bool ClipboardWindow::eventFilter(QObject *obj, QEvent *event) {
             if (list_widget->verticalScrollBar()->value() != scroll) point_at(viewport_pos, global_pos);
         }, Qt::QueuedConnection);
     }
-    if ((event_type == QEvent::MouseButtonPress || event_type == QEvent::MouseButtonRelease || event_type == QEvent::MouseMove) && is_date_filter_widget(obj))
-        return QWidget::eventFilter(obj, event);
-
     if (frameless_.handle_event(obj, event)) return true;
     return QWidget::eventFilter(obj, event);
 }

@@ -28,8 +28,8 @@
     <message><source>Divider</source><translation>区切り線</translation></message>
     <message><source>Add Divider</source><translation>区切り線を追加</translation></message>
     <message>
-        <source>Side-by-side window</source>
-        <translation>左右対照ウィンドウ</translation>
+        <source>Separate window</source>
+        <translation>別ウィンドウ</translation>
     </message>
     <message>
         <source>Replace the original text</source>
@@ -150,10 +150,6 @@
         <translation>ウィザード</translation>
     </message>
     <message>
-        <source>Re-run the initial setup guide.</source>
-        <translation>初期設定ウィザードをもう一度開きます。</translation>
-    </message>
-    <message>
         <source>Open Wizard</source>
         <translation>ウィザードを開く</translation>
     </message>
@@ -162,10 +158,6 @@
     <message>
         <source>Startup Preload</source>
         <translation>起動時プリロード</translation>
-    </message>
-    <message>
-        <source>Control which modules are preloaded at startup. Disable to speed up launch. Changes take effect after restart.</source>
-        <translation>起動時にプリロードするモジュールを制御します。無効にすると起動が速くなります。変更は再起動後に反映されます。</translation>
     </message>
     <message>
         <source>Preload Fonts</source>
@@ -180,40 +172,20 @@
         <translation>スクリーンショットモジュールのプリロード</translation>
     </message>
     <message>
-        <source>Pre-load the capture engine, canvas and tools</source>
-        <translation>キャプチャエンジン、キャンバス、ツールを事前に読み込みます</translation>
-    </message>
-    <message>
         <source>Preload Toolbar</source>
         <translation>ツールバーのウォームアップ</translation>
-    </message>
-    <message>
-        <source>Pre-create toolbar widgets to avoid first-capture lag</source>
-        <translation>ツールバーウィジェットを事前に作成し、初回キャプチャの遅延を防ぎます</translation>
     </message>
     <message>
         <source>Preload OCR Engine</source>
         <translation>OCR エンジンのプリロード</translation>
     </message>
     <message>
-        <source>Pre-load OCR model in background thread</source>
-        <translation>バックグラウンドスレッドで OCR モデルを事前に読み込みます</translation>
-    </message>
-    <message>
         <source>Preload Settings Window</source>
         <translation>設定ウィンドウのプリロード</translation>
     </message>
     <message>
-        <source>Pre-create the settings dialog on startup</source>
-        <translation>起動時に設定ダイアログを事前に作成します</translation>
-    </message>
-    <message>
         <source>Preload Clipboard Manager</source>
         <translation>クリップボードマネージャーのプリロード</translation>
-    </message>
-    <message>
-        <source>Initialize clipboard monitoring on startup</source>
-        <translation>起動時にクリップボード監視を初期化します</translation>
     </message>
 
     <!-- Selection Info Panel -->
@@ -228,10 +200,6 @@
     <message>
         <source>Hide Panel on Drag</source>
         <translation>ドラッグ中にパネルを非表示</translation>
-    </message>
-    <message>
-        <source>Hide the info panel while dragging the selection area</source>
-        <translation>選択範囲のドラッグ中に情報パネルを非表示にします</translation>
     </message>
 
     <!-- Buttons -->
@@ -438,14 +406,6 @@ Replace it?</source>
         <source>Mouse Nudge Keys</source>
         <translation>マウスポインターの微調整キー</translation>
     </message>
-    <message>
-        <source>💡 Hint: Click the input box and press the desired key combination.</source>
-        <translation>💡 ヒント：入力欄をクリックし、設定したいキーの組み合わせを押してください。</translation>
-    </message>
-    <message>
-        <source>💡 Hint: You can use modifier keys like Ctrl, Shift, Alt.</source>
-        <translation>💡 ヒント：Ctrl・Shift・Alt などの修飾キーを組み合わせて使えます。</translation>
-    </message>
     
     <!-- Long Screenshot Page -->
     <message>
@@ -590,22 +550,6 @@ Replace it?</source>
         <source>Adds programs that crash or freeze while their controls are read.</source>
         <translation>コントロールの読み取り中にクラッシュまたはフリーズしたプログラムをリストに追加します。</translation>
     </message>
-    <message>
-        <source>💡 How to use:</source>
-        <translation>💡 使い方：</translation>
-    </message>
-    <message>
-        <source>1. Move cursor over window during capture</source>
-        <translation>1. キャプチャ時にカーソルをウィンドウ上に移動します</translation>
-    </message>
-    <message>
-        <source>2. Area will be highlighted with blue border automatically</source>
-        <translation>2. 自動的に青い枠で範囲がハイライトされます</translation>
-    </message>
-    <message>
-        <source>3. Click to select that area</source>
-        <translation>3. クリックしてその範囲を選択します</translation>
-    </message>
     
     <!-- Save Page -->
     <message>
@@ -635,10 +579,6 @@ Replace it?</source>
     <message>
         <source>Select Screenshot Save Folder</source>
         <translation>スクリーンショットの保存フォルダを選択</translation>
-    </message>
-    <message>
-        <source>Ask Every Time</source>
-        <translation>毎回確認</translation>
     </message>
     <message>
         <source>Custom…</source>
@@ -675,16 +615,8 @@ Replace it?</source>
         <translation>OCR エンジン</translation>
     </message>
     <message>
-        <source>Switch OCR engines here.</source>
-        <translation>ここで OCR エンジンを切り替えます。</translation>
-    </message>
-    <message>
         <source>OCR Result Window Position</source>
         <translation>OCR 結果ウィンドウの位置</translation>
-    </message>
-    <message>
-        <source>Where text and formula recognition results appear.</source>
-        <translation>文字認識と数式認識の結果ウィンドウを表示する位置です。</translation>
     </message>
     <message>
         <source>Capture display center</source>
@@ -738,10 +670,6 @@ Replace it?</source>
         <source>Scale:</source>
         <translation>倍率：</translation>
     </message>
-    <message>
-        <source>💡 Supports 100+ languages: Chinese, English, Japanese, Korean, Arabic, etc.</source>
-        <translation>💡 100以上の言語に対応：中国語、英語、日本語、韓国語、アラビア語など</translation>
-    </message>
     
     <!-- Log Page -->
     <message>
@@ -749,24 +677,12 @@ Replace it?</source>
         <translation>ログを保存する</translation>
     </message>
     <message>
-        <source>Saves app activity logs to file.</source>
-        <translation>アプリの動作記録をファイルに保存します。</translation>
-    </message>
-    <message>
         <source>Log Level</source>
         <translation>ログレベル</translation>
     </message>
     <message>
-        <source>Minimum log level to record</source>
-        <translation>記録するログの最小レベル</translation>
-    </message>
-    <message>
         <source>Retention Period</source>
         <translation>保持期間</translation>
-    </message>
-    <message>
-        <source>Auto-delete old logs after the selected period</source>
-        <translation>選択した期間後に古いログを自動削除</translation>
     </message>
     <message>
         <source>days</source>
@@ -817,14 +733,6 @@ Replace it?</source>
     <message>
         <source>Open at Login</source>
         <translation>ログイン時に開く</translation>
-    </message>
-    <message>
-        <source>Register in Windows startup via registry.</source>
-        <translation>レジストリに登録して、Windows 起動時に自動で起動します。</translation>
-    </message>
-    <message>
-        <source>Start automatically when you sign in to Windows.</source>
-        <translation>Windows にサインインしたときに自動で起動します。</translation>
     </message>
     <message>
         <source>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</source>
@@ -879,10 +787,6 @@ Replace it?</source>
         <translation>表示言語を選択します。変更後は再起動が必要です。</translation>
     </message>
     <message>
-        <source>💡 Hint: Even with background startup, you can operate from system tray.</source>
-        <translation>💡 ヒント：バックグラウンド起動でも、タスクトレイから操作できます。</translation>
-    </message>
-    <message>
         <source>Backup</source>
         <translation>バックアップ</translation>
     </message>
@@ -922,7 +826,7 @@ Replace it?</source>
     <!-- Translation Settings Page -->
     <message>
         <source>Translation Engine</source>
-        <translation>翻訳エンジン</translation>
+        <translation>既定の翻訳エンジン</translation>
     </message>
     <message>
         <source>Translation Service</source>
@@ -1049,10 +953,6 @@ Replace it?</source>
         <translation>外側をクリックしたら閉じる</translation>
     </message>
     <message>
-        <source>The translation popup opened by the shortcut closes when you click outside it or switch windows</source>
-        <translation>ショートカットで開いた翻訳ポップアップを、外側のクリックやウィンドウの切り替えで閉じます</translation>
-    </message>
-    <message>
         <source>Baidu APPID</source>
         <translation>Baidu APPID</translation>
     </message>
@@ -1134,6 +1034,10 @@ Replace it?</source>
     <message>
         <source>Extra Body</source>
         <translation>追加リクエストボディ</translation>
+    </message>
+    <message>
+        <source>Extra Headers</source>
+        <translation>追加リクエストヘッダー</translation>
     </message>
     <message>
         <source>JSON Mode</source>
@@ -1525,10 +1429,6 @@ Replace it?</source>
         <translation>移動とサイズ変更を禁止</translation>
     </message>
     <message>
-        <source>Locked images cannot be dragged, zoomed or resized.</source>
-        <translation>ロック中の画像はドラッグ、拡大縮小、サイズ変更ができません。</translation>
-    </message>
-    <message>
         <source>Block Closing by Mouse</source>
         <translation>マウスで閉じるのを禁止</translation>
     </message>
@@ -1619,10 +1519,6 @@ Replace it?</source>
     <message>
         <source>Toolbar Position</source>
         <translation>ツールバーの位置</translation>
-    </message>
-    <message>
-        <source>Where the toolbar appears when screen annotation starts.</source>
-        <translation>画面注釈を開始したときにツールバーを表示する場所。</translation>
     </message>
     <message>
         <source>Bottom Center of the Screen</source>
@@ -1717,10 +1613,6 @@ Replace it?</source>
         <translation>クリップボード履歴をクリア</translation>
     </message>
     <message>
-        <source>Delete all clipboard history records</source>
-        <translation>すべてのクリップボード履歴を削除します</translation>
-    </message>
-    <message>
         <source>Opacity</source>
         <translation>不透明度</translation>
     </message>
@@ -1791,21 +1683,23 @@ Replace it?</source>
     <message><source>Saving</source><translation>保存</translation></message>
     <message><source>Save folder, formats, file names, auto-save and upload.</source><translation>保存場所、形式、ファイル名、自動保存、アップロードの設定です。</translation></message>
     <message><source>Save To</source><translation>保存先</translation></message>
-    <message><source>Screenshot File Name</source><translation>スクリーンショットのファイル名</translation></message>
-    <message><source>Long Screenshot File Name</source><translation>スクロールキャプチャのファイル名</translation></message>
-    <message><source>File Name</source><translation>ファイル名</translation></message>
-    <message><source>GIF File Name</source><translation>GIF のファイル名</translation></message>
-    <message><source>MP4 File Name</source><translation>MP4 のファイル名</translation></message>
     <message><source>Image Format</source><translation>画像の形式</translation></message>
-    <message><source>For images saved without the save window.</source><translation>保存ウィンドウを開かずに保存する画像に使います。</translation></message>
+    <message><source>Auto-Save</source><translation>自動保存</translation></message>
+    <message><source>Regular Save</source><translation>通常の保存</translation></message>
+    <message><source>Default File Names</source><translation>既定のファイル名</translation></message>
+    <message><source>Save Settings</source><translation>保存設定</translation></message>
+    <message><source>Same as Auto-Save</source><translation>自動保存と同じ</translation></message>
+    <message><source>Open the Save Window</source><translation>保存ウィンドウを開く</translation></message>
+    <message><source>Save Directly</source><translation>直接保存</translation></message>
+    <message><source>Clipboard Export</source><translation>クリップボードの書き出し</translation></message>
+    <message><source>Save Window Style</source><translation>保存ウィンドウのスタイル</translation></message>
+    <message><source>Used when saving screenshots, pins, collages and clipboard images.</source><translation>スクリーンショット、ピン留め、コラージュ、クリップボードの画像を保存するときに使います。</translation></message>
     <message><source>Auto-save Finished Screenshots</source><translation>スクリーンショット完了時に自動保存</translation></message>
     <message><source>Confirmed screenshots, long screenshots, global mouse shortcut screenshots and more.</source><translation>確定したもの、スクロールキャプチャ、グローバルマウスショートカットでの撮影など。</translation></message>
     <message><source>Saves another copy without the annotations or watermark when there are any.</source><translation>注釈や透かしを加えたとき、それらのない元画像も保存します。</translation></message>
     <message><source>Original Suffix</source><translation>元画像の接尾辞</translation></message>
     <message><source>Auto-save New Pins</source><translation>ピン留め時に自動保存</translation></message>
     <message><source>Regular pins, global mouse shortcut pins, long screenshot pins and more.</source><translation>通常のピン留め、グローバルマウスショートカットやスクロールキャプチャのピン留めなど。</translation></message>
-    <message><source>You choose where each time.</source><translation>保存するたびに場所を選びます。</translation></message>
-    <message><source>Same as Screenshots</source><translation>スクリーンショットと同じ</translation></message>
     <message><source>Select Save Folder</source><translation>保存フォルダを選択</translation></message>
     <message><source>Recognition Results</source><translation>認識結果</translation></message>
     <message><source>Insert Variable</source><translation>変数を挿入</translation></message>
@@ -1824,10 +1718,6 @@ Replace it?</source>
         <translation>メニューバー</translation>
     </message>
     <message>
-        <source>Start automatically when you log in to your Mac.</source>
-        <translation>Mac にログインすると自動的に起動します。</translation>
-    </message>
-    <message>
         <source>Permissions</source>
         <translation>システムの許可</translation>
     </message>
@@ -1838,10 +1728,6 @@ Replace it?</source>
     <message>
         <source>Not allowed</source>
         <translation>未許可</translation>
-    </message>
-    <message>
-        <source>💡 Hint: Even with background startup, you can operate from the menu bar.</source>
-        <translation>💡 ヒント: バックグラウンドで起動しても、メニューバーから操作できます。</translation>
     </message>
     <message>
         <source>Download a model under Manage OCR Models.</source>
@@ -2893,9 +2779,9 @@ Replace it?</source>
         <source>API key not configured</source>
         <translation>API キーが設定されていません。設定で入力してください。</translation>
     </message>
+    <message><source>Translation settings</source><translation>翻訳設定</translation></message>
     <message><source>Open full window</source><translation>翻訳ウィンドウで開く</translation></message>
     <message><source>No translation result</source><translation>翻訳結果がありません</translation></message>
-    <message><source>Copied</source><translation>コピーしました</translation></message>
     <message>
         <source>%1 characters</source>
         <translation>%1 文字</translation>
@@ -2911,6 +2797,22 @@ Replace it?</source>
     <message>
         <source>Switch target language</source>
         <translation>翻訳先言語を切り替え</translation>
+    </message>
+    <message>
+        <source>Stays open when you click outside</source>
+        <translation>外側をクリックしても閉じません</translation>
+    </message>
+    <message>
+        <source>Closes when you click outside</source>
+        <translation>外側をクリックすると閉じます</translation>
+    </message>
+    <message>
+        <source>Switch to stacked layout</source>
+        <translation>上下に並べて表示</translation>
+    </message>
+    <message>
+        <source>Switch to side-by-side layout</source>
+        <translation>左右に並べて表示</translation>
     </message>
     <message>
         <source>Target</source>
@@ -3187,8 +3089,28 @@ Replace it?</source>
         <translation>グループを追加</translation>
     </message>
     <message>
-        <source>Filter Type</source>
-        <translation>フィルターの種類</translation>
+        <source>All time</source>
+        <translation>全期間</translation>
+    </message>
+    <message>
+        <source>Today</source>
+        <translation>今日</translation>
+    </message>
+    <message>
+        <source>Last 7 days</source>
+        <translation>過去 7 日間</translation>
+    </message>
+    <message>
+        <source>Last 30 days</source>
+        <translation>過去 30 日間</translation>
+    </message>
+    <message>
+        <source>Custom range…</source>
+        <translation>期間を指定…</translation>
+    </message>
+    <message>
+        <source>Time range</source>
+        <translation>期間</translation>
     </message>
     <message>
         <source>Start date</source>
@@ -3197,10 +3119,6 @@ Replace it?</source>
     <message>
         <source>End date</source>
         <translation>終了日</translation>
-    </message>
-    <message>
-        <source>Apply time filter</source>
-        <translation>期間フィルターを適用</translation>
     </message>
     <message>
         <source>Close filters</source>
@@ -4325,10 +4243,6 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>クリップボードマネージャーを有効にする</translation>
     </message>
     <message>
-        <source>Monitor and manage clipboard history</source>
-        <translation>クリップボード履歴を記録</translation>
-    </message>
-    <message>
         <source>Auto Paste After Selection</source>
         <translation>選択後に自動貼り付け</translation>
     </message>
@@ -4339,10 +4253,6 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>Group Bar Position</source>
         <translation>グループバーの位置</translation>
-    </message>
-    <message>
-        <source>Where the group bar sits in the clipboard window</source>
-        <translation>クリップボードウィンドウでグループバーを置く位置</translation>
     </message>
     <message>
         <source>Right</source>
@@ -4373,20 +4283,8 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>時刻を表示</translation>
     </message>
     <message>
-        <source>Show when each item was copied</source>
-        <translation>各項目にコピーした時刻を表示します</translation>
-    </message>
-    <message>
         <source>Max Display Lines</source>
         <translation>最大表示行数</translation>
-    </message>
-    <message>
-        <source>Longer text wraps onto at most this many lines</source>
-        <translation>長いテキストを折り返して表示する最大の行数</translation>
-    </message>
-    <message>
-        <source>Size of image thumbnails in the list</source>
-        <translation>リストに表示する画像サムネイルの大きさ</translation>
     </message>
     <message>
         <source>Hide Grouped Items from History</source>
@@ -4429,10 +4327,6 @@ Items in the group will be moved back to clipboard history.</source>
         <translation>貼り付け後に先頭へ移動</translation>
     </message>
     <message>
-        <source>A pasted item moves to the top of the history</source>
-        <translation>貼り付けた項目を履歴の先頭に移動します</translation>
-    </message>
-    <message>
         <source>Paste with Format</source>
         <translation>書式付きで貼り付け</translation>
     </message>
@@ -4459,10 +4353,6 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>Paste Order</source>
         <translation>貼り付け順</translation>
-    </message>
-    <message>
-        <source>The order the selected items are pasted in</source>
-        <translation>選択した項目を貼り付ける順番</translation>
     </message>
     <message>
         <source>First Selected First</source>
@@ -4539,10 +4429,6 @@ Items in the group will be moved back to clipboard history.</source>
     <message>
         <source>If PNG is available, skip storing DIB to save space</source>
         <translation>PNG形式がある場合、DIBの保存をスキップして容量を節約</translation>
-    </message>
-    <message>
-        <source>💡 Hint: Set clipboard hotkey in Shortcuts settings.</source>
-        <translation>💡 ヒント：ショートカット設定でクリップボードホットキーを設定してください。</translation>
     </message>
     <message>
         <source>Confirm Clear</source>
@@ -5716,8 +5602,56 @@ This action cannot be undone.</source>
         <translation>マイクが切断されました</translation>
     </message>
     <message>
+        <source>管理员程序里的按键录不到</source>
+        <translation>管理者として実行中のアプリのキーは記録できません</translation>
+    </message>
+    <message>
+        <source>录完以管理员身份重新打开本程序，就能录到</source>
+        <translation>録画後、本アプリを管理者として開き直すと記録できます</translation>
+    </message>
+    <message>
+        <source>录完可到设置里开启「{autostart}」下的「{admin}」</source>
+        <translation>録画後に設定の「{autostart}」にある「{admin}」をオンにしてください</translation>
+    </message>
+    <message>
         <source>麦克风无法使用</source>
         <translation>マイクを使用できません</translation>
+    </message>
+    <message>
+        <source>摄像头</source>
+        <translation>カメラ</translation>
+    </message>
+    <message>
+        <source>不显示摄像头</source>
+        <translation>カメラを表示しない</translation>
+    </message>
+    <message>
+        <source>没有找到摄像头</source>
+        <translation>カメラが見つかりません</translation>
+    </message>
+    <message>
+        <source>按键显示</source>
+        <translation>キー表示</translation>
+    </message>
+    <message>
+        <source>不显示按键</source>
+        <translation>キーを表示しない</translation>
+    </message>
+    <message>
+        <source>只显示快捷键</source>
+        <translation>ショートカットのみ</translation>
+    </message>
+    <message>
+        <source>显示全部按键，包括输入的文字</source>
+        <translation>すべてのキー（入力した文字も含む）</translation>
+    </message>
+    <message>
+        <source>圆形</source>
+        <translation>円形</translation>
+    </message>
+    <message>
+        <source>镜像</source>
+        <translation>左右反転</translation>
     </message>
 </context>
 
@@ -5728,7 +5662,6 @@ This action cannot be undone.</source>
     <message><source>暂停</source><translation>一時停止</translation></message>
     <message><source>重新录制</source><translation>再録画</translation></message>
     <message><source>复制到剪贴板</source><translation>クリップボードにコピー</translation></message>
-    <message><source>另存为</source><translation>名前を付けて保存</translation></message>
     <message><source>关闭</source><translation>閉じる</translation></message>
     <message><source>显示鼠标光标</source><translation>マウスカーソルを表示</translation></message>
     <message><source>关闭声音</source><translation>音声をオフ</translation></message>
@@ -5736,6 +5669,11 @@ This action cannot be undone.</source>
     <message><source>视频没有声音</source><translation>動画に音声がありません</translation></message>
     <message><source>显示点击效果</source><translation>クリックを表示</translation></message>
     <message><source>录制时没有点击</source><translation>録画中のクリックはありません</translation></message>
+    <message><source>按键显示</source><translation>キー表示</translation></message>
+    <message><source>没有录到按键</source><translation>キーは記録されていません</translation></message>
+    <message><source>不显示按键</source><translation>キーを表示しない</translation></message>
+    <message><source>显示在下方</source><translation>下に表示</translation></message>
+    <message><source>显示在上方</source><translation>上に表示</translation></message>
     <message><source>打开文件夹</source><translation>フォルダーを開く</translation></message>
     <message><source>保存</source><translation>保存</translation></message>
     <message><source>取消保存</source><translation>保存をキャンセル</translation></message>
@@ -6021,10 +5959,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>外観テーマ</translation>
     </message>
     <message>
-        <source>Choose a display mode.</source>
-        <translation>表示モードを選択します。</translation>
-    </message>
-    <message>
         <source>Toolbar &amp; Panel Scale</source>
         <translation>ツールバーとパネルの拡大率</translation>
     </message>
@@ -6045,10 +5979,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>選択範囲の枠の太さ</translation>
     </message>
     <message>
-        <source>Thickness of the selection outline.</source>
-        <translation>選択範囲の枠線の太さ。</translation>
-    </message>
-    <message>
         <source>Selection Handles</source>
         <translation>選択ハンドル</translation>
     </message>
@@ -6059,10 +5989,6 @@ Replace: move the current data there; the data already in that folder will be de
     <message>
         <source>Selection Handle Size</source>
         <translation>選択ハンドルの大きさ</translation>
-    </message>
-    <message>
-        <source>Size of the selection handles.</source>
-        <translation>選択ハンドルの大きさ。</translation>
     </message>
     <message>
         <source>8 handles</source>
@@ -6774,10 +6700,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>結合に失敗しました</translation>
     </message>
     <message>
-        <source>Long Screenshot</source>
-        <translation>スクロールキャプチャ</translation>
-    </message>
-    <message>
         <source>Vertical</source>
         <translation>縦</translation>
     </message>
@@ -6840,16 +6762,20 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <source>GIF animation (*.gif)</source>
         <translation>GIF アニメーション (*.gif)</translation>
     </message>
+    <message>
+        <source>Save WebP</source>
+        <translation>WebP を保存</translation>
+    </message>
+    <message>
+        <source>WebP animation (*.webp)</source>
+        <translation>WebP アニメーション (*.webp)</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>
     <message>
         <source>Color Picker</source>
         <translation>カラーピッカー</translation>
-    </message>
-    <message>
-        <source>Used when choosing a custom color.</source>
-        <translation>カスタムカラーを選ぶときに使用します。</translation>
     </message>
     <message>
         <source>Modern</source>
@@ -7046,6 +6972,22 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>編集した動画を保存できませんでした。元の動画は変更されていません。</translation>
     </message>
     <message>
+        <source>不保留这段录像？</source>
+        <translation>この録画を破棄しますか？</translation>
+    </message>
+    <message>
+        <source>录像会移到回收站。</source>
+        <translation>録画はごみ箱に移動します。</translation>
+    </message>
+    <message>
+        <source>丢弃后无法找回。</source>
+        <translation>破棄すると元に戻せません。</translation>
+    </message>
+    <message>
+        <source>无法保存到所选位置，请换个位置再试。</source>
+        <translation>選択した場所に保存できませんでした。別の場所を選んでください。</translation>
+    </message>
+    <message>
         <source>无法打开，请检查默认播放器或文件管理器。</source>
         <translation>開けませんでした。既定のプレーヤーまたはファイルマネージャーを確認してください。</translation>
     </message>
@@ -7056,6 +6998,34 @@ gifrecorder が正しくインストールされているか確認してくだ�
     <message>
         <source>录制中麦克风断开过，有 {seconds} 秒没录到。</source>
         <translation>録画中にマイクが切断され、{seconds} 秒分が録音されていません。</translation>
+    </message>
+    <message>
+        <source>摄像头无法使用</source>
+        <translation>カメラを使用できません</translation>
+    </message>
+    <message>
+        <source>录制已自动停止</source>
+        <translation>録画を自動停止しました</translation>
+    </message>
+    <message>
+        <source>存放临时文件的磁盘空间不足，已录好的部分都还在。</source>
+        <translation>一時ファイルを置くディスクの空き容量が足りません。ここまでの録画は残っています。</translation>
+    </message>
+    <message>
+        <source>临时文件写不进磁盘，已录好的部分都还在。</source>
+        <translation>一時ファイルに書き込めませんでした。ここまでの録画は残っています。</translation>
+    </message>
+    <message>
+        <source>磁盘写入太慢，跟不上录制，已录好的部分都还在。</source>
+        <translation>ディスクの書き込みが遅く、録画に追いつきません。ここまでの録画は残っています。</translation>
+    </message>
+    <message>
+        <source>摄像头断开过</source>
+        <translation>カメラが切断されました</translation>
+    </message>
+    <message>
+        <source>录制中摄像头断开了，之后的画面里没有摄像头。</source>
+        <translation>録画中にカメラが切断されました。それ以降の映像にカメラは映っていません。</translation>
     </message>
 </context>
 <context>
@@ -7178,6 +7148,22 @@ gifrecorder が正しくインストールされているか確認してくだ�
     <message>
         <source>无法打开麦克风，请重新连接或改选其他麦克风后重试。</source>
         <translation>マイクを開けません。接続し直すか、別のマイクを選んで再試行してください。</translation>
+    </message>
+    <message>
+        <source>找不到摄像头，请重新连接或改选其他摄像头后重试。</source>
+        <translation>カメラが見つかりません。接続し直すか、別のカメラを選んでからもう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>Windows 不允许使用摄像头。请打开 Windows 设置的「隐私和安全性 &gt; 相机」，允许桌面应用访问相机后重试。</source>
+        <translation>Windows がカメラの使用を許可していません。Windows の設定で「プライバシーとセキュリティ &gt; カメラ」を開き、デスクトップ アプリのアクセスを許可してからもう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>摄像头正被其他程序使用，请关闭那个程序后重试。</source>
+        <translation>カメラは別のプログラムが使用中です。そのプログラムを閉じてからもう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>无法打开摄像头，请重新连接或改选其他摄像头后重试。</source>
+        <translation>カメラを開けませんでした。接続し直すか、別のカメラを選んでからもう一度お試しください。</translation>
     </message>
 </context>
 <context>
@@ -7795,14 +7781,6 @@ gifrecorder が正しくインストールされているか確認してくだ�
 <context>
     <name>SettingsDialog</name>
     <message>
-        <source>Save Dialog</source>
-        <translation>保存ダイアログ</translation>
-    </message>
-    <message>
-        <source>Used when saving a screenshot, a pin or a clipboard image.</source>
-        <translation>スクリーンショット、ピン、クリップボードの画像を保存するときに使います。</translation>
-    </message>
-    <message>
         <source>PNG Compression</source>
         <translation>PNG 圧縮</translation>
     </message>
@@ -7958,8 +7936,8 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>クラシックのダイアログを使う</translation>
     </message>
     <message>
-        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Dialog.</source>
-        <translation>今回と今後のすべての画像の保存で、システムの「名前を付けて保存」ダイアログを使いますか？「設定 &gt; 保存 &gt; 保存ダイアログ」で元に戻せます。</translation>
+        <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Window Style.</source>
+        <translation>今回と今後のすべての画像の保存で、システムの「名前を付けて保存」ダイアログを使いますか？「設定 &gt; 保存 &gt; 保存ウィンドウのスタイル」で元に戻せます。</translation>
     </message>
     <message>
         <source>Use classic dialog</source>
@@ -8086,10 +8064,6 @@ Replace it?</source>
     <message>
         <source>Last Position</source>
         <translation>前回の位置</translation>
-    </message>
-    <message>
-        <source>Where the clipboard window appears when it opens</source>
-        <translation>クリップボードウィンドウを開いたときに表示する位置</translation>
     </message>
 </context>
 <!-- ========== Read Aloud Settings ========== -->
@@ -8574,10 +8548,6 @@ Replace it?</source>
         <translation>既定のアップロード先</translation>
     </message>
     <message>
-        <source>The target the upload buttons and the upload shortcut send to.</source>
-        <translation>アップロードボタンとアップロードのショートカットが送信する先です。</translation>
-    </message>
-    <message>
         <source>Upload Targets</source>
         <translation>アップロード先</translation>
     </message>
@@ -8996,6 +8966,10 @@ Replace it?</source>
     <message>
         <source>Copy collage</source>
         <translation>コピー</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
     </message>
     <message>
         <source>Save...</source>

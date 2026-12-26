@@ -150,20 +150,6 @@ void SectionCard::paintEvent(QPaintEvent *) {
     painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
 }
 
-QWidget *page_hint(QWidget *parent, const QString &text) {
-    auto *row = new QWidget(parent);
-    auto *layout = new QHBoxLayout(row);
-    layout->setContentsMargins(dialog_scaled(4), 0, 0, 0);
-    layout->setSpacing(dialog_scaled(8));
-    layout->addWidget(new IconBadge(FluentIcon::Info, {}, row, 16, 14), 0, Qt::AlignTop);
-    QString shown = text;
-    shown.remove(QString::fromUcs4(U"💡"));
-    auto *label = new CaptionLabel(shown.trimmed(), row);
-    label->setWordWrap(true);
-    layout->addWidget(label, 1);
-    return row;
-}
-
 int page_bottom_margin() { return dialog_scaled(24); }
 
 void add_separated_row(QVBoxLayout *layout, QWidget *widget) {

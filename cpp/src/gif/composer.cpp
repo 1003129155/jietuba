@@ -28,7 +28,7 @@ void ComposeWorker::run() {
             return;
         }
         const auto result = compose();
-        emit finished(!cancel_, result, false);
+        emit finished(true, result, false);
     } catch (const std::exception &e) {
         log_error(T("GIF 合成失败: {e}", {{"e", QString::fromUtf8(e.what())}}), "GIF");
         emit finished(false, ComposeResult(), false);
@@ -37,9 +37,10 @@ void ComposeWorker::run() {
 
 ComposeResult ComposeWorker::compose() {
     const bool need_bytes = !options_.path.has_value();
+    const bool is_webp = options_.format == gifrecorder::AnimationFormat::WebP;
     QString out_path;
     if (need_bytes) {
-        QTemporaryFile temp(QDir(QDir::tempPath()).filePath("jietuba_XXXXXX.gif"));
+        QTemporaryFile temp(QDir(QDir::tempPath()).filePath(is_webp ? "jietuba_XXXXXX.webp" : "jietuba_XXXXXX.gif"));
         temp.setAutoRemove(false);
         if (!temp.open()) throw std::runtime_error(temp.errorString().toStdString());
         out_path = temp.fileName();
@@ -48,7 +49,7 @@ ComposeResult ComposeWorker::compose() {
         out_path = *options_.path;
     }
     const bool ok = do_compose(out_path);
-    if (!ok || cancel_) {
+    if (!ok) {
         QFile temp(out_path);
         if (need_bytes && !temp.remove()) log_exception(temp.errorString() + ": " + out_path, T("GIF 取消后删除临时文件"));
         return {};
@@ -75,7 +76,7 @@ bool ComposeWorker::do_compose(const QString &out_path) {
         gif_width = store.width();
         gif_height = store.height();
     }
-    log_info(T("使用 gifrecorder export_gif: {gif_width}x{gif_height}", {{"gif_width", gif_width}, {"gif_height", gif_height}}), "GIF");
+    log_info(T("导出动图: {width}x{height}", {{"width", gif_width}, {"height", gif_height}}), "GIF");
 
     // Returning false cancels.
     auto progress = [this](size_t done, size_t total) {
@@ -84,16 +85,17 @@ bool ComposeWorker::do_compose(const QString &out_path) {
     };
     try {
         const bool with_cursor = options_.cursor_sprites && options_.cursor_infos && !options_.cursor_infos->empty();
-        store.export_gif(out_path, gif_width, gif_height, 0, options_.frame_start, options_.frame_end, progress, with_cursor ? &*options_.cursor_sprites : nullptr,
-                         with_cursor ? &*options_.cursor_infos : nullptr, options_.speed_multiplier);
+        store.export_animation(options_.format, out_path, gif_width, gif_height, 0, options_.frame_start, options_.frame_end, progress,
+                               with_cursor ? &*options_.cursor_sprites : nullptr, with_cursor ? &*options_.cursor_infos : nullptr, options_.speed_multiplier,
+                               options_.pictures);
     } catch (const std::exception &e) {
         if (QString::fromUtf8(e.what()).contains("cancelled")) return false;
-        log_error(T("export_gif 失败: {e}", {{"e", QString::fromUtf8(e.what())}}), "GIF");
+        log_error(T("动图导出失败: {e}", {{"e", QString::fromUtf8(e.what())}}), "GIF");
         return false;
     }
     const QFileInfo info(out_path);
     const double size_kb = info.isFile() ? info.size() / 1024.0 : 0.0;
-    log_info(T("GIF 导出完成: {out_path} ({size_kb:.1f} KB)", {{"out_path", out_path}, {"size_kb", size_kb}}), "GIF");
+    log_info(T("动图导出完成: {out_path} ({size_kb:.1f} KB)", {{"out_path", out_path}, {"size_kb", size_kb}}), "GIF");
     return true;
 }
 
@@ -117,11 +119,17 @@ void ComposerProgressDialog::start(ComposeOptions options, QPoint center) {
     connect(worker, &ComposeWorker::progress, bar_, &WaitBar::set_progress);
     connect(worker, &ComposeWorker::finished, this, &ComposerProgressDialog::on_finished);
     thread_ = thread;
+    worker_ = worker;
     thread->start();
     show();
 }
 
+void ComposerProgressDialog::cancel() {
+    if (worker_) worker_->cancel();
+}
+
 void ComposerProgressDialog::on_finished(bool ok, const ComposeResult &result, bool unavailable) {
+    worker_ = nullptr;
     if (thread_) {
         thread_->quit();
         thread_->wait();

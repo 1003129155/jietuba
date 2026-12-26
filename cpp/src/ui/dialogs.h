@@ -78,9 +78,9 @@ QVariant show_custom_confirm_dialog(QWidget *parent, const QString &title, const
 bool show_confirm_dialog(QWidget *parent, const QString &title, const QString &message);
 
 // The questions that can be answered for good: their dialog has a "don't ask again" box, and once it is ticked the
-// answer is kept in the settings and given without asking. Only for harmless, repeated questions; one that guards
-// against losing something is always asked.
-enum class RememberedQuestion { SMALL_PIN, MANY_PINS, MANY_FILES, DELETE_CLIPBOARD_ITEM, DROP_INTO_FOLDER };
+// answer is kept in the settings and given without asking. Only for repeated questions where a wrong
+// answer costs little; any other is always asked.
+enum class RememberedQuestion { SMALL_PIN, MANY_PINS, MANY_FILES, DELETE_CLIPBOARD_ITEM, DROP_INTO_FOLDER, DISCARD_RECORDING };
 // False when cancelled, which is not kept: the action would then do nothing without a word.
 bool confirm_unless_remembered(QWidget *parent, RememberedQuestion question, const QString &title, const QString &message);
 struct DialogChoice {

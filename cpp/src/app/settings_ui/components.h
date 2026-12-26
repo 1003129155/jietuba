@@ -20,7 +20,7 @@ std::pair<QScrollArea *, QWidget *> page_scroll_area(SettingsDialog *dialog);
 // other behaviour controls; a stored value outside the options shows the default.
 ComboBox *choice_combo(SettingsDialog *dialog, SettingCard *card, const QString &key, const std::vector<std::pair<QString, QVariant>> &items,
                        const std::optional<QVariant> &current = std::nullopt);
-// A switch card for the app setting key, saved, reset and reloaded with the other behaviour controls.
+// A switch card for the app setting key, saved, reset and reloaded with the other behaviour controls; desc may be null.
 SwitchSettingCard *add_switch_card(SettingsDialog *dialog, SettingsCardGroup *grp, const IconSource &icon, const char *title, const char *desc, const QString &key);
 
 // A switch card the dialog saves itself, under attr. changed is the settings' signal for a change made elsewhere, if there is one.
