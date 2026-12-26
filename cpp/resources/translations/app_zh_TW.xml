@@ -1039,6 +1039,10 @@ Replace it?</source>
         <translation>附加要求本文</translation>
     </message>
     <message>
+        <source>Extra Headers</source>
+        <translation>附加要求標頭</translation>
+    </message>
+    <message>
         <source>JSON Mode</source>
         <translation>JSON 模式</translation>
     </message>

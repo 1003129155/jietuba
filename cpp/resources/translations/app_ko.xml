@@ -1030,6 +1030,10 @@ Replace it?</source>
         <translation>추가 요청 본문</translation>
     </message>
     <message>
+        <source>Extra Headers</source>
+        <translation>추가 요청 헤더</translation>
+    </message>
+    <message>
         <source>JSON Mode</source>
         <translation>JSON 모드</translation>
     </message>

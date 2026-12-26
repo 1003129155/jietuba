@@ -85,6 +85,8 @@
 #include <QSemaphore>
 #include <QStackedWidget>
 #include <QStyleOptionButton>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QToolButton>
 #include <QToolTip>
@@ -5540,6 +5542,7 @@ private slots:
         config_->set_accessor_value("baidu_translate_appid", "app");
         config_->set_accessor_value("deepseek_model", "deepseek-chat");
         config_->set_accessor_value("custom_llm_2_model", "local");
+        config_->set_accessor_value("custom_llm_2_extra_headers", "{\"api-key\": \"k\"}");
         QCOMPARE(config_->get_translation_provider_config("amazon").value("region").toString(), QString("eu-west-1"));
         QCOMPARE(config_->get_translation_provider_config("azure").value("endpoint").toString(), QString("https://example.test"));
         QCOMPARE(config_->get_translation_provider_config("baidu").value("appid").toString(), QString("app"));
@@ -5547,6 +5550,8 @@ private slots:
         QVERIFY(config_->get_translation_provider_config("google").contains("api_key"));
         const auto custom = config_->get_translation_provider_config("custom_llm_2");
         QCOMPARE(custom.value("model").toString(), QString("local"));
+        QCOMPARE(custom.value("extra_headers").toString(), QString("{\"api-key\": \"k\"}"));
+        QVERIFY(settings_transfer::IMPORTED_KEYS().contains("translation/providers/custom_llm_2/extra_headers"));
         QVERIFY(custom.contains("json_mode"));
         QVERIFY(config_->get_translation_provider_config("unknown").isEmpty());
         QVERIFY(!config_->set_accessor_value("custom_llm_2_unknown_key", "x"));
@@ -5595,6 +5600,48 @@ private slots:
         QVERIFY(fetch->isEnabled());
         // Like any edit, the address is saved once typing pauses.
         QTRY_COMPARE(config_->accessor_value("custom_llm_base_url")->toString(), QString("http://127.0.0.1:9/v1"));
+    }
+    // "Test Connection" sends the extra headers the form shows, saved or not.
+    void testConnectionSendsTheExtraHeadersTheFormShows() {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        QByteArray received;
+        connect(&server, &QTcpServer::newConnection, &server, [&server, &received] {
+            auto *socket = server.nextPendingConnection();
+            connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            connect(socket, &QTcpSocket::readyRead, socket, [socket, &received] {
+                received += socket->readAll();
+                if (!received.contains("\r\n\r\n")) return;
+                const QByteArray body = R"({"choices":[{"message":{"role":"assistant","content":"Bonjour"}}]})";
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+                socket->disconnectFromHost();
+            });
+        });
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.build_all_pages();
+        dialog.on_nav_changed(4, "translation");
+        const auto type_into = [&dialog](const QString &key, const QString &text) {
+            auto *edit = qobject_cast<QLineEdit *>(dialog.provider_field_widgets->value(key).data());
+            if (edit) edit->setText(text);
+            return edit != nullptr;
+        };
+        const QString headers = R"({"User-Agent": "Mozilla/5.0", "api-key": "secret"})";
+        QVERIFY(type_into("custom_llm_base_url", QString("http://127.0.0.1:%1/v1").arg(server.serverPort())));
+        QVERIFY(type_into("custom_llm_model", "m"));
+        QVERIFY(type_into("custom_llm_extra_headers", headers));
+        QPushButton *test = nullptr;
+        for (auto *button : dialog.provider_sections.value("custom_llm")->findChildren<QPushButton *>())
+            if (button->text() == settings_tr("Test Connection")) test = button;
+        QVERIFY(test);
+        test->click();
+        auto status = dialog.provider_status_labels.value("custom_llm");
+        QTRY_VERIFY_WITH_TIMEOUT(status->text().startsWith(QString::fromUtf8("✓")), 15000);
+        const QByteArray sent = received.left(received.indexOf("\r\n\r\n") + 2).toLower();
+        QVERIFY2(sent.contains("\r\nuser-agent: mozilla/5.0\r\n"), sent.constData());
+        QVERIFY2(!sent.contains("jietuba/"), sent.constData());
+        QVERIFY2(sent.contains("\r\napi-key: secret\r\n"), sent.constData());
+        // Like any edit, the headers are saved once typing pauses.
+        QTRY_COMPARE(config_->accessor_value("custom_llm_extra_headers")->toString(), headers);
     }
     void searchRanksTitlesAboveOtherFields() {
         using Kind = SettingsSearchEntry::Kind;

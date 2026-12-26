@@ -1030,6 +1030,10 @@ Replace it?</source>
         <translation>附加请求体</translation>
     </message>
     <message>
+        <source>Extra Headers</source>
+        <translation>附加请求头</translation>
+    </message>
+    <message>
         <source>JSON Mode</source>
         <translation>JSON 模式</translation>
     </message>

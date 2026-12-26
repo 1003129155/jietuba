@@ -1032,6 +1032,10 @@ Replace it?</source>
         <translation>追加リクエストボディ</translation>
     </message>
     <message>
+        <source>Extra Headers</source>
+        <translation>追加リクエストヘッダー</translation>
+    </message>
+    <message>
         <source>JSON Mode</source>
         <translation>JSON モード</translation>
     </message>

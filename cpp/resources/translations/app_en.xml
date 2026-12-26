@@ -1468,6 +1468,10 @@ Replace it?</translation>
         <translation>Extra Body</translation>
     </message>
     <message>
+        <source>Extra Headers</source>
+        <translation>Extra Headers</translation>
+    </message>
+    <message>
         <source>JSON Mode</source>
         <translation>JSON Mode</translation>
     </message>

@@ -1494,6 +1494,10 @@ Replace it?</source>
             <translation>Поля запроса</translation>
         </message>
         <message>
+            <source>Extra Headers</source>
+            <translation>Заголовки запроса</translation>
+        </message>
+        <message>
             <source>JSON Mode</source>
             <translation>Режим JSON</translation>
         </message>
