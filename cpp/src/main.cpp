@@ -6,6 +6,10 @@
 #include <algorithm>
 #include <string>
 #include <vector>
+#ifndef _WIN32
+#include <stdlib.h>
+#include <unistd.h>
+#endif
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -38,6 +42,16 @@ int main(int argc, char **argv) {
         const auto args = utf8_arguments(argc, argv);
         return std::vector<std::string>(args.begin() + std::min<size_t>(2, args.size()), args.end());
     };
+#ifdef Q_OS_MACOS
+    if (first == "--probe-reexec") {
+        if (!getenv("MallocLargeCache")) {
+            setenv("MallocLargeCache", "0", 1);
+            execv(argv[0], argv);
+        }
+        argc = 1;
+        argv[1] = nullptr;
+    }
+#endif
     if (first == "--video-recorder-worker") return jietuba::video::worker_main(worker_arguments());
 #ifdef Q_OS_WIN
     if (first == "--video-player-worker") return jietuba::video::player_main(worker_arguments());
