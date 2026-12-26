@@ -513,12 +513,25 @@ private slots:
     void anHourOfTypingIsPreparedAtOnce() {
         std::vector<KeyStroke> strokes;
         for (int i = 0; i < 20000; ++i) strokes.push_back(i % 40 == 39 ? shortcut(i * 180, i * 180 + 50, {"Ctrl", "S"}) : typed(i * 180, QString(QChar('a' + i * 7 % 26))));
-        QElapsedTimer clock;
-        clock.start();
-        const auto pictures = key_effects(strokes, {1920, 1080}, false);
-        QVERIFY2(clock.elapsed() < 3000, qPrintable(QString::number(clock.elapsed())));
-        qInfo("%lld ms, %zu images, %zu marks", clock.elapsed(), pictures.images.size(), pictures.marks.size());
-        QVERIFY(pictures.images.size() < 400);
+        QFont font;
+        font.setPixelSize(40);
+        // Timed against measuring the text of every mark once, which a slow or busy machine slows down as well. It takes
+        // about twice that at most, and more than six times where the widths are not remembered.
+        bool quick = false;
+        for (int attempt = 0; attempt < 3 && !quick; ++attempt) {
+            QElapsedTimer clock;
+            clock.start();
+            const auto pictures = key_effects(strokes, {1920, 1080}, false);
+            const auto elapsed = clock.restart();
+            int width = 0;
+            for (size_t i = 0; i < pictures.marks.size(); ++i) width += QFontMetrics(font).horizontalAdvance(QString(QChar('a' + int(i % 26))));
+            const auto measuring = clock.elapsed();
+            qInfo("%lld ms, measuring %lld ms, %zu images, %zu marks", elapsed, measuring, pictures.images.size(), pictures.marks.size());
+            QVERIFY(width > 0);
+            QVERIFY(pictures.images.size() < 400);
+            quick = elapsed < 4 * measuring;
+        }
+        QVERIFY(quick);
     }
 
     void marksOfTwoKindsAreShownTogether() {

@@ -36,6 +36,7 @@
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTimer>
 #include <functional>
 
 using namespace clipboard_test;
@@ -225,18 +226,24 @@ private slots:
         auto expected = dialog->emoji_groups.value(dialog->emoji_group_order[1]);
         QVERIFY(dialog->emoji_tab_buttons[1]->isChecked());
         QVERIFY(container->findChildren<QPushButton *>().isEmpty());
-        QTRY_VERIFY_WITH_TIMEOUT(!container->findChildren<QPushButton *>().isEmpty(), 1000);
+        // Each wait returns right after one batch, however slow the machine is.
+        QSignalSpy batches(container->findChild<QTimer *>(), &QTimer::timeout);
+        QVERIFY(batches.wait());
         const auto buttons = container->findChildren<QPushButton *>();
+        QVERIFY(!buttons.isEmpty());
         QVERIFY(buttons.size() < expected.size());
         for (int i = 0; i < buttons.size(); ++i) {
             QCOMPARE(buttons[i]->text(), expected[i]);
             QVERIFY(!buttons[i]->autoDefault());
         }
-        const int reserved_height = container->layout()->heightForWidth(container->width());
+        // The dialog may still be laying itself out, so both heights are taken for one width.
+        const int width = container->width();
+        const int reserved_height = container->layout()->heightForWidth(width);
         buttons.first()->click();
         QCOMPARE(dialog->icon_input->text(), expected.first());
-        QTRY_VERIFY(container->findChildren<QPushButton *>().size() > buttons.size());
-        QCOMPARE(container->layout()->heightForWidth(container->width()), reserved_height);
+        QVERIFY(batches.wait());
+        QVERIFY(container->findChildren<QPushButton *>().size() > buttons.size());
+        QCOMPARE(container->layout()->heightForWidth(width), reserved_height);
 
         dialog->emoji_tab_buttons[2]->click();
         container = scroll->widget();

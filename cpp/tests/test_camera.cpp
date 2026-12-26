@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QFile>
 #include <QPainter>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -69,6 +70,10 @@ private slots:
         QFile file(video());
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write(video_of(filmed(), 40));
+#ifdef Q_OS_WIN
+        // Watched for coverage, a program takes longer to start the first time than a camera is given.
+        QProcess::execute(worker().first(), worker().mid(1));
+#endif
     }
     void init() {
         auto *config = get_tool_settings_manager();
@@ -242,7 +247,9 @@ private slots:
         QSignalSpy failures(&feed, &CameraFeed::failed);
         feed.start(R"(\\?\usb#vid_0000&pid_0000&mi_00#none#{e5323777-f976-4f5b-9b55-b94699c46e44}\global)");
         QVERIFY(failures.wait(10000));
-        QVERIFY2(failures.first().first().toString() == "camera_missing", qPrintable(failures.first().first().toString() + ' ' + failures.first().at(1).toString()));
+        // Where Windows allows no camera at all, it says so before it looks for this one.
+        const auto code = failures.first().first().toString();
+        QVERIFY2(code == "camera_missing" || code == "camera_denied", qPrintable(code + ' ' + failures.first().at(1).toString()));
     }
 
     void theBubbleShowsTheCamera() {

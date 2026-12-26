@@ -49,6 +49,7 @@
 #include <QPainter>
 #include <QPointer>
 #include <QScopeGuard>
+#include <QProcess>
 #include <QPushButton>
 #include <QTimer>
 #include <QClipboard>
@@ -320,6 +321,8 @@ private slots:
         });
         logger.setup(true, dir.filePath("logs"));
         logger.set_level(LogLevel::Info);
+        // Watched for coverage, a program takes longer to start the first time than the recorder waits.
+        QProcess::execute(real_worker().first(), real_worker().mid(1));
         VideoRecorder recorder(nullptr, real_worker());
         QSignalSpy ready(&recorder, &VideoRecorder::ready);
         QSignalSpy paused(&recorder, &VideoRecorder::paused_changed);
@@ -1331,6 +1334,7 @@ private slots:
         QVERIFY(!shown->isChecked());
         shown->click();
         QVERIFY(!config->get_video_record_cursor());
+        answer_question(true);
         button_with_tooltip(playback, "重新录制")->click();
         QVERIFY(!button_with_tooltip(toolbar, "录制鼠标指针")->isChecked());
         window->close_all();
