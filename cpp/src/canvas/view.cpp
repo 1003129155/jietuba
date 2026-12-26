@@ -339,7 +339,7 @@ void CanvasView::showEvent(QShowEvent *event) {
     }
 }
 
-void CanvasView::enable_smart_selection(const QString &requested) {
+void CanvasView::enable_smart_selection(const QString &requested, const std::vector<quintptr> &pictures) {
     QString mode = requested.toLower();
     if (mode != "off" && mode != "window" && mode != "element") mode = "off";
     smart_selection_enabled = mode != "off";
@@ -362,13 +362,13 @@ void CanvasView::enable_smart_selection(const QString &requested) {
         // The scene uses physical screen coordinates, so no offset.
         if (!window_finder) window_finder = std::make_unique<WindowFinder>(0, 0);
         // Keep the target window roots below the capture overlay.
-        window_finder->find_windows();
+        window_finder->find_windows(pictures);
         log_debug(T("已启用，找到 {window_count} 个窗口", {{"window_count", static_cast<int>(window_finder->windows.size())}}), "SmartSelect");
         if (smart_selection_drills_to_elements) {
             use_element_finder(std::make_unique<MSAAElementFinder>(this));
             const auto cursor_pos = QCursor::pos();
             initial_selection_point_ = cursor_pos;
-            if (const auto hit = window_finder->find_window_at_point_info(cursor_pos.x(), cursor_pos.y()))
+            if (const auto hit = window_finder->find_window_at_point_info(cursor_pos.x(), cursor_pos.y()); hit && !hit->picture)
                 element_finder->request_refresh_if_needed(hit->hwnd, cursor_pos.x(), cursor_pos.y());
         }
     } else {
@@ -388,7 +388,7 @@ bool CanvasView::prepare_initial_selection() {
     const auto point = QCursor::pos();
     initial_selection_point_ = point;
     const auto hit = window_finder->find_window_at_point_info(point.x(), point.y());
-    return !hit || element_finder->prepare_at(hit->hwnd, point.x(), point.y());
+    return !hit || hit->picture || element_finder->prepare_at(hit->hwnd, point.x(), point.y());
 }
 
 QRectF CanvasView::get_smart_selection_rect(const QPointF &scene_pos) {
@@ -407,7 +407,8 @@ std::vector<SmartRect> CanvasView::smart_selection_chain(int x, int y, const Sma
     // control -> window -> the screen under the pointer, which is always the last level.
     std::vector<SmartRect> chain;
     if (const auto hit = window_finder->find_window_at_point_info(x, y)) {
-        for (const auto &rect : element_rects(hit->hwnd, hit->rect, x, y, capture_rect)) append_level(chain, rect);
+        if (!hit->picture)
+            for (const auto &rect : element_rects(hit->hwnd, hit->rect, x, y, capture_rect)) append_level(chain, rect);
         append_level(chain, hit->rect);
     }
     const auto screen = window_finder->find_monitor_rect_at_point(x, y);
@@ -467,7 +468,7 @@ bool CanvasView::adjust_smart_selection_level(int delta, const QPointF &scene_po
     const int x = static_cast<int>(scene_pos.x()), y = static_cast<int>(scene_pos.y());
     if (delta > 0 && element_finder) {
         const auto hit = window_finder->find_window_at_point_info(x, y);
-        if (hit && !element_finder->has_parent_chain(hit->hwnd, x, y)) {
+        if (hit && !hit->picture && !element_finder->has_parent_chain(hit->hwnd, x, y)) {
             element_finder->request_parent_chain(hit->hwnd, x, y);
             return true;
         }

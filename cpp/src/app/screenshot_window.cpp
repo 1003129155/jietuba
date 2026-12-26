@@ -15,6 +15,7 @@
 #include "core/qt_utils.h"
 #include "core/ui_scale.h"
 #include "pin/pin_manager.h"
+#include "pin/pin_window.h"
 #include "settings/tool_settings.h"
 #include "stitch/scroll_window.h"
 #include "tools/controller.h"
@@ -291,7 +292,10 @@ ScreenshotWindow::ScreenshotWindow(ToolSettingsManager *config, const QImage &pr
     smart_selection_mode = configured_smart_selection_mode();
     smart_selection_enabled = smart_selection_mode != "off";
     ElementExclusions::instance().set_programs(config_manager->get_smart_selection_excluded_programs());
-    view->enable_smart_selection(smart_selection_mode);
+    std::vector<quintptr> pins;
+    for (const auto *pin : PinManager::instance()->get_all_pins())
+        if (pin->isVisible()) pins.push_back(pin->winId());
+    view->enable_smart_selection(smart_selection_mode, pins);
     view->smart_selection_animated = config_manager->get_smart_selection_animation();
 
     // 4. Toolbar, shown after the selection is confirmed.

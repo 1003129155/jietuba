@@ -13,6 +13,7 @@ struct WindowInfo {
     quintptr hwnd;
     WindowRect rect;
     QString title;
+    bool picture = false;  // Selected whole, there are no controls to look for in it.
 };
 
 // Window rectangle without the Windows 10/11 drop shadow.
@@ -26,8 +27,9 @@ class WindowFinder {
 public:
     WindowFinder(int screen_offset_x = 0, int screen_offset_y = 0);
     void set_screen_offset(int offset_x, int offset_y);
-    // Enumerates visible, titled, non-tool, non-transparent windows of a sensible size.
-    void find_windows();
+    // Enumerates visible, titled, non-tool, non-transparent windows of a sensible size. Those of pictures,
+    // the pins, are listed although they are untitled tool windows.
+    void find_windows(const std::vector<quintptr> &pictures = {});
     // Handles by exposed (unoccluded) area, largest first; fully covered windows are left out,
     // since hit testing takes the first window in Z order and they could never be picked.
     std::vector<quintptr> windows_by_exposed_area() const;
