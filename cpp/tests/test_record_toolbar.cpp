@@ -1,5 +1,6 @@
 #include "core/constants.h"
 #include "core/elevation.h"
+#include "core/permissions.h"
 #include "core/i18n.h"
 #include "gif/key_tracker.h"
 #include "gif/record_toolbar.h"
@@ -86,6 +87,9 @@ Toast *notice() {
 class RecordToolbarTest : public QObject {
     Q_OBJECT
 private slots:
+    // Choosing the keys would ask a Mac's user for a permission.
+    void initTestCase() { permissions::set_allowed_for_test([](permissions::Kind) { return true; }); }
+
     void init() { I18nManager::load_language("zh"); }
 
     // Off until one is chosen; a choice is tried at once and remembered.
@@ -381,7 +385,7 @@ private slots:
             test.toolbar->tell_admin_in_front();
             std::unique_ptr<Toast> shown(notice());
             QVERIFY(shown);
-            QVERIFY(shown->label->text().startsWith(u("管理员程序里的按键录不到\n")));
+            QVERIFY(shown->label->text().startsWith(u(ON_MAC ? "有程序在使用安全输入，按键录不到\n" : "管理员程序里的按键录不到\n")));
             QVERIFY(below ? shown->y() > test.toolbar->geometry().bottom() : shown->geometry().bottom() < test.toolbar->y());
             shown.reset();
             // At the edge of the screen it takes the other side.
@@ -394,6 +398,7 @@ private slots:
 
     // The setting is only there for an account that can elevate.
     void theNoticeAboutAdministratorProgramsTellsWhatHelps() {
+        if (ON_MAC) QSKIP("Windows only");
         const auto restore = qScopeGuard([] { elevation::set_environment_for_test({}, {}, {}); });
         Fixture test;
         test.record(RecordingPhase::Recording);

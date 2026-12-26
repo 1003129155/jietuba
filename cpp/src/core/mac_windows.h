@@ -42,6 +42,8 @@ std::vector<quintptr> views_front_to_back();
 // view is asked for each time, as showing can replace it.
 std::shared_ptr<void> watch_edge_resize(std::function<quintptr()> view, std::function<void()> resized);
 bool set_exclude_from_capture(quintptr view, bool exclude);
+// The number the system knows the view's window by; 0 without one.
+quint32 window_number(quintptr view);
 // The window numbers set_exclude_from_capture() holds excluded. Safe on any thread.
 std::vector<quint32> windows_excluded_from_capture();
 }

@@ -362,6 +362,11 @@ bool set_exclude_from_capture(quintptr view, bool exclude) {
     return true;
 }
 
+quint32 window_number(quintptr view) {
+    NSWindow *window = native_window(view);
+    return window ? static_cast<quint32>(window.windowNumber) : 0;
+}
+
 std::vector<quint32> windows_excluded_from_capture() {
     const std::lock_guard lock(excluded_mutex);
     return {excluded.begin(), excluded.end()};
