@@ -156,7 +156,7 @@ case $IDENTITY in
     "Developer ID Application"*)
         options+=(--timestamp)
         runtime=(--options runtime)
-        # Without them the hardened runtime keeps the microphone and the camera from the program.
+        # Without it the hardened runtime keeps the microphone from the program.
         entitlements=(--entitlements "$CPP/resources/macos/entitlements.plist") ;;
     *) options+=(--timestamp=none) ;;
 esac

@@ -1,29 +1,34 @@
 name: macOS
-
-# 查系统播放器和视频读写接口的实际表现，不编译程序。
 on:
-  workflow_dispatch:
   push:
     branches: ["ci/macos"]
-
 permissions:
   contents: read
-
+  actions: read
 jobs:
-  app:
-    name: avp (${{ matrix.os }})
+  real:
+    name: trimrec ${{ matrix.part }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel,macos-26-intel,macos-15,macos-26]
-    timeout-minutes: 15
+        include:
+          - { os: xcode-27, part: record }
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: bash .github/mac/run.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: trimreal-app
+          run-id: 51967674626
+          github-token: ${{ github.token }}
+          path: app
+      - name: Run
+        timeout-minutes: 11
+        run: bash .github/mac/${{ matrix.part }}.sh
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: avp-${{ matrix.os }}
+          name: trimrec-${{ matrix.part }}-${{ matrix.os }}
           path: shots
           if-no-files-found: ignore

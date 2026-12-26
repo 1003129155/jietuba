@@ -1,6 +1,5 @@
 #include "gif/camera_feed.h"
 #include "core/logger.h"
-#include "core/shared_memory.h"
 #include <QUuid>
 #include <utility>
 
@@ -23,13 +22,13 @@ void CameraFeed::start(const QString &camera_id) {
 
 void CameraFeed::launch() {
     if (camera_id_.isEmpty() || worker_.leaving()) return;
-    memory_name_ = "jietuba-camera-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
-    memory_ = std::make_unique<QSharedMemory>(shared_memory_key(memory_name_));
+    const QString key = "jietuba-camera-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    memory_ = std::make_unique<QSharedMemory>(QSharedMemory::legacyNativeKey(key));
     if (!memory_->create(qsizetype(MAX_SIZE.width()) * MAX_SIZE.height() * 4)) {
         fail("camera", "Shared memory: " + memory_->errorString());
         return;
     }
-    worker_.start(command_ + QStringList{std::exchange(camera_id_, {}), memory_name_});
+    worker_.start(command_ + QStringList{std::exchange(camera_id_, {}), key});
     // It may have failed to start.
     if (running()) ask();
 }
@@ -38,8 +37,6 @@ void CameraFeed::stop() {
     timeout_.stop();
     camera_id_.clear();
     worker_.release();
-    // The process may have ended before it could.
-    if (memory_) drop_shared_memory_name(memory_name_);
     memory_.reset();
 }
 

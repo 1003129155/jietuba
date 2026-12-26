@@ -5749,22 +5749,6 @@ This action cannot be undone.</source>
             <translation>Клавиши в программах администратора не записываются</translation>
         </message>
         <message>
-            <source>有程序在使用安全输入，按键录不到</source>
-            <translation>Программа использует защищённый ввод, клавиши не записываются</translation>
-        </message>
-        <message>
-            <source>输入密码时，系统不让其他程序看到按键</source>
-            <translation>При вводе пароля macOS скрывает клавиши от других программ</translation>
-        </message>
-        <message>
-            <source>没有辅助功能权限，按键录不到</source>
-            <translation>Без разрешения «Универсальный доступ» клавиши не записываются</translation>
-        </message>
-        <message>
-            <source>录完到系统设置的「隐私与安全性 &gt; 辅助功能」里打开 jietuba</source>
-            <translation>После записи включите jietuba: Системные настройки &gt; Конфиденциальность и безопасность &gt; Универсальный доступ</translation>
-        </message>
-        <message>
             <source>录完以管理员身份重新打开本程序，就能录到</source>
             <translation>После записи откройте программу от имени администратора, и они будут записываться</translation>
         </message>
@@ -7650,10 +7634,6 @@ Make sure gifrecorder is installed correctly.</source>
         <message>
             <source>macOS 不允许 jietuba 使用麦克风。请在系统设置里打开「隐私与安全性 &gt; 麦克风」，打开 jietuba 的开关后重试。</source>
             <translation>macOS не разрешает jietuba использовать микрофон. В Системных настройках откройте «Конфиденциальность и безопасность &gt; Микрофон», включите jietuba и повторите попытку.</translation>
-        </message>
-        <message>
-            <source>macOS 不允许 jietuba 使用摄像头。请在系统设置里打开「隐私与安全性 &gt; 摄像头」，打开 jietuba 的开关后重试。</source>
-            <translation>macOS не разрешает jietuba использовать камеру. В Системных настройках откройте «Конфиденциальность и безопасность &gt; Камера», включите jietuba и повторите попытку.</translation>
         </message>
         <message>
             <source>麦克风正被其他程序独占，请关闭那个程序后重试。</source>
@@ -9989,8 +9969,8 @@ Replace it?</source>
         <translation>Нужно jietuba, чтобы делать снимки и записывать экран.</translation>
     </message>
     <message>
-        <source>jietuba needs it for mouse shortcuts, to show pressed keys in recordings, to scroll pages and to paste into other programs.</source>
-        <translation>Нужно jietuba для жестов мышью, показа клавиш в записи, прокрутки страниц и вставки в другие программы.</translation>
+        <source>jietuba needs it for mouse shortcuts, to scroll pages and to paste into other programs.</source>
+        <translation>Нужно jietuba для жестов мышью, прокрутки страниц и вставки в другие программы.</translation>
     </message>
     <message>
         <source>%1 Permission Needed</source>

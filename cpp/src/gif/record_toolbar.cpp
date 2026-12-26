@@ -1,7 +1,5 @@
 #include "gif/record_toolbar.h"
-#include "core/constants.h"
 #include "core/elevation.h"
-#include "core/permissions.h"
 #include "core/i18n.h"
 #include "core/input_hub.h"
 #include "core/logger.h"
@@ -326,10 +324,12 @@ void RecordToolbar::build_ui() {
     camera_btn_ = new QPushButton;
     camera_btn_->setToolTip(tr_text("摄像头"));
     set_button_icon(camera_btn_, QString::fromUtf8("摄像头关闭.svg"));
+    camera_btn_->setVisible(CAMERA_SUPPORTED);
     connect(camera_btn_, &QPushButton::clicked, this, &RecordToolbar::show_camera_menu);
     layout->addWidget(camera_btn_);
     keys_btn_ = new QPushButton;
     keys_btn_->setToolTip(tr_text("按键显示"));
+    keys_btn_->setVisible(KEY_DISPLAY_SUPPORTED);
     connect(keys_btn_, &QPushButton::clicked, this, &RecordToolbar::show_keys_menu);
     layout->addWidget(keys_btn_);
     cursor_btn_ = new QPushButton;
@@ -893,11 +893,7 @@ void RecordToolbar::show_keys_menu() {
         auto *action = menu->addAction(tr_text(text));
         action->setCheckable(true);
         action->setChecked(keys == settings_->keys());
-        connect(action, &QAction::triggered, settings_, [this, keys = keys] {
-            settings_->set_keys(keys);
-            // Keys are heard as soon as it is given.
-            if (keys != KeyDisplay::Off) permissions::ensure(permissions::Kind::Accessibility);
-        });
+        connect(action, &QAction::triggered, settings_, [this, keys = keys] { settings_->set_keys(keys); });
     }
     popup_options(menu, keys_btn_);
 }
@@ -929,15 +925,13 @@ void RecordToolbar::show_microphone(double level, bool connected) {
 
 void RecordToolbar::tell_admin_in_front() {
     if (!timing_) return;
-    const bool allowed = permissions::allowed(permissions::Kind::Accessibility);
     // Named as in the settings, which offer it to accounts that can elevate.
-    const QString help = ON_MAC ? tr_text(allowed ? "输入密码时，系统不让其他程序看到按键" : "录完到系统设置的「隐私与安全性 > 辅助功能」里打开 jietuba")
-                         : elevation::elevation_state() == elevation::STANDARD
+    const QString help = elevation::elevation_state() == elevation::STANDARD
                              ? tr_text("录完以管理员身份重新打开本程序，就能录到")
                              : tr_text("录完可到设置里开启「{autostart}」下的「{admin}」")
                                    .replace("{autostart}", i18n_tr("Launch on Startup", "SettingsDialog"))
                                    .replace("{admin}", i18n_tr("Run as Administrator", "SettingsDialog"));
-    const QString what = tr_text(!ON_MAC ? "管理员程序里的按键录不到" : allowed ? "有程序在使用安全输入，按键录不到" : "没有辅助功能权限，按键录不到");
+    const QString what = tr_text("管理员程序里的按键录不到");
     auto *notice = new Toast(what);
     notice->set_lines({what, help});
     const auto *on = screen();
