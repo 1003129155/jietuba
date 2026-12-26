@@ -228,7 +228,7 @@ private:
     void on_cropped(const FrameResult &result);
     QImage export_result();
     void on_finish();
-    // Saved file names follow the UI language, such as "Long Screenshot_Vertical".
+    // The same in every interface language.
     QString file_prefix() const;
     // In plain pixels, as copied and saved; pin_and_close makes it as large as it was on screen.
     QImage result_qimage();

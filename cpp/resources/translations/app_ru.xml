@@ -7052,10 +7052,6 @@ Replace: move the current data there; the data already in that folder will be de
             <translation>Не удалось склеить снимки</translation>
         </message>
         <message>
-            <source>Long Screenshot</source>
-            <translation>Снимок с прокруткой</translation>
-        </message>
-        <message>
             <source>Vertical</source>
             <translation>Вертикально</translation>
         </message>

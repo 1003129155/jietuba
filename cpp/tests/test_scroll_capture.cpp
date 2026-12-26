@@ -824,7 +824,7 @@ private slots:
         QCOMPARE(finished.count(), 1);
         const QString path = QDir(folder).filePath("long.png");
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(path), 5000);
-        QVERIFY2(suggested.startsWith(i18n_tr("Long Screenshot", "ScrollCaptureWindow") + "_"), qPrintable(suggested));
+        QVERIFY2(suggested.startsWith("long_vertical_"), qPrintable(suggested));
         QVERIFY2(QRegularExpression("_\\d{8}_\\d{6}$").match(suggested).hasMatch(), qPrintable(suggested));
         const QImage saved(path);
         // The page from the top to the last view: 300 + 300 rows.

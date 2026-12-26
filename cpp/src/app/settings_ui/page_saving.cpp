@@ -4,7 +4,6 @@
 #include "app/settings_ui/pages.h"
 #include "app/settings_ui/search.h"
 #include "core/file_names.h"
-#include "core/i18n.h"
 #include "core/ui_scale.h"
 #include "settings/tool_settings.h"
 #include "ui/dialogs.h"
@@ -34,7 +33,7 @@ QString example_name(SettingsDialog *dialog, file_names::Kind kind, const QStrin
     const auto now = QDateTime::currentDateTime();
     switch (kind) {
     case file_names::OriginalSuffix: return file_names::render(dialog->save_filename_patterns->at(file_names::Screenshot), {}, now) + "_" + rule + image_extension(dialog);
-    case file_names::LongScreenshot: return file_names::render(rule, "_" + i18n_tr("Vertical", "ScrollCaptureWindow"), now) + image_extension(dialog);
+    case file_names::LongScreenshot: return file_names::render(rule, "long_vertical", now) + image_extension(dialog);
     case file_names::Gif: return file_names::render(rule, {}, now) + ".gif";
     case file_names::Video: return file_names::render(rule, {}, now) + ".mp4";
     case file_names::Recognition: return file_names::render(rule, {}, now) + ".pdf";

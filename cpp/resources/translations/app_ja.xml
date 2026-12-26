@@ -6568,10 +6568,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>結合に失敗しました</translation>
     </message>
     <message>
-        <source>Long Screenshot</source>
-        <translation>スクロールキャプチャ</translation>
-    </message>
-    <message>
         <source>Vertical</source>
         <translation>縦</translation>
     </message>

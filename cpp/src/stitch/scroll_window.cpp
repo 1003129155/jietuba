@@ -1374,9 +1374,7 @@ void ScrollCaptureWindow::on_finish() {
 }
 
 QString ScrollCaptureWindow::file_prefix() const {
-    const auto prefix = tr_text("Long Screenshot");
-    const auto direction = scroll_direction == "horizontal" ? tr_text("Horizontal") : tr_text("Vertical");
-    return prefix + "_" + direction;
+    return scroll_direction == "horizontal" ? "long_horizontal" : "long_vertical";
 }
 
 QImage ScrollCaptureWindow::result_qimage() {

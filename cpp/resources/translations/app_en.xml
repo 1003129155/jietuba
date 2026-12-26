@@ -6480,10 +6480,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>Stitching failed</translation>
     </message>
     <message>
-        <source>Long Screenshot</source>
-        <translation>Long Screenshot</translation>
-    </message>
-    <message>
         <source>Vertical</source>
         <translation>Vertical</translation>
     </message>

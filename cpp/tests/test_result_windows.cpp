@@ -1436,7 +1436,7 @@ private slots:
         window->export_button->click();
         QVERIFY(offer->shown);
         QCOMPARE(offer->folder, out);
-        QVERIFY2(QRegularExpression("^Recognition result_\\d{8}_\\d{6}\\.docx$").match(offer->name).hasMatch(), qPrintable(offer->name));
+        QVERIFY2(QRegularExpression("^recognition_\\d{8}_\\d{6}\\.docx$").match(offer->name).hasMatch(), qPrintable(offer->name));
         QCOMPARE(offer->filter, QString("Word (*.docx)"));
         const QByteArray word = read_all(QDir(out).filePath("result.docx"));
         QVERIFY(word.startsWith("PK"));

@@ -6557,10 +6557,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>이어 붙이기 실패</translation>
     </message>
     <message>
-        <source>Long Screenshot</source>
-        <translation>스크롤 캡처</translation>
-    </message>
-    <message>
         <source>Vertical</source>
         <translation>세로</translation>
     </message>

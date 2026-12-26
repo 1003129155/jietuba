@@ -90,6 +90,7 @@
 #include <QToolTip>
 #include <QTest>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <optional>
 
@@ -6303,6 +6304,34 @@ private slots:
         QCOMPARE(file_names::load(config)[file_names::Screenshot], QString("report_{time}"));
     }
 
+    // The defaults are the same in every interface language, and one stored in a language's own words counts
+    // as never changed. A name that only starts with those words is the user's.
+    void defaultFileNamesDoNotFollowTheLanguage() {
+        const QStringList expected{"{time}", "pinned_{time}", "long_{direction}_{time}", "jietuba_gif_{time}", "recording_{time}_{ms}",
+                                   "original", "collage_{time}", "recognition_{time}", "clipboard_export_{time}"};
+        QSettings settings(dir_.filePath("name-language.ini"), QSettings::IniFormat);
+        ToolSettingsManager config(settings);
+        const QString language = I18nManager::get_current_language();
+        const auto restore = qScopeGuard([&] { I18nManager::load_language(language); });
+        const std::vector<std::array<const char *, 3>> stored{
+            {"zh", "长截图", "识别结果"}, {"zh_TW", "長截圖", "辨識結果"}, {"ja", "スクロールキャプチャ", "認識結果"},
+            {"en", "Long Screenshot", "Recognition result"}, {"ko", "스크롤 캡처", "인식 결과"}, {"ko", "긴 스크린샷", "인식 결과"},
+            {"ru", "Снимок с прокруткой", "Результат распознавания"}};
+        for (const auto &[code, long_screenshot, recognition] : stored) {
+            QVERIFY(I18nManager::load_language(code));
+            QCOMPARE(file_names::defaults(), expected);
+            auto rules = expected;
+            rules[file_names::LongScreenshot] = QString::fromUtf8(long_screenshot) + "_{direction}_{time}";
+            rules[file_names::Recognition] = QString::fromUtf8(recognition) + "_{time}";
+            config.set_save_filename_patterns(rules);
+            QCOMPARE(file_names::load(config), expected);
+            rules[file_names::LongScreenshot] = QString::fromUtf8(long_screenshot) + "_{time}";
+            rules[file_names::Recognition] = QString::fromUtf8(recognition) + "_{time}_{ms}";
+            config.set_save_filename_patterns(rules);
+            QCOMPARE(file_names::load(config), rules);
+        }
+    }
+
     // A rule is stored as it is typed. One that cannot be used says why under the title and is not stored,
     // and leaving the field brings back the last one that can.
     void aFileNameThatCannotBeUsedIsNotStored() {
@@ -6355,6 +6384,7 @@ private slots:
         reset_page(dialog);
         QCOMPARE(card->edit->text(), file_names::defaults()[file_names::Screenshot]);
         QCOMPARE(other->edit->text(), file_names::defaults()[file_names::LongScreenshot]);
+        QVERIFY2(other->contentLabel->toolTip().startsWith("long_vertical_2"), qPrintable(other->contentLabel->toolTip()));
         QCOMPARE(file_names::load(config), file_names::defaults());
     }
 

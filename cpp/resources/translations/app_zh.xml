@@ -6554,10 +6554,6 @@ Replace: move the current data there; the data already in that folder will be de
         <translation>拼接出错</translation>
     </message>
     <message>
-        <source>Long Screenshot</source>
-        <translation>长截图</translation>
-    </message>
-    <message>
         <source>Vertical</source>
         <translation>竖向</translation>
     </message>
