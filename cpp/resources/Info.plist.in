@@ -35,6 +35,13 @@
     <!-- The program lives in the menu bar, without a Dock icon. -->
     <key>LSUIElement</key>
     <true/>
+    <!-- Freed screen-sized buffers go back to the system instead of staying in the allocator's cache.
+         Apple does not document the variable, so check it on each new major version of macOS. -->
+    <key>LSEnvironment</key>
+    <dict>
+        <key>MallocLargeCache</key>
+        <string>0</string>
+    </dict>
     <!-- Translation services and S3 storage may be plain http, on this machine or the local network. -->
     <key>NSAppTransportSecurity</key>
     <dict>

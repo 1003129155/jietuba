@@ -139,6 +139,8 @@ void setup_environment() {
     qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
     mac::keep_arguments_out_of_open_events();
     mac::stay_responsive();
+    // Info.plist sets it for this process alone; workers and applications started from here would inherit it.
+    qunsetenv("MallocLargeCache");
 #endif
 }
 
