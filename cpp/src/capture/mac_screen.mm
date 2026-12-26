@@ -159,7 +159,7 @@ QRect dock_rect(pid_t pid, const QRect &window) {
 }
 }
 
-std::vector<ScreenWindow> windows_on_screen(const std::vector<quint32> &own) {
+std::vector<ScreenWindow> windows_on_screen() {
     @autoreleasepool {
         std::vector<ScreenWindow> windows;
         NSArray<NSDictionary *> *list = CFBridgingRelease(
@@ -172,15 +172,14 @@ std::vector<ScreenWindow> windows_on_screen(const std::vector<quint32> &own) {
             if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)window[(__bridge NSString *)kCGWindowBounds], &bounds)) continue;
             const pid_t pid = [window[(__bridge NSString *)kCGWindowOwnerPID] intValue];
             NSString *owner = window[(__bridge NSString *)kCGWindowOwnerName];
-            const quint32 number = [window[(__bridge NSString *)kCGWindowNumber] unsignedIntValue];
             QRect rect = to_qrect(bounds);
             if (layer != 0) {
-                if (pid == NSProcessInfo.processInfo.processIdentifier && std::find(own.begin(), own.end(), number) == own.end()) continue;
+                if (pid == NSProcessInfo.processInfo.processIdentifier) continue;
                 if (layer == kCGDockWindowLevel && [owner isEqualToString:@"Dock"]) rect = dock_rect(pid, rect);
                 if (rect.isEmpty() || covers_a_display(rect)) continue;
             }
             NSString *title = window[(__bridge NSString *)kCGWindowName] ?: owner;
-            windows.push_back({number, rect, QString::fromNSString(title ?: @""), layer});
+            windows.push_back({[window[(__bridge NSString *)kCGWindowNumber] unsignedIntValue], rect, QString::fromNSString(title ?: @""), layer});
         }
         return windows;
     }

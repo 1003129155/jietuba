@@ -5520,22 +5520,6 @@ You can tweak more options in Settings anytime.</translation>
         <translation>Keys in administrator programs can't be recorded</translation>
     </message>
     <message>
-        <source>有程序在使用安全输入，按键录不到</source>
-        <translation>A program is using secure input, so keys can't be recorded</translation>
-    </message>
-    <message>
-        <source>输入密码时，系统不让其他程序看到按键</source>
-        <translation>While a password is typed, macOS hides keys from other programs</translation>
-    </message>
-    <message>
-        <source>没有辅助功能权限，按键录不到</source>
-        <translation>Keys can't be recorded without the Accessibility permission</translation>
-    </message>
-    <message>
-        <source>录完到系统设置的「隐私与安全性 &gt; 辅助功能」里打开 jietuba</source>
-        <translation>After recording, turn on jietuba in System Settings &gt; Privacy &amp; Security &gt; Accessibility</translation>
-    </message>
-    <message>
         <source>录完以管理员身份重新打开本程序，就能录到</source>
         <translation>After recording, reopen this program as administrator to record them</translation>
     </message>
@@ -7075,10 +7059,6 @@ Make sure gifrecorder is installed correctly.</translation>
     <message>
         <source>macOS 不允许 jietuba 使用麦克风。请在系统设置里打开「隐私与安全性 &gt; 麦克风」，打开 jietuba 的开关后重试。</source>
         <translation>macOS does not allow jietuba to use the microphone. In System Settings, open Privacy &amp; Security &gt; Microphone, turn on jietuba, then try again.</translation>
-    </message>
-    <message>
-        <source>macOS 不允许 jietuba 使用摄像头。请在系统设置里打开「隐私与安全性 &gt; 摄像头」，打开 jietuba 的开关后重试。</source>
-        <translation>macOS does not allow jietuba to use the camera. In System Settings, open Privacy &amp; Security &gt; Camera, turn on jietuba, then try again.</translation>
     </message>
     <message>
         <source>麦克风正被其他程序独占，请关闭那个程序后重试。</source>
@@ -9391,8 +9371,8 @@ Replace it?</translation>
         <translation>jietuba needs it to take screenshots and record the screen.</translation>
     </message>
     <message>
-        <source>jietuba needs it for mouse shortcuts, to show pressed keys in recordings, to scroll pages and to paste into other programs.</source>
-        <translation>jietuba needs it for mouse shortcuts, to show pressed keys in recordings, to scroll pages and to paste into other programs.</translation>
+        <source>jietuba needs it for mouse shortcuts, to scroll pages and to paste into other programs.</source>
+        <translation>jietuba needs it for mouse shortcuts, to scroll pages and to paste into other programs.</translation>
     </message>
     <message>
         <source>%1 Permission Needed</source>

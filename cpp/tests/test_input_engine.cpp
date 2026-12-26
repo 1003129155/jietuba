@@ -752,18 +752,6 @@ private slots:
         QCOMPARE(rig.raw_key(KeyInput{KEY_V, true, true}).second.size(), size_t(1));
     }
 
-    void keys_without_a_hotkey_name_only_reach_key_watchers() {
-        Rig rig;
-        rig.engine.watch_keys("keys", {KEY_V});
-        rig.engine.claim_keys("claim", {{Modifiers(), KEY_V}});
-        KeyInput press{KEY_V, true};
-        press.watched_only = true;
-        press.code = 0x53;
-        CHECK_RESULT(rig.raw_key(press), false, Event::key("keys", KEY_V, true, {}, 0x53));
-        press.watched_only = false;
-        QVERIFY(rig.raw_key(press).first);
-    }
-
     // The pointer's light: every button, and one notice for moves until the position is collected.
     void mouse_watchers_hear_buttons_and_one_move_until_collected() {
         Rig rig;
@@ -940,8 +928,7 @@ private slots:
         QCOMPARE(std::make_pair(wheel.x, wheel.y), std::make_pair(10, 20));
         QCOMPARE(wheel.value, -3);
         QVERIFY(wheel.flag);
-        const auto key = jietuba::to_hub_event(Event::key("keys", KEY_V, true, {}, 9));
-        QCOMPARE(key.code, 9);
+        const auto key = jietuba::to_hub_event(Event::key("keys", KEY_V, true));
         QCOMPARE(key.kind, InputHubEvent::Key);
         QCOMPARE(key.text, QString("keys"));
         QCOMPARE(key.value, static_cast<int>(KEY_V));

@@ -1,5 +1,4 @@
 #include "camera_video.h"
-#include "core/constants.h"
 #include "core/i18n.h"
 #include "gif/camera_bubble.h"
 #include "gif/camera_feed.h"
@@ -13,9 +12,6 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QWheelEvent>
-#ifndef Q_OS_WIN
-#include "mac_test_video.h"
-#endif
 
 using namespace jietuba;
 
@@ -34,17 +30,17 @@ QImage filmed() {
     return image;
 }
 
-QStringList worker() { return {QStringLiteral(JIETUBA_APP_PATH), "--camera-worker"}; }
+[[maybe_unused]] QStringList worker() { return {QStringLiteral(JIETUBA_APP_PATH), "--camera-worker"}; }
 
 // The byte itself: pixelColor() calls any RGB32 pixel opaque, but one of 0 is see-through in a window with transparency.
-bool is_opaque(const QImage &image) {
+[[maybe_unused]] bool is_opaque(const QImage &image) {
     for (int y = 0; y < image.height(); ++y)
         for (int x = 0; x < image.width(); ++x)
             if (image.constScanLine(y)[4 * x + 3] != 255) return false;
     return true;
 }
 
-bool near(const QColor &a, const QColor &b) { return std::abs(a.red() - b.red()) < 24 && std::abs(a.green() - b.green()) < 24 && std::abs(a.blue() - b.blue()) < 24; }
+[[maybe_unused]] bool near(const QColor &a, const QColor &b) { return std::abs(a.red() - b.red()) < 24 && std::abs(a.green() - b.green()) < 24 && std::abs(a.blue() - b.blue()) < 24; }
 
 void drag(QWidget &window, const QPoint &by) {
     const QPoint from = window.rect().center(), start = window.mapToGlobal(from);
@@ -71,12 +67,10 @@ private slots:
     void initTestCase() {
         I18nManager::load_language("zh");
         QVERIFY(dir_.isValid());
-#ifndef Q_OS_WIN
-        QVERIFY(mac_test::write_video(video(), filmed(), 40));
-#else
         QFile file(video());
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write(video_of(filmed(), 40));
+#ifdef Q_OS_WIN
         // Watched for coverage, a program takes longer to start the first time than a camera is given.
         QProcess::execute(worker().first(), worker().mid(1));
 #endif
@@ -192,6 +186,7 @@ private slots:
         QVERIFY(!bubble.isVisible() && !bubble.on());
     }
 
+#ifdef Q_OS_WIN
     // The real process, reading a file.
     void picturesAreCroppedTurnedTheRightWayAndMirrored() {
         CameraFeed feed(worker());
@@ -252,7 +247,7 @@ private slots:
         QSignalSpy failures(&feed, &CameraFeed::failed);
         feed.start(R"(\\?\usb#vid_0000&pid_0000&mi_00#none#{e5323777-f976-4f5b-9b55-b94699c46e44}\global)");
         QVERIFY(failures.wait(10000));
-        // Where the system allows no camera at all, it says so before it looks for this one.
+        // Where Windows allows no camera at all, it says so before it looks for this one.
         const auto code = failures.first().first().toString();
         QVERIFY2(code == "camera_missing" || code == "camera_denied", qPrintable(code + ' ' + failures.first().at(1).toString()));
     }
@@ -274,8 +269,9 @@ private slots:
         bubble.close_camera();
         QVERIFY(!bubble.isVisible());
     }
+#endif
 private:
-    QString video() const { return dir_.filePath(ON_MAC ? "camera.mov" : "camera.avi"); }
+    QString video() const { return dir_.filePath("camera.avi"); }
     QTemporaryDir dir_;
 };
 

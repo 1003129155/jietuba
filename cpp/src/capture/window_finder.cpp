@@ -10,7 +10,6 @@
 #include <dwmapi.h>
 #else
 #include "capture/mac_screen.h"
-#include "core/mac_windows.h"
 #endif
 
 namespace jietuba {
@@ -103,16 +102,13 @@ void WindowFinder::find_windows(const std::vector<quintptr> &pictures) {
         }
     }
 #else
-    std::vector<quint32> numbers;
-    for (const quintptr view : pictures)
-        if (const quint32 number = mac::window_number(view)) numbers.push_back(number);
-    for (const auto &window : mac::windows_on_screen(numbers)) {
+    Q_UNUSED(pictures);
+    for (const auto &window : mac::windows_on_screen()) {
         const auto rect = window.rect.translated(-screen_offset_x, -screen_offset_y);
         // Menu bar items are narrow and the bar itself may be under 30 points high.
         const int smallest = window.layer == 0 ? 30 : 10;
         if (rect.width() < smallest || rect.height() < smallest) continue;
-        const bool picture = std::find(numbers.begin(), numbers.end(), window.number) != numbers.end();
-        windows.push_back({window.number, {rect.x(), rect.y(), rect.x() + rect.width(), rect.y() + rect.height()}, window.title, picture});
+        windows.push_back({window.number, {rect.x(), rect.y(), rect.x() + rect.width(), rect.y() + rect.height()}, window.title});
     }
 #endif
 }

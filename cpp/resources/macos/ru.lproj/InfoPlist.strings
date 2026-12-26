@@ -1,4 +1,3 @@
 NSScreenCaptureUsageDescription = "Чтобы делать снимки и записывать экран, jietuba нужен доступ к записи экрана.";
 NSLocalNetworkUsageDescription = "jietuba подключается к настроенным вами серверам перевода и хранения в локальной сети.";
 NSMicrophoneUsageDescription = "Чтобы записывать голос вместе с экраном, jietuba нужен доступ к микрофону.";
-NSCameraUsageDescription = "Чтобы показывать вас в записи экрана, jietuba нужен доступ к камере.";
