@@ -31,7 +31,7 @@ std::function<void()> &quit_program() {
 QString purpose(Kind kind) {
     switch (kind) {
     case Kind::ScreenRecording: return guide_tr("jietuba needs it to take screenshots and record the screen.");
-    case Kind::Accessibility: return guide_tr("jietuba needs it for mouse shortcuts, to scroll pages and to paste into other programs.");
+    case Kind::Accessibility: return guide_tr("jietuba needs it for mouse shortcuts, to show pressed keys in recordings, to scroll pages and to paste into other programs.");
     }
     return {};
 }

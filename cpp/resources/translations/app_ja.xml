@@ -5606,6 +5606,22 @@ This action cannot be undone.</source>
         <translation>管理者として実行中のアプリのキーは記録できません</translation>
     </message>
     <message>
+        <source>有程序在使用安全输入，按键录不到</source>
+        <translation>安全な入力を使用中のアプリがあるため、キーを記録できません</translation>
+    </message>
+    <message>
+        <source>输入密码时，系统不让其他程序看到按键</source>
+        <translation>パスワードの入力中は、他のアプリからキーが見えません</translation>
+    </message>
+    <message>
+        <source>没有辅助功能权限，按键录不到</source>
+        <translation>アクセシビリティの権限がないため、キーを記録できません</translation>
+    </message>
+    <message>
+        <source>录完到系统设置的「隐私与安全性 &gt; 辅助功能」里打开 jietuba</source>
+        <translation>録画後、システム設定の「プライバシーとセキュリティ &gt; アクセシビリティ」で jietuba をオンにしてください</translation>
+    </message>
+    <message>
         <source>录完以管理员身份重新打开本程序，就能录到</source>
         <translation>録画後、本アプリを管理者として開き直すと記録できます</translation>
     </message>
@@ -7140,6 +7156,10 @@ gifrecorder が正しくインストールされているか確認してくだ�
     <message>
         <source>macOS 不允许 jietuba 使用麦克风。请在系统设置里打开「隐私与安全性 &gt; 麦克风」，打开 jietuba 的开关后重试。</source>
         <translation>macOS でマイクの使用が許可されていません。システム設定の「プライバシーとセキュリティ &gt; マイク」で jietuba をオンにして、再試行してください。</translation>
+    </message>
+    <message>
+        <source>macOS 不允许 jietuba 使用摄像头。请在系统设置里打开「隐私与安全性 &gt; 摄像头」，打开 jietuba 的开关后重试。</source>
+        <translation>macOS でカメラの使用が許可されていません。システム設定の「プライバシーとセキュリティ &gt; カメラ」で jietuba をオンにして、再試行してください。</translation>
     </message>
     <message>
         <source>麦克风正被其他程序独占，请关闭那个程序后重试。</source>
@@ -9426,8 +9446,8 @@ Replace it?</source>
         <translation>jietuba は撮影と画面収録にこの許可を使います。</translation>
     </message>
     <message>
-        <source>jietuba needs it for mouse shortcuts, to scroll pages and to paste into other programs.</source>
-        <translation>jietuba はマウスジェスチャ、ページの自動スクロール、他のアプリへの貼り付けに使います。</translation>
+        <source>jietuba needs it for mouse shortcuts, to show pressed keys in recordings, to scroll pages and to paste into other programs.</source>
+        <translation>jietuba はマウスジェスチャ、録画でのキー表示、ページの自動スクロール、他のアプリへの貼り付けに使います。</translation>
     </message>
     <message>
         <source>%1 Permission Needed</source>

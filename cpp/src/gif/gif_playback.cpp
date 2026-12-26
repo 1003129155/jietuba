@@ -1,5 +1,3 @@
-#include <QElapsedTimer>
-#include <algorithm>
 #include "gif/gif_playback.h"
 #include "core/file_names.h"
 #include "core/i18n.h"
@@ -105,16 +103,9 @@ void GifPlayback::set_trim(int start, int end) {
     if (engine_) engine_->set_trim(start, end);
 }
 
-static int probe_shown = 0, probe_first = 0, probe_last = 0;
-static double probe_ms = 0;
 void GifPlayback::on_frame_ready(const QImage &image, int index) {
-    QElapsedTimer probe_clock;
-    probe_clock.start();
     if (preview_label()) preview_label()->setPixmap(QPixmap::fromImage(image));
     update_overlays_for_frame(index);
-    if (!probe_shown++) probe_first = index;
-    probe_last = index;
-    probe_ms += probe_clock.nsecsElapsed() / 1e6;
 }
 
 void GifPlayback::update_playhead(int index) {
@@ -127,9 +118,6 @@ void GifPlayback::update_playhead(int index) {
 }
 
 void GifPlayback::on_playback_finished() {
-    log_info(QString("PROBE shown %1 of %2-%3, handing over %4 ms each").arg(probe_shown).arg(probe_first).arg(probe_last).arg(probe_ms / std::max(1, probe_shown), 0, 'f', 2), "GIF");
-    probe_shown = 0;
-    probe_ms = 0;
     log_debug(T("回放结束"), "GIF");
     engine_->seek(engine_->trim_start());
     if (playback_toolbar_) playback_toolbar_->set_playing(false);
