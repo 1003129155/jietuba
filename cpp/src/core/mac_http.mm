@@ -1,4 +1,5 @@
 #include "core/mac_http.h"
+#include "app_version.h"
 #import <Foundation/Foundation.h>
 
 @interface JietubaHttpDelegate : NSObject <NSURLSessionTaskDelegate>
@@ -79,7 +80,7 @@ HttpResponse http_request(const QString &method, const QString &url, const HttpH
             NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:address cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:timeout];
             request.HTTPMethod = method.toNSString();
             request.HTTPShouldHandleCookies = NO;
-            [request setValue:@"Python-urllib/3.11" forHTTPHeaderField:@"User-Agent"];
+            [request setValue:@"jietuba/" JIETUBA_APP_VERSION forHTTPHeaderField:@"User-Agent"];
             // Windows asks for no compression.
             [request setValue:@"identity" forHTTPHeaderField:@"Accept-Encoding"];
             for (const auto &[name, value] : headers) [request setValue:value.toNSString() forHTTPHeaderField:name.toNSString()];
