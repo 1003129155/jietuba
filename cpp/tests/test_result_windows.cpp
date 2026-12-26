@@ -1,5 +1,7 @@
+#include "test_fonts.h"
 #include "barcode/reader.h"
 #include "barcode/result_window.h"
+#include "core/file_names.h"
 #include "core/i18n.h"
 #include "core/ui_scale.h"
 #include "ocr/formula_recognizer.h"
@@ -58,6 +60,9 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#ifdef Q_OS_MACOS
+#include "mac_test_pasteboard.h"
+#endif
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -297,7 +302,7 @@ private slots:
         settings_ = new QSettings(dir_.filePath("settings.ini"), QSettings::IniFormat, this);
         config_ = get_tool_settings_manager(settings_);
         // The offscreen platform has no font directory; recognizable text needs a real font.
-        const int font_id = QFontDatabase::addApplicationFont(QDir(qEnvironmentVariable("WINDIR")).filePath("Fonts/arial.ttf"));
+        const int font_id = QFontDatabase::addApplicationFont(system_font_file("arial.ttf"));
         QVERIFY(font_id >= 0);
         font_family = QFontDatabase::applicationFontFamilies(font_id).value(0);
         codes_image_ = QImage(JIETUBA_BARCODE_FIXTURE_DIR "/barcodes.png");
@@ -1010,7 +1015,11 @@ private slots:
         QTest::mouseRelease(pane.view()->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(120, 100));
         QCOMPARE(pane.view()->horizontalScrollBar()->value(), before + 80);
         pane.copy_button->click();
+#ifdef Q_OS_MACOS
+        QCOMPARE(mac_test::pasteboard_image_size(), QSize(800, 400));
+#else
         QCOMPARE(QApplication::clipboard()->image().size(), QSize(800, 400));
+#endif
     }
 
     void theOriginalImageSelectsItsTextAndShowsTheResultSelection() {
@@ -1375,6 +1384,46 @@ private slots:
         QCOMPARE(QApplication::clipboard()->text(), QString("T:b"));
     }
 
+    void exportStandsBesideCopyAndKeepsOnlyItsIconWhereTheRowIsNarrow() {
+        auto *window = translatable_window(prefixing(std::make_shared<std::atomic_int>(0)));
+        QVERIFY(window);
+        auto *button = window->export_button;
+        const auto place = [window](QWidget *part) { return QRect(part->mapTo(window, QPoint()), part->size()); };
+        window->original_switch->setChecked(false);
+        window->resize(dialog_scaled(1200), window->height());
+        QTRY_VERIFY(!button->icon_only());
+        QTRY_VERIFY(button->width() >= button->labelled_width());
+        QVERIFY(button->toolTip().isEmpty());
+        QCOMPARE(place(button).top(), place(window->copy_button).top());
+        QVERIFY(place(button).right() < place(window->copy_button).left());
+        QVERIFY(place(button).left() > place(window->translate_switch).right());
+
+        // Its menu opens under it.
+        int menu_top = -1;
+        QTimer::singleShot(0, window, [&] {
+            if (auto *menu = QApplication::activePopupWidget()) {
+                menu_top = menu->y();
+                menu->close();
+            }
+        });
+        button->click();
+        QVERIFY(menu_top >= button->mapToGlobal(QPoint(0, button->height())).y());
+
+        // Squeezed by the image, the row drops this label and leaves the others whole.
+        window->original_switch->setChecked(true);
+        window->splitter->setSizes({10000, 1});
+        QTRY_VERIFY(button->icon_only());
+        QTRY_COMPARE(button->width(), button->icon_width());
+        QCOMPARE(button->toolTip(), button->text());
+        for (QWidget *part : std::initializer_list<QWidget *>{window->layout_button, window->original_switch, window->translate_switch, window->copy_button})
+            QVERIFY(part->width() >= part->sizeHint().width());
+
+        window->original_switch->setChecked(false);
+        QTRY_VERIFY(!button->icon_only());
+        QTRY_VERIFY(button->width() >= button->labelled_width());
+        window->close();
+    }
+
     void exportWritesTheViewShowingWhereTheUserChose() {
         const QString out = dir_.filePath("exports");
         QVERIFY(QDir().mkpath(out));
@@ -1395,7 +1444,7 @@ private slots:
         window->export_button->click();
         QVERIFY(offer->shown);
         QCOMPARE(offer->folder, out);
-        QVERIFY2(QRegularExpression("^Recognition result_\\d{8}_\\d{6}\\.docx$").match(offer->name).hasMatch(), qPrintable(offer->name));
+        QVERIFY2(QRegularExpression("^recognition_\\d{8}_\\d{6}\\.docx$").match(offer->name).hasMatch(), qPrintable(offer->name));
         QCOMPARE(offer->filter, QString("Word (*.docx)"));
         const QByteArray word = read_all(QDir(out).filePath("result.docx"));
         QVERIFY(word.startsWith("PK"));
@@ -1425,6 +1474,37 @@ private slots:
         window->export_button->click();
         QCOMPARE(read_all(QDir(out).filePath("plain.csv")), QByteArray("\xEF\xBB\xBFName,Qty\r\nPear,7\r\n"));
         QVERIFY(!QFileInfo::exists(QDir(out).filePath("plain")));
+    }
+
+    // With a folder set for recognition results an export is written there at once, never over an earlier one.
+    void exportGoesStraightToItsFolder() {
+        const QString out = dir_.filePath("documents");
+        const auto restore = qScopeGuard([this] {
+            config_->set_recognition_save_location("ask");
+            config_->set_recognition_save_path(QString());
+            config_->set_save_filename_patterns({});
+        });
+        config_->set_recognition_save_location("custom");
+        config_->set_recognition_save_path(out);
+        auto rules = file_names::defaults();
+        rules[file_names::Recognition] = "notes";
+        config_->set_save_filename_patterns(rules);
+        config_->set_ocr_result_view("text");
+        auto *window = translatable_window(prefixing(std::make_shared<std::atomic_int>(0)));
+        QVERIFY(window);
+        for (int times = 0; times < 2; ++times) {
+            choose_from_next_menu("Word");
+            window->export_button->click();
+        }
+        QCOMPARE(QDir(out).entryList(QDir::Files), QStringList({"notes.docx", "notes_1.docx"}));
+        QVERIFY(read_all(QDir(out).filePath("notes_1.docx")).startsWith("PK"));
+        // A file in the folder's place: the dialog opens after all.
+        config_->set_recognition_save_path(QDir(out).filePath("notes.docx"));
+        choose_from_next_menu("Word");
+        const auto offer = answer_next_save_dialog({});
+        window->export_button->click();
+        QVERIFY(offer->shown);
+        QCOMPARE(offer->name, QString("notes.docx"));
     }
 
     void exportConfirmsReplacementAfterAddingTheExtension() {
@@ -2697,6 +2777,17 @@ private slots:
                             QVERIFY2(part->width() >= needs(part), context(arrangement + ": " + what, part));
                     }
                 }
+                // Export keeps its label at the widths the result side opens with, without and with the image.
+                auto *row = window->findChild<QFrame *>("recognitionToolbar");
+                for (const int opening : {TextRecognitionWindow::WIDTH, TextRecognitionWindow::RESULT_WIDTH_BESIDE_IMAGE}) {
+                    // The window's edges take a pixel each.
+                    row->resize(dialog_scaled(opening) - 2, row->height());
+                    QResizeEvent placed(row->size(), QSize());
+                    QApplication::sendEvent(row, &placed);
+                    QVERIFY2(!window->export_button->icon_only() && window->export_button->width() >= window->export_button->labelled_width(),
+                             qPrintable(QString("%1 at %2%: the row is %3 wide, Export %4 of %5").arg(code).arg(percent).arg(row->width())
+                                            .arg(window->export_button->width()).arg(window->export_button->labelled_width())));
+                }
                 delete window;
             }
         }
@@ -2802,6 +2893,24 @@ private slots:
         VERIFY_STANDARD_CAPTION(barcode);
         TextRecognitionWindow text(blank_image());
         VERIFY_STANDARD_CAPTION(text);
+    }
+
+    // The window has no confirm button: Enter in the table neither switches the view nor closes anything.
+    void enterInTheTableKeepsTheView() {
+        TextRecognitionWindow window(plain_image());
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        QTRY_VERIFY_WITH_TIMEOUT(!window.status_label->text().startsWith("Recognizing"), 30000);
+        window.on_recognized(SMALL_LINES, {}, small_table());
+        window.view_switch->setCurrentItem("table");
+        QVERIFY(window.showing_table());
+        window.table_view->setFocus();
+        QTest::keyClick(window.table_view, Qt::Key_Return);
+        QVERIFY(window.isVisible());
+        QVERIFY(window.showing_table());
+        window.close();
     }
 };
 

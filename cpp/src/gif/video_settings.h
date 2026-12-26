@@ -1,30 +1,33 @@
 #pragma once
+#include <QSize>
 #include <QString>
 
 // MP4 recording parameters, saved apart from the GIF frame cache settings.
 namespace jietuba {
 class ToolSettingsManager;
 
+enum class VideoQuality { Standard, High, Highest, Custom };
+
 struct RecordingOptions {
+    static constexpr int MAX_VOLUME = 400;
     int fps = 30;
+    VideoQuality quality = VideoQuality::High;
+    // Of VideoQuality::Custom, in bits per second.
     int bitrate = 4000000;
     bool system_audio = true;
+    // Empty for none, "default" for the system's choice, or a device id with the name that finds it once the id has changed.
+    QString microphone;
+    QString microphone_name;
+    // In percent, up to MAX_VOLUME.
+    int system_volume = 100;
+    int microphone_volume = 100;
     bool hardware = true;
     bool cursor = true;
-    // Throws std::invalid_argument when a value is out of range.
-    void validate() const;
+    // Bits per second for a video of this many pixels.
+    int bitrate_for(const QSize &pixels) const;
     // A damaged or outdated single setting falls back alone, leaving the other valid ones.
     static RecordingOptions from_config(const ToolSettingsManager *config);
+    // All but hardware, which the settings window saves.
     void save_to_config(ToolSettingsManager *config) const;
 };
-
-QString get_recording_mode(const ToolSettingsManager *config);
-// The custom folder when one is chosen, otherwise the screenshot save folder.
-QString recording_save_folder(const ToolSettingsManager *config);
-// Whether an MP4 asks for its file before each recording.
-bool recording_asks_for_file(const ToolSettingsManager *config);
-// stem.ext in folder, or the first of stem_1.ext, stem_2.ext ... that does not exist yet.
-QString first_free_path(const QString &folder, const QString &stem, const QString &ext);
-// Throws std::invalid_argument for anything but "gif" or "mp4".
-void set_recording_mode(ToolSettingsManager *config, const QString &mode);
 }

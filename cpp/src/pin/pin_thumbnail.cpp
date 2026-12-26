@@ -35,7 +35,6 @@ void PinThumbnailMode::enter_region(const QRectF &requested) {
 
 void PinThumbnailMode::enter(const std::optional<QRectF> &region) {
     auto *win = win_;
-    prev_geometry_ = win->geometry();
     auto cursor_pos = QCursor::pos();
     const auto window_rect = win->geometry();
     double scene_x, scene_y;
@@ -53,23 +52,43 @@ void PinThumbnailMode::enter(const std::optional<QRectF> &region) {
     const int new_x = cursor_pos.x() - size_ / 2;
     const int new_y = cursor_pos.y() - size_ / 2;
     region_rect_ = region;
+    QRect shown_at(new_x, new_y, size_, size_);
     if (region_rect_) {
         const auto local_rect = win->view->mapFromScene(*region_rect_).boundingRect();
         const auto origin = win->view->viewport()->mapToGlobal(local_rect.topLeft());
         // The polygon's bounds count both edges and come out a pixel larger than the region.
         const auto shown = win->view->transform().mapRect(*region_rect_).size();
         scene_center_ = region_rect_->center();
-        win->setGeometry(origin.x(), origin.y(), std::max(3, int(std::lround(shown.width()))), std::max(3, int(std::lround(shown.height()))));
-    } else {
-        win->setGeometry(new_x, new_y, size_, size_);
+        shown_at = QRect(origin, QSize(std::max(3, int(std::lround(shown.width()))), std::max(3, int(std::lround(shown.height())))));
     }
+    shrink_to(shown_at);
+    log_debug(T("进入缩略图模式，场景中心: ({scene_x:.1f}, {scene_y:.1f})", {{"scene_x", scene_x}, {"scene_y", scene_y}}), "PinWindow");
+}
+
+void PinThumbnailMode::restore(const PinThumbnail &thumbnail) {
+    if (active_) return;
+    scene_center_ = thumbnail.center;
+    region_rect_ = thumbnail.region;
+    shrink_to(thumbnail.shown);
+}
+
+std::optional<PinThumbnail> PinThumbnailMode::state() const {
+    if (!active_ || !scene_center_) return std::nullopt;
+    return PinThumbnail{win_->geometry(), *scene_center_, region_rect_};
+}
+
+QPoint PinThumbnailMode::return_position() const { return prev_geometry_ ? prev_geometry_->topLeft() + win_->geometry().topLeft() - entry_pos_ : win_->pos(); }
+
+void PinThumbnailMode::shrink_to(const QRect &shown) {
+    auto *win = win_;
+    prev_geometry_ = win->geometry();
+    win->setGeometry(shown);
     entry_pos_ = win->geometry().topLeft();
     update_view();
     win->ocr_manager()->set_enabled(false);
     win->stop_drawing();
     active_ = true;
     win->hover_controls->sync();
-    log_debug(T("进入缩略图模式，场景中心: ({scene_x:.1f}, {scene_y:.1f})", {{"scene_x", scene_x}, {"scene_y", scene_y}}), "PinWindow");
 }
 
 void PinThumbnailMode::exit() {
@@ -81,15 +100,13 @@ void PinThumbnailMode::exit() {
     const auto prev_size = prev_geometry_->size();
     // Back where it was, plus however far the thumbnail was dragged. Working back from the thumbnail's
     // centre drifts: QRect::center() rounds even sides up-left, and near an edge the centre is pulled in.
-    const auto moved = win->geometry().topLeft() - entry_pos_;
-    const int new_x = prev_geometry_->x() + moved.x();
-    const int new_y = prev_geometry_->y() + moved.y();
+    const QPoint back = return_position();
     // Cleared first so resizeEvent handles the resize normally.
     active_ = false;
     scene_center_.reset();
     prev_geometry_.reset();
     region_rect_.reset();
-    win->setGeometry(new_x, new_y, prev_size.width(), prev_size.height());
+    win->setGeometry(QRect(back, prev_size));
     win->update_view_transform();
     win->ocr_manager()->set_enabled(true);
     win->hover_controls->sync();

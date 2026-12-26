@@ -7,6 +7,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -15,7 +16,7 @@ use crate::engine::Engine;
 pub const DEFAULT_DET: &str = "PP-OCRv6_det_small.onnx";
 pub const DEFAULT_REC: &str = "PP-OCRv6_rec_small.onnx";
 pub const MANIFEST: &str = "model.json";
-pub const RUNTIME_DLL: &str = "onnxruntime.dll";
+pub const RUNTIME_DLL: &str = if cfg!(target_os = "macos") { "libonnxruntime.dylib" } else { "onnxruntime.dll" };
 /// 运行时下载到的临时目录名，和模型的 `.download-<id>` 共用前缀。
 pub const RUNTIME_STAGING: &str = ".download-runtime";
 const STAGING_PREFIXES: [&str; 2] = [".download-", ".import-"];
@@ -58,7 +59,7 @@ pub struct CatalogModel {
 }
 
 /// 动态加载 ONNX Runtime 的构建（C++ 轻量版）要下载的运行库，按架构（x64、arm64）各一份。
-/// 取自 PyPI 上微软发布的 onnxruntime wheel，带微软签名；镜像站给的是同一个文件。
+/// 取自 PyPI 上微软发布的 onnxruntime wheel（Windows 的带微软签名）；镜像站给的是同一个文件。macOS 的 arch 是 `macos-arm64`。
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CatalogRuntime {
     pub arch: String,
@@ -442,14 +443,24 @@ pub fn remove(root: &Path, id: &str) -> Result<(), String> {
     fs::remove_dir_all(&dir).map_err(|e| format!("删除模型失败: {e}"))
 }
 
-/// 删掉上次没做完的下载和添加留下的临时目录。只在没有下载进行时调用（启动时）。
+/// 没下完的模型留这么久，期间再下载会接着下。
+const KEEP_UNFINISHED: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+fn recently_written(dir: &Path) -> bool {
+    let files = fs::read_dir(dir).into_iter().flatten().flatten();
+    let written = files.filter_map(|file| file.metadata().ok()?.modified().ok());
+    written.max().is_some_and(|time| time.elapsed().map_or(true, |age| age < KEEP_UNFINISHED))
+}
+
+/// 删掉上次没做完的添加和过期的下载留下的临时目录。只在没有下载进行时调用（启动时）。
 pub fn clean_staging(root: &Path) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
     };
     for entry in entries.filter_map(|e| e.ok()) {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if entry.file_type().is_ok_and(|t| t.is_dir()) && STAGING_PREFIXES.iter().any(|p| name.starts_with(p)) {
+        let unfinished = name.starts_with(".download-") && recently_written(&entry.path());
+        if entry.file_type().is_ok_and(|t| t.is_dir()) && STAGING_PREFIXES.iter().any(|p| name.starts_with(p)) && !unfinished {
             let _ = fs::remove_dir_all(entry.path());
         }
     }
@@ -572,12 +583,15 @@ mod tests {
             }
         }
         let arches: Vec<_> = c.runtimes.iter().map(|r| r.arch.as_str()).collect();
-        assert_eq!(arches, ["x64", "arm64"]);
+        assert_eq!(arches, ["x64", "arm64", "macos-arm64"]);
         for r in &c.runtimes {
-            assert_eq!(r.file.name, RUNTIME_DLL);
+            let name = if r.arch == "macos-arm64" { "libonnxruntime.dylib" } else { "onnxruntime.dll" };
+            assert_eq!(r.file.name, name);
             assert!(r.version.starts_with("1.") && r.version[2..].split('.').next().unwrap().parse::<u32>().unwrap() >= 24);
             let archive = r.file.archive.as_ref().expect("运行库取自 wheel");
-            assert!(archive.member.ends_with(&format!("/{RUNTIME_DLL}")) && archive.size > 0);
+            // macOS 的轮子里文件名带版本号。
+            let stem = name.split('.').next().unwrap();
+            assert!(archive.member.rsplit('/').next().unwrap().starts_with(stem) && archive.size > 0);
             assert!(archive.sha256.len() == 64 && r.file.urls.iter().all(|u| u.starts_with("https://") && u.ends_with(".whl")));
         }
     }
@@ -809,15 +823,20 @@ mod tests {
     }
 
     #[test]
-    fn clean_staging_keeps_models() {
+    fn clean_staging_keeps_models_and_recent_downloads() {
         let t = TempDir::new("clean");
         let root = &t.0;
-        for dir in [".download-a", ".import-b", "keep", ".other"] {
-            write(&root.join(dir).join("f"), b"x");
+        for dir in [".download-old", ".download-new", ".import-b", "keep", ".other"] {
+            write(&root.join(dir).join("f.part"), b"x");
+        }
+        fs::create_dir(root.join(".download-empty")).unwrap();
+        for dir in [".download-old", "keep"] {
+            let file = fs::File::options().write(true).open(root.join(dir).join("f.part")).unwrap();
+            file.set_modified(std::time::SystemTime::now() - KEEP_UNFINISHED - Duration::from_secs(60)).unwrap();
         }
         clean_staging(root);
-        assert!(!root.join(".download-a").exists() && !root.join(".import-b").exists());
-        assert!(root.join("keep").exists() && root.join(".other").exists());
+        assert!([".download-old", ".download-empty", ".import-b"].iter().all(|dir| !root.join(dir).exists()));
+        assert!([".download-new", "keep", ".other"].iter().all(|dir| root.join(dir).exists()));
     }
 
     /// 用仓库根目录 `models/` 里的默认模型跑真实加载；静态链接 ONNX Runtime 时才跑得了。

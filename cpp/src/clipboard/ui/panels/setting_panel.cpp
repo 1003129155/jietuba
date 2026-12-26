@@ -343,11 +343,15 @@ SettingPanel::SettingPanel(QWidget *parent, SettingPanelOptions options, const T
         if (options_.on_set_display_lines) options_.on_set_display_lines(id + 1);
     });
 
-    static const QStringList image_keys{"small", "medium", "large"};
-    add_row("Image Size", build_segments({tr("Small"), tr("Medium"), tr("Large")}, std::max(0, static_cast<int>(image_keys.indexOf(options_.image_size))), &image_group));
-    connect(image_group, &QButtonGroup::idClicked, this, [this](int id) {
-        if (options_.on_set_image_size) options_.on_set_image_size(image_keys.value(id));
-    });
+    static const QStringList size_keys{"small", "medium", "large"};
+    const auto add_size_row = [&](const char *label, const QString &current, QButtonGroup **group, const std::function<void(const QString &)> &callback) {
+        add_row(label, build_segments({tr("Small"), tr("Medium"), tr("Large")}, std::max(0, static_cast<int>(size_keys.indexOf(current))), group));
+        connect(*group, &QButtonGroup::idClicked, this, [callback](int id) {
+            if (callback) callback(size_keys.value(id));
+        });
+    };
+    add_size_row("Image Size", options_.image_size, &image_group, options_.on_set_image_size);
+    add_size_row("Preview Size", options_.preview_size, &preview_group, options_.on_set_preview_size);
     root->addLayout(grid);
 
     add_separator(2, 4);
@@ -376,7 +380,10 @@ SettingPanel::SettingPanel(QWidget *parent, SettingPanelOptions options, const T
     };
     close_after_paste_switch = add_switch("Close After Paste", options_.close_after_paste, options_.on_toggle_close_after_paste);
     close_on_click_outside_switch = add_switch("Close When Clicking Outside", options_.close_on_click_outside, options_.on_toggle_close_on_click_outside);
+#ifdef Q_OS_WIN
+    // On macOS the window never takes the program in front out of front.
     no_activate_switch = add_switch("Don't Take Focus", options_.no_activate, options_.on_toggle_no_activate);
+#endif
     paste_html_switch = add_switch("Paste with Format", options_.paste_with_html, options_.on_toggle_paste_html);
     root->addLayout(switches);
 

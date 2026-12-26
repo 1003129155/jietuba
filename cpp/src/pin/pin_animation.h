@@ -45,7 +45,8 @@ struct AnimationSource {
 };
 
 // The file as an animation when it has more than one frame, copied for its pin; nullopt for still or unreadable images.
-std::optional<AnimationSource> load_animation(const QString &path);
+// original is where path itself was copied from, when it is a copy; the pin's file is named after it.
+std::optional<AnimationSource> load_animation(const QString &path, const QString &original = {});
 
 // Decodes frames in order from a starting frame, never more than the semaphore allows ahead of
 // playback; at the end it starts over until the loop count runs out. Frames come out in the

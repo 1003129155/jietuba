@@ -13,13 +13,15 @@ use crate::cf_html;
 
 // ── 文本、文件 ────────────────────────────────────────────
 
-/// 剪贴板文本按 Windows 惯例用 CRLF
-pub fn crlf(text: &str) -> String {
-    text.replace("\r\n", "\n").replace('\n', "\r\n")
+/// 剪贴板文本里的换行：Windows 惯例是 CRLF，别的系统是 LF
+pub const NEWLINE: &str = if cfg!(windows) { "\r\n" } else { "\n" };
+
+fn native_newlines(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\n', NEWLINE)
 }
 
 pub fn join_text(pieces: &[String], separator: &str) -> String {
-    pieces.join(&crlf(separator))
+    pieces.join(&native_newlines(separator))
 }
 
 /// 同一个路径只留一次；Windows 路径不分大小写
@@ -196,6 +198,7 @@ pub fn file_url(path: &str) -> String {
     let path = path.replace('\\', "/").replace('%', "%25").replace('#', "%23");
     match path.strip_prefix("//") {
         Some(share) => format!("file://{share}"),
+        None if path.starts_with('/') => format!("file://{path}"),
         None => format!("file:///{path}"),
     }
 }
@@ -1088,10 +1091,11 @@ mod tests {
     }
 
     #[test]
-    fn text_is_joined_with_crlf_separators() {
+    fn text_is_joined_with_the_systems_newlines() {
         let pieces = vec!["a".to_string(), "b".to_string(), "c".to_string()];
-        assert_eq!(join_text(&pieces, "\n"), "a\r\nb\r\nc");
-        assert_eq!(join_text(&pieces, "\r\n\n"), "a\r\n\r\nb\r\n\r\nc");
+        let (one, two) = if cfg!(windows) { ("a\r\nb\r\nc", "a\r\n\r\nb\r\n\r\nc") } else { ("a\nb\nc", "a\n\nb\n\nc") };
+        assert_eq!(join_text(&pieces, "\n"), one);
+        assert_eq!(join_text(&pieces, "\r\n\n"), two);
         assert_eq!(join_text(&pieces, ", "), "a, b, c");
     }
 

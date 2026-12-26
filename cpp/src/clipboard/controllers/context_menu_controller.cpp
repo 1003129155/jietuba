@@ -1,5 +1,6 @@
 #include "clipboard/controllers/context_menu_controller.h"
 #include "clipboard/controllers/clipboard_controller.h"
+#include "clipboard/services/group_service.h"
 #include <QFileInfo>
 #include "settings/special_paste.h"
 #include "settings/tool_settings.h"
@@ -62,7 +63,8 @@ MenuAction entry(const QString &label, const QString &key, bool enabled = true) 
 QList<MenuAction> move_group_menu_children(const ItemMenuState &state) {
     QList<MenuAction> children;
     for (const auto &group : state.visible_groups) {
-        MenuAction action = entry(group.icon && !group.icon->isEmpty() ? *group.icon + " " + group.name : group.name, QString("move_to_group_%1").arg(group.id));
+        MenuAction action = entry(group.name, QString("move_to_group_%1").arg(group.id));
+        action.icon = get_group_display_icon(group.icon, group.group_type, group.filter_rule);
         action.translate_label = false;
         children.append(action);
     }

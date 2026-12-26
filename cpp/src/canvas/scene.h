@@ -52,6 +52,8 @@ public:
                       const std::optional<double> &opacity = std::nullopt);
     void on_tool_changed(const QString &tool_id);
     // Annotations within rect in drawing order (earliest first).
+    QList<QGraphicsItem *> annotations_in(const QRectF &rect) const;
+    // The same for a capture's result, logged.
     QList<QGraphicsItem *> get_drawing_items_in_rect(const QRectF &rect);
 
     void refresh_number_toolbar(int) override {}

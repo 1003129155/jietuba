@@ -6,11 +6,11 @@
 #include "clipboard/core/manager.h"
 #include "clipboard/ui/dialogs/manage_dialog.h"
 #include "clipboard/ui/windows/clipboard_window.h"
-#include "core/auto_update.h"
+#include "app/auto_update.h"
 #include "core/background_tasks.h"
 #include "core/constants.h"
 #include "core/game_mode_monitor.h"
-#include "capture/quick_capture_controller.h"
+#include "app/quick_capture_controller.h"
 #include "core/i18n.h"
 #include "core/input_hub.h"
 #include "core/logger.h"
@@ -27,14 +27,14 @@
 #include "stitch/scroll_window.h"
 #include "translation/translation_manager.h"
 #include "ui/screenshot_countdown.h"
-#include "ui/screenshot_window.h"
-#include "ui/settings_ui/dialog.h"
+#include "app/screenshot_window.h"
+#include "app/settings_ui/dialog.h"
 #include "ui/fluent_lite/cards.h"
 #include "ui/toast.h"
 #include "core/clipboard_utils.h"
-#include "ui/toolbar.h"
+#include "tools/toolbar.h"
 #include "ui/update_dialog.h"
-#include "ui/welcome/wizard.h"
+#include "app/welcome/wizard.h"
 #include <QClipboard>
 #include <QCursor>
 #include <QDateTime>
@@ -753,6 +753,11 @@ private slots:
         QTRY_VERIFY(saved_toast() && saved_toast()->label->text() == not_saved);
         QVERIFY(in_the_corner(saved_toast()));
         QVERIFY(!QApplication::activeModalWidget());
+        // So is a copy the clipboard history could not take.
+        report_save_failure(SaveFailure::HistoryDiskFull);
+        const QString disk_full = i18n_tr("Not in the clipboard history: the disk is full", "MainApp");
+        QTRY_VERIFY(saved_toast() && saved_toast()->label->text() == disk_full);
+        QVERIFY(in_the_corner(saved_toast()));
         // Not left for the next test, which counts the messages shown.
         saved_toast()->close();
         config->set_screenshot_save_path(folder);
@@ -1066,8 +1071,8 @@ private slots:
         UnregisterHotKey(nullptr, OTHER_PROGRAM_ID);
         UnregisterHotKey(nullptr, OTHER_PROGRAM_BARE_ID);
         config->set_global_hotkeys("pin_clipboard", {"", "", "", ""});
-        QVERIFY2(message.contains("f14") && message.contains("(3)"), qPrintable(message));
-        QVERIFY2(!message.contains("f11"), qPrintable(message));
+        QVERIFY2(message.contains("F14") && message.contains("(3)"), qPrintable(message));
+        QVERIFY2(!message.contains("F11"), qPrintable(message));
         QVERIFY(ShortcutManager::instance()->has_registered_hotkeys());
         main_app_->update_hotkey();
     }
@@ -1389,12 +1394,27 @@ private slots:
     }
 
     void quittingClosesEverythingOnce() {
+        auto *manage = clipboard::get_manage_dialog();
+        manage->show_and_activate();
+        QTRY_VERIFY(manage->isVisible());
+        // Qt closes windows in no fixed order; among this many the management window is hardly ever the last.
+        std::vector<std::unique_ptr<QWidget>> others;
+        for (int i = 0; i < 20; ++i) {
+            others.push_back(std::make_unique<QWidget>(nullptr, Qt::Tool | Qt::FramelessWindowHint));
+            others.back()->setGeometry(0, 0, 20, 20);
+            others.back()->show();
+        }
         main_app_->start_screenshot();
         QTRY_VERIFY(main_app_->screenshot_window && main_app_->screenshot_window->session_active());
         QSignalSpy quitting(main_app_->app.get(), &QCoreApplication::aboutToQuit);
         // Quitting, like the tray's Exit, happens inside the running event loop.
         bool quit = false;
         QTimer::singleShot(0, main_app_, [&] { quit = main_app_->quit_app(); });
+        // A window that refuses to close leaves the loop running.
+        QTimer stuck;
+        stuck.setSingleShot(true);
+        connect(&stuck, &QTimer::timeout, main_app_, [] { QCoreApplication::exit(1); });
+        stuck.start(10000);
         QCOMPARE(main_app_->run(), 0);
         QVERIFY(quit);
         QCOMPARE(quitting.count(), 1);

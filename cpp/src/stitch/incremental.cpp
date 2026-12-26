@@ -61,6 +61,20 @@ std::tuple<QByteArray, int, int> oriented(const StitchFrame &frame, const QStrin
     return {data, image.width(), image.height()};
 }
 
+// How many of count rows are all of the first one's colour, starting at row and going on by step. The columns
+// from width - ignored on hold the scroll bar.
+int blank_rows(const QByteArray &bgra, int width, int ignored, int row, int step, int count) {
+    const auto *pixels = reinterpret_cast<const quint32 *>(bgra.constData());
+    const int compared = std::max(1, width - ignored);
+    const quint32 color = pixels[qsizetype(row) * width] & 0xffffff;
+    for (int done = 0; done < count; ++done, row += step) {
+        const auto *line = pixels + qsizetype(row) * width;
+        for (int x = 0; x < compared; ++x)
+            if ((line[x] & 0xffffff) != color) return done;
+    }
+    return count;
+}
+
 QString thrown_message(const std::exception &e) {
     const auto message = QString::fromUtf8(e.what());
     return message.isEmpty() ? QString("Exception") : message;
@@ -82,10 +96,15 @@ void IncrementalStitcher::crop(const QString &side) {
     executor_.submit([this, side] { crop_task(side); });
 }
 
+void IncrementalStitcher::settle() {
+    executor_.submit([this] { settle_task(); });
+}
+
 void IncrementalStitcher::restart() {
     executor_.submit([this] {
         release_session();
         first_.reset();
+        blank_head_ = blank_tail_ = 0;
         thumb_.clear();
         prefix_ = suffix_ = QImage();
         last_view_.clear();
@@ -189,6 +208,30 @@ void IncrementalStitcher::crop_task(const QString &side) {
     emit crop_done(result);
 }
 
+void IncrementalStitcher::count_blank(const JbPushResult &step, const QByteArray &data, int old_height) {
+    const auto count = [](int &blank, int cut, int added, int blank_added) {
+        blank = blank_added == added ? std::max(0, blank - cut) + added : blank_added;
+    };
+    const int height = static_cast<int>(data.size() / 4 / core_width_);
+    if (step.head_cut || step.head_rows) {
+        const int added = static_cast<int>(step.head_rows);
+        count(blank_head_, static_cast<int>(step.head_cut), added, added ? blank_rows(data, core_width_, ignore_right_pixels_, 0, 1, added) : 0);
+        return;
+    }
+    const int keep = static_cast<int>(step.keep), added = static_cast<int>(step.height) - keep;
+    count(blank_tail_, old_height - keep, added, added ? blank_rows(data, core_width_, ignore_right_pixels_, height - 1, -1, added) : 0);
+}
+
+void IncrementalStitcher::settle_task() {
+    const int past_end = core_height() - top_ - frame_rows_;
+    const bool end = past_end > 0 && past_end <= blank_tail_, start = top_ > 0 && top_ <= blank_head_;
+    blank_head_ = blank_tail_ = 0;
+    // Ends the user dragged out are kept whatever they show.
+    if (leading_ || trailing_ || !prefix_.isNull() || !suffix_.isNull()) return;
+    if (end) crop_task("bottom");
+    if (start) crop_task("top");
+}
+
 FrameResult IncrementalStitcher::apply_crop(const QString &side) {
     // The thumbnail is cropped too, its rows again derived from the total height after
     // the crop, as in apply_step.
@@ -274,6 +317,7 @@ FrameResult IncrementalStitcher::start(const StitchFrame &frame, const QByteArra
     core_width_ = width;
     frame_rows_ = height;
     thumb_ = thumbnail(first, width, height);
+    count_blank(step, second, height);
     apply_step(step, thumbnail(second, width, height));
     return success(frame, step);
 }
@@ -282,8 +326,10 @@ FrameResult IncrementalStitcher::append(const StitchFrame &frame, const QByteArr
     if (width != core_width_ || height != frame_rows_) return failure(frame, QString("fixed capture size changed"));
     JbPushResult step{};
     QString error;
+    const int old_height = core_height();
     const int outcome = push_frame(session_, data, direction_, frame.heading, &step, &error);
     if (outcome <= 0) return failure(frame, outcome < 0 ? std::optional<QString>(error) : std::nullopt);
+    count_blank(step, data, old_height);
     apply_step(step, thumbnail(data, width, height));
     return success(frame, step);
 }

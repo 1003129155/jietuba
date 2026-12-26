@@ -19,7 +19,7 @@ namespace jietuba {
 class InputHub;
 
 // Unified shortcut handling, merging four mechanisms:
-//   1. System-wide hotkeys (RegisterHotKey / WM_HOTKEY)
+//   1. System-wide hotkeys (RegisterHotKey / WM_HOTKEY; core/mac_hotkeys on macOS)
 //   2. Mouse side-button hotkeys (the input hub's native hooks)
 //   3. Win combinations and PrtSc (taken over by the input hub, system registration as a backstop),
 //      and system hotkeys another program holds
@@ -163,7 +163,7 @@ public:
         if (it == registrations_.end()) return std::nullopt;
         return std::make_pair(it->mods, it->vk);
     }
-    // The WM_HOTKEY entry point; returns whether the message was handled.
+    // Where the system's hotkeys arrive, as WM_HOTKEY on Windows; returns whether the hotkey was handled.
     bool on_wm_hotkey(int hotkey_id);
     // While a handler runs: the top-level window the input was sent to, or the window a global
     // hotkey is offered for. Null outside dispatch.
@@ -263,6 +263,9 @@ using KeyBinding = std::pair<int, Qt::KeyboardModifiers>;
 using MouseBinding = std::pair<Qt::MouseButton, Qt::KeyboardModifiers>;
 // "ctrl+c" / "pageup" / "shift+c" -> (Qt key, modifiers); nullopt when it cannot be parsed.
 std::optional<KeyBinding> parse_shortcut_to_qt(const QString &text);
+// The keys a Mac keyboard expects besides the default ones: ⇧⌘Z redoes, and the delete key, a Backspace,
+// deletes. A focused text input gets keys before any binding, so typing is unaffected.
+bool is_mac_alternative_key(const QString &cfg_key, int key, Qt::KeyboardModifiers modifiers, const KeyBinding &binding);
 // In-app bindings on a fixed key (Esc) that cannot be overridden.
 bool is_reserved_inapp_shortcut(const QString &text);
 // {config key: key binding}; mouse bindings are skipped (see load_inapp_mouse_bindings).
@@ -271,6 +274,8 @@ QHash<QString, KeyBinding> load_inapp_bindings(const QStringList &keys_of_intere
 QHash<QString, MouseBinding> load_inapp_mouse_bindings(const QStringList &keys_of_interest = {});
 // The event's key; Key_unknown for mouse events, so key-only branches skip them.
 int event_key(QInputEvent *event);
+// The modifiers held, without the keypad mark, which macOS puts on the arrow keys as well.
+Qt::KeyboardModifiers event_modifiers(const QInputEvent *event);
 // Keyboard auto-repeat; mouse events never repeat.
 bool event_is_auto_repeat(QInputEvent *event);
 bool is_mouse_shortcut_event(QInputEvent *event);

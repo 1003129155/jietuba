@@ -33,6 +33,10 @@ SaveResult save_text_content(ClipboardManager &manager, std::optional<qint64> ed
     return save_content(manager, editing_item_id, selected_group_id, content, "text", title);
 }
 
+SaveResult save_file_title(ClipboardManager &manager, const ClipboardItem &item, const std::optional<QString> &title) {
+    return save_content(manager, item.id, 0, item.content, "file", title);
+}
+
 SaveResult save_file_content(ClipboardManager &manager, std::optional<qint64> editing_item_id, qint64 selected_group_id, const QString &path,
                              const std::optional<QString> &title) {
     return save_content(manager, editing_item_id, selected_group_id, build_file_payload(path), "file", title);

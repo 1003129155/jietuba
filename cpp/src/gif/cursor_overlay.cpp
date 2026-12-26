@@ -1,4 +1,5 @@
 #include "gif/cursor_overlay.h"
+#include "core/platform_utils.h"
 #include "core/resource_manager.h"
 #include "core/theme.h"
 #include <QPainter>
@@ -6,10 +7,6 @@
 #include <QSvgRenderer>
 #include <cmath>
 #include <functional>
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
 
 namespace jietuba {
 namespace {
@@ -31,19 +28,22 @@ QByteArray rasterize_qimage(int w, int h, const std::function<void(QPainter &, i
 }
 }
 
+void make_see_through_layer(QWidget &widget) {
+    widget.setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
+    widget.setAttribute(Qt::WA_TranslucentBackground);
+    widget.setAttribute(Qt::WA_TransparentForMouseEvents);
+    widget.setFocusPolicy(Qt::NoFocus);
+    set_keeps_front(widget);
+    set_window_click_through(static_cast<quintptr>(widget.winId()), true);
+}
+
 QSvgRenderer *CursorOverlay::svg_renderer() {
     static QSvgRenderer *renderer = new QSvgRenderer(ResourceManager::get_icon_path(QString::fromUtf8("鼠标.svg")));
     return renderer;
 }
 
 CursorOverlay::CursorOverlay(QWidget *parent) : QWidget(parent), burst_timer_(this) {
-    setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
-    setAttribute(Qt::WA_TranslucentBackground);
-    setAttribute(Qt::WA_TransparentForMouseEvents);
-    setFocusPolicy(Qt::NoFocus);
-    // WS_EX_TRANSPARENT: mouse events pass straight through.
-    const auto hwnd = reinterpret_cast<HWND>(winId());
-    SetWindowLongW(hwnd, GWL_EXSTYLE, GetWindowLongW(hwnd, GWL_EXSTYLE) | WS_EX_TRANSPARENT);
+    make_see_through_layer(*this);
     svg_renderer();
     // About 40 ms per frame (a 25 fps animation).
     burst_timer_.setInterval(40);

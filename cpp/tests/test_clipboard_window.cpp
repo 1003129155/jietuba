@@ -6,6 +6,7 @@
 #include "clipboard/ui/theme/themes.h"
 #include "clipboard/ui/widgets/emoji_images.h"
 #include "clipboard/ui/widgets/emoji_page.h"
+#include "clipboard/ui/widgets/filter_bar.h"
 #include "clipboard/ui/widgets/group_bar.h"
 #include "clipboard/ui/widgets/item_delegate.h"
 #include "clipboard/ui/widgets/item_drag.h"
@@ -20,6 +21,7 @@
 #include "pin/pin_text_content.h"
 #include "pin/pin_window.h"
 #include "stub_input_hub.h"
+#include "ui/dialogs.h"
 #include "ui/fluent_lite/inputs.h"
 #include <QBuffer>
 #include <QCursor>
@@ -44,7 +46,11 @@
 #include <algorithm>
 #include <atomic>
 #include <memory>
+#ifdef Q_OS_WIN
 #include <windows.h>
+#else
+#include "mac_test_pasteboard.h"
+#endif
 
 using namespace clipboard_test;
 
@@ -75,10 +81,10 @@ QColor icon_color(const QIcon &icon) {
     for (int y = 0; y < image.height(); ++y)
         for (int x = 0; x < image.width(); ++x)
             if (const QColor color = image.pixelColor(x, y); color.alpha() > best.alpha()) best = color.toRgb();
-    best.setAlpha(255);
-    return best;
+    return QColor(best.rgb());
 }
 
+#ifdef Q_OS_WIN
 // Read through Win32: under the offscreen platform QClipboard is a private one, not the system's.
 // Programs watching the clipboard open it for a moment after each change, so opening is retried.
 QString system_clipboard_text() {
@@ -95,6 +101,9 @@ QString system_clipboard_text() {
     CloseClipboard();
     return text;
 }
+#else
+QString system_clipboard_text() { return mac_test::pasteboard_text(); }
+#endif
 
 // How far two colors are apart, the largest difference of any channel.
 int color_distance(const QColor &a, const QColor &b) {
@@ -116,6 +125,13 @@ class ClipboardWindowTests : public QObject {
         window_->show();
         QApplication::processEvents();
         return window_.get();
+    }
+
+    // Through the period button's menu, as the user picks one.
+    void pick_period(const QString &name) {
+        MenuPicker picker(name);
+        window_->filter_bar->time_button->click();
+        QTRY_VERIFY(picker.picked);
     }
 
     QList<qint64> row_ids() const {
@@ -324,6 +340,9 @@ private slots:
     }
 
     void afterAPasteThatKeepsItOpenAClickOutsideClosesIt() {
+#ifndef Q_OS_WIN
+        QSKIP("clicks outside come from the system there, not from the hub");
+#endif
         const auto ids = add_texts({"older", "newer"});
         env_.config->set_clipboard_close_on_click_outside(true);
         StubHub stub(ClipboardWindow::CLICK_WATCHER);
@@ -411,6 +430,9 @@ private slots:
     }
 
     void theClaimHoldsTheKeysTheWindowUses() {
+#ifndef Q_OS_WIN
+        QSKIP("keys for a window without the focus are claimed through the Windows keyboard hook");
+#else
         const QList<KeyBinding> bindings{{Qt::Key_F, Qt::ControlModifier}, {Qt::Key_Tab, Qt::NoModifier}, {Qt::Key_Semicolon, Qt::ControlModifier}};
         const auto keys = no_activate::claimed_keys(bindings);
         const auto claims = [&keys](const QStringList &modifiers, quint32 vk) {
@@ -430,9 +452,13 @@ private slots:
             QVERIFY2(!claims({}, vk), qPrintable(QString::number(vk, 16)));
         QVERIFY(!claims({"ctrl"}, 'V'));
         QVERIFY(!claims({"alt"}, VK_TAB));
+#endif
     }
 
     void aClaimedKeyBecomesTheEventAFocusedWindowGets() {
+#ifndef Q_OS_WIN
+        QSKIP("keys for a window without the focus are claimed through the Windows keyboard hook");
+#else
         const auto down = no_activate::key_event(VK_DOWN, true, {"shift"}, true);
         QVERIFY(down);
         QCOMPARE(down->type(), QEvent::KeyPress);
@@ -456,10 +482,14 @@ private slots:
         QCOMPARE(shifted->text().size(), 1);
         QCOMPARE(shifted->key(), int(shifted->text().at(0).toUpper().unicode()));
         QVERIFY(!no_activate::key_event(VK_LAUNCH_MAIL, true, {}, false));
+#endif
     }
 
     // Desktop: the offscreen platform activates every window it shows.
     void withDontTakeFocusTheProgramInFrontKeepsTheFocus() {
+#ifndef Q_OS_WIN
+        QSKIP("keys for a window without the focus are claimed through the Windows keyboard hook");
+#else
         if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
         const auto ids = add_texts({"older", "newer"});
         StubHub stub(ClipboardWindow::KEY_WATCHER);
@@ -505,9 +535,13 @@ private slots:
         window->show();
         stub.tap('1');
         QTRY_COMPARE(env_.kept_focus, QList<bool>{true});
+#endif
     }
 
     void withoutFocusEscDuringADragOnlyCancelsIt() {
+#ifndef Q_OS_WIN
+        QSKIP("keys for a window without the focus are claimed through the Windows keyboard hook");
+#else
         if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
         env_.config->set_clipboard_close_on_click_outside(true);
         env_.config->set_clipboard_close_after_paste(true);
@@ -532,6 +566,7 @@ private slots:
         QVERIFY(env_.pastes.isEmpty());
         QVERIFY(window->isVisible());
         QVERIFY(window->shows_without_focus());
+#endif
     }
 
     void leavingTheWindowWithoutFocusFollowsCloseWhenClickingOutside() {
@@ -946,6 +981,8 @@ private slots:
         QTRY_VERIFY(saved.exists());
         QVERIFY(saved.open(QIODevice::ReadOnly));
         QCOMPARE(QString::fromUtf8(saved.readAll()), QString("line one\nline two"));
+        // Remembered for the clipboard, apart from the folder images were last saved to.
+        QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(env_.config->get_clipboard_last_dir())), QDir::cleanPath(dir.path()));
         // A file row whose files have all gone has nothing to save, and says so without copying.
         ModalAnswerer notice(true);
         {
@@ -987,11 +1024,48 @@ private slots:
                 bar->layout()->activate();
                 // The bar does not widen the window past its own minimum.
                 QVERIFY2(window->width() <= scaled(390), qPrintable(QString("%1 at %2%: the window is %3 wide").arg(code).arg(percent).arg(window->width())));
-                // Each text gets its whole width; the ··· and ✕ buttons keep their fixed size.
+                // Each text gets its whole width; the icon buttons keep their fixed size.
                 for (QWidget *part : std::initializer_list<QWidget *>{bar->count_label, bar->paste_button, bar->save_button})
                     QVERIFY2(part->width() >= part->sizeHint().width(), qPrintable(QString("%1 at %2%: %3 is %4 wide, needs %5").arg(code).arg(percent).arg(part->property("text").toString()).arg(part->width()).arg(part->sizeHint().width())));
                 for (QWidget *part : std::initializer_list<QWidget *>{bar->count_label, bar->paste_button, bar->save_button, bar->more_button, bar->exit_button})
                     QVERIFY2(bar->rect().contains(part->geometry()), qPrintable(QString("%1 at %2%: the bar is %3 wide").arg(code).arg(percent).arg(bar->width())));
+            }
+        }
+    }
+
+    void theFilterBarFitsEveryLanguageInTheNarrowestWindow() {
+        // Text widths need real fonts, which the offscreen platform does not have.
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        add_texts({"a"});
+        // Beside the list the groups take their width from the bar.
+        env_.config->set_clipboard_group_bar_position("right");
+        auto *window = open_window();
+        window->time_filter_toggle_btn->click();
+        auto *bar = window->filter_bar;
+        // Dates as wide as they get.
+        bar->today = [] { return QDate(2028, 10, 28); };
+        const QString language = I18nManager::get_current_language();
+        const auto restore = qScopeGuard([language] {
+            get_ui_scale().set_percent(100);
+            I18nManager::load_language(language);
+        });
+        for (const int percent : {100, 125, 150, 175, 200}) {
+            get_ui_scale().set_percent(percent);
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+                QVERIFY(I18nManager::load_language(code));
+                window->resize(window->minimumSize());
+                for (const auto period : {FilterBar::Period::All, FilterBar::Period::Today, FilterBar::Period::Week, FilterBar::Period::Month, FilterBar::Period::Custom}) {
+                    bar->set_period(period);
+                    QApplication::processEvents();
+                    bar->layout()->activate();
+                    auto *button = bar->time_button;
+                    const QString where = QString("%1 at %2%, \"%3\"").arg(code).arg(percent).arg(button->text());
+                    QVERIFY2(window->width() <= scaled(390), qPrintable(QString("%1: the window is %2 wide").arg(where).arg(window->width())));
+                    // The calendar, the text and the chevron with the space around them.
+                    const int needed = scaled(6) + scaled(16) + scaled(5) + button->fontMetrics().horizontalAdvance(button->text()) + scaled(5) + scaled(7) + scaled(6);
+                    QVERIFY2(button->width() >= needed, qPrintable(QString("%1: %2 wide, needs %3").arg(where).arg(button->width()).arg(needed)));
+                    QVERIFY2(bar->rect().contains(button->geometry()), qPrintable(QString("%1: ends at %2 in a bar %3 wide").arg(where).arg(button->geometry().right()).arg(bar->width())));
+                }
             }
         }
     }
@@ -1014,7 +1088,7 @@ private slots:
                 panel->layout()->activate();
                 const QString where = QString("%1 at %2%").arg(code).arg(percent);
                 QList<QWidget *> texts(panel->labels.begin(), panel->labels.end());
-                for (QAbstractButton *segment : panel->image_group->buttons()) texts << segment;
+                for (QAbstractButton *segment : panel->image_group->buttons() + panel->preview_group->buttons()) texts << segment;
                 for (QWidget *action : std::initializer_list<QWidget *>{panel->add_button, panel->clear_button, panel->settings_button}) texts << action;
                 for (QWidget *text : texts)
                     QVERIFY2(text->width() >= text->sizeHint().width(), qPrintable(QString("%1: %2 is %3 wide, needs %4").arg(where, text->property("text").toString()).arg(text->width()).arg(text->sizeHint().width())));
@@ -1129,6 +1203,19 @@ private slots:
         window->notify_new_content(manager().get_item(*file));
         window->selection_manager->move_cursor_to(*file);
         QVERIFY(!window->edit_selected());
+    }
+
+    void quickEditLeftAsItWasKeepsTheItem() {
+        const QString content = QString("one\r\ntwo") + QChar(0xA0) + "three";
+        const auto ids = add_texts({content});
+        auto *window = open_window();
+        QCOMPARE(manager().get_item(ids[0])->content, content);
+        window->quick_edit_item(ids[0]);
+        window->quick_edit_popup->close_for_focus_loss();
+        QCOMPARE(manager().get_item(ids[0])->content, content);
+        window->quick_edit_item(ids[0]);
+        window->quick_edit_popup->commit();
+        QCOMPARE(manager().get_item(ids[0])->content, content);
     }
 
     void quickEditPastesWithoutSaving() {
@@ -1402,6 +1489,88 @@ private slots:
         window->on_manage_data_changed();
     }
 
+    void eachPeriodCoversItsDays() {
+        FilterBar bar;
+        bar.today = [] { return QDate(2026, 3, 3); };
+        QSignalSpy picked(&bar, &FilterBar::period_picked);
+        QVERIFY(!bar.date_range());
+        // Both ends count, across the end of a month as well.
+        const std::tuple<FilterBar::Period, QDate, QDate> periods[] = {
+            {FilterBar::Period::Today, QDate(2026, 3, 3), QDate(2026, 3, 3)},
+            {FilterBar::Period::Week, QDate(2026, 2, 25), QDate(2026, 3, 3)},
+            {FilterBar::Period::Month, QDate(2026, 2, 2), QDate(2026, 3, 3)},
+            // The custom dates begin as the period picked before.
+            {FilterBar::Period::Custom, QDate(2026, 2, 2), QDate(2026, 3, 3)},
+        };
+        for (const auto &[period, first, last] : periods) {
+            bar.set_period(period);
+            QVERIFY(bar.date_range() == std::optional(DateRange(first, last)));
+        }
+        QCOMPARE(picked.size(), 4);
+        QCOMPARE(bar.time_button->text(), QString::fromUtf8("02/02 – 03/03"));
+        QCOMPARE(bar.time_button->toolTip(), QString::fromUtf8("2026/02/02 – 2026/03/03"));
+        bar.reset();
+        QVERIFY(!bar.date_range());
+        QCOMPARE(picked.size(), 4);
+        // From all time they begin as the last week.
+        bar.set_period(FilterBar::Period::Custom);
+        QVERIFY(bar.date_range() == std::optional(DateRange(QDate(2026, 2, 25), QDate(2026, 3, 3))));
+    }
+
+    void customDatesApplyAsTheyArePicked() {
+        add_texts({"apple", "banana"});
+        auto *window = open_window();
+        auto *bar = window->filter_bar;
+        window->time_filter_toggle_btn->click();
+        pick_period(QString::fromUtf8("Custom range…"));
+        QTRY_VERIFY(bar->date_popup());
+        QPointer<DateRangePopup> popup = bar->date_popup();
+        QVERIFY(popup->isVisible());
+        QVERIFY(window->owns_window(popup));
+        const QDate now = QDate::currentDate();
+        QCOMPARE(popup->start_edit->date(), now.addDays(-6));
+        QCOMPARE(popup->end_edit->date(), now);
+        QCOMPARE(window->list_widget->count(), 2);
+        // An end before the start takes the start along.
+        popup->end_edit->setDate(QDate(2000, 1, 2));
+        QCOMPARE(popup->start_edit->date(), QDate(2000, 1, 2));
+        QCOMPARE(window->list_widget->count(), 0);
+        QCOMPARE(bar->time_button->text(), QString("01/02"));
+        popup->start_edit->setDate(now);
+        QCOMPARE(popup->end_edit->date(), now);
+        QCOMPARE(window->list_widget->count(), 2);
+        // Esc closes the dates only, and the range stays.
+        QTest::keyClick(popup->start_edit, Qt::Key_Escape);
+        QTRY_VERIFY(!popup);
+        QVERIFY(window->isVisible());
+        QVERIFY(bar->date_range() == std::optional(DateRange(now, now)));
+        // Opened again they are where they were left; Enter closes them too.
+        pick_period(QString::fromUtf8("Custom range…"));
+        QTRY_VERIFY(bar->date_popup());
+        popup = bar->date_popup();
+        QCOMPARE(popup->start_edit->date(), now);
+        QTest::keyClick(popup->end_edit, Qt::Key_Return);
+        QTRY_VERIFY(!popup);
+        // The window going away takes them along.
+        pick_period(QString::fromUtf8("Custom range…"));
+        QTRY_VERIFY(bar->date_popup());
+        popup = bar->date_popup();
+        window->hide();
+        QTRY_VERIFY(!popup);
+    }
+
+    void aPeriodCountsFromTheDayTheWindowOpens() {
+        add_texts({"apple"});
+        auto *window = open_window();
+        window->time_filter_toggle_btn->click();
+        pick_period("Today");
+        QCOMPARE(window->list_widget->count(), 1);
+        window->filter_bar->today = [] { return QDate::currentDate().addDays(1); };
+        window->hide();
+        window->show();
+        QTRY_COMPARE(window->list_widget->count(), 0);
+    }
+
     void searchTypeAndTimeFilters() {
         add_texts({"apple", "banana"});
         QVERIFY(manager().add_item(file_payload({"C:\\f.txt"}), "file"));
@@ -1414,37 +1583,41 @@ private slots:
         QTRY_COMPARE(window->list_widget->count(), 3);
 
         window->time_filter_toggle_btn->click();
-        QVERIFY(window->time_filter_bar->isVisible());
-        {
-            MenuPicker picker("File");
-            window->type_filter_btn->click();
-            QVERIFY(picker.picked);
-        }
+        auto *bar = window->filter_bar;
+        QVERIFY(bar->isVisible());
+        // One click per type; the picked one is the only one marked.
+        const auto checked = [bar] {
+            QList<int> indexes;
+            for (int index = 0; index < bar->type_buttons.size(); ++index)
+                if (bar->type_buttons[index]->isChecked()) indexes << index;
+            return indexes;
+        };
+        QCOMPARE(checked(), QList<int>{0});
+        bar->type_buttons[6]->click();
+        QCOMPARE(checked(), QList<int>{6});
+        QCOMPARE(bar->type_buttons[6]->toolTip(), QString("File"));
         QCOMPARE(window->list_widget->count(), 1);
-        QCOMPARE(window->type_filter_btn->text(), QString("File"));
-        {
-            MenuPicker picker("Link");
-            window->type_filter_btn->click();
-            QVERIFY(picker.picked);
-        }
-        QCOMPARE(window->type_filter_btn->text(), QString("Link"));
-        {
-            MenuPicker picker("File");
-            window->type_filter_btn->click();
-            QVERIFY(picker.picked);
-        }
-        window->start_date_edit->setDate(QDate(2000, 1, 1));
-        window->end_date_edit->setDate(QDate(2000, 1, 2));
-        window->apply_time_filter_btn->click();
+        bar->type_buttons[2]->click();
+        QCOMPARE(bar->type_buttons[2]->toolTip(), QString("Link"));
         QCOMPARE(window->list_widget->count(), 0);
-        // An end before the start is marked and not applied.
-        window->start_date_edit->setDate(QDate(2001, 1, 1));
-        window->apply_time_filter_btn->click();
-        QVERIFY(window->start_date_edit->property("hasError").toBool());
-        // Closing the bar drops both filters.
-        window->clear_time_filter_btn->click();
-        QVERIFY(!window->time_filter_bar->isVisible());
+        bar->type_buttons[0]->click();
         QCOMPARE(window->list_widget->count(), 3);
+        bar->type_buttons[1]->click();
+        QCOMPARE(window->list_widget->count(), 2);
+
+        // The period works along with the type.
+        QCOMPARE(bar->time_button->text(), QString("All time"));
+        pick_period("Today");
+        QCOMPARE(bar->time_button->text(), QString("Today"));
+        QCOMPARE(window->list_widget->count(), 2);
+        // Closing the bar drops both filters.
+        window->time_filter_toggle_btn->click();
+        QVERIFY(!bar->isVisible());
+        QCOMPARE(window->list_widget->count(), 3);
+        window->time_filter_toggle_btn->click();
+        QCOMPARE(checked(), QList<int>{0});
+        QCOMPARE(bar->time_button->text(), QString("All time"));
+        window->time_filter_toggle_btn->click();
         // The search is dropped on hide unless kept.
         window->search_input->setText("banana");
         window->hide();
@@ -1473,9 +1646,13 @@ private slots:
         QVERIFY(!env_.config->get_clipboard_close_on_click_outside());
         panel->close_on_click_outside_switch->click();
         QVERIFY(env_.config->get_clipboard_close_on_click_outside());
+#ifdef Q_OS_WIN
         QVERIFY(!panel->no_activate_switch->isChecked());
         panel->no_activate_switch->click();
         QVERIFY(env_.config->get_clipboard_no_activate());
+#else
+        QVERIFY(!panel->no_activate_switch);
+#endif
         QVERIFY2(!window->shows_without_focus(), "the open window keeps how it opened");
         panel->paste_html_switch->click();
         QVERIFY(!window->controller->paste_with_html);
@@ -1494,6 +1671,9 @@ private slots:
         QCOMPARE(window->font_size, fonts.first().toInt());
         panel->image_group->button(2)->click();
         QCOMPARE(env_.config->get_clipboard_image_size(), QString("large"));
+        panel->preview_group->button(1)->click();
+        QCOMPARE(env_.config->get_clipboard_preview_size(), QString("medium"));
+        panel->preview_group->button(0)->click();
 
         // A theme picked in the panel recolours the window too.
         for (ThemeChip *chip : panel->theme_chips)
@@ -1568,7 +1748,69 @@ private slots:
         QCOMPARE(row_ids(), (QList<qint64>{ids[2], ids[1]}));
     }
 
+    // Through the application, as the keys come: the window's own Esc, Enter and pick keys must not take them.
+    void theQuestionOverTheWindowTakesItsKeys() {
+        const auto ids = add_texts({"older", "newer"});
+        auto *window = open_window();
+        QTRY_COMPARE(window->list_widget->count(), 2);
+        window->selection_manager->move_cursor_to(ids[1]);
+        const auto ask = [&](QList<int> keys) {
+            int pressed = 0;
+            // Polled: the menu opens first, and the question from it.
+            QTimer poll;
+            connect(&poll, &QTimer::timeout, this, [&] {
+                QPointer<QDialog> dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                if (!dialog) return;
+                poll.stop();
+                for (const int key : keys) {
+                    if (!dialog || !dialog->isVisible()) break;
+                    QTest::keyClick(dialog.data(), static_cast<Qt::Key>(key));
+                    ++pressed;
+                }
+                if (dialog && dialog->isVisible()) dialog->reject();
+            });
+            poll.start(10);
+            right_click_pick(ids[1], "Delete");
+            return pressed;
+        };
+        QCOMPARE(ask({Qt::Key_1, Qt::Key_Escape}), 2);
+        QVERIFY(window->isVisible());
+        QVERIFY(manager().get_item(ids[1]));
+        QCOMPARE(ask({Qt::Key_Return}), 1);
+        QVERIFY(window->isVisible());
+        QVERIFY(!manager().get_item(ids[1]));
+        QTRY_COMPARE(window->list_widget->count(), 1);
+    }
+
+    // Deleting one item can be told not to ask; deleting several still does.
+    void deletingOneItemCanStopAskingButDeletingSeveralCannot() {
+        const auto restore = qScopeGuard([] { forget_remembered_answers(); });
+        const auto ids = add_texts({"one", "two", "three", "four"});
+        auto *window = open_window();
+        QTRY_COMPARE(window->list_widget->count(), 4);
+        {
+            ModalAnswerer yes(true, true);
+            right_click_pick(ids[0], "Delete");
+            QTRY_VERIFY(!manager().get_item(ids[0]));
+            QCOMPARE(yes.answered(), 1);
+        }
+        {
+            ModalAnswerer none(false);
+            right_click_pick(ids[1], "Delete");
+            QTRY_VERIFY(!manager().get_item(ids[1]));
+            QCOMPARE(none.answered(), 0);
+            window->toggle_item_mark(ids[2]);
+            window->toggle_item_mark(ids[3]);
+            right_click_pick(ids[3], "Delete Selected");
+            QCOMPARE(none.answered(), 1);
+        }
+        QVERIFY(manager().get_item(ids[2]) && manager().get_item(ids[3]));
+    }
+
     void theClearConfirmationStaysAboveTheClipboardWindow() {
+#ifndef Q_OS_WIN
+        QSKIP("checks the Windows window order");
+#else
         if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
         auto *window = open_window();
         auto *panel = open_gear_panel();
@@ -1589,6 +1831,7 @@ private slots:
         });
         panel->clear_button->click();
         QVERIFY(shown);
+#endif
     }
 
     void theSearchKeyGoesIntoTheSearchBoxAndBackOut() {
@@ -1698,18 +1941,20 @@ private slots:
         for (int i = 0; i < 20; ++i) groups << manager().create_group(QString("G%1").arg(i)).value_or(-1);
         QString last_label;
         for (const auto &group : manager().get_groups())
-            if (group.id == groups.last()) last_label = (group.icon && !group.icon->isEmpty() ? *group.icon : QString::fromUtf8("📁")) + "  " + group.name;
+            if (group.id == groups.last()) last_label = group.name;
         auto *window = open_window();
         auto overflow_button = [window]() -> QPushButton * {
             for (auto *button : window->group_bar->findChildren<QPushButton *>())
-                if (button->text() == QString::fromUtf8("···") && button->isVisible()) return button;
+                if (button->objectName() == "group_overflow" && button->isVisible()) return button;
             return nullptr;
         };
         QTRY_VERIFY(overflow_button());
         QVERIFY(window->group_bar->group_buttons.size() < 20);
+        QCOMPARE(overflow_button()->geometry().center().x(), window->group_bar->add_group_btn->geometry().center().x());
         MenuPicker picker(last_label);
         overflow_button()->click();
         QVERIFY(picker.picked);
+        QVERIFY(picker.with_icon.contains(last_label));
         QCOMPARE(window->controller->current_group_id, std::optional<qint64>(groups.last()));
         // The chosen group takes the last visible place at once.
         QVERIFY(std::any_of(window->group_bar->group_buttons.begin(), window->group_bar->group_buttons.end(),
@@ -1835,23 +2080,24 @@ private slots:
         QCOMPARE(urls_.urls.size(), 4);
     }
 
-    void aFilterGroupFixesTheTypeButton() {
+    void aFilterGroupFixesTheType() {
         add_texts({"apple", "banana"});
         QVERIFY(manager().add_item(file_payload({"C:\\f.txt"}), "file"));
         QVERIFY(manager().create_group("Text", std::nullopt, std::nullopt, static_cast<int>(GroupType::FILTER), FilterRule::of_kind("text")));
         auto *window = open_window();
         QTRY_VERIFY(!window->group_bar->group_buttons.isEmpty());
         window->time_filter_toggle_btn->click();
-        QVERIFY(window->type_filter_btn->isEnabled());
+        const auto &types = window->filter_bar->type_buttons;
+        QVERIFY(types[0]->isEnabled() && types[0]->isChecked());
         window->group_bar->group_buttons.first()->click();
         QCOMPARE(window->list_widget->count(), 2);
-        QVERIFY(!window->type_filter_btn->isEnabled());
-        QCOMPARE(window->type_filter_btn->text(), QString("Text"));
-        // Back in the history the button is the user's again.
+        for (QToolButton *button : types) QVERIFY(!button->isEnabled());
+        QVERIFY(types[1]->isChecked());
+        // Back in the history the choice is the user's again.
         window->group_bar->clipboard_btn->click();
         QCOMPARE(window->list_widget->count(), 3);
-        QVERIFY(window->type_filter_btn->isEnabled());
-        QCOMPARE(window->type_filter_btn->text(), QString("All"));
+        for (QToolButton *button : types) QVERIFY(button->isEnabled());
+        QVERIFY(types[0]->isChecked() && !types[1]->isChecked());
         QVERIFY(!window->grab().isNull());
     }
 
@@ -1900,10 +2146,10 @@ private slots:
             QCOMPARE(icon_color(toggle->icon()), QColor(colors.text_secondary));
             // Open, the funnel takes the accent.
             toggle->click();
-            QVERIFY(window->time_filter_bar->isVisible());
+            QVERIFY(window->filter_bar->isVisible());
             QCOMPARE(icon_color(toggle->icon()), QColor(colors.text_accent));
             toggle->click();
-            QVERIFY(!window->time_filter_bar->isVisible());
+            QVERIFY(!window->filter_bar->isVisible());
             QCOMPARE(icon_color(toggle->icon()), QColor(colors.text_secondary));
             QVERIFY(window->clear_search_btn->text().isEmpty());
             QCOMPARE(icon_color(window->clear_search_btn->icon()), QColor(colors.text_tertiary));
@@ -1965,10 +2211,9 @@ private slots:
         const QColor open = fill();
         QVERIFY(open != closed);
         QVERIFY(color_distance(open, accent) < color_distance(closed, accent));
-        // The filter bar's own close button clears the selection too.
-        window->clear_time_filter_btn->click();
+        toggle->click();
         QVERIFY(!toggle->isChecked());
-        QVERIFY(!window->time_filter_bar->isVisible());
+        QVERIFY(!window->filter_bar->isVisible());
         QCOMPARE(fill(), closed);
     }
 
@@ -2087,7 +2332,9 @@ private slots:
 
     void theGroupBarShowsEmojiAndLineIcons() {
         const auto work = manager().create_group("Work", std::nullopt, QString::fromUtf8("💼"));
-        QVERIFY(work);
+        const auto code = manager().create_group("Code", std::nullopt, QString("line:code"));
+        const auto links = manager().create_group("Links", std::nullopt, std::nullopt, static_cast<int>(GroupType::FILTER), FilterRule::of_kind("url"));
+        QVERIFY(work && code && links);
         auto *window = open_window();
         auto *bar = window->group_bar;
         auto *themes = get_theme_manager();
@@ -2096,9 +2343,12 @@ private slots:
             themes->set_theme(original);
             get_ui_scale().set_percent(100);
         });
-        QTRY_COMPARE(bar->group_buttons.size(), 1);
-        // The groups keep the emoji the user chose and are named by their tooltips.
-        QCOMPARE(bar->clipboard_btn->text(), QString::fromUtf8("📋"));
+        QTRY_COMPARE(bar->group_buttons.size(), 3);
+        // The groups show the emoji or line icon the user chose, or their type's line icon, and are named by their tooltips.
+        QCOMPARE(bar->clipboard_btn->group_icon(), QString("line:clipboard"));
+        QCOMPARE(bar->group_buttons[1]->group_icon(), QString("line:code"));
+        QCOMPARE(bar->group_buttons[2]->group_icon(), QString("line:link"));
+        QVERIFY(bar->group_buttons.first()->icon().isNull());
         QCOMPARE(bar->group_buttons.first()->text(), QString::fromUtf8("💼"));
         QCOMPARE(bar->group_buttons.first()->toolTip(), QString("Work"));
         // Close and add are line icons with no symbol characters: close in the secondary text color, add in the accent.
@@ -2107,6 +2357,12 @@ private slots:
             for (QPushButton *button : {bar->close_btn, bar->add_group_btn}) {
                 QVERIFY(button->text().isEmpty());
                 QVERIFY(!button->icon().isNull());
+            }
+            // Line icons are the secondary text color, and the accent on the current group.
+            for (GroupButton *button : {bar->clipboard_btn, bar->group_buttons[1], bar->group_buttons[2]}) {
+                QVERIFY(button->text().isEmpty());
+                QCOMPARE(icon_color(button->icon()), QColor(preset_theme(name)->colors.text_secondary));
+                QCOMPARE(icon_color(QIcon(button->icon().pixmap(button->iconSize(), QIcon::Normal, QIcon::On))), QColor(preset_theme(name)->colors.accent_primary));
             }
             QCOMPARE(icon_color(bar->close_btn->icon()), QColor(preset_theme(name)->colors.text_secondary));
             QCOMPARE(icon_color(bar->add_group_btn->icon()), QColor(preset_theme(name)->colors.accent_primary));
@@ -2118,6 +2374,7 @@ private slots:
         get_ui_scale().set_percent(150);
         QTRY_COMPARE(bar->clipboard_btn->size(), QSize(62, 51));
         QCOMPARE(bar->close_btn->iconSize(), QSize(21, 21));
+        QCOMPARE(bar->clipboard_btn->iconSize(), QSize(30, 30));
         QCOMPARE(bar->add_group_btn->iconSize(), QSize(27, 27));
         QTRY_COMPARE(bar->group_buttons.first()->size(), QSize(62, 51));
     }
@@ -2651,10 +2908,10 @@ private slots:
     void theFunnelKeepsABarForEachPage() {
         auto *window = open_window();
         window->time_filter_toggle_btn->click();
-        QVERIFY(window->time_filter_bar->isVisible());
+        QVERIFY(window->filter_bar->isVisible());
 
         window->emoji_toggle_btn->click();
-        QVERIFY(!window->time_filter_bar->isVisible());
+        QVERIFY(!window->filter_bar->isVisible());
         QVERIFY(window->emoji_page->strip->isVisible());
         QVERIFY(window->time_filter_toggle_btn->isChecked());
         QCOMPARE(window->time_filter_toggle_btn->toolTip(), ClipboardWindow::tr_text("Hide categories"));
@@ -2664,11 +2921,11 @@ private slots:
         QVERIFY(!env_.config->get_clipboard_emoji_strip_open());
 
         window->emoji_toggle_btn->click();
-        QVERIFY(window->time_filter_bar->isVisible());
+        QVERIFY(window->filter_bar->isVisible());
         QVERIFY(window->time_filter_toggle_btn->isChecked());
         QCOMPARE(window->time_filter_toggle_btn->toolTip(), ClipboardWindow::tr_text("Close filters"));
         window->time_filter_toggle_btn->click();
-        QVERIFY(!window->time_filter_bar->isVisible());
+        QVERIFY(!window->filter_bar->isVisible());
 
         window->emoji_toggle_btn->click();
         QVERIFY(!window->emoji_page->strip->isVisible());

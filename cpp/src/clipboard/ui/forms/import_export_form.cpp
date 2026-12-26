@@ -5,7 +5,7 @@
 #include "ui/fluent_lite/buttons.h"
 #include "ui/fluent_lite/cards.h"
 #include "ui/fluent_lite/inputs.h"
-#include "ui/settings_ui/components.h"
+#include "ui/settings_components.h"
 #include <QHBoxLayout>
 
 namespace jietuba::clipboard {

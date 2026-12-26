@@ -1,9 +1,12 @@
 #include "core/package_identity.h"
+#include <QtGlobal>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #include <appmodel.h>
+#endif
 
 namespace jietuba {
 namespace {
@@ -13,8 +16,12 @@ std::optional<bool> &forced() {
 }
 
 bool query_packaged() {
+#ifdef Q_OS_WIN
     UINT32 length = 0;
     return GetCurrentPackageFullName(&length, nullptr) != APPMODEL_ERROR_NO_PACKAGE;
+#else
+    return false;
+#endif
 }
 }
 

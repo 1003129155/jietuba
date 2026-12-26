@@ -1,4 +1,5 @@
 #include "core/input_hooks.h"
+#include <QtGlobal>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -8,12 +9,21 @@
 #include <stdexcept>
 #include <thread>
 #include <type_traits>
+#include <utility>
+#ifdef Q_OS_WIN
 #include <windows.h>
+#else
+#include "core/mac_input_hooks.h"
+#endif
 
 namespace jietuba::input {
 namespace {
-constexpr UINT WM_APP_SYNC = WM_APP + 1;
 std::atomic<bool> hooks_exist{false};
+
+#ifdef Q_OS_WIN
+constexpr UINT WM_APP_SYNC = WM_APP + 1;
+// Of the left Ctrl that comes with AltGr on layouts that have one.
+constexpr DWORD ALT_GR_CTRL_SCAN_CODE = 0x21D;
 
 struct Win32Platform final : Platform {
     bool mask_requested = false;
@@ -37,6 +47,7 @@ std::optional<std::string> send_menu_mask() {
     for (INPUT &input : inputs) {
         input.type = INPUT_KEYBOARD;
         input.ki.wVk = static_cast<WORD>(VK_MENU_MASK);
+        input.ki.dwExtraInfo = OWN_KEYS;
     }
     inputs[1].ki.dwFlags = KEYEVENTF_KEYUP;
     if (SendInput(2, inputs, sizeof(INPUT)) == 2) return std::nullopt;
@@ -46,29 +57,39 @@ std::optional<std::string> send_menu_mask() {
 LRESULT CALLBACK mouse_proc(int code, WPARAM wparam, LPARAM lparam) noexcept;
 LRESULT CALLBACK keyboard_proc(int code, WPARAM wparam, LPARAM lparam) noexcept;
 void CALLBACK foreground_proc(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG, LONG, DWORD, DWORD) noexcept;
+#endif
 }
 
 struct InputHooks::State {
-    std::mutex engine_mutex;
+#ifdef Q_OS_WIN
+    using EngineMutex = std::mutex;
+#else
+    using EngineMutex = std::timed_mutex;
+#endif
+    EngineMutex engine_mutex;
     Engine engine;
     std::mutex queue_mutex;
     std::condition_variable queue_ready;
     std::deque<Event> queue;
     bool queue_closed = false;
     std::atomic<uintptr_t> test_marker{0};
-    std::atomic<DWORD> thread_id{0};
     std::atomic<bool> hooks_installed{false};
     std::mutex stop_mutex;
+#ifdef Q_OS_WIN
+    std::atomic<DWORD> thread_id{0};
     std::thread thread;
     HHOOK mouse_hook = nullptr;
     HHOOK keyboard_hook = nullptr;
     HWINEVENTHOOK foreground_hook = nullptr;
+#else
+    std::unique_ptr<mac::InputTap> tap;
+#endif
 
     // Events are queued before the engine lock is released, so they keep the engine's order
     // across threads.
     template <class F>
     auto with_engine(F &&f) {
-        std::unique_lock<std::mutex> lock(engine_mutex);
+        std::unique_lock<EngineMutex> lock(engine_mutex);
         Events events;
         if constexpr (std::is_void_v<decltype(f(engine, events))>) {
             f(engine, events);
@@ -80,7 +101,7 @@ struct InputHooks::State {
         }
     }
 
-    void finish(std::unique_lock<std::mutex> &lock, Events &events) {
+    void finish(std::unique_lock<EngineMutex> &lock, Events &events) {
         if (!events.empty()) {
             std::lock_guard<std::mutex> queue_lock(queue_mutex);
             if (!queue_closed) {
@@ -93,6 +114,7 @@ struct InputHooks::State {
         if (sync) request_sync();
     }
 
+#ifdef Q_OS_WIN
     void request_sync() const {
         if (const DWORD id = thread_id.load(std::memory_order_acquire)) PostThreadMessageW(id, WM_APP_SYNC, 0, 0);
     }
@@ -110,8 +132,28 @@ struct InputHooks::State {
     void sync_hooks();
     void remove_low_level();
     void remove_foreground();
+#else
+    void request_sync() const {
+        if (tap) tap->sync();
+    }
+
+    bool run_for_tap(const mac::InputTap::Run &run, bool may_wait) {
+        std::unique_lock<EngineMutex> lock(engine_mutex, std::defer_lock);
+        if (may_wait) lock.lock();
+        else if (!lock.try_lock_for(std::chrono::milliseconds(20))) return false;
+        Events events;
+        try {
+            run(engine, events);
+        } catch (...) {
+            engine.fail("input tap failed", events);
+        }
+        finish(lock, events);
+        return true;
+    }
+#endif
 };
 
+#ifdef Q_OS_WIN
 namespace {
 // Hook callbacks run on the hook thread and find the state here, without a global lock.
 thread_local InputHooks::State *current = nullptr;
@@ -192,7 +234,8 @@ bool InputHooks::State::handle_key(UINT message, const KBDLLHOOKSTRUCT &data) {
     default: return false;
     }
     const bool injected = (data.flags & (LLKHF_INJECTED | LLKHF_LOWER_IL_INJECTED)) != 0;
-    const KeyInput input{data.vkCode, pressed, !counts_as_real(injected, data.dwExtraInfo)};
+    const bool artificial = data.dwExtraInfo == OWN_KEYS || (data.vkCode == VK_LCONTROL && data.scanCode == ALT_GR_CTRL_SCAN_CODE);
+    const KeyInput input{data.vkCode, pressed, !counts_as_real(injected, data.dwExtraInfo), artificial};
     return handle([&](Engine &engine, Platform &platform, Events &out) { return engine.on_key(input, platform, out); });
 }
 
@@ -301,16 +344,22 @@ void CALLBACK foreground_proc(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG, LONG,
     }
 }
 }
+#endif
 
 InputHooks::InputHooks() {
     if (hooks_exist.exchange(true)) throw std::runtime_error("only one input hub may exist per process");
     try {
         state_ = std::make_unique<State>();
+#ifdef Q_OS_WIN
         std::promise<void> ready;
         auto started = ready.get_future();
         // The promise moves into the thread: set_value may still be finishing when wait returns.
         state_->thread = std::thread([state = state_.get(), ready = std::move(ready)]() mutable { state->run(ready); });
         started.wait();
+#else
+        state_->tap = std::make_unique<mac::InputTap>(
+            [state = state_.get()](const mac::InputTap::Run &run, bool may_wait) { return state->run_for_tap(run, may_wait); });
+#endif
     } catch (const std::exception &e) {
         state_.reset();
         hooks_exist.store(false);
@@ -342,14 +391,33 @@ void InputHooks::stop() {
         state_->queue_closed = true;
     }
     state_->queue_ready.notify_all();
+#ifdef Q_OS_WIN
     if (state_->thread.joinable()) {
         if (const DWORD id = state_->thread_id.load(std::memory_order_acquire)) PostThreadMessageW(id, WM_QUIT, 0, 0);
         state_->thread.join();
         hooks_exist.store(false);
     }
+#else
+    if (state_->tap) {
+        state_->tap.reset();
+        hooks_exist.store(false);
+    }
+#endif
 }
 
-void InputHooks::set_test_marker(uintptr_t marker) { state_->test_marker.store(marker, std::memory_order_release); }
+void InputHooks::set_test_marker(uintptr_t marker) {
+#ifdef Q_OS_WIN
+    state_->test_marker.store(marker, std::memory_order_release);
+#else
+    if (state_->tap) state_->tap->set_test_marker(marker);
+#endif
+}
 
-bool InputHooks::hooks_installed() const { return state_->hooks_installed.load(std::memory_order_acquire); }
+bool InputHooks::hooks_installed() const {
+#ifdef Q_OS_WIN
+    return state_->hooks_installed.load(std::memory_order_acquire);
+#else
+    return state_->tap && state_->tap->installed();
+#endif
+}
 }

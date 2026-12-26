@@ -1,15 +1,24 @@
 #include "core/http_client.h"
+#include "app_version.h"
 #include <QStringList>
 #include <algorithm>
 #include <memory>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #include <winhttp.h>
+#else
+#include "core/mac_http.h"
+#include <chrono>
+#endif
 
 namespace jietuba {
 namespace {
+thread_local HttpCancellation *current_cancellation = nullptr;
+
+#ifdef Q_OS_WIN
 struct InternetHandle {
     HINTERNET handle = nullptr;
     explicit InternetHandle(HINTERNET h) : handle(h) {}
@@ -36,8 +45,6 @@ HttpResponse failure(DWORD code) {
     response.reason = winhttp_error_text(code);
     return response;
 }
-
-thread_local HttpCancellation *current_cancellation = nullptr;
 
 // The exchange runs in WinHTTP's asynchronous mode so that a cancel is just an event and
 // only the calling thread touches the handles: WinHTTP forbids any call on a handle once
@@ -102,24 +109,46 @@ DWORD wait_step(const Completion &completion, const HttpCancellation *cancellati
     default: return GetLastError();
     }
 }
+#endif
 }
 
+#ifdef Q_OS_WIN
 HttpCancellation::HttpCancellation() : event_(CreateEventW(nullptr, TRUE, FALSE, nullptr)) {}
 
 HttpCancellation::~HttpCancellation() { CloseHandle(static_cast<HANDLE>(event_)); }
 
 void HttpCancellation::cancel() { SetEvent(static_cast<HANDLE>(event_)); }
+#else
+HttpCancellation::HttpCancellation() : event_(new CancelEvent) {}
+
+HttpCancellation::~HttpCancellation() { delete static_cast<CancelEvent *>(event_); }
+
+void HttpCancellation::cancel() {
+    auto *event = static_cast<CancelEvent *>(event_);
+    // Notified under the lock: a waiter that has seen the cancel may destroy the event at once.
+    std::lock_guard lock(event->mutex);
+    event->set = true;
+    event->wake.notify_all();
+}
+#endif
 
 bool HttpCancellation::cancelled() const { return wait(0); }
 
 bool HttpCancellation::wait(int timeout_ms) const {
+#ifdef Q_OS_WIN
     return WaitForSingleObject(static_cast<HANDLE>(event_), static_cast<DWORD>(std::max(0, timeout_ms))) == WAIT_OBJECT_0;
+#else
+    auto *event = static_cast<CancelEvent *>(event_);
+    std::unique_lock lock(event->mutex);
+    return event->wake.wait_for(lock, std::chrono::milliseconds(std::max(0, timeout_ms)), [event] { return event->set; });
+#endif
 }
 
 HttpCancellationScope::HttpCancellationScope(HttpCancellation *cancellation) : previous_(current_cancellation) { current_cancellation = cancellation; }
 
 HttpCancellationScope::~HttpCancellationScope() { current_cancellation = previous_; }
 
+#ifdef Q_OS_WIN
 HttpResponse http_request(const QString &method, const QString &url, const HttpHeaders &headers, const QByteArray &body, double timeout_seconds,
                           const HttpOptions &options) {
     const HttpCancellation *cancellation = current_cancellation;
@@ -131,8 +160,8 @@ HttpResponse http_request(const QString &method, const QString &url, const HttpH
     if (!WinHttpCrackUrl(wide_url.c_str(), 0, 0, &parts)) return failure(GetLastError());
     const std::wstring host(parts.lpszHostName, parts.dwHostNameLength);
     const std::wstring path = std::wstring(parts.lpszUrlPath, parts.dwUrlPathLength) + std::wstring(parts.lpszExtraInfo, parts.dwExtraInfoLength);
-    // The same User-Agent the reference's urllib sends.
-    InternetHandle session(WinHttpOpen(L"Python-urllib/3.11", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC));
+    // Named after the program: some services refuse the default names of scripting HTTP libraries.
+    InternetHandle session(WinHttpOpen(L"jietuba/" JIETUBA_APP_VERSION, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC));
     if (!session) return failure(GetLastError());
     const int timeout_ms = static_cast<int>(timeout_seconds * 1000);
     WinHttpSetTimeouts(session.handle, timeout_ms, timeout_ms, timeout_ms, timeout_ms);
@@ -193,6 +222,56 @@ HttpResponse http_request(const QString &method, const QString &url, const HttpH
     }
     response.kind = response.status >= 400 ? HttpResponse::HttpError : HttpResponse::Ok;
     return response;
+}
+#else
+HttpResponse http_request(const QString &method, const QString &url, const HttpHeaders &headers, const QByteArray &body, double timeout_seconds,
+                          const HttpOptions &options) {
+    CancelEvent never;
+    CancelEvent &cancel = current_cancellation ? *static_cast<CancelEvent *>(current_cancellation->native_event()) : never;
+    if (current_cancellation && current_cancellation->cancelled()) {
+        HttpResponse response;
+        response.reason = "[WinError 12017] The operation was cancelled";
+        return response;
+    }
+    return mac::http_request(method, url, headers, body, timeout_seconds, options, cancel);
+}
+#endif
+
+QString http_reason(int status) {
+    switch (status) {
+    case 200: return "OK";
+    case 201: return "Created";
+    case 202: return "Accepted";
+    case 204: return "No Content";
+    case 206: return "Partial Content";
+    case 301: return "Moved Permanently";
+    case 302: return "Found";
+    case 303: return "See Other";
+    case 304: return "Not Modified";
+    case 307: return "Temporary Redirect";
+    case 308: return "Permanent Redirect";
+    case 400: return "Bad Request";
+    case 401: return "Unauthorized";
+    case 402: return "Payment Required";
+    case 403: return "Forbidden";
+    case 404: return "Not Found";
+    case 405: return "Method Not Allowed";
+    case 407: return "Proxy Authentication Required";
+    case 408: return "Request Timeout";
+    case 409: return "Conflict";
+    case 411: return "Length Required";
+    case 413: return "Content Too Large";
+    case 415: return "Unsupported Media Type";
+    case 422: return "Unprocessable Content";
+    case 429: return "Too Many Requests";
+    case 456: return "Quota Exceeded";
+    case 500: return "Internal Server Error";
+    case 501: return "Not Implemented";
+    case 502: return "Bad Gateway";
+    case 503: return "Service Unavailable";
+    case 504: return "Gateway Timeout";
+    default: return {};
+    }
 }
 
 QString python_urlencode(const std::vector<std::pair<QString, QString>> &query) {

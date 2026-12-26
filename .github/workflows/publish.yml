@@ -1,6 +1,7 @@
 name: Publish Release
 
-# 正式发布测过的草稿：取建草稿那次 Build Release 的 .msixbundle 提交微软商店认证，再公开 GitHub Release。
+# 正式发布测过的草稿：给草稿里的包签出更新清单，取建草稿那次 Build Release 的 .msixbundle 提交微软商店认证，
+# 再公开 GitHub Release。
 # 不重新构建，商店和 GitHub 上的包就是测过的那一份；草稿里改过的说明保持原样。
 # 手动触发只认默认分支上的工作流文件，所以先把 release 分支合进 master2 再触发。
 on:
@@ -53,9 +54,44 @@ jobs:
           echo "Using Build Release run $run"
           echo "run-id=$run" >> "$GITHUB_OUTPUT"
 
+  # 更新器只装这份清单认可的包。说明取自草稿的定稿，所以在这里签，不在建草稿时签；
+  # 签不出来就到此为止，不提交商店。私钥只存在 signing 环境里，那个环境只对 master2 和发布标签开放。
+  sign:
+    needs: locate
+    runs-on: ubuntu-latest
+    environment: signing
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Test the signing script
+        run: python3 -m unittest discover -s scripts -p test_sign_update.py
+
+      - name: Sign the update manifest and attach it to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo "The signing environment has no UPDATE_SIGNING_KEY; run cpp/scripts/new_update_key.ps1"
+            exit 1
+          fi
+          umask 077
+          key="$RUNNER_TEMP/update-key.pem"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$UPDATE_SIGNING_KEY" > "$key"
+          gh release download "$TAG" --pattern 'jietuba_*.zip' --dir release-assets
+          gh release view "$TAG" --json name,body > release.json
+          python3 scripts/sign_update.py --tag "$TAG" --assets release-assets --release release.json --key "$key" --output jietuba-update.json
+          gh release upload "$TAG" jietuba-update.json --clobber
+
   # 仓库变量 MSSTORE_PRODUCT_ID_LITE（Store ID）为空时跳过。凭据存在仓库 Secrets 里。
   store:
-    needs: locate
+    needs: [locate, sign]
     if: vars.MSSTORE_PRODUCT_ID_LITE != ''
     runs-on: windows-latest
     permissions:
@@ -111,8 +147,8 @@ jobs:
 
   # 商店提交失败时不公开，修好后重跑失败的作业即可
   github:
-    needs: [locate, store]
-    if: ${{ !cancelled() && needs.locate.result == 'success' && (needs.store.result == 'success' || needs.store.result == 'skipped') }}
+    needs: [locate, sign, store]
+    if: ${{ !cancelled() && needs.locate.result == 'success' && needs.sign.result == 'success' && (needs.store.result == 'success' || needs.store.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

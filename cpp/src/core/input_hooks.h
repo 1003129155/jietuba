@@ -5,11 +5,11 @@
 #include <optional>
 
 namespace jietuba::input {
-// The Win32 side of the input state machine: a native thread with the low-level mouse and
-// keyboard hooks and the foreground window event hook. Hook callbacks only turn system
-// structures into engine input and answer swallow or not on the spot; events for the UI go
-// into a queue. The hooks install only while the engine needs them, so no system input event
-// takes the detour otherwise.
+// The system side of the input state machine: a native thread with the low-level mouse and
+// keyboard hooks and the foreground window event hook; on macOS an event tap (core/mac_input_hooks).
+// Hook callbacks only turn system structures into engine input and answer swallow or not on the
+// spot; events for the UI go into a queue. The hooks install only while the engine needs them,
+// so no system input event takes the detour otherwise.
 class InputHooks {
 public:
     // Starts the hook thread; throws std::runtime_error when one already exists in this process.

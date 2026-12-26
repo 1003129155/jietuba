@@ -1,22 +1,19 @@
 #include "gif/frame_recorder.h"
 #include "capture/capture_service.h"
-#include "core/input_hub.h"
 #include "core/logger.h"
 #include "gif/gifrecorder.h"
 #include <QThread>
-#ifndef NOMINMAX
-#define NOMINMAX
+#ifndef Q_OS_WIN
+#include "gif/mac_recording.h"
 #endif
-#include <windows.h>
 
 namespace jietuba {
 namespace {
-const QString WHEEL_WATCHER = "gif";
-
 // The native recording thread has exited: logs which capture path (DXGI / GDI) it used.
 void session_stopped(const std::shared_ptr<gifrecorder::RecordSession> &session) {
     const auto backend = session->backend();
     log_info(T("录制截取路径: {backend}", {{"backend", backend.isEmpty() ? QString("None") : backend}}), "GIF");
+    if (const QString reasons = session->diagnostics(); !reasons.isEmpty()) log_info("GIF recorder:\n" + reasons, "GIF");
 }
 
 template <class T>
@@ -43,12 +40,11 @@ QString record_state_name(RecordState state) {
     return {};
 }
 
-FrameRecorder::FrameRecorder(QObject *parent) : QObject(parent), timer_(this) {
-    // The timer only reports frame counts and checks the time limit.
+FrameRecorder::FrameRecorder(QObject *parent) : QObject(parent), timer_(this), cursor_tracker_(this), key_tracker_(this) {
+    timer_.setTimerType(Qt::PreciseTimer);
+    timer_.setInterval(CursorTracker::INTERVAL);
     connect(&timer_, &QTimer::timeout, this, &FrameRecorder::tick);
 }
-
-FrameRecorder::~FrameRecorder() { stop_scroll_listener(); }
 
 int FrameRecorder::total_duration_ms() const {
     if (store_) return store_->total_duration_ms();
@@ -56,14 +52,16 @@ int FrameRecorder::total_duration_ms() const {
     return frames_.back().elapsed_ms;
 }
 
-void FrameRecorder::set_fps(int fps) {
-    fps_ = fps;
-    if (state_ == RecordState::RECORDING) timer_.setInterval(1000 / fps);
-}
+void FrameRecorder::set_fps(int fps) { fps_ = fps; }
 
 void FrameRecorder::prepare() {
     if (prepared_) return;
+#ifdef Q_OS_WIN
     const bool prefer_dxgi = uses_hdr_engine();
+#else
+    mac::provide_recording_frames();
+    const bool prefer_dxgi = false;
+#endif
     auto make = [prefer_dxgi] { return gifrecorder::RecordSession::prepare(prefer_dxgi); };
     if (prefer_dxgi && !hdr_lent_) {
         hdr_lent_ = true;
@@ -85,7 +83,8 @@ void FrameRecorder::prepare() {
 
 std::shared_future<void> FrameRecorder::release() {
     timer_.stop();
-    stop_scroll_listener();
+    cursor_tracker_.stop();
+    key_tracker_.stop();
     auto prepared = std::move(prepared_);
     prepared_.reset();
     auto session = std::move(session_);
@@ -125,9 +124,6 @@ void FrameRecorder::start() {
     h = std::max(h, 2);
     rec_width_ = w;
     rec_height_ = h;
-    rec_left_ = left;
-    rec_top_ = top;
-    cursor_track_.clear();
 
     try {
         store_ = std::make_shared<gifrecorder::FrameStore>(w, h, fps_, 90);
@@ -153,12 +149,11 @@ void FrameRecorder::start() {
         return;
     }
 
-    clock_.start();
-    pause_offset_ = 0;
-    pause_start_ = 0;
+    reported_ms_ = 0;
     state_ = RecordState::RECORDING;
-    timer_.start(1000 / fps_);
-    start_scroll_listener();
+    timer_.start();
+    cursor_tracker_.start(QRect(left, top, w, h));
+    key_tracker_.start(wanted_keys_, [this] { return session_ ? session_->elapsed_ms() : 0; });
     emit state_changed(record_state_name(state_));
     log_info(T("录制开始: {w}x{h} @ {fps}fps", {{"w", w}, {"h", h}, {"fps", fps_}}), "GIF");
 }
@@ -166,7 +161,7 @@ void FrameRecorder::start() {
 void FrameRecorder::pause() {
     if (state_ != RecordState::RECORDING) return;
     timer_.stop();
-    pause_start_ = clock_.nsecsElapsed() / 1e9;
+    key_tracker_.set_paused(true);
     if (session_) session_->pause();
     if (store_) store_->set_state(gifrecorder::STATE_PAUSED);
     state_ = RecordState::PAUSED;
@@ -175,12 +170,11 @@ void FrameRecorder::pause() {
 
 void FrameRecorder::resume() {
     if (state_ != RecordState::PAUSED) return;
-    pause_offset_ += clock_.nsecsElapsed() / 1e9 - pause_start_;
-    pause_start_ = 0;
     if (session_) session_->resume();
     if (store_) store_->set_state(gifrecorder::STATE_RECORDING);
     state_ = RecordState::RECORDING;
-    timer_.start(1000 / fps_);
+    key_tracker_.set_paused(false);
+    timer_.start();
     emit state_changed(record_state_name(state_));
 }
 
@@ -200,6 +194,8 @@ void FrameRecorder::stop_async() {
         return;
     }
     timer_.stop();
+    cursor_tracker_.stop();
+    key_tracker_.stop();
     auto session = std::move(session_);
     session_.reset();
     // The worker holds its own references and never this recorder: the window may close and
@@ -239,23 +235,15 @@ void FrameRecorder::on_stop_worker_done() {
 void FrameRecorder::reset() {
     timer_.stop();
     stop_session();
-    if (store_) store_->clear();
     store_.reset();
     frames_.clear();
     state_ = RecordState::IDLE;
     emit state_changed(record_state_name(state_));
 }
 
-void FrameRecorder::reset_data() {
-    stop_session();
-    if (store_) store_->clear();
-    store_.reset();
-    frames_.clear();
-    state_ = RecordState::IDLE;
-}
-
 void FrameRecorder::stop_session() {
-    stop_scroll_listener();
+    cursor_tracker_.stop();
+    key_tracker_.stop();
     if (session_) {
         try {
             session_->stop();
@@ -271,75 +259,30 @@ void FrameRecorder::sync_frames_from_store() {
     if (!store_) return;
     frames_.clear();
     const auto timestamps = store_->frame_timestamps();
-    const auto n_frames = timestamps.size();
-    const auto n_cursor = cursor_track_.size();
-    for (size_t i = 0; i < n_frames; ++i) {
-        // Cursor samples (GUI timer) and frames (native thread) need not match in count:
-        // aligned by index, or mapped proportionally when there are fewer samples.
-        std::optional<CursorSnapshot> cursor;
-        if (n_cursor > 0) {
-            const size_t ci = n_frames <= n_cursor ? std::min(i, n_cursor - 1) : static_cast<size_t>(static_cast<double>(i) * n_cursor / n_frames);
-            cursor = cursor_track_[ci];
-        }
-        frames_.push_back(FrameData{timestamps[i], rec_width_, rec_height_, {}, cursor});
-    }
+    const auto cursors = cursors_at(timestamps, cursor_tracker_.samples());
+    for (size_t i = 0; i < timestamps.size(); ++i) frames_.push_back(FrameData{timestamps[i], rec_width_, rec_height_, {}, cursors[i]});
+}
+
+void FrameRecorder::load_for_test(std::shared_ptr<gifrecorder::FrameStore> store) {
+    store_ = std::move(store);
+    rec_width_ = store_->width();
+    rec_height_ = store_->height();
+    sync_frames_from_store();
 }
 
 void FrameRecorder::tick() {
-    const int count = store_ ? store_->frame_count() : static_cast<int>(frames_.size());
-    sample_cursor();
-    emit frame_captured(count);
-    // Past the maximum duration: stop automatically.
-    const double elapsed = clock_.nsecsElapsed() / 1e9 - pause_offset_;
-    if (max_duration_s > 0 && elapsed >= max_duration_s) {
+    if (!session_) return;
+    const int elapsed_ms = session_->elapsed_ms();
+    cursor_tracker_.sample(elapsed_ms);
+    // The time shown has whole seconds.
+    if (elapsed_ms / 1000 != reported_ms_ / 1000) {
+        reported_ms_ = elapsed_ms;
+        emit progress(elapsed_ms / 1000.0);
+    }
+    if (QString reason; store_->trouble(&reason) != gifrecorder::StoreTrouble::None) {
         timer_.stop();
+        log_warning(T("录制自动停止: {reason}", {{"reason", reason}}), "GIF");
         emit limit_reached();
     }
-}
-
-void FrameRecorder::start_scroll_listener() {
-    if (input_hub_) return;
-    try {
-        auto *hub = input_hub();
-        wheel_connection_ = connect(hub, &InputHub::wheel, this, &FrameRecorder::on_wheel, Qt::QueuedConnection);
-        hub->native->watch_wheel(WHEEL_WATCHER);
-        input_hub_ = hub;
-    } catch (const std::exception &e) {
-        log_error(T("滚轮监听启动失败: {e}", {{"e", QString::fromUtf8(e.what())}}), "GIF");
-    }
-}
-
-void FrameRecorder::stop_scroll_listener() {
-    auto hub = input_hub_;
-    input_hub_ = nullptr;
-    if (hub) {
-        try {
-            hub->native->unwatch_wheel(WHEEL_WATCHER);
-            disconnect(wheel_connection_);
-        } catch (const std::exception &e) {
-            log_exception(e, T("停止滚轮监听"));
-        }
-    }
-    scroll_value_ = 0;
-}
-
-void FrameRecorder::on_wheel(const QString &watcher, int, int, int delta, bool horizontal) {
-    if (watcher == WHEEL_WATCHER && !horizontal && delta) scroll_value_ = delta > 0 ? 1 : -1;
-}
-
-void FrameRecorder::sample_cursor() {
-    POINT point{};
-    GetCursorPos(&point);
-    const int rx = point.x - rec_left_;
-    const int ry = point.y - rec_top_;
-    const bool visible = 0 <= rx && rx < rec_width_ && 0 <= ry && ry < rec_height_;
-    // Left button first, then right.
-    int press = 0;
-    if (GetAsyncKeyState(VK_LBUTTON) & 0x8000) press = 1;
-    else if (GetAsyncKeyState(VK_RBUTTON) & 0x8000) press = 2;
-    // The wheel state is read and cleared: once per frame.
-    const int scroll = scroll_value_;
-    scroll_value_ = 0;
-    cursor_track_.push_back(CursorSnapshot{rx, ry, press, visible, scroll});
 }
 }

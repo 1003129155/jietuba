@@ -10,29 +10,53 @@
 #include <utility>
 
 namespace jietuba {
-// PP-OCR models in models/ next to the executable, the built-in download catalog, importing
-// and removal. The rules live in ppocr_rust::models (shared with the reference); this side
-// finds the folder and converts JSON. Downloads go through the updater helper.
+// PP-OCR models in models/, the built-in download catalog, importing and removal. The rules of
+// one folder live in ppocr_rust::models (shared with the reference); this side finds the folders
+// and converts JSON. Downloads go through the updater helper.
+// On Windows models/ is next to the executable. A macOS app bundle cannot be written, so there
+// models/ is in the app data folder and the bundle may ship a second, read-only one: both are
+// listed, the writable one wins, and only it is ever changed.
 namespace ppocr_models {
+// ONNX Runtime's file name in models/.
+#ifdef Q_OS_WIN
+constexpr const char *RUNTIME_FILE = "onnxruntime.dll";
+#else
+constexpr const char *RUNTIME_FILE = "libonnxruntime.dylib";
+#endif
+// The models/ folder that downloads, imports and removals change.
 QString models_root();
 // Tests point models/ at a temporary folder; empty restores the default.
 void set_models_root_for_test(const QString &root);
-// Where the full package puts its embedded ONNX Runtime when models/ cannot be written:
-// %LOCALAPPDATA%/Jietuba/runtime/<arch>/onnxruntime.dll.
+// The models/ folder shipped inside the program; empty where there is none apart from models_root().
+QString bundled_models_root();
+// Tests stand in for the shipped folder; empty restores the default.
+void set_bundled_models_root_for_test(const QString &root);
+// The second place ONNX Runtime is looked for. Windows: where the full package puts its embedded
+// DLL when models/ cannot be written, %LOCALAPPDATA%/Jietuba/runtime/<arch>/onnxruntime.dll.
+// macOS: the library shipped in the bundle's Frameworks folder.
 QString fallback_runtime_path();
-// 返回已经通过版本检查的路径；两个位置都不可用时返回空串。
+// Which of the two libraries to load, empty when neither will do. With shipped_only, a file at
+// shipped rules own out, usable or not. usable defaults to the version check.
+QString choose_runtime(const QString &own, const QString &shipped, bool shipped_only,
+                       const std::function<bool(const QString &)> &usable = {});
+// 返回已经通过版本检查的路径；没有可用的时返回空串。
+// macOS 上程序包自带运行库时只认它：用户目录任何程序都能写，载入的库会继承本程序的系统授权。
 QString supported_runtime_path();
-// The ONNX Runtime this build loads: models/onnxruntime.dll, or the fallback copy when only that one
-// is usable. Downloads still go to models/, so with neither usable this is the models/ path.
+// The path to load or to report missing; the models/ one while nothing is usable.
 QString runtime_path();
+// False where a downloaded runtime would never be loaded.
+bool runtime_downloadable();
 QJsonObject catalog();
+// The formula model's folder: the installed one, else where a download puts it.
 QString formula_dir();
 bool formula_installed();
+// Only the shipped folder has the formula model, so it cannot be removed.
+bool formula_bundled();
 std::optional<QJsonObject> catalog_entry(const QString &catalog_id);
 // The catalog's ONNX Runtime for this architecture; nullopt when the catalog has none.
 std::optional<QJsonObject> runtime_entry();
-// Installed models, the default one (empty id) first.
-QJsonArray installed(const QString &root = models_root());
+// Installed models, the default one (empty id) first. A shipped one carries "bundled": true.
+QJsonArray installed(const QString &root = models_root(), const QString &bundled = bundled_models_root());
 // An installed model by id; nullopt when it is not installed.
 std::optional<QJsonObject> resolve(const QString &model_id);
 // The installed model Auto uses: by catalog priority, models added by hand last; nullopt when
@@ -41,6 +65,7 @@ std::optional<QJsonObject> auto_choice();
 // Copies and validates user-chosen files; throws std::runtime_error, leaving nothing behind.
 QJsonObject import_model(const QString &name, const QString &det, const QString &rec, const QString &dict = {});
 // Throws std::runtime_error; the default model (empty id) removes its two files from models/.
+// A shipped model cannot be removed.
 void remove(const QString &model_id);
 void clean_staging();
 }

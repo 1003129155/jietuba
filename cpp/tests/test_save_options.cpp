@@ -1,5 +1,6 @@
 #include "core/clipboard_utils.h"
 #include "core/save.h"
+#include "core/save_locations.h"
 #include "settings/tool_settings.h"
 #include <QCoreApplication>
 #include <QBuffer>
@@ -150,6 +151,15 @@ private:
     QTemporaryDir dir_;
     QSettings *settings_ = nullptr;
     ToolSettingsManager *config_ = nullptr;
+    // JPG at quality 60 in "quick", without the original.
+    void use_quick_save_settings() {
+        config_->set_quick_save_mode("custom");
+        config_->set_quick_save_path(dir_.filePath("quick"));
+        config_->set_quick_save_format("JPG");
+        config_->set_quick_save_quality(60);
+        config_->set_quick_save_original_enabled(false);
+    }
+
 private slots:
     void initTestCase() {
         QVERIFY(dir_.isValid());
@@ -159,6 +169,7 @@ private slots:
 
     void init() {
         settings_->clear();
+        QDir(dir_.filePath("quick")).removeRecursively();
         QDir(dir_.filePath("shots")).removeRecursively();
         config_->set_screenshot_save_path(dir_.filePath("shots"));
     }
@@ -710,6 +721,150 @@ private slots:
         path = only_file(dir_.filePath("shots"));
         QVERIFY(path.endsWith(".pdf"));
         QCOMPARE(page_sizes(file_bytes(path)), QList<QSizeF>{QSizeF(842, 595)});
+    }
+
+    // Pins and recordings go to the screenshots' folder and the rest is asked for, until the settings say otherwise;
+    // a folder that cannot be written to is asked for as well.
+    void filesGoWhereTheirSettingSays() {
+        using namespace save_locations;
+        const QString shots = dir_.filePath("shots");
+        const QString custom = dir_.filePath("custom");
+        const auto same = [](const QString &path, const QString &expected) { return QDir::cleanPath(QDir::fromNativeSeparators(path)) == QDir::cleanPath(expected); };
+        QVERIFY(!asks(*config_, Image) && !asks(*config_, Pin) && !asks(*config_, Recording));
+        QVERIFY(asks(*config_, Collage) && asks(*config_, Recognition) && asks(*config_, Clipboard));
+        QVERIFY(same(direct_path(*config_, Recording, "clip", ".gif"), shots + "/clip.gif"));
+        QVERIFY(QFileInfo(shots).isDir());
+        QCOMPARE(direct_path(*config_, Recognition, "text", ".pdf"), QString());
+
+        config_->set_recognition_save_location("custom");
+        // Custom without a folder, as an imported setting can be, keeps to the image folder.
+        QVERIFY(same(folder(*config_, Recognition), shots));
+        config_->set_recognition_save_path(custom);
+        QVERIFY(same(folder(*config_, Recognition), custom));
+        QVERIFY(same(folder(*config_, Recording), shots));
+        QVERIFY(same(direct_path(*config_, Recognition, "text", ".pdf"), custom + "/text.pdf"));
+        for (const char *name : {"text.pdf", "text_1.pdf"}) {
+            QFile file(QDir(custom).filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        QVERIFY(same(direct_path(*config_, Recognition, "text", ".pdf"), custom + "/text_2.pdf"));
+        QVERIFY(same(direct_path(*config_, Recognition, "text", ".csv"), custom + "/text.csv"));
+
+        // A file where the folder should be.
+        config_->set_recognition_save_path(custom + "/text.pdf");
+        QCOMPARE(direct_path(*config_, Recognition, "text", ".pdf"), QString());
+        QCOMPARE(dialog_folder(*config_, Recognition), QDir::homePath());
+    }
+
+    // Each kind remembers the folder last picked for it, and only while that folder exists.
+    void dialogsStartInTheFolderLastPicked() {
+        using namespace save_locations;
+        const auto same = [](const QString &path, const QString &expected) { return QDir::cleanPath(QDir::fromNativeSeparators(path)) == QDir::cleanPath(expected); };
+        const QString shots = dir_.filePath("shots");
+        const Kind kinds[] = {Image, Recording, Recognition, Clipboard};
+        for (const Kind kind : kinds) QVERIFY(same(dialog_folder(*config_, kind), shots));
+        for (const Kind kind : kinds) {
+            const QString picked = dir_.filePath(QString("picked_%1").arg(int(kind)));
+            QVERIFY(QDir().mkpath(picked));
+            remember_file(*config_, kind, picked + "/file.any");
+        }
+        for (const Kind kind : kinds) QVERIFY(same(dialog_folder(*config_, kind), dir_.filePath(QString("picked_%1").arg(int(kind)))));
+        QVERIFY(same(SaveService(*config_).suggest_path("shot.png"), dir_.filePath("picked_0/shot.png")));
+        // Where files go without asking does not follow it.
+        QVERIFY(same(folder(*config_, Image), shots) && same(folder(*config_, Recording), shots));
+        QVERIFY(QDir(dir_.filePath(QString("picked_%1").arg(int(Recording)))).removeRecursively());
+        QVERIFY(same(dialog_folder(*config_, Recording), shots));
+    }
+
+    // Pins and collages are images: their dialogs start where images were last saved. With a folder of their own collages
+    // always start there, and saving one does not move the others.
+    void pinsAndCollagesShareTheImagesLastFolder() {
+        using namespace save_locations;
+        const auto same = [](const QString &path, const QString &expected) { return QDir::cleanPath(QDir::fromNativeSeparators(path)) == QDir::cleanPath(expected); };
+        const QString last = dir_.filePath("last");
+        const QString own = dir_.filePath("own");
+        QVERIFY(QDir().mkpath(last));
+        remember_file(*config_, Collage, last + "/a.png");
+        for (const Kind kind : {Image, Pin, Collage}) QVERIFY(same(dialog_folder(*config_, kind), last));
+        config_->set_collage_save_location("custom");
+        config_->set_collage_save_path(own);
+        QVERIFY(same(folder(*config_, Collage), own));
+        QVERIFY(same(dialog_folder(*config_, Collage), own));
+        remember_file(*config_, Collage, dir_.filePath("elsewhere/b.png"));
+        for (const Kind kind : {Image, Pin}) QVERIFY(same(dialog_folder(*config_, kind), last));
+        QVERIFY(same(SaveService(*config_).suggest_path("collage.png", Collage), own + "/collage.png"));
+        QVERIFY(same(SaveService(*config_).suggest_path("shot.png"), last + "/shot.png"));
+    }
+
+    // Auto-save writes finished screenshots and new pins to its folder, whatever Quick Save is set to.
+    void autoSaveKeepsToItsOwnSettings() {
+        use_quick_save_settings();
+        config_->set_screenshot_save_enabled(true);
+        config_->set_screenshot_pin_save_enabled(true);
+        for (const char *trigger : {"pin", "capture"}) {
+            const auto delivery = deliver_screenshot(screenshot_like(), config_, false, trigger, {}, screenshot_like());
+            QVERIFY(delivery && delivery->join(10.0));
+        }
+        QCOMPARE(QDir(dir_.filePath("shots")).entryList({"*.png"}, QDir::Files).size(), 2);
+        QCOMPARE(QDir(dir_.filePath("shots")).entryList(QDir::Files).size(), 2);
+        QVERIFY(!QDir(dir_.filePath("quick")).exists());
+    }
+
+    // Quick Save follows auto-save until it is given settings of its own; the command line's folder comes before both.
+    void quickSaveFollowsAutoSaveOrItsOwnSettings() {
+        const auto same = [](const QString &path, const QString &expected) { return QDir::cleanPath(QDir::fromNativeSeparators(path)) == QDir::cleanPath(expected); };
+        config_->set_screenshot_format("WEBP");
+        config_->set_screenshot_quality(35);
+        config_->set_png_compression("low");
+        config_->set_pdf_page_size("a4_portrait");
+        config_->set_screenshot_save_original_enabled(true);
+        auto how = DirectSave::quick(*config_);
+        QVERIFY(same(how.folder, dir_.filePath("shots")));
+        QCOMPARE(how.format, QString("WEBP"));
+        QCOMPARE(how.options.quality, 35);
+        QVERIFY(how.options.png == SaveOptions::PngCompression::Low);
+        QVERIFY(how.options.pdf_page == SaveOptions::PdfPageSize::A4Portrait);
+        QVERIFY(how.original);
+
+        use_quick_save_settings();
+        config_->set_quick_save_png_compression("high");
+        config_->set_quick_save_pdf_page_size("a4_landscape");
+        how = DirectSave::quick(*config_);
+        QVERIFY(same(how.folder, dir_.filePath("quick")));
+        QCOMPARE(how.format, QString("JPG"));
+        QCOMPARE(how.options.quality, 60);
+        QVERIFY(how.options.png == SaveOptions::PngCompression::High);
+        QVERIFY(how.options.pdf_page == SaveOptions::PdfPageSize::A4Landscape);
+        QVERIFY(!how.original);
+        QCOMPARE(DirectSave::automatic(*config_).format, QString("WEBP"));
+
+        config_->set_save_folder_override(dir_.filePath("asked"));
+        const auto restore = qScopeGuard([this] { config_->set_save_folder_override({}); });
+        QVERIFY(same(DirectSave::quick(*config_).folder, dir_.filePath("asked")));
+        config_->set_save_folder_override({});
+        // The folder is not imported with the other settings.
+        for (const char *missing : {"", "relative/folder"}) {
+            config_->set_quick_save_path(missing);
+            QVERIFY(same(DirectSave::quick(*config_).folder, dir_.filePath("shots")));
+            QCOMPARE(DirectSave::quick(*config_).format, QString("JPG"));
+        }
+    }
+
+    // "Copy and save" is a quick save too: its folder, format, quality and whether the original goes beside it.
+    void copyAndSaveUsesTheQuickSaveSettings() {
+        const auto image = screenshot_like();
+        use_quick_save_settings();
+        const QDir quick(dir_.filePath("quick"));
+        for (const bool original : {false, true}) {
+            QDir(quick.path()).removeRecursively();
+            config_->set_quick_save_original_enabled(original);
+            const auto delivery = deliver_screenshot(image, config_, false, "copy_save", {}, image);
+            QVERIFY(delivery && delivery->join(10.0));
+            const auto names = quick.entryList(QDir::Files);
+            QCOMPARE(names.size(), original ? 2 : 1);
+            for (const auto &name : names) QCOMPARE(file_bytes(quick.filePath(name)), SaveService::encode_image(image, "JPG", with_quality(60)));
+        }
+        QVERIFY(!QDir(dir_.filePath("shots")).exists());
     }
 };
 

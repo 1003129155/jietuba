@@ -10,6 +10,7 @@
 #include <QRect>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 
 class QFrame;
@@ -37,11 +38,18 @@ class RecognitionCommandButton : public TransparentPushButton {
 public:
     RecognitionCommandButton(const QString &text, const IconSource &icon, bool menu, QWidget *parent = nullptr);
     QSize sizeHint() const override;
+    // The width with the label, whichever way the button shows.
+    int labelled_width() const;
+    int icon_width() const;
+    // Drops the label and the arrow, and shows the label as the tooltip instead.
+    void set_icon_only(bool on);
+    bool icon_only() const { return icon_only_; }
 protected:
     QString style_sheet() const override;
     void paintEvent(QPaintEvent *event) override;
 private:
     bool menu_;
+    bool icon_only_ = false;
 };
 
 // Copy, which shows "Copied" for a moment after a copy; as wide as the longer of the two.
@@ -85,7 +93,7 @@ private:
 // view keeps its own edits and undo stack; Copy and copy-on-close take whichever view is
 // showing. The view last chosen opens next time a table is found.
 //
-// Export, in the footer, writes the view showing as a PDF or Word document, and a table also as an
+// Export, beside Copy, writes the view showing as a PDF or Word document, and a table also as an
 // Excel workbook or CSV. With the translation showing and done for that view it goes along: a
 // second sheet or part, in CSV a second file. Export is off while that translation is arriving.
 //
@@ -106,7 +114,7 @@ public:
     TextEdit *text_edit;
     RecognitionCommandButton *layout_button;
     RecognitionCopyButton *copy_button;
-    TransparentToolButton *export_button;
+    RecognitionCommandButton *export_button;
     LabeledSwitch *copy_directly_switch;
     // When enabled, Copy also closes the window.
     LabeledSwitch *close_after_copy_switch;
@@ -145,6 +153,8 @@ private:
     // Keeps the size for the window opened the same way (with the original image beside the result or without).
     void remember_size() const;
     bool resized_by_edge_ = false;
+    // On macOS, where the system tells of the drag instead of the messages.
+    std::shared_ptr<void> edge_resize_watch_;
     void on_toggle_pin(bool checked);
     void update_pin_tooltip();
     void show_layout_menu();
@@ -195,6 +205,8 @@ private:
     void export_as(result_export::Format format);
     // On with a result in the text or table view, off while its translation is arriving.
     void update_export_button();
+    // Labels Export where the toolbar has the room, else leaves its icon.
+    void fit_export_label();
     // The translation's own Copy: its selection, or all of it.
     void copy_translation();
     void put_translation_on_clipboard();

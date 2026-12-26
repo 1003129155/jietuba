@@ -8,10 +8,12 @@
 #include <QWidget>
 #include <algorithm>
 #include <vector>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 namespace jietuba::clipboard::no_activate {
 namespace {
@@ -20,6 +22,7 @@ std::function<std::optional<quintptr>()> &focus_host_probe() {
     return probe;
 }
 
+#ifdef Q_OS_WIN
 struct NamedKey {
     quint32 vk;
     int key;
@@ -110,10 +113,12 @@ bool runs_higher(DWORD pid) {
     CloseHandle(process);
     return !own || !other || *other > *own;
 }
+#endif
 }
 
 std::optional<quintptr> focus_host() {
     if (focus_host_probe()) return focus_host_probe()();
+#ifdef Q_OS_WIN
     const HWND hwnd = GetForegroundWindow();
     DWORD pid = 0;
     if (hwnd) GetWindowThreadProcessId(hwnd, &pid);
@@ -122,12 +127,16 @@ std::optional<quintptr> focus_host() {
     const auto host = reinterpret_cast<quintptr>(hwnd);
     if (is_shell_window(host) || !can_take_focus(host)) return std::nullopt;
     return host;
+#else
+    return std::nullopt;
+#endif
 }
 
 void set_focus_host_for_test(std::function<std::optional<quintptr>()> probe) { focus_host_probe() = std::move(probe); }
 
 bool is_own_window(quintptr hwnd) { return hwnd && get_window_pid(hwnd) == get_current_pid(); }
 
+#ifdef Q_OS_WIN
 void set_style(QWidget *window, bool on) {
     if (QGuiApplication::platformName() != QLatin1String("windows")) return;
     const auto hwnd = reinterpret_cast<HWND>(window->winId());
@@ -136,21 +145,6 @@ void set_style(QWidget *window, bool on) {
     if (wanted == style) return;
     SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wanted);
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-}
-
-bool bring_forward(QWidget *window) {
-    if (QGuiApplication::platformName() != QLatin1String("windows")) return false;
-    const auto hwnd = reinterpret_cast<HWND>(window->winId());
-    // The keys that asked for it went to the hook, not to this program, so the foreground lock applies;
-    // sharing the input state of the program in front lifts it.
-    const DWORD current_thread = GetCurrentThreadId();
-    const HWND foreground = GetForegroundWindow();
-    const DWORD foreground_thread = foreground ? GetWindowThreadProcessId(foreground, nullptr) : 0;
-    const bool attached = foreground_thread && foreground_thread != current_thread && AttachThreadInput(current_thread, foreground_thread, TRUE);
-    BringWindowToTop(hwnd);
-    const bool result = SetForegroundWindow(hwnd);
-    if (attached) AttachThreadInput(current_thread, foreground_thread, FALSE);
-    return result;
 }
 
 std::vector<std::pair<QStringList, quint32>> claimed_keys(const QList<KeyBinding> &bindings) {
@@ -205,6 +199,19 @@ bool is_mouse_activate(const QByteArray &event_type, void *message) {
 }
 
 qintptr mouse_activate_result() { return MA_NOACTIVATE; }
+#else
+// The clipboard window is a panel that takes the keys and leaves the program in front as it is, so
+// focus_host() finds no window here and none of these is reached.
+void set_style(QWidget *, bool) {}
+
+std::vector<std::pair<QStringList, quint32>> claimed_keys(const QList<KeyBinding> &) { return {}; }
+
+std::unique_ptr<QKeyEvent> key_event(quint32, bool, const QStringList &, bool) { return nullptr; }
+
+bool is_mouse_activate(const QByteArray &, void *) { return false; }
+
+qintptr mouse_activate_result() { return 0; }
+#endif
 
 PressFollower::PressFollower(QWidget *window, std::function<void()> callback) : window_(window), callback_(std::move(callback)) {
     QCoreApplication::instance()->installEventFilter(this);

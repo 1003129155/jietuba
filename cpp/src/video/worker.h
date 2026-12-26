@@ -1,4 +1,5 @@
 #pragma once
+#include "video/worker_pipe.h"
 #include <string>
 #include <vector>
 

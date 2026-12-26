@@ -5,6 +5,7 @@
 #include "clipboard/ui/theme/theme_styles.h"
 #include "clipboard/ui/theme/themes.h"
 #include "clipboard/ui/widgets/item_delegate.h"
+#include "clipboard/ui/widgets/preview_popup.h"
 #include "clipboard/ui/widgets/quick_edit_popup.h"
 #include "core/native.h"
 #include "core/resource_manager.h"
@@ -15,12 +16,14 @@
 #include "ui/fluent_lite/inputs.h"
 #include "ui/fluent_lite/segmented.h"
 #include "ui/fluent_lite/theme.h"
-#include "ui/settings_ui/dialog.h"
-#include "ui/settings_ui/special_paste_dialog.h"
+#include "app/settings_ui/dialog.h"
+#include "app/settings_ui/special_paste_dialog.h"
 #include <QBuffer>
 #include <QDesktopServices>
+#include <QFontInfo>
 #include <QGuiApplication>
 #include <QListWidget>
+#include <QMenu>
 #include <QPainter>
 #include <QProcess>
 #include <QScopeGuard>
@@ -688,6 +691,17 @@ private slots:
         QCOMPARE(preview->content_widget->width(), scaled(500));
         // Files: one, several in one folder, several folders, none and broken content. A single file waits for the
         // background check of whether it is a picture.
+#ifdef Q_OS_MACOS
+        preview->show_preview(make_item(3, "file", file_payload({"/docs/a.txt"})), QPoint(10, 10), 0);
+        QTRY_COMPARE(preview->content_widget->toPlainText(), QString("a.txt\n\n/docs/a.txt"));
+        // The window is as big as what it shows, not stretched to a window's usual 200 x 100.
+        QTRY_VERIFY(preview->width() < 200 && preview->height() < 100);
+        QCOMPARE(preview->size(), preview->layout()->sizeHint());
+        preview->show_preview(make_item(4, "file", file_payload({"/docs/a.txt", "/docs/b.txt"})), QPoint(10, 10), 0);
+        QCOMPARE(preview->content_widget->toPlainText(), QString("a.txt\nb.txt\n\n/docs"));
+        preview->show_preview(make_item(5, "file", file_payload({"/x/a.txt", "/y/b.txt", "/y/c.txt"})), QPoint(10, 10), 0);
+        QCOMPARE(preview->content_widget->toPlainText(), QString("[1] a.txt\n/x/a.txt\n\n[2]\n  b.txt\n  c.txt\n/y"));
+#else
         preview->show_preview(make_item(3, "file", file_payload({"C:\\docs\\a.txt"})), QPoint(10, 10), 0);
         QTRY_COMPARE(preview->content_widget->toPlainText(), QString("a.txt\n\nC:\\docs\\a.txt"));
         // The window is as big as what it shows, not stretched to a window's usual 200 x 100.
@@ -697,6 +711,7 @@ private slots:
         QCOMPARE(preview->content_widget->toPlainText(), QString("a.txt\nb.txt\n\nC:\\docs"));
         preview->show_preview(make_item(5, "file", file_payload({"C:\\x\\a.txt", "C:\\y\\b.txt", "C:\\y\\c.txt"})), QPoint(10, 10), 0);
         QCOMPARE(preview->content_widget->toPlainText(), QString("[1] a.txt\nC:\\x\\a.txt\n\n[2]\n  b.txt\n  c.txt\nC:\\y"));
+#endif
         preview->show_preview(make_item(6, "file", "{\"files\": []}"), QPoint(10, 10), 0);
         QVERIFY(!preview->content_widget->toPlainText().isEmpty());
         preview->show_preview(make_item(7, "file", "not json"), QPoint(10, 10), 0);
@@ -726,6 +741,55 @@ private slots:
         QVERIFY(!preview->isVisible());
         preview->apply_scale();
         preview->set_display_enabled(false);
+    }
+
+    void thePreviewPictureGrowsWithTheScaleAndTheScreen() {
+        const auto restore = qScopeGuard([] { get_ui_scale().set_percent(100); });
+        QCOMPARE(preview_image_bound(QSize(1366, 768)), QSize(400, 300));
+        QCOMPARE(preview_image_bound(QSize(1920, 1080)), QSize(400, 300));
+        QCOMPARE(preview_image_bound(QSize(3840, 2160)), QSize(800, 600));
+        get_ui_scale().set_percent(150);
+        QCOMPARE(preview_image_bound(QSize(1920, 1080)), QSize(600, 450));
+        QCOMPARE(preview_image_bound(QSize(3840, 2160)), QSize(800, 600));
+        get_ui_scale().set_percent(200);
+        QCOMPARE(preview_image_bound(QSize(3840, 2160)), QSize(800, 600));
+        QCOMPARE(preview_image_bound(QSize(5120, 2880)), QSize(1066, 800));
+        // Large is held to what fits beside the mouse on a small screen.
+        QVERIFY(preview_image_bound(QSize(1920, 1080)).width() * preview_image_zoom("large", QSize(1920, 1080)) < 1920 / 2);
+        QVERIFY(preview_image_bound(QSize(1920, 1080)).height() * preview_image_zoom("large", QSize(1920, 1080)) < 1080);
+        QCOMPARE(preview_image_zoom("large", QSize(640, 480)), 1.0);
+
+        // The shown picture takes the bound of the screen it is on.
+        get_ui_scale().set_percent(100);
+        for (const QSize &screen : {QSize(1366, 768), QSize(1920, 1080), QSize(2560, 1440), QSize(3840, 2160)}) {
+            QCOMPARE(preview_image_zoom("small", screen), 1.0);
+            QCOMPARE(preview_image_zoom("medium", screen), 1.5);
+        }
+        for (const QSize &screen : {QSize(1920, 1080), QSize(2560, 1440), QSize(3840, 2160)}) QCOMPARE(preview_image_zoom("large", screen), 2.0);
+        auto *preview = PreviewPopup::instance();
+        preview->set_display_enabled(true);
+        const auto cleanup = qScopeGuard([preview] { preview->set_display_enabled(false); });
+        auto image = make_item(301, "image", "[300x100]");
+        image.thumbnail = png_data_url(QSize(300, 100));
+        preview->show_preview(image, QPoint(10, 10), 0);
+        QTRY_VERIFY(preview->image_label->isVisible());
+        const QScreen *screen = QGuiApplication::primaryScreen();
+        QCOMPARE(preview->image_label->width(), preview_image_bound(screen->size()).width());
+        QVERIFY(screen->geometry().contains(preview->geometry()));
+    }
+
+    void panelMenusFollowTheScaleButStayAsLargeAsTheSystems() {
+        const auto restore = qScopeGuard([] { get_ui_scale().set_percent(100); });
+        const int system = QFontInfo(QApplication::font("QMenu")).pixelSize();
+        for (const int percent : {80, 100, 150, 200}) {
+            get_ui_scale().set_percent(percent);
+            QMenu menu;
+            menu.setStyleSheet(ThemeStyleGenerator(THEME_LIGHT()).generate_menu_style());
+            menu.addAction("Pin to Screen");
+            menu.ensurePolished();
+            QCOMPARE(menu.font().pixelSize(), std::max(scaled(12), system));
+            QVERIFY(menu_icon_size() > menu.font().pixelSize());
+        }
     }
 
     void colorPreviewShowsALargeSwatchAndClearsItForOtherItems() {
@@ -834,6 +898,12 @@ private slots:
         popup.close_for_focus_loss();
         result = finished.last().first().value<QuickEditResult>();
         QVERIFY(result.focus_left && result.save && !result.paste);
+        // The editor shows line ends and no-break spaces as others; text left as it was is still the item's own.
+        const QString content = QString("one\r\ntwo") + QChar(0xA0) + "three";
+        popup.open_for(make_item(6, "text", content), QPoint(200, 200), QRect(), theme);
+        QVERIFY(popup.editor->toPlainText() != content);
+        popup.close_for_focus_loss();
+        QCOMPARE(finished.last().first().value<QuickEditResult>().text.value_or(QString()), content);
         // Finishing twice reports once.
         const int count = finished.size();
         popup.cancel();
@@ -854,6 +924,7 @@ private slots:
         options.opacity_options = {0, 20, 40};
         options.display_lines = 2;
         options.image_size = "medium";
+        options.preview_size = "large";
         options.close_after_paste = true;
         options.paste_with_html = false;
         options.on_set_theme = [&calls](const QString &value) { calls << "theme " + value; };
@@ -861,6 +932,7 @@ private slots:
         options.on_set_opacity = [&calls](int value) { calls << QString("opacity %1").arg(value); };
         options.on_set_display_lines = [&calls](int value) { calls << QString("lines %1").arg(value); };
         options.on_set_image_size = [&calls](const QString &value) { calls << "image " + value; };
+        options.on_set_preview_size = [&calls](const QString &value) { calls << "preview " + value; };
         options.on_toggle_close_after_paste = [&calls](bool checked) { calls << QString("close %1").arg(checked); };
         options.on_toggle_paste_html = [&calls](bool checked) { calls << QString("html %1").arg(checked); };
         options.on_add_item = [&calls] { calls << "add"; };
@@ -887,6 +959,7 @@ private slots:
         QCOMPARE(panel->opacity_value->text(), QString("20%"));
         QCOMPARE(panel->lines_group->checkedId(), 1);
         QCOMPARE(panel->image_group->checkedId(), 1);
+        QCOMPARE(panel->preview_group->checkedId(), 2);
         QVERIFY(panel->close_after_paste_switch->isChecked());
         QVERIFY(!panel->paste_html_switch->isChecked());
 
@@ -912,6 +985,8 @@ private slots:
         QCOMPARE(calls.last(), QString("lines 5"));
         panel->image_group->button(2)->click();
         QCOMPARE(calls.last(), QString("image large"));
+        panel->preview_group->button(1)->click();
+        QCOMPARE(calls.last(), QString("preview medium"));
         panel->close_after_paste_switch->click();
         QCOMPARE(calls.last(), QString("close 0"));
         panel->paste_html_switch->click();
@@ -1010,8 +1085,7 @@ private slots:
                                        styles.generate_menu_style(), styles.generate_search_box_style(true), styles.generate_search_box_style(false),
                                        styles.generate_clear_search_btn_style(), styles.generate_filter_toggle_btn_style(),
                                        styles.generate_time_filter_date_edit_style(), styles.generate_time_filter_calendar_style(),
-                                       styles.generate_time_filter_action_btn_style(true), styles.generate_time_filter_action_btn_style(false),
-                                       styles.generate_time_filter_type_btn_style(), styles.generate_menu_btn_style()})
+                                       styles.generate_time_filter_button_style(), styles.generate_menu_btn_style()})
                 QVERIFY2(css.contains("{") && css.contains("}"), qPrintable(name));
             // The empty search field keeps a faint base so it reads as an input.
             QVERIFY2(styles.generate_search_box_style(false).contains("rgba(" + ThemeStyleGenerator::hex_to_rgb(theme.colors.text_primary)), qPrintable(name));
@@ -1259,6 +1333,22 @@ private slots:
             button("Change")->click();
             QCOMPARE(no.answered(), 1);
         }
+        QCOMPARE(ClipboardManager::instance().get_db_path().value_or(QString()), new_db);
+
+        // An "images" folder with no clipboard database beside it is someone else's: moving there would replace it.
+        const QString pictures = env_.dir.filePath("pictures");
+        QVERIFY(QDir().mkpath(QDir(pictures).filePath("images")));
+        QFile photo(QDir(pictures).filePath("images/holiday.jpg"));
+        QVERIFY(photo.open(QIODevice::WriteOnly));
+        photo.close();
+        {
+            FileDialogAnswerer pick(pictures);
+            ModalAnswerer ok(true);
+            button("Change")->click();
+            QCOMPARE(ok.answered(), 1);
+            QVERIFY(ok.texts.first().contains("images folder with other files"));
+        }
+        QVERIFY(photo.exists());
         QCOMPARE(ClipboardManager::instance().get_db_path().value_or(QString()), new_db);
 
         // Using the data already there switches to it and leaves both folders as they are.

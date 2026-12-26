@@ -14,6 +14,7 @@ namespace jietuba {
 class AnnotationToolbar;
 class AnnotationView;
 class CursorHighlight;
+class DisplayChangeWatcher;
 class ScreenAnnotation;
 
 // Keys of the session while drawing: Esc returns to pass-through, undo and redo act on the layer, and
@@ -119,5 +120,7 @@ private:
     std::unique_ptr<ScreenAnnotationShortcutHandler> shortcuts_;
     quintptr previous_foreground_ = 0;
     std::vector<QMetaObject::Connection> session_connections_;
+    // Fits the layer again once the displays have settled after a change or a wake.
+    std::unique_ptr<DisplayChangeWatcher> display_watcher_;
 };
 }

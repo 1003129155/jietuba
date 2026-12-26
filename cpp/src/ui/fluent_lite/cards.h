@@ -62,12 +62,18 @@ class SettingCard : public QFrame {
 public:
     // Keeps one long option from squeezing out the description.
     static constexpr int CONTROL_COLUMN_MAX = 204;
+    // The same for rows whose control is typed into or holds two controls.
+    static constexpr int WIDE_CONTROL_COLUMN_MAX = 280;
     // The tone is kept for callers; cards draw their icon in the text colour.
     SettingCard(const IconSource &icon, const QString &title, const QString &content = {}, QWidget *parent = nullptr, const QString &tone = {});
     // Controls fill the column by default; fixed-width ones pick an end with align.
     void addControl(QWidget *widget, std::optional<Qt::Alignment> align = std::nullopt);
     int controlColumnHint() const;
     void setControlColumnWidth(int width);
+    // Unscaled; CONTROL_COLUMN_MAX unless set.
+    void setControlColumnMax(int width);
+    // A row that belongs to the card above it: no icon, its text under that card's title.
+    void setSubRow();
     void setTone(const QString &tone);
     // A row inside an expander: no card of its own. Its controls end where those of other cards do, past the arrow column.
     void setEmbedded(bool embedded);
@@ -87,6 +93,7 @@ public:
 private:
     QString own_tone_;
     QVBoxLayout *text_layout_;
+    int control_column_max_ = CONTROL_COLUMN_MAX;
     bool embedded_ = false;
     bool joined_below_ = false;
 };
@@ -108,6 +115,26 @@ class SubSwitchSettingCard : public SwitchSettingCard {
     Q_OBJECT
 public:
     explicit SubSwitchSettingCard(const QString &title, const QString &content = {}, QWidget *parent = nullptr);
+};
+
+// A row that leads to settings kept elsewhere: the whole card is the button, with an arrow at its right end.
+class LinkSettingCard : public SettingCard {
+    Q_OBJECT
+public:
+    LinkSettingCard(const IconSource &icon, const QString &title, const QString &content = {}, QWidget *parent = nullptr);
+signals:
+    void clicked();
+protected:
+    void paintEvent(QPaintEvent *event) override;
+    void enterEvent(QEnterEvent *event) override;
+    void leaveEvent(QEvent *event) override;
+    void focusInEvent(QFocusEvent *event) override;
+    void focusOutEvent(QFocusEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+private:
+    bool pressed_ = false;
 };
 
 // A custom-layout row that can paint the card background; groups switch it on for rows they own.
@@ -132,6 +159,8 @@ public:
     void addItem(SettingCard *item);
     // Called after an item was shown or hidden: separators and the body follow the visible items.
     void refreshItems(bool animated = true);
+    // Without the arrow the rows cannot be folded away: they show whenever one of them applies.
+    void setFoldable(bool foldable);
     bool isExpanded() const { return expanded_; }
     // Not animated for a row about to be scrolled to, which needs its final place at once.
     void setExpanded(bool expanded, bool animated = true);
@@ -151,6 +180,7 @@ private:
     QList<SettingCard *> items_;
     QList<QFrame *> separators_;
     bool expanded_ = true;
+    bool foldable_ = true;
 };
 
 class SettingCardGroup : public QWidget {
@@ -160,6 +190,8 @@ public:
     // A SubSwitchSettingCard joins the card before it as an expander; any other card stands alone.
     void addSettingCard(QWidget *card);
     void addSettingCards(const QList<QWidget *> &cards);
+    // Any card as a row under the last one added on its own; its expander shows no arrow.
+    void addSubRow(SettingCard *card);
     // The expander a header became once switch rows joined it, if any.
     SettingExpander *expander(QWidget *header) const { return expanders_.value(header); }
     // Shows or hides a card; an expander's header takes its rows along.
@@ -179,6 +211,7 @@ protected:
     // The title, its spacing and the margins: everything but the cards.
     int header_height() const;
 private:
+    SettingExpander *add_under(SettingCard *header, SettingCard *row);
     QString tone_;
     QList<QWidget *> cards_;
     // The last card added on its own: the header a following switch row folds under.

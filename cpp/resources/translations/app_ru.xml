@@ -24,8 +24,8 @@
         <message><source>Divider</source><translation>Разделитель</translation></message>
         <message><source>Add Divider</source><translation>Добавить разделитель</translation></message>
         <message>
-            <source>Side-by-side window</source>
-            <translation>Окно сравнения</translation>
+            <source>Separate window</source>
+            <translation>Отдельное окно</translation>
         </message>
         <message>
             <source>Replace the original text</source>
@@ -134,10 +134,6 @@
             <translation>Умное выделение</translation>
         </message>
         <message>
-            <source>Image Saving</source>
-            <translation>Сохранение изображений</translation>
-        </message>
-        <message>
             <source>Text Recognition</source>
             <translation>Распознавание текста</translation>
         </message>
@@ -147,10 +143,6 @@
             <translation>Мастер настройки</translation>
         </message>
         <message>
-            <source>Re-run the initial setup guide.</source>
-            <translation>Заново пройти начальную настройку.</translation>
-        </message>
-        <message>
             <source>Open Wizard</source>
             <translation>Открыть мастер</translation>
         </message>
@@ -158,10 +150,6 @@
         <message>
             <source>Startup Preload</source>
             <translation>Предзагрузка</translation>
-        </message>
-        <message>
-            <source>Control which modules are preloaded at startup. Disable to speed up launch. Changes take effect after restart.</source>
-            <translation>Выберите, что загружать при запуске. Отключение ускорит запуск. Изменения вступят в силу после перезапуска.</translation>
         </message>
         <message>
             <source>Preload Fonts</source>
@@ -176,40 +164,20 @@
             <translation>Загрузить модуль снимков</translation>
         </message>
         <message>
-            <source>Pre-load the capture engine, canvas and tools</source>
-            <translation>Загружать модуль снимков, холст и инструменты заранее.</translation>
-        </message>
-        <message>
             <source>Preload Toolbar</source>
             <translation>Загрузить панель</translation>
-        </message>
-        <message>
-            <source>Pre-create toolbar widgets to avoid first-capture lag</source>
-            <translation>Создавать панель заранее, чтобы первый снимок открывался быстрее.</translation>
         </message>
         <message>
             <source>Preload OCR Engine</source>
             <translation>Загрузить модуль OCR</translation>
         </message>
         <message>
-            <source>Pre-load OCR model in background thread</source>
-            <translation>Загружать модель распознавания в фоне.</translation>
-        </message>
-        <message>
             <source>Preload Settings Window</source>
             <translation>Загрузить окно настроек</translation>
         </message>
         <message>
-            <source>Pre-create the settings dialog on startup</source>
-            <translation>Готовить окно настроек при запуске.</translation>
-        </message>
-        <message>
             <source>Preload Clipboard Manager</source>
             <translation>Загрузить модуль буфера</translation>
-        </message>
-        <message>
-            <source>Initialize clipboard monitoring on startup</source>
-            <translation>Следить за буфером обмена сразу после запуска.</translation>
         </message>
         <!-- Selection Info Panel -->
         <message>
@@ -223,10 +191,6 @@
         <message>
             <source>Hide Panel on Drag</source>
             <translation>Скрывать панель при перетаскивании</translation>
-        </message>
-        <message>
-            <source>Hide the info panel while dragging the selection area</source>
-            <translation>Скрывать панель, пока вы двигаете область снимка.</translation>
         </message>
         <!-- Buttons -->
         <message>
@@ -464,14 +428,6 @@ Replace it?</source>
             <source>Mouse Nudge Keys</source>
             <translation>Клавиши движения курсора</translation>
         </message>
-        <message>
-            <source>💡 Hint: Click the input box and press the desired key combination.</source>
-            <translation>💡 Нажмите на поле и введите сочетание клавиш.</translation>
-        </message>
-        <message>
-            <source>💡 Hint: You can use modifier keys like Ctrl, Shift, Alt.</source>
-            <translation>💡 Можно использовать Ctrl, Shift и Alt.</translation>
-        </message>
         <!-- Long Screenshot Page -->
         <message>
             <source>Capture Engine</source>
@@ -615,22 +571,6 @@ Replace it?</source>
             <source>Adds programs that crash or freeze while their controls are read.</source>
             <translation>Добавляет программы, которые аварийно завершаются или зависают при чтении их элементов.</translation>
         </message>
-        <message>
-            <source>💡 How to use:</source>
-            <translation>💡 Как пользоваться:</translation>
-        </message>
-        <message>
-            <source>1. Move cursor over window during capture</source>
-            <translation>1. Наведите курсор на окно.</translation>
-        </message>
-        <message>
-            <source>2. Area will be highlighted with blue border automatically</source>
-            <translation>2. Появится синяя рамка.</translation>
-        </message>
-        <message>
-            <source>3. Click to select that area</source>
-            <translation>3. Щёлкните, чтобы выделить область.</translation>
-        </message>
         <!-- Save Page -->
         <message>
             <source>Write File Path to Clipboard</source>
@@ -641,48 +581,12 @@ Replace it?</source>
             <translation>Позволяет вставлять снимок в программы, которые принимают только путь к файлу, например в некоторые терминалы. Работает при автосохранении.</translation>
         </message>
         <message>
-            <source>Auto-save</source>
-            <translation>Автосохранение</translation>
-        </message>
-        <message>
-            <source>Screenshots are saved to the save folder automatically when the actions below finish.</source>
-            <translation>После выбранных действий снимки сохраняются в указанную папку.</translation>
-        </message>
-        <message>
-            <source>When a Screenshot Is Done</source>
-            <translation>После снимка</translation>
-        </message>
-        <message>
-            <source>Saves when a screenshot is finished, including confirming a screenshot, long screenshots, global mouse shortcut screenshots, and more.</source>
-            <translation>Сохраняет обычные снимки, снимки с прокруткой и снимки, сделанные кнопками мыши.</translation>
-        </message>
-        <message>
-            <source>When a Pinned Image Is Created</source>
-            <translation>При закреплении</translation>
-        </message>
-        <message>
-            <source>Saves when a selected region becomes a pinned image, including regular pins, global mouse shortcut pins, long screenshot pins, and more.</source>
-            <translation>Сохраняет снимок при закреплении, в том числе снимок с прокруткой или сделанный кнопками мыши.</translation>
-        </message>
-        <message>
             <source>Also Save the Original</source>
             <translation>Сохранять и оригинал</translation>
         </message>
         <message>
-            <source>When a screenshot with annotations (including mosaic) or a watermark is saved to the save folder, a copy without them is saved too.</source>
-            <translation>При сохранении снимка с аннотациями, мозаикой или водяным знаком также сохранять исходный снимок.</translation>
-        </message>
-        <message>
-            <source>Save Folder</source>
-            <translation>Папка сохранения</translation>
-        </message>
-        <message>
             <source>Save Format:</source>
             <translation>Формат:</translation>
-        </message>
-        <message>
-            <source>File format for auto-saved screenshots.</source>
-            <translation>Формат файла при автосохранении.</translation>
         </message>
         <message>
             <source>Save Quality:</source>
@@ -693,32 +597,12 @@ Replace it?</source>
             <translation>Качество сжатия (1–100) для JPG и WebP.</translation>
         </message>
         <message>
-            <source>💡 Hint: Even with auto-save off, it will be copied to clipboard.</source>
-            <translation>💡 Снимок копируется в буфер обмена и без автосохранения.</translation>
-        </message>
-        <message>
             <source>Select Screenshot Save Folder</source>
             <translation>Выберите папку для снимков</translation>
         </message>
         <message>
-            <source>Save Location</source>
-            <translation>Место сохранения</translation>
-        </message>
-        <message>
-            <source>Same as Images</source>
-            <translation>Как для изображений</translation>
-        </message>
-        <message>
-            <source>Ask Every Time</source>
-            <translation>Спрашивать каждый раз</translation>
-        </message>
-        <message>
             <source>Custom…</source>
             <translation>Своя папка…</translation>
-        </message>
-        <message>
-            <source>Select Recording Save Folder</source>
-            <translation>Выберите папку для записей</translation>
         </message>
         <!-- OCR Page -->
         <message>
@@ -750,16 +634,8 @@ Replace it?</source>
             <translation>Модуль OCR</translation>
         </message>
         <message>
-            <source>Switch OCR engines here.</source>
-            <translation>Выберите модуль распознавания.</translation>
-        </message>
-        <message>
             <source>OCR Result Window Position</source>
             <translation>Положение окна OCR</translation>
-        </message>
-        <message>
-            <source>Where text and formula recognition results appear.</source>
-            <translation>Где показывать результаты распознавания текста и формул.</translation>
         </message>
         <message>
             <source>Capture display center</source>
@@ -813,34 +689,18 @@ Replace it?</source>
             <source>Scale:</source>
             <translation>Масштаб:</translation>
         </message>
-        <message>
-            <source>💡 Supports 100+ languages: Chinese, English, Japanese, Korean, Arabic, etc.</source>
-            <translation>💡 Более 100 языков, включая китайский, английский, японский, корейский и арабский.</translation>
-        </message>
         <!-- Log Page -->
         <message>
             <source>Save Logs</source>
             <translation>Сохранять журналы</translation>
         </message>
         <message>
-            <source>Saves app activity logs to file.</source>
-            <translation>Записывать события приложения в файл.</translation>
-        </message>
-        <message>
             <source>Log Level</source>
             <translation>Уровень журнала</translation>
         </message>
         <message>
-            <source>Minimum log level to record</source>
-            <translation>Минимальный уровень записи</translation>
-        </message>
-        <message>
             <source>Retention Period</source>
             <translation>Срок хранения</translation>
-        </message>
-        <message>
-            <source>Auto-delete old logs after the selected period</source>
-            <translation>Удалять журналы старше выбранного срока.</translation>
         </message>
         <message>
             <source>days</source>
@@ -888,12 +748,8 @@ Replace it?</source>
             <translation>Запускать с Windows</translation>
         </message>
         <message>
-            <source>Register in Windows startup via registry.</source>
-            <translation>Добавлять в автозагрузку через реестр Windows.</translation>
-        </message>
-        <message>
-            <source>Start automatically when you sign in to Windows.</source>
-            <translation>Запускать при входе в Windows.</translation>
+            <source>Open at Login</source>
+            <translation>Открывать при входе</translation>
         </message>
         <message>
             <source>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</source>
@@ -948,10 +804,6 @@ Replace it?</source>
             <translation>Выберите язык интерфейса. Затем перезапустите приложение.</translation>
         </message>
         <message>
-            <source>💡 Hint: Even with background startup, you can operate from system tray.</source>
-            <translation>💡 При фоновом запуске меню доступно у значка рядом с часами.</translation>
-        </message>
-        <message>
             <source>Backup</source>
             <translation>Резервная копия</translation>
         </message>
@@ -990,7 +842,7 @@ Replace it?</source>
         <!-- Translation Settings Page -->
         <message>
             <source>Translation Engine</source>
-            <translation>Сервис перевода</translation>
+            <translation>Сервис перевода по умолчанию</translation>
         </message>
         <message>
             <source>Translation Service</source>
@@ -1117,10 +969,6 @@ Replace it?</source>
             <translation>Закрывать по клику вне окна</translation>
         </message>
         <message>
-            <source>The translation popup opened by the shortcut closes when you click outside it or switch windows</source>
-            <translation>Окно перевода, открытое клавишами, закрывается при клике снаружи или при смене окна.</translation>
-        </message>
-        <message>
             <source>Color Formats</source>
             <translation>Форматы цвета</translation>
         </message>
@@ -1237,6 +1085,14 @@ Replace it?</source>
             <translation>Если изображение уже закреплено, его окно дрогнет. Каждый новый снимок закрепляется отдельно.</translation>
         </message>
         <message>
+            <source>Restore Pins on Start</source>
+            <translation>Восстанавливать закреплённые</translation>
+        </message>
+        <message>
+            <source>Pins still open when the program ends come back in the same place at its next start, at most the 10 used last, with their annotations still editable. While open they are also kept on this computer, and removed once closed.</source>
+            <translation>Изображения, закреплённые при выходе из программы, при следующем запуске вернутся на свои места (не более 10 последних использованных), а пометки можно будет править дальше. Пока они открыты, их копии хранятся на этом компьютере и удаляются при закрытии.</translation>
+        </message>
+        <message>
             <source>Text copied from web pages and documents keeps its bold, lists, tables and code style; colors that would not read on the white page are dropped. Off: pinned as plain text, and each pin can still switch it from the right-click menu. Also applies to pinning text from the clipboard window.</source>
             <translation>Текст с сайтов и из документов сохраняет жирный шрифт, списки, таблицы и стиль кода. Нечитаемые на белом фоне цвета убираются. Если отключить опцию, текст закрепляется без форматирования. Его можно вернуть через меню окна. Действует и при закреплении из буфера обмена.</translation>
         </message>
@@ -1308,6 +1164,7 @@ Replace it?</source>
             <source>Drag Out Content</source>
             <translation>Перетащить содержимое</translation>
         </message>
+    <message><source>Select Multiple Pins</source><translation>Выбор нескольких окон</translation></message>
         <message>
             <source>No Modifier</source>
             <translation>Без модификатора</translation>
@@ -1469,10 +1326,6 @@ Replace it?</source>
             <translation>Блокировать положение и размер</translation>
         </message>
         <message>
-            <source>Locked images cannot be dragged, zoomed or resized.</source>
-            <translation>Заблокированное окно нельзя перемещать, масштабировать или менять его размер.</translation>
-        </message>
-        <message>
             <source>Block Closing by Mouse</source>
             <translation>Запретить закрытие мышью</translation>
         </message>
@@ -1565,10 +1418,6 @@ Replace it?</source>
             <translation>Положение панели</translation>
         </message>
         <message>
-            <source>Where the toolbar appears when screen annotation starts.</source>
-            <translation>Где показывать панель при запуске рисования.</translation>
-        </message>
-        <message>
             <source>Bottom Center of the Screen</source>
             <translation>Внизу по центру</translation>
         </message>
@@ -1591,6 +1440,14 @@ Replace it?</source>
         <message>
             <source>Keeps the recording toolbar, its panels and menus out of the recording while they sit inside the recording area, such as when recording the full screen; you still see them. Turn off to record them too.</source>
             <translation>Панель записи, её панели и меню скрыты в видео, даже при записи всего экрана, и при этом видны вам. Отключите опцию, чтобы они попали в запись.</translation>
+        </message>
+        <message>
+            <source>Hardware Encoding for MP4</source>
+            <translation>Аппаратное кодирование MP4</translation>
+        </message>
+        <message>
+            <source>The graphics card compresses the video, which keeps recording smooth. When it cannot, software encoding takes over.</source>
+            <translation>Видео сжимает видеокарта, поэтому запись идёт плавнее. Если она не может, используется программное кодирование.</translation>
         </message>
         <message>
             <source>Where It Was Last</source>
@@ -1639,6 +1496,10 @@ Replace it?</source>
         <message>
             <source>Extra Body</source>
             <translation>Поля запроса</translation>
+        </message>
+        <message>
+            <source>Extra Headers</source>
+            <translation>Заголовки запроса</translation>
         </message>
         <message>
             <source>JSON Mode</source>
@@ -1761,22 +1622,71 @@ Replace it?</source>
             <translation>Сканировать QR-код или штрихкод</translation>
         </message>
         <message>
-            <source>File Name Settings</source>
-            <translation>Имена файлов</translation>
-        </message>
-        <message>
-            <source>Set file names for screenshots, long screenshots, GIFs and videos.</source>
-            <translation>Настройте имена обычных снимков, снимков с прокруткой, GIF и видео.</translation>
-        </message>
-        <message>
-            <source>Configure</source>
-            <translation>Настроить</translation>
-        </message>
-        <message>
             <source>Collage</source>
             <translation>Коллаж</translation>
         </message>
-    </context>
+    <message><source>Saving</source><translation>Сохранение</translation></message>
+    <message><source>Save folder, formats, file names, auto-save and upload.</source><translation>Папка, форматы, имена файлов, автосохранение и загрузка.</translation></message>
+        <message><source>Save To</source><translation>Куда сохранять</translation></message>
+        <message><source>Image Format</source><translation>Формат изображений</translation></message>
+        <message><source>Auto-Save</source><translation>Автосохранение</translation></message>
+    <message><source>Regular Save</source><translation>Обычное сохранение</translation></message>
+    <message><source>Default File Names</source><translation>Имена файлов по умолчанию</translation></message>
+    <message><source>Save Settings</source><translation>Настройки сохранения</translation></message>
+    <message><source>Same as Auto-Save</source><translation>Как автосохранение</translation></message>
+    <message><source>Open the Save Window</source><translation>Открывать окно сохранения</translation></message>
+    <message><source>Save Directly</source><translation>Сохранять сразу</translation></message>
+    <message><source>Clipboard Export</source><translation>Экспорт буфера обмена</translation></message>
+    <message><source>Save Window Style</source><translation>Вид окна сохранения</translation></message>
+    <message><source>Used when saving screenshots, pins, collages and clipboard images.</source><translation>Для снимков, закреплённых изображений, коллажей и изображений из буфера обмена.</translation></message>
+    <message><source>Auto-save Finished Screenshots</source><translation>Автосохранение снимков</translation></message>
+        <message><source>Confirmed screenshots, long screenshots, global mouse shortcut screenshots and more.</source><translation>Обычные снимки, снимки с прокруткой и сделанные кнопками мыши.</translation></message>
+        <message><source>Saves another copy without the annotations or watermark when there are any.</source><translation>Если есть аннотации или водяной знак, сохраняется и копия без них.</translation></message>
+        <message><source>Original Suffix</source><translation>Суффикс оригинала</translation></message>
+        <message><source>Auto-save New Pins</source><translation>Автосохранение при закреплении</translation></message>
+        <message><source>Regular pins, global mouse shortcut pins, long screenshot pins and more.</source><translation>Обычное закрепление, снимки с прокруткой и сделанные кнопками мыши.</translation></message>
+        <message><source>Select Save Folder</source><translation>Выберите папку сохранения</translation></message>
+        <message><source>Recognition Results</source><translation>Результаты распознавания</translation></message>
+        <message><source>Insert Variable</source><translation>Вставить переменную</translation></message>
+        <message><source>Date and Time</source><translation>Дата и время</translation></message>
+        <message><source>Milliseconds</source><translation>Миллисекунды</translation></message>
+        <message><source>Scroll Direction</source><translation>Направление прокрутки</translation></message>
+        <message><source>Enter a file name.</source><translation>Введите имя файла.</translation></message>
+        <message><source>Too long: 120 characters at most.</source><translation>Слишком длинно: не более 120 символов.</translation></message>
+        <message><source>These cannot be used: \ / : * ? " &lt; &gt; |</source><translation>Недопустимы: \ / : * ? " &lt; &gt; |</translation></message>
+        <message><source>It cannot end with a dot or a space.</source><translation>В конце нельзя точку или пробел.</translation></message>
+        <message><source>Unknown variable in { }.</source><translation>Неизвестная переменная в { }.</translation></message>
+        <message><source>The extension is added by itself.</source><translation>Расширение добавится само.</translation></message>
+        <message><source>Windows reserves this name.</source><translation>Это имя занято Windows.</translation></message>
+        <message>
+        <source>Menu Bar</source>
+        <translation>Строка меню</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>Разрешения</translation>
+    </message>
+    <message>
+        <source>Allowed</source>
+        <translation>Разрешено</translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <translation>Не разрешено</translation>
+    </message>
+    <message>
+        <source>Download a model under Manage OCR Models.</source>
+        <translation>Скачайте модель в разделе управления моделями OCR.</translation>
+    </message>
+    <message>
+        <source>Not set. Screen annotation also starts from the menu bar icon.</source>
+        <translation>Не задано. Аннотацию экрана можно также запустить из строки меню.</translation>
+    </message>
+        <message>
+            <source>This name is reserved.</source>
+            <translation>Это имя зарезервировано.</translation>
+        </message>
+</context>
     <context>
         <name>ActionTools</name>
         <message>
@@ -2266,6 +2176,10 @@ Replace it?</source>
             <translation>Копировать путь к файлу</translation>
         </message>
         <message>
+            <source>Show in Finder</source>
+            <translation>Показать в Finder</translation>
+        </message>
+        <message>
             <source>Show in Explorer</source>
             <translation>Показать в Проводнике</translation>
         </message>
@@ -2281,6 +2195,8 @@ Replace it?</source>
             <source>Copy selected files</source>
             <translation>Копировать выбранные файлы</translation>
         </message>
+    <message><source>Add selected to collage (%1)</source><translation>Добавить выбранные в коллаж (%1)</translation></message>
+    <message><source>Close selected pins (%1)</source><translation>Закрыть выбранные окна (%1)</translation></message>
         <message>
             <source>Copy selected file paths</source>
             <translation>Копировать пути к выбранным файлам</translation>
@@ -2369,7 +2285,7 @@ Replace it?</source>
             <source>Add to Collage</source>
             <translation>Добавить в коллаж</translation>
         </message>
-    </context>
+</context>
     <!-- ========== Pin Click-Through Bar ========== -->
     <context>
         <name>PinClickThroughBar</name>
@@ -2607,6 +2523,8 @@ Replace it?</source>
         <name>MainApp</name>
         <message><source>Not saved: cannot create the save folder</source><translation>Не сохранено: не удалось создать папку</translation></message>
         <message><source>Not saved: cannot write the file</source><translation>Не сохранено: не удалось записать файл</translation></message>
+        <message><source>Not in the clipboard history: cannot write its data</source><translation>Не сохранено в историю буфера: ошибка записи</translation></message>
+        <message><source>Not in the clipboard history: the disk is full</source><translation>Не сохранено в историю буфера: диск заполнен</translation></message>
         <message>
             <source>Recognize formula</source>
             <translation>Распознать формулу</translation>
@@ -2623,6 +2541,10 @@ Replace it?</source>
         <message>
             <source>Version %1 downloaded, installs at the next start</source>
             <translation>Версия %1 скачана и установится при следующем запуске</translation>
+        </message>
+        <message>
+            <source>Version %1 is available</source>
+            <translation>Доступна версия %1</translation>
         </message>
         <message>
             <source>jietuba - Click to screenshot</source>
@@ -2829,6 +2751,10 @@ Replace it?</source>
             <translation>Для этого языка нет голоса. Добавьте его в «Параметры Windows → Время и язык → Речь».</translation>
         </message>
         <message>
+            <source>No voice installed for this language. Add one in System Settings &gt; Accessibility.</source>
+            <translation>Для этого языка не установлен голос. Добавьте его в «Системные настройки &gt; Универсальный доступ».</translation>
+        </message>
+        <message>
             <source>Enter or paste text...</source>
             <translation>Введите или вставьте текст…</translation>
         </message>
@@ -2853,16 +2779,16 @@ Replace it?</source>
             <translation>Укажите ключ API в настройках.</translation>
         </message>
         <message>
+            <source>Translation settings</source>
+            <translation>Настройки перевода</translation>
+        </message>
+        <message>
             <source>Open full window</source>
             <translation>Открыть окно перевода</translation>
         </message>
         <message>
             <source>No translation result</source>
             <translation>Нет результата перевода</translation>
-        </message>
-        <message>
-            <source>Copied</source>
-            <translation>Скопировано</translation>
         </message>
         <message>
             <source>%1 characters</source>
@@ -2879,6 +2805,22 @@ Replace it?</source>
         <message>
             <source>Switch target language</source>
             <translation>Сменить язык перевода</translation>
+        </message>
+        <message>
+            <source>Stays open when you click outside</source>
+            <translation>Остаётся открытым при клике снаружи</translation>
+        </message>
+        <message>
+            <source>Closes when you click outside</source>
+            <translation>Закрывается при клике снаружи</translation>
+        </message>
+        <message>
+            <source>Switch to stacked layout</source>
+            <translation>Расположить друг под другом</translation>
+        </message>
+        <message>
+            <source>Switch to side-by-side layout</source>
+            <translation>Расположить рядом</translation>
         </message>
         <message>
             <source>Target</source>
@@ -2968,7 +2910,7 @@ Replace it?</source>
             <source>Korean</source>
             <translation>Корейский</translation>
         </message>
-    </context>
+</context>
     <!-- ========== Translation Settings ========== -->
     <context>
         <name>SettingsDialog</name>
@@ -3205,8 +3147,28 @@ Replace it?</source>
             <translation>Добавить группу</translation>
         </message>
         <message>
-            <source>Filter Type</source>
-            <translation>Тип фильтра</translation>
+            <source>All time</source>
+            <translation>Всё время</translation>
+        </message>
+        <message>
+            <source>Today</source>
+            <translation>Сегодня</translation>
+        </message>
+        <message>
+            <source>Last 7 days</source>
+            <translation>За 7 дней</translation>
+        </message>
+        <message>
+            <source>Last 30 days</source>
+            <translation>За 30 дней</translation>
+        </message>
+        <message>
+            <source>Custom range…</source>
+            <translation>Указать даты…</translation>
+        </message>
+        <message>
+            <source>Time range</source>
+            <translation>Период</translation>
         </message>
         <message>
             <source>Start date</source>
@@ -3215,10 +3177,6 @@ Replace it?</source>
         <message>
             <source>End date</source>
             <translation>По дату</translation>
-        </message>
-        <message>
-            <source>Apply time filter</source>
-            <translation>Применить фильтр</translation>
         </message>
         <message>
             <source>Close filters</source>
@@ -3343,6 +3301,10 @@ Replace it?</source>
         <message>
             <source>Image Size</source>
             <translation>Размер изображения</translation>
+        </message>
+        <message>
+            <source>Preview Size</source>
+            <translation>Размер предпросмотра</translation>
         </message>
         <message>
             <source>Small</source>
@@ -3799,8 +3761,8 @@ This action cannot be undone.</source>
             <translation>Здесь можно хранить файлы, папки и ссылки. Левый клик открывает элемент.</translation>
         </message>
         <message>
-            <source>Enter or paste emoji...</source>
-            <translation>Введите или вставьте эмодзи…</translation>
+            <source>Emoji</source>
+            <translation>Эмодзи</translation>
         </message>
         <message>
             <source>Preview:</source>
@@ -3947,14 +3909,6 @@ This action cannot be undone.</source>
             <translation>Удалить?</translation>
         </message>
         <message>
-            <source>Are you sure you want to delete this group?</source>
-            <translation>Удалить группу?</translation>
-        </message>
-        <message>
-            <source>Items in the group will be moved back to clipboard history.</source>
-            <translation>Элементы группы вернутся в историю буфера обмена.</translation>
-        </message>
-        <message>
             <source>Are you sure you want to delete this group?
 Items in the group will be moved back to clipboard history.</source>
             <translation>Удалить группу?
@@ -4034,8 +3988,8 @@ Items in the group will be moved back to clipboard history.</source>
             <translation>Экспорт завершён</translation>
         </message>
         <message>
-            <source>Exported {count} items to CSV file.</source>
-            <translation>В CSV экспортировано записей: {count}.</translation>
+            <source>Exported {count} items to {file}.</source>
+            <translation>Экспортировано элементов: {count}. Файл: {file}</translation>
         </message>
         <message>
             <source>Export Failed</source>
@@ -4350,10 +4304,6 @@ Items in the group will be moved back to clipboard history.</source>
             <translation>Включить историю буфера</translation>
         </message>
         <message>
-            <source>Monitor and manage clipboard history</source>
-            <translation>Записывать историю буфера обмена и работать с ней.</translation>
-        </message>
-        <message>
             <source>Auto Paste After Selection</source>
             <translation>Автовставка при выборе</translation>
         </message>
@@ -4364,10 +4314,6 @@ Items in the group will be moved back to clipboard history.</source>
         <message>
             <source>Group Bar Position</source>
             <translation>Положение панели групп</translation>
-        </message>
-        <message>
-            <source>Where the group bar sits in the clipboard window</source>
-            <translation>Где показывать панель групп в буфере обмена.</translation>
         </message>
         <message>
             <source>Right</source>
@@ -4398,24 +4344,8 @@ Items in the group will be moved back to clipboard history.</source>
             <translation>Показывать время</translation>
         </message>
         <message>
-            <source>Show when each item was copied</source>
-            <translation>Показывать время копирования.</translation>
-        </message>
-        <message>
             <source>Max Display Lines</source>
             <translation>Макс. число строк</translation>
-        </message>
-        <message>
-            <source>Longer text wraps onto at most this many lines</source>
-            <translation>Максимальное число строк для длинного текста.</translation>
-        </message>
-        <message>
-            <source>Image Size</source>
-            <translation>Размер изображения</translation>
-        </message>
-        <message>
-            <source>Size of image thumbnails in the list</source>
-            <translation>Размер миниатюр изображений в списке</translation>
         </message>
         <message>
             <source>Hide Grouped Items from History</source>
@@ -4458,10 +4388,6 @@ Items in the group will be moved back to clipboard history.</source>
             <translation>Поднимать после вставки</translation>
         </message>
         <message>
-            <source>A pasted item moves to the top of the history</source>
-            <translation>После вставки элемент поднимается в начало истории.</translation>
-        </message>
-        <message>
             <source>Paste with Format</source>
             <translation>С форматированием</translation>
         </message>
@@ -4488,10 +4414,6 @@ Items in the group will be moved back to clipboard history.</source>
         <message>
             <source>Paste Order</source>
             <translation>Порядок вставки</translation>
-        </message>
-        <message>
-            <source>The order the selected items are pasted in</source>
-            <translation>В каком порядке вставлять выбранные элементы.</translation>
         </message>
         <message>
             <source>First Selected First</source>
@@ -4562,10 +4484,6 @@ Items in the group will be moved back to clipboard history.</source>
             <translation>Очистить историю буфера обмена</translation>
         </message>
         <message>
-            <source>Delete all clipboard history records</source>
-            <translation>Удалить все записи истории буфера обмена</translation>
-        </message>
-        <message>
             <source>Clear History</source>
             <translation>Очистить историю</translation>
         </message>
@@ -4576,10 +4494,6 @@ Items in the group will be moved back to clipboard history.</source>
         <message>
             <source>If PNG is available, skip storing DIB to save space</source>
             <translation>Если есть PNG, не сохранять DIB, чтобы экономить место.</translation>
-        </message>
-        <message>
-            <source>💡 Hint: Set clipboard hotkey in Shortcuts settings.</source>
-            <translation>💡 Задайте клавишу для буфера в разделе «Горячие клавиши».</translation>
         </message>
         <message>
             <source>Confirm Clear</source>
@@ -5286,8 +5200,16 @@ This action cannot be undone.</source>
             <translation>Автозапуск</translation>
         </message>
         <message>
+            <source>Open at Login</source>
+            <translation>Открывать при входе</translation>
+        </message>
+        <message>
             <source>开机后在后台静默启动。</source>
             <translation>Запускается в фоне при входе в Windows.</translation>
+        </message>
+        <message>
+            <source>Starts in the background when you log in.</source>
+            <translation>Запускается в фоне при входе в систему.</translation>
         </message>
         <message>
             <source>自动更新</source>
@@ -5300,6 +5222,10 @@ This action cannot be undone.</source>
         <message>
             <source>在后台下载新版本，下次启动时安装。</source>
             <translation>Скачивает обновления в фоне и ставит их при следующем запуске.</translation>
+        </message>
+        <message>
+            <source>在后台检查新版本，有新版本时提醒你。</source>
+            <translation>Проверяет обновления в фоне и сообщает о новой версии.</translation>
         </message>
         <message>
             <source>启动时显示主界面</source>
@@ -5590,7 +5516,47 @@ This action cannot be undone.</source>
             <source>把托盘图标从「^」里拖到任务栏上，就能一直看到它。</source>
             <translation>Перетащите значок из меню «^» на панель задач, чтобы он всегда был виден.</translation>
         </message>
-    </context>
+    <message>
+        <source>打开系统设置</source>
+        <translation>Настройки</translation>
+    </message>
+    <message>
+        <source>✓ 已经允许</source>
+        <translation>✓ Разрешено</translation>
+    </message>
+    <message>
+        <source>还没有允许</source>
+        <translation>Пока не разрешено</translation>
+    </message>
+    <message>
+        <source>点菜单栏里的图标，就能截图和打开设置。</source>
+        <translation>Значок в строке меню открывает снимки и настройки.</translation>
+    </message>
+        <message>
+            <source>游戏在前台时暂停全局快捷键和鼠标快捷键，离开游戏后恢复。菜单栏菜单里也能切换。</source>
+            <translation>Глобальные клавиши и действия мыши приостанавливаются на время игры и возобновляются, когда она уходит с переднего плана. Опция есть и в меню строки меню.</translation>
+        </message>
+        <message>
+            <source>系统权限</source>
+            <translation>Разрешения системы</translation>
+        </message>
+        <message>
+            <source>截图和录屏需要录屏权限，鼠标手势和自动粘贴需要辅助功能。现在不开也可以，之后能在设置里打开。</source>
+            <translation>Для снимков и записи нужна запись экрана, для жестов мыши и вставки — универсальный доступ. Включить можно и позже в настройках.</translation>
+        </message>
+        <message>
+            <source>录屏开关打开后，重新打开截图吧才生效。</source>
+            <translation>Запись экрана заработает после повторного открытия jietuba.</translation>
+        </message>
+        <message>
+            <source>重新打开截图吧</source>
+            <translation>Открыть jietuba заново</translation>
+        </message>
+        <message>
+            <source>无法重新打开。请退出截图吧后再打开。</source>
+            <translation>Не удалось открыть заново. Завершите jietuba и откройте снова.</translation>
+        </message>
+</context>
     <!-- ========== GIF Record Toolbar ========== -->
     <context>
         <name>GifRecordToolbar</name>
@@ -5655,18 +5621,6 @@ This action cannot be undone.</source>
             <translation>Повторить</translation>
         </message>
         <message>
-            <source>优先使用硬件编码（不可用时使用系统软件编码）</source>
-            <translation>Использовать аппаратное кодирование, если оно доступно. Иначе кодирует система.</translation>
-        </message>
-        <message>
-            <source>帧率</source>
-            <translation>Частота кадров</translation>
-        </message>
-        <message>
-            <source>帧率（1–60）</source>
-            <translation>Частота кадров (1–60)</translation>
-        </message>
-        <message>
             <source>录制格式</source>
             <translation>Формат записи</translation>
         </message>
@@ -5679,14 +5633,6 @@ This action cannot be undone.</source>
             <translation>Записывать курсор</translation>
         </message>
         <message>
-            <source>码率是目标值，实际大小随画面变化。较低码率减少文件大小和细节。系统声音不包含麦克风。</source>
-            <translation>Задан целевой битрейт. Размер файла зависит от изображения. Чем ниже битрейт, тем меньше файл и деталей. Микрофон в звук системы не входит.</translation>
-        </message>
-        <message>
-            <source>自定义</source>
-            <translation>Свой вариант</translation>
-        </message>
-        <message>
             <source>自定义帧率</source>
             <translation>Своя частота кадров</translation>
         </message>
@@ -5695,12 +5641,32 @@ This action cannot be undone.</source>
             <translation>Своя частота…</translation>
         </message>
         <message>
-            <source>视频码率</source>
-            <translation>Битрейт видео</translation>
+            <source>画质</source>
+            <translation>Качество</translation>
         </message>
         <message>
-            <source>视频设置</source>
-            <translation>Настройки видео</translation>
+            <source>标准画质</source>
+            <translation>Стандартное</translation>
+        </message>
+        <message>
+            <source>高画质</source>
+            <translation>Высокое</translation>
+        </message>
+        <message>
+            <source>最高画质</source>
+            <translation>Максимальное</translation>
+        </message>
+        <message>
+            <source>自定义码率</source>
+            <translation>Другой битрейт</translation>
+        </message>
+        <message>
+            <source>自定义码率…</source>
+            <translation>Другой битрейт…</translation>
+        </message>
+        <message>
+            <source>{size} MB/分</source>
+            <translation>{size} МБ/мин</translation>
         </message>
         <message>
             <source>录制延迟</source>
@@ -5713,10 +5679,6 @@ This action cannot be undone.</source>
         <message>
             <source>{seconds} 秒</source>
             <translation>{seconds} с</translation>
-        </message>
-        <message>
-            <source>系统声音不包含麦克风</source>
-            <translation>Звук системы не включает микрофон.</translation>
         </message>
         <message>
             <source>视频已保存</source>
@@ -5742,6 +5704,98 @@ This action cannot be undone.</source>
             <source>已复制</source>
             <translation>Скопировано</translation>
         </message>
+        <message>
+            <source>正在保存…</source>
+            <translation>Сохранение…</translation>
+        </message>
+        <message>
+            <source>正在准备…</source>
+            <translation>Подготовка…</translation>
+        </message>
+        <message>
+            <source>正在恢复…</source>
+            <translation>Возобновление…</translation>
+        </message>
+        <message>
+            <source>正在暂停…</source>
+            <translation>Пауза…</translation>
+        </message>
+        <message>
+            <source>倒计时 {seconds}</source>
+            <translation>Запись через {seconds} с</translation>
+        </message>
+        <message>
+            <source>录制麦克风</source>
+            <translation>Запись с микрофона</translation>
+        </message>
+        <message>
+            <source>不录麦克风</source>
+            <translation>Без микрофона</translation>
+        </message>
+        <message>
+            <source>跟随系统默认</source>
+            <translation>По умолчанию в системе</translation>
+        </message>
+        <message>
+            <source>音量</source>
+            <translation>Громкость</translation>
+        </message>
+        <message>
+            <source>麦克风已断开</source>
+            <translation>Микрофон отключён</translation>
+        </message>
+        <message>
+            <source>管理员程序里的按键录不到</source>
+            <translation>Клавиши в программах администратора не записываются</translation>
+        </message>
+        <message>
+            <source>录完以管理员身份重新打开本程序，就能录到</source>
+            <translation>После записи откройте программу от имени администратора, и они будут записываться</translation>
+        </message>
+        <message>
+            <source>录完可到设置里开启「{autostart}」下的「{admin}」</source>
+            <translation>После записи включите в настройках «{admin}» под пунктом «{autostart}»</translation>
+        </message>
+        <message>
+            <source>麦克风无法使用</source>
+            <translation>Микрофон недоступен</translation>
+        </message>
+        <message>
+            <source>摄像头</source>
+            <translation>Камера</translation>
+        </message>
+        <message>
+            <source>不显示摄像头</source>
+            <translation>Без камеры</translation>
+        </message>
+        <message>
+            <source>没有找到摄像头</source>
+            <translation>Камера не найдена</translation>
+        </message>
+        <message>
+            <source>按键显示</source>
+            <translation>Показ клавиш</translation>
+        </message>
+        <message>
+            <source>不显示按键</source>
+            <translation>Без клавиш</translation>
+        </message>
+        <message>
+            <source>只显示快捷键</source>
+            <translation>Только сочетания клавиш</translation>
+        </message>
+        <message>
+            <source>显示全部按键，包括输入的文字</source>
+            <translation>Все клавиши, включая набранный текст</translation>
+        </message>
+        <message>
+            <source>圆形</source>
+            <translation>Круг</translation>
+        </message>
+        <message>
+            <source>镜像</source>
+            <translation>Зеркально</translation>
+        </message>
     </context>
     <!-- ========== GIF Playback Toolbar ========== -->
     <context>
@@ -5763,16 +5817,64 @@ This action cannot be undone.</source>
             <translation>В буфер обмена</translation>
         </message>
         <message>
-            <source>另存为</source>
-            <translation>Сохранить как</translation>
-        </message>
-        <message>
             <source>关闭</source>
             <translation>Закрыть</translation>
         </message>
         <message>
             <source>显示鼠标光标</source>
             <translation>Показывать курсор</translation>
+        </message>
+        <message>
+            <source>关闭声音</source>
+            <translation>Выключить звук</translation>
+        </message>
+        <message>
+            <source>打开声音</source>
+            <translation>Включить звук</translation>
+        </message>
+        <message>
+            <source>视频没有声音</source>
+            <translation>В видео нет звука</translation>
+        </message>
+        <message>
+            <source>显示点击效果</source>
+            <translation>Показывать щелчки</translation>
+        </message>
+        <message>
+            <source>录制时没有点击</source>
+            <translation>Во время записи не было щелчков</translation>
+        </message>
+        <message>
+            <source>按键显示</source>
+            <translation>Показ клавиш</translation>
+        </message>
+        <message>
+            <source>没有录到按键</source>
+            <translation>Нажатий клавиш не записано</translation>
+        </message>
+        <message>
+            <source>不显示按键</source>
+            <translation>Без клавиш</translation>
+        </message>
+        <message>
+            <source>显示在下方</source>
+            <translation>Внизу</translation>
+        </message>
+        <message>
+            <source>显示在上方</source>
+            <translation>Вверху</translation>
+        </message>
+        <message>
+            <source>打开文件夹</source>
+            <translation>Открыть папку</translation>
+        </message>
+        <message>
+            <source>保存</source>
+            <translation>Сохранить</translation>
+        </message>
+        <message>
+            <source>取消保存</source>
+            <translation>Отменить сохранение</translation>
         </message>
     </context>
     <!-- ========== Selection Info Panel ========== -->
@@ -5924,6 +6026,10 @@ This action cannot be undone.</source>
         <message>
             <source>Downloads new versions in the background and installs them the next time the program starts.</source>
             <translation>Скачивает обновления в фоне и устанавливает их при следующем запуске.</translation>
+        </message>
+        <message>
+            <source>Checks for new versions in the background and tells you when one is available.</source>
+            <translation>Проверяет обновления в фоне и сообщает о новой версии.</translation>
         </message>
         <message>
             <source>Show Magnifier</source>
@@ -6088,13 +6194,44 @@ SOFTWARE.</translation>
         <!-- Missing from EN only -->
         <!-- Changed strings (new code versions) -->
         <message>
-            <source>Save Format</source>
-            <translation>Формат сохранения</translation>
-        </message>
-        <message>
             <source>OCR</source>
             <translation>OCR</translation>
         </message>
+    </context>
+    <context>
+    <name>DeleteGroupDialog</name>
+    <message>
+        <source>Are you sure you want to delete "{name}"?</source>
+        <translation>Удалить «{name}»?</translation>
+    </message>
+    <message>
+        <source>Items in the group will be moved back to clipboard history.</source>
+        <translation>Элементы группы вернутся в историю буфера обмена.</translation>
+    </message>
+    <message>
+        <source>Move its items ({n}) to:</source>
+        <translation>Переместить её элементы ({n}) в:</translation>
+    </message>
+    <message>
+        <source>The history keeps {n} items at most; older ones in this group will be deleted.</source>
+        <translation>В истории хранится не более {n} элементов; более старые элементы этой группы будут удалены.</translation>
+    </message>
+    <message>
+        <source>Confirm Delete</source>
+        <translation>Удалить?</translation>
+    </message>
+    <message>
+        <source>Clipboard History</source>
+        <translation>Историю буфера</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Удалить</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
     </context>
     <context>
         <name>GroupBar</name>
@@ -6129,18 +6266,6 @@ SOFTWARE.</translation>
         <message>
             <source>Delete Group</source>
             <translation>Удалить группу</translation>
-        </message>
-        <message>
-            <source>Confirm Delete</source>
-            <translation>Удалить?</translation>
-        </message>
-        <message>
-            <source>Are you sure you want to delete this group?</source>
-            <translation>Удалить группу?</translation>
-        </message>
-        <message>
-            <source>Items in the group will be moved back to clipboard history.</source>
-            <translation>Элементы группы вернутся в историю буфера обмена.</translation>
         </message>
         <message>
             <source>Are you sure you want to delete this group?
@@ -6205,6 +6330,10 @@ Items in the group will be moved back to clipboard history.</source>
         <message>
             <source>Please choose a folder outside the current clipboard images folder.</source>
             <translation>Выберите папку за пределами текущей папки изображений буфера обмена.</translation>
+        </message>
+        <message>
+            <source>The selected folder already has an images folder with other files in it. Please choose another folder.</source>
+            <translation>В выбранной папке уже есть папка images с другими файлами. Выберите другую папку.</translation>
         </message>
         <message>
             <source>Existing Clipboard Data</source>
@@ -6289,10 +6418,6 @@ Replace: move the current data there; the data already in that folder will be de
             <translation>Тема интерфейса</translation>
         </message>
         <message>
-            <source>Choose a display mode.</source>
-            <translation>Выберите режим отображения.</translation>
-        </message>
-        <message>
             <source>Toolbar &amp; Panel Scale</source>
             <translation>Масштаб панелей</translation>
         </message>
@@ -6313,10 +6438,6 @@ Replace: move the current data there; the data already in that folder will be de
             <translation>Ширина рамки выделения</translation>
         </message>
         <message>
-            <source>Thickness of the selection outline.</source>
-            <translation>Толщина обводки выделения.</translation>
-        </message>
-        <message>
             <source>Selection Handles</source>
             <translation>Маркеры выделения</translation>
         </message>
@@ -6327,10 +6448,6 @@ Replace: move the current data there; the data already in that folder will be de
         <message>
             <source>Selection Handle Size</source>
             <translation>Размер маркеров</translation>
-        </message>
-        <message>
-            <source>Size of the selection handles.</source>
-            <translation>Размер маркеров выделения.</translation>
         </message>
         <message>
             <source>8 handles</source>
@@ -6785,6 +6902,10 @@ Replace: move the current data there; the data already in that folder will be de
             <translation>Сочетание зарезервировано Windows.</translation>
         </message>
         <message>
+            <source>macOS uses this shortcut. Turn it off in System Settings &gt; Keyboard &gt; Keyboard Shortcuts to use it here.</source>
+            <translation>Это сочетание занято macOS. Отключите его: Системные настройки &gt; Клавиатура &gt; Сочетания клавиш.</translation>
+        </message>
+        <message>
             <source>This key can't be used as a global hotkey.</source>
             <translation>Эту клавишу нельзя назначить как глобальную.</translation>
         </message>
@@ -7063,10 +7184,6 @@ Replace: move the current data there; the data already in that folder will be de
             <translation>Не удалось склеить снимки</translation>
         </message>
         <message>
-            <source>Long Screenshot</source>
-            <translation>Снимок с прокруткой</translation>
-        </message>
-        <message>
             <source>Vertical</source>
             <translation>Вертикально</translation>
         </message>
@@ -7132,16 +7249,20 @@ Make sure gifrecorder is installed correctly.</source>
             <source>GIF animation (*.gif)</source>
             <translation>Анимация GIF (*.gif)</translation>
         </message>
+        <message>
+            <source>Save WebP</source>
+            <translation>Сохранить WebP</translation>
+        </message>
+        <message>
+            <source>WebP animation (*.webp)</source>
+            <translation>Анимация WebP (*.webp)</translation>
+        </message>
     </context>
     <context>
         <name>SettingsDialog</name>
         <message>
             <source>Color Picker</source>
             <translation>Пипетка</translation>
-        </message>
-        <message>
-            <source>Used when choosing a custom color.</source>
-            <translation>Используется при ручном выборе цвета.</translation>
         </message>
         <message>
             <source>Modern</source>
@@ -7220,6 +7341,10 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Обновить и перезапустить</translation>
         </message>
         <message>
+            <source>Open Download Page</source>
+            <translation>Открыть страницу загрузки</translation>
+        </message>
+        <message>
             <source>Cancel</source>
             <translation>Отмена</translation>
         </message>
@@ -7274,10 +7399,6 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Другое обновление или восстановление уже запущено.</translation>
         </message>
         <message>
-            <source>An earlier update was not finished. Recover it from the .jietuba-update folder first.</source>
-            <translation>Предыдущее обновление не завершено. Сначала выполните восстановление из папки .jietuba-update.</translation>
-        </message>
-        <message>
             <source>The application did not close or its file is in use. Close it and try again.</source>
             <translation>Приложение ещё открыто или его файл занят. Закройте приложение и попробуйте снова.</translation>
         </message>
@@ -7301,6 +7422,10 @@ Make sure gifrecorder is installed correctly.</source>
             <source>The updater stopped with an error (%1).</source>
             <translation>Программа обновления завершилась с ошибкой (%1).</translation>
         </message>
+        <message>
+            <source>The download helper is missing from the app. Reinstall jietuba.</source>
+            <translation>В программе нет компонента загрузки. Переустановите jietuba.</translation>
+        </message>
     </context>
     <context>
         <name>GifRecordWindow</name>
@@ -7311,26 +7436,6 @@ Make sure gifrecorder is installed correctly.</source>
         <message>
             <source>保存 MP4 视频</source>
             <translation>Сохранить MP4-видео</translation>
-        </message>
-        <message>
-            <source>无法释放之前的录制会话，请稍后重试。</source>
-            <translation>Не удалось завершить предыдущий сеанс записи. Попробуйте позже.</translation>
-        </message>
-        <message>
-            <source>正在保存…</source>
-            <translation>Сохранение…</translation>
-        </message>
-        <message>
-            <source>正在准备…</source>
-            <translation>Подготовка…</translation>
-        </message>
-        <message>
-            <source>正在恢复…</source>
-            <translation>Возобновление…</translation>
-        </message>
-        <message>
-            <source>正在暂停…</source>
-            <translation>Пауза…</translation>
         </message>
         <message>
             <source>目标文件已存在，请选择新的文件名。</source>
@@ -7349,16 +7454,79 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Ошибка записи видео</translation>
         </message>
         <message>
-            <source>倒计时 {seconds}</source>
-            <translation>Запись через {seconds} с</translation>
-        </message>
-        <message>
             <source>视频文件不存在，可能已被移动或删除。</source>
             <translation>Видеофайл не найден. Возможно, его переместили или удалили.</translation>
         </message>
         <message>
+            <source>视频保存失败</source>
+            <translation>Не удалось сохранить видео</translation>
+        </message>
+        <message>
+            <source>无法保存修改后的视频，原来的视频没有改动。</source>
+            <translation>Не удалось сохранить изменённое видео. Исходное видео не изменено.</translation>
+        </message>
+        <message>
+            <source>不保留这段录像？</source>
+            <translation>Не сохранять эту запись?</translation>
+        </message>
+        <message>
+            <source>录像会移到回收站。</source>
+            <translation>Запись будет перемещена в корзину.</translation>
+        </message>
+        <message>
+            <source>丢弃后无法找回。</source>
+            <translation>Восстановить её будет нельзя.</translation>
+        </message>
+        <message>
+            <source>无法保存到所选位置，请换个位置再试。</source>
+            <translation>Не удалось сохранить в выбранном месте. Выберите другое.</translation>
+        </message>
+        <message>
             <source>无法打开，请检查默认播放器或文件管理器。</source>
             <translation>Не удалось открыть файл или папку. Проверьте проигрыватель или файловый менеджер по умолчанию.</translation>
+        </message>
+        <message>
+            <source>麦克风断开过</source>
+            <translation>Микрофон отключался</translation>
+        </message>
+        <message>
+            <source>录制中麦克风断开过，有 {seconds} 秒没录到。</source>
+            <translation>Во время записи микрофон отключался: {seconds} с не записано.</translation>
+        </message>
+        <message>
+            <source>摄像头无法使用</source>
+            <translation>Камера недоступна</translation>
+        </message>
+        <message>
+            <source>录制已自动停止</source>
+            <translation>Запись остановлена</translation>
+        </message>
+        <message>
+            <source>存放临时文件的磁盘空间不足，已录好的部分都还在。</source>
+            <translation>На диске для временных файлов мало места. Всё записанное сохранено.</translation>
+        </message>
+        <message>
+            <source>临时文件写不进磁盘，已录好的部分都还在。</source>
+            <translation>Не удалось записать временный файл. Всё записанное сохранено.</translation>
+        </message>
+        <message>
+            <source>磁盘写入太慢，跟不上录制，已录好的部分都还在。</source>
+            <translation>Диск не успевает за записью. Всё записанное сохранено.</translation>
+        </message>
+        <message>
+            <source>摄像头断开过</source>
+            <translation>Камера отключалась</translation>
+        </message>
+        <message>
+            <source>录制中摄像头断开了，之后的画面里没有摄像头。</source>
+            <translation>Камера отключилась во время записи, дальше в записи её нет.</translation>
+        </message>
+    </context>
+    <context>
+        <name>RecordingSession</name>
+        <message>
+            <source>无法释放之前的录制会话，请稍后重试。</source>
+            <translation>Не удалось завершить предыдущий сеанс записи. Попробуйте позже.</translation>
         </message>
     </context>
     <context>
@@ -7420,24 +7588,16 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Запись не завершилась перед выходом.</translation>
         </message>
         <message>
-            <source>找不到可用的播放设备，请连接音箱或耳机，或在视频设置中关闭系统声音后重试。</source>
-            <translation>Нет устройства воспроизведения. Подключите колонки или наушники либо отключите звук системы в настройках видео и повторите попытку.</translation>
-        </message>
-        <message>
             <source>当前播放设备的音频格式不受支持，请在 Windows 声音设置中选择立体声格式，或关闭系统声音后重试。</source>
             <translation>Формат звука не поддерживается. Выберите стерео в настройках звука Windows либо отключите звук системы и повторите попытку.</translation>
         </message>
         <message>
-            <source>系统声音录制失败，请检查播放设备，或在视频设置中关闭系统声音后重试。</source>
-            <translation>Не удалось записать звук системы. Проверьте устройство вывода либо отключите звук системы в настройках видео и повторите попытку.</translation>
+            <source>系统声音录制失败，请检查播放设备，或关闭系统声音后重试。</source>
+            <translation>Не удалось записать звук системы. Проверьте устройство вывода либо отключите звук системы и повторите попытку.</translation>
         </message>
         <message>
-            <source>播放设备的声音时间戳异常，录制已停止。请重新连接设备，或关闭系统声音后重试。</source>
-            <translation>Запись остановлена из-за сбоя синхронизации звука. Переподключите устройство либо отключите звук системы и повторите попытку.</translation>
-        </message>
-        <message>
-            <source>视频编码失败，请尝试降低分辨率或帧率，或在视频设置中关闭硬件编码后重试。</source>
-            <translation>Не удалось закодировать видео. Уменьшите разрешение или частоту кадров либо отключите аппаратное кодирование и повторите попытку.</translation>
+            <source>视频编码失败，请尝试降低分辨率或帧率，或在设置里关闭硬件编码后重试。</source>
+            <translation>Не удалось закодировать видео. Уменьшите разрешение или частоту кадров либо отключите аппаратное кодирование в настройках и повторите попытку.</translation>
         </message>
         <message>
             <source>无法采集录制区域，请检查屏幕连接和选区后重试。</source>
@@ -7452,8 +7612,8 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Мало места. Освободите его или выберите другой диск и повторите попытку.</translation>
         </message>
         <message>
-            <source>录制参数或区域无效，请重新调整选区和视频设置。</source>
-            <translation>Параметры или область записи недопустимы. Измените выделение и настройки видео.</translation>
+            <source>录制参数或区域无效，请重新调整选区、帧率和画质。</source>
+            <translation>Параметры или область записи недопустимы. Измените выделение, частоту кадров или качество.</translation>
         </message>
         <message>
             <source>视频录制失败，请重试。若问题持续，请查看日志中的详细错误。</source>
@@ -7462,6 +7622,42 @@ Make sure gifrecorder is installed correctly.</source>
         <message>
             <source>暂停或恢复录制超时，录制已停止，视频未确认保存成功。</source>
             <translation>Команда паузы или продолжения не выполнена вовремя. Запись остановлена, сохранение видео не подтверждено.</translation>
+        </message>
+        <message>
+            <source>找不到麦克风，请连接麦克风或改选其他麦克风后重试。</source>
+            <translation>Микрофон не найден. Подключите его или выберите другой и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>Windows 不允许使用麦克风。请打开 Windows 设置的「隐私和安全性 &gt; 麦克风」，允许桌面应用访问麦克风后重试。</source>
+            <translation>Windows не разрешает доступ к микрофону. В параметрах Windows откройте «Конфиденциальность и защита &gt; Микрофон», разрешите доступ классическим приложениям и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>macOS 不允许 jietuba 使用麦克风。请在系统设置里打开「隐私与安全性 &gt; 麦克风」，打开 jietuba 的开关后重试。</source>
+            <translation>macOS не разрешает jietuba использовать микрофон. В Системных настройках откройте «Конфиденциальность и безопасность &gt; Микрофон», включите jietuba и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>麦克风正被其他程序独占，请关闭那个程序后重试。</source>
+            <translation>Микрофон занят другой программой. Закройте её и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>无法打开麦克风，请重新连接或改选其他麦克风后重试。</source>
+            <translation>Не удалось открыть микрофон. Переподключите его или выберите другой и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>找不到摄像头，请重新连接或改选其他摄像头后重试。</source>
+            <translation>Камера не найдена. Подключите её заново или выберите другую и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>Windows 不允许使用摄像头。请打开 Windows 设置的「隐私和安全性 &gt; 相机」，允许桌面应用访问相机后重试。</source>
+            <translation>Windows не разрешает использовать камеру. В параметрах Windows откройте «Конфиденциальность и защита &gt; Камера», разрешите доступ классическим приложениям и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>摄像头正被其他程序使用，请关闭那个程序后重试。</source>
+            <translation>Камеру использует другая программа. Закройте её и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>无法打开摄像头，请重新连接或改选其他摄像头后重试。</source>
+            <translation>Не удалось открыть камеру. Подключите её заново или выберите другую и повторите попытку.</translation>
         </message>
     </context>
     <context>
@@ -7948,6 +8144,10 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Модели хранятся в папке models рядом с программой. Для распознавания формул используется Pix2Text независимо от выбранного движка OCR.</translation>
         </message>
         <message>
+            <source>Models are stored in the jietuba data folder. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
+            <translation>Модели хранятся в папке данных jietuba. Для распознавания формул используется Pix2Text независимо от выбранного движка OCR.</translation>
+        </message>
+        <message>
             <source>Name</source>
             <translation>Название</translation>
         </message>
@@ -8060,8 +8260,8 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Распознавание формул</translation>
         </message>
         <message>
-            <source>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</source>
-            <translation>Поместите onnxruntime.dll версии 1.24 или новее в папку models.</translation>
+            <source>Missing: put %1 (version 1.24 or later) in the models folder.</source>
+            <translation>Поместите %1 версии 1.24 или новее в папку models.</translation>
         </message>
     </context>
     <context>
@@ -8094,60 +8294,28 @@ Make sure gifrecorder is installed correctly.</source>
     <context>
         <name>SettingsDialog</name>
         <message>
-            <source>Save Dialog</source>
-            <translation>Окно сохранения</translation>
-        </message>
-        <message>
-            <source>Used when saving a screenshot, a pin or a clipboard image.</source>
-            <translation>Используется при сохранении снимка экрана, закреплённого изображения или изображения буфера обмена.</translation>
-        </message>
-        <message>
             <source>PNG Compression</source>
             <translation>Сжатие PNG</translation>
-        </message>
-        <message>
-            <source>A higher level makes smaller PNG files and saves more slowly.</source>
-            <translation>Чем выше степень сжатия, тем меньше файл и дольше сохранение.</translation>
-        </message>
-        <message>
-            <source>Low (Faster)</source>
-            <translation>Низкое</translation>
-        </message>
-        <message>
-            <source>High (Smaller)</source>
-            <translation>Высокое</translation>
         </message>
         <message>
             <source>PDF Page Size</source>
             <translation>Размер страницы PDF</translation>
         </message>
         <message>
-            <source>A4 shrinks a wide image to fit and splits a long screenshot over several pages.</source>
-            <translation>В формате A4 широкие изображения подгоняются по ширине, а снимки с прокруткой делятся на страницы.</translation>
-        </message>
-        <message>
-            <source>A4 Portrait</source>
-            <translation>A4 (книжная)</translation>
-        </message>
-        <message>
-            <source>A4 Landscape</source>
-            <translation>A4 (альбомная)</translation>
-        </message>
-        <message>
             <source>Image Quality</source>
             <translation>Качество изображения</translation>
         </message>
         <message>
-            <source>Only affects JPG and WebP, in saves that do not open the save dialog.</source>
-            <translation>Только для JPG и WebP, в случаях сохранения без открытия диалога сохранения.</translation>
-        </message>
-        <message>
             <source>Modern (with preview)</source>
-            <translation>Современный (с предпросмотром)</translation>
+            <translation>Новое (с просмотром)</translation>
         </message>
         <message>
             <source>Classic (system dialog)</source>
-            <translation>Классический (системный диалог)</translation>
+            <translation>Системное (Windows)</translation>
+        </message>
+        <message>
+            <source>Classic (macOS dialog)</source>
+            <translation>Системное (macOS)</translation>
         </message>
     </context>
     <context>
@@ -8167,6 +8335,10 @@ Make sure gifrecorder is installed correctly.</source>
         <message>
             <source>Compare</source>
             <translation>Сравнить</translation>
+        </message>
+        <message>
+            <source>The saved image is the same as the original</source>
+            <translation>Сохранённое изображение совпадает с оригиналом</translation>
         </message>
         <message>
             <source>Estimating...</source>
@@ -8249,10 +8421,6 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Формат %1 сохраняет без потерь. Качество менять нельзя.</translation>
         </message>
         <message>
-            <source>PDF has no quality setting.</source>
-            <translation>Для PDF нет настройки качества.</translation>
-        </message>
-        <message>
             <source>This format cannot hold an image of this size.</source>
             <translation>Изображение слишком большое для этого формата.</translation>
         </message>
@@ -8281,8 +8449,8 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Использовать окно сохранения Windows</translation>
         </message>
         <message>
-            <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Screenshot &gt; Save Dialog.</source>
-            <translation>Использовать окно Windows для сохранения изображений? Это можно изменить в разделе «Настройки → Снимок экрана → Окно сохранения».</translation>
+            <source>Use the system Save As dialog for this and every later image save? You can change this back in Settings &gt; Saving &gt; Save Window Style.</source>
+            <translation>Использовать окно Windows для сохранения изображений? Это можно изменить в разделе «Настройки → Сохранение → Вид окна сохранения».</translation>
         </message>
         <message>
             <source>Use classic dialog</source>
@@ -8368,6 +8536,18 @@ Replace it?</source>
             <source>The name "%1" is already used by path "%2". Do you want to set a new name for the current path?</source>
             <translation>Имя «%1» уже занято папкой «%2». Задать для текущей папки другое имя?</translation>
         </message>
+        <message><source>PNG Compression</source><translation>Сжатие PNG</translation></message>
+        <message><source>PDF Page Size</source><translation>Размер страницы PDF</translation></message>
+        <message><source>Low (Faster)</source><translation>Низкое</translation></message>
+        <message><source>Medium</source><translation>Среднее</translation></message>
+        <message><source>High (Smaller)</source><translation>Высокое</translation></message>
+        <message><source>Image Size</source><translation>Размер изображения</translation></message>
+        <message><source>A4 Portrait</source><translation>A4 (книжная)</translation></message>
+        <message><source>A4 Landscape</source><translation>A4 (альбомная)</translation></message>
+        <message>
+            <source>This name is reserved.</source>
+            <translation>Это имя зарезервировано.</translation>
+        </message>
     </context>
     <context>
         <name>ClipboardWindow</name>
@@ -8397,10 +8577,6 @@ Replace it?</source>
         <message>
             <source>Last Position</source>
             <translation>Последнее положение</translation>
-        </message>
-        <message>
-            <source>Where the clipboard window appears when it opens</source>
-            <translation>Где открывается окно буфера обмена.</translation>
         </message>
     </context>
     <!-- ========== Read Aloud Settings ========== -->
@@ -8437,6 +8613,10 @@ Replace it?</source>
         <message>
             <source>Install voices for more languages in Windows Settings.</source>
             <translation>Установите голоса для других языков в настройках Windows.</translation>
+        </message>
+        <message>
+            <source>Install voices for more languages in System Settings.</source>
+            <translation>Установите голоса для других языков в Системных настройках.</translation>
         </message>
         <message>
             <source>Open Settings</source>
@@ -8476,85 +8656,6 @@ Replace it?</source>
         <message>
             <source>Annotation Tools</source>
             <translation>Аннотации</translation>
-        </message>
-    </context>
-    <context>
-        <name>FileNameDialog</name>
-        <message>
-            <source>File Name Settings</source>
-            <translation>Имена файлов</translation>
-        </message>
-        <message>
-            <source>Edit ordinary text directly, such as the name of a long screenshot. Use {time} for date and time, {ms} for milliseconds, and {direction} for long screenshot direction. Extensions are added automatically.</source>
-            <translation>Текст имени можно менять. {time} подставляет дату и время, {ms} — миллисекунды, {direction} — направление прокрутки. Расширение добавляется автоматически.</translation>
-        </message>
-        <message>
-            <source>Screenshot</source>
-            <translation>Снимок экрана</translation>
-        </message>
-        <message>
-            <source>Pinned Image</source>
-            <translation>Закреплённое изображение</translation>
-        </message>
-        <message>
-            <source>Long Screenshot</source>
-            <translation>Снимок с прокруткой</translation>
-        </message>
-        <message>
-            <source>GIF</source>
-            <translation>GIF</translation>
-        </message>
-        <message>
-            <source>MP4</source>
-            <translation>MP4</translation>
-        </message>
-        <message>
-            <source>Original Suffix</source>
-            <translation>Исходное расширение</translation>
-        </message>
-        <message>
-            <source>Restore defaults</source>
-            <translation>Сбросить настройки</translation>
-        </message>
-        <message>
-            <source>OK</source>
-            <translation>ОК</translation>
-        </message>
-        <message>
-            <source>Cancel</source>
-            <translation>Отмена</translation>
-        </message>
-        <message>
-            <source>Preview: %1</source>
-            <translation>Предпросмотр: %1</translation>
-        </message>
-        <message>
-            <source>Enter a file name rule.</source>
-            <translation>Введите шаблон имени файла.</translation>
-        </message>
-        <message>
-            <source>The file name rule is too long (maximum 120 characters).</source>
-            <translation>Шаблон имени слишком длинный (максимум 120 знаков).</translation>
-        </message>
-        <message>
-            <source>File names cannot contain forbidden characters or end with a dot or space.</source>
-            <translation>Имя файла не может содержать запрещённые символы или заканчиваться точкой или пробелом.</translation>
-        </message>
-        <message>
-            <source>Unknown placeholder in the file name rule.</source>
-            <translation>Неизвестная подстановка в шаблоне имени файла.</translation>
-        </message>
-        <message>
-            <source>This file name is reserved by Windows.</source>
-            <translation>Это имя файла зарезервировано Windows.</translation>
-        </message>
-        <message>
-            <source>The generated file name is too long (maximum 120 characters).</source>
-            <translation>Получившееся имя слишком длинное (максимум 120 знаков).</translation>
-        </message>
-        <message>
-            <source>Leave out the file extension; it is added automatically.</source>
-            <translation>Расширение добавляется автоматически.</translation>
         </message>
     </context>
     <context>
@@ -8796,6 +8897,10 @@ Replace it?</source>
             <translation>Загружено. Ссылка скопирована.</translation>
         </message>
         <message>
+            <source>The image was copied to the clipboard.</source>
+            <translation>Изображение скопировано в буфер обмена.</translation>
+        </message>
+        <message>
             <source>Upload</source>
             <translation>Загрузить</translation>
         </message>
@@ -8974,10 +9079,6 @@ Replace it?</source>
             <translation>Хранилище</translation>
         </message>
         <message>
-            <source>The target the upload buttons and the upload shortcut send to.</source>
-            <translation>Куда по умолчанию загружаются файлы по кнопке или горячей клавише.</translation>
-        </message>
-        <message>
             <source>Upload Targets</source>
             <translation>Хранилища</translation>
         </message>
@@ -9052,6 +9153,10 @@ Replace it?</source>
         <message>
             <source>Set by your organization's policy and cannot be changed here.</source>
             <translation>Параметр задан политикой организации. Изменить его здесь нельзя.</translation>
+        </message>
+        <message>
+            <source>Waiting for your approval. Allow jietuba in System Settings &gt; General &gt; Login Items.</source>
+            <translation>Требуется ваше разрешение. Разрешите jietuba в разделе «Системные настройки &gt; Основные &gt; Объекты входа».</translation>
         </message>
     </context>
     <context>
@@ -9398,6 +9503,10 @@ Replace it?</source>
             <translation>Копировать</translation>
         </message>
         <message>
+        <source>Save</source>
+        <translation>Сохранить</translation>
+    </message>
+    <message>
             <source>Save...</source>
             <translation>Сохранить…</translation>
         </message>
@@ -9851,6 +9960,114 @@ Replace it?</source>
         <message>
             <source>Choose files...</source>
             <translation>Выбрать файлы...</translation>
+        </message>
+    </context>
+    <context>
+    <name>PermissionGuide</name>
+    <message>
+        <source>jietuba needs it to take screenshots and record the screen.</source>
+        <translation>Нужно jietuba, чтобы делать снимки и записывать экран.</translation>
+    </message>
+    <message>
+        <source>jietuba needs it for mouse shortcuts, to scroll pages and to paste into other programs.</source>
+        <translation>Нужно jietuba для жестов мышью, прокрутки страниц и вставки в другие программы.</translation>
+    </message>
+    <message>
+        <source>%1 Permission Needed</source>
+        <translation>Нужно разрешение «%1»</translation>
+    </message>
+    <message>
+        <source>In System Settings, open Privacy &amp; Security &gt; %1 and turn on jietuba.</source>
+        <translation>В Системных настройках откройте «Конфиденциальность и безопасность &gt; %1» и включите jietuba.</translation>
+    </message>
+    <message>
+        <source>Open System Settings</source>
+        <translation>Открыть настройки</translation>
+    </message>
+    <message>
+        <source>Reopen jietuba</source>
+        <translation>Перезапустить</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>Позже</translation>
+    </message>
+    <message>
+        <source>✓ Allowed</source>
+        <translation>✓ Разрешено</translation>
+    </message>
+    <message>
+        <source>Not allowed yet</source>
+        <translation>Пока не разрешено</translation>
+    </message>
+    <message>
+        <source>Screen recording works after jietuba is opened again.</source>
+        <translation>Запись экрана заработает после перезапуска jietuba.</translation>
+    </message>
+    <message>
+        <source>Could not reopen. Quit jietuba and open it again.</source>
+        <translation>Не удалось перезапустить. Закройте jietuba и откройте снова.</translation>
+    </message>
+    <message>
+        <source>Screen &amp; System Audio Recording</source>
+        <translation>Запись экрана и системного аудио</translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>Универсальный доступ</translation>
+    </message>
+</context>
+
+    <!-- ========== Questions answered for good ========== -->
+    <context>
+        <name>StandardDialog</name>
+        <message>
+            <source>Don't ask again</source>
+            <translation>Больше не спрашивать</translation>
+        </message>
+        <message>
+            <source>Remember my choice</source>
+            <translation>Запомнить выбор</translation>
+        </message>
+    </context>
+
+    <context>
+        <name>PinWindow</name>
+        <message>
+            <source>Copy or Move?</source>
+            <translation>Копировать или переместить?</translation>
+        </message>
+        <message>
+            <source>Put "{name}" into the folder "{folder}".</source>
+            <translation>Поместить «{name}» в папку «{folder}».</translation>
+        </message>
+        <message>
+            <source>Put {count} items into the folder "{folder}".</source>
+            <translation>Поместить элементы ({count}) в папку «{folder}».</translation>
+        </message>
+        <message>
+            <source>Move</source>
+            <translation>Переместить</translation>
+        </message>
+    </context>
+
+    <context>
+        <name>SettingsDialog</name>
+        <message>
+            <source>Confirmations</source>
+            <translation>Подтверждения</translation>
+        </message>
+        <message>
+            <source>Restore Confirmations</source>
+            <translation>Вернуть подтверждения</translation>
+        </message>
+        <message>
+            <source>Ask again wherever "Don't ask again" was ticked.</source>
+            <translation>Снова спрашивать там, где отмечено «Больше не спрашивать».</translation>
+        </message>
+        <message>
+            <source>Restore</source>
+            <translation>Вернуть</translation>
         </message>
     </context>
 </TS>

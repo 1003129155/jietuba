@@ -21,3 +21,11 @@ cargo about generate --locked --manifest-path video_recorder/Cargo.toml -o video
 它的声明在 `ppocr_rust/ONNXRUNTIME-NOTICES.txt`：升级 `ort` 时按 ort-sys 的
 `build/download/dist.txt` 查出 ONNX Runtime 版本，从 microsoft/onnxruntime 对应标签
 取 `LICENSE` 和 `ThirdPartyNotices.txt` 更新。
+
+macOS 包链接的依赖不同（如 `objc2`），单独生成两份，放在 `cpp/resources/macos/licenses/`：
+
+```bash
+cd rust_libs
+cargo about generate --locked --target aarch64-apple-darwin --manifest-path ../cpp/native/Cargo.toml -o ../cpp/resources/macos/licenses/rust-THIRD-PARTY-NOTICES.txt notices-macos.hbs
+cargo about generate --locked --target aarch64-apple-darwin --manifest-path updater/Cargo.toml -o ../cpp/resources/macos/licenses/updater-THIRD-PARTY-NOTICES.txt notices-macos.hbs
+```

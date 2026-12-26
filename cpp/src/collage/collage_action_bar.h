@@ -32,6 +32,8 @@ public:
     QString status_full() const { return status_full_; }
     CaptionLabel *status_label() const { return status_; }
     void set_zoom(double zoom);
+    // 保存前还会打开保存窗口时，按钮文字带省略号。
+    void set_save_asks(bool asks);
     // 已经在标注时不再显示「标注」。
     void set_annotating(bool on);
     // 一行放不下，标注和钉到屏幕只留图标。

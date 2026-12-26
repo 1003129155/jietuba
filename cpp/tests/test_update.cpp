@@ -1,13 +1,14 @@
-#include "core/auto_update.h"
+#include "app/auto_update.h"
 #include "core/package_identity.h"
 #include "core/update_cache.h"
 #include "core/update_checker.h"
-#include "core/update_controller.h"
+#include "app/update_controller.h"
 #include "core/updater_process.h"
 #include "main_app.h"
 #include "settings/tool_settings.h"
 #include "ui/update_dialog.h"
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -18,7 +19,12 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#ifdef Q_OS_WIN
 #include <windows.h>
+#else
+#include <ctime>
+#include <utime.h>
+#endif
 
 using namespace jietuba;
 
@@ -30,6 +36,7 @@ const QString ID = QString(32, '1');
 
 // Back-dates a file or directory past the cache's 7-day limit.
 void make_old(const QString &path) {
+#ifdef Q_OS_WIN
     HANDLE handle = CreateFileW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(path).utf16()), FILE_WRITE_ATTRIBUTES,
                                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
     QVERIFY(handle != INVALID_HANDLE_VALUE);
@@ -39,6 +46,11 @@ void make_old(const QString &path) {
     FILETIME old{value.LowPart, value.HighPart};
     SetFileTime(handle, nullptr, &old, &old);
     CloseHandle(handle);
+#else
+    const time_t old = std::time(nullptr) - 8 * 86400;
+    const utimbuf times{old, old};
+    QCOMPARE(utime(QFile::encodeName(path).constData(), &times), 0);
+#endif
 }
 
 QString directory(const QString &root, const QString &name, const QMap<QString, QByteArray> &files, bool old = false) {
@@ -64,10 +76,12 @@ class FakeRunner : public UpdaterProcess {
 public:
     bool fake_busy = false;
     QList<QPair<QString, QStringList>> calls;
+    int timeout = 0;
     QStringList sent;
     bool busy() const override { return fake_busy; }
-    bool start(const QString &command, const QStringList &arguments, int) override {
+    bool start(const QString &command, const QStringList &arguments, int timeout_ms) override {
         if (fake_busy) return false;
+        timeout = timeout_ms;
         calls.append({command, arguments});
         fake_busy = true;
         return true;
@@ -117,6 +131,7 @@ QByteArray days_ago(int days) { return QDateTime::currentDateTimeUtc().addDays(-
 
 class UpdateTests : public QObject {
     Q_OBJECT
+    QList<QUrl> opened_;
     std::unique_ptr<QTemporaryDir> local_;
     QString cache_;
     FakeHost host_;
@@ -147,6 +162,9 @@ class UpdateTests : public QObject {
         runner_->finish();
     }
 
+public slots:
+    void open_url(const QUrl &url) { opened_ << url; }
+
 private slots:
     void init() {
         local_ = std::make_unique<QTemporaryDir>();
@@ -172,9 +190,13 @@ private slots:
     }
 
     void helpersCannotOpenMissingDllDialogs() {
+#ifndef Q_OS_WIN
+        QSKIP("the error mode that keeps missing-DLL dialogs away is a Windows one");
+#else
         // The helpers below are copied away from the Qt DLLs; one that cannot load them must fail,
         // not leave a system dialog on the user's screen. They inherit this process's error mode.
         QVERIFY(GetErrorMode() & SEM_FAILCRITICALERRORS);
+#endif
     }
 
     void comparableVersionAcceptsCommonReleaseTags_data() {
@@ -234,6 +256,8 @@ private slots:
         qputenv("JIETUBA_FAKE_UPDATER", "check-available");
         const QString record = QDir(local_->path()).filePath("args.txt");
         qputenv("JIETUBA_FAKE_UPDATER_ARGS", QDir::toNativeSeparators(record).toLocal8Bit());
+        // Three tries at GitHub and two pages of the mirror, each up to 30 seconds without an answer.
+        QVERIFY(GitHubReleaseChecker::TIMEOUT_MS > 5 * 30 * 1000);
         GitHubReleaseChecker checker(nullptr, 4321);
         QSignalSpy found(&checker, &GitHubReleaseChecker::release_found);
         QVERIFY(checker.check());
@@ -270,6 +294,8 @@ private slots:
         controller_->start();
         controller_->start();
         QCOMPARE(runner_->calls.size(), 1);
+        // 15 minutes for GitHub and as long again for the mirror.
+        QVERIFY(runner_->timeout > 2 * 15 * 60 * 1000);
         emit runner_->event_received("progress", ID, {{"received", 50}, {"total", 100}});
         QCOMPARE(controller_->dialog->progress->value(), 50);
         downloaded();
@@ -427,7 +453,12 @@ private slots:
         QCOMPARE(stopped.size(), 1);
         QCOMPARE(failed.size(), 1);
         if (scenario == "protocol") QVERIFY(failed.first().first().toString().contains("cancelled"));
+#ifdef Q_OS_WIN
         QVERIFY(!QFileInfo::exists(helper));
+#else
+        // The bundle's own, run where it is.
+        QVERIFY(QFileInfo::exists(helper));
+#endif
     }
 
     void processReportsMissingHelperAndIncompleteExit() {
@@ -470,6 +501,7 @@ private slots:
         UpdaterProcess runner;
         QVERIFY(runner.error_text({{"code", "network"}, {"message", "下载失败"}}).startsWith("Could not download the update"));
         QVERIFY(runner.error_text({{"code", "recovery_failed"}, {"message", "备份损坏"}}).startsWith("The previous version"));
+        for (const char *code : {"signature", "hash"}) QCOMPARE(runner.error_text({{"code", code}, {"message", "签名不对"}}), QString("The downloaded package is invalid."));
         QCOMPARE(runner.error_text({{"code", "mystery"}, {"message", "未知"}}), QString("The updater stopped with an error (mystery)."));
     }
 
@@ -491,6 +523,9 @@ private slots:
     }
 
     void bundledHelperIsCopiedOutForEachRun() {
+#ifndef Q_OS_WIN
+        QSKIP("the bundle's helper runs where it is");
+#endif
         const QString embedded = QDir(local_->path()).filePath("bundle/jietuba_updater.exe");
         QDir().mkpath(QFileInfo(embedded).absolutePath());
         QFile file(embedded);
@@ -727,6 +762,43 @@ private slots:
         QCOMPARE(runner_->calls.size(), 1);
     }
 
+    // Where nothing replaces the program the helper describes the release without a package.
+    void aReleaseWithoutAPackageOffersItsPage() {
+        use_background_controller();
+        ReleaseInfo page = release();
+        page.asset_name.clear();
+        page.url = "https://example.com/releases/tag/99";
+        controller_->present(page);
+        UpdateDialog *dialog = controller_->dialog;
+        QCOMPARE(dialog->action->text(), UpdateDialog::tr("Open Download Page"));
+        QVERIFY(dialog->progress->isHidden() && dialog->status->isHidden());
+        opened_.clear();
+        QDesktopServices::setUrlHandler("https", this, "open_url");
+        dialog->action->click();
+        QDesktopServices::unsetUrlHandler("https");
+        QCOMPARE(opened_, QList<QUrl>{QUrl(page.url)});
+        QVERIFY(!dialog->isVisible());
+        QVERIFY(runner_->calls.isEmpty());
+    }
+
+    void autoUpdaterAnnouncesAReleaseWithoutAPackage() {
+        use_background_controller();
+        use_settings();
+        qputenv("JIETUBA_FAKE_UPDATER", "check-available");
+        qputenv("JIETUBA_FAKE_NO_PACKAGE", "1");
+        qputenv("JIETUBA_FAKE_PUBLISHED", days_ago(3));
+        AutoUpdater updater(config_.get(), controller_);
+        QSignalSpy ready(&updater, &AutoUpdater::update_ready);
+        for (int i = 0; i < 2; ++i) {
+            updater.check_now();
+            QTRY_VERIFY_WITH_TIMEOUT(!updater.checking(), 10000);
+        }
+        qunsetenv("JIETUBA_FAKE_NO_PACKAGE");
+        QCOMPARE(ready.count(), 1);
+        QVERIFY(runner_->calls.isEmpty());
+        QVERIFY(!controller_->dialog);
+    }
+
     void autoUpdaterOffChecksNothingAndStopsItsDownload() {
         use_background_controller();
         use_settings();
@@ -801,11 +873,15 @@ private slots:
         const QString requests = directory(cache_, "requests", {{QString(32, 'c') + ".json", "{}"}, {"user.json", "keep"}}, true);
         const QString recent_stage = directory(cache_, QString(32, 'd'), {{"app.exe", "recent"}});
         const QString backup = directory(QDir(cache_).filePath("../.jietuba-update"), QString(32, 'e'), {{"backup.exe", "backup"}}, true);
+        const QString old_part = QDir(cache_).filePath(QString(64, 'a') + ".part"), recent_part = QDir(cache_).filePath(QString(64, 'b') + ".part");
+        directory(cache_, ".", {{QFileInfo(old_part).fileName(), "old"}, {QFileInfo(recent_part).fileName(), "recent"}});
+        make_old(old_part);
         update_cache::begin_session();
         QVERIFY(!QFileInfo::exists(old_stage) && !QFileInfo::exists(old_helper));
         QVERIFY(!QFileInfo::exists(QDir(requests).filePath(QString(32, 'c') + ".json")));
         QVERIFY(QFileInfo::exists(QDir(requests).filePath("user.json")));
         QVERIFY(QFileInfo::exists(recent_stage) && QFileInfo::exists(backup));
+        QVERIFY(!QFileInfo::exists(old_part) && QFileInfo::exists(recent_part));
     }
 
     void liveApplicationSessionPreventsSweep() {
@@ -858,6 +934,7 @@ private slots:
     }
 
     void cleanupRefusesLinks() {
+#ifdef Q_OS_WIN
         QTemporaryDir outside_root;
         const QString outside = directory(outside_root.path(), QString(32, 'b'), {{"app.exe", "preserve"}});
         const QString link = QDir(cache_).filePath(QString(32, 'a'));
@@ -867,6 +944,15 @@ private slots:
         QVERIFY(QFileInfo::exists(QDir(outside).filePath("app.exe")));
         // Remove only the junction before the temporary folders are deleted recursively.
         QVERIFY(RemoveDirectoryW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(link).utf16())));
+#else
+        QTemporaryDir outside_root;
+        const QString outside = directory(outside_root.path(), QString(32, 'b'), {{"app.exe", "preserve"}});
+        const QString link = QDir(cache_).filePath(QString(32, 'a'));
+        QVERIFY(QFile::link(outside, link));
+        update_cache::remove_directory(link);
+        QVERIFY(QFileInfo::exists(QDir(outside).filePath("app.exe")));
+        QVERIFY(QFile::remove(link));
+#endif
     }
 };
 

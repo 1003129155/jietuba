@@ -1,4 +1,5 @@
 #include "text_recognition/original_image_view.h"
+#include "core/clipboard_utils.h"
 #include "core/i18n.h"
 #include "core/resource_manager.h"
 #include "core/ui_scale.h"
@@ -178,7 +179,12 @@ OriginalImageView::OriginalImageView(const QImage &image, QWidget *parent) : QWi
     connect(zoom_out_button, &QAbstractButton::clicked, this, [this] { zoom_by(1 / BUTTON_STEP, view_->viewport()->rect().center()); });
     connect(zoom_in_button, &QAbstractButton::clicked, this, [this] { zoom_by(BUTTON_STEP, view_->viewport()->rect().center()); });
     connect(fit_button, &QAbstractButton::clicked, this, [this] { set_fit(fit_ == Fit::Window ? Fit::Actual : Fit::Window); });
+#ifdef Q_OS_WIN
     connect(copy_button, &QAbstractButton::clicked, this, [this] { QApplication::clipboard()->setImage(image_); });
+#else
+    // QClipboard leaves the resolution out.
+    connect(copy_button, &QAbstractButton::clicked, this, [this] { copy_image_to_clipboard(image_); });
+#endif
 
     auto *toolbar = new QFrame(this);
     toolbar->setObjectName("originalImageToolbar");

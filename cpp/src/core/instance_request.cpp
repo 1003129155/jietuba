@@ -19,12 +19,17 @@ constexpr int MAX_PATH_LENGTH = 32767;
 }
 
 bool is_pin_path(const QString &path) {
-    if (path.size() < 3 || path.size() > MAX_PATH_LENGTH) return false;
+    if (path.size() > MAX_PATH_LENGTH) return false;
     for (const QChar c : path)
-        if (c == QLatin1Char('"') || c.unicode() < 0x20 || c.unicode() == 0x7F) return false;
+        if (c.unicode() < 0x20 || c.unicode() == 0x7F) return false;
+#ifdef Q_OS_WIN
+    if (path.size() < 3 || path.contains(QLatin1Char('"'))) return false;
     const bool drive = path[0].unicode() < 128 && path[0].isLetter() && path[1] == QLatin1Char(':') && (path[2] == QLatin1Char('\\') || path[2] == QLatin1Char('/'));
     const bool unc = path.startsWith(QLatin1String("\\\\")) && path[2] != QLatin1Char('\\');
     return drive || unc;
+#else
+    return path.startsWith(QLatin1Char('/'));
+#endif
 }
 
 PinArguments parse_pin_arguments(const QStringList &args) {

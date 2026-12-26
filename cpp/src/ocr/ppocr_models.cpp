@@ -11,6 +11,8 @@
 #include <QTemporaryFile>
 #include <QElapsedTimer>
 #include <QPointer>
+#include <algorithm>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 
@@ -28,12 +30,27 @@ QJsonDocument take_json(char *text) {
 
 QString tr_models(const char *text) { return QCoreApplication::translate("ModelUpdaterProcess", text); }
 
+// The catalog's name for this build's ONNX Runtime.
 constexpr const char *ARCH =
-#if defined(_M_ARM64)
+#if !defined(Q_OS_WIN)
+    "macos-arm64";
+#elif defined(_M_ARM64)
     "arm64";
 #else
     "x64";
 #endif
+
+QJsonArray discover(const QString &root) { return take_json(jb_ppocr_models_discover(native_path(root).constData())).array(); }
+
+std::optional<QJsonObject> resolve_in(const QString &root, const QString &model_id) {
+    const auto document = take_json(jb_ppocr_models_resolve(native_path(root).constData(), model_id.toUtf8().constData()));
+    if (!document.isObject()) return std::nullopt;
+    return document.object();
+}
+
+bool formula_in(const QString &root) { return !root.isEmpty() && jb_ppocr_formula_installed(native_path(root).constData()); }
+
+QString formula_id() { return ppocr_models::catalog().value("formula").toObject().value("id").toString(); }
 }
 
 namespace ppocr_models {
@@ -42,34 +59,73 @@ QString &test_root() {
     static QString root;
     return root;
 }
+
+QString &test_bundled_root() {
+    static QString root;
+    return root;
+}
 }
 
-QString models_root() { return test_root().isEmpty() ? QDir(QCoreApplication::applicationDirPath()).filePath("models") : test_root(); }
+QString models_root() {
+    if (!test_root().isEmpty()) return test_root();
+#ifdef Q_OS_WIN
+    return QDir(QCoreApplication::applicationDirPath()).filePath("models");
+#else
+    return QDir(get_app_data_dir()).filePath("models");
+#endif
+}
 
 void set_models_root_for_test(const QString &root) { test_root() = root; }
 
-QString fallback_runtime_path() { return QDir(get_app_data_dir()).filePath(QString("runtime/%1/onnxruntime.dll").arg(ARCH)); }
+QString bundled_models_root() {
+    if (!test_bundled_root().isEmpty()) return test_bundled_root();
+#ifdef Q_OS_WIN
+    return {};
+#else
+    return QDir::cleanPath(QCoreApplication::applicationDirPath() + "/../Resources/models");
+#endif
+}
+
+void set_bundled_models_root_for_test(const QString &root) { test_bundled_root() = root; }
+
+QString fallback_runtime_path() {
+#ifdef Q_OS_WIN
+    return QDir(get_app_data_dir()).filePath(QString("runtime/%1/onnxruntime.dll").arg(ARCH));
+#else
+    return QDir::cleanPath(QCoreApplication::applicationDirPath() + "/../Frameworks/" + RUNTIME_FILE);
+#endif
+}
+
+QString choose_runtime(const QString &own, const QString &shipped, bool shipped_only, const std::function<bool(const QString &)> &usable) {
+    const auto fits = [&](const QString &path) { return QFileInfo::exists(path) && (usable ? usable(path) : ppocr_runtime_supported(path)); };
+    if (shipped_only && QFileInfo::exists(shipped)) return fits(shipped) ? shipped : QString();
+    if (fits(own)) return own;
+    return fits(shipped) ? shipped : QString();
+}
 
 QString supported_runtime_path() {
-    const QString primary = QDir(models_root()).filePath("onnxruntime.dll");
-    if (QFileInfo::exists(primary) && ppocr_runtime_supported(primary)) return primary;
-    const QString fallback = fallback_runtime_path();
-    return QFileInfo::exists(fallback) && ppocr_runtime_supported(fallback) ? fallback : QString();
+    return choose_runtime(QDir(models_root()).filePath(RUNTIME_FILE), fallback_runtime_path(), ON_MAC);
 }
 
 QString runtime_path() {
     const QString path = supported_runtime_path();
-    return path.isEmpty() ? QDir(models_root()).filePath("onnxruntime.dll") : path;
+    if (!path.isEmpty()) return path;
+    // Loaded even when unusable, so that the user's folder is never read in its place.
+    return runtime_downloadable() ? QDir(models_root()).filePath(RUNTIME_FILE) : fallback_runtime_path();
 }
+
+bool runtime_downloadable() { return !ON_MAC || !QFileInfo::exists(fallback_runtime_path()); }
 
 QJsonObject catalog() { return take_json(jb_ppocr_models_catalog()).object(); }
 
 QString formula_dir() {
-    static const QString id = catalog().value("formula").toObject().value("id").toString();
-    return QDir(models_root()).filePath(id);
+    static const QString id = formula_id();
+    return QDir(formula_bundled() ? bundled_models_root() : models_root()).filePath(id);
 }
 
-bool formula_installed() { return jb_ppocr_formula_installed(native_path(models_root()).constData()); }
+bool formula_installed() { return formula_in(models_root()) || formula_in(bundled_models_root()); }
+
+bool formula_bundled() { return !formula_in(models_root()) && formula_in(bundled_models_root()); }
 
 std::optional<QJsonObject> catalog_entry(const QString &catalog_id) {
     const auto entries = catalog();
@@ -86,18 +142,50 @@ std::optional<QJsonObject> runtime_entry() {
     return std::nullopt;
 }
 
-QJsonArray installed(const QString &root) { return take_json(jb_ppocr_models_discover(native_path(root).constData())).array(); }
+QJsonArray installed(const QString &root, const QString &bundled) {
+    const QJsonArray own = discover(root);
+    if (bundled.isEmpty()) return own;
+    const auto key = [](const QJsonValue &model) { return model.toObject().value("id").toString().toLower(); };
+    QVector<QJsonValue> models(own.begin(), own.end());
+    for (const auto &value : discover(bundled)) {
+        if (std::any_of(models.begin(), models.end(), [&](const QJsonValue &model) { return key(model) == key(value); })) continue;
+        QJsonObject model = value.toObject();
+        model.insert("bundled", true);
+        models.append(model);
+    }
+    // The default model's empty id sorts first, the others by name as within one folder.
+    std::stable_sort(models.begin(), models.end(), [&](const QJsonValue &a, const QJsonValue &b) { return key(a) < key(b); });
+    QJsonArray result;
+    for (const auto &model : models) result.append(model);
+    return result;
+}
 
 std::optional<QJsonObject> resolve(const QString &model_id) {
-    const auto document = take_json(jb_ppocr_models_resolve(native_path(models_root()).constData(), model_id.toUtf8().constData()));
-    if (!document.isObject()) return std::nullopt;
-    return document.object();
+    if (auto own = resolve_in(models_root(), model_id)) return own;
+    if (bundled_models_root().isEmpty()) return std::nullopt;
+    auto model = resolve_in(bundled_models_root(), model_id);
+    if (model) model->insert("bundled", true);
+    return model;
 }
 
 std::optional<QJsonObject> auto_choice() {
-    const auto document = take_json(jb_ppocr_models_auto_choice(native_path(models_root()).constData()));
-    if (!document.isObject()) return std::nullopt;
-    return document.object();
+    if (bundled_models_root().isEmpty()) {
+        const auto document = take_json(jb_ppocr_models_auto_choice(native_path(models_root()).constData()));
+        if (!document.isObject()) return std::nullopt;
+        return document.object();
+    }
+    // As the core chooses within one folder: the lowest catalog priority, models added by hand last.
+    std::optional<QJsonObject> best;
+    qint64 best_priority = 0;
+    for (const auto &value : installed()) {
+        const QJsonObject model = value.toObject();
+        const auto entry = catalog_entry(model.value("catalog_id").toString());
+        const qint64 priority = entry && entry->contains("priority") ? entry->value("priority").toInteger() : std::numeric_limits<qint64>::max();
+        if (best && priority >= best_priority) continue;
+        best = model;
+        best_priority = priority;
+    }
+    return best;
 }
 
 QJsonObject import_model(const QString &name, const QString &det, const QString &rec, const QString &dict) {
@@ -110,6 +198,9 @@ QJsonObject import_model(const QString &name, const QString &det, const QString 
 }
 
 void remove(const QString &model_id) {
+    const auto model = resolve(model_id);
+    if ((model && model->value("bundled").toBool()) || (!model && model_id == formula_id() && formula_bundled()))
+        throw std::runtime_error("程序自带的模型不能删除");
     char error[1024] = {};
     if (!jb_ppocr_models_remove(native_path(models_root()).constData(), model_id.toUtf8().constData(), error, sizeof error)) throw std::runtime_error(error);
 }
@@ -182,7 +273,6 @@ void ModelDownload::cancel() { runner_->cancel(); }
 void ModelDownload::shutdown() {
     runner_->shutdown();
     remove_request();
-    if (!catalog_id_.isEmpty()) QDir(QDir(ppocr_models::models_root()).filePath(".download-" + catalog_id_)).removeRecursively();
 }
 
 void ModelDownload::on_event(const QString &event, const QString &, const QJsonObject &data) {
@@ -272,7 +362,8 @@ void ModelDownloads::on_progress(qint64 received, qint64 total) {
 
 void ModelDownloads::on_downloaded(const QJsonObject &) {
     ready_ = true;
-    runtime_next_ = !cancelled_ && error_.isEmpty() && download_->catalog_id() != ModelDownload::RUNTIME && ppocr_models::runtime_entry() && ppocr_models::supported_runtime_path().isEmpty();
+    runtime_next_ = !cancelled_ && error_.isEmpty() && download_->catalog_id() != ModelDownload::RUNTIME && ppocr_models::runtime_entry() && ppocr_models::runtime_downloadable() &&
+                    ppocr_models::supported_runtime_path().isEmpty();
     emit changed();
     emit models_changed();
 }

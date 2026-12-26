@@ -1,4 +1,5 @@
 #include "pin/pin_text_content.h"
+#include "core/constants.h"
 #include "pin/ocr_text_layout.h"
 #include <QAbstractTextDocumentLayout>
 #include <QCoreApplication>
@@ -28,7 +29,7 @@ const QColor TEXT_COLOR(31, 31, 31);
 constexpr int MAX_TEXT_WIDTH = 800, PAGE_MARGIN = 16;
 
 // Code keeps a fixed-pitch face; Qt's own is Courier New.
-const char RICH_STYLE[] = "code, pre, tt, kbd, samp { font-family: Consolas, 'Courier New', monospace; }";
+const QString RICH_STYLE = "code, pre, tt, kbd, samp { font-family: " + MONO_FONT_STACK + "; }";
 // A copied background stays when the page's text reads on it, a copied text color when it reads on
 // its background: text from a dark page turns dark on the white page, colored text keeps its color.
 constexpr double KEPT_BACKGROUND_CONTRAST = 4.5, KEPT_TEXT_CONTRAST = 2.0;
@@ -150,7 +151,7 @@ void tidy_rich_text(QTextDocument &document) {
 // The text laid out unwrapped; true when it keeps html's formatting. Formatting that leaves no
 // text falls back to the plain text.
 bool load_text(QTextDocument &document, const QString &text, const QString &html) {
-    QFont font("Microsoft YaHei UI");
+    QFont font(DEFAULT_UI_FONT_FAMILY);
     font.setPixelSize(PinTextContent::PIXEL_SIZE);
     document.setDefaultFont(font);
     auto option = document.defaultTextOption();
@@ -294,11 +295,14 @@ QThreadPool &workers() {
     return pool;
 }
 
-// Runs done on the application's thread while context lives. Callers move done and value in, so neither is
-// released on the worker thread when context is gone.
-template <typename Value> void deliver(const QPointer<QObject> &context, std::function<void(Value)> done, std::shared_ptr<Value> value) {
-    QMetaObject::invokeMethod(qApp, [context, done = std::move(done), value] {
-        if (context) done(std::move(*value));
+// Runs done on the application's thread while context lives. done and value are taken from the caller, so
+// neither is released on the worker thread when context is gone. done is swapped out: moving a std::function
+// may leave the source holding its target.
+template <typename Value> void deliver(const QPointer<QObject> &context, std::function<void(Value)> &done, std::shared_ptr<Value> value) {
+    auto call = std::make_shared<std::function<void(Value)>>();
+    call->swap(done);
+    QMetaObject::invokeMethod(qApp, [context, call = std::move(call), value = std::move(value)] {
+        if (context) (*call)(std::move(*value));
     }, Qt::QueuedConnection);
 }
 }
@@ -345,7 +349,7 @@ void PinTextContent::build_async(const QString &text, const QString &html, bool 
         // Converting a long page takes the UI thread a frame or more.
         if (page_pixmap) (*content)->page_pixmap_ = QPixmap::fromImage((*content)->page_);
         (*content)->document_->moveToThread(target);
-        deliver<std::unique_ptr<PinTextContent>>(context, std::move(done), std::move(content));
+        deliver<std::unique_ptr<PinTextContent>>(context, done, std::move(content));
     });
 }
 
@@ -362,7 +366,7 @@ void PinTextContent::render_async(const QSize &size, double device_pixel_ratio, 
         load_text(document, source->text, source->html);
         document.setTextWidth(source->text_width);
         if (source->latest != ticket) return;
-        deliver<QImage>(context, std::move(done), std::make_shared<QImage>(draw_page(document, source->page, size, device_pixel_ratio)));
+        deliver<QImage>(context, done, std::make_shared<QImage>(draw_page(document, source->page, size, device_pixel_ratio)));
     });
 }
 }

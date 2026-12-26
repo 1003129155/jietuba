@@ -33,6 +33,7 @@ struct UIThemeTokens;
 namespace jietuba::clipboard {
 class ClipboardManager;
 class FileDropZone;
+class GroupIconLabel;
 class ImageDropZone;
 class ImagePreview;
 class OptionCard;
@@ -77,6 +78,7 @@ public:
     QPushButton *new_group_btn = nullptr;
     ReorderListWidget *group_list = nullptr;
     QPushButton *import_export_btn = nullptr;
+    GroupIconLabel *list_title_icon = nullptr;
     QLabel *list_title = nullptr;
     QLabel *list_count = nullptr;
     QPushButton *edit_group_btn = nullptr;
@@ -98,8 +100,10 @@ public:
     QPushButton *save_btn = nullptr;
 
     QPointer<LineEdit> group_name_input;
+    // The icon the form would save; the field below holds it only while it is an emoji.
+    QString chosen_icon;
     QPointer<LineEdit> icon_input;
-    QPointer<QLabel> icon_preview;
+    QPointer<GroupIconLabel> icon_preview;
     QPointer<OptionCard> radio_normal;
     QPointer<OptionCard> radio_file;
     QPointer<OptionCard> radio_hidden;
@@ -115,9 +119,15 @@ public:
     QPointer<QPushButton> paste_image_btn;
     QPointer<LineEdit> title_input;
     QPointer<TextEdit> content_edit;
+    // What content_edit showed when the item was opened or last saved; left as it is, the item's content is kept,
+    // which the editor may show with other line ends and spaces.
+    QString shown_content;
     QPointer<LineEdit> file_path_input;
+    // Every path of an edited item with several files, in place of file_path_input until another file is chosen.
+    QPointer<TextEdit> file_list_view;
     QPointer<FileDropZone> file_drop_zone;
     QPointer<ComboBox> export_encoding_combo;
+    // The file chosen in the form; while editing, empty until the user picks a replacement.
     std::optional<QString> selected_file_path;
     std::optional<QSize> editing_image_size;
     QList<QPushButton *> emoji_tab_buttons;
@@ -133,7 +143,7 @@ public:
     std::optional<FilterRule> selected_filter_rule() const;
     void on_group_type_toggled(bool checked, std::optional<int> form_token = std::nullopt);
     void on_filter_kind_changed(const QString &kind, std::optional<int> form_token = std::nullopt);
-    void create_emoji_picker(const QString &current_icon = QString::fromUtf8("📁"));
+    void create_emoji_picker(const QString &current_icon);
     void switch_emoji_group_checked(int group_idx, std::optional<int> form_token = std::nullopt);
     void on_icon_input_changed_checked(const QString &text, std::optional<int> form_token = std::nullopt);
     void on_preset_icon_clicked_checked(const QString &icon, std::optional<int> form_token = std::nullopt);
@@ -190,6 +200,8 @@ private:
     void on_group_row_changed(QListWidgetItem *current);
     void on_group_selected(std::optional<qint64> group_id);
     std::optional<Group> get_selected_group();
+    // The middle column's heading; no icon when it is empty.
+    void set_list_title(const QString &title, const QString &icon = {});
     void on_group_moved(qint64 group_id, std::optional<qint64> before_id, std::optional<qint64> after_id);
     void show_group_menu(const QPoint &pos);
     QListWidgetItem *item_row(const ClipboardItem &item) const;
@@ -220,7 +232,6 @@ private:
     void build_new_image_form();
     void show_edit_content_form(qint64 item_id);
     void show_import_export_form();
-    QString get_selected_icon() const;
     void on_save_clicked();
     void save_group();
     void save_content();

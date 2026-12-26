@@ -1,4 +1,5 @@
 #pragma once
+#include <QRectF>
 #include <QString>
 #include <QStringList>
 #include <QVersionNumber>
@@ -7,6 +8,9 @@
 #include <functional>
 #include <optional>
 #include <utility>
+
+class QDialog;
+class QWidget;
 
 namespace jietuba {
 // Memory
@@ -60,6 +64,10 @@ QStringList recognized_game_executables(const QString &children_key = {});
 // A game holds the foreground: a recognized game, windowed or not, or any program in exclusive full
 // screen. Full-screen video and browsers report the same "busy" state as borderless games, hence the list.
 bool is_game_in_foreground();
+// macOS: whether an LSApplicationCategoryType names games, and whether a window leaves nothing of a screen
+// uncovered below the camera housing, top_inset high.
+bool is_game_category(const QString &category);
+bool covers_screen_area(const QRectF &window, const QRectF &screen, double top_inset);
 
 // Capture exclusion (Windows 10 2004+): the window stays visible but is absent from screenshots.
 // Fails on earlier versions, where the window then shows in captures as before.
@@ -67,10 +75,52 @@ constexpr unsigned WDA_NONE = 0x00000000;
 constexpr unsigned WDA_EXCLUDEFROMCAPTURE = 0x00000011;
 bool set_window_exclude_from_capture(quintptr hwnd, bool exclude);
 
+// Gives every window the behaviour the program expects of its kind where Qt's own differs: on macOS tool
+// windows hide while another application is in front, and topmost ones stay below the menu bar and the Dock.
+// Call once, right after QApplication is created.
+void install_window_behavior();
+
+// A widget property: while a top-level window carrying it is shown, macOS lists the program in the Dock and the
+// app switcher; otherwise it lives in the menu bar alone. Set before the window shows. Windows ignores it.
+inline constexpr char SHOWS_DOCK_ICON[] = "_jietuba_shows_dock_icon";
+
+// A widget property: whether macOS lets the edges of this frameless top-level window be dragged; without it they
+// are ordinary content. Set before the window shows. Windows ignores it.
+inline constexpr char RESIZES_BY_EDGES[] = "_jietuba_resizes_by_edges";
+
+// Marks a topmost window that covers the screen for a capture. Topmost windows already cover everything on
+// Windows; macOS keeps open menus above them. Call before the window shows.
+void set_covers_screen(QWidget &window);
+
+// Showing the window leaves the application in front, and its keys, as they are, as for the controls beside a
+// page being scrolled. On macOS it brings the whole program forward otherwise; Windows has no such step and is
+// left alone. Call before the window shows.
+void set_shows_in_place(QWidget &window);
+// Clicking the window leaves the application in front too, as for the controls beside a page being recorded;
+// it gets the keys only with a focus policy. Includes set_shows_in_place. Call after setting the window flags
+// and the focus policy.
+void set_keeps_front(QWidget &window);
+// A tool window that takes the keys when shown while the application in front stays in front; nothing
+// on Windows. Call before the window shows.
+void set_keyboard_panel(QWidget &window);
+// Call before a file dialog shows. On macOS the keys go to the application in front, and the system's open and
+// save panels do not bring the program there. Over a window that shows in place, or none, the front goes back
+// when the dialog closes.
+void come_forward_for(QDialog &dialog);
+// For a topmost window that belongs above the program's other ones, as a toolbar over the layer drawn on. macOS puts
+// a clicked window in front of all of its level after the click is handled, so the window gets a level above; on
+// Windows raising it again is enough and this does nothing. Call after setting the window flags, before it shows.
+void set_above_topmost(QWidget &window);
+// raise() for such a window; the widget's own brings the program forward on macOS.
+void raise_in_place(QWidget &window);
+
 // The thread's current cursor, which Windows paints the moment one of its windows next appears under
 // the mouse. It stays at the last cursor the thread set, so a new window flashes that one for a frame
 // (a tool's cursor from the capture before). Only arrow, cross and blank map to a system cursor.
 void set_thread_cursor(Qt::CursorShape shape);
+
+// Activates a visible window although another program is in front; false when Windows refused.
+bool bring_forward(QWidget *window);
 
 // Changes only the z-order band; toggling WindowStaysOnTopHint would make Qt
 // recreate the native window and lose its state.
@@ -84,6 +134,9 @@ bool set_window_owner(quintptr hwnd, quintptr owner);
 // Qt recomputes extended styles when window flags change, so call again afterwards.
 bool set_window_click_through(quintptr hwnd, bool enabled);
 
+// Blocks until the desktop has composed the changes made so far, so a capture taken next shows them.
+void wait_for_composition();
+
 // Windows 11 corner preference. Without rounding the system shadow goes too.
 // DEFAULT does not restore rounding after DONOTROUND, so ROUND is set explicitly.
 constexpr int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
@@ -91,6 +144,9 @@ constexpr int DWMWCP_DONOTROUND = 1;
 constexpr int DWMWCP_ROUND = 2;
 bool supports_window_corner_preference();
 bool set_window_rounded_corners(quintptr hwnd, bool rounded);
+// Takes away the shadow and the corners the system adds, both of which show in captures of what lies beside
+// the window. The system adds them again on every show, so call it after the window is shown.
+bool drop_window_shadow(quintptr hwnd);
 // Turns off the border, rounded corners and shadow DWM adds to a frameless window. Windows 11 sets them
 // again on every show, so call it after the window is shown.
 void disable_native_frame(quintptr hwnd);

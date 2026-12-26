@@ -1,4 +1,9 @@
-use std::ffi::{c_char, CStr};
+use std::ffi::{c_char, CStr, CString};
+
+/// Text handed over to C.
+pub fn owned_text(text: &str) -> *mut c_char {
+    CString::new(text.replace('\0', "")).map(CString::into_raw).unwrap_or(std::ptr::null_mut())
+}
 
 /// Borrowed UTF-8 from C; None for null or invalid UTF-8.
 pub unsafe fn str_arg<'a>(ptr: *const c_char) -> Option<&'a str> {

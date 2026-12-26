@@ -39,7 +39,7 @@ QIcon tinted_from_path(const QString &path, const QString &color) {
     const auto key = path + '|' + color;
     if (const auto found = cache.constFind(key); found != cache.constEnd()) return *found;
     const auto source = ResourceManager::get_icon(path);
-    const auto pixmap = source.pixmap(64, 64);
+    const auto pixmap = source.pixmap(QSize(64, 64), 1.0);
     if (pixmap.isNull()) return source;
     QPixmap tinted(pixmap.size());
     tinted.fill(Qt::transparent);

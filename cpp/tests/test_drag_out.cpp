@@ -133,6 +133,79 @@ private slots:
         QVERIFY(QFileInfo::exists(copied));
     }
 
+    void theOwnerChoosesWhetherADropCopiesOrMoves() {
+        const QString box = make_dir("chosen");
+        auto answer = FolderDrop::Action::COPY;
+        QStringList asked;
+        FolderDrop drop([&box](const QPoint &) { return box; }, [](const QString &) {},
+                        [&](const QString &folder, const QStringList &files) {
+                            asked.append(QFileInfo(folder).fileName() + ":" + QFileInfo(files.value(0)).fileName());
+                            return answer;
+                        });
+        auto *target = drop.target();
+        const auto drop_file = [&](const QString &path, DWORD keys = MK_LBUTTON, DWORD allowed = ANY_EFFECT) {
+            auto data = shell_data({path});
+            DWORD effect = allowed;
+            target->DragEnter(data.Get(), keys, at(10), &effect);
+            effect = allowed;
+            // The button is up by the time of the drop.
+            target->Drop(data.Get(), keys & ~(MK_LBUTTON | MK_RBUTTON), at(10), &effect);
+            return effect;
+        };
+        const auto inside = [&box](const QString &path) { return QFileInfo::exists(QDir(box).filePath(QFileInfo(path).fileName())); };
+        // Copied on the same drive, where Explorer would move.
+        const QString copied = make_file("choose-copy.txt");
+        drop_file(copied);
+        QCOMPARE(asked, QStringList{"chosen:choose-copy.txt"});
+        QTRY_VERIFY(inside(copied));
+        QVERIFY(QFileInfo::exists(copied));
+        answer = FolderDrop::Action::MOVE;
+        const QString moved = make_file("choose-move.txt");
+        drop_file(moved);
+        QCOMPARE(asked.size(), 2);
+        QTRY_VERIFY(inside(moved) && !QFileInfo::exists(moved));
+        answer = FolderDrop::Action::NONE;
+        const QString kept = make_file("choose-none.txt");
+        QCOMPARE(drop_file(kept), DWORD(DROPEFFECT_NONE));
+        QCOMPARE(asked.size(), 3);
+        // A held key is a choice already, and a source may allow only one of the two.
+        const QString ctrl = make_file("choose-ctrl.txt"), copy_only = make_file("choose-copy-only.txt");
+        drop_file(ctrl, MK_LBUTTON | MK_CONTROL);
+        drop_file(copy_only, MK_LBUTTON, DROPEFFECT_COPY);
+        QTRY_VERIFY(inside(ctrl) && inside(copy_only));
+        QVERIFY(QFileInfo::exists(ctrl) && QFileInfo::exists(copy_only));
+        QCOMPARE(asked.size(), 3);
+        QVERIFY(!inside(kept) && QFileInfo::exists(kept));
+    }
+
+    void whileChoosingNoOtherDragIsTakenAndTheOwnerMayGo() {
+        const QString box = make_dir("busy"), file = make_file("busy.txt"), other = make_file("busy-other.txt");
+        std::unique_ptr<FolderDrop> drop;
+        ComPtr<IDropTarget> target;
+        DWORD second = ANY_EFFECT;
+        int asked = 0;
+        drop = std::make_unique<FolderDrop>([&box](const QPoint &) { return box; }, [](const QString &) {},
+                                            [&](const QString &, const QStringList &) {
+                                                ++asked;
+                                                auto data = shell_data({other});
+                                                target->DragEnter(data.Get(), MK_LBUTTON, at(10), &second);
+                                                target->DragLeave();
+                                                drop.reset();
+                                                return FolderDrop::Action::NONE;
+                                            });
+        target = drop->target();
+        auto data = shell_data({file});
+        DWORD effect = ANY_EFFECT;
+        target->DragEnter(data.Get(), MK_LBUTTON, at(10), &effect);
+        effect = ANY_EFFECT;
+        QCOMPARE(target->Drop(data.Get(), 0, at(10), &effect), S_OK);
+        QCOMPARE(effect, DWORD(DROPEFFECT_NONE));
+        QCOMPARE(second, DWORD(DROPEFFECT_NONE));
+        QCOMPARE(asked, 1);
+        QVERIFY(!drop);
+        QVERIFY(QFileInfo::exists(file) && QFileInfo::exists(other) && QDir(box).isEmpty());
+    }
+
     void aFolderNeverTakesItselfOrWhatHoldsIt() {
         const QString box = make_dir("outer/box"), inner = make_dir("outer/box/inner"), other = make_dir("other");
         QString under;

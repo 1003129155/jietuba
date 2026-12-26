@@ -125,9 +125,9 @@ ImportResult import_files(const QStringList &paths, qint64 room, const std::atom
 }
 
 bool may_have_images(const QMimeData *mime) {
-    if (mime->hasUrls() || mime->hasImage()) return true;
+    if (mime->hasImage()) return true;
     const auto *own = dynamic_cast<const DragOutMimeData *>(mime);
-    if (!own) return false;
+    if (!own) return mime->hasUrls();
     const auto &made = own->content().made_files;
     // 现成的文件和资源管理器拖来的一样，先收下再说：查它是不是文件夹要碰磁盘，网络盘断开时会卡住。
     return !own->content().files.isEmpty() ||

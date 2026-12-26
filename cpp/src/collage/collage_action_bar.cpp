@@ -181,6 +181,13 @@ void CollageActionBar::set_annotating(bool on) {
     arrange();
 }
 
+void CollageActionBar::set_save_asks(bool asks) {
+    const QString text = asks ? tr_bar("Save...") : tr_bar("Save");
+    if (save_button->text() == text) return;
+    save_button->setText(text);
+    arrange();
+}
+
 void CollageActionBar::set_zoom(double zoom) { zoom_label->setText(QString("%1%").arg(int(std::lround(zoom * 100)))); }
 
 void CollageActionBar::set_status(const QString &text) {

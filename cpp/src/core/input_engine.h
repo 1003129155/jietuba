@@ -21,6 +21,8 @@ constexpr uint32_t VK_ESCAPE_KEY = 0x1B;
 constexpr uint32_t VK_PRINT_SCREEN = 0x2C;
 // An unassigned key, injected to keep a released Win/Alt from opening its menu.
 constexpr uint32_t VK_MENU_MASK = 0xE8;
+// The extra info of keys this program sends to others itself.
+constexpr uintptr_t OWN_KEYS = 0x6A746B79;
 
 enum class Button : uint8_t { Left, Middle, Right, X1, X2 };
 constexpr std::array<Button, 5> ALL_BUTTONS{Button::Left, Button::Middle, Button::Right, Button::X1, Button::X2};
@@ -80,6 +82,8 @@ struct KeyInput {
     uint32_t vk = 0;
     bool pressed = false;
     bool injected = false;
+    // Pressed by nobody: sent by this program, or the Ctrl that Windows adds to AltGr. Key watchers do not hear it.
+    bool artificial = false;
 };
 
 struct Event {
@@ -105,7 +109,7 @@ struct Event {
     int32_t x = 0, y = 0;  // gestures, wheel and mouse buttons
     Button button = Button::Left;  // SideButton and MouseButton
     std::string text;  // hotkey name, watcher name or failure message
-    Modifiers modifiers;  // Captured, MouseCaptured and ClaimedKey
+    Modifiers modifiers;  // Captured, MouseCaptured, ClaimedKey, and Key for a press: those held before it
     uint32_t vk = 0;  // Captured, Key and ClaimedKey
     int32_t delta = 0;  // Wheel
     bool horizontal = false;  // Wheel
@@ -119,7 +123,7 @@ struct Event {
     static Event hotkey(std::string name);
     static Event captured(Modifiers modifiers, uint32_t vk);
     static Event wheel(std::string watcher, int32_t x, int32_t y, int32_t delta, bool horizontal);
-    static Event key(std::string watcher, uint32_t vk, bool pressed);
+    static Event key(std::string watcher, uint32_t vk, bool pressed, Modifiers modifiers = {});
     static Event claimed_key(std::string watcher, uint32_t vk, bool pressed, Modifiers modifiers, bool repeat);
     static Event foreground(intptr_t hwnd);
     static Event mouse_button(std::string watcher, Button button, bool pressed, int32_t x, int32_t y);
@@ -208,9 +212,15 @@ public:
     // One event per change, however many watch.
     void on_foreground(intptr_t hwnd, Events &out);
 
+    // A mouse event seen where it cannot be swallowed: only the wheel and mouse watchers hear of it.
+    void observe(const MouseInput &input, Events &out);
+    bool mouse_watched() const { return !closed_ && (!wheel_watchers_.empty() || !mouse_watchers_.empty()); }
+
     // Whether the low-level hooks are needed: a feature is on, or a swallowed press still
     // waits for its release.
     bool hooks_needed() const;
+    // Whether they are needed for more than watching the mouse.
+    bool interception_needed() const;
     bool foreground_needed() const;
     // Takes the request to re-evaluate which hooks are needed.
     bool take_sync_request();

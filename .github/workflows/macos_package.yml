@@ -1,0 +1,59 @@
+name: macOS package
+
+# Builds the macOS disk image as a workflow artifact. Started by hand only; publishes nothing.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Qt and Ninja
+        run: |
+          brew install ninja
+          version=$(sed -n "s/^\$QtVersion = '\(.*\)'.*/\1/p" cpp/scripts/qt_sdk.ps1)
+          python3 -m venv "$RUNNER_TEMP/aqt"
+          "$RUNNER_TEMP/aqt/bin/pip" install aqtinstall
+          "$RUNNER_TEMP/aqt/bin/aqt" install-qt mac desktop "$version" clang_64 -m qtimageformats -O "$HOME/Qt"
+          echo "JIETUBA_QT=$HOME/Qt/$version/macos" >> "$GITHUB_ENV"
+
+      # The certificate comes from cpp/scripts/new_macos_certificate.ps1; every version has to be signed with
+      # the same one, or users lose the permissions they granted. Without it the package is ad-hoc signed.
+      - name: Import the signing certificate
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          [ -n "$MACOS_CERTIFICATE_P12" ] || exit 0
+          keychain="$RUNNER_TEMP/signing.keychain"
+          password=$(uuidgen)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          echo "$MACOS_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identity=$(security find-identity -p codesigning "$keychain" | sed -n 's/.*"\(.*\)".*/\1/p' | head -n 1)
+          [ -n "$identity" ]
+          echo "JIETUBA_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+
+      - name: Package
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: bash cpp/scripts/package_macos.sh
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: jietuba-macos-arm64
+          path: cpp/dist/macos/*.dmg
+          if-no-files-found: error

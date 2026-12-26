@@ -8,8 +8,10 @@
 #include <QThread>
 #include <cstdio>
 #include <cstdlib>
+#ifdef Q_OS_WIN
 #include <fcntl.h>
 #include <io.h>
+#endif
 #include <iostream>
 #include <string>
 
@@ -31,13 +33,16 @@ QJsonObject release(const QString &tag) {
                      {"asset_name", "package.zip"}, {"arch", "x64"},
                      {"artifact", QJsonObject{{"urls", QJsonArray{"https://example.com/package.zip"}}, {"size", 123}}}};
     if (const QString published = qEnvironmentVariable("JIETUBA_FAKE_PUBLISHED"); !published.isEmpty()) data.insert("published_at", published);
+    if (qEnvironmentVariableIsSet("JIETUBA_FAKE_NO_PACKAGE")) data.insert("asset_name", "");
     return data;
 }
 }
 
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
+#ifdef Q_OS_WIN
     _setmode(_fileno(stdout), _O_BINARY);
+#endif
     const QStringList args = app.arguments();
     const QString scenario = qEnvironmentVariable("JIETUBA_FAKE_UPDATER");
     const qsizetype at = args.indexOf("--transaction");

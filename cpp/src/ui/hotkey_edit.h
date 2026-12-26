@@ -57,6 +57,11 @@ protected:
     void keyPressEvent(QKeyEvent *event) override { capture_key(event); }
     void keyReleaseEvent(QKeyEvent *event) override;
     void focusInEvent(QFocusEvent *event) override;
+#ifdef Q_OS_MACOS
+    // Without the permissions the hook takes no side button; a press over the field still records it, and
+    // asks for them.
+    void mousePressEvent(QMouseEvent *event) override;
+#endif
     // An unfinished prefix left behind goes back to the value before it.
     void focusOutEvent(QFocusEvent *event) override;
     // No context menu, so invalid text cannot be pasted.

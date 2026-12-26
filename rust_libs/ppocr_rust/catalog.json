@@ -397,6 +397,26 @@
           "member": "onnxruntime/capi/onnxruntime.dll"
         }
       }
+    },
+    {
+      "arch": "macos-arm64",
+      "version": "1.24.4",
+      "file": {
+        "name": "libonnxruntime.dylib",
+        "size": 27708456,
+        "sha256": "f7a4418c1fbbb12705f26991c52cd9e4a90c54d4802c487d0facb20897790fe9",
+        "urls": [
+          "https://pypi.tuna.tsinghua.edu.cn/packages/60/69/6c40720201012c6af9aa7d4ecdd620e521bd806dc6269d636fdd5c5aeebe/onnxruntime-1.24.4-cp311-cp311-macosx_14_0_arm64.whl",
+          "https://files.pythonhosted.org/packages/60/69/6c40720201012c6af9aa7d4ecdd620e521bd806dc6269d636fdd5c5aeebe/onnxruntime-1.24.4-cp311-cp311-macosx_14_0_arm64.whl",
+          "https://mirrors.cloud.tencent.com/pypi/packages/60/69/6c40720201012c6af9aa7d4ecdd620e521bd806dc6269d636fdd5c5aeebe/onnxruntime-1.24.4-cp311-cp311-macosx_14_0_arm64.whl",
+          "https://mirrors.aliyun.com/pypi/packages/60/69/6c40720201012c6af9aa7d4ecdd620e521bd806dc6269d636fdd5c5aeebe/onnxruntime-1.24.4-cp311-cp311-macosx_14_0_arm64.whl"
+        ],
+        "archive": {
+          "size": 17332131,
+          "sha256": "0bdfce8e9a6497cec584aab407b71bf697dac5e1b7b7974adc50bf7533bdb3a2",
+          "member": "onnxruntime/capi/libonnxruntime.1.24.4.dylib"
+        }
+      }
     }
   ]
 }

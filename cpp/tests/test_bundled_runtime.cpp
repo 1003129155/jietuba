@@ -1,6 +1,8 @@
 #include "ocr/bundled_runtime.h"
+#include "ocr/dylib_version.h"
 #include "ocr/ocr_manager.h"
 #include "ocr/ppocr_models.h"
+#include <QBuffer>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -21,12 +23,47 @@ void write_all(const QString &path, const QByteArray &bytes) {
     QVERIFY(file.open(QIODevice::WriteOnly));
     file.write(bytes);
 }
+
+QByteArray words(std::initializer_list<quint32> values, bool big = false) {
+    QByteArray bytes;
+    for (quint32 value : values)
+        for (int i = 0; i < 4; ++i) bytes.append(char(value >> (8 * (big ? 3 - i : i))));
+    return bytes;
+}
+
+// A 64-bit Mach-O header with one unrelated load command and then LC_ID_DYLIB.
+QByteArray thin_dylib(quint32 cpu, quint32 version) {
+    return words({0xfeedfacf, cpu, 0, 6, 2, 16 + 24, 0, 0}) + words({0x19, 16, 0, 0}) + words({0xd, 24, 24, 0, version, 0x00010000});
+}
+
+std::optional<quint32> version_of(QByteArray bytes) {
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::ReadOnly);
+    return arm64_dylib_version(buffer);
+}
 }
 
 // The full package's exe puts its embedded onnxruntime.dll into models/ when none is usable.
 class BundledRuntimeTests : public QObject {
     Q_OBJECT
 private slots:
+    // macOS tells an ONNX Runtime's version by the number inside the library.
+    void aDylibsVersionIsReadFromItsArm64Code() {
+        constexpr quint32 ARM64 = 0x0100000c, X86_64 = 0x01000007;
+        QCOMPARE(version_of(thin_dylib(ARM64, 0x00011804)), std::optional<quint32>(0x00011804));
+        QVERIFY(!version_of(thin_dylib(X86_64, 0x00011804)));
+        // Universal: x86_64 at 64, arm64 at 160.
+        const auto slice = [](const QByteArray &bytes) { return bytes + QByteArray(96 - bytes.size(), '\0'); };
+        QByteArray universal = words({0xcafebabe, 2, X86_64, 3, 64, 96, 4, ARM64, 0, 160, 96, 4}, true);
+        universal += QByteArray(64 - universal.size(), '\0') + slice(thin_dylib(X86_64, 0x00010100)) + slice(thin_dylib(ARM64, 0x00011900));
+        QCOMPARE(version_of(universal), std::optional<quint32>(0x00011900));
+        QVERIFY(!version_of(words({0xcafebabe, 1, X86_64, 3, 64, 96, 4}, true)));
+        QVERIFY(!version_of({}));
+        QVERIFY(!version_of("MZ"));
+        // Cut off inside the load commands.
+        QVERIFY(!version_of(thin_dylib(ARM64, 0x00011804).left(60)));
+    }
+
     void aBuildWithoutTheResourceEmbedsNothingAndWritesNothing() {
         QVERIFY(bundled_runtime::data().isEmpty());
         QTemporaryDir models;
@@ -124,6 +161,9 @@ private slots:
     }
 
     void theFallbackIsDefaultedUnderLocalAppData() {
+#ifndef Q_OS_WIN
+        QSKIP("the app bundle carries the runtime");
+#endif
         const QString fallback = QDir::fromNativeSeparators(ppocr_models::fallback_runtime_path());
         QVERIFY(fallback.startsWith(QDir::fromNativeSeparators(qEnvironmentVariable("LOCALAPPDATA")) + "/Jietuba/runtime/"));
         QVERIFY(fallback.endsWith("/onnxruntime.dll"));

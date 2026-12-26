@@ -1,162 +1,108 @@
-use std::{ffi::c_void, mem::size_of, ptr, slice};
-
 use hdrcapture::hdr_capture::display::Rect;
-use hdrcapture::hdr_capture::{Capture as DxgiSession, Error as HdrError, ToneMapping};
-use windows::Win32::{
-    Graphics::Gdi::{
-        BitBlt, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GdiFlush, GetDC,
-        ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS,
-        HBITMAP, HDC, HGDIOBJ, SRCCOPY,
-    },
-    UI::WindowsAndMessaging::{
-        CopyIcon, DestroyIcon, DrawIconEx, GetCursorInfo, GetIconInfo, CURSORINFO, CURSOR_SHOWING,
-        DI_NORMAL, HICON, ICONINFO,
-    },
-};
+use screen_source::{Config, Picture, RegionSource};
+use windows::Win32::Graphics::Direct3D11::{ID3D11Device, ID3D11DeviceContext};
 
-use crate::{diagnostic::diagnostic, error::{Failure, Result}, options::Options};
+use crate::{canvas::Canvas, cursor::{visible_cursor, CursorImage}, diagnostic::diagnostic,
+    error::{Failure, Result}, options::Options};
 
-/// 一张可复用的顶向下 BGRA DIB，采集过程中不保存帧历史。
-///
-/// 开启 HDR 的显示器上 GDI 会把超出桌面白的内容逐通道截断，彩色高光偏色；DXGI 路径经
-/// hdrcapture 在 GPU 上按固定映射转成 sRGB，只读回录制区域，再写入同一张 DIB 叠加光标。
-/// SDR 内容两条路径逐像素一致，同一段录制里混用两者看不出接缝。
+/// 录制区域加上指针的画面，留在显存（`grab_to`）或读回内存（`grab`）。
 pub struct Capture {
-    screen: HDC,
-    memory: HDC,
-    bitmap: HBITMAP,
-    previous: HGDIOBJ,
-    pixels: *mut c_void,
+    source: Source,
     width: u32,
     height: u32,
-    /// DXGI 会话绑定在创建它的线程上，只能在录制线程里建、用、释放。
-    dxgi: Option<DxgiSession>,
-    region: Rect,
 }
+
+enum Source {
+    Screen(RegionSource),
+    /// 测试画面。
+    Synthetic(Vec<u8>),
+}
+
+fn capture_failure(message: String) -> Failure { Failure::new("capture", message) }
 
 impl Capture {
     pub fn new(options: &Options) -> Result<Self> {
-        let mut capture = Self {
-            screen: HDC::default(), memory: HDC::default(), bitmap: HBITMAP::default(),
-            previous: HGDIOBJ::default(), pixels: ptr::null_mut(),
-            width: options.width, height: options.height,
-            dxgi: if options.prefer_dxgi && !options.synthetic { open_dxgi() } else { None },
-            region: Rect::new(options.x, options.y, options.width, options.height),
+        let (width, height) = (options.width, options.height);
+        let source = if options.synthetic {
+            Source::Synthetic(vec![0; width as usize * height as usize * 4])
+        } else {
+            Source::Screen(RegionSource::new(Config {
+                region: Rect::new(options.x, options.y, width, height), fps: options.fps,
+                prefer_dxgi: options.prefer_dxgi, session: None, capture_blt: true, report: Box::new(diagnostic),
+            }).map_err(capture_failure)?)
         };
-        unsafe {
-            capture.screen = GetDC(None);
-            if capture.screen.0.is_null() {
-                return Err(Failure::new("capture", "GetDC failed"));
-            }
-            capture.memory = CreateCompatibleDC(Some(capture.screen));
-            if capture.memory.0.is_null() {
-                return Err(Failure::new("capture", "CreateCompatibleDC failed"));
-            }
-            let info = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER {
-                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: options.width as i32, biHeight: -(options.height as i32),
-                    biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0,
-                    ..Default::default()
-                },
-                ..Default::default()
-            };
-            capture.bitmap = CreateDIBSection(Some(capture.screen), &info, DIB_RGB_COLORS,
-                &mut capture.pixels, None, 0)
-                .map_err(|error| Failure::new("capture", format!("CreateDIBSection: {error}")))?;
-            if capture.pixels.is_null() {
-                return Err(Failure::new("capture", "GDI allocation failed"));
-            }
-            let previous = SelectObject(capture.memory, HGDIOBJ(capture.bitmap.0));
-            if previous.0.is_null() || previous.0 as isize == -1 {
-                return Err(Failure::new("capture", "GDI SelectObject failed"));
-            }
-            capture.previous = previous;
-        }
-        Ok(capture)
+        Ok(Self { source, width, height })
     }
 
-    pub fn grab(&mut self, options: &Options, frame: u64) -> Result<&[u8]> {
-        if self.width != options.width || self.height != options.height {
-            return Err(Failure::new("capture", "Capture dimensions changed"));
+    /// 抓屏所在的显卡设备；画布和编码器用同一个设备，画面才不必离开显存。
+    pub fn device(&self) -> Option<(ID3D11Device, ID3D11DeviceContext)> {
+        match &self.source {
+            Source::Screen(source) => source.device(),
+            Source::Synthetic(_) => None,
         }
-        let length = self.width as usize * self.height as usize * 4;
-        unsafe {
-            if options.synthetic {
-                let pixels = slice::from_raw_parts_mut(self.pixels.cast::<u8>(), length);
+    }
+
+    pub fn share_device(&mut self, device: ID3D11Device, context: ID3D11DeviceContext) {
+        if let Source::Screen(source) = &mut self.source { source.share_device(device, context); }
+    }
+
+    /// 把当前画面连同指针放进显存里的画布。
+    pub fn grab_to(&mut self, canvas: &mut Canvas, options: &Options, frame: u64) -> Result<()> {
+        self.check_size(options)?;
+        match &mut self.source {
+            Source::Synthetic(pixels) => {
                 fill_synthetic(pixels, self.width, self.height, frame, options.synthetic_medium);
-            } else {
-                if !self.grab_dxgi(length) {
-                    BitBlt(self.memory, 0, 0, self.width as i32, self.height as i32,
-                        Some(self.screen), options.x, options.y, SRCCOPY | CAPTUREBLT)
-                        .map_err(|error| Failure::new("capture", format!("BitBlt: {error}")))?;
-                }
-                if options.cursor { self.draw_cursor(options); }
-                if !GdiFlush().as_bool() {
-                    return Err(Failure::new("capture", "GdiFlush failed"));
-                }
+                return canvas.upload(pixels);
             }
-            Ok(slice::from_raw_parts(self.pixels.cast::<u8>(), length))
+            Source::Screen(source) => match source.picture(canvas.device()).map_err(capture_failure)? {
+                Picture::Texture(area) => canvas.copy_from(&area.texture, area.x, area.y),
+                Picture::Memory(pixels) => canvas.upload(&pixels)?,
+                Picture::Unchanged => return Ok(()),
+            },
         }
+        if options.cursor {
+            if let Some((image, x, y)) = visible_cursor() { canvas.draw_cursor(image, x - options.x, y - options.y)?; }
+        }
+        Ok(())
     }
 
-    /// 用 DXGI 截一帧写入 DIB；本帧没取到时返回 false，由调用方用 GDI 顶上。
-    unsafe fn grab_dxgi(&mut self, length: usize) -> bool {
-        let Some(dxgi) = self.dxgi.as_mut() else { return false };
-        // 等待预算为 0：桌面没有新的 present 就说明画面没变，缓存帧正是当前画面；
-        // 录制节拍由调用方控制，不能在这里等。
-        match dxgi.grab_region(self.region, 0, ToneMapping::Static) {
-            Ok(frame) if frame.bgra().len() == length => {
-                ptr::copy_nonoverlapping(frame.bgra().as_ptr(), self.pixels.cast::<u8>(), length);
-                true
+    /// 把当前画面连同指针读回内存，供软件编码使用。
+    pub fn grab(&mut self, options: &Options, frame: u64) -> Result<&[u8]> {
+        self.check_size(options)?;
+        let source = match &mut self.source {
+            Source::Synthetic(pixels) => {
+                fill_synthetic(pixels, self.width, self.height, frame, options.synthetic_medium);
+                return Ok(pixels);
             }
-            // 新会话在第一次真实桌面 present 之前没有帧；这一帧用 GDI，之后继续试 DXGI。
-            Err(HdrError::InitialFrameTimeout { .. }) => false,
-            // 显示器配置变了等原因使 DXGI 不可用，本次录制剩下的帧都用 GDI。
-            other => {
-                let reason = match other {
-                    Ok(frame) => format!("frame is {} bytes, expected {length}", frame.bgra().len()),
-                    Err(error) => error.to_string(),
-                };
-                diagnostic("dxgi_failed", &reason);
-                self.dxgi = None;
-                false
+            Source::Screen(source) => source,
+        };
+        if let Some(pixels) = source.read().map_err(capture_failure)? {
+            if options.cursor {
+                if let Some((image, x, y)) = visible_cursor() {
+                    blend_cursor(pixels, self.width, &image, x - options.x, y - options.y);
+                }
             }
         }
+        Ok(source.pixels())
     }
 
-    unsafe fn draw_cursor(&self, options: &Options) {
-        let mut current = CURSORINFO { cbSize: size_of::<CURSORINFO>() as u32, ..Default::default() };
-        if GetCursorInfo(&mut current).is_err() || current.flags.0 & CURSOR_SHOWING.0 == 0 { return; }
-        // 系统光标句柄不归本进程所有，复制后只释放副本及 GetIconInfo 返回的位图。
-        let Ok(copy) = CopyIcon(HICON(current.hCursor.0)) else { return; };
-        let mut info = ICONINFO::default();
-        if GetIconInfo(copy, &mut info).is_ok() {
-            let _ = DrawIconEx(self.memory,
-                current.ptScreenPos.x - options.x - info.xHotspot as i32,
-                current.ptScreenPos.y - options.y - info.yHotspot as i32,
-                copy, 0, 0, 0, None, DI_NORMAL);
-            if !info.hbmMask.0.is_null() { let _ = DeleteObject(HGDIOBJ(info.hbmMask.0)); }
-            if !info.hbmColor.0.is_null() { let _ = DeleteObject(HGDIOBJ(info.hbmColor.0)); }
-        }
-        let _ = DestroyIcon(copy);
+    fn check_size(&self, options: &Options) -> Result<()> {
+        if self.width == options.width && self.height == options.height { return Ok(()); }
+        Err(Failure::new("capture", "Capture dimensions changed"))
     }
 }
 
-fn open_dxgi() -> Option<DxgiSession> {
-    DxgiSession::with_timeout(0)
-        .map_err(|error| diagnostic("dxgi_unavailable", &error.to_string()))
-        .ok()
-}
-
-impl Drop for Capture {
-    fn drop(&mut self) {
-        unsafe {
-            // 必须先恢复原 GDI 对象，再删除仍可能被 DC 引用的 DIB。
-            if !self.previous.0.is_null() { SelectObject(self.memory, self.previous); }
-            if !self.bitmap.0.is_null() { let _ = DeleteObject(HGDIOBJ(self.bitmap.0)); }
-            if !self.memory.0.is_null() { let _ = DeleteDC(self.memory); }
-            if !self.screen.0.is_null() { ReleaseDC(None, self.screen); }
+/// 与画布上的指针混合同一公式，超出画面的部分跳过。
+pub(crate) fn blend_cursor(pixels: &mut [u8], width: u32, image: &CursorImage, x: i32, y: i32) {
+    let height = pixels.len() as i64 / 4 / i64::from(width);
+    for (at, (black, white)) in image.on_black.chunks_exact(4).zip(image.on_white.chunks_exact(4)).enumerate() {
+        let column = i64::from(x) + at as i64 % i64::from(image.width);
+        let row = i64::from(y) + at as i64 / i64::from(image.width);
+        if column < 0 || column >= i64::from(width) || row < 0 || row >= height { continue; }
+        let start = (row * i64::from(width) + column) as usize * 4;
+        for channel in 0..3 {
+            let below = u32::from(pixels[start + channel]);
+            pixels[start + channel] = ((u32::from(black[channel]) * (255 - below) + u32::from(white[channel]) * below + 127) / 255) as u8;
         }
     }
 }
@@ -226,9 +172,33 @@ pub fn bgra_to_nv12(source: &[u8], destination: &mut [u8], width: u32, height: u
     Ok(())
 }
 
+/// 与 `bgra_to_nv12` 相反，两边都没有补边。
+pub fn nv12_to_bgra(source: &[u8], destination: &mut [u8], width: u32, height: u32) -> Result<()> {
+    let (width, pixels) = (width as usize, width as usize * height as usize);
+    if pixels == 0 || width % 2 != 0 || height % 2 != 0 || source.len() != pixels * 3 / 2 || destination.len() != pixels * 4 {
+        return Err(Failure::new("encoding", "Invalid NV12 or BGRA frame dimensions"));
+    }
+    let (luma, chroma) = source.split_at(pixels);
+    for (y, line) in destination.chunks_exact_mut(width * 4).enumerate() {
+        let (luma, chroma) = (&luma[y * width..][..width], &chroma[y / 2 * width..][..width]);
+        for (x, pixel) in line.chunks_exact_mut(4).enumerate() {
+            let y = 298 * (i32::from(luma[x]) - 16) + 128;
+            let (u, v) = (i32::from(chroma[x & !1]) - 128, i32::from(chroma[x | 1]) - 128);
+            for (value, colour) in pixel.iter_mut().zip([y + 516 * u, y - 100 * u - 208 * v, y + 409 * v]) {
+                *value = (colour >> 8).clamp(0, 255) as u8;
+            }
+            pixel[3] = 255;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 同一进程里每块显示器只能有一个 DXGI 会话，用到它的测试轮流跑。
+    static DXGI: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn desktop_options(prefer_dxgi: bool) -> Options {
         Options { width: 64, height: 48, prefer_dxgi, ..Options::default() }
@@ -238,12 +208,13 @@ mod tests {
     fn gdi_only_capture_returns_the_requested_size() {
         let options = desktop_options(false);
         let mut capture = Capture::new(&options).unwrap();
-        assert!(capture.dxgi.is_none());
         assert_eq!(capture.grab(&options, 0).unwrap().len(), 64 * 48 * 4);
+        assert!(capture.device().is_none());
     }
 
     #[test]
     fn dxgi_capture_returns_the_requested_size_whichever_path_serves_the_frame() {
+        let _turn = DXGI.lock().unwrap_or_else(|error| error.into_inner());
         let options = desktop_options(true);
         let mut capture = Capture::new(&options).unwrap();
         for frame in 0..3 {
@@ -254,7 +225,23 @@ mod tests {
     #[test]
     fn synthetic_capture_never_opens_a_dxgi_session() {
         let options = Options { synthetic: true, ..desktop_options(true) };
-        assert!(Capture::new(&options).unwrap().dxgi.is_none());
+        assert!(matches!(Capture::new(&options).unwrap().source, Source::Synthetic(_)));
+    }
+
+    #[test]
+    fn cursor_blending_keeps_inverts_and_clips() {
+        // 依次为：不透明、全透明、反色、画面外。
+        let image = CursorImage { width: 4, height: 1,
+            on_black: [[9, 8, 7, 0], [0; 4], [255; 4], [1; 4]].concat(),
+            on_white: [[9, 8, 7, 0], [255; 4], [0; 4], [1; 4]].concat() };
+        let mut pixels = [100, 150, 200, 255].repeat(6);
+        blend_cursor(&mut pixels, 3, &image, 0, 1);
+        assert_eq!(pixels, [[100, 150, 200, 255]; 3].into_iter()
+            .chain([[9, 8, 7, 255], [100, 150, 200, 255], [155, 105, 55, 255]]).flatten().collect::<Vec<u8>>());
+        let before = pixels.clone();
+        blend_cursor(&mut pixels, 3, &image, -4, 0);
+        blend_cursor(&mut pixels, 3, &image, 0, -1);
+        assert_eq!(pixels, before);
     }
 
     #[test]
@@ -271,6 +258,20 @@ mod tests {
         let pixels = [0, 0, 255, 255, 0, 255, 0, 255, 255, 0, 0, 255, 255, 255, 255, 255];
         bgra_to_nv12(&pixels, &mut output, 2, 2).unwrap();
         assert_eq!(output, [82, 144, 41, 235, 128, 128]);
+    }
+
+    #[test]
+    fn colours_survive_the_way_there_and_back() {
+        // 蓝、绿、红、白、黑、灰，每种 2×2。
+        let colours = [[255u8, 0, 0], [0, 255, 0], [0, 0, 255], [255; 3], [0; 3], [128; 3]];
+        let bgra: Vec<u8> = (0..24).flat_map(|at: usize| { let [b, g, r] = colours[at % 12 / 2]; [b, g, r, 255] }).collect();
+        let (mut nv12, mut back) = (vec![0; 36], vec![0; bgra.len()]);
+        bgra_to_nv12(&bgra, &mut nv12, 12, 2).unwrap();
+        nv12_to_bgra(&nv12, &mut back, 12, 2).unwrap();
+        for (at, (got, want)) in back.iter().zip(&bgra).enumerate() { assert!(got.abs_diff(*want) <= 3, "byte {at}: {got} instead of {want}"); }
+        assert!(nv12_to_bgra(&nv12, &mut back, 11, 2).is_err());
+        assert!(nv12_to_bgra(&nv12[1..], &mut back, 12, 2).is_err());
+        assert!(nv12_to_bgra(&nv12, &mut back[4..], 12, 2).is_err());
     }
 
     #[test]

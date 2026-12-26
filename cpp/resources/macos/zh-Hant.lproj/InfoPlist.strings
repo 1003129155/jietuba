@@ -1,0 +1,3 @@
+NSScreenCaptureUsageDescription = "截圖吧需要錄製螢幕，才能截圖和錄影。";
+NSLocalNetworkUsageDescription = "截圖吧會連線到你在區域網路中設定的翻譯服務和儲存服務。";
+NSMicrophoneUsageDescription = "截圖吧需要使用麥克風，才能在錄影時錄下你的聲音。";

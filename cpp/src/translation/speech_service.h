@@ -31,6 +31,22 @@ struct SpeechStatus {
     qint32 hresult = 0;
 };
 
+// A voice as a system lists it, with what tells which to read with.
+struct SystemVoice {
+    QString name;
+    QString language;    // such as "en-GB"
+    QString identifier;
+    int quality = 1;     // higher sounds better
+    bool novelty = false;
+    bool system_default = false;    // what the system reads this language with
+};
+// The voices to offer, best first within a language: the system's default, then ordinary ones before the
+// robotic sets, then by quality. Joke voices are left out; a name used twice in a language gets its region.
+std::vector<VoiceInfo> rank_system_voices(std::vector<SystemVoice> voices);
+
+// The AVSpeechUtterance rate (0..1, 0.5 normal) that reads at the speed of a SAPI rate.
+float av_speech_rate(int rate);
+
 // The voice's Language attribute is a list of hexadecimal LCIDs, such as "804" or "409;9".
 std::optional<QLocale> locale_from_lcid(const QString &attribute);
 
@@ -61,7 +77,7 @@ public:
     virtual bool close(QString &error) = 0;
 };
 
-// Thin wrapper over SpVoice; created and called on the UI thread only.
+// Thin wrapper over SpVoice (macOS reads through translation/mac_speech.h instead); created and called on the UI thread only.
 class SapiBackend : public SpeechBackend {
 public:
     // Returns null with error set when SAPI is unavailable.

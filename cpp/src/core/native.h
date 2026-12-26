@@ -162,15 +162,19 @@ struct JbCursorInfo {
 };
 typedef bool (*JbProgressCallback)(size_t current, size_t total, void *user);
 void jb_gif_bytes_free(uint8_t *ptr, size_t len);
-JbFrameStore *jb_frame_store_new(uint32_t width, uint32_t height, uint32_t fps, int32_t jpeg_quality, size_t max_frames, size_t max_memory_bytes);
+JbFrameStore *jb_frame_store_new(uint32_t width, uint32_t height, uint32_t fps, int32_t jpeg_quality);
+// For tests: keeps memory bytes in memory, lets max_backlog wait for the disk and leaves keep_free free on it. Each access
+// to the temporary file asks before(writing) first, which may hold it up, or fail it by returning false.
+JbFrameStore *jb_frame_store_new_for_test(uint32_t width, uint32_t height, uint32_t fps, uint64_t memory, uint64_t max_backlog, uint64_t keep_free, bool (*before)(bool writing));
 void jb_frame_store_free(JbFrameStore *store);
 uint32_t jb_frame_store_width(const JbFrameStore *store);
 uint32_t jb_frame_store_height(const JbFrameStore *store);
 uint32_t jb_frame_store_fps(const JbFrameStore *store);
 size_t jb_frame_store_frame_count(const JbFrameStore *store);
-uint64_t jb_frame_store_memory_usage_bytes(const JbFrameStore *store);
-uint64_t jb_frame_store_dropped_frames(const JbFrameStore *store);
 uint32_t jb_frame_store_total_duration_ms(const JbFrameStore *store);
+// Why recording has to stop, what is recorded being safe: 0 no reason, 1 the disk is full, 2 the temporary file
+// cannot be written, 3 the disk is too slow. detail is for the log.
+int32_t jb_frame_store_trouble(const JbFrameStore *store, char *detail, size_t detail_len);
 size_t jb_frame_store_frame_timestamps(const JbFrameStore *store, uint32_t *out, size_t capacity);
 bool jb_frame_store_get_elapsed_ms(const JbFrameStore *store, size_t index, uint32_t *out);
 bool jb_frame_store_is_recording(const JbFrameStore *store);
@@ -181,22 +185,46 @@ int32_t jb_frame_store_push_bgra(const JbFrameStore *store, const uint8_t *bgra,
 int32_t jb_frame_store_push_rgb(const JbFrameStore *store, const uint8_t *rgb, size_t len, uint32_t elapsed_ms, char *error, size_t error_len);
 bool jb_frame_store_get_frame_rgb(const JbFrameStore *store, size_t index, uint32_t display_w, uint32_t display_h, uint8_t **out, size_t *out_len, char *error,
                                   size_t error_len);
-JbFrameDecoder *jb_frame_store_start_decoder(const JbFrameStore *store, uint32_t display_w, uint32_t display_h, size_t prefetch, size_t start_frame);
-bool jb_frame_store_export_gif(const JbFrameStore *store, const char *path, uint32_t width, uint32_t height, uint16_t repeat, size_t frame_start, size_t frame_end,
-                               JbProgressCallback progress, void *progress_user, const JbCursorSprites *sprites, const JbCursorInfo *infos, size_t info_count,
-                               float speed, char *error, size_t error_len);
+// For the frames from start_frame up to end_frame. Stopping or freeing it does not wait for its threads.
+JbFrameDecoder *jb_frame_store_start_decoder(const JbFrameStore *store, uint32_t display_w, uint32_t display_h, size_t prefetch, size_t start_frame,
+                                             size_t end_frame);
+// images[image] with its top-left corner at x, y, over the frames recorded from start_ms up to end_ms.
+struct JbAnimationMark {
+    uint32_t start_ms, end_ms;
+    uint32_t image;
+    int32_t x, y;
+};
+typedef void (*JbByteSink)(void *sink, const uint8_t *data, size_t len);
+// Compresses RGBA32 pixels into a WebP file and hands it to write(sink, ...); called from several threads at once.
+typedef bool (*JbPictureEncoder)(const uint8_t *rgba, uint32_t width, uint32_t height, bool opaque, JbByteSink write, void *sink);
+// A GIF, or an animated WebP when webp_encoder is given.
+bool jb_frame_store_export_animation(const JbFrameStore *store, const char *path, JbPictureEncoder webp_encoder, uint32_t width, uint32_t height, uint16_t repeat,
+                                     size_t frame_start, size_t frame_end, JbProgressCallback progress, void *progress_user, const JbCursorSprites *sprites,
+                                     const JbCursorInfo *infos, size_t info_count, const JbSprite *images, size_t image_count, const JbAnimationMark *marks,
+                                     size_t mark_count, float speed, char *error, size_t error_len);
 void jb_frame_store_cancel_export(const JbFrameStore *store);
-void jb_frame_store_clear(const JbFrameStore *store);
 void jb_frame_decoder_free(JbFrameDecoder *decoder);
 // 1 with a frame, 0 when all frames are taken (or none ready for try_), -1 once stopped.
 int32_t jb_frame_decoder_next_frame(JbFrameDecoder *decoder, uint8_t **out, size_t *out_len, uint32_t *elapsed_ms);
 int32_t jb_frame_decoder_try_next_frame(JbFrameDecoder *decoder, uint8_t **out, size_t *out_len, uint32_t *elapsed_ms);
+int32_t jb_frame_decoder_newest_frame(JbFrameDecoder *decoder, size_t wanted, uint8_t **out, size_t *out_len, size_t *index);
 size_t jb_frame_decoder_buffered_count(const JbFrameDecoder *decoder);
 bool jb_frame_decoder_is_finished(const JbFrameDecoder *decoder);
 size_t jb_frame_decoder_total_frames(const JbFrameDecoder *decoder);
 size_t jb_frame_decoder_fetched_count(const JbFrameDecoder *decoder);
 size_t jb_frame_decoder_skip(JbFrameDecoder *decoder, size_t n);
 void jb_frame_decoder_stop(JbFrameDecoder *decoder);
+#ifndef _WIN32
+// Where recordings take their pictures from. Called on the recording thread: open returns null with the
+// reason in error, and otherwise once the first picture is there; grab fills bgra tightly, or returns false
+// to skip the frame. The functions stay callable until the program ends.
+struct JbScreenSource {
+    void *(*open)(int32_t left, int32_t top, int32_t width, int32_t height, uint32_t fps, char *error, size_t error_len);
+    bool (*grab)(void *source, uint8_t *bgra, size_t len);
+    void (*close)(void *source);
+};
+void jb_record_set_screen_source(JbScreenSource functions);
+#endif
 JbRecordSession *jb_record_session_new(const JbFrameStore *store, int32_t left, int32_t top, int32_t width, int32_t height, uint32_t fps, bool prefer_dxgi,
                                        char *error, size_t error_len);
 JbRecordSession *jb_record_session_prepare(bool prefer_dxgi);
@@ -207,14 +235,22 @@ bool jb_record_session_resume(const JbRecordSession *session);
 void jb_record_session_stop(JbRecordSession *session);
 // 1 dxgi, 2 gdi, 0 before any frame.
 int32_t jb_record_session_backend(const JbRecordSession *session);
+uint32_t jb_record_session_elapsed_ms(const JbRecordSession *session);
+void jb_record_session_diagnostics(const JbRecordSession *session, char *out, size_t out_len);
 uint8_t jb_record_session_state(const JbRecordSession *session);
 bool jb_record_session_is_stopped(const JbRecordSession *session);
 void jb_record_session_free(JbRecordSession *session);
+// Microphones: a null id means none, an empty one the system default; the name finds a device whose id has changed.
+// jb_microphones returns [{"id", "name"}]; jb_microphone_probe opens one briefly, which is when Windows asks for permission.
+char *jb_microphones(char *error, size_t error_len);
+void jb_microphones_free(char *list);
+bool jb_microphone_probe(const char *id, const char *name, char *code, size_t code_len, char *message, size_t message_len);
 // video_recorder: MP4 recording with Media Foundation; run once, controls from any thread.
 struct JbVideoRecorder;
 typedef bool (*JbVideoEventCallback)(const char *name, const char *json, void *user);
 JbVideoRecorder *jb_video_recorder_new(const char *output, int32_t left, int32_t top, uint32_t width, uint32_t height, uint32_t fps, uint32_t bitrate,
-                                       bool system_audio, bool hardware, bool cursor, bool prefer_dxgi);
+                                       bool system_audio, float system_gain, const char *microphone, const char *microphone_name, float microphone_gain,
+                                       bool hardware, bool cursor, bool prefer_dxgi);
 void jb_video_recorder_free(JbVideoRecorder *recorder);
 void jb_video_recorder_pause(const JbVideoRecorder *recorder);
 void jb_video_recorder_resume(const JbVideoRecorder *recorder);
@@ -222,10 +258,52 @@ void jb_video_recorder_stop(const JbVideoRecorder *recorder);
 void jb_video_recorder_cancel(const JbVideoRecorder *recorder);
 bool jb_video_recorder_run(const JbVideoRecorder *recorder, JbVideoEventCallback callback, void *user, char *code, size_t code_len, char *message,
                            size_t message_len);
+// video_recorder: playing an MP4 and exporting it again, on the thread that calls run; controls from
+// any thread. Times are in 100 ns units of the recording. Events are described in native/src/playback.rs.
+struct JbVideoPlayer;
+JbVideoPlayer *jb_video_player_new();
+void jb_video_player_free(JbVideoPlayer *player);
+void jb_video_player_play(const JbVideoPlayer *player, bool playing);
+void jb_video_player_seek(const JbVideoPlayer *player, int64_t time);
+void jb_video_player_set_range(const JbVideoPlayer *player, int64_t start, int64_t end);
+void jb_video_player_set_rate(const JbVideoPlayer *player, double rate);
+void jb_video_player_set_muted(const JbVideoPlayer *player, bool muted);
+void jb_video_player_close(const JbVideoPlayer *player);
+bool jb_video_player_run(const JbVideoPlayer *player, const char *path, JbVideoEventCallback callback, void *user, char *code, size_t code_len,
+                         char *message, size_t message_len);
+// Tightly packed premultiplied RGBA.
+struct JbVideoImage {
+    uint32_t width, height;
+    const uint8_t *rgba;
+};
+// images[image] with its top-left corner at (x, y) on the pictures from start up to end.
+struct JbVideoMark {
+    int64_t start, end;
+    uint32_t image;
+    int32_t x, y;
+};
+struct JbVideoExportTask {
+    const char *source, *output;
+    int64_t start, end;
+    double rate;
+    uint32_t fps, bitrate;
+    bool audio, hardware;
+    const JbVideoImage *images;
+    size_t image_count;
+    const JbVideoMark *marks;
+    size_t mark_count;
+};
+struct JbVideoExport;
+JbVideoExport *jb_video_export_new(const JbVideoExportTask *task);
+void jb_video_export_free(JbVideoExport *task);
+void jb_video_export_cancel(const JbVideoExport *task);
+bool jb_video_export_run(const JbVideoExport *task, JbVideoEventCallback callback, void *user, char *code, size_t code_len, char *message,
+                         size_t message_len);
 // pyclipboard: history database, watcher thread and writing items back. Items and groups
 // are JSON; returned text, bytes and id lists are freed by their _free function.
 struct JbClipboard;
 typedef void (*JbClipboardItemCallback)(const char *item_json, void *user);
+typedef void (*JbClipboardFailureCallback)(bool disk_full, const char *message, void *user);
 JbClipboard *jb_clipboard_open(const char *db_path, char *error, size_t error_len);
 void jb_clipboard_free(JbClipboard *clipboard);
 void jb_clipboard_text_free(char *text);
@@ -244,7 +322,32 @@ char *jb_clipboard_images_dir(const JbClipboard *clipboard);
 void jb_clipboard_set_history_limit(const JbClipboard *clipboard, int64_t limit);
 int64_t jb_clipboard_history_limit(const JbClipboard *clipboard);
 void jb_clipboard_set_record_private(const JbClipboard *clipboard, bool on);
-bool jb_clipboard_start_monitor(const JbClipboard *clipboard, JbClipboardItemCallback callback, void *user, char *error, size_t error_len);
+#ifdef __APPLE__
+// The sounds of a recording on one 48 kHz timeline; positions are its frames, with the pauses.
+typedef struct JbSoundMixer JbSoundMixer;
+// One lane for each volume; 1 leaves a sound as it is.
+JbSoundMixer *jb_sound_mixer_new(const float *gains, size_t count);
+void jb_sound_mixer_free(JbSoundMixer *mixer);
+// Interleaved stereo. begin is where the device says it belongs, NaN when it does not say; arrived goes by its arrival.
+// reopened: nothing ties it to what came before.
+void jb_sound_mixer_place(JbSoundMixer *mixer, size_t lane, const float *pcm, size_t frames, double begin, double arrived, bool reopened);
+void jb_sound_mixer_pause(JbSoundMixer *mixer, int64_t at);
+void jb_sound_mixer_resume(JbSoundMixer *mixer, int64_t at);
+// Whether the lane has all the sound a recording that ends at end needs.
+bool jb_sound_mixer_complete(const JbSoundMixer *mixer, size_t lane, int64_t end);
+// The next sound before until, up to JB_SOUND_CHUNK frames of interleaved stereo; start is its first frame without the
+// pauses. Returns its frames, 0 when there is none left.
+#define JB_SOUND_CHUNK 960
+size_t jb_sound_mixer_next(JbSoundMixer *mixer, int64_t until, int16_t *pcm, int64_t *start);
+// What happened to a lane's sound, as JSON fields for the log.
+void jb_sound_mixer_counts(const JbSoundMixer *mixer, size_t lane, char *text, size_t text_len);
+#endif
+#ifdef __APPLE__
+bool jb_pasteboard_begin_turn();
+void jb_pasteboard_end_turn();
+#endif
+bool jb_clipboard_start_monitor(const JbClipboard *clipboard, JbClipboardItemCallback callback, JbClipboardFailureCallback on_failure, void *user, char *error,
+                                size_t error_len);
 void jb_clipboard_stop_monitor(const JbClipboard *clipboard);
 bool jb_clipboard_is_monitoring(const JbClipboard *clipboard);
 bool jb_clipboard_pause_for_update(const JbClipboard *clipboard);
@@ -268,7 +371,8 @@ bool jb_clipboard_move_item_between(const JbClipboard *clipboard, int64_t id, co
 bool jb_clipboard_create_group(const JbClipboard *clipboard, const char *name, const char *color, const char *icon, int64_t group_type,
                                const char *filter_rule, int64_t *out_id, char *error, size_t error_len);
 bool jb_clipboard_get_groups(const JbClipboard *clipboard, char **out_json, char *error, size_t error_len);
-bool jb_clipboard_delete_group(const JbClipboard *clipboard, int64_t id, char *error, size_t error_len);
+bool jb_clipboard_group_contents(const JbClipboard *clipboard, int64_t id, char **out_json, char *error, size_t error_len);
+bool jb_clipboard_delete_group(const JbClipboard *clipboard, int64_t id, const int64_t *move_to, bool at_top, char *error, size_t error_len);
 bool jb_clipboard_rename_group(const JbClipboard *clipboard, int64_t id, const char *name, char *error, size_t error_len);
 bool jb_clipboard_update_group(const JbClipboard *clipboard, int64_t id, const char *name, const char *color, const char *icon, int64_t group_type,
                                const char *filter_rule, char *error, size_t error_len);

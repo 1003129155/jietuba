@@ -1,9 +1,13 @@
 #include "pin/pin_manager.h"
+#include "canvas/scene.h"
+#include "canvas/smart_erase_wait.h"
+#include "collage/collage_entry.h"
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
 #include "core/save.h"
 #include "pin/pin_animation.h"
+#include "pin/pin_canvas.h"
 #include "pin/pin_file_card.h"
 #include "pin/pin_text_content.h"
 #include "pin/pin_window.h"
@@ -13,14 +17,20 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QScreen>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(Q_OS_MACOS)
+#include "core/mac_windows.h"
+#endif
 
 namespace jietuba {
 namespace {
+#ifdef Q_OS_WIN
 constexpr UINT SWP_FLAGS = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+#endif
 PinManager *manager_instance = nullptr;
 }
 
@@ -35,8 +45,8 @@ bool PinManager::is_small_pin(const QSize &size) { return size.width() < MIN_SID
 
 bool PinManager::confirm_small_pin(const QSize &size, QWidget *parent) {
     if (!is_small_pin(size)) return true;
-    return show_confirm_dialog(parent, i18n_tr("Pin Too Small", "PinWindow"),
-                               i18n_tr("This pin is only %1 × %2 pixels. Pin it anyway?", "PinWindow").arg(size.width()).arg(size.height()));
+    return confirm_unless_remembered(parent, RememberedQuestion::SMALL_PIN, i18n_tr("Pin Too Small", "PinWindow"),
+                                     i18n_tr("This pin is only %1 × %2 pixels. Pin it anyway?", "PinWindow").arg(size.width()).arg(size.height()));
 }
 
 PinWindow *PinManager::create_pin(const QImage &image, const QPoint &position, ToolSettingsManager *config_manager, const QList<QGraphicsItem *> &drawing_items,
@@ -44,20 +54,44 @@ PinWindow *PinManager::create_pin(const QImage &image, const QPoint &position, T
     // The new pin would stand alone, the others seemingly gone.
     if (all_hidden_) set_all_hidden(false);
     auto *pin_window = new PinWindow(image, position, config_manager, drawing_items, selection_offset, number_next);
+    add_pin(pin_window, true);
+    return pin_window;
+}
+
+PinWindow *PinManager::restore_pin(const QImage &image, const PinPlacement &placement, ToolSettingsManager *config_manager) {
+    if (all_hidden_) set_all_hidden(false);
+    auto *pin_window = new PinWindow(image, placement, config_manager);
+    add_pin(pin_window, false);
+    return pin_window;
+}
+
+void PinManager::stack_below(PinWindow *pin, PinWindow *above) {
+#ifdef Q_OS_WIN
+    SetWindowPos(reinterpret_cast<HWND>(pin->winId()), reinterpret_cast<HWND>(above->winId()), 0, 0, 0, 0, SWP_FLAGS | SWP_NOOWNERZORDER);
+#else
+    Q_UNUSED(pin);
+    above->raise();
+#endif
+}
+
+void PinManager::add_pin(PinWindow *pin_window, bool activate) {
     connect(pin_window, &PinWindow::closed, this, [this, pin_window] { on_pin_closed(pin_window); });
     pin_windows.append(pin_window);
     // A capture can pin an image while its session stays open: the pin goes below the capture window,
     // still in the topmost band, and the keys stay with the capture.
     if (capture_window_) {
+#ifdef Q_OS_WIN
         SetWindowPos(reinterpret_cast<HWND>(pin_window->winId()), reinterpret_cast<HWND>(capture_window_->winId()), 0, 0, 0, 0, SWP_FLAGS);
-    } else {
+#else
+        capture_window_->raise();
+#endif
+    } else if (activate) {
         // The next keys are usually meant for the new pin. Under a capture they are still the capture's;
         // a capture that closes after pinning hands the focus over itself.
         pin_window->activateWindow();
     }
     emit pin_created(pin_window);
     log_debug(T("钉图已创建 (共 {count} 个)", {{"count", count()}}), "PinManager");
-    return pin_window;
 }
 
 PinWindow *PinManager::create_text_pin(std::unique_ptr<PinTextContent> content, const QPoint &position, ToolSettingsManager *config_manager) {
@@ -67,6 +101,10 @@ PinWindow *PinManager::create_text_pin(std::unique_ptr<PinTextContent> content, 
 }
 
 PinWindow *PinManager::create_animation_pin(AnimationSource source, const QPoint &position, ToolSettingsManager *config_manager) {
+#ifdef Q_OS_MACOS
+    // A file's pixels are screen pixels, as for a capture, not points.
+    if (const auto *screen = QGuiApplication::screenAt(position)) source.first_frame.setDevicePixelRatio(screen->devicePixelRatio());
+#endif
     auto *pin_window = create_pin(source.first_frame, position, config_manager);
     pin_window->open_animation(std::move(source));
     return pin_window;
@@ -182,9 +220,15 @@ void PinManager::set_all_hidden(bool hidden) {
         if (pin_windows.isEmpty()) return;
         hidden_order_.clear();
         const auto pins = get_all_pins();
+#ifdef Q_OS_WIN
         for (HWND hwnd = GetTopWindow(nullptr); hwnd; hwnd = GetWindow(hwnd, GW_HWNDNEXT))
             for (auto *pin : pins)
                 if (reinterpret_cast<HWND>(pin->winId()) == hwnd) hidden_order_.append(pin);
+#elif defined(Q_OS_MACOS)
+        for (const auto view : mac::views_front_to_back())
+            for (auto *pin : pins)
+                if (pin->winId() == view) hidden_order_.append(pin);
+#endif
         for (auto *pin : pins) {
             // The toolbar is a window of its own and would stay.
             pin->stop_drawing();
@@ -202,6 +246,7 @@ void PinManager::set_all_hidden(bool hidden) {
         pin->show();
         pin->setAttribute(Qt::WA_ShowWithoutActivating, false);
     }
+#ifdef Q_OS_WIN
     // Each below the one that was above it.
     HWND above = nullptr;
     for (const auto &pin : hidden_order_) {
@@ -210,6 +255,10 @@ void PinManager::set_all_hidden(bool hidden) {
         if (above) SetWindowPos(hwnd, above, 0, 0, 0, 0, SWP_FLAGS | SWP_NOOWNERZORDER);
         above = hwnd;
     }
+#else
+    for (auto pin = hidden_order_.crbegin(); pin != hidden_order_.crend(); ++pin)
+        if (*pin && !(*pin)->is_closed()) raise_in_place(**pin);
+#endif
     hidden_order_.clear();
     log_debug(T("显示了 {count} 个钉图窗口", {{"count", count()}}), "PinManager");
     emit all_hidden_changed(false);
@@ -226,6 +275,27 @@ void PinManager::move_all_to_screen_center() {
         pin_window->move(x, y);
     }
     log_debug(T("已移动 {count} 个钉图到屏幕中心", {{"count", count()}}), "PinManager");
+}
+
+void PinManager::add_to_collage(const QList<PinWindow *> &pins) {
+    QList<QPointer<PinWindow>> sources;
+    for (auto *pin : pins)
+        if (!pin->is_closed() && pin->can_join_collage()) sources.append(pin);
+    struct Batch {
+        QList<QImage> images;
+        qsizetype waiting;
+    };
+    const auto batch = std::make_shared<Batch>(Batch{QList<QImage>(sources.size()), sources.size()});
+    for (qsizetype i = 0; i < sources.size(); ++i) {
+        auto *scene = sources[i]->canvas ? sources[i]->canvas->scene : nullptr;
+        // Waits on the manager, not the pin: one closed meanwhile leaves its place empty and the others still go.
+        when_smart_erase_ready(scene, scene ? scene->sceneRect() : QRectF(), this, [batch, i, pin = sources[i]] {
+            if (pin && !pin->is_closed()) pin->with_edit_paused([&] { batch->images[i] = pin->get_current_image(); });
+            if (--batch->waiting) return;
+            batch->images.removeIf([](const QImage &image) { return image.isNull(); });
+            if (!batch->images.isEmpty()) collage_entry::add_images(batch->images, collage_entry::Source::Pin);
+        });
+    }
 }
 
 void PinManager::refresh_all_appearance() {

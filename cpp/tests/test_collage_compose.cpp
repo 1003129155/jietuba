@@ -229,6 +229,9 @@ private slots:
 
     // 缩放时分配不到内存：draw_scaled 返回 false、合成报 OutOfMemory，不是画出空白。
     void anImageThatCannotBeScaledFailsTheCompose() {
+#ifndef Q_OS_WIN
+        QSKIP("macOS grants a 16 TB allocation and kills the process when it is written");
+#else
         QImage target(10, 10, QImage::Format_RGB32);
         QPainter painter(&target);
         // 目标 200 万 × 200 万 × 4 字节（16 TB）分配不出来。
@@ -243,6 +246,7 @@ private slots:
         ComposeError error = ComposeError::None;
         QVERIFY(compose(doc.state(), layout, nullptr, &error).isNull());
         QCOMPARE(error, ComposeError::OutOfMemory);
+#endif
     }
 
     // 带设备像素比的图（高分屏复制来的）按像素合成：300×200 的蓝图仍然铺满 300×200，不是 200×133。

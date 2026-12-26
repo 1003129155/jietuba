@@ -6,6 +6,7 @@
 use std::ffi::{c_char, c_void, CString};
 use std::sync::Arc;
 
+use pyclipboard::database::CaptureFailure;
 use pyclipboard::group_kind::{self, FilterRule};
 use pyclipboard::manager::{self, ClipboardManager, MultiPasteOptions};
 use pyclipboard::multi_paste;
@@ -13,7 +14,7 @@ use pyclipboard::text_kind;
 use pyclipboard::types::{PyClipboardItem, PyGroup};
 
 use crate::panic::{guard, guard_error};
-use crate::text::{str_arg, write_text};
+use crate::text::{owned_text, str_arg, write_text};
 
 pub struct JbClipboard {
     inner: ClipboardManager,
@@ -22,17 +23,20 @@ pub struct JbClipboard {
 /// Receives each recorded item as JSON on the watcher thread; the text is valid only during the call.
 pub type JbClipboardItemCallback = Option<unsafe extern "C" fn(item_json: *const c_char, user: *mut c_void)>;
 
-struct CallbackTarget {
-    callback: unsafe extern "C" fn(*const c_char, *mut c_void),
+/// Told on the watcher thread of a copy that could not be recorded; the text is valid only during the call.
+pub type JbClipboardFailureCallback = Option<unsafe extern "C" fn(disk_full: bool, message: *const c_char, user: *mut c_void)>;
+
+struct CallbackTarget<F> {
+    callback: F,
     user: *mut c_void,
 }
 
 // SAFETY: the caller keeps `user` valid and callable from the watcher thread until
 // jb_clipboard_stop_monitor returns.
-unsafe impl Send for CallbackTarget {}
-unsafe impl Sync for CallbackTarget {}
+unsafe impl<F> Send for CallbackTarget<F> {}
+unsafe impl<F> Sync for CallbackTarget<F> {}
 
-impl CallbackTarget {
+impl CallbackTarget<unsafe extern "C" fn(*const c_char, *mut c_void)> {
     fn notify(&self, item: &PyClipboardItem) {
         if let Ok(json) = CString::new(item_json(item).replace('\0', "")) {
             // SAFETY: see the Send impl above.
@@ -41,8 +45,13 @@ impl CallbackTarget {
     }
 }
 
-fn owned_text(text: &str) -> *mut c_char {
-    CString::new(text.replace('\0', "")).map(CString::into_raw).unwrap_or(std::ptr::null_mut())
+impl CallbackTarget<unsafe extern "C" fn(bool, *const c_char, *mut c_void)> {
+    fn notify(&self, failure: &CaptureFailure) {
+        if let Ok(message) = CString::new(failure.message.replace('\0', "")) {
+            // SAFETY: see the Send impl above.
+            unsafe { (self.callback)(failure.disk_full, message.as_ptr(), self.user) };
+        }
+    }
 }
 
 fn item_json(item: &PyClipboardItem) -> String {
@@ -285,16 +294,33 @@ pub unsafe extern "C" fn jb_clipboard_set_record_private(ptr: *const JbClipboard
     })
 }
 
+/// The general pasteboard is one object for the whole program; begin before using it, on any thread.
+/// True when a matching `jb_pasteboard_end_turn` is due.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub extern "C" fn jb_pasteboard_begin_turn() -> bool {
+    guard(false, pyclipboard::mac_clipboard::begin_turn)
+}
+
+/// # Safety
+/// This thread's `jb_pasteboard_begin_turn` returned true.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn jb_pasteboard_end_turn() {
+    guard((), || pyclipboard::mac_clipboard::end_turn())
+}
+
 /// No lock to take before the item callback, unlike the Python binding's GIL.
 fn run_callback(call: &mut dyn FnMut()) {
     call();
 }
 
-/// Starts the watcher thread; a null callback records without notifying.
+/// Starts the watcher thread; a null callback records without notifying. Neither callback is called after jb_clipboard_stop_monitor.
 #[no_mangle]
 pub unsafe extern "C" fn jb_clipboard_start_monitor(
     ptr: *const JbClipboard,
     callback: JbClipboardItemCallback,
+    on_failure: JbClipboardFailureCallback,
     user: *mut c_void,
     error: *mut c_char,
     error_len: usize,
@@ -305,7 +331,11 @@ pub unsafe extern "C" fn jb_clipboard_start_monitor(
             let target = CallbackTarget { callback, user };
             Arc::new(move |item: &PyClipboardItem| target.notify(item)) as manager::ItemCallback
         });
-        finish(manager.start_monitor(callback, run_callback), error, error_len, |_| {})
+        let on_failure = on_failure.map(|callback| {
+            let target = CallbackTarget { callback, user };
+            Arc::new(move |failure: &CaptureFailure| target.notify(failure)) as manager::FailureCallback
+        });
+        finish(manager.start_monitor(callback, on_failure, run_callback), error, error_len, |_| {})
     })
 }
 
@@ -564,11 +594,30 @@ pub unsafe extern "C" fn jb_clipboard_get_groups(ptr: *const JbClipboard, out_js
     })
 }
 
+/// {"count": items in the group, "accepted_by": ids of the other groups that take all of them}
 #[no_mangle]
-pub unsafe extern "C" fn jb_clipboard_delete_group(ptr: *const JbClipboard, id: i64, error: *mut c_char, error_len: usize) -> bool {
+pub unsafe extern "C" fn jb_clipboard_group_contents(ptr: *const JbClipboard, id: i64, out_json: *mut *mut c_char, error: *mut c_char, error_len: usize) -> bool {
     guard_error(false, error, error_len, || {
         let manager = manager_or_fail!(ptr, error, error_len);
-        finish(manager.delete_group(id), error, error_len, |_| {})
+        finish(manager.group_contents(id), error, error_len, |(count, accepted_by)| {
+            put_text(&serde_json::json!({ "count": count, "accepted_by": accepted_by }).to_string(), out_json)
+        })
+    })
+}
+
+/// The group's items go to the group move_to, first there when at_top, else last; a null move_to puts them back in the history.
+#[no_mangle]
+pub unsafe extern "C" fn jb_clipboard_delete_group(
+    ptr: *const JbClipboard,
+    id: i64,
+    move_to: *const i64,
+    at_top: bool,
+    error: *mut c_char,
+    error_len: usize,
+) -> bool {
+    guard_error(false, error, error_len, || {
+        let manager = manager_or_fail!(ptr, error, error_len);
+        finish(manager.delete_group(id, opt_i64(move_to), at_top), error, error_len, |_| {})
     })
 }
 

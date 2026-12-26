@@ -55,14 +55,18 @@ void PinCanvasView::mousePressEvent(QMouseEvent *event) {
     if (!pin_canvas->is_editing()) {
         if (text_selection && text_selection->mouse_press(event)) return;
         if (event->button() == Qt::LeftButton) {
-            window_dragging = true;
-            press_global_ = event->globalPosition().toPoint();
-            pin_window->start_window_drag(press_global_);
+            start_window_drag(event->globalPosition().toPoint());
             event->accept();
             return;
         }
     }
     CanvasView::mousePressEvent(event);
+}
+
+void PinCanvasView::start_window_drag(const QPoint &global_pos) {
+    window_dragging = true;
+    press_global_ = global_pos;
+    pin_window->start_window_drag(global_pos);
 }
 
 void PinCanvasView::mouseMoveEvent(QMouseEvent *event) {

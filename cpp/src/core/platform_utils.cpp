@@ -2,6 +2,7 @@
 #include <QDir>
 #include <QFile>
 #include <QCoreApplication>
+#include <QDialog>
 #include "core/constants.h"
 #include "core/crash_handler.h"
 #include "core/logger.h"
@@ -10,6 +11,8 @@
 #include <QGuiApplication>
 #include <QOperatingSystemVersion>
 #include <QTimer>
+#include <QWidget>
+#include <QWindow>
 #include <atomic>
 #include <cmath>
 #include <thread>
@@ -21,6 +24,11 @@
 #include <shellscalingapi.h>
 #include <shobjidl.h>
 #include <winver.h>
+#else
+#include "core/mac_system.h"
+#include "core/mac_windows.h"
+#include <libproc.h>
+#include <signal.h>
 #endif
 
 namespace jietuba {
@@ -96,8 +104,12 @@ void copy_into_folder(const QStringList &sources, const QString &folder, std::fu
     std::function<bool(const QStringList &, const QString &)> copy = copy_override;
 #ifdef Q_OS_WIN
     if (!copy) copy = &shell_copy;
+#else
+    if (!copy) copy = &mac::copy_into_folder;
 #endif
-    std::thread([sources, folder, copy = std::move(copy), done = std::move(done)]() mutable {
+    // Held by pointer: a std::function moved from may still hold its target.
+    auto handed = done ? std::make_shared<std::function<void(bool, const QStringList &)>>(std::move(done)) : nullptr;
+    std::thread([sources, folder, copy = std::move(copy), handed = std::move(handed)]() mutable {
 #ifdef Q_OS_WIN
         SetThreadDescription(GetCurrentThread(), L"CopyIntoFolder");
 #endif
@@ -106,8 +118,8 @@ void copy_into_folder(const QStringList &sources, const QString &folder, std::fu
         bool ok = present.isEmpty();
         if (!present.isEmpty()) run_thread_guarded("CopyIntoFolder", [&] { ok = copy && copy(present, folder); });
         // done goes to the main thread whole, so what it holds is released there.
-        if (done && QCoreApplication::instance())
-            QMetaObject::invokeMethod(QCoreApplication::instance(), [done = std::move(done), ok, missing] { done(ok, missing); }, Qt::QueuedConnection);
+        if (handed && QCoreApplication::instance())
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [handed = std::move(handed), ok, missing] { (*handed)(ok, missing); }, Qt::QueuedConnection);
     }).detach();
 }
 
@@ -161,6 +173,7 @@ void set_app_user_model_id(const QString &app_id) {
 #endif
 }
 
+#ifdef Q_OS_WIN
 namespace {
 // PKEY_AppUserModel_ID, spelled out so no property-key library has to be linked.
 const PROPERTYKEY APP_ID_KEY = {{0x9F4C2855, 0x9F79, 0x4B39, {0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}}, 5};
@@ -280,6 +293,13 @@ bool show_one_line_tray_message(const QString &text, int timeout_ms) {
     data.szInfo[length] = 0;
     return Shell_NotifyIconW(NIM_MODIFY, &data) != FALSE;
 }
+#else
+QString shortcut_app_id(const QString &) { return {}; }
+
+void ensure_start_menu_shortcut(const QString &, const QString &, const QStringList &, const QString &, const QString &) {}
+
+bool show_one_line_tray_message(const QString &, int) { return false; }
+#endif
 
 std::optional<std::pair<quint64, QString>> get_process_identity(qint64 pid) {
     if (pid <= 0) return std::nullopt;
@@ -300,7 +320,12 @@ std::optional<std::pair<quint64, QString>> get_process_identity(qint64 pid) {
     CloseHandle(handle);
     return result;
 #else
-    return std::nullopt;
+    proc_bsdinfo info{};
+    if (proc_pidinfo(static_cast<int>(pid), PROC_PIDTBSDINFO, 0, &info, sizeof(info)) != static_cast<int>(sizeof(info))) return std::nullopt;
+    const quint64 create_time = info.pbi_start_tvsec * 1000000 + info.pbi_start_tvusec;
+    char path[PROC_PIDPATHINFO_MAXSIZE];
+    const int length = proc_pidpath(static_cast<int>(pid), path, sizeof(path));
+    return std::make_pair(create_time, length > 0 ? QFileInfo(QFile::decodeName(QByteArray(path, length))).fileName() : QString());
 #endif
 }
 
@@ -312,8 +337,8 @@ bool terminate_process_by_pid(qint64 pid) {
     CloseHandle(handle);
     return ok;
 #else
-    Q_UNUSED(pid);
-    return false;
+    // Zero and negative numbers address process groups.
+    return pid > 0 && kill(static_cast<pid_t>(pid), SIGKILL) == 0;
 #endif
 }
 
@@ -360,8 +385,22 @@ bool is_game_in_foreground() {
         if (QDir::fromNativeSeparators(game).compare(exe, Qt::CaseInsensitive) == 0) return true;
     return false;
 #else
+    const auto front = mac::other_front_application();
+    if (!front || !is_game_category(front->category)) return false;
+    for (const auto &window : front->windows)
+        for (qsizetype i = 0; i < front->screens.size(); ++i)
+            if (covers_screen_area(window, front->screens[i], front->top_insets.value(i))) return true;
     return false;
 #endif
+}
+
+bool is_game_category(const QString &category) {
+    const QString prefix = QStringLiteral("public.app-category.");
+    return category.startsWith(prefix) && (category == prefix + "games" || category.endsWith("-games"));
+}
+
+bool covers_screen_area(const QRectF &window, const QRectF &screen, double top_inset) {
+    return !screen.isEmpty() && window.contains(screen.adjusted(0, top_inset, 0, 0));
 }
 
 bool set_window_exclude_from_capture(quintptr hwnd, bool exclude) {
@@ -373,8 +412,76 @@ bool set_window_exclude_from_capture(quintptr hwnd, bool exclude) {
     }
     return SetWindowDisplayAffinity(to_hwnd(hwnd), exclude ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE) != FALSE;
 #else
-    Q_UNUSED(hwnd); Q_UNUSED(exclude);
-    return false;
+    return mac::set_exclude_from_capture(hwnd, exclude);
+#endif
+}
+
+void install_window_behavior() {
+#ifndef Q_OS_WIN
+    mac::install_window_behavior();
+#endif
+}
+
+void set_covers_screen(QWidget &window) {
+#ifdef Q_OS_WIN
+    Q_UNUSED(window);
+#else
+    window.winId();
+    mac::set_covers_screen(*window.windowHandle());
+#endif
+}
+
+void set_shows_in_place(QWidget &window) {
+#ifdef Q_OS_WIN
+    Q_UNUSED(window);
+#else
+    window.setAttribute(Qt::WA_ShowWithoutActivating);
+    // Qt hands the attribute on only as it creates the native window.
+    if (auto *handle = window.windowHandle()) handle->setProperty("_q_showWithoutActivating", true);
+#endif
+}
+
+void set_above_topmost(QWidget &window) {
+#ifdef Q_OS_WIN
+    Q_UNUSED(window);
+#else
+    window.winId();
+    mac::set_above_topmost(*window.windowHandle());
+#endif
+}
+
+void set_keeps_front(QWidget &window) {
+    set_shows_in_place(window);
+#ifndef Q_OS_WIN
+    window.winId();
+    mac::set_keeps_front(*window.windowHandle(), window.focusPolicy() != Qt::NoFocus);
+#endif
+}
+
+void set_keyboard_panel(QWidget &window) {
+#ifdef Q_OS_WIN
+    Q_UNUSED(window);
+#else
+    window.winId();
+    mac::set_keeps_front(*window.windowHandle(), true);
+#endif
+}
+
+void come_forward_for(QDialog &dialog) {
+#ifdef Q_OS_WIN
+    Q_UNUSED(dialog);
+#else
+    if (!mac::come_forward()) return;
+    const auto *parent = dialog.parentWidget();
+    if (!parent || parent->window()->testAttribute(Qt::WA_ShowWithoutActivating)) QObject::connect(&dialog, &QDialog::finished, qApp, [] { mac::go_back(); });
+#endif
+}
+
+void raise_in_place(QWidget &window) {
+#ifdef Q_OS_WIN
+    window.raise();
+#else
+    mac::raise_in_place(window.winId());
 #endif
 }
 
@@ -391,13 +498,32 @@ void set_thread_cursor(Qt::CursorShape shape) {
 #endif
 }
 
+bool bring_forward(QWidget *window) {
+#ifdef Q_OS_WIN
+    if (QGuiApplication::platformName() != QLatin1String("windows")) return false;
+    const HWND hwnd = to_hwnd(window->winId());
+    // The input that asked for it went to a hook or to the program in front, so the foreground lock applies;
+    // sharing that program's input state lifts it.
+    const DWORD current_thread = GetCurrentThreadId();
+    const HWND foreground = GetForegroundWindow();
+    const DWORD foreground_thread = foreground ? GetWindowThreadProcessId(foreground, nullptr) : 0;
+    const bool attached = foreground_thread && foreground_thread != current_thread && AttachThreadInput(current_thread, foreground_thread, TRUE);
+    BringWindowToTop(hwnd);
+    const bool result = SetForegroundWindow(hwnd);
+    if (attached) AttachThreadInput(current_thread, foreground_thread, FALSE);
+    return result;
+#else
+    Q_UNUSED(window);
+    return false;
+#endif
+}
+
 bool set_window_topmost(quintptr hwnd, bool topmost) {
 #ifdef Q_OS_WIN
     return SetWindowPos(to_hwnd(hwnd), topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
                         SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE) != FALSE;
 #else
-    Q_UNUSED(hwnd); Q_UNUSED(topmost);
-    return false;
+    return mac::set_topmost(hwnd, topmost);
 #endif
 }
 
@@ -420,8 +546,13 @@ bool set_window_click_through(quintptr hwnd, bool enabled) {
     // Returns the previous value, which may itself be 0; LastError tells failure apart.
     return SetWindowLongPtrW(to_hwnd(hwnd), GWL_EXSTYLE, new_style) != 0 || GetLastError() == 0;
 #else
-    Q_UNUSED(hwnd); Q_UNUSED(enabled);
-    return false;
+    return mac::set_click_through(hwnd, enabled);
+#endif
+}
+
+void wait_for_composition() {
+#ifdef Q_OS_WIN
+    DwmFlush();
 #endif
 }
 
@@ -453,6 +584,14 @@ bool set_window_rounded_corners(quintptr hwnd, bool rounded) {
 #endif
 }
 
+bool drop_window_shadow(quintptr hwnd) {
+#ifdef Q_OS_WIN
+    return set_window_rounded_corners(hwnd, false);
+#else
+    return mac::drop_shadow(hwnd);
+#endif
+}
+
 void disable_native_frame(quintptr hwnd) {
 #ifdef Q_OS_WIN
     if (QGuiApplication::platformName() != "windows") return;
@@ -479,6 +618,7 @@ long long get_last_error() {
 #endif
 }
 
+#ifdef Q_OS_WIN
 bool get_autostart() {
     HKEY key = nullptr;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, AUTOSTART_REG_KEY, 0, KEY_READ, &key) != ERROR_SUCCESS) return false;
@@ -495,6 +635,12 @@ std::optional<QString> get_autostart_program() {
     if (RegGetValueW(HKEY_CURRENT_USER, AUTOSTART_REG_KEY, name, RRF_RT_REG_SZ, nullptr, data.data(), &size) != ERROR_SUCCESS) return std::nullopt;
     return autostart_program_of(QString::fromWCharArray(data.c_str()));
 }
+#else
+// Starting at sign-in is not set up here yet.
+bool get_autostart() { return false; }
+
+std::optional<QString> get_autostart_program() { return std::nullopt; }
+#endif
 
 QString autostart_command(const QString &program) { return '"' + program + '"'; }
 
@@ -504,6 +650,7 @@ QString autostart_program_of(const QString &command) {
     return trimmed.startsWith('"') ? trimmed.mid(1, trimmed.indexOf('"', 1) - 1) : trimmed;
 }
 
+#ifdef Q_OS_WIN
 std::optional<QVersionNumber> file_version(const QString &path) {
     const std::wstring native = QDir::toNativeSeparators(path).toStdWString();
     DWORD handle = 0;
@@ -525,6 +672,11 @@ bool startup_approved_disabled(const wchar_t *approved_key, const QString &name)
     const auto status = RegGetValueW(HKEY_CURRENT_USER, approved_key, reinterpret_cast<LPCWSTR>(name.utf16()), RRF_RT_REG_BINARY, nullptr, data, &size);
     return status == ERROR_SUCCESS && size > 0 && (data[0] & 1) != 0;
 }
+#else
+std::optional<QVersionNumber> file_version(const QString &) { return std::nullopt; }
+
+bool startup_approved_disabled(const wchar_t *, const QString &) { return false; }
+#endif
 
 namespace {
 // Read on the settings window's query thread.
@@ -545,6 +697,7 @@ void set_autostart(bool enabled) {
     // The Run entry is shared with the Python version; tests never write it. A packaged app's
     // registry writes go to a private hive Windows never reads at sign-in.
     if (!test_sandbox_dir().isEmpty() || is_packaged()) return;
+#ifdef Q_OS_WIN
     HKEY key = nullptr;
     LSTATUS status = RegOpenKeyExW(HKEY_CURRENT_USER, AUTOSTART_REG_KEY, 0, KEY_SET_VALUE, &key);
     if (status != ERROR_SUCCESS) {
@@ -564,5 +717,8 @@ void set_autostart(bool enabled) {
         else if (status != ERROR_FILE_NOT_FOUND) log_exception(QString("RegDeleteValue failed: %1").arg(status), T("设置开机自启"));
     }
     RegCloseKey(key);
+#else
+    Q_UNUSED(enabled);
+#endif
 }
 }

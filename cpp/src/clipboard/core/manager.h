@@ -1,6 +1,7 @@
 #pragma once
 #include "clipboard/core/models.h"
 #include <QByteArray>
+#include <QElapsedTimer>
 #include <QList>
 #include <QString>
 #include <functional>
@@ -81,7 +82,14 @@ public:
     std::optional<qint64> create_group(const QString &name, const std::optional<QString> &color = std::nullopt, const std::optional<QString> &icon = std::nullopt,
                                        int group_type = 0, const std::optional<FilterRule> &filter_rule = std::nullopt);
     QList<Group> get_groups();
-    bool delete_group(qint64 group_id);
+    // How many items a group holds, and the other groups that take every one of them, in the groups' order.
+    struct GroupContents {
+        qint64 count = 0;
+        QList<qint64> accepted_by;
+    };
+    GroupContents group_contents(qint64 group_id);
+    // Its items go to the group move_to, placed there as move_items_to_group places them, or back to the history.
+    bool delete_group(qint64 group_id, std::optional<qint64> move_to = std::nullopt);
     bool rename_group(qint64 group_id, const QString &name);
     bool update_group(qint64 group_id, const QString &name, const std::optional<QString> &color = std::nullopt, const std::optional<QString> &icon = std::nullopt,
                       int group_type = 0, const std::optional<FilterRule> &filter_rule = std::nullopt);
@@ -115,12 +123,15 @@ private:
     void set_backend(std::shared_ptr<JbClipboard> backend);
     void drop_backend();
     static void on_native_item(const char *item_json, void *user);
+    static void on_native_failure(bool disk_full, const char *message, void *user);
     void on_item(const ClipboardItem &item, qint64 encoded_sizes);
 
     mutable std::mutex backend_lock_;
     std::shared_ptr<JbClipboard> backend_;
     Callback callback_;
     std::function<void()> recovered_handler_;
+    // When a copy that could not be recorded was last reported; used on the watcher thread only.
+    QElapsedTimer failure_reported_;
     bool resume_monitoring_after_reset_ = false;
 };
 }

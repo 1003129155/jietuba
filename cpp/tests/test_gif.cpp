@@ -1,47 +1,55 @@
-﻿#include "capture/capture_service.h"
+﻿#include "camera_video.h"
+#include "recycle_bin_stub.h"
+#include "capture/capture_service.h"
 #include "canvas/items/drawing_items.h"
 #include "canvas/items/line_item.h"
 #include "canvas/scene.h"
+#include "gif/camera_bubble.h"
 #include "gif/composer.h"
 #include "gif/drawing_view.h"
 #include "gif/_widgets.h"
 #include "gif/cursor_overlay.h"
 #include "gif/frame_recorder.h"
 #include "gif/gifrecorder.h"
-#include "gif/playback_controller.h"
+#include "gif/gif_playback.h"
 #include "gif/playback_toolbar.h"
 #include "gif/record_toolbar.h"
 #include "gif/record_window.h"
+#include "gif/recording_settings.h"
 #include "gif/video_settings.h"
 #include "gif/video_recorder.h"
+#include "core/i18n.h"
+#include "core/logger.h"
 #include "core/ui_scale.h"
 #include "settings/tool_settings.h"
 #include "tools/controller.h"
 #include "canvas/items/arrow_item.h"
 #include "canvas/smart_edit_controller.h"
 #include "gif/overlay.h"
-#include "ui/arrow_settings_panel.h"
-#include "ui/paint_settings_panel.h"
-#include "ui/shape_settings_panel.h"
+#include "tools/arrow_settings_panel.h"
+#include "tools/paint_settings_panel.h"
+#include "tools/shape_settings_panel.h"
+#include "ui/dialogs.h"
 #include "ui/fluent_lite/fluent_lite.h"
-#include "ui/text_settings_panel.h"
+#include "tools/text_settings_panel.h"
+#include "ui/toast.h"
+#include "video/camera_worker.h"
+#include "video/player_worker.h"
 #include "video/worker.h"
+#include "ui/color_picker_dialog.h"
 #include <QApplication>
-#include <QCheckBox>
-#include <QComboBox>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QElapsedTimer>
 #include <QFileDialog>
-#include <QInputDialog>
 #include <QMenu>
-#include <QSpinBox>
 #include <QImageReader>
 #include <QPainter>
 #include <QPointer>
 #include <QScopeGuard>
+#include <QProcess>
 #include <QPushButton>
 #include <QTimer>
 #include <QClipboard>
@@ -128,6 +136,31 @@ QRect centred_rect(const QSize &size) {
     return QRect(available.center() - QPoint(size.width() / 2, size.height() / 2), size);
 }
 
+bool is_above(const QWidget *upper, const QWidget *lower) {
+    for (HWND at = GetWindow(HWND(lower->winId()), GW_HWNDPREV); at; at = GetWindow(at, GW_HWNDPREV))
+        if (at == HWND(upper->winId())) return true;
+    return false;
+}
+
+// A magenta picture in place of a camera; it is read as fast as it is drawn.
+class CameraFile {
+public:
+    explicit CameraFile(int frames) {
+        QImage picture(64, 48, QImage::Format_BGR888);
+        picture.fill(Qt::magenta);
+        QFile file(path());
+        if (file.open(QIODevice::WriteOnly)) file.write(video_of(picture, frames));
+    }
+    QString path() const { return dir_.filePath("camera.avi"); }
+private:
+    QTemporaryDir dir_;
+};
+
+bool shows_camera(QWidget *bubble) {
+    const QColor middle = bubble->grab().toImage().pixelColor(bubble->rect().center());
+    return middle.red() > 200 && middle.green() < 60 && middle.blue() > 200;
+}
+
 // Clicks a button that pops up a menu and triggers the entry with this text.
 // Answers the next save dialog with dir/name, typed like a person would: selectFile is reset when the
 // dialog finishes showing. Never left waiting for a person: an unanswered dialog is cancelled.
@@ -161,7 +194,8 @@ bool pick_from_menu(QPushButton *button, const QString &text) {
     auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
     if (!menu) return false;
     for (auto *action : menu->actions()) {
-        if (action->text() == text) {
+        // A detail such as the size of a minute follows a tab.
+        if (action->text().section('\t', 0, 0) == text) {
             action->trigger();
             menu->close();
             return true;
@@ -215,6 +249,7 @@ class GifTests : public QObject {
 private:
     QTemporaryDir settings_dir_;
     QSettings *settings_ = nullptr;
+    std::unique_ptr<RecycleBin> bin_;
 private slots:
     void initTestCase() {
         QVERIFY(settings_dir_.isValid());
@@ -225,6 +260,8 @@ private slots:
     }
     void cleanupTestCase() { shutdown_hdr_session(); }
 
+    void init() { bin_ = std::make_unique<RecycleBin>(); }
+
     // A failed test can leave its window open; the next one must not find its toolbar.
     void cleanup() {
         if (auto window = active_gif_window()) window->close_all();
@@ -232,6 +269,8 @@ private slots:
         for (auto *widget : QApplication::topLevelWidgets())
             if (qobject_cast<QDialog *>(widget) && widget->isVisible()) widget->close();
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        // Before the next one: each puts back what it found.
+        bin_.reset();
     }
 
     void failureMessagesMapCodes() {
@@ -275,6 +314,15 @@ private slots:
     void workerRecordsPausesAndCompletes() {
         QTemporaryDir dir;
         const QString output = dir.filePath(QString::fromUtf8("录制 测试.mp4"));
+        auto &logger = get_logger();
+        const auto quiet = qScopeGuard([&logger, level = logger.min_level] {
+            logger.close();
+            logger.set_level(level);
+        });
+        logger.setup(true, dir.filePath("logs"));
+        logger.set_level(LogLevel::Info);
+        // Watched for coverage, a program takes longer to start the first time than the recorder waits.
+        QProcess::execute(real_worker().first(), real_worker().mid(1));
         VideoRecorder recorder(nullptr, real_worker());
         QSignalSpy ready(&recorder, &VideoRecorder::ready);
         QSignalSpy paused(&recorder, &VideoRecorder::paused_changed);
@@ -300,55 +348,14 @@ private slots:
         QCOMPARE(QFileInfo(completed.at(0).at(0).toString()).absoluteFilePath(), QFileInfo(output).absoluteFilePath());
         QVERIFY(QFileInfo(output).size() > 0);
         QVERIFY(!recorder.active());
-    }
-
-    // The frame rate comes from the GIF setting or the MP4 options, by the saved format.
-    void toolbarFrameRateFollowsSavedFormat() {
-        auto *config = get_tool_settings_manager();
-        config->set_app_setting("recording_format", "gif");
-        config->set_gif_fps(24);
-        {
-            RecordToolbar toolbar;
-            QCOMPARE(toolbar.get_recording_mode(), QString("gif"));
-            QCOMPARE(toolbar.get_current_fps(), 24);
-        }
-        config->set_app_setting("recording_format", "mp4");
-        config->set_app_setting("video_record_fps", 48);
-        // A damaged delay falls back to none.
-        config->set_app_setting("recording_delay", 7);
-        RecordToolbar toolbar;
-        QCOMPARE(toolbar.get_recording_mode(), QString("mp4"));
-        QCOMPARE(toolbar.get_current_fps(), 48);
-        QCOMPARE(toolbar.get_start_delay(), 0);
-        config->set_app_setting("recording_format", "gif");
-    }
-
-    // Recordings go to the screenshot folder, or to the custom folder once one is chosen; a taken name gets a number.
-    void recordingsGoWhereTheSettingSays() {
-        auto *config = get_tool_settings_manager();
-        const auto restore = qScopeGuard([config] {
-            config->set_recording_save_location("screenshot");
-            config->set_recording_save_path(QString());
-        });
-        QTemporaryDir custom;
-        QCOMPARE(config->get_recording_save_location(), QString("screenshot"));
-        QCOMPARE(recording_save_folder(config), config->get_screenshot_save_path());
-        QVERIFY(!recording_asks_for_file(config));
-        // Custom without a folder, as an imported setting can be, keeps to the screenshot folder.
-        config->set_recording_save_location("custom");
-        QCOMPARE(recording_save_folder(config), config->get_screenshot_save_path());
-        config->set_recording_save_path(custom.path());
-        QCOMPARE(recording_save_folder(config), custom.path());
-        QVERIFY(!recording_asks_for_file(config));
-        config->set_recording_save_location("ask");
-        QVERIFY(recording_asks_for_file(config));
-        QCOMPARE(recording_save_folder(config), config->get_screenshot_save_path());
-        for (const char *name : {"clip.mp4", "clip_1.mp4"}) {
-            QFile file(QDir(custom.path()).filePath(name));
-            QVERIFY(file.open(QIODevice::WriteOnly));
-        }
-        QCOMPARE(QDir::fromNativeSeparators(first_free_path(custom.path(), "clip", ".mp4")), QDir(custom.path()).filePath("clip_2.mp4"));
-        QCOMPARE(QDir::fromNativeSeparators(first_free_path(custom.path(), "other", ".mp4")), QDir(custom.path()).filePath("other.mp4"));
+        // What the recorder process reported ends up in the log.
+        const QString reported = recorder.stderr_tail().trimmed().section('\n', 0, 0).trimmed();
+#ifdef _WIN32
+        QVERIFY(!reported.isEmpty());
+#endif
+        QFile log(logger.log_file_path());
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        QVERIFY(QString::fromUtf8(log.readAll()).contains(reported));
     }
 
     // The settings panels are windows of their own, without a parent; they go with the toolbar.
@@ -510,18 +517,22 @@ private slots:
         auto &frames = recorder.stop();
         QVERIFY(!frames.empty());
         RecordToolbar toolbar;
-        PlaybackController playback;
         QRect placed;
-        playback.set_context(QRect(100, 100, 202, 122), &recorder, &toolbar, [&placed](QWidget *widget) { placed = widget->geometry(); });
-        playback.start_playback(frames);
-        QVERIFY(playback.is_active());
+        GifPlayback playback(QRect(100, 100, 202, 122), &recorder, [&placed](QWidget *widget) { placed = widget->geometry(); });
+        playback.start_playback();
         QVERIFY(placed.isValid());
-        QVERIFY(playback.preview_label());
-        QVERIFY(!playback.preview_label()->pixmap().isNull());
+        const auto preview = [] {
+            for (auto *widget : QApplication::topLevelWidgets())
+                if (auto *label = qobject_cast<QLabel *>(widget); label && label->isVisible() && label->geometry() == QRect(100, 100, 202, 122)) return label;
+            return static_cast<QLabel *>(nullptr);
+        };
+        QVERIFY(preview());
+        QVERIFY(!preview()->pixmap().isNull());
         QCOMPARE(playback.playback_toolbar()->get_trim_range(), std::make_pair(0, static_cast<int>(frames.size()) - 1));
         playback.teardown();
-        QVERIFY(!playback.is_active());
-        QVERIFY(!playback.preview_label());
+        QVERIFY(!playback.engine());
+        QVERIFY(!playback.playback_toolbar());
+        QVERIFY(!preview());
         toolbar.hide();
         const auto released = recorder.release();
         if (released.valid()) released.wait();
@@ -607,15 +618,15 @@ private slots:
             config->set_screenshot_save_path(blocked.fileName());
             copy->click();
             QVERIFY(window->video_busy());
-            QVERIFY(!playback->isEnabled());
+            QVERIFY(!copy->isEnabled() && button_with_tooltip(playback, "取消保存"));
             QTRY_VERIFY_WITH_TIMEOUT(!window->video_busy(), 30000);
             QCOMPARE(closed.size(), 0);
-            QVERIFY(playback->isEnabled());
+            QVERIFY(copy->isEnabled() && !button_with_tooltip(playback, "取消保存"));
         }
         // No event processing between these calls: the encoder's completion is still queued.
         copy->click();
         QVERIFY(window->video_busy());
-        QVERIFY(!playback->isEnabled());
+        QVERIFY(!copy->isEnabled());
         playback->copy_requested();
         playback->rerecord();
         int composers = 0;
@@ -639,8 +650,10 @@ private slots:
         QVERIFY2(reader.imageCount() >= 5, qPrintable(QString::number(reader.imageCount())));
         // Frames differ: the bar moved while recording.
         const auto frame_a = reader.read();
-        reader.jumpToImage(reader.imageCount() - 1);
-        const auto frame_b = reader.read();
+        // The GIF reader has no jumpToImage; neighbouring frames can be equal.
+        QImage frame_b;
+        for (int left = reader.imageCount() - 1; left > 0; --left) frame_b = reader.read();
+        QVERIFY(!frame_b.isNull());
         QVERIFY(frame_a != frame_b);
         // The clipboard holds the file and its GIF bytes.
         const auto *mime = QApplication::clipboard()->mimeData();
@@ -685,6 +698,17 @@ private slots:
         QCOMPARE(rects(), 0);
         button_with_tooltip(toolbar, "重做")->click();
         QCOMPARE(rects(), 1);
+        // Undo while typing takes back the text and leaves the rectangle.
+        button_with_tooltip(toolbar, "文字")->click();
+        send(QEvent::MouseButtonPress, QPoint(200, 50), Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, QPoint(200, 50), Qt::NoButton);
+        QTRY_VERIFY(view->get_active_text_item());
+        auto *text = view->get_active_text_item();
+        QTest::keyClicks(view, "hi");
+        button_with_tooltip(toolbar, "撤销")->click();
+        QVERIFY(!text->scene());
+        QCOMPARE(rects(), 1);
+        rect_button->click();
         // Clicking the active tool again leaves drawing; the layer lets clicks through again.
         rect_button->click();
         QVERIFY(!rect_button->isChecked());
@@ -749,6 +773,13 @@ private slots:
         QVERIFY(!arrow_button->isChecked());
         arrow_button->click();
         QCOMPARE(tool(), QString("arrow"));
+        // A dialog over the toolbar takes its own keys: Esc closes it and the tool stays.
+        ColorPickerDialog picker(QColor(Qt::red), {}, toolbar);
+        open_dialog(&picker);
+        QVERIFY(picker.isVisible());
+        QTest::keyClick(&picker, Qt::Key_Escape);
+        QVERIFY(!picker.isVisible());
+        QCOMPARE(tool(), QString("arrow"));
         // S is the cursor tool.
         QTest::keyClick(view, Qt::Key_S);
         QCOMPARE(tool(), QString("cursor"));
@@ -758,11 +789,18 @@ private slots:
     }
 
     // MP4 from the window: the save dialog, the worker started by this executable, pause,
-    // stop, and the result row's actions.
+    // stop, and the result row's actions where the video cannot be played back.
     void mp4FromTheWindowSavesAndOffersTheResult() {
+        qputenv("JIETUBA_TEST_NO_PLAYER", "1");
+        const auto with_player = qScopeGuard([] { qunsetenv("JIETUBA_TEST_NO_PLAYER"); });
         auto *config = get_tool_settings_manager();
-        config->set_recording_save_location("ask");
-        const auto restore = qScopeGuard([config] { config->set_recording_save_location("screenshot"); });
+        QTemporaryDir out;
+        config->set_recording_save_location("custom");
+        config->set_recording_save_path(out.path());
+        const auto restore = qScopeGuard([config] {
+            config->set_recording_save_location("screenshot");
+            config->set_recording_save_path(QString());
+        });
         config->set_app_setting("recording_format", "gif");
         config->set_app_setting("recording_delay", 0);
         silent_options().save_to_config(config);
@@ -775,48 +813,17 @@ private slots:
         QSignalSpy closed(window, &GifRecordWindow::closed);
         RecordToolbar *toolbar = nullptr;
         QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
-        QVERIFY(!button_with_tooltip(toolbar, "视频设置"));
-        // MP4 shows the video options; back to GIF waits for the session to come back first.
+        QVERIFY(!button_with_tooltip(toolbar, "画质"));
+        // MP4 shows its quality; back to GIF waits for the session to come back first.
         QVERIFY(pick_from_menu(button_with_tooltip(toolbar, "录制格式"), "MP4"));
         QCOMPARE(config->get_app_setting("recording_format").toString(), QString("mp4"));
-        QVERIFY(button_with_tooltip(toolbar, "视频设置"));
+        QVERIFY(button_with_tooltip(toolbar, "画质"));
         QVERIFY(pick_from_menu(button_with_tooltip(toolbar, "录制格式"), "GIF"));
         QTRY_COMPARE_WITH_TIMEOUT(time_button(toolbar)->text(), QString("00:00"), 10000);
         QVERIFY(button_with_tooltip(toolbar, "开始录制")->isEnabled());
         QVERIFY(pick_from_menu(button_with_tooltip(toolbar, "录制格式"), "MP4"));
 
-        QTemporaryDir out;
-        const auto open_dialog = [&]() -> QFileDialog * {
-            button_with_tooltip(toolbar, "开始录制")->click();
-            return toolbar->findChild<QFileDialog *>();
-        };
-        // Cancelling the save dialog gives the toolbar back.
-        auto *dialog = open_dialog();
-        QVERIFY(dialog && dialog->isVisible());
-        QVERIFY(window->video_busy());
-        QVERIFY(QFileInfo(dialog->selectedFiles().value(0)).fileName().startsWith("recording_"));
-        dialog->reject();
-        QVERIFY(!window->video_busy());
-        QVERIFY(button_with_tooltip(toolbar, "开始录制")->isEnabled());
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        // An existing file is refused.
-        QFile existing(out.filePath("taken.mp4"));
-        QVERIFY(existing.open(QIODevice::WriteOnly));
-        existing.close();
-        dialog = open_dialog();
-        QVERIFY(dialog);
-        dialog->selectFile(existing.fileName());
-        static_cast<QDialog *>(dialog)->accept();
-        QTRY_VERIFY(message_dialog(QString::fromUtf8("目标文件已存在")));
-        message_dialog(QString::fromUtf8("目标文件已存在"))->close();
-        QVERIFY(button_with_tooltip(toolbar, "开始录制")->isEnabled());
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-
-        const QString output = out.filePath("clip.mp4");
-        dialog = open_dialog();
-        QVERIFY(dialog);
-        dialog->selectFile(output);
-        static_cast<QDialog *>(dialog)->accept();
+        button_with_tooltip(toolbar, "开始录制")->click();
         // Ready: pause becomes available once the worker records.
         QPushButton *pause = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT((pause = button_with_tooltip(toolbar, "暂停录制")) && pause->isEnabled(), 30000);
@@ -829,6 +836,9 @@ private slots:
         QTest::qWait(300);
         button_with_tooltip(toolbar, "停止录制")->click();
         QTRY_VERIFY_WITH_TIMEOUT(button_with_text(toolbar, "复制文件"), 30000);
+        const auto videos = QDir(out.path()).entryList({"*.mp4"}, QDir::Files);
+        QCOMPARE(videos.size(), 1);
+        const QString output = out.filePath(videos.first());
         QVERIFY(QFileInfo(output).size() > 0);
         QVERIFY(!window->video_busy());
 
@@ -856,14 +866,166 @@ private slots:
         button_with_text(toolbar, "重新录制")->click();
         QVERIFY(!button_with_text(toolbar, "复制文件"));
         QVERIFY(button_with_tooltip(toolbar, "开始录制")->isEnabled());
+        // Nothing has been recorded, so there is nothing to ask.
         button_with_tooltip(toolbar, "关闭")->click();
         QCOMPARE(closed.size(), 1);
         QTRY_VERIFY(active_gif_window().isNull());
         config->set_app_setting("recording_format", "gif");
     }
 
-    // Saving to a folder starts the MP4 without a dialog. Closing while it records saves the video first, then closes.
+    // An MP4 goes on to its playback, still where it was recorded; only what is saved stays.
+    void mp4IsPlayedBackAfterRecording() {
+        auto *config = get_tool_settings_manager();
+        config->set_app_setting("recording_format", "mp4");
+        config->set_app_setting("recording_delay", 0);
+        silent_options().save_to_config(config);
+        QTemporaryDir out;
+        config->set_recording_save_location("custom");
+        config->set_recording_save_path(out.path());
+        const auto restore = qScopeGuard([config] {
+            config->set_recording_save_location("screenshot");
+            config->set_recording_save_path(QString());
+            config->set_app_setting("recording_format", "gif");
+        });
+        const QRect rect = centred_rect(QSize(320, 200));
+        AnimatedWindow page;
+        page.setGeometry(rect);
+        page.show();
+        auto *window = new GifRecordWindow(rect);
+        active_gif_window() = window;
+        QSignalSpy closed(window, &GifRecordWindow::closed);
+        RecordToolbar *toolbar = nullptr;
+        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
+        const auto record = [&]() -> PlaybackToolbar * {
+            button_with_tooltip(toolbar, "开始录制")->click();
+            if (!QTest::qWaitFor([&] { return button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(); }, 30000)) return nullptr;
+            QTest::qWait(700);
+            button_with_tooltip(toolbar, "停止录制")->click();
+            return QTest::qWaitFor([] { return visible_top_level<PlaybackToolbar>() != nullptr; }, 30000) ? visible_top_level<PlaybackToolbar>() : nullptr;
+        };
+        const auto videos = [&out] { return QDir(out.path()).entryList({"*.mp4"}, QDir::Files); };
+        auto *playback = record();
+        QVERIFY(playback);
+        QTRY_VERIFY(!toolbar->isVisible());
+        QVERIFY(playback->isVisible());
+        QVERIFY(!window->video_busy());
+        QCOMPARE(videos().size(), 1);
+        QVERIFY(playback->y() > rect.bottom() || playback->y() + playback->height() <= rect.top());
+        QVERIFY(playback->get_trim_range().second > 300);
+        // Nothing is said to be saved before it is.
+        QVERIFY(!visible_top_level<Toast>());
+
+        answer_question(false);
+        button_with_tooltip(playback, "重新录制")->click();
+        QCOMPARE(visible_top_level<PlaybackToolbar>(), playback);
+        answer_question(false);
+        button_with_tooltip(playback, "关闭")->click();
+        QCOMPARE(closed.size(), 0);
+        QCOMPARE(videos().size(), 1);
+        answer_question(true);
+        button_with_tooltip(playback, "重新录制")->click();
+        QVERIFY(toolbar->isVisible());
+        QVERIFY(button_with_tooltip(toolbar, "开始录制")->isEnabled());
+        QTRY_VERIFY(!visible_top_level<PlaybackToolbar>());
+        QTRY_COMPARE_WITH_TIMEOUT(videos().size(), 0, 10000);
+        QCOMPARE(bin_->taken().size(), 1);
+        QVERIFY((playback = record()));
+        // Left before the toolbars have changed places, the playback goes and the recording toolbar stays.
+        QVERIFY(toolbar->isVisible());
+        answer_question(true);
+        button_with_tooltip(playback, "重新录制")->click();
+        button_with_tooltip(toolbar, "开始录制")->click();
+        QTRY_VERIFY(!visible_top_level<PlaybackToolbar>());
+        QVERIFY(toolbar->isVisible());
+        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 30000);
+        QTest::qWait(400);
+        QVERIFY(toolbar->isVisible());
+        button_with_tooltip(toolbar, "停止录制")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(!window->video_busy(), 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(bin_->taken().size(), 2, 10000);
+        // Closing right after the end of a recording must not leave a playback behind. The user did not ask for it, so the
+        // file stays.
+        window->close_all();
+        QCOMPARE(closed.size(), 1);
+        QTest::qWait(1000);
+        QVERIFY(!visible_top_level<PlaybackToolbar>());
+        QCOMPARE(videos().size(), 1);
+        QTRY_VERIFY(active_gif_window().isNull());
+    }
+
+    void aSavedVideoClosesTheWindowAndStays_data() {
+        QTest::addColumn<QString>("action");
+        QTest::addColumn<bool>("ask");
+        QTest::newRow("saved") << QString::fromUtf8("保存") << false;
+        QTest::newRow("folder opened") << QString::fromUtf8("打开文件夹") << false;
+        QTest::newRow("saved to a place picked then") << QString::fromUtf8("保存") << true;
+        QTest::newRow("thrown away") << QString::fromUtf8("关闭") << false;
+    }
+    void aSavedVideoClosesTheWindowAndStays() {
+        QFETCH(const QString, action);
+        QFETCH(const bool, ask);
+        auto *config = get_tool_settings_manager();
+        config->set_app_setting("recording_format", "mp4");
+        config->set_app_setting("recording_delay", 0);
+        silent_options().save_to_config(config);
+        QTemporaryDir out;
+        if (ask) {
+            config->set_recording_save_location("ask");
+            config->set_recording_last_dir(out.path());
+        } else {
+            config->set_recording_save_location("custom");
+            config->set_recording_save_path(out.path());
+        }
+        const auto restore = qScopeGuard([config] {
+            config->set_recording_save_location("screenshot");
+            config->set_recording_save_path(QString());
+            config->set_app_setting("recording_format", "gif");
+        });
+        auto *window = new GifRecordWindow(centred_rect(QSize(320, 200)));
+        active_gif_window() = window;
+        QSignalSpy closed(window, &GifRecordWindow::closed);
+        RecordToolbar *toolbar = nullptr;
+        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
+        button_with_tooltip(toolbar, "开始录制")->click();
+        // The place is asked for afterwards.
+        QVERIFY(!toolbar->findChild<QFileDialog *>());
+        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 30000);
+        QTest::qWait(500);
+        button_with_tooltip(toolbar, "停止录制")->click();
+        PlaybackToolbar *playback = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((playback = visible_top_level<PlaybackToolbar>()), 30000);
+        const auto videos = [&out] { return QDir(out.path()).entryList({"*.mp4"}, QDir::Files); };
+        QCOMPARE(videos().size(), 1);
+        const bool kept = action != QString::fromUtf8("关闭");
+        if (!kept) answer_question(true);
+        UrlCatcher catcher;
+        QDesktopServices::setUrlHandler("file", &catcher, "open");
+        const auto unset = qScopeGuard([] { QDesktopServices::unsetUrlHandler("file"); });
+        button_with_tooltip(playback, action.toUtf8().constData())->click();
+        if (ask) {
+            auto *dialog = playback->findChild<QFileDialog *>();
+            QVERIFY(dialog && dialog->isVisible());
+            QVERIFY(QFileInfo(dialog->selectedFiles().value(0)).fileName().startsWith("recording_"));
+            dialog->selectFile(out.filePath("picked.mp4"));
+            static_cast<QDialog *>(dialog)->accept();
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 10000);
+        QTRY_VERIFY(active_gif_window().isNull());
+        QTRY_COMPARE_WITH_TIMEOUT(bin_->taken().size(), kept ? 0 : 1, 10000);
+        QCOMPARE(videos().size(), kept ? 1 : 0);
+        if (ask) QCOMPARE(videos(), QStringList{"picked.mp4"});
+        QCOMPARE(catcher.urls.size(), action == QString::fromUtf8("打开文件夹") ? 1 : 0);
+    }
+
+    // Asked whether to throw it away, the recording rests; it goes into the recycle bin once its file is written. Where the
+    // program closes the window, the file stays.
+    void closingDuringMp4FinishesTheFile_data() {
+        QTest::addColumn<bool>("clicked");
+        QTest::newRow("by the user") << true;
+        QTest::newRow("by the program") << false;
+    }
     void closingDuringMp4FinishesTheFile() {
+        QFETCH(const bool, clicked);
         auto *config = get_tool_settings_manager();
         config->set_app_setting("recording_format", "mp4");
         config->set_app_setting("recording_delay", 0);
@@ -884,16 +1046,32 @@ private slots:
         QVERIFY(!toolbar->findChild<QFileDialog *>());
         QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 30000);
         QTest::qWait(400);
-        button_with_tooltip(toolbar, "关闭")->click();
+        if (clicked) {
+            answer_question(false);
+            button_with_tooltip(toolbar, "关闭")->click();
+            QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 5000);
+            QTest::qWait(200);
+            answer_question(true);
+            button_with_tooltip(toolbar, "关闭")->click();
+            QVERIFY(!toolbar->isVisible());
+        } else {
+            window->close_all();
+        }
         // The window stays until the worker has written the file.
         QCOMPARE(closed.size(), 0);
         QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 30000);
+        config->set_app_setting("recording_format", "gif");
         const auto videos = QDir(out.path()).entryList({"*.mp4"}, QDir::Files);
+        if (clicked) {
+            QTRY_COMPARE_WITH_TIMEOUT(bin_->taken().size(), 1, 10000);
+            QCOMPARE(QDir(out.path()).entryList({"*.mp4"}, QDir::Files).size(), 0);
+            QVERIFY(QFileInfo(bin_->path(bin_->taken().first())).size() > 0);
+            return;
+        }
         QCOMPARE(videos.size(), 1);
         QVERIFY(videos.first().startsWith("recording_"));
         QVERIFY(QFileInfo(QDir(out.path()).filePath(videos.first())).size() > 0);
         QTRY_VERIFY(active_gif_window().isNull());
-        config->set_app_setting("recording_format", "gif");
     }
 
     // Closing while the capture thread is still stopping must not crash: the continuation runs
@@ -926,24 +1104,150 @@ private slots:
         QVERIFY(!visible_top_level<PlaybackToolbar>());
     }
 
-    // Closing with the save dialog open drops it and closes at once.
+    // Told once, when the recording is over.
+    void aMicrophoneLostWhileRecordingIsReportedAfterwards() {
+        auto *config = get_tool_settings_manager();
+        config->set_app_setting("recording_format", "mp4");
+        config->set_app_setting("recording_delay", 0);
+        silent_options().save_to_config(config);
+        const auto restore = qScopeGuard([config] { config->set_app_setting("recording_format", "gif"); });
+        auto *window = new GifRecordWindow(centred_rect(QSize(320, 200)));
+        active_gif_window() = window;
+        RecordToolbar *toolbar = nullptr;
+        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
+        const auto warnings = [] {
+            QStringList texts;
+            for (auto *widget : QApplication::topLevelWidgets())
+                if (qobject_cast<QDialog *>(widget) && widget->isVisible())
+                    for (auto *label : widget->findChildren<QLabel *>())
+                        if (label->text().contains(QString::fromUtf8("秒没录到"))) texts << label->text();
+            return texts;
+        };
+        button_with_tooltip(toolbar, "开始录制")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "停止录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 10000);
+        auto *recorder = window->findChild<VideoRecorder *>();
+        QVERIFY(recorder);
+        emit recorder->microphone_changed(0, false, 3.4);
+        QVERIFY(button_with_tooltip(toolbar, "麦克风已断开"));
+        QTest::qWait(500);
+        QVERIFY(warnings().isEmpty());
+        button_with_tooltip(toolbar, "停止录制")->click();
+        QTRY_COMPARE_WITH_TIMEOUT(warnings(), QStringList{QString::fromUtf8("录制中麦克风断开过，有 3 秒没录到。")}, 15000);
+        QTest::qWait(300);
+        QCOMPARE(warnings().size(), 1);
+    }
+
+    // It is recorded with the screen, is off while the recording is played, and comes back for the next one.
+    void theCameraIsInTheRecording() {
+        auto *config = get_tool_settings_manager();
+        config->set_app_setting("recording_format", "gif");
+        config->set_app_setting("recording_delay", 0);
+        config->set_camera_size(0.5);
+        const auto restore = qScopeGuard([config] { config->set_camera_size(0.22); });
+        const CameraFile file(3000);
+        const QRect rect = centred_rect(QSize(320, 200));
+        AnimatedWindow page;
+        page.setGeometry(rect);
+        page.show();
+        auto *window = new GifRecordWindow(rect);
+        active_gif_window() = window;
+        RecordToolbar *toolbar = nullptr;
+        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
+        emit toolbar->camera_selected({file.path(), "Camera"});
+        auto *bubble = visible_top_level<CameraBubble>();
+        QVERIFY(bubble);
+        // Over the drawing layer, also once a tool has brought that forward, and under the toolbar.
+        button_with_tooltip(toolbar, "矩形")->click();
+        QVERIFY(is_above(bubble, drawing_view()));
+        QVERIFY(is_above(toolbar, bubble));
+        QTRY_VERIFY(shows_camera(bubble));
+        const QPoint middle = bubble->geometry().center() - recorded_rect(rect).topLeft();
+        button_with_tooltip(toolbar, "开始录制")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 5000);
+        QTest::qWait(500);
+        button_with_tooltip(toolbar, "停止录制")->click();
+        PlaybackToolbar *playback = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((playback = visible_top_level<PlaybackToolbar>()), 10000);
+        QTRY_VERIFY(!bubble->isVisible());
+        QVERIFY(!bubble->on());
+        auto *recorder = window->findChild<FrameRecorder *>();
+        const auto rgb = recorder->store()->get_frame_rgb(int(recorder->frames().size()) - 1);
+        const auto *pixel = reinterpret_cast<const uchar *>(rgb.constData()) + (qsizetype(middle.y()) * recorder->store()->width() + middle.x()) * 3;
+        QVERIFY2(pixel[0] > 200 && pixel[1] < 60 && pixel[2] > 200, qPrintable(QString("%1 %2 %3").arg(pixel[0]).arg(pixel[1]).arg(pixel[2])));
+        answer_question(true);
+        button_with_tooltip(playback, "重新录制")->click();
+        QVERIFY(bubble->isVisible());
+        QTRY_VERIFY(shows_camera(bubble));
+        emit toolbar->camera_selected({});
+        QVERIFY(!bubble->isVisible());
+        window->close_all();
+        QTRY_VERIFY(active_gif_window().isNull());
+    }
+
+    void aCameraLostWhileRecordingIsReportedAfterwards() {
+        auto *config = get_tool_settings_manager();
+        config->set_app_setting("recording_format", "gif");
+        config->set_app_setting("recording_delay", 0);
+        const CameraFile file(400);
+        auto *window = new GifRecordWindow(centred_rect(QSize(320, 200)));
+        active_gif_window() = window;
+        RecordToolbar *toolbar = nullptr;
+        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
+        const auto warned = [](const char *part) {
+            for (auto *widget : QApplication::topLevelWidgets())
+                if (qobject_cast<QDialog *>(widget) && widget->isVisible())
+                    for (auto *label : widget->findChildren<QLabel *>())
+                        if (label->text().contains(QString::fromUtf8(part))) return true;
+            return false;
+        };
+        button_with_tooltip(toolbar, "开始录制")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 5000);
+        emit toolbar->camera_selected({file.path(), "Camera"});
+        auto *bubble = visible_top_level<CameraBubble>();
+        QVERIFY(bubble);
+        QTRY_VERIFY_WITH_TIMEOUT(!bubble->isVisible(), 15000);
+        QVERIFY(button_with_tooltip(toolbar, "停止录制"));
+        QTest::qWait(200);
+        QVERIFY(!warned("摄像头"));
+        button_with_tooltip(toolbar, "停止录制")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(warned("录制中摄像头断开了"), 10000);
+        QVERIFY(!bubble->isVisible());
+        window->close_all();
+        QTRY_VERIFY(active_gif_window().isNull());
+    }
+
+    // Closing with the save dialog open drops it and closes at once; the video stays where it was recorded.
     void closingWithTheSaveDialogOpenCloses() {
-        get_tool_settings_manager()->set_recording_save_location("ask");
-        const auto restore = qScopeGuard([] { get_tool_settings_manager()->set_recording_save_location("screenshot"); });
-        get_tool_settings_manager()->set_app_setting("recording_format", "mp4");
+        auto *config = get_tool_settings_manager();
+        QTemporaryDir out;
+        config->set_recording_save_location("ask");
+        config->set_recording_last_dir(out.path());
+        config->set_app_setting("recording_format", "mp4");
+        config->set_app_setting("recording_delay", 0);
+        silent_options().save_to_config(config);
+        const auto restore = qScopeGuard([config] {
+            config->set_recording_save_location("screenshot");
+            config->set_app_setting("recording_format", "gif");
+        });
         auto *window = new GifRecordWindow(centred_rect(QSize(240, 160)));
         active_gif_window() = window;
         QSignalSpy closed(window, &GifRecordWindow::closed);
         RecordToolbar *toolbar = nullptr;
         QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
         button_with_tooltip(toolbar, "开始录制")->click();
-        QPointer<QFileDialog> dialog = toolbar->findChild<QFileDialog *>();
+        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 30000);
+        QTest::qWait(300);
+        button_with_tooltip(toolbar, "停止录制")->click();
+        PlaybackToolbar *playback = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((playback = visible_top_level<PlaybackToolbar>()), 30000);
+        button_with_tooltip(playback, "保存")->click();
+        QPointer<QFileDialog> dialog = playback->findChild<QFileDialog *>();
         QVERIFY(dialog && dialog->isVisible());
         window->close_all();
         QCOMPARE(closed.size(), 1);
         QVERIFY(!dialog || !dialog->isVisible());
         QTRY_VERIFY(active_gif_window().isNull());
-        get_tool_settings_manager()->set_app_setting("recording_format", "gif");
+        QCOMPARE(QDir(out.path()).entryList({"*.mp4"}, QDir::Files).size(), 1);
     }
 
     // The start delay counts down on the toolbar; stopping during it cancels, waiting it out
@@ -987,13 +1291,52 @@ private slots:
         button_with_tooltip(toolbar, "停止录制")->click();
         PlaybackToolbar *playback = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT((playback = visible_top_level<PlaybackToolbar>()), 10000);
+        // One toolbar goes only when the other is there.
+        QTRY_VERIFY(!toolbar->isVisible());
+        QVERIFY(playback->isVisible());
+        // It would be lost, so that is asked first.
+        answer_question(false);
+        button_with_tooltip(playback, "重新录制")->click();
+        QCOMPARE(visible_top_level<PlaybackToolbar>(), playback);
         QVERIFY(!toolbar->isVisible());
+        answer_question(true);
         button_with_tooltip(playback, "重新录制")->click();
         QVERIFY(toolbar->isVisible());
-        QVERIFY(!playback->isVisible());
+        QTRY_VERIFY(!visible_top_level<PlaybackToolbar>());
+        QVERIFY(toolbar->isVisible());
         QVERIFY(button_with_tooltip(toolbar, "开始录制")->isEnabled());
         QVERIFY(pick_from_menu(time_button(toolbar), QString::fromUtf8("无延迟")));
         QCOMPARE(config->get_app_setting("recording_delay").toInt(), 0);
+        window->close_all();
+        QTRY_VERIFY(active_gif_window().isNull());
+    }
+
+    // The recording toolbar's switch decides how playback starts; the one in playback does not write back.
+    void theCursorSwitchCarriesIntoPlayback() {
+        auto *config = get_tool_settings_manager();
+        config->set_app_setting("recording_format", "gif");
+        config->set_app_setting("recording_delay", 0);
+        config->set_video_record_cursor(true);
+        const auto restore = qScopeGuard([config] { config->set_video_record_cursor(true); });
+        auto *window = new GifRecordWindow(centred_rect(QSize(320, 200)));
+        active_gif_window() = window;
+        RecordToolbar *toolbar = nullptr;
+        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
+        button_with_tooltip(toolbar, "录制鼠标指针")->click();
+        button_with_tooltip(toolbar, "开始录制")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 3000);
+        QVERIFY(!button_with_tooltip(toolbar, "录制鼠标指针")->isEnabled());
+        QTest::qWait(300);
+        button_with_tooltip(toolbar, "停止录制")->click();
+        PlaybackToolbar *playback = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((playback = visible_top_level<PlaybackToolbar>()), 10000);
+        auto *shown = button_with_tooltip(playback, "显示鼠标光标");
+        QVERIFY(!shown->isChecked());
+        shown->click();
+        QVERIFY(!config->get_video_record_cursor());
+        answer_question(true);
+        button_with_tooltip(playback, "重新录制")->click();
+        QVERIFY(!button_with_tooltip(toolbar, "录制鼠标指针")->isChecked());
         window->close_all();
         QTRY_VERIFY(active_gif_window().isNull());
     }
@@ -1075,6 +1418,31 @@ private slots:
         toolbar->paint_panel->show();
         toolbar->reposition_panels();
         QVERIFY(toolbar->paint_panel->geometry().bottom() < placed.top());
+        window->close_all();
+        QTRY_VERIFY(active_gif_window().isNull());
+    }
+
+    // With the area over the whole screen the drawing layer lies under the toolbar and its panel, also once clicked.
+    void theToolbarStaysAboveTheLayerWhileDrawing() {
+        get_tool_settings_manager()->set_app_setting("recording_format", "gif");
+        auto *window = new GifRecordWindow(QGuiApplication::primaryScreen()->geometry());
+        active_gif_window() = window;
+        RecordToolbar *toolbar = nullptr;
+        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
+        auto *view = drawing_view();
+        QVERIFY(view);
+        const auto above = is_above;
+        QVERIFY(above(toolbar, view));
+        button_with_tooltip(toolbar, "矩形")->click();
+        QVERIFY(!view->passthrough());
+        QVERIFY(above(toolbar, view));
+        QVERIFY(above(toolbar->shape_panel, view));
+        // As the system does on a click.
+        SetWindowPos(HWND(view->winId()), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        send_mouse(view->viewport(), QEvent::MouseButtonPress, view->viewport()->mapToGlobal(QPoint(40, 40)), Qt::LeftButton);
+        send_mouse(view->viewport(), QEvent::MouseButtonRelease, view->viewport()->mapToGlobal(QPoint(40, 40)), Qt::NoButton);
+        QVERIFY(above(toolbar, view));
+        QVERIFY(above(toolbar->shape_panel, view));
         window->close_all();
         QTRY_VERIFY(active_gif_window().isNull());
     }
@@ -1191,14 +1559,74 @@ private slots:
         QTRY_VERIFY(active_gif_window().isNull());
     }
 
-    // The MP4 options: the settings dialog, the audio and cursor switches and a custom frame rate.
+    // The toolbar, its quality menu and the dialog for a bitrate show their texts whole in every language.
+    void theQualityTextsFitEveryLanguage() {
+        auto *config = get_tool_settings_manager();
+        const int window_scale = get_dialog_scale().percent(), panel_scale = get_ui_scale().percent();
+        config->set_app_setting("recording_format", "mp4");
+        const auto restore = qScopeGuard([&] {
+            // The other tests look the buttons up by their Chinese texts.
+            I18nManager::load_language("zh");
+            get_dialog_scale().set_percent(window_scale);
+            get_ui_scale().set_percent(panel_scale);
+            silent_options().save_to_config(config);
+            config->set_app_setting("recording_format", "gif");
+        });
+        QStringList problems;
+        for (const int percent : {100, 200}) {
+            get_dialog_scale().set_percent(percent);
+            get_ui_scale().set_percent(percent);
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+                QVERIFY(I18nManager::load_language(code));
+                const QString where = QString("%1 at %2%: ").arg(code).arg(percent);
+                const auto check = [&](const QWidget *widget, const QString &text) {
+                    if (widget->width() < widget->sizeHint().width()) problems << where + QString("\"%1\" needs %2, has %3").arg(text).arg(widget->sizeHint().width()).arg(widget->width());
+                };
+                silent_options().save_to_config(config);
+                RecordToolbar toolbar;
+                toolbar.set_record_rect(QRect(0, 0, 3842, 2162));
+                toolbar.show();
+                auto *quality = button_with_tooltip(&toolbar, i18n_tr("画质", "GifRecordToolbar").toUtf8().constData());
+                QVERIFY(quality);
+                QMenu *menu = nullptr;
+                for (int level = 0; level < 3; ++level) {
+                    quality->click();
+                    menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+                    QVERIFY(menu);
+                    check(menu, "the menu");
+                    auto *action = menu->actions().at(level);
+                    const QString text = action->text();
+                    if (text.contains("{size}")) problems << where + text;
+                    action->trigger();
+                    menu->close();
+                    QCOMPARE(quality->text(), text.section('\t', 0, 0));
+                    for (const auto *button : toolbar.findChildren<ClickMenuButton *>()) check(button, button->text());
+                }
+                quality->click();
+                menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+                QVERIFY(menu);
+                menu->actions().last()->trigger();
+                menu->close();
+                auto *dialog = visible_child<StandardDialog>(&toolbar);
+                QVERIFY(dialog);
+                QApplication::processEvents();
+                check(dialog->title_label, dialog->title_label->text());
+                for (const auto *button : dialog->findChildren<QPushButton *>())
+                    if (button->isVisible()) check(button, button->text());
+                check(dialog->findChild<QDoubleSpinBox *>(), "the number");
+                dialog->reject();
+            }
+        }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    // The MP4 options: the quality and frame rate menus, a number of one's own for either, and the audio and cursor switches.
     void videoOptionsAreSavedFromTheToolbar() {
         auto *config = get_tool_settings_manager();
         config->set_app_setting("recording_format", "mp4");
         silent_options().save_to_config(config);
         RecordToolbar toolbar;
         toolbar.show();
-        QSignalSpy fps_changed(&toolbar, &RecordToolbar::fps_changed);
         const auto verify_stacking = [&toolbar](QDialog *dialog) {
             const auto owner = reinterpret_cast<HWND>(toolbar.winId());
             const auto child = reinterpret_cast<HWND>(dialog->winId());
@@ -1207,69 +1635,62 @@ private slots:
             while (above && above != child) above = GetWindow(above, GW_HWNDPREV);
             QCOMPARE(above, child);
         };
-        button_with_tooltip(&toolbar, "视频设置")->click();
-        auto *dialog = visible_child<QDialog>(&toolbar);
-        QVERIFY(dialog);
-        verify_stacking(dialog);
-        // A second click raises the same dialog.
-        button_with_tooltip(&toolbar, "视频设置")->click();
-        QCOMPARE(toolbar.findChildren<QDialog *>().size(), 1);
-        dialog->findChild<QSpinBox *>()->setValue(25);
-        auto *presets = dialog->findChild<QComboBox *>();
-        presets->setCurrentIndex(presets->findData(8.0));
-        QCOMPARE(dialog->findChild<QDoubleSpinBox *>()->value(), 8.0);
-        // A typed bitrate selects the custom entry.
-        dialog->findChild<QDoubleSpinBox *>()->setValue(6.5);
-        QVERIFY(!presets->currentData().isValid());
-        for (auto *box : dialog->findChildren<QCheckBox *>()) {
-            // The system style draws its tick off-centre.
-            QVERIFY(qobject_cast<CheckBox *>(box));
-            box->setChecked(box->text() == QString::fromUtf8("录制系统声音"));
-        }
-        dialog->accept();
-        QCOMPARE(config->get_app_setting("video_record_fps").toInt(), 25);
-        QCOMPARE(config->get_app_setting("video_record_bitrate").toInt(), 6500000);
-        QVERIFY(config->get_app_setting("video_record_system_audio").toBool());
-        QVERIFY(!config->get_app_setting("video_record_hardware").toBool());
-        QVERIFY(!config->get_app_setting("video_record_cursor").toBool());
-        QCOMPARE(fps_changed.last().at(0).toInt(), 25);
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        QCOMPARE(toolbar.findChildren<QDialog *>().size(), 0);
+        const auto type_number = [&](const char *text) {
+            auto *dialog = visible_child<StandardDialog>(&toolbar);
+            QVERIFY(dialog);
+            verify_stacking(dialog);
+            dialog->activateWindow();
+            QVERIFY(QTest::qWaitForWindowActive(dialog));
+            // The number is selected, so typing replaces it; Enter confirms.
+            auto *box = dialog->findChild<QDoubleSpinBox *>();
+            QTRY_VERIFY(box->hasFocus());
+            QTest::keyClicks(box, text);
+            QTest::keyClick(box, Qt::Key_Return);
+            QVERIFY(!dialog->isVisible());
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            QCOMPARE(toolbar.findChildren<QDialog *>().size(), 0);
+        };
+        auto *quality = button_with_tooltip(&toolbar, "画质");
+        QVERIFY(quality);
+        QCOMPARE(quality->text(), QString::fromUtf8("高画质"));
+        QVERIFY(pick_from_menu(quality, QString::fromUtf8("最高画质")));
+        QCOMPARE(quality->text(), QString::fromUtf8("最高画质"));
+        QCOMPARE(config->get_video_record_quality(), QString("highest"));
+        QVERIFY(pick_from_menu(quality, QString::fromUtf8("自定义码率…")));
+        type_number("6.5");
+        QCOMPARE(quality->text(), QString("6.5 Mbps"));
+        QCOMPARE(config->get_video_record_quality(), QString("custom"));
+        QCOMPARE(config->get_video_record_bitrate(), 6500000);
         // The quick switches.
         QVERIFY(pick_from_menu(button_with_tooltip(&toolbar, "录制系统声音"), QString::fromUtf8("录制系统声音")));
-        QVERIFY(!config->get_app_setting("video_record_system_audio").toBool());
+        QVERIFY(config->get_app_setting("video_record_system_audio").toBool());
         button_with_tooltip(&toolbar, "录制鼠标指针")->click();
-        QVERIFY(config->get_app_setting("video_record_cursor").toBool());
+        QVERIFY(!config->get_app_setting("video_record_cursor").toBool());
         // Frame rate from the menu, then a custom one.
         ClickMenuButton *fps = nullptr;
         for (auto *button : toolbar.findChildren<ClickMenuButton *>())
             if (button->text().endsWith("fps")) fps = button;
         QVERIFY(fps);
-        QCOMPARE(fps->text(), QString("25 fps"));
+        QCOMPARE(fps->text(), QString("30 fps"));
         QVERIFY(pick_from_menu(fps, "60 fps"));
         QCOMPARE(config->get_app_setting("video_record_fps").toInt(), 60);
         QVERIFY(pick_from_menu(fps, QString::fromUtf8("自定义帧率…")));
-        auto *input = visible_child<QInputDialog>(&toolbar);
-        QVERIFY(input);
-        verify_stacking(input);
-        QCOMPARE(input->intValue(), 60);
-        input->setIntValue(37);
-        input->accept();
+        type_number("37");
         QCOMPARE(config->get_app_setting("video_record_fps").toInt(), 37);
         QCOMPARE(fps->text(), QString("37 fps"));
-        QCOMPARE(toolbar.get_current_fps(), 37);
+        QCOMPARE(toolbar.settings().fps(), 37);
         // A cancelled custom rate keeps the current one.
         QVERIFY(pick_from_menu(fps, QString::fromUtf8("自定义帧率…")));
-        input = visible_child<QInputDialog>(&toolbar);
-        QVERIFY(input);
-        input->reject();
+        auto *cancelled = visible_child<StandardDialog>(&toolbar);
+        QVERIFY(cancelled);
+        QTest::keyClick(cancelled, Qt::Key_Escape);
         QCOMPARE(fps->text(), QString("37 fps"));
         // GIF has its own frame rates.
         QVERIFY(pick_from_menu(button_with_tooltip(&toolbar, "录制格式"), "GIF"));
-        QVERIFY(!button_with_tooltip(&toolbar, "视频设置"));
+        QVERIFY(!button_with_tooltip(&toolbar, "画质"));
         QVERIFY(pick_from_menu(fps, "10 fps"));
         QCOMPARE(config->get_gif_fps(), 10);
-        QCOMPARE(toolbar.get_current_fps(), 10);
+        QCOMPARE(toolbar.settings().fps(), 10);
         silent_options().save_to_config(config);
         config->set_app_setting("recording_format", "gif");
     }
@@ -1341,12 +1762,14 @@ private slots:
         QVERIFY(cursor->isChecked());
 
         // Saving asks for a file, writes the trimmed frames and closes.
+        get_tool_settings_manager()->set_recording_save_location("ask");
+        const auto restore_location = qScopeGuard([] { get_tool_settings_manager()->set_recording_save_location("screenshot"); });
         QTemporaryDir out;
         const QString target = out.filePath("saved.gif");
         SaveDialogAnswer answer(out.path(), "saved.gif");
-        button_with_tooltip(playback, "另存为")->click();
+        button_with_tooltip(playback, "保存")->click();
         QVERIFY(window->video_busy());
-        QVERIFY(!playback->isEnabled());
+        QVERIFY(!button_with_tooltip(playback, "播放")->isEnabled());
         QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 30000);
         QImageReader reader(target);
         QVERIFY2(reader.canRead(), qPrintable(reader.errorString()));
@@ -1354,7 +1777,8 @@ private slots:
         QTRY_VERIFY(active_gif_window().isNull());
     }
 
-    // A new recording starts at normal speed with the cursor shown, whatever the last playback was set to.
+    // A new recording starts at normal speed with the cursor shown, whatever the last playback was set to, and is saved in
+    // the format picked for it.
     void reRecordingExportsWithTheNewToolbarSettings() {
         auto *config = get_tool_settings_manager();
         config->set_app_setting("recording_format", "gif");
@@ -1388,9 +1812,12 @@ private slots:
         QVERIFY(playback);
         QVERIFY(pick_from_menu(speed_button(playback), "2.0x"));
         button_with_tooltip(playback, "显示鼠标光标")->click();
+        answer_question(true);
         button_with_tooltip(playback, "重新录制")->click();
         QTRY_VERIFY(!visible_top_level<PlaybackToolbar>());
 
+        const auto restore_format = qScopeGuard([config] { config->set_app_setting("recording_format", "gif"); });
+        QVERIFY(pick_from_menu(button_with_tooltip(toolbar, "录制格式"), "WebP"));
         QElapsedTimer second;
         playback = record(second);
         QVERIFY(playback);
@@ -1398,10 +1825,14 @@ private slots:
         QCOMPARE(speed_button(playback)->text(), QString("1.0x"));
         QVERIFY(button_with_tooltip(playback, "显示鼠标光标")->isChecked());
         QTemporaryDir out;
-        SaveDialogAnswer answer(out.path(), "again.gif");
-        button_with_tooltip(playback, "另存为")->click();
+        const auto restore_folder = qScopeGuard([this, config] { config->set_screenshot_save_path(settings_dir_.path()); });
+        config->set_screenshot_save_path(out.path());
+        button_with_tooltip(playback, "保存")->click();
         QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 30000);
-        QImageReader reader(out.filePath("again.gif"));
+        const auto saved = QDir(out.path()).entryList(QDir::Files);
+        QCOMPARE(saved.size(), 1);
+        QImageReader reader(out.filePath(saved.first()));
+        QCOMPARE(reader.format(), "webp");
         QVERIFY2(reader.canRead(), qPrintable(reader.errorString()));
         int total_delay = 0;
         while (reader.canRead() && !reader.read().isNull()) total_delay += reader.nextImageDelay();
@@ -1473,14 +1904,17 @@ private slots:
 
 int main(int argc, char **argv) {
     // The MP4 worker the recording window starts is this executable, as it is the application.
-    if (argc > 1 && std::string(argv[1]) == "--video-recorder-worker") {
+    const std::string first = argc > 1 ? argv[1] : "";
+    if (first == "--video-recorder-worker" || first == "--video-player-worker" || first == "--camera-worker") {
+        if (first == "--video-player-worker" && qEnvironmentVariableIsSet("JIETUBA_TEST_NO_PLAYER")) return 3;
         std::vector<std::string> args;
         int count = 0;
         if (LPWSTR *wide = CommandLineToArgvW(GetCommandLineW(), &count)) {
             for (int i = 2; i < count; ++i) args.push_back(QString::fromWCharArray(wide[i]).toStdString());
             LocalFree(wide);
         }
-        return video::worker_main(args);
+        if (first == "--camera-worker") return video::camera_main(args);
+        return first == "--video-player-worker" ? video::player_main(args) : video::worker_main(args);
     }
     // Qt's own file dialog can be driven from the test; the native one runs its own loop.
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);

@@ -4,6 +4,7 @@
 #include "canvas/selection_model.h"
 #include "canvas/smart_edit_controller.h"
 #include "core/logger.h"
+#include "core/platform_utils.h"
 #include "core/ui_theme.h"
 #include "gif/record_toolbar.h"
 #include "settings/tool_settings.h"
@@ -15,14 +16,18 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 namespace jietuba {
 namespace {
-void set_click_through(HWND hwnd, bool enable) {
+void set_click_through(QWidget *window, bool enable) {
+#ifdef Q_OS_WIN
+    const auto hwnd = reinterpret_cast<HWND>(window->winId());
     LONG style = GetWindowLongW(hwnd, GWL_EXSTYLE);
     if (enable) style |= WS_EX_TRANSPARENT;
     else style &= ~WS_EX_TRANSPARENT;
@@ -30,6 +35,9 @@ void set_click_through(HWND hwnd, bool enable) {
     // Without SWP_NOACTIVATE the layer would take the focus when it starts letting the mouse through;
     // drawing activates it explicitly.
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+#else
+    set_window_click_through(static_cast<quintptr>(window->winId()), enable);
+#endif
 }
 }
 
@@ -69,7 +77,10 @@ GifDrawingShortcutHandler::GifDrawingShortcutHandler(GifDrawingView *view) : vie
     mouse_bindings_ = load_inapp_mouse_bindings(keys);
 }
 
-bool GifDrawingShortcutHandler::owns_window(const QWidget *window) const { return view_ && view_->in_shortcut_scope(window); }
+bool GifDrawingShortcutHandler::owns_window(const QWidget *window) const {
+    // A dialog opened from the toolbar takes its own keys.
+    return view_ && !window->isModal() && view_->in_shortcut_scope(window);
+}
 
 bool GifDrawingShortcutHandler::is_active() { return view_ && view_->isVisible() && !view_->passthrough(); }
 
@@ -87,11 +98,11 @@ bool GifDrawingShortcutHandler::handle_key(QInputEvent *event) {
         return true;
     }
     if (match(event, "inapp_undo")) {
-        view_->undo_stack()->undo();
+        view_->undo();
         return true;
     }
     if (match(event, "inapp_redo")) {
-        view_->undo_stack()->redo();
+        view_->redo();
         return true;
     }
     // Deletes the selected item.
@@ -199,10 +210,11 @@ DrawingPanelHost *GifDrawingView::drawing_panels() const {
 void GifDrawingView::apply_passthrough(bool enable) {
     passthrough_ = enable;
     gif_scene_->set_hit_test_visible(!enable);
-    set_click_through(reinterpret_cast<HWND>(winId()), enable);
+    set_click_through(this, enable);
     if (!enable) {
         activateWindow();
-        raise();
+        raise_in_place(*this);
+        emit came_forward();
     }
     emit passthrough_changed(enable);
     if (enable) log_debug(T("绘制层穿透=开"), "GIF");
@@ -219,6 +231,7 @@ void GifDrawingView::mousePressEvent(QMouseEvent *event) {
         event->ignore();
         return;
     }
+    emit came_forward();
     CanvasView::mousePressEvent(event);
 }
 

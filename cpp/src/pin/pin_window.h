@@ -6,6 +6,7 @@
 #include "pin/pin_hover.h"
 #include "pin/pin_image_transform.h"
 #include "pin/pin_ocr_manager.h"
+#include "pin/pin_state.h"
 #include "pin/pin_thumbnail.h"
 #include "pin/pin_translation.h"
 #include <QImage>
@@ -18,6 +19,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <utility>
 
 class QGraphicsItem;
 class QInputEvent;
@@ -61,7 +63,11 @@ public:
     // annotations (vector data), moved by selection_offset; number_next syncs the counter.
     PinWindow(const QImage &image, const QPoint &position, ToolSettingsManager *config_manager, const QList<QGraphicsItem *> &drawing_items = {},
               const std::optional<QPoint> &selection_offset = std::nullopt, std::optional<int> number_next = std::nullopt);
+    // A pin back where it was. It opens without taking the focus, and its text is recognized once the
+    // mouse first comes over it: with many pins, not all at once at start-up.
+    PinWindow(const QImage &image, const PinPlacement &placement, ToolSettingsManager *config_manager);
     ~PinWindow() override;
+    PinPlacement placement() const;
     Toolbar *canvas_toolbar() const override;
     CanvasView *canvas_view() const override;
 
@@ -80,7 +86,7 @@ public:
     bool locked() const { return locked_; }
     // The pin or its toolbar is the active window: keyboard shortcuts go to this pin.
     bool has_keyboard_focus() const;
-    // Lock colour, else the theme colour with keyboard focus and grey without.
+    // Lock colour, else the theme colour when selected or with keyboard focus, and grey without.
     QColor frame_color() const;
     QSize orig_size() const { return orig_size_; }
     const QPixmap &base_pixmap() const { return base_pixmap_; }
@@ -93,6 +99,7 @@ public:
     void raise_control_buttons();
     // Applies saved appearance settings to an open pin.
     void refresh_appearance();
+    // Dragging a selected pin moves the other selected ones along, but those locked in place.
     void start_window_drag(const QPoint &global_pos);
     void update_window_drag(const QPoint &global_pos);
     void end_window_drag();
@@ -202,7 +209,7 @@ public:
     const PinImageTransform *image_transform() const { return image_transform_.get(); }
     // image_only leaves the annotations out, as hiding them does.
     QImage get_current_image(bool image_only = false);
-    // Maps the pixels of a get_current_image() result of that size to the image's pixels,
+    // Maps the pixels of a get_current_image() result of that size to the scene,
     // undoing the pixel ratio, rotation and flips.
     QTransform from_current_image(const QSize &size) const;
     // Leaves editing for func and restores the tool afterwards.
@@ -210,7 +217,6 @@ public:
     // Calls then once smart erase on the pin has its pixels, right away when it has; never after the pin is gone.
     void when_pixels_ready(std::function<void()> then);
     void save_image();
-    void save_image_with_system_dialog();
     // Straight into the save folder without asking, an animation as its own file; the pin stays open.
     void quick_save_image();
     // Uploads what the pin shows (an animation's current frame) to the default upload target; the pin stays open.
@@ -220,6 +226,7 @@ public:
     void copy_image();
     // Puts what the pin shows into the collage window; the pin stays where it is.
     void add_to_collage();
+    bool can_join_collage() const { return !animation_ && !file_card_; }
     // A text pin's text without its formatting.
     void copy_plain_text();
     // The animation as a file, with its bytes for programs that paste data.
@@ -254,6 +261,10 @@ public:
     std::unique_ptr<PinHoverControls> hover_controls;
     PinBorderOverlay *border_overlay = nullptr;
 signals:
+    // Where or how the pin stands is different now; what is drawn on it is not told here.
+    void changed();
+    // Still whole, and about to be taken down.
+    void closing();
     void closed();
 
 protected:
@@ -276,7 +287,11 @@ protected:
     void closeEvent(QCloseEvent *event) override;
 
 private:
+    PinWindow(const QImage &image, const QPoint &position, ToolSettingsManager *config_manager, const QList<QGraphicsItem *> &drawing_items,
+              const std::optional<QPoint> &selection_offset, std::optional<int> number_next, const PinPlacement *restored);
     void setup_control_buttons();
+    // set_click_through without its hint.
+    void switch_click_through(bool enabled);
     QVariant pin_setting(const QString &key) const;
     double opacity_setting(const QString &key) const;
     // Images larger than their screen shrink to 95% of it, centred; others keep their size at position.
@@ -296,6 +311,10 @@ private:
     void adjust_mouse_value(const QString &action, int delta);
     // The 100% window size; width and height swap after 90/270 degree rotation.
     QSize display_base_size() const;
+    // Pixels per scene unit of get_current_image().
+    double image_ratio() const;
+    // The window size at scale.
+    QSize scaled_size(double scale) const;
     // Scales to scale with the window point at fraction (fx, fy) held at anchor (default: where it is now).
     void scale_around(double scale, double fx, double fy, std::optional<QPointF> anchor = std::nullopt);
     bool blocked_by_modal() const;
@@ -304,6 +323,7 @@ private:
     void finish_mouse_click();
     bool handle_mouse_gesture(QMouseEvent *event);
     void start_drag_out(const QPoint &global_pos);
+    void move_with_toolbar(const QPoint &pos);
     // The view's scene_rect, or all of it when empty, shrunk to fit the preview size.
     QPixmap drag_preview(const QPoint &global_pos, const QRectF &scene_rect, QPoint *hot_spot);
     void show_zoom_percent();
@@ -332,6 +352,10 @@ private:
     bool is_dragging_ = false;
     QPoint drag_start_pos_;
     QPoint drag_start_window_pos_;
+    // The pins moving along with this drag, and where each started.
+    QList<std::pair<QPointer<PinWindow>, QPoint>> drag_followers_;
+    // Where the left button went down on this pin while it was selected: a click there ends the selection.
+    std::optional<QPoint> selected_press_;
     struct MouseGesture {
         Qt::MouseButton button;
         QPoint start;
@@ -383,6 +407,7 @@ private:
     bool formatting_pending_ = false;
     std::unique_ptr<PinImageTransform> image_transform_;
     bool annotations_hidden_ = false;
+    bool recognition_deferred_ = false;
     PinAnimation *animation_ = nullptr;
     WaitBar *seek_bar_ = nullptr;
     std::unique_ptr<PinFileCard> file_card_;

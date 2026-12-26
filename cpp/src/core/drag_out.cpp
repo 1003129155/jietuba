@@ -8,20 +8,31 @@
 #include <QPainter>
 #include <QPointer>
 #include <QTimer>
+#include <QUrl>
 #include <QUuid>
 #include <QWidget>
-#include <QWindowsMimeConverter>
 #include <algorithm>
+#ifdef Q_OS_WIN
+#include <QWindowsMimeConverter>
 #include <windows.h>
 #include <shlobj.h>
+#endif
 
 namespace jietuba {
+#ifdef Q_OS_WIN
 const QString DragOutMimeData::FILES_MIME = QStringLiteral("application/x-jietuba-drag-files");
+#else
+const QString DragOutMimeData::FILES_MIME = QStringLiteral("text/uri-list");
+#endif
 
 namespace {
 const QString IMAGE_MIME = QStringLiteral("application/x-qt-image");
 // The preview lets the place it will land show through.
 constexpr double PREVIEW_OPACITY = 0.8;
+#ifndef Q_OS_WIN
+// A receiver may keep only the path and read the file later.
+constexpr int MIN_REMOVAL_DELAY_MS = 600000;
+#endif
 
 std::function<Qt::DropAction(QDrag *)> test_drag_loop;
 std::function<void()> test_drag_cancel;
@@ -51,6 +62,7 @@ QPixmap translucent(const QPixmap &pixmap) {
     return result;
 }
 
+#ifdef Q_OS_WIN
 // Hands a drag's files to Windows as CF_HDROP and nothing else; reading drops is left to Qt.
 class FileDropConverter : public QWindowsMimeConverter {
 public:
@@ -95,8 +107,10 @@ void ensure_file_drop_converter() {
         file_drop_converter = nullptr;
     });
 }
+#endif
 }
 
+#ifdef Q_OS_WIN
 QByteArray drop_files_bytes(const QStringList &paths) {
     DROPFILES header{};
     header.pFiles = sizeof(DROPFILES);
@@ -109,16 +123,25 @@ QByteArray drop_files_bytes(const QStringList &paths) {
     bytes.append(qsizetype(sizeof(char16_t)), '\0');
     return bytes;
 }
+#else
+QByteArray drop_files_bytes(const QStringList &) { return {}; }
+#endif
 
 DragOutMimeData::DragOutMimeData(DragOutContent content, QString temp_root) : content_(std::move(content)), temp_root_(std::move(temp_root)) {
+#ifdef Q_OS_WIN
     ensure_file_drop_converter();
+#endif
 }
 
 DragOutMimeData::~DragOutMimeData() {
     if (folder_.isEmpty() || !QCoreApplication::instance()) return;
     qint64 bytes = 0;
     for (const auto &path : written_files()) bytes += QFileInfo(path).size();
-    QTimer::singleShot(removal_delay_ms(bytes), QCoreApplication::instance(), [folder = folder_] { QDir(folder).removeRecursively(); });
+    int delay = removal_delay_ms(bytes);
+#ifndef Q_OS_WIN
+    delay = std::max(delay, MIN_REMOVAL_DELAY_MS);
+#endif
+    QTimer::singleShot(delay, QCoreApplication::instance(), [folder = folder_] { QDir(folder).removeRecursively(); });
 }
 
 const QStringList &DragOutMimeData::write_files() const {
@@ -155,7 +178,15 @@ QVariant DragOutMimeData::retrieveData(const QString &mime_type, QMetaType type)
     if (mime_type == QLatin1String("text/plain")) return content_.text.isEmpty() ? QVariant() : QVariant(content_.text);
     if (mime_type == QLatin1String("text/html")) return content_.html.valid() ? QVariant(content_.html.get()) : QVariant();
     if (mime_type == IMAGE_MIME) return content_.image.valid() && !content_.image.get().isNull() ? QVariant(content_.image.get()) : QVariant();
+#ifdef Q_OS_WIN
     if (mime_type == FILES_MIME) return content_.has_files() ? file_paths().join(u'\n').toUtf8() : QVariant();
+#else
+    if (mime_type == FILES_MIME) {
+        QList<QVariant> urls;
+        for (const auto &path : file_paths()) urls.append(QUrl::fromLocalFile(path));
+        return urls.isEmpty() ? QVariant() : QVariant(urls);
+    }
+#endif
     for (const auto &[type, bytes] : content_.data)
         if (type == mime_type && bytes.valid()) return bytes.get();
     return {};

@@ -4,6 +4,7 @@
 #include <QPushButton>
 #include <QPointer>
 #include <QVariant>
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -17,6 +18,10 @@ void popup_menu(QMenu *menu, QWidget *anchor, bool below = true);
 
 // Renders an SVG icon to a square of size pixels so every icon shows at the same size.
 QIcon svg_icon(const QString &name, int size = 22);
+
+// Runs then once what widget is showing has been drawn. A window shows nothing until its first paint, so
+// whatever it replaces stays until this. Not run when widget or context goes away before.
+void when_painted(QWidget &widget, QObject *context, std::function<void()> then);
 
 // Pops up an option menu on click; a choice updates the text and emits option_selected.
 class ClickMenuButton : public QPushButton {
@@ -35,6 +40,8 @@ public:
         update_text();
     }
     bool popup_below = true;
+    // Text shown at the right of an option in the menu, asked for each time it opens.
+    std::function<QString(const QVariant &value)> detail;
 signals:
     void option_selected(const QVariant &value);
 protected:
@@ -46,7 +53,6 @@ private:
     void on_select(int index);
     std::vector<std::pair<QString, QVariant>> options_;
     int current_index_;
-    bool enabled_flag_ = true;
     QPointer<QMenu> menu_;
 };
 }

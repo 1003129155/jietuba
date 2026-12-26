@@ -122,7 +122,7 @@ void CanvasScene::refresh_number_cursor_if_active(bool force) {
         emit cursor_tool_update_requested("number", true);
 }
 
-QList<QGraphicsItem *> CanvasScene::get_drawing_items_in_rect(const QRectF &rect) {
+QList<QGraphicsItem *> CanvasScene::annotations_in(const QRectF &rect) const {
     QList<QGraphicsItem *> drawing_items;
     // The selection item paints nothing but still takes mouse events, so it is excluded explicitly.
     for (auto *part : items(rect, Qt::IntersectsItemBoundingRect)) {
@@ -150,6 +150,11 @@ QList<QGraphicsItem *> CanvasScene::get_drawing_items_in_rect(const QRectF &rect
     std::stable_sort(drawing_items.begin(), drawing_items.end(), [&added_at, end = undo_stack->index()](QGraphicsItem *a, QGraphicsItem *b) {
         return added_at.value(a, end) < added_at.value(b, end);
     });
+    return drawing_items;
+}
+
+QList<QGraphicsItem *> CanvasScene::get_drawing_items_in_rect(const QRectF &rect) {
+    auto drawing_items = annotations_in(rect);
     log_debug(T("选区内绘制项目: {item_count} 个（已按绘制顺序排列）", {{"item_count", static_cast<int>(drawing_items.size())}}), "Scene");
     return drawing_items;
 }

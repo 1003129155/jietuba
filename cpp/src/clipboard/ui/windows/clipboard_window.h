@@ -6,13 +6,10 @@
 #include "clipboard/ui/widgets/quick_edit_popup.h"
 #include "core/i18n.h"
 #include "core/shortcut_manager.h"
-#include <QAction>
-#include <QDateEdit>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
-#include <QMenu>
 #include <QPointer>
 #include <QPushButton>
 #include <QSet>
@@ -35,6 +32,7 @@ namespace jietuba::clipboard {
 class ClipboardItemDelegate;
 class ClipboardMouseController;
 class EmojiPage;
+class FilterBar;
 class SelectionBar;
 class ClipboardWindow;
 class GroupBar;
@@ -92,17 +90,7 @@ public:
     ClipboardItemDelegate *item_delegate = nullptr;
     SelectionManager *selection_manager = nullptr;
     ClipboardMouseController *mouse_controller = nullptr;
-    QWidget *time_filter_bar = nullptr;
-    QDateEdit *start_date_edit = nullptr;
-    QLabel *time_filter_separator = nullptr;
-    QDateEdit *end_date_edit = nullptr;
-    QToolButton *apply_time_filter_btn = nullptr;
-    QStringList type_filter_labels;
-    int type_filter_index = 0;
-    QToolButton *type_filter_btn = nullptr;
-    QMenu *type_filter_menu = nullptr;
-    QList<QAction *> type_filter_actions;
-    QToolButton *clear_time_filter_btn = nullptr;
+    FilterBar *filter_bar = nullptr;
     QWidget *bottom_bar = nullptr;
     // The funnel: checked while the time and type filters are open.
     QToolButton *time_filter_toggle_btn = nullptr;
@@ -209,8 +197,6 @@ private:
     void on_theme_changed(const Theme &theme);
     void on_language_changed();
     void apply_theme();
-    QLocale current_date_locale() const;
-    void apply_date_filter_locale();
     void retranslate_ui();
     void apply_opacity();
     void load_window_geometry();
@@ -220,11 +206,10 @@ private:
     void show_main_menu();
     void toggle_time_filter_bar(bool checked);
     void apply_time_range_filter();
-    void close_time_filter_bar();
-    void clear_time_and_type_filters();
     void set_window_opacity_percent(int percent);
     void set_font_size(int size);
     void set_image_size(const QString &size);
+    void set_preview_size(const QString &size);
     void set_display_lines(int lines);
     void set_show_metadata(bool show);
     void on_font_size_changed(int size);
@@ -246,10 +231,8 @@ private:
     void on_marks_changed();
     void apply_time_filter_styles();
     void clear_search();
-    void update_type_filter_button(int index);
-    void refresh_type_filter_button();
-    void show_type_filter_menu();
-    void set_type_filter(int index);
+    // A filter group's kind is fixed; other views show the user's choice.
+    void refresh_fixed_type();
     void on_group_switched(std::optional<qint64> group_id);
     void ensure_emoji_page();
     void set_emoji_strip_open(bool open);
@@ -320,7 +303,6 @@ private:
     // The row as it looks, at most 240 wide, with the number of dragged rows when there are several.
     QPixmap drag_pixmap(qint64 item_id, int count, QPoint *hot_spot) const;
     bool is_draggable_area(QObject *widget) const;
-    bool is_date_filter_widget(QObject *obj) const;
     void apply_list_item_data(QListWidgetItem *list_item, const ClipboardItem &item) const;
 
     bool is_loading_ = false;
@@ -334,6 +316,8 @@ private:
     InputHub *hub_ = nullptr;
     QMetaObject::Connection press_connection_;
     bool watching_clicks_ = false;
+    // The system's watch on presses in other programs on macOS, removed with it.
+    std::shared_ptr<void> outside_press_;
     bool no_activate_ = false;
     bool keys_claimed_ = false;
     QPointer<InputHub> no_activate_hub_;
@@ -350,7 +334,6 @@ private:
     std::unique_ptr<QSettings> qsettings_;
     std::optional<int> saved_x_, saved_y_;
     int saved_width_ = 450, saved_height_ = 600;
-    QHBoxLayout *time_filter_layout_ = nullptr;
     QHBoxLayout *bottom_layout_ = nullptr;
     QPointer<SettingPanel> settings_panel_;
     QTimer *search_timer_ = nullptr;

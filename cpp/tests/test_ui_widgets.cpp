@@ -1,3 +1,4 @@
+#include "test_fonts.h"
 #include "annotation/annotation_toolbar.h"
 #include "canvas/items/drawing_items.h"
 #include "canvas/items/watermark_item.h"
@@ -23,35 +24,35 @@
 #include "ui/fluent_lite/switch.h"
 #include "ui/fluent_lite/theme.h"
 #include "ui/hotkey_edit.h"
-#include "ui/mosaic_settings_panel.h"
-#include "ui/arrow_settings_panel.h"
+#include "tools/mosaic_settings_panel.h"
+#include "tools/arrow_settings_panel.h"
 #include "canvas/items/arrow_item.h"
-#include "ui/paint_settings_panel.h"
-#include "ui/shape_settings_panel.h"
+#include "tools/paint_settings_panel.h"
+#include "tools/shape_settings_panel.h"
 #include "ui/color_picker_button.h"
 #include "ui/color_picker_dialog.h"
 #include "caption_check.h"
-#include "ui/magnifier.h"
-#include "ui/number_settings_panel.h"
-#include "ui/text_settings_panel.h"
+#include "canvas/magnifier.h"
+#include "tools/number_settings_panel.h"
+#include "tools/text_settings_panel.h"
 #include "canvas/items/text_item.h"
 #include "ui/inapp_key_edit.h"
 #include "ui/key_chip.h"
 #include "ui/reorderable_rows.h"
 #include "ui/screenshot_countdown.h"
-#include "ui/settings_ui/color_format_dialog.h"
-#include "ui/settings_ui/components.h"
-#include "ui/settings_ui/dialog.h"
+#include "app/settings_ui/color_format_dialog.h"
+#include "ui/settings_components.h"
+#include "app/settings_ui/dialog.h"
 #include "ui/toast.h"
-#include "ui/toolbar.h"
+#include "tools/toolbar.h"
 #include "ui/toolbar_layout.h"
 #include "ui/toolbar_layout_dialog.h"
 #include "ui/wait_bar.h"
-#include "ui/watermark_input_dialog.h"
-#include "ui/translation_panel.h"
+#include "tools/watermark_input_dialog.h"
+#include "translation/translation_panel.h"
 #include "translation/languages.h"
 #include "ui/segmented_toggle.h"
-#include "ui/watermark_settings_panel.h"
+#include "tools/watermark_settings_panel.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QColorDialog>
@@ -90,6 +91,7 @@
 #include <QTest>
 #include <QTimer>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QStackedWidget>
 #include <QToolButton>
 #ifdef Q_OS_WIN
@@ -280,6 +282,15 @@ private slots:
     void shortcutValuesShowAsReadableKeys_data() {
         QTest::addColumn<QString>("value");
         QTest::addColumn<QString>("expected");
+#ifdef Q_OS_MACOS
+        QTest::newRow("empty") << "" << "";
+        QTest::newRow("combo") << "ctrl+shift+a" << "⇧⌘A";
+        QTest::newRow("function") << "f3" << "F3";
+        QTest::newRow("named") << "pageup" << "⇞";
+        QTest::newRow("escape") << "escape" << "⎋";
+        QTest::newRow("unfinished") << "ctrl+" << "⌘";
+        QTest::newRow("plus") << "ctrl++" << "⌘+";
+#else
         QTest::newRow("empty") << "" << "";
         QTest::newRow("combo") << "ctrl+shift+a" << "Ctrl + Shift + A";
         QTest::newRow("function") << "f3" << "F3";
@@ -287,6 +298,7 @@ private slots:
         QTest::newRow("escape") << "escape" << "Esc";
         QTest::newRow("unfinished") << "ctrl+" << "Ctrl +";
         QTest::newRow("plus") << "ctrl++" << "Ctrl + +";
+#endif
         QTest::newRow("mouse") << "mouseforward" << "Mouse Forward";
     }
 
@@ -294,6 +306,18 @@ private slots:
         QFETCH(QString, value);
         QFETCH(QString, expected);
         QCOMPARE(format_shortcut_text(value), expected);
+    }
+
+    void menusShowShortcutsWithoutSpaces() {
+#ifdef Q_OS_MACOS
+        // Symbols, in the order the system lists modifiers.
+        QCOMPARE(shortcut_menu_text("ctrl+shift+pageup"), QString("⇧⌘⇞"));
+        QCOMPARE(shortcut_menu_text("win+v"), QString("⌃V"));
+#else
+        QCOMPARE(shortcut_menu_text("ctrl+shift+pageup"), QString("Ctrl+Shift+PageUp"));
+        QCOMPARE(shortcut_menu_text("win+v"), QString("Win+V"));
+#endif
+        QCOMPARE(shortcut_menu_text(""), QString());
     }
 
     // Over a window: shows after its delay unless dismissed first, tells done of total or runs back
@@ -409,6 +433,190 @@ private slots:
         QVERIFY(fluent_box);
     }
 
+    // Ticked and answered yes, a question answers itself from then on, until every question is restored.
+    void aYesCanBeKeptButNeverANo() {
+        QWidget parent;
+        int asked = 0;
+        const auto answer = [&asked](const char *button, bool tick) {
+            on_next_modal([&asked, button, tick](QWidget *modal) {
+                ++asked;
+                auto *box = modal->findChild<QCheckBox *>("remember_answer");
+                // Never ticked beforehand.
+                QVERIFY(box && !box->isChecked());
+                box->setChecked(tick);
+                button_with_text(modal, button)->click();
+            });
+        };
+        const auto ask = [&parent](RememberedQuestion question = RememberedQuestion::SMALL_PIN) {
+            return confirm_unless_remembered(&parent, question, "Pin Too Small", "Pin it anyway?");
+        };
+        QVERIFY(!has_remembered_answers());
+        answer("OK", false);
+        QVERIFY(ask());
+        answer("Cancel", true);
+        QVERIFY(!ask());
+        QVERIFY(!has_remembered_answers());
+        answer("OK", true);
+        QVERIFY(ask());
+        QCOMPARE(asked, 3);
+        QVERIFY(has_remembered_answers());
+        // No dialog, so nothing to answer it.
+        QVERIFY(ask());
+        QCOMPARE(asked, 3);
+        // The others still ask.
+        answer("Cancel", false);
+        QVERIFY(!ask(RememberedQuestion::MANY_FILES));
+        QCOMPARE(asked, 4);
+        forget_remembered_answers();
+        QVERIFY(!has_remembered_answers());
+        answer("OK", false);
+        QVERIFY(ask());
+        QCOMPARE(asked, 5);
+    }
+
+    void aChoiceKeepsWhichAnswerWasPicked() {
+        QWidget parent;
+        const auto ask = [&parent] {
+            return choose_unless_remembered(&parent, RememberedQuestion::DROP_INTO_FOLDER, "Copy or Move?", "a.txt", {{"copy", "Copy"}, {"move", "Move"}});
+        };
+        const auto tick_and = [](const std::function<void(QWidget *)> &close) {
+            on_next_modal([close](QWidget *modal) {
+                modal->findChild<QCheckBox *>("remember_answer")->setChecked(true);
+                close(modal);
+            });
+        };
+        tick_and([](QWidget *modal) { button_with_text(modal, "Cancel")->click(); });
+        QCOMPARE(ask(), QString());
+        tick_and([](QWidget *modal) { static_cast<QDialog *>(modal)->reject(); });
+        QCOMPARE(ask(), QString());
+        QVERIFY(!has_remembered_answers());
+        // An answer another window keeps meanwhile is not lost.
+        tick_and([this](QWidget *modal) {
+            config_->set_remembered_answers({"small_pin=yes"});
+            // The keys alone will do: down to the next answer, Enter to give it.
+            auto *choices = modal->findChild<QComboBox *>("question_choices");
+            QCOMPARE(modal->focusWidget(), choices);
+            QCOMPARE(choices->currentText(), QString("Copy"));
+            QTest::keyClick(choices, Qt::Key_Down);
+            QTest::keyClick(choices, Qt::Key_Return);
+        });
+        QCOMPARE(ask(), QString("move"));
+        QCOMPARE(ask(), QString("move"));
+        QCOMPARE(config_->get_remembered_answers(), (QStringList{"small_pin=yes", "drop_into_folder=move"}));
+        // One that is no longer among the answers is asked for again and replaced.
+        config_->set_remembered_answers({"drop_into_folder=link"});
+        tick_and([](QWidget *modal) { button_with_text(modal, "OK")->click(); });
+        QCOMPARE(ask(), QString("copy"));
+        QCOMPARE(config_->get_remembered_answers(), QStringList{"drop_into_folder=copy"});
+    }
+
+    // One row at the bottom whatever is asked: the box at the left, Cancel and then OK at the right, all on one line.
+    void theQuestionDialogKeepsItsBottomRow() {
+        QWidget parent;
+        QList<QRect> rows;
+        for (const int count : {0, 2, 6}) {
+            std::vector<DialogChoice> choices;
+            for (int i = 0; i < count; ++i) choices.push_back({QString::number(i), QString("Answer %1").arg(i)});
+            on_next_modal([&rows, count](QWidget *modal) {
+                const auto place = [modal](QWidget *widget) { return QRect(widget->mapTo(modal, QPoint()), widget->size()); };
+                const QRect box = place(modal->findChild<QCheckBox *>("remember_answer"));
+                const QRect cancel = place(button_with_text(modal, "Cancel")), ok = place(button_with_text(modal, "OK"));
+                QCOMPARE(modal->findChildren<QPushButton *>().size(), 2);
+                QVERIFY(box.right() < cancel.left() && cancel.right() < ok.left());
+                QVERIFY(std::abs(box.center().y() - ok.center().y()) <= 1 && cancel.top() == ok.top());
+                QCOMPARE(cancel.width(), ok.width());
+                QCOMPARE(box.left(), modal->width() - ok.right() - 1);
+                if (auto *list = modal->findChild<QComboBox *>("question_choices")) QCOMPARE(list->count(), count);
+                rows.append(ok.translated(-modal->width(), -modal->height()));
+                static_cast<QDialog *>(modal)->reject();
+            });
+            if (count) choose_unless_remembered(&parent, RememberedQuestion::DROP_INTO_FOLDER, "Title", "Message", choices);
+            else confirm_unless_remembered(&parent, RememberedQuestion::SMALL_PIN, "Title", "Message");
+        }
+        QCOMPARE(rows.size(), 3);
+        QCOMPARE(rows[1], rows[0]);
+        QCOMPARE(rows[2], rows[0]);
+    }
+
+    void theQuestionDialogFollowsTheWindowScale() {
+        const auto restore = qScopeGuard([] {
+            get_dialog_scale().set_percent(100);
+            get_ui_scale().set_percent(100);
+        });
+        const auto measure = [](int dialog_percent, int panel_percent) {
+            get_dialog_scale().set_percent(dialog_percent);
+            get_ui_scale().set_percent(panel_percent);
+            QSize size;
+            int margin = 0, title = 0;
+            on_next_modal([&](QWidget *modal) {
+                // The hint, as a small screen would limit the window itself.
+                size = modal->sizeHint();
+                margin = static_cast<StandardDialog *>(modal)->content_layout()->contentsMargins().left();
+                title = static_cast<StandardDialog *>(modal)->title_label->font().pixelSize();
+                static_cast<QDialog *>(modal)->reject();
+            });
+            choose_unless_remembered(nullptr, RememberedQuestion::DROP_INTO_FOLDER, "Title", "Message", {{"a", "A"}, {"b", "B"}});
+            return std::tuple(size, margin, title);
+        };
+        const auto [size, margin, title] = measure(100, 100);
+        QCOMPARE(margin, 20);
+        QCOMPARE(title, 16);
+        // The width depends on the fonts here; theQuestionDialogFitsEveryLanguage has the exact one.
+        QVERIFY(size.width() >= 400);
+        const auto large = measure(150, 100);
+        const QSize grown = std::get<0>(large);
+        QVERIFY2(std::abs(grown.width() - size.width() * 1.5) <= 12 && std::abs(grown.height() - size.height() * 1.5) <= 12,
+                 qPrintable(QString("%1x%2 from %3x%4").arg(grown.width()).arg(grown.height()).arg(size.width()).arg(size.height())));
+        QCOMPARE(std::get<1>(large), 30);
+        QCOMPARE(std::get<2>(large), 24);
+        QVERIFY(measure(150, 200) == large);
+    }
+
+    // The questions answered by yes alone; the one about a drop is measured with the pins.
+    void theQuestionDialogFitsEveryLanguage() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        const QString language = I18nManager::get_current_language();
+        const auto restore = qScopeGuard([language] {
+            get_dialog_scale().set_percent(100);
+            I18nManager::load_language(language);
+        });
+        struct Question {
+            RememberedQuestion id;
+            const char *context, *title, *message;
+        };
+        const Question questions[] = {
+            {RememberedQuestion::SMALL_PIN, "PinWindow", "Pin Too Small", "This pin is only %1 × %2 pixels. Pin it anyway?"},
+            {RememberedQuestion::MANY_PINS, "PinWindow", "Pin Many Images", "Pin %1 images at once? So many windows may slow the computer down."},
+            {RememberedQuestion::MANY_FILES, "PinWindow", "Open Many Files", "Open %1 files at once?"},
+            {RememberedQuestion::DELETE_CLIPBOARD_ITEM, "ClipboardWindow", "Confirm Delete", "Are you sure you want to delete this item?"},
+            {RememberedQuestion::DISCARD_RECORDING, "GifRecordWindow", "不保留这段录像？", "录像会移到回收站。"},
+            {RememberedQuestion::DISCARD_RECORDING, "GifRecordWindow", "不保留这段录像？", "丢弃后无法找回。"},
+        };
+        QStringList problems;
+        int measured = 0;
+        for (const int percent : {100, 150, 200})
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
+                get_dialog_scale().set_percent(percent);
+                QVERIFY(I18nManager::load_language(code));
+                for (const auto &question : questions) {
+                    const QString where = QString("%1 at %2%, %3").arg(code).arg(percent).arg(QString::fromUtf8(question.title));
+                    on_next_modal([&, where](QWidget *modal) {
+                        auto *dialog = static_cast<StandardDialog *>(modal);
+                        ++measured;
+                        if (dialog->width() != dialog_scaled(400)) problems << where + QString(": %1 wide").arg(dialog->width());
+                        for (auto *label : {dialog->title_label, dialog->label})
+                            if (label->height() < label->heightForWidth(label->width())) problems << where + ": cut text: " + label->text();
+                        for (auto *button : dialog->findChildren<QAbstractButton *>())
+                            if (!button->text().isEmpty() && button->width() < button->sizeHint().width()) problems << where + ": cut button: " + button->text();
+                        dialog->reject();
+                    });
+                    confirm_unless_remembered(nullptr, question.id, i18n_tr(question.title, question.context), i18n_tr(question.message, question.context));
+                }
+            }
+        QCOMPARE(measured, 108);
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
     void messageDialogsShowTheirTextAndClose() {
         QWidget parent;
         QStringList seen;
@@ -474,6 +682,17 @@ private slots:
         }
     }
 
+    void anOpenedDialogKeepsItsOwnFrame() {
+        QWidget owner;
+        owner.show();
+        StandardDialog dialog(&owner, "Title", "Message");
+        open_dialog(&dialog);
+        QVERIFY(dialog.isVisible());
+        QCOMPARE(dialog.windowModality(), Qt::WindowModal);
+        QVERIFY(dialog.windowFlags().testFlag(Qt::FramelessWindowHint));
+        QCOMPARE(dialog.windowType(), Qt::Dialog);
+    }
+
     // The way a message dialog is shown decides whether it blocks: run, it is bound to its window;
     // shown, it does not block at all.
     void aStandardDialogIsModalOnlyWhileItRuns() {
@@ -520,6 +739,8 @@ private slots:
         std::pair<bool, bool> answer{true, false};
         close_owner_while_running([&](QWidget *owner) { answer = show_confirm_checkbox_dialog(owner, "Title", "Message", "Remember", true); });
         QCOMPARE(answer, std::make_pair(false, true));
+        close_owner_while_running([&](QWidget *owner) { confirmed = confirm_unless_remembered(owner, RememberedQuestion::SMALL_PIN, "Title", "Message"); });
+        QVERIFY(!confirmed && !has_remembered_answers());
         close_owner_while_running([](QWidget *owner) { show_text_dialog(owner, "Title", "Content"); });
         close_owner_while_running([](QWidget *owner) { show_update_dialog(owner, "Title", "Notes", "Download", "https://example.invalid", "Get"); });
     }
@@ -1002,7 +1223,9 @@ private slots:
             for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
                 QVERIFY(I18nManager::load_language(code));
                 for (const auto &[source, context] : {std::pair{"Not saved: cannot create the save folder", "MainApp"},
-                                                      std::pair{"Not saved: cannot write the file", "MainApp"}, std::pair{"Screenshot saved", "ActionTools"}}) {
+                                                      std::pair{"Not saved: cannot write the file", "MainApp"},
+                                                      std::pair{"Not in the clipboard history: cannot write its data", "MainApp"},
+                                                      std::pair{"Not in the clipboard history: the disk is full", "MainApp"}, std::pair{"Screenshot saved", "ActionTools"}}) {
                     const QString message = i18n_tr(source, context);
                     const auto where = [&](const QString &what) { return QString("%1 at %2%: %3").arg(code).arg(percent).arg(what); };
                     if (QString(code) != "en") QVERIFY2(message != QString(source), qPrintable(where("not translated")));
@@ -1245,6 +1468,82 @@ private slots:
         QVERIFY(restore);
         restore->click();
         QCOMPARE(dialog.entries(), tl::default_layout());
+    }
+
+    // Scrolling the list with the pointer over the drop-downs moves the list and leaves every choice alone.
+    void theWheelOverTheLayoutChoicesScrollsTheList() {
+        QMap<QString, QIcon> icons;
+        for (const auto &key : tl::default_order()) icons[key] = QIcon();
+        ToolbarLayoutDialog dialog(tl::default_layout(), icons);
+        dialog.resize(dialog.width(), 560);
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        auto *list = dialog.findChild<ReorderableRowList *>();
+        auto *bar = list->verticalScrollBar();
+        QVERIFY(bar->maximum() > 0);
+        QList<QSignalSpy *> spies;
+        for (auto *row : dialog_rows(dialog)) spies.append(new QSignalSpy(row->combo, &QComboBox::currentIndexChanged));
+        const auto cleanup = qScopeGuard([&] { qDeleteAll(spies); });
+        for (const int delta : {-120, 120}) {
+            for (int notch = 0; notch < 4; ++notch) {
+                // The choice nearest the middle of the list, wherever the last notch left it.
+                ComboBox *under = nullptr;
+                for (auto *row : dialog_rows(dialog)) {
+                    const QPoint at = row->combo->mapTo(list, row->combo->rect().center());
+                    if (std::abs(at.y() - list->height() / 2) <= row->height() / 2 + 4) under = row->combo;
+                }
+                QVERIFY(under);
+                const int before = bar->value();
+                QTest::wheelEvent(dialog.windowHandle(), under->mapTo(&dialog, under->rect().center()), QPoint(0, delta));
+                QVERIFY(delta < 0 ? bar->value() > before : bar->value() < before);
+                QVERIFY(!under->hasFocus());
+            }
+        }
+        for (auto *spy : spies) QCOMPARE(spy->count(), 0);
+        QCOMPARE(dialog.entries(), tl::default_layout());
+    }
+
+    // Every input that steps with the wheel leaves it to a scroll area around it, and keeps it where nothing scrolls.
+    void inputsStepWithTheWheelOnlyOutsideScrollAreas() {
+        for (const bool scrolls : {true, false}) {
+            QWidget window;
+            window.resize(300, 200);
+            auto *content = scrolls ? new QWidget : &window;
+            auto *layout = new QVBoxLayout(content);
+            auto *combo = new ComboBox;
+            combo->addItems({"a", "b", "c"});
+            combo->setCurrentIndex(1);
+            auto *spin = new SpinBox;
+            spin->setValue(50);
+            auto *decimals = new DoubleSpinBox;
+            decimals->setValue(50);
+            auto *slider = new ValueSlider;
+            slider->setValue(50);
+            for (QWidget *control : std::initializer_list<QWidget *>{combo, spin, decimals, slider}) layout->addWidget(control);
+            QScrollArea *area = nullptr;
+            if (scrolls) {
+                content->setMinimumHeight(1000);
+                layout->addStretch(1);
+                area = new QScrollArea(&window);
+                area->setWidgetResizable(true);
+                area->setWidget(content);
+                area->setGeometry(window.rect());
+            }
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            const std::pair<QWidget *, std::function<double()>> controls[] = {{combo, [&] { return combo->currentIndex(); }},
+                                                                              {spin, [&] { return spin->value(); }},
+                                                                              {decimals, [&] { return decimals->value(); }},
+                                                                              {slider->slider(), [&] { return slider->value(); }}};
+            for (const auto &[control, value] : controls) {
+                const char *name = control->metaObject()->className();
+                if (area) area->verticalScrollBar()->setValue(0);
+                const double before = value();
+                QTest::wheelEvent(window.windowHandle(), control->mapTo(&window, control->rect().center()), QPoint(0, -120));
+                QVERIFY2((value() == before) == scrolls, name);
+                if (area) QVERIFY2(area->verticalScrollBar()->value() > 0, name);
+            }
+        }
     }
 
     // A button that must stay on the toolbar can still be moved: only its visibility is fixed.
@@ -2022,7 +2321,7 @@ private slots:
 
     // A family the menu offers is kept; one that is not installed falls back to the default.
     void installedFontsPassTheTextFontCheck() {
-        const int font_id = QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + "/Fonts/consola.ttf");
+        const int font_id = QFontDatabase::addApplicationFont(system_font_file("consola.ttf"));
         QVERIFY(font_id >= 0);
         const auto family = QFontDatabase::applicationFontFamilies(font_id).value(0);
         QVERIFY(!get_common_text_fonts().contains(family));
@@ -2031,7 +2330,7 @@ private slots:
         QCOMPARE(normalize_text_font_family(family.toLower(), &zh), family.toLower());
         QCOMPARE(normalize_text_font_family("No Such Font Family", &zh), get_default_text_font_for_language(&zh));
         QCOMPARE(normalize_text_font_family(QString(), &zh), get_default_text_font_for_language(&zh));
-        QCOMPARE(normalize_text_font_family("SimSun", &zh), QString("SimSun"));
+        QCOMPARE(normalize_text_font_family("SimSun", &zh), ON_MAC ? get_default_text_font_for_language(&zh) : QString("SimSun"));
     }
 
     // The panels' stylesheet makes every widget transparent; a combo list left to it opens as a
@@ -2590,28 +2889,17 @@ private slots:
         QCOMPARE(panels_scaled.size(), large.size());
     }
 
-    // A page note is an info icon and the text without the light-bulb emoji; it follows the window scale only.
-    void pageHintDropsTheEmojiAndFollowsTheWindowScale() {
+    // The room below a page's last group follows the window scale only.
+    void pageBottomMarginFollowsTheWindowScale() {
         const auto restore = qScopeGuard([] {
             get_dialog_scale().set_percent(100);
             get_ui_scale().set_percent(100);
         });
-        const auto build = [](int window, int panel) {
-            get_dialog_scale().set_percent(window);
-            get_ui_scale().set_percent(panel);
-            auto parent = std::make_unique<QWidget>();
-            auto *hint = page_hint(parent.get(), QString::fromUcs4(U"💡") + QString(" Hint: Colors apply next time."));
-            return std::make_pair(std::move(parent), hint);
-        };
-        const auto [normal, normal_hint] = build(100, 100);
-        QCOMPARE(normal_hint->findChild<QLabel *>()->text(), QString("Hint: Colors apply next time."));
-        QCOMPARE(normal_hint->findChild<IconBadge *>()->size(), QSize(16, 16));
         QCOMPARE(page_bottom_margin(), 24);
-        const auto [large, large_hint] = build(150, 100);
-        QCOMPARE(large_hint->findChild<IconBadge *>()->size(), QSize(24, 24));
+        get_dialog_scale().set_percent(150);
         QCOMPARE(page_bottom_margin(), 36);
-        const auto [panels, panels_hint] = build(100, 200);
-        QCOMPARE(panels_hint->findChild<IconBadge *>()->size(), QSize(16, 16));
+        get_dialog_scale().set_percent(100);
+        get_ui_scale().set_percent(200);
         QCOMPARE(page_bottom_margin(), 24);
     }
 
@@ -2623,7 +2911,7 @@ private slots:
         auto *title = dialog.findChild<QLabel *>("SettingsPageTitle");
         QVERIFY(title);
         const auto buttons = dialog.findChildren<QPushButton *>("FluentLiteNavItem");
-        QCOMPARE(buttons.size(), 12);
+        QCOMPARE(buttons.size(), 13);
         for (auto *button : buttons) {
             button->click();
             QCOMPARE(title->text(), button->text());
@@ -2970,6 +3258,10 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!first, Toast::HOLD_MS + 3000);
         QPointer<Toast> next = show_corner_toast("three", area);
         QVERIFY(next && next->isVisible());
+        // Text wider than a small area stays on the screen.
+        const QPoint corner = QGuiApplication::primaryScreen()->geometry().topLeft();
+        show_corner_toast("three", QRect(corner, QSize(20, 10)));
+        QCOMPARE(next->pos(), corner);
         next->close();
     }
 

@@ -152,9 +152,10 @@ Event Event::wheel(std::string watcher, int32_t x, int32_t y, int32_t delta, boo
     return e;
 }
 
-Event Event::key(std::string watcher, uint32_t vk, bool pressed) {
+Event Event::key(std::string watcher, uint32_t vk, bool pressed, Modifiers modifiers) {
     Event e;
     e.kind = Kind::Key;
+    e.modifiers = modifiers;
     e.text = std::move(watcher);
     e.vk = vk;
     e.pressed = pressed;
@@ -238,9 +239,10 @@ bool Engine::on_key(const KeyInput &input, Platform &platform, Events &out) {
     // triggering.
     const bool suppress = gesture_key(input, platform, out) || capture_key(input, platform, out)
         || hotkey_key(input, platform, out) || claim_key(input, platform, out);
+    if (input.artificial) return suppress;
     for (const auto &[watcher, keys] : key_watchers_) {
         if (std::find(keys.begin(), keys.end(), input.vk) != keys.end())
-            out.push_back(Event::key(watcher, input.vk, input.pressed));
+            out.push_back(Event::key(watcher, input.vk, input.pressed, input.pressed ? held_modifiers(platform, std::nullopt) : Modifiers()));
     }
     return suppress;
 }
@@ -659,13 +661,21 @@ void Engine::on_foreground(intptr_t hwnd, Events &out) {
 
 // ---------------------------------------------------------------------- lifetime
 
-bool Engine::hooks_needed() const {
+bool Engine::interception_needed() const {
     return !closed_
         && (enabled_ || claimed_ != 0 || claimed_escape_ || !pending_menu_keys_.empty() || side_enabled_
             || side_claimed_ != 0 || !hotkeys_.empty() || !hotkey_claimed_.empty() || key_capture_
-            || !capture_claimed_.empty() || !key_claim_.empty() || !key_claimed_.empty() || !wheel_watchers_.empty()
-            || !key_watchers_.empty() || !mouse_watchers_.empty()
+            || !capture_claimed_.empty() || !key_claim_.empty() || !key_claimed_.empty() || !key_watchers_.empty()
             || mouse_capture_ || std::any_of(mouse_capture_claimed_.begin(), mouse_capture_claimed_.end(), [](const auto &claim) { return claim.has_value(); }));
+}
+
+bool Engine::hooks_needed() const { return interception_needed() || mouse_watched(); }
+
+void Engine::observe(const MouseInput &input, Events &out) {
+    if (closed_) return;
+    x_ = input.x;
+    y_ = input.y;
+    observe_mouse(input, out);
 }
 
 bool Engine::foreground_needed() const { return !closed_ && !foreground_watchers_.empty(); }

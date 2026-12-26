@@ -103,6 +103,10 @@ fn is_absolute_path(line: &str) -> bool {
     if is_drive {
         return true;
     }
+    // macOS 的绝对路径；至少两级，免得把 /help 这样的命令当成路径
+    if cfg!(target_os = "macos") && path.starts_with('/') && !path.starts_with("//") && path[1..].contains('/') {
+        return true;
+    }
     // \\server\share 起头的网络路径
     path.strip_prefix("\\\\").is_some_and(|rest| {
         !rest.contains(':')

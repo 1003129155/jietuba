@@ -62,12 +62,14 @@ template <typename F> std::shared_future<std::invoke_result_t<F>> prepare_in_bac
     return result;
 }
 
-// The files go out as CF_HDROP alone (see drop_files_bytes). Qt's text/uri-list would add a URL format that Word
+// On Windows the files go out as CF_HDROP alone (see drop_files_bytes). Qt's text/uri-list would add a URL format that Word
 // inserts as a file:/// link instead of the picture. Every format is offered from the start of the drag: Explorer
-// never sees a format added once the cursor reaches it.
+// never sees a format added once the cursor reaches it. On macOS they are file URLs, and the made ones are written
+// as the drag starts.
 class DragOutMimeData : public QMimeData {
 public:
-    // The private type the files are offered under.
+    // The type the files are offered under: a private one the converter turns into CF_HDROP, or on macOS the list
+    // of URLs the system's own drag takes.
     static const QString FILES_MIME;
 
     // Each drag writes into its own folder under `temp_root`.

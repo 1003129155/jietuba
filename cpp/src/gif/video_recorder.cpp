@@ -1,13 +1,17 @@
 #include "gif/video_recorder.h"
-#include "capture/capture_service.h"
+#include "core/constants.h"
 #include "core/i18n.h"
+#include "core/logger.h"
+#include "settings/tool_settings.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QProcessEnvironment>
+#include <QScreen>
 #include <cmath>
 #include <set>
 #include <stdexcept>
@@ -34,20 +38,36 @@ QString value_text(const QJsonValue &value) {
 QString absolute_path(const QString &path) { return QDir::toNativeSeparators(QFileInfo(path).absoluteFilePath()); }
 }
 
+// Inset by the border as GIF does, trimming only a trailing odd pixel, so the blue / red frame stays out.
+QRect recorded_rect(const QRect &rect) { return {rect.x() + 1, rect.y() + 1, (rect.width() - 2) & ~1, (rect.height() - 2) & ~1}; }
+
+QSize recorded_pixels(const QRect &rect) {
+    // rect counts pixels on Windows, where Qt's scaling is off, and points on macOS.
+    const auto *screen = QGuiApplication::screenAt(rect.center());
+    return recorded_rect(rect).size() * (screen ? screen->devicePixelRatio() : 1.0);
+}
+
 QString failure_message(const QString &code, const QString &detail) {
     static const std::pair<const char *, const char *> messages[] = {
         {"helper_missing", "录制组件不存在，请重新安装或从当前源码构建。"},
         {"output_exists", "目标文件已存在，请选择新的文件名。"},
         {"protocol", "录制进程返回了无效的状态消息。"},
-        {"audio_device", "找不到可用的播放设备，请连接音箱或耳机，或在视频设置中关闭系统声音后重试。"},
         {"audio_format", "当前播放设备的音频格式不受支持，请在 Windows 声音设置中选择立体声格式，或关闭系统声音后重试。"},
-        {"audio", "系统声音录制失败，请检查播放设备，或在视频设置中关闭系统声音后重试。"},
-        {"audio_timestamp", "播放设备的声音时间戳异常，录制已停止。请重新连接设备，或关闭系统声音后重试。"},
-        {"encoding", "视频编码失败，请尝试降低分辨率或帧率，或在视频设置中关闭硬件编码后重试。"},
+        {"audio", "系统声音录制失败，请检查播放设备，或关闭系统声音后重试。"},
+        {"microphone_missing", "找不到麦克风，请连接麦克风或改选其他麦克风后重试。"},
+        {"microphone_denied", ON_MAC ? "macOS 不允许 jietuba 使用麦克风。请在系统设置里打开「隐私与安全性 > 麦克风」，打开 jietuba 的开关后重试。"
+                                     : "Windows 不允许使用麦克风。请打开 Windows 设置的「隐私和安全性 > 麦克风」，允许桌面应用访问麦克风后重试。"},
+        {"microphone_busy", "麦克风正被其他程序独占，请关闭那个程序后重试。"},
+        {"microphone", "无法打开麦克风，请重新连接或改选其他麦克风后重试。"},
+        {"camera_missing", "找不到摄像头，请重新连接或改选其他摄像头后重试。"},
+        {"camera_denied", "Windows 不允许使用摄像头。请打开 Windows 设置的「隐私和安全性 > 相机」，允许桌面应用访问相机后重试。"},
+        {"camera_busy", "摄像头正被其他程序使用，请关闭那个程序后重试。"},
+        {"camera", "无法打开摄像头，请重新连接或改选其他摄像头后重试。"},
+        {"encoding", "视频编码失败，请尝试降低分辨率或帧率，或在设置里关闭硬件编码后重试。"},
         {"capture", "无法采集录制区域，请检查屏幕连接和选区后重试。"},
         {"output", "无法创建视频文件，请检查保存位置的写入权限和剩余空间。"},
         {"disk_full", "保存位置空间不足，请释放空间或选择其他磁盘后重试。"},
-        {"arguments", "录制参数或区域无效，请重新调整选区和视频设置。"},
+        {"arguments", "录制参数或区域无效，请重新调整选区、帧率和画质。"},
     };
     for (const auto &[key, message] : messages)
         if (code == key) return tr_text(message);
@@ -78,10 +98,8 @@ bool VideoRecorder::start(const QRect &rect, const QString &output, const Record
         emit failed("output_exists", tr_text("目标文件已存在，请选择新的文件名。"));
         return false;
     }
-    // Inset by the border as GIF does, trimming only a trailing odd pixel, so the blue / red frame stays out.
-    const int width = (rect.width() - 2) & ~1;
-    const int height = (rect.height() - 2) & ~1;
-    if (width < 2 || height < 2) {
+    const QRect area = recorded_rect(rect);
+    if (area.width() < 2 || area.height() < 2) {
         emit failed("invalid_region", tr_text("录制区域太小，请重新调整。"));
         return false;
     }
@@ -101,12 +119,14 @@ bool VideoRecorder::start(const QRect &rect, const QString &output, const Record
     connect(process, &QProcess::errorOccurred, this, &VideoRecorder::on_process_error);
     connect(process, &QProcess::finished, this, &VideoRecorder::on_finished);
     QStringList args = command.mid(1);
-    args << "--output" << target << "--left" << QString::number(rect.x() + 1) << "--top" << QString::number(rect.y() + 1) << "--width"
-         << QString::number(width) << "--height" << QString::number(height) << "--fps" << QString::number(options.fps) << "--bitrate"
-         << QString::number(options.bitrate) << "--audio" << (options.system_audio ? "system" : "none") << "--encoder"
+    args << "--output" << target << "--left" << QString::number(area.x()) << "--top" << QString::number(area.y()) << "--width"
+         << QString::number(area.width()) << "--height" << QString::number(area.height()) << "--fps" << QString::number(options.fps) << "--bitrate"
+         << QString::number(options.bitrate_for(recorded_pixels(rect))) << "--audio" << (options.system_audio ? "system" : "none") << "--encoder"
          << (options.hardware ? "auto" : "software") << "--cursor" << (options.cursor ? "on" : "off")
-         // The same engine setting as screenshots and GIF; decided here, the worker does not query HDR state.
-         << "--capture" << (uses_hdr_engine() ? "dxgi" : "gdi");
+         // DXGI keeps the picture on the graphics card, so recording uses it for ordinary screens too.
+         << "--system-volume" << QString::number(options.system_volume) << "--microphone-volume" << QString::number(options.microphone_volume)
+         << "--capture" << (get_tool_settings_manager()->get_capture_engine() == "mss" ? "gdi" : "dxgi");
+    if (!options.microphone.isEmpty()) args << "--microphone" << options.microphone << "--microphone-name" << options.microphone_name;
     timer_.start(START_TIMEOUT);
     process->start(command.first(), args);
     return true;
@@ -197,6 +217,10 @@ void VideoRecorder::handle_message(const QJsonObject &message) {
         const auto elapsed = data.value("elapsed_ms");
         if (!valid_elapsed(elapsed)) throw std::invalid_argument("elapsed");
         if (state_ == "recording" || state_ == "paused" || state_ == "pausing" || state_ == "resuming") emit progress(elapsed.toDouble() / 1000);
+    } else if (event == "microphone") {
+        const auto level = data.value("level"), lost = data.value("lost_ms");
+        if (!valid_elapsed(level) || !data.value("connected").isBool() || !valid_elapsed(lost)) throw std::invalid_argument("microphone");
+        emit microphone_changed(level.toDouble(), data.value("connected").toBool(), lost.toDouble() / 1000);
     } else if (event == "paused" || event == "resumed") {
         const bool paused = event == "paused";
         const QString expected = paused ? "pausing" : "resuming";
@@ -212,10 +236,12 @@ void VideoRecorder::handle_message(const QJsonObject &message) {
         }
     } else if (event == "complete") {
         if (!data.value("output").isString()) throw std::invalid_argument("output");
-        const QString result_path = absolute_path(data.value("output").toString());
-        if (data.value("finalized") != QJsonValue(true) || result_path.compare(output_, Qt::CaseInsensitive) != 0)
+        // A path may come back with its accents decomposed.
+        const auto composed = [](const QString &path) { return path.normalized(QString::NormalizationForm_C); };
+        if (data.value("finalized") != QJsonValue(true)
+            || composed(absolute_path(data.value("output").toString())).compare(composed(output_), Qt::CaseInsensitive) != 0)
             throw std::invalid_argument("incomplete output");
-        complete_ = result_path;
+        complete_ = output_;
         state_ = "stopping";
         timer_.start(STOP_TIMEOUT);
     } else if (event == "error") {
@@ -277,6 +303,9 @@ void VideoRecorder::finish(bool successful_exit) {
         const QFileInfo info(output_);
         success = info.isFile() && info.size() > 0;
     }
+    // The helper's own account of the recording: which encoder it got, and why it left the fast path.
+    const QString diagnostics = stderr_tail().trimmed();
+    if (!diagnostics.isEmpty()) log_info("Video recorder:\n" + diagnostics, "GIF");
     const auto failure = failure_.value_or(std::make_pair(QString("incomplete"), tr_text("录制未正常完成，未确认视频保存成功。")));
     auto *process = process_;
     process_ = nullptr;

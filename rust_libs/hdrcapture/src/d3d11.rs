@@ -7,10 +7,11 @@ use windows::Win32::Graphics::Direct3D::{
     D3D_FEATURE_LEVEL_9_3, D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0,
     D3D_FEATURE_LEVEL_11_1,
 };
+use windows::Win32::Graphics::Direct3D10::ID3D10Multithread;
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11_CPU_ACCESS_READ, D3D11_CPU_ACCESS_WRITE, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAP_READ_WRITE,
-    D3D11_MAPPED_SUBRESOURCE, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING, D3D11CreateDevice,
-    ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D,
+    D3D11_CPU_ACCESS_READ, D3D11_CPU_ACCESS_WRITE, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_FLAG,
+    D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_MAP_READ_WRITE, D3D11_MAPPED_SUBRESOURCE, D3D11_SDK_VERSION,
+    D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING, D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D,
 };
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_SAMPLE_DESC};
 use windows::Win32::Graphics::Dxgi::{
@@ -166,12 +167,13 @@ pub(crate) fn unmap_staging_texture(context: &ID3D11DeviceContext, texture: &mut
 ///   level 11.0
 #[inline]
 pub fn create_d3d_device() -> Result<(ID3D11Device, ID3D11DeviceContext), Error> {
-    create_d3d_device_inner(None, D3D_DRIVER_TYPE_HARDWARE)
+    create_d3d_device_inner(None, D3D_DRIVER_TYPE_HARDWARE, D3D11_CREATE_DEVICE_BGRA_SUPPORT)
 }
 
 fn create_d3d_device_inner(
     adapter: Option<&IDXGIAdapter>,
     driver_type: windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE,
+    flags: D3D11_CREATE_DEVICE_FLAG,
 ) -> Result<(ID3D11Device, ID3D11DeviceContext), Error> {
     // Array of Direct3D feature levels.
     // The feature levels are listed in descending order of capability.
@@ -195,7 +197,7 @@ fn create_d3d_device_inner(
             adapter,
             driver_type,
             HMODULE::default(),
-            D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+            flags,
             Some(&feature_flags),
             D3D11_SDK_VERSION,
             Some(&mut d3d_device),
@@ -220,6 +222,35 @@ fn create_d3d_device_inner(
 /// adapter cannot duplicate an output that belongs to another adapter. Callers that capture
 /// several outputs on the same adapter should reuse the returned device.
 pub fn create_d3d_device_for_monitor(monitor: HMONITOR) -> Result<(ID3D11Device, ID3D11DeviceContext), Error> {
+    create_device_on_adapter_of(monitor, D3D11_CREATE_DEVICE_BGRA_SUPPORT)
+}
+
+/// Like [`create_d3d_device_for_monitor`], for a device a video encoder can share: it has video
+/// support and is safe to use from the encoder's threads.
+pub(crate) fn create_video_device_for_monitor(
+    monitor: HMONITOR,
+) -> Result<(ID3D11Device, ID3D11DeviceContext), Error> {
+    let flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT;
+    let (device, context) = create_device_on_adapter_of(monitor, flags)?;
+    // The return value is the previous setting, not a status.
+    let _ = unsafe { device.cast::<ID3D10Multithread>()?.SetMultithreadProtected(true) };
+    Ok((device, context))
+}
+
+/// Whether `monitor` is attached to the adapter `device` was created on.
+pub(crate) fn device_drives_monitor(device: &ID3D11Device, monitor: HMONITOR) -> bool {
+    let Ok(adapter) = device.cast::<IDXGIDevice>().and_then(|device| unsafe { device.GetAdapter() }) else {
+        return false;
+    };
+    (0..)
+        .map_while(|index| unsafe { adapter.EnumOutputs(index) }.ok())
+        .any(|output| unsafe { output.GetDesc() }.is_ok_and(|desc| desc.Monitor.0 == monitor.0))
+}
+
+fn create_device_on_adapter_of(
+    monitor: HMONITOR,
+    flags: D3D11_CREATE_DEVICE_FLAG,
+) -> Result<(ID3D11Device, ID3D11DeviceContext), Error> {
     let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1()? };
     let mut adapter_index = 0;
 
@@ -236,7 +267,7 @@ pub fn create_d3d_device_for_monitor(monitor: HMONITOR) -> Result<(ID3D11Device,
             match unsafe { adapter_base.EnumOutputs(output_index) } {
                 Ok(output) => {
                     if unsafe { output.GetDesc()? }.Monitor.0 == monitor.0 {
-                        return create_d3d_device_inner(Some(&adapter_base), D3D_DRIVER_TYPE_UNKNOWN);
+                        return create_d3d_device_inner(Some(&adapter_base), D3D_DRIVER_TYPE_UNKNOWN, flags);
                     }
                     output_index += 1;
                 }

@@ -8,19 +8,25 @@
 #include "pin/pin_canvas_view.h"
 #include "pin/pin_file_card.h"
 #include "pin/pin_file_selection.h"
+#include "core/constants.h"
 #include "core/folder_drop.h"
 #include "core/i18n.h"
+#include "core/ui_scale.h"
 #include "pin/pin_manager.h"
 #include "pin/pin_ocr_manager.h"
+#include "pin/pin_selection.h"
 #include "pin/pin_text_selection.h"
 #include "pin/pin_text_content.h"
 #include "pin/pin_window.h"
 #include "settings/tool_settings.h"
+#include "ui/dialogs.h"
 #include "ui/toast.h"
 #include "ui/wait_bar.h"
 #include <QApplication>
 #include <QBuffer>
+#include <QCheckBox>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -28,12 +34,15 @@
 #include <QDrag>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileDialog>
 #include <QGraphicsRectItem>
 #include <QImageReader>
 #include <QImageWriter>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMimeData>
 #include <QSettings>
@@ -44,17 +53,21 @@
 #include <QTranslator>
 #include <QScopeGuard>
 #include <QUrl>
+#include <functional>
 #include <optional>
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#ifdef Q_OS_WIN
 #include <windows.h>
 #include <shlobj.h>
 #include <wrl/client.h>
+#endif
 
 using namespace jietuba;
 
 namespace {
+#ifdef Q_OS_WIN
 // The data Explorer drags its files with.
 Microsoft::WRL::ComPtr<IDataObject> shell_data(const QStringList &paths) {
     std::vector<PIDLIST_ABSOLUTE> items;
@@ -69,6 +82,7 @@ Microsoft::WRL::ComPtr<IDataObject> shell_data(const QStringList &paths) {
     for (auto *item : items) CoTaskMemFree(item);
     return data;
 }
+#endif
 
 const QColor PALETTE[] = {Qt::red, Qt::green, Qt::blue, Qt::white};
 
@@ -201,10 +215,10 @@ void click_at(PinWindow *pin, const QPoint &local, Qt::KeyboardModifiers modifie
 }
 
 // As Windows delivers it: the second press arrives as a double click.
-void double_click_at(PinWindow *pin, const QPoint &local) {
-    click_at(pin, local);
-    send_left(pin, QEvent::MouseButtonDblClick, local, Qt::LeftButton, Qt::NoModifier);
-    send_left(pin, QEvent::MouseButtonRelease, local, Qt::NoButton, Qt::NoModifier);
+void double_click_at(PinWindow *pin, const QPoint &local, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+    click_at(pin, local, modifiers);
+    send_left(pin, QEvent::MouseButtonDblClick, local, Qt::LeftButton, modifiers);
+    send_left(pin, QEvent::MouseButtonRelease, local, Qt::NoButton, modifiers);
 }
 
 // Presses at start with the modifiers held and moves 30 pixels right. The offscreen platform
@@ -274,6 +288,23 @@ private:
     QTimer small_pin_answerer_;
     bool small_pin_answer_ = true;
     int small_pin_asked_ = 0;
+
+    // Answers the next question about a drop with the choice of that text.
+    void answer_drop(const char *choice, bool remember, QString *question, std::function<void()> check = {}) {
+        QTimer::singleShot(0, this, [=] {
+            auto *dialog = qobject_cast<StandardDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto close = qScopeGuard([dialog] { dialog->reject(); });
+            *question = dialog->label->text();
+            if (check) check();
+            dialog->findChild<QCheckBox *>("remember_answer")->setChecked(remember);
+            auto *choices = dialog->findChild<QComboBox *>("question_choices");
+            choices->setCurrentText(i18n_tr(choice, "PinWindow"));
+            QCOMPARE(choices->currentText(), i18n_tr(choice, "PinWindow"));
+            close.dismiss();
+            dialog->accept();
+        });
+    }
 
 public slots:
     // Stands in for the shell while a test opens files.
@@ -1102,6 +1133,18 @@ private slots:
         QCOMPARE(pins().size(), 1);
     }
 
+    void laterFramesKeepTheDensityOfTheFirst() {
+        auto source = load_animation(three_frames());
+        QVERIFY(source);
+        source->first_frame.setDevicePixelRatio(2);
+        auto *pin = PinManager::instance()->create_animation_pin(std::move(*source), QPoint(100, 100), config_);
+        // On macOS a pin shows one image pixel per screen pixel.
+        const qreal density = ON_MAC ? pin->devicePixelRatio() : 2.0;
+        QCOMPARE(pin->size(), (QSizeF(6, 4) / density).toSize());
+        QTRY_COMPARE_WITH_TIMEOUT(pin->base_pixmap().toImage().pixelColor(0, 0), PALETTE[1], 5000);
+        QCOMPARE(pin->base_pixmap().devicePixelRatio(), density);
+    }
+
     void copyingAnAnimationGivesItsFileAndBytes() {
         const auto original = three_frames();
         QFile file(original);
@@ -1151,8 +1194,60 @@ private slots:
         QVERIFY(copy.open(QIODevice::ReadOnly));
         QCOMPARE(copy.readAll(), bytes);
         QVERIFY(!pin->is_closed() && pin->isVisible());
+        // Into Quick Save's own folder when it has one; an animation keeps its format.
+        const auto restore = qScopeGuard([this] {
+            config_->set_quick_save_mode("auto");
+            config_->set_quick_save_path(QString());
+        });
+        const QDir own(dir_.filePath("own-quick-saves"));
+        config_->set_quick_save_mode("custom");
+        config_->set_quick_save_path(own.path());
+        pin->quick_save_image();
+        QCOMPARE(own.entryList({"*.gif"}, QDir::Files).size(), 1);
+        QCOMPARE(folder.entryList(QDir::Files).size(), 1);
         for (auto *widget : QApplication::topLevelWidgets())
             if (qobject_cast<Toast *>(widget)) widget->close();
+    }
+
+    // An animation that cannot be written warns; only a written one moves the folder the dialog starts in.
+    void savingAnAnimationWarnsWhenTheWriteFails() {
+        QTemporaryDir out;
+        QFile blocker(out.filePath("not-a-folder"));
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        blocker.close();
+        const QString kept = QDir::toNativeSeparators(dir_.path());
+        config_->set_screenshot_save_path(kept);
+        config_->set_save_dialog_last_dir(kept);
+        auto source = load_animation(three_frames());
+        QVERIFY(source);
+        auto *pin = PinManager::instance()->create_animation_pin(std::move(*source), QPoint(100, 100), config_);
+        QString name;
+        QStringList warning;
+        QTimer poll;
+        connect(&poll, &QTimer::timeout, this, [&] {
+            auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!modal || !modal->isVisible()) return;
+            if (auto *dialog = qobject_cast<QFileDialog *>(modal)) {
+                dialog->setDirectory(out.path());
+                dialog->findChild<QLineEdit *>("fileNameEdit")->setText(name);
+            } else {
+                for (auto *label : modal->findChildren<QLabel *>()) warning.append(label->text());
+            }
+            modal->accept();
+        });
+        poll.start(20);
+
+        name = "not-a-folder/three.gif";
+        pin->save_image();
+        QVERIFY2(warning.contains("Save Failed") && warning.filter(name).size() == 1, qPrintable(warning.join(" | ")));
+        QCOMPARE(config_->get_save_dialog_last_dir(), kept);
+
+        warning.clear();
+        name = "three.gif";
+        pin->save_image();
+        QVERIFY2(warning.isEmpty(), qPrintable(warning.join(" | ")));
+        QVERIFY(QFileInfo::exists(out.filePath("three.gif")));
+        QCOMPARE(QDir(config_->get_save_dialog_last_dir()), QDir(out.path()));
     }
 
     void theAnimationMenuControlsPlayback() {
@@ -1188,7 +1283,7 @@ private slots:
         const auto global = [pin](const QPointF &scene_pos) { return pin->view->viewport()->mapToGlobal(pin->view->mapFromScene(scene_pos)); };
         int open_highlights = -1;
         auto entries = run_menu(pin, global(card.cell_rect(1).center()), "Copy this file's path", [&] { open_highlights = highlights(pin); });
-        for (const char *entry : {"Open", "Copy this file", "Copy this file's path", "Show in Explorer", "Copy image", "Save as", "Toolbar", "Hide annotations"})
+        for (const char *entry : {"Open", "Copy this file", "Copy this file's path", ON_MAC ? "Show in Finder" : "Show in Explorer", "Copy image", "Save as", "Toolbar", "Hide annotations"})
             QVERIFY2(has_entry(entries, entry), entry);
         for (const char *entry : {"Copy all files", "Copy plain text", "Translate", "Image transform", "Text selection", "Pin as text"})
             QVERIFY2(!has_entry(entries, entry), entry);
@@ -1202,7 +1297,7 @@ private slots:
         ctrl_click(0);
         ctrl_click(1);
         entries = run_menu(pin, global(card.cell_rect(1).center()), "Copy selected file paths");
-        for (const char *entry : {"Open", "Copy selected files", "Show in Explorer"}) QVERIFY2(has_entry(entries, entry), entry);
+        for (const char *entry : {"Open", "Copy selected files", ON_MAC ? "Show in Finder" : "Show in Explorer"}) QVERIFY2(has_entry(entries, entry), entry);
         QVERIFY(!has_entry(entries, "Copy this file"));
         QVERIFY(entries.contains(QString("Copy image")));
         QCOMPARE(QApplication::clipboard()->text(), QDir::toNativeSeparators(QStringList({a, b}).join('\n')));
@@ -1314,6 +1409,46 @@ private slots:
         QDesktopServices::unsetUrlHandler("file");
     }
 
+    void ctrlClickOnACardPicksAFileOrBesideTheFilesTheCard() {
+        const QStringList files = {write("a.txt", "a"), write("b.txt", "b")};
+        // Three columns, two rows: the last two cells are empty.
+        const PinFileCard card({files[0], files[1], write("c.txt", "c"), write("d.txt", "d")}, QSize(3 * PinFileCard::CELL_WIDTH, 2 * PinFileCard::CELL_HEIGHT));
+        auto *pin = PinManager::instance()->create_file_pin(card, QPoint(100, 100), config_);
+        const auto at = [pin, &card](int index) { return pin->view->mapFromScene(QRectF(card.cell_rect(index)).center()); };
+        auto &selection = PinSelection::instance();
+        click_at(pin, at(1), Qt::ControlModifier);
+        QCOMPARE(pin->file_selection()->selected_files(), QStringList{files[1]});
+        QVERIFY(selection.is_empty());
+        click_at(pin, at(5), Qt::ControlModifier);
+        QVERIFY(selection.contains(pin));
+        QCOMPARE(pin->file_selection()->selected_files(), QStringList{files[1]});
+        // A double click with Ctrl held still opens the file under it.
+        QDesktopServices::setUrlHandler("file", this, "record_opened");
+        opened_.clear();
+        double_click_at(pin, at(0), Qt::ControlModifier);
+        QDesktopServices::unsetUrlHandler("file");
+        QCOMPARE(opened_, QStringList{files[0]});
+        QVERIFY(selection.contains(pin));
+        // Animations and file cards have no picture for the collage: only the image counts.
+        auto *moving = PinManager::instance()->create_animation_pin(*load_animation(three_frames()), QPoint(600, 100), config_);
+        auto *image = PinManager::instance()->create_pin(QImage(QSize(60, 40), QImage::Format_RGB32), QPoint(600, 300), config_);
+        selection.toggle(moving);
+        const auto menu_of = [](PinWindow *clicked) {
+            QStringList entries;
+            QTimer::singleShot(0, clicked, [&entries] {
+                if (auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget())) {
+                    for (const auto *action : menu->actions()) entries.append(action->text());
+                    menu->close();
+                }
+            });
+            clicked->show_context_menu(clicked->mapToGlobal(QPoint(5, 5)));
+            return entries;
+        };
+        QCOMPARE(menu_of(moving), QStringList{"Close selected pins (2)"});
+        selection.toggle(image);
+        QCOMPARE(menu_of(moving), (QStringList{"Add selected to collage (1)", "Close selected pins (3)"}));
+    }
+
     void filesTheCardOnlyCountsCanBeSelectedTooAndManyAskBeforeOpening() {
         QStringList files;
         for (int i = 0; i < 20; ++i) files.append(write(QString("f%1.txt").arg(i), "x"));
@@ -1343,7 +1478,44 @@ private slots:
         QVERIFY(opened_.isEmpty());
     }
 
+    // The question about a drop keeps every word in every language, long names included, without growing wider.
+    void theDropQuestionFitsEveryLanguage() {
+        // Text widths need real fonts, which the offscreen platform does not have.
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs -platform windows");
+        auto &scale = get_dialog_scale();
+        const int percent_before = scale.percent();
+        const QString language = I18nManager::get_current_language();
+        const auto restore = qScopeGuard([&scale, percent_before, language] {
+            scale.set_percent(percent_before);
+            I18nManager::load_language(language);
+        });
+        const QString long_name = QString("quarterly-report-final-").repeated(8) + ".xlsx";
+        QStringList problems;
+        for (const int percent : {100, 150, 200})
+            for (const char *code : {"zh", "zh_TW", "en", "ja", "ko", "ru"})
+                for (const auto &files : {QStringList{"C:/a.txt"}, QStringList{"C:/" + long_name}, QStringList{"C:/a.txt", "C:/b.txt"}}) {
+                    scale.set_percent(percent);
+                    QVERIFY(I18nManager::load_language(code));
+                    const QString where = QString("%1 at %2%, %3").arg(code).arg(percent).arg(files.size() > 1 ? "two files" : files[0].left(8));
+                    QTimer::singleShot(0, this, [&problems, where, percent] {
+                        auto *dialog = qobject_cast<StandardDialog *>(QApplication::activeModalWidget());
+                        QVERIFY(dialog);
+                        const auto close = qScopeGuard([dialog] { dialog->reject(); });
+                        if (dialog->width() != dialog_scaled(400)) problems << where + QString(": the dialog is %1 wide").arg(dialog->width() * 100 / percent);
+                        for (auto *label : {dialog->title_label, dialog->label})
+                            if (label->height() < label->heightForWidth(label->width())) problems << where + ": cut text: " + label->text();
+                        for (auto *button : dialog->findChildren<QAbstractButton *>())
+                            if (!button->text().isEmpty() && button->width() < button->sizeHint().width()) problems << where + ": cut button: " + button->text();
+                    });
+                    QCOMPARE(PinFileCard::choose_drop("D:/" + long_name.left(60), files, nullptr), FolderDrop::Action::NONE);
+                }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
     void aFolderOnACardTakesWhatIsDroppedOnItAsInExplorer() {
+#ifndef Q_OS_WIN
+        QSKIP("drops go through the shell's drag and drop objects");
+#else
         const HRESULT ole = OleInitialize(nullptr);
         const auto uninitialize = qScopeGuard([ole] {
             if (SUCCEEDED(ole)) OleUninitialize();
@@ -1377,11 +1549,30 @@ private slots:
         QCOMPARE(pin->file_selection()->drop_target(), 1);
         QVERIFY(pin->view->viewport()->grab().toImage() != plain);
         QCOMPARE(pin->get_current_image(), clean);
+        // Dropped, it is asked about, with the folder still outlined.
+        QString question;
+        answer_drop("Move", false, &question, [pin] { QCOMPARE(pin->file_selection()->drop_target(), 1); });
         effect = DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK;
         QCOMPARE(target->Drop(data.Get(), MK_LBUTTON, over, &effect), S_OK);
+        QVERIFY2(question.contains("moved.txt") && question.contains("box"), qPrintable(question));
         QCOMPARE(pin->file_selection()->drop_target(), -1);
         QTRY_VERIFY(QFileInfo::exists(QDir(box).filePath("moved.txt")));
         QTRY_VERIFY(!QFileInfo::exists(moved));
+        // A copy kept for good is not asked about again.
+        for (const char *name : {"first.txt", "second.txt"}) {
+            const QString copied = write(name, "c");
+            data = shell_data({copied});
+            effect = DROPEFFECT_COPY | DROPEFFECT_MOVE;
+            target->DragEnter(data.Get(), MK_LBUTTON, over, &effect);
+            question.clear();
+            const bool first = QString(name) == "first.txt";
+            if (first) answer_drop("Copy", true, &question);
+            effect = DROPEFFECT_COPY | DROPEFFECT_MOVE;
+            QCOMPARE(target->Drop(data.Get(), MK_LBUTTON, over, &effect), S_OK);
+            QCOMPARE(question.isEmpty(), !first);
+            QTRY_VERIFY(QFileInfo::exists(QDir(box).filePath(name)));
+            QVERIFY(QFileInfo::exists(copied));
+        }
         // The file is no folder.
         const POINTL beside{global(0).x(), global(0).y()};
         data = shell_data({notes});
@@ -1390,6 +1581,7 @@ private slots:
         QCOMPARE(effect, DWORD(DROPEFFECT_NONE));
         QCOMPARE(pin->file_selection()->drop_target(), -1);
         target->DragLeave();
+#endif
     }
 
     // ---- Dragging content out ----
@@ -1406,8 +1598,10 @@ private slots:
         QCOMPARE(drag->supportedActions(), Qt::CopyAction);
         QVERIFY(drag->mimeData()->hasImage());
         QVERIFY(drag->mimeData()->hasFormat(DragOutMimeData::FILES_MIME));
+#ifdef Q_OS_WIN
         // A URL list would make Word insert a link instead of the picture.
         QVERIFY(!drag->mimeData()->hasUrls());
+#endif
         // The pin shrunk to fit the preview, held at the point it was grabbed.
         const QSize shown = pin->view->viewport()->size();
         const double factor = 240.0 / std::max(shown.width(), shown.height());
@@ -1418,11 +1612,12 @@ private slots:
         const QColor middle = drag->pixmap().toImage().pixelColor(drag->pixmap().rect().center());
         QVERIFY(middle.red() <= 1 && std::abs(middle.green() - 128) <= 1 && middle.blue() <= 1);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        // A short press is no drag, and does nothing else either.
+        // A short press is no drag; it selects the pin.
         send_left(pin, QEvent::MouseButtonPress, QPoint(40, 50), Qt::LeftButton, Qt::ControlModifier);
         send_left(pin, QEvent::MouseButtonRelease, QPoint(40, 50), Qt::NoButton, Qt::ControlModifier);
         QVERIFY(pin->findChildren<QDrag *>().isEmpty());
         QVERIFY(!pin->is_closed());
+        QVERIFY(PinSelection::instance().contains(pin));
         // Without Ctrl the pin moves as before.
         QVERIFY(!drag_from(pin, QPoint(40, 50), Qt::NoModifier));
         QCOMPARE(pin->pos(), before + QPoint(30, 0));
@@ -1506,7 +1701,7 @@ private slots:
         // Elsewhere the drag takes the image, selection or not.
         DragOutMimeData off_text(pin->prepare_drag_out(viewport_global(pin, QPoint(60, 90))).content, root);
         QVERIFY(off_text.hasImage());
-        QVERIFY(!off_text.hasText());
+        QVERIFY(!off_text.hasFormat("text/plain"));
         QVERIFY(pin->text_selection()->has_selection());
         // A Ctrl+drag on the text leaves the selection as it was.
         QDrag *drag = drag_from(pin, QPoint(60, 20), Qt::ControlModifier);
@@ -1638,7 +1833,11 @@ private slots:
             {"ClipboardWindow", "Pin to Screen"}, {"ClipboardWindow", "Pin to Top"}, {"ClipboardWindow", "Unpin from Top"},
             {"SettingsDialog", "Drag Out Content"}, {"PinWindow", "Copy selected files"}, {"PinWindow", "Copy selected file paths"},
             {"PinWindow", "Open Many Files"}, {"PinWindow", "Open %1 files at once?"},
+            {"SettingsDialog", "Select Multiple Pins"}, {"PinWindow", "Add selected to collage (%1)"}, {"PinWindow", "Close selected pins (%1)"},
             {"PinWindow", "Pin Too Small"}, {"PinWindow", "This pin is only %1 × %2 pixels. Pin it anyway?"},
+            {"PinWindow", "Copy or Move?"}, {"PinWindow", "Put \"{name}\" into the folder \"{folder}\"."},
+            {"PinWindow", "Put {count} items into the folder \"{folder}\"."}, {"PinWindow", "Copy"}, {"PinWindow", "Move"},
+            {"StandardDialog", "Don't ask again"}, {"StandardDialog", "Remember my choice"}, {"StandardDialog", "OK"}, {"StandardDialog", "Cancel"},
         };
         for (const char *language : {"zh", "zh_TW", "en", "ja", "ko"}) {
             XmlTranslator translator;

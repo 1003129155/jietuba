@@ -18,7 +18,7 @@ class ClipboardController;
 class ClipboardManager;
 class ManageDialog;
 
-// A group button; while checked it carries an accent line along its outer edge.
+// A group button; while checked it carries an accent line along its outer edge, and a line icon takes the accent.
 class GroupButton : public QPushButton {
     Q_OBJECT
 public:
@@ -26,6 +26,10 @@ public:
     // None draws no line.
     void set_indicator(std::optional<Qt::Edge> edge, const QColor &color);
     std::optional<Qt::Edge> indicator_edge() const { return edge_; }
+    // An emoji or a line icon; the latter is drawn by tint_icon.
+    void set_group_icon(const QString &icon);
+    const QString &group_icon() const { return group_icon_; }
+    void tint_icon(int side, const QColor &color, const QColor &checked_color);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -33,6 +37,7 @@ protected:
 private:
     std::optional<Qt::Edge> edge_;
     QColor color_;
+    QString group_icon_;
 };
 
 // The group buttons beside the clipboard list (left, right or top), switching to the
@@ -86,7 +91,6 @@ private:
     void build_bar();
     QString icon_btn_style() const;
     QString sidebar_btn_style() const;
-    QString overflow_btn_style() const;
     QString menu_style() const;
     // The clipboard history's button, then the visible groups'.
     QList<QPushButton *> switch_buttons() const;

@@ -5,7 +5,7 @@ namespace jietuba {
 // Any OpenAI-compatible service. Nothing is preset: base URL and model are required,
 // the key is optional (local services do not check it), no temperature is sent
 // unless set (some models reject anything but the default), and service-specific
-// parameters go into the user's extra body.
+// parameters go into the user's extra body and extra headers.
 class CustomLLMProvider : public OpenAICompatibleProvider {
 public:
     // Local models on CPU often take over a minute on long text.

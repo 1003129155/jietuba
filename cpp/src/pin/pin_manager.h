@@ -14,6 +14,7 @@ class QWidget;
 
 namespace jietuba {
 struct AnimationSource;
+struct PinPlacement;
 class PinFileCard;
 class PinTextContent;
 class PinWindow;
@@ -39,6 +40,11 @@ public:
     PinWindow *create_animation_pin(AnimationSource source, const QPoint &position, ToolSettingsManager *config_manager);
     // A pin of card's files at position; image is the card drawn at 100% when the caller has it.
     PinWindow *create_file_pin(const PinFileCard &card, const QPoint &position, ToolSettingsManager *config_manager, const QImage &image = {});
+    // A pin of an earlier run back in its place, not taking the focus. The caller makes it a text, animation
+    // or file pin.
+    PinWindow *restore_pin(const QImage &image, const PinPlacement &placement, ToolSettingsManager *config_manager);
+    // Puts pin right under above without activating either; both on top of other windows, or neither.
+    static void stack_below(PinWindow *pin, PinWindow *above);
     // Drops a pin from the list without closing it.
     void remove_pin(PinWindow *pin_window);
     void close_all();
@@ -61,6 +67,9 @@ public:
     // Pushes saved appearance settings to open pins.
     void refresh_all_appearance();
     void set_all_thumbnail_mode(bool active);
+    // Puts what these pins show into the collage window at once, in this order; animations and file cards
+    // have no picture for it and are left out.
+    void add_to_collage(const QList<PinWindow *> &pins);
     // (saved, failed).
     std::pair<int, int> save_all_to_directory(const QString &directory, const QString &prefix = "pins");
     // A capture session is open. Its window shows after the pins and stays above them, so the pins keep
@@ -78,6 +87,7 @@ signals:
     void all_hidden_changed(bool hidden);
 private:
     PinManager();
+    void add_pin(PinWindow *pin_window, bool activate);
     void on_pin_closed(PinWindow *pin_window);
     bool repeats_pointed_out() const;
     QPointer<QWidget> capture_window_;

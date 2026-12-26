@@ -1,3 +1,4 @@
+#include "test_fonts.h"
 #include "pool_block.h"
 #include "canvas/handle_editor.h"
 #include "canvas/items/annotation_kind.h"
@@ -18,14 +19,14 @@
 #include "canvas/smart_edit_controller.h"
 #include "canvas/undo.h"
 #include "canvas/view.h"
-#include "core/export.h"
+#include "canvas/export.h"
 #include "core/theme.h"
 #include "settings/tool_settings.h"
 #include "tools/controller.h"
 #include "tools/highlighter.h"
 #include "tools/mosaic.h"
 #include "tools/watermark.h"
-#include "ui/watermark_input_dialog.h"
+#include "tools/watermark_input_dialog.h"
 #include <QApplication>
 #include <QDir>
 #include <QFontDatabase>
@@ -228,7 +229,7 @@ private slots:
         settings_ = new QSettings(dir_.filePath("settings.ini"), QSettings::IniFormat, this);
         config_ = get_tool_settings_manager(settings_);
         // The offscreen platform has no font directory; watermarks need a real font.
-        QVERIFY(QFontDatabase::addApplicationFont(QDir(qEnvironmentVariable("WINDIR")).filePath("Fonts/arial.ttf")) >= 0);
+        QVERIFY(QFontDatabase::addApplicationFont(system_font_file("arial.ttf")) >= 0);
     }
 
     void init() {
@@ -1258,9 +1259,14 @@ private slots:
             const auto record = record_item(item);
             QVERIFY(record);
             kinds.insert(record->kind);
-            auto *copy = create_item(*record);
+            // By way of a file.
+            const auto read = records_from_bytes(records_to_bytes({*record}, first.sceneRect()));
+            QVERIFY(read);
+            QCOMPARE(read->size(), 1);
+            QVERIFY2(read->first() == *record, qPrintable(record->kind));
+            auto *copy = create_item(read->first());
             QVERIFY(copy);
-            place_item(copy, *record);
+            place_item(copy, read->first());
             second.addItem(copy);
             const auto expected = picture_of(first);
             QVERIFY2(expected != striped(), qPrintable(record->kind));
@@ -1271,6 +1277,56 @@ private slots:
             QCOMPARE(again->values, record->values);
         }
         QCOMPARE(kinds.size(), size_t(AnnotationKind::Polyline) + 1);
+    }
+
+    // The ink of a pin made from a capture is the whole screen's, for each of its mosaics.
+    void mosaicsShareTheInkInAFileAndOnlyWhatShowsIsKept() {
+        const QRectF shown(0, 0, 200, 160), screen(-630, -410, 1920, 1080);
+        QImage picture(1920, 1080, QImage::Format_RGB32);
+        for (int y = 0; y < picture.height(); ++y)
+            for (int x = 0; x < picture.width(); ++x) picture.setPixel(x, y, qRgb(x * 7 % 256, y * 5 % 256, (x + y) % 256));
+        const auto ink = BackgroundItem::reduce_image(picture, 8);
+        QPainterPath box;
+        box.addRect(-20, 30, 120, 90);
+        QPainterPath corner;
+        corner.addRect(150, 100, 80, 80);
+        QGraphicsScene first(shown), second(shown);
+        QList<ItemRecord> records;
+        for (const auto &path : {box, corner}) {
+            auto *item = new MosaicItem(path, 1, 8, ink, screen, true, records.isEmpty() ? MosaicKind::Pixelate : MosaicKind::Blur);
+            first.addItem(item);
+            records.append(*record_item(item));
+        }
+        const auto read = records_from_bytes(records_to_bytes(records, shown));
+        QVERIFY(read);
+        QCOMPARE(read->size(), 2);
+        QCOMPARE((*read)[0].reduced_image.cacheKey(), (*read)[1].reduced_image.cacheKey());
+        QVERIFY(read->first().reduced_image.width() < 40);
+        for (const auto &record : *read) {
+            auto *copy = create_item(record);
+            place_item(copy, record);
+            second.addItem(copy);
+        }
+        const auto expected = picture_of(first);
+        QVERIFY(expected != striped());
+        QCOMPARE(picture_of(second), expected);
+    }
+
+    void aFileThatIsNotWholeGivesNoRecordsAndAnUnknownKindIsLeftOut() {
+        const RectItem rect({20, 30, 90, 50}, QPen(Qt::red, 3));
+        auto odd = *record_item(&rect);
+        odd.kind = "Hologram";
+        auto incomplete = *record_item(&rect);
+        incomplete.values.remove("pen");
+        const auto bytes = records_to_bytes({odd, *record_item(&rect), incomplete}, {0, 0, 200, 160});
+        const auto read = records_from_bytes(bytes);
+        QVERIFY(read);
+        QCOMPARE(read->size(), 1);
+        QCOMPARE(read->first(), *record_item(&rect));
+        for (const qsizetype size : {qsizetype(0), qsizetype(1), bytes.size() / 2, bytes.size() - 1}) QVERIFY(!records_from_bytes(bytes.left(size)));
+        auto later = bytes;
+        later[0] = 99;
+        QVERIFY(!records_from_bytes(later));
     }
 
     void aWatermarkKeepsTheMomentItWasMade() {
@@ -1641,6 +1697,70 @@ private slots:
         QCOMPARE(rect->scene(), canvas);
         // Mosaic stays below normal annotations.
         QVERIFY(items_of<MosaicItem>(canvas).first()->zValue() < rect->zValue());
+    }
+
+    // ---- A screen with two pixels per coordinate ----
+
+    // Every pixel says where it is.
+    static QImage dense_screen(int width, int height) {
+        QImage image(width, height, QImage::Format_RGB32);
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < width; ++x) image.setPixel(x, y, qRgb(x, y, 90));
+        image.setDevicePixelRatio(2);
+        return image;
+    }
+
+    void aDenseScreenIsExportedPixelForPixel() {
+        const auto screen = dense_screen(128, 96);
+        CanvasScene canvas(screen, QRectF(100, 50, 64, 48), true);
+        ExportService exporter(&canvas);
+        QList<std::pair<QSize, qreal>> hooked;
+        exporter.export_hooks.add([&](const QImage &image, const QRectF &) {
+            hooked.append({image.size(), image.devicePixelRatio()});
+            return image;
+        });
+        // 10 and 12 coordinates into the screen, 20 by 15 of them: pixels (20, 24) to (59, 53).
+        const QRectF selection(110, 62, 20, 15);
+        for (const auto &image : {exporter.export_image(selection), exporter.export_base_image_only(selection)}) {
+            QCOMPARE(image.size(), QSize(40, 30));
+            const auto pixels = image.convertToFormat(QImage::Format_RGB32);
+            QCOMPARE(pixels.pixel(0, 0), qRgb(20, 24, 90));
+            QCOMPARE(pixels.pixel(1, 0), qRgb(21, 24, 90));
+            QCOMPARE(pixels.pixel(39, 29), qRgb(59, 53, 90));
+            // Files and the clipboard count pixels; 144 dots per inch tells viewers it was half that large on screen.
+            QCOMPARE(image.devicePixelRatio(), 1.0);
+            QCOMPARE(qRound(image.dotsPerMeterX() * 0.0254), 144);
+            QCOMPARE(qRound(image.dotsPerMeterY() * 0.0254), 144);
+        }
+        QCOMPARE(hooked, (QList<std::pair<QSize, qreal>>{{QSize(40, 30), 2.0}}));
+    }
+
+    void aWatermarkOnADenseScreenLooksTheSameHoweverItIsApplied() {
+        auto screen = blank(640, 400);
+        screen.setDevicePixelRatio(2);
+        CanvasScene canvas(screen, QRectF(0, 0, 320, 200), true);
+        canvas.selection_model->initialize_confirmed_rect(QRectF(40, 20, 240, 160));
+        auto *item = WatermarkTool::add(&canvas);
+        QVERIFY(item);
+        const auto exported = ExportService(&canvas).export_image(QRectF(40, 20, 240, 160));
+        QCOMPARE(exported.size(), QSize(480, 320));
+        QVERIFY(inked(exported) > 0);
+        auto piece = screen.copy(80, 40, 480, 320);
+        piece.setDevicePixelRatio(2);
+        auto direct = apply_watermark(piece, item->text(), item->style());
+        QCOMPARE(direct.devicePixelRatio(), 2.0);
+        direct.setDevicePixelRatio(1);
+        QCOMPARE(direct.convertToFormat(QImage::Format_ARGB32), exported.convertToFormat(QImage::Format_ARGB32));
+    }
+
+    void mosaicBlocksKeepTheirSizeOnADenseScreen() {
+        CanvasScene canvas(dense_screen(128, 96), QRectF(0, 0, 64, 48), true);
+        // 8 coordinates are 16 pixels: 8 by 6 blocks and the edge pixels around them.
+        const auto reduced = canvas.background->reduced_image(8);
+        QCOMPARE(reduced.size(), QSize(10, 8));
+        // The mean of columns and rows 0 to 15.
+        QVERIFY(color_near(reduced.pixelColor(1, 1), QColor(8, 8, 90)));
+        QVERIFY(color_near(reduced.pixelColor(8, 6), QColor(120, 88, 90)));
     }
 
     // ---- Smart selection levels ----

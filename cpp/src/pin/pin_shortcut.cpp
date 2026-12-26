@@ -3,10 +3,10 @@
 #include "pin/pin_canvas.h"
 #include "pin/pin_canvas_view.h"
 #include "pin/pin_manager.h"
+#include "pin/pin_selection.h"
 #include "pin/pin_toolbar.h"
 #include "pin/pin_window.h"
 #include "canvas/smart_edit_controller.h"
-#include "canvas/undo.h"
 #include "settings/tool_settings.h"
 #include <QApplication>
 #include <QCursor>
@@ -89,9 +89,9 @@ bool PinHandlerBase::handle_shared(PinWindow *pin, QInputEvent *event) {
     // text mode does not show them, so the key goes on.
     const bool undo = match(event, "inapp_undo");
     if (undo || match(event, "inapp_redo")) {
-        if (!pin->canvas || pin->thumbnail_mode()) return false;
-        if (undo) pin->canvas->undo_stack->undo();
-        else pin->canvas->undo_stack->redo();
+        if (!pin->canvas || !pin->view || pin->thumbnail_mode()) return false;
+        if (undo) pin->view->undo();
+        else pin->view->redo();
         return true;
     }
     return false;
@@ -181,7 +181,8 @@ bool PinNormalShortcutHandler::handle_key(QInputEvent *event) {
         return true;
     }
     if (key == Qt::Key_Escape) {
-        if (!clear_text_selection(pin)) pin->close_unless_locked();
+        // Then the selection of pins: closing just one of several marked would surprise.
+        if (!clear_text_selection(pin) && !PinSelection::instance().clear()) pin->close_unless_locked();
         return true;
     }
     return false;

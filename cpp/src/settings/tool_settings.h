@@ -56,9 +56,10 @@ private:
     QSettings *local_;
 };
 
-// Where settings app_settings.inc marks Local live.
+// Where settings app_settings.inc marks Local live on Windows.
 inline const QString LOCAL_SETTINGS_KEY = "HKEY_CURRENT_USER\\Software\\Jietuba\\ToolSettings";
-// LOCAL_SETTINGS_KEY; inside the test sandbox, which must not touch the registry, the settings file.
+// LOCAL_SETTINGS_KEY, local.ini in get_app_data_dir() on macOS; inside the test sandbox, which must not
+// touch the registry, the settings file.
 std::unique_ptr<QSettings> open_local_settings();
 // QSettings keys of the settings app_settings.inc marks Local.
 const QSet<QString> &LOCAL_SETTING_PATHS();
@@ -239,6 +240,8 @@ public:
     void set_clipboard_display_lines(int value) { store_clipboard_display_lines(std::clamp(value, 1, 5)); }
     QString get_clipboard_image_size() const;
     void set_clipboard_image_size(const QString &value);
+    QString get_clipboard_preview_size() const;
+    void set_clipboard_preview_size(const QString &value);
     void set_clipboard_line_height_padding(int value) { store_clipboard_line_height_padding(std::max(0, value)); }
     QString get_clipboard_multi_paste_order() const;
     void set_clipboard_multi_paste_order(const QString &value);
@@ -385,5 +388,5 @@ QString clipboard_pick_keys(const QString &mode);
 
 // Save slots of the custom OpenAI-compatible service; the first keeps the single-slot name.
 inline const QStringList CUSTOM_LLM_PROVIDER_IDS = {"custom_llm", "custom_llm_2", "custom_llm_3"};
-inline const QStringList CUSTOM_LLM_TEXT_KEYS = {"name", "base_url", "api_key", "model", "temperature", "timeout", "instructions", "extra_body"};
+inline const QStringList CUSTOM_LLM_TEXT_KEYS = {"name", "base_url", "api_key", "model", "temperature", "timeout", "instructions", "extra_body", "extra_headers"};
 }

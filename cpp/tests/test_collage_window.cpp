@@ -68,11 +68,15 @@
 #include <QToolButton>
 #include <QToolTip>
 #include <QWheelEvent>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #include <psapi.h>
+#else
+#include <sys/resource.h>
+#endif
 
 using namespace jietuba;
 using namespace jietuba::collage;
@@ -1563,6 +1567,63 @@ private slots:
         QCOMPARE(QImage(folder.filePath("named.jpg")).width(), 30);
     }
 
+    // 会打开保存窗口时按钮带省略号，设置改过后回到拼图窗口就跟着变。
+    void theSaveButtonTellsWhetherItAsks() {
+        const auto restore = qScopeGuard([this] { config_->set_collage_save_location("ask"); });
+        const auto text = [](const char *source) { return i18n_tr(source, "CollageSettingsPanel"); };
+        CollageWindow window;
+        auto *button = window.actions()->save_button;
+        QCOMPARE(button->text(), text("Save..."));
+        for (const char *location : {"screenshot", "ask", "custom"}) {
+            config_->set_collage_save_location(location);
+            QEvent activated(QEvent::ActivationChange);
+            QCoreApplication::sendEvent(&window, &activated);
+            QCOMPARE(button->text(), text(qstrcmp(location, "ask") == 0 ? "Save..." : "Save"));
+        }
+        config_->set_collage_save_location("screenshot");
+        CollageWindow direct;
+        QCOMPARE(direct.actions()->save_button->text(), text("Save"));
+    }
+
+    // 拼图设了固定位置就不问，直接按截图格式存进去，重名加序号；文件夹写不进去时照旧弹窗。
+    void aFixedLocationSavesWithoutAsking() {
+        QTemporaryDir folder;
+        const QString own = folder.filePath("collages");
+        config_->set_screenshot_save_path(folder.filePath("shots"));
+        config_->set_screenshot_format("JPG");
+        config_->set_save_dialog_style("classic");
+        config_->set_collage_save_location("custom");
+        config_->set_collage_save_path(own);
+        const auto restore = qScopeGuard([this] {
+            config_->set_collage_save_location("ask");
+            config_->set_collage_save_path(QString());
+            config_->set_screenshot_format("PNG");
+        });
+        CollageWindow window;
+        std::optional<bool> saved;
+        const auto done = [&saved](bool ok) { saved = ok; };
+        for (int times = 0; times < 2; ++times) {
+            saved.reset();
+            window.delivery.save(&window, solid(30, 20, Qt::red), "collage", done);
+            QTRY_VERIFY(saved.has_value());
+            QVERIFY(*saved);
+            QVERIFY(!QApplication::activeModalWidget());
+        }
+        QCOMPARE(QDir(own).entryList(QDir::Files), QStringList({"collage.jpg", "collage_1.jpg"}));
+        QCOMPARE(QImageReader(QDir(own).filePath("collage.jpg")).format(), QByteArray("jpeg"));
+        config_->set_collage_save_path(QDir(own).filePath("collage.jpg"));
+        bool asked = false;
+        QTimer::singleShot(0, &window, [&asked] {
+            auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+            asked = dialog;
+            if (dialog) dialog->reject();
+        });
+        saved.reset();
+        window.delivery.save(&window, solid(30, 20, Qt::red), "collage", done);
+        QTRY_VERIFY(saved.has_value());
+        QVERIFY(asked && !*saved);
+    }
+
     // 自定义背景色按设置用程序自己的或系统的取色器，开在背景按钮下面。
     void theCustomColourFollowsThePickerSetting() {
         Recorder recorder;
@@ -1686,11 +1747,20 @@ private:
 private slots:
     // 画布再大，画标注、加图层、挪图、缩放都不会多出一整张画布大小的缓冲（10000 × 10000 要 381 MiB）。
     void editingAHugeCanvasTakesNoBufferOfItsSize() {
+#ifdef Q_OS_WIN
         const auto memory = [] {
             PROCESS_MEMORY_COUNTERS_EX counters{};
             GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&counters), sizeof(counters));
             return counters;
         };
+#else
+        // The peak resident size, in bytes.
+        const auto memory = [] {
+            rusage usage{};
+            getrusage(RUSAGE_SELF, &usage);
+            return quint64(usage.ru_maxrss);
+        };
+#endif
         const auto edit = [&](int edge) {
             Recorder recorder;
             auto window = make_window(recorder);
@@ -1726,7 +1796,11 @@ private slots:
         if (QTest::currentTestFailed()) return;
         const auto huge = memory();
         constexpr quint64 allowed = 64ull << 20;
+#ifdef Q_OS_WIN
         QVERIFY2(huge.PeakPagefileUsage < usual.PeakPagefileUsage + allowed, qPrintable(QString::number((huge.PeakPagefileUsage - usual.PeakPagefileUsage) >> 20)));
+#else
+        QVERIFY2(huge < usual + allowed, qPrintable(QString::number((huge - usual) >> 20)));
+#endif
     }
 
     // 事情做到一半就关窗口：不崩、不留控件，也不再交付。
@@ -3305,6 +3379,57 @@ private slots:
         QVERIFY(!window->document()->can_undo());
     }
 
+    // 四边的边距也一样；弹层留着。
+    void enterInAMarginGoesToTheNextSide() {
+        Recorder recorder;
+        auto window = make_window(recorder);
+        window->add_images(two_images());
+        window->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *panel = window->panel();
+        panel->toggle_popup(panel->canvas_button);
+        QTRY_VERIFY(panel->popup_of(panel->canvas_button)->isVisible());
+        panel->margin_more_button->setChecked(true);
+        panel->margin_top_spin->setFocus();
+        for (auto *spin : {panel->margin_top_spin, panel->margin_bottom_spin, panel->margin_left_spin, panel->margin_right_spin}) {
+            QCOMPARE(QApplication::focusWidget(), spin);
+            spin->selectAll();
+            QTest::keyClicks(spin, "7");
+            QTest::keyClick(spin, Qt::Key_Return);
+        }
+        QCOMPARE(QApplication::focusWidget(), panel->margin_right_spin);
+        QVERIFY(panel->popup_of(panel->canvas_button)->isVisible());
+        QCOMPARE(window->document()->state().layout.margins, (Margins{7, 7, 7, 7}));
+        panel->popup_of(panel->canvas_button)->hide();
+    }
+
+    // 裁切的四格里按回车是去下一格，不是确定。
+    void enterInACropEdgeGoesToTheNextEdge() {
+        Recorder recorder;
+        auto window = make_window(recorder);
+        window->add_images(two_images());
+        window->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        window->list()->set_selection({ids_of(*window->document())[0]});
+        window->crop_selected();
+        QPointer<CollageCard> card = window->card();
+        QVERIFY(card);
+        auto *editor = card->card()->findChild<CollageCropEditor *>();
+        editor->spin(Qt::LeftEdge)->setFocus();
+        for (auto edge : {Qt::LeftEdge, Qt::TopEdge, Qt::RightEdge, Qt::BottomEdge}) {
+            QCOMPARE(QApplication::focusWidget(), editor->spin(edge));
+            editor->spin(edge)->selectAll();
+            QTest::keyClicks(editor->spin(edge), "3");
+            QTest::keyClick(editor->spin(edge), Qt::Key_Return);
+        }
+        QCOMPARE(QApplication::focusWidget(), editor->spin(Qt::BottomEdge));
+        QCOMPARE(editor->trim(), QMargins(3, 3, 3, 3));
+        settle();
+        QVERIFY(card);
+        QCOMPARE(window->document()->state().images[0].pixels.size(), QSize(100, 50));
+        card->trigger(0);
+    }
+
     void theCropLimitsKeepFourPixelsOfEveryEdge() {
         QImage image(30, 20, QImage::Format_ARGB32);
         image.fill(Qt::red);
@@ -4166,6 +4291,8 @@ private slots:
                         window->list()->set_selection({ids_of(*window->document())[0]});
                         window->crop_selected();
                     } else {
+                        // 新窗口沿用上次的排版；从有序排版转成自由排版，才有会丢的位置和大小。
+                        window->document()->set_mode(Mode::Vertical);
                         window->document()->set_mode(Mode::Free);
                         window->request_mode(Mode::Vertical);
                     }

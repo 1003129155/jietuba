@@ -1,4 +1,5 @@
 #include "stitch/scroll_window.h"
+#include "core/permissions.h"
 #include "capture/capture_service.h"
 #include "core/clipboard_utils.h"
 #include "core/i18n.h"
@@ -18,10 +19,10 @@
 #include "stitch/change_watch.h"
 #include "stitch/scroll_toolbar.h"
 #include "text_recognition/result_window.h"
-#include "tools/action.h"
 #include "translation/translation_manager.h"
 #include "ui/dialogs.h"
 #include "ui/motion.h"
+#include "ui/save_image_dialog.h"
 #include "ui/toast.h"
 #include <algorithm>
 #include <QApplication>
@@ -40,11 +41,14 @@
 #include <QScreen>
 #include <QStyleHints>
 #include <QVBoxLayout>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include <dwmapi.h>
+#else
+#include "capture/mac_screen.h"
+#endif
 
 namespace jietuba {
 namespace {
@@ -66,6 +70,17 @@ constexpr int STILL_CHECK_TRIES = 6;
 constexpr int WARNING_DELAY_MS = 600;
 // Left and right Shift.
 const std::vector<quint32> SHIFT_KEYS = {0xA0, 0xA1};
+#ifdef Q_OS_MACOS
+constexpr bool PAGES_SPRING_BACK = true;
+#else
+constexpr bool PAGES_SPRING_BACK = false;
+#endif
+// No new frame for this long: the page is at rest. A trackpad's spring back moves all the way to its end.
+constexpr int REST_MS = 400;
+#ifdef Q_OS_MACOS
+constexpr int SHIFT_POLL_MS = 30;
+constexpr int POINTER_POLL_MS = 30;
+#endif
 // The preview panel's fixed side; thumbnails are generated for it.
 constexpr int PREVIEW_SIDE = 190;
 // Columns at the right left out of matching: a scroll bar's thumb moves on its own.
@@ -100,9 +115,21 @@ bool blank(const GrabbedFrame &frame, bool horizontal) {
 }
 
 void make_click_through(QWidget *widget) {
+#ifdef Q_OS_WIN
     const auto hwnd = reinterpret_cast<HWND>(widget->winId());
     const LONG ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE);
     SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style | WS_EX_TRANSPARENT | WS_EX_LAYERED);
+#else
+    set_window_click_through(static_cast<quintptr>(widget->winId()), true);
+#endif
+}
+
+// The most pixels to a coordinate among the screens rect touches, which is what a capture of it has.
+qreal capture_ratio(const QRect &rect) {
+    qreal ratio = 1.0;
+    for (const auto *screen : QGuiApplication::screens())
+        if (screen->geometry().intersects(rect)) ratio = std::max(ratio, screen->devicePixelRatio());
+    return ratio;
 }
 
 QString screen_repr(const QScreen *screen) { return screen ? screen->name() : QString("None"); }
@@ -111,6 +138,7 @@ QString screen_repr(const QScreen *screen) { return screen ? screen->name() : QS
 PreviewPanel::PreviewPanel(QWidget *parent) : QWidget(parent), hover_timer_(this) {
     setWindowFlags(Qt::WindowStaysOnTopHint | Qt::FramelessWindowHint | Qt::Tool);
     setAttribute(Qt::WA_TranslucentBackground);
+    set_shows_in_place(*this);
     fixed_side_ = scaled(PREVIEW_SIDE);
     // A square placeholder at first.
     panel_rect_ = QRect(0, 0, fixed_side_, fixed_side_);
@@ -186,9 +214,11 @@ void PreviewPanel::update_preview(const QImage &image, const QString &scroll_dir
         return;
     }
     image_ = image;
-    if (box) box_ = box;
+    const qreal ratio = image.devicePixelRatio();
+    if (box) box_ = {qRound(box->first / ratio), qRound(box->second / ratio)};
     const int side = fixed_side_;
-    const int total = vertical_ ? image.height() : image.width();
+    const QSize size = size_on_screen(image);
+    const int total = vertical_ ? size.height() : size.width();
     const int length = std::min(std::max(total, side), max_length());
     const QRect old = panel_rect_;
     panel_rect_.setSize(vertical_ ? QSize(side, length) : QSize(length, side));
@@ -246,17 +276,19 @@ void PreviewPanel::paintEvent(QPaintEvent *) {
 }
 
 void PreviewPanel::paint_content(QPainter &painter) {
-    const auto &image = image_;
+    const QSize size = size_on_screen(image_);
+    const qreal ratio = image_.devicePixelRatio();
     const bool vertical = vertical_;
     const int offset = offset_;
-    const int total = vertical ? image.height() : image.width();
+    const int total = vertical ? size.height() : size.width();
     const int w = panel_rect_.width(), h = panel_rect_.height();
     const int length = vertical ? h : w;
     const int visible = std::min(total, length);
     // Centred when the thumbnail is shorter than the panel.
     const int lead = python_floordiv(length - visible, 2);
-    if (vertical) painter.drawImage(QRectF(0, lead, image.width(), visible), image, QRectF(0, offset, image.width(), visible));
-    else painter.drawImage(QRectF(lead, 0, visible, image.height()), image, QRectF(offset, 0, visible, image.height()));
+    const QRectF target = vertical ? QRectF(0, lead, size.width(), visible) : QRectF(lead, 0, visible, size.height());
+    const QPointF from = vertical ? QPointF(0, offset) : QPointF(offset, 0);
+    painter.drawImage(target, image_, QRectF(from * ratio, target.size() * ratio));
 
     if (box_) {
         const int pen_width = scaled(2);
@@ -317,11 +349,13 @@ ScrollCaptureWindow::ScrollCaptureWindow(const QRect &capture_rect, QWidget *par
     mouse_watcher_ = QString("stitch-mouse-%1").arg(++next_mouse_window);
     if (auto *target = QApplication::widgetAt(capture_rect.center())) mouse_target_ = target->window();
     core_rect_ = capture_rect;
+    pixel_ratio_ = capture_ratio(capture_rect);
     warning_timer_.setSingleShot(true);
     connect(&warning_timer_, &QTimer::timeout, this, &ScrollCaptureWindow::show_pending_warning);
     // Read for each capture: a change in the settings applies to the next one.
     auto *settings = config_manager ? config_manager : get_tool_settings_manager();
-    stitcher_ = new IncrementalStitcher(scaled(PREVIEW_SIDE), IGNORE_RIGHT_PIXELS, static_cast<int>(settings->get_long_stitch_ignore_top_pixels()), this);
+    stitcher_ = new IncrementalStitcher(qRound(scaled(PREVIEW_SIDE) * pixel_ratio_), qRound(IGNORE_RIGHT_PIXELS * pixel_ratio_),
+                                        qRound(settings->get_long_stitch_ignore_top_pixels() * pixel_ratio_), this);
     connect(stitcher_, &IncrementalStitcher::frame_done, this, &ScrollCaptureWindow::on_frame_stitched, Qt::QueuedConnection);
     connect(stitcher_, &IncrementalStitcher::crop_done, this, &ScrollCaptureWindow::on_cropped, Qt::QueuedConnection);
     connect(stitcher_, &IncrementalStitcher::extension_ready, this, &ScrollCaptureWindow::on_extension_ready, Qt::QueuedConnection);
@@ -334,6 +368,8 @@ ScrollCaptureWindow::ScrollCaptureWindow(const QRect &capture_rect, QWidget *par
 
     still_timer_.setSingleShot(true);
     connect(&still_timer_, &QTimer::timeout, this, &ScrollCaptureWindow::check_still);
+    rest_timer_.setSingleShot(true);
+    connect(&rest_timer_, &QTimer::timeout, this, [this] { if (stitcher_) stitcher_->settle(); });
 
     setup_window();
     setup_ui();
@@ -366,8 +402,10 @@ ScrollCaptureWindow *start_scroll_capture(const QRect &rect, ToolSettingsManager
         request_trim_working_set(1000);
     });
     window->show();
-    window->raise();
+    raise_in_place(*window);
+#ifndef Q_OS_MACOS
     window->activateWindow();
+#endif
     return window;
 }
 
@@ -377,6 +415,7 @@ void ScrollCaptureWindow::setup_window() {
     setWindowFlags(Qt::WindowStaysOnTopHint | Qt::FramelessWindowHint | Qt::Tool);
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_DeleteOnClose);
+    set_shows_in_place(*this);
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
     // Room for the border; the capture region itself excludes it. The toolbar is separate.
@@ -407,7 +446,7 @@ void ScrollCaptureWindow::setup_floating_toolbar() {
     connect(toolbar, &FloatingToolbar::pin_clicked, this, &ScrollCaptureWindow::on_pin);
     connect(toolbar, &FloatingToolbar::finish_clicked, this, &ScrollCaptureWindow::on_finish);
     connect(toolbar, &FloatingToolbar::cancel_clicked, this, &ScrollCaptureWindow::on_cancel);
-    toolbar->set_result_size(capture_rect.width(), capture_rect.height());
+    toolbar->set_result_size(qRound(capture_rect.width() * pixel_ratio_), qRound(capture_rect.height() * pixel_ratio_));
     position_floating_toolbar();
     toolbar->show();
 }
@@ -620,8 +659,21 @@ void ScrollCaptureWindow::handle_stitch_failure(const QString &hint, bool immedi
 }
 
 void ScrollCaptureWindow::setup_input() {
+#ifdef Q_OS_MACOS
+    // The mouse passes through whole windows only, so the border takes it just while the pointer is where it can be dragged.
+    connect(&pointer_timer_, &QTimer::timeout, this, [this] {
+        const QPoint position = mapFromGlobal(QCursor::pos());
+        const bool draggable = drag_edge_ || (rect().contains(position) && edge_at(position));
+        set_window_click_through(static_cast<quintptr>(winId()), !draggable);
+    });
+    pointer_timer_.start(POINTER_POLL_MS);
+    // Nothing reports keys typed into other programs, but whether Shift is down can be asked.
+    connect(&shift_timer_, &QTimer::timeout, this,
+            [this] { on_key(INPUT_WATCHER, int(SHIFT_KEYS.front()), QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ShiftModifier)); });
+#else
     // Set on the GUI thread through the Windows API.
     make_click_through(transparent_area);
+#endif
     log_stitch(T("[OK] 窗口已设置为鼠标穿透模式"));
     try {
         auto *hub = input_hub();
@@ -727,6 +779,7 @@ void ScrollCaptureWindow::toggle_auto_scroll() {
         auto_scroller_->stop();
         return;
     }
+    if (!permissions::ensure(permissions::Kind::Accessibility)) { toolbar->set_auto_scrolling(false); return; }
     const auto center = capture_rect.center();
     // With the wheel going to the focused window, focus is on this program after the
     // toolbar click, so the captured window is brought to the foreground first.
@@ -743,6 +796,9 @@ void ScrollCaptureWindow::capture_pending_now() {
     auto_scroller_->flush();
     if (still_timer_.isActive()) flush_still();
     else do_capture();
+    if constexpr (PAGES_SPRING_BACK) {
+        if (stitcher_) stitcher_->settle();
+    }
 }
 
 void ScrollCaptureWindow::on_auto_scroll_stopped(const QString &reason) {
@@ -783,20 +839,26 @@ void ScrollCaptureWindow::toggle_direction() {
 }
 
 void ScrollCaptureWindow::send_horizontal_scroll() {
-    // MOUSEEVENTF_HWHEEL, one WHEEL_DELTA to the right.
+    if (!permissions::ensure(permissions::Kind::Accessibility)) return;
+    // One WHEEL_DELTA to the right.
     const int amount = 1;
-    mouse_event(MOUSEEVENTF_HWHEEL, 0, 0, static_cast<DWORD>(amount * 120), 0);
+    inject_wheel(amount * 120, true);
     log_stitch(T("[OK] 发送横向滚动指令: 向右滚动 {amount} 格", {{"amount", amount}}));
 }
 
 void ScrollCaptureWindow::start_keyboard_listener() {
     if (!input_hub_) return;
     horizontal_scroll_key_pressed = false;
+#ifdef Q_OS_MACOS
+    shift_timer_.start(SHIFT_POLL_MS);
+#else
     input_hub_->native->watch_keys(INPUT_WATCHER, SHIFT_KEYS);
+#endif
     log_stitch(T("[OK] 键盘监听器已启动（横向模式，按Shift触发）"));
 }
 
 void ScrollCaptureWindow::stop_keyboard_listener() {
+    shift_timer_.stop();
     if (input_hub_) {
         input_hub_->native->unwatch_keys(INPUT_WATCHER);
         log_stitch(T("[OK] 键盘监听器已停止"));
@@ -830,14 +892,14 @@ void ScrollCaptureWindow::showEvent(QShowEvent *event) {
 }
 
 void ScrollCaptureWindow::drop_system_corners() {
-    set_window_rounded_corners(static_cast<quintptr>(winId()), false);
-    if (preview_panel) set_window_rounded_corners(static_cast<quintptr>(preview_panel->winId()), false);
+    drop_window_shadow(static_cast<quintptr>(winId()));
+    if (preview_panel) drop_window_shadow(static_cast<quintptr>(preview_panel->winId()));
 }
 
 void ScrollCaptureWindow::raise_all_topmost() {
-    raise();
-    if (toolbar) toolbar->raise();
-    if (preview_panel) preview_panel->raise();
+    raise_in_place(*this);
+    if (toolbar) raise_in_place(*toolbar);
+    if (preview_panel) raise_in_place(*preview_panel);
 }
 
 void ScrollCaptureWindow::verify_window_position() {
@@ -952,6 +1014,9 @@ QImage ScrollCaptureWindow::grab_capture_rect(const QRect &rect) {
             log_stitch(T("HDR 截图失败，本次长截图改用 GDI: {error}", {{"error", QString::fromUtf8(e.what())}}), true);
         }
     }
+#ifdef Q_OS_MACOS
+    return mac::capture_region(rect);
+#else
     // The screen holding the capture region.
     const QPoint center_point = rect.center();
     QScreen *screen_obj = QGuiApplication::screenAt(center_point);
@@ -966,6 +1031,7 @@ QImage ScrollCaptureWindow::grab_capture_rect(const QRect &rect) {
     const auto pixmap = screen_obj->grabWindow(0, relative_x, relative_y, rect.width(), rect.height());
     if (pixmap.isNull()) return {};
     return pixmap.toImage();
+#endif
 }
 
 std::optional<GrabbedFrame> ScrollCaptureWindow::grab_frame() { return grab_frame(capture_rect, false); }
@@ -983,7 +1049,7 @@ std::optional<GrabbedFrame> ScrollCaptureWindow::grab_frame(const QRect &rect, b
             if (!set_window_exclude_from_capture(quintptr(widget->winId()), true)) return std::nullopt;
             excluded.push_back(widget);
         }
-        DwmFlush();
+        wait_for_composition();
     }
     // Before grabbing: exclude UI windows overlapping the region.
     exclude_overlapping_ui(true);
@@ -1012,6 +1078,7 @@ std::optional<int> ScrollCaptureWindow::submit_frame(const std::optional<Grabbed
     screenshots += 1;
     // The scroll direction before this frame is unknown; stitching follows the latest movement.
     stitcher_->submit(stitch_frame(*frame, capture_rect));
+    if constexpr (PAGES_SPRING_BACK) rest_timer_.start(REST_MS);
     return screenshots;
 }
 
@@ -1023,8 +1090,8 @@ StitchFrame ScrollCaptureWindow::stitch_frame(const GrabbedFrame &frame, const Q
     result.index = screenshots;
     result.scroll_direction = scroll_direction;
     const bool horizontal = scroll_direction == "horizontal";
-    result.leading = horizontal ? core_rect_.left() - rect.left() : core_rect_.top() - rect.top();
-    result.trailing = horizontal ? rect.right() - core_rect_.right() : rect.bottom() - core_rect_.bottom();
+    result.leading = qRound((horizontal ? core_rect_.left() - rect.left() : core_rect_.top() - rect.top()) * pixel_ratio_);
+    result.trailing = qRound((horizontal ? rect.right() - core_rect_.right() : rect.bottom() - core_rect_.bottom()) * pixel_ratio_);
     result.generation = capture_generation_;
     return result;
 }
@@ -1096,13 +1163,16 @@ void ScrollCaptureWindow::on_frame_stitched(const FrameResult &result) {
         if (!stitch_failing_) log_stitch(T("[WARN] 第 {screenshot_count} 张拼接失败，未找到重叠区域", {{"screenshot_count", result.index}}));
         handle_stitch_failure(tr_text("Couldn't join. Scroll back a little."));
     }
-    if (!result.preview.isNull()) {
-        latest_preview_ = result.preview;
-        latest_box_ = result.box;
-        preview_direction_ = result.scroll_direction;
-    }
+    if (!result.preview.isNull()) take_preview(result);
     refresh_preview_panel();
     auto_scroller_->on_frame(result);
+}
+
+void ScrollCaptureWindow::take_preview(const FrameResult &result) {
+    latest_preview_ = result.preview;
+    latest_preview_.setDevicePixelRatio(pixel_ratio_);
+    latest_box_ = result.box;
+    preview_direction_ = result.scroll_direction;
 }
 
 void ScrollCaptureWindow::crop(const QString &side) {
@@ -1122,9 +1192,7 @@ void ScrollCaptureWindow::on_cropped(const FrameResult &result) {
     can_extend_end_ = result.can_extend_end;
     log_stitch(T("✂️ 裁剪后: {w}x{h}", {{"w", result.width}, {"h", result.height}}));
     toolbar->set_result_size(result.size->first, result.size->second);
-    latest_preview_ = result.preview;
-    latest_box_ = result.box;
-    preview_direction_ = result.scroll_direction;
+    take_preview(result);
     refresh_preview_panel();
     auto_scroller_->on_frame(result);
 }
@@ -1292,21 +1360,20 @@ void ScrollCaptureWindow::on_finish() {
 }
 
 QString ScrollCaptureWindow::file_prefix() const {
-    const auto prefix = tr_text("Long Screenshot");
-    const auto direction = scroll_direction == "horizontal" ? tr_text("Horizontal") : tr_text("Vertical");
-    return prefix + "_" + direction;
+    return scroll_direction == "horizontal" ? "long_horizontal" : "long_vertical";
 }
 
 QImage ScrollCaptureWindow::result_qimage() {
     const auto result = export_result();
     if (result.isNull()) return {};
     // A very long image may run out of memory; the window still has to finish.
-    const auto rgb = result.convertToFormat(QImage::Format_RGB888);
+    auto rgb = result.convertToFormat(QImage::Format_RGB888);
     if (rgb.isNull()) {
         log_stitch(T("[ERROR] 复制到剪贴板失败: {e}", {{"e", QString("MemoryError")}}));
         return {};
     }
-    return rgb;
+    rgb.setDevicePixelRatio(pixel_ratio_);
+    return as_pixels(std::move(rgb));
 }
 
 void ScrollCaptureWindow::on_pin() {
@@ -1326,11 +1393,14 @@ void ScrollCaptureWindow::on_pin() {
 
 PinWindow *ScrollCaptureWindow::pin_and_close(const QImage &image) {
     // The pin is centred on the long screenshot region.
+    QImage pinned = image;
+    pinned.setDevicePixelRatio(pixel_ratio_);
     const auto center = capture_rect.center();
-    const QPoint position(center.x() - python_floordiv(image.width(), 2), center.y() - python_floordiv(image.height(), 2));
+    const QSize size = size_on_screen(pinned);
+    const QPoint position(center.x() - python_floordiv(size.width(), 2), center.y() - python_floordiv(size.height(), 2));
     PinWindow *pin = nullptr;
     try {
-        pin = PinManager::instance()->create_pin(image, position, config_manager);
+        pin = PinManager::instance()->create_pin(pinned, position, config_manager);
     } catch (const std::exception &e) {
         log_stitch(T("[ERROR] 创建钉图失败: {e}", {{"e", QString::fromUtf8(e.what())}}));
         return nullptr;
@@ -1406,12 +1476,13 @@ void ScrollCaptureWindow::on_save() {
     }
     const auto base_name = file_names::stem(*(config_manager ? config_manager : get_tool_settings_manager()), file_names::LongScreenshot, file_prefix());
     ToolSettingsManager *config = config_manager ? config_manager : get_tool_settings_manager();
+    // The save window runs once this click has returned, owning nothing of the closing window. The application
+    // is held meanwhile, from before this window hides: it may be the last one.
+    auto hold = std::make_shared<QEventLoopLocker>();
     cleanup();
     hide();
-    // The save window runs once this click has returned, owning nothing of the closing window; the
-    // application is held meanwhile.
-    QTimer::singleShot(0, qApp, [hold = std::make_shared<QEventLoopLocker>(), image, base_name, config] {
-        ActionTools::save_image_interactively(nullptr, image, base_name, config, std::make_shared<SaveService>(*config));
+    QTimer::singleShot(0, qApp, [hold, image, base_name, config] {
+        save_image_interactively(nullptr, image, base_name, config, std::make_shared<SaveService>(*config));
     });
     emit finished();
     close();
@@ -1438,9 +1509,8 @@ void ScrollCaptureWindow::on_quick_save() {
     const QPointer<ScrollCaptureWindow> guard(this);
     std::optional<QString> path;
     try {
-        const SaveService service(*config);
-        path = service.save_qimage_async(image, config->get_screenshot_save_path(), file_prefix(), "", config->get_screenshot_format(),
-        service.options(), [guard](bool ok, QString path) {
+        const auto how = DirectSave::quick(*config);
+        path = SaveService(*config).save_qimage_async(image, how.folder, file_prefix(), "", how.format, how.options, [guard](bool ok, QString path) {
             QMetaObject::invokeMethod(qApp, [guard, ok, path] {
                 if (!guard || !guard->stitcher_) return;
                 guard->quick_saving_ = false;
@@ -1497,6 +1567,9 @@ void ScrollCaptureWindow::cleanup() {
     still_callbacks_.clear();
     warning_timer_.stop();
     position_fix_timer_.stop();
+    rest_timer_.stop();
+    pointer_timer_.stop();
+    shift_timer_.stop();
 
     auto hub = input_hub_;
     input_hub_ = nullptr;

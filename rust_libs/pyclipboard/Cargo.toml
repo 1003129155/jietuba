@@ -7,9 +7,6 @@ description = "剪贴板读写与历史管理"
 authors = ["JYAARU"]
 
 [dependencies]
-# 剪贴板操作
-clipboard-rs = "0.3.5"
-
 # SQLite 数据库（bundled 表示自带 SQLite；functions 用来注册分组内搜索的比较函数）
 rusqlite = { version = "0.32", features = ["bundled", "functions"] }
 
@@ -26,7 +23,18 @@ dirs = "5.0"
 base64 = "0.22"
 
 # 图片处理
-image.workspace = true
+# 默认格式里的 AVIF、EXR 等编解码器会全部链接进来，只开用到的
+image = { version = "0.25", default-features = false, features = ["bmp", "png"] }
 
 # zstd 压缩（用于超过 100KB 的格式数据）
 zstd = "0.13"
+
+# Windows 和 macOS 上读写和监听都直接调系统接口，macOS 只有写文本还经它
+[target.'cfg(not(windows))'.dependencies]
+clipboard-rs = "0.3.5"
+
+# NSPasteboard，clipboard-rs 在 macOS 上用的同一套绑定
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-foundation = "0.3"

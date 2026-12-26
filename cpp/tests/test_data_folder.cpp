@@ -20,7 +20,9 @@
 #include <thread>
 #include <tuple>
 #include <utility>
+#ifdef Q_OS_WIN
 #include <windows.h>
+#endif
 
 using namespace jietuba;
 using data_folder::Source;
@@ -53,12 +55,14 @@ QVariant changed(const QVariant &value) {
     }
 }
 
+#ifdef Q_OS_WIN
 bool registry_key_exists(const QString &subkey) {
     HKEY key = nullptr;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, reinterpret_cast<LPCWSTR>(subkey.utf16()), 0, KEY_READ, &key) != ERROR_SUCCESS) return false;
     RegCloseKey(key);
     return true;
 }
+#endif
 
 // A source with its settings in an INI file of folder.
 Source file_source(const QDir &folder, const QVariantMap &settings) {
@@ -80,9 +84,11 @@ private:
 private slots:
     void init() { data_folder::write_deferred_log(); }
     void cleanupTestCase() {
+#ifdef Q_OS_WIN
         RegDeleteTreeW(HKEY_CURRENT_USER, reinterpret_cast<LPCWSTR>(registry_.utf16()));
         RegDeleteKeyW(HKEY_CURRENT_USER, L"Software\\JietubaTest");
         QVERIFY(!registry_key_exists(registry_));
+#endif
     }
 
     void aSettingsFileBesideTheProgramComesFirst() {
@@ -146,8 +152,12 @@ private slots:
 
     // The settings bound to this computer, by the table's scope column.
     void localSettingsAreTheTablesLocalRows() {
-        const QSet<QString> expected{"app/screenshot_save_path", "app/save_dialog_last_dir", "app/recording_save_path", "clipboard/db_path", "app/log_dir",
-                                     "app/autostart_enabled", "app/run_as_admin", "app/has_run_before", "app/welcome_wizard_done"};
+        const QSet<QString> expected{"app/screenshot_save_path", "app/save_dialog_last_dir", "app/recording_save_path", "app/recording_last_dir",
+                                     "app/video_record_microphone", "app/video_record_microphone_name",
+                                     "app/quick_save_path", "collage/save_path", "app/recognition_save_path", "app/recognition_last_dir",
+                                     "app/clipboard_save_path", "app/clipboard_last_dir", "clipboard/db_path", "app/log_dir",
+                                     "app/autostart_enabled", "app/run_as_admin", "app/has_run_before", "app/welcome_wizard_done",
+                                     "app/reopen_wizard"};
         QCOMPARE(LOCAL_SETTING_PATHS(), expected);
         QCOMPARE(LOCAL_SETTINGS_KEY, QString("HKEY_CURRENT_USER\\Software\\Jietuba\\ToolSettings"));
     }
@@ -157,7 +167,11 @@ private slots:
     void localSettingsLiveInTheRegistry() {
         QTemporaryDir data;
         const QString ini_path = QDir(data.path()).filePath("settings.ini");
+#ifdef Q_OS_WIN
         QSettings registry(registry_path("Split\\ToolSettings"), QSettings::NativeFormat);
+#else
+        QSettings registry(QDir(data.path()).filePath("local.ini"), QSettings::IniFormat);
+#endif
         {
             QSettings ini(ini_path, QSettings::IniFormat);
             ToolSettingsManager config(ini, &registry);
@@ -196,6 +210,9 @@ private slots:
 
     // Every setting written to the registry as older versions did reads the same from the file.
     void registrySettingsReadAlikeFromTheFile() {
+#ifndef Q_OS_WIN
+        QSKIP("only Windows kept older settings in the registry");
+#else
         QTemporaryDir data, old;
         const QString tool_path = registry_path("Alike\\ToolSettings"), window_path = registry_path("Alike\\ClipboardWindow");
         QSettings registry(tool_path, QSettings::NativeFormat);
@@ -253,10 +270,14 @@ private slots:
         QVERIFY(registry_key_exists(registry_ + "\\Alike\\ClipboardWindow"));
         QVERIFY(!registry_key_exists(registry_ + "\\Alike\\Missing"));
         QVERIFY(data_folder::deferred_log_text().join('\n').contains(QDir::toNativeSeparators(target.settings_file())));
+#endif
     }
 
     // Once copied, the registry is not taken in again: a settings file deleted later starts from defaults.
     void theRegistryIsMigratedOnce() {
+#ifndef Q_OS_WIN
+        QSKIP("only Windows kept older settings in the registry");
+#else
         QTemporaryDir data;
         const QString tool_path = registry_path("Once\\ToolSettings"), marker = registry_path("Once\\Migrated");
         QSettings(tool_path, QSettings::NativeFormat).setValue("app/hotkey", "ctrl+9");
@@ -278,10 +299,14 @@ private slots:
         // The old settings stay for older versions, the Local ones for this one too.
         QCOMPARE(QSettings(tool_path, QSettings::NativeFormat).value("app/hotkey").toString(), QString("ctrl+9"));
         QCOMPARE(QSettings(tool_path, QSettings::NativeFormat).value("app/log_dir").toString(), data.path());
+#endif
     }
 
     // A registry holding only settings bound to this computer has nothing to copy.
     void onlyLocalSettingsAreNotMigrated() {
+#ifndef Q_OS_WIN
+        QSKIP("only Windows kept older settings in the registry");
+#else
         QTemporaryDir data;
         const QString tool_path = registry_path("LocalOnly\\ToolSettings"), marker = registry_path("LocalOnly\\Migrated");
         QSettings(tool_path, QSettings::NativeFormat).setValue("app/has_run_before", true);
@@ -289,6 +314,7 @@ private slots:
         data_folder::migrate(target, {{tool_path, {}, marker}});
         QVERIFY(QSettings(target.settings_file(), QSettings::IniFormat).allKeys().isEmpty());
         QVERIFY(!registry_key_exists(registry_ + "\\LocalOnly\\Migrated"));
+#endif
     }
 
     void settingsAlreadyThereAreKept() {
@@ -406,6 +432,9 @@ private slots:
     }
 
     void takingOverTheRunEntryIsLogged() {
+#ifndef Q_OS_WIN
+        QSKIP("the system keeps the startup state there");
+#endif
         QTemporaryDir dir;
         QSettings qs(QDir(dir.path()).filePath("settings.ini"), QSettings::IniFormat);
         ToolSettingsManager config(qs);
@@ -453,11 +482,13 @@ private slots:
         QVERIFY(!file_version(text));
         QVERIFY(!file_version(QDir(dir.path()).filePath("missing.exe")));
         QVERIFY(!file_version(QString()));
+#ifdef Q_OS_WIN
         // A system file that always carries a version resource: its major number is 10 on Windows 10 and 11.
         const auto kernel32 = file_version(qEnvironmentVariable("SystemRoot", "C:\\Windows") + "/System32/kernel32.dll");
         QVERIFY(kernel32.has_value());
         QCOMPARE(kernel32->segmentCount(), 4);
         QVERIFY(kernel32->majorVersion() >= 10);
+#endif
     }
 
     // Reads the real Run entry and writes nothing: the version is the one of the program it names.
@@ -484,6 +515,9 @@ private slots:
 
     // Every start the entries follow the switch, whatever changed either of them since.
     void autostartFollowsTheSwitchEveryStart() {
+#ifndef Q_OS_WIN
+        QSKIP("the system keeps the startup state there");
+#endif
         QTemporaryDir dir;
         QSettings qs(QDir(dir.path()).filePath("settings.ini"), QSettings::IniFormat);
         ToolSettingsManager config(qs);

@@ -5,6 +5,7 @@
 #include "clipboard/services/group_service.h"
 #include "clipboard/services/import_export_service.h"
 #include "clipboard/services/manage_dialog_service.h"
+#include "clipboard/ui/dialogs/delete_group_dialog.h"
 #include "clipboard/ui/forms/file_content_form.h"
 #include "clipboard/ui/forms/form_widgets.h"
 #include "clipboard/ui/forms/group_form.h"
@@ -12,23 +13,27 @@
 #include "clipboard/ui/forms/image_content_form.h"
 #include "clipboard/ui/forms/import_export_form.h"
 #include "clipboard/ui/forms/text_content_form.h"
+#include "clipboard/ui/group_icon.h"
 #include "clipboard/ui/image_item_actions.h"
 #include "clipboard/ui/layout_scale.h"
 #include "clipboard/ui/widgets/manage_rows.h"
 #include "clipboard/ui/widgets/reorder_list.h"
 #include "clipboard/ui/windows/pin_window.h"
 #include "core/clipboard_utils.h"
+#include "core/file_names.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
+#include "core/save_locations.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
+#include "settings/tool_settings.h"
 #include "ui/dialogs.h"
 #include "ui/fluent_lite/buttons.h"
 #include "ui/fluent_lite/inputs.h"
 #include "ui/fluent_lite/segmented.h"
 #include "ui/fluent_lite/theme.h"
 #include "ui/fluent_lite/titlebar.h"
-#include "ui/settings_ui/components.h"
+#include "ui/settings_components.h"
 #include <QAbstractScrollArea>
 #include <QApplication>
 #include <QClipboard>
@@ -50,6 +55,7 @@ constexpr qint64 ITEMS_PER_GROUP = 100000;
 // A new image waits for the clipboard watcher to record it: poll interval and longest wait.
 constexpr int IMAGE_CAPTURE_POLL_MS = 150;
 constexpr qint64 IMAGE_CAPTURE_TIMEOUT_MS = 3000;
+constexpr int MENU_ICON = 18;
 
 QPointer<ManageDialog> manage_window_instance;
 
@@ -291,11 +297,16 @@ QWidget *ManageDialog::create_list_column() {
     header->setSpacing(dialog_scaled(6));
     auto *title_box = new QVBoxLayout;
     title_box->setSpacing(dialog_scaled(2));
+    auto *title_row = new QHBoxLayout;
+    title_row->setSpacing(dialog_scaled(8));
+    list_title_icon = new GroupIconLabel(dialog_scaled(22));
     list_title = new QLabel;
-    apply_theme_text_style(list_title, 20, true, QString("font-family: %1;").arg(FONT_FAMILY));
+    for (QLabel *label : {static_cast<QLabel *>(list_title_icon), list_title}) apply_theme_text_style(label, 20, true, QString("font-family: %1;").arg(FONT_FAMILY));
+    title_row->addWidget(list_title_icon);
+    title_row->addWidget(list_title, 1);
     list_count = new QLabel;
     apply_theme_text_style(list_count, 12, false, {}, true);
-    title_box->addWidget(list_title);
+    title_box->addLayout(title_row);
     title_box->addWidget(list_count);
     header->addLayout(title_box, 1);
     edit_group_btn = new TransparentPushButton(tr_text("Edit"), nullptr, FluentIcon::Edit);
@@ -591,6 +602,12 @@ std::optional<Group> ManageDialog::get_selected_group() {
     return std::nullopt;
 }
 
+void ManageDialog::set_list_title(const QString &title, const QString &icon) {
+    list_title_icon->set_icon(icon);
+    list_title_icon->setVisible(!icon.isEmpty());
+    list_title->setText(title);
+}
+
 void ManageDialog::on_group_moved(qint64 group_id, std::optional<qint64> before_id, std::optional<qint64> after_id) {
     if (manager->move_group_between(group_id, before_id, after_id)) {
         emit group_added();
@@ -648,13 +665,13 @@ void ManageDialog::refresh_content_list() {
     item_list->blockSignals(true);
     item_list->clear();
     if (!group) {
-        list_title->setText(tr_text("No Group"));
+        set_list_title(tr_text("No Group"));
         list_count->setText("");
         show_list_empty(tr_text("Create a group on the left first"));
         item_list->blockSignals(false);
         return;
     }
-    list_title->setText(display_icon(*group) + "  " + group->name);
+    set_list_title(group->name, display_icon(*group));
     if (group->is_filter()) {
         list_count->setText("");
         item_types_.clear();
@@ -686,7 +703,7 @@ void ManageDialog::show_new_group_placeholder() {
     item_list->clear();
     item_list->blockSignals(false);
     item_types_.clear();
-    list_title->setText(tr_text("New Group"));
+    set_list_title(tr_text("New Group"));
     list_count->setText("");
     show_list_empty(tr_text("Save the new group first, then add content to it"));
 }
@@ -753,11 +770,12 @@ void ManageDialog::show_item_menu(const QPoint &pos) {
     add_menu_action(&menu, tr_text("Move to Top"), [this] { item_list->move_current_to_top(); });
     add_menu_action(&menu, tr_text("Move to Bottom"), [this] { item_list->move_current_to_bottom(); });
     QMenu *group_menu = menu.addMenu(tr_text("Move to Group"));
-    group_menu->setStyleSheet(theme_menu_style());
+    group_menu->setStyleSheet(theme_menu_style() + group_menu_icon_style(dialog_scaled(MENU_ICON)));
     for (const auto &group : manager->get_groups()) {
         if (selected_group_id && group.id == *selected_group_id) continue;
         const qint64 group_id = group.id;
-        QAction *action = add_menu_action(group_menu, display_icon(group) + "  " + group.name, [this, item_id, group_id] { move_item_to_group(item_id, group_id); });
+        QAction *action = add_menu_action(group_menu, group.name, [this, item_id, group_id] { move_item_to_group(item_id, group_id); });
+        action->setIcon(group_menu_icon(display_icon(group), dialog_scaled(MENU_ICON), css_color(ui_tokens(this).fg), devicePixelRatioF()));
         action->setEnabled(can_move_item_to_group(item_id, group.id));
     }
     group_menu->setEnabled(!group_menu->isEmpty());
@@ -868,6 +886,7 @@ void ManageDialog::clear_detail_layout() {
         if (widget) widget->blockSignals(true);
     if (group_type_btn_group) group_type_btn_group->blockSignals(true);
     group_name_input = nullptr;
+    chosen_icon.clear();
     icon_input = nullptr;
     icon_preview = nullptr;
     radio_normal = nullptr;
@@ -884,6 +903,7 @@ void ManageDialog::clear_detail_layout() {
     editing_image_size.reset();
     image_drop_zone = nullptr;
     paste_image_btn = nullptr;
+    file_list_view = nullptr;
     emoji_tab_buttons.clear();
     emoji_group_order.clear();
     emoji_groups.clear();
@@ -969,7 +989,7 @@ void ManageDialog::on_group_type_toggled(bool checked, std::optional<int> form_t
     if (!is_current_detail_form_token(form_token)) return;
     if (!icon_input) return;
     if (!checked) return;
-    icon_input->setText(get_toggled_default_group_icon(icon_input->text(), selected_group_type(), selected_filter_rule()));
+    choose_group_icon(this, get_toggled_default_group_icon(chosen_icon, selected_group_type(), selected_filter_rule()));
     if (filter_kind_box && radio_filter) filter_kind_box->setVisible(radio_filter->isChecked());
     // A filter on neither a type nor an app would be the whole history: it cannot be saved.
     const auto rule = selected_filter_rule();
@@ -1038,7 +1058,7 @@ void ManageDialog::on_icon_input_changed_checked(const QString &text, std::optio
 void ManageDialog::on_preset_icon_clicked_checked(const QString &icon, std::optional<int> form_token) {
     if (!is_current_detail_form_token(form_token)) return;
     if (!icon_input || !icon_preview) return;
-    on_preset_icon_clicked(this, icon);
+    choose_group_icon(this, icon);
 }
 
 bool ManageDialog::is_file_content_mode() {
@@ -1157,7 +1177,11 @@ void ManageDialog::browse_image_file() {
 void ManageDialog::set_selected_file_path(const QString &path) {
     const QString normalized_path = QDir::toNativeSeparators(QDir::cleanPath(path));
     selected_file_path = normalized_path;
-    if (file_path_input) file_path_input->setText(normalized_path);
+    if (file_list_view) file_list_view->hide();
+    if (file_path_input) {
+        file_path_input->setText(normalized_path);
+        file_path_input->show();
+    }
 }
 
 void ManageDialog::on_browse_file() {
@@ -1189,7 +1213,7 @@ void ManageDialog::show_edit_content_form(qint64 item_id) {
     }
 
     if (item->content_type == "file") {
-        build_edit_file_content_form(this, *item, item->content_type == "file" ? extract_first_file_path_from_content(item->content) : QString());
+        build_edit_file_content_form(this, *item);
         detail_layout->addStretch();
     } else if (item->content_type == "image") {
         const auto image_data = item->image_id && !item->image_id->isEmpty() ? manager->get_image_data(*item->image_id) : std::nullopt;
@@ -1223,15 +1247,6 @@ void ManageDialog::show_import_export_form() {
 // Save / delete
 // ------------------------------------------------------------------
 
-QString ManageDialog::get_selected_icon() const {
-    // Only the first non-blank character of the field.
-    if (icon_input) {
-        const QString icon = first_icon_cluster(icon_input->text());
-        if (!icon.isEmpty()) return icon;
-    }
-    return QString::fromUtf8("📁");
-}
-
 void ManageDialog::on_save_clicked() {
     if (current_mode == "group") save_group();
     else if (current_mode == "content") save_content();
@@ -1248,10 +1263,9 @@ void ManageDialog::save_group() {
         show_warning_dialog(this, tr_text("Hint"), tr_text("A group with this name already exists"));
         return;
     }
-    const QString icon = get_selected_icon();
     const int group_type = selected_group_type();
 
-    const auto result = clipboard::save_group(*manager, editing_group_id, name, icon, group_type, selected_filter_rule());
+    const auto result = clipboard::save_group(*manager, editing_group_id, name, chosen_icon, group_type, selected_filter_rule());
     if (!result.success) {
         show_warning_dialog(this, tr_text("Failed"), result.error == "create_group_failed" ? tr_text("Failed to create group") : tr_text("Failed to update group"));
         return;
@@ -1423,7 +1437,10 @@ void ManageDialog::save_file_content() {
         return;
     }
     const auto title = title_input ? stripped_or_none(title_input->text()) : std::nullopt;
-    const auto result = clipboard::save_file_content(*manager, editing_item_id, selected_group_id.value_or(0), path, title);
+    // Without a newly chosen file an edited item keeps all of its files; a damaged record is rewritten from its path.
+    const auto item = editing_item_id && !selected_file_path ? manager->get_item(*editing_item_id) : std::nullopt;
+    const auto result = item && !item_paths(*item).isEmpty() ? save_file_title(*manager, *item, title)
+                                                             : clipboard::save_file_content(*manager, editing_item_id, selected_group_id.value_or(0), path, title);
     if (!result.success) {
         content_save_failed(result.error);
         return;
@@ -1437,7 +1454,9 @@ void ManageDialog::save_file_content() {
 }
 
 void ManageDialog::save_text_content() {
-    const QString content = content_edit ? content_edit->toPlainText().trimmed() : QString();
+    const QString shown = content_edit ? content_edit->toPlainText() : QString();
+    const auto unchanged = editing_item_id && shown == shown_content ? manager->get_item(*editing_item_id) : std::nullopt;
+    const QString content = unchanged ? unchanged->content : shown.trimmed();
     if (content.isEmpty()) {
         show_warning_dialog(this, tr_text("Hint"), tr_text("Please enter content"));
         return;
@@ -1458,6 +1477,7 @@ void ManageDialog::save_text_content() {
         content_save_failed(result.error);
         return;
     }
+    shown_content = shown;
     if (result.action == "created") {
         content_edit->clear();
         if (title_input) title_input->clear();
@@ -1466,8 +1486,9 @@ void ManageDialog::save_text_content() {
 }
 
 void ManageDialog::delete_group(qint64 group_id) {
-    if (!show_confirm_dialog(this, tr_text("Confirm Delete"), build_delete_group_confirm_message([](const char *text) { return tr_text(text); }))) return;
-    if (!manager->delete_group(group_id)) {
+    const auto choice = ask_delete_group(this, *manager, group_id);
+    if (!choice) return;
+    if (!manager->delete_group(group_id, choice->move_to)) {
         show_warning_dialog(this, tr_text("Failed"), tr_text("Failed to delete group"));
         return;
     }
@@ -1503,8 +1524,15 @@ void ManageDialog::on_delete_clicked() {
 
 void ManageDialog::export_to_csv() {
     // Plain text items only.
-    const auto [file_path, filter] = get_save_file_name(this, tr_text("Export to CSV"), "clipboard_export.csv", "CSV Files (*.csv);;All Files (*)");
-    if (file_path.isEmpty()) return;
+    auto &config = *get_tool_settings_manager();
+    const QString stem = file_names::stem(config, file_names::ClipboardExport);
+    QString file_path = save_locations::direct_path(config, save_locations::Clipboard, stem, ".csv");
+    const bool asked = file_path.isEmpty();
+    if (asked) {
+        const QString suggested = QDir(save_locations::dialog_folder(config, save_locations::Clipboard)).filePath(stem + ".csv");
+        file_path = get_save_file_name(this, tr_text("Export to CSV"), suggested, "CSV Files (*.csv);;All Files (*)").first;
+        if (file_path.isEmpty()) return;
+    }
     try {
         const auto rows = collect_text_export_rows(*manager);
         QString encoding = "utf-8-sig";
@@ -1513,7 +1541,9 @@ void ManageDialog::export_to_csv() {
             if (!chosen.isEmpty()) encoding = chosen;
         }
         write_csv_rows(file_path, {tr_text("Group"), tr_text("Content"), tr_text("Title")}, rows, encoding);
-        show_info_dialog(this, tr_text("Export Successful"), tr_text("Exported {count} items to CSV file.").replace("{count}", QString::number(rows.size())));
+        if (asked) save_locations::remember_file(config, save_locations::Clipboard, file_path);
+        show_info_dialog(this, tr_text("Export Successful"),
+                         tr_text("Exported {count} items to {file}.").replace("{count}", QString::number(rows.size())).replace("{file}", QDir::toNativeSeparators(file_path)));
     } catch (const std::exception &e) {
         show_warning_dialog(this, tr_text("Export Failed"), tr_text("Failed to export: {error}").replace("{error}", QString::fromUtf8(e.what())));
     }

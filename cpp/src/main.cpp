@@ -1,18 +1,23 @@
-#include "core/bootstrap.h"
+#include "app/bootstrap.h"
+#include "video/camera_worker.h"
+#include "video/player_worker.h"
 #include "video/worker.h"
 #include <QString>
 #include <algorithm>
 #include <string>
 #include <vector>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #include <shellapi.h>
+#endif
 
 namespace {
+#ifdef Q_OS_WIN
 // The UTF-8 command line; argv is in the ANSI code page and would mangle non-ASCII output paths.
-std::vector<std::string> utf8_arguments() {
+std::vector<std::string> utf8_arguments(int, char **) {
     std::vector<std::string> args;
     int count = 0;
     LPWSTR *wide = CommandLineToArgvW(GetCommandLineW(), &count);
@@ -21,13 +26,22 @@ std::vector<std::string> utf8_arguments() {
     LocalFree(wide);
     return args;
 }
+#else
+std::vector<std::string> utf8_arguments(int argc, char **argv) { return {argv, argv + argc}; }
+#endif
 }
 
 int main(int argc, char **argv) {
-    // The MP4 recording worker branches off before Qt starts.
-    if (argc > 1 && std::string(argv[1]) == "--video-recorder-worker") {
-        const auto args = utf8_arguments();
-        return jietuba::video::worker_main(std::vector<std::string>(args.begin() + std::min<size_t>(2, args.size()), args.end()));
-    }
+    // The recording workers branch off before Qt starts.
+    const std::string first = argc > 1 ? argv[1] : "";
+    const auto worker_arguments = [&] {
+        const auto args = utf8_arguments(argc, argv);
+        return std::vector<std::string>(args.begin() + std::min<size_t>(2, args.size()), args.end());
+    };
+    if (first == "--video-recorder-worker") return jietuba::video::worker_main(worker_arguments());
+#ifdef Q_OS_WIN
+    if (first == "--video-player-worker") return jietuba::video::player_main(worker_arguments());
+    if (first == "--camera-worker") return jietuba::video::camera_main(worker_arguments());
+#endif
     return jietuba::run(argc, argv);
 }

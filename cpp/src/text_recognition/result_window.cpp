@@ -1,8 +1,10 @@
 #include "text_recognition/result_window.h"
+#include "core/file_names.h"
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
 #include "core/resource_manager.h"
+#include "core/save_locations.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
 #include "ocr/formula_recognizer.h"
@@ -30,7 +32,6 @@
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QCursor>
-#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QFrame>
@@ -56,6 +57,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(Q_OS_MACOS)
+#include "core/mac_windows.h"
 #endif
 
 namespace jietuba {
@@ -151,6 +154,20 @@ QString table_size_text(const char *format, const text_table::Table &table) {
     return tr_text(format).replace("%1", QString::number(table.rows)).replace("%2", QString::number(table.columns));
 }
 
+// Tells when its width or what stands in it has changed, once its layout has placed that.
+class ToolbarRow : public QFrame {
+public:
+    ToolbarRow(QWidget *parent, std::function<void()> arranged) : QFrame(parent), arranged_(std::move(arranged)) {}
+protected:
+    bool event(QEvent *event) override {
+        const bool handled = QFrame::event(event);
+        if (event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest) arranged_();
+        return handled;
+    }
+private:
+    std::function<void()> arranged_;
+};
+
 // A one-pixel line in a wider handle, so the divider is easy to catch without looking heavier.
 class DividerHandle : public QSplitterHandle {
 public:
@@ -219,10 +236,21 @@ QString RecognitionCommandButton::style_sheet() const {
         .arg(FONT_FAMILY, t.item_hover, t.divider, t.accent, t.fg_disabled);
 }
 
-QSize RecognitionCommandButton::sizeHint() const {
-    const int icon_width = icon().isNull() ? 0 : widget_scaled(this, 20);
-    return QSize(fontMetrics().horizontalAdvance(text()) + icon_width + widget_scaled(this, menu_ ? 31 : 16) + 2,
-                 widget_scaled(this, 28));
+int RecognitionCommandButton::labelled_width() const {
+    const int icon_part = icon().isNull() ? 0 : widget_scaled(this, 20);
+    return fontMetrics().horizontalAdvance(text()) + icon_part + widget_scaled(this, menu_ ? 31 : 16) + 2;
+}
+
+int RecognitionCommandButton::icon_width() const { return widget_scaled(this, 28); }
+
+QSize RecognitionCommandButton::sizeHint() const { return QSize(icon_only_ ? icon_width() : labelled_width(), widget_scaled(this, 28)); }
+
+void RecognitionCommandButton::set_icon_only(bool on) {
+    if (icon_only_ == on) return;
+    icon_only_ = on;
+    setToolTip(on ? text() : QString());
+    updateGeometry();
+    update();
 }
 
 void RecognitionCommandButton::paintEvent(QPaintEvent *event) {
@@ -233,9 +261,13 @@ void RecognitionCommandButton::paintEvent(QPaintEvent *event) {
     option.text.clear();
     option.icon = QIcon();
     style()->drawControl(QStyle::CE_PushButton, &option, &painter, this);
+    const int side = widget_scaled(this, 14);
+    if (icon_only_) {
+        icon().paint(&painter, QRect((width() - side) / 2, (height() - side) / 2, side, side), Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
+        return;
+    }
     int left = widget_scaled(this, 8) + 1;
     if (!icon().isNull()) {
-        const int side = widget_scaled(this, 14);
         icon().paint(&painter, QRect(left, (height() - side) / 2, side, side), Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
         left += side + widget_scaled(this, 6);
     }
@@ -324,6 +356,10 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     : FrostedFramelessDialog(parent), anchor_(anchor) {
     scale_dialog_font(*this);
     setAttribute(Qt::WA_DeleteOnClose, true);
+    setEnterConfirms(false);
+#ifdef Q_OS_MACOS
+    edge_resize_watch_ = mac::watch_edge_resize([this] { return static_cast<quintptr>(internalWinId()); }, [this] { remember_size(); });
+#endif
     auto *title_bar = new FluentTitleBar(this);
     configure_dialog_control(*title_bar);
     setTitleBar(title_bar);
@@ -394,20 +430,18 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     layout_button->setEnabled(false);
     connect(layout_button, &QPushButton::clicked, this, &TextRecognitionWindow::show_layout_menu);
 
+    export_button = new RecognitionCommandButton(tr_text("Export"), FluentIcon::Save, true, this);
+    configure_dialog_control(*export_button);
+    // Only the icon is sure of its room; the toolbar adds the label where it fits.
+    export_button->setMinimumWidth(export_button->icon_width());
+    export_button->setEnabled(false);
+    connect(export_button, &QPushButton::clicked, this, &TextRecognitionWindow::show_export_menu);
+
     copy_button = new RecognitionCopyButton(this);
     configure_dialog_control(*copy_button);
     copy_button->fix_width();
     copy_button->setEnabled(false);
     connect(copy_button, &QPushButton::clicked, this, &TextRecognitionWindow::copy);
-
-    // The footer is the window's tightest row: a word does not fit it beside the longest status in every language.
-    export_button = new TransparentToolButton(FluentIcon::Save, this);
-    configure_dialog_control(*export_button);
-    export_button->setBaseMetrics(28, 14);
-    export_button->setToolTip(tr_text("Export"));
-    export_button->setAccessibleName(tr_text("Export"));
-    export_button->setEnabled(false);
-    connect(export_button, &QAbstractButton::clicked, this, &TextRecognitionWindow::show_export_menu);
 
     // Takes effect at once: this window works as usual, later recognitions skip it.
     copy_directly_switch = new LabeledSwitch(tr_text("Copy directly next time"), this);
@@ -421,7 +455,7 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     close_after_copy_switch->setChecked(manager->get_ocr_close_after_copy());
     connect(close_after_copy_switch, &QAbstractButton::toggled, this, [](bool checked) { get_tool_settings_manager()->set_ocr_close_after_copy(checked); });
 
-    auto *toolbar = new QFrame(this);
+    auto *toolbar = new ToolbarRow(this, [this] { fit_export_label(); });
     toolbar->setObjectName("recognitionToolbar");
     auto *tools = new QHBoxLayout(toolbar);
     tools->setContentsMargins(dialog_scaled(12), dialog_scaled(5), dialog_scaled(12), dialog_scaled(5));
@@ -451,7 +485,11 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     tools->addSpacing(dialog_scaled(10));
     tools->addWidget(translate_switch);
     tools->addStretch();
-    tools->addWidget(copy_button);
+    auto *actions = new QHBoxLayout;
+    actions->setSpacing(dialog_scaled(2));
+    actions->addWidget(export_button);
+    actions->addWidget(copy_button);
+    tools->addLayout(actions);
 
     auto *footer_frame = new QFrame(this);
     footer_frame->setObjectName("recognitionFooter");
@@ -461,7 +499,6 @@ TextRecognitionWindow::TextRecognitionWindow(const QImage &image, QWidget *paren
     footer->addWidget(status_icon_);
     footer->addWidget(status_label, 1);
     footer->addSpacing(dialog_scaled(10));
-    footer->addWidget(export_button);
     footer->addWidget(copy_directly_switch);
     auto *separator = new QFrame(footer_frame);
     separator->setObjectName("recognitionOptionDivider");
@@ -628,7 +665,7 @@ void TextRecognitionWindow::place() {
     const int image_width = dialog_scaled(OriginalImageView::WIDTH);
     int width = beside ? image_width + splitter->handleWidth() + dialog_scaled(RESULT_WIDTH_BESIDE_IMAGE) : dialog_scaled(WIDTH);
     int height = dialog_scaled(HEIGHT);
-    if (const auto kept = text_placement::parse_size(beside ? manager->get_ocr_result_size_with_original() : manager->get_ocr_result_size())) {
+    if (const auto kept = parse_size(beside ? manager->get_ocr_result_size_with_original() : manager->get_ocr_result_size())) {
         width = dialog_scaled(kept->width());
         height = dialog_scaled(kept->height());
     }
@@ -639,8 +676,7 @@ void TextRecognitionWindow::place() {
 
 void TextRecognitionWindow::remember_size() const {
     if (isMaximized() || isFullScreen()) return;
-    const double factor = get_dialog_scale().factor();
-    const auto size = text_placement::format_size({static_cast<int>(std::lround(width() / factor)), static_cast<int>(std::lround(height() / factor))});
+    const auto size = format_size(unscaled_dialog_size(this->size()));
     auto *manager = get_tool_settings_manager();
     if (original_switch && original_switch->isChecked())
         manager->set_ocr_result_size_with_original(size);
@@ -1020,6 +1056,16 @@ bool TextRecognitionWindow::export_to(result_export::Format format, const QStrin
     return saved;
 }
 
+void TextRecognitionWindow::fit_export_label() {
+    auto *row = export_button->parentWidget()->layout();
+    if (!row) return;
+    const int labelled = row->minimumSize().width() - export_button->minimumWidth() + export_button->labelled_width();
+    const bool icon_only = export_button->parentWidget()->width() < labelled;
+    if (icon_only == export_button->icon_only()) return;
+    export_button->set_icon_only(icon_only);
+    row->activate();
+}
+
 void TextRecognitionWindow::show_export_menu() {
     using result_export::Format;
     // An entry opens a dialog, and the window may be closed meanwhile.
@@ -1031,25 +1077,28 @@ void TextRecognitionWindow::show_export_menu() {
         connect(action, &QAction::triggered, this, [this, format] { export_as(format); });
     }
     style_popup_menu(menu, ui_tokens(this));
-    // The button sits at the window's bottom edge: the menu opens above it.
-    menu->exec(export_button->mapToGlobal(QPoint(0, -menu->sizeHint().height() - dialog_scaled(3))));
+    menu->exec(export_button->mapToGlobal(QPoint(0, export_button->height() + dialog_scaled(3))));
     if (menu) menu->deleteLater();
 }
 
 void TextRecognitionWindow::export_as(result_export::Format format) {
     const QString extension = result_export::extension(format);
-    QString folder = get_tool_settings_manager()->get_screenshot_save_path();
-    if (!QFileInfo(folder).isDir()) folder = QDir::homePath();
-    const QString name = tr_text("Recognition result") + QDateTime::currentDateTime().toString("_yyyyMMdd_HHmmss") + extension;
+    auto &config = *get_tool_settings_manager();
+    const QString stem = file_names::stem(config, file_names::Recognition);
+    if (const QString direct = save_locations::direct_path(config, save_locations::Recognition, stem, extension); !direct.isEmpty()) {
+        export_to(format, direct);
+        return;
+    }
+    const QString suggested = QDir(save_locations::dialog_folder(config, save_locations::Recognition)).filePath(stem + extension);
     QPointer<TextRecognitionWindow> self(this);
-    QString path = get_save_file_name(this, tr_text("Export"), QDir(folder).filePath(name), QString("%1 (*%2)").arg(export_format_name(format), extension)).first;
+    QString path = get_save_file_name(this, tr_text("Export"), suggested, QString("%1 (*%2)").arg(export_format_name(format), extension)).first;
     // The window may have been closed while the dialog was open.
     if (!self || path.isEmpty()) return;
     if (!path.endsWith(extension, Qt::CaseInsensitive)) {
         path += extension;
         if (!confirm_replace_file(this, path) || !self) return;
     }
-    export_to(format, path);
+    if (export_to(format, path)) save_locations::remember_file(config, save_locations::Recognition, path);
 }
 
 void TextRecognitionWindow::update_status() {

@@ -1,12 +1,25 @@
 #include "core/i18n.h"
+#include "core/constants.h"
 #include "core/logger.h"
 #include <QApplication>
 #include <QDir>
 #include <QFile>
 #include <QLocale>
+#include <QRegularExpression>
 #include <QXmlStreamReader>
 
 namespace jietuba {
+namespace {
+// The catalogs name the modifiers as Windows keyboards do. Qt's Ctrl is Command on macOS.
+void use_system_key_names([[maybe_unused]] QString &text) {
+#ifdef Q_OS_MACOS
+    if (!text.contains("Ctrl") && !text.contains("Alt")) return;
+    static const QRegularExpression with_letter("\\bCtrl\\+(?=[A-Z]\\b)"), ctrl("Ctrl"), alt("\\bAlt\\b");
+    text.replace(with_letter, "⌘").replace(ctrl, "⌘").replace(alt, "⌥");
+#endif
+}
+}
+
 bool XmlTranslator::load_from_xml(const QString &xml_path) {
     QFile file(xml_path);
     if (!file.open(QIODevice::ReadOnly)) {
@@ -49,7 +62,9 @@ bool XmlTranslator::load_from_xml(const QString &xml_path) {
             else if (xml.name() == QLatin1String("message") && has_source && has_translation) {
                 forms.removeAll(QString());
                 // Empty or unfinished translations use the source text.
-                translations_[context][source] = forms.isEmpty() || unfinished ? QStringList{source} : forms;
+                if (forms.isEmpty() || unfinished) forms = {source};
+                for (auto &form : forms) use_system_key_names(form);
+                translations_[context][source] = forms;
             }
         }
     }
@@ -97,8 +112,8 @@ const QMap<QString, QString> &I18nManager::LANGUAGES() {
 }
 
 QStringList I18nManager::get_translations_dirs() {
-    // The catalogs are embedded; a translations folder next to the exe can override them.
-    return {QDir(QCoreApplication::applicationDirPath()).filePath("translations"), ":/translations"};
+    // The catalogs are embedded; a translations folder of the user's can override them.
+    return {QDir(external_files_dir()).filePath("translations"), ":/translations"};
 }
 
 bool I18nManager::load_language(const QString &lang_code) {

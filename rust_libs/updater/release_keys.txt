@@ -1,0 +1,4 @@
+# 发布清单的 Ed25519 公钥，每行一把，由 cpp/scripts/new_update_key.ps1 写入。
+# 第二把的私钥只离线保存，第一把泄露时换它签名，已装的版本仍能更新。
+c34d6fe066301eca1e4e52ec9fc11392dc2bbb84d6e4eac03c1f011ad8ae308b
+bea8801a58317b327da66d4f9cb2dbe22369e31dfdc6bc7a53f16f07002b7ef2

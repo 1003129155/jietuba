@@ -1,4 +1,4 @@
-#include "core/bootstrap.h"
+#include "app/bootstrap.h"
 #include "core/crash_handler.h"
 #include "core/constants.h"
 #include "core/platform_utils.h"

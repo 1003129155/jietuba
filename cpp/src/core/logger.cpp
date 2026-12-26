@@ -15,7 +15,9 @@
 #include <cmath>
 #include <cstdio>
 #include <typeinfo>
+#ifdef Q_OS_WIN
 #include <windows.h>
+#endif
 
 namespace jietuba {
 namespace {
@@ -61,10 +63,12 @@ bool format_field(const QVariant &value, const QString &spec, QString *out) {
 // A debugger console decodes the debuggee's stdout/stderr in the system code page, which garbles
 // UTF-8; under a debugger the text goes out as UTF-16 through OutputDebugStringW instead.
 void write_stream(std::FILE *stream, const QString &text) {
+#ifdef Q_OS_WIN
     if (IsDebuggerPresent()) {
         OutputDebugStringW(reinterpret_cast<const wchar_t *>(text.utf16()));
         return;
     }
+#endif
     const auto bytes = text.toUtf8();
     std::fwrite(bytes.constData(), 1, static_cast<size_t>(bytes.size()), stream);
     std::fflush(stream);

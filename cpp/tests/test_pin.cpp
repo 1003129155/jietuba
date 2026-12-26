@@ -1,3 +1,4 @@
+#include "test_fonts.h"
 #include "save_dialog_answerer.h"
 #include "scripted_translation.h"
 #include "ocr/ocr_manager.h"
@@ -17,12 +18,12 @@
 #include "tools/cursor_manager.h"
 #include "tools/number.h"
 #include "translation/overlay_translation.h"
-#include "translation/overlay_translation_session.h"
+#include "canvas/overlay_translation_session.h"
 #include "translation/setup_prompt.h"
 #include "translation/translation_dialog.h"
 #include "translation/translation_manager.h"
 #include "pin/pin_overlay_translation.h"
-#include "ui/translation_panel.h"
+#include "translation/translation_panel.h"
 #include "ui/translation_sweep.h"
 #include "ocr/ocr_line_geometry.h"
 #include "pin/ocr_text_layout.h"
@@ -35,12 +36,14 @@
 #include "pin/pin_hover.h"
 #include "pin/pin_manager.h"
 #include "pin/pin_ocr_manager.h"
+#include "pin/pin_selection.h"
 #include "pin/pin_shortcut.h"
 #include "pin/pin_text_content.h"
 #include "pin/pin_text_selection.h"
 #include "pin/pin_toolbar.h"
 #include "collage/collage_card.h"
 #include "collage/collage_window.h"
+#include "core/constants.h"
 #include "core/i18n.h"
 #include "pin/pin_window.h"
 #include "core/clipboard_utils.h"
@@ -51,14 +54,14 @@
 #include "ui/toolbar_layout.h"
 #include "upload/s3_target.h"
 #include "ui/toolbar_layout_dialog.h"
-#include "ui/arrow_settings_panel.h"
-#include "ui/mosaic_settings_panel.h"
-#include "ui/number_settings_panel.h"
-#include "ui/paint_settings_panel.h"
-#include "ui/shape_settings_panel.h"
-#include "ui/text_settings_panel.h"
-#include "ui/watermark_input_dialog.h"
-#include "ui/watermark_settings_panel.h"
+#include "tools/arrow_settings_panel.h"
+#include "tools/mosaic_settings_panel.h"
+#include "tools/number_settings_panel.h"
+#include "tools/paint_settings_panel.h"
+#include "tools/shape_settings_panel.h"
+#include "tools/text_settings_panel.h"
+#include "tools/watermark_input_dialog.h"
+#include "tools/watermark_settings_panel.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QCursor>
@@ -101,7 +104,11 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#ifdef Q_OS_WIN
 #include <windows.h>
+#else
+#include "mac_test_pasteboard.h"
+#endif
 
 using namespace jietuba;
 namespace tl = jietuba::toolbar_layout;
@@ -174,6 +181,13 @@ void drag(PinWindow *pin, const QPoint &start, const QPoint &end, Qt::MouseButto
     send_mouse(pin, QEvent::MouseButtonRelease, end, button, Qt::NoButton);
 }
 
+// A left press moved to end with the modifiers held.
+void drag_with(PinWindow *pin, const QPoint &start, const QPoint &end, Qt::KeyboardModifiers modifiers) {
+    send_mouse(pin, QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton, modifiers);
+    send_mouse(pin, QEvent::MouseMove, end, Qt::NoButton, Qt::LeftButton, modifiers);
+    send_mouse(pin, QEvent::MouseButtonRelease, end, Qt::LeftButton, Qt::NoButton, modifiers);
+}
+
 void click(PinWindow *pin, const QPoint &local, Qt::MouseButton button, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
     send_mouse(pin, QEvent::MouseButtonPress, local, button, button, modifiers);
     send_mouse(pin, QEvent::MouseButtonRelease, local, button, Qt::NoButton, modifiers);
@@ -211,6 +225,7 @@ QLabel *move_handle(PinClickThroughBar *bar) {
     return nullptr;
 }
 
+#ifdef Q_OS_WIN
 LONG_PTR ex_style(QWidget *widget) { return GetWindowLongPtrW(reinterpret_cast<HWND>(widget->winId()), GWL_EXSTYLE); }
 
 // Compares the screen over a window, plus a 2 px band left, right and below, with what the window
@@ -251,6 +266,7 @@ QString screen_differs_from_painting(QWidget *window) {
     }
     return {};
 }
+#endif
 
 const QString LOCKED_HINT = "Locked, right-click to unlock";
 
@@ -380,7 +396,12 @@ QStringList run_menu(const std::function<void()> &open, const QString &trigger =
 }
 
 QStringList pin_menu(PinWindow *pin, const QString &trigger = {}) {
-    return run_menu([pin] { pin->show_context_menu(pin->mapToGlobal(QPoint(10, 10))); }, trigger);
+    auto entries = run_menu([pin] { pin->show_context_menu(pin->mapToGlobal(QPoint(10, 10))); }, trigger);
+#ifdef Q_OS_MACOS
+    // The hints as this system writes them, spelled back the way the expectations are.
+    for (auto &entry : entries) entry.replace("(⇧⌘", "(CTRL+SHIFT+").replace("(⌘", "(CTRL+").replace("(Space)", "(SPACE)").replace("(⎋)", "(ESC)");
+#endif
+    return entries;
 }
 
 void press_key(PinWindow *pin, Qt::Key key, Qt::KeyboardModifiers modifiers = Qt::NoModifier) { QTest::keyClick(pin, key, modifiers); }
@@ -425,6 +446,15 @@ private:
         return pin;
     }
 
+    // Every pixel says where it is, two of them per coordinate.
+    static QImage dense(int width, int height) {
+        QImage image(width, height, QImage::Format_RGB32);
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < width; ++x) image.setPixel(x, y, qRgb(x % 256, y % 256, 90));
+        image.setDevicePixelRatio(2);
+        return image;
+    }
+
     PinWindow *make_pin(const QVariantMap &settings) { return make_pin(QSize(200, 120), QPoint(100, 100), settings); }
 
     PinWindow *make_text_pin(const QString &text, const QString &html = {}, bool formatted = true) {
@@ -442,7 +472,7 @@ private:
     // The offscreen platform has no font directory; the font file is loaded once per process,
     // so a repeated run (check.ps1 -Mode Leak) does not add it again. Empty when the system has none.
     static QString yahei_family() {
-        static const int id = QFontDatabase::addApplicationFont(QDir(qEnvironmentVariable("WINDIR")).filePath("Fonts/msyh.ttc"));
+        static const int id = QFontDatabase::addApplicationFont(system_font_file("msyh.ttc"));
         return id < 0 ? QString() : QFontDatabase::applicationFontFamilies(id).value(0);
     }
 
@@ -457,7 +487,7 @@ private:
         click(pin, local, Qt::LeftButton);
     }
     static QString arial_family() {
-        static const int id = QFontDatabase::addApplicationFont(QDir(qEnvironmentVariable("WINDIR")).filePath("Fonts/arial.ttf"));
+        static const int id = QFontDatabase::addApplicationFont(system_font_file("arial.ttf"));
         return id < 0 ? QString() : QFontDatabase::applicationFontFamilies(id).value(0);
     }
 
@@ -919,6 +949,212 @@ private slots:
         QCOMPARE(allowed->width(), 300);
     }
 
+    // ---- Several pins selected ----
+
+    void draggingASelectedPinMovesTheOthersAlong() {
+        auto *first = make_pin(QSize(200, 120), QPoint(100, 100)), *second = make_pin(QSize(80, 60), QPoint(400, 100));
+        auto *third = make_pin(QSize(60, 60), QPoint(100, 400)), *other = make_pin(QSize(60, 60), QPoint(400, 400));
+        for (auto *pin : {second, first, third}) click(pin, QPoint(30, 30), Qt::LeftButton, Qt::ControlModifier);
+        QCOMPARE(PinSelection::instance().pins(), (QList<PinWindow *>{second, first, third}));
+        drag(first, QPoint(100, 60), QPoint(140, 45));
+        QCOMPARE(first->pos(), QPoint(140, 85));
+        QCOMPARE(second->pos(), QPoint(440, 85));
+        QCOMPARE(third->pos(), QPoint(140, 385));
+        QCOMPARE(other->pos(), QPoint(400, 400));
+        // The selection holds for the next drag, whichever of its pins that takes.
+        drag(third, QPoint(30, 30), QPoint(10, 40));
+        QCOMPARE(first->pos(), QPoint(120, 95));
+        QCOMPARE(second->pos(), QPoint(420, 95));
+        // Ctrl+click again takes a pin out.
+        click(second, QPoint(30, 30), Qt::LeftButton, Qt::ControlModifier);
+        drag(first, QPoint(100, 60), QPoint(110, 60));
+        QCOMPARE(first->pos(), QPoint(130, 95));
+        QCOMPARE(second->pos(), QPoint(420, 95));
+        // So do two quick clicks, the second of which is a double click.
+        double_click(second, QPoint(30, 30), Qt::LeftButton, Qt::ControlModifier);
+        QCOMPARE(PinSelection::instance().pins(), (QList<PinWindow *>{first, third}));
+        QCOMPARE(third->pos(), QPoint(130, 395));
+        // With Ctrl held as well, once that no longer drags the content out.
+        config_->set_app_setting("mouse_pin_drag_out", "");
+        drag_with(first, QPoint(100, 60), QPoint(120, 60), Qt::ControlModifier);
+        QCOMPARE(first->pos(), QPoint(150, 95));
+        QCOMPARE(third->pos(), QPoint(150, 395));
+        QCOMPARE(PinSelection::instance().pins(), (QList<PinWindow *>{first, third}));
+    }
+
+    void aPlainClickOrAnotherPinEndsTheSelection() {
+        auto *first = make_pin(QSize(200, 120), QPoint(100, 100)), *second = make_pin(QSize(200, 120), QPoint(400, 100));
+        auto *other = make_pin(QSize(200, 120), QPoint(100, 400));
+        auto &selection = PinSelection::instance();
+        const auto select_both = [&] {
+            for (auto *pin : {first, second})
+                if (!selection.contains(pin)) click(pin, QPoint(100, 60), Qt::LeftButton, Qt::ControlModifier);
+            QCOMPARE(selection.pins().size(), 2);
+        };
+        select_both();
+        click(first, QPoint(100, 60), Qt::LeftButton);
+        QVERIFY(selection.is_empty());
+        select_both();
+        click(other, QPoint(100, 60), Qt::LeftButton);
+        QVERIFY(selection.is_empty());
+        // Dragging another pin moves that one alone.
+        select_both();
+        drag(other, QPoint(100, 60), QPoint(130, 60));
+        QVERIFY(selection.is_empty());
+        QCOMPARE(other->pos(), QPoint(130, 400));
+        QCOMPARE(first->pos(), QPoint(100, 100));
+        // A click on recognized text, which the text selection takes, counts too.
+        give_text(first, {{box(10, 10, 100, 20), "hello", 0.9}});
+        select_both();
+        click(first, QPoint(50, 20), Qt::LeftButton);
+        QVERIFY(selection.is_empty());
+        // Dragging the content out and the other buttons leave it.
+        select_both();
+        drag_with(first, QPoint(150, 60), QPoint(150, 63), Qt::ControlModifier);
+        QCOMPARE(selection.pins(), QList<PinWindow *>{second});
+        select_both();
+        click(other, QPoint(100, 60), Qt::MiddleButton);
+        QCOMPARE(selection.pins().size(), 2);
+    }
+
+    void aPinLockedInPlaceStaysWhenTheSelectionMoves() {
+        auto *first = make_pin(QSize(200, 120), QPoint(100, 100)), *locked = make_pin(QSize(200, 120), QPoint(400, 100));
+        locked->set_locked(true);
+        for (auto *pin : {first, locked}) click(pin, QPoint(100, 60), Qt::LeftButton, Qt::ControlModifier);
+        QCOMPARE(PinSelection::instance().pins().size(), 2);
+        drag(first, QPoint(100, 60), QPoint(140, 60));
+        QCOMPARE(first->pos(), QPoint(140, 100));
+        QCOMPARE(locked->pos(), QPoint(400, 100));
+        // Dragging the locked one moves nothing.
+        drag(locked, QPoint(100, 60), QPoint(140, 60));
+        QCOMPARE(first->pos(), QPoint(140, 100));
+        QCOMPARE(locked->pos(), QPoint(400, 100));
+        config_->set_app_setting("pin_lock_block_move", false);
+        drag(first, QPoint(100, 60), QPoint(110, 60));
+        QCOMPARE(locked->pos(), QPoint(410, 100));
+    }
+
+    void selectedPinsAreMarkedWithOrWithoutABorder() {
+        auto *bordered = make_pin(QSize(200, 120), QPoint(100, 100), {{"pin_auto_border", true}});
+        auto *plain = make_pin(QSize(200, 120), QPoint(400, 100), {{"pin_auto_border", false}});
+        QWidget elsewhere;
+        elsewhere.show();
+        elsewhere.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&elsewhere));
+        QTRY_COMPARE(bordered->border_overlay->border_color, UNFOCUSED_BORDER_COLOR);
+        QVERIFY(!plain->border_overlay);
+        const QImage exported = plain->get_current_image();
+        const auto corner = [](PinWindow *pin) { return pin->grab().toImage().pixelColor(pin->width() - 5, pin->height() - 5); };
+        const QColor unmarked = corner(plain);
+        for (auto *pin : {bordered, plain}) {
+            PinSelection::instance().toggle(pin);
+            // Alike on every selected pin, though none has the keyboard.
+            QVERIFY(pin->border_overlay && !pin->border_overlay->isHidden() && pin->border_overlay->checked);
+            QCOMPARE(pin->border_overlay->border_color, pin->border_color);
+            QVERIFY(corner(pin) != unmarked);
+        }
+        // Not part of what is copied and saved.
+        QCOMPARE(plain->get_current_image(), exported);
+        // The lock colour holds under the mark.
+        bordered->set_locked(true);
+        QCOMPARE(bordered->border_overlay->border_color, LOCKED_BORDER_COLOR);
+        QVERIFY(bordered->border_overlay->checked);
+        bordered->set_locked(false);
+        QVERIFY(PinSelection::instance().clear());
+        QVERIFY(!bordered->border_overlay->checked);
+        QCOMPARE(bordered->border_overlay->border_color, UNFOCUSED_BORDER_COLOR);
+        QVERIFY(plain->border_overlay->isHidden());
+        QCOMPARE(corner(plain), unmarked);
+    }
+
+    void theMenuOfSeveralSelectedPinsActsOnAllOfThem() {
+        auto *first = make_pin(QSize(200, 120), QPoint(100, 100)), *second = make_pin(QSize(200, 120), QPoint(400, 100));
+        auto *other = make_pin(QSize(200, 120), QPoint(100, 400));
+        PinSelection::instance().toggle(first);
+        // One alone keeps the whole menu, but Esc would end the selection now.
+        QCOMPARE(pin_menu(first).value(0), QString("Copy (CTRL+C)"));
+        QCOMPARE(pin_menu(first).last(), QString("Close"));
+        PinSelection::instance().toggle(second);
+        QCOMPARE(pin_menu(first), (QStringList{"Add selected to collage (2)", "Close selected pins (2)"}));
+        // A right click on another pin is about that one, and the selection stays.
+        const auto entries = run_menu([other] { click(other, QPoint(100, 60), Qt::RightButton); });
+        QCOMPARE(entries.value(0), ON_MAC ? QString::fromUtf8("Copy (⌘C)") : QString("Copy (CTRL+C)"));
+        QCOMPARE(PinSelection::instance().pins().size(), 2);
+        // As the menu's Close does for one, it closes a locked pin too.
+        second->set_locked(true);
+        const QPointer<PinWindow> kept(other);
+        pin_menu(first, "Close selected pins");
+        QVERIFY(first->is_closed() && second->is_closed());
+        QVERIFY(kept && !kept->is_closed());
+        QVERIFY(PinSelection::instance().is_empty());
+    }
+
+    void selectedPinsJoinTheCollageInTheOrderPicked() {
+        if (auto *old = CollageWindow::existing()) delete old;
+        auto *first = make_pin(QSize(60, 40), QPoint(100, 100)), *second = make_pin(QSize(50, 30), QPoint(300, 100)), *third = make_pin(QSize(40, 35), QPoint(500, 100));
+        for (auto *pin : {third, first, second}) PinSelection::instance().toggle(pin);
+        pin_menu(first, "Add selected to collage");
+        QTRY_VERIFY(CollageWindow::existing());
+        auto *collage = CollageWindow::existing();
+        QList<QSize> sizes;
+        for (const auto &image : collage->document()->state().images) sizes.append(image.pixels.size());
+        QCOMPARE(sizes, (QList<QSize>{{40, 35}, {60, 40}, {50, 30}}));
+        // The pins stay, still selected, so they can be closed next.
+        QCOMPARE(PinSelection::instance().pins().size(), 3);
+        collage->close();
+        if (auto *card = collage->card()) card->trigger(1);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
+
+    void escEndsTheSelectionBeforeItClosesAPin() {
+        auto *first = make_pin(QSize(200, 120), QPoint(100, 100)), *second = make_pin(QSize(200, 120), QPoint(400, 100));
+        PinShortcutController::instance()->reload_bindings();
+        for (auto *pin : {second, first}) PinSelection::instance().toggle(pin);
+        first->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(first));
+        press_key(first, Qt::Key_Escape);
+        QVERIFY(PinSelection::instance().is_empty());
+        QVERIFY(!first->is_closed() && !second->is_closed());
+        press_key(first, Qt::Key_Escape);
+        QVERIFY(first->is_closed());
+        QVERIFY(!second->is_closed());
+    }
+
+    void aPinClosedOnItsOwnLeavesTheSelection() {
+        auto *first = make_pin(QSize(200, 120), QPoint(100, 100)), *second = make_pin(QSize(200, 120), QPoint(400, 100));
+        for (auto *pin : {first, second}) PinSelection::instance().toggle(pin);
+        // Even halfway through a drag.
+        const QPoint grab = first->view->viewport()->mapToGlobal(QPoint(100, 60));
+        send_mouse_global(first, QEvent::MouseButtonPress, grab, Qt::LeftButton, Qt::LeftButton);
+        send_mouse_global(first, QEvent::MouseMove, grab + QPoint(20, 0), Qt::NoButton, Qt::LeftButton);
+        QCOMPARE(second->pos(), QPoint(420, 100));
+        second->close_window();
+        QCOMPARE(PinSelection::instance().pins(), QList<PinWindow *>{first});
+        flush_deletes();
+        send_mouse_global(first, QEvent::MouseMove, grab + QPoint(50, 0), Qt::NoButton, Qt::LeftButton);
+        send_mouse_global(first, QEvent::MouseButtonRelease, grab + QPoint(50, 0), Qt::LeftButton, Qt::NoButton);
+        QCOMPARE(first->pos(), QPoint(150, 100));
+        QCOMPARE(pin_menu(first).value(0), QString("Copy (CTRL+C)"));
+    }
+
+    void theSelectingClickCanBeChangedOrTurnedOff() {
+        auto *pin = make_pin();
+        config_->set_app_setting("mouse_pin_multi_select", "alt+left");
+        click(pin, QPoint(100, 60), Qt::LeftButton, Qt::ControlModifier);
+        QVERIFY(PinSelection::instance().is_empty());
+        click(pin, QPoint(100, 60), Qt::LeftButton, Qt::AltModifier);
+        QVERIFY(PinSelection::instance().contains(pin));
+        PinSelection::instance().clear();
+        config_->set_app_setting("mouse_pin_multi_select", "");
+        for (const auto modifier : {Qt::ControlModifier, Qt::AltModifier}) click(pin, QPoint(100, 60), Qt::LeftButton, modifier);
+        QVERIFY(PinSelection::instance().is_empty());
+        // A click bound to something else before keeps doing that.
+        config_->set_app_setting("mouse_pin_multi_select", "ctrl+left");
+        config_->set_app_setting("mouse_pin_close", "ctrl+left");
+        click(pin, QPoint(100, 60), Qt::LeftButton, Qt::ControlModifier);
+        QVERIFY(pin->is_closed());
+    }
+
     // ---- Window: lock ----
 
     void lockingShowsTheLockColourEvenWithoutABorder_data() {
@@ -1246,6 +1482,9 @@ private slots:
 
     // The real window style; offscreen windows have no handle to inspect.
     void clickThroughStyleSurvivesStayOnTopToggles() {
+#ifndef Q_OS_WIN
+        QSKIP("reads Windows window styles and order");
+#else
         if (!desktop()) QSKIP("needs -platform windows");
         auto *pin = make_pin();
         QVERIFY(!(ex_style(pin) & WS_EX_TRANSPARENT));
@@ -1258,11 +1497,15 @@ private slots:
         QVERIFY(click_through_bar(pin)->isVisible());
         pin->set_click_through(false);
         QVERIFY(!(ex_style(pin) & WS_EX_TRANSPARENT));
+#endif
     }
 
     // The pin toolbar and its panels are top-level windows; the screen shows only their own
     // rounded panel, like the capture toolbar, with no system outline or shadow around it.
     void thePinToolbarShowsNoSystemOutlineOrShadow() {
+#ifndef Q_OS_WIN
+        QSKIP("compares Windows screen pixels");
+#else
         if (!desktop()) QSKIP("needs -platform windows");
         const auto area = QGuiApplication::primaryScreen()->availableGeometry();
         QWidget backdrop(nullptr, Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
@@ -1286,6 +1529,7 @@ private slots:
         QVERIFY(panel && panel->isWindow());
         QVERIFY(QTest::qWaitForWindowExposed(panel));
         QTRY_COMPARE_WITH_TIMEOUT(screen_differs_from_painting(panel), QString(), 3000);
+#endif
     }
 
     // ---- Thumbnail mode ----
@@ -1423,10 +1667,14 @@ private slots:
         auto *upper = manager->create_pin(blue, QPoint(40, 40), config_);
         // Whether a stands above b on the real desktop; offscreen windows have no handles to order.
         const auto above = [](QWidget *a, QWidget *b) {
+#ifdef Q_OS_WIN
             for (HWND hwnd = GetTopWindow(nullptr); hwnd; hwnd = GetWindow(hwnd, GW_HWNDNEXT)) {
                 if (hwnd == reinterpret_cast<HWND>(a->winId())) return true;
                 if (hwnd == reinterpret_cast<HWND>(b->winId())) return false;
             }
+#else
+            Q_UNUSED(a); Q_UNUSED(b);
+#endif
             return false;
         };
         lower->raise();
@@ -1549,6 +1797,9 @@ private slots:
     // The pins keep their band and their order under a capture; one pinned during it goes right below
     // the capture window, still topmost, so nothing has to be put back afterwards.
     void aPinMadeDuringACaptureGoesRightBelowIt() {
+#ifndef Q_OS_WIN
+        QSKIP("reads Windows window styles and order");
+#else
         if (!desktop()) QSKIP("needs -platform windows");
         auto *manager = PinManager::instance();
         auto *lower = manager->create_pin(solid(QSize(80, 60)), QPoint(10, 20), config_);
@@ -1579,6 +1830,7 @@ private slots:
         QVERIFY(above(hwnd(upper), hwnd(lower)));
         QVERIFY(above(hwnd(late), hwnd(upper)));
         QVERIFY(!(ex_style(plain) & WS_EX_TOPMOST));
+#endif
     }
 
     // ---- Hover controls ----
@@ -1839,12 +2091,67 @@ private slots:
         // Shrunk, the screen shows a smaller copy; copying and saving still get the original.
         wheel(pin, -120, Qt::NoModifier, false, 5);
         QVERIFY(pin->scale_factor < 1.0);
-        QTRY_COMPARE(background->pixmap().width(), pin->width());
+        const int shown = qRound(pin->width() * pin->devicePixelRatioF());
+        QTRY_COMPARE(background->pixmap().width(), shown);
         QCOMPARE(exported(), checker);
         pin->set_annotations_hidden(true);
         QCOMPARE(exported(), checker);
         // What the screen shows is left as it was.
-        QCOMPARE(background->pixmap().width(), pin->width());
+        QCOMPARE(background->pixmap().width(), shown);
+    }
+
+    // ---- A picture with two pixels per coordinate ----
+
+    // These also run with a screen of that kind, as pin_dense_screen.
+    void aDensePinIsAsLargeAsItWasOnScreenAndKeepsItsPixels() {
+        const auto picture = dense(240, 200);
+        auto *pin = new PinWindow(picture, QPoint(100, 100), config_);
+        pins_.append(pin);
+        QCOMPARE(pin->size(), QSize(120, 100));
+        QCOMPARE(pin->orig_size(), QSize(120, 100));
+        const auto exported = [pin] { return pin->get_current_image().convertToFormat(QImage::Format_RGB32); };
+        const auto is_the_picture = [&](const QImage &image) {
+            return image.size() == QSize(240, 200) && image.pixel(0, 0) == qRgb(0, 0, 90) && image.pixel(1, 2) == qRgb(1, 2, 90) &&
+                   image.pixel(239, 199) == qRgb(239, 199, 90);
+        };
+        QVERIFY(is_the_picture(exported()));
+        QCOMPARE(pin->get_current_image().devicePixelRatio(), 1.0);
+        // The screen shows as many pixels as it has there.
+        auto *background = pin->canvas->scene->background;
+        QTRY_COMPARE(background->pixmap().size(), QSize(120, 100) * pin->devicePixelRatioF());
+        QCOMPARE(background->mapRectToScene(background->boundingRect()).toAlignedRect(), QRect(0, 0, 120, 100));
+        // An annotation is drawn at the picture's resolution.
+        auto *mark = pin->canvas->scene->addRect(QRectF(10, 10, 20, 20), Qt::NoPen, QBrush(Qt::red));
+        mark->setZValue(10);
+        const auto marked = exported();
+        QCOMPARE(marked.size(), QSize(240, 200));
+        QCOMPARE(marked.pixelColor(20, 20), QColor(Qt::red));
+        QCOMPARE(marked.pixelColor(59, 59), QColor(Qt::red));
+        QCOMPARE(marked.pixel(61, 61), qRgb(61, 61, 90));
+        QCOMPARE(marked.pixel(18, 18), qRgb(18, 18, 90));
+        delete mark;
+        wheel(pin, 120, Qt::NoModifier, false, 3);
+        QVERIFY(pin->width() > 120);
+        QTRY_COMPARE(background->pixmap().size(), pin->size() * pin->devicePixelRatioF());
+        QVERIFY(is_the_picture(exported()));
+    }
+
+    void recognizedPixelsOfADensePinLieInItsScene() {
+        auto *pin = new PinWindow(dense(240, 200), QPoint(100, 100), config_);
+        pins_.append(pin);
+        const auto to_scene = pin->from_current_image(pin->get_current_image().size());
+        QCOMPARE(to_scene.map(QPointF(240, 100)), QPointF(120, 50));
+
+        OverlayPaintedBlock block;
+        block.lines = {"translated"};
+        block.line_rects = {QRectF(0, 0, 60, 20)};
+        block.text_to_image = QTransform::fromTranslate(40, 20);
+        block.background_region = QRect(40, 20, 60, 20);
+        const OcrTextLayout recognized(OcrResult{});
+        const auto lines = translated_text_lines(recognized, {block}, QPoint(10, 10), 2.0);
+        QCOMPARE(lines.data.size(), 1);
+        QCOMPARE(lines.data.first().box[0], QPointF(25, 15));
+        QCOMPARE(lines.data.first().box[2], QPointF(55, 25));
     }
 
     // Each notch asks for the sharp image at once, so it shows while the wheel still turns.
@@ -2056,6 +2363,27 @@ private slots:
         QVERIFY(alive && alive->isVisible());
     }
 
+    // Quick Save's own folder, format and choice about the original.
+    void quickSaveUsesItsOwnSettings() {
+        const QDir own(dir_.filePath("own-quick"));
+        config_->set_screenshot_save_path(dir_.filePath("captures"));
+        config_->set_quick_save_mode("custom");
+        config_->set_quick_save_path(own.path());
+        config_->set_quick_save_format("JPG");
+        const int captures = QDir(dir_.filePath("captures")).entryList(QDir::Files).size();
+        auto *pin = make_pin(QSize(120, 80));
+        pin->canvas->scene->addItem(new RectItem(QRectF(10, 10, 60, 40), QPen(Qt::red, 6)));
+        pin->quick_save_image();
+        QTRY_COMPARE(own.entryList({"*.jpg"}, QDir::Files).size(), 1);
+        config_->set_quick_save_original_enabled(true);
+        pin->quick_save_image();
+        QTRY_COMPARE(own.entryList({"*.jpg"}, QDir::Files).size(), 3);
+        QCOMPARE(own.entryList({"*_original*"}, QDir::Files).size(), 1);
+        QCOMPARE(QDir(dir_.filePath("captures")).entryList(QDir::Files).size(), captures);
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (qobject_cast<Toast *>(widget)) widget->close();
+    }
+
     // As the capture's quick save: the image without the annotations goes beside, and only while they show.
     void anAnnotatedPinQuickSaveKeepsTheOriginalBeside() {
         const QDir folder(dir_.filePath("annotated"));
@@ -2165,7 +2493,7 @@ private slots:
     void aRightClickOpensTheMenu() {
         auto *pin = make_pin();
         const auto entries = run_menu([pin] { click(pin, QPoint(100, 60), Qt::RightButton); });
-        QCOMPARE(entries.value(0), QString("Copy (CTRL+C)"));
+        QCOMPARE(entries.value(0), ON_MAC ? QString::fromUtf8("Copy (⌘C)") : QString("Copy (CTRL+C)"));
         // A right drag selects a region instead and opens no menu.
         QVERIFY(run_menu([pin] { drag(pin, QPoint(20, 20), QPoint(120, 80), Qt::RightButton); }).isEmpty());
         QVERIFY(pin->thumbnail_mode());
@@ -2468,12 +2796,20 @@ private slots:
         pin->canvas->deactivate_tool();
         press_key(pin, Qt::Key_Escape);
         QVERIFY(!pin->is_closed());
+#ifdef Q_OS_WIN
         QVERIFY(OpenClipboard(nullptr));
         EmptyClipboard();
         CloseClipboard();
+#else
+        mac_test::clear_pasteboard();
+#endif
         click(pin, QPoint(150, 100), Qt::MiddleButton);
         QVERIFY(wait_for_clipboard_writes(10.0));
+#ifdef Q_OS_WIN
         QVERIFY(IsClipboardFormatAvailable(CF_DIB));
+#else
+        QVERIFY(!mac_test::pasteboard_image_size().isEmpty());
+#endif
         // A non-modal active window leaves the keys to the pin.
         QVERIFY(activate(Qt::NonModal));
         press_key(pin, Qt::Key_Escape);
@@ -2833,7 +3169,7 @@ private slots:
         };
         // With the system's ICU, Chinese by its words, not character by character.
         QCOMPARE(words(QString::fromUtf8("今天天气很好，我们去公园散步。")),
-                 QString::fromUtf8("今天|天气|很好|，|我们|去|公园|散步|。").split('|'));
+                 QString::fromUtf8(ON_MAC ? "今天|天气|很|好|，|我们|去|公园|散步|。" : "今天|天气|很好|，|我们|去|公园|散步|。").split('|'));
         QCOMPARE(words("Hello world, it's fine"), QStringList({"Hello", " ", "world", ",", " ", "it's", " ", "fine"}));
         QCOMPARE(words(QString::fromUtf8("用Qt的QTextEdit测试abc中文")), QString::fromUtf8("用|Qt|的|QTextEdit|测试|abc|中文").split('|'));
         QCOMPARE(word_boundaries(QString()), QList<int>({0}));
@@ -3189,7 +3525,7 @@ private slots:
         const auto *document = content->document();
         // Structure and styles stay.
         QCOMPARE(format_of(document, "bold").fontWeight(), int(QFont::Bold));
-        QVERIFY(format_of(document, "code()").font().families().contains("Consolas"));
+        QVERIFY(format_of(document, "code()").font().families().contains(ON_MAC ? "Menlo" : "Consolas"));
         QVERIFY(document->find("item").block().textList());
         QVERIFY(document->find("cell").currentTable());
         // Colors that read on white stay.
@@ -4436,6 +4772,37 @@ private slots:
         QCOMPARE(config_->get_tool_settings("text")->get("font_size").toInt(), 16);
     }
 
+    // A click on the toolbar, a window of its own, takes the activation from the pin first. Undo still takes back
+    // the text being typed rather than the annotation before it, and typing does not go on afterwards.
+    void undoOnThePinToolbarWhileTypingTakesBackTheText() {
+        auto *pin = make_pin(QSize(300, 200));
+        pin->show();
+        pin->show_toolbar();
+        auto *toolbar = pin->toolbar;
+        auto *rect = new RectItem(QRectF(170, 110, 80, 50), QPen(Qt::blue, 6));
+        pin->canvas->scene->addItem(rect);
+        pin->canvas->undo_stack->push(new AddItemCommand(pin->canvas->scene, ItemReference(rect)));
+        toolbar->select_tool("text");
+        pin->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(pin));
+        click(pin, pin->view->mapFromScene(QPointF(60, 60)), Qt::LeftButton);
+        auto *text = pin->view->get_active_text_item();
+        QVERIFY(text);
+        QTest::keyClicks(pin->view, "hi");
+        toolbar->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(toolbar));
+        QVERIFY(!pin->view->is_text_editing());
+        toolbar->undo_btn->click();
+        QVERIFY(rect->scene());
+        QVERIFY(!text->scene());
+        toolbar->redo_btn->click();
+        QVERIFY(text->scene());
+        QCOMPARE(text->toPlainText(), QString("hi"));
+        pin->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(pin));
+        QVERIFY(!pin->view->is_text_editing());
+    }
+
     void ctrlClickSwitchesThePinToolbarToTheAnnotationsTool() {
         auto *pin = make_pin(QSize(300, 200));
         pin->show();
@@ -4646,13 +5013,16 @@ private slots:
         config_->set_app_setting("mouse_pin_close", "middle");
         config_->set_app_setting("mouse_pin_reset", "doublemiddle");
         auto *pin = make_pin();
+        // Closing deletes it.
+        const QPointer<PinWindow> guard(pin);
         click(pin, QPoint(100, 60), Qt::MiddleButton);
-        QVERIFY(!pin->is_closed());
-        QTRY_VERIFY_WITH_TIMEOUT(pin->is_closed(), QApplication::doubleClickInterval() + 1000);
+        QVERIFY(guard && !guard->is_closed());
+        QTRY_VERIFY_WITH_TIMEOUT(!guard || guard->is_closed(), QApplication::doubleClickInterval() + 1000);
     }
 
-    // With the classic dialog, saving asks for a file, starting in the save folder; without an extension the
-    // chosen filter decides the format. The save window writes the pin image too. Copying goes to the clipboard.
+    // With the classic dialog, saving asks for a file, starting in the folder last picked for an image, or in the save
+    // folder before there is one; without an extension the chosen filter decides the format. The save window writes the
+    // pin image too. Copying goes to the clipboard.
     void savingAndCopyingThePinImage() {
         QTemporaryDir out;
         QString opened_in;
@@ -4691,9 +5061,14 @@ private slots:
             });
             timer->start(50);
         };
+        // The save window above wrote to this folder.
         answer({}, {});
         pin->save_image();
         QVERIFY(QDir(out.path()).entryList(QDir::Files).isEmpty());
+        QCOMPARE(QDir(opened_in), QDir(out.path()));
+        config_->set_save_dialog_last_dir({});
+        answer({}, {});
+        pin->save_image();
         QCOMPARE(QDir(opened_in), QDir(save_folder));
         QVERIFY(QFileInfo(save_folder).isDir());
         answer("plain", "BMP (*.bmp)");
@@ -4701,9 +5076,55 @@ private slots:
         QCOMPARE(QImageReader(out.filePath("plain.bmp")).size(), QSize(120, 80));
         answer("typed.png", "BMP (*.bmp)");
         pin->save_image();
+        QCOMPARE(QDir(opened_in), QDir(out.path()));
         QCOMPARE(QImageReader(out.filePath("typed.png")).format(), QByteArray("png"));
         pin->copy_to_clipboard();
         QVERIFY(wait_for_clipboard_writes(10.0));
+    }
+
+    // A write that fails warns and moves no folder; a pin with a folder of its own starts there and leaves the
+    // captures' folder where it was.
+    void theClassicSaveOfAPinWarnsOnFailureAndKeepsTheFolders() {
+        QTemporaryDir out;
+        QFile blocker(out.filePath("not-a-folder"));
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        blocker.close();
+        const QString kept = QDir::toNativeSeparators(dir_.filePath("kept"));
+        QVERIFY(QDir().mkpath(kept));
+        config_->set_app_setting("save_dialog_style", "classic");
+        config_->set_save_dialog_last_dir(kept);
+        auto *pin = make_pin(QSize(120, 80));
+        QString name, opened_in, title;
+        QStringList warning;
+        QTimer poll;
+        QObject::connect(&poll, &QTimer::timeout, [&] {
+            auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!modal || !modal->isVisible()) return;
+            if (auto *dialog = qobject_cast<QFileDialog *>(modal)) {
+                opened_in = dialog->directory().absolutePath();
+                title = dialog->windowTitle();
+                dialog->setDirectory(out.path());
+                dialog->findChild<QLineEdit *>("fileNameEdit")->setText(name);
+            } else {
+                for (auto *label : modal->findChildren<QLabel *>()) warning.append(label->text());
+            }
+            modal->accept();
+        });
+        poll.start(20);
+
+        name = "not-a-folder/plain.png";
+        pin->save_image();
+        QCOMPARE(title, i18n_tr("Save Pin Image", "PinWindow"));
+        QVERIFY2(warning.contains("Save Failed") && warning.filter(name).size() == 1, qPrintable(warning.join(" | ")));
+        QCOMPARE(config_->get_save_dialog_last_dir(), kept);
+
+        warning.clear();
+        name = "plain.png";
+        pin->save_image();
+        QVERIFY2(warning.isEmpty(), qPrintable(warning.join(" | ")));
+        QCOMPARE(QDir(opened_in), QDir(kept));
+        QCOMPARE(QImageReader(out.filePath("plain.png")).size(), QSize(120, 80));
+        QCOMPARE(QDir(config_->get_save_dialog_last_dir()), QDir(out.path()));
     }
 
     // In overlay mode the translation is laid over the pin's own text, as on a capture. The pin's

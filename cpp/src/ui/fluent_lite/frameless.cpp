@@ -1,8 +1,11 @@
 #include "ui/fluent_lite/frameless.h"
+#include "core/platform_utils.h"
+#include "ui/fluent_lite/inputs.h"
 #include "ui/fluent_lite/theme.h"
 #include <QChildEvent>
 #include <QCoreApplication>
 #include <QEnterEvent>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QWindow>
@@ -58,6 +61,7 @@ private:
 void FramelessHelper::install() {
     paint_gate_ = new PaintGate(window_);
     window_->setWindowFlags(window_->windowFlags() | Qt::FramelessWindowHint);
+    set_resize_enabled(resize_enabled_);
 #ifdef Q_OS_WIN
     // Not winId(): it marks a dialog native, and Qt then makes every other child of the dialog's parent a
     // native window too. A native overlay takes the mouse over its whole area, so the parent stops answering.
@@ -70,6 +74,11 @@ void FramelessHelper::install() {
     DwmExtendFrameIntoClientArea(hwnd, &margins);
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 #endif
+}
+
+void FramelessHelper::set_resize_enabled(bool enabled) {
+    resize_enabled_ = enabled;
+    window_->setProperty(RESIZES_BY_EDGES, enabled);
 }
 
 bool FramelessHelper::hold_paint() { return paint_gate_ && paint_gate_->hold(); }
@@ -96,7 +105,7 @@ bool FramelessHelper::native_event(const QByteArray &event_type, void *message, 
         *result = 0;
         return true;
     }
-    if (msg->message == WM_NCHITTEST && resize_enabled && !IsZoomed(msg->hwnd)) {
+    if (msg->message == WM_NCHITTEST && resize_enabled_ && !IsZoomed(msg->hwnd)) {
         const QPoint global(GET_X_LPARAM(msg->lParam), GET_Y_LPARAM(msg->lParam));
         RECT rect;
         GetWindowRect(msg->hwnd, &rect);
@@ -188,6 +197,24 @@ bool FramelessDialog::nativeEvent(const QByteArray &event_type, void *message, q
 bool FramelessDialog::event(QEvent *event) {
     if (event->type() == QEvent::UpdateRequest && helper_.hold_paint()) return true;
     return QDialog::event(event);
+}
+
+void FramelessDialog::setVisible(bool visible) {
+#ifdef Q_OS_MACOS
+    // Sized before its native window is created: the system reports the size at creation, and that report
+    // may arrive after the layout has given the dialog its own.
+    if (visible && !testAttribute(Qt::WA_WState_Created) && !testAttribute(Qt::WA_Resized)) {
+        adjustSize();
+        setAttribute(Qt::WA_Resized, false);
+    }
+#endif
+    QDialog::setVisible(visible);
+}
+
+void FramelessDialog::keyPressEvent(QKeyEvent *event) {
+    if (enter_in_number_box(this, event)) return;
+    if (!enter_confirms_ && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) return;
+    QDialog::keyPressEvent(event);
 }
 
 void FramelessDialog::resizeEvent(QResizeEvent *event) {

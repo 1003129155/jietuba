@@ -4,30 +4,32 @@
 // SETTING(name, path, type, default, scope, getter, setter)
 // SETTING_AS(accessor, name, path, ...) when the accessors are named differently from the setting.
 //   name    the key of get_app_setting and app_defaults
+//   default per_system(Windows, macOS) where the two differ
 //   scope   Import: taken from an imported settings file; Local: bound to this computer, kept in the
 //           registry rather than the settings file (SettingsStore) and never imported;
 //           Internal: no settings page shows it, so imports leave it out
 //   getter  Gen: generated; Own: written by hand in ToolSettingsManager
 //   setter  Gen: generated; Notify: also signals changes; Trim: stores the text trimmed; Own: by hand; None: read-only
-// Ctrl+1 to Ctrl+5 in the order the hotkey page lists them. Settings from before 2.2.2 keep
-// the older defaults (see keep_older_hotkey_defaults).
-SETTING(hotkey, "app/hotkey", QString, "ctrl+1", Import, Gen, Gen)
+// Ctrl+1 to Ctrl+5 in the order the hotkey page lists them. On macOS Control+Option ("win", "alt"): a digit
+// with Command alone switches tabs, with Control alone desktops, and with Option alone types a symbol in
+// many keyboard layouts. Settings from before 2.2.2 keep the older defaults (see keep_older_hotkey_defaults).
+SETTING(hotkey, "app/hotkey", QString, per_system("ctrl+1", "alt+win+1"), Import, Gen, Gen)
 SETTING(hotkey_2, "app/hotkey_2", QString, "", Import, Gen, Gen)
-SETTING(clipboard_hotkey, "clipboard/hotkey", QString, "ctrl+3", Import, Gen, Gen)
+SETTING(clipboard_hotkey, "clipboard/hotkey", QString, per_system("ctrl+3", "alt+win+3"), Import, Gen, Gen)
 SETTING(clipboard_hotkey_2, "clipboard/hotkey_2", QString, "", Import, Gen, Gen)
-SETTING(pin_clipboard_hotkey, "clipboard/pin_hotkey", QString, "ctrl+2", Import, Gen, Gen)
+SETTING(pin_clipboard_hotkey, "clipboard/pin_hotkey", QString, per_system("ctrl+2", "alt+win+2"), Import, Gen, Gen)
 SETTING(pin_clipboard_hotkey_2, "clipboard/pin_hotkey_2", QString, "", Import, Gen, Gen)
-SETTING(translation_hotkey, "app/translation_hotkey", QString, "ctrl+4", Import, Gen, Gen)
+SETTING(translation_hotkey, "app/translation_hotkey", QString, per_system("ctrl+4", "alt+win+4"), Import, Gen, Gen)
 SETTING(translation_hotkey_2, "app/translation_hotkey_2", QString, "", Import, Gen, Gen)
 SETTING(hotkey_3, "app/hotkey_3", QString, "", Import, Gen, Gen)
 SETTING(hotkey_4, "app/hotkey_4", QString, "", Import, Gen, Gen)
-SETTING(clipboard_hotkey_3, "clipboard/hotkey_3", QString, "win+v", Import, Gen, Gen)
+SETTING(clipboard_hotkey_3, "clipboard/hotkey_3", QString, per_system("win+v", ""), Import, Gen, Gen)
 SETTING(clipboard_hotkey_4, "clipboard/hotkey_4", QString, "", Import, Gen, Gen)
 SETTING(pin_clipboard_hotkey_3, "clipboard/pin_hotkey_3", QString, "", Import, Gen, Gen)
 SETTING(pin_clipboard_hotkey_4, "clipboard/pin_hotkey_4", QString, "", Import, Gen, Gen)
 SETTING(translation_hotkey_3, "app/translation_hotkey_3", QString, "", Import, Gen, Gen)
 SETTING(translation_hotkey_4, "app/translation_hotkey_4", QString, "", Import, Gen, Gen)
-SETTING(screen_annotation_hotkey, "app/screen_annotation_hotkey", QString, "ctrl+5", Import, Gen, Gen)
+SETTING(screen_annotation_hotkey, "app/screen_annotation_hotkey", QString, per_system("ctrl+5", "alt+win+5"), Import, Gen, Gen)
 SETTING(screen_annotation_hotkey_2, "app/screen_annotation_hotkey_2", QString, "", Import, Gen, Gen)
 SETTING(screen_annotation_hotkey_3, "app/screen_annotation_hotkey_3", QString, "", Import, Gen, Gen)
 SETTING(screen_annotation_hotkey_4, "app/screen_annotation_hotkey_4", QString, "", Import, Gen, Gen)
@@ -46,11 +48,13 @@ SETTING(fullscreen_capture_sound, "app/fullscreen_capture_sound", bool, true, Im
 SETTING(fullscreen_capture_toast, "app/fullscreen_capture_toast", bool, false, Import, Gen, Gen)
 SETTING(fullscreen_capture_in_games, "app/fullscreen_capture_in_games", bool, true, Import, Gen, Gen)
 SETTING(global_hotkeys_disabled, "app/global_hotkeys_disabled", bool, false, Internal, Gen, Gen)
+// Questions answered for good, one "question=answer" each; see RememberedQuestion.
+SETTING(remembered_answers, "app/remembered_answers", QStringList, {}, Internal, Gen, Gen)
 // 2 once the settings are known to hold the hotkey defaults they started with.
 SETTING(hotkey_defaults_version, "app/hotkey_defaults_version", int, 0, Internal, Gen, Gen)
 SETTING(pause_hotkeys_in_games, "app/pause_hotkeys_in_games", bool, false, Internal, Gen, Gen)
 SETTING(quick_capture_copy, "app/quick_capture_copy", QString, "", Import, Gen, Gen)
-SETTING(quick_capture_pin, "app/quick_capture_pin", QString, "win+dragleft", Import, Gen, Gen)
+SETTING(quick_capture_pin, "app/quick_capture_pin", QString, per_system("win+dragleft", "alt+win+dragleft"), Import, Gen, Gen)
 SETTING(quick_capture_copy_pin, "app/quick_capture_copy_pin", QString, "", Import, Gen, Gen)
 SETTING(quick_capture_ocr, "app/quick_capture_ocr", QString, "", Import, Gen, Gen)
 SETTING(quick_capture_translate, "app/quick_capture_translate", QString, "", Import, Gen, Gen)
@@ -121,6 +125,7 @@ SETTING(mouse_pin_reset, "app/mouse_pin_reset", QString, "", Import, Gen, Gen)
 SETTING(mouse_pin_thumbnail, "app/mouse_pin_thumbnail", QString, "shift+doubleleft", Import, Gen, Gen)
 SETTING(mouse_pin_region, "app/mouse_pin_region", QString, "dragright", Import, Gen, Gen)
 SETTING(mouse_pin_drag_out, "app/mouse_pin_drag_out", QString, "ctrl+dragleft", Import, Gen, Gen)
+SETTING(mouse_pin_multi_select, "app/mouse_pin_multi_select", QString, "ctrl+left", Import, Gen, Gen)
 SETTING(mouse_pin_copy_text, "app/mouse_pin_copy_text", QString, "", Import, Gen, Gen)
 SETTING(mouse_clipboard_paste, "app/mouse_clipboard_paste", QString, "left", Import, Gen, Gen)
 SETTING(mouse_clipboard_pin, "app/mouse_clipboard_pin", QString, "middle", Import, Gen, Gen)
@@ -151,7 +156,7 @@ SETTING(screen_annotation_hide_toolbar_in_captures, "app/screen_annotation_hide_
 SETTING(screen_annotation_cursor_highlight, "app/screen_annotation_cursor_highlight", bool, false, Import, Gen, Gen)
 SETTING_AS(ocr_copy_directly_enabled, ocr_copy_directly, "app/ocr_copy_directly", bool, false, Import, Gen, Notify)
 SETTING_AS(barcode_copy_single_enabled, barcode_copy_single, "app/barcode_copy_single", bool, false, Import, Gen, Notify)
-SETTING(clipboard_take_over_win_v, "app/clipboard_take_over_win_v", bool, true, Import, Gen, Gen)
+SETTING(clipboard_take_over_win_v, "app/clipboard_take_over_win_v", bool, per_system(true, false), Import, Gen, Gen)
 SETTING(smart_selection, "app/smart_selection", bool, true, Import, Gen, Gen)
 SETTING(smart_selection_mode, "app/smart_selection_mode", QString, "window", Import, Own, Own)
 SETTING(smart_selection_animation, "app/smart_selection_animation", bool, true, Import, Gen, Gen)
@@ -165,12 +170,20 @@ SETTING(screenshot_save_original_enabled, "app/screenshot_save_original_enabled"
 // Absolute paths seldom exist on another computer: the save, dialog, log and clipboard database folders stay Local.
 SETTING(screenshot_save_path, "app/screenshot_save_path", QString, QDir::toNativeSeparators(QDir::homePath() + "/Pictures/jietuba_photos"), Local, Own, Own)
 SETTING(screenshot_format, "app/screenshot_format", QString, "PNG", Import, Gen, Own)
-// JPG and WebP quality of every save that does not go through the save dialog.
+// JPG and WebP quality of the saves that ask nothing, unless they have their own.
 SETTING(screenshot_quality, "app/screenshot_quality", int, 85, Import, Gen, Own)
 // low / medium / high: zlib level 1 / 6 / 9 of every PNG written.
 SETTING(png_compression, "app/png_compression", QString, "medium", Import, Own, Own)
 // image / a4_portrait / a4_landscape: the page of a PDF written by a save.
 SETTING(pdf_page_size, "app/pdf_page_size", QString, "image", Import, Own, Own)
+// Quick Save: "auto" (saves as auto-save does) or "custom" (by the quick_save_ settings below).
+SETTING(quick_save_mode, "app/quick_save_mode", QString, "auto", Import, Gen, Gen)
+SETTING(quick_save_path, "app/quick_save_path", QString, "", Local, Gen, Gen)
+SETTING(quick_save_format, "app/quick_save_format", QString, "PNG", Import, Gen, Gen)
+SETTING(quick_save_quality, "app/quick_save_quality", int, 85, Import, Gen, Gen)
+SETTING(quick_save_png_compression, "app/quick_save_png_compression", QString, "medium", Import, Gen, Gen)
+SETTING(quick_save_pdf_page_size, "app/quick_save_pdf_page_size", QString, "image", Import, Gen, Gen)
+SETTING(quick_save_original_enabled, "app/quick_save_original_enabled", bool, false, Import, Gen, Gen)
 // The save dialog's own quality; before it is first written it reads as screenshot_quality.
 SETTING(save_dialog_quality, "app/save_dialog_quality", int, 85, Internal, Own, Own)
 SETTING(save_filename_patterns, "app/save_filename_patterns", QStringList, {}, Import, Gen, Gen)
@@ -181,7 +194,8 @@ SETTING(save_dialog_path_tags, "app/save_dialog_path_tags", QStringList, {}, Int
 SETTING(save_dialog_aspect_locked, "app/save_dialog_aspect_locked", bool, false, Internal, Gen, Gen)
 SETTING(save_dialog_size_limited, "app/save_dialog_size_limited", bool, false, Internal, Gen, Gen)
 SETTING(save_dialog_size_limit_kb, "app/save_dialog_size_limit_kb", int, 200, Internal, Gen, Gen)
-SETTING(clipboard_file_reference_enabled, "app/clipboard_file_reference_enabled", bool, true, Import, Gen, Gen)
+// Off on macOS, where programs offered both the file and the picture mostly take the file.
+SETTING(clipboard_file_reference_enabled, "app/clipboard_file_reference_enabled", bool, per_system(true, false), Import, Gen, Gen)
 // Cloud upload: the targets as a JSON array (upload/s3_target.h), the id of the one the upload buttons use, and the copied link's form.
 SETTING(upload_targets, "upload/targets", QString, "", Import, Gen, Gen)
 SETTING(upload_default_target, "upload/default_target", QString, "", Import, Gen, Gen)
@@ -200,18 +214,48 @@ SETTING(screenshot_watermark_last_on, "app/screenshot_watermark_last_on", bool, 
 SETTING(screenshot_watermark_time_format, "app/screenshot_watermark_time_format", QString, "yyyy-MM-dd HH:mm:ss", Internal, Own, Gen)
 SETTING(shift_line_angle, "app/shift_line_angle", int, 15, Import, Own, Own)
 SETTING(gif_fps, "gif/fps", int, 10, Internal, Gen, Gen)
+// "gif", "webp" or "mp4".
 SETTING(recording_format, "app/recording_format", QString, "gif", Internal, Gen, Gen)
 SETTING(recording_delay, "app/recording_delay", int, 0, Internal, Gen, Gen)
 SETTING(video_record_fps, "app/video_record_fps", int, 30, Internal, Gen, Gen)
+// "standard", "high" or "highest" set the bitrate of an MP4 from its size and frame rate; "custom" uses video_record_bitrate.
+// Empty until one is chosen: see RecordingOptions::from_config.
+SETTING(video_record_quality, "app/video_record_quality", QString, "", Internal, Gen, Gen)
 SETTING(video_record_bitrate, "app/video_record_bitrate", int, 4000000, Internal, Gen, Gen)
 SETTING(video_record_system_audio, "app/video_record_system_audio", bool, true, Internal, Gen, Gen)
-SETTING(video_record_hardware, "app/video_record_hardware", bool, true, Internal, Gen, Gen)
+// The volumes are percentages. The microphone is "" for none, "default" for the system's, or a device id with its name.
+SETTING(video_record_system_volume, "app/video_record_system_volume", int, 100, Internal, Gen, Gen)
+SETTING(video_record_microphone, "app/video_record_microphone", QString, "", Local, Gen, Gen)
+SETTING(video_record_microphone_name, "app/video_record_microphone_name", QString, "", Local, Gen, Gen)
+SETTING(video_record_microphone_volume, "app/video_record_microphone_volume", int, 100, Internal, Gen, Gen)
+SETTING(video_record_hardware, "app/video_record_hardware", bool, true, Import, Gen, Gen)
 SETTING(video_record_cursor, "app/video_record_cursor", bool, true, Internal, Gen, Gen)
+// The camera shown while recording: height as a share of the area's shorter side, and place from 0 (left, top) to 1;
+// negative until it has been moved.
+SETTING(camera_circle, "app/camera_circle", bool, true, Internal, Gen, Gen)
+SETTING(camera_mirror, "app/camera_mirror", bool, false, Internal, Gen, Gen)
+SETTING(camera_size, "app/camera_size", double, 0.22, Internal, Gen, Gen)
+SETTING(camera_x, "app/camera_x", double, -1.0, Internal, Gen, Gen)
+SETTING(camera_y, "app/camera_y", double, -1.0, Internal, Gen, Gen)
+// Which pressed keys a recording takes down: "off", "shortcuts" or "all"; and whether they are shown at the top of it.
+SETTING(recording_keys, "app/recording_keys", QString, "off", Internal, Gen, Gen)
+SETTING(recording_keys_at_top, "app/recording_keys_at_top", bool, false, Internal, Gen, Gen)
 SETTING(recording_hide_toolbar_in_captures, "app/recording_hide_toolbar_in_captures", bool, true, Import, Gen, Gen)
-// Where recordings are saved: "screenshot" (the screenshot save folder), "ask" (MP4 asks before each recording)
-// or "custom" (recording_save_path).
+// Where recordings are saved: "screenshot" (auto-save's folder), "ask" (each time: an MP4 before it is
+// recorded, a GIF when it is saved) or "custom" (recording_save_path). last_dir: the folder last picked when asked.
 SETTING(recording_save_location, "app/recording_save_location", QString, "screenshot", Import, Gen, Gen)
 SETTING(recording_save_path, "app/recording_save_path", QString, "", Local, Gen, Gen)
+SETTING(recording_last_dir, "app/recording_last_dir", QString, "", Local, Gen, Gen)
+// The same for exported recognition results and for clipboard text.
+SETTING(recognition_save_location, "app/recognition_save_location", QString, "ask", Import, Gen, Gen)
+SETTING(recognition_save_path, "app/recognition_save_path", QString, "", Local, Gen, Gen)
+SETTING(recognition_last_dir, "app/recognition_last_dir", QString, "", Local, Gen, Gen)
+SETTING(clipboard_save_location, "app/clipboard_save_location", QString, "ask", Import, Gen, Gen)
+SETTING(clipboard_save_path, "app/clipboard_save_path", QString, "", Local, Gen, Gen)
+SETTING(clipboard_last_dir, "app/clipboard_last_dir", QString, "", Local, Gen, Gen)
+// The same for collages, whose file dialog shares save_dialog_last_dir with screenshots and pins.
+SETTING(collage_save_location, "collage/save_location", QString, "ask", Import, Gen, Gen)
+SETTING(collage_save_path, "collage/save_path", QString, "", Local, Gen, Gen)
 SETTING(gif_fps_options, "app/gif_fps_options", QVariantList, (QVariantList{5, 10, 16, 24}), Internal, Own, None)
 SETTING(ocr_enabled, "app/ocr_enabled", bool, true, Import, Gen, Gen)
 SETTING(ocr_engine, "app/ocr_engine", QString, "auto", Import, Own, Own)
@@ -258,6 +302,7 @@ SETTING(clipboard_show_metadata, "clipboard/show_metadata", bool, true, Import, 
 SETTING(clipboard_font_size, "clipboard/font_size", int, 17, Import, Gen, Gen)
 SETTING(clipboard_font_size_options, "app/clipboard_font_size_options", QVariantList, (QVariantList{15, 16, 17, 18, 19, 20, 22, 24}), Internal, Own, None)
 SETTING(clipboard_image_size, "clipboard/image_size", QString, "small", Import, Own, Own)
+SETTING(clipboard_preview_size, "clipboard/preview_size", QString, "small", Import, Own, Own)
 SETTING(clipboard_line_height_padding, "clipboard/line_height_padding", int, 8, Internal, Gen, Own)
 SETTING(clipboard_display_lines, "clipboard/display_lines", int, 1, Import, Own, Own)
 SETTING(clipboard_theme, "clipboard/theme", QString, "light", Import, Gen, Gen)
@@ -324,6 +369,7 @@ SETTING(custom_llm_temperature, "translation/providers/custom_llm/temperature", 
 SETTING(custom_llm_timeout, "translation/providers/custom_llm/timeout", QString, "", Import, Gen, Trim)
 SETTING(custom_llm_instructions, "translation/providers/custom_llm/instructions", QString, "", Import, Gen, Trim)
 SETTING(custom_llm_extra_body, "translation/providers/custom_llm/extra_body", QString, "", Import, Gen, Trim)
+SETTING(custom_llm_extra_headers, "translation/providers/custom_llm/extra_headers", QString, "", Import, Gen, Trim)
 SETTING(custom_llm_2_name, "translation/providers/custom_llm_2/name", QString, "", Import, Gen, Trim)
 SETTING(custom_llm_2_base_url, "translation/providers/custom_llm_2/base_url", QString, "", Import, Gen, Trim)
 SETTING(custom_llm_2_api_key, "translation/providers/custom_llm_2/api_key", QString, "", Import, Gen, Trim)
@@ -332,6 +378,7 @@ SETTING(custom_llm_2_temperature, "translation/providers/custom_llm_2/temperatur
 SETTING(custom_llm_2_timeout, "translation/providers/custom_llm_2/timeout", QString, "", Import, Gen, Trim)
 SETTING(custom_llm_2_instructions, "translation/providers/custom_llm_2/instructions", QString, "", Import, Gen, Trim)
 SETTING(custom_llm_2_extra_body, "translation/providers/custom_llm_2/extra_body", QString, "", Import, Gen, Trim)
+SETTING(custom_llm_2_extra_headers, "translation/providers/custom_llm_2/extra_headers", QString, "", Import, Gen, Trim)
 SETTING(custom_llm_3_name, "translation/providers/custom_llm_3/name", QString, "", Import, Gen, Trim)
 SETTING(custom_llm_3_base_url, "translation/providers/custom_llm_3/base_url", QString, "", Import, Gen, Trim)
 SETTING(custom_llm_3_api_key, "translation/providers/custom_llm_3/api_key", QString, "", Import, Gen, Trim)
@@ -340,6 +387,7 @@ SETTING(custom_llm_3_temperature, "translation/providers/custom_llm_3/temperatur
 SETTING(custom_llm_3_timeout, "translation/providers/custom_llm_3/timeout", QString, "", Import, Gen, Trim)
 SETTING(custom_llm_3_instructions, "translation/providers/custom_llm_3/instructions", QString, "", Import, Gen, Trim)
 SETTING(custom_llm_3_extra_body, "translation/providers/custom_llm_3/extra_body", QString, "", Import, Gen, Trim)
+SETTING(custom_llm_3_extra_headers, "translation/providers/custom_llm_3/extra_headers", QString, "", Import, Gen, Trim)
 SETTING(custom_llm_json_mode, "translation/providers/custom_llm/json_mode", bool, true, Import, Gen, Gen)
 SETTING(custom_llm_2_json_mode, "translation/providers/custom_llm_2/json_mode", bool, true, Import, Gen, Gen)
 SETTING(custom_llm_3_json_mode, "translation/providers/custom_llm_3/json_mode", bool, true, Import, Gen, Gen)
@@ -371,11 +419,18 @@ SETTING(custom_llm_3_request_interval_ms, "translation/providers/custom_llm_3/re
 SETTING(translation_target_lang, "app/translation_target_lang", QString, "", Import, Own, Gen)
 SETTING(translation_split_sentences, "app/translation_split_sentences", bool, true, Import, Gen, Gen)
 SETTING(translation_preserve_formatting, "app/translation_preserve_formatting", bool, true, Import, Gen, Gen)
-// The compact popup closes on a click outside it or on switching to another window.
-SETTING(translation_popup_auto_close, "app/translation_popup_auto_close", bool, false, Import, Gen, Gen)
+// The compact popup closes on a click outside it or on switching to another window: its pin button, off.
+SETTING(translation_popup_auto_close, "app/translation_popup_auto_close", bool, false, Internal, Gen, Gen)
 // What the capture and long screenshot toolbars' translate button does: one of SCREENSHOT_TRANSLATE_MODES.
 SETTING(screenshot_translate_mode, "translation/screenshot_mode", QString, "compare", Import, Own, Own)
 SETTING(translation_on_top, "app/translation_on_top", bool, true, Internal, Gen, Gen)
+// The engine last unfolded in the translation window; empty follows translation_provider.
+SETTING(translation_window_engine, "translation/window_provider", QString, "", Internal, Gen, Trim)
+// The translation window shows the original beside the translation rather than above it.
+SETTING(translation_window_beside, "app/translation_window_beside", bool, false, Internal, Gen, Gen)
+// "width,height" before scaling, one per layout, once the window's edge was dragged.
+SETTING(translation_window_size, "app/translation_window_size", QString, "", Internal, Gen, Gen)
+SETTING(translation_window_size_beside, "app/translation_window_size_beside", QString, "", Internal, Gen, Gen)
 // The capture's translation panel opens with the part behind its arrow shown.
 SETTING(translation_panel_expanded, "app/translation_panel_expanded", bool, false, Internal, Gen, Gen)
 SETTING(speech_voices, "speech/voices", QStringList, {}, Import, Gen, Gen)
@@ -396,6 +451,8 @@ SETTING(auto_update_failed_version, "app/auto_update_failed_version", QString, "
 // The version that last started, to say so after an update.
 SETTING(last_run_version, "app/last_run_version", QString, "", Internal, Gen, Gen)
 SETTING(has_run_before, "app/has_run_before", bool, false, Local, Gen, Gen)
+// Set while the welcome wizard reopens the program, so it comes back.
+SETTING(reopen_wizard, "app/reopen_wizard", bool, false, Local, Gen, Gen)
 SETTING(welcome_wizard_done, "app/welcome_wizard_done", QString, "", Local, Gen, Gen)
 SETTING(language, "app/language", QString, "en", Import, Gen, Gen)
 SETTING(magnifier_enabled, "app/magnifier_enabled", bool, true, Import, Gen, Gen)
@@ -432,6 +489,8 @@ SETTING(explorer_context_menu, "app/explorer_context_menu", QString, "off", Impo
 SETTING(pin_text_formatting, "pin/text_formatting", bool, true, Import, Gen, Gen)
 // Pinning what an open pin already shows shakes that pin instead of opening another.
 SETTING(pin_point_out_repeats, "pin/point_out_repeats", bool, true, Import, Gen, Gen)
+// Open pins are kept in a folder and opened again at the next start (pin/pin_session).
+SETTING(pin_restore_on_start, "pin/restore_on_start", bool, false, Import, Gen, Gen)
 SETTING(capture_engine, "app/capture_engine", QString, "auto", Import, Own, Own)
 // Nothing reads these two; the rows stay because the parity fixture lists them.
 SETTING(long_stitch_engine, "app/long_stitch_engine", QString, "hash_rust", Import, Gen, Gen)

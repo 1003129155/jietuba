@@ -1,6 +1,7 @@
 #pragma once
-#include "gif/video_settings.h"
-#include "ui/drawing_panel_host.h"
+#include "gif/cameras.h"
+#include "gif/microphones.h"
+#include "tools/drawing_panel_host.h"
 #include <QColor>
 #include <QFont>
 #include <QMap>
@@ -8,21 +9,26 @@
 #include <QPointer>
 #include <QRect>
 #include <QWidget>
+#include <functional>
 #include <optional>
 #include <vector>
 
+class QAction;
 class QDialog;
 class QHBoxLayout;
-class QInputDialog;
 class QLabel;
 class QMenu;
 class QPushButton;
 
 // The recording toolbar: frame rate, record, pause, drawing tools, undo / redo, drag and close.
+// It shows the recording session and asks it for things; how far a recording is and what it is made with live there.
 // Drawing tool buttons sit on the toolbar itself; a click opens that tool's settings panel.
 namespace jietuba {
 class ClickMenuButton;
+class RecordingSettings;
 class ToolSettingsManager;
+struct RecordingOptions;
+struct RecordingStatus;
 
 class RecordToolbar : public QWidget, public DrawingPanelHost {
     Q_OBJECT
@@ -35,7 +41,10 @@ public:
     static constexpr int BASE_SEP_HEIGHT = 24;
     static constexpr int BASE_HANDLE_WIDTH = 28;
     static constexpr int BASE_HANDLE_ICON = 18;
-    explicit RecordToolbar(QWidget *parent = nullptr);
+    // Of a microphone's name in the menu.
+    static constexpr int MAX_NAME_WIDTH = 260;
+    // Without settings the toolbar reads and saves its own.
+    explicit RecordToolbar(RecordingSettings *settings = nullptr, QWidget *parent = nullptr);
     ~RecordToolbar() override;
 
     // Recomputes the toolbar and panel sizes; recording state and tool choice stay.
@@ -60,30 +69,35 @@ public:
     bool select_tool(const QString &tool_id);
     QWidget *ensure_panel_for_tool(const QString &tool_id) override { return panel_map_.value(tool_id); }
     void show_panel_for_tool(const QString &tool_id) override;
+    // Puts the toolbar and its open windows back above the drawing layer, which covers them when they are inside the area.
+    void raise_with_panels();
     // Only the selected tool's panel shows: another tool's, or none for "cursor", hides them all.
     void restore_active_tool_state(const QString &tool_id, const ToolContext *ctx = nullptr, QGraphicsScene *scene = nullptr) override;
     void set_elapsed(double seconds);
-    // Restores the initial state for re-recording.
-    void reset_state();
-    int get_current_fps() const { return mode_ == "mp4" ? video_options_.fps : gif_fps_; }
-    QString get_recording_mode() const { return mode_; }
-    RecordingOptions get_video_options() const { return video_options_; }
-    int get_start_delay() const { return start_delay_; }
-    void show_video_result(const QString &path);
+    // Texts, icons and which controls work, all from the session's state.
+    void show_session(const RecordingStatus &status);
     void show_video_copied();
-    // Startup, pause hand-over and muxing do not allow repeated clicks or encoder changes.
-    void set_busy(const QString &text, bool allow_stop = false);
-    void set_video_ready();
-    void set_video_paused(bool paused);
+    // While recording: how loud the microphone was since the last call (0 to 1), and whether it is connected.
+    void show_microphone(double level, bool connected);
+    // That the keys typed in an administrator program are not recorded, and what helps, next to the toolbar.
+    void tell_admin_in_front();
+    // The camera over the recording area; an empty one for none.
+    void show_camera(const Camera &camera);
+    const RecordingSettings &settings() const { return *settings_; }
     // Hides the toolbar and every panel.
     void hide();
+    // Replaced in tests, which must not open a real microphone.
+    std::function<std::vector<Microphone>()> list_microphones = connected_microphones;
+    std::function<std::vector<Camera>()> list_cameras = connected_cameras;
+    std::function<void(const Microphone &, QObject *, std::function<void(const QString &, const QString &)>)> probe = probe_microphone;
 
 signals:
-    void fps_changed(int fps);
-    void mode_changed(const QString &mode);
-    void record_start();
-    void record_stop();
-    void pause_toggled(bool paused);
+    void record_clicked();
+    void pause_clicked();
+    // An empty one for none.
+    void camera_selected(const Camera &camera);
+    // Its shape or mirroring has changed in the settings.
+    void camera_look_changed();
     void move_requested(const QPoint &delta);
     void drag_ended();
     void close_requested();
@@ -122,6 +136,7 @@ private:
     void set_button_icon(QPushButton *button, const QString &svg);
     void update_capture_exclusion(QWidget *window);
     void apply_scale_sizes();
+    void fit_contents();
     void build_ui();
     // The drawing tools' settings panels, shared with the screenshot UI.
     void init_settings_panels();
@@ -142,19 +157,27 @@ private:
     void close_option_menu();
     void popup_options(QMenu *menu, QWidget *anchor);
     void show_delay_menu();
-    void set_start_delay(int seconds);
     void show_audio_menu();
-    void save_quick_option(std::optional<bool> system_audio, std::optional<bool> cursor);
-    void on_mode_selected(const QString &mode);
+    void show_microphone_menu();
+    void show_camera_menu();
+    void show_keys_menu();
+    // An entry named after a device, shortened to fit.
+    QAction *add_device(QMenu *menu, const QString &name, bool checked);
+    // The icon without a recording: on or off.
+    void show_microphone_choice();
+    void select_microphone(const Microphone &microphone);
+    // A line of the menu with a slider for one of the volumes.
+    void add_volume(QMenu *menu, int RecordingOptions::*volume, bool enabled);
     void refresh_recording_options();
-    // Only saves encoder parameters; the recorder neither previews nor caches MP4 frames.
-    void show_video_settings();
-    void on_record_clicked();
-    void on_pause_clicked();
+    // value is a VideoQuality, or invalid to ask for a bitrate.
+    void on_quality_selected(const QVariant &value);
+    // Asks for one number from low to high in a dialog of the toolbar's.
+    void ask_number(const QString &title, double value, double low, double high, int decimals, const QString &unit, std::function<void(double)> accepted);
     void on_fps_selected(const QVariant &fps);
 
-    bool recording_ = false;
-    bool paused_ = false;
+    // As last shown: nothing recorded or asked for, and the time running.
+    bool idle_ = true;
+    bool timing_ = false;
     std::optional<QPoint> drag_pos_;
     std::optional<QString> current_tool_;
     std::vector<std::pair<QString, QPushButton *>> tool_buttons_;
@@ -162,14 +185,9 @@ private:
     std::vector<QPointer<QWidget>> capture_tracked_;
     bool toolbar_below_record_rect_ = true;
     ToolSettingsManager *config_;
-    QString mode_;
-    RecordingOptions video_options_;
-    QPointer<QDialog> video_dialog_;
-    QPointer<QInputDialog> fps_dialog_;
+    RecordingSettings *settings_;
+    QPointer<QDialog> number_dialog_;
     QPointer<QMenu> option_menu_;
-    int start_delay_ = 0;
-    int gif_fps_ = 16;
-    std::vector<std::pair<QString, QVariant>> gif_fps_pairs_;
     QMap<QString, QWidget *> panel_map_;
 
     QWidget *container_ = nullptr;
@@ -181,10 +199,16 @@ private:
     QPushButton *time_label_ = nullptr;
     ClickMenuButton *mode_btn_ = nullptr;
     ClickMenuButton *fps_btn_ = nullptr;
-    QPushButton *video_settings_btn_ = nullptr;
+    ClickMenuButton *quality_btn_ = nullptr;
     QPushButton *record_btn_ = nullptr;
     QPushButton *pause_btn_ = nullptr;
     QPushButton *audio_btn_ = nullptr;
+    QPushButton *microphone_btn_ = nullptr;
+    // As shown on the button; falls slowly.
+    double microphone_level_ = 0;
+    QPushButton *camera_btn_ = nullptr;
+    Camera camera_;
+    QPushButton *keys_btn_ = nullptr;
     QPushButton *cursor_btn_ = nullptr;
     QPushButton *undo_btn_ = nullptr;
     QPushButton *redo_btn_ = nullptr;

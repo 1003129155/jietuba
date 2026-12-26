@@ -1,8 +1,10 @@
 #include "canvas/scene.h"
 #include "canvas/selection_model.h"
 #include "canvas/view.h"
+#include "pin/pin_manager.h"
+#include "pin/pin_window.h"
 #include "settings/tool_settings.h"
-#include "ui/screenshot_window.h"
+#include "app/screenshot_window.h"
 #include <QApplication>
 #include <QCursor>
 #include <QHBoxLayout>
@@ -144,6 +146,39 @@ private slots:
         QCOMPARE(selection(), global_rect(second_));
         wheel(global_rect(second_).center(), 120);
         QCOMPARE(selection(), global_rect(second_));
+    }
+
+    // A pin is selected whole, above the window it covers; the wheel goes on to the screen.
+    void aPinIsSelectedLikeAWindow() {
+        const auto unpin = qScopeGuard([] { PinManager::instance()->close_all(); });
+        QImage picture(120, 90, QImage::Format_RGB32);
+        picture.fill(Qt::darkCyan);
+        auto *pin = PinManager::instance()->create_pin(picture, probe_->geometry().topLeft() + QPoint(30, 30), config_);
+        QVERIFY(pin && QTest::qWaitForWindowExposed(pin));
+        const QPoint on_pin = pin->geometry().center();
+        QVERIFY(global_rect(first_).contains(on_pin));
+        for (const QString mode : {"window", "element"}) {
+            auto *window = open(mode);
+            hover(on_pin);
+            QCOMPARE(selection(), pin->geometry());
+            // Nothing found later replaces it.
+            QTest::qWait(300);
+            QCOMPARE(selection(), pin->geometry());
+            hover(global_rect(second_).center());
+            QTRY_COMPARE_WITH_TIMEOUT(selection(), mode == "window" ? probe_->geometry() : global_rect(second_), 10000);
+            hover(on_pin);
+            QCOMPARE(selection(), pin->geometry());
+            if (mode == "element") {
+                wheel(on_pin, 120);
+                QCOMPARE(selection(), screen());
+                wheel(on_pin, -120);
+            }
+            QTest::mouseClick(window->view->viewport(), Qt::LeftButton, Qt::NoModifier, window->view->viewport()->mapFromGlobal(on_pin));
+            QTRY_VERIFY(window->scene->selection_model->is_confirmed());
+            QCOMPARE(selection(), pin->geometry());
+            window->cleanup_and_close();
+            QTRY_VERIFY(!window_);
+        }
     }
 
     // Switching the mode off on a running view drops the finders.

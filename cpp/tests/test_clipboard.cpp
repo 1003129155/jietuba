@@ -1,5 +1,6 @@
 #include "clipboard/controllers/clipboard_controller.h"
 #include "clipboard/core/kind_catalog.h"
+#include "clipboard/core/line_icons.h"
 #include "clipboard/core/manager.h"
 #include "clipboard/core/text_transform.h"
 #include "clipboard/services/file_payload_service.h"
@@ -13,7 +14,7 @@
 #include "core/ui_scale.h"
 #include "settings/special_paste.h"
 #include "settings/tool_settings.h"
-#include "ui/settings_ui/pages.h"
+#include "app/settings_ui/pages.h"
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -126,21 +127,51 @@ private slots:
     void filterGroupIconsFollowTheirRule() {
         const int filter = static_cast<int>(GroupType::FILTER);
         const FilterRule app_only{std::nullopt, QString("chrome.exe")};
-        QCOMPARE(get_default_group_icon(filter, FilterRule::of_kind(SUB_KIND_URL)), QString::fromUtf8("🔗"));
-        QCOMPARE(get_default_group_icon(filter, FilterRule::of_kind(SUB_KIND_COLOR)), QString::fromUtf8("🎨"));
-        QCOMPARE(get_default_group_icon(filter, FilterRule::of_kind(SUB_KIND_PATH)), QString::fromUtf8("📂"));
-        QCOMPARE(get_default_group_icon(filter, app_only), QString::fromUtf8("🧩"));
+        QCOMPARE(get_default_group_icon(filter, FilterRule::of_kind(SUB_KIND_URL)), QString("line:link"));
+        QCOMPARE(get_default_group_icon(filter, FilterRule::of_kind(SUB_KIND_COLOR)), QString("line:palette"));
+        QCOMPARE(get_default_group_icon(filter, FilterRule::of_kind(SUB_KIND_PATH)), QString("line:folder_open"));
+        QCOMPARE(get_default_group_icon(filter, app_only), QString("line:apps"));
         // A kind wins over the source app; an unreadable rule looks like a text filter.
-        QCOMPARE(get_default_group_icon(filter, FilterRule{QString("image"), QString("chrome.exe")}), QString::fromUtf8("🖼️"));
-        QCOMPARE(get_default_group_icon(filter), QString::fromUtf8("📝"));
-        // These defaults follow a type change like the others; a custom icon stays.
-        QCOMPARE(get_toggled_default_group_icon(QString::fromUtf8("🔗"), static_cast<int>(GroupType::NORMAL)), GENERAL_GROUP_ICON());
-        QCOMPARE(get_toggled_default_group_icon(QString::fromUtf8("🧩"), filter, FilterRule::of_kind(SUB_KIND_PATH)), QString::fromUtf8("📂"));
+        QCOMPARE(get_default_group_icon(filter, FilterRule{QString("image"), QString("chrome.exe")}), QString("line:image"));
+        QCOMPARE(get_default_group_icon(filter), QString("line:text"));
+        // These defaults follow a type change like the others; a custom icon stays, and so does every emoji.
+        QCOMPARE(get_toggled_default_group_icon("line:link", static_cast<int>(GroupType::NORMAL)), GENERAL_GROUP_ICON());
+        QCOMPARE(get_toggled_default_group_icon("line:apps", filter, FilterRule::of_kind(SUB_KIND_PATH)), QString("line:folder_open"));
+        QCOMPARE(get_toggled_default_group_icon("line:star", filter, app_only), QString("line:star"));
+        QCOMPARE(get_toggled_default_group_icon(QString::fromUtf8("📁"), filter, app_only), QString::fromUtf8("📁"));
         QCOMPARE(get_toggled_default_group_icon(QString::fromUtf8("⭐"), filter, app_only), QString::fromUtf8("⭐"));
         // Quick launch takes path text as well as files.
         QVERIFY(group_accepts(static_cast<int>(GroupType::FILE), "text", SUB_KIND_PATH));
         QVERIFY(group_accepts(static_cast<int>(GroupType::FILE), "text", SUB_KIND_URL));
         QVERIFY(!group_accepts(filter, "text", SUB_KIND_PATH));
+    }
+
+    void groupsWithoutAnIconGetTheirTypesLineIcon() {
+        const int normal = static_cast<int>(GroupType::NORMAL), launch = static_cast<int>(GroupType::FILE), hidden = static_cast<int>(GroupType::HIDDEN);
+        QCOMPARE(get_default_group_icon(normal), QString("line:folder"));
+        QCOMPARE(get_default_group_icon(launch), QString("line:bolt"));
+        QCOMPARE(get_default_group_icon(hidden), QString("line:eye_off"));
+        QCOMPARE(get_group_display_icon(std::nullopt, launch), QString("line:bolt"));
+        QCOMPARE(get_group_display_icon(QString(), hidden), QString("line:eye_off"));
+        QCOMPARE(get_group_display_icon(QString::fromUtf8("⚡"), normal), QString::fromUtf8("⚡"));
+        QCOMPARE(get_toggled_default_group_icon("  ", launch), QString("line:bolt"));
+        QCOMPARE(get_toggled_default_group_icon("line:folder", hidden), QString("line:eye_off"));
+    }
+
+    void everyLineIconHasItsDrawing() {
+        QSet<QString> paths;
+        for (const QString &icon : line_icons()) {
+            QVERIFY(is_line_icon(icon));
+            const QString path = line_icon_path(icon);
+            QVERIFY2(path.endsWith("/" + icon.mid(5) + ".svg") && QFile::exists(path), qPrintable(icon));
+            paths.insert(path);
+        }
+        QCOMPARE(paths.size(), line_icons().size());
+        for (const auto &kind : kind_catalog()) QVERIFY2(line_icons().contains(kind.filter_icon), qPrintable(kind.key));
+        // Data from a newer version may name a drawing this one lacks.
+        QCOMPARE(line_icon_path("line:nope"), line_icon_path("line:folder"));
+        QVERIFY(!is_line_icon(QString::fromUtf8("📁")));
+        QVERIFY(!is_line_icon(QString()));
     }
 
     void filterRulesRoundTripAsJson() {
@@ -152,31 +183,28 @@ private slots:
     }
 
     void filePayloadsMatchTheReference() {
+#ifdef Q_OS_WIN
         const auto f = fixture_["file_payload"].toObject();
         for (const auto &value : f["normalize"].toArray()) QCOMPARE(normalize_file_path(value.toObject()["input"].toString()), value.toObject()["expected"].toString());
         for (const auto &value : f["build"].toArray()) QCOMPARE(build_file_payload(value.toObject()["input"].toString()), value.toObject()["expected"].toString());
         for (const auto &value : f["extract"].toArray())
             QVERIFY2(extract_first_file_path_from_content(optional_string(value.toObject()["input"])) == value.toObject()["expected"].toString(), qPrintable(describe(value.toObject()["input"])));
+#else
+        // The reference's paths are Windows ones; these are the same rules on this system's.
+        QCOMPARE(normalize_file_path("  /Users/me/../me/b.txt  "), QString("/Users/me/b.txt"));
+        QCOMPARE(normalize_file_path("relative/./dir/"), QString("relative/dir"));
+        QCOMPARE(normalize_file_path("a/b/../../.."), QString(".."));
+        QCOMPARE(build_file_payload("/Users/me/a.txt"), QString("{\"files\": [\"/Users/me/a.txt\"]}"));
+        QCOMPARE(extract_first_file_path_from_content(QString("{\"files\": [\"/x/y.txt\", \"/z\"]}")), QString("/x/y.txt"));
+        QCOMPARE(extract_first_file_path_from_content(QString("/raw/path.txt")), QString("/raw/path.txt"));
+        for (const char *nothing : {"", "   ", "[1, 2]", "{\"other\": 1}", "\"just a string\"", "{\"files\": []}"})
+            QCOMPARE(extract_first_file_path_from_content(QString(nothing)), QString());
+#endif
     }
 
     void groupHelpersMatchTheReference() {
         const auto g = fixture_["groups"].toObject();
-        QCOMPARE(GENERAL_GROUP_ICON(), g["icons"].toObject()["general"].toString());
-        QCOMPARE(QUICK_LAUNCH_GROUP_ICON(), g["icons"].toObject()["quick_launch"].toString());
-        QCOMPARE(HIDDEN_GROUP_ICON(), g["icons"].toObject()["hidden"].toString());
-        for (const auto &value : g["default"].toArray()) {
-            const auto [type, rule] = group_args(value.toObject()["type"]);
-            QCOMPARE(get_default_group_icon(type, rule), value.toObject()["expected"].toString());
-        }
         for (const auto &value : g["kinds"].toArray()) QCOMPARE(group_kind(group_args(value.toObject()["type"]).first), value.toObject()["expected"].toString());
-        for (const auto &value : g["display"].toArray()) {
-            const auto [type, rule] = group_args(value.toObject()["type"]);
-            QCOMPARE(get_group_display_icon(optional_string(value.toObject()["icon"]), type, rule), value.toObject()["expected"].toString());
-        }
-        for (const auto &value : g["toggled"].toArray()) {
-            const auto [type, rule] = group_args(value.toObject()["type"]);
-            QCOMPARE(get_toggled_default_group_icon(value.toObject()["icon"].toString(), type, rule), value.toObject()["expected"].toString());
-        }
         for (const auto &value : g["accepts"].toArray())
             QCOMPARE(group_accepts(group_args(value.toObject()["type"]).first, value.toObject()["content_type"].toString()), value.toObject()["expected"].toBool());
         QList<Group> existing;
@@ -195,7 +223,6 @@ private slots:
             for (const auto &name : value.toObject()["used"].toArray()) used.insert(name.toString());
             QCOMPARE(make_unique_group_name(value.toObject()["base"].toString(), used), value.toObject()["expected"].toString());
         }
-        QCOMPARE(build_delete_group_confirm_message([](const char *text) { return "<" + QString::fromUtf8(text) + ">"; }), g["delete_message"].toString());
     }
 
     void theKindCatalogNamesWhatTheCoreLists() {
@@ -223,10 +250,10 @@ private slots:
         QCOMPARE(kind_key("file", "spreadsheet"), QString("file:spreadsheet"));
         // A filter group on a file kind gets that kind's icon; an unknown kind falls back to the text one.
         const int filter = static_cast<int>(GroupType::FILTER);
-        QCOMPARE(get_default_group_icon(filter, FilterRule{QString("file:pdf"), std::nullopt}), QString::fromUtf8("📕"));
-        QCOMPARE(get_default_group_icon(filter, FilterRule{QString("nope"), std::nullopt}), QString::fromUtf8("📝"));
-        // Icons of kinds the form does not offer are not defaults yet: a 📊 the user chose stays.
-        QCOMPARE(get_toggled_default_group_icon(QString::fromUtf8("📊"), static_cast<int>(GroupType::NORMAL), std::nullopt), QString::fromUtf8("📊"));
+        QCOMPARE(get_default_group_icon(filter, FilterRule{QString("file:spreadsheet"), std::nullopt}), QString("line:table"));
+        QCOMPARE(get_default_group_icon(filter, FilterRule{QString("nope"), std::nullopt}), QString("line:text"));
+        // Icons of kinds the form does not offer are not defaults yet: a table the user chose stays.
+        QCOMPARE(get_toggled_default_group_icon("line:table", static_cast<int>(GroupType::NORMAL), std::nullopt), QString("line:table"));
     }
 
     void specialPasteEntriesMatchTheReference() {
@@ -330,6 +357,7 @@ private slots:
             rows << cells;
         }
         int index = 0;
+        QStringList differing;
         for (const auto &value : c["export_encoded"].toArray()) {
             const auto object = value.toObject();
             const QString encoding = object["encoding"].toString();
@@ -337,10 +365,16 @@ private slots:
             write_csv_rows(path, header, rows, encoding);
             QFile file(path);
             QVERIFY(file.open(QIODevice::ReadOnly));
-            const QByteArray actual = file.readAll();
+            QByteArray actual = file.readAll();
             const QByteArray expected = QByteArray::fromBase64(object["bytes"].toString().toLatin1());
-            QVERIFY2(actual == expected, qPrintable(encoding + "\n" + QString::fromLatin1(actual.toHex(' ')) + "\n" + QString::fromLatin1(expected.toHex(' '))));
+#ifndef Q_OS_WIN
+            // The system's table also holds the wave dash, the double bar and the dash, and has the other code of a doubled character.
+            if (encoding == "gbk") actual.replace("\xa1\xab\x20", "?\x20");
+            if (encoding == "shift_jis") actual.replace("\x81\x60\x20", "?\x20").replace("\x81\x61", "?").replace("\x81\x5c", "?").replace("\xee\xe0", "\xfb\xfc");
+#endif
+            if (actual != expected) differing << encoding + "\n" + QString::fromLatin1(actual.toHex(' ')) + "\n" + QString::fromLatin1(expected.toHex(' '));
         }
+        QVERIFY2(differing.isEmpty(), qPrintable(differing.join('\n')));
         for (const auto &value : c["import_encoded"].toArray()) {
             const auto object = value.toObject();
             const QByteArray data = QByteArray::fromBase64(object["bytes"].toString().toLatin1());
@@ -355,6 +389,18 @@ private slots:
                      qPrintable(QString::fromUtf8(data.toHex(' ') + "\n" + QJsonDocument(actual).toJson(QJsonDocument::Compact) + "\n" +
                                                   QJsonDocument(object["expected"].toArray()).toJson(QJsonDocument::Compact))));
         }
+    }
+
+    // Hand-written: the byte Windows reads as the euro sign, and back again.
+    void aGbkFileKeepsTheEuroSign() {
+        const QString path = dir_.filePath("euro.csv");
+        write_csv_rows(path, {"group", "content", "title"}, {{QStringLiteral("中文"), QStringLiteral("测试 €100"), QStringLiteral("标题")}}, "gbk");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(file.readAll().contains("\x20\x80" "100"));
+        const auto rows = read_import_rows(path);
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(std::get<1>(rows[0]), QStringLiteral("测试 €100"));
     }
 
     // Hand-written: the system's reason and the path as Windows writes it.
@@ -387,7 +433,11 @@ private slots:
             item.content = content;
             QCOMPARE(item.display_text(), file_text);
         }
+#ifdef Q_OS_WIN
         item.content = "{\"files\": [\"C:\\\\a\\\\one.txt\", \"D:/b/two.png\"]}";
+#else
+        item.content = "{\"files\": [\"/a/one.txt\", \"/b/two.png\"]}";
+#endif
         QCOMPARE(item.display_text(), QString("one.txt, two.png"));
     }
 
@@ -454,7 +504,9 @@ private slots:
                 }
                 if (key == "save_item_as" || key == "add_to_collage" || key == "add_to_collage_marked") continue;
                 if (key.startsWith("move_to_group_")) key = QString("move_to_group_{G%1}").arg(group_ids.indexOf(key.mid(14).toLongLong()));
-                result.append(QJsonObject{{"label", action.label}, {"key", key}, {"enabled", action.enabled}, {"checkable", action.checkable}, {"checked", action.checked},
+                // The reference wrote a group's emoji into its label.
+                const QString label = action.icon.isEmpty() || is_line_icon(action.icon) ? action.label : action.icon + " " + action.label;
+                result.append(QJsonObject{{"label", label}, {"key", key}, {"enabled", action.enabled}, {"checkable", action.checkable}, {"checked", action.checked},
                                           {"separator", action.is_separator}, {"translate", action.translate_label}, {"children", menu_json(action.children)}});
             }
             return result;

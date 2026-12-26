@@ -1,6 +1,7 @@
 #include "core/input_hub.h"
 #include "core/input_hooks.h"
 #include "core/logger.h"
+#include "core/permissions.h"
 
 namespace jietuba {
 namespace {
@@ -98,15 +99,27 @@ public:
     bool bind_hotkey(const QString &name, const QStringList &modifiers, quint32 vk) override {
         const auto parsed = Modifiers::parse(modifier_names(modifiers));
         if (!parsed) throw std::invalid_argument(("unknown modifier in " + modifiers.join(", ")).toStdString());
+#ifdef Q_OS_WIN
         bool bound = false;
         hooks_.with_engine([&](Engine &engine, Events &) { bound = engine.bind_hotkey(name.toStdString(), *parsed, vk); });
         return bound;
+#else
+        // Hotkeys are registered with the system here (core/mac_hotkeys), which needs no hook.
+        Q_UNUSED(name);
+        Q_UNUSED(vk);
+        return false;
+#endif
     }
     void unbind_hotkey(const QString &name) override {
         hooks_.with_engine([&](Engine &engine, Events &) { engine.unbind_hotkey(name.toStdString()); });
     }
     void configure_key_capture(bool enabled) override {
+#ifdef Q_OS_WIN
         hooks_.with_engine([&](Engine &engine, Events &) { engine.configure_key_capture(enabled); });
+#else
+        // The recording edit receives every combination the program can take.
+        Q_UNUSED(enabled);
+#endif
     }
     void watch_wheel(const QString &watcher, const std::optional<InputHubRect> &rect) override {
         std::optional<input::Rect> area;
@@ -215,6 +228,7 @@ InputHubEvent to_hub_event(const input::Event &event) {
         break;
     case Event::Kind::Key:
         out.kind = InputHubEvent::Key;
+        out.modifiers = to_qt(event.modifiers.names());
         out.text = QString::fromStdString(event.text);
         out.value = static_cast<int>(event.vk);
         out.flag = event.pressed;
@@ -278,7 +292,7 @@ void InputHub::dispatch(const InputHubEvent &event) {
     case InputHubEvent::Side: emit side_button(event.text); break;
     case InputHubEvent::Hotkey: emit hotkey(event.text); break;
     case InputHubEvent::Wheel: emit wheel(event.text, event.x, event.y, event.value, event.flag); break;
-    case InputHubEvent::Key: emit key(event.text, event.value, event.flag); break;
+    case InputHubEvent::Key: emit key(event.text, event.value, event.flag, event.modifiers); break;
     case InputHubEvent::ClaimedKey: emit claimed_key(event.text, event.value, event.flag, event.modifiers, event.repeat); break;
     case InputHubEvent::Foreground: emit foreground(event.hwnd); break;
     case InputHubEvent::MouseButton:
@@ -309,6 +323,8 @@ InputHub *input_hub() {
 }
 
 InputHub *existing_input_hub() { return hub_instance; }
+
+bool ensure_input_permission() { return permissions::ensure(permissions::Kind::Accessibility); }
 
 void close_input_hub() {
     if (hub_instance) {

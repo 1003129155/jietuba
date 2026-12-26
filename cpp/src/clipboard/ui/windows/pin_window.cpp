@@ -7,6 +7,7 @@
 #include "core/image_files.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
+#include "core/qt_utils.h"
 #include "core/text_file.h"
 #include "pin/pin_animation.h"
 #include "pin/pin_file_card.h"
@@ -17,6 +18,7 @@
 #include "ui/dialogs.h"
 #include "ui/toast.h"
 #include <QClipboard>
+#include <QCursor>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImageReader>
@@ -32,11 +34,13 @@
 #include <functional>
 #include <memory>
 #include <vector>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #include <objbase.h>
+#endif
 
 namespace jietuba::clipboard {
 namespace {
@@ -167,21 +171,27 @@ Opened decode_stored_image(const QString &image_id) {
 }
 
 Opened draw_card(const QStringList &files, const QSize &limit) {
+#ifdef Q_OS_WIN
     // The shell's icons want COM on the thread asking for them.
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+#endif
     PinFileCard card(files, limit);
     card.load_icons();
     QImage image = card.render(card.size());
+#ifdef Q_OS_WIN
     if (SUCCEEDED(com)) CoUninitialize();
+#endif
     Opened opened;
     opened.image = std::move(image);
     opened.card = std::move(card);
     return opened;
 }
 
-PinWindow *place_image_pin(const QImage &image, QWidget *clipboard_window, std::optional<QPoint> center) {
+PinWindow *place_image_pin(QImage image, QWidget *clipboard_window, std::optional<QPoint> center) {
     auto *config_manager = get_tool_settings_manager();
-    const QPoint position = calculate_pin_position(image.size(), clipboard_window, center);
+    // At 100% one pixel of the picture is one of the screen's, however many of them a coordinate has.
+    if (const auto *screen = QGuiApplication::screenAt(center.value_or(QCursor::pos()))) image.setDevicePixelRatio(screen->devicePixelRatio());
+    const QPoint position = calculate_pin_position(size_on_screen(image), clipboard_window, center);
     auto *pin = get_pin_manager()->create_pin(image, position, config_manager);
     // Capture pins trim the working set when the capture window finishes; the clipboard path has no capture window, so it trims here.
     request_trim_working_set(1500);
@@ -335,7 +345,8 @@ bool start_batch(const QStringList &card_files, const QList<Piece> &pieces, bool
     if (card_files.isEmpty() && pieces.isEmpty()) return false;
     const auto pictures = std::count_if(pieces.begin(), pieces.end(), [](const Piece &piece) { return piece.kind != Piece::Text; });
     if (pictures > MANY_PICTURES &&
-        !show_confirm_dialog(parent, pin_tr("Pin Many Images"), pin_tr("Pin %1 images at once? So many windows may slow the computer down.").arg(pictures)))
+        !confirm_unless_remembered(parent, RememberedQuestion::MANY_PINS, pin_tr("Pin Many Images"),
+                                   pin_tr("Pin %1 images at once? So many windows may slow the computer down.").arg(pictures)))
         return true;
     const auto *screen = target_screen(nullptr, origin);
     new PinBatch(card_files, pieces, cards, card_limit(screen), origin, false, empty_text);

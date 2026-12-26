@@ -4,10 +4,10 @@
 #include "ui/toolbar_layout.h"
 #include "settings/tool_settings.h"
 #include "core/ui_scale.h"
-#include "core/export.h"
+#include "canvas/export.h"
 #include "settings/color_formats.h"
 #include "core/save.h"
-#include "ui/settings_ui/dialog.h"
+#include "app/settings_ui/dialog.h"
 #include <QThreadPool>
 #include <QSemaphore>
 #include <QCryptographicHash>
@@ -29,10 +29,21 @@ QRectF rectangle(const QJsonValue &v) {
     return {a[0].toDouble(), a[1].toDouble(), a[2].toDouble(), a[3].toDouble()};
 }
 // Defaults C++ changed in 2.2.2: Ctrl+1 to Ctrl+5 in the hotkey page's order.
+#ifdef Q_OS_MACOS
+// Control+Option there.
+const QHash<QString, const char *> HOTKEY_DEFAULTS_SINCE_222 = {
+    {"clipboard_hotkey_3", ""}, {"hotkey", "alt+win+1"}, {"clipboard_hotkey", "alt+win+3"}, {"pin_clipboard_hotkey", "alt+win+2"}, {"translation_hotkey", "alt+win+4"},
+    {"quick_capture_pin", "alt+win+dragleft"}};
+#else
 const QHash<QString, const char *> HOTKEY_DEFAULTS_SINCE_222 = {
     {"clipboard_hotkey", "ctrl+3"}, {"pin_clipboard_hotkey", "ctrl+2"}, {"translation_hotkey", "ctrl+4"}};
+#endif
 // Defaults C++ changed in 2.2.5: the settings window is built when first opened.
+#ifdef Q_OS_MACOS
+const QHash<QString, bool> SWITCH_DEFAULTS_SINCE_225 = {{"preload_settings", false}, {"clipboard_take_over_win_v", false}, {"clipboard_file_reference_enabled", false}};
+#else
 const QHash<QString, bool> SWITCH_DEFAULTS_SINCE_225 = {{"preload_settings", false}};
+#endif
 // Defaults C++ changed in 2.2.6: Shift lines snap every 15 degrees.
 const QHash<QString, int> NUMBER_DEFAULTS_SINCE_226 = {{"shift_line_angle", 15}};
 }
@@ -256,6 +267,7 @@ private slots:
             // The fixture holds a placeholder for the log folder; the real one depends on the machine.
             if (it.key() == "get_log_dir") QCOMPARE(actual->toString(), QDir::toNativeSeparators(get_log_dir()));
             else if (HOTKEY_DEFAULTS_SINCE_222.contains(it.key().mid(4))) QCOMPARE(actual->toString(), QString(HOTKEY_DEFAULTS_SINCE_222.value(it.key().mid(4))));
+            else if (SWITCH_DEFAULTS_SINCE_225.contains(it.key().mid(4))) QCOMPARE(actual->toBool(), SWITCH_DEFAULTS_SINCE_225.value(it.key().mid(4)));
             else QVERIFY2(QJsonValue::fromVariant(*actual) == it.value(), qPrintable(it.key()));
         }
         for (const auto &v : fixtures_["accessor_setters"].toArray()) {

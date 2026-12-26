@@ -8,10 +8,18 @@
 mod clipboard;
 mod formula;
 mod gif;
+#[cfg_attr(not(windows), path = "hdr_unavailable.rs")]
 mod hdr;
 mod longstitch;
 mod panic;
 mod smart_erase;
+// The Windows recorder mixes on its own.
+#[cfg(any(target_os = "macos", test))]
+mod sound;
 mod text;
+// Only the Windows recorder and player processes call them.
+#[cfg(windows)]
+mod playback;
+#[cfg(windows)]
 mod video;
 mod ppocr;

@@ -306,22 +306,42 @@ UIThemeManager *get_ui_theme() {
     return manager;
 }
 
-// Translation style.
+namespace {
+DashboardPalette dashboard_palette(const UIThemeTokens &t) {
+    // The same two layers as in the other windows: the content one, and the window's own for the strips beside it.
+    const QColor base = css_color(t.page_background), window = painted_over(css_color(t.layer), base);
+    const auto over_window = [&window](const QString &value) { return painted_over(css_color(value), window).name(); };
+    DashboardPalette p;
+    p.window = window.name();
+    p.band = base.name();
+    p.line = t.divider;
+    p.popup = t.popup_background;
+    p.text = over_window(t.fg);
+    p.text_2 = over_window(t.fg_muted);
+    p.text_3 = over_window(t.fg_disabled);
+    p.accent = t.accent_text;
+    p.accent_tint = t.accent_soft;
+    p.accent_fill = t.accent_strong;
+    p.accent_fill_hover = t.accent_strong_hover;
+    p.accent_fill_pressed = t.accent_strong_pressed;
+    p.on_accent = t.selected_text;
+    p.danger = t.danger;
+    p.danger_fill = "#C42B1C";
+    p.hover = css_color(t.item_hover);
+    p.pressed = css_color(t.divider);
+    p.handle = css_color(t.fg_disabled);
+    p.handle.setAlphaF(p.handle.alphaF() * 0.6f);
+    return p;
+}
+}
+
 const DashboardPalette &dashboard_dark() {
-    static const DashboardPalette palette{
-        "#45474e", "#2c2d33", "#555860", "#f4f6f9", "#9aa1ae", "#686d79", "#3f8cff", "#62a2ff", "rgba(63, 140, 255, 0.16)",
-        "rgba(125, 132, 148, 0.22)", "rgba(125, 132, 148, 0.34)", QColor(125, 132, 148, 56), QColor(125, 132, 148, 87), "#ff5449", "#35d06a",
-        "#ffffff", "#6689bb", "#4d4f56", "#41434a", QColor(63, 140, 255, 41),
-    };
+    static const DashboardPalette palette = dashboard_palette(DARK_TOKENS());
     return palette;
 }
 
 const DashboardPalette &dashboard_light() {
-    static const DashboardPalette palette{
-        "#f5f5f7", "#ffffff", "#ffffff", "#1d1d1f", "#73737a", "#9999a1", "#007aff", "#218cff", "rgba(0, 122, 255, 0.12)",
-        "rgba(120, 120, 128, 0.15)", "rgba(120, 120, 128, 0.25)", QColor(120, 120, 128, 38), QColor(120, 120, 128, 64), "#ff3b30", "#34c759",
-        "#ffffff", "#6689bb", "#f5f5f7", "#f5f5f7", QColor(0, 122, 255, 41),
-    };
+    static const DashboardPalette palette = dashboard_palette(LIGHT_TOKENS());
     return palette;
 }
 }

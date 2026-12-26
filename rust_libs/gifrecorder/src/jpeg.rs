@@ -9,53 +9,30 @@ use jpeg_encoder::{ColorType as EncColorType, Encoder};
 use std::io::Cursor;
 
 /// JPEG 编码：RGB24 → JPEG bytes
-pub fn encode_rgb(
-    rgb: &[u8],
-    width: u32,
-    height: u32,
-    quality: i32,
-) -> Result<Vec<u8>, String> {
-    let q = quality.clamp(1, 100) as u8;
-    let mut buf = Vec::with_capacity(rgb.len() / 4); // 预估
-
-    let encoder = Encoder::new(&mut buf, q);
-    encoder
-        .encode(rgb, width as u16, height as u16, EncColorType::Rgb)
-        .map_err(|e| format!("jpeg encode: {e}"))?;
-
-    Ok(buf)
+pub fn encode_rgb(rgb: &[u8], width: u32, height: u32, quality: i32) -> Result<Vec<u8>, String> {
+    encode(rgb, width, height, quality, EncColorType::Rgb, 3)
 }
 
-/// JPEG 编码：BGRA32 → JPEG bytes (直接从 mss 截屏格式压缩)
-///
-/// 先将 BGRA 转换为 RGB，再编码。
-/// 转换开销在 640×480 约 0.1ms，可忽略。
-pub fn encode_bgra(
-    bgra: &[u8],
-    width: u32,
-    height: u32,
-    quality: i32,
-) -> Result<Vec<u8>, String> {
-    let pixel_count = (width * height) as usize;
-    let expected = pixel_count * 4;
-    if bgra.len() != expected {
-        return Err(format!(
-            "BGRA size mismatch: got {} expected {}",
-            bgra.len(),
-            expected
-        ));
-    }
+/// JPEG 编码：BGRA32 → JPEG bytes
+pub fn encode_bgra(bgra: &[u8], width: u32, height: u32, quality: i32) -> Result<Vec<u8>, String> {
+    encode(bgra, width, height, quality, EncColorType::Bgra, 4)
+}
 
-    // BGRA → RGB
-    let mut rgb = Vec::with_capacity(pixel_count * 3);
-    for i in 0..pixel_count {
-        let offset = i * 4;
-        rgb.push(bgra[offset + 2]); // R (from BGRA[2])
-        rgb.push(bgra[offset + 1]); // G (from BGRA[1])
-        rgb.push(bgra[offset]);     // B (from BGRA[0])
+fn encode(pixels: &[u8], width: u32, height: u32, quality: i32, color: EncColorType, channels: usize) -> Result<Vec<u8>, String> {
+    let expected = width as usize * height as usize * channels;
+    if pixels.len() != expected {
+        return Err(format!("pixel size mismatch: got {} expected {expected} ({width}x{height})", pixels.len()));
     }
-
-    encode_rgb(&rgb, width, height, quality)
+    let (Ok(w), Ok(h)) = (u16::try_from(width), u16::try_from(height)) else {
+        return Err(format!("{width}x{height} is too large for JPEG"));
+    };
+    let mut buf = Vec::with_capacity(pixels.len() / 8);
+    Encoder::new(&mut buf, quality.clamp(1, 100) as u8)
+        .encode(pixels, w, h, color)
+        .map_err(|e| format!("jpeg encode: {e}"))?;
+    // 预留的通常用不满；这份数据要留到录制结束
+    buf.shrink_to_fit();
+    Ok(buf)
 }
 
 /// JPEG 解码结果
@@ -74,7 +51,7 @@ pub fn decode_to_rgb(jpeg: &[u8]) -> Result<DecodedFrame, String> {
         .decode()
         .map_err(|e| format!("jpeg decode: {e}"))?;
 
-    let rgb_img = img.to_rgb8();
+    let rgb_img = img.into_rgb8();
     let width = rgb_img.width();
     let height = rgb_img.height();
     let rgb = rgb_img.into_raw();
@@ -109,6 +86,12 @@ mod tests {
         assert_eq!(decoded.width, w);
         assert_eq!(decoded.height, h);
         assert_eq!(decoded.rgb.len(), rgb.len());
+    }
+
+    #[test]
+    fn a_stored_picture_keeps_no_spare_memory() {
+        let jpeg = encode_bgra(&[90; 640 * 480 * 4], 640, 480, 90).unwrap();
+        assert_eq!(jpeg.capacity(), jpeg.len());
     }
 
     #[test]

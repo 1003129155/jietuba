@@ -23,6 +23,13 @@ class ClipboardManager;
 QPoint side_position(const QSize &size, const QPoint &pos, const std::optional<QRect> &avoid_rect = std::nullopt, const QString &prefer_side = "auto",
                      std::optional<int> gap = std::nullopt);
 
+// The largest picture the preview shows on a screen of this size. It follows the panel scale, and on a large
+// screen takes at least the share of it that 400 x 300 has of 1920 x 1080.
+QSize preview_image_bound(const QSize &screen);
+// How many times larger a picture shows for "small", "medium" or "large". Limited to what fits beside the mouse:
+// a preview over it would close and reopen.
+double preview_image_zoom(const QString &size, const QSize &screen);
+
 // Hover preview of an item: full text, file list or the picture (a stored image, or the one image
 // file a file item names). Pictures are prepared on worker threads; the preview appears when the
 // delay is up and the picture is ready. One instance.
@@ -33,6 +40,8 @@ public:
     // Follows the toolbar and panel scale; a visible preview picks it up when shown again.
     void apply_scale();
     void set_manager(ClipboardManager *manager) { manager_ = manager; }
+    // "small", "medium" or "large", for pictures only.
+    void set_image_size(const QString &size) { image_size_ = size; }
     // Disabled also drops anything shown or pending.
     void set_display_enabled(bool enabled);
     // delay_ms 0 shows as soon as the item is ready: at once for text, when its picture has loaded for an image.
@@ -65,6 +74,7 @@ private:
     // Under the title, where the content starts.
     QWidget *title_line_ = nullptr;
     ClipboardManager *manager_ = nullptr;
+    QString image_size_ = "small";
     std::optional<qint64> current_item_id_;
     // A parentless top-level: late key or hover events can still arrive after the
     // clipboard window hides, so showing is gated instead of relying on one hide().

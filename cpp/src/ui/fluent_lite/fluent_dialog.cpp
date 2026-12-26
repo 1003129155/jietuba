@@ -226,6 +226,13 @@ QPushButton *DialogButtonRow::addButton(const QString &text, QDialogButtonBox::B
     return button;
 }
 
+void DialogButtonRow::setLeading(QWidget *widget) {
+    leading_ = widget;
+    layout_->insertWidget(0, widget);
+    layout_->insertStretch(1, 1);
+    relayout();
+}
+
 QList<QAbstractButton *> DialogButtonRow::buttons() const {
     QList<QAbstractButton *> result;
     for (const auto &[button, role] : buttons_) result.append(button);
@@ -241,14 +248,15 @@ QDialogButtonBox::ButtonRole DialogButtonRow::buttonRole(QAbstractButton *button
 QSize DialogButtonRow::minimumSizeHint() const { return layout_->minimumSize(); }
 
 void DialogButtonRow::relayout() {
-    int width = 0;
+    int width = leading_ ? dialog_scaled(84) : 0;
     for (const auto &[button, role] : buttons_) {
         layout_->removeWidget(button);
         width = std::max(width, button->sizeHint().width());
     }
     for (const auto &[button, role] : buttons_) {
         button->setMinimumWidth(width);
-        layout_->addWidget(button, 1);
+        if (leading_) layout_->insertWidget(2, button);
+        else layout_->addWidget(button, 1);
     }
 }
 }

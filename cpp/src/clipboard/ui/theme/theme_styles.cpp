@@ -2,6 +2,9 @@
 #include "clipboard/ui/theme/chevron.h"
 #include "core/logger.h"
 #include "core/ui_scale.h"
+#include <QApplication>
+#include <QFontInfo>
+#include <algorithm>
 
 namespace jietuba::clipboard {
 namespace {
@@ -9,6 +12,10 @@ QString px(int base) { return QString::number(scaled(base)) + "px"; }
 // How strong the dividers are: the text color at this alpha.
 constexpr double DIVIDER_ALPHA = 0.22;
 }
+
+int menu_text_size() { return std::max(scaled(12), QFontInfo(QApplication::font("QMenu")).pixelSize()); }
+
+int menu_icon_size() { return menu_text_size() * 4 / 3; }
 
 int ThemeStyleGenerator::background_alpha(int opacity) { return 255 - static_cast<int>(opacity * 2.55); }
 
@@ -190,6 +197,7 @@ QString ThemeStyleGenerator::generate_menu_style() const {
                 border: 1px solid %2;
                 border-radius: %3;
                 padding: %3;
+                font-size: %8px;
             }
             QMenu::item {
                 padding: %4 %5;
@@ -203,8 +211,14 @@ QString ThemeStyleGenerator::generate_menu_style() const {
                 background: %2;
                 margin: %3 %4;
             }
+            QMenu::right-arrow {
+                width: %9;
+                height: %9;
+            }
         )")
-        .arg(c.bg_primary, c.border_primary, px(4), px(8), px(20), c.text_primary, c.bg_hover);
+        .arg(c.bg_primary, c.border_primary, px(4), px(8), px(20), c.text_primary, c.bg_hover)
+        .arg(menu_text_size())
+        .arg(px(13));
 }
 
 QString ThemeStyleGenerator::generate_search_box_style(bool has_text) const {
@@ -279,38 +293,33 @@ QString ThemeStyleGenerator::generate_time_filter_date_edit_style() const {
     const QString arrow_rule = arrow.isEmpty() ? QString("image: none;") : QString("image: url(%1);").arg(arrow);
     return QString(R"(
             QDateEdit {
-                background: %1;
+                background: rgba(%1, 0.07);
                 color: %2;
-                border: 1px solid %3;
-                border-radius: %4;
-                padding: 0px 0px 0px %5;
-                font-size: %6;
+                border: 1px solid transparent;
+                border-radius: %3;
+                padding: 0px 0px 0px %4;
+                font-size: %5;
             }
             QDateEdit:hover {
-                border-color: %7;
+                border-color: %6;
             }
             QDateEdit:focus {
-                border-color: %8;
-            }
-            QDateEdit[hasError="true"] {
-                border-color: %9;
-                background: %10;
+                border-color: %7;
             }
             QDateEdit::drop-down {
                 subcontrol-origin: padding;
                 subcontrol-position: center right;
-                width: %11;
+                width: %8;
                 border: none;
                 background: transparent;
             }
             QDateEdit::down-arrow {
-                %12
-                width: %13px;
-                height: %14px;
+                %9
+                width: %10px;
+                height: %11px;
             }
         )")
-        .arg(c.bg_primary, c.text_primary, c.border_primary, px(13), px(10), px(12), c.text_tertiary, c.border_accent, c.error)
-        .arg(c.error_bg, px(18), arrow_rule)
+        .arg(hex_to_rgb(c.text_primary), c.text_primary, px(6), px(8), px(12), c.text_tertiary, c.border_accent, px(18), arrow_rule)
         .arg(arrow_w)
         .arg(arrow_h);
 }
@@ -327,6 +336,7 @@ QString ThemeStyleGenerator::generate_time_filter_calendar_style() const {
                 background: %1;
                 color: %2;
                 alternate-background-color: %4;
+                font-size: %11;
             }
             QCalendarWidget QToolButton {
                 background: transparent;
@@ -337,6 +347,9 @@ QString ThemeStyleGenerator::generate_time_filter_calendar_style() const {
             }
             QCalendarWidget QToolButton:hover {
                 background: %6;
+            }
+            QCalendarWidget QToolButton::menu-indicator {
+                image: none;
             }
             QCalendarWidget QMenu {
                 background: %1;
@@ -361,90 +374,37 @@ QString ThemeStyleGenerator::generate_time_filter_calendar_style() const {
                 selection-color: white;
                 outline: none;
             }
+            QCalendarWidget QAbstractItemView::item {
+                border: none;
+                padding: 0px;
+            }
+            QCalendarWidget QAbstractItemView::item:selected {
+                background: %9;
+                color: white;
+                border-radius: %5;
+            }
             QCalendarWidget QAbstractItemView:disabled {
                 color: %10;
             }
         )")
         .arg(c.bg_primary, c.text_primary, c.border_primary, c.bg_secondary, px(4), c.bg_hover, c.bg_selected, px(2), c.accent_primary)
-        .arg(c.text_disabled);
+        .arg(c.text_disabled, px(12));
 }
 
-QString ThemeStyleGenerator::generate_time_filter_action_btn_style(bool primary) const {
-    const auto &c = theme_.colors;
-    QString bg = primary ? c.accent_primary : "transparent";
-    const QString fg = primary ? "white" : c.text_secondary;
-    QString border = primary ? c.accent_primary : c.border_primary;
-    QString hover_bg = primary ? c.accent_hover : c.bg_hover;
-    const QString hover_fg = primary ? "white" : c.text_primary;
-    if (primary && theme_.name == "dark") {
-        bg = "#4E6578";
-        border = "#4E6578";
-        hover_bg = "#5C7488";
-    }
-    return QString(R"(
-            QToolButton {
-                background: %1;
-                color: %2;
-                border: 1px solid %3;
-                border-radius: %4;
-                padding: 0px;
-                font-size: %5;
-                font-weight: 500;
-            }
-            QToolButton:hover {
-                background: %6;
-                color: %7;
-            }
-        )")
-        .arg(bg, fg, border, px(13), px(12), hover_bg, hover_fg);
-}
-
-QString ThemeStyleGenerator::generate_time_filter_close_btn_style() const {
+QString ThemeStyleGenerator::generate_time_filter_button_style() const {
     const auto &c = theme_.colors;
     return QString(R"(
             QToolButton {
                 background: transparent;
-                color: %1;
                 border: none;
-                border-radius: %2;
-                padding: 0px;
-                font-size: %3;
+                border-radius: %1;
+                font-size: %2;
             }
             QToolButton:hover {
-                background: %4;
-                color: %5;
+                background: %3;
             }
         )")
-        .arg(c.text_tertiary, px(13), px(16), c.bg_hover, c.text_primary);
-}
-
-QString ThemeStyleGenerator::generate_time_filter_type_btn_style() const {
-    const auto &c = theme_.colors;
-    return QString(R"(
-            QToolButton {
-                background: %1;
-                color: %2;
-                border: 1px solid %3;
-                border-radius: %4;
-                padding: 0px %5;
-                font-size: %6;
-                text-align: center;
-            }
-            QToolButton:hover {
-                border-color: %7;
-                background: %8;
-            }
-            QToolButton:pressed {
-                background: %9;
-            }
-            QToolButton:disabled {
-                background: %9;
-                color: %10;
-                border-color: %11;
-            }
-        )")
-        .arg(c.bg_primary, c.text_primary, c.border_primary, px(13), px(8), px(12), c.text_tertiary, c.bg_hover, c.bg_selected)
-        .arg(c.text_accent, c.border_accent);
+        .arg(px(6), px(12), c.bg_hover);
 }
 
 QString ThemeStyleGenerator::generate_menu_btn_style() const {

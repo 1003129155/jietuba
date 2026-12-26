@@ -1,7 +1,10 @@
 #include "clipboard_test_support.h"
 #include "clipboard/controllers/clipboard_controller.h"
+#include "clipboard/controllers/paste_keystroke.h"
 #include "clipboard/ui/dialogs/manage_dialog.h"
+#include "core/mac_front_app.h"
 #include "core/ui_scale.h"
+#include <QComboBox>
 #include <QSignalSpy>
 #include <QTest>
 #include <functional>
@@ -37,6 +40,13 @@ private slots:
             dialog->hide();
             destroy_manage_dialog();
         }
+    }
+
+    void thePasteKeyIsFoundInTheLayout() {
+        // A Dvorak layout types v on the key that types a period on a US one.
+        const auto dvorak = [](int code) { return code == 9 ? QStringLiteral("k") : code == 47 ? QStringLiteral("v") : QString(); };
+        QCOMPARE(mac::key_code_typing(u'v', dvorak), 47);
+        QCOMPARE(mac::key_code_typing(u'v', [](int) { return QStringLiteral("м"); }), -1);
     }
 
     void settingsAreReadAndWrittenThrough() {
@@ -204,6 +214,27 @@ private slots:
         // The group's items go back to the history rather than being deleted.
         QVERIFY(manager().get_item(item));
         QVERIFY(ids_of(manager().get_by_group(std::nullopt)).contains(item));
+
+        // Asked first, they can go to another group instead.
+        const auto more = add_texts({"in B"}).first();
+        QVERIFY(manager().move_to_group(more, *b));
+        QWidget parent;
+        QTimer picker;
+        connect(&picker, &QTimer::timeout, &picker, [&] {
+            auto *question = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!question) return;
+            picker.stop();
+            if (auto *target = question->findChild<QComboBox *>("delete_group_target")) target->setCurrentIndex(target->findData(*c));
+            question->accept();
+        });
+        picker.start(10);
+        QVERIFY(controller.delete_group(*b, &parent));
+        QCOMPARE(ids_of(manager().get_by_group(*c)), QList<qint64>{more});
+        // Cancelled, nothing changes.
+        ModalAnswerer no(false);
+        QVERIFY(!controller.delete_group(*c, &parent));
+        QCOMPARE(no.answered(), 1);
+        QCOMPARE(controller.get_groups().size(), 1);
     }
 
     void itemsAddedToAGroupGoWhereTheSettingSays() {
@@ -319,6 +350,13 @@ private slots:
             return keys;
         };
         QCOMPARE(targets(controller.build_context_menu_data(text)), QStringList{QString("move_to_group_%1").arg(*normal)});
+        // A group is listed by its name, with its icon beside it.
+        const auto text_menu = controller.build_context_menu_data(text);
+        for (const auto &action : text_menu->actions)
+            if (action.key == "move_group_menu") {
+                QCOMPARE(action.children.first().label, QString("N"));
+                QCOMPARE(action.children.first().icon, QString("line:folder"));
+            }
         QCOMPARE(targets(controller.build_context_menu_data(*file)), (QStringList{QString("move_to_group_%1").arg(*normal), QString("move_to_group_%1").arg(*quick)}));
         QCOMPARE(targets(controller.build_marked_context_menu_data({text, *file})), QStringList{QString("move_to_group_%1").arg(*normal)});
         // Items shown in a filter group get the history menu, not the group one.

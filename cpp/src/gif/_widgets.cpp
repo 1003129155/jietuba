@@ -7,8 +7,28 @@
 #include <QApplication>
 #include <QCursor>
 #include <QScreen>
+#include <QTimer>
 
 namespace jietuba {
+namespace {
+class PaintWatch : public QObject {
+public:
+    PaintWatch(QWidget &widget, QObject *context, std::function<void()> then) : QObject(&widget), context_(context), then_(std::move(then)) { widget.installEventFilter(this); }
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        if (event->type() == QEvent::Paint) {
+            watched->removeEventFilter(this);
+            // The picture goes to the screen once the paint event is over.
+            if (context_) QTimer::singleShot(0, context_, std::move(then_));
+            deleteLater();
+        }
+        return false;
+    }
+private:
+    QPointer<QObject> context_;
+    std::function<void()> then_;
+};
+}
+
 QString toolbar_style() {
     // Button fills match the capture toolbar.
     const auto tc = get_theme().theme_color();
@@ -36,8 +56,10 @@ void popup_menu(QMenu *menu, QWidget *anchor, bool below) {
     menu->setStyleSheet(QString(R"(
         QMenu { background: #fcfdff; color: #2a3243; border: 1px solid #dce2eb;
                  border-radius: %1px; padding: %2px; }
-        QMenu::item { padding: %3px %4px; font-size: %5px;
+        QMenu::item { padding: %3px %4px %3px %7px; font-size: %5px;
                       border-radius: %6px; color: #2a3243; }
+        QMenu::indicator { width: %4px; height: %4px; left: %8px; }
+        QMenu::indicator:checked { image: url(:/svg/menu_check.svg); }
         QMenu::item:selected { background: #e6edf6; }
         QMenu::item:disabled { color: #929baa; }
         QMenu::separator { height: 1px; background: #e1e6ee; margin: %6px; }
@@ -45,16 +67,20 @@ void popup_menu(QMenu *menu, QWidget *anchor, bool below) {
                             .arg(scaled(8))
                             .arg(scaled(6))
                             .arg(scaled(7))
-                            .arg(scaled(22))
+                            .arg(scaled(14))
                             .arg(scaled(12))
-                            .arg(scaled(4)));
+                            .arg(scaled(4))
+                            .arg(scaled(20))
+                            .arg(scaled(10)));
     const auto size = menu->sizeHint();
     const auto top = anchor->mapToGlobal(QPoint(0, 0));
     auto *screen = QApplication::screenAt(top);
     if (!screen) screen = QApplication::primaryScreen();
     const auto bounds = screen->availableGeometry();
-    const int gap = scaled(5);
-    const int down = top.y() + anchor->height() + gap, up = top.y() - size.height() - gap;
+    // Clear of the whole toolbar, whose edges lie outside its buttons.
+    const auto toolbar = anchor->window()->geometry();
+    const int gap = scaled(4);
+    const int down = toolbar.bottom() + 1 + gap, up = toolbar.top() - size.height() - gap;
     int y = below ? down : up;
     if (y < bounds.top() || y + size.height() > bounds.bottom() + 1) y = below ? up : down;
     const int x = std::max(bounds.left(), std::min(top.x(), bounds.right() + 1 - size.width()));
@@ -62,6 +88,8 @@ void popup_menu(QMenu *menu, QWidget *anchor, bool below) {
     QObject::connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
     menu->popup(QPoint(x, y));
 }
+
+void when_painted(QWidget &widget, QObject *context, std::function<void()> then) { new PaintWatch(widget, context, std::move(then)); }
 
 QIcon svg_icon(const QString &name, int size) { return ResourceManager::get_icon(ResourceManager::get_icon_path(name), size); }
 
@@ -74,11 +102,10 @@ ClickMenuButton::ClickMenuButton(std::vector<std::pair<QString, QVariant>> optio
 }
 
 void ClickMenuButton::apply_style() {
-    const QString color = enabled_flag_ ? "#333" : "#bbb";
-    setStyleSheet(QString("QPushButton { font-size: %1px; color: %2; padding: %3px %4px; border: none; border-radius: %5px; background: transparent; }"
+    setStyleSheet(QString("QPushButton { font-size: %1px; color: #333; padding: %2px %3px; border: none; border-radius: %4px; background: transparent; }"
+                          "QPushButton:disabled { color: #bbb; }"
                           "QPushButton:hover { background: rgba(15,23,42,0.07); }")
                       .arg(scaled(12))
-                      .arg(color)
                       .arg(scaled(1))
                       .arg(scaled(5))
                       .arg(scaled(7)));
@@ -86,9 +113,7 @@ void ClickMenuButton::apply_style() {
 
 void ClickMenuButton::set_enabled(bool enabled) {
     if (!enabled && menu_) menu_->close();
-    enabled_flag_ = enabled;
     setEnabled(enabled);
-    apply_style();
 }
 
 void ClickMenuButton::show_menu() {
@@ -101,7 +126,9 @@ void ClickMenuButton::show_menu() {
     menu_ = menu;
     connect(menu, &QMenu::aboutToHide, this, [this] { menu_ = nullptr; });
     for (int i = 0; i < static_cast<int>(options_.size()); ++i) {
-        auto *action = new QAction(options_[i].first, menu);
+        const auto &[label, value] = options_[i];
+        const QString extra = detail ? detail(value) : QString();
+        auto *action = new QAction(extra.isEmpty() ? label : label + '\t' + extra, menu);
         action->setCheckable(true);
         action->setChecked(i == current_index_);
         connect(action, &QAction::triggered, this, [this, i] { on_select(i); });

@@ -127,6 +127,7 @@ public:
     collage::HistorySource history = collage::clipboard_history_source();
     // 在后台重新读一遍历史，更新候选图片（剪贴板有新图、窗口显示时调用）。
     void refresh_history();
+    void show_save_choice();
     // 把候选里的一张加进拼图。
     void add_from_history(qint64 id);
     // 按给的先后加入剪贴板历史里的这些图，在后台读；中途被删掉的跳过并提示。
@@ -154,6 +155,7 @@ protected:
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dropEvent(QDropEvent *event) override;
     void showEvent(QShowEvent *event) override;
+    void changeEvent(QEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
 
 private:

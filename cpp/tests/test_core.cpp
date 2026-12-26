@@ -1,5 +1,5 @@
 #include "clipboard/core/manager.h"
-#include "core/bootstrap.h"
+#include "app/bootstrap.h"
 #include "core/constants.h"
 #include "core/elevation.h"
 #include "core/package_identity.h"
@@ -18,13 +18,20 @@
 #include <QJsonObject>
 #include <QScopeGuard>
 #include <QSemaphore>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 #include <atomic>
 #include <stdexcept>
+#ifdef Q_OS_WIN
 #include <windows.h>
+#endif
 
 using namespace jietuba;
+#ifndef Q_OS_WIN
+// The Windows headers define this as a macro of the same value.
+using global_hotkey::MOD_NOREPEAT;
+#endif
 
 namespace {
 const QString EXE = R"(C:\Apps\Jietuba & Co\jietuba_lite.exe)";
@@ -59,6 +66,7 @@ struct FakeSchtasks {
             return {0, elevation::build_task_xml(*command, USER).replace("\n", "\r\r\n").toUtf8()};
         }
         if (verb == "/Create") {
+#ifdef Q_OS_WIN
             // Opened like schtasks does: sharing reads only, so a writer still holding the file fails here.
             const std::wstring path = args.value(args.indexOf("/XML") + 1).toStdWString();
             HANDLE handle = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
@@ -67,6 +75,11 @@ struct FakeSchtasks {
             DWORD read = 0;
             while (ReadFile(handle, buffer, sizeof(buffer), &read, nullptr) && read > 0) created_xml.append(buffer, static_cast<qsizetype>(read));
             CloseHandle(handle);
+#else
+            QFile file(args.value(args.indexOf("/XML") + 1));
+            if (!file.open(QIODevice::ReadOnly)) return {1, {}};
+            created_xml.append(file.readAll());
+#endif
             command = EXE;
         }
         if (verb == "/Delete") {
@@ -139,8 +152,10 @@ private slots:
             const auto item = value.toObject();
             const QString text = item["text"].toString();
             // Bound alone here, unlike in the reference.
+#ifdef Q_OS_WIN
             const bool backquote = QStringList{"`", "oem3", "backquote", "grave"}.contains(text);
             QCOMPARE(global_hotkey::route_name(global_hotkey::route(text)), backquote ? QString("register") : item["route"].toString());
+#endif
             std::optional<std::pair<int, int>> parsed;
             try {
                 parsed = global_hotkey::parse_hotkey(text);
@@ -156,6 +171,20 @@ private slots:
             ++checked;
         }
         QVERIFY(checked > 500);
+#ifdef Q_OS_MACOS
+        // macOS routes by its own keyboard and system shortcuts; "ctrl" is the Command key.
+        using global_hotkey::Route;
+        QCOMPARE(global_hotkey::route(""), Route::Unset);
+        QCOMPARE(global_hotkey::route("mouseback"), Route::Mouse);
+        QCOMPARE(global_hotkey::route("ctrl+alt+1"), Route::Register);
+        QCOMPARE(global_hotkey::route("f5"), Route::Register);
+        QCOMPARE(global_hotkey::route("`"), Route::Register);
+        QCOMPARE(global_hotkey::route("a"), Route::Invalid);
+        QCOMPARE(global_hotkey::route("ctrl+nothing"), Route::Invalid);
+        // A Mac keyboard has no PrtSc; Command+Shift+3 is the system's screenshot.
+        QCOMPARE(global_hotkey::route("ctrl+printscreen"), Route::Invalid);
+        QCOMPARE(global_hotkey::route("ctrl+shift+3"), Route::Reserved);
+#endif
     }
     void globalHotkeyFormatting() {
         const auto cases = fixtures_["global_hotkey"].toObject();
@@ -165,12 +194,14 @@ private slots:
             if (item["expected"].isNull()) QVERIFY(!text);
             else QCOMPARE(text.value_or("<none>"), item["expected"].toString());
         }
+#ifdef Q_OS_WIN
         for (const auto &value : cases["route_of"].toArray()) {
             const auto item = value.toObject();
             const int mods = item["mods"].toInt(), vk = item["vk"].toInt();
             const bool backquote = !(mods & ~MOD_NOREPEAT) && vk == 0xC0;
             QCOMPARE(global_hotkey::route_name(global_hotkey::route_of(mods, vk)), backquote ? QString("register") : item["expected"].toString());
         }
+#endif
         const auto names = cases["modifier_names"].toObject();
         for (auto it = names.begin(); it != names.end(); ++it) {
             QStringList expected;
@@ -181,6 +212,11 @@ private slots:
     }
     // Alone, the hook takes PrtSc, and function keys only for a hook-first hotkey.
     void hookBindsFunctionKeysAloneOnlyWhenHookFirst() {
+#ifndef Q_OS_WIN
+        // No hook takes a hotkey over outside Windows.
+        QVERIFY(!global_hotkey::hook_can_bind(global_hotkey::MOD_CONTROL, 'A'));
+        QVERIFY(!global_hotkey::hook_can_bind(0, 0x70, true));
+#else
         using namespace global_hotkey;
         QVERIFY(hook_can_bind(MOD_CONTROL, 'A'));
         QVERIFY(hook_can_bind(0, VK_SNAPSHOT));
@@ -191,6 +227,7 @@ private slots:
         QVERIFY(!hook_can_bind(0, 0x88, true));
         QVERIFY(!hook_can_bind(0, 0x24, true));
         QVERIFY(!hook_can_bind(0, 'A', true));
+#endif
     }
 
     void elevationTaskXml() {
@@ -214,7 +251,12 @@ private slots:
         QVERIFY(!elevation::query_task_command());
         fixture.fake->command = EXE;
         QCOMPARE(elevation::query_task_command().value_or(QString()), EXE);
+#ifdef Q_OS_WIN
         QVERIFY(elevation::points_to_self(QString(EXE).toUpper().replace('\\', '/')));
+#else
+        // A backslash is no separator here.
+        QVERIFY(elevation::points_to_self(QString(EXE).toUpper()));
+#endif
         QVERIFY(!elevation::points_to_self(QString(R"(C:\Other\jietuba_lite.exe)")));
         QVERIFY(!elevation::points_to_self(std::nullopt));
         QVERIFY(!elevation::points_to_self(QString()));
@@ -337,6 +379,23 @@ private slots:
         QCOMPARE(packaged, elevation::STANDARD);
     }
 
+    // Only an application categorized as a game, in a window that leaves nothing of a screen, counts as one on macOS.
+    void macGameCategoriesAndScreenCoverage() {
+        for (const auto &[category, game] : {std::pair<const char *, bool>{"public.app-category.games", true}, {"public.app-category.action-games", true},
+                                             {"public.app-category.role-playing-games", true}, {"public.app-category.utilities", false},
+                                             {"public.app-category.board-gamesx", false}, {"com.example.my-games", false}, {"", false}})
+            QCOMPARE(is_game_category(category), game);
+        const QRectF screen(0, 0, 1512, 982), second(1512, 0, 1920, 1080);
+        QVERIFY(covers_screen_area(screen, screen, 0));
+        // Below a camera housing 38 points high.
+        QVERIFY(covers_screen_area(QRectF(0, 38, 1512, 944), screen, 38));
+        QVERIFY(!covers_screen_area(QRectF(0, 38, 1512, 944), screen, 0));
+        QVERIFY(!covers_screen_area(QRectF(0, 0, 1512, 900), screen, 38));
+        QVERIFY(covers_screen_area(second, second, 0));
+        QVERIFY(!covers_screen_area(screen, second, 0));
+        QVERIFY(!covers_screen_area(screen, QRectF(), 0));
+    }
+
     // Only Disabled and Enabled are the program's to change; the user's and a policy's choices say why.
     void startupTaskStatesDecideTheSwitch() {
         using startup_task::State;
@@ -345,7 +404,8 @@ private slots:
             bool on, locked, reason;
         };
         for (const auto &c : {Case{State::Disabled, false, false, false}, Case{State::Enabled, true, false, false}, Case{State::DisabledByUser, false, true, true},
-                              Case{State::DisabledByPolicy, false, true, true}, Case{State::EnabledByPolicy, true, true, true}, Case{State::Unavailable, false, true, false}}) {
+                              Case{State::DisabledByPolicy, false, true, true}, Case{State::EnabledByPolicy, true, true, true}, Case{State::Unavailable, false, true, false},
+                              Case{State::NeedsApproval, false, false, true}}) {
             QCOMPARE(startup_task::is_on(c.state), c.on);
             QCOMPARE(startup_task::is_locked(c.state), c.locked);
             QCOMPARE(!startup_task::locked_reason(c.state).isEmpty(), c.reason);
@@ -558,11 +618,21 @@ private slots:
         auto &store = get_tool_settings_manager()->qsettings.settings();
         QCOMPARE(store.format(), QSettings::IniFormat);
         QVERIFY(QDir::toNativeSeparators(store.fileName()).startsWith(sandbox));
+#ifdef Q_OS_MACOS
+        // Foundation's folders and the home folder follow the sandbox too.
+        for (const auto location : {QStandardPaths::GenericDataLocation, QStandardPaths::DesktopLocation, QStandardPaths::DocumentsLocation,
+                                    QStandardPaths::PicturesLocation, QStandardPaths::HomeLocation})
+            QVERIFY2(QStandardPaths::writableLocation(location).startsWith(sandbox), qPrintable(QStandardPaths::writableLocation(location)));
+        QVERIFY(QDir::homePath().startsWith(sandbox));
+#endif
     }
 
     // The shortcut that names the program on its notifications carries its app ID, follows the
     // language, and leaves other programs' shortcuts alone.
     void startMenuShortcutCarriesTheAppIdAndFollowsTheLanguage() {
+#ifndef Q_OS_WIN
+        QSKIP("Start menu shortcuts are a Windows feature");
+#else
         QTemporaryDir dir;
         const QString program = QCoreApplication::applicationFilePath();
         const QString foreign = QDir(dir.path()).filePath("jietuba.lnk");
@@ -584,6 +654,7 @@ private slots:
         ensure_start_menu_shortcut(dir.path(), "jietuba", {}, program, "jietuba.test");
         QCOMPARE(shortcut_app_id(foreign), QString("someone.else"));
         QVERIFY(shortcut_app_id(QDir(dir.path()).filePath("missing.lnk")).isEmpty());
+#endif
     }
 private:
     static void set_language(const QString &language) {
