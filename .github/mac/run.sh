@@ -1,2 +1,2 @@
 #!/bin/bash
-echo "see the parts"
+exit 0
