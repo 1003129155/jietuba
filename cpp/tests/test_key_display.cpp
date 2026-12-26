@@ -393,7 +393,7 @@ private slots:
         // Volume up, and what an input method sends instead of the key.
         QCOMPARE(key_label(0xAF), QString());
         QCOMPARE(key_label(0xE5), QString());
-        QCOMPARE(typed_text('A', false, false, false).text.size(), 1);
+        if (KEY_DISPLAY_SUPPORTED) QCOMPARE(typed_text('A', false, false, false).text.size(), 1);
         for (const quint32 key : {ENTER, TAB, ESC, F5, BACKSPACE}) QCOMPARE(typed_text(key, false, false, false).text, QString());
     }
 

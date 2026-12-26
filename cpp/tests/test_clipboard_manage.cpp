@@ -1163,12 +1163,12 @@ private slots:
         QVERIFY(dialog->file_list_view->isHidden());
         QVERIFY(dialog->file_path_input->isVisible());
         dialog->save_btn->click();
-        QCOMPARE(item_paths(*manager().get_item(*id)), QStringList{R"(C:\a\other.bas)"});
+        QCOMPARE(item_paths(*manager().get_item(*id)), QStringList{QDir::toNativeSeparators("C:/a/other.bas")});
 
         // One file needs no list.
         edit();
         QVERIFY(!dialog->file_list_view);
-        QCOMPARE(dialog->file_path_input->text(), QString(R"(C:\a\other.bas)"));
+        QCOMPARE(dialog->file_path_input->text(), QDir::toNativeSeparators("C:/a/other.bas"));
     }
 
     void dropZonesTakeFilesAndImages() {

@@ -1,3 +1,4 @@
+#include "core/constants.h"
 #include "core/native.h"
 #include "core/ui_scale.h"
 #include "gif/composer.h"
@@ -155,6 +156,12 @@ bool wait_until_written() {
 }
 
 QStringList temporary_files() { return QDir(QDir::tempPath()).entryList({QString("jietuba-gif-%1-*").arg(QCoreApplication::applicationPid())}, QDir::Files); }
+// How many of them a recording in use has: its file keeps a name only on Windows.
+#ifdef Q_OS_WIN
+constexpr int NAMED_FILES = 1;
+#else
+constexpr int NAMED_FILES = 0;
+#endif
 
 // The longest this thread went without coming back to its events.
 class Heartbeat {
@@ -593,7 +600,9 @@ private slots:
         QVERIFY2(clock.elapsed() < 1200, qPrintable(QString::number(clock.elapsed())));
         QCOMPARE(shown.first(), 0);
         QCOMPARE(shown.last(), 59);
-        QVERIFY2(shown.size() >= 12 && shown.size() < 45, qPrintable(QString::number(shown.size())));
+        // The timers of a program with no window in front run late on macOS, and fewer frames are in time.
+        const int fewest = ON_MAC ? 5 : 12;
+        QVERIFY2(shown.size() >= fewest && shown.size() < 45, qPrintable(QString::number(shown.size())));
         QVERIFY(std::is_sorted(shown.begin(), shown.end()));
     }
 
@@ -691,7 +700,7 @@ private slots:
         const auto free = qScopeGuard([] { Disk::get().set(false); });
         auto playback = std::make_unique<Playback>(spilled_store());
         QVERIFY(wait_until_written());
-        QCOMPARE(temporary_files().size(), 1);
+        QCOMPARE(temporary_files().size(), NAMED_FILES);
         Disk::get().set(true);
         emit playback->toolbar()->seek_requested(12);
         if (how.contains("playing") || how.contains("pause")) playback->button("播放")->click();
@@ -711,7 +720,7 @@ private slots:
         playback.reset();
         QVERIFY2(clock.elapsed() < SMOOTH_MS, qPrintable(QString::number(clock.elapsed())));
         QTest::qWait(50);
-        QCOMPARE(temporary_files().size(), 1);
+        QCOMPARE(temporary_files().size(), NAMED_FILES);
         Disk::get().set(false);
         QTRY_COMPARE(temporary_files().size(), 0);
     }
@@ -736,7 +745,8 @@ private slots:
         }
         Disk::get().set(false);
         QTRY_COMPARE(temporary_files().size(), 0);
-        QCOMPARE(Disk::get().read(&Disk::written), 1);
+        // Without a named file to see go, the write may still be on its way.
+        QTRY_COMPARE(Disk::get().read(&Disk::written), 1);
     }
 
     // The recording has to stop, and everything up to then can be played and saved.
