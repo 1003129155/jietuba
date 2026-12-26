@@ -588,7 +588,7 @@ private slots:
         QVERIFY(!drawn(low) && drawn(high));
         QVERIFY(config->get_recording_keys_at_top());
 
-        QSignalSpy closed(&playback, &PlaybackController::close_requested);
+        QSignalSpy closed(&playback, &PlaybackController::finished);
         emit toolbar->save_requested();
         QTRY_COMPARE_WITH_TIMEOUT(closed.count(), 1, 20000);
         playback.teardown();

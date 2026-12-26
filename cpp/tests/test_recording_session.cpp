@@ -227,6 +227,8 @@ private slots:
         QVERIFY(!f.session.making_file());
         f.session.reset();
         QCOMPARE(f.session.status().file, QString());
+        // Closing now must not throw the finished recording away.
+        QCOMPARE(f.session.file(), QString());
     }
 
     void aCaptureThatDoesNotComeBackIsReported() {
@@ -354,6 +356,7 @@ private slots:
         if (recording) emit f.mp4->started();
         QVERIFY(!f.session.close());
         QVERIFY(!f.session.close());
+        QCOMPARE(f.session.file(), QString("clip.mp4"));
         QCOMPARE(f.phase(), RecordingPhase::Stopping);
         QCOMPARE(f.mp4->stops, 1);
         QCOMPARE(f.closed.size(), 0);

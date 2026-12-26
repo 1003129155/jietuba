@@ -4,6 +4,7 @@
 #include "settings/tool_settings.h"
 #include <QDir>
 #include <QFileInfo>
+#include <QStandardPaths>
 
 namespace jietuba::save_locations {
 namespace {
@@ -80,6 +81,12 @@ QString direct_path(const Config &config, Kind kind, const QString &stem, const 
     const QString target = folder(config, kind);
     if (data_folder::folder_writable(target)) return first_free_path(target, stem, ext);
     log_warning(T("无法写入保存文件夹: {folder}", {{"folder", target}}), "Save");
+    return {};
+}
+
+QString waiting_path(const Config &config, Kind kind, const QString &stem, const QString &ext) {
+    for (const QString &target : {dialog_folder(config, kind), QStandardPaths::writableLocation(QStandardPaths::MoviesLocation), QDir::tempPath()})
+        if (data_folder::folder_writable(target)) return first_free_path(target, stem, ext);
     return {};
 }
 

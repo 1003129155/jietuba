@@ -5621,10 +5621,6 @@ This action cannot be undone.</source>
         <translation>複製到剪貼簿</translation>
     </message>
     <message>
-        <source>另存为</source>
-        <translation>另存為</translation>
-    </message>
-    <message>
         <source>关闭</source>
         <translation>關閉</translation>
     </message>
@@ -7256,6 +7252,22 @@ Make sure gifrecorder is installed correctly.</source>
     <message>
         <source>无法保存修改后的视频，原来的视频没有改动。</source>
         <translation>無法儲存修改後的影片，原來的影片沒有變更。</translation>
+    </message>
+    <message>
+        <source>不保留这段录像？</source>
+        <translation>不保留這段錄影？</translation>
+    </message>
+    <message>
+        <source>录像会移到回收站。</source>
+        <translation>錄影會移到資源回收筒。</translation>
+    </message>
+    <message>
+        <source>丢弃后无法找回。</source>
+        <translation>捨棄後無法找回。</translation>
+    </message>
+    <message>
+        <source>无法保存到所选位置，请换个位置再试。</source>
+        <translation>無法儲存到所選位置，請換個位置再試。</translation>
     </message>
     <message>
         <source>无法打开，请检查默认播放器或文件管理器。</source>

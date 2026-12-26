@@ -5448,7 +5448,6 @@ You can tweak more options in Settings anytime.</translation>
     <message><source>暂停</source><translation>Pause</translation></message>
     <message><source>重新录制</source><translation>Re-record</translation></message>
     <message><source>复制到剪贴板</source><translation>Copy to clipboard</translation></message>
-    <message><source>另存为</source><translation>Save as</translation></message>
     <message><source>关闭</source><translation>Close</translation></message>
     <message><source>显示鼠标光标</source><translation>Show mouse cursor</translation></message>
     <message><source>关闭声音</source><translation>Turn sound off</translation></message>
@@ -6762,6 +6761,22 @@ Make sure gifrecorder is installed correctly.</translation>
     <message>
         <source>无法保存修改后的视频，原来的视频没有改动。</source>
         <translation>The edited video could not be saved. The original video is unchanged.</translation>
+    </message>
+    <message>
+        <source>不保留这段录像？</source>
+        <translation>Discard this recording?</translation>
+    </message>
+    <message>
+        <source>录像会移到回收站。</source>
+        <translation>The recording will be moved to the Recycle Bin.</translation>
+    </message>
+    <message>
+        <source>丢弃后无法找回。</source>
+        <translation>It cannot be recovered afterwards.</translation>
+    </message>
+    <message>
+        <source>无法保存到所选位置，请换个位置再试。</source>
+        <translation>Could not save there. Please choose another location.</translation>
     </message>
     <message>
         <source>无法打开，请检查默认播放器或文件管理器。</source>

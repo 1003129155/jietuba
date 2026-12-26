@@ -4,6 +4,7 @@
 #include "gif/click_effects.h"
 #include "gif/cursor_tracker.h"
 #include "gif/playback_toolbar.h"
+#include "gif/recording_files.h"
 #include "settings/tool_settings.h"
 #include "gif/video_exporter.h"
 #include "gif/video_playback.h"
@@ -12,20 +13,25 @@
 #include "gif/worker_link.h"
 #include "video/player_worker.h"
 #include "ui/toast.h"
+#include "recycle_bin_stub.h"
 #include <QApplication>
 #include <QClipboard>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMenu>
 #include <QMimeData>
+#include <QProcess>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QScreen>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -35,6 +41,7 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <iostream>
+#include <stdexcept>
 
 using namespace jietuba;
 
@@ -140,18 +147,36 @@ int fake_worker(const std::string &how, const std::string &task) {
 
 CursorSample at(int ms, int x, int press = 0, int scroll = 0, bool visible = true) { return {ms, {x, 50, press, visible, scroll}}; }
 
+// The longest time in which nothing else got its turn.
+class Heartbeat {
+public:
+    Heartbeat() {
+        QObject::connect(&timer_, &QTimer::timeout, &timer_, [this] { beat(); });
+        clock_.start();
+        timer_.start(5);
+    }
+    qint64 longest() {
+        beat();
+        return longest_;
+    }
+private:
+    void beat() { longest_ = std::max(longest_, clock_.restart()); }
+    QTimer timer_;
+    QElapsedTimer clock_;
+    qint64 longest_ = 0;
+};
+
+// How long something hangs at least, and far above what drawing takes on a busy machine.
+constexpr int HANG_MS = 700, SMOOTH_MS = 500;
+
 // A recording in a folder of its own, played back as the recording window does it.
 struct Playback {
-    explicit Playback(std::vector<CursorSample> clicks = {}, QStringList worker = own_worker(), RecordedKeys keys = {})
-        : view({file(), 30, 1'000'000, false, std::move(clicks), std::move(keys)}, AREA, [this](QWidget *) { ++placed; }, nullptr, worker) {
+    explicit Playback(std::vector<CursorSample> clicks = {}, QStringList worker = own_worker(), RecordedKeys keys = {}, bool ask_where = false)
+        : view(*new VideoPlayback({file(), 30, 1'000'000, false, std::move(clicks), std::move(keys), ask_where}, AREA, [this](QWidget *) { ++placed; }, nullptr, worker)) {
         QFile::copy(RECORDING, file());
         QFile::setPermissions(file(), QFile::ReadOwner | QFile::WriteOwner);
-        // Nothing goes into the recycle bin of whoever runs the tests.
-        view.discard = [this](const QString &path) {
-            discarded << path;
-            return can_discard && QFile::rename(path, dir.filePath("discarded.mp4"));
-        };
     }
+    ~Playback() { delete alive.data(); }
     bool open() {
         view.open();
         return QTest::qWaitFor([this] { return opened.count() + failed.count() > 0; }, 20000) && !opened.isEmpty();
@@ -164,7 +189,6 @@ struct Playback {
             if (button->toolTip() == QString::fromUtf8(tip)) return button;
         return nullptr;
     }
-    bool can_save() const { return button("保存")->isEnabled(); }
     void choose_keys(const char *text) const {
         QTest::mouseClick(button("按键显示"), Qt::LeftButton);
         auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
@@ -172,18 +196,34 @@ struct Playback {
             if (action->text() == QString::fromUtf8(text)) action->trigger();
         menu->close();
     }
+    // The dialog that saving asks for the place with.
+    QFileDialog *place_dialog() const {
+        for (auto *dialog : toolbar()->findChildren<QFileDialog *>())
+            if (dialog->isVisible()) return dialog;
+        return nullptr;
+    }
+    bool pick(const QString &path) const {
+        button("保存")->click();
+        auto *dialog = place_dialog();
+        if (!dialog) return false;
+        dialog->selectFile(path);
+        static_cast<QDialog *>(dialog)->accept();
+        QCoreApplication::processEvents();
+        return true;
+    }
     // The task that the file was saved for, by the worker which keeps that.
     QJsonObject saved_task() const {
         QFile saved(file());
         return saved.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(saved.readAll()).object() : QJsonObject();
     }
     static inline const QRect AREA{100, 100, 328, 248};
+    RecycleBin bin;
     QTemporaryDir dir;
     int placed = 0;
-    bool can_discard = true;
-    QStringList discarded;
-    VideoPlayback view;
-    QSignalSpy opened{&view, &VideoPlayback::opened}, failed{&view, &VideoPlayback::failed}, closing{&view, &VideoPlayback::close_requested};
+    VideoPlayback &view;
+    QPointer<VideoPlayback> alive{&view};
+    QSignalSpy opened{&view, &VideoPlayback::opened}, failed{&view, &VideoPlayback::failed}, closing{&view, &VideoPlayback::close_requested},
+        finished{&view, &VideoPlayback::finished};
 };
 
 const RecordedKeys COPIED{true, {{500, 550, {"Ctrl", "C"}}}};
@@ -209,6 +249,21 @@ QDialog *visible_dialog() {
     }
     return nullptr;
 }
+
+QByteArray content_of(const QString &path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+class UrlCatcher : public QObject {
+    Q_OBJECT
+public:
+    UrlCatcher() { QDesktopServices::setUrlHandler("file", this, "open"); }
+    ~UrlCatcher() override { QDesktopServices::unsetUrlHandler("file"); }
+    QList<QUrl> urls;
+public slots:
+    void open(const QUrl &url) { urls << url; }
+};
 }
 
 class VideoPlaybackTests : public QObject {
@@ -442,8 +497,8 @@ private slots:
     }
 
     // Needs the real desktop: the picture is composed by the system.
-    // The toolbar starts out for the video as recorded; saving is offered only while something differs from it.
-    void savingIsOfferedOnceSomethingWasChanged() {
+    // Without a change the file is there already: saving is only the word that it stays.
+    void anUnchangedVideoIsSavedAtOnce() {
         Playback playback({at(100, 40, 1), at(110, 40)});
         QVERIFY(playback.open());
         auto *toolbar = playback.toolbar();
@@ -452,26 +507,23 @@ private slots:
         const auto [start, end] = toolbar->get_trim_range();
         QCOMPARE(start, 0);
         QVERIFY2(qAbs(end - 3000) < 100, qPrintable(QString::number(end)));
-        QVERIFY(!playback.can_save());
-        QVERIFY(playback.button("关闭声音")->isEnabled());
-
+        // Changed and changed back.
         playback.button("关闭声音")->click();
-        QVERIFY(playback.can_save());
         playback.button("打开声音")->click();
-        QVERIFY(!playback.can_save());
         auto *clicks = playback.button("显示点击效果");
         QVERIFY(clicks->isEnabled() && !clicks->isChecked());
         clicks->click();
-        QVERIFY(playback.can_save());
         clicks->click();
-        QVERIFY(!playback.can_save());
         emit toolbar->trim_changed(500, end);
-        QVERIFY(playback.can_save());
         emit toolbar->trim_changed(0, end);
-        QVERIFY(!playback.can_save());
-        // Saving without a change does nothing, however it is asked for.
-        emit toolbar->save_requested();
-        QVERIFY(!playback.view.exporting());
+        QVERIFY(visible_toast().isEmpty());
+        playback.button("保存")->click();
+        QCOMPARE(playback.finished.count(), 1);
+        QCOMPARE(playback.closing.count(), 0);
+        QCOMPARE(visible_toast(), QString("Saved: clip.mp4"));
+        QCOMPARE(playback.files(), QStringList{"clip.mp4"});
+        QCOMPARE(content_of(playback.file()), content_of(RECORDING));
+        QVERIFY(playback.bin.taken().isEmpty());
     }
 
     void whatTheRecordingLacksCannotBeSwitched() {
@@ -515,7 +567,7 @@ private slots:
         QVERIFY(!player->playing());
     }
 
-    // The new video takes the recording's name, and the recording goes where discard() puts it.
+    // The new video takes the recording's name, and the recording goes into the recycle bin.
     void savingTakesThePlaceOfTheRecording() {
         Playback playback({at(100, 40, 1), at(110, 40)});
         QVERIFY(playback.open());
@@ -528,51 +580,46 @@ private slots:
         QVERIFY(playback.button("取消保存")->isEnabled());
         emit playback.toolbar()->copy_requested();
         emit playback.toolbar()->rerecord();
-        QTRY_COMPARE_WITH_TIMEOUT(playback.closing.count(), 1, 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(playback.finished.count(), 1, 30000);
         // It is gone again after a moment.
         QCOMPARE(visible_toast(), QString("Saved: clip.mp4"));
-        QCOMPARE(playback.discarded, QStringList{playback.file()});
-        QCOMPARE(playback.files(), (QStringList{"clip.mp4", "discarded.mp4"}));
+        QTRY_COMPARE(playback.bin.taken(), QStringList{"clip_original.mp4"});
+        QCOMPARE(playback.files(), QStringList{"clip.mp4"});
         const auto length = length_of(playback.file());
         QVERIFY2(qAbs(length - SECOND) < SECOND / 10, qPrintable(QString::number(length)));
-        QCOMPARE(QFileInfo(playback.dir.filePath("discarded.mp4")).size(), QFileInfo(RECORDING).size());
+        QCOMPARE(content_of(playback.bin.path("clip_original.mp4")), content_of(RECORDING));
     }
 
-    // The recording on disk is without its keys, so it is saved with them unless they are switched off.
-    void aVideoWithKeysIsSavedWithThemOnClosing() {
-        Playback playback({at(100, 40, 1), at(110, 40)}, own_worker("--fake-worker=asked"), COPIED);
+    // The recording is without its keys, so saving has something to write unless they are switched off.
+    void theWholeVideoIsSavedWithItsKeys() {
+        Playback playback({}, own_worker(), COPIED);
         QVERIFY(playback.open());
-        QVERIFY(playback.can_save());
-        QVERIFY(playback.view.saves_on_close());
-        playback.choose_keys("不显示按键");
-        QVERIFY(!playback.can_save());
-        QVERIFY(!playback.view.saves_on_close());
-        playback.choose_keys("显示在下方");
-        QVERIFY(playback.view.saves_on_close());
-        // What was tried in the playback but not saved is dropped, as always.
-        emit playback.toolbar()->trim_changed(1000, 2000);
-        playback.button("关闭声音")->click();
-        playback.button("显示点击效果")->click();
+        playback.button("保存")->click();
+        QVERIFY(playback.view.exporting());
+        QTRY_COMPARE_WITH_TIMEOUT(playback.finished.count(), 1, 30000);
+        QTRY_COMPARE(playback.bin.taken(), QStringList{"clip_original.mp4"});
+        const auto length = length_of(playback.file());
+        QVERIFY2(qAbs(length - 3 * SECOND) < SECOND / 10, qPrintable(QString::number(length)));
+
+        Playback without({}, own_worker(), COPIED);
+        QVERIFY(without.open());
+        without.choose_keys("不显示按键");
+        without.button("保存")->click();
+        QCOMPARE(without.finished.count(), 1);
+    }
+
+    // Leaving writes nothing, not even the keys; what becomes of the recording is up to whoever shows this.
+    void closingSavesNothing() {
+        Playback playback({}, own_worker(), COPIED);
+        QVERIFY(playback.open());
         playback.button("关闭")->click();
         QCOMPARE(playback.closing.count(), 1);
-        // The window answers with this.
-        playback.view.save_to_close();
-        QVERIFY(playback.view.exporting());
-        QTRY_COMPARE_WITH_TIMEOUT(playback.closing.count(), 2, 20000);
-        QVERIFY(!playback.view.saves_on_close());
-        QCOMPARE(playback.discarded, QStringList{playback.file()});
-        const auto task = playback.saved_task();
-        QCOMPARE(task["start"].toInteger(), 0);
-        QVERIFY(qAbs(task["end"].toInteger() - 3 * SECOND) < SECOND / 10);
-        QCOMPARE(task["rate"].toDouble(), 1.0);
-        QVERIFY(task["audio"].toBool());
-        const auto marks = task["marks"].toArray();
-        QCOMPARE(marks[0][0].toInteger(), SECOND / 2);
-        for (const auto mark : marks) QVERIFY(mark[4].toInt() > 150);
+        QCOMPARE(playback.finished.count(), 0);
+        QVERIFY(!playback.view.exporting());
+        QCOMPARE(playback.files(), QStringList{"clip.mp4"});
     }
 
-    // Everything on the toolbar goes into a file saved by hand, and closing has nothing left to save.
-    void savingByHandKeepsKeysAndClicks() {
+    void savingKeepsKeysAndClicks() {
         get_tool_settings_manager()->set_recording_keys_at_top(true);
         const auto restore = qScopeGuard([] { get_tool_settings_manager()->set_recording_keys_at_top(false); });
         Playback playback({at(100, 40, 1), at(110, 40)}, own_worker("--fake-worker=asked"), COPIED);
@@ -580,8 +627,7 @@ private slots:
         playback.button("显示点击效果")->click();
         emit playback.toolbar()->trim_changed(0, 2000);
         playback.button("保存")->click();
-        QTRY_COMPARE_WITH_TIMEOUT(playback.closing.count(), 1, 20000);
-        QVERIFY(!playback.view.saves_on_close());
+        QTRY_COMPARE_WITH_TIMEOUT(playback.finished.count(), 1, 20000);
         const auto task = playback.saved_task();
         QCOMPARE(task["end"].toInteger(), 2 * SECOND);
         const auto marks = task["marks"].toArray();
@@ -595,63 +641,303 @@ private slots:
         QVERIFY(marks.last()[0].toInteger() >= SECOND / 2);
     }
 
-    // It is tried once: afterwards closing closes, with the recording as it was.
-    void closingIsNotHeldUpByASaveThatDoesNotWork_data() {
-        QTest::addColumn<QString>("worker");
-        QTest::newRow("cancelled") << "--fake-worker=endless";
-        QTest::newRow("failed") << "--fake-worker=full";
-    }
-    void closingIsNotHeldUpByASaveThatDoesNotWork() {
-        QFETCH(const QString, worker);
-        Playback playback({}, own_worker(qPrintable(worker)), COPIED);
-        QVERIFY(playback.open());
-        playback.view.save_to_close();
-        if (worker.endsWith("endless")) playback.button("取消保存")->click();
-        QTRY_VERIFY_WITH_TIMEOUT(!playback.view.exporting(), 10000);
-        if (auto *dialog = visible_dialog()) dialog->close();
-        QCOMPARE(playback.closing.count(), 0);
-        QCOMPARE(playback.files(), QStringList{"clip.mp4"});
-        QVERIFY(playback.can_save());
-        QVERIFY(!playback.view.saves_on_close());
-        // Choosing them again asks for them again.
-        playback.choose_keys("显示在下方");
-        QVERIFY(playback.view.saves_on_close());
-    }
-
-    void theWholeVideoIsSavedWithItsKeys() {
-        Playback playback({}, own_worker(), COPIED);
-        QVERIFY(playback.open());
-        playback.view.save_to_close();
-        QTRY_COMPARE_WITH_TIMEOUT(playback.closing.count(), 1, 30000);
-        QCOMPARE(playback.files(), (QStringList{"clip.mp4", "discarded.mp4"}));
-        const auto length = length_of(playback.file());
-        QVERIFY2(qAbs(length - 3 * SECOND) < SECOND / 10, qPrintable(QString::number(length)));
-    }
-
-    // Nothing is lost where the recording cannot be taken away, as on a drive without a recycle bin.
-    void aRecordingThatCannotBeDiscardedStays() {
+    // As on a network drive.
+    void withoutARecycleBinOnlyTheSavedVideoIsLeft() {
         Playback playback;
-        playback.can_discard = false;
+        playback.bin.full = true;
         QVERIFY(playback.open());
         playback.button("关闭声音")->click();
         playback.button("复制到剪贴板")->click();
         QVERIFY(playback.view.exporting());
-        QTRY_COMPARE_WITH_TIMEOUT(playback.closing.count(), 1, 30000);
-        QCOMPARE(playback.files(), (QStringList{"clip.mp4", "clip_1.mp4"}));
-        QCOMPARE(QFileInfo(playback.file()).size(), QFileInfo(RECORDING).size());
+        QTRY_COMPARE_WITH_TIMEOUT(playback.finished.count(), 1, 30000);
+        QTRY_COMPARE(playback.files(), QStringList{"clip.mp4"});
+        QVERIFY(content_of(playback.file()) != content_of(RECORDING));
         const auto urls = QApplication::clipboard()->mimeData()->urls();
         QCOMPARE(urls.size(), 1);
-        QCOMPARE(QFileInfo(urls.first().toLocalFile()).fileName(), QString("clip_1.mp4"));
+        QCOMPARE(QFileInfo(urls.first().toLocalFile()).fileName(), QString("clip.mp4"));
     }
 
-    void anUnchangedVideoIsCopiedAsItIs() {
+    void copyingAndOpeningTheFolderKeepTheVideo() {
+        Playback copied;
+        QVERIFY(copied.open());
+        copied.button("复制到剪贴板")->click();
+        QCOMPARE(copied.finished.count(), 1);
+        QCOMPARE(QFileInfo(QApplication::clipboard()->mimeData()->urls().value(0).toLocalFile()), QFileInfo(copied.file()));
+        QCOMPARE(copied.files(), QStringList{"clip.mp4"});
+
+        UrlCatcher catcher;
+        Playback shown({}, own_worker("--fake-worker=asked"), COPIED);
+        QVERIFY(shown.open());
+        shown.button("打开文件夹")->click();
+        QVERIFY(catcher.urls.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(shown.finished.count(), 1, 20000);
+        QCOMPARE(catcher.urls.size(), 1);
+        QCOMPARE(QFileInfo(catcher.urls.first().toLocalFile()), QFileInfo(shown.dir.path()));
+        QVERIFY(!shown.saved_task()["marks"].toArray().isEmpty());
+    }
+
+    // ── Thrown away ──
+
+    void aDroppedRecordingGoesIntoTheRecycleBin_data() {
+        QTest::addColumn<bool>("opened");
+        QTest::newRow("playing") << true;
+        QTest::newRow("still opening") << false;
+    }
+    void aDroppedRecordingGoesIntoTheRecycleBin() {
+        QFETCH(const bool, opened);
         Playback playback;
+        if (opened) {
+            QVERIFY(playback.open());
+            playback.button("播放")->click();
+        } else {
+            playback.view.open();
+        }
+        playback.view.drop();
+        QVERIFY(!playback.toolbar());
+        QTRY_VERIFY_WITH_TIMEOUT(!playback.alive, 10000);
+        QTRY_COMPARE(playback.bin.taken(), QStringList{"clip.mp4"});
+        QVERIFY(playback.files().isEmpty());
+        QCoreApplication::processEvents();
+        QVERIFY(!visible_dialog());
+    }
+
+    void whatTheRecycleBinRefusesIsDeleted_data() {
+        QTest::addColumn<bool>("in_use");
+        QTest::newRow("refused") << false;
+        QTest::newRow("used by another program") << true;
+    }
+    void whatTheRecycleBinRefusesIsDeleted() {
+        QFETCH(const bool, in_use);
+        RecycleBin bin;
+        bin.full = true;
+        QTemporaryDir dir;
+        QFile file(dir.filePath("clip.mp4"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        if (!in_use) file.close();
+        discard_recording(file.fileName());
+        QTRY_VERIFY(!background_tasks::busy());
+        QCoreApplication::processEvents();
+        QCOMPARE(file.exists(), in_use);
+        QVERIFY(!visible_dialog());
+    }
+
+    // Nobody waits for the recycle bin: not the window, not a click, not the file that was saved.
+    void theRecycleBinMayHang_data() {
+        QTest::addColumn<bool>("saving");
+        QTest::newRow("thrown away") << false;
+        QTest::newRow("saved again") << true;
+    }
+    void theRecycleBinMayHang() {
+        QFETCH(const bool, saving);
+        Playback playback({}, own_worker("--fake-worker=asked"), COPIED);
+        playback.bin.hangs = true;
         QVERIFY(playback.open());
-        playback.button("复制到剪贴板")->click();
-        QCOMPARE(playback.closing.count(), 1);
-        QVERIFY(!playback.view.exporting());
-        QCOMPARE(QFileInfo(QApplication::clipboard()->mimeData()->urls().value(0).toLocalFile()), QFileInfo(playback.file()));
+        Heartbeat heart;
+        if (saving) playback.button("保存")->click();
+        else playback.view.drop();
+        QTRY_VERIFY_WITH_TIMEOUT(playback.bin.called.available() == 1, 20000);
+        if (saving) {
+            QTRY_COMPARE(playback.finished.count(), 1);
+            QVERIFY(!playback.saved_task().isEmpty());
+        } else {
+            QTRY_VERIFY(!playback.alive);
+        }
+        QTest::qWait(HANG_MS);
+        QVERIFY(background_tasks::busy());
+        QVERIFY2(heart.longest() < SMOOTH_MS, qPrintable(QString::number(heart.longest())));
+        // The next recording is not held up either.
+        Playback next;
+        QVERIFY(next.open());
+        next.button("保存")->click();
+        QCOMPARE(next.finished.count(), 1);
+        playback.bin.resume.release();
+        QTRY_COMPARE(playback.bin.taken().size(), 1);
+    }
+
+    // The program ends while a recording is on its way into the recycle bin.
+    void leavingBeforeARecordingIsGoneIsNoCrash_data() {
+        QTest::addColumn<QString>("bin");
+        for (const char *bin : {"never", "late", "breaks late"}) QTest::newRow(bin) << bin;
+    }
+    void leavingBeforeARecordingIsGoneIsNoCrash() {
+        QFETCH(const QString, bin);
+        QTemporaryDir dir;
+        const QString file = dir.filePath("clip.mp4");
+        QVERIFY(QFile::copy(RECORDING, file));
+        QElapsedTimer clock;
+        clock.start();
+        QProcess program;
+        program.start(QCoreApplication::applicationFilePath(), {"--leaves-while-discarding", bin, file});
+        QVERIFY(program.waitForFinished(20000));
+        QCOMPARE(program.exitStatus(), QProcess::NormalExit);
+        QCOMPARE(program.exitCode(), 0);
+        QVERIFY2(clock.elapsed() < 10000, qPrintable(QString::number(clock.elapsed())));
+        // Whatever was not thrown away before that is still whole.
+        QVERIFY(!QFileInfo::exists(file) || content_of(file) == content_of(RECORDING));
+    }
+
+    // ── A place picked when saving ──
+
+    void savingAsksForThePlace() {
+        Playback playback({}, own_worker(), {}, true);
+        QVERIFY(playback.open());
+        // Given up, nothing has happened.
+        playback.button("保存")->click();
+        auto *dialog = playback.place_dialog();
+        QVERIFY(dialog);
+        QCOMPARE(QFileInfo(dialog->selectedFiles().value(0)).fileName(), QString("clip.mp4"));
+        dialog->reject();
+        QCoreApplication::processEvents();
+        QCOMPARE(playback.finished.count(), 0);
+        QVERIFY(playback.button("保存")->isEnabled());
+        // On the same drive it is only renamed. A missing ending is added.
+        QVERIFY(QDir(playback.dir.path()).mkdir("picked"));
+        QVERIFY(playback.pick(playback.dir.filePath("picked/mine")));
+        QTRY_COMPARE_WITH_TIMEOUT(playback.finished.count(), 1, 10000);
+        QTRY_COMPARE(visible_toast(), QString("Saved: mine.mp4"));
+        QVERIFY(playback.files().isEmpty());
+        QCOMPARE(content_of(playback.dir.filePath("picked/mine.mp4")), content_of(RECORDING));
+        QVERIFY(playback.bin.taken().isEmpty());
+        QCOMPARE(QFileInfo(get_tool_settings_manager()->get_recording_last_dir()), QFileInfo(playback.dir.filePath("picked")));
+    }
+
+    void theVideoMayStayWhereItIs() {
+        Playback playback({}, own_worker(), {}, true);
+        QVERIFY(playback.open());
+        QVERIFY(playback.pick(playback.file()));
+        QTRY_COMPARE(playback.finished.count(), 1);
         QCOMPARE(playback.files(), QStringList{"clip.mp4"});
+        QVERIFY(playback.bin.taken().isEmpty());
+        // The clipboard takes it from anywhere.
+        Playback copied({}, own_worker(), {}, true);
+        QVERIFY(copied.open());
+        copied.button("复制到剪贴板")->click();
+        QCOMPARE(copied.finished.count(), 1);
+    }
+
+    void anotherFileIsOnlyReplacedWhenToldTo() {
+        Playback playback({}, own_worker(), {}, true);
+        QVERIFY(playback.open());
+        const QString other = playback.dir.filePath("other.mp4");
+        QFile file(other);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("mine") == 4);
+        file.close();
+        answer_question(false);
+        QVERIFY(playback.pick(other));
+        QTRY_VERIFY(!QApplication::activeModalWidget());
+        QCOMPARE(content_of(other), QByteArray("mine"));
+        QCOMPARE(playback.finished.count(), 0);
+        answer_question(true);
+        // Where the recycle bin does not take the old one, it is gone all the same.
+        playback.bin.full = true;
+        QVERIFY(playback.pick(other));
+        QTRY_COMPARE_WITH_TIMEOUT(playback.finished.count(), 1, 10000);
+        QCOMPARE(content_of(other), content_of(RECORDING));
+        QTRY_COMPARE(playback.files(), QStringList{"other.mp4"});
+    }
+
+    void aChangedVideoIsWrittenToThePlacePicked() {
+        Playback playback({}, own_worker("--fake-worker=asked"), COPIED, true);
+        QVERIFY(playback.open());
+        QVERIFY(QDir(playback.dir.path()).mkdir("picked"));
+        QVERIFY(playback.pick(playback.dir.filePath("picked/mine.mp4")));
+        QTRY_COMPARE_WITH_TIMEOUT(playback.finished.count(), 1, 20000);
+        QCOMPARE(QDir(playback.dir.filePath("picked")).entryList(QDir::Files), QStringList{"mine.mp4"});
+        QVERIFY(content_of(playback.dir.filePath("picked/mine.mp4")).contains("marks"));
+        // The recording was only waiting there.
+        QTRY_COMPARE(playback.bin.taken(), QStringList{"clip.mp4"});
+        QVERIFY(playback.files().isEmpty());
+    }
+
+    void toAnotherDriveTheVideoIsCopied_data() {
+        QTest::addColumn<bool>("cancel");
+        QTest::newRow("copied") << false;
+        QTest::newRow("cancelled") << true;
+    }
+    void toAnotherDriveTheVideoIsCopied() {
+        QFETCH(const bool, cancel);
+        Playback playback({}, own_worker(), {}, true);
+        playback.view.same_drive = [](const QString &, const QString &) { return false; };
+        QVERIFY(playback.open());
+        QVERIFY(QDir(playback.dir.path()).mkdir("picked"));
+        const QDir picked(playback.dir.filePath("picked"));
+        QSignalSpy finished(&playback.view, &PlaybackController::finished);
+        playback.button("保存")->click();
+        auto *dialog = playback.place_dialog();
+        QVERIFY(dialog);
+        dialog->selectFile(picked.filePath("mine.mp4"));
+        static_cast<QDialog *>(dialog)->accept();
+        if (cancel) {
+            // Its slot runs from the queue; the click follows before the copy can report back.
+            QMetaObject::invokeMethod(&playback.view, [&playback] { playback.button("取消保存")->click(); }, Qt::QueuedConnection);
+        }
+        if (cancel) {
+            QTRY_VERIFY_WITH_TIMEOUT(playback.button("关闭"), 10000);
+            QVERIFY(!playback.view.exporting());
+            QCOMPARE(finished.count(), 0);
+            QVERIFY(picked.entryList(QDir::Files).isEmpty());
+            QCOMPARE(playback.files(), QStringList{"clip.mp4"});
+            QVERIFY(!visible_dialog());
+            return;
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 10000);
+        QCOMPARE(picked.entryList(QDir::Files), QStringList{"mine.mp4"});
+        QCOMPARE(content_of(picked.filePath("mine.mp4")), content_of(RECORDING));
+        QVERIFY(playback.files().isEmpty());
+        QVERIFY(playback.bin.taken().isEmpty());
+    }
+
+    void aPlaceThatCannotBeWrittenToIsRefused() {
+        Playback playback({}, own_worker(), {}, true);
+        QVERIFY(playback.open());
+        QFile file(playback.dir.filePath("file"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        playback.button("保存")->click();
+        auto *dialog = playback.place_dialog();
+        QVERIFY(dialog);
+        emit dialog->fileSelected(playback.dir.filePath("file/mine.mp4"));
+        dialog->reject();
+        QTRY_VERIFY(visible_dialog() && !qobject_cast<QFileDialog *>(visible_dialog()));
+        visible_dialog()->close();
+        QCOMPARE(playback.finished.count(), 0);
+        QVERIFY(playback.button("保存")->isEnabled());
+        QVERIFY(playback.files().contains("clip.mp4"));
+    }
+
+    void aCopyIsWholeOrNotThere() {
+        QTemporaryDir dir;
+        const QString to = dir.filePath("copy.mp4");
+        std::atomic_bool stop = false;
+        std::atomic<qint64> copied = 0;
+        QCOMPARE(copy_recording(RECORDING, to, stop, copied), CopyEnd::Done);
+        QCOMPARE(content_of(to), content_of(RECORDING));
+        QCOMPARE(copied.load(), QFileInfo(RECORDING).size());
+        // Never over another file.
+        QCOMPARE(copy_recording(RECORDING, to, stop, copied), CopyEnd::Failed);
+        QCOMPARE(content_of(to), content_of(RECORDING));
+        QCOMPARE(copy_recording(dir.filePath("missing.mp4"), dir.filePath("other.mp4"), stop, copied), CopyEnd::Failed);
+        stop = true;
+        QCOMPARE(copy_recording(RECORDING, dir.filePath("other.mp4"), stop, copied), CopyEnd::Stopped);
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList{"copy.mp4"});
+    }
+
+    // Another program that has the recording open does not cost the new video.
+    void aFileInUseKeepsItsName() {
+        RecycleBin bin;
+        QTemporaryDir dir;
+        const auto write = [&dir](const char *name) {
+            QFile file(dir.filePath(name));
+            return file.open(QIODevice::WriteOnly) && file.write(name) > 0;
+        };
+        QVERIFY(write("clip.mp4") && write("new.mp4"));
+        QFile in_use(dir.filePath("clip.mp4"));
+        QVERIFY(in_use.open(QIODevice::ReadOnly));
+        const auto put = put_recording(dir.filePath("new.mp4"), dir.filePath("clip.mp4"));
+        QCOMPARE(QFileInfo(put).fileName(), QString("clip_1.mp4"));
+        QCOMPARE(content_of(put), QByteArray("new.mp4"));
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files), (QStringList{"clip.mp4", "clip_1.mp4"}));
+        QVERIFY(on_same_drive(put, dir.filePath("clip.mp4")));
     }
 
     // Cancelling goes back to the playback; closing the window meanwhile waits for the end of it.
@@ -672,12 +958,16 @@ private slots:
         QVERIFY(playback.view.exporting());
         playback.button("取消保存")->click();
         QTRY_VERIFY_WITH_TIMEOUT(!playback.view.exporting(), 10000);
-        QCOMPARE(playback.closing.count(), closing ? 1 : 0);
+        QCOMPARE(playback.finished.count(), closing ? 1 : 0);
         QCOMPARE(playback.files(), QStringList{"clip.mp4"});
-        QVERIFY(playback.discarded.isEmpty());
+        QVERIFY(playback.bin.taken().isEmpty());
         if (closing) return;
-        QVERIFY(playback.can_save());
+        QVERIFY(playback.button("保存")->isEnabled());
         QVERIFY(playback.button("播放")->isEnabled());
+        // The second click of a double click must not throw the recording away.
+        playback.button("关闭")->click();
+        QCOMPARE(playback.closing.count(), 0);
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
         playback.button("关闭")->click();
         QCOMPARE(playback.closing.count(), 1);
     }
@@ -691,10 +981,10 @@ private slots:
         auto *dialog = visible_dialog();
         QVERIFY(dialog);
         dialog->close();
-        QCOMPARE(playback.closing.count(), 0);
+        QCOMPARE(playback.finished.count(), 0);
         QCOMPARE(playback.failed.count(), 0);
         QCOMPARE(playback.files(), QStringList{"clip.mp4"});
-        QVERIFY(playback.can_save());
+        QVERIFY(playback.button("保存")->isEnabled());
     }
 
     void aPlayerThatEndsTakesThePlaybackDown() {
@@ -722,9 +1012,9 @@ private slots:
         QVERIFY(signal_worker(".fail"));
         QTRY_COMPARE_WITH_TIMEOUT(released.count(), 1, 20000);
         QVERIFY(playback.view.exporting());
-        QVERIFY(playback.discarded.isEmpty());
+        QVERIFY(playback.bin.taken().isEmpty());
         QVERIFY(signal_worker(".go"));
-        QTRY_COMPARE_WITH_TIMEOUT(playback.closing.count(), 1, 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(playback.finished.count(), 1, 20000);
         QFile saved(playback.file());
         QVERIFY(saved.open(QIODevice::ReadOnly));
         QCOMPARE(saved.readAll(), QByteArray("half and half"));
@@ -924,10 +1214,29 @@ private slots:
     }
 };
 
+// A program that is left while it throws a recording away.
+int leave_while_discarding(int argc, char **argv) {
+    QApplication app(argc, argv);
+    const std::string bin = argv[2];
+    static QSemaphore called;
+    recycle_bin() = [bin](const QString &) -> bool {
+        called.release();
+        Sleep(bin == "never" ? INFINITE : 400);
+        if (bin == "breaks late") throw std::runtime_error("the recycle bin is broken");
+        return false;
+    };
+    discard_recording(QString::fromLocal8Bit(argv[3]));
+    called.acquire();
+    // As the application does when it quits.
+    background_tasks::wait_idle(0.2);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const std::string first = argc > 1 ? argv[1] : "";
     // One that only fails at exporting plays as it should.
     const bool half_real = (first == "--fake-worker=full" || first == "--fake-worker=endless" || first == "--fake-worker=asked") && argc > 2 && std::string(argv[2]) == "play";
+    if (first == "--leaves-while-discarding") return leave_while_discarding(argc, argv);
     if (first.starts_with("--fake-worker=") && !half_real) return fake_worker(first.substr(14), argc > 3 ? argv[3] : "");
     if (first == "--video-player-worker" || half_real) {
         std::vector<std::string> args;
@@ -938,6 +1247,8 @@ int main(int argc, char **argv) {
         }
         return video::player_main(args);
     }
+    // Qt's own file dialog can be driven from the test.
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc, argv);
     VideoPlaybackTests tests;
     return QTest::qExec(&tests, argc, argv);

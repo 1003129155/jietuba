@@ -5522,7 +5522,6 @@ This action cannot be undone.</source>
     <message><source>暂停</source><translation>일시정지</translation></message>
     <message><source>重新录制</source><translation>다시 녹화</translation></message>
     <message><source>复制到剪贴板</source><translation>클립보드에 복사</translation></message>
-    <message><source>另存为</source><translation>다른 이름으로 저장</translation></message>
     <message><source>关闭</source><translation>닫기</translation></message>
     <message><source>显示鼠标光标</source><translation>마우스 커서 표시</translation></message>
     <message><source>关闭声音</source><translation>소리 끄기</translation></message>
@@ -6832,6 +6831,22 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
     <message>
         <source>无法保存修改后的视频，原来的视频没有改动。</source>
         <translation>수정한 동영상을 저장하지 못했습니다. 원본 동영상은 변경되지 않았습니다.</translation>
+    </message>
+    <message>
+        <source>不保留这段录像？</source>
+        <translation>이 녹화를 버릴까요?</translation>
+    </message>
+    <message>
+        <source>录像会移到回收站。</source>
+        <translation>녹화 파일은 휴지통으로 이동합니다.</translation>
+    </message>
+    <message>
+        <source>丢弃后无法找回。</source>
+        <translation>버리면 되돌릴 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>无法保存到所选位置，请换个位置再试。</source>
+        <translation>선택한 위치에 저장할 수 없습니다. 다른 위치를 선택하세요.</translation>
     </message>
     <message>
         <source>无法打开，请检查默认播放器或文件管理器。</source>

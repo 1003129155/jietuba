@@ -64,7 +64,6 @@ void PlaybackController::show_layers(QWidget *picture, QWidget *mouse, PlaybackT
         connect(toolbar, &PlaybackToolbar::key_place_selected, this, [this](KeyPlace place) {
             if (place != KeyPlace::Hidden) get_tool_settings_manager()->set_recording_keys_at_top(place == KeyPlace::Top);
             show_keys(place);
-            keys_changed();
         });
     }
 
@@ -97,6 +96,21 @@ void PlaybackController::teardown() {
     mouse_ = picture_ = nullptr;
 }
 
+void PlaybackController::drop() {
+    teardown();
+    deleteLater();
+}
+
+void PlaybackController::close() {
+    if (exporting_) {
+        cancel_export();
+        return;
+    }
+    // The second click of a double click on "cancel" finds the same button closing again.
+    if (export_stopped_.isValid() && !export_stopped_.hasExpired(QApplication::doubleClickInterval())) return;
+    emit close_requested();
+}
+
 void PlaybackController::rerecord() {
     if (exporting_ || !playback_toolbar_) return;
     log_info(T("重新录制（回放控制器）"), "GIF");
@@ -110,8 +124,12 @@ void PlaybackController::begin_export() {
 
 void PlaybackController::end_export(bool done) {
     exporting_ = false;
-    if (done || close_after_export_) emit close_requested();
-    else if (playback_toolbar_) playback_toolbar_->set_saving(false);
+    if (done || close_after_export_) {
+        emit finished();
+        return;
+    }
+    export_stopped_.start();
+    if (playback_toolbar_) playback_toolbar_->set_saving(false);
 }
 
 void PlaybackController::copy_file(const QString &path, const QString &mime_type) {
@@ -131,9 +149,5 @@ void PlaybackController::copy_file(const QString &path, const QString &mime_type
     QApplication::clipboard()->setMimeData(mime);
 }
 
-void PlaybackController::tell_saved(const QString &path, const QRect &corner_area) {
-    const QString text = i18n_tr("Saved: %1", "Action").replace("%1", QFileInfo(path).fileName());
-    if (corner_area.isValid()) show_corner_toast(text, corner_area);
-    else show_toast(text);
-}
+void PlaybackController::tell_saved(const QString &path) { show_toast(i18n_tr("Saved: %1", "Action").replace("%1", QFileInfo(path).fileName())); }
 }

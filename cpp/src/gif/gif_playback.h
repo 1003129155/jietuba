@@ -1,7 +1,6 @@
 #pragma once
 #include "gif/gifrecorder.h"
 #include "gif/playback_controller.h"
-#include <QElapsedTimer>
 #include <QImage>
 #include <QPointer>
 #include <utility>
@@ -32,8 +31,7 @@ protected:
     void set_trim(int start, int end) override;
     void save() override;
     void copy() override;
-    // While saving, gives that up.
-    void close() override;
+    void cancel_export() override;
 private:
     void on_frame_ready(const QImage &image, int index);
     void update_playhead(int index);
@@ -48,8 +46,6 @@ private:
     QLabel *preview_label() const;
     PlaybackEngine *engine_ = nullptr;
     QPointer<ComposerProgressDialog> export_;
-    // Since saving was given up or failed.
-    QElapsedTimer export_stopped_;
     FrameRecorder *recorder_;
     gifrecorder::AnimationFormat format_ = gifrecorder::AnimationFormat::Gif;
 };

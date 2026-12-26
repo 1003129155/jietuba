@@ -74,7 +74,7 @@ public:
     static constexpr int BASE_BTN_H = 30;
     static constexpr int BASE_ICON = 22;
     static constexpr int BASE_HEIGHT = 76;
-    // What is played back: a GIF or WebP still to be written, or a video already on disk.
+    // What is played back: frames that become a GIF or WebP, or a video file.
     enum class Kind { Gif, Video };
     explicit PlaybackToolbar(Kind kind = Kind::Gif, QWidget *parent = nullptr);
     void set_toolbar_side(bool below);
@@ -98,9 +98,7 @@ public:
     // Adds the button for the pressed keys; without any it only says so. No key_place_selected().
     void set_keys(bool any, KeyPlace place);
     KeyPlace key_place() const { return key_place_; }
-    // A video is only saved again once something about it was changed.
-    void set_changed(bool changed);
-    // While a file is written nothing else can be done; saving a video can still be cancelled with the close button.
+    // While a file is written nothing else can be done but cancel that with the close button.
     void set_saving(bool saving);
     RangeSlider *slider() const { return slider_; }
 signals:
@@ -159,7 +157,6 @@ private:
     QPushButton *keys_btn_ = nullptr;
     QPushButton *folder_btn_ = nullptr;
     QPushButton *copy_btn_ = nullptr;
-    QPushButton *save_btn_ = nullptr;
     QPushButton *close_btn_ = nullptr;
     std::vector<std::pair<QPushButton *, QString>> button_svgs_;
     std::vector<QWidget *> separators_;

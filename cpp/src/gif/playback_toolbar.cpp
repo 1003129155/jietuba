@@ -272,10 +272,8 @@ void PlaybackToolbar::build_ui() {
     }
     copy_btn_ = add_button("copy.svg", tr_text("复制到剪贴板"));
     connect(copy_btn_, &QPushButton::clicked, this, &PlaybackToolbar::copy_requested);
-    // A GIF has yet to be written somewhere; a video is written over.
-    save_btn_ = kind_ == Kind::Gif ? add_button(QString::fromUtf8("下载.svg"), tr_text("另存为")) : add_button(QString::fromUtf8("保存.svg"), tr_text("保存"));
-    save_btn_->setEnabled(kind_ == Kind::Gif);
-    connect(save_btn_, &QPushButton::clicked, this, &PlaybackToolbar::save_requested);
+    auto *save_btn = add_button(QString::fromUtf8("保存.svg"), tr_text("保存"));
+    connect(save_btn, &QPushButton::clicked, this, &PlaybackToolbar::save_requested);
 
     close_btn_ = new QPushButton;
     set_button_icon(close_btn_, QString::fromUtf8("结束截图.svg"));
@@ -378,8 +376,6 @@ void PlaybackToolbar::show_keys_menu() {
     }
     popup_menu(menu, keys_btn_, below_);
 }
-
-void PlaybackToolbar::set_changed(bool changed) { save_btn_->setEnabled(changed); }
 
 void PlaybackToolbar::set_saving(bool saving) {
     slider_->setEnabled(!saving);

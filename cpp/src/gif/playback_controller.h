@@ -1,6 +1,7 @@
 #pragma once
 #include "gif/key_tracker.h"
 #include "gif/marks.h"
+#include <QElapsedTimer>
 #include <QObject>
 #include <QRect>
 #include <QString>
@@ -9,7 +10,7 @@
 class QWidget;
 
 // Playing back a finished recording over its area: the picture, the layers for the keys and the mouse above it and the toolbar.
-// It lasts until the recording is saved, closed or made again; GifPlayback and VideoPlayback know the material.
+// It lasts until the recording is saved or thrown away; GifPlayback and VideoPlayback know the material.
 namespace jietuba {
 class PlaybackToolbar;
 enum class KeyPlace;
@@ -25,18 +26,16 @@ public:
     // A file is being written, which closing waits for.
     bool exporting() const { return exporting_; }
     void close_after_export() { close_after_export_ = true; }
-    // The recording on disk is without the keys it is played with, and closing should put them in first.
-    virtual bool saves_on_close() const { return false; }
-    // Does that; close_requested() follows. Where it does not work the playback stays, and closing no longer saves.
-    virtual void save_to_close() {}
     // Takes everything off the screen.
     virtual void teardown();
-    // Names the file in a message by the cursor, or in the corner of corner_area.
-    static void tell_saved(const QString &path, const QRect &corner_area = {});
+    // The same, and throws the recording away. This deletes itself afterwards.
+    virtual void drop();
 signals:
-    // The user is done or the recording is saved: the whole window should close.
+    // The user leaves without having saved.
     void close_requested();
-    // The playback stays on the screen until it is torn down.
+    // The recording is saved, or closing was waiting for an export that has ended: the whole window should close.
+    void finished();
+    // The playback stays on the screen until it is torn down or dropped.
     void rerecord_requested();
 protected:
     // Makes layer a window of its own over the area.
@@ -44,15 +43,15 @@ protected:
     // For show_layers(): the keys of the recording, shown over area if any were asked for.
     void set_keys(RecordedKeys keys, const QRect &area);
     bool shows_keys() const { return keys_layer_ && !keys_layer_->marks().marks.empty(); }
-    // Another place was chosen for the keys, or none.
-    virtual void keys_changed() {}
     // Puts the layers and the toolbar on the screen; they belong to this from here on.
     void show_layers(QWidget *picture, QWidget *mouse, PlaybackToolbar *toolbar);
     void begin_export();
-    // Goes back to the playback, or closes when it is done or closing was asked for meanwhile.
+    // Goes back to the playback, or finishes when it is done or closing was asked for meanwhile.
     void end_export(bool done);
     // Puts the file on the clipboard, with its bytes as mime_type if one is given and it is not too large for that.
     static void copy_file(const QString &path, const QString &mime_type = {});
+    // Names the file in a message by the cursor.
+    static void tell_saved(const QString &path);
 
     // From the toolbar; positions are the slider's.
     virtual void toggle_play() = 0;
@@ -61,7 +60,8 @@ protected:
     virtual void set_trim(int start, int end) = 0;
     virtual void save() = 0;
     virtual void copy() = 0;
-    virtual void close() { emit close_requested(); }
+    // end_export() follows once that is done.
+    virtual void cancel_export() = 0;
 
     const QRect rect_;
     QWidget *picture_ = nullptr;
@@ -69,6 +69,8 @@ protected:
     MarkOverlay *keys_layer_ = nullptr;
     PlaybackToolbar *playback_toolbar_ = nullptr;
 private:
+    // While a file is being written, gives that up.
+    void close();
     void rerecord();
     void show_keys(KeyPlace place);
 
@@ -76,5 +78,7 @@ private:
     RepositionFn reposition_fn_;
     bool exporting_ = false;
     bool close_after_export_ = false;
+    // Since an export was given up or failed.
+    QElapsedTimer export_stopped_;
 };
 }

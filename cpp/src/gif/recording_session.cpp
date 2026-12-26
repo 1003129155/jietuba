@@ -72,6 +72,7 @@ void RecordingSession::enter_idle() {
     countdown_timer_.stop();
     status_.waiting = false;
     status_.file.clear();
+    file_.clear();
     set_phase(RecordingPhase::Idle);
     backend_->prepare();
 }

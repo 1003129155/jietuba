@@ -572,6 +572,8 @@ private slots:
             {RememberedQuestion::MANY_PINS, "PinWindow", "Pin Many Images", "Pin %1 images at once? So many windows may slow the computer down."},
             {RememberedQuestion::MANY_FILES, "PinWindow", "Open Many Files", "Open %1 files at once?"},
             {RememberedQuestion::DELETE_CLIPBOARD_ITEM, "ClipboardWindow", "Confirm Delete", "Are you sure you want to delete this item?"},
+            {RememberedQuestion::DISCARD_RECORDING, "GifRecordWindow", "不保留这段录像？", "录像会移到回收站。"},
+            {RememberedQuestion::DISCARD_RECORDING, "GifRecordWindow", "不保留这段录像？", "丢弃后无法找回。"},
         };
         QStringList problems;
         int measured = 0;
@@ -580,7 +582,7 @@ private slots:
                 get_dialog_scale().set_percent(percent);
                 QVERIFY(I18nManager::load_language(code));
                 for (const auto &question : questions) {
-                    const QString where = QString("%1 at %2%, %3").arg(code).arg(percent).arg(question.title);
+                    const QString where = QString("%1 at %2%, %3").arg(code).arg(percent).arg(QString::fromUtf8(question.title));
                     on_next_modal([&, where](QWidget *modal) {
                         auto *dialog = static_cast<StandardDialog *>(modal);
                         ++measured;
@@ -594,7 +596,7 @@ private slots:
                     confirm_unless_remembered(nullptr, question.id, i18n_tr(question.title, question.context), i18n_tr(question.message, question.context));
                 }
             }
-        QCOMPARE(measured, 72);
+        QCOMPARE(measured, 108);
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 

@@ -28,6 +28,8 @@ public:
     void open(const QString &path, VideoSurface *surface);
     void close();
     bool is_open() const { return duration_ > 0; }
+    // Closed, but released() is still to come.
+    bool letting_go() const { return link_.leaving() > 0; }
     QSize size() const { return size_; }
     qint64 duration() const { return duration_; }
     bool has_audio() const { return has_audio_; }

@@ -249,7 +249,7 @@ private slots:
             recorder.load_for_test(solid_store());
             GifPlayback playback(QRect(100, 100, W + 2, H + 2), &recorder, [](QWidget *) {});
             playback.start_playback();
-            QSignalSpy closed(&playback, &PlaybackController::close_requested);
+            QSignalSpy closed(&playback, &PlaybackController::finished);
             QTimer picker;
             QObject::connect(&picker, &QTimer::timeout, &picker, [&] {
                 auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
@@ -326,7 +326,7 @@ private slots:
                 static_cast<QDialog *>(dialog)->accept();
             });
             picker.start(20);
-            QSignalSpy closed(&playback, &PlaybackController::close_requested);
+            QSignalSpy closed(&playback, &PlaybackController::finished);
             if (copied) emit toolbar->copy_requested();
             else emit toolbar->save_requested();
             const bool done = !closed.isEmpty() || closed.wait(10000);
@@ -452,7 +452,7 @@ private slots:
         QCOMPARE(playback.cursor_overlay()->is_cursor_visible(), shown);
         QCOMPARE(config_->get_video_record_cursor(), recorded);
 
-        QSignalSpy closed(&playback, &PlaybackController::close_requested);
+        QSignalSpy closed(&playback, &PlaybackController::finished);
         emit playback.playback_toolbar()->save_requested();
         QVERIFY(!closed.isEmpty() || closed.wait(10000));
         playback.teardown();
@@ -853,9 +853,9 @@ private slots:
         Playback playback(spilled_store());
         QVERIFY(wait_until_written());
         Disk::get().set(true);
-        QSignalSpy closed(playback.view, &PlaybackController::close_requested);
+        QSignalSpy closed(playback.view, &PlaybackController::finished);
         Heartbeat heart;
-        playback.button("另存为")->click();
+        playback.button("保存")->click();
         QVERIFY(playback.view->exporting());
         QTRY_VERIFY(Disk::get().read(&Disk::held) >= 1);
         QVERIFY(!playback.button("播放")->isEnabled());
@@ -871,7 +871,7 @@ private slots:
             QCOMPARE(files.size(), 0);
             QVERIFY(closed.isEmpty() && playback.button("播放")->isEnabled() && playback.button("关闭"));
             // It can be saved after all.
-            playback.button("另存为")->click();
+            playback.button("保存")->click();
             QVERIFY(closed.wait(10000));
         } else {
             QCOMPARE(closed.size(), 1);
@@ -894,23 +894,25 @@ private slots:
         config_->set_recording_save_location("screenshot");
         Playback playback(spilled_store());
         QVERIFY(wait_until_written());
-        QSignalSpy closed(playback.view, &PlaybackController::close_requested);
+        QSignalSpy closed(playback.view, &PlaybackController::finished);
         Disk::get().set(true);
-        playback.button("另存为")->click();
+        playback.button("保存")->click();
         QTRY_VERIFY(Disk::get().read(&Disk::held) >= 1);
         playback.button("取消保存")->click();
         Disk::get().set(false);
         QTRY_VERIFY(!playback.view->exporting());
+        QSignalSpy asked(playback.view, &PlaybackController::close_requested);
         playback.button("关闭")->click();
-        QVERIFY(closed.isEmpty());
+        QVERIFY(asked.isEmpty());
         if (save) {
-            playback.button("另存为")->click();
+            playback.button("保存")->click();
             QVERIFY(closed.wait(10000));
             QCOMPARE(QDir(dir.path()).entryList(QDir::Files).size(), 1);
         } else {
             QTest::qWait(QApplication::doubleClickInterval() + 50);
             playback.button("关闭")->click();
-            QCOMPARE(closed.size(), 1);
+            QCOMPARE(asked.size(), 1);
+            QVERIFY(closed.isEmpty());
         }
     }
 
@@ -959,7 +961,7 @@ private slots:
             emit playback.toolbar()->seek_requested(SPILLED - 2);
             QTRY_VERIFY(way.startsWith("left") ? Disk::get().read(&Disk::held) >= 1 : !playback.shown.isEmpty());
             if (way == "saved" || way == "left while saving") {
-                QSignalSpy closed(playback.view, &PlaybackController::close_requested);
+                QSignalSpy closed(playback.view, &PlaybackController::finished);
                 emit playback.toolbar()->save_requested();
                 if (way == "left while saving") playback.view->close_after_export();
                 Disk::get().set(false);

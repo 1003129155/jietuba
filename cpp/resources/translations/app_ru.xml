@@ -5689,10 +5689,6 @@ This action cannot be undone.</source>
             <translation>В буфер обмена</translation>
         </message>
         <message>
-            <source>另存为</source>
-            <translation>Сохранить как</translation>
-        </message>
-        <message>
             <source>关闭</source>
             <translation>Закрыть</translation>
         </message>
@@ -7340,6 +7336,22 @@ Make sure gifrecorder is installed correctly.</source>
         <message>
             <source>无法保存修改后的视频，原来的视频没有改动。</source>
             <translation>Не удалось сохранить изменённое видео. Исходное видео не изменено.</translation>
+        </message>
+        <message>
+            <source>不保留这段录像？</source>
+            <translation>Не сохранять эту запись?</translation>
+        </message>
+        <message>
+            <source>录像会移到回收站。</source>
+            <translation>Запись будет перемещена в корзину.</translation>
+        </message>
+        <message>
+            <source>丢弃后无法找回。</source>
+            <translation>Восстановить её будет нельзя.</translation>
+        </message>
+        <message>
+            <source>无法保存到所选位置，请换个位置再试。</source>
+            <translation>Не удалось сохранить в выбранном месте. Выберите другое.</translation>
         </message>
         <message>
             <source>无法打开，请检查默认播放器或文件管理器。</source>

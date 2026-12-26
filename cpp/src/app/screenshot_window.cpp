@@ -773,22 +773,21 @@ void ScreenshotWindow::start_gif_record_mode() {
     const int real_width = static_cast<int>(selection_rect.width()), real_height = static_cast<int>(selection_rect.height());
     const QRect capture_rect(real_x, real_y, real_width, real_height);
     log_debug(T("GIF录制区域: x={x}, y={y}, w={w}, h={h}", {{"x", real_x}, {"y", real_y}, {"w", real_width}, {"h", real_height}}), "ScreenshotWindow");
-    const auto open = [capture_rect] {
-        auto *gif_win = new GifRecordWindow(capture_rect);
-        log_debug(T("GifRecordWindow已创建, overlay visible={visible}", {{"visible", gif_win->overlay_visible() ? QString("True") : QString("False")}}), "ScreenshotWindow");
-        // Held globally so it outlives the screenshot window; QPointer clears itself when it is destroyed.
-        active_gif_window() = gif_win;
-        log_info(T("GIF录制窗口已启动"), "ScreenshotWindow");
-    };
     // An older recording window is a singleton: closed first, or kept with its session while it is busy.
-    if (auto old_win = active_gif_window(); !old_win) {
-        open();
-    } else if (!old_win->writing_file()) {
-        connect(old_win, &GifRecordWindow::closed, qApp, open);
+    if (auto old_win = active_gif_window()) {
+        // Recording or muxing keeps the original session so two encoders never run at once.
+        if (old_win->video_busy()) {
+            cleanup_and_close();
+            return;
+        }
         old_win->close_all();
-        // Its video is being saved with the keys: the new recording waits for that.
-        if (active_gif_window() == old_win) old_win->close_all();
+        active_gif_window() = nullptr;
     }
+    auto *gif_win = new GifRecordWindow(capture_rect);
+    log_debug(T("GifRecordWindow已创建, overlay visible={visible}", {{"visible", gif_win->overlay_visible() ? QString("True") : QString("False")}}), "ScreenshotWindow");
+    // Held globally so it outlives the screenshot window; QPointer clears itself when it is destroyed.
+    active_gif_window() = gif_win;
+    log_info(T("GIF录制窗口已启动"), "ScreenshotWindow");
     cleanup_and_close();
 }
 

@@ -21,6 +21,9 @@ void remember_file(ToolSettingsManager &config, Kind kind, const QString &file_p
 // Where to save without asking: a free name in folder(). Empty when the file has to be asked for, either
 // by the settings or because the folder cannot be made or written to.
 QString direct_path(const ToolSettingsManager &config, Kind kind, const QString &stem, const QString &ext);
+// A free name for a file that is made before it is asked for: in dialog_folder, or in the videos or temporary folder where
+// that cannot be written to. Empty when none can.
+QString waiting_path(const ToolSettingsManager &config, Kind kind, const QString &stem, const QString &ext);
 // stem.ext in folder, or the first of stem_1.ext, stem_2.ext ... that does not exist yet.
 QString first_free_path(const QString &folder, const QString &stem, const QString &ext);
 }
