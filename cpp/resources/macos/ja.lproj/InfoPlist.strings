@@ -1,4 +1,3 @@
 NSScreenCaptureUsageDescription = "スクリーンショットと画面収録のために、画面を録画する権限が必要です。";
 NSLocalNetworkUsageDescription = "ローカルネットワーク上に設定した翻訳サービスやストレージに接続します。";
 NSMicrophoneUsageDescription = "画面収録で声も録音するために、マイクを使います。";
-NSCameraUsageDescription = "画面収録にあなたの映像を入れるために、カメラを使います。";

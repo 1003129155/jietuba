@@ -23,7 +23,6 @@ struct InputHubEvent {
     QString text;
     quint64 id = 0;
     int x = 0, y = 0, value = 0;
-    int code = -1;  // Key, its macOS key code
     bool flag = false;
     bool repeat = false;  // ClaimedKey auto-repeat
     quintptr hwnd = 0;
@@ -113,8 +112,7 @@ signals:
     void hotkey(const QString &name);  // the name given to bind_hotkey
     void captured(const QStringList &modifiers, int vk);  // a key taken while recording
     void wheel(const QString &watcher, int x, int y, int delta, bool horizontal);  // delta in WHEEL_DELTA multiples
-    // modifiers: held before a press; code: the macOS key code, -1 elsewhere
-    void key(const QString &watcher, int vk, bool pressed, const QStringList &modifiers, int code = -1);
+    void key(const QString &watcher, int vk, bool pressed, const QStringList &modifiers);  // modifiers: held before a press
     void claimed_key(const QString &watcher, int vk, bool pressed, const QStringList &modifiers, bool repeat);
     void mouse_button(const QString &watcher, const QString &button, bool pressed, int x, int y);  // left / middle / right / x1 / x2, physical pixels
     void mouse_captured(const QString &watcher, const QStringList &modifiers, const QString &button, bool pressed, int x, int y, quint64 timestamp);

@@ -39,7 +39,6 @@ private:
     // Until launched.
     QString camera_id_;
     WorkerLink worker_;
-    QString memory_name_;
     std::unique_ptr<QSharedMemory> memory_;
     QTimer timeout_;
     QSize size_{MAX_SIZE};

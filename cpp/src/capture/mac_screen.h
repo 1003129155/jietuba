@@ -26,9 +26,8 @@ struct ScreenWindow {
     int layer = 0;
 };
 // The windows on screen, top first, without the desktop. Above the ordinary windows: menus, panels, the menu bar,
-// its items and the Dock, without any that covers a whole display. Of this program's own there, only those
-// numbered in own are listed, whatever their size.
-std::vector<ScreenWindow> windows_on_screen(const std::vector<quint32> &own = {});
+// its items and the Dock, without this program's own and without any that covers a whole display.
+std::vector<ScreenWindow> windows_on_screen();
 
 // Calls woke on the GUI thread each time the displays wake, until the returned handle is dropped.
 std::shared_ptr<void> watch_screens_woke(std::function<void()> woke);

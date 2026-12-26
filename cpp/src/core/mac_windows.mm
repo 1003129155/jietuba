@@ -325,8 +325,6 @@ bool set_click_through(quintptr view, bool enabled) {
     return window != nil;
 }
 
-bool is_click_through(quintptr view) { return native_window(view).ignoresMouseEvents; }
-
 void raise_in_place(quintptr view) { [native_window(view) orderFrontRegardless]; }
 
 std::vector<quintptr> views_front_to_back() {
@@ -362,11 +360,6 @@ bool set_exclude_from_capture(quintptr view, bool exclude) {
     if (exclude) excluded.insert(static_cast<quint32>(window.windowNumber));
     else excluded.erase(static_cast<quint32>(window.windowNumber));
     return true;
-}
-
-quint32 window_number(quintptr view) {
-    NSWindow *window = native_window(view);
-    return window ? static_cast<quint32>(window.windowNumber) : 0;
 }
 
 std::vector<quint32> windows_excluded_from_capture() {

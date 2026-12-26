@@ -152,11 +152,10 @@ Event Event::wheel(std::string watcher, int32_t x, int32_t y, int32_t delta, boo
     return e;
 }
 
-Event Event::key(std::string watcher, uint32_t vk, bool pressed, Modifiers modifiers, int32_t code) {
+Event Event::key(std::string watcher, uint32_t vk, bool pressed, Modifiers modifiers) {
     Event e;
     e.kind = Kind::Key;
     e.modifiers = modifiers;
-    e.code = code;
     e.text = std::move(watcher);
     e.vk = vk;
     e.pressed = pressed;
@@ -203,7 +202,7 @@ Event Event::failure(std::string message) {
 
 bool Event::operator==(const Event &o) const {
     return kind == o.kind && id == o.id && x == o.x && y == o.y && button == o.button && text == o.text
-        && modifiers == o.modifiers && vk == o.vk && code == o.code && delta == o.delta && horizontal == o.horizontal
+        && modifiers == o.modifiers && vk == o.vk && delta == o.delta && horizontal == o.horizontal
         && pressed == o.pressed && repeat == o.repeat && hwnd == o.hwnd;
 }
 
@@ -238,12 +237,12 @@ bool Engine::on_key(const KeyInput &input, Platform &platform, Events &out) {
     // An injected Esc or modifier release must cancel and drain the same gesture. Recording
     // comes before the bound hotkeys, so a combination already bound is recorded instead of
     // triggering.
-    const bool suppress = !input.watched_only
-        && (gesture_key(input, platform, out) || capture_key(input, platform, out) || hotkey_key(input, platform, out) || claim_key(input, platform, out));
+    const bool suppress = gesture_key(input, platform, out) || capture_key(input, platform, out)
+        || hotkey_key(input, platform, out) || claim_key(input, platform, out);
     if (input.artificial) return suppress;
     for (const auto &[watcher, keys] : key_watchers_) {
         if (std::find(keys.begin(), keys.end(), input.vk) != keys.end())
-            out.push_back(Event::key(watcher, input.vk, input.pressed, input.pressed ? held_modifiers(platform, std::nullopt) : Modifiers(), input.code));
+            out.push_back(Event::key(watcher, input.vk, input.pressed, input.pressed ? held_modifiers(platform, std::nullopt) : Modifiers()));
     }
     return suppress;
 }

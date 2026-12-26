@@ -84,10 +84,6 @@ struct KeyInput {
     bool injected = false;
     // Pressed by nobody: sent by this program, or the Ctrl that Windows adds to AltGr. Key watchers do not hear it.
     bool artificial = false;
-    // Has no name as a hotkey: only key watchers hear it.
-    bool watched_only = false;
-    // The key's place on the keyboard as macOS numbers it; -1 elsewhere.
-    int32_t code = -1;
 };
 
 struct Event {
@@ -115,7 +111,6 @@ struct Event {
     std::string text;  // hotkey name, watcher name or failure message
     Modifiers modifiers;  // Captured, MouseCaptured, ClaimedKey, and Key for a press: those held before it
     uint32_t vk = 0;  // Captured, Key and ClaimedKey
-    int32_t code = -1;  // Key, as KeyInput::code
     int32_t delta = 0;  // Wheel
     bool horizontal = false;  // Wheel
     bool pressed = false;  // Key, ClaimedKey and MouseButton
@@ -128,7 +123,7 @@ struct Event {
     static Event hotkey(std::string name);
     static Event captured(Modifiers modifiers, uint32_t vk);
     static Event wheel(std::string watcher, int32_t x, int32_t y, int32_t delta, bool horizontal);
-    static Event key(std::string watcher, uint32_t vk, bool pressed, Modifiers modifiers = {}, int32_t code = -1);
+    static Event key(std::string watcher, uint32_t vk, bool pressed, Modifiers modifiers = {});
     static Event claimed_key(std::string watcher, uint32_t vk, bool pressed, Modifiers modifiers, bool repeat);
     static Event foreground(intptr_t hwnd);
     static Event mouse_button(std::string watcher, Button button, bool pressed, int32_t x, int32_t y);

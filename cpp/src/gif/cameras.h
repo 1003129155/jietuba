@@ -1,21 +1,21 @@
 #pragma once
 #include <QString>
-#include <functional>
 #include <vector>
-
-class QObject;
 
 // The cameras that can be shown while recording.
 namespace jietuba {
+#ifdef Q_OS_WIN
+constexpr bool CAMERA_SUPPORTED = true;
+#else
+constexpr bool CAMERA_SUPPORTED = false;
+#endif
+
 struct Camera {
     // Empty for none.
     QString id;
     QString name;
 };
 
-// The connected ones, without opening any; none when the system cannot list them.
+// The connected ones, without opening any; none when Windows cannot list them.
 std::vector<Camera> connected_cameras();
-// Calls settled once the user has been asked for the camera, at once where that is not needed; not if context goes first.
-// GUI thread.
-void ask_for_camera(QObject *context, std::function<void()> settled);
 }

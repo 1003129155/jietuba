@@ -34,8 +34,6 @@ void set_keeps_front(QWindow &window, bool takes_keys);
 void set_above_topmost(QWindow &window);
 bool set_topmost(quintptr view, bool topmost);
 bool set_click_through(quintptr view, bool enabled);
-// Whether the mouse goes through the view's window to what is below it.
-bool is_click_through(quintptr view);
 bool drop_shadow(quintptr view);
 void raise_in_place(quintptr view);
 // The program's windows on screen, by their views, the front one first.
@@ -44,8 +42,6 @@ std::vector<quintptr> views_front_to_back();
 // view is asked for each time, as showing can replace it.
 std::shared_ptr<void> watch_edge_resize(std::function<quintptr()> view, std::function<void()> resized);
 bool set_exclude_from_capture(quintptr view, bool exclude);
-// The number the system knows the view's window by; 0 without one.
-quint32 window_number(quintptr view);
 // The window numbers set_exclude_from_capture() holds excluded. Safe on any thread.
 std::vector<quint32> windows_excluded_from_capture();
 }

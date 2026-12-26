@@ -76,11 +76,6 @@
     <string>jietuba needs to record the screen to take screenshots and screen recordings.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>jietuba needs the microphone to record your voice in screen recordings.</string>
-    <key>NSCameraUsageDescription</key>
-    <string>jietuba needs the camera to show you in screen recordings.</string>
-    <!-- Lists an iPhone used as a camera as such. -->
-    <key>NSCameraUseContinuityCameraDeviceType</key>
-    <true/>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
 </dict>
