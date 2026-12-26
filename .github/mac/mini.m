@@ -45,6 +45,9 @@ int main(int argc, char **argv) { @autoreleasepool {
         note([NSString stringWithFormat:@"icon window %@ visible %d on screen %d shown %d", NSStringFromRect(window.frame), item.visible, window.screen != nil,
                                         (window.occlusionState & NSWindowOcclusionStateVisible) != 0]);
     });
+#ifdef FORGET
+    unsetenv("MallocLargeCache");
+#endif
     if ([task isEqual:@"opens"] && argc > 2) [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:@(argv[2])]];
     [app run];
     return 0;

@@ -6,21 +6,22 @@ permissions:
   contents: read
 jobs:
   mini:
-    name: trimmini (${{ matrix.os }})
+    name: trimmini2 ${{ matrix.part }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, xcode-27]
-    timeout-minutes: 14
+        os: [xcode-27]
+        part: [icons, login, window]
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Run
-        timeout-minutes: 11
-        run: bash .github/mac/run.sh
+        timeout-minutes: 7
+        run: bash .github/mac/${{ matrix.part }}.sh
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: trimmini-${{ matrix.os }}
+          name: trimmini2-${{ matrix.part }}
           path: shots
           if-no-files-found: ignore
