@@ -5586,6 +5586,22 @@ This action cannot be undone.</source>
         <translation>管理员程序里的按键录不到</translation>
     </message>
     <message>
+        <source>有程序在使用安全输入，按键录不到</source>
+        <translation>有程序在使用安全输入，按键录不到</translation>
+    </message>
+    <message>
+        <source>输入密码时，系统不让其他程序看到按键</source>
+        <translation>输入密码时，系统不让其他程序看到按键</translation>
+    </message>
+    <message>
+        <source>没有辅助功能权限，按键录不到</source>
+        <translation>没有辅助功能权限，按键录不到</translation>
+    </message>
+    <message>
+        <source>录完到系统设置的「隐私与安全性 &gt; 辅助功能」里打开 jietuba</source>
+        <translation>录完到系统设置的「隐私与安全性 &gt; 辅助功能」里打开 jietuba</translation>
+    </message>
+    <message>
         <source>录完以管理员身份重新打开本程序，就能录到</source>
         <translation>录完以管理员身份重新打开本程序，就能录到</translation>
     </message>
@@ -7127,6 +7143,10 @@ Make sure gifrecorder is installed correctly.</source>
     <message>
         <source>macOS 不允许 jietuba 使用麦克风。请在系统设置里打开「隐私与安全性 &gt; 麦克风」，打开 jietuba 的开关后重试。</source>
         <translation>macOS 不允许 jietuba 使用麦克风。请在系统设置里打开「隐私与安全性 &gt; 麦克风」，打开 jietuba 的开关后重试。</translation>
+    </message>
+    <message>
+        <source>macOS 不允许 jietuba 使用摄像头。请在系统设置里打开「隐私与安全性 &gt; 摄像头」，打开 jietuba 的开关后重试。</source>
+        <translation>macOS 不允许 jietuba 使用摄像头。请在系统设置里打开「隐私与安全性 &gt; 摄像头」，打开 jietuba 的开关后重试。</translation>
     </message>
     <message>
         <source>麦克风正被其他程序独占，请关闭那个程序后重试。</source>
@@ -9413,8 +9433,8 @@ Replace it?</source>
         <translation>截图吧需要它来截图和录屏。</translation>
     </message>
     <message>
-        <source>jietuba needs it for mouse shortcuts, to scroll pages and to paste into other programs.</source>
-        <translation>截图吧需要它来响应鼠标手势、自动滚动页面、向其他程序粘贴。</translation>
+        <source>jietuba needs it for mouse shortcuts, to show pressed keys in recordings, to scroll pages and to paste into other programs.</source>
+        <translation>截图吧需要它来响应鼠标手势、录屏时显示按键、自动滚动页面、向其他程序粘贴。</translation>
     </message>
     <message>
         <source>%1 Permission Needed</source>

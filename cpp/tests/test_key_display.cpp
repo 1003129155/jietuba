@@ -32,9 +32,10 @@ constexpr quint32 BACKSPACE = 0x08, TAB = 0x09, ENTER = 0x0D, CAPS = 0x14, ESC =
 struct Keyboard {
     explicit Keyboard(KeyDisplay wanted) {
         tracker.reset(wanted);
+        tracker.mac = false;
         tracker.own_window_in_front = [this] { return own_window; };
         // Letters, with @ on AltGr+Q and a dead ^.
-        tracker.typed = [](quint32 vk, bool shift, bool alt_gr, bool caps) -> TypedText {
+        tracker.typed = [](quint32 vk, bool shift, bool alt_gr, bool caps, int) -> TypedText {
             if (alt_gr) return {vk == 'Q' ? "@" : ""};
             if (vk == SPACE) return {" "};
             if (vk == DEAD) return {"^", true};
@@ -393,8 +394,48 @@ private slots:
         // Volume up, and what an input method sends instead of the key.
         QCOMPARE(key_label(0xAF), QString());
         QCOMPARE(key_label(0xE5), QString());
-        if (KEY_DISPLAY_SUPPORTED) QCOMPARE(typed_text('A', false, false, false).text.size(), 1);
+        QCOMPARE(typed_text('A', false, false, false, 0).text.size(), 1);
         for (const quint32 key : {ENTER, TAB, ESC, F5, BACKSPACE}) QCOMPARE(typed_text(key, false, false, false).text, QString());
+        // As in the menus of a Mac.
+        const auto on_mac = [](quint32 vk) { return key_label(vk, -1, false, true); };
+        QCOMPARE(QStringList({on_mac(ENTER), on_mac(TAB), on_mac(BACKSPACE), on_mac(ESC), on_mac(SPACE), on_mac(RIGHT), on_mac('S')}).join(' '),
+                 QString::fromUtf8("\u21A9 \u21E5 \u232B Esc Space \u2192 S"));
+    }
+
+    // Command, Control and Option come as ctrl, win and alt.
+    void macShortcutsAreNamedByTheirSignsAndOptionTypes() {
+        Keyboard keyboard(KeyDisplay::Shortcuts);
+        keyboard.tracker.mac = true;
+        const auto press = [&](int time, quint32 vk, const QStringList &held) {
+            keyboard.tracker.add(time, vk, true, held);
+            keyboard.tracker.add(time + 50, vk, false, {});
+        };
+        press(1000, 'C', {"ctrl"});
+        press(1100, 'S', {"win", "ctrl", "alt", "shift"});
+        press(1200, RIGHT, {"alt"});
+        press(1300, 'Q', {"alt"});
+        // Held down, with a long delay before it repeats.
+        keyboard.tracker.add(2000, 'Z', true, {"ctrl"});
+        keyboard.tracker.add(3800, 'Z', true, {"ctrl"});
+        keyboard.tracker.add(3900, 'Z', false, {});
+        QCOMPARE(keyboard.taken(), QStringList({QString::fromUtf8("1000-1050 ⌘+C"), QString::fromUtf8("1100-1150 ⌃+⌥+⇧+⌘+S"), QString::fromUtf8("1200-1250 ⌥+→"),
+                                                QString::fromUtf8("2000-3900 ⌘+Z")}));
+
+        // The right Option leaves a Command held with it alone.
+        Keyboard all(KeyDisplay::All);
+        all.tracker.mac = true;
+        all.tracker.add(1000, ALT_GR, true, {});
+        all.tracker.add(1500, 'Q', true, {"alt"});
+        all.tracker.add(1550, 'Q', false, {});
+        all.tracker.add(2000, CTRL, true, {"alt"});
+        all.tracker.add(2100, 'Q', true, {"alt", "ctrl"});
+        all.tracker.add(2150, 'Q', false, {});
+        QCOMPARE(all.taken(), QStringList({"1500-1500 \"@\"", QString::fromUtf8("2100-2150 ⌥+⌘+Q")}));
+        // Keys typed into this program are left out, whatever is held.
+        all.own_window = true;
+        all.tracker.add(3000, 'Q', true, {"ctrl"});
+        all.tracker.add(3100, 'Q', true, {"alt"});
+        QCOMPARE(all.taken().size(), 2);
     }
 
     // ── What is shown of them ──

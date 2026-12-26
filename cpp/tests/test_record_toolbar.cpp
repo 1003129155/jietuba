@@ -1,5 +1,6 @@
 #include "core/constants.h"
 #include "core/elevation.h"
+#include "core/permissions.h"
 #include "core/i18n.h"
 #include "gif/key_tracker.h"
 #include "gif/record_toolbar.h"
@@ -76,6 +77,10 @@ struct Fixture {
     Failed failed;
 };
 
+void allow(bool allowed) {
+    permissions::set_allowed_for_test([allowed](permissions::Kind) { return allowed; });
+}
+
 Toast *notice() {
     for (auto *window : QApplication::topLevelWidgets())
         if (auto *toast = qobject_cast<Toast *>(window); toast && toast->isVisible()) return toast;
@@ -86,6 +91,9 @@ Toast *notice() {
 class RecordToolbarTest : public QObject {
     Q_OBJECT
 private slots:
+    // Choosing the keys would ask a Mac's user for a permission.
+    void initTestCase() { allow(true); }
+
     void init() { I18nManager::load_language("zh"); }
 
     // Off until one is chosen; a choice is tried at once and remembered.
@@ -381,7 +389,7 @@ private slots:
             test.toolbar->tell_admin_in_front();
             std::unique_ptr<Toast> shown(notice());
             QVERIFY(shown);
-            QVERIFY(shown->label->text().startsWith(u("管理员程序里的按键录不到\n")));
+            QVERIFY(shown->label->text().startsWith(u(ON_MAC ? "有程序在使用安全输入，按键录不到\n" : "管理员程序里的按键录不到\n")));
             QVERIFY(below ? shown->y() > test.toolbar->geometry().bottom() : shown->geometry().bottom() < test.toolbar->y());
             shown.reset();
             // At the edge of the screen it takes the other side.
@@ -394,9 +402,24 @@ private slots:
 
     // The setting is only there for an account that can elevate.
     void theNoticeAboutAdministratorProgramsTellsWhatHelps() {
-        const auto restore = qScopeGuard([] { elevation::set_environment_for_test({}, {}, {}); });
+        const auto restore = qScopeGuard([] {
+            elevation::set_environment_for_test({}, {}, {});
+            allow(true);
+        });
         Fixture test;
         test.record(RecordingPhase::Recording);
+        if (ON_MAC) {
+            const std::pair<bool, const char *> states[] = {{true, "有程序在使用安全输入，按键录不到\n输入密码时，系统不让其他程序看到按键"},
+                                                            {false, "没有辅助功能权限，按键录不到\n录完到系统设置的「隐私与安全性 > 辅助功能」里打开 jietuba"}};
+            for (const auto &[allowed, text] : states) {
+                allow(allowed);
+                test.toolbar->tell_admin_in_front();
+                const std::unique_ptr<Toast> shown(notice());
+                QVERIFY(shown);
+                QCOMPARE(shown->label->text(), u(text));
+            }
+            return;
+        }
         const std::pair<QString, const char *> cases[] = {{elevation::CAN_ELEVATE, "录完可到设置里开启「开机自启」下的「以管理员身份运行」"}, {elevation::STANDARD, "录完以管理员身份重新打开本程序，就能录到"}};
         for (const auto &[state, help] : cases) {
             elevation::set_environment_for_test({}, state, {});
@@ -412,6 +435,7 @@ private slots:
         const auto restore = qScopeGuard([] {
             I18nManager::load_language("zh");
             elevation::set_environment_for_test({}, {}, {});
+            allow(true);
         });
         for (const char *language : {"zh", "zh_TW", "en", "ja", "ko", "ru"}) {
             I18nManager::load_language(language);
@@ -419,6 +443,7 @@ private slots:
             test.record(RecordingPhase::Recording);
             for (const auto &state : {elevation::CAN_ELEVATE, elevation::STANDARD}) {
                 elevation::set_environment_for_test({}, state, {});
+                allow(state == elevation::STANDARD);
                 test.toolbar->tell_admin_in_front();
                 const std::unique_ptr<Toast> shown(notice());
                 QVERIFY(shown && !shown->label->text().contains('{'));

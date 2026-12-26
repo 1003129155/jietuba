@@ -5594,6 +5594,22 @@ This action cannot be undone.</source>
         <translation>관리자 권한 프로그램의 키는 기록할 수 없습니다</translation>
     </message>
     <message>
+        <source>有程序在使用安全输入，按键录不到</source>
+        <translation>보안 입력을 사용하는 프로그램이 있어 키를 기록할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>输入密码时，系统不让其他程序看到按键</source>
+        <translation>암호를 입력하는 동안에는 다른 프로그램이 키를 볼 수 없습니다</translation>
+    </message>
+    <message>
+        <source>没有辅助功能权限，按键录不到</source>
+        <translation>손쉬운 사용 권한이 없어 키를 기록할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>录完到系统设置的「隐私与安全性 &gt; 辅助功能」里打开 jietuba</source>
+        <translation>녹화가 끝난 뒤 시스템 설정의 ‘개인정보 보호 및 보안 &gt; 손쉬운 사용’에서 jietuba를 켜세요</translation>
+    </message>
+    <message>
         <source>录完以管理员身份重新打开本程序，就能录到</source>
         <translation>녹화가 끝난 뒤 이 프로그램을 관리자 권한으로 다시 열면 기록됩니다</translation>
     </message>
@@ -7129,6 +7145,10 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
     <message>
         <source>macOS 不允许 jietuba 使用麦克风。请在系统设置里打开「隐私与安全性 &gt; 麦克风」，打开 jietuba 的开关后重试。</source>
         <translation>macOS에서 jietuba의 마이크 사용을 허용하지 않았습니다. 시스템 설정의 ‘개인정보 보호 및 보안 &gt; 마이크’에서 jietuba를 켠 후 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>macOS 不允许 jietuba 使用摄像头。请在系统设置里打开「隐私与安全性 &gt; 摄像头」，打开 jietuba 的开关后重试。</source>
+        <translation>macOS에서 jietuba의 카메라 사용을 허용하지 않았습니다. 시스템 설정의 ‘개인정보 보호 및 보안 &gt; 카메라’에서 jietuba를 켠 후 다시 시도하세요.</translation>
     </message>
     <message>
         <source>麦克风正被其他程序独占，请关闭那个程序后重试。</source>
@@ -9415,8 +9435,8 @@ Replace it?</source>
         <translation>jietuba가 스크린샷과 화면 녹화에 사용합니다.</translation>
     </message>
     <message>
-        <source>jietuba needs it for mouse shortcuts, to scroll pages and to paste into other programs.</source>
-        <translation>jietuba가 마우스 제스처, 페이지 자동 스크롤, 다른 프로그램에 붙여넣기에 사용합니다.</translation>
+        <source>jietuba needs it for mouse shortcuts, to show pressed keys in recordings, to scroll pages and to paste into other programs.</source>
+        <translation>jietuba가 마우스 제스처, 녹화 중 키 표시, 페이지 자동 스크롤, 다른 프로그램에 붙여넣기에 사용합니다.</translation>
     </message>
     <message>
         <source>%1 Permission Needed</source>
