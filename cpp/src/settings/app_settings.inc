@@ -129,7 +129,7 @@ SETTING(mouse_pin_multi_select, "app/mouse_pin_multi_select", QString, "ctrl+lef
 SETTING(mouse_pin_copy_text, "app/mouse_pin_copy_text", QString, "", Import, Gen, Gen)
 SETTING(mouse_clipboard_paste, "app/mouse_clipboard_paste", QString, "left", Import, Gen, Gen)
 SETTING(mouse_clipboard_pin, "app/mouse_clipboard_pin", QString, "middle", Import, Gen, Gen)
-SETTING(mouse_clipboard_quick_edit, "app/mouse_clipboard_quick_edit", QString, "middle", Import, Gen, Gen)
+SETTING(mouse_clipboard_quick_edit, "app/mouse_clipboard_quick_edit", QString, "", Import, Gen, Gen)
 SETTING(mouse_clipboard_menu, "app/mouse_clipboard_menu", QString, "right", Import, Gen, Gen)
 SETTING_AS(cross_tool_selection_enabled, cross_tool_selection, "app/cross_tool_selection", bool, true, Import, Gen, Gen)
 SETTING_AS(text_always_on_top_enabled, text_always_on_top, "app/text_always_on_top", bool, true, Import, Gen, Gen)

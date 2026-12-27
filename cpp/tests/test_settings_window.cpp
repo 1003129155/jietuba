@@ -1492,6 +1492,17 @@ private slots:
         QVERIFY(!config_->get_clipboard_close_on_click_outside());
     }
 
+    // Middle click pins text too, so quick edit is left without a gesture, as in a new installation.
+    void theMousePageResetsToTheGesturesOfANewInstallation() {
+        config_->set_app_setting("mouse_pin_close", "middle");
+        SettingsDialog dialog(config_, config_->get_hotkey());
+        dialog.on_nav_changed(10, "mouse");
+        reset_page(dialog);
+        QCOMPARE(get_pin_mouse_binding(config_, "close"), QString());
+        QCOMPARE(get_clipboard_mouse_binding(config_, "pin"), QString("middle"));
+        QCOMPARE(get_clipboard_mouse_binding(config_, "quick_edit"), QString());
+    }
+
     // No page has a control for these; imported ones are written each to its own key.
     void importedSettingsWithoutAControlAreSaved() {
         const auto restore = qScopeGuard([this] {

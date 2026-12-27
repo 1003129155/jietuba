@@ -32,10 +32,10 @@ QRectF rectangle(const QJsonValue &v) {
 // Control+Option there.
 const QHash<QString, const char *> HOTKEY_DEFAULTS_SINCE_222 = {
     {"clipboard_hotkey_3", ""}, {"hotkey", "alt+win+1"}, {"clipboard_hotkey", "alt+win+3"}, {"pin_clipboard_hotkey", "alt+win+2"}, {"translation_hotkey", "alt+win+4"},
-    {"quick_capture_pin", "alt+win+dragleft"}};
+    {"quick_capture_pin", "alt+win+dragleft"}, {"mouse_clipboard_quick_edit", ""}};
 #else
 const QHash<QString, const char *> HOTKEY_DEFAULTS_SINCE_222 = {
-    {"clipboard_hotkey", "ctrl+3"}, {"pin_clipboard_hotkey", "ctrl+2"}, {"translation_hotkey", "ctrl+4"}};
+    {"clipboard_hotkey", "ctrl+3"}, {"pin_clipboard_hotkey", "ctrl+2"}, {"translation_hotkey", "ctrl+4"}, {"mouse_clipboard_quick_edit", ""}};
 #endif
 // Defaults C++ changed in 2.2.5: the settings window is built when first opened.
 #ifdef Q_OS_MACOS
