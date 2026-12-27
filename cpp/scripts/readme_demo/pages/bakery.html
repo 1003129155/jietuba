@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="desktop.css">
+<style>
+  /* scene_translate.cpp knows where the window and the second paragraph are. */
+  body { font-family: "Yu Gothic UI", "Meiryo", sans-serif; }
+  .main { left: 36px; top: 40px; width: 530px; height: 500px; background: #fffdf8; }
+  .main .bar b { background: #ea8a3a; }
+  .main .bar h1 { font-family: "Segoe UI"; }
+  h2 { position: absolute; left: 34px; top: 68px; font-size: 30px; }
+  p { position: absolute; left: 34px; width: 462px; font-size: 21px; line-height: 36px; color: #3a3428; }
+  .art { position: absolute; left: 34px; top: 398px; width: 462px; height: 78px; border-radius: 8px; overflow: hidden; }
+</style></head>
+<body>
+  <div class="win main"><div class="bar" data-controls><b></b><h1>Blog</h1></div>
+    <h2>港のパン屋</h2>
+    <p style="top:126px">毎朝五時に窯へ火を入れ、六時半に最初のパンが焼き上がります。</p>
+    <p style="top:216px">人気のくるみパンは午前中に売り切れることが多いので、早めにお越しください。</p>
+    <p style="top:306px">雨の日は、温かいスープを一杯サービスしています。</p>
+    <svg class="art" viewBox="0 0 462 78"><rect width="462" height="78" fill="#fbe7c6"/><g fill="#d98e44" stroke="#a9642a" stroke-width="3"><ellipse cx="80" cy="46" rx="48" ry="23"/><ellipse cx="205" cy="46" rx="58" ry="21"/><path d="M308 60q-14-34 18-40q30-8 44 14q18 0 14 26z"/><circle cx="420" cy="44" r="23"/></g>
+      <path d="M56 34l10 22M78 28l10 26M100 32l8 20M172 32l8 24M198 28l8 28M226 30l8 26M330 30q14 8 12 26" stroke="#fbe7c6" stroke-width="4" stroke-linecap="round" fill="none"/></svg>
+  </div>
+  <script src="wall.js"></script>
+</body></html>

@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="desktop.css">
+<style>
+  /* scene_scan.cpp knows where the window is. */
+  .main { left: 110px; top: 66px; width: 620px; height: 440px; background: #fffaf0; }
+  .main .bar b { background: #d97706; }
+  .code { position: absolute; text-align: center; font-size: 19px; font-weight: 600; }
+  .code svg { display: block; margin-bottom: 10px; }
+  h2 { position: absolute; left: 34px; top: 66px; font-size: 27px; }
+</style></head>
+<body>
+  <div class="win main"><div class="bar" data-controls><b></b><h1>Corner Cafe</h1></div><h2>Good to see you</h2></div>
+  <script src="codes.js"></script>
+  <script>
+    const draw = (rows, unit, height = unit) => `<svg width="${rows[0].length * unit}" height="${rows.length * height}">${rows.map((row, y) => [...row].map((bit, x) => bit === "1" ? `<rect x="${x * unit}" y="${y * height}" width="${unit + .02}" height="${height + .02}"/>` : "").join("")).join("")}</svg>`;
+    document.querySelector(".main").insertAdjacentHTML("beforeend",
+      `<div class="code" style="left:44px;top:128px">${draw(CODES.menu, 6)}Menu</div><div class="code" style="left:240px;top:128px">${draw(CODES.wifi, 5)}Guest Wi-Fi</div><div class="code" style="left:44px;top:334px">${draw(CODES.ean, 3, 62)}</div>
+       <div style="position:absolute;left:430px;top:128px;width:150px;font-size:19px;line-height:31px;color:#5b4a2d">Flat white<br>Lemon cake<br>Fresh juice<br>Toast and jam</div>`);
+  </script>
+  <script src="wall.js"></script>
+</body></html>

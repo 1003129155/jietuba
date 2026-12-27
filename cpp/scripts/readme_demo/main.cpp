@@ -5,9 +5,12 @@
 #include "core/theme.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
+#include "ocr/ocr_manager.h"
+#include "ocr/ppocr_models.h"
 #include "pin/pin_manager.h"
 #include "settings/tool_settings.h"
 #include "ui/motion.h"
+#include "video/camera_worker.h"
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QFile>
@@ -24,7 +27,10 @@ QImage SceneContext::picture(const QString &name) const {
 }
 
 const QHash<QString, Scene> &scenes() {
-    static const QHash<QString, Scene> all{{"annotate", annotate_scene}};
+    static const QHash<QString, Scene> all{{"annotate", annotate_scene}, {"clipboard", clipboard_scene}, {"pins", pins_scene}, {"collage", collage_scene},
+                                            {"ocr", ocr_scene}, {"scan", scan_scene}, {"formula", formula_scene},
+                                            {"translate", translate_scene}, {"draw", draw_scene}, {"shortcuts", shortcuts_scene},
+                                            {"scroll", scroll_scene}, {"record", record_scene}};
     return all;
 }
 }
@@ -32,12 +38,14 @@ const QHash<QString, Scene> &scenes() {
 using namespace jietuba;
 
 int main(int argc, char **argv) {
+    // The camera is read in a process of its own, which the program starts from its own file.
+    if (argc > 1 && std::string(argv[1]) == "--camera-worker") return video::camera_main({argv + 2, argv + argc});
     QApplication application(argc, argv);
     QApplication::setQuitOnLastWindowClosed(false);
     QCommandLineParser parser;
     const QCommandLineOption language("language", "", "code", "en"), pictures("pictures", "", "folder"), output("output", "", "folder"),
-        scale("scale", "", "percent", "125");
-    parser.addOptions({language, pictures, output, scale});
+        scale("scale", "", "percent", "125"), models("models", "", "folder"), translator("translator", "", "address");
+    parser.addOptions({language, pictures, output, scale, models, translator});
     parser.addPositionalArgument("scene", "");
     parser.process(application);
     const auto scene = demo::scenes().value(parser.positionalArguments().value(0));
@@ -47,7 +55,7 @@ int main(int argc, char **argv) {
     static QFile log(QDir(parser.value(output)).filePath("log.txt"));
     if (log.open(QIODevice::WriteOnly))
         qInstallMessageHandler([](QtMsgType type, const QMessageLogContext &, const QString &message) {
-            if (type == QtDebugMsg) return;
+            if (type == QtDebugMsg || message.startsWith("This plugin does not support")) return;
             log.write(message.toUtf8() + '\n');
             log.flush();
         });
@@ -71,8 +79,10 @@ int main(int argc, char **argv) {
     get_theme().init(config);
     get_ui_scale().init(config);
     get_dialog_scale().init(config);
+    if (parser.isSet(models)) ppocr_models::set_models_root_for_test(parser.value(models));
+    config->set_ocr_engine(OCRManager::ENGINE_PP_RUST);
 
-    const bool written = scene({config, QDir(parser.value(pictures)), parser.value(output)});
+    const bool written = scene({config, QDir(parser.value(pictures)), parser.value(output), parser.value(translator)});
     PinManager::instance()->close_all();
     return written ? 0 : 1;
 }

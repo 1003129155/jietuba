@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>* { margin: 0; } html, body { width: 640px; height: 420px; overflow: hidden; } svg { display: block; width: 100vw; height: 100vh; }</style></head>
+<body><script>
+  // Drawn landscapes, so that no photograph has to be licensed.
+  // Flat bands rather than smooth gradients: a GIF has 256 colours.
+  const parts = color => [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16));
+  const mix = (stops, at) => {
+    const next = Math.max(1, stops.findIndex(([place]) => place >= at)), [from, a] = stops[next - 1], [to, b] = stops[next];
+    return "#" + parts(a).map((value, i) => Math.round(value + (parts(b)[i] - value) * (at - from) / (to - from)).toString(16).padStart(2, "0")).join("");
+  };
+  const BANDS = 8;
+  const sky = (id, ...stops) => `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${Array.from({length: BANDS}, (_, i) => {
+    const color = mix(stops, i / (BANDS - 1));
+    return `<stop offset="${i / BANDS}" stop-color="${color}"/><stop offset="${(i + 1) / BANDS}" stop-color="${color}"/>`;
+  }).join("")}</linearGradient></defs>`;
+  const PHOTOS = {
+    lake: `${sky("s", [0, "#2b4c9b"], [.55, "#f08a6b"], [1, "#ffd9a0"])}${sky("w", [0, "#e58a72"], [1, "#24386f"])}
+      <rect width="640" height="270" fill="url(#s)"/><circle cx="430" cy="168" r="38" fill="#fff1c9"/>
+      <path d="M0 230 L110 110 L190 190 L300 70 L430 215 L520 140 L640 240 V270 H0Z" fill="#6b5a94"/>
+      <path d="M300 70 L262 112 L292 122 L312 104 L338 112Z M110 110 L84 138 L108 146 L134 134Z" fill="#fbe6e0"/>
+      <path d="M0 250 L90 190 L210 262 L360 205 L480 262 L640 200 V280 H0Z" fill="#3d3f73"/>
+      <rect y="268" width="640" height="152" fill="url(#w)"/><path d="M400 285h64M412 303h42M386 322h84M418 342h30" stroke="#fff1c9" stroke-width="5" stroke-linecap="round" opacity=".75"/>
+      <path d="M0 420 V352 Q90 330 150 420Z M640 420 V340 Q540 336 470 420Z" fill="#1b2450"/>
+      <path d="M40 360 l16-56 16 56z M66 372 l14-48 14 48z M572 356 l17-60 17 60z M604 366 l13-46 13 46z" fill="#141b40"/>`,
+    beach: `${sky("s", [0, "#4cc3f1"], [1, "#d7f5fb"])}${sky("w", [0, "#1597c9"], [1, "#6fdcd6"])}
+      <rect width="640" height="420" fill="url(#s)"/><circle cx="520" cy="84" r="40" fill="#fff3b0"/>
+      <g fill="#fff" opacity=".9"><ellipse cx="150" cy="90" rx="62" ry="17"/><ellipse cx="190" cy="76" rx="40" ry="19"/><ellipse cx="350" cy="130" rx="50" ry="12"/></g>
+      <rect y="190" width="640" height="140" fill="url(#w)"/><path d="M0 312 Q100 286 220 310 T460 306 T640 298 V420 H0Z" fill="#fff" opacity=".85"/>
+      <path d="M0 326 Q110 300 230 324 T470 320 T640 312 V420 H0Z" fill="#f6dfae"/>
+      <path d="M250 268 h92 l-16 24 h-62z" fill="#e2574c"/><path d="M294 266 V176 L344 258Z" fill="#fff"/><path d="M288 262 V190 L252 256Z" fill="#ffe08a"/>
+      <path d="M470 392 L500 300" stroke="#8d6e63" stroke-width="6"/><path d="M430 322 Q470 262 552 290 Q520 296 500 304 Q470 306 430 322Z" fill="#ff7a59"/><path d="M500 304 Q506 286 520 283 L552 290Z" fill="#fff"/>
+      <ellipse cx="478" cy="396" rx="44" ry="8" fill="#e0c48e"/>`,
+    city: `${sky("s", [0, "#131a45"], [.7, "#5a3d8f"], [1, "#e36a8d"])}<rect width="640" height="420" fill="url(#s)"/><circle cx="118" cy="82" r="30" fill="#fdf4d2"/><circle cx="130" cy="74" r="27" fill="#1d2150"/>
+      <g fill="#fff" opacity=".8"><circle cx="230" cy="60" r="2"/><circle cx="310" cy="102" r="1.6"/><circle cx="400" cy="46" r="2"/><circle cx="520" cy="80" r="1.8"/><circle cx="590" cy="38" r="2"/><circle cx="60" cy="150" r="1.6"/></g>
+      <path d="M0 420V250h60v-40h70v70h50V170h80v110h40v-60h60v80h50V140h30v-34h12v34h34v150h54V210h60v60h40v150Z" fill="#3a2f6e"/>
+      <path d="M0 420V310h90v-40h64v60h70V250h84v90h60v-50h74v40h60V270h70v60h68v90Z" fill="#1c1c46"/>
+      <g fill="#ffd97a">${Array.from({length: 60}, (_, i) => `<rect x="${12 + (i * 97) % 616}" y="${338 + (i * 53) % 70}" width="7" height="9" opacity="${.45 + (i % 5) / 8}"/>`).join("")}</g>`,
+    forest: `${sky("s", [0, "#bfe7dd"], [1, "#f3f7d8"])}<rect width="640" height="420" fill="url(#s)"/><path d="M0 240 Q160 130 320 220 T640 170 V420 H0Z" fill="#8fc7a9"/><path d="M0 290 Q180 200 360 280 T640 240 V420 H0Z" fill="#4f9d7d"/>
+      <g fill="#23654f">${Array.from({length: 13}, (_, i) => `<path d="M${20 + i * 50} ${330 + (i * 37) % 40} l26-${92 + (i * 29) % 40} 26 ${92 + (i * 29) % 40}z"/>`).join("")}</g>
+      <path d="M0 420V352Q200 320 330 356T640 344V420Z" fill="#174c3c"/><path d="M286 420 Q320 380 306 356 Q300 346 326 338 L336 338 Q322 348 336 358 Q366 382 372 420Z" fill="#e9dcae"/>`,
+    desert: `${sky("s", [0, "#ff9a62"], [1, "#ffe3b3"])}<rect width="640" height="420" fill="url(#s)"/><circle cx="180" cy="130" r="46" fill="#fff4d6"/>
+      <path d="M0 270 Q140 200 300 262 T640 220 V420 H0Z" fill="#e8925a"/><path d="M0 320 Q190 240 350 322 T640 290 V420 H0Z" fill="#cf6f45"/><path d="M0 380 Q220 320 420 384 T640 364 V420 H0Z" fill="#a84e35"/>
+      <path d="M470 330 V214 M470 282 h-34 v-38 M470 262 h34 v-44" stroke="#3f6b4a" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`,
+    snow: `${sky("s", [0, "#7fb2f0"], [1, "#e8f3ff"])}<rect width="640" height="420" fill="url(#s)"/><path d="M60 330 L250 80 L440 330Z" fill="#8aa6cf"/><path d="M250 80 L188 162 L220 180 L250 156 L286 184 L312 162Z" fill="#fff"/><path d="M300 340 L470 130 L640 340Z" fill="#a9c0e2"/><path d="M470 130 L424 187 L452 200 L474 180 L500 204 L518 189Z" fill="#fff"/>
+      <path d="M0 340 Q180 280 340 332 T640 310 V420 H0Z" fill="#f6faff"/><path d="M356 350 h96 v-52 h-96z" fill="#8a4b38"/><path d="M344 302 L404 256 L464 302Z" fill="#fff"/><rect x="392" y="316" width="24" height="34" fill="#ffd97a"/>
+      <path d="M90 352 l24-86 24 86z M130 366 l20-70 20 70z M540 352 l24-86 24 86z" fill="#2f6b66"/>`,
+  };
+  // The bay without its boat, which scene_record.cpp sails.
+  PHOTOS.sea = PHOTOS.beach.replace(/<path d="M250 268.*?\/><path d="M294.*?\/><path d="M288.*?\/>/, "");
+  PHOTOS.face = `<rect width="640" height="420" fill="#cfe3ff"/><path d="M150 420 Q160 306 320 300 Q480 306 490 420Z" fill="#7c5cff"/><rect x="284" y="236" width="72" height="80" rx="30" fill="#f2b98f"/>
+    <circle cx="320" cy="172" r="92" fill="#ffcfa6"/><path d="M226 172 Q216 62 322 62 Q428 62 414 176 Q404 122 350 118 Q276 122 246 112 Q236 140 226 172Z" fill="#4a2f27"/>
+    <circle cx="287" cy="176" r="9" fill="#2b2b3a"/><circle cx="353" cy="176" r="9" fill="#2b2b3a"/><path d="M284 212 Q320 246 356 212" fill="none" stroke="#2b2b3a" stroke-width="7" stroke-linecap="round"/><circle cx="262" cy="206" r="13" fill="#ff9d8a" opacity=".6"/><circle cx="378" cy="206" r="13" fill="#ff9d8a" opacity=".6"/>`;
+  document.body.innerHTML = `<svg viewBox="0 0 640 420" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${PHOTOS[location.search.slice(1)]}</svg>`;
+</script></body></html>

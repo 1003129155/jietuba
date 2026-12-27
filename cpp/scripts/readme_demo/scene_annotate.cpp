@@ -1,17 +1,13 @@
+#include "capture.h"
 #include "scenes.h"
 #include "stage.h"
 #include "app/screenshot_window.h"
-#include "canvas/view.h"
-#include "capture/msaa_element_finder.h"
-#include "capture/window_finder.h"
 #include "core/ui_scale.h"
 #include "settings/tool_settings.h"
 #include "tools/shape_settings_panel.h"
 #include "tools/toolbar.h"
 #include "ui/base_settings_panel.h"
-#include "ui/toolbar_layout.h"
 #include <QApplication>
-#include <QJsonArray>
 #include <cmath>
 #include <numbers>
 
@@ -20,8 +16,6 @@ namespace {
 // Where pages/annotate.html puts things.
 const QRect WINDOW(224, 70, 620, 420), TIMER(36, 118, 164, 236);
 const QRect SALES(240, 134, 348, 340), CUSTOMERS(600, 134, 228, 340);
-
-std::array<int, 4> edges(const QRect &rect) { return {rect.left(), rect.top(), rect.left() + rect.width(), rect.top() + rect.height()}; }
 
 QWidget *swatch(QWidget *panel, const QString &color) {
     for (const auto &[button, hex] : panel->findChild<ColorRow *>()->swatches)
@@ -48,13 +42,9 @@ QList<QPointF> wave(const QPointF &from, const QPointF &to) {
 
 bool annotate_scene(const SceneContext &context) {
     auto *config = context.config;
-    QJsonArray layout;
     // The default toolbar with the spotlight in place of cancel; at 110% it takes the whole width.
     get_ui_scale().set_percent(110);
-    const QStringList folded{"quick_save", "upload", "scan_code", "formula_recognize", "collage", "watermark", "cancel"};
-    for (const auto &key : toolbar_layout::default_order())
-        layout.append(QJsonArray{key, folded.contains(key) ? toolbar_layout::MORE : toolbar_layout::SHOW});
-    toolbar_layout::save_layout(*config, layout);
+    arrange_toolbar(config, {"spotlight"}, {"cancel"});
     config->update_settings("highlighter", {{"stroke_width", 12}});
     config->update_settings("pen", {{"stroke_width", 4}});
     config->update_settings("rect", {{"stroke_width", 4}, {"corner_radius", 8}});
@@ -63,8 +53,6 @@ bool annotate_scene(const SceneContext &context) {
     config->update_settings("number", {{"stroke_width", 12}});
     config->update_settings("text", {{"color", "#FF0000"}, {"font_size", 17}, {"font_bold", true}});
     config->update_settings("spotlight", {{"opacity", 0.55}});
-    config->set_magnifier_enabled(false);
-    config->set_smart_selection_mode("window");
 
     const QImage desktop = context.picture("annotate");
     Stage stage(desktop);
@@ -73,18 +61,7 @@ bool annotate_scene(const SceneContext &context) {
     stage.wait(200);
     stage.move({112, 306});
 
-    QPointer<ScreenshotWindow> window = new ScreenshotWindow(config, desktop, QRectF(desktop.rect()));
-    auto *view = window->view;
-    view->window_finder->windows = {{1, edges(TIMER), "Focus"}, {2, edges(WINDOW), "Sales overview"}};
-    view->smart_selection_drills_to_elements = true;
-    view->use_element_finder(std::make_unique<MSAAElementFinder>(view, [](quintptr, int x, int y, bool) {
-        std::vector<MSAAElementSnapshot> found;
-        for (const auto &card : {SALES, CUSTOMERS})
-            if (card.contains(x, y)) found.push_back({edges(card), 0});
-        return found;
-    }));
-    view->apply_smart_selection_rect(view->get_smart_selection_rect(stage.pointer()), false);
-    stage.wait_until([&] { return window->isVisible(); });
+    const QPointer<ScreenshotWindow> window = open_capture(stage, config, desktop, {{TIMER, {}}, {WINDOW, {SALES, CUSTOMERS}}});
     stage.wait(250);
 
     // Snapping: another window, controls, then the whole window.
@@ -92,12 +69,8 @@ bool annotate_scene(const SceneContext &context) {
     stage.wait(230);
     stage.move({716, 330});
     stage.wait(230);
-    stage.move({560, 96});
-    stage.wait(200);
-    stage.click(stage.pointer());
+    select_found(stage, window, {560, 96});
     auto *toolbar = window->toolbar;
-    stage.wait_until([&] { return toolbar->isVisible(); });
-    stage.wait(120);
 
     stage.click(toolbar->highlighter_btn);
     stage.drag({266, 197}, {388, 197}, 360);

@@ -341,8 +341,11 @@ if(BUILD_TESTING)
     # Development-only: draws the README's demonstrations (scripts/readme_demo/make.py). Built on request alone.
     find_package(Qt6 QUIET COMPONENTS GuiPrivate)
     qt_add_executable(jietuba_readme_demo scripts/readme_demo/main.cpp scripts/readme_demo/stage.cpp scripts/readme_demo/stage.h
-        scripts/readme_demo/scenes.h scripts/readme_demo/scene_annotate.cpp)
-    target_include_directories(jietuba_readme_demo PRIVATE scripts/readme_demo)
+        scripts/readme_demo/capture.cpp scripts/readme_demo/capture.h scripts/readme_demo/scenes.h scripts/readme_demo/scene_annotate.cpp
+        scripts/readme_demo/scene_clipboard.cpp scripts/readme_demo/scene_collage.cpp scripts/readme_demo/scene_formula.cpp
+        scripts/readme_demo/scene_ocr.cpp scripts/readme_demo/scene_pins.cpp scripts/readme_demo/scene_scan.cpp
+        scripts/readme_demo/scene_draw.cpp scripts/readme_demo/scene_record.cpp scripts/readme_demo/scene_scroll.cpp scripts/readme_demo/scene_shortcuts.cpp scripts/readme_demo/scene_translate.cpp)
+    target_include_directories(jietuba_readme_demo PRIVATE scripts/readme_demo tests)
     target_link_libraries(jietuba_readme_demo PRIVATE jietuba_lib Qt6::Test Qt6::GuiPrivate)
     set_target_properties(jietuba_readme_demo PROPERTIES EXCLUDE_FROM_ALL ON)
     qt_add_executable(jietuba_gif_playback_tests tests/test_gif_playback.cpp)

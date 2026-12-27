@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="desktop.css">
+<style>
+  /* scene_shortcuts.cpp knows where the window and its parts are. */
+  .main { left: 36px; top: 34px; width: 520px; height: 478px; background: #fff; }
+  .main .bar b { background: #22a06b; }
+  iframe { position: absolute; left: 28px; top: 72px; width: 640px; height: 420px; border: 0; transform: scale(.4375); transform-origin: 0 0; }
+  h2 { position: absolute; left: 28px; top: 282px; font-size: 26px; }
+  p { position: absolute; left: 28px; top: 324px; width: 464px; font-size: 19px; line-height: 29px; color: #3a4152; }
+  .code { position: absolute; left: 352px; top: 82px; font-size: 17px; text-align: center; }
+  .code svg { display: block; margin-bottom: 8px; }
+</style></head>
+<body>
+  <div class="win main"><div class="bar" data-controls><b></b><h1>Forest walk</h1></div>
+    <iframe src="photo.html?forest" scrolling="no"></iframe><h2>Meet at the north gate</h2>
+    <p>We start at nine and follow the river for two hours. Bring water and good shoes; lunch is at the old mill, and the bus back leaves at three.</p>
+  </div>
+  <script src="codes.js"></script>
+  <script>
+    document.querySelector(".main").insertAdjacentHTML("beforeend", `<div class="code"><svg width="125" height="125">${CODES.signup.map((row, y) => [...row].map((bit, x) => bit === "1" ? `<rect x="${x * 5}" y="${y * 5}" width="5.02" height="5.02"/>` : "").join("")).join("")}</svg>Sign up</div>`);
+  </script>
+  <script src="wall.js"></script>
+</body></html>

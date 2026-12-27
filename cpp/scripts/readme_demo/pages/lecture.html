@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="desktop.css">
+<style>
+  /* scene_formula.cpp knows where the window and the formulas are. */
+  .main { left: 40px; top: 40px; width: 560px; height: 576px; background: #fff; }
+  .main .bar b { background: #7c5cff; }
+  h2 { position: absolute; left: 34px; top: 64px; font-size: 25px; }
+  .formula { position: absolute; left: 34px; width: 492px; height: 124px; border-radius: 10px; background: #f6f8fc; display: flex; align-items: center; justify-content: center; }
+  math { font-size: 34px; }
+</style></head>
+<body>
+  <div class="win main"><div class="bar" data-controls><b></b><h1>Lecture 7</h1></div><h2>Three results to remember</h2>
+    <div class="formula" style="top:116px"><math display="block"><mrow><msubsup><mo>∫</mo><mn>0</mn><mi>∞</mi></msubsup><msup><mi>e</mi><mrow><mo>−</mo><msup><mi>x</mi><mn>2</mn></msup></mrow></msup><mi>d</mi><mi>x</mi><mo>=</mo><mfrac><msqrt><mi>π</mi></msqrt><mn>2</mn></mfrac></mrow></math></div>
+    <div class="formula" style="top:262px"><math display="block"><mrow><mi>x</mi><mo>=</mo><mfrac><mrow><mo>−</mo><mi>b</mi><mo>±</mo><msqrt><msup><mi>b</mi><mn>2</mn></msup><mo>−</mo><mn>4</mn><mi>a</mi><mi>c</mi></msqrt></mrow><mrow><mn>2</mn><mi>a</mi></mrow></mfrac></mrow></math></div>
+    <div class="formula" style="top:408px"><math display="block"><mrow><munderover><mo>∑</mo><mrow><mi>n</mi><mo>=</mo><mn>1</mn></mrow><mi>∞</mi></munderover><mfrac><mn>1</mn><msup><mi>n</mi><mn>2</mn></msup></mfrac><mo>=</mo><mfrac><msup><mi>π</mi><mn>2</mn></msup><mn>6</mn></mfrac></mrow></math></div>
+  </div>
+  <script src="wall.js"></script>
+</body></html>
