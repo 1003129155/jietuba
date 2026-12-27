@@ -324,7 +324,6 @@ void RecordToolbar::build_ui() {
     camera_btn_ = new QPushButton;
     camera_btn_->setToolTip(tr_text("摄像头"));
     set_button_icon(camera_btn_, QString::fromUtf8("摄像头关闭.svg"));
-    camera_btn_->setVisible(CAMERA_SUPPORTED);
     connect(camera_btn_, &QPushButton::clicked, this, &RecordToolbar::show_camera_menu);
     layout->addWidget(camera_btn_);
     keys_btn_ = new QPushButton;

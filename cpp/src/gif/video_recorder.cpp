@@ -60,7 +60,8 @@ QString failure_message(const QString &code, const QString &detail) {
         {"microphone_busy", "麦克风正被其他程序独占，请关闭那个程序后重试。"},
         {"microphone", "无法打开麦克风，请重新连接或改选其他麦克风后重试。"},
         {"camera_missing", "找不到摄像头，请重新连接或改选其他摄像头后重试。"},
-        {"camera_denied", "Windows 不允许使用摄像头。请打开 Windows 设置的「隐私和安全性 > 相机」，允许桌面应用访问相机后重试。"},
+        {"camera_denied", ON_MAC ? "macOS 不允许 jietuba 使用摄像头。请在系统设置里打开「隐私与安全性 > 摄像头」，打开 jietuba 的开关后重试。"
+                                 : "Windows 不允许使用摄像头。请打开 Windows 设置的「隐私和安全性 > 相机」，允许桌面应用访问相机后重试。"},
         {"camera_busy", "摄像头正被其他程序使用，请关闭那个程序后重试。"},
         {"camera", "无法打开摄像头，请重新连接或改选其他摄像头后重试。"},
         {"encoding", "视频编码失败，请尝试降低分辨率或帧率，或在设置里关闭硬件编码后重试。"},

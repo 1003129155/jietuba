@@ -3,8 +3,8 @@
 #include <vector>
 
 // The camera shown while recording is read in a process of its own (--camera-worker <source> <memory>): a driver
-// that hangs or leaks goes with it, and with it the camera's light. source is the symbolic link of a camera, or a
-// video file in its place; memory is the key of a QSharedMemory.
+// that hangs or leaks goes with it, and with it the camera's light. source is the symbolic link of a camera,
+// its unique id on macOS, or a video file in its place; memory names the memory shared (core/shared_memory).
 //
 // Each {"command": "picture", "width", "height", "mirror"} is answered with one picture taken after it, cropped to
 // that shape and scaled to it: RGB32 lines in the memory and the event "picture" with its size.

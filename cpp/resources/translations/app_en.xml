@@ -7061,6 +7061,10 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>macOS does not allow jietuba to use the microphone. In System Settings, open Privacy &amp; Security &gt; Microphone, turn on jietuba, then try again.</translation>
     </message>
     <message>
+        <source>macOS 不允许 jietuba 使用摄像头。请在系统设置里打开「隐私与安全性 &gt; 摄像头」，打开 jietuba 的开关后重试。</source>
+        <translation>macOS does not allow jietuba to use the camera. In System Settings, open Privacy &amp; Security &gt; Camera, turn on jietuba, then try again.</translation>
+    </message>
+    <message>
         <source>麦克风正被其他程序独占，请关闭那个程序后重试。</source>
         <translation>Another program is using the microphone exclusively. Close it and try again.</translation>
     </message>

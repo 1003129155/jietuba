@@ -1,20 +1,22 @@
 #include "video/camera_worker.h"
-#include <QImage>
-#include <algorithm>
-#include <cmath>
-#include <numeric>
-#include <tuple>
-#ifdef Q_OS_WIN
+#include "core/shared_memory.h"
 #include "video/worker_pipe.h"
+#include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPainter>
 #include <QSharedMemory>
+#include <algorithm>
+#include <cmath>
 #include <condition_variable>
 #include <cstring>
+#include <memory>
 #include <mutex>
+#include <numeric>
 #include <optional>
 #include <thread>
+#include <tuple>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -26,6 +28,9 @@
 #include <wrl/client.h>
 
 using Microsoft::WRL::ComPtr;
+#else
+#include "capture/mac_camera.h"
+#include <unistd.h>
 #endif
 
 namespace jietuba::video {
@@ -42,8 +47,8 @@ std::vector<int> camera_modes_by_preference(const std::vector<CameraMode> &modes
     return order;
 }
 
-#ifdef Q_OS_WIN
 namespace {
+#ifdef Q_OS_WIN
 constexpr auto STREAM = static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
 
 const char *error_code(HRESULT result) {
@@ -205,6 +210,37 @@ private:
     LONG stride_ = 0;
 };
 
+void leave_now() { TerminateProcess(GetCurrentProcess(), 0); }
+#else
+template <class Body>
+auto translated(const Body &body) {
+    try {
+        return body();
+    } catch (const mac::CameraError &error) {
+        throw WorkerError(error.code, error.what());
+    }
+}
+
+class CameraReader {
+public:
+    explicit CameraReader(const QString &source)
+        : reader_(translated([&] {
+              return std::make_unique<mac::CameraReader>(source, [](const std::vector<mac::CameraMode> &modes) {
+                  std::vector<CameraMode> known;
+                  for (const auto &mode : modes) known.push_back({mode.width, mode.height, mode.fps, mode.compression});
+                  return camera_modes_by_preference(known);
+              });
+          })) {}
+    QImage read() {
+        return translated([this] { return reader_->read(); });
+    }
+private:
+    std::unique_ptr<mac::CameraReader> reader_;
+};
+
+void leave_now() { _exit(0); }
+#endif
+
 // The middle of the picture in the shape of size.
 QImage fitted(const QImage &picture, const QSize &size, bool mirror) {
     QRect middle(QPoint(), size.scaled(picture.size(), Qt::KeepAspectRatio));
@@ -258,8 +294,9 @@ private:
 };
 
 void show_camera(const QString &source, const QString &memory_key, Pipe input, Pipe output) {
-    QSharedMemory memory(QSharedMemory::legacyNativeKey(memory_key));
+    QSharedMemory memory(shared_memory_key(memory_key));
     if (!memory.attach()) throw WorkerError("camera", ("Shared memory: " + memory.errorString()).toStdString());
+    drop_shared_memory_name(memory_key);
     Requests requests;
     const LineReader reader(
         input,
@@ -273,7 +310,7 @@ void show_camera(const QString &source, const QString &memory_key, Pipe input, P
             // A driver that hangs must not keep the camera on.
             std::thread([] {
                 std::this_thread::sleep_for(std::chrono::seconds(2));
-                TerminateProcess(GetCurrentProcess(), 0);
+                leave_now();
             }).detach();
         });
     CameraReader camera(source);
@@ -296,5 +333,4 @@ int camera_main(const std::vector<std::string> &args) {
         });
     });
 }
-#endif
 }

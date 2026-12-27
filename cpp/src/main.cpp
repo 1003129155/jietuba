@@ -41,7 +41,7 @@ int main(int argc, char **argv) {
     if (first == "--video-recorder-worker") return jietuba::video::worker_main(worker_arguments());
 #ifdef Q_OS_WIN
     if (first == "--video-player-worker") return jietuba::video::player_main(worker_arguments());
-    if (first == "--camera-worker") return jietuba::video::camera_main(worker_arguments());
 #endif
+    if (first == "--camera-worker") return jietuba::video::camera_main(worker_arguments());
     return jietuba::run(argc, argv);
 }
