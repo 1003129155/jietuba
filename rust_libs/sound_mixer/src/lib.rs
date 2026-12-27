@@ -1,4 +1,5 @@
-//! 把录像里的几路声音各自接成连续的（`timeline`），再合成一路、扣掉暂停。
+//! 把录像里的几路声音各自接成连续的（`timeline`），再合成一路、扣掉暂停；录完之后改变它的速度（`tempo`）。
+pub mod tempo;
 mod timeline;
 
 use std::collections::VecDeque;

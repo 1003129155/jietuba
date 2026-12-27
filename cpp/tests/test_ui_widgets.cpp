@@ -590,6 +590,7 @@ private slots:
             {RememberedQuestion::MANY_FILES, "PinWindow", "Open Many Files", "Open %1 files at once?"},
             {RememberedQuestion::DELETE_CLIPBOARD_ITEM, "ClipboardWindow", "Confirm Delete", "Are you sure you want to delete this item?"},
             {RememberedQuestion::DISCARD_RECORDING, "GifRecordWindow", "不保留这段录像？", "录像会移到回收站。"},
+            {RememberedQuestion::DISCARD_RECORDING, "GifRecordWindow", "不保留这段录像？", "录像会移到废纸篓。"},
             {RememberedQuestion::DISCARD_RECORDING, "GifRecordWindow", "不保留这段录像？", "丢弃后无法找回。"},
         };
         QStringList problems;
@@ -613,7 +614,7 @@ private slots:
                     confirm_unless_remembered(nullptr, question.id, i18n_tr(question.title, question.context), i18n_tr(question.message, question.context));
                 }
             }
-        QCOMPARE(measured, 108);
+        QCOMPARE(measured, 126);
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 

@@ -341,6 +341,14 @@ bool jb_sound_mixer_complete(const JbSoundMixer *mixer, size_t lane, int64_t end
 size_t jb_sound_mixer_next(JbSoundMixer *mixer, int64_t until, int16_t *pcm, int64_t *start);
 // What happened to a lane's sound, as JSON fields for the log.
 void jb_sound_mixer_counts(const JbSoundMixer *mixer, size_t lane, char *text, size_t text_len);
+// A sound played faster or slower at its own pitch, as 48 kHz interleaved stereo.
+typedef struct JbSoundTempo JbSoundTempo;
+JbSoundTempo *jb_sound_tempo_new(double rate);
+void jb_sound_tempo_free(JbSoundTempo *tempo);
+// Both return the count frames that are ready, valid until the next call. After finish all of them together are as
+// long as what was taken divided by the speed.
+const int16_t *jb_sound_tempo_push(JbSoundTempo *tempo, const int16_t *pcm, size_t frames, size_t *count);
+const int16_t *jb_sound_tempo_finish(JbSoundTempo *tempo, size_t *count);
 #endif
 #ifdef __APPLE__
 bool jb_pasteboard_begin_turn();

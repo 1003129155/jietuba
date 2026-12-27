@@ -69,10 +69,11 @@ void VideoSurface::fit() {
     composition_->visual->SetTransform(scale);
     composition_->compositor->Commit();
 }
-#else
-struct VideoSurface::Composition {};
-bool VideoSurface::show_surface(qint64, quintptr, const QSize &) { return false; }
-void VideoSurface::fit() {}
+
+void VideoSurface::resizeEvent(QResizeEvent *event) {
+    QWidget::resizeEvent(event);
+    fit();
+}
 #endif
 
 VideoSurface::VideoSurface(QWidget *parent) : QWidget(parent) {
@@ -83,9 +84,4 @@ VideoSurface::VideoSurface(QWidget *parent) : QWidget(parent) {
 VideoSurface::~VideoSurface() = default;
 
 void VideoSurface::clear_surface() { composition_.reset(); }
-
-void VideoSurface::resizeEvent(QResizeEvent *event) {
-    QWidget::resizeEvent(event);
-    fit();
-}
 }

@@ -7390,6 +7390,10 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>錄影會移到資源回收筒。</translation>
     </message>
     <message>
+        <source>录像会移到废纸篓。</source>
+        <translation>錄影會移到垃圾桶。</translation>
+    </message>
+    <message>
         <source>丢弃后无法找回。</source>
         <translation>捨棄後無法找回。</translation>
     </message>

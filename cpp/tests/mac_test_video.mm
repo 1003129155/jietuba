@@ -34,4 +34,44 @@ bool write_video(const QString &path, const QImage &picture, int frames) {
         return writer.status == AVAssetWriterStatusCompleted;
     }
 }
+
+Video read_video(const QString &path) {
+    @autoreleasepool {
+        const auto ticks = [](CMTime time) { return CMTimeConvertScale(time, 10'000'000, kCMTimeRoundingMethod_Default).value; };
+        Video video;
+        AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:path.toNSString()] options:@{AVURLAssetPreferPreciseDurationAndTimingKey: @YES}];
+        NSDictionary *bgra = @{(__bridge NSString *)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA)};
+        NSDictionary *pcm = @{AVFormatIDKey: @(kAudioFormatLinearPCM), AVSampleRateKey: @48000, AVNumberOfChannelsKey: @2, AVLinearPCMBitDepthKey: @16, AVLinearPCMIsFloatKey: @NO,
+                              AVLinearPCMIsBigEndianKey: @NO, AVLinearPCMIsNonInterleaved: @NO};
+        for (AVMediaType type in @[AVMediaTypeVideo, AVMediaTypeAudio]) {
+            __block AVAssetTrack *track = nil;
+            const dispatch_semaphore_t loaded = dispatch_semaphore_create(0);
+            [asset loadTracksWithMediaType:type
+                         completionHandler:^(NSArray<AVAssetTrack *> *tracks, NSError *) {
+                             track = tracks.firstObject;
+                             dispatch_semaphore_signal(loaded);
+                         }];
+            dispatch_semaphore_wait(loaded, DISPATCH_TIME_FOREVER);
+            if (!track) continue;
+            AVAssetReader *reader = [AVAssetReader assetReaderWithAsset:asset error:nil];
+            AVAssetReaderTrackOutput *output = [AVAssetReaderTrackOutput assetReaderTrackOutputWithTrack:track outputSettings:type == AVMediaTypeVideo ? bgra : pcm];
+            [reader addOutput:output];
+            [reader startReading];
+            while (CMSampleBufferRef sample = [output copyNextSampleBuffer]) {
+                if (type == AVMediaTypeAudio) {
+                    video.sound_frames += CMSampleBufferGetNumSamples(sample);
+                } else if (const auto picture = CMSampleBufferGetImageBuffer(sample)) {
+                    CVPixelBufferLockBaseAddress(picture, kCVPixelBufferLock_ReadOnly);
+                    const QImage pixels(static_cast<const uchar *>(CVPixelBufferGetBaseAddress(picture)), int(CVPixelBufferGetWidth(picture)), int(CVPixelBufferGetHeight(picture)),
+                                        qsizetype(CVPixelBufferGetBytesPerRow(picture)), QImage::Format_RGB32);
+                    video.pictures.emplace_back(ticks(CMSampleBufferGetPresentationTimeStamp(sample)), pixels.copy());
+                    CVPixelBufferUnlockBaseAddress(picture, kCVPixelBufferLock_ReadOnly);
+                }
+                CFRelease(sample);
+            }
+        }
+        video.duration = ticks(asset.duration);
+        return video;
+    }
+}
 }

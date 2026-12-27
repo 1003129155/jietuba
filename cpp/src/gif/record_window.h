@@ -102,8 +102,9 @@ private:
     PlaybackController *playback_ = nullptr;
     // The video could not be played: the toolbar's result row stands in, which says that it is saved.
     bool unplayable_ = false;
-    // The video is not where the user wants it yet.
+    // The video is not where the user wants it yet, and what to suggest then.
     bool ask_where_ = false;
+    QString asked_name_;
     bool asking_ = false;
     // The recording was to pause only for a question, which has been answered.
     bool resumes_ = false;

@@ -6980,6 +6980,10 @@ gifrecorder が正しくインストールされているか確認してくだ�
         <translation>録画はごみ箱に移動します。</translation>
     </message>
     <message>
+        <source>录像会移到废纸篓。</source>
+        <translation>録画はゴミ箱に移動します。</translation>
+    </message>
+    <message>
         <source>丢弃后无法找回。</source>
         <translation>破棄すると元に戻せません。</translation>
     </message>

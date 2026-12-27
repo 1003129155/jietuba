@@ -1,7 +1,8 @@
-//! The track of a recording made outside Rust: its sounds joined, mixed and freed of the pauses.
+//! The track of a recording made outside Rust: its sounds joined, mixed and freed of the pauses, and later its speed.
 use std::ffi::c_char;
 use std::slice;
 
+use sound_mixer::tempo::{Frame, Tempo};
 use sound_mixer::{Break, Track, CHUNK_FRAMES};
 
 use crate::panic::guard;
@@ -82,6 +83,48 @@ pub unsafe extern "C" fn jb_sound_mixer_counts(mixer: *const Track, lane: usize,
     })
 }
 
+/// A sound played faster or slower at its own pitch.
+pub struct JbSoundTempo {
+    tempo: Tempo,
+    output: Vec<Frame>,
+}
+
+#[no_mangle]
+pub extern "C" fn jb_sound_tempo_new(rate: f64) -> *mut JbSoundTempo {
+    guard(std::ptr::null_mut(), || Box::into_raw(Box::new(JbSoundTempo { tempo: Tempo::new(rate), output: Vec::new() })))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn jb_sound_tempo_free(tempo: *mut JbSoundTempo) {
+    guard((), || {
+        if !tempo.is_null() {
+            drop(Box::from_raw(tempo));
+        }
+    })
+}
+
+/// Hands out what `change` puts into the output.
+unsafe fn output_of(tempo: *mut JbSoundTempo, count: *mut usize, change: impl FnOnce(&mut Tempo, &mut Vec<Frame>)) -> *const i16 {
+    *count = 0;
+    let JbSoundTempo { tempo, output } = &mut *tempo;
+    output.clear();
+    change(tempo, output);
+    *count = output.len();
+    output.as_ptr().cast()
+}
+
+/// Takes interleaved stereo and returns the `count` frames that are ready, valid until the next call.
+#[no_mangle]
+pub unsafe extern "C" fn jb_sound_tempo_push(tempo: *mut JbSoundTempo, pcm: *const i16, frames: usize, count: *mut usize) -> *const i16 {
+    guard(std::ptr::null(), || output_of(tempo, count, |tempo, output| tempo.push(slice::from_raw_parts(pcm.cast(), frames), output)))
+}
+
+/// The frames still to come, as push returns them. All together are as long as what was taken divided by the speed.
+#[no_mangle]
+pub unsafe extern "C" fn jb_sound_tempo_finish(tempo: *mut JbSoundTempo, count: *mut usize) -> *const i16 {
+    guard(std::ptr::null(), || output_of(tempo, count, |tempo, output| tempo.finish(output)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,6 +156,27 @@ mod tests {
             let text = std::ffi::CStr::from_ptr(text.as_ptr()).to_str().unwrap();
             assert!(text.starts_with("\"gain\":2,\"submitted_frames\":1800,\"packets\":1,"), "{text}");
             jb_sound_mixer_free(mixer);
+        }
+    }
+
+    #[test]
+    fn a_sound_twice_as_fast_is_half_as_long() {
+        unsafe {
+            let pcm: Vec<i16> = (0..9_600).flat_map(|at| [at, -at]).collect();
+            let tempo = jb_sound_tempo_new(2.0);
+            let (mut count, mut output) = (0, Vec::<i16>::new());
+            for part in pcm.chunks(4_800 * 2) {
+                let ready = jb_sound_tempo_push(tempo, part.as_ptr(), part.len() / 2, &mut count);
+                output.extend(slice::from_raw_parts(ready, count * 2));
+            }
+            assert!(!output.is_empty() && output.len() < 4_800 * 2);
+            let rest = jb_sound_tempo_finish(tempo, &mut count);
+            output.extend(slice::from_raw_parts(rest, count * 2));
+            assert_eq!(output.len(), 4_800 * 2);
+            // It begins as it was.
+            assert_eq!(output[..2_000], pcm[..2_000]);
+            jb_sound_tempo_free(tempo);
+            jb_sound_tempo_free(std::ptr::null_mut());
         }
     }
 }

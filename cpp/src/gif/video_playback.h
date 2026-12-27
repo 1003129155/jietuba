@@ -25,8 +25,9 @@ struct VideoClip {
     bool hardware = true;
     std::vector<CursorSample> clicks;
     RecordedKeys keys;
-    // The user picks the place for it when saving.
+    // The user picks the place for it when saving. The file only waits until then if there is a name, which it gets.
     bool ask_where = false;
+    QString name;
 };
 
 class VideoPlayback : public PlaybackController {
@@ -67,6 +68,8 @@ private:
     // Whether the file is without something that was chosen on the toolbar.
     bool changed() const;
     void keep(Then then);
+    // The path of its own name there; another file keeps that name.
+    QString named_in(const QString &folder) const;
     void ask_where();
     void on_place_chosen(QString path);
     // Has the video at target_ in the end; without anything to write it is only renamed, or stays as it is.

@@ -1,31 +1,26 @@
 #include "video/mac_recorder.h"
 #include "capture/mac_screen_stream.h"
 #include "video/mac_sound.h"
+#include "video/mac_writer.h"
 #include "video/worker.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <algorithm>
-#include <cerrno>
 #include <chrono>
-#include <cstring>
-#include <fcntl.h>
 #include <optional>
 #include <pthread.h>
 #include <thread>
-#include <unistd.h>
 #import <AVFoundation/AVFoundation.h>
 #import <VideoToolbox/VideoToolbox.h>
 
 namespace jietuba::video {
 namespace {
+static_assert(MacWriter::SOUND_RATE == mac::MicrophoneSource::RATE);
+
 // What every H.264 encoder of the supported Macs takes.
 constexpr QSize SAFE_SIZE(4096, 2304);
 // The size the player shows stays the region's shape: a side is even and at least two pixels.
 QSize even(QSize size) { return {std::max(size.width() & ~1, 2), std::max(size.height() & ~1, 2)}; }
-
-NSDictionary *encoder_specification(bool hardware) {
-    return @{(__bridge NSString *)kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder: hardware ? @YES : @NO};
-}
 
 bool encoder_takes(QSize size, bool hardware) {
     VTCompressionSessionRef session = nullptr;
@@ -44,126 +39,6 @@ QSize video_size(QSize dense, bool hardware) {
     if (encoder_takes(full, hardware)) return full;
     return even(full.scaled(full.boundedTo(SAFE_SIZE), Qt::KeepAspectRatio));
 }
-
-// The new file at the output path, removed again unless it is kept.
-class OutputFile {
-public:
-    explicit OutputFile(const std::string &path) : path_(path) {
-        // The writer creates the file itself, so this one only shows that it can be.
-        const int file = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0644);
-        if (file < 0) throw WorkerError(errno == EEXIST ? "output_exists" : errno == ENOSPC ? "disk_full" : "output", std::strerror(errno));
-        close(file);
-        unlink(path.c_str());
-    }
-    ~OutputFile() {
-        if (!kept_) unlink(path_.c_str());
-    }
-    OutputFile(const OutputFile &) = delete;
-    OutputFile &operator=(const OutputFile &) = delete;
-    void keep() { kept_ = true; }
-private:
-    const std::string path_;
-    bool kept_ = false;
-};
-
-[[noreturn]] void writer_failed(NSError *error) {
-    const bool full = [error.domain isEqual:AVFoundationErrorDomain] && error.code == AVErrorDiskFull;
-    throw WorkerError(full ? "disk_full" : "encoding", error.description.UTF8String ?: "The video writer stopped");
-}
-
-// The times count from the start of the video.
-class Writer {
-public:
-    Writer(const MacRecorderOptions &options, QSize size) {
-        NSError *error = nil;
-        writer_ = [[AVAssetWriter alloc] initWithURL:[NSURL fileURLWithPath:@(options.output.c_str())] fileType:AVFileTypeMPEG4 error:&error];
-        if (!writer_) writer_failed(error);
-        NSDictionary *video = @{
-            AVVideoCodecKey: AVVideoCodecTypeH264,
-            AVVideoWidthKey: @(size.width()),
-            AVVideoHeightKey: @(size.height()),
-            // The pictures' own transfer function: another one would have the encoder change every colour.
-            AVVideoColorPropertiesKey: @{
-                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
-                AVVideoTransferFunctionKey: (__bridge NSString *)kCVImageBufferTransferFunction_sRGB,
-                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
-            },
-            AVVideoEncoderSpecificationKey: encoder_specification(options.hardware),
-            AVVideoCompressionPropertiesKey: @{
-                AVVideoAverageBitRateKey: @(options.bitrate),
-                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
-                AVVideoExpectedSourceFrameRateKey: @(options.fps),
-                AVVideoMaxKeyFrameIntervalDurationKey: @2,
-                AVVideoAllowFrameReorderingKey: @NO,
-            },
-        };
-        pictures_ = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:video];
-        pictures_.expectsMediaDataInRealTime = YES;
-        adaptor_ = [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:pictures_ sourcePixelBufferAttributes:nil];
-        [writer_ addInput:pictures_];
-        if (options.sound || options.microphone) {
-            NSDictionary *audio = @{AVFormatIDKey: @(kAudioFormatMPEG4AAC), AVSampleRateKey: @48000, AVNumberOfChannelsKey: @2, AVEncoderBitRateKey: @192000};
-            sound_ = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio outputSettings:audio];
-            sound_.expectsMediaDataInRealTime = YES;
-            [writer_ addInput:sound_];
-            AudioStreamBasicDescription pcm{};
-            pcm.mSampleRate = mac::MicrophoneSource::RATE;
-            pcm.mFormatID = kAudioFormatLinearPCM;
-            pcm.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked;
-            pcm.mBitsPerChannel = 16;
-            pcm.mChannelsPerFrame = 2;
-            pcm.mFramesPerPacket = 1;
-            pcm.mBytesPerFrame = pcm.mBytesPerPacket = 4;
-            CMAudioFormatDescriptionCreate(nullptr, &pcm, 0, nullptr, 0, nullptr, nullptr, &sound_format_);
-        }
-        if (![writer_ startWriting]) writer_failed(writer_.error);
-        [writer_ startSessionAtSourceTime:kCMTimeZero];
-    }
-    ~Writer() {
-        if (writer_.status == AVAssetWriterStatusWriting) [writer_ cancelWriting];
-        if (sound_format_) CFRelease(sound_format_);
-    }
-    Writer(const Writer &) = delete;
-    Writer &operator=(const Writer &) = delete;
-
-    // False when the encoder is still busy with earlier pictures.
-    bool add_picture(CVPixelBufferRef picture, CMTime at) {
-        if (writer_.status != AVAssetWriterStatusWriting) writer_failed(writer_.error);
-        if (!pictures_.readyForMoreMediaData) return false;
-        if (![adaptor_ appendPixelBuffer:picture withPresentationTime:at]) writer_failed(writer_.error);
-        return true;
-    }
-    // False without a sound track, or while the encoder is still busy with earlier sound.
-    bool takes_sound() const { return writer_.status == AVAssetWriterStatusWriting && sound_.readyForMoreMediaData; }
-    void add_sound(const MacSound::Chunk &sound) {
-        const size_t bytes = sound.samples.size() * sizeof(int16_t);
-        CMBlockBufferRef block = nullptr;
-        CMSampleBufferRef sample = nullptr;
-        if (CMBlockBufferCreateWithMemoryBlock(nullptr, nullptr, bytes, nullptr, nullptr, 0, bytes, kCMBlockBufferAssureMemoryNowFlag, &block) == noErr
-            && CMBlockBufferReplaceDataBytes(sound.samples.data(), block, 0, bytes) == noErr
-            && CMAudioSampleBufferCreateReadyWithPacketDescriptions(nullptr, block, sound_format_, sound.frames(), CMTimeMake(sound.start, mac::MicrophoneSource::RATE), nullptr, &sample) == noErr)
-            // A failure shows with the next picture.
-            [sound_ appendSampleBuffer:sample];
-        if (sample) CFRelease(sample);
-        if (block) CFRelease(block);
-    }
-    // The last picture lasts until the end. No sound may be added from now on.
-    void finish(CMTime end) {
-        if (writer_.status != AVAssetWriterStatusWriting) writer_failed(writer_.error);
-        [writer_ endSessionAtSourceTime:end];
-        [pictures_ markAsFinished];
-        [sound_ markAsFinished];
-        const dispatch_semaphore_t finished = dispatch_semaphore_create(0);
-        [writer_ finishWritingWithCompletionHandler:^{ dispatch_semaphore_signal(finished); }];
-        dispatch_semaphore_wait(finished, DISPATCH_TIME_FOREVER);
-        if (writer_.status != AVAssetWriterStatusCompleted) writer_failed(writer_.error);
-    }
-private:
-    AVAssetWriter *writer_ = nil;
-    AVAssetWriterInput *pictures_ = nil, *sound_ = nil;
-    AVAssetWriterInputPixelBufferAdaptor *adaptor_ = nil;
-    CMAudioFormatDescriptionRef sound_format_ = nullptr;
-};
 
 CMTime clock_now() { return CMClockGetTime(CMClockGetHostTimeClock()); }
 
@@ -228,7 +103,7 @@ void MacRecorder::run(const Listener &listener) {
         if (stopped_) return emit_event("cancelled", so_far.json());
 
         Timeline timeline;
-        std::optional<Writer> writer;
+        std::optional<MacWriter> writer;
         const auto finish = [&](CMTime end) {
             if (sound) {
                 sound->collect(nanoseconds(end));
@@ -237,7 +112,7 @@ void MacRecorder::run(const Listener &listener) {
                     if (!writer->takes_sound()) {
                         std::this_thread::sleep_for(std::chrono::milliseconds(5));
                         ++waits;
-                    } else if (const auto chunk = sound->before(nanoseconds(end))) writer->add_sound(*chunk);
+                    } else if (const auto chunk = sound->before(nanoseconds(end))) writer->add_sound(chunk->samples, chunk->start);
                     else break;
                 }
                 sound->log();
@@ -245,7 +120,7 @@ void MacRecorder::run(const Listener &listener) {
             writer->finish(so_far.elapsed);
         };
         try {
-            writer.emplace(options_, stream->size());
+            writer.emplace(MacWriterOptions{options_.output, stream->size(), options_.fps, options_.bitrate, sound.has_value(), options_.hardware});
             const CMTime start = clock_now();
             timeline.start(start);
             if (sound) sound->start(nanoseconds(start));
@@ -259,7 +134,7 @@ void MacRecorder::run(const Listener &listener) {
                         while (writer->takes_sound()) {
                             const auto chunk = sound->next(nanoseconds(now));
                             if (!chunk) break;
-                            writer->add_sound(*chunk);
+                            writer->add_sound(chunk->samples, chunk->start);
                         }
                         if (const auto microphone = sound->microphone(nanoseconds(now)))
                             emit_event("microphone", {{"level", microphone->level}, {"connected", microphone->connected}, {"lost_ms", static_cast<qint64>(microphone->lost_ms)}});
@@ -287,7 +162,8 @@ void MacRecorder::run(const Listener &listener) {
                     const CVPixelBufferRef picture = stream->copy_picture();
                     bool added = false;
                     try {
-                        added = writer->add_picture(picture, CMTimeMake(place, options_.fps));
+                        added = writer->takes_picture();
+                        if (added) writer->add_picture(picture, CMTimeMake(place, options_.fps));
                     } catch (...) {
                         CVPixelBufferRelease(picture);
                         throw;

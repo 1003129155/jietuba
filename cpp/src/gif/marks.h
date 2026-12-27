@@ -29,7 +29,8 @@ struct PictureMarks {
 class MarkOverlay : public QWidget {
     Q_OBJECT
 public:
-    explicit MarkOverlay(PictureMarks marks = {});
+    // density: how many pixels of the recorded picture this shows in one of its own.
+    explicit MarkOverlay(PictureMarks marks = {}, double density = 1);
     const PictureMarks &marks() const { return marks_; }
     void set_marks(PictureMarks marks);
     void set_time(qint64 time);
@@ -38,6 +39,7 @@ protected:
     void paintEvent(QPaintEvent *event) override;
 private:
     void refresh();
+    const double density_;
     PictureMarks marks_;
     std::vector<PictureMark> current_;
     qint64 time_ = 0;

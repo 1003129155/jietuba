@@ -11,7 +11,6 @@ pub mod options;
 pub mod player;
 pub mod recording;
 pub mod session;
-mod tempo;
 #[cfg(test)]
 mod test_video;
 pub mod writer;

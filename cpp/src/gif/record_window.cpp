@@ -1,5 +1,6 @@
 #include "gif/record_window.h"
 #include "canvas/smart_edit_controller.h"
+#include "core/constants.h"
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
@@ -18,7 +19,6 @@
 #include "gif/recording_session.h"
 #include "gif/recording_settings.h"
 #include "gif/video_playback.h"
-#include "gif/video_player.h"
 #include "gif/video_recorder.h"
 #include "settings/tool_settings.h"
 #include "core/file_names.h"
@@ -179,7 +179,7 @@ void GifRecordWindow::show_session() {
         tell_why_it_stopped();
         warn_camera_lost();
         return;
-    } else if (VideoPlayer::SUPPORTED && !unplayable_) {
+    } else if (!unplayable_) {
         play_video();
         warn_microphone_lost();
         warn_camera_lost();
@@ -374,8 +374,10 @@ void GifRecordWindow::on_file_needed() {
     const QString stem = file_names::stem(*config, file_names::Video);
     QString path = save_locations::direct_path(*config, save_locations::Recording, stem, ".mp4");
     ask_where_ = path.isEmpty();
-    // Where the video is played back, saving it asks.
-    if (ask_where_ && VideoPlayer::SUPPORTED) path = save_locations::waiting_path(*config, save_locations::Recording, stem, ".mp4");
+    asked_name_ = ON_MAC ? stem + ".mp4" : QString();
+    // Saving it asks, after the playback. The recording waits under another name on macOS, where the system would ask
+    // whether to replace it.
+    if (ask_where_) path = save_locations::waiting_path(*config, save_locations::Recording, ON_MAC ? stem + "_original" : stem, ".mp4");
     if (!path.isEmpty()) {
         session_->set_file(path);
         return;
@@ -432,7 +434,7 @@ bool GifRecordWindow::confirm_discard() {
     if (pauses) session_->toggle_pause();
     const QPointer<GifRecordWindow> alive(this);
     const bool sure = confirm_unless_remembered(current_toolbar(), RememberedQuestion::DISCARD_RECORDING, tr_text("不保留这段录像？"),
-                                                session_->settings().is_mp4() ? tr_text("录像会移到回收站。") : tr_text("丢弃后无法找回。"));
+                                                session_->settings().is_mp4() ? tr_text(ON_MAC ? "录像会移到废纸篓。" : "录像会移到回收站。") : tr_text("丢弃后无法找回。"));
     if (!alive || !overlay_) return false;
     asking_ = false;
     if (!sure && pauses) {
@@ -524,7 +526,7 @@ void GifRecordWindow::play_gif() {
 
 void GifRecordWindow::play_video() {
     const auto options = session_->settings().video();
-    const VideoClip clip{session_->status().file, options.fps, options.bitrate_for(recorded_pixels(rect_)), options.hardware, mp4_->clicks(), mp4_->keys(), ask_where_};
+    const VideoClip clip{session_->status().file, options.fps, options.bitrate_for(recorded_pixels(rect_)), options.hardware, mp4_->clicks(), mp4_->keys(), ask_where_, asked_name_};
     auto *playback = new VideoPlayback(clip, rect_, [this](QWidget *toolbar) { reposition_toolbar(toolbar); }, this);
     set_playback(playback);
     // Until then the toolbar still says that the video is being saved.

@@ -6969,6 +6969,10 @@ gifrecorder가 올바르게 설치되었는지 확인하세요.</translation>
         <translation>녹화 파일은 휴지통으로 이동합니다.</translation>
     </message>
     <message>
+        <source>录像会移到废纸篓。</source>
+        <translation>녹화 파일은 휴지통으로 이동합니다.</translation>
+    </message>
+    <message>
         <source>丢弃后无法找回。</source>
         <translation>버리면 되돌릴 수 없습니다.</translation>
     </message>

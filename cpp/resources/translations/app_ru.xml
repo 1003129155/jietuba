@@ -7474,6 +7474,10 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Запись будет перемещена в корзину.</translation>
         </message>
         <message>
+            <source>录像会移到废纸篓。</source>
+            <translation>Запись будет перемещена в Корзину.</translation>
+        </message>
+        <message>
             <source>丢弃后无法找回。</source>
             <translation>Восстановить её будет нельзя.</translation>
         </message>

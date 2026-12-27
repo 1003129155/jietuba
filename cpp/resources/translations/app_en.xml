@@ -6899,6 +6899,10 @@ Make sure gifrecorder is installed correctly.</translation>
         <translation>The recording will be moved to the Recycle Bin.</translation>
     </message>
     <message>
+        <source>录像会移到废纸篓。</source>
+        <translation>The recording will be moved to the Trash.</translation>
+    </message>
+    <message>
         <source>丢弃后无法找回。</source>
         <translation>It cannot be recovered afterwards.</translation>
     </message>

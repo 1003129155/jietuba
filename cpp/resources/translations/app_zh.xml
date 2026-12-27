@@ -6967,6 +6967,10 @@ Make sure gifrecorder is installed correctly.</source>
         <translation>录像会移到回收站。</translation>
     </message>
     <message>
+        <source>录像会移到废纸篓。</source>
+        <translation>录像会移到废纸篓。</translation>
+    </message>
+    <message>
         <source>丢弃后无法找回。</source>
         <translation>丢弃后无法找回。</translation>
     </message>

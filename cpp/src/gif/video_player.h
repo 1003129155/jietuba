@@ -1,12 +1,17 @@
 #pragma once
-#include "gif/worker_link.h"
+#include <QObject>
 #include <QPointer>
 #include <QSize>
 #include <QStringList>
 #include <QTimer>
+#ifdef Q_OS_WIN
+#include "gif/worker_link.h"
+#else
+#include <memory>
+#endif
 
-// Plays a recorded MP4. Decoding, sound and drawing live in a process of their own, so
-// closing the playback gives back all of its memory. Times are in 100 ns units.
+// Plays a recorded MP4. On Windows decoding, sound and drawing live in a process of their own, so closing the playback
+// gives back all of its memory; on macOS the system's player does that by itself. Times are in 100 ns units.
 namespace jietuba {
 class VideoSurface;
 
@@ -16,20 +21,16 @@ QStringList player_worker_command();
 class VideoPlayer : public QObject {
     Q_OBJECT
 public:
-#ifdef Q_OS_WIN
-    static constexpr bool SUPPORTED = true;
-#else
-    static constexpr bool SUPPORTED = false;
-#endif
     static constexpr int OPEN_TIMEOUT = 20000;
     // worker_command is an injection point for automated tests.
     explicit VideoPlayer(QObject *parent = nullptr, QStringList worker_command = {});
+    ~VideoPlayer() override;
     // Opens path paused on its first picture, shown on surface; without one only the sound plays.
     void open(const QString &path, VideoSurface *surface);
     void close();
     bool is_open() const { return duration_ > 0; }
     // Closed, but released() is still to come.
-    bool letting_go() const { return link_.leaving() > 0; }
+    bool letting_go() const;
     QSize size() const { return size_; }
     qint64 duration() const { return duration_; }
     bool has_audio() const { return has_audio_; }
@@ -49,16 +50,15 @@ signals:
     void opened();
     void frame_changed(qint64 time);
     void playback_finished();
-    // After close(): nothing holds the file any more.
+    // After close(): nothing holds the file any more. Only where letting go of it takes time.
     void released();
     // The player is closed by then.
     void failed(const QString &code, const QString &message);
 private:
-    void on_received(const QString &event, const QJsonObject &data);
     void fail(const QString &code, const QString &message);
+    // Ends what plays the file.
+    void let_go();
 
-    QStringList worker_command_;
-    WorkerLink link_;
     QTimer open_timer_;
     QPointer<VideoSurface> surface_;
     QSize size_;
@@ -66,5 +66,23 @@ private:
     qint64 position_ = 0;
     bool has_audio_ = false;
     bool playing_ = false;
+#ifdef Q_OS_WIN
+    void on_received(const QString &event, const QJsonObject &data);
+
+    QStringList worker_command_;
+    WorkerLink link_;
+#else
+    struct Native;
+    // Takes in what the system's player has done since, which it tells on threads of its own or not at all.
+    void look();
+    void look_at_opening();
+    void look_at_playing();
+    // Goes on looking until there is nothing to wait for.
+    void watch();
+    void begin_seek();
+
+    std::unique_ptr<Native> native_;
+    QTimer look_timer_;
+#endif
 };
 }
