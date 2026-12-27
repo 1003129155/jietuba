@@ -288,8 +288,12 @@ void QuickCaptureController::capture(const QRect &region) {
 void QuickCaptureController::deliver(const QImage &screen_image, const QRectF &bounds) {
     auto *worker = worker_;
     if (!result_valid_ || closed_ || !worker || blocked()) return;
+    // The question about a small pin runs the event loop, in which the finished worker is deleted: what follows
+    // it uses copies, and the application is held here in the worker's place.
+    const QEventLoopLocker hold;
     auto region = worker->region;
     const auto action = worker->action;
+    const bool full_screen = worker->full_screen;
     auto *config = main_app->config_manager;
     // Only what stays on screen, a pin or the capture window, needs to know the screen's pixel ratio.
     const auto captured_image = as_pixels(screen_image);
@@ -300,7 +304,7 @@ void QuickCaptureController::deliver(const QImage &screen_image, const QRectF &b
             open_normal_capture(screen_image, bounds, worker->cursor, region, action == "record" ? action : QString());
         } else if (action == "quick_save") {
             const auto image = WatermarkTool::apply_to_image(screen_image, config);
-            quick_save(as_pixels(image), image.cacheKey() != screen_image.cacheKey() ? captured_image : QImage(), worker->full_screen, region);
+            quick_save(as_pixels(image), image.cacheKey() != screen_image.cacheKey() ? captured_image : QImage(), full_screen, region);
         } else if (action == "translate") {
             translate_quick_capture(screen_image, region.topLeft(), config);
         } else if (action == "ocr") {
@@ -323,17 +327,17 @@ void QuickCaptureController::deliver(const QImage &screen_image, const QRectF &b
             const auto image = WatermarkTool::apply_to_image(screen_image, config);
             const bool watermarked = image.cacheKey() != screen_image.cacheKey();
             // The full-screen choices other than "copy" say themselves whether to save; the switches do not apply.
-            const QString trigger = action == "copy_save"                                  ? "copy_save"
-                                    : action == "copy_only" || (pin && worker->full_screen) ? "none"
-                                    : pin                                                  ? "pin"
-                                                                                           : "capture";
+            const QString trigger = action == "copy_save"                           ? "copy_save"
+                                    : action == "copy_only" || (pin && full_screen) ? "none"
+                                    : pin                                           ? "pin"
+                                                                                    : "capture";
             deliver_screenshot(as_pixels(image), config, copy, trigger, {}, watermarked ? captured_image : QImage());
             if (pin) PinManager::instance()->create_pin(image, region.topLeft(), config);
-            if (worker->full_screen && copy && config->get_fullscreen_capture_toast()) capture_toast_ = show_full_screen_toast(region, config, trigger);
+            if (full_screen && copy && config->get_fullscreen_capture_toast()) capture_toast_ = show_full_screen_toast(region, config, trigger);
         }
         set_last_region(region);
     } catch (const std::exception &e) {
-        on_failure(QString::fromUtf8(e.what()), worker->full_screen);
+        on_failure(QString::fromUtf8(e.what()), full_screen);
     }
 }
 

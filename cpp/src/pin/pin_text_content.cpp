@@ -2,6 +2,7 @@
 #include "pin/ocr_text_layout.h"
 #include <QAbstractTextDocumentLayout>
 #include <QCoreApplication>
+#include <QEventLoopLocker>
 #include <QPainter>
 #include <QPointer>
 #include <QTextBlock>
@@ -340,6 +341,8 @@ PinTextContent::~PinTextContent() {
 void PinTextContent::build_async(const QString &text, const QString &html, bool formatted, QObject *context, std::function<void(std::unique_ptr<PinTextContent>)> done,
                                  bool page_pixmap) {
     QThread *const target = context->thread();
+    // The application is held until done has run: a process started for this text has no window before that.
+    done = [done = std::move(done), hold = std::make_shared<QEventLoopLocker>()](auto content) { done(std::move(content)); };
     workers().start([text, html, formatted, page_pixmap, target, context = QPointer<QObject>(context), done = std::move(done)]() mutable {
         auto content = std::make_shared<std::unique_ptr<PinTextContent>>(std::make_unique<PinTextContent>(text, html, formatted));
         // Converting a long page takes the UI thread a frame or more.

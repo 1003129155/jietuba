@@ -19,6 +19,7 @@
 #include "ui/toast.h"
 #include <QClipboard>
 #include <QCursor>
+#include <QEventLoopLocker>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImageReader>
@@ -319,6 +320,8 @@ private:
             show_toast(empty_text_.isEmpty() ? i18n_tr("Nothing on the clipboard to pin", "MainApp") : empty_text_);
         deleteLater();
     }
+    // A process started for this batch has no window before the first pin shows.
+    QEventLoopLocker hold_;
     QThreadPool pool_;
     QList<Piece> pieces_;
     std::vector<std::optional<Opened>> opened_;

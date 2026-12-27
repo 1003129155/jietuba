@@ -1364,7 +1364,9 @@ void ScrollCaptureWindow::on_finish() {
     capture_pending_now();
     const auto image = result_qimage();
     // Writing the clipboard turns the long image into a bitmap and PNG, which can take a
-    // second or two, so every long screenshot window closes first.
+    // second or two, so every long screenshot window closes first. The application is held until the
+    // delivery has started, which then holds it itself: these windows may be the last ones.
+    const QEventLoopLocker hold;
     cleanup();
     hide();
     if (image.isNull()) log_stitch(T("[WARN] 没有拼接结果，跳过保存"));
