@@ -8,15 +8,20 @@ use std::{
     os::windows::io::AsRawHandle,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 use windows_sys::Win32::Storage::FileSystem::LockFile;
 
 const HELPER: &str = env!("CARGO_BIN_EXE_jietuba_updater");
 
+/// 每条用例都启动同名的程序，同时跑会撞上别条正在退出的进程。
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
 struct Install {
     root: PathBuf,
     exe: PathBuf,
+    _alone: MutexGuard<'static, ()>,
 }
 impl Drop for Install {
     fn drop(&mut self) {
@@ -39,12 +44,13 @@ fn rename(from: &Path, to: &Path) {
 }
 impl Install {
     fn new(version: &str) -> Self {
+        let alone = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
         let root = std::env::temp_dir().join(random_id());
         fs::create_dir_all(root.join("app")).unwrap();
         let root = fs::canonicalize(root).unwrap();
         let exe = root.join("app").join("jietuba_lite.exe");
         write_app(&exe, version);
-        Self { root, exe }
+        Self { root, exe, _alone: alone }
     }
     fn journals(&self) -> Vec<PathBuf> {
         let folder = self.exe.parent().unwrap().join(".jietuba-update");

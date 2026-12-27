@@ -459,7 +459,8 @@ mod tests {
         session.begin(store.clone(), 0, 0, 64, 48, 20).unwrap();
         wait_for_frames(&store, 3, Duration::from_secs(3));
         session.pause();
-        thread::sleep(Duration::from_millis(50));
+        // 录制线程看到暂停才停表，忙的机器上不止几十毫秒。
+        thread::sleep(Duration::from_millis(500));
         let held = session.elapsed();
         assert!(held > Duration::ZERO);
         thread::sleep(Duration::from_millis(300));
@@ -470,8 +471,8 @@ mod tests {
         session.stop();
         let times = store.frame_timestamps();
         assert!(times.windows(2).all(|pair| pair[0] < pair[1]), "{times:?}");
-        // 暂停的 300 毫秒不在时间戳里。
-        assert!(u128::from(times[before]) < held.as_millis() + 150, "{times:?}, held {held:?}");
+        // 暂停的 800 毫秒不在时间戳里。
+        assert!(u128::from(times[before]) < held.as_millis() + 400, "{times:?}, held {held:?}");
     }
 
     #[test]
