@@ -309,7 +309,9 @@ fn worker(dir: &Path) -> Result<()> {
 }
 fn alert(error: &core::Error, localized: Option<&str>) {
     // The application supplies the text in its UI language; the code stays for diagnosis.
+    // An empty text means nobody is there to close the box, as in the tests.
     let message = match localized {
+        Some("") => return,
         Some(text) => format!("{text}\n\n({})", error.code),
         None => format!("截图吧更新未完成：{error}\n已保留备份和恢复记录。"),
     };

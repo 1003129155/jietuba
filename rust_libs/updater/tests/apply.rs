@@ -82,6 +82,8 @@ impl Install {
         .unwrap();
         let mut child = Command::new(HELPER)
             .args(["apply", "--variant", "lite", "--current-version", from, "--transaction", &id])
+            // 空的失败提示：失败时不弹框，否则用例会停着等人点「确定」。
+            .args(["--failure-message", ""])
             .arg("--install-exe")
             .arg(&self.exe)
             .arg("--cache-dir")

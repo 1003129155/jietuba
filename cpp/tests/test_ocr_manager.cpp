@@ -469,8 +469,8 @@ private slots:
         if (!ppocr_) QSKIP("PP-OCR pack is not installed; set JIETUBA_PPOCR_MODELS.");
         QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
         const QImage capture = draw_page(QSize(1080, 9000), 16, long_capture_lines());
-        // One tile can take half a second on a loaded four-core runner; reading this capture takes seconds.
-        constexpr qint64 stops_within_ms = 1000;
+        // One tile can take a second on a loaded four-core runner, where reading this capture takes many.
+        constexpr qint64 stops_within_ms = 3000;
         std::atomic_bool cancelled = true;
         QElapsedTimer clock;
         clock.start();
