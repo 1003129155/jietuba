@@ -17,6 +17,9 @@ class ToolSettingsManager;
 
 // Environment variables and DPI awareness; before QApplication exists.
 void setup_environment();
+// Puts back the Qt variables setup_environment() replaced, once QApplication has read them:
+// programs opened from here inherit the environment.
+void restore_environment();
 // Terminates a confirmed older instance of this program, then records this one. The
 // record holds the PID and creation time, since Windows reuses PIDs.
 void ensure_single_instance();

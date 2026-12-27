@@ -31,6 +31,7 @@
 #include <QThread>
 #include <QTimer>
 #include <QWidget>
+#include <algorithm>
 #include <iterator>
 #include <optional>
 #include <thread>
@@ -118,16 +119,33 @@ QString pid_file_path() {
     // Named after the executable, as the reference's packaged build does.
     return QDir(QDir::tempPath()).filePath(exe_file_name() + ".pid");
 }
+
+// Qt reads these once, while QApplication is built.
+struct QtVariable {
+    const char *name;
+    const char *value;
+    // What restore_environment() puts back; empty for a variable that was not set.
+    QByteArray before;
+};
+QtVariable qt_variables[] = {
+    // Qt's automatic high-DPI scaling is off: at desktop scales other than 100% it makes
+    // the capture look wrong.
+    {"QT_ENABLE_HIGHDPI_SCALING", "0", {}},
+    {"QT_SCALE_FACTOR", "1", {}},
+    // DPI is handled manually, so Qt's DPI warnings are noise.
+    {"QT_LOGGING_RULES", "qt.qpa.window=false", {}},
+};
 }
 
 void setup_environment() {
     install_crash_hooks();
-    // Qt's automatic high-DPI scaling is off: at desktop scales other than 100% it makes
-    // the capture look wrong. Must be set before Qt starts.
-    qputenv("QT_ENABLE_HIGHDPI_SCALING", "0");
-    qputenv("QT_SCALE_FACTOR", "1");
-    // DPI is handled manually, so Qt's DPI warnings are noise.
-    qputenv("QT_LOGGING_RULES", "qt.qpa.window=false");
+    // All of them set as here come from an instance that started this one (an update, a start as
+    // administrator), not from the user.
+    const bool passed_on = std::all_of(std::begin(qt_variables), std::end(qt_variables), [](const auto &variable) { return qgetenv(variable.name) == variable.value; });
+    for (auto &variable : qt_variables) {
+        variable.before = passed_on ? QByteArray() : qgetenv(variable.name);
+        qputenv(variable.name, variable.value);
+    }
     set_dpi_awareness();
 #ifdef Q_OS_MACOS
     // Captures are taken in sRGB; windows are drawn in it too, so they look the same on a display with more colours.
@@ -137,6 +155,13 @@ void setup_environment() {
     // Starting must not take the keys from the application in use; the windows that need them ask when they show.
     qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
 #endif
+}
+
+void restore_environment() {
+    for (const auto &variable : qt_variables) {
+        if (variable.before.isEmpty()) qunsetenv(variable.name);
+        else qputenv(variable.name, variable.before);
+    }
 }
 
 void ensure_single_instance() {

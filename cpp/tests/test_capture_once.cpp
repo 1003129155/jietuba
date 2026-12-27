@@ -1,5 +1,6 @@
 // A process started with --capture while no instance ran: one capture, nothing resident, and the
 // process ends once nothing of the capture is left. The slots run in order on one application.
+#include "app/bootstrap.h"
 #include "core/background_tasks.h"
 #include "core/clipboard_utils.h"
 #include "core/i18n.h"
@@ -22,6 +23,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QPointer>
+#include <QProcessEnvironment>
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QSettings>
@@ -75,6 +77,33 @@ private slots:
         QVERIFY(!main_app_->hotkey_system->has_registered_hotkeys());
         QVERIFY(!main_app_->clipboard_manager);
         QVERIFY(!main_app_->settings_window);
+    }
+
+    void programsOpenedFromHereGetTheUsersQtVariables() {
+        const auto environment = QProcessEnvironment::systemEnvironment();
+        QCOMPARE(environment.value("QT_SCALE_FACTOR"), QString("1.25"));
+        QVERIFY(!environment.contains("QT_ENABLE_HIGHDPI_SCALING"));
+        QVERIFY(!environment.contains("QT_LOGGING_RULES"));
+        // This program itself stays unscaled.
+        QCOMPARE(qApp->devicePixelRatio(), 1.0);
+    }
+
+    // An update from a version that keeps its variables starts this one with all of them.
+    void theVariablesOfTheInstanceThatStartedThisOneAreNotTheUsers() {
+        const auto restore = qScopeGuard([] { qputenv("QT_SCALE_FACTOR", "1.25"); });
+        qputenv("QT_ENABLE_HIGHDPI_SCALING", "0");
+        qputenv("QT_SCALE_FACTOR", "1");
+        qputenv("QT_LOGGING_RULES", "qt.qpa.window=false");
+        setup_environment();
+        restore_environment();
+        for (const char *name : {"QT_ENABLE_HIGHDPI_SCALING", "QT_SCALE_FACTOR", "QT_LOGGING_RULES"}) QVERIFY2(!qEnvironmentVariableIsSet(name), name);
+        // One of them alone is the user's.
+        qputenv("QT_ENABLE_HIGHDPI_SCALING", "0");
+        setup_environment();
+        restore_environment();
+        QCOMPARE(qgetenv("QT_ENABLE_HIGHDPI_SCALING"), QByteArray("0"));
+        QVERIFY(!qEnvironmentVariableIsSet("QT_SCALE_FACTOR"));
+        qunsetenv("QT_ENABLE_HIGHDPI_SCALING");
     }
 
     // It keeps the process (the last test).
@@ -276,6 +305,11 @@ private slots:
 };
 
 int main(int argc, char **argv) {
+    // As run() starts it, for a user who has a scale set for every Qt program and nothing else.
+    qunsetenv("QT_ENABLE_HIGHDPI_SCALING");
+    qunsetenv("QT_LOGGING_RULES");
+    qputenv("QT_SCALE_FACTOR", "1.25");
+    setup_environment();
     QTemporaryDir dir;
     if (!dir.isValid()) return 1;
     // Settings and logs live in a throwaway folder, never the registry or the real log folder.
