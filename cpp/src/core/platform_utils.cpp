@@ -2,6 +2,7 @@
 #include <QDir>
 #include <QFile>
 #include <QCoreApplication>
+#include <QDialog>
 #include "core/constants.h"
 #include "core/crash_handler.h"
 #include "core/logger.h"
@@ -24,6 +25,8 @@
 #include <shobjidl.h>
 #include <winver.h>
 #else
+#include "core/mac_front_app.h"
+#include "core/mac_system.h"
 #include "core/mac_windows.h"
 #include <libproc.h>
 #include <signal.h>
@@ -102,8 +105,12 @@ void copy_into_folder(const QStringList &sources, const QString &folder, std::fu
     std::function<bool(const QStringList &, const QString &)> copy = copy_override;
 #ifdef Q_OS_WIN
     if (!copy) copy = &shell_copy;
+#else
+    if (!copy) copy = &mac::copy_into_folder;
 #endif
-    std::thread([sources, folder, copy = std::move(copy), done = std::move(done)]() mutable {
+    // Held by pointer: a std::function moved from may still hold its target.
+    auto handed = done ? std::make_shared<std::function<void(bool, const QStringList &)>>(std::move(done)) : nullptr;
+    std::thread([sources, folder, copy = std::move(copy), handed = std::move(handed)]() mutable {
 #ifdef Q_OS_WIN
         SetThreadDescription(GetCurrentThread(), L"CopyIntoFolder");
 #endif
@@ -112,8 +119,8 @@ void copy_into_folder(const QStringList &sources, const QString &folder, std::fu
         bool ok = present.isEmpty();
         if (!present.isEmpty()) run_thread_guarded("CopyIntoFolder", [&] { ok = copy && copy(present, folder); });
         // done goes to the main thread whole, so what it holds is released there.
-        if (done && QCoreApplication::instance())
-            QMetaObject::invokeMethod(QCoreApplication::instance(), [done = std::move(done), ok, missing] { done(ok, missing); }, Qt::QueuedConnection);
+        if (handed && QCoreApplication::instance())
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [handed = std::move(handed), ok, missing] { (*handed)(ok, missing); }, Qt::QueuedConnection);
     }).detach();
 }
 
@@ -379,8 +386,22 @@ bool is_game_in_foreground() {
         if (QDir::fromNativeSeparators(game).compare(exe, Qt::CaseInsensitive) == 0) return true;
     return false;
 #else
+    const auto front = mac::other_front_application();
+    if (!front || !is_game_category(front->category)) return false;
+    for (const auto &window : front->windows)
+        for (qsizetype i = 0; i < front->screens.size(); ++i)
+            if (covers_screen_area(window, front->screens[i], front->top_insets.value(i))) return true;
     return false;
 #endif
+}
+
+bool is_game_category(const QString &category) {
+    const QString prefix = QStringLiteral("public.app-category.");
+    return category.startsWith(prefix) && (category == prefix + "games" || category.endsWith("-games"));
+}
+
+bool covers_screen_area(const QRectF &window, const QRectF &screen, double top_inset) {
+    return !screen.isEmpty() && window.contains(screen.adjusted(0, top_inset, 0, 0));
 }
 
 bool set_window_exclude_from_capture(quintptr hwnd, bool exclude) {
@@ -435,6 +456,31 @@ void set_keeps_front(QWidget &window) {
 #ifndef Q_OS_WIN
     window.winId();
     mac::set_keeps_front(*window.windowHandle(), window.focusPolicy() != Qt::NoFocus);
+#endif
+}
+
+void give_keys_back() {
+#ifndef Q_OS_WIN
+    mac::yield_keys();
+#endif
+}
+
+void set_keyboard_panel(QWidget &window) {
+#ifdef Q_OS_WIN
+    Q_UNUSED(window);
+#else
+    window.winId();
+    mac::set_keeps_front(*window.windowHandle(), true);
+#endif
+}
+
+void come_forward_for(QDialog &dialog) {
+#ifdef Q_OS_WIN
+    Q_UNUSED(dialog);
+#else
+    if (!mac::come_forward()) return;
+    const auto *parent = dialog.parentWidget();
+    if (!parent || parent->window()->testAttribute(Qt::WA_ShowWithoutActivating)) QObject::connect(&dialog, &QDialog::finished, qApp, [] { mac::go_back(); });
 #endif
 }
 

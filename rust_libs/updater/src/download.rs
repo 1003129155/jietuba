@@ -38,7 +38,8 @@ pub const ATTEMPTS: u32 = 3;
 fn page_url(tag: &str) -> String {
     format!("https://github.com/1003129155/jietuba/releases/tag/{tag}")
 }
-pub fn parse_release(data: &Value, arch: Arch, variant: AppVariant) -> Result<Release> {
+/// The release without a package: where nothing replaces the program, its page is offered instead.
+pub fn parse_release_page(data: &Value, arch: Arch) -> Result<Release> {
     if data.get("draft").and_then(Value::as_bool) == Some(true)
         || data.get("prerelease").and_then(Value::as_bool) == Some(true)
     {
@@ -52,7 +53,45 @@ pub fn parse_release(data: &Value, arch: Arch, variant: AppVariant) -> Result<Re
             message: "Release 缺少版本号".into(),
         })?;
     contract::version(tag)?;
-    let filename = variant.asset_name(tag, arch);
+    Ok(Release {
+        tag_name: tag.into(),
+        title: data
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or(tag)
+            .chars()
+            .take(500)
+            .collect(),
+        notes: data
+            .get("body")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .chars()
+            .take(12000)
+            .collect(),
+        url: page_url(tag),
+        asset_name: String::new(),
+        arch,
+        artifact: DownloadArtifact {
+            urls: Vec::new(),
+            size: None,
+        },
+        published_at: data
+            .get("published_at")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+    })
+}
+/// Whether the release came with a package for macOS: some releases are for Windows only.
+pub fn has_mac_package(data: &Value, tag: &str) -> bool {
+    let name = contract::mac_asset_name(tag);
+    data.get("assets")
+        .and_then(Value::as_array)
+        .is_some_and(|assets| assets.iter().any(|asset| asset["name"] == name.as_str()))
+}
+pub fn parse_release(data: &Value, arch: Arch, variant: AppVariant) -> Result<Release> {
+    let mut release = parse_release_page(data, arch)?;
+    let filename = variant.asset_name(&release.tag_name, arch);
     let assets = data
         .get("assets")
         .and_then(Value::as_array)
@@ -75,34 +114,12 @@ pub fn parse_release(data: &Value, arch: Arch, variant: AppVariant) -> Result<Re
             message: "下载地址缺失".into(),
         })?;
     contract::validate_url(url)?;
-    Ok(Release {
-        tag_name: tag.into(),
-        title: data
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or(tag)
-            .chars()
-            .take(500)
-            .collect(),
-        notes: data
-            .get("body")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .chars()
-            .take(12000)
-            .collect(),
-        url: page_url(tag),
-        asset_name: filename,
-        arch,
-        artifact: DownloadArtifact {
-            urls: vec![url.into()],
-            size: matches[0].get("size").and_then(Value::as_u64),
-        },
-        published_at: data
-            .get("published_at")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
-    })
+    release.asset_name = filename;
+    release.artifact = DownloadArtifact {
+        urls: vec![url.into()],
+        size: matches[0].get("size").and_then(Value::as_u64),
+    };
+    Ok(release)
 }
 /// 连上后这么久收不到数据就断开，换下一次尝试或下一个源。
 #[cfg(not(test))]
@@ -173,6 +190,28 @@ mod tests {
     }
 
     #[test]
+    fn a_release_page_needs_no_package() {
+        let payload = json!({"tag_name": "release-2.2.0", "name": "2.2.0", "body": "Notes", "assets": []});
+        let release = parse_release_page(&payload, Arch::Arm64).unwrap();
+        assert_eq!(release.url, "https://github.com/1003129155/jietuba/releases/tag/release-2.2.0");
+        assert_eq!((release.title.as_str(), release.notes.as_str()), ("2.2.0", "Notes"));
+        assert!(release.asset_name.is_empty() && release.artifact.urls.is_empty());
+        let draft = json!({"tag_name": "release-2.2.0", "draft": true});
+        assert_eq!(parse_release_page(&draft, Arch::Arm64).unwrap_err().code, "release");
+    }
+
+    #[test]
+    fn only_a_mac_package_counts_on_macos() {
+        let named = |names: &[&str]| json!({"assets": names.iter().map(|name| json!({"name": name})).collect::<Vec<_>>()});
+        let windows = "jietuba_lite-2.3.0-arm64.zip";
+        assert!(has_mac_package(&named(&[windows, "jietuba-2.3.0-macos-arm64.dmg"]), "2.3.0"));
+        assert!(has_mac_package(&named(&["jietuba-2.3.0-macos-arm64.dmg"]), "release-2.3.0"));
+        assert!(!has_mac_package(&named(&[windows]), "2.3.0"));
+        assert!(!has_mac_package(&named(&["jietuba-2.2.9-macos-arm64.dmg"]), "2.3.0"));
+        assert!(!has_mac_package(&json!({}), "2.3.0"));
+    }
+
+    #[test]
     fn missing_lite_package_does_not_fall_back_to_full() {
         let payload = json!({"tag_name": "release-2.2.0", "assets": [{
             "name": "jietuba_pp-release-2.2.0-x64.zip",
@@ -235,8 +274,16 @@ async fn fetch(client: &reqwest::Client, url: &str, attempts: u32, flag: &Atomic
         attempt += 1;
     }
 }
-pub async fn fetch_latest(arch: Arch, variant: AppVariant, flag: &AtomicBool) -> Result<Release> {
-    latest_from(&HOSTS, manifest::RELEASE_KEYS, arch, variant, flag).await
+/// `variant` picks the package to download; without one only the release page is described. The second
+/// value tells whether the release has anything for this system.
+pub async fn fetch_latest(arch: Arch, variant: Option<AppVariant>, flag: &AtomicBool) -> Result<(Release, bool)> {
+    if let Some(variant) = variant {
+        return Ok((latest_from(&HOSTS, manifest::RELEASE_KEYS, arch, variant, flag).await?, true));
+    }
+    let data: Value = serde_json::from_slice(&fetch(&client()?, HOSTS[0].latest, ATTEMPTS, flag).await?)?;
+    let release = parse_release_page(&data, arch)?;
+    let offered = has_mac_package(&data, &release.tag_name);
+    Ok((release, offered))
 }
 async fn latest_from(hosts: &[Host<'_>; 2], keys: &str, arch: Arch, variant: AppVariant, flag: &AtomicBool) -> Result<Release> {
     let client = client()?;

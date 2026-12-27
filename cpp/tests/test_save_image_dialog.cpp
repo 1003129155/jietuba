@@ -927,7 +927,7 @@ private slots:
         QCOMPARE(bar.add_tag("A", b), PathTagBar::AddResult::CANCELLED);
         // A folder already tagged, however it is written: agreeing renames its tag.
         answer_next_dialog("OK");
-        QCOMPARE(bar.add_tag("Renamed", QDir::toNativeSeparators(a) + "\\"), PathTagBar::AddResult::DONE);
+        QCOMPARE(bar.add_tag("Renamed", QDir::toNativeSeparators(a) + QDir::separator()), PathTagBar::AddResult::DONE);
         QCOMPARE(bar.tags().size(), size_t(2));
         QCOMPARE(bar.tags()[1].name, QString("Renamed"));
         // Renaming to a name in use asks again; the second name is taken.

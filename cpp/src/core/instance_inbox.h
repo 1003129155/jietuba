@@ -10,6 +10,7 @@
 // holds a named mutex for as long as it lives and owns a message-only window, its inbox; a process
 // started with --pin, --capture or --pin-clipboard sends its request there as a WM_COPYDATA message.
 // Qt Network is not linked, and the window needs neither Qt nor a running event loop.
+// On macOS the inbox is a named message port of the main run loop, and a lock file stands for the mutex.
 namespace jietuba {
 // The window's name and the mutex's suffix: this executable's file name in lower case, so the
 // lightweight and the full build each reach only their own instance.

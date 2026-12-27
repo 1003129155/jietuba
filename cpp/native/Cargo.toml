@@ -16,6 +16,7 @@ gifrecorder = { path = "../../rust_libs/gifrecorder" }
 ppocr_rust = { path = "../../rust_libs/ppocr_rust", features = ["load-dynamic"] }
 pyclipboard = { path = "../../rust_libs/pyclipboard" }
 smart_erase = { path = "../../rust_libs/smart_erase" }
+sound_mixer = { path = "../../rust_libs/sound_mixer" }
 # Clipboard items, groups and PP-OCR model lists cross the C boundary as JSON.
 serde = "1.0"
 serde_json = "1.0"

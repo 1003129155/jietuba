@@ -174,8 +174,6 @@ private:
     void capture_pending_now();
     void on_auto_scroll_stopped(const QString &reason);
     void toggle_direction();
-    // Whether the wheel may be turned for the user; explains how to allow it when not.
-    bool check_wheel_permission();
     // Sends one notch of horizontal scrolling to the right.
     void send_horizontal_scroll();
     // Horizontal mode: Shift scrolls one notch right; the watch does the capturing.

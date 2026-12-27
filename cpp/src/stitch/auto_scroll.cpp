@@ -9,8 +9,6 @@
 #include <windows.h>
 #elif defined(Q_OS_MACOS)
 #include <ApplicationServices/ApplicationServices.h>
-#include <QDesktopServices>
-#include <QUrl>
 #endif
 
 namespace jietuba {
@@ -37,9 +35,6 @@ void activate_window_at(int x, int y) {
 void inject_wheel(int delta, bool horizontal) {
     mouse_event(horizontal ? MOUSEEVENTF_HWHEEL : MOUSEEVENTF_WHEEL, 0, 0, static_cast<DWORD>(static_cast<uint32_t>(delta)), 0);
 }
-
-bool wheel_allowed() { return true; }
-void ask_for_wheel() {}
 #else
 namespace {
 // How far a notch moves the page, in screen points: what three lines are in most Windows programs.
@@ -62,13 +57,6 @@ void inject_wheel(int delta, bool horizontal) {
     CGEventSetFlags(event, CGEventFlags(0));
     CGEventPost(kCGHIDEventTap, event);
     CFRelease(event);
-}
-
-bool wheel_allowed() { return CGPreflightPostEventAccess() || AXIsProcessTrusted(); }
-
-void ask_for_wheel() {
-    CGRequestPostEventAccess();
-    QDesktopServices::openUrl(QUrl("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"));
 }
 #endif
 

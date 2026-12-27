@@ -8,6 +8,7 @@
 #include "core/input_hub.h"
 #include "core/last_capture_region.h"
 #include "core/logger.h"
+#include "core/permissions.h"
 #include "core/platform_utils.h"
 #include "core/qt_utils.h"
 #include "core/quick_capture_input.h"
@@ -27,6 +28,7 @@
 #include <QFile>
 #include <QPixmap>
 #include <QScreen>
+#include <utility>
 #include <algorithm>
 #include <stdexcept>
 #ifdef Q_OS_WIN
@@ -35,6 +37,8 @@
 #endif
 #include <windows.h>
 #include <mmsystem.h>
+#else
+#include "core/mac_system.h"
 #endif
 
 namespace jietuba {
@@ -42,13 +46,15 @@ namespace {
 std::function<void()> capture_sound_override;
 
 // Played from memory at the app's own volume, apart from the system sounds the user may have muted.
-// The system plays it on a thread of its own after this returns, so the bytes stay loaded; a new sound
-// cuts off the last one.
+// The system plays it after this returns, so the bytes stay loaded; a new sound cuts off the last one.
 void play_capture_sound() {
     if (capture_sound_override) return capture_sound_override();
 #ifdef Q_OS_WIN
     static const QByteArray wave = capture_sound_wave();
     if (!wave.isEmpty()) PlaySoundW(reinterpret_cast<LPCWSTR>(wave.constData()), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+#else
+    static const QByteArray wave = capture_sound_wave();
+    if (!wave.isEmpty()) mac::play_sound(wave);
 #endif
 }
 
@@ -138,16 +144,14 @@ QuickCaptureController::QuickCaptureController(MainApp *app) : QObject(app), mai
     input = new QuickCaptureInput(this);
     connect(input, &QuickCaptureInput::event, this, &QuickCaptureController::on_input, Qt::QueuedConnection);
     connect(input, &QuickCaptureInput::moved, this, &QuickCaptureController::on_moved, Qt::QueuedConnection);
-    // Without hooks every feature that asks for one fails, and none of them is a capture.
-    if (GLOBAL_INPUT_AVAILABLE)
-        connect(input, &QuickCaptureInput::failure, this, [this](const QString &message) { on_failure(message); }, Qt::QueuedConnection);
+    connect(input, &QuickCaptureInput::failure, this, [this](const QString &message) { on_failure(message); }, Qt::QueuedConnection);
 }
 
 void QuickCaptureController::refresh() {
     cancel();
     auto *config = main_app->config_manager;
     actions_ = get_quick_capture_bindings(config);
-    enabled_ = GLOBAL_INPUT_AVAILABLE && !actions_.empty() && !closed_ && !ShortcutManager::instance()->global_hotkeys_suppressed();
+    enabled_ = !actions_.empty() && !closed_ && !ShortcutManager::instance()->global_hotkeys_suppressed();
     sync_input_availability();
     std::vector<std::pair<QStringList, QString>> bindings;
     QStringList gestures;
@@ -197,6 +201,11 @@ void QuickCaptureController::on_input(const QString &kind, int token, int x, int
         }
         if (!enabled_ || !action || busy() || blocked()) {
             log_debug("Quick capture ignored: disabled, busy, or a capture/modal window is active", "QuickCapture");
+            input->cancel();
+            return;
+        }
+        // Said as the drag starts, not after it ends in nothing.
+        if (!permissions::ensure(permissions::Kind::ScreenRecording)) {
             input->cancel();
             return;
         }
@@ -275,6 +284,10 @@ void QuickCaptureController::capture(const QRect &region) {
     auto *worker = new QuickCaptureWorker(region, action, this);
     // Recognition, translation and code scanning read the content; a drawn pointer would only cover it.
     worker->include_cursor = !is_text_action(action) && action != "scan_code" && main_app->config_manager->get_capture_include_cursor();
+#ifdef Q_OS_MACOS
+    // AppKit hands out the pointer's picture on the main thread only; taken here, a moment before the screen.
+    if (std::exchange(worker->include_cursor, false)) worker->cursor = SystemCursor::grab();
+#endif
     // An opened capture window shows itself; the rest only report by sound and message.
     worker->sound = full_screen && action != "edit" && main_app->config_manager->get_fullscreen_capture_sound();
     worker->full_screen = full_screen;

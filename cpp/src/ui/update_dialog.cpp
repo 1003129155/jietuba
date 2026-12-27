@@ -4,7 +4,9 @@
 #include "ui/fluent_lite/inputs.h"
 #include <QCloseEvent>
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QDialogButtonBox>
+#include <QUrl>
 #include <QVBoxLayout>
 
 namespace jietuba {
@@ -26,8 +28,18 @@ UpdateDialog::UpdateDialog(const ReleaseInfo &release) : StandardDialog(nullptr,
     progress = new QProgressBar(this);
     progress->setRange(0, 100);
     content_layout()->addWidget(progress);
-    action = button_box->addButton(tr_dialog("Update and Restart"), QDialogButtonBox::ActionRole);
-    connect(action, &QPushButton::clicked, this, &UpdateDialog::update_requested);
+    const bool installable = !release.asset_name.isEmpty();
+    action = button_box->addButton(installable ? tr_dialog("Update and Restart") : tr_dialog("Open Download Page"), QDialogButtonBox::ActionRole);
+    if (installable) {
+        connect(action, &QPushButton::clicked, this, &UpdateDialog::update_requested);
+    } else {
+        status->hide();
+        progress->hide();
+        connect(action, &QPushButton::clicked, this, [this, url = release.url] {
+            QDesktopServices::openUrl(QUrl(url));
+            close();
+        });
+    }
     cancel_button = button_box->addButton(tr_dialog("Cancel"), QDialogButtonBox::RejectRole);
     connect(cancel_button, &QPushButton::clicked, this, &QWidget::close);
 }

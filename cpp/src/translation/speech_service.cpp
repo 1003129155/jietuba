@@ -7,13 +7,18 @@
 #include <QStringList>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <tuple>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <sapi.h>
 #include <wrl/client.h>
+#endif
+#ifdef Q_OS_MACOS
+#include "translation/mac_speech.h"
 #endif
 
 namespace jietuba {
@@ -134,6 +139,35 @@ QString voice_language_key(const QLocale &locale) {
 QString voice_language_key(const QString &lang_code) {
     if (lang_code.isEmpty()) return {};
     return voice_language_key(QLocale(QString(lang_code).replace('-', '_')));
+}
+
+float av_speech_rate(int rate) {
+    // SAPI reads 3^(rate/10) times as fast as normal.
+    const double speed = std::pow(3.0, std::clamp(rate, -10, 10) / 10.0);
+    return static_cast<float>(speed >= 1.0 ? 0.5 + (speed - 1.0) / 6.0 : 0.5 - (1.0 - speed) / 2.0);
+}
+
+std::vector<VoiceInfo> rank_system_voices(std::vector<SystemVoice> voices) {
+    std::erase_if(voices, [](const SystemVoice &voice) { return voice.novelty; });
+    // The older synthesizers sound mechanical beside the recorded voices of the same quality.
+    const auto robotic = [](const SystemVoice &voice) {
+        return voice.identifier.contains(".eloquence.") || voice.identifier.contains(".speech.synthesis.");
+    };
+    std::sort(voices.begin(), voices.end(), [&robotic](const SystemVoice &a, const SystemVoice &b) {
+        return std::make_tuple(!a.system_default, robotic(a), -a.quality, a.name, a.identifier) <
+               std::make_tuple(!b.system_default, robotic(b), -b.quality, b.name, b.identifier);
+    });
+    const auto name_key = [](const SystemVoice &voice) { return voice.language.section('-', 0, 0) + "/" + voice.name; };
+    QHash<QString, QSet<QString>> regions;
+    for (const auto &voice : voices) regions[name_key(voice)].insert(voice.language);
+    std::vector<VoiceInfo> found;
+    for (const auto &voice : voices) {
+        const QLocale locale(QString(voice.language).replace('-', '_'));
+        if (locale.language() == QLocale::C) continue;
+        const QString name = regions.value(name_key(voice)).size() > 1 ? voice.name + " (" + voice.language + ")" : voice.name;
+        found.push_back({name, locale, voice.identifier});
+    }
+    return found;
 }
 
 #ifdef Q_OS_WIN
@@ -372,13 +406,14 @@ qint64 SapiBackend::memory_output_size() const {
     return static_cast<qint64>(stat.cbSize.QuadPart);
 }
 #else
-// No speech engine is connected here yet: there is never a voice.
+// No SAPI here: macOS reads through mac_speech instead.
 std::vector<VoiceInfo> registered_voices(const QStringList &, bool *has_enumerator) {
     if (has_enumerator) *has_enumerator = false;
     return {};
 }
 
 std::optional<QLocale> locale_from_lcid(const QString &) { return std::nullopt; }
+
 
 struct SapiBackend::Impl {};
 
@@ -393,7 +428,13 @@ std::shared_ptr<SapiBackend> SapiBackend::create(QString &error) {
 
 bool SapiBackend::voices(std::vector<VoiceInfo> &, QString &) { return false; }
 
-std::vector<VoiceInfo> installed_speech_voices(const QStringList &) { return {}; }
+std::vector<VoiceInfo> installed_speech_voices(const QStringList &) {
+#ifdef Q_OS_MACOS
+    return mac::speech_voices();
+#else
+    return {};
+#endif
+}
 
 bool SapiBackend::speak(const VoiceInfo &, const QString &, const SpeechStyle &, QString &) { return false; }
 
@@ -459,7 +500,11 @@ SpeechService::~SpeechService() {
 SpeechBackend *SpeechService::ensure_backend() {
     if (!backend_ && !backend_failed_) {
         QString error;
+#ifdef Q_OS_MACOS
+        backend_ = backend_factory() ? backend_factory()(error) : mac::create_speech_backend();
+#else
         backend_ = backend_factory() ? backend_factory()(error) : SapiBackend::create(error);
+#endif
         if (!backend_) {
             // No SAPI or no COM: treated as "no voice" and not retried.
             backend_failed_ = true;

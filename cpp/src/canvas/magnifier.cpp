@@ -1,4 +1,5 @@
 #include "canvas/magnifier.h"
+#include "core/constants.h"
 #include "canvas/handle_editor.h"
 #include "canvas/items/background_item.h"
 #include "canvas/scene.h"
@@ -27,9 +28,9 @@ QString mag_tr(const char *text) { return i18n_tr(text, "MagnifierOverlay"); }
 MagnifierOverlay::MagnifierOverlay(QWidget *parent, CanvasScene *scene, CanvasView *view, ToolSettingsManager *config_manager)
     : QWidget(parent), scene(scene), view(view), config_manager(config_manager) {
     // setBold rather than a Bold weight avoids font variant issues.
-    font_ = QFont("Microsoft YaHei", 10);
+    font_ = QFont(DEFAULT_FONT_FAMILY, 10);
     font_.setBold(true);
-    info_font_ = QFont("Microsoft YaHei", 11);
+    info_font_ = QFont(DEFAULT_FONT_FAMILY, 11);
     info_font_.setBold(true);
     // Zoom default and range come from the app defaults.
     const auto &defaults = get_tool_settings_manager()->app_defaults();
@@ -245,7 +246,7 @@ void MagnifierOverlay::paintEvent(QPaintEvent *) {
 }
 
 QFont MagnifierOverlay::fitted_font(QPainter &painter, const QString &text, int max_width, int base_size, int min_size) {
-    QFont font("Microsoft YaHei", base_size);
+    QFont font(DEFAULT_FONT_FAMILY, base_size);
     font.setBold(true);
     painter.setFont(font);
     int text_width = painter.fontMetrics().horizontalAdvance(text);
@@ -260,7 +261,7 @@ QFont MagnifierOverlay::fitted_font(QPainter &painter, const QString &text, int 
 }
 
 QString MagnifierOverlay::widest(QPainter &painter, const QStringList &texts) {
-    QFont test_font("Microsoft YaHei", 11);
+    QFont test_font(DEFAULT_FONT_FAMILY, 11);
     test_font.setBold(true);
     painter.setFont(test_font);
     const auto tm = painter.fontMetrics();

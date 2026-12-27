@@ -61,7 +61,10 @@ void CameraBubble::open(const Camera &camera) {
     waiting_.start();
     show();
     // Last: it may fail at once.
-    feed_.start(camera.id);
+    ask_for_camera(this, [this, id = camera.id] {
+        // The user may have chosen otherwise by the time of the answer.
+        if (camera_.id == id) feed_.start(id);
+    });
 }
 
 void CameraBubble::close_camera() {

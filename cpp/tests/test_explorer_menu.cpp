@@ -21,14 +21,19 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 #include <QUuid>
 #include <atomic>
 #include <thread>
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#ifdef Q_OS_WIN
 #include <windows.h>
 #include <shellapi.h>
+#else
+#include <CoreFoundation/CoreFoundation.h>
+#endif
 
 using namespace jietuba;
 using explorer_menu::Menu;
@@ -36,6 +41,7 @@ using explorer_menu::Mode;
 
 namespace {
 // The arguments after the program name, split as the program splits its own command line.
+#ifdef Q_OS_WIN
 QStringList split_command_line(const QString &command_line) {
     QStringList args;
     int count = 0;
@@ -44,6 +50,7 @@ QStringList split_command_line(const QString &command_line) {
     LocalFree(wide);
     return args;
 }
+#endif
 
 CaptureRequest capture_of(const QString &action, CaptureRequest::Area area = CaptureRequest::Area::Select, const QRect &region = {}, int delay = 0) {
     CaptureRequest request;
@@ -58,6 +65,7 @@ CaptureRequest capture_of(const QString &action, CaptureRequest::Area area = Cap
 
 QString key_path(const QString &root, const QString &relative) { return root + "\\" + relative; }
 
+#ifdef Q_OS_WIN
 bool key_exists(const QString &path) {
     HKEY key = nullptr;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, path.toStdWString().c_str(), 0, KEY_READ, &key) != ERROR_SUCCESS) return false;
@@ -83,6 +91,10 @@ quint64 last_write(const QString &path) {
     RegCloseKey(key);
     return (static_cast<quint64>(time.dwHighDateTime) << 32) | time.dwLowDateTime;
 }
+#else
+// No registry: the menu entry is never written.
+bool key_exists(const QString &) { return false; }
+#endif
 
 using Batches = QList<QStringList>;
 Batches batches_of(std::initializer_list<QStringList> lists) { return Batches(lists); }
@@ -103,12 +115,33 @@ QString random_name() { return QUuid::createUuid().toString(QUuid::WithoutBraces
 const QStringList IMAGE_EXTENSIONS = {"png", "jpg", "jpeg", "jpe", "jfif", "bmp", "dib", "gif", "webp", "tif", "tiff", "ico", "svg"};
 const QStringList TEXT_EXTENSIONS = {"txt", "md", "markdown", "log", "csv", "json", "xml", "html", "htm"};
 
-const QString LITE_EXE = "C:\\Apps\\jietuba_lite.exe";
-const QString FULL_EXE = "C:\\Apps\\jietuba_pp.exe";
+// Paths this system accepts, as C++ literals to join with a name; the JSON ones are escaped once more.
+#ifdef Q_OS_WIN
+#define C_DRIVE "C:\\"
+#define D_DRIVE "D:\\"
+#define C_JSON "C:\\\\"
+#define NET_PATH "\\\\s\\h\\c.txt"
+#define UNC_PATH "\\\\server\\share\\c.txt"
+#define SLASH_PATH "D:/b.jpg"
+#define RESPELLED_2 "c:/2.png"
+#define APPS_DIR "C:\\Apps\\"
+#else
+#define C_DRIVE "/"
+#define D_DRIVE "/d/"
+#define C_JSON "/"
+#define NET_PATH "/s/h/c.txt"
+#define UNC_PATH "/Volumes/share/c.txt"
+#define SLASH_PATH "/d/b.jpg"
+#define RESPELLED_2 "/2.PNG"
+#define APPS_DIR "/Apps/"
+#endif
+
+const QString LITE_EXE = APPS_DIR "jietuba_lite.exe";
+const QString FULL_EXE = APPS_DIR "jietuba_pp.exe";
 
 QStringList paths(const QStringList &names) {
     QStringList result;
-    for (const auto &name : names) result << "C:\\Pictures\\" + name;
+    for (const auto &name : names) result << C_DRIVE "Pictures/" + name;
     return result;
 }
 
@@ -120,10 +153,10 @@ public:
             PrimaryInstance primary(instance_name);
             held_ = primary.try_claim(0);
             ready_ = true;
-            while (!stop_) Sleep(5);
+            while (!stop_) QThread::msleep(5);
             primary.release();
         });
-        while (!ready_) Sleep(1);
+        while (!ready_) QThread::msleep(1);
     }
     bool held() const { return held_; }
     void stop() {
@@ -147,9 +180,11 @@ struct TestRoot {
         environment.notify = [this] { ++notified; };
     }
     ~TestRoot() {
+#ifdef Q_OS_WIN
         RegDeleteTreeW(HKEY_CURRENT_USER, root.toStdWString().c_str());
         // The shared parent goes too once nothing else is under it.
         RegDeleteKeyW(HKEY_CURRENT_USER, L"Software\\jietuba_tests");
+#endif
     }
     QString verb(const QString &ext, const QString &exe = LITE_EXE) const { return key_path(environment.classes_root, explorer_menu::verb_key(ext, exe)); }
 };
@@ -168,34 +203,39 @@ private slots:
     // ---- The command line ----
 
     void aPinOptionTakesTheFileAfterIt() {
-        const auto args = parse_pin_arguments({"--pin", "C:\\Pictures\\a b.png"});
+        const auto args = parse_pin_arguments({"--pin", C_DRIVE "Pictures\\a b.png"});
         QVERIFY(args.requested);
-        QCOMPARE(args.files, QStringList({"C:\\Pictures\\a b.png"}));
+        QCOMPARE(args.files, QStringList({C_DRIVE "Pictures\\a b.png"}));
     }
 
     void pinOptionsRepeatAndKeepTheirOrderAndDuplicates() {
-        const auto args = parse_pin_arguments({"--pin", "C:\\a.png", "--other", "--pin", "D:/b.jpg", "--pin", "\\\\server\\share\\c.txt", "--pin", "C:\\a.png"});
+        const auto args = parse_pin_arguments({"--pin", C_DRIVE "a.png", "--other", "--pin", SLASH_PATH, "--pin", UNC_PATH, "--pin", C_DRIVE "a.png"});
         QVERIFY(args.requested);
-        QCOMPARE(args.files, QStringList({"C:\\a.png", "D:/b.jpg", "\\\\server\\share\\c.txt", "C:\\a.png"}));
+        QCOMPARE(args.files, QStringList({C_DRIVE "a.png", SLASH_PATH, UNC_PATH, C_DRIVE "a.png"}));
     }
 
     void withoutAPinOptionNothingIsRequested() {
         QVERIFY(!parse_pin_arguments({}).requested);
         QVERIFY(!parse_pin_arguments({"--video-recorder-worker", "x"}).requested);
-        QVERIFY(parse_pin_arguments({"C:\\a.png"}).files.isEmpty());
+        QVERIFY(parse_pin_arguments({C_DRIVE "a.png"}).files.isEmpty());
     }
 
     void oneInvalidPathDiscardsTheWholeBatch() {
-        const QStringList bad = {"relative\\a.png", "a.png", "C:a.png", "\\\\", "\\\\\\a", "C:\\a\"b.png", QString("C:\\a") + QChar(7) + ".png", QString("C:\\a") + QChar(0x7F), "--pin", ""};
+        const QStringList bad = {"relative\\a.png", "a.png", "C:a.png", "\\\\", "\\\\\\a", QString(C_DRIVE "a") + QChar(7) + ".png", QString(C_DRIVE "a") + QChar(0x7F), "--pin", ""
+#ifdef Q_OS_WIN
+                                 , C_DRIVE "a\"b.png"
+#endif
+        };
         for (const auto &path : bad) {
-            const auto args = parse_pin_arguments({"--pin", "C:\\good.png", "--pin", path});
+            const auto args = parse_pin_arguments({"--pin", C_DRIVE "good.png", "--pin", path});
             QVERIFY2(!args.requested && args.files.isEmpty(), qPrintable(path));
         }
         // A --pin with nothing after it.
-        QVERIFY(!parse_pin_arguments({"--pin", "C:\\good.png", "--pin"}).requested);
+        QVERIFY(!parse_pin_arguments({"--pin", C_DRIVE "good.png", "--pin"}).requested);
     }
 
     void pinPathsAreDriveOrUncPaths() {
+#ifdef Q_OS_WIN
         QVERIFY(is_pin_path("C:\\a"));
         QVERIFY(is_pin_path("z:/a/b.png"));
         QVERIFY(is_pin_path("\\\\server\\share\\a"));
@@ -203,12 +243,22 @@ private slots:
         QVERIFY(is_pin_path(QString("C:\\") + QString(QChar(0x56FE)) + ".png"));
         QVERIFY(!is_pin_path(QString(QChar(0x00E9)) + ":\\a"));
         QVERIFY(!is_pin_path(QString("C:\\") + QString(40000, 'a')));
+#else
+        // Outside Windows: an absolute path.
+        QVERIFY(is_pin_path("/a/b.png"));
+        QVERIFY(is_pin_path(QString("/") + QString(QChar(0x56FE)) + ".png"));
+        QVERIFY(!is_pin_path("a/b.png"));
+        QVERIFY(!is_pin_path("C:\\a.png"));
+        QVERIFY(!is_pin_path(""));
+        QVERIFY(!is_pin_path(QString("/a") + QChar(7)));
+        QVERIFY(!is_pin_path(QString("/") + QString(40000, 'a')));
+#endif
     }
 
     // ---- The message ----
 
     void aRequestSurvivesPackingWithItsFilesInOrder() {
-        const PinFiles pin{{"C:\\a.png", "D:\\" + QString(QChar(0x56FE)) + QString(QChar(0x7247)) + ".jpg", "\\\\s\\h\\c.txt"}};
+        const PinFiles pin{{C_DRIVE "a.png", D_DRIVE + QString(QChar(0x56FE)) + QString(QChar(0x7247)) + ".jpg", NET_PATH}};
         const auto data = pack_request({"id-1", pin});
         const auto parsed = parse_request(data);
         QVERIFY(parsed);
@@ -223,17 +273,17 @@ private slots:
         QVERIFY(!parse_request({}));
         QVERIFY(!parse_request("not json"));
         QVERIFY(!parse_request("[]"));
-        QVERIFY(!parse_request("{\"files\":[\"C:\\\\a.png\"]}"));
-        QVERIFY(!parse_request("{\"id\":\"\",\"files\":[\"C:\\\\a.png\"]}"));
+        QVERIFY(!parse_request("{\"files\":[\"" C_JSON "a.png\"]}"));
+        QVERIFY(!parse_request("{\"id\":\"\",\"files\":[\"" C_JSON "a.png\"]}"));
         QVERIFY(!parse_request("{\"id\":\"x\",\"files\":[]}"));
-        QVERIFY(!parse_request("{\"id\":\"x\",\"files\":\"C:\\\\a.png\"}"));
+        QVERIFY(!parse_request("{\"id\":\"x\",\"files\":\"" C_JSON "a.png\"}"));
         QVERIFY(!parse_request("{\"id\":\"x\",\"files\":[5]}"));
-        QVERIFY(!parse_request("{\"id\":\"x\",\"files\":[\"C:\\\\a.png\",\"relative.png\"]}"));
-        QVERIFY(!parse_request("{\"id\":7,\"files\":[\"C:\\\\a.png\"]}"));
-        const QByteArray long_id = QByteArray("{\"id\":\"") + QByteArray(65, 'a') + QByteArray("\",\"files\":[\"C:\\\\a.png\"]}");
+        QVERIFY(!parse_request("{\"id\":\"x\",\"files\":[\"" C_JSON "a.png\",\"relative.png\"]}"));
+        QVERIFY(!parse_request("{\"id\":7,\"files\":[\"" C_JSON "a.png\"]}"));
+        const QByteArray long_id = QByteArray("{\"id\":\"") + QByteArray(65, 'a') + QByteArray("\",\"files\":[\"" C_JSON "a.png\"]}");
         QVERIFY(!parse_request(long_id));
         QJsonArray many;
-        for (int i = 0; i < 4097; ++i) many.append("C:\\a.png");
+        for (int i = 0; i < 4097; ++i) many.append(C_DRIVE "a.png");
         QVERIFY(!parse_request(QJsonDocument(QJsonObject{{"id", "x"}, {"files", many}}).toJson()));
     }
 
@@ -241,9 +291,9 @@ private slots:
         const auto plain = parse_capture_arguments({"--capture"});
         QVERIFY(plain.requested && plain.valid);
         QCOMPARE(plain.request, CaptureRequest{});
-        QVERIFY(parse_capture_arguments({"--pin", "C:\\a.png", "--capture"}).requested);
+        QVERIFY(parse_capture_arguments({"--pin", C_DRIVE "a.png", "--capture"}).requested);
         QVERIFY(!parse_capture_arguments({}).requested);
-        QVERIFY(!parse_capture_arguments({"--pin", "C:\\a.png"}).requested);
+        QVERIFY(!parse_capture_arguments({"--pin", C_DRIVE "a.png"}).requested);
         QVERIFY(pin_clipboard_requested({"--pin-clipboard"}));
         QVERIFY(!pin_clipboard_requested({"--capture"}));
     }
@@ -254,10 +304,10 @@ private slots:
         // Screens left of or above the primary one have negative coordinates.
         QCOMPARE(parse_capture_arguments({"--region", "-1920,-40,800,600"}).request, capture_of({}, CaptureRequest::Area::Region, QRect(-1920, -40, 800, 600)));
         QCOMPARE(parse_capture_arguments({"--capture", "--delay", "5"}).request, capture_of({}, CaptureRequest::Area::Select, {}, 5));
-        QCOMPARE(parse_capture_arguments({"--save", "D:\\shots\\"}).request.save_folder, QString("D:\\shots"));
+        QCOMPARE(parse_capture_arguments({"--save", D_DRIVE "shots/"}).request.save_folder, QString(D_DRIVE "shots"));
         for (const auto &action : capture_request_actions()) QVERIFY(parse_capture_arguments({"--capture=" + action}).valid);
         // An option of a capture asks for one by itself.
-        for (const QStringList &args : {QStringList{"--full"}, {"--region", "0,0,10,10"}, {"--delay", "1"}, {"--save", "D:\\shots"}}) {
+        for (const QStringList &args : {QStringList{"--full"}, {"--region", "0,0,10,10"}, {"--delay", "1"}, {"--save", D_DRIVE "shots"}}) {
             const auto parsed = parse_capture_arguments(args);
             QVERIFY(parsed.requested && parsed.valid);
             QVERIFY(parsed.request.action.isEmpty());
@@ -271,6 +321,9 @@ private slots:
 
     // A file manager's current folder ends in a backslash; quoted, its closing quote comes escaped.
     void aFolderEndingInABackslashKeepsTheOptionsAfterIt() {
+#ifndef Q_OS_WIN
+        QSKIP("Windows command-line quoting");
+#else
         const auto split = split_command_line("jietuba.exe --save \"D:\\my shots\\\" --capture=pin --full");
         QCOMPARE(split.size(), 2);
         const auto parsed = parse_capture_arguments(split);
@@ -279,6 +332,7 @@ private slots:
         QCOMPARE(parsed.request.action, QString("pin"));
         QCOMPARE(parsed.request.area, CaptureRequest::Area::Full);
         QCOMPARE(parse_capture_arguments(split_command_line("jietuba.exe --capture --save \"D:\\shots\\\"")).request.save_folder, QString("D:\\shots"));
+#endif
     }
 
     void malformedCaptureOptionsCaptureNothing() {
@@ -314,7 +368,7 @@ private slots:
         }
         // Such a capture runs in the process that was asked: the folder is not sent.
         auto saving = capture_of("copy");
-        saving.save_folder = "D:\\shots";
+        saving.save_folder = D_DRIVE "shots";
         QVERIFY(!pack_request({"c3", saving}).contains("shots"));
     }
 
@@ -328,7 +382,7 @@ private slots:
 
     void malformedCaptureRequestsAreRefused() {
         QVERIFY(!parse_request("{\"capture\":true}"));
-        QVERIFY(!parse_request("{\"id\":\"x\",\"capture\":true,\"files\":[\"C:\\\\a.png\"]}"));
+        QVERIFY(!parse_request("{\"id\":\"x\",\"capture\":true,\"files\":[\"" C_JSON "a.png\"]}"));
         QVERIFY(!parse_request("{\"id\":\"x\",\"capture\":\"yes\"}"));
         QVERIFY(!parse_request("{\"id\":\"x\",\"capture\":false}"));
         for (const char *options : {"{\"action\":\"nothing\"}", "{\"action\":5}", "{\"area\":\"region\"}", "{\"area\":\"select\",\"region\":[0,0,9,9]}",
@@ -355,8 +409,13 @@ private slots:
     }
 
     void uniquePathsKeepTheOrderAndTheFirstSpelling() {
+#ifdef Q_OS_WIN
         QCOMPARE(unique_pin_paths({"C:\\b.png", "C:\\a.png", "c:/A.PNG", "C:\\b.png", "D:\\a.png"}), QStringList({"C:\\b.png", "C:\\a.png", "D:\\a.png"}));
         QVERIFY(unique_pin_paths({}).isEmpty());
+#else
+        QCOMPARE(unique_pin_paths({"/b.png", "/a.png", "/A.PNG", "/b.png", "/d/a.png"}), QStringList({"/b.png", "/a.png", "/d/a.png"}));
+        QVERIFY(unique_pin_paths({}).isEmpty());
+#endif
     }
 
     // ---- The window of the primary instance ----
@@ -367,12 +426,12 @@ private slots:
         QVERIFY(inbox.valid());
         QList<InstanceRequest> got;
         inbox.set_handler([&got](const InstanceRequest &request) { got << request; });
-        const auto result = send_request(name, {"r1", PinFiles{{"C:\\a.png", "C:\\b.txt"}}}, 2000);
+        const auto result = send_request(name, {"r1", PinFiles{{C_DRIVE "a.png", C_DRIVE "b.txt"}}}, 2000);
         QCOMPARE(result, SendResult::Delivered);
-        QCOMPARE(actions_of(got), Actions({PinFiles{{"C:\\a.png", "C:\\b.txt"}}}));
+        QCOMPARE(actions_of(got), Actions({PinFiles{{C_DRIVE "a.png", C_DRIVE "b.txt"}}}));
         QCOMPARE(send_request(name, {"c1", capture_of("ocr", CaptureRequest::Area::Full)}, 2000), SendResult::Delivered);
         QCOMPARE(send_request(name, {"k1", PinClipboard{}}, 2000), SendResult::Delivered);
-        QCOMPARE(actions_of(got), Actions({PinFiles{{"C:\\a.png", "C:\\b.txt"}}, capture_of("ocr", CaptureRequest::Area::Full), PinClipboard{}}));
+        QCOMPARE(actions_of(got), Actions({PinFiles{{C_DRIVE "a.png", C_DRIVE "b.txt"}}, capture_of("ocr", CaptureRequest::Area::Full), PinClipboard{}}));
     }
 
     void aRequestSentAgainIsTakenButNotHandedOverTwice() {
@@ -380,11 +439,11 @@ private slots:
         InstanceInbox inbox(name);
         int calls = 0;
         inbox.set_handler([&calls](const InstanceRequest &) { ++calls; });
-        const InstanceRequest request{"same", PinFiles{{"C:\\a.png"}}};
+        const InstanceRequest request{"same", PinFiles{{C_DRIVE "a.png"}}};
         QCOMPARE(send_request(name, request, 2000), SendResult::Delivered);
         QCOMPARE(send_request(name, request, 2000), SendResult::Delivered);
         QCOMPARE(calls, 1);
-        QCOMPARE(send_request(name, {"other", PinFiles{{"C:\\a.png"}}}, 2000), SendResult::Delivered);
+        QCOMPARE(send_request(name, {"other", PinFiles{{C_DRIVE "a.png"}}}, 2000), SendResult::Delivered);
         QCOMPARE(calls, 2);
         const InstanceRequest capture{"capture", CaptureRequest{}};
         QCOMPARE(send_request(name, capture, 2000), SendResult::Delivered);
@@ -396,14 +455,14 @@ private slots:
     void requestsBeforeTheHandlerWaitForIt() {
         const QString name = "inbox-" + random_name();
         InstanceInbox inbox(name);
-        QCOMPARE(send_request(name, {"1", PinFiles{{"C:\\one.png"}}}, 2000), SendResult::Delivered);
+        QCOMPARE(send_request(name, {"1", PinFiles{{C_DRIVE "one.png"}}}, 2000), SendResult::Delivered);
         QCOMPARE(send_request(name, {"c1", CaptureRequest{}}, 2000), SendResult::Delivered);
-        QCOMPARE(send_request(name, {"2", PinFiles{{"C:\\two.png"}}}, 2000), SendResult::Delivered);
+        QCOMPARE(send_request(name, {"2", PinFiles{{C_DRIVE "two.png"}}}, 2000), SendResult::Delivered);
         QCOMPARE(send_request(name, {"k1", PinClipboard{}}, 2000), SendResult::Delivered);
         QCOMPARE(send_request(name, {"c2", capture_of("pin")}, 2000), SendResult::Delivered);
         QList<InstanceRequest> got;
         inbox.set_handler([&got](const InstanceRequest &request) { got << request; });
-        QCOMPARE(actions_of(got), Actions({PinFiles{{"C:\\one.png"}}, PinFiles{{"C:\\two.png"}}, capture_of("pin")}));
+        QCOMPARE(actions_of(got), Actions({PinFiles{{C_DRIVE "one.png"}}, PinFiles{{C_DRIVE "two.png"}}, capture_of("pin")}));
         QCOMPARE(got.last().id, QString("c2"));
         QCOMPARE(send_request(name, {"c3", CaptureRequest{}}, 2000), SendResult::Delivered);
         QCOMPARE(got.size(), 4);
@@ -412,10 +471,13 @@ private slots:
     void aWindowOfAnotherNameIsNotFound() {
         const QString name = "inbox-" + random_name();
         InstanceInbox inbox(name);
-        QCOMPARE(send_request("inbox-" + random_name(), pin_request({"C:\\a.png"}), 200), SendResult::NoWindow);
+        QCOMPARE(send_request("inbox-" + random_name(), pin_request({C_DRIVE "a.png"}), 200), SendResult::NoWindow);
     }
 
     void messagesThatAreNotRequestsAreRefused() {
+#ifndef Q_OS_WIN
+        QSKIP("the inbox is a window only on Windows");
+#else
         const QString name = "inbox-" + random_name();
         InstanceInbox inbox(name);
         int calls = 0;
@@ -432,9 +494,13 @@ private slots:
         QCOMPARE(calls, 0);
         QCOMPARE(send(0x4A544250, good), static_cast<LRESULT>(TRUE));
         QCOMPARE(calls, 1);
+#endif
     }
 
     void theWindowIsMessageOnlyAndNamedForTheExecutable() {
+#ifndef Q_OS_WIN
+        QSKIP("the inbox is a window only on Windows");
+#else
         const QString name = own_instance_name();
         QVERIFY(name.endsWith(".exe"));
         QCOMPARE(name, name.toLower());
@@ -445,6 +511,7 @@ private slots:
         // Its parent is the system's message window, not the desktop.
         HWND parent = GetAncestor(window, GA_PARENT);
         QVERIFY(parent && parent != GetDesktopWindow());
+#endif
     }
 
     // ---- Which process is the primary instance ----
@@ -469,6 +536,9 @@ private slots:
     }
 
     void aHolderThatEndsLeavesTheMutexToTheNextClaimer() {
+#ifndef Q_OS_WIN
+        QSKIP("outside Windows the claim is a lock file held by the process, not by a thread");
+#else
         const QString name = "primary-" + random_name();
         // Never released, never deleted: the thread ending is what frees it.
         PrimaryInstance *abandoned = nullptr;
@@ -480,6 +550,7 @@ private slots:
         PrimaryInstance next(name);
         QVERIFY(next.try_claim(0));
         delete abandoned;
+#endif
     }
 
     void aClaimWaitsForTheHolderToLetGo() {
@@ -489,7 +560,7 @@ private slots:
         PrimaryInstance waiting(name);
         QVERIFY(!waiting.try_claim(0));
         std::thread release([&holder] {
-            Sleep(150);
+            QThread::msleep(150);
             holder->stop();
         });
         QVERIFY(waiting.try_claim(3000));
@@ -504,8 +575,8 @@ private slots:
         Batches got;
         inbox.set_handler(collect_files(got));
         PrimaryInstance primary(name);
-        QCOMPARE(route_request(primary, pin_request({"C:\\a.png", "C:\\b.png"}), {}, name), RequestRoute::Delivered);
-        QCOMPARE(got, batches_of({QStringList{"C:\\a.png", "C:\\b.png"}}));
+        QCOMPARE(route_request(primary, pin_request({C_DRIVE "a.png", C_DRIVE "b.png"}), {}, name), RequestRoute::Delivered);
+        QCOMPARE(got, batches_of({QStringList{C_DRIVE "a.png", C_DRIVE "b.png"}}));
         // Delivering does not make this process the primary one.
         QVERIFY(!primary.holds());
     }
@@ -524,7 +595,7 @@ private slots:
     void withNobodyRunningThisProcessBecomesThePrimaryInstance() {
         const QString name = "route-" + random_name();
         PrimaryInstance primary(name);
-        QCOMPARE(route_request(primary, pin_request({"C:\\a.png"}), {}, name), RequestRoute::Primary);
+        QCOMPARE(route_request(primary, pin_request({C_DRIVE "a.png"}), {}, name), RequestRoute::Primary);
         QVERIFY(primary.holds());
     }
 
@@ -538,7 +609,7 @@ private slots:
         quick.poll_ms = 20;
         QElapsedTimer waited;
         waited.start();
-        QCOMPARE(route_request(primary, pin_request({"C:\\a.png"}), quick, name), RequestRoute::TimedOut);
+        QCOMPARE(route_request(primary, pin_request({C_DRIVE "a.png"}), quick, name), RequestRoute::TimedOut);
         QVERIFY(waited.elapsed() >= 280);
         QVERIFY(waited.elapsed() < 3000);
         QVERIFY(!primary.holds());
@@ -552,7 +623,7 @@ private slots:
         std::atomic<int> route{-1};
         std::thread sender([&route, name] {
             PrimaryInstance primary(name);
-            route = static_cast<int>(route_request(primary, pin_request({"C:\\late.png"}), {5000, 1000, 20, {}}, name));
+            route = static_cast<int>(route_request(primary, pin_request({C_DRIVE "late.png"}), {5000, 1000, 20, {}}, name));
         });
         QTest::qWait(200);
         QCOMPARE(route.load(), -1);
@@ -560,9 +631,18 @@ private slots:
         Batches got;
         inbox.set_handler(collect_files(got));
         // The sender's message needs this thread's message loop.
-        QTRY_COMPARE_WITH_TIMEOUT(route.load(), static_cast<int>(RequestRoute::Delivered), 5000);
+        QElapsedTimer waited;
+        waited.start();
+        while (route < 0 && waited.elapsed() < 5000) {
+            QTest::qWait(10);
+#ifndef Q_OS_WIN
+            // The offscreen platform's event loop leaves the run loop out.
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.01, false);
+#endif
+        }
         sender.join();
-        QCOMPARE(got, batches_of({QStringList{"C:\\late.png"}}));
+        QCOMPARE(route.load(), static_cast<int>(RequestRoute::Delivered));
+        QCOMPARE(got, batches_of({QStringList{C_DRIVE "late.png"}}));
     }
 
     void withAdminModeTheElevatedInstanceIsStartedFirstAndItsWindowAwaited() {
@@ -582,9 +662,9 @@ private slots:
             elevated->set_handler(collect_files(got));
             return true;
         };
-        QCOMPARE(route_request(primary, pin_request({"C:\\a.png"}), options, name), RequestRoute::Delivered);
+        QCOMPARE(route_request(primary, pin_request({C_DRIVE "a.png"}), options, name), RequestRoute::Delivered);
         QCOMPARE(starts, 1);
-        QCOMPARE(got, batches_of({QStringList{"C:\\a.png"}}));
+        QCOMPARE(got, batches_of({QStringList{C_DRIVE "a.png"}}));
         QVERIFY(!primary.holds());
     }
 
@@ -597,7 +677,7 @@ private slots:
             ++starts;
             return false;
         };
-        QCOMPARE(route_request(primary, pin_request({"C:\\a.png"}), options, name), RequestRoute::Primary);
+        QCOMPARE(route_request(primary, pin_request({C_DRIVE "a.png"}), options, name), RequestRoute::Primary);
         QCOMPARE(starts, 1);
         QVERIFY(primary.holds());
     }
@@ -646,7 +726,7 @@ private slots:
         int calls = 0;
         once.set_handler([&calls](const InstanceRequest &) { ++calls; });
         PrimaryInstance primary(name);
-        QCOMPARE(route_request(primary, pin_request({"C:\\a.png"}), {}, name), RequestRoute::Primary);
+        QCOMPARE(route_request(primary, pin_request({C_DRIVE "a.png"}), {}, name), RequestRoute::Primary);
         QCOMPARE(calls, 0);
     }
 
@@ -655,18 +735,18 @@ private slots:
     void requestsWithinTheQuietTimeArriveAsOneBatch() {
         Batches batches;
         PinRequestQueue queue([&batches](const QStringList &files) { batches << files; }, 60);
-        queue.add({"C:\\1.png"});
+        queue.add({C_DRIVE "1.png"});
         QTest::qWait(20);
-        queue.add({"C:\\2.png", "C:\\1.png"});
+        queue.add({C_DRIVE "2.png", C_DRIVE "1.png"});
         QTest::qWait(20);
-        queue.add({"C:\\3.TXT", "c:/2.png"});
+        queue.add({C_DRIVE "3.TXT", RESPELLED_2});
         QCOMPARE(batches.size(), 0);
         QTRY_COMPARE(batches.size(), 1);
-        QCOMPARE(batches[0], QStringList({"C:\\1.png", "C:\\2.png", "C:\\3.TXT"}));
+        QCOMPARE(batches[0], QStringList({C_DRIVE "1.png", C_DRIVE "2.png", C_DRIVE "3.TXT"}));
         // Later requests start a batch of their own.
-        queue.add({"C:\\4.png"});
+        queue.add({C_DRIVE "4.png"});
         QTRY_COMPARE(batches.size(), 2);
-        QCOMPARE(batches[1], QStringList({"C:\\4.png"}));
+        QCOMPARE(batches[1], QStringList({C_DRIVE "4.png"}));
         QTest::qWait(150);
         QCOMPARE(batches.size(), 2);
     }
@@ -801,20 +881,27 @@ private slots:
 
     void verbsAreNamedPerExecutable() {
         QCOMPARE(explorer_menu::verb_name(LITE_EXE), QString("jietuba.jietuba_lite.Pin"));
-        QCOMPARE(explorer_menu::verb_name("C:\\Other\\JIETUBA_PP.EXE"), QString("jietuba.jietuba_pp.Pin"));
+        QCOMPARE(explorer_menu::verb_name(C_DRIVE "Other/JIETUBA_PP.EXE"), QString("jietuba.jietuba_pp.Pin"));
         QCOMPARE(explorer_menu::verb_key("png", FULL_EXE), QString("SystemFileAssociations\\.png\\shell\\jietuba.jietuba_pp.Pin"));
     }
 
     // ---- The registry ----
 
     void withTheMenuOffNothingIsWrittenOrAnnounced() {
+#ifndef Q_OS_WIN
+        QSKIP("the Explorer menu is registry entries");
+#else
         TestRoot test;
         QVERIFY(!explorer_menu::reconcile_registry({Mode::Off, "Pin it", LITE_EXE}, test.environment));
         QCOMPARE(test.notified, 0);
         QVERIFY(!key_exists(test.root));
+#endif
     }
 
     void picturesGetAVerbWithTitleIconAndCommand() {
+#ifndef Q_OS_WIN
+        QSKIP("the Explorer menu is registry entries");
+#else
         TestRoot test;
         const Menu menu{Mode::Images, "Pin it here", LITE_EXE};
         QVERIFY(explorer_menu::reconcile_registry(menu, test.environment));
@@ -830,16 +917,24 @@ private slots:
         for (const auto &ext : TEXT_EXTENSIONS) QVERIFY2(!key_exists(test.verb(ext)), qPrintable(ext));
         // The verb is named after the executable and sits where Explorer looks for a type's verbs.
         QVERIFY(key_exists(key_path(test.environment.classes_root, "SystemFileAssociations\\.png\\shell\\jietuba.jietuba_lite.Pin\\command")));
+#endif
     }
 
     void picturesAndTextFilesGetAVerbEach() {
+#ifndef Q_OS_WIN
+        QSKIP("the Explorer menu is registry entries");
+#else
         TestRoot test;
         QVERIFY(explorer_menu::reconcile_registry({Mode::ImagesAndText, "Pin it", LITE_EXE}, test.environment));
         for (const auto &ext : IMAGE_EXTENSIONS + TEXT_EXTENSIONS) QCOMPARE(key_value(test.verb(ext)), QString("Pin it"));
         QCOMPARE(test.notified, 1);
+#endif
     }
 
     void reconcilingAgainWritesAndAnnouncesNothing() {
+#ifndef Q_OS_WIN
+        QSKIP("the Explorer menu is registry entries");
+#else
         TestRoot test;
         const Menu menu{Mode::ImagesAndText, "Pin it", LITE_EXE};
         QVERIFY(explorer_menu::reconcile_registry(menu, test.environment));
@@ -849,9 +944,13 @@ private slots:
         QVERIFY(!explorer_menu::reconcile_registry(menu, test.environment));
         QCOMPARE(test.notified, 1);
         for (const auto &ext : IMAGE_EXTENSIONS + TEXT_EXTENSIONS) QVERIFY2(last_write(test.verb(ext)) == written[ext], qPrintable(ext));
+#endif
     }
 
     void widerModesAddKeysAndLeaveTheRightOnesAlone() {
+#ifndef Q_OS_WIN
+        QSKIP("the Explorer menu is registry entries");
+#else
         TestRoot test;
         QVERIFY(explorer_menu::reconcile_registry({Mode::Images, "Pin it", LITE_EXE}, test.environment));
         const quint64 png_written = last_write(test.verb("png"));
@@ -861,9 +960,13 @@ private slots:
         QVERIFY(key_exists(test.verb("txt")));
         QVERIFY(key_exists(test.verb("html")));
         QVERIFY(last_write(test.verb("png")) == png_written);
+#endif
     }
 
     void narrowerModesRemoveTheirKeysAndNothingElse() {
+#ifndef Q_OS_WIN
+        QSKIP("the Explorer menu is registry entries");
+#else
         TestRoot test;
         // Something of the system's or another program's beside ours, in the same type's key.
         HKEY foreign = nullptr;
@@ -887,9 +990,13 @@ private slots:
         // Turned off again: nothing left to remove, nothing announced.
         QVERIFY(!explorer_menu::reconcile_registry({Mode::Off, "Pin it", LITE_EXE}, test.environment));
         QCOMPARE(test.notified, 3);
+#endif
     }
 
     void aNewTitleOrPlaceIsWrittenOverTheOldOne() {
+#ifndef Q_OS_WIN
+        QSKIP("the Explorer menu is registry entries");
+#else
         TestRoot test;
         QVERIFY(explorer_menu::reconcile_registry({Mode::Images, "Old title", LITE_EXE}, test.environment));
         QVERIFY(explorer_menu::reconcile_registry({Mode::Images, "New title", LITE_EXE}, test.environment));
@@ -901,9 +1008,13 @@ private slots:
         QCOMPARE(key_value(test.verb("gif") + "\\command"), QString("\"D:\\Elsewhere\\jietuba_lite.exe\" --pin \"%1\""));
         QCOMPARE(key_value(test.verb("gif"), "JietubaExe"), moved);
         QCOMPARE(test.notified, 3);
+#endif
     }
 
     void aChangedValueIsPutBack() {
+#ifndef Q_OS_WIN
+        QSKIP("the Explorer menu is registry entries");
+#else
         TestRoot test;
         const Menu menu{Mode::Images, "Pin it", LITE_EXE};
         QVERIFY(explorer_menu::reconcile_registry(menu, test.environment));
@@ -915,9 +1026,13 @@ private slots:
         RegCloseKey(key);
         QVERIFY(explorer_menu::reconcile_registry(menu, test.environment));
         QCOMPARE(key_value(command), QString("\"C:\\Apps\\jietuba_lite.exe\" --pin \"%1\""));
+#endif
     }
 
     void theTwoBuildsKeepVerbsOfTheirOwn() {
+#ifndef Q_OS_WIN
+        QSKIP("the Explorer menu is registry entries");
+#else
         TestRoot test;
         QVERIFY(explorer_menu::reconcile_registry({Mode::Images, "Pin lite", LITE_EXE}, test.environment));
         QVERIFY(explorer_menu::reconcile_registry({Mode::ImagesAndText, "Pin full", FULL_EXE}, test.environment));
@@ -929,9 +1044,13 @@ private slots:
         QVERIFY(explorer_menu::reconcile_registry({Mode::Off, "Pin full", FULL_EXE}, test.environment));
         QVERIFY(key_exists(test.verb("png", LITE_EXE)));
         QVERIFY(!key_exists(test.verb("png", FULL_EXE)));
+#endif
     }
 
     void theSavedChoiceMakesTheMenu() {
+#ifndef Q_OS_WIN
+        QSKIP("the Explorer menu is registry entries");
+#else
         TestRoot test;
         QTemporaryDir dir;
         QSettings store(dir.filePath("settings.ini"), QSettings::IniFormat);
@@ -958,6 +1077,7 @@ private slots:
         explorer_menu::sync(config, test.environment);
         QVERIFY(!key_exists(verb));
         QVERIFY(!key_exists(test.root + "\\Classes\\SystemFileAssociations\\.png"));
+#endif
     }
 
     // ---- The packaged build ----
@@ -996,7 +1116,12 @@ private slots:
         QTest::qWait(50);
         QVERIFY(explorer_menu::write_preference_file(menu, path));
         QCOMPARE(QFileInfo(path).lastModified(), first);
+#ifdef Q_OS_WIN
         QVERIFY(!explorer_menu::write_preference_file(menu, dir.filePath("no/such\\\\:folder/file.txt")));
+#else
+        // No folder can be made where a file is.
+        QVERIFY(!explorer_menu::write_preference_file(menu, path + "/file.txt"));
+#endif
     }
 
     void withoutAPackageThereIsNoPreferenceFile() {

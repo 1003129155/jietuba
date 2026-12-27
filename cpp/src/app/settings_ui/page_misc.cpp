@@ -1,4 +1,6 @@
 #include "core/data_location.h"
+#include "core/constants.h"
+#include "app/permission_guide.h"
 #include "core/elevation.h"
 #include "core/package_identity.h"
 #include "core/platform_utils.h"
@@ -99,6 +101,23 @@ SwitchSettingCard *add_green_mode_card(SettingsDialog *dialog, SettingsCardGroup
     return card;
 }
 
+// Each permission the system asks for and where it stands, read again whenever the window comes forward.
+SettingsCardGroup *build_permissions_group(SettingsDialog *dialog, QWidget *view) {
+    using permissions::Kind;
+    auto *group = new SettingsCardGroup(dialog->tr_text("Permissions"), view);
+    const std::pair<Kind, FluentIcon> rows[] = {{Kind::ScreenRecording, FluentIcon::Camera}, {Kind::Accessibility, FluentIcon::Application}};
+    for (const auto &[kind, icon] : rows) {
+        const auto state = [dialog](bool allowed) { return allowed ? dialog->tr_text("Allowed") : dialog->tr_text("Not allowed"); };
+        auto *card = new SettingCard(icon, permission_name(kind), state(permissions::allowed(kind)), group);
+        auto *button = new PushButton(dialog->tr_text("Open Settings"), card->controlContainer);
+        QObject::connect(button, &QPushButton::clicked, dialog, [kind] { request_permission(kind); });
+        card->addControl(button);
+        group->addSettingCard(card);
+        dialog->add_external_refresh([kind] { return permissions::allowed(kind); }, [card, state](bool allowed) { card->setContent(state(allowed)); });
+    }
+    return group;
+}
+
 void import_settings_from_file(SettingsDialog *dialog) {
     const QString title = dialog->tr_text("Import Settings");
     const QString path = get_open_file_name(dialog, title, documents_dir(), dialog->tr_text("Settings File (*.ini *.json)")).first;
@@ -124,10 +143,10 @@ PageBuild create_misc_page(SettingsDialog *dialog) {
 
     // ════ Startup ════
     auto *grp_startup = new SettingsCardGroup(dialog->tr_text("Startup"), view);
-    auto *autostart_card = new SwitchSettingCard(FluentIcon::PowerButton, dialog->tr_text("Launch on Startup"), {}, grp_startup);
+    auto *autostart_card = new SwitchSettingCard(FluentIcon::PowerButton, dialog->tr_text(ON_MAC ? "Open at Login" : "Launch on Startup"), {}, grp_startup);
     dialog->set_attr("autostart_toggle", autostart_card);
     grp_startup->addSettingCard(autostart_card);
-    if (is_packaged()) {
+    if (startup_task::in_use()) {
         attach_startup_task(dialog, grp_startup, autostart_card);
     } else {
         autostart_card->setChecked(config->get_autostart_enabled());
@@ -140,7 +159,7 @@ PageBuild create_misc_page(SettingsDialog *dialog) {
             grp_startup->refreshHeight();
         });
     }
-    add_run_as_admin_card(dialog, grp_startup, autostart_card);
+    if (!ON_MAC) add_run_as_admin_card(dialog, grp_startup, autostart_card);
     auto *show_card = new SwitchSettingCard(FluentIcon::Application, dialog->tr_text("Show Main Window on Startup"), dialog->tr_text("If off, starts in background."), grp_startup);
     show_card->setChecked(config->get_show_main_window());
     dialog->set_attr("show_main_window_toggle", show_card);
@@ -148,12 +167,21 @@ PageBuild create_misc_page(SettingsDialog *dialog) {
     layout->addWidget(grp_startup);
     co_await next_piece;
 
+    if (ON_MAC) {
+        layout->addWidget(build_permissions_group(dialog, view));
+        co_await next_piece;
+    }
+
     // ════ Updates ════ Builds that cannot replace their own program (the Store's, those without the
     // helper) have none.
     if (updater_bundled()) {
         auto *grp_update = new SettingsCardGroup(dialog->tr_text("Updates"), view);
-        auto *update_card = new SwitchSettingCard(FluentIcon::Sync, dialog->tr_text("Automatic Updates"),
-                                                  dialog->tr_text("Downloads new versions in the background and installs them the next time the program starts."), grp_update);
+#ifdef Q_OS_MACOS
+        const QString what = dialog->tr_text("Checks for new versions in the background and tells you when one is available.");
+#else
+        const QString what = dialog->tr_text("Downloads new versions in the background and installs them the next time the program starts.");
+#endif
+        auto *update_card = new SwitchSettingCard(FluentIcon::Sync, dialog->tr_text("Automatic Updates"), what, grp_update);
         update_card->setChecked(config->get_auto_update());
         dialog->set_attr("auto_update_toggle", update_card);
         grp_update->addSettingCard(update_card);
@@ -169,8 +197,9 @@ PageBuild create_misc_page(SettingsDialog *dialog) {
                dialog->tr_text("Copy this file to back up your settings or use them on another computer.");
     };
     auto *file_card = new SettingCard(FluentIcon::Folder, dialog->tr_text("Settings File"), file_text(), grp_backup);
-    auto *green_card = add_green_mode_card(dialog, grp_backup, [file_card, file_text] { file_card->setContent(file_text()); });
-    dialog->set_attr("green_mode_toggle", green_card);
+    // Beside the program would be inside the application bundle.
+    if (!ON_MAC)
+        dialog->set_attr("green_mode_toggle", add_green_mode_card(dialog, grp_backup, [file_card, file_text] { file_card->setContent(file_text()); }));
     auto *open_button = new PushButton(dialog->tr_text("Open"), file_card->controlContainer);
     QObject::connect(open_button, &QPushButton::clicked, dialog, [dialog] { open_settings_folder(dialog); });
     dialog->set_attr("open_settings_folder_button", open_button);

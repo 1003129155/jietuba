@@ -364,7 +364,7 @@ private slots:
         QCOMPARE(manager().get_groups().last().id, groups.last().id);
         // Alt+Up moves the current group too.
         dialog->group_list->setCurrentRow(1);
-        QTest::keyClick(dialog->group_list, Qt::Key_Up, Qt::AltModifier);
+        QTest::keyClick(dialog->group_list, Qt::Key_Up, Qt::AltModifier | Qt::KeypadModifier);
         QCOMPARE(manager().get_groups().first().id, groups.last().id);
         emit dialog->group_list->itemDoubleClicked(dialog->group_list->item(0));
         QCOMPARE(dialog->editing_group_id, std::optional<qint64>(groups.last().id));
@@ -1163,12 +1163,12 @@ private slots:
         QVERIFY(dialog->file_list_view->isHidden());
         QVERIFY(dialog->file_path_input->isVisible());
         dialog->save_btn->click();
-        QCOMPARE(item_paths(*manager().get_item(*id)), QStringList{R"(C:\a\other.bas)"});
+        QCOMPARE(item_paths(*manager().get_item(*id)), QStringList{QDir::toNativeSeparators("C:/a/other.bas")});
 
         // One file needs no list.
         edit();
         QVERIFY(!dialog->file_list_view);
-        QCOMPARE(dialog->file_path_input->text(), QString(R"(C:\a\other.bas)"));
+        QCOMPARE(dialog->file_path_input->text(), QDir::toNativeSeparators("C:/a/other.bas"));
     }
 
     void dropZonesTakeFilesAndImages() {

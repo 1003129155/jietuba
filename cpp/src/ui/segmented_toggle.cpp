@@ -1,4 +1,5 @@
 #include "ui/segmented_toggle.h"
+#include "core/constants.h"
 #include "core/ui_scale.h"
 #include "ui/base_settings_panel.h"
 #include <QMouseEvent>
@@ -28,7 +29,7 @@ void SegmentedToggle::set_current(int index) {
 
 void SegmentedToggle::apply_scale() {
     QFont label = font();
-    label.setFamilies({"Microsoft YaHei", "SimSun", "Arial"});
+    label.setFamilies(PAINTED_FONT_FAMILIES);
     label.setPixelSize(scaled(BASE_FONT));
     setFont(label);
     setFixedSize(sizeHint());

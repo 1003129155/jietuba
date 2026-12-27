@@ -31,16 +31,17 @@ void PlaybackController::prepare_layer(QWidget &layer) {
     set_keeps_front(layer);
 }
 
-void PlaybackController::set_keys(RecordedKeys keys, const QRect &area) {
+void PlaybackController::set_keys(RecordedKeys keys, const QRect &area, double density) {
     if (!keys.wanted) return;
     keys_ = std::move(keys);
-    keys_layer_ = new MarkOverlay;
+    density_ = density;
+    keys_layer_ = new MarkOverlay({}, density);
     keys_layer_->setGeometry(area);
     keys_layer_->set_shown(true);
 }
 
 void PlaybackController::show_keys(KeyPlace place) {
-    keys_layer_->set_marks(place == KeyPlace::Hidden ? PictureMarks() : key_effects(keys_.strokes, keys_layer_->size(), place == KeyPlace::Top));
+    keys_layer_->set_marks(place == KeyPlace::Hidden ? PictureMarks() : key_effects(keys_.strokes, keys_layer_->size() * density_, place == KeyPlace::Top, density_));
 }
 
 void PlaybackController::show_layers(QWidget *picture, QWidget *mouse, PlaybackToolbar *toolbar) {

@@ -39,7 +39,7 @@ public:
     void pause(bool paused) override;
     void stop() override;
     bool must_finish() const override;
-    // The clicks and wheel turns of the last recording, on its own time. Empty where an MP4 cannot be played back.
+    // The clicks and wheel turns of the last recording, on its own time.
     const std::vector<CursorSample> &clicks() const { return clicks_.samples(); }
     // The keys pressed in it, likewise.
     RecordedKeys keys() const { return keys_.recorded(); }

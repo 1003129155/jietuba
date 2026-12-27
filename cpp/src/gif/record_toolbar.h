@@ -98,6 +98,8 @@ signals:
     void camera_selected(const Camera &camera);
     // Its shape or mirroring has changed in the settings.
     void camera_look_changed();
+    // One of the menus of choices, after what was chosen has been told.
+    void menu_closed();
     void move_requested(const QPoint &delta);
     void drag_ended();
     void close_requested();

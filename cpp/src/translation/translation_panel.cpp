@@ -1,4 +1,5 @@
 #include "translation/translation_panel.h"
+#include "core/constants.h"
 #include "core/i18n.h"
 #include "core/ui_scale.h"
 #include "settings/tool_settings.h"
@@ -19,7 +20,7 @@ QString panel_tr(const char *text) { return i18n_tr(text, "TranslationPanel"); }
 void fit_pill_combo(PillComboBox *combo, const QStringList &names, int max_width) {
     // The panel font, like the toggle's, so the chosen entry grows with the panel too.
     QFont font = combo->font();
-    font.setFamilies({"Microsoft YaHei", "SimSun", "Arial"});
+    font.setFamilies(PAINTED_FONT_FAMILIES);
     font.setPixelSize(scaled(12));
     combo->setFont(font);
     int longest = 0;

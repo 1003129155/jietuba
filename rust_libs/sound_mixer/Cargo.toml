@@ -1,0 +1,9 @@
+[package]
+name = "sound_mixer"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Joins the sounds of a recording into one continuous track"
+
+[dependencies]

@@ -41,7 +41,7 @@ DataLocation resolve_data_location(const QString &program_dir, const QString &ro
 
 namespace {
 DataLocation &current_location() {
-    static DataLocation location = resolve_data_location(test_sandbox_dir().isEmpty() ? program_dir() : QString(), roaming_app_data_dir());
+    static DataLocation location = resolve_data_location(GREEN_MODE_AVAILABLE && test_sandbox_dir().isEmpty() ? program_dir() : QString(), roaming_app_data_dir());
     return location;
 }
 }

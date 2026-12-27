@@ -11,7 +11,7 @@ namespace {
 constexpr int FADE_STEPS = 4;
 // Of the plates before the newest.
 constexpr double OLDER_OPACITY = 0.5;
-// A plate's height as a share of the picture's shorter side, within limits in pixels.
+// A plate's height as a share of the picture's shorter side, within limits in pixels of the screen.
 constexpr double HEIGHT_SHARE = 0.065;
 constexpr int MIN_HEIGHT = 30, MAX_HEIGHT = 72;
 
@@ -58,8 +58,8 @@ void add_stroke(std::vector<KeyPlate> &plates, const KeyStroke &stroke) {
 // Draws plates in slices, one for each cap or character, so that a slice made once serves every plate it is on.
 class PlatePainter {
 public:
-    PlatePainter(const QSize &picture, bool at_top) : picture_(picture) {
-        height_ = std::clamp(qRound(std::min(picture.width(), picture.height()) * HEIGHT_SHARE), MIN_HEIGHT, MAX_HEIGHT);
+    PlatePainter(const QSize &picture, bool at_top, double density) : picture_(picture), edge_(density) {
+        height_ = std::clamp(qRound(std::min(picture.width(), picture.height()) * HEIGHT_SHARE), qRound(MIN_HEIGHT * density), qRound(MAX_HEIGHT * density));
         margin_ = share(0.45);
         top_ = at_top ? margin_ : picture.height() - margin_ - height_;
         cap_font_.setPixelSize(share(0.36));
@@ -162,8 +162,9 @@ private:
         };
         // Runs on past the sides where the plate does.
         const int beyond = 2 * height_;
-        const QRectF plate(slice.first ? 0.5 : -beyond, 0.5, slice.width() + (slice.first ? -0.5 : beyond) + (slice.last ? -0.5 : beyond), height_ - 1);
-        painter.setPen(QPen(tone(colors.fg, 0.1), 1));
+        const double inset = edge_ / 2;
+        const QRectF plate(slice.first ? inset : -beyond, inset, slice.width() + (slice.first ? -inset : beyond) + (slice.last ? -inset : beyond), height_ - edge_);
+        painter.setPen(QPen(tone(colors.fg, 0.1), edge_));
         painter.setBrush(tone(colors.page_background, 0.86));
         painter.drawRoundedRect(plate, height_ * 0.28, height_ * 0.28);
         const QRect inner(slice.before, 0, slice.inner, height_);
@@ -196,6 +197,8 @@ private:
     }
 
     const QSize picture_;
+    // How wide a plate's outline is.
+    const double edge_;
     int height_ = 0, margin_ = 0, top_ = 0;
     QFont cap_font_, text_font_;
     mutable QHash<QString, int> cap_advances_, text_advances_;
@@ -234,8 +237,8 @@ std::vector<KeyScene> key_scenes(const std::vector<KeyStroke> &strokes, const st
     return scenes;
 }
 
-PictureMarks key_effects(const std::vector<KeyStroke> &strokes, const QSize &picture, bool at_top) {
-    PlatePainter painter(picture, at_top);
+PictureMarks key_effects(const std::vector<KeyStroke> &strokes, const QSize &picture, bool at_top, double density) {
+    PlatePainter painter(picture, at_top, density);
     for (const auto &scene : key_scenes(strokes, [&painter](const auto &plates) { return painter.fits(plates); })) painter.draw(scene);
     return painter.take();
 }

@@ -17,18 +17,22 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 #include <QtMath>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <thread>
 #include <vector>
+#ifdef Q_OS_WIN
 #include <windows.h>
 #include <psapi.h>
+#endif
 
 using namespace jietuba;
 
 namespace {
+#ifdef Q_OS_WIN
 // "major.minor.build.private" from a file's version resource; empty without one.
 QString file_version(const QString &path) {
     const auto file = QDir::toNativeSeparators(path).toStdWString();
@@ -41,6 +45,7 @@ QString file_version(const QString &path) {
         return {};
     return QString("%1.%2.%3.%4").arg(HIWORD(info->dwFileVersionMS)).arg(LOWORD(info->dwFileVersionMS)).arg(HIWORD(info->dwFileVersionLS)).arg(LOWORD(info->dwFileVersionLS));
 }
+#endif
 
 // One line of text centred on white, turned clockwise by degrees on a square big enough to hold it.
 QImage text_image(const QString &text, int degrees = 0) {
@@ -214,8 +219,10 @@ private slots:
         QVERIFY(dir_.isValid());
         settings_ = new QSettings(dir_.filePath("settings.ini"), QSettings::IniFormat, this);
         get_tool_settings_manager(settings_);
+#ifdef Q_OS_WIN
         QVERIFY(QFontDatabase::addApplicationFont(QDir(qEnvironmentVariable("WINDIR")).filePath("Fonts/arial.ttf")) >= 0);
         QVERIFY(QFontDatabase::addApplicationFont(QDir(qEnvironmentVariable("WINDIR")).filePath("Fonts/msyh.ttc")) >= 0);
+#endif
         const QString source = qEnvironmentVariable("JIETUBA_PPOCR_MODELS");
         const QDir target(QDir(QCoreApplication::applicationDirPath()).filePath("models"));
         if (!source.isEmpty()) {
@@ -257,6 +264,9 @@ private slots:
     }
 
     void aWorkingPpocrChoiceDoesNotLookUpTheSnippingTool() {
+#ifndef Q_OS_WIN
+        QSKIP("the Snipping Tool engine is a Windows component");
+#else
         if (!ppocr_) QSKIP("PP-OCR pack is not installed; set JIETUBA_PPOCR_MODELS.");
         QTemporaryDir packages;
         QVERIFY(packages.isValid());
@@ -281,6 +291,7 @@ private slots:
         QVERIFY(set_ocr_engine(OCRManager::ENGINE_AUTO));
         QVERIFY(lookups > 0);
         QCOMPARE(get_current_engine(), std::optional<QString>(OCRManager::ENGINE_ONEOCR));
+#endif
     }
 
     void anUnavailablePpocrChoiceFallsBackToTheSnippingTool_data() {
@@ -290,6 +301,9 @@ private slots:
     }
 
     void anUnavailablePpocrChoiceFallsBackToTheSnippingTool() {
+#ifndef Q_OS_WIN
+        QSKIP("the Snipping Tool engine is a Windows component");
+#else
         QFETCH(bool, has_model);
         QTemporaryDir models, packages;
         QVERIFY(models.isValid());
@@ -312,6 +326,7 @@ private slots:
         QVERIFY(lookups > 0);
         QCOMPARE(get_current_engine(), std::optional<QString>(OCRManager::ENGINE_ONEOCR));
         QCOMPARE(recognize_text(text_image("Fallback")).code, 100);
+#endif
     }
 
     // A tilted paragraph keeps its lines and their order: lines are told apart across the page's
@@ -342,6 +357,9 @@ private slots:
 
     // The pack's onnxruntime.dll is judged by its version resource, before anything loads it.
     void ppocrRuntimeNeedsOnnxRuntimeOneTwentyFourOrLater() {
+#ifndef Q_OS_WIN
+        QSKIP("the runtime is judged by a Windows version resource");
+#else
         QVERIFY(!ppocr_runtime_supported(dir_.filePath("absent.dll")));
         QFile fake(dir_.filePath("onnxruntime.dll"));
         QVERIFY(fake.open(QIODevice::WriteOnly));
@@ -355,6 +373,7 @@ private slots:
         const QString version = QFileInfo::exists(system) ? file_version(system) : QString();
         if (version.startsWith("1.17.")) QVERIFY(!ppocr_runtime_supported(system));
         if (ppocr_) QVERIFY(ppocr_runtime_supported(QDir(QCoreApplication::applicationDirPath()).filePath("models/onnxruntime.dll")));
+#endif
     }
 
     void ppocrRecognizesRenderedText() {
@@ -507,6 +526,9 @@ private slots:
     // A page of text leaves the process holding about what it held before, page after page, with the
     // models still loaded; while it runs, detection and recognition share one pool sized to need.
     void ppocrHandsItsWorkingMemoryBackAfterEachPage() {
+#ifndef Q_OS_WIN
+        QSKIP("measures Windows private bytes");
+#else
         if (!ppocr_) QSKIP("PP-OCR pack is not installed; set JIETUBA_PPOCR_MODELS.");
         QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
         const auto committed_mb = [] {
@@ -538,6 +560,7 @@ private slots:
             QVERIFY2(after - before < 48, qPrintable(report));
             QVERIFY2(peak - before < 240, qPrintable(report));
         }
+#endif
     }
 
     // Off by default the engines stay. Turned on, engines left unused for the idle wait are released
@@ -577,7 +600,7 @@ private slots:
             done = true;
         });
         // A loaded engine answers without the lock.
-        Sleep(100);
+        QThread::msleep(100);
         QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
         QElapsedTimer clock;
         clock.start();
@@ -876,6 +899,9 @@ private slots:
     // Not found at first: found once installed, on the next lookup after the interval; once found
     // with its files in place it is not looked up again.
     void aSnippingToolInstalledLaterIsFound() {
+#ifndef Q_OS_WIN
+        QSKIP("the Snipping Tool engine is a Windows component");
+#else
         QTemporaryDir packages;
         QVERIFY(packages.isValid());
         SnippingToolPackage installed;
@@ -893,11 +919,15 @@ private slots:
         QTest::qWait(250);
         QVERIFY(get_available_engines().contains(OCRManager::ENGINE_ONEOCR));
         QCOMPARE(lookups, 2);
+#endif
     }
 
     // A Store update moves the package: the load from the old directory fails, the lookup runs
     // again at once and the load is retried with the new one. Removed, it falls out of the list.
     void aMovedSnippingToolIsFoundAgainAndARemovedOneDropsOut() {
+#ifndef Q_OS_WIN
+        QSKIP("the Snipping Tool engine is a Windows component");
+#else
         QTemporaryDir packages;
         QVERIFY(packages.isValid());
         SnippingToolPackage installed = fake_package(packages, "old");
@@ -943,6 +973,7 @@ private slots:
         installed.reset();
         QVERIFY(recognized_text(recognize_text(text_image("Snipping"))).contains("Snipping"));
         QCOMPARE(get_current_engine(), std::optional<QString>(OCRManager::ENGINE_PP_RUST));
+#endif
     }
 };
 

@@ -1,3 +1,4 @@
+#include "test_fonts.h"
 #include "barcode/reader.h"
 #include "barcode/result_window.h"
 #include "core/file_names.h"
@@ -59,6 +60,9 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#ifdef Q_OS_MACOS
+#include "mac_test_pasteboard.h"
+#endif
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -298,7 +302,7 @@ private slots:
         settings_ = new QSettings(dir_.filePath("settings.ini"), QSettings::IniFormat, this);
         config_ = get_tool_settings_manager(settings_);
         // The offscreen platform has no font directory; recognizable text needs a real font.
-        const int font_id = QFontDatabase::addApplicationFont(QDir(qEnvironmentVariable("WINDIR")).filePath("Fonts/arial.ttf"));
+        const int font_id = QFontDatabase::addApplicationFont(system_font_file("arial.ttf"));
         QVERIFY(font_id >= 0);
         font_family = QFontDatabase::applicationFontFamilies(font_id).value(0);
         codes_image_ = QImage(JIETUBA_BARCODE_FIXTURE_DIR "/barcodes.png");
@@ -1011,7 +1015,11 @@ private slots:
         QTest::mouseRelease(pane.view()->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(120, 100));
         QCOMPARE(pane.view()->horizontalScrollBar()->value(), before + 80);
         pane.copy_button->click();
+#ifdef Q_OS_MACOS
+        QCOMPARE(mac_test::pasteboard_image_size(), QSize(800, 400));
+#else
         QCOMPARE(QApplication::clipboard()->image().size(), QSize(800, 400));
+#endif
     }
 
     void theOriginalImageSelectsItsTextAndShowsTheResultSelection() {

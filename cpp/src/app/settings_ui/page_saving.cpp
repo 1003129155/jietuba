@@ -1,4 +1,5 @@
 #include "app/settings_ui/components.h"
+#include "core/constants.h"
 #include "app/settings_ui/dialog.h"
 #include "app/settings_ui/file_name_card.h"
 #include "app/settings_ui/pages.h"
@@ -288,8 +289,8 @@ void build_auto_save_section(SettingsDialog *dialog, SettingsCardGroup *grp) {
     add_attr_switch_card(dialog, grp, FluentIcon::History, "Also Save the Original",
                          "Saves another copy without the annotations or watermark when there are any.",
                          config->get_screenshot_save_original_enabled(), "screenshot_save_original_toggle");
-    // Writes the file path to the clipboard (CF_HDROP). Only an auto-saved capture has a path,
-    // decided in deliver_screenshot; the switches are stored independently, with no UI coupling.
+    // Only an auto-saved capture has a path, decided in deliver_screenshot; the switches are stored
+    // independently, with no UI coupling.
     add_attr_switch_card(dialog, grp, FluentIcon::CommandPrompt, "Write File Path to Clipboard",
                          "Lets tools that only recognize a file path (e.g. some terminal apps) paste the screenshot too. Only takes effect when the screenshot is auto-saved.",
                          config->get_clipboard_file_reference_enabled(), "clipboard_file_reference_toggle");
@@ -299,7 +300,7 @@ void build_regular_save_section(SettingsDialog *dialog, SettingsCardGroup *grp) 
     for (const auto &kind : REGULAR_SAVES) add_regular_save(dialog, grp, kind);
     auto *style = add_combo_card(dialog, grp, FluentIcon::Save, "Save Window Style", "Used when saving screenshots, pins, collages and clipboard images.",
                                  "save_dialog_style_combo",
-                                 {{dialog->tr_text("Modern (with preview)"), QString("modern")}, {dialog->tr_text("Classic (system dialog)"), QString("classic")}},
+                                 {{dialog->tr_text("Modern (with preview)"), QString("modern")}, {dialog->tr_text(ON_MAC ? "Classic (macOS dialog)" : "Classic (system dialog)"), QString("classic")}},
                                  dialog->config_manager->get_save_dialog_style());
     widen(qobject_cast<SettingCard *>(style->parentWidget()->parentWidget()), style);
 }

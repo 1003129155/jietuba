@@ -1,6 +1,7 @@
 #include "clipboard/controllers/selection_manager.h"
 #include "clipboard/ui/widgets/preview_popup.h"
 #include "core/logger.h"
+#include "core/shortcut_manager.h"
 #include <QHash>
 #include <QKeyEvent>
 #include <algorithm>
@@ -186,7 +187,7 @@ bool SelectionManager::eventFilter(QObject *obj, QEvent *event) {
     if (from_search && !search_keys_enabled_) return false;
     const auto *key_event = static_cast<QKeyEvent *>(event);
     const int key = key_event->key();
-    const auto modifiers = key_event->modifiers();
+    const auto modifiers = event_modifiers(key_event);
     const bool vertical = key == Qt::Key_Up || key == Qt::Key_Down;
     const int delta = key == Qt::Key_Up ? -1 : 1;
 

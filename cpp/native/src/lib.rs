@@ -13,6 +13,9 @@ mod hdr;
 mod longstitch;
 mod panic;
 mod smart_erase;
+// The Windows recorder mixes on its own.
+#[cfg(any(target_os = "macos", test))]
+mod sound;
 mod text;
 // Only the Windows recorder and player processes call them.
 #[cfg(windows)]

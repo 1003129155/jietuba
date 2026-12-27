@@ -2,7 +2,9 @@
 #include "core/i18n.h"
 #include "core/ui_scale.h"
 #ifdef Q_OS_MACOS
+#include "core/input_hub.h"
 #include "core/mac_hotkeys.h"
+#include <QMouseEvent>
 #endif
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -152,6 +154,16 @@ void HotkeyLineEdit::focusInEvent(QFocusEvent *event) {
     }
 }
 
+#ifdef Q_OS_MACOS
+void HotkeyLineEdit::mousePressEvent(QMouseEvent *event) {
+    const bool back = event->button() == Qt::BackButton;
+    if (!hasFocus() || (!back && event->button() != Qt::ForwardButton)) return KeyChipLineEdit::mousePressEvent(event);
+    event->accept();
+    setText(back ? MOUSE_BUTTON_BACK : MOUSE_BUTTON_FORWARD);
+    ensure_input_permission();
+}
+
+#endif
 void HotkeyLineEdit::focusOutEvent(QFocusEvent *event) {
     release_capture();
     if (text().endsWith("+")) setText(before_prefix_);

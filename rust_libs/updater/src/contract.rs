@@ -44,6 +44,12 @@ impl Arch {
     }
 }
 
+/// The package a release holds for macOS; the tag may put a word before the version.
+pub fn mac_asset_name(tag: &str) -> String {
+    let version = tag.trim_start_matches(|c: char| !c.is_ascii_digit());
+    format!("jietuba-{version}-macos-arm64.dmg")
+}
+
 pub fn version(value: &str) -> Result<[u64; 4]> {
     let start = value
         .find(|c: char| c.is_ascii_digit())

@@ -1,3 +1,4 @@
+#include "test_fonts.h"
 #include "canvas/handle_editor.h"
 #include "canvas/items/arrow_item.h"
 #include "canvas/items/background_item.h"
@@ -146,7 +147,7 @@ private slots:
         QVERIFY(dir_.isValid());
         auto *settings = new QSettings(dir_.filePath("settings.ini"), QSettings::IniFormat, this);
         get_tool_settings_manager(settings);
-        QVERIFY(QFontDatabase::addApplicationFont(QDir(qEnvironmentVariable("WINDIR")).filePath("Fonts/arial.ttf")) >= 0);
+        QVERIFY(QFontDatabase::addApplicationFont(system_font_file("arial.ttf")) >= 0);
     }
 
     void theFirstStrokeBringsItsLayerInOneUndoStep() {

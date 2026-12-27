@@ -26,3 +26,13 @@ Qt Core uses the ICU that ships with Windows (`icuuc.dll` in System32); the buil
 Microsoft Visual C++ runtime DLLs, copied beside the executable in the default build, are supplied by the Microsoft toolchain and retain their applicable Microsoft redistribution terms; the single-file build links the runtime statically.
 
 aqtinstall is a development-only downloader, not part of the runtime application.
+
+## macOS
+
+`scripts/package_macos.sh` puts these notices, `LICENSE` and `licenses/` into `jietuba.app/Contents/Resources/`. The differences from the Windows builds described above:
+
+- Qt is the official Qt 6.12.1 build for macOS, unmodified, thinned to arm64 and shipped as separate frameworks and plugins in `Contents/Frameworks/` and `Contents/PlugIns/`. They can be replaced with a compatible build of one's own, after which the application has to be signed again (`codesign --force --deep -s - jietuba.app`). `licenses/qt-THIRD-PARTY-NOTICES.txt` is generated for the files in the package.
+- ONNX Runtime 1.24.4, from Microsoft's onnxruntime wheel on PyPI, is `Contents/Frameworks/libonnxruntime.dylib`: MIT, `onnxruntime-LICENSE.txt` and `onnxruntime-ThirdPartyNotices.txt`.
+- hdrcapture, video_recorder, windows-capture and the Visual C++ runtime are Windows only and are not part of it.
+- The Rust crates linked into the program and into the updater helper are listed in `rust-THIRD-PARTY-NOTICES.txt` and `updater-THIRD-PARTY-NOTICES.txt`.
+

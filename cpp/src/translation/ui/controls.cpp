@@ -1,4 +1,5 @@
 #include "translation/ui/controls.h"
+#include "core/constants.h"
 #include "core/i18n.h"
 #include "core/platform_utils.h"
 #include "core/ui_scale.h"
@@ -216,7 +217,8 @@ void SpeechButton::refresh() {
         button_->set_tooltip(tr_text("Read Aloud"));
     } else {
         button_->setEnabled(false);
-        button_->set_tooltip(tr_text("No voice installed for this language. Add one in Windows Settings > Time & language > Speech."));
+        button_->set_tooltip(tr_text(ON_MAC ? "No voice installed for this language. Add one in System Settings > Accessibility."
+                                            : "No voice installed for this language. Add one in Windows Settings > Time & language > Speech."));
     }
 }
 

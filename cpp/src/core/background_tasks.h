@@ -33,11 +33,12 @@ void run_async(QObject *guard, const QString &name, std::function<Result()> work
     const QPointer<QObject> alive(guard);
     try {
         start_thread(
-            [guarded, alive, done]() mutable {
+            [guarded, alive, handed = std::make_shared<std::function<void(const Result &)>>(done)]() mutable {
                 const auto result = std::make_shared<Result>(guarded());
                 // done moves along: it may hold objects of the interface, which must not be let go on this thread.
-                QMetaObject::invokeMethod(qApp, [alive, done = std::move(done), result] {
-                    if (alive) done(*result);
+                // As a pointer: a moved-from std::function may still hold what it captured.
+                QMetaObject::invokeMethod(qApp, [alive, handed = std::move(handed), result] {
+                    if (alive) (*handed)(*result);
                 }, Qt::QueuedConnection);
             },
             name);

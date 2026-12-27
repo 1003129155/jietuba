@@ -2,6 +2,7 @@
 #include "annotation/annotation_toolbar.h"
 #include "annotation/annotation_view.h"
 #include "annotation/cursor_highlight.h"
+#include "capture/display_watcher.h"
 #include "canvas/items/drawing_items.h"
 #include "canvas/smart_edit_controller.h"
 #include "canvas/undo.h"
@@ -141,6 +142,10 @@ void ScreenAnnotation::start() {
     session_connections_.push_back(connect(qApp, &QGuiApplication::screenRemoved, this, &ScreenAnnotation::fit_view));
     session_connections_.push_back(connect(qApp, &QGuiApplication::applicationStateChanged, this, &ScreenAnnotation::on_application_state_changed));
     session_connections_.push_back(connect(PinManager::instance(), &PinManager::pin_created, this, &ScreenAnnotation::on_pin_created));
+#ifdef Q_OS_MACOS
+    // A screen's own geometry is not final yet as its change is announced.
+    display_watcher_ = std::make_unique<DisplayChangeWatcher>([this] { fit_view(); });
+#endif
     shortcuts_ = std::make_unique<ScreenAnnotationShortcutHandler>(this);
     ShortcutManager::instance()->register_handler(shortcuts_.get());
     set_mode(Mode::PassThrough);
@@ -165,6 +170,7 @@ void ScreenAnnotation::stop() {
     with_view([](AnnotationView *view) { view->set_board(std::nullopt); });
     for (const auto &connection : session_connections_) disconnect(connection);
     session_connections_.clear();
+    display_watcher_.reset();
     if (shortcuts_) {
         ShortcutManager::instance()->unregister_handler(shortcuts_.get());
         shortcuts_.reset();

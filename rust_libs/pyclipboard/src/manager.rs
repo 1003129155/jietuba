@@ -8,7 +8,9 @@ use crate::multi_paste;
 use crate::text_kind;
 use crate::types::{PyClipboardItem, PyGroup};
 #[cfg(target_os = "windows")]
-use crate::win_clipboard;
+use crate::win_clipboard as sys;
+#[cfg(target_os = "macos")]
+use crate::mac_clipboard as sys;
 
 use std::sync::Arc;
 use parking_lot::Mutex;
@@ -31,7 +33,7 @@ static IS_RUNNING: AtomicBool = AtomicBool::new(false);
 // 监听线程的消息循环就绪后才填，停止时往这个线程发 WM_QUIT
 #[cfg(target_os = "windows")]
 static WATCHER_THREAD_ID: AtomicU32 = AtomicU32::new(0);
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 static WATCHER_SHUTDOWN: Lazy<Mutex<Option<clipboard_rs::WatcherShutdown>>> = Lazy::new(|| Mutex::new(None));
 static WATCHER_THREAD: Lazy<Mutex<Option<thread::JoinHandle<()>>>> = Lazy::new(|| Mutex::new(None));
 static CALLBACK: Lazy<Mutex<Option<ItemCallback>>> = Lazy::new(|| Mutex::new(None));
@@ -52,9 +54,9 @@ const SETTLE_LIMIT: Duration = Duration::from_secs(2);
 ///
 /// 写入方常把一次复制拆成几次打开剪贴板（先清空，再写各个格式）。通知一到就去读，
 /// 会挤进这几次之间，对方后面那次打开就可能失败、内容写不进系统剪贴板。
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 fn wait_until_clipboard_settles() -> Option<u32> {
-    let mut seq = win_clipboard::sequence_number();
+    let mut seq = sys::sequence_number();
     if seq == HANDLED_SEQ.load(Ordering::SeqCst) {
         return None;
     }
@@ -64,7 +66,7 @@ fn wait_until_clipboard_settles() -> Option<u32> {
         if !IS_RUNNING.load(Ordering::Relaxed) {
             return None;
         }
-        let now = win_clipboard::sequence_number();
+        let now = sys::sequence_number();
         let settled = now == seq;
         seq = now;
         if settled || started.elapsed() >= SETTLE_LIMIT {
@@ -75,20 +77,39 @@ fn wait_until_clipboard_settles() -> Option<u32> {
     Some(seq)
 }
 
+/// 系统没有变化通知时，隔一会儿查一次变化计数，变了就调用 `changed`；间隔里复制两次会漏掉前一次。
+/// 开机后还没人复制过时计数是 0，从 0 开始的变化也要算。停止时叫醒本线程，不必等满一个间隔。
+#[cfg(any(target_os = "macos", test))]
+fn watch_changes(running: impl Fn() -> bool, count: impl Fn() -> u32, mut changed: impl FnMut()) {
+    const INTERVAL: Duration = Duration::from_millis(250);
+    let mut last = count();
+    loop {
+        thread::park_timeout(INTERVAL);
+        if !running() {
+            return;
+        }
+        let now = count();
+        if now != last {
+            changed();
+            last = now;
+        }
+    }
+}
+
 /// 写入方要求剪贴板历史不要记录这份内容（密码一类）
 ///
 /// 格式含义见 https://learn.microsoft.com/windows/win32/dataxchg/clipboard-formats
 #[cfg(target_os = "windows")]
-fn is_marked_private(clipboard: &win_clipboard::OpenClipboardGuard) -> bool {
+fn is_marked_private(clipboard: &sys::OpenClipboardGuard) -> bool {
     let present = |name: &str| {
-        let format = win_clipboard::register_format(name);
+        let format = sys::register_format(name);
         format != 0 && clipboard.is_available(format)
     };
     if present("ExcludeClipboardContentFromMonitorProcessing") || present("Clipboard Viewer Ignore") {
         return true;
     }
     // CanIncludeInClipboardHistory 是一个 DWORD，0 表示不要进历史
-    let format = win_clipboard::register_format("CanIncludeInClipboardHistory");
+    let format = sys::register_format("CanIncludeInClipboardHistory");
     format != 0
         && clipboard.is_available(format)
         && clipboard.read(format)
@@ -96,7 +117,7 @@ fn is_marked_private(clipboard: &win_clipboard::OpenClipboardGuard) -> bool {
 }
 
 /// 一次打开剪贴板读下来的内容
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 struct CapturedClipboard {
     /// 要存的格式：(编号, 名字, 原始数据)
     formats: Vec<(u32, String, Vec<u8>)>,
@@ -106,7 +127,7 @@ struct CapturedClipboard {
     spreadsheet: bool,
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 impl CapturedClipboard {
     fn data(&self, format: u32) -> Option<&[u8]> {
         self.formats.iter().find(|(f, _, _)| *f == format).map(|(_, _, data)| data.as_slice())
@@ -115,8 +136,8 @@ impl CapturedClipboard {
 
 /// 读出要存进历史的格式；剪贴板为空、打不开或标了不让记录时返回 None
 #[cfg(target_os = "windows")]
-fn capture_clipboard(window: &win_clipboard::ClipboardWindow) -> Option<CapturedClipboard> {
-    use win_clipboard::*;
+fn capture_clipboard(window: &sys::ClipboardWindow) -> Option<CapturedClipboard> {
+    use sys::*;
 
     if format_count() == 0 {
         return None;
@@ -148,10 +169,17 @@ fn capture_clipboard(window: &win_clipboard::ClipboardWindow) -> Option<Captured
     Some(CapturedClipboard { formats, names, spreadsheet })
 }
 
+#[cfg(target_os = "macos")]
+fn capture_clipboard() -> Option<CapturedClipboard> {
+    let formats = sys::read(RECORD_PRIVATE.load(Ordering::Relaxed))?;
+    let names = formats.iter().map(|(id, name, _)| (*id, name.clone())).collect();
+    Some(CapturedClipboard { formats, names, spreadsheet: false })
+}
+
 /// 记下自己刚写进剪贴板的内容，监听收到它的通知时不记录
 fn mark_own_clipboard_write() {
-    #[cfg(target_os = "windows")]
-    OWN_WRITE_SEQ.store(win_clipboard::sequence_number(), Ordering::SeqCst);
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    OWN_WRITE_SEQ.store(sys::sequence_number(), Ordering::SeqCst);
 }
 
 #[derive(Default)]
@@ -194,8 +222,8 @@ fn should_skip_callback(id: i64) -> bool {
 pub fn set_clipboard_text(text: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        let data = win_clipboard::encode_unicode(text);
-        if win_clipboard::write(&[(win_clipboard::CF_UNICODETEXT, data)]) {
+        let data = sys::encode_unicode(text);
+        if sys::write(&[(sys::CF_UNICODETEXT, data)]) {
             Ok(())
         } else {
             Err("设置剪贴板失败: 剪贴板被占用或写入被拒绝".to_string())
@@ -220,7 +248,7 @@ pub fn set_clipboard_text_unrecorded(text: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// 获取剪贴板内容的来源应用（仅 Windows）
+/// 获取剪贴板内容的来源应用
 pub fn get_clipboard_owner() -> Option<String> {
     #[cfg(target_os = "windows")]
     {
@@ -281,7 +309,12 @@ pub fn get_clipboard_owner() -> Option<String> {
         None
     }
     
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        sys::source_app()
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         None
     }
@@ -378,7 +411,7 @@ impl ClipboardManager {
     ///     ...     print(f"New: {item.content}")
     ///     >>> manager.start_monitor(callback=on_change)
     pub fn start_monitor(&self, callback: Option<ItemCallback>, on_failure: Option<FailureCallback>, gate: CallbackGate) -> Result<(), String> {
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         use clipboard_rs::{ClipboardHandler, ClipboardWatcher, ClipboardWatcherContext};
         
         if IS_RUNNING.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
@@ -459,15 +492,15 @@ impl ClipboardManager {
                 }
             }
 
-            #[cfg(not(target_os = "windows"))]
+            #[cfg(not(any(target_os = "windows", target_os = "macos")))]
             impl ClipboardHandler for Handler {
                 fn on_clipboard_change(&mut self) {}
             }
 
-            #[cfg(target_os = "windows")]
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
             impl Handler {
-                fn record_change(&mut self, window: &win_clipboard::ClipboardWindow) {
-                    use win_clipboard::{CF_DIB, CF_DIBV5, CF_HDROP, CF_UNICODETEXT};
+                fn record_change(&mut self, #[cfg(target_os = "windows")] window: &sys::ClipboardWindow) {
+                    use sys::{CF_DIB, CF_DIBV5, CF_HDROP, CF_UNICODETEXT};
 
                     let Some(_work) = UpdateWork::begin(&UPDATE_WORK) else { return; };
                     if !IS_RUNNING.load(Ordering::Relaxed) {
@@ -482,25 +515,29 @@ impl ClipboardManager {
                     }
 
                     // ── 第一步：一次打开剪贴板，按白名单读出原始数据 ──────────
-                    let Some(captured) = capture_clipboard(window) else {
+                    #[cfg(target_os = "windows")]
+                    let captured = capture_clipboard(window);
+                    #[cfg(target_os = "macos")]
+                    let captured = capture_clipboard();
+                    let Some(captured) = captured else {
                         return;
                     };
 
                     // ── 第二步：从原始数据解析主记录（用于 UI 展示）──────────
-                    let png_format = win_clipboard::register_format("PNG");
+                    let png_format = sys::register_format("PNG");
                     let source_app = get_clipboard_owner();
                     let html_content = captured
-                        .data(win_clipboard::register_format(cf_html::FORMAT_NAME))
+                        .data(sys::register_format(cf_html::FORMAT_NAME))
                         .and_then(cf_html::document);
                     let text_val = captured.data(CF_UNICODETEXT)
-                        .map(win_clipboard::decode_unicode)
+                        .map(sys::decode_unicode)
                         .filter(|t| !t.trim().is_empty());
                     let files_val = captured.data(CF_HDROP)
-                        .map(win_clipboard::parse_hdrop)
+                        .map(sys::parse_hdrop)
                         .filter(|f| !f.is_empty());
                     // 有文字时按文字记录，图片用不到，不必解码
                     let image_val = if text_val.is_none() {
-                        win_clipboard::decode_image(
+                        sys::decode_image(
                             captured.data(png_format), captured.data(CF_DIBV5), captured.data(CF_DIB))
                     } else {
                         None
@@ -545,16 +582,26 @@ impl ClipboardManager {
                         main_item.source_app = source_app;
                     } else if let Some(rgba) = image_val {
                         // 单张图片：落盘 PNG，生成缩略图
-                        let mut png_data = Vec::new();
-                        let encoder = PngEncoder::new(&mut png_data);
-                        if encoder.write_image(
-                            rgba.as_raw(),
-                            rgba.width(),
-                            rgba.height(),
-                            image::ExtendedColorType::Rgba8,
-                        ).is_err() {
-                            return;
-                        }
+                        // macOS 上存原来的 PNG：分辨率记在里面，重新编码会丢
+                        let original = cfg!(target_os = "macos")
+                            .then(|| raw_formats.iter().find(|(f, _, _)| *f == png_format).map(|(_, _, data)| data.clone()))
+                            .flatten();
+                        let png_data = match original {
+                            Some(data) => data,
+                            None => {
+                                let mut png_data = Vec::new();
+                                let encoder = PngEncoder::new(&mut png_data);
+                                if encoder.write_image(
+                                    rgba.as_raw(),
+                                    rgba.width(),
+                                    rgba.height(),
+                                    image::ExtendedColorType::Rgba8,
+                                ).is_err() {
+                                    return;
+                                }
+                                png_data
+                            }
+                        };
 
                         let mut hasher = Sha256::new();
                         hasher.update(&png_data);
@@ -670,7 +717,7 @@ impl ClipboardManager {
                 }
             }
 
-            #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
+            #[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(unused_mut))]
             let mut handler = Handler {
                 db,
                 images_dir,
@@ -678,7 +725,7 @@ impl ClipboardManager {
                 gate,
             };
             #[cfg(target_os = "windows")]
-            match win_clipboard::ClipboardListener::new() {
+            match sys::ClipboardListener::new() {
                 Ok(listener) => {
                     #[link(name = "kernel32")]
                     extern "system" {
@@ -695,7 +742,9 @@ impl ClipboardManager {
                     }
                 }
             }
-            #[cfg(not(target_os = "windows"))]
+            #[cfg(target_os = "macos")]
+            watch_changes(|| IS_RUNNING.load(Ordering::SeqCst), sys::sequence_number, || handler.record_change());
+            #[cfg(not(any(target_os = "windows", target_os = "macos")))]
             if let Ok(mut watcher) = ClipboardWatcherContext::new() {
                 watcher.add_handler(handler);
                 // stop_monitor 先清 IS_RUNNING 再取关闭通道：通道登记前到来的停止取不到通道，
@@ -712,7 +761,7 @@ impl ClipboardManager {
                     watcher.start_watch();
                 }
             }
-            #[cfg(not(target_os = "windows"))]
+            #[cfg(not(any(target_os = "windows", target_os = "macos")))]
             {
                 *WATCHER_SHUTDOWN.lock() = None;
             }
@@ -751,7 +800,7 @@ impl ClipboardManager {
 
     /// 图片文件不在时（同步盘还没传到、被删了），用库里存的原始图片数据现场生成 PNG。
     /// 不写回图片文件夹：同步盘上会和稍后同步来的原文件同名冲突
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     fn image_from_formats(&self, image_id: &str) -> Option<Vec<u8>> {
         use image::codecs::png::PngEncoder;
         use image::ImageEncoder;
@@ -764,7 +813,7 @@ impl ClipboardManager {
         if let Some(png) = stored_format(&formats, "PNG") {
             return Some(png.to_vec());
         }
-        let rgba = win_clipboard::decode_image(None, stored_format(&formats, "CF_DIBV5"), stored_format(&formats, "CF_DIB"))?;
+        let rgba = sys::decode_image(None, stored_format(&formats, "CF_DIBV5"), stored_format(&formats, "CF_DIB"))?;
         let mut png = Vec::new();
         PngEncoder::new(&mut png)
             .write_image(rgba.as_raw(), rgba.width(), rgba.height(), image::ExtendedColorType::Rgba8)
@@ -772,7 +821,7 @@ impl ClipboardManager {
         Some(png)
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     fn image_from_formats(&self, _image_id: &str) -> Option<Vec<u8>> {
         None
     }
@@ -802,7 +851,7 @@ impl ClipboardManager {
     /// 这样被清掉的回调不会再被调用。
     pub fn stop_monitor(&self, join: impl FnOnce(&mut (dyn FnMut() + Send))) {
         IS_RUNNING.store(false, Ordering::SeqCst);
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         if let Some(shutdown) = WATCHER_SHUTDOWN.lock().take() {
             shutdown.stop();
         }
@@ -826,6 +875,8 @@ impl ClipboardManager {
             if handle.thread().id() == thread::current().id() {
                 *WATCHER_THREAD.lock() = Some(handle);
             } else {
+                #[cfg(target_os = "macos")]
+                handle.thread().unpark();
                 let mut handle = Some(handle);
                 join(&mut || {
                     if let Some(handle) = handle.take() {
@@ -1175,20 +1226,20 @@ impl ClipboardManager {
             (item, raw_formats, db.get_images_dir())
         };
 
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             let _ = (item, raw_formats, images_dir, with_html, move_to_top);
-            return Err("paste_item 只支持 Windows".to_string());
+            return Err("paste_item 不支持这个系统".to_string());
         }
 
-        #[cfg(target_os = "windows")]
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
         {
             let formats = if raw_formats.is_empty() {
                 formats_from_item(&item, with_html, &images_dir)?
             } else {
                 formats_to_restore(&item, raw_formats, with_html)
             };
-            if formats.is_empty() || !win_clipboard::write(&formats) {
+            if formats.is_empty() || !sys::write(&formats) {
                 return Ok(false);
             }
             mark_own_clipboard_write();
@@ -1220,15 +1271,15 @@ impl ClipboardManager {
             return Ok(false);
         }
 
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             let _ = files;
-            return Err("paste_as_files 只支持 Windows".to_string());
+            return Err("paste_as_files 不支持这个系统".to_string());
         }
 
-        #[cfg(target_os = "windows")]
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
         {
-            if !win_clipboard::write(&[(win_clipboard::CF_HDROP, win_clipboard::build_hdrop(&files))]) {
+            if !sys::write(&[(sys::CF_HDROP, sys::build_hdrop(&files))]) {
                 return Ok(false);
             }
             mark_own_clipboard_write();
@@ -1245,13 +1296,13 @@ impl ClipboardManager {
     /// Returns:
     ///     list[int]: 实际用上的记录 ID；什么都没写进剪贴板时为空
     pub fn paste_items(&self, ids: &[i64], options: &MultiPasteOptions) -> Result<Vec<i64>, String> {
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             let _ = (ids, options);
-            Err("paste_items 只支持 Windows".to_string())
+            Err("paste_items 不支持这个系统".to_string())
         }
 
-        #[cfg(target_os = "windows")]
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
         {
             paste_items_impl(&self.db, ids, options)
         }
@@ -1295,7 +1346,7 @@ impl MultiPasteOptions {
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 fn paste_items_impl(db: &Mutex<Database>, ids: &[i64], options: &MultiPasteOptions) -> Result<Vec<i64>, String> {
     let (items, images_dir) = {
         let db = db.lock();
@@ -1312,7 +1363,7 @@ fn paste_items_impl(db: &Mutex<Database>, ids: &[i64], options: &MultiPasteOptio
     } else {
         merged_formats(db, &items, &images_dir, options)
     };
-    if formats.is_empty() || !win_clipboard::write(&formats) {
+    if formats.is_empty() || !sys::write(&formats) {
         return Ok(Vec::new());
     }
     if !options.keep_in_history {
@@ -1330,7 +1381,7 @@ fn paste_items_impl(db: &Mutex<Database>, ids: &[i64], options: &MultiPasteOptio
 }
 
 /// 按名字找一个存下的格式；注册格式的编号开机后会变，名字不会
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 fn stored_format<'a>(formats: &'a [(u32, String, Vec<u8>)], name: &str) -> Option<&'a [u8]> {
     formats.iter()
         .find(|(_, format_name, data)| format_name == name && !data.is_empty())
@@ -1338,7 +1389,7 @@ fn stored_format<'a>(formats: &'a [(u32, String, Vec<u8>)], name: &str) -> Optio
 }
 
 /// 图片记录在合并 HTML 里的片段。图片文件在时只引用它，不读图
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 fn image_html(db: &Mutex<Database>, item: &PyClipboardItem, images_dir: &std::path::Path) -> Option<multi_paste::HtmlPart> {
     let file = item.image_id.as_deref()
         .map(|id| image_file(images_dir, id))
@@ -1349,7 +1400,7 @@ fn image_html(db: &Mutex<Database>, item: &PyClipboardItem, images_dir: &std::pa
         let formats = db.lock().get_formats(item.id).unwrap_or_default();
         let png = match stored_format(&formats, "PNG") {
             Some(png) => png.to_vec(),
-            None => fast_png(&win_clipboard::decode_image(
+            None => fast_png(&sys::decode_image(
                 None, stored_format(&formats, "CF_DIBV5"), stored_format(&formats, "CF_DIB"))?).ok()?,
         };
         multi_paste::png_data_url(&png)
@@ -1358,7 +1409,7 @@ fn image_html(db: &Mutex<Database>, item: &PyClipboardItem, images_dir: &std::pa
 }
 
 /// 文本、文件记录合并成的格式，以及用上的记录 ID；只有文本和图片时，图片也放进 HTML
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 fn merged_formats(
     db: &Mutex<Database>,
     items: &[PyClipboardItem],
@@ -1366,7 +1417,7 @@ fn merged_formats(
     options: &MultiPasteOptions,
 ) -> (Vec<(u32, Vec<u8>)>, Vec<i64>) {
     use multi_paste::{HtmlPart, RtfSource};
-    use win_clipboard::{CF_HDROP, CF_UNICODETEXT};
+    use sys::{CF_HDROP, CF_UNICODETEXT};
 
     struct TextPiece {
         text: String,
@@ -1398,7 +1449,7 @@ fn merged_formats(
         let formats = db.lock().get_formats(item.id).unwrap_or_default();
         if item.content_type == "text" {
             let text = stored_format(&formats, "CF_UNICODETEXT")
-                .map(win_clipboard::decode_unicode)
+                .map(sys::decode_unicode)
                 .filter(|text| !text.is_empty())
                 .unwrap_or_else(|| item.content.clone());
             let html = rich.then(|| {
@@ -1412,14 +1463,14 @@ fn merged_formats(
             texts.push(TextPiece { text, html, rtf });
         } else {
             let files = stored_format(&formats, "CF_HDROP")
-                .map(win_clipboard::parse_hdrop)
+                .map(sys::parse_hdrop)
                 .filter(|files| !files.is_empty())
                 .unwrap_or_else(|| item_files(item));
             if files.is_empty() {
                 continue;
             }
             if options.plain_text {
-                texts.push(TextPiece { text: files.join("\r\n"), html: None, rtf: None });
+                texts.push(TextPiece { text: files.join(multi_paste::NEWLINE), html: None, rtf: None });
             } else {
                 file_lists.push(files);
             }
@@ -1431,7 +1482,7 @@ fn merged_formats(
     if !texts.is_empty() {
         let plain: Vec<String> = texts.iter().map(|piece| piece.text.clone()).collect();
         let text = multi_paste::join_text(&plain, &options.separator);
-        formats.push((CF_UNICODETEXT, win_clipboard::encode_unicode(&text)));
+        formats.push((CF_UNICODETEXT, sys::encode_unicode(&text)));
         // 有一条带富文本就生成整份，其余条目按纯文本转进去，免得贴进 Word 时只剩带格式的那几条
         if !images.is_empty() || texts.iter().any(|piece| piece.html.is_some()) {
             let mut parts: Vec<HtmlPart> = texts.iter()
@@ -1441,7 +1492,7 @@ fn merged_formats(
                 parts.insert(index, html);
             }
             let html = cf_html::encode(&multi_paste::merge_html(&parts, &options.separator));
-            formats.push((win_clipboard::register_format(cf_html::FORMAT_NAME), html));
+            formats.push((sys::register_format(cf_html::FORMAT_NAME), html));
         }
         if texts.iter().any(|piece| piece.rtf.is_some()) {
             let sources: Vec<RtfSource> = texts.iter()
@@ -1451,18 +1502,18 @@ fn merged_formats(
                 })
                 .collect();
             if let Some(rtf) = multi_paste::merge_rtf(&sources, &options.separator) {
-                formats.push((win_clipboard::register_format("Rich Text Format"), rtf));
+                formats.push((sys::register_format("Rich Text Format"), rtf));
             }
         }
     }
     if !file_lists.is_empty() {
-        formats.push((CF_HDROP, win_clipboard::build_hdrop(&multi_paste::union_files(&file_lists))));
+        formats.push((CF_HDROP, sys::build_hdrop(&multi_paste::union_files(&file_lists))));
     }
     (formats, used)
 }
 
 /// 快速压缩：图可能很大，用户在等这一步
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 fn fast_png(image: &image::RgbaImage) -> image::ImageResult<Vec<u8>> {
     use image::codecs::png::{CompressionType, FilterType, PngEncoder};
     use image::ImageEncoder;
@@ -1474,7 +1525,7 @@ fn fast_png(image: &image::RgbaImage) -> image::ImageResult<Vec<u8>> {
 }
 
 /// 全是图片时拼成一张，写 PNG 和 CF_DIBV5
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 fn stitched_image_formats(
     db: &Mutex<Database>,
     items: &[PyClipboardItem],
@@ -1510,8 +1561,8 @@ fn stitched_image_formats(
     let mut used = Vec::new();
     for (id, source, (source_width, source_height)) in sources {
         let decoded = match &source {
-            ImageSource::Png(png) => win_clipboard::decode_image(Some(png), None, None),
-            ImageSource::Dib(dib) => win_clipboard::decode_image(None, Some(dib), None),
+            ImageSource::Png(png) => sys::decode_image(Some(png), None, None),
+            ImageSource::Dib(dib) => sys::decode_image(None, Some(dib), None),
         };
         if let Some(image) = decoded {
             let (x, y) = if vertical { (0, offset) } else { (offset, 0) };
@@ -1522,9 +1573,9 @@ fn stitched_image_formats(
     }
 
     let png = fast_png(&canvas).map_err(|e| format!("编码拼接图片失败: {e}"))?;
-    let dibv5 = win_clipboard::rgba_to_dibv5(&canvas);
+    let dibv5 = sys::rgba_to_dibv5(&canvas);
     drop(canvas);
-    Ok((vec![(win_clipboard::register_format("PNG"), png), (win_clipboard::CF_DIBV5, dibv5)], used))
+    Ok((vec![(sys::register_format("PNG"), png), (sys::CF_DIBV5, dibv5)], used))
 }
 
 /// 文件记录里的路径列表
@@ -1533,13 +1584,13 @@ fn item_files(item: &PyClipboardItem) -> Vec<String> {
 }
 
 /// 存下的原始格式整理成要写回剪贴板的 (当前格式编号, 数据)
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 fn formats_to_restore(
     item: &PyClipboardItem,
     raw_formats: Vec<(u32, String, Vec<u8>)>,
     with_html: bool,
 ) -> Vec<(u32, Vec<u8>)> {
-    use win_clipboard::{CF_DIB, CF_DIBV5, FIRST_REGISTERED_FORMAT};
+    use sys::{CF_DIB, CF_DIBV5, FIRST_REGISTERED_FORMAT};
 
     // 有 CF_DIBV5 时不写 CF_DIB：CF_DIBV5 带 alpha 通道，同时写入时部分程序会先读
     // 不带 alpha 的 CF_DIB；只写 CF_DIBV5，系统会给只认 CF_DIB 的程序自动转换
@@ -1557,7 +1608,7 @@ fn formats_to_restore(
                 return None;
             }
             let format = if fmt_id >= FIRST_REGISTERED_FORMAT {
-                win_clipboard::register_format(&name)
+                sys::register_format(&name)
             } else {
                 fmt_id
             };
@@ -1567,19 +1618,19 @@ fn formats_to_restore(
 }
 
 /// 没有原始格式的条目（手动添加的、旧版本记录的）按解析后的内容生成剪贴板格式
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 fn formats_from_item(
     item: &PyClipboardItem,
     with_html: bool,
     images_dir: &std::path::Path,
 ) -> Result<Vec<(u32, Vec<u8>)>, String> {
-    use win_clipboard::{CF_DIBV5, CF_HDROP, CF_UNICODETEXT};
+    use sys::{CF_DIBV5, CF_HDROP, CF_UNICODETEXT};
 
     match item.content_type.as_str() {
         "text" => {
-            let mut formats = vec![(CF_UNICODETEXT, win_clipboard::encode_unicode(&item.content))];
+            let mut formats = vec![(CF_UNICODETEXT, sys::encode_unicode(&item.content))];
             if let Some(html) = item.html_content.as_deref().filter(|html| with_html && !html.is_empty()) {
-                formats.push((win_clipboard::register_format(cf_html::FORMAT_NAME), cf_html::encode(html)));
+                formats.push((sys::register_format(cf_html::FORMAT_NAME), cf_html::encode(html)));
             }
             Ok(formats)
         }
@@ -1594,12 +1645,12 @@ fn formats_from_item(
                 .map_err(|e| format!("解析图片失败: {}", e))?
                 .to_rgba8();
             // PNG 加带 alpha 的 CF_DIBV5：只认位图的程序也能粘贴
-            let dibv5 = win_clipboard::rgba_to_dibv5(&rgba);
-            Ok(vec![(win_clipboard::register_format("PNG"), png), (CF_DIBV5, dibv5)])
+            let dibv5 = sys::rgba_to_dibv5(&rgba);
+            Ok(vec![(sys::register_format("PNG"), png), (CF_DIBV5, dibv5)])
         }
         "file" => {
             let files = item_files(item);
-            Ok(if files.is_empty() { Vec::new() } else { vec![(CF_HDROP, win_clipboard::build_hdrop(&files))] })
+            Ok(if files.is_empty() { Vec::new() } else { vec![(CF_HDROP, sys::build_hdrop(&files))] })
         }
         _ => Ok(Vec::new()),
     }
@@ -1608,7 +1659,7 @@ fn formats_from_item(
 #[cfg(all(test, target_os = "windows"))]
 mod paste_format_tests {
     use super::*;
-    use win_clipboard::*;
+    use sys::*;
 
     #[test]
     fn a_missing_image_file_is_rebuilt_from_the_stored_formats() {
@@ -1700,5 +1751,39 @@ mod paste_format_tests {
         image_item.image_id = Some("missing".to_string());
         assert!(formats_from_item(&image_item, true, &dir).unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod watch_tests {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+
+    #[test]
+    fn the_first_copy_after_a_restart_counts() {
+        // 每查一次取下一个计数
+        let counts = [0, 0, 1, 1, 3, 3];
+        let looked = Cell::new(0);
+        let count = || {
+            let index = looked.replace(looked.get() + 1);
+            counts[index]
+        };
+        let seen = RefCell::new(Vec::new());
+        watch_changes(|| looked.get() < counts.len(), count, || seen.borrow_mut().push(counts[looked.get() - 1]));
+        assert_eq!(*seen.borrow(), [1, 3]);
+    }
+
+    #[test]
+    fn stopping_wakes_the_watcher() {
+        let running = Arc::new(AtomicBool::new(true));
+        let seen = running.clone();
+        let watcher = thread::spawn(move || {
+            let started = Instant::now();
+            watch_changes(|| seen.load(Ordering::SeqCst), || 7, || panic!("nothing changed"));
+            started.elapsed()
+        });
+        running.store(false, Ordering::SeqCst);
+        watcher.thread().unpark();
+        assert!(watcher.join().unwrap() < Duration::from_millis(200));
     }
 }

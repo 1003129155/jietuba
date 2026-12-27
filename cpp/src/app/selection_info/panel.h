@@ -39,6 +39,8 @@ public:
     void follow_rect(const QRectF &scene_rect);
     // The action buttons show only once the selection is confirmed.
     void set_confirmed(bool confirmed);
+    // Image pixels per unit of the rect; the size shows in pixels.
+    void set_pixel_ratio(qreal ratio) { pixel_ratio_ = ratio; }
     void update_info_text(const QRectF &rect);
     QPushButton *btn_rounded = nullptr;
     QPushButton *btn_lock = nullptr;
@@ -57,6 +59,7 @@ private:
     void init_ui();
     QPushButton *make_btn(const QString &svg, bool checkable, const char *tip);
     InfoPanelView view_;
+    qreal pixel_ratio_ = 1;
     // Re-anchored above the selection after a scale change.
     std::optional<QRectF> last_rect_;
     QHBoxLayout *row_layout_ = nullptr;

@@ -2,6 +2,7 @@
 
 use std::{path::{Path, PathBuf}, ptr, slice, thread, time::Duration};
 
+use sound_mixer::tempo::{Frame, Tempo};
 use windows::{
     core::{Interface, GUID, PCWSTR},
     Win32::{
@@ -13,7 +14,7 @@ use windows::{
 
 use crate::{
     audio::{audio_sample, AUDIO_RATE}, canvas::{Canvas, Decoded, Picture}, capture::{blend_cursor, nv12_to_bgra}, diagnostic::diagnostic,
-    error::{Failure, Result}, options::Options, session::ControlState, tempo::{Frame, Tempo},
+    error::{Failure, Result}, options::Options, session::ControlState,
     writer::{create_device, wide_path, Input, MfRuntime, OwnedOutput, Writer},
 };
 

@@ -50,6 +50,10 @@ void QuickCaptureOverlay::show_selection(const QPoint &start, const QPoint &end,
         session_active_ = true;
         hide_info_ = config_manager->get_screenshot_info_hide_on_drag();
         info_panel->set_confirmed(false);
+#ifndef Q_OS_WIN
+        // The rect is in points here; on Windows it is in pixels already.
+        info_panel->set_pixel_ratio(devicePixelRatioF());
+#endif
         info_panel->apply_scale();
         model->activate();
         model->start_dragging();

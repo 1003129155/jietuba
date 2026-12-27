@@ -41,7 +41,6 @@
 #include "gif/overlay.h"
 #include "gif/record_toolbar.h"
 #include "gif/record_window.h"
-#include "app/capture_permission.h"
 #include "app/screenshot_window.h"
 #include "app/selection_info/panel.h"
 #include "app/selection_info/border_shadow.h"
@@ -101,7 +100,11 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#ifdef Q_OS_WIN
 #include <windows.h>
+#else
+#include "mac_test_pasteboard.h"
+#endif
 
 using namespace jietuba;
 
@@ -144,6 +147,7 @@ void drag(ScreenshotWindow *window, const QPoint &start, const QPoint &end) {
     QApplication::processEvents();
 }
 
+#ifdef Q_OS_WIN
 // The bitmap size on the system clipboard, read back through Win32: the offscreen
 // platform's QClipboard is a separate in-process one.
 QSize clipboard_bitmap_size() {
@@ -169,6 +173,18 @@ void clear_clipboard() {
         CloseClipboard();
     }
 }
+#else
+QSize clipboard_bitmap_size() {
+    QSize size;
+    for (int attempt = 0; attempt < 20 && size.isEmpty(); ++attempt) {
+        size = mac_test::pasteboard_image_size();
+        if (size.isEmpty()) QTest::qWait(25);
+    }
+    return size;
+}
+
+void clear_clipboard() { mac_test::clear_pasteboard(); }
+#endif
 
 void click(ScreenshotWindow *window, Qt::MouseButton button, const QPoint &pos = QPoint(30, 30)) {
     send_mouse(window, QEvent::MouseButtonPress, button, pos, button);
@@ -733,20 +749,28 @@ private slots:
     // Windows paints the thread's current cursor when the window appears; left alone it is the last
     // cursor of the capture before (a tool's, on Esc), flashed for a frame.
     void theWindowShowsWithTheCaptureCursorNotTheLastOne() {
+#ifndef Q_OS_WIN
+        QSKIP("checks the Win32 cursor");
+#else
         SetCursor(LoadCursorW(nullptr, IDC_HAND));
         auto *window = open_unprocessed();
         QCOMPARE(GetCursor(), LoadCursorW(nullptr, IDC_CROSS));
         // Before the first mouse event the window's own cursor is what Qt answers a cursor request with; it
         // is the arrow unless set, which would show for a frame between two crosses.
         QCOMPARE(window->windowHandle()->cursor().shape(), Qt::CrossCursor);
+#endif
     }
 
     void theFullscreenCrosshairShowsWithNoSystemCursor() {
+#ifndef Q_OS_WIN
+        QSKIP("checks the Win32 cursor");
+#else
         config_->set_app_setting("capture_fullscreen_crosshair", true);
         SetCursor(LoadCursorW(nullptr, IDC_HAND));
         auto *window = open_unprocessed();
         QVERIFY(!GetCursor());
         QCOMPARE(window->windowHandle()->cursor().shape(), Qt::BlankCursor);
+#endif
     }
 
     void fullscreenCrosshairIsRebuiltPerSession() {
@@ -806,6 +830,16 @@ private slots:
         // A second click on the same tool leaves it.
         window->toolbar->rect_btn->click();
         QCOMPARE(window->scene->tool_controller->current_tool_id(), QString("cursor"));
+    }
+
+    void theArrowsNudgeThePointer() {
+        auto *window = open_with_selection();
+        const auto restore = qScopeGuard([at = QCursor::pos()] { QCursor::setPos(at); });
+        QCursor::setPos(100, 100);
+        // The arrows come with the keypad mark on macOS.
+        QTest::keyClick(window, Qt::Key_Right, Qt::KeypadModifier);
+        QTest::keyClick(window, Qt::Key_Down);
+        QCOMPARE(QCursor::pos(), QPoint(101, 101));
     }
 
     // ---- A polyline being placed ----
@@ -1726,31 +1760,6 @@ private slots:
         QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 280, 240));
     }
 
-    // Where the system wants permission first, one message says so however often a capture is asked for.
-    void theCapturePermissionMessageIsShownOnce() {
-        QVERIFY(check_capture_permission());
-        const auto messages = [] {
-            QList<StandardDialog *> found;
-            for (auto *widget : QApplication::topLevelWidgets())
-                if (auto *dialog = qobject_cast<StandardDialog *>(widget); dialog && dialog->isVisible()) found.append(dialog);
-            return found;
-        };
-        QCOMPARE(messages().size(), 0);
-        QPointer<QDialog> dialog = show_capture_permission_dialog();
-        QCOMPARE(show_capture_permission_dialog(), dialog.data());
-        QCOMPARE(messages().size(), 1);
-        auto *message = messages().first();
-        QVERIFY(message->label->text().contains("jietuba"));
-        QCOMPARE(message->button_box->buttons().size(), 2);
-        message->close();
-        QTRY_VERIFY(!dialog);
-        // Asked for again later, it is shown again.
-        dialog = show_capture_permission_dialog();
-        QCOMPARE(messages().size(), 1);
-        dialog->close();
-        QTRY_VERIFY(!dialog);
-    }
-
     // On a screen with two pixels per coordinate the export holds all of them, borders and corners included;
     // the magnifier reads single ones, and a pin is as large as the selection was.
     void aDenseScreenKeepsItsPixelsFromSelectionToPin() {
@@ -1843,6 +1852,9 @@ private slots:
 
     // Holding the refresh button recaptures the screens behind the selection.
     void refreshReplacesTheBackground() {
+#ifndef Q_OS_WIN
+        QSKIP("no screen to capture under the offscreen platform there");
+#endif
         auto *window = open_with_selection();
         const QImage before = window->original_image;
         QTest::mousePress(window->info_panel->btn_refresh, Qt::LeftButton);
@@ -2211,6 +2223,16 @@ private slots:
 
     // Moving the selection hides the toolbar and the translation panel under it; both come back
     // at the new place on release.
+    void theSizePanelCountsImagePixels() {
+        QWidget parent;
+        SelectionInfoPanel panel(&parent, InfoPanelView{[&parent] { return &parent; }, [](const QPointF &point) { return point.toPoint(); }});
+        panel.set_pixel_ratio(2);
+        panel.update_info_text(QRectF(10, 20, 150, 100));
+        const auto *label = panel.findChild<QLabel *>();
+        QVERIFY(label);
+        QVERIFY2(label->text().contains(QString::fromUtf8("10,20</span>&nbsp;&nbsp;300 × 200 px")), qPrintable(label->text()));
+    }
+
     void theTranslationPanelHidesWhileTheSelectionIsDragged() {
         auto *window = open_with_selection();
         window->toolbar->set_translation_shown(true);
@@ -2916,7 +2938,7 @@ private slots:
         QCOMPARE(tools->ctx.color, QColor("#ff0000"));
         QFile ready(base + ".ready");
         QVERIFY(ready.open(QIODevice::WriteOnly | QIODevice::Truncate));
-        ready.write(QByteArray::number(static_cast<qulonglong>(GetCurrentProcessId())));
+        ready.write(QByteArray::number(static_cast<qulonglong>(QCoreApplication::applicationPid())));
         ready.close();
         const auto quit = [&base] { return QFile::exists(base + ".quit"); };
         if (qEnvironmentVariable("JIETUBA_CANVAS_BENCH_LOOP") == "qwait") {

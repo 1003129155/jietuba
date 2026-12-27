@@ -42,6 +42,7 @@
 #include <windows.h>
 #include <shellapi.h>
 #else
+#include "core/mac_system.h"
 #include <crt_externs.h>
 #include <cstdlib>
 #endif
@@ -154,6 +155,10 @@ void setup_environment() {
     QSurfaceFormat::setDefaultFormat(format);
     // Starting must not take the keys from the application in use; the windows that need them ask when they show.
     qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
+    mac::keep_arguments_out_of_open_events();
+    mac::stay_responsive();
+    // Info.plist sets it for this process alone; workers and applications started from here would inherit it.
+    qunsetenv("MallocLargeCache");
 #endif
 }
 
@@ -426,10 +431,14 @@ bool PreloadManager::register_entry_points() {
 bool PreloadManager::show_main_window_on_start() {
     try {
         // The first run shows the welcome wizard.
-        if (config_->is_first_run()) {
+        const bool resume = config_->get_reopen_wizard();
+        if (config_->is_first_run() || resume) {
             app_->hotkey_system->unregister_all();
+            config_->set_reopen_wizard(false);
             WelcomeWizard wizard(config_);
+            if (resume) wizard.show_permissions();
             exec_dialog(&wizard);
+            if (app_->quitting()) return false;
             app_->sync_game_mode_monitor();
             app_->update_hotkey();
             app_->setup_tray();

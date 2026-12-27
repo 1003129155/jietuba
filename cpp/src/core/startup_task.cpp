@@ -8,6 +8,10 @@
 #include "core/constants.h"
 #include "core/i18n.h"
 #include "core/logger.h"
+#include "core/package_identity.h"
+#ifndef Q_OS_WIN
+#include "core/mac_system.h"
+#endif
 #include <QThread>
 #include <memory>
 
@@ -25,6 +29,7 @@ QString state_name(State state) {
     case State::Enabled: return "Enabled";
     case State::DisabledByPolicy: return "DisabledByPolicy";
     case State::EnabledByPolicy: return "EnabledByPolicy";
+    case State::NeedsApproval: return "NeedsApproval";
     case State::Unavailable: break;
     }
     return "Unavailable";
@@ -62,12 +67,32 @@ template <typename Call> State call_windows(const char *what, Call call) {
     }
     return State::Unavailable;
 }
+#else
+// The login item is real state of the computer, which tests leave alone.
+State call_mac(mac::LoginItem (*call)()) {
+    if (!test_sandbox_dir().isEmpty()) return State::Unavailable;
+    switch (call()) {
+    case mac::LoginItem::On: return State::Enabled;
+    case mac::LoginItem::Off: return State::Disabled;
+    case mac::LoginItem::NeedsApproval: return State::NeedsApproval;
+    case mac::LoginItem::Unavailable: break;
+    }
+    return State::Unavailable;
+}
+#endif
+}
+
+bool in_use() {
+#ifndef Q_OS_WIN
+    return true;
+#else
+    return is_packaged();
 #endif
 }
 
 bool is_on(State state) { return state == State::Enabled || state == State::EnabledByPolicy; }
 
-bool is_locked(State state) { return state != State::Disabled && state != State::Enabled; }
+bool is_locked(State state) { return state != State::Disabled && state != State::Enabled && state != State::NeedsApproval; }
 
 QString locked_reason(State state) {
     switch (state) {
@@ -75,6 +100,7 @@ QString locked_reason(State state) {
         return i18n_tr("Turned off in Windows' Startup apps, so it will not start at sign-in. Turn it back on in Settings > Apps > Startup.", "StartupTask");
     case State::DisabledByPolicy:
     case State::EnabledByPolicy: return i18n_tr("Set by your organization's policy and cannot be changed here.", "StartupTask");
+    case State::NeedsApproval: return i18n_tr("Waiting for your approval. Allow jietuba in System Settings > General > Login Items.", "StartupTask");
     default: return {};
     }
 }
@@ -84,7 +110,7 @@ State query() {
 #ifdef Q_OS_WIN
     return call_windows("GetAsync", [](const StartupTask &task) { return task.State(); });
 #else
-    return State::Unavailable;
+    return call_mac(&mac::login_item);
 #endif
 }
 
@@ -92,7 +118,7 @@ State enable() {
 #ifdef Q_OS_WIN
     const State state = test_backend() ? test_backend()->enable() : call_windows("RequestEnableAsync", [](const StartupTask &task) { return task.RequestEnableAsync().get(); });
 #else
-    const State state = test_backend() ? test_backend()->enable() : State::Unavailable;
+    const State state = test_backend() ? test_backend()->enable() : call_mac(&mac::register_login_item);
 #endif
     log_info(T("已请求开启开机自启任务，当前状态: {state}", {{"state", state_name(state)}}), "StartupTask");
     return state;
@@ -105,7 +131,7 @@ State disable() {
         return task.State();
     });
 #else
-    const State state = test_backend() ? test_backend()->disable() : State::Unavailable;
+    const State state = test_backend() ? test_backend()->disable() : call_mac(&mac::unregister_login_item);
 #endif
     log_info(T("已关闭开机自启任务，当前状态: {state}", {{"state", state_name(state)}}), "StartupTask");
     return state;

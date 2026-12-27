@@ -691,6 +691,17 @@ private slots:
         QCOMPARE(preview->content_widget->width(), scaled(500));
         // Files: one, several in one folder, several folders, none and broken content. A single file waits for the
         // background check of whether it is a picture.
+#ifdef Q_OS_MACOS
+        preview->show_preview(make_item(3, "file", file_payload({"/docs/a.txt"})), QPoint(10, 10), 0);
+        QTRY_COMPARE(preview->content_widget->toPlainText(), QString("a.txt\n\n/docs/a.txt"));
+        // The window is as big as what it shows, not stretched to a window's usual 200 x 100.
+        QTRY_VERIFY(preview->width() < 200 && preview->height() < 100);
+        QCOMPARE(preview->size(), preview->layout()->sizeHint());
+        preview->show_preview(make_item(4, "file", file_payload({"/docs/a.txt", "/docs/b.txt"})), QPoint(10, 10), 0);
+        QCOMPARE(preview->content_widget->toPlainText(), QString("a.txt\nb.txt\n\n/docs"));
+        preview->show_preview(make_item(5, "file", file_payload({"/x/a.txt", "/y/b.txt", "/y/c.txt"})), QPoint(10, 10), 0);
+        QCOMPARE(preview->content_widget->toPlainText(), QString("[1] a.txt\n/x/a.txt\n\n[2]\n  b.txt\n  c.txt\n/y"));
+#else
         preview->show_preview(make_item(3, "file", file_payload({"C:\\docs\\a.txt"})), QPoint(10, 10), 0);
         QTRY_COMPARE(preview->content_widget->toPlainText(), QString("a.txt\n\nC:\\docs\\a.txt"));
         // The window is as big as what it shows, not stretched to a window's usual 200 x 100.
@@ -700,6 +711,7 @@ private slots:
         QCOMPARE(preview->content_widget->toPlainText(), QString("a.txt\nb.txt\n\nC:\\docs"));
         preview->show_preview(make_item(5, "file", file_payload({"C:\\x\\a.txt", "C:\\y\\b.txt", "C:\\y\\c.txt"})), QPoint(10, 10), 0);
         QCOMPARE(preview->content_widget->toPlainText(), QString("[1] a.txt\nC:\\x\\a.txt\n\n[2]\n  b.txt\n  c.txt\nC:\\y"));
+#endif
         preview->show_preview(make_item(6, "file", "{\"files\": []}"), QPoint(10, 10), 0);
         QVERIFY(!preview->content_widget->toPlainText().isEmpty());
         preview->show_preview(make_item(7, "file", "not json"), QPoint(10, 10), 0);

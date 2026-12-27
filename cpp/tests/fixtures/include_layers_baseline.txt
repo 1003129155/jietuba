@@ -1,4 +1,5 @@
 annotation -> canvas
+annotation -> capture
 annotation -> clipboard
 annotation -> core
 annotation -> gif

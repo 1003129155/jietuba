@@ -1,4 +1,5 @@
 #include "clipboard/ui/widgets/reorder_list.h"
+#include "core/shortcut_manager.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
 #include "ui/fluent_lite/theme.h"
@@ -85,7 +86,7 @@ bool ReorderListWidget::move_row(int source, int target) {
 }
 
 void ReorderListWidget::keyPressEvent(QKeyEvent *event) {
-    if (reorder_enabled_ && event->modifiers() == Qt::AltModifier && (event->key() == Qt::Key_Up || event->key() == Qt::Key_Down)) {
+    if (reorder_enabled_ && event_modifiers(event) == Qt::AltModifier && (event->key() == Qt::Key_Up || event->key() == Qt::Key_Down)) {
         const int row = currentRow();
         if (row >= 0) {
             if (event->key() == Qt::Key_Up) move_row(row, row - 1);

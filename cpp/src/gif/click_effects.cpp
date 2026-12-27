@@ -21,9 +21,11 @@ void cut_at(std::vector<PictureMark> &marks, qint64 time) {
 }
 }
 
-PictureMarks click_effects(const std::vector<CursorSample> &samples) {
+PictureMarks click_effects(const std::vector<CursorSample> &samples, double density) {
     PictureMarks effects;
-    const auto sprites = rasterize_cursor_sprites();
+    const auto pixels = [density](int length) { return qRound(length * density); };
+    const int dot = pixels(CursorOverlay::DOT_R), size = pixels(CursorOverlay::CURSOR_SIZE), gap = pixels(10);
+    const auto sprites = rasterize_cursor_sprites(density);
     for (const auto *burst : {sprites.burst_left, sprites.burst_right})
         for (int i = 0; i < BURST_FRAMES; ++i) effects.images.push_back(to_image(burst[i]));
     effects.images.push_back(to_image(sprites.scroll_up));
@@ -35,7 +37,7 @@ PictureMarks click_effects(const std::vector<CursorSample> &samples) {
     int held = 0;
     qint64 pressed_at = 0;
     for (const auto &[time, cursor] : samples) {
-        const QPoint at(cursor.x, cursor.y);
+        const QPoint at(pixels(cursor.x), pixels(cursor.y));
         const int press = cursor.visible ? cursor.press : 0;
         if (press) {
             const bool begins = !held;
@@ -44,7 +46,7 @@ PictureMarks click_effects(const std::vector<CursorSample> &samples) {
                 pressed_at = time;
             }
             const int image = (held - 1) * BURST_FRAMES;
-            const QPoint corner = at + QPoint(CursorOverlay::DOT_R, CursorOverlay::DOT_R) - QPoint(images[image].width() / 2, images[image].height() / 2);
+            const QPoint corner = at + QPoint(dot, dot) - QPoint(images[image].width() / 2, images[image].height() / 2);
             if (!begins) bursts.back().end = time;
             else cut_at(bursts, time);
             if (begins || bursts.back().position != corner) bursts.push_back({time, 0, image, corner});
@@ -58,7 +60,7 @@ PictureMarks click_effects(const std::vector<CursorSample> &samples) {
         }
         if (cursor.scroll && cursor.visible) {
             const int image = cursor.scroll > 0 ? ARROWS_UP : ARROWS_UP + 1;
-            const QPoint corner = at + QPoint(CursorOverlay::CURSOR_SIZE + 10, CursorOverlay::CURSOR_SIZE / 2 - images[image].height() / 2);
+            const QPoint corner = at + QPoint(size + gap, size / 2 - images[image].height() / 2);
             cut_at(arrows, time);
             arrows.push_back({time, time + ARROWS_MS, image, corner});
         }

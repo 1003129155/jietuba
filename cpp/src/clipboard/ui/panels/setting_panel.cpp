@@ -380,7 +380,10 @@ SettingPanel::SettingPanel(QWidget *parent, SettingPanelOptions options, const T
     };
     close_after_paste_switch = add_switch("Close After Paste", options_.close_after_paste, options_.on_toggle_close_after_paste);
     close_on_click_outside_switch = add_switch("Close When Clicking Outside", options_.close_on_click_outside, options_.on_toggle_close_on_click_outside);
+#ifdef Q_OS_WIN
+    // On macOS the window never takes the program in front out of front.
     no_activate_switch = add_switch("Don't Take Focus", options_.no_activate, options_.on_toggle_no_activate);
+#endif
     paste_html_switch = add_switch("Paste with Format", options_.paste_with_html, options_.on_toggle_paste_html);
     root->addLayout(switches);
 

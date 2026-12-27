@@ -1,4 +1,5 @@
 #include "core/resource_manager.h"
+#include "core/constants.h"
 #include "core/ui_scale.h"
 #include "settings/tool_settings.h"
 #include "app/settings_ui/components.h"
@@ -28,11 +29,14 @@ PageBuild create_tray_page(SettingsDialog *dialog) {
     layout->setContentsMargins(0, 0, dialog_scaled(10), page_bottom_margin());
     layout->setSpacing(dialog_scaled(14));
 
-    auto *general = new SettingsCardGroup(dialog->tr_text("General"), view);
-    add_click_card(dialog, general, "Click the Tray Icon", "tray_click_action");
-    add_click_card(dialog, general, "Middle-Click the Tray Icon", "tray_middle_click_action");
-    layout->addWidget(general);
-    co_await next_piece;
+    // A click on a menu bar icon opens its menu; there is nothing to choose.
+    if (!ON_MAC) {
+        auto *general = new SettingsCardGroup(dialog->tr_text("General"), view);
+        add_click_card(dialog, general, "Click the Tray Icon", "tray_click_action");
+        add_click_card(dialog, general, "Middle-Click the Tray Icon", "tray_middle_click_action");
+        layout->addWidget(general);
+        co_await next_piece;
+    }
 
     auto *menu_group = new SettingsCardGroup(dialog->tr_text("Menu"), view);
     auto *editor = new TrayMenuEditor(menu_group);

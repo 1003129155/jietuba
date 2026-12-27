@@ -1,7 +1,9 @@
 #include "gif/video_playback.h"
 #include "core/background_tasks.h"
+#include "core/constants.h"
 #include "core/i18n.h"
 #include "core/logger.h"
+#include "core/platform_utils.h"
 #include "core/save_locations.h"
 #include "core/ui_theme.h"
 #include "gif/click_effects.h"
@@ -15,6 +17,7 @@
 #include "settings/tool_settings.h"
 #include "ui/dialogs.h"
 #include "ui/wait_bar.h"
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QFile>
 #include <QFileDialog>
@@ -60,9 +63,10 @@ VideoPlayback::~VideoPlayback() {
 
 void VideoPlayback::open() {
     stage_ = new QWidget;
+    // Before there is a native window, which until it is shown would give the widget back the size it was made with.
+    stage_->setGeometry(rect_);
     prepare_layer(*stage_);
     set_own_style(stage_, "background: black;");
-    stage_->setGeometry(rect_);
     auto *surface = new VideoSurface(stage_);
     // Pixel for pixel over what was recorded.
     surface->setGeometry(recorded_rect(rect_).translated(-rect_.topLeft()));
@@ -72,8 +76,11 @@ void VideoPlayback::open() {
 void VideoPlayback::on_opened() {
     last_ = std::max(1, static_cast<int>((player_->duration() + TICKS_PER_MS - 1) / TICKS_PER_MS));
     trim_ = {0, last_};
-    clicks_ = new MarkOverlay(click_effects(clip_.clicks));
-    clicks_->setGeometry(recorded_rect(rect_));
+    const QRect area = recorded_rect(rect_);
+    // A video of a dense screen has more pixels than the area on it.
+    const double density = static_cast<double>(player_->size().width()) / area.width();
+    clicks_ = new MarkOverlay(click_effects(clip_.clicks, density), density);
+    clicks_->setGeometry(area);
 
     auto *toolbar = new PlaybackToolbar(PlaybackToolbar::Kind::Video);
     toolbar->set_total_frames(last_ + 1, 1000, last_, MIN_LENGTH);
@@ -82,7 +89,7 @@ void VideoPlayback::on_opened() {
     connect(toolbar, &PlaybackToolbar::muted_toggled, player_, &VideoPlayer::set_muted);
     connect(toolbar, &PlaybackToolbar::clicks_toggled, clicks_, &MarkOverlay::set_shown);
     connect(toolbar, &PlaybackToolbar::folder_requested, this, [this] { keep(Then::OpenFolder); });
-    set_keys(clip_.keys, recorded_rect(rect_));
+    set_keys(clip_.keys, area, density);
     show_layers(std::exchange(stage_, nullptr), clicks_, toolbar);
     log_info(QString("MP4 playback: %1 ms, %2x%3, %4 click marks, %5 keys").arg(last_).arg(player_->size().width()).arg(player_->size().height())
                  .arg(clicks_->marks().marks.size()).arg(clip_.keys.strokes.size()), "GIF");
@@ -177,23 +184,34 @@ void VideoPlayback::cancel_export() {
 void VideoPlayback::keep(Then then) {
     if (exporting()) return;
     then_ = then;
-    // For the clipboard any place will do.
-    if (clip_.ask_where && then != Then::Copy) ask_where();
-    else save_to(clip_.file);
+    if (clip_.ask_where && then != Then::Copy) return ask_where();
+    // For the clipboard any place will do, though not any name.
+    save_to(clip_.ask_where ? named_in(QFileInfo(clip_.file).absolutePath()) : clip_.file);
+}
+
+QString VideoPlayback::named_in(const QString &folder) const {
+    const QFileInfo named(clip_.name);
+    return clip_.name.isEmpty() ? clip_.file : save_locations::first_free_path(folder, named.completeBaseName(), "." + named.suffix());
 }
 
 void VideoPlayback::ask_where() {
     const QString folder = save_locations::dialog_folder(*get_tool_settings_manager(), save_locations::Recording);
-    auto *dialog = video_file_dialog(playback_toolbar_, folder, QFileInfo(clip_.file).fileName());
+    auto *dialog = video_file_dialog(playback_toolbar_, folder, QFileInfo(named_in(folder)).fileName());
     place_dialog_ = dialog;
     // What follows may ask something itself, which has to wait until this one is gone.
     connect(dialog, &QFileDialog::fileSelected, this, &VideoPlayback::on_place_chosen, Qt::QueuedConnection);
+    come_forward_for(*dialog);
     dialog->open();
 }
 
 void VideoPlayback::on_place_chosen(QString path) {
     if (!playback_toolbar_ || exporting()) return;
-    if (!path.endsWith(".mp4", Qt::CaseInsensitive)) path += ".mp4";
+    // The system's dialog on macOS always asks before it hands out the name of an existing file.
+    bool agreed = ON_MAC && !QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+    if (!path.endsWith(".mp4", Qt::CaseInsensitive)) {
+        path += ".mp4";
+        agreed = false;
+    }
     save_locations::remember_file(*get_tool_settings_manager(), save_locations::Recording, path);
     if (QFileInfo(path) == QFileInfo(clip_.file)) return save_to(clip_.file);
     if (!data_folder::folder_writable(QFileInfo(path).absolutePath())) {
@@ -201,7 +219,7 @@ void VideoPlayback::on_place_chosen(QString path) {
         return;
     }
     const QPointer<VideoPlayback> alive(this);
-    if (confirm_replace_file(playback_toolbar_, path) && alive && playback_toolbar_ && !exporting()) save_to(path);
+    if ((agreed || confirm_replace_file(playback_toolbar_, path)) && alive && playback_toolbar_ && !exporting()) save_to(path);
 }
 
 void VideoPlayback::save_to(const QString &target) {

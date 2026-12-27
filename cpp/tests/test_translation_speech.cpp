@@ -1,3 +1,4 @@
+#include "core/constants.h"
 #include "settings/tool_settings.h"
 #include "translation/speech_service.h"
 #include "translation/translation_dialog.h"
@@ -15,7 +16,9 @@
 #include <QTest>
 #include <QTextCursor>
 
+#ifdef Q_OS_WIN
 #include <windows.h>
+#endif
 
 using namespace jietuba;
 
@@ -81,6 +84,7 @@ QString spoken_text(const FakeSpeechBackend &backend) { return backend.spoken.em
 
 QString spoken_voice(const FakeSpeechBackend &backend) { return backend.spoken.empty() ? QString() : backend.spoken.back().first; }
 
+#ifdef Q_OS_WIN
 // Voice tokens written under HKEY_CURRENT_USER for one test and removed afterwards.
 class RegistryVoices {
 public:
@@ -96,6 +100,7 @@ private:
     static constexpr const char *PARENT = "HKEY_CURRENT_USER\\Software\\jietuba_tests";
     QString name_, root_;
 };
+#endif
 
 // Types at the end of the box the way a user edit arrives.
 void append_text(QTextEdit *edit, const QString &text) {
@@ -159,7 +164,38 @@ private slots:
 
     // ---- Voice matching ----
 
+    void systemVoicesAreRankedForTheAutomaticChoice() {
+        const auto found = rank_system_voices({
+            {"Bells", "en-US", "com.apple.speech.synthesis.voice.Bells", 1, true, false},
+            {"Eddy", "en-US", "com.apple.eloquence.en-US.Eddy", 1, false, false},
+            {"Eddy", "en-GB", "com.apple.eloquence.en-GB.Eddy", 1, false, false},
+            {"Zoe", "en-US", "com.apple.voice.premium.en-US.Zoe", 3, false, false},
+            {"Alex", "en-US", "com.apple.voice.compact.en-US.Alex", 1, false, false},
+            {"Samantha", "en-US", "com.apple.voice.compact.en-US.Samantha", 1, false, true},
+            {"Tingting", "zh-CN", "com.apple.voice.compact.zh-CN.Tingting", 1, false, true},
+        });
+        QStringList names;
+        for (const auto &voice : found) names << voice.name;
+        // Defaults first, then by quality, the robotic set last; the joke voice is gone and a name
+        // used in two regions says which.
+        QCOMPARE(names, QStringList({"Samantha", "Tingting", "Zoe", "Alex", "Eddy (en-GB)", "Eddy (en-US)"}));
+        QCOMPARE(found[1].locale, QLocale("zh_CN"));
+        QCOMPARE(found[1].token, QString("com.apple.voice.compact.zh-CN.Tingting"));
+    }
+
+    void theSystemRateFollowsTheSapiSteps() {
+        QCOMPARE(av_speech_rate(0), 0.5f);
+        for (int rate = -10; rate < 10; ++rate) QVERIFY(av_speech_rate(rate) < av_speech_rate(rate + 1));
+        QVERIFY(av_speech_rate(-10) > 0.0f);
+        QVERIFY(av_speech_rate(10) < 1.0f);
+        QCOMPARE(av_speech_rate(-50), av_speech_rate(-10));
+        QCOMPARE(av_speech_rate(50), av_speech_rate(10));
+    }
+
     void lcidAttributesMatchReference() {
+#ifndef Q_OS_WIN
+        QSKIP("LCIDs are how Windows voices name their language");
+#else
         for (const auto &value : fixtures_["speech_lcid"].toArray()) {
             const auto item = value.toObject();
             const auto locale = locale_from_lcid(item["input"].toString());
@@ -167,6 +203,7 @@ private slots:
             QVERIFY2(name == item["expected"].toString(), qPrintable(item["input"].toString() + " -> " + name));
             QCOMPARE(locale.has_value(), !item["expected"].isNull());
         }
+#endif
     }
 
     void voiceChoiceMatchesReference() {
@@ -307,6 +344,9 @@ private slots:
     // ---- Voices listed for the settings ----
 
     void registryListingMatchesWhatSapiReads() {
+#ifndef Q_OS_WIN
+        QSKIP("SAPI is the Windows speech engine");
+#else
         RegistryVoices registry;
         const QString ui_value = QString::number(GetUserDefaultUILanguage(), 16);
         registry.add("Classic", "A", {{"Default", "Voice A - Chinese"}, {"Attributes/Language", "804"}});
@@ -323,9 +363,13 @@ private slots:
         QCOMPARE(listed, QStringList({"Voice A - Chinese|zh_CN|" + registry.category("Classic") + "\\Tokens\\A",
                                       "Voice B|en_US|" + registry.category("Classic") + "\\Tokens\\B",
                                       "Voice C|ja_JP|" + registry.category("Modern") + "\\Tokens\\C"}));
+#endif
     }
 
     void settingsEnumerationUsesAnIndependentSapiBackend() {
+#ifndef Q_OS_WIN
+        QSKIP("SAPI is the Windows speech engine");
+#else
         RegistryVoices registry;
         registry.add_enumerator("Classic");
         QString error;
@@ -339,6 +383,7 @@ private slots:
         for (const auto &voice : expected) expected_tokens << voice.token;
         QCOMPARE(actual_tokens, expected_tokens);
         QCOMPARE(service()->voice_for("EN")->name, QString("Fake en_US"));
+#endif
     }
 
     // ---- Reading state ----
@@ -524,7 +569,7 @@ private slots:
         std::unique_ptr<TranslationDialog> dialog(make_dialog("ZH"));
         dialog->set_translation_result(QString::fromUtf8("你好"));
         QVERIFY(!dialog->speak_target_button->isEnabled());
-        QVERIFY(dialog->speak_target_button->toolTip().contains("Windows"));
+        QVERIFY(dialog->speak_target_button->toolTip().contains(ON_MAC ? "System Settings" : "Windows"));
     }
 
     void clickShowsStopUntilReadingEnds() {
@@ -676,7 +721,7 @@ private slots:
         QVERIFY(button->isEnabled());
         dialog->source_edit->setPlainText(QString::fromUtf8("你好"));
         QVERIFY(!button->isEnabled());
-        QVERIFY(button->toolTip().contains("Windows"));
+        QVERIFY(button->toolTip().contains(ON_MAC ? "System Settings" : "Windows"));
         dialog->source_edit->setPlainText("   ");
         QVERIFY(!button->isEnabled());
     }
@@ -742,7 +787,7 @@ private slots:
         popup->set_target_lang("ZH");
         popup->show_result(QString::fromUtf8("你好"));
         QVERIFY(!popup->speak_result_button->isEnabled());
-        QVERIFY(popup->speak_result_button->toolTip().contains("Windows"));
+        QVERIFY(popup->speak_result_button->toolTip().contains(ON_MAC ? "System Settings" : "Windows"));
 
         popup->show_popup();
         QVERIFY(popup->speak_result_button->isHidden());
@@ -847,6 +892,9 @@ private slots:
     // ---- Real SAPI, synthesised into memory without sound ----
 
     void sapiReadsMarkupLikeTextAsPlainText() {
+#ifndef Q_OS_WIN
+        QSKIP("SAPI is the Windows speech engine");
+#else
         QString error;
         auto backend = SapiBackend::create(error);
         if (!backend) QSKIP(qPrintable("SAPI unavailable: " + error));
@@ -862,9 +910,13 @@ private slots:
         QVERIFY(status.hresult >= 0);
         QVERIFY(backend->memory_output_size() > 0);
         QVERIFY(backend->close(error));
+#endif
     }
 
     void sapiPurgeEndsALongReading() {
+#ifndef Q_OS_WIN
+        QSKIP("SAPI is the Windows speech engine");
+#else
         QString error;
         auto backend = SapiBackend::create(error);
         if (!backend) QSKIP(qPrintable("SAPI unavailable: " + error));
@@ -879,9 +931,13 @@ private slots:
         QVERIFY(!status.done);
         QVERIFY(backend->purge(error));
         QVERIFY(QTest::qWaitFor([&] { return backend->poll(status, error) && status.done; }, 10000));
+#endif
     }
 
     void sapiVoicesHaveLocales() {
+#ifndef Q_OS_WIN
+        QSKIP("SAPI is the Windows speech engine");
+#else
         QString error;
         auto backend = SapiBackend::create(error);
         if (!backend) QSKIP(qPrintable("SAPI unavailable: " + error));
@@ -895,11 +951,15 @@ private slots:
         }
         QCOMPARE(QSet<QString>(names.begin(), names.end()).size(), names.size());
         qInfo() << "SAPI voices:" << names;
+#endif
     }
 
     // The settings list reads the registry itself; it must name the same voices by the same
     // tokens as SAPI, or a saved choice would never be found when reading.
     void sapiListsTheRegisteredVoices() {
+#ifndef Q_OS_WIN
+        QSKIP("SAPI is the Windows speech engine");
+#else
         bool has_enumerator = false;
         const auto registered = registered_voices(SpeechService::voice_categories(), &has_enumerator);
         if (has_enumerator) QSKIP("a token enumerator adds voices only SAPI lists");
@@ -914,9 +974,13 @@ private slots:
         from_sapi.sort();
         from_registry.sort();
         QCOMPARE(from_registry, from_sapi);
+#endif
     }
 
     void sapiAppliesTheStyle() {
+#ifndef Q_OS_WIN
+        QSKIP("SAPI is the Windows speech engine");
+#else
         QString error;
         auto backend = SapiBackend::create(error);
         if (!backend) QSKIP(qPrintable("SAPI unavailable: " + error));
@@ -934,9 +998,13 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return backend->poll(status, error) && status.done; }, 60000));
         // Slower speech is longer audio.
         QVERIFY2(backend->memory_output_size() > fast, qPrintable(QString("%1 vs %2").arg(backend->memory_output_size()).arg(fast)));
+#endif
     }
 
     void sapiCallsFailCleanlyAfterClose() {
+#ifndef Q_OS_WIN
+        QSKIP("SAPI is the Windows speech engine");
+#else
         QString error;
         auto backend = SapiBackend::create(error);
         if (!backend) QSKIP(qPrintable("SAPI unavailable: " + error));
@@ -950,6 +1018,7 @@ private slots:
         QVERIFY(!backend->purge(error));
         if (!voices.empty()) QVERIFY(!backend->speak(voices.front(), "hello", {}, error));
         QVERIFY(!backend->voices(voices, error));
+#endif
     }
 };
 

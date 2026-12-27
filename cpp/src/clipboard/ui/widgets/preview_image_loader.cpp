@@ -18,6 +18,11 @@
 #ifndef FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
 #define FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS 0x00400000
 #endif
+#elif defined(Q_OS_MACOS)
+#include <algorithm>
+#include <sys/mount.h>
+#include <sys/stat.h>
+#include <vector>
 #endif
 
 namespace jietuba::clipboard {
@@ -84,6 +89,22 @@ FileHazard file_hazard(const QString &path) {
     const DWORD attributes = GetFileAttributesW(wide.c_str());
     constexpr DWORD CLOUD_ONLY = FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS | FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_OFFLINE;
     if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & CLOUD_ONLY)) return FileHazard::CloudOnly;
+#elif defined(Q_OS_MACOS)
+    // The mount table answers without asking a server, which may be gone.
+    const QString file = QDir::cleanPath(path).normalized(QString::NormalizationForm_C);
+    std::vector<struct statfs> volumes(std::max(getfsstat(nullptr, 0, MNT_NOWAIT), 0));
+    volumes.resize(std::max(getfsstat(volumes.data(), static_cast<int>(volumes.size() * sizeof(struct statfs)), MNT_NOWAIT), 0));
+    qsizetype matched = 0;
+    bool remote = false;
+    for (const auto &volume : volumes) {
+        const QString root = QFile::decodeName(volume.f_mntonname);
+        if (root.size() <= matched || !(root == "/" || file.startsWith(root + '/'))) continue;
+        matched = root.size();
+        remote = !(volume.f_flags & MNT_LOCAL);
+    }
+    if (remote) return FileHazard::Remote;
+    struct stat info{};
+    if (stat(QFile::encodeName(path).constData(), &info) == 0 && (info.st_flags & SF_DATALESS)) return FileHazard::CloudOnly;
 #else
     Q_UNUSED(path);
 #endif

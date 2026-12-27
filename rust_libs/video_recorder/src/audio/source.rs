@@ -18,7 +18,9 @@ use windows::{core::HRESULT, Win32::{
     },
 }};
 
-use super::{checked, timeline::{Break, Frame}, AUDIO_RATE, TICKS_PER_SECOND};
+use sound_mixer::{Break, Frame};
+
+use super::{checked, AUDIO_RATE, TICKS_PER_SECOND};
 use crate::{diagnostic::diagnostic, error::{Failure, Result}, options::Microphone};
 
 /// 录制线程卡住时最多替它存这么多包，约 10 秒。

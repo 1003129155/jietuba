@@ -81,7 +81,7 @@ void remove_files(const QDir &folder, const QString &id) {
 void remove_all_files(const QDir &folder) {
     for (const auto &id : ids_in(folder)) remove_files(folder, id);
     // Only when nothing else is in it.
-    folder.rmdir(".");
+    QDir().rmdir(folder.absolutePath());
 }
 
 // Under its name only once it is whole, so that a file with this name need not be written again.

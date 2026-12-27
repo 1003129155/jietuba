@@ -56,10 +56,12 @@
 #include <QWheelEvent>
 #include <qpa/qplatformnativeinterface.h>
 #include <memory>
+#ifdef Q_OS_WIN
 #include <windows.h>
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
+#endif
 
 using namespace jietuba;
 using Mode = ScreenAnnotation::Mode;
@@ -171,6 +173,7 @@ struct RecordingLayer {
     }
 };
 
+#ifdef Q_OS_WIN
 HWND hwnd_of(QWidget *widget) { return reinterpret_cast<HWND>(widget->winId()); }
 
 LONG ex_style(QWidget *widget) { return GetWindowLongW(hwnd_of(widget), GWL_EXSTYLE); }
@@ -248,6 +251,7 @@ ProcessCounters process_counters() {
     counters.heap_bytes = heap_bytes_in_use();
     return counters;
 }
+#endif
 
 QColor pixel_at(const QImage &image, const QRectF &image_rect, const QPoint &global) {
     return image.pixelColor(global - image_rect.topLeft().toPoint());
@@ -345,6 +349,7 @@ QList<QPoint> line_points(const QPoint &from, const QPoint &to, int steps) {
     return points;
 }
 
+#ifdef Q_OS_WIN
 // The last frame of a video file, decoded by Media Foundation's source reader.
 QImage last_video_frame(const QString &path) {
     QImage frame;
@@ -395,6 +400,7 @@ QImage last_video_frame(const QString &path) {
     MFShutdown();
     return frame;
 }
+#endif
 
 }
 
@@ -985,6 +991,9 @@ private slots:
     // The highlight lives on the hub's mouse events, so it works in pass-through: a disc around the
     // pointer, smaller while a button is held, and a ring for every press that is gone after a moment.
     void cursorHighlightShowsDiscAndRipples() {
+#ifndef Q_OS_WIN
+        QSKIP("the highlight hears the system's mouse events there, not the hub's");
+#endif
         auto &annotation = start();
         QCOMPARE(annotation.mode(), Mode::PassThrough);
         annotation.set_cursor_highlight(true, false);
@@ -1039,6 +1048,9 @@ private slots:
     // While a layer takes the mouse it moves the disc itself, in the repaint of the stroke; the hook's
     // position, a little ahead of the layer's own events, must not pull the disc away.
     void highlightDiscMovesWithTheMouseWhileDrawing() {
+#ifndef Q_OS_WIN
+        QSKIP("the highlight hears the system's mouse events there, not the hub's");
+#endif
         auto &annotation = start();
         annotation.select_tool("pen");
         annotation.set_cursor_highlight(true, false);
@@ -1068,6 +1080,9 @@ private slots:
     // The real hook: the pointer moved and clicked by input reaches the highlight in pass-through. The
     // click lands on a window of the test, so nothing else on the desktop gets it.
     void theHooksMouseEventsDriveTheHighlight() {
+#ifndef Q_OS_WIN
+        QSKIP("checks Windows window handles, input and process counters");
+#else
         if (offscreen()) QSKIP("needs the real hooks");
         QWidget target;
         target.setWindowFlags(Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint);
@@ -1107,11 +1122,15 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(light->ripple_count(), 0, 3000);
         annotation.set_cursor_highlight(false, false);
         QVERIFY(!view->pointer_light(false));
+#endif
     }
 
     // Another hook can keep the mouse events from ours: a live wallpaper does while the desktop has the
     // focus. The stub hub sends none here; the system's cursor location events still move the light.
     void cursorHighlightFollowsWithoutHookEvents() {
+#ifndef Q_OS_WIN
+        QSKIP("checks Windows window handles, input and process counters");
+#else
         if (offscreen()) QSKIP("needs the real cursor");
         auto &annotation = start();
         annotation.set_cursor_highlight(true, false);
@@ -1121,6 +1140,7 @@ private slots:
         SetCursorPos(900, 700);
         QTRY_COMPARE_WITH_TIMEOUT(view->pointer_light(false)->disc_position(), QPointF(900, 700), 3000);
         annotation.set_cursor_highlight(false, false);
+#endif
     }
 
     // A screenshot leaves the light out; the choice stays for the next session.
@@ -1901,8 +1921,12 @@ private slots:
         auto *config = get_tool_settings_manager();
         const auto values = config->get_global_hotkeys("screen_annotation");
         QCOMPARE(values.size(), GLOBAL_HOTKEY_SLOTS);
-        // The main slot starts on its default, Ctrl+5; the others are empty.
+        // The main slot starts on its default, Ctrl+5 (Control+Option+5 on macOS); the others are empty.
+#ifdef Q_OS_MACOS
+        QCOMPARE(values.front(), QString("alt+win+5"));
+#else
         QCOMPARE(values.front(), QString("ctrl+5"));
+#endif
         for (qsizetype i = 1; i < values.size(); ++i) QVERIFY(values[i].isEmpty());
         config->set_global_hotkeys("screen_annotation", {"ctrl+alt+f9", "", "", ""});
         QCOMPARE(settings_->value("app/screen_annotation_hotkey").toString(), QString("ctrl+alt+f9"));
@@ -1913,6 +1937,9 @@ private slots:
     // Window styles and hit testing need real windows from here on.
 
     void passThroughLetsTheMouseThrough() {
+#ifndef Q_OS_WIN
+        QSKIP("checks Windows window handles, input and process counters");
+#else
         if (offscreen()) QSKIP("needs real windows");
         QWidget below;
         below.setWindowFlags(Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint);
@@ -1935,12 +1962,16 @@ private slots:
         QTRY_COMPARE(WindowFromPoint(point), hwnd_of(&below));
         // The toolbar never activates.
         QVERIFY(ex_style(annotation.toolbar()) & WS_EX_NOACTIVATE);
+#endif
     }
 
     // The board covers this program's windows that are not kept on top and lies below the pins: they
     // show on it and take the mouse in pass-through, a tool draws over them, and a pin made while
     // drawing goes below the layers, which keep the keys.
     void pinsStayOnTheBoardUnderTheDrawings() {
+#ifndef Q_OS_WIN
+        QSKIP("checks Windows window handles, input and process counters");
+#else
         if (offscreen()) QSKIP("needs real windows");
         const QRect area = QGuiApplication::primaryScreen()->geometry();
         QWidget plain;
@@ -1987,9 +2018,13 @@ private slots:
         QTRY_VERIFY(annotation.owns_window(QWidget::find(reinterpret_cast<WId>(GetForegroundWindow()))));
         pins->close_all();
         annotation.stop();
+#endif
     }
 
     void drawingGivesFocusBackToPreviousWindow() {
+#ifndef Q_OS_WIN
+        QSKIP("checks Windows window handles, input and process counters");
+#else
         if (offscreen()) QSKIP("needs real windows");
         QWidget target;
         target.setWindowTitle("annotation focus target");
@@ -2018,11 +2053,15 @@ private slots:
         QTRY_VERIFY(annotation.owns_window(QWidget::find(reinterpret_cast<WId>(GetForegroundWindow()))));
         annotation.stop();
         QTRY_VERIFY2(GetForegroundWindow() == hwnd_of(&target), qPrintable(window_class(GetForegroundWindow())));
+#endif
     }
 
     // While drawing, the toolbar and its panel stay above the layers and take real clicks, also after
     // a stroke: a layer that activates itself or is pressed comes to the top of the topmost windows.
     void toolbarTakesClicksWhileDrawing() {
+#ifndef Q_OS_WIN
+        QSKIP("checks Windows window handles, input and process counters");
+#else
         if (offscreen()) QSKIP("needs real windows");
         auto &annotation = start();
         auto *toolbar = annotation.toolbar();
@@ -2075,10 +2114,14 @@ private slots:
         QTRY_COMPARE(annotation.mode(), Mode::PassThrough);
         annotation.stop();
         get_tool_settings_manager()->reset_tool("highlighter");
+#endif
     }
 
     // The toolbar never becomes the active window, yet hovering a button shows its tooltip.
     void toolbarShowsTooltips() {
+#ifndef Q_OS_WIN
+        QSKIP("checks Windows window handles, input and process counters");
+#else
         if (offscreen()) QSKIP("needs real windows");
         auto &annotation = start();
         auto *toolbar = annotation.toolbar();
@@ -2094,9 +2137,13 @@ private slots:
         Toolbar capture_toolbar;
         save_render(capture_toolbar.grab().toImage(), "toolbar_capture");
         save_render(toolbar->grab().toImage(), "toolbar_annotation");
+#endif
     }
 
     void toolbarClickKeepsForegroundWindow() {
+#ifndef Q_OS_WIN
+        QSKIP("checks Windows window handles, input and process counters");
+#else
         if (offscreen()) QSKIP("needs real windows");
         QWidget target;
         target.setWindowTitle("annotation focus target");
@@ -2113,6 +2160,7 @@ private slots:
         real_click(button->mapToGlobal(button->rect().center()));
         QTRY_COMPARE(annotation.mode(), Mode::PassThrough);
         QVERIFY2(GetForegroundWindow() == hwnd_of(&target), qPrintable(window_class(GetForegroundWindow())));
+#endif
     }
 
     void captureTakesDrawingsWithoutHitLayerOrToolbar() {
@@ -2156,6 +2204,9 @@ private slots:
     // GIF and MP4 recordings capture the screen like screenshots do: the drawings are in the frames, the
     // toolbar is not, even when it sits inside the recorded area.
     void recordingsTakeDrawingsWithoutToolbar() {
+#ifndef Q_OS_WIN
+        QSKIP("checks Windows window handles, input and process counters");
+#else
         if (offscreen()) QSKIP("needs real windows");
         auto *config = get_tool_settings_manager();
         config->update_settings("pen", {{"color", "#ff0000"}, {"stroke_width", 8}, {"opacity", 1.0}});
@@ -2233,9 +2284,13 @@ private slots:
         check(video, QPoint(1, 1), "mp4");
         if (QTest::currentTestFailed()) return;
         config->reset_tool("pen");
+#endif
     }
 
     void startStopCyclesReleaseHandlesAndMemory() {
+#ifndef Q_OS_WIN
+        QSKIP("checks Windows window handles, input and process counters");
+#else
         if (offscreen()) QSKIP("GDI and USER objects need real windows");
         StubHub stub(CursorHighlight::WATCHER);
         const auto cycle = [&stub](bool with_tools) {
@@ -2299,6 +2354,7 @@ private slots:
         QVERIFY(second_gdi <= first_gdi + 3);
         QVERIFY(second_user <= first_user + 1);
         QVERIFY(last <= fiftieth + heap_allowance);
+#endif
     }
 
     // A host for the external latency and memory comparison: with JIETUBA_ANNOTATION_BENCH=<base path>
@@ -2353,7 +2409,7 @@ private slots:
             if (command == "quit") loop.quit();
             else if (!watcher.files().contains(path)) watcher.addPath(path);
         });
-        write(base + ".ready", QByteArray::number(static_cast<qulonglong>(GetCurrentProcessId())));
+        write(base + ".ready", QByteArray::number(static_cast<qulonglong>(QCoreApplication::applicationPid())));
         loop.exec();
     }
 };

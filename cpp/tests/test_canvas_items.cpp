@@ -1,3 +1,4 @@
+#include "test_fonts.h"
 #include "pool_block.h"
 #include "canvas/handle_editor.h"
 #include "canvas/items/annotation_kind.h"
@@ -228,7 +229,7 @@ private slots:
         settings_ = new QSettings(dir_.filePath("settings.ini"), QSettings::IniFormat, this);
         config_ = get_tool_settings_manager(settings_);
         // The offscreen platform has no font directory; watermarks need a real font.
-        QVERIFY(QFontDatabase::addApplicationFont(QDir(qEnvironmentVariable("WINDIR")).filePath("Fonts/arial.ttf")) >= 0);
+        QVERIFY(QFontDatabase::addApplicationFont(system_font_file("arial.ttf")) >= 0);
     }
 
     void init() {

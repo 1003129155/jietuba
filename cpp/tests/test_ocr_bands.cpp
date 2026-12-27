@@ -1,3 +1,4 @@
+#include "test_fonts.h"
 #include "ocr/ocr_bands.h"
 #include "ocr/ocr_manager.h"
 #include "settings/tool_settings.h"
@@ -77,7 +78,7 @@ private slots:
     void initTestCase() {
         QVERIFY(dir_.isValid());
         get_tool_settings_manager(new QSettings(dir_.filePath("settings.ini"), QSettings::IniFormat, this));
-        QVERIFY(QFontDatabase::addApplicationFont(QDir(qEnvironmentVariable("WINDIR")).filePath("Fonts/arial.ttf")) >= 0);
+        QVERIFY(QFontDatabase::addApplicationFont(system_font_file("arial.ttf")) >= 0);
     }
 
     void cleanupTestCase() { release_ocr_engine(); }

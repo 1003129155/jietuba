@@ -225,7 +225,7 @@ QThread *change_clipboard_data_location(QWidget *parent, std::function<void(cons
     if (QFileInfo(images_dir).isDir()) {
         const QString images_dir_norm = absolute_path(images_dir);
         // The target is the images folder or inside it.
-        if (target_dir_norm.compare(images_dir_norm, Qt::CaseInsensitive) == 0 || target_dir_norm.startsWith(images_dir_norm + "\\", Qt::CaseInsensitive)) {
+        if (target_dir_norm.compare(images_dir_norm, Qt::CaseInsensitive) == 0 || target_dir_norm.startsWith(images_dir_norm + QDir::separator(), Qt::CaseInsensitive)) {
             show_warning_dialog(parent, settings_tr("Error"), settings_tr("Please choose a folder outside the current clipboard images folder."));
             return nullptr;
         }

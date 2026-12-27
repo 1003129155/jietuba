@@ -748,6 +748,10 @@ Replace it?</source>
             <translation>Запускать с Windows</translation>
         </message>
         <message>
+            <source>Open at Login</source>
+            <translation>Открывать при входе</translation>
+        </message>
+        <message>
             <source>Turned off in Task Manager's Startup apps, so Windows will not start it at sign-in. Turn it back on there.</source>
             <translation>Автозагрузка отключена в Диспетчере задач. Чтобы запускать приложение при входе в Windows, включите её там.</translation>
         </message>
@@ -1654,7 +1658,35 @@ Replace it?</source>
         <message><source>Unknown variable in { }.</source><translation>Неизвестная переменная в { }.</translation></message>
         <message><source>The extension is added by itself.</source><translation>Расширение добавится само.</translation></message>
         <message><source>Windows reserves this name.</source><translation>Это имя занято Windows.</translation></message>
-    </context>
+        <message>
+        <source>Menu Bar</source>
+        <translation>Строка меню</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>Разрешения</translation>
+    </message>
+    <message>
+        <source>Allowed</source>
+        <translation>Разрешено</translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <translation>Не разрешено</translation>
+    </message>
+    <message>
+        <source>Download a model under Manage OCR Models.</source>
+        <translation>Скачайте модель в разделе управления моделями OCR.</translation>
+    </message>
+    <message>
+        <source>Not set. Screen annotation also starts from the menu bar icon.</source>
+        <translation>Не задано. Аннотацию экрана можно также запустить из строки меню.</translation>
+    </message>
+        <message>
+            <source>This name is reserved.</source>
+            <translation>Это имя зарезервировано.</translation>
+        </message>
+</context>
     <context>
         <name>ActionTools</name>
         <message>
@@ -2144,6 +2176,10 @@ Replace it?</source>
             <translation>Копировать путь к файлу</translation>
         </message>
         <message>
+            <source>Show in Finder</source>
+            <translation>Показать в Finder</translation>
+        </message>
+        <message>
             <source>Show in Explorer</source>
             <translation>Показать в Проводнике</translation>
         </message>
@@ -2249,7 +2285,7 @@ Replace it?</source>
             <source>Add to Collage</source>
             <translation>Добавить в коллаж</translation>
         </message>
-    </context>
+</context>
     <!-- ========== Pin Click-Through Bar ========== -->
     <context>
         <name>PinClickThroughBar</name>
@@ -2507,6 +2543,10 @@ Replace it?</source>
             <translation>Версия %1 скачана и установится при следующем запуске</translation>
         </message>
         <message>
+            <source>Version %1 is available</source>
+            <translation>Доступна версия %1</translation>
+        </message>
+        <message>
             <source>jietuba - Click to screenshot</source>
             <translation>jietuba — нажмите для снимка</translation>
         </message>
@@ -2711,6 +2751,10 @@ Replace it?</source>
             <translation>Для этого языка нет голоса. Добавьте его в «Параметры Windows → Время и язык → Речь».</translation>
         </message>
         <message>
+            <source>No voice installed for this language. Add one in System Settings &gt; Accessibility.</source>
+            <translation>Для этого языка не установлен голос. Добавьте его в «Системные настройки &gt; Универсальный доступ».</translation>
+        </message>
+        <message>
             <source>Enter or paste text...</source>
             <translation>Введите или вставьте текст…</translation>
         </message>
@@ -2866,7 +2910,7 @@ Replace it?</source>
             <source>Korean</source>
             <translation>Корейский</translation>
         </message>
-    </context>
+</context>
     <!-- ========== Translation Settings ========== -->
     <context>
         <name>SettingsDialog</name>
@@ -5156,8 +5200,16 @@ This action cannot be undone.</source>
             <translation>Автозапуск</translation>
         </message>
         <message>
+            <source>Open at Login</source>
+            <translation>Открывать при входе</translation>
+        </message>
+        <message>
             <source>开机后在后台静默启动。</source>
             <translation>Запускается в фоне при входе в Windows.</translation>
+        </message>
+        <message>
+            <source>Starts in the background when you log in.</source>
+            <translation>Запускается в фоне при входе в систему.</translation>
         </message>
         <message>
             <source>自动更新</source>
@@ -5170,6 +5222,10 @@ This action cannot be undone.</source>
         <message>
             <source>在后台下载新版本，下次启动时安装。</source>
             <translation>Скачивает обновления в фоне и ставит их при следующем запуске.</translation>
+        </message>
+        <message>
+            <source>在后台检查新版本，有新版本时提醒你。</source>
+            <translation>Проверяет обновления в фоне и сообщает о новой версии.</translation>
         </message>
         <message>
             <source>启动时显示主界面</source>
@@ -5460,7 +5516,47 @@ This action cannot be undone.</source>
             <source>把托盘图标从「^」里拖到任务栏上，就能一直看到它。</source>
             <translation>Перетащите значок из меню «^» на панель задач, чтобы он всегда был виден.</translation>
         </message>
-    </context>
+    <message>
+        <source>打开系统设置</source>
+        <translation>Настройки</translation>
+    </message>
+    <message>
+        <source>✓ 已经允许</source>
+        <translation>✓ Разрешено</translation>
+    </message>
+    <message>
+        <source>还没有允许</source>
+        <translation>Пока не разрешено</translation>
+    </message>
+    <message>
+        <source>点菜单栏里的图标，就能截图和打开设置。</source>
+        <translation>Значок в строке меню открывает снимки и настройки.</translation>
+    </message>
+        <message>
+            <source>游戏在前台时暂停全局快捷键和鼠标快捷键，离开游戏后恢复。菜单栏菜单里也能切换。</source>
+            <translation>Глобальные клавиши и действия мыши приостанавливаются на время игры и возобновляются, когда она уходит с переднего плана. Опция есть и в меню строки меню.</translation>
+        </message>
+        <message>
+            <source>系统权限</source>
+            <translation>Разрешения системы</translation>
+        </message>
+        <message>
+            <source>截图和录屏需要录屏权限，鼠标手势和自动粘贴需要辅助功能。现在不开也可以，之后能在设置里打开。</source>
+            <translation>Для снимков и записи нужна запись экрана, для жестов мыши и вставки — универсальный доступ. Включить можно и позже в настройках.</translation>
+        </message>
+        <message>
+            <source>录屏开关打开后，重新打开截图吧才生效。</source>
+            <translation>Запись экрана заработает после повторного открытия jietuba.</translation>
+        </message>
+        <message>
+            <source>重新打开截图吧</source>
+            <translation>Открыть jietuba заново</translation>
+        </message>
+        <message>
+            <source>无法重新打开。请退出截图吧后再打开。</source>
+            <translation>Не удалось открыть заново. Завершите jietuba и откройте снова.</translation>
+        </message>
+</context>
     <!-- ========== GIF Record Toolbar ========== -->
     <context>
         <name>GifRecordToolbar</name>
@@ -5651,6 +5747,22 @@ This action cannot be undone.</source>
         <message>
             <source>管理员程序里的按键录不到</source>
             <translation>Клавиши в программах администратора не записываются</translation>
+        </message>
+        <message>
+            <source>有程序在使用安全输入，按键录不到</source>
+            <translation>Программа использует защищённый ввод, клавиши не записываются</translation>
+        </message>
+        <message>
+            <source>输入密码时，系统不让其他程序看到按键</source>
+            <translation>При вводе пароля macOS скрывает клавиши от других программ</translation>
+        </message>
+        <message>
+            <source>没有辅助功能权限，按键录不到</source>
+            <translation>Без разрешения «Универсальный доступ» клавиши не записываются</translation>
+        </message>
+        <message>
+            <source>录完到系统设置的「隐私与安全性 &gt; 辅助功能」里打开 jietuba</source>
+            <translation>После записи включите jietuba: Системные настройки &gt; Конфиденциальность и безопасность &gt; Универсальный доступ</translation>
         </message>
         <message>
             <source>录完以管理员身份重新打开本程序，就能录到</source>
@@ -5930,6 +6042,10 @@ This action cannot be undone.</source>
         <message>
             <source>Downloads new versions in the background and installs them the next time the program starts.</source>
             <translation>Скачивает обновления в фоне и устанавливает их при следующем запуске.</translation>
+        </message>
+        <message>
+            <source>Checks for new versions in the background and tells you when one is available.</source>
+            <translation>Проверяет обновления в фоне и сообщает о новой версии.</translation>
         </message>
         <message>
             <source>Show Magnifier</source>
@@ -7099,14 +7215,6 @@ Replace: move the current data there; the data already in that folder will be de
             <source>Couldn't extend. Keep the page still.</source>
             <translation>Не удалось добавить снимок. Не прокручивайте страницу.</translation>
         </message>
-        <message>
-            <source>Accessibility Permission Needed</source>
-            <translation>Нужно разрешение «Универсальный доступ»</translation>
-        </message>
-        <message>
-            <source>Scrolling the page for you needs the Accessibility permission. Allow jietuba in System Settings, then try again.</source>
-            <translation>Чтобы прокручивать страницу за вас, нужно разрешение «Универсальный доступ». Разрешите его для jietuba в Системных настройках и попробуйте снова.</translation>
-        </message>
     </context>
     <context>
         <name>ScreenshotWindow</name>
@@ -7249,6 +7357,10 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Обновить и перезапустить</translation>
         </message>
         <message>
+            <source>Open Download Page</source>
+            <translation>Открыть страницу загрузки</translation>
+        </message>
+        <message>
             <source>Cancel</source>
             <translation>Отмена</translation>
         </message>
@@ -7326,6 +7438,10 @@ Make sure gifrecorder is installed correctly.</source>
             <source>The updater stopped with an error (%1).</source>
             <translation>Программа обновления завершилась с ошибкой (%1).</translation>
         </message>
+        <message>
+            <source>The download helper is missing from the app. Reinstall jietuba.</source>
+            <translation>В программе нет компонента загрузки. Переустановите jietuba.</translation>
+        </message>
     </context>
     <context>
         <name>GifRecordWindow</name>
@@ -7372,6 +7488,10 @@ Make sure gifrecorder is installed correctly.</source>
         <message>
             <source>录像会移到回收站。</source>
             <translation>Запись будет перемещена в корзину.</translation>
+        </message>
+        <message>
+            <source>录像会移到废纸篓。</source>
+            <translation>Запись будет перемещена в Корзину.</translation>
         </message>
         <message>
             <source>丢弃后无法找回。</source>
@@ -7530,6 +7650,14 @@ Make sure gifrecorder is installed correctly.</source>
         <message>
             <source>Windows 不允许使用麦克风。请打开 Windows 设置的「隐私和安全性 &gt; 麦克风」，允许桌面应用访问麦克风后重试。</source>
             <translation>Windows не разрешает доступ к микрофону. В параметрах Windows откройте «Конфиденциальность и защита &gt; Микрофон», разрешите доступ классическим приложениям и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>macOS 不允许 jietuba 使用麦克风。请在系统设置里打开「隐私与安全性 &gt; 麦克风」，打开 jietuba 的开关后重试。</source>
+            <translation>macOS не разрешает jietuba использовать микрофон. В Системных настройках откройте «Конфиденциальность и безопасность &gt; Микрофон», включите jietuba и повторите попытку.</translation>
+        </message>
+        <message>
+            <source>macOS 不允许 jietuba 使用摄像头。请在系统设置里打开「隐私与安全性 &gt; 摄像头」，打开 jietuba 的开关后重试。</source>
+            <translation>macOS не разрешает jietuba использовать камеру. В Системных настройках откройте «Конфиденциальность и безопасность &gt; Камера», включите jietuba и повторите попытку.</translation>
         </message>
         <message>
             <source>麦克风正被其他程序独占，请关闭那个程序后重试。</source>
@@ -8040,6 +8168,10 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Модели хранятся в папке models рядом с программой. Для распознавания формул используется Pix2Text независимо от выбранного движка OCR.</translation>
         </message>
         <message>
+            <source>Models are stored in the jietuba data folder. Formula recognition uses Pix2Text independently of the text OCR engine.</source>
+            <translation>Модели хранятся в папке данных jietuba. Для распознавания формул используется Pix2Text независимо от выбранного движка OCR.</translation>
+        </message>
+        <message>
             <source>Name</source>
             <translation>Название</translation>
         </message>
@@ -8152,8 +8284,8 @@ Make sure gifrecorder is installed correctly.</source>
             <translation>Распознавание формул</translation>
         </message>
         <message>
-            <source>Missing: put onnxruntime.dll (version 1.24 or later) in the models folder.</source>
-            <translation>Поместите onnxruntime.dll версии 1.24 или новее в папку models.</translation>
+            <source>Missing: put %1 (version 1.24 or later) in the models folder.</source>
+            <translation>Поместите %1 версии 1.24 или новее в папку models.</translation>
         </message>
     </context>
     <context>
@@ -8204,6 +8336,10 @@ Make sure gifrecorder is installed correctly.</source>
         <message>
             <source>Classic (system dialog)</source>
             <translation>Системное (Windows)</translation>
+        </message>
+        <message>
+            <source>Classic (macOS dialog)</source>
+            <translation>Системное (macOS)</translation>
         </message>
     </context>
     <context>
@@ -8432,6 +8568,10 @@ Replace it?</source>
         <message><source>Image Size</source><translation>Размер изображения</translation></message>
         <message><source>A4 Portrait</source><translation>A4 (книжная)</translation></message>
         <message><source>A4 Landscape</source><translation>A4 (альбомная)</translation></message>
+        <message>
+            <source>This name is reserved.</source>
+            <translation>Это имя зарезервировано.</translation>
+        </message>
     </context>
     <context>
         <name>ClipboardWindow</name>
@@ -8497,6 +8637,10 @@ Replace it?</source>
         <message>
             <source>Install voices for more languages in Windows Settings.</source>
             <translation>Установите голоса для других языков в настройках Windows.</translation>
+        </message>
+        <message>
+            <source>Install voices for more languages in System Settings.</source>
+            <translation>Установите голоса для других языков в Системных настройках.</translation>
         </message>
         <message>
             <source>Open Settings</source>
@@ -9033,6 +9177,10 @@ Replace it?</source>
         <message>
             <source>Set by your organization's policy and cannot be changed here.</source>
             <translation>Параметр задан политикой организации. Изменить его здесь нельзя.</translation>
+        </message>
+        <message>
+            <source>Waiting for your approval. Allow jietuba in System Settings &gt; General &gt; Login Items.</source>
+            <translation>Требуется ваше разрешение. Разрешите jietuba в разделе «Системные настройки &gt; Основные &gt; Объекты входа».</translation>
         </message>
     </context>
     <context>
@@ -9839,20 +9987,60 @@ Replace it?</source>
         </message>
     </context>
     <context>
-        <name>CapturePermission</name>
-        <message>
-            <source>Screen Recording Permission Needed</source>
-            <translation>Нужно разрешение на запись экрана</translation>
-        </message>
-        <message>
-            <source>Capturing needs permission to record the screen. Allow jietuba in System Settings, then open jietuba again.</source>
-            <translation>Для снимков нужно разрешение на запись экрана. Разрешите её для jietuba в Системных настройках и снова откройте jietuba.</translation>
-        </message>
-        <message>
-            <source>Open System Settings</source>
-            <translation>Открыть Системные настройки</translation>
-        </message>
-    </context>
+    <name>PermissionGuide</name>
+    <message>
+        <source>jietuba needs it to take screenshots and record the screen.</source>
+        <translation>Нужно jietuba, чтобы делать снимки и записывать экран.</translation>
+    </message>
+    <message>
+        <source>jietuba needs it for mouse shortcuts, to show pressed keys in recordings, to scroll pages and to paste into other programs.</source>
+        <translation>Нужно jietuba для жестов мышью, показа клавиш в записи, прокрутки страниц и вставки в другие программы.</translation>
+    </message>
+    <message>
+        <source>%1 Permission Needed</source>
+        <translation>Нужно разрешение «%1»</translation>
+    </message>
+    <message>
+        <source>In System Settings, open Privacy &amp; Security &gt; %1 and turn on jietuba.</source>
+        <translation>В Системных настройках откройте «Конфиденциальность и безопасность &gt; %1» и включите jietuba.</translation>
+    </message>
+    <message>
+        <source>Open System Settings</source>
+        <translation>Открыть настройки</translation>
+    </message>
+    <message>
+        <source>Reopen jietuba</source>
+        <translation>Перезапустить</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>Позже</translation>
+    </message>
+    <message>
+        <source>✓ Allowed</source>
+        <translation>✓ Разрешено</translation>
+    </message>
+    <message>
+        <source>Not allowed yet</source>
+        <translation>Пока не разрешено</translation>
+    </message>
+    <message>
+        <source>Screen recording works after jietuba is opened again.</source>
+        <translation>Запись экрана заработает после перезапуска jietuba.</translation>
+    </message>
+    <message>
+        <source>Could not reopen. Quit jietuba and open it again.</source>
+        <translation>Не удалось перезапустить. Закройте jietuba и откройте снова.</translation>
+    </message>
+    <message>
+        <source>Screen &amp; System Audio Recording</source>
+        <translation>Запись экрана и системного аудио</translation>
+    </message>
+    <message>
+        <source>Accessibility</source>
+        <translation>Универсальный доступ</translation>
+    </message>
+</context>
 
     <!-- ========== Questions answered for good ========== -->
     <context>

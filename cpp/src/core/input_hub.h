@@ -23,19 +23,16 @@ struct InputHubEvent {
     QString text;
     quint64 id = 0;
     int x = 0, y = 0, value = 0;
+    int code = -1;  // Key, its macOS key code
     bool flag = false;
     bool repeat = false;  // ClaimedKey auto-repeat
     quintptr hwnd = 0;
     QStringList modifiers;  // MouseCaptured, held when its press was consumed; ClaimedKey, held with the key; Key, held before its press.
 };
 
-// Whether the hooks behind the hub exist on this system; without them no gesture, side button or watcher
-// ever reports anything.
-#ifdef Q_OS_WIN
-constexpr bool GLOBAL_INPUT_AVAILABLE = true;
-#else
-constexpr bool GLOBAL_INPUT_AVAILABLE = false;
-#endif
+// Whether the system lets the program take gestures and side buttons; where it does not yet, explains how
+// to allow it and returns false. GUI thread, and only as the user binds one.
+bool ensure_input_permission();
 
 // What the engine's event is to the UI side.
 InputHubEvent to_hub_event(const input::Event &event);
@@ -116,7 +113,8 @@ signals:
     void hotkey(const QString &name);  // the name given to bind_hotkey
     void captured(const QStringList &modifiers, int vk);  // a key taken while recording
     void wheel(const QString &watcher, int x, int y, int delta, bool horizontal);  // delta in WHEEL_DELTA multiples
-    void key(const QString &watcher, int vk, bool pressed, const QStringList &modifiers);  // modifiers: held before a press
+    // modifiers: held before a press; code: the macOS key code, -1 elsewhere
+    void key(const QString &watcher, int vk, bool pressed, const QStringList &modifiers, int code = -1);
     void claimed_key(const QString &watcher, int vk, bool pressed, const QStringList &modifiers, bool repeat);
     void mouse_button(const QString &watcher, const QString &button, bool pressed, int x, int y);  // left / middle / right / x1 / x2, physical pixels
     void mouse_captured(const QString &watcher, const QStringList &modifiers, const QString &button, bool pressed, int x, int y, quint64 timestamp);

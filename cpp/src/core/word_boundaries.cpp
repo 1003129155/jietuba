@@ -6,6 +6,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include "core/mac_system.h"
 #endif
 
 namespace jietuba {
@@ -64,8 +66,10 @@ QList<int> word_boundaries(const QString &text) {
     if (text.isEmpty()) return {0};
 #ifdef Q_OS_WIN
     if (QList<int> boundaries; icu_boundaries(text, boundaries)) return boundaries;
-#endif
     return punctuation_word_boundaries(text);
+#else
+    return mac::word_boundaries(text);
+#endif
 }
 
 QList<int> punctuation_word_boundaries(const QString &text) {

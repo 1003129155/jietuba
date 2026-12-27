@@ -1,4 +1,5 @@
 #include "core/package_identity.h"
+#include "core/constants.h"
 #include "core/platform_utils.h"
 #include "core/resource_manager.h"
 #include "core/ui_scale.h"
@@ -232,6 +233,8 @@ PageBuild create_pin_page(SettingsDialog *dialog) {
         {"Shortcuts", build_shortcuts_section},
     };
     for (const auto &[title, build] : sections) {
+        // Finder takes no entry from this program.
+        if (ON_MAC && build == &build_explorer_section) continue;
         auto *group = new SettingsCardGroup(dialog->tr_text(title), view, "pin");
         build(dialog, group);
         layout->addWidget(group);

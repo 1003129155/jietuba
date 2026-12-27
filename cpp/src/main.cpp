@@ -39,9 +39,7 @@ int main(int argc, char **argv) {
         return std::vector<std::string>(args.begin() + std::min<size_t>(2, args.size()), args.end());
     };
     if (first == "--video-recorder-worker") return jietuba::video::worker_main(worker_arguments());
-#ifdef Q_OS_WIN
     if (first == "--video-player-worker") return jietuba::video::player_main(worker_arguments());
     if (first == "--camera-worker") return jietuba::video::camera_main(worker_arguments());
-#endif
     return jietuba::run(argc, argv);
 }

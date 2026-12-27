@@ -17,6 +17,8 @@
 #include <oleacc.h>
 #include <uiautomation.h>
 #include <wrl/client.h>
+#elif defined(Q_OS_MACOS)
+#include "capture/mac_element_finder.h"
 #endif
 
 namespace jietuba {
@@ -26,6 +28,27 @@ using Clock = std::chrono::steady_clock;
 using Elements = std::vector<MSAAElementSnapshot>;
 bool contains(const Rect &r, int x, int y) { return r[0] <= x && x < r[2] && r[1] <= y && y < r[3]; }
 long long area(const Rect &r) { return static_cast<long long>(r[2] - r[0]) * (r[3] - r[1]); }
+}
+
+std::vector<MSAAElementSnapshot> element_levels(const std::vector<ElementFrame> &frames, int x, int y) {
+    Elements result;
+    for (size_t i = 0; i < frames.size(); ++i) {
+        Rect rect = frames[i].rect;
+        for (size_t outer = i + 1; outer < frames.size(); ++outer) {
+            if (!frames[outer].clips) continue;
+            const auto &clip = frames[outer].rect;
+            rect = {(std::max)(rect[0], clip[0]), (std::max)(rect[1], clip[1]), (std::min)(rect[2], clip[2]), (std::min)(rect[3], clip[3])};
+        }
+        if (!contains(rect, x, y) || std::any_of(result.begin(), result.end(), [&](const auto &level) { return level.rect == rect; })) continue;
+        result.push_back({rect, static_cast<int>(result.size())});
+    }
+    return result;
+}
+
+bool element_in_window(const std::array<int, 4> &window, const std::array<int, 4> &surface) {
+    // Frames are rounded from fractions, and a surface may be a sheet or popover inside its window.
+    constexpr int SLACK = 2;
+    return surface[0] >= window[0] - SLACK && surface[1] >= window[1] - SLACK && surface[2] <= window[2] + SLACK && surface[3] <= window[3] + SLACK;
 }
 
 struct MSAARequest {
@@ -457,6 +480,24 @@ private:
                         answer = backend->query(request);
                     }
                 }
+#elif defined(Q_OS_MACOS)
+                else {
+                    bool silent = false;
+                    {
+                        std::lock_guard guard(session->lock);
+                        silent = session->slow_windows.count(request.hwnd) != 0;
+                    }
+                    const auto target = silent ? mac::ElementTarget{} : mac::element_target(request.hwnd);
+                    if (target.pid && !ElementExclusions::instance().excludes(target.program)) {
+                        bool timed_out = false;
+                        answer = mac::read_elements(target, request.x, request.y, timed_out);
+                        // Not asked again this session: each call would cost its whole timeout.
+                        if (timed_out) {
+                            std::lock_guard guard(session->lock);
+                            session->slow_windows.insert(request.hwnd);
+                        }
+                    }
+                }
 #endif
             } catch (const std::exception &e) { error = QString::fromUtf8(e.what()); }
             request.elapsed_ms = std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
@@ -544,6 +585,9 @@ bool ElementExclusions::excludes(const QString &program) const {
 
 MSAAElementFinder::MSAAElementFinder(QObject *parent, MSAAQuery query) : QObject(parent), session_(std::make_shared<MSAASession>()) {
     session_->query = std::move(query);
+#ifdef Q_OS_MACOS
+    mac::begin_element_session();
+#endif
     session_->notify = [this] { QMetaObject::invokeMethod(this, [this] { drain_results(); }, Qt::QueuedConnection); };
     settle_timer_.setSingleShot(true);
     settle_timer_.setInterval(40);
@@ -646,6 +690,9 @@ void MSAAElementFinder::drain_results() {
 void MSAAElementFinder::close() {
     if (closed_) return;
     closed_ = true;
+#ifdef Q_OS_MACOS
+    mac::end_element_session();
+#endif
     session_->cancelled = true;
     settle_timer_.stop();
     hold_timer_.stop();

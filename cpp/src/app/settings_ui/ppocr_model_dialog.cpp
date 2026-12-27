@@ -112,7 +112,12 @@ PpocrModelDialog::PpocrModelDialog(QWidget *parent, ModelDownloads *downloads) :
     bodyLayout()->addWidget(scroll_, 1);
     bodyLayout()->addSpacing(dialog_scaled(8));
     bodyLayout()->addWidget(status_);
-    bodyLayout()->addWidget(dialog_hint(body(), tr_text("Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.")));
+#ifdef Q_OS_MACOS
+    const QString where = tr_text("Models are stored in the jietuba data folder. Formula recognition uses Pix2Text independently of the text OCR engine.");
+#else
+    const QString where = tr_text("Models are stored in the models folder next to the program. Formula recognition uses Pix2Text independently of the text OCR engine.");
+#endif
+    bodyLayout()->addWidget(dialog_hint(body(), where));
 
     add_btn_ = new PushButton(tr_text("Add Local Model..."), this);
     connect(add_btn_, &QPushButton::clicked, this, &PpocrModelDialog::add_local);
@@ -164,8 +169,8 @@ void PpocrModelDialog::fill() {
         rows_layout_->addWidget(row);
         return row;
     };
-    // This build loads models/onnxruntime.dll at run time; without it no model can run.
-    if (!ppocr_runtime_supported(ppocr_models::runtime_path())) {
+    // ONNX Runtime is loaded at run time; without it no model can run.
+    if (ppocr_models::runtime_downloadable() && !ppocr_runtime_supported(ppocr_models::runtime_path())) {
         const auto runtime = ppocr_models::runtime_entry();
         if (runtime) {
             // What gets downloaded: the wheel when the DLL comes out of one.
@@ -176,7 +181,7 @@ void PpocrModelDialog::fill() {
                                 downloading ? QString() : tr_text("Download"), downloading);
             if (!downloading) connect(row->button, &QPushButton::clicked, this, [this] { start_download(ModelDownload::RUNTIME); });
         } else {
-            add_row("ONNX Runtime", tr_text("Missing: put onnxruntime.dll (version 1.24 or later) in the models folder."), {});
+            add_row("ONNX Runtime", tr_text("Missing: put %1 (version 1.24 or later) in the models folder.").arg(ppocr_models::RUNTIME_FILE), {});
         }
     }
     const QJsonArray installed = ppocr_models::installed();
@@ -189,7 +194,11 @@ void PpocrModelDialog::fill() {
     const auto catalog = ppocr_models::catalog();
     const auto formula = catalog.value("formula").toObject();
     const auto formula_id = formula.value("id").toString();
-    if (ppocr_models::formula_installed()) by_catalog.insert(formula_id, formula);
+    if (ppocr_models::formula_installed()) {
+        QJsonObject installed_formula = formula;
+        installed_formula.insert("bundled", ppocr_models::formula_bundled());
+        by_catalog.insert(formula_id, installed_formula);
+    }
     auto entries = catalog.value("models").toArray();
     entries.prepend(formula);
     for (const auto &value : entries) {
@@ -204,6 +213,9 @@ void PpocrModelDialog::fill() {
         } else if (!by_catalog.contains(id)) {
             state = tr_text("Not downloaded");
             action = tr_text("Download");
+        } else if (by_catalog.value(id).value("bundled").toBool()) {
+            // Shipped inside the program: nothing to delete.
+            state = tr_text("Included");
         } else if (by_catalog.value(id).value("id").toString().isEmpty()) {
             state = tr_text("Included");
             action = tr_text("Delete");
@@ -221,8 +233,8 @@ void PpocrModelDialog::fill() {
     for (const auto &value : installed) {
         const auto model = value.toObject();
         if (model.value("catalog_id").isString()) continue;
-        auto *row = add_row(model.value("name").toString(), tr_text("Added manually"), tr_text("Delete"));
-        connect(row->button, &QPushButton::clicked, this, [this, model] { remove_model(model); });
+        auto *row = add_row(model.value("name").toString(), tr_text("Added manually"), model.value("bundled").toBool() ? QString() : tr_text("Delete"));
+        if (row->button) connect(row->button, &QPushButton::clicked, this, [this, model] { remove_model(model); });
     }
     rows_layout_->addStretch(1);
     configure_dialog_controls(*rows_);
@@ -287,7 +299,12 @@ void PpocrModelDialog::start_download(const QString &catalog_id) {
         status_->setText(tr_text("Move the existing folder before downloading: %1").arg(QDir::toNativeSeparators(formula.filePath())));
         return;
     }
-    if (!downloads_->start(catalog_id)) status_->setText(tr_text("Could not start the download."));
+    if (downloads_->start(catalog_id)) return;
+#ifdef Q_OS_MACOS
+    // A missing helper has already put its own message there.
+    if (!downloads_->error().isEmpty()) return;
+#endif
+    status_->setText(tr_text("Could not start the download."));
 }
 
 void PpocrModelDialog::on_progress() {

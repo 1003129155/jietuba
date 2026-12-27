@@ -1,4 +1,5 @@
 #include "gif/_widgets.h"
+#include "core/constants.h"
 #include "core/resource_manager.h"
 #include "core/theme.h"
 #include "core/ui_scale.h"
@@ -91,7 +92,17 @@ void popup_menu(QMenu *menu, QWidget *anchor, bool below) {
 
 void when_painted(QWidget &widget, QObject *context, std::function<void()> then) { new PaintWatch(widget, context, std::move(then)); }
 
-QIcon svg_icon(const QString &name, int size) { return ResourceManager::get_icon(ResourceManager::get_icon_path(name), size); }
+QIcon svg_icon(const QString &name, int size) {
+    const QString path = ResourceManager::get_icon_path(name);
+    QIcon icon = ResourceManager::get_icon(path, size);
+    if (ON_MAC) {
+        // Sizes are points there, two pixels each way on most screens.
+        QPixmap dense = ResourceManager::get_icon(path, 2 * size).pixmap(QSize(2 * size, 2 * size), 1.0);
+        dense.setDevicePixelRatio(2);
+        icon.addPixmap(dense);
+    }
+    return icon;
+}
 
 ClickMenuButton::ClickMenuButton(std::vector<std::pair<QString, QVariant>> options, int default_index, QWidget *parent)
     : QPushButton(parent), options_(std::move(options)), current_index_(default_index) {

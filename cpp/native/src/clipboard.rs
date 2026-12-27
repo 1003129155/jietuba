@@ -294,6 +294,22 @@ pub unsafe extern "C" fn jb_clipboard_set_record_private(ptr: *const JbClipboard
     })
 }
 
+/// The general pasteboard is one object for the whole program; begin before using it, on any thread.
+/// True when a matching `jb_pasteboard_end_turn` is due.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub extern "C" fn jb_pasteboard_begin_turn() -> bool {
+    guard(false, pyclipboard::mac_clipboard::begin_turn)
+}
+
+/// # Safety
+/// This thread's `jb_pasteboard_begin_turn` returned true.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn jb_pasteboard_end_turn() {
+    guard((), || pyclipboard::mac_clipboard::end_turn())
+}
+
 /// No lock to take before the item callback, unlike the Python binding's GIL.
 fn run_callback(call: &mut dyn FnMut()) {
     call();

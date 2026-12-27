@@ -5,6 +5,7 @@
 #include <QPoint>
 #include <QPointF>
 #include <QTimer>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -87,6 +88,8 @@ private:
     bool enabled_ = false;
     QMetaObject::Connection moved_connection_, button_connection_;
     void *cursor_events_ = nullptr;
+    // Stands in for the hub on macOS.
+    std::shared_ptr<void> pointer_watch_;
     bool cursor_read_pending_ = false;
     qreal size_ = 1.0;
     bool ripples_ = true;

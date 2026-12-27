@@ -15,7 +15,7 @@ void PictureMarks::append(const PictureMarks &other) {
     std::inplace_merge(marks.begin(), marks.begin() + middle, marks.end(), [](const auto &a, const auto &b) { return a.start < b.start; });
 }
 
-MarkOverlay::MarkOverlay(PictureMarks marks) : marks_(std::move(marks)) { make_see_through_layer(*this); }
+MarkOverlay::MarkOverlay(PictureMarks marks, double density) : density_(density), marks_(std::move(marks)) { make_see_through_layer(*this); }
 
 void MarkOverlay::set_marks(PictureMarks marks) {
     marks_ = std::move(marks);
@@ -50,6 +50,10 @@ void MarkOverlay::refresh() {
 
 void MarkOverlay::paintEvent(QPaintEvent *) {
     QPainter painter(this);
+    if (density_ != 1) {
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.scale(1 / density_, 1 / density_);
+    }
     for (const auto &mark : current_) painter.drawImage(mark.position, marks_.images[static_cast<size_t>(mark.image)]);
 }
 }

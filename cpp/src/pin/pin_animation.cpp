@@ -58,7 +58,7 @@ std::optional<AnimationSource> load_animation(const QString &path, const QString
     const QString copy = folder.filePath(QFileInfo(source.file_path).fileName());
     if (!folder.mkpath(".") || !QFile::copy(path, copy)) {
         log_warning(T("动图复制失败: {file_path}", {{"file_path", QDir::toNativeSeparators(path)}}), "PinWindow");
-        folder.rmdir(".");
+        QDir().rmdir(folder.absolutePath());
         return std::nullopt;
     }
     source.file = std::make_shared<const AnimationFile>(copy);

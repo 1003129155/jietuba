@@ -163,9 +163,9 @@ void TextSettingsPanel::apply_scale() {
                 QPushButton {
                     %1
                     font-size: %2px;
-                    font-family: Arial, sans-serif;
+                    font-family: Arial%3;
                 }
-            )").arg(decoration).arg(scaled(14)));
+            )").arg(decoration).arg(scaled(14)).arg(CSS_SANS_FALLBACK));
     }
     const int icon_sz = scaled(BASE_EFFECT_ICON);
     const QColor preview = panel_look(this).preview;

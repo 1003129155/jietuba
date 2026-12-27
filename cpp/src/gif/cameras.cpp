@@ -8,6 +8,11 @@
 #include <mfapi.h>
 #include <mfidl.h>
 #include <wrl/client.h>
+#else
+#include "capture/mac_camera.h"
+#include <QCoreApplication>
+#include <QPointer>
+#include <QThread>
 #endif
 
 namespace jietuba {
@@ -56,7 +61,22 @@ std::vector<Camera> connected_cameras() {
     if (FAILED(result)) log_warning(T("无法列出摄像头: {error}", {{"error", QString("0x%1").arg(static_cast<quint32>(result), 8, 16, QChar('0'))}}), "Video");
     return found;
 }
+
+void ask_for_camera(QObject *, std::function<void()> settled) { settled(); }
 #else
-std::vector<Camera> connected_cameras() { return {}; }
+std::vector<Camera> connected_cameras() {
+    std::vector<Camera> found;
+    for (const auto &[id, name] : mac::cameras()) found.push_back({id, name});
+    return found;
+}
+
+void ask_for_camera(QObject *context, std::function<void()> settled) {
+    mac::ask_for_camera([context = QPointer(context), settled = std::move(settled)] {
+        if (QThread::isMainThread()) return settled();
+        QMetaObject::invokeMethod(qApp, [context, settled] {
+            if (context) settled();
+        });
+    });
+}
 #endif
 }

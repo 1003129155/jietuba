@@ -3,7 +3,6 @@
 #include "core/logger.h"
 #include "gif/frame_recorder.h"
 #include "gif/recording_settings.h"
-#include "gif/video_player.h"
 #include "gif/video_recorder.h"
 #include <QCoreApplication>
 
@@ -86,12 +85,10 @@ void Mp4Backend::start(const QRect &area, const RecordingSettings &settings, con
 }
 
 void Mp4Backend::on_started() {
-    if constexpr (VideoPlayer::SUPPORTED) {
-        clicks_.start(area_, true);
-        clock_.start();
-        keys_.start(wanted_keys_, [this] { return clock_.elapsed(); });
-        sampling_.start();
-    }
+    clicks_.start(area_, true);
+    clock_.start();
+    keys_.start(wanted_keys_, [this] { return clock_.elapsed(); });
+    sampling_.start();
     emit started();
 }
 
@@ -100,7 +97,7 @@ void Mp4Backend::on_paused(bool paused) {
         sampling_.stop();
         keys_.set_paused(true);
         clock_.pause();
-    } else if (VideoPlayer::SUPPORTED) {
+    } else {
         clock_.resume();
         keys_.set_paused(false);
         sampling_.start();

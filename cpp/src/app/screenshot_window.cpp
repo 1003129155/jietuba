@@ -202,7 +202,7 @@ bool ScreenshotShortcutHandler::handle_key(QInputEvent *event) {
         }
     }
     // Cursor nudge, after configured actions and tools.
-    if (!is_text_editing && move_keys_.contains(key) && event->modifiers() == Qt::NoModifier) {
+    if (!is_text_editing && move_keys_.contains(key) && event_modifiers(event) == Qt::NoModifier) {
         const auto delta = move_keys_.value(key);
         const auto p = QCursor::pos();
         QCursor::setPos(p.x() + delta.first, p.y() + delta.second);
@@ -321,6 +321,7 @@ ScreenshotWindow::ScreenshotWindow(ToolSettingsManager *config, const QImage &pr
 
     // 6.5 Selection info panel: coordinates and size plus rounded corners, ratio lock and more.
     info_panel = new SelectionInfoPanel(this, view);
+    info_panel->set_pixel_ratio(scene->background->pixel_ratio());
     info_controller = std::make_unique<SelectionInfoController>(info_panel, scene->selection_model, scene->selection_item, &action_handler->export_service,
                                                                 mask_overlay, this, config_manager);
     const double t5 = clock.nsecsElapsed() / 1e6;

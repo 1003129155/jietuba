@@ -1,8 +1,10 @@
 #pragma once
+#include "capture/mac_microphone.h"
 #include <QByteArray>
 #include <QRect>
 #include <atomic>
 #include <functional>
+#include <optional>
 #include <string>
 
 namespace jietuba::video {
@@ -12,7 +14,10 @@ struct MacRecorderOptions {
     QRect region;
     int fps = 30;
     int bitrate = 4000000;
+    // The system's sound, and the microphone when one is named; 1 leaves a sound as loud as it is.
     bool sound = true;
+    float sound_gain = 1, microphone_gain = 1;
+    std::optional<mac::MicrophoneDevice> microphone;
     bool hardware = true;
     bool pointer = true;
     // The program whose own windows are left out, but for those captures may show.

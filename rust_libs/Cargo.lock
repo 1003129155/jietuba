@@ -2213,6 +2213,9 @@ dependencies = [
  "clipboard-rs",
  "dirs",
  "image 0.25.9",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "once_cell",
  "parking_lot",
  "rusqlite",
@@ -2754,6 +2757,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "sound_mixer"
+version = "0.1.0"
+
+[[package]]
 name = "spki"
 version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3157,6 +3164,7 @@ version = "0.1.0"
 dependencies = [
  "hdrcapture",
  "screen_source",
+ "sound_mixer",
  "windows 0.62.2",
  "windows-core 0.62.2",
 ]

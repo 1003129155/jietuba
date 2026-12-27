@@ -1,5 +1,6 @@
 #include "gif/record_window.h"
 #include "canvas/smart_edit_controller.h"
+#include "core/constants.h"
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
@@ -18,7 +19,6 @@
 #include "gif/recording_session.h"
 #include "gif/recording_settings.h"
 #include "gif/video_playback.h"
-#include "gif/video_player.h"
 #include "gif/video_recorder.h"
 #include "settings/tool_settings.h"
 #include "core/file_names.h"
@@ -36,6 +36,7 @@
 #include <QPointer>
 #include <QScreen>
 #include <QUrl>
+#include <QWindow>
 #include <utility>
 
 namespace jietuba {
@@ -76,6 +77,7 @@ GifRecordWindow::GifRecordWindow(const QRect &capture_rect, QObject *parent) : Q
     connect_record_toolbar();
     drawing_view_->set_panel_host(record_toolbar_);
     connect(drawing_view_, &GifDrawingView::came_forward, this, &GifRecordWindow::raise_over_drawing);
+    connect(drawing_view_, &GifDrawingView::passthrough_changed, this, &GifRecordWindow::leave_keys);
     drawing_view_->set_tool_selector([toolbar = QPointer<RecordToolbar>(record_toolbar_)](const QString &tool_id) { return toolbar && toolbar->select_tool(tool_id); });
     drawing_view_->set_shortcut_scope([toolbar = QPointer<RecordToolbar>(record_toolbar_)](const QWidget *window) { return toolbar && toolbar->owns_window(window); });
 
@@ -160,6 +162,15 @@ void GifRecordWindow::connect_record_toolbar() {
     connect(tb, &RecordToolbar::number_style_changed, this, [this](const QString &style) {
         NumberTool::apply_style_change(style, drawing_view_, drawing_view_->canvas_scene->undo_stack);
     });
+    connect(tb, &RecordToolbar::menu_closed, this, &GifRecordWindow::leave_keys);
+    // On macOS, where it has its native window by now, a click anywhere on it takes the keys.
+    if (auto *window = tb->windowHandle()) window->installEventFilter(this);
+}
+
+bool GifRecordWindow::eventFilter(QObject *watched, QEvent *event) {
+    // Before a widget has it, which a disabled button never does.
+    if (event->type() == QEvent::MouseButtonRelease) QMetaObject::invokeMethod(this, &GifRecordWindow::leave_keys, Qt::QueuedConnection);
+    return QObject::eventFilter(watched, event);
 }
 
 // ── The recording ──
@@ -179,7 +190,7 @@ void GifRecordWindow::show_session() {
         tell_why_it_stopped();
         warn_camera_lost();
         return;
-    } else if (VideoPlayer::SUPPORTED && !unplayable_) {
+    } else if (!unplayable_) {
         play_video();
         warn_microphone_lost();
         warn_camera_lost();
@@ -261,6 +272,14 @@ void GifRecordWindow::raise_over_drawing() {
 void GifRecordWindow::leave_drawing() {
     drawing_view_->activate_tool("cursor");
     record_toolbar_->highlight_tool(std::nullopt);
+}
+
+void GifRecordWindow::leave_keys() {
+    // Already before the first picture.
+    if (!session_->area_locked() || session_->status().phase == RecordingPhase::Stopping) return;
+    // What the click has opened needs them.
+    if (save_dialog_ || asking_ || QApplication::activePopupWidget()) return;
+    if (drawing_view_ && drawing_view_->passthrough()) give_keys_back();
 }
 
 void GifRecordWindow::on_failed(const QString &message) {
@@ -374,8 +393,10 @@ void GifRecordWindow::on_file_needed() {
     const QString stem = file_names::stem(*config, file_names::Video);
     QString path = save_locations::direct_path(*config, save_locations::Recording, stem, ".mp4");
     ask_where_ = path.isEmpty();
-    // Where the video is played back, saving it asks.
-    if (ask_where_ && VideoPlayer::SUPPORTED) path = save_locations::waiting_path(*config, save_locations::Recording, stem, ".mp4");
+    asked_name_ = ON_MAC ? stem + ".mp4" : QString();
+    // Saving it asks, after the playback. The recording waits under another name on macOS, where the system would ask
+    // whether to replace it.
+    if (ask_where_) path = save_locations::waiting_path(*config, save_locations::Recording, ON_MAC ? stem + "_original" : stem, ".mp4");
     if (!path.isEmpty()) {
         session_->set_file(path);
         return;
@@ -385,6 +406,7 @@ void GifRecordWindow::on_file_needed() {
     connect(dialog, &QDialog::accepted, this, &GifRecordWindow::on_file_chosen);
     connect(dialog, &QDialog::rejected, session_, &RecordingSession::cancel);
     save_dialog_ = dialog;
+    come_forward_for(*dialog);
     dialog->open();
 }
 
@@ -431,7 +453,7 @@ bool GifRecordWindow::confirm_discard() {
     if (pauses) session_->toggle_pause();
     const QPointer<GifRecordWindow> alive(this);
     const bool sure = confirm_unless_remembered(current_toolbar(), RememberedQuestion::DISCARD_RECORDING, tr_text("不保留这段录像？"),
-                                                session_->settings().is_mp4() ? tr_text("录像会移到回收站。") : tr_text("丢弃后无法找回。"));
+                                                session_->settings().is_mp4() ? tr_text(ON_MAC ? "录像会移到废纸篓。" : "录像会移到回收站。") : tr_text("丢弃后无法找回。"));
     if (!alive || !overlay_) return false;
     asking_ = false;
     if (!sure && pauses) {
@@ -523,7 +545,7 @@ void GifRecordWindow::play_gif() {
 
 void GifRecordWindow::play_video() {
     const auto options = session_->settings().video();
-    const VideoClip clip{session_->status().file, options.fps, options.bitrate_for(recorded_pixels(rect_)), options.hardware, mp4_->clicks(), mp4_->keys(), ask_where_};
+    const VideoClip clip{session_->status().file, options.fps, options.bitrate_for(recorded_pixels(rect_)), options.hardware, mp4_->clicks(), mp4_->keys(), ask_where_, asked_name_};
     auto *playback = new VideoPlayback(clip, rect_, [this](QWidget *toolbar) { reposition_toolbar(toolbar); }, this);
     set_playback(playback);
     // Until then the toolbar still says that the video is being saved.

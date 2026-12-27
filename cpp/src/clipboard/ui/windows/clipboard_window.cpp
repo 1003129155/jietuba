@@ -53,6 +53,10 @@
 #include <QUrl>
 #include <QWheelEvent>
 #include <QWindow>
+#ifndef Q_OS_WIN
+#include "core/mac_system.h"
+#include "core/mac_front_app.h"
+#endif
 
 namespace jietuba::clipboard {
 namespace {
@@ -1435,6 +1439,7 @@ void ClipboardWindow::open_file_location(qint64 item_id) {
     if (files.isEmpty()) return;
     const QString file_path = QDir::toNativeSeparators(QDir::cleanPath(files.front()));
     const QFileInfo info(file_path);
+#ifdef Q_OS_WIN
     if (info.isDir()) {
         QTimer::singleShot(0, this, [file_path] { QProcess::startDetached("explorer", {file_path}); });
     } else if (info.exists()) {
@@ -1442,6 +1447,13 @@ void ClipboardWindow::open_file_location(qint64 item_id) {
     } else if (const QString parent = QDir::toNativeSeparators(info.path()); QFileInfo::exists(parent)) {
         QTimer::singleShot(0, this, [parent] { QProcess::startDetached("explorer", {parent}); });
     }
+#else
+    if (info.exists() && !info.isDir()) {
+        QTimer::singleShot(0, this, [file_path] { mac::reveal_in_finder({file_path}); });
+    } else if (const QString folder = info.isDir() ? file_path : info.path(); QFileInfo::exists(folder)) {
+        QTimer::singleShot(0, this, [folder] { QDesktopServices::openUrl(QUrl::fromLocalFile(folder)); });
+    }
+#endif
 }
 
 void ClipboardWindow::open_link(qint64 item_id) {
@@ -1472,10 +1484,17 @@ void ClipboardWindow::showEvent(QShowEvent *event) {
     controller->on_window_show();
     controller->target_keeps_focus = false;
     begin_no_activate();
+#ifndef Q_OS_WIN
+    set_keyboard_panel(*this);
+#endif
 
     QElapsedTimer timer;
     timer.start();
     QWidget::showEvent(event);
+#ifndef Q_OS_WIN
+    // The panel was never the active program, so losing the focus does not tell that it was left.
+    if (config->get_clipboard_close_on_click_outside()) watch_outside_clicks(true);
+#endif
     if (emoji_release_timer_) emoji_release_timer_->stop();
     list_widget->setFocus();
     // The first emoji take the font's load as well; begun while the history shows, the emoji page then opens filled.
@@ -1577,7 +1596,10 @@ void ClipboardWindow::changeEvent(QEvent *event) {
         // Activated after all (a menu closed onto it, say): from here on it behaves as a focused window.
         controller->target_keeps_focus = false;
         end_no_activate();
+#ifdef Q_OS_WIN
+        // On macOS the panel is active while another program is in front, and only the press watch sees it left.
         watch_outside_clicks(false);
+#endif
     } else {
         QTimer::singleShot(100, this, [this] { check_and_hide(); });
     }
@@ -1602,6 +1624,10 @@ void ClipboardWindow::check_and_hide() {
 
 void ClipboardWindow::watch_outside_clicks(bool on) {
     if (on == watching_clicks_) return;
+#ifndef Q_OS_WIN
+    watching_clicks_ = on;
+    outside_press_ = on ? mac::watch_outside_press([this] { on_global_press(QCursor::pos()); }) : nullptr;
+#else
     auto *source = hub_ ? hub_ : on ? input_hub() : existing_input_hub();
     watching_clicks_ = on;
     if (!source) return;
@@ -1615,6 +1641,7 @@ void ClipboardWindow::watch_outside_clicks(bool on) {
         if (watcher == CLICK_WATCHER && pressed) on_global_press(QPoint(x, y));
     }, Qt::QueuedConnection);
     source->native->watch_mouse(CLICK_WATCHER);
+#endif
 }
 
 void ClipboardWindow::on_global_press(const QPoint &global) {

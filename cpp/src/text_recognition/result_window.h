@@ -10,6 +10,7 @@
 #include <QRect>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 
 class QFrame;
@@ -152,6 +153,8 @@ private:
     // Keeps the size for the window opened the same way (with the original image beside the result or without).
     void remember_size() const;
     bool resized_by_edge_ = false;
+    // On macOS, where the system tells of the drag instead of the messages.
+    std::shared_ptr<void> edge_resize_watch_;
     void on_toggle_pin(bool checked);
     void update_pin_tooltip();
     void show_layout_menu();

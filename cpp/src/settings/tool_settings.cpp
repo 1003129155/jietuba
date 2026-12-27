@@ -515,7 +515,7 @@ const std::vector<MouseAction> &CLIPBOARD_MOUSE_ACTIONS() {
 const std::vector<MouseAction> &QUICK_CAPTURE_ACTIONS() {
     static const std::vector<MouseAction> actions = {
         {"copy", "Screenshot", "", "global"},
-        {"pin", "Pin to Screen", "win+dragleft", "global"},
+        {"pin", "Pin to Screen", per_system("win+dragleft", "alt+win+dragleft"), "global"},
         {"copy_pin", "Copy and Pin", "", "global"},
         {"ocr", "Region Text Recognition", "", "global"},
         {"translate", "Region Translation", "", "global"},
@@ -536,7 +536,12 @@ QString default_binding(const std::vector<MouseAction> &actions, const QString &
 }
 
 QString get_quick_capture_binding(const ToolSettingsManager *config, const QString &action) {
-    return config->get_app_setting("quick_capture_" + action, default_binding(QUICK_CAPTURE_ACTIONS(), action)).toString();
+    const auto binding = config->get_app_setting("quick_capture_" + action, default_binding(QUICK_CAPTURE_ACTIONS(), action)).toString();
+#ifdef Q_OS_MACOS
+    // Control with the left button is the right click here; settings brought from Windows hold it.
+    if (binding == "win+dragleft") return "alt+win+dragleft";
+#endif
+    return binding;
 }
 
 std::vector<std::pair<std::pair<QStringList, QString>, QString>> get_quick_capture_bindings(const ToolSettingsManager *config) {

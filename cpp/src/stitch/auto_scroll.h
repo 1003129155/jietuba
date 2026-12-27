@@ -34,11 +34,6 @@ void activate_window_at(int x, int y);
 // Injects one wheel event: vertical positive scrolls up, horizontal positive right,
 // as with WM_MOUSEWHEEL / WM_MOUSEHWHEEL.
 void inject_wheel(int delta, bool horizontal);
-// Whether the system lets this program turn the wheel for others. macOS asks the user; until then the wheel
-// turns nothing and says nothing.
-bool wheel_allowed();
-// Puts the program on the system's list for it and opens that list.
-void ask_for_wheel();
 
 // Where the cursor is read and placed; the system's by default.
 struct CursorAccess {

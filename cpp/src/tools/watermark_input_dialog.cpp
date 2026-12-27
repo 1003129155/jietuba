@@ -1,5 +1,6 @@
 #include "tools/watermark_input_dialog.h"
 #include "canvas/items/watermark_item.h"
+#include "core/constants.h"
 #include "core/ui_scale.h"
 #include "settings/tool_settings.h"
 #include "ui/dialogs.h"
@@ -91,7 +92,9 @@ WatermarkInputDialog::WatermarkInputDialog(const QString &template_text, const Q
                                    .arg(dialog_scaled(10))
                                    .arg(dialog_scaled(22))
                                    .arg(tokens.control_border_bottom, tokens.control_hover)
-                                   .arg(dialog_scaled(20)));
+                                   .arg(dialog_scaled(20)) +
+                               // macOS draws the arrow as large as its place.
+                               (ON_MAC ? QString("QToolButton::menu-arrow { width: %1px; height: %1px; }").arg(dialog_scaled(8)) : QString()));
 
     auto *apply_button = new PrimaryPushButton(wid_tr("Apply"), this);
     apply_button->setDefault(false);

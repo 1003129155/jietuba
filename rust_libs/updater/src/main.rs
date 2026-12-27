@@ -78,6 +78,25 @@ fn cache(args: &HashMap<String, String>) -> Result<PathBuf> {
     fs::create_dir_all(&root)?;
     Ok(fs::canonicalize(root)?)
 }
+/// 模型只放在固定位置，不接受调用方给的目录：Windows 是主程序旁的 models/。
+/// macOS 的程序包不可写，放在用户数据目录，与主程序读取的位置一致。
+fn models_root(executable: &Path) -> Result<PathBuf> {
+    #[cfg(windows)]
+    {
+        core::safe_join(executable.parent().unwrap(), "models")
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = executable;
+        let home = std::env::var_os("HOME").ok_or_else(|| core::Error {
+            code: "path",
+            message: "HOME 不可用".into(),
+        })?;
+        let data = PathBuf::from(home).join("Library/Application Support/Jietuba");
+        fs::create_dir_all(&data)?;
+        core::safe_join(&fs::canonicalize(data)?, "models")
+    }
+}
 fn control(id: &str) -> mpsc::Receiver<Result<String>> {
     let (send, receive) = mpsc::channel();
     let id = id.to_owned();
@@ -344,18 +363,27 @@ fn run(command: &str, args: &HashMap<String, String>, id: &str) -> Result<()> {
         }
         return result;
     }
+    // The application is not replaced on macOS, so nothing fetches or installs a package there.
+    if !cfg!(windows) && matches!(command, "download" | "apply" | "recover") {
+        return core::fail("platform", "应用内更新仅支持 Windows");
+    }
     let executable = transaction::install_exe(Path::new(arg(args, "--install-exe")?))?;
     match command {
         "check" => {
             protocol::emit("started", id, json!({}))?;
-            let arch = platform::pe_arch(&executable)?;
-            let release = runtime()?.block_on(download::fetch_latest(
+            let (arch, package) = if cfg!(windows) {
+                (platform::pe_arch(&executable)?, Some(variant(args)?))
+            } else {
+                (platform::host_arch(), None)
+            };
+            let (release, offered) = runtime()?.block_on(download::fetch_latest(
                 arch,
-                variant(args)?,
+                package,
                 &AtomicBool::new(false),
             ))?;
-            let available = contract::version(&release.tag_name)?
-                > contract::version(arg(args, "--current-version")?)?;
+            let available = offered
+                && contract::version(&release.tag_name)?
+                    > contract::version(arg(args, "--current-version")?)?;
             protocol::emit(
                 if available { "available" } else { "up_to_date" },
                 id,
@@ -412,8 +440,7 @@ fn run(command: &str, args: &HashMap<String, String>, id: &str) -> Result<()> {
             let flag = cancellable(id);
             let request: core::models::ModelRequest =
                 serde_json::from_slice(&fs::read(arg(args, "--model-file")?)?)?;
-            // 模型只放在主程序旁的 models/，不接受调用方给的目录。
-            let models_root = core::safe_join(executable.parent().unwrap(), "models")?;
+            let models_root = models_root(&executable)?;
             let staging = runtime()?.block_on(core::models::download(
                 &request,
                 &models_root,

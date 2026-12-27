@@ -1,4 +1,5 @@
 #pragma once
+#include "core/permissions.h"
 #include "core/startup_task.h"
 #include "app/welcome/base_page.h"
 #include <functional>
@@ -133,6 +134,30 @@ private:
     QLineEdit *settings_edit_ = nullptr;
     QPushButton *browse_btn_ = nullptr;
     QPushButton *change_btn_ = nullptr;
+};
+
+// The permission capturing needs, on macOS; it can be left for the first capture.
+class PermissionPage : public BasePage {
+    Q_OBJECT
+public:
+    explicit PermissionPage(QWidget *parent = nullptr);
+    void retranslate() override;
+    void show_reopen_failed();
+signals:
+    void reopen_requested();
+protected:
+    IllustrationArea *create_illustration() override;
+    void build_controls(QVBoxLayout *layout) override;
+private:
+    void show_state();
+    struct Row {
+        permissions::Kind kind;
+        QLabel *name, *state;
+        QPushButton *open;
+    };
+    std::vector<Row> rows_;
+    QLabel *note_lbl_ = nullptr;
+    QPushButton *reopen_btn_ = nullptr;
 };
 
 // The last page: startup options and the desktop shortcut.

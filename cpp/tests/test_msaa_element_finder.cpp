@@ -21,6 +21,7 @@
 #include <QTest>
 #include "capture/capture_service.h"
 #include "canvas/selection_model.h"
+#include "core/constants.h"
 #include "settings/tool_settings.h"
 #include "app/screenshot_window.h"
 #include <iostream>
@@ -216,6 +217,23 @@ private slots:
         }
     }
 #endif
+    void levelsAreClippedByScrollAreasAndWindowsOnly() {
+        // A document taller than its scroll area, a row hanging out of a plain group, the window.
+        const std::vector<ElementFrame> frames{{{20, 40, 120, 60}}, {{10, 0, 300, 900}}, {{10, 30, 300, 200}, true},
+                                               {{0, 45, 310, 210}}, {{0, 0, 320, 220}, true}};
+        QCOMPARE(rects(element_levels(frames, 50, 50)),
+                 (QJsonArray{QJsonArray{20, 40, 120, 60}, QJsonArray{10, 30, 300, 200}, QJsonArray{0, 45, 310, 210}, QJsonArray{0, 0, 320, 220}}));
+        // Levels that do not hold the point are left out, equal ones are listed once.
+        QCOMPARE(rects(element_levels(frames, 50, 35)), (QJsonArray{QJsonArray{10, 30, 300, 200}, QJsonArray{0, 0, 320, 220}}));
+        QVERIFY(element_levels(frames, 400, 50).empty());
+    }
+    void aSurfaceBiggerThanItsWindowBelongsToOneBehind() {
+        const std::array<int, 4> menu{100, 50, 300, 250};
+        QVERIFY(element_in_window(menu, menu));
+        QVERIFY(element_in_window(menu, {99, 49, 301, 252}));
+        QVERIFY(element_in_window(menu, {120, 60, 280, 200}));
+        QVERIFY(!element_in_window(menu, {0, 0, 800, 600}));
+    }
     void staleInflightResultCannotReplaceNewPoint() {
         MSAAElementFinder finder(nullptr, [](quintptr, int x, int, bool) {
             std::this_thread::sleep_for(std::chrono::milliseconds(x == 20 ? 35 : 1));
@@ -252,6 +270,8 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(selection(view), QRectF(80, 10, 40, 50), 1000);
         // 140 is still being answered when the pointer reaches 150; its control covers 150.
         hover(view, QPointF(140, 30));
+        // A slow start of the lookup thread would drop 140 as out of date.
+        if (ON_MAC) QTest::qWait(30);
         hover(view, QPointF(150, 30));
         QTRY_COMPARE_WITH_TIMEOUT(selection(view), QRectF(120, 10, 40, 50), 1000);
         QTRY_COMPARE_WITH_TIMEOUT(selection(view), QRectF(130, 10, 40, 50), 3000);
@@ -316,10 +336,13 @@ private slots:
         std::vector<QRectF> applied;
         SmartSelectionAnimator animator([&](const QRectF &rect) { applied.push_back(rect); });
         const QRectF a(0, 0, 100, 100), b(200, 0, 100, 100), c(400, 0, 100, 100);
+        QElapsedTimer since_start;
+        since_start.start();
         animator.animate_to(a, b);
         QVERIFY(animator.is_running());
         // Blocking sleeps let time pass without ticks: only the clock decides.
         QTest::qSleep(SmartSelectionAnimator::DURATION_MS * 3 / 4);
+        if (since_start.elapsed() >= SmartSelectionAnimator::DURATION_MS) QSKIP("the machine slept past the deadline");
         animator.animate_to(QRectF(150, 0, 100, 100), c);
         QVERIFY(animator.is_running());
         QCOMPARE(animator.target(), c);

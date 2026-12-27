@@ -2,6 +2,7 @@
 #include "core/background_tasks.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
+#include "ocr/dylib_version.h"
 #include "ocr/ocr_bands.h"
 #include "ocr/ocr_line_geometry.h"
 #include "ocr/ppocr_models.h"
@@ -10,6 +11,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
 #include <QPointer>
 #include <QTimer>
@@ -87,7 +89,8 @@ std::atomic_int &oneocr_override() {
     return available;
 }
 
-// A loaded engine works from its own copy of the files, so it is not looked up again.
+// A loaded engine works from its own copy of the files, so it is not looked up again. Off Windows
+// there is no Snipping Tool and the lookup finds nothing.
 bool oneocr_available(bool loaded) {
     const int available = oneocr_override().load();
     return available < 0 ? loaded || snipping_tool().has_value() : available != 0;
@@ -96,8 +99,8 @@ bool oneocr_available(bool loaded) {
 // The ort used by the reference's ppocr_rust needs ONNX Runtime 1.24 or later (API version 24).
 constexpr int ORT_MIN_MINOR = 24;
 
-// Read from the version resource without loading the library: loading an unsupported build can
-// hang instead of failing.
+// Read from the version resource (macOS: the library's own version number) without loading the
+// library: loading an unsupported build can hang instead of failing.
 bool runtime_supported(const QString &path) {
 #ifdef Q_OS_WIN
     const auto file = QDir::toNativeSeparators(path).toStdWString();
@@ -111,21 +114,22 @@ bool runtime_supported(const QString &path) {
         return false;
     return HIWORD(info->dwFileVersionMS) == 1 && LOWORD(info->dwFileVersionMS) >= ORT_MIN_MINOR;
 #else
-    // Other libraries carry no version that can be read this way.
-    Q_UNUSED(path);
-    return false;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return false;
+    const auto version = arm64_dylib_version(file);
+    return version && (*version >> 16) == 1 && ((*version >> 8) & 0xff) >= ORT_MIN_MINOR;
 #endif
 }
 
-// models/onnxruntime.dll is usable. Checked on each call: a download can add it while running.
+// An ONNX Runtime is usable. Checked on each call: a download can add it while running.
 bool runtime_ready() { return !ppocr_models::supported_runtime_path().isEmpty(); }
 
 PpocrFiles files_of(const QJsonObject &model) { return {model.value("det").toString(), model.value("rec").toString(), model.value("dict").toString()}; }
 
-QString configured_preference() { return get_tool_settings_manager()->get_ocr_engine(); }
+QString configured_preference() { return platform_ocr_preference(get_tool_settings_manager()->get_ocr_engine()); }
 }
 
-// One PP-OCR engine holding det and rec models; the first one loads models/onnxruntime.dll.
+// One PP-OCR engine holding det and rec models; the first one loads ONNX Runtime.
 class PpocrEngine {
 public:
     explicit PpocrEngine(const PpocrFiles &files) {
@@ -174,6 +178,13 @@ QString get_ppocr_status() {
 }
 
 bool ppocr_runtime_supported(const QString &dll) { return runtime_supported(dll); }
+
+QString platform_ocr_preference(const QString &preference) {
+#ifndef Q_OS_WIN
+    if (preference == OCRManager::ENGINE_ONEOCR) return OCRManager::ENGINE_AUTO;
+#endif
+    return preference;
+}
 
 void set_oneocr_available_for_test(std::optional<bool> available) { oneocr_override() = available ? int(*available) : -1; }
 
@@ -312,7 +323,8 @@ void OCRManager::set_last_error(const QString &error) {
     last_error_ = error;
 }
 
-bool OCRManager::set_engine(const QString &engine_type) {
+bool OCRManager::set_engine(const QString &requested) {
+    const QString engine_type = platform_ocr_preference(requested);
     if (!ENGINE_PREFERENCES.contains(engine_type)) {
         ocr_log(T("不支持的引擎类型: {engine_type}", {{"engine_type", engine_type}}), "ERROR");
         return false;

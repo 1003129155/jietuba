@@ -1,5 +1,6 @@
 #include "core/i18n.h"
 #include "core/ui_scale.h"
+#include "ui/key_chip.h"
 #include "settings/tool_settings.h"
 #include "ui/fluent_lite/inputs.h"
 #include "app/settings_ui/mouse_binding_editor.h"
@@ -19,7 +20,7 @@ QString page_hint() { return welcome_tr("截图、钉图和剪贴板窗口里的
 
 using namespace welcome_demo;
 
-// Win + left drag over a window, then the region floats as a pinned image.
+// The default modifiers + left drag over a window, then the region floats as a pinned image.
 class GestureDemo : public LoopingDemo {
 public:
     static constexpr int DURATION_MS = 5600;
@@ -84,13 +85,18 @@ protected:
         draw_keys(p, theme, QRectF(screen.x(), screen.bottom() + 14, screen.width(), keys_h), key_held, dragging);
     }
 private:
-    // The Win key cap and a mouse with its left button, lit while held.
+    // The modifier key cap and a mouse with its left button, lit while held.
     static void draw_keys(QPainter &p, const WelcomeTheme &theme, const QRectF &band, bool key_held, bool left_held) {
         const double mouse_w = 20, plus_w = 22;
-        const double key_w = keycap_width(p, "Win", band.height()) + 10;
+#ifdef Q_OS_MACOS
+        const QString held = format_shortcut_text("alt+win");
+#else
+        const QString held = "Win";
+#endif
+        const double key_w = keycap_width(p, held, band.height()) + 10;
         const double x = band.center().x() - (key_w + plus_w + mouse_w) / 2;
         const QRectF key(x, band.y(), key_w, band.height());
-        draw_keycap(p, theme, key, "Win", key_held);
+        draw_keycap(p, theme, key, held, key_held);
         p.setFont(pixel_font(13));
         p.setPen(QColor(theme.demo.text_soft));
         p.drawText(QRectF(key.right(), band.y(), plus_w, band.height()), Qt::AlignCenter, "+");

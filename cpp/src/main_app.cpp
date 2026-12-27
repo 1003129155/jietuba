@@ -13,12 +13,15 @@
 #include "pin/pin_manager.h"
 #include "pin/pin_session.h"
 #include "app/auto_update.h"
-#include "app/capture_permission.h"
+#include "app/permission_guide.h"
 #include "core/constants.h"
 #include "core/crash_handler.h"
 #include "core/elevation.h"
 #include "core/explorer_menu.h"
 #include "core/instance_inbox.h"
+#ifndef Q_OS_WIN
+#include "core/mac_system.h"
+#endif
 #include "core/package_identity.h"
 #include "core/pin_request_queue.h"
 #include "core/game_mode_monitor.h"
@@ -63,6 +66,7 @@
 #include <QFile>
 #include <QGuiApplication>
 #include <QStandardPaths>
+#include <QSvgRenderer>
 #include <thread>
 #include <QMenu>
 #include <QPainter>
@@ -149,6 +153,27 @@ QIcon create_app_icon() {
     return create_fallback_app_icon();
 }
 
+#ifndef Q_OS_WIN
+namespace {
+// A template image: macOS draws it in the colour that suits the menu bar.
+QIcon create_menu_bar_icon() {
+    QSvgRenderer svg(QStringLiteral(":/macos/menubar.svg"));
+    if (!svg.isValid()) return create_app_icon();
+    QIcon icon;
+    for (const int side : {18, 36}) {
+        QPixmap pixmap(side, side);
+        pixmap.fill(Qt::transparent);
+        QPainter painter(&pixmap);
+        svg.render(&painter);
+        painter.end();
+        icon.addPixmap(pixmap);
+    }
+    icon.setIsMask(true);
+    return icon;
+}
+}
+#endif
+
 MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(argc, argv)) {
     restore_environment();
     app->setQuitOnLastWindowClosed(false);
@@ -166,6 +191,9 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     ui_theme_manager = get_ui_theme()->init(config_manager, app.get());
     connect(ui_theme_manager, &UIThemeManager::theme_changed, this, &MainApp::on_ui_theme_changed);
     motion::install_popup_fade(*app);
+    install_permission_guide([self = QPointer<MainApp>(this)] {
+        if (self) self->quit_app();
+    });
 
     setup_logger(config_manager);
     data_folder::write_deferred_log();
@@ -199,7 +227,12 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     // Windows without an icon of their own use it in the title bar and on the taskbar. Without it
     // Qt looks for an icon named IDI_ICON1 in the exe, which only has icon 1, and shows the
     // generic Windows one.
+#ifdef Q_OS_WIN
     app->setWindowIcon(create_app_icon());
+#else
+    // Also the Dock and alert picture, so it is the tiled icon of the bundle.
+    app->setWindowIcon(QIcon(QStringLiteral(":/macos/appicon.svg")));
+#endif
 
     // Qt's automatic high-DPI scaling is off. Before the welcome wizard first runs, both
     // UI scales get a start value from Windows' display scaling; existing values stay.
@@ -268,6 +301,17 @@ MainApp::MainApp(int &argc, char **argv) : app(std::make_unique<QApplication>(ar
     connect(this, &MainApp::clipboard_item_received, smart_translation_controller,
             [this](const clipboard::ClipboardItem &item) { smart_translation_controller->on_clipboard_item(item.content_type, item.content); });
 
+#ifndef Q_OS_WIN
+    // Finder and "open" hand files and a second launch to the running application instead of starting another.
+    mac::watch_open_requests(
+        this, [this](const QString &file) { run_request({new_request_id(), PinFiles{{file}}}); },
+        [this] {
+            // A capture or a dialog in progress keeps the front.
+            if ((screenshot_window && screenshot_window->session_active()) || activate_blocking_modal()) return;
+            open_settings();
+        });
+#endif
+
     // Start-up: OCR engine choice -> clipboard -> hotkeys and tray, then preloading of
     // capture -> toolbar -> OCR -> settings, then the main UI.
     preloader_ = std::make_unique<PreloadManager>(this);
@@ -314,6 +358,7 @@ bool MainApp::capture_busy() const {
 }
 
 void MainApp::on_about_to_quit() {
+    quitting_ = true;
     if (pin_session_) pin_session_->finish();
     delete screenshot_countdown_.data();
     pending_capture_.reset();
@@ -480,7 +525,11 @@ void MainApp::setup_tray() {
     if (tray_icon) return;
     if (!QSystemTrayIcon::isSystemTrayAvailable()) show_error_dialog(nullptr, tr_text("Error"), tr_text("System tray not available"));
     tray_icon = new QSystemTrayIcon(this);
+#ifdef Q_OS_WIN
     tray_icon->setIcon(create_app_icon());
+#else
+    tray_icon->setIcon(create_menu_bar_icon());
+#endif
     tray_icon->setToolTip(tray_tooltip());
     tray_icon->setContextMenu(create_tray_menu(this));
     connect(tray_icon, &QSystemTrayIcon::activated, this, &MainApp::on_tray_activated);
@@ -524,11 +573,14 @@ void MainApp::notify_update_ready(const ReleaseInfo &release) {
         QTimer::singleShot(30000, this, [this, release] { notify_update_ready(release); });
         return;
     }
-    show_tray_line(tr_text("Version %1 downloaded, installs at the next start").replace("%1", version_text(release.tag_name)),
+    const QString text = release.asset_name.isEmpty() ? tr_text("Version %1 is available") : tr_text("Version %1 downloaded, installs at the next start");
+    show_tray_line(QString(text).replace("%1", version_text(release.tag_name)),
                    [this, release] { update_controller->present(release); });
 }
 
 void MainApp::on_tray_activated(QSystemTrayIcon::ActivationReason reason) {
+    // A click on a menu bar icon opens its menu and runs nothing else.
+    if (ON_MAC) return;
     const auto &defaults = config_manager->app_defaults();
     if (reason == QSystemTrayIcon::Trigger)
         run_tray_click(this, config_manager->get_tray_click_action(), defaults.value("tray_click_action").toString());
@@ -538,11 +590,15 @@ void MainApp::on_tray_activated(QSystemTrayIcon::ActivationReason reason) {
 
 QString MainApp::tray_tooltip() const {
     // The tip names the click only while the click takes a screenshot.
-    return config_manager->get_tray_click_action() == "screenshot" ? tr_text("jietuba - Click to screenshot") : tr_text("jietuba");
+    return !ON_MAC && config_manager->get_tray_click_action() == "screenshot" ? tr_text("jietuba - Click to screenshot") : tr_text("jietuba");
 }
 
 bool MainApp::activate_blocking_modal() {
     auto *modal = blocking_modal();
+    // On macOS the wizard blocks no window (see WelcomeWizard), yet the program is still being set up.
+    if (ON_MAC && !modal)
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (widget->isVisible() && qobject_cast<WelcomeWizard *>(widget)) modal = widget;
     if (!modal) return false;
     log_debug(T("检测到模态窗口 {modal_type}，忽略截图触发", {{"modal_type", QString::fromLatin1(modal->metaObject()->className()).section("::", -1)}}), "MainApp");
     modal->raise();
@@ -605,7 +661,7 @@ void MainApp::request_screenshot(const CaptureRequest &request) {
     if (screenshot_window) {
         if (auto *leftover = blocking_modal(screenshot_window)) leftover->close();
     }
-    if (!check_capture_permission()) return;
+    if (!permissions::ensure(permissions::Kind::ScreenRecording)) return;
     // The annotation's drawings are captured; its hit layer and its focus are not.
     if (screen_annotation) screen_annotation->prepare_for_capture();
     // An open clipboard window is captured like any window. Once the capture takes the focus it hides
@@ -662,7 +718,7 @@ void MainApp::capture_and_prepare_window() {
 
 void MainApp::capture_full_screen() {
     // Only "edit" opens a capture window; the rest bring no window of this program over a game.
-    if (pending_capture_ || !check_capture_permission()) return;
+    if (pending_capture_ || !permissions::ensure(permissions::Kind::ScreenRecording)) return;
     static const QStringList actions{"copy", "copy_only", "quick_save", "copy_save", "pin", "edit"};
     QString action = config_manager->get_fullscreen_capture_action();
     if (!actions.contains(action)) action = "copy";
@@ -763,6 +819,7 @@ void MainApp::on_wizard_requested() {
     } catch (const std::exception &e) {
         log_exception(e, T("向导启动失败"));
     }
+    if (quitting_) return;
     sync_game_mode_monitor();
     update_hotkey();
     log_info(T("向导完成，热键已恢复"), "MainApp");
@@ -904,7 +961,8 @@ void MainApp::open_clipboard_window() {
         // Not WindowActive: activating before show would hide the previous foreground window (the paste target) from showEvent.
         clipboard_window->setWindowState(clipboard_window->windowState() & ~Qt::WindowMinimized);
         clipboard_window->show();
-        clipboard_window->raise();
+        // QWidget::raise() would bring the program forward on macOS.
+        raise_in_place(*clipboard_window);
         if (!clipboard_window->shows_without_focus()) clipboard_window->activateWindow();
         log_debug(T("剪切板窗口已打开"), "Clipboard");
     } catch (const std::exception &e) {

@@ -477,6 +477,19 @@ private slots:
         QVERIFY(manager_->on_wm_hotkey(hotkey_id_of("ctrl+alt+shift+f9")));
         QCOMPARE(fired, 1);
     }
+    void macKeyboardsRedoWithShiftAndDeleteWithBackspace() {
+        const KeyBinding redo{Qt::Key_Y, Qt::ControlModifier}, del{Qt::Key_Delete, Qt::NoModifier};
+        const auto command_shift = Qt::ControlModifier | Qt::ShiftModifier;
+        QVERIFY(is_mac_alternative_key("inapp_redo", Qt::Key_Z, command_shift, redo));
+        QVERIFY(is_mac_alternative_key("inapp_delete", Qt::Key_Backspace, Qt::NoModifier, del));
+        // Undo keeps its own keys, and neither stands in for a binding the user changed.
+        QVERIFY(!is_mac_alternative_key("inapp_redo", Qt::Key_Z, Qt::ControlModifier, redo));
+        QVERIFY(!is_mac_alternative_key("inapp_undo", Qt::Key_Z, command_shift, {Qt::Key_Z, Qt::ControlModifier}));
+        QVERIFY(!is_mac_alternative_key("inapp_redo", Qt::Key_Z, command_shift, {Qt::Key_R, Qt::ControlModifier}));
+        QVERIFY(!is_mac_alternative_key("inapp_delete", Qt::Key_Backspace, Qt::NoModifier, {Qt::Key_X, Qt::NoModifier}));
+        QVERIFY(!is_mac_alternative_key("inapp_delete", Qt::Key_Backspace, Qt::ControlModifier, del));
+    }
+
     void bindingsMatchKeysAndTheMiddleButton() {
         QHash<QString, KeyBinding> keys{{"undo", KeyBinding{Qt::Key_Z, Qt::ControlModifier}}};
         QHash<QString, MouseBinding> mouse{{"pin", MouseBinding{Qt::MiddleButton, Qt::ShiftModifier}}};

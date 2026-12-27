@@ -30,6 +30,7 @@ constexpr int MAX_TYPED_CHARACTERS = 24;
 // The scenes one after the other; fits tells whether plates have room beside each other.
 std::vector<KeyScene> key_scenes(const std::vector<KeyStroke> &strokes, const std::function<bool(const std::vector<KeyPlate> &plates)> &fits);
 
-// Drawn in the middle of a picture of this size, near its bottom or top edge.
-PictureMarks key_effects(const std::vector<KeyStroke> &strokes, const QSize &picture, bool at_top);
+// Drawn in the middle of a picture of this size, near its bottom or top edge. density: how many of its pixels there are to
+// one on the screen.
+PictureMarks key_effects(const std::vector<KeyStroke> &strokes, const QSize &picture, bool at_top, double density = 1);
 }

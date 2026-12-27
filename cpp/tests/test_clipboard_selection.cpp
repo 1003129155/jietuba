@@ -260,7 +260,8 @@ private slots:
         rows.key(Qt::Key_Down, Qt::ShiftModifier);
         rows.key(Qt::Key_Down, Qt::ShiftModifier);
         QCOMPARE(rows.selection->marked_ids(), (QList<qint64>{11, 12, 13}));
-        rows.key(Qt::Key_Up, Qt::ShiftModifier);
+        // The arrows come with the keypad mark on macOS.
+        rows.key(Qt::Key_Up, Qt::ShiftModifier | Qt::KeypadModifier);
         QCOMPARE(rows.selection->marked_ids(), (QList<qint64>{11, 12}));
         // A plain arrow moves the cursor only; the next range starts there.
         rows.key(Qt::Key_Down);

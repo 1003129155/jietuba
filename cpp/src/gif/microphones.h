@@ -7,7 +7,7 @@ class QObject;
 
 // The microphones an MP4 can be recorded with. Ids are those of RecordingOptions::microphone.
 namespace jietuba {
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
 constexpr bool MICROPHONE_SUPPORTED = true;
 #else
 constexpr bool MICROPHONE_SUPPORTED = false;
@@ -18,10 +18,10 @@ struct Microphone {
     QString name;
 };
 
-// The connected ones; none when Windows cannot list them.
+// The connected ones; none when the system cannot list them.
 std::vector<Microphone> connected_microphones();
 
-// Opens one and closes it again in the background, which is when Windows asks for permission. A failure reaches
+// Opens one and closes it again in the background, which is when the system asks for permission. A failure reaches
 // failed on context's thread, unless context is gone by then.
 void probe_microphone(const Microphone &microphone, QObject *context, std::function<void(const QString &code, const QString &message)> failed);
 }

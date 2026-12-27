@@ -7,6 +7,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(Q_OS_MACOS)
+#include "capture/mac_screen.h"
 #endif
 
 namespace jietuba {
@@ -49,6 +51,9 @@ DisplayChangeWatcher::DisplayChangeWatcher(std::function<void()> on_change, QObj
     });
     connect(qGuiApp, &QGuiApplication::screenRemoved, this, changed);
     connect(qGuiApp, &QGuiApplication::primaryScreenChanged, this, changed);
+#ifdef Q_OS_MACOS
+    wake_watch_ = mac::watch_screens_woke(changed);
+#endif
 #endif
 }
 
@@ -57,6 +62,7 @@ DisplayChangeWatcher::~DisplayChangeWatcher() { close(); }
 void DisplayChangeWatcher::close() {
     if (filter_ && QCoreApplication::instance()) QCoreApplication::instance()->removeNativeEventFilter(filter_.get());
 #ifndef Q_OS_WIN
+    wake_watch_.reset();
     if (qGuiApp) {
         qGuiApp->disconnect(this);
         for (auto *screen : QGuiApplication::screens()) screen->disconnect(this);

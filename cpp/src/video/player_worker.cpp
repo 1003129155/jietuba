@@ -1,6 +1,4 @@
 #include "video/player_worker.h"
-#include <QtGlobal>
-#ifdef Q_OS_WIN
 #include "core/native.h"
 #include "video/worker_pipe.h"
 #include <QJsonArray>
@@ -9,9 +7,13 @@
 #include <atomic>
 #include <future>
 #include <memory>
+#ifndef Q_OS_WIN
+#include "video/mac_exporter.h"
+#endif
 
 namespace jietuba::video {
 namespace {
+#ifdef Q_OS_WIN
 // Runs a native call that reports events to output, and throws its failure as a WorkerError.
 void report_events(Pipe output, const std::function<bool(JbVideoEventCallback, void *, char *, size_t, char *, size_t)> &call) {
     char code[64] = {};
@@ -45,9 +47,29 @@ void play(const std::string &path, Pipe input, Pipe output) {
     report_events(output, [&](auto... report) { return jb_video_player_run(player.get(), path.c_str(), report...); });
 }
 
-using ExportHandle = std::unique_ptr<JbVideoExport, decltype(&jb_video_export_free)>;
+class Exporter {
+public:
+    explicit Exporter(const JbVideoExportTask &task) : task_(jb_video_export_new(&task), jb_video_export_free) {
+        if (!task_) throw WorkerError("arguments", "The export task is not valid");
+    }
+    void cancel() { jb_video_export_cancel(task_.get()); }
+    void run(Pipe output) {
+        report_events(output, [this](auto... report) { return jb_video_export_run(task_.get(), report...); });
+    }
+private:
+    const std::unique_ptr<JbVideoExport, decltype(&jb_video_export_free)> task_;
+};
+#else
+class Exporter : public MacExporter {
+public:
+    using MacExporter::MacExporter;
+    void run(Pipe output) {
+        MacExporter::run([output](const char *name, const QByteArray &json) { emit_event(output, name, json); });
+    }
+};
+#endif
 
-ExportHandle export_task(const QByteArray &line) {
+std::unique_ptr<Exporter> export_task(const QByteArray &line) {
     const auto task = QJsonDocument::fromJson(line).object();
     std::vector<QByteArray> pixels;
     std::vector<JbVideoImage> images;
@@ -66,17 +88,15 @@ ExportHandle export_task(const QByteArray &line) {
                                    task.value("rate").toDouble(1), static_cast<uint32_t>(task.value("fps").toInt()),
                                    static_cast<uint32_t>(task.value("bitrate").toInt()), task.value("audio").toBool(), task.value("hardware").toBool(),
                                    images.data(), images.size(), marks.data(), marks.size()};
-    ExportHandle handle(jb_video_export_new(&native), jb_video_export_free);
-    if (!handle) throw WorkerError("arguments", "The export task is not valid");
-    return handle;
+    return std::make_unique<Exporter>(native);
 }
 
 void run_export(Pipe input, Pipe output) {
     std::promise<QByteArray> first;
     // Shared with the reader, which may see the end of the input before the task is made.
-    std::atomic<JbVideoExport *> running = nullptr;
+    std::atomic<Exporter *> running = nullptr;
     std::atomic_bool ended = false, taken = false;
-    ExportHandle task(nullptr, jb_video_export_free);
+    std::unique_ptr<Exporter> task;
     const LineReader reader(
         input,
         [&](const QByteArray &line) {
@@ -85,12 +105,12 @@ void run_export(Pipe input, Pipe output) {
         [&] {
             ended = true;
             if (!taken.exchange(true)) first.set_value({});
-            if (auto *handle = running.load()) jb_video_export_cancel(handle);
+            if (auto *exporter = running.load()) exporter->cancel();
         });
     task = export_task(first.get_future().get());
     running = task.get();
-    if (ended) jb_video_export_cancel(task.get());
-    report_events(output, [&](auto... report) { return jb_video_export_run(task.get(), report...); });
+    if (ended) task->cancel();
+    task->run(output);
 }
 }
 
@@ -98,11 +118,12 @@ int player_main(const std::vector<std::string> &args) {
     return with_standard_pipes([&args](Pipe input, Pipe output) {
         return report_failure(output, [&] {
             prepare_process();
-            if (args.size() == 2 && args[0] == "play") play(args[1], input, output);
-            else if (args.size() == 1 && args[0] == "export") run_export(input, output);
-            else throw WorkerError("arguments", "Expected: play <file> or export");
+#ifdef Q_OS_WIN
+            if (args.size() == 2 && args[0] == "play") return play(args[1], input, output);
+#endif
+            if (args.size() == 1 && args[0] == "export") return run_export(input, output);
+            throw WorkerError("arguments", "Expected: play <file> or export");
         });
     });
 }
 }
-#endif

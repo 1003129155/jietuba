@@ -115,7 +115,7 @@ endif()
 file(GLOB_RECURSE JIETUBA_NATIVE_INPUTS CONFIGURE_DEPENDS
     native/src/*.rs native/Cargo.toml native/Cargo.lock native/*/src/*.rs native/*/Cargo.toml)
 # Crate by crate: a glob over the whole of rust_libs would also walk its target directory.
-foreach(crate longstitch gifrecorder video_recorder screen_source hdrcapture ppocr_rust pyclipboard smart_erase)
+foreach(crate longstitch gifrecorder video_recorder sound_mixer screen_source hdrcapture ppocr_rust pyclipboard smart_erase)
     file(GLOB_RECURSE crate_inputs CONFIGURE_DEPENDS
         ${JIETUBA_RUST_LIBS}/${crate}/src/*.rs ${JIETUBA_RUST_LIBS}/${crate}/*.toml ${JIETUBA_RUST_LIBS}/${crate}/build.rs)
     list(APPEND JIETUBA_NATIVE_INPUTS ${crate_inputs})
@@ -150,7 +150,9 @@ if(WIN32)
 elseif(APPLE)
     target_link_libraries(jietuba_lib PUBLIC "-framework AppKit" "-framework CoreGraphics" "-framework Foundation" "-framework CoreFoundation"
         "-framework ScreenCaptureKit" "-framework Carbon" "-framework ApplicationServices" "-framework AVFoundation"
-        "-framework CoreMedia" "-framework CoreVideo" "-framework VideoToolbox" iconv objc)
+        "-framework AudioToolbox" "-framework CoreAudio"
+        "-framework CoreMedia" "-framework CoreVideo" "-framework VideoToolbox" "-framework IOKit"
+        "-framework ServiceManagement" "-framework UniformTypeIdentifiers" iconv objc)
 endif()
 if(MSVC)
     # C4828: rcc writes non-ASCII resource names into comments of generated sources.
@@ -206,6 +208,11 @@ elseif(JIETUBA_LITE_EXE)
 else()
     set(JIETUBA_EXE_NAME jietuba_cpp CACHE INTERNAL "")
 endif()
+# scripts/package_macos.sh: the released bundle and its program are named jietuba.
+option(JIETUBA_MAC_PACKAGE "Name the macOS bundle and program jietuba" OFF)
+if(APPLE AND JIETUBA_MAC_PACKAGE)
+    set(JIETUBA_EXE_NAME jietuba CACHE INTERNAL "")
+endif()
 # The exe icon and the version resource; SignPath checks the product name and version.
 # The icon is the repository's app.ico, copied next to the generated rc and qrc that embed it.
 configure_file(${JIETUBA_REPO_ROOT}/app.ico ${CMAKE_BINARY_DIR}/generated/app.ico COPYONLY)
@@ -220,6 +227,17 @@ endif()
 qt_add_executable(jietuba_cpp WIN32 MACOSX_BUNDLE src/main.cpp ${JIETUBA_ICON_QRC} ${JIETUBA_APP_RC})
 if(APPLE)
     set_target_properties(jietuba_cpp PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/resources/Info.plist.in)
+    # The bundle's icon and the localized permission texts; scripts/package_macos.sh adds the rest.
+    target_sources(jietuba_cpp PRIVATE resources/macos/AppIcon.icns)
+    set_source_files_properties(resources/macos/AppIcon.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    foreach(language en zh-Hans zh-Hant ja ko ru)
+        set(strings resources/macos/${language}.lproj/InfoPlist.strings)
+        target_sources(jietuba_cpp PRIVATE ${strings})
+        set_source_files_properties(${strings} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/${language}.lproj)
+    endforeach()
+    # The Dock and menu bar pictures (main_app.cpp).
+    qt_add_resources(jietuba_lib "jietuba_mac_resources" PREFIX "/" BASE resources
+        FILES resources/macos/appicon.svg resources/macos/menubar.svg)
 endif()
 # The identity in the manifest Qt generates for the exe.
 set_target_properties(jietuba_cpp PROPERTIES AUTORCC ON OUTPUT_NAME ${JIETUBA_EXE_NAME} QT_WINDOWS_APP_PROJECT_IDENTIFIER jietuba)
@@ -231,7 +249,26 @@ add_dependencies(jietuba_cpp jietuba_native)
 # One-click updates need the updater helper from rust_libs inside the exe, copied out to run (see
 # core/updater_process). build.ps1 turns it on for the single-file lite build only.
 option(JIETUBA_UPDATES "Bundle the updater helper and offer one-click updates" OFF)
-if(JIETUBA_UPDATES)
+if(JIETUBA_UPDATES AND APPLE)
+    # The bundle carries the helper in Contents/Helpers, where it runs from (see core/updater_process).
+    set(JIETUBA_UPDATER_EXE ${CMAKE_BINARY_DIR}/updater/release/jietuba_updater)
+    file(GLOB_RECURSE JIETUBA_UPDATER_INPUTS CONFIGURE_DEPENDS
+        ${JIETUBA_RUST_LIBS}/updater/src/* ${JIETUBA_RUST_LIBS}/updater/Cargo.toml ${JIETUBA_RUST_LIBS}/updater/build.rs)
+    add_custom_command(OUTPUT ${JIETUBA_UPDATER_EXE}
+        COMMAND ${JIETUBA_CARGO} build --release --locked -p jietuba-updater
+            --manifest-path ${JIETUBA_RUST_LIBS}/Cargo.toml --target-dir ${CMAKE_BINARY_DIR}/updater
+        DEPENDS ${JIETUBA_UPDATER_INPUTS} ${JIETUBA_RUST_LIBS}/Cargo.lock
+        COMMENT "Building the updater helper"
+        VERBATIM)
+    add_custom_target(jietuba_updater_helper DEPENDS ${JIETUBA_UPDATER_EXE})
+    add_dependencies(jietuba_cpp jietuba_updater_helper)
+    # A changed helper relinks the program, which copies it in again.
+    set_property(TARGET jietuba_cpp APPEND PROPERTY LINK_DEPENDS ${JIETUBA_UPDATER_EXE})
+    add_custom_command(TARGET jietuba_cpp POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_CONTENT_DIR:jietuba_cpp>/Helpers
+        COMMAND ${CMAKE_COMMAND} -E copy ${JIETUBA_UPDATER_EXE} $<TARGET_BUNDLE_CONTENT_DIR:jietuba_cpp>/Helpers/jietuba_updater
+        VERBATIM)
+elseif(JIETUBA_UPDATES)
     set(JIETUBA_UPDATER_TARGET_DIR ${CMAKE_BINARY_DIR}/updater)
     set(JIETUBA_UPDATER_EXE ${JIETUBA_UPDATER_TARGET_DIR}/updater/jietuba_updater.exe)
     if(JIETUBA_NATIVE_CARGO_TARGET)
@@ -348,11 +385,35 @@ if(BUILD_TESTING)
     target_link_libraries(jietuba_key_display_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME key_display COMMAND jietuba_key_display_tests -o ${JIETUBA_TEST_REPORTS}/key_display.txt,txt)
     set_tests_properties(key_display PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # The recording toolbar without recording anything; no microphone is opened.
+    qt_add_executable(jietuba_record_toolbar_tests tests/test_record_toolbar.cpp)
+    target_link_libraries(jietuba_record_toolbar_tests PRIVATE jietuba_lib Qt6::Test)
+    add_test(NAME record_toolbar COMMAND jietuba_record_toolbar_tests -o ${JIETUBA_TEST_REPORTS}/record_toolbar.txt,txt)
+    set_tests_properties(record_toolbar PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     # A video file stands in for the camera; the worker process that reads it is real.
     qt_add_executable(jietuba_camera_tests tests/test_camera.cpp)
     target_link_libraries(jietuba_camera_tests PRIVATE jietuba_lib Qt6::Test)
     target_compile_definitions(jietuba_camera_tests PRIVATE JIETUBA_APP_PATH="$<TARGET_FILE:jietuba_cpp>")
     add_dependencies(jietuba_camera_tests jietuba_cpp)
+    if(APPLE)
+        target_sources(jietuba_camera_tests PRIVATE tests/mac_test_video.mm)
+        set_source_files_properties(tests/mac_test_video.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+        # Shows windows, switches the keyboard layout and types.
+        qt_add_executable(jietuba_mac_desktop_tests tests/test_mac_desktop.mm tests/mac_test_video.mm)
+        set_source_files_properties(tests/test_mac_desktop.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+        target_link_libraries(jietuba_mac_desktop_tests PRIVATE jietuba_lib Qt6::Test)
+        target_compile_definitions(jietuba_mac_desktop_tests PRIVATE JIETUBA_APP_PATH="$<TARGET_FILE:jietuba_cpp>")
+        add_dependencies(jietuba_mac_desktop_tests jietuba_cpp)
+        add_test(NAME mac_desktop COMMAND jietuba_mac_desktop_tests -o ${JIETUBA_TEST_REPORTS}/mac_desktop.txt,txt)
+        add_test(NAME record_toolbar_desktop COMMAND jietuba_record_toolbar_tests -o ${JIETUBA_TEST_REPORTS}/record_toolbar_desktop.txt,txt -platform cocoa
+                 theVolumeLineFitsEveryLanguage theNoticeAboutAdministratorProgramsFitsEveryLanguage)
+        # The system's player needs the event loop of the real platform.
+        qt_add_executable(jietuba_video_playback_tests tests/test_video_playback.cpp tests/mac_test_video.mm)
+        target_link_libraries(jietuba_video_playback_tests PRIVATE jietuba_lib Qt6::Test)
+        target_compile_definitions(jietuba_video_playback_tests PRIVATE JIETUBA_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+        add_test(NAME video_playback COMMAND jietuba_video_playback_tests -o ${JIETUBA_TEST_REPORTS}/video_playback.txt,txt)
+        set_tests_properties(mac_desktop record_toolbar_desktop video_playback PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=cocoa" RUN_SERIAL ON)
+    endif()
     add_test(NAME camera COMMAND jietuba_camera_tests -o ${JIETUBA_TEST_REPORTS}/camera.txt,txt)
     set_tests_properties(camera PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     qt_add_executable(jietuba_stitch_tests tests/test_stitch.cpp)
@@ -418,13 +479,8 @@ if(BUILD_TESTING)
         add_dependencies(jietuba_gif_tests jietuba_cpp)
         add_test(NAME gif_recording_desktop COMMAND jietuba_gif_tests -o ${JIETUBA_TEST_REPORTS}/gif_recording_desktop.txt,txt -platform windows)
         set_tests_properties(gif_recording_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
-        # The recording toolbar without recording anything; no microphone is opened.
-        qt_add_executable(jietuba_record_toolbar_tests tests/test_record_toolbar.cpp)
-        target_link_libraries(jietuba_record_toolbar_tests PRIVATE jietuba_lib Qt6::Test)
-        add_test(NAME record_toolbar COMMAND jietuba_record_toolbar_tests -o ${JIETUBA_TEST_REPORTS}/record_toolbar.txt,txt)
-        set_tests_properties(record_toolbar PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
         add_test(NAME record_toolbar_desktop COMMAND jietuba_record_toolbar_tests -o ${JIETUBA_TEST_REPORTS}/record_toolbar_desktop.txt,txt -platform windows
-                 theVolumeLineFitsEveryLanguage)
+                 theVolumeLineFitsEveryLanguage theNoticeAboutAdministratorProgramsFitsEveryLanguage)
         set_tests_properties(record_toolbar_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
         # Playback and export of a recorded MP4 through the real worker process; only the
         # composed picture needs a desktop.
@@ -546,10 +602,13 @@ if(BUILD_TESTING)
     target_link_libraries(jietuba_clipboard_drag_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME clipboard_drag COMMAND jietuba_clipboard_drag_tests -o ${JIETUBA_TEST_REPORTS}/clipboard_drag.txt,txt)
     set_tests_properties(clipboard_drag PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-    qt_add_executable(jietuba_drag_out_tests tests/test_drag_out.cpp)
-    target_link_libraries(jietuba_drag_out_tests PRIVATE jietuba_lib Qt6::Test)
-    add_test(NAME drag_out COMMAND jietuba_drag_out_tests -o ${JIETUBA_TEST_REPORTS}/drag_out.txt,txt)
-    set_tests_properties(drag_out PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    if(WIN32)
+        # Drops go through the shell's drag and drop objects.
+        qt_add_executable(jietuba_drag_out_tests tests/test_drag_out.cpp)
+        target_link_libraries(jietuba_drag_out_tests PRIVATE jietuba_lib Qt6::Test)
+        add_test(NAME drag_out COMMAND jietuba_drag_out_tests -o ${JIETUBA_TEST_REPORTS}/drag_out.txt,txt)
+        set_tests_properties(drag_out PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endif()
     # The motion tests step animations by a fixed amount (fixed_animation_steps.h), a switch in a private
     # header.
     find_package(Qt6 QUIET COMPONENTS CorePrivate)
@@ -605,6 +664,15 @@ if(BUILD_TESTING)
     target_link_libraries(jietuba_screenshot_window_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME screenshot_window COMMAND jietuba_screenshot_window_tests -o ${JIETUBA_TEST_REPORTS}/screenshot_window.txt,txt)
     set_tests_properties(screenshot_window PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    qt_add_executable(jietuba_permission_guide_tests tests/test_permission_guide.cpp)
+    target_link_libraries(jietuba_permission_guide_tests PRIVATE jietuba_lib Qt6::Test)
+    add_test(NAME permission_guide COMMAND jietuba_permission_guide_tests -o ${JIETUBA_TEST_REPORTS}/permission_guide.txt,txt)
+    set_tests_properties(permission_guide PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    if(WIN32)
+        add_test(NAME permission_guide_desktop COMMAND jietuba_permission_guide_tests -o ${JIETUBA_TEST_REPORTS}/permission_guide_desktop.txt,txt -platform windows
+                 everyButtonFitsInEveryLanguage theWizardPageFitsInEveryLanguage)
+        set_tests_properties(permission_guide_desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
+    endif()
     qt_add_executable(jietuba_translation_ui_tests tests/test_translation_ui.cpp)
     target_link_libraries(jietuba_translation_ui_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME translation_ui COMMAND jietuba_translation_ui_tests -o ${JIETUBA_TEST_REPORTS}/translation_ui.txt,txt)
@@ -673,27 +741,31 @@ if(BUILD_TESTING)
     target_compile_definitions(jietuba_ocr_manager_tests PRIVATE JIETUBA_OCR_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
     add_test(NAME ocr_manager COMMAND jietuba_ocr_manager_tests -o ${JIETUBA_TEST_REPORTS}/ocr_manager.txt,txt)
     set_tests_properties(ocr_manager PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;JIETUBA_PPOCR_MODELS=${JIETUBA_PPOCR_MODELS}")
-    # Stand-in oneocr.dll files: the variants lack one export each (see tests/fake_oneocr.cpp).
-    foreach(variant IN ITEMS full legacy broken)
-        add_library(fake_oneocr_${variant} SHARED tests/fake_oneocr.cpp)
-        # The DLLs share one file name, so their import libraries and symbols get their own folders too.
-        set(fake_dir "${CMAKE_CURRENT_BINARY_DIR}/fake_oneocr/${variant}")
-        set_target_properties(fake_oneocr_${variant} PROPERTIES OUTPUT_NAME oneocr
-            RUNTIME_OUTPUT_DIRECTORY "${fake_dir}" ARCHIVE_OUTPUT_DIRECTORY "${fake_dir}" PDB_OUTPUT_DIRECTORY "${fake_dir}")
-        string(TOUPPER ${variant} variant_upper)
-        target_compile_definitions(fake_oneocr_${variant} PRIVATE FAKE_ONEOCR_${variant_upper})
-    endforeach()
-    qt_add_executable(jietuba_snipping_tool_ocr_tests tests/test_snipping_tool_ocr.cpp)
-    target_link_libraries(jietuba_snipping_tool_ocr_tests PRIVATE jietuba_lib Qt6::Test)
-    add_dependencies(jietuba_snipping_tool_ocr_tests fake_oneocr_full fake_oneocr_legacy fake_oneocr_broken)
-    target_compile_definitions(jietuba_snipping_tool_ocr_tests PRIVATE
-        JIETUBA_FAKE_ONEOCR_FULL_DIR="$<TARGET_FILE_DIR:fake_oneocr_full>"
-        JIETUBA_FAKE_ONEOCR_LEGACY_DIR="$<TARGET_FILE_DIR:fake_oneocr_legacy>"
-        JIETUBA_FAKE_ONEOCR_BROKEN_DIR="$<TARGET_FILE_DIR:fake_oneocr_broken>")
-    add_test(NAME snipping_tool_ocr COMMAND jietuba_snipping_tool_ocr_tests -o ${JIETUBA_TEST_REPORTS}/snipping_tool_ocr.txt,txt)
-    set_tests_properties(snipping_tool_ocr PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-    add_dependencies(jietuba_ocr_manager_tests fake_oneocr_full)
-    target_compile_definitions(jietuba_ocr_manager_tests PRIVATE JIETUBA_FAKE_ONEOCR_FULL_DIR="$<TARGET_FILE_DIR:fake_oneocr_full>")
+    if(WIN32)
+        # Stand-in oneocr.dll files: the variants lack one export each (see tests/fake_oneocr.cpp).
+        foreach(variant IN ITEMS full legacy broken)
+            add_library(fake_oneocr_${variant} SHARED tests/fake_oneocr.cpp)
+            # The DLLs share one file name, so their import libraries and symbols get their own folders too.
+            set(fake_dir "${CMAKE_CURRENT_BINARY_DIR}/fake_oneocr/${variant}")
+            set_target_properties(fake_oneocr_${variant} PROPERTIES OUTPUT_NAME oneocr
+                RUNTIME_OUTPUT_DIRECTORY "${fake_dir}" ARCHIVE_OUTPUT_DIRECTORY "${fake_dir}" PDB_OUTPUT_DIRECTORY "${fake_dir}")
+            string(TOUPPER ${variant} variant_upper)
+            target_compile_definitions(fake_oneocr_${variant} PRIVATE FAKE_ONEOCR_${variant_upper})
+        endforeach()
+        qt_add_executable(jietuba_snipping_tool_ocr_tests tests/test_snipping_tool_ocr.cpp)
+        target_link_libraries(jietuba_snipping_tool_ocr_tests PRIVATE jietuba_lib Qt6::Test)
+        add_dependencies(jietuba_snipping_tool_ocr_tests fake_oneocr_full fake_oneocr_legacy fake_oneocr_broken)
+        target_compile_definitions(jietuba_snipping_tool_ocr_tests PRIVATE
+            JIETUBA_FAKE_ONEOCR_FULL_DIR="$<TARGET_FILE_DIR:fake_oneocr_full>"
+            JIETUBA_FAKE_ONEOCR_LEGACY_DIR="$<TARGET_FILE_DIR:fake_oneocr_legacy>"
+            JIETUBA_FAKE_ONEOCR_BROKEN_DIR="$<TARGET_FILE_DIR:fake_oneocr_broken>")
+        add_test(NAME snipping_tool_ocr COMMAND jietuba_snipping_tool_ocr_tests -o ${JIETUBA_TEST_REPORTS}/snipping_tool_ocr.txt,txt)
+        set_tests_properties(snipping_tool_ocr PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        add_dependencies(jietuba_ocr_manager_tests fake_oneocr_full)
+        target_compile_definitions(jietuba_ocr_manager_tests PRIVATE JIETUBA_FAKE_ONEOCR_FULL_DIR="$<TARGET_FILE_DIR:fake_oneocr_full>")
+    else()
+        target_compile_definitions(jietuba_ocr_manager_tests PRIVATE JIETUBA_FAKE_ONEOCR_FULL_DIR="")
+    endif()
     qt_add_executable(jietuba_ocr_bands_tests tests/test_ocr_bands.cpp)
     target_link_libraries(jietuba_ocr_bands_tests PRIVATE jietuba_lib Qt6::Test)
     add_test(NAME ocr_bands COMMAND jietuba_ocr_bands_tests -o ${JIETUBA_TEST_REPORTS}/ocr_bands.txt,txt)
@@ -714,14 +786,16 @@ if(BUILD_TESTING)
     target_link_libraries(jietuba_http_provider_tests PRIVATE jietuba_lib Qt6::Test Qt6::Network)
     add_test(NAME http_providers COMMAND jietuba_http_provider_tests -o ${JIETUBA_TEST_REPORTS}/http_providers.txt,txt)
     set_tests_properties(http_providers PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-    # The packaged Explorer command's logic, the manifest it is registered by and its package script.
-    qt_add_executable(jietuba_explorer_command_tests tests/test_explorer_command.cpp)
-    target_link_libraries(jietuba_explorer_command_tests PRIVATE jietuba_lib jietuba_explorer_command_core Qt6::Test)
-    target_compile_definitions(jietuba_explorer_command_tests PRIVATE JIETUBA_CPP_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
-        JIETUBA_EXPLORER_COMMAND_DLL="$<TARGET_FILE:jietuba_explorer_command>")
-    add_dependencies(jietuba_explorer_command_tests jietuba_explorer_command)
-    add_test(NAME explorer_command COMMAND jietuba_explorer_command_tests -o ${JIETUBA_TEST_REPORTS}/explorer_command.txt,txt)
-    set_tests_properties(explorer_command PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    if(WIN32)
+        # The packaged Explorer command's logic, the manifest it is registered by and its package script.
+        qt_add_executable(jietuba_explorer_command_tests tests/test_explorer_command.cpp)
+        target_link_libraries(jietuba_explorer_command_tests PRIVATE jietuba_lib jietuba_explorer_command_core Qt6::Test)
+        target_compile_definitions(jietuba_explorer_command_tests PRIVATE JIETUBA_CPP_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+            JIETUBA_EXPLORER_COMMAND_DLL="$<TARGET_FILE:jietuba_explorer_command>")
+        add_dependencies(jietuba_explorer_command_tests jietuba_explorer_command)
+        add_test(NAME explorer_command COMMAND jietuba_explorer_command_tests -o ${JIETUBA_TEST_REPORTS}/explorer_command.txt,txt)
+        set_tests_properties(explorer_command PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endif()
     # Cloud upload: the signature, addresses and keys, and the whole exchange against a local server.
     qt_add_executable(jietuba_upload_tests tests/test_upload.cpp)
     target_link_libraries(jietuba_upload_tests PRIVATE jietuba_lib Qt6::Test Qt6::Network)
@@ -738,7 +812,7 @@ if(BUILD_TESTING)
     target_link_libraries(jietuba_update_tests PRIVATE jietuba_lib Qt6::Test)
     target_compile_definitions(jietuba_update_tests PRIVATE JIETUBA_FAKE_UPDATER_PATH="$<TARGET_FILE:jietuba_fake_updater>")
     add_dependencies(jietuba_update_tests jietuba_fake_updater)
-    if(JIETUBA_UPDATES)
+    if(JIETUBA_UPDATES AND WIN32)
         qt_add_resources(jietuba_update_tests jietuba_updater_test PREFIX /updater BASE ${JIETUBA_UPDATER_DIR} FILES ${JIETUBA_UPDATER_EXE})
     endif()
     add_test(NAME updater COMMAND jietuba_update_tests -o ${JIETUBA_TEST_REPORTS}/updater.txt,txt)
@@ -781,7 +855,10 @@ if(BUILD_TESTING)
     # native interface, a private header.
     find_package(Qt6 QUIET COMPONENTS GuiPrivate)
     qt_add_executable(jietuba_screen_annotation_tests tests/test_screen_annotation.cpp)
-    target_link_libraries(jietuba_screen_annotation_tests PRIVATE jietuba_lib Qt6::Test Qt6::GuiPrivate mfplat mfreadwrite mfuuid)
+    target_link_libraries(jietuba_screen_annotation_tests PRIVATE jietuba_lib Qt6::Test Qt6::GuiPrivate)
+    if(WIN32)
+        target_link_libraries(jietuba_screen_annotation_tests PRIVATE mfplat mfreadwrite mfuuid)
+    endif()
     # The recording test runs the real MP4 worker, which is the application itself.
     target_compile_definitions(jietuba_screen_annotation_tests PRIVATE JIETUBA_APP_PATH="$<TARGET_FILE:jietuba_cpp>")
     add_dependencies(jietuba_screen_annotation_tests jietuba_cpp)
@@ -815,6 +892,11 @@ if(BUILD_TESTING)
     # the throwaway sandbox of tests/test_sandbox.cpp, however it is launched.
     add_library(jietuba_test_sandbox OBJECT tests/test_sandbox.cpp)
     target_link_libraries(jietuba_test_sandbox PRIVATE jietuba_lib)
+    if(APPLE)
+        # Reads the system pasteboard for the tests (tests/mac_test_pasteboard.h).
+        target_sources(jietuba_test_sandbox PRIVATE tests/mac_test_pasteboard.mm)
+        set_source_files_properties(tests/mac_test_pasteboard.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+    endif()
     if(JIETUBA_LEAK_CHECK)
         target_sources(jietuba_test_sandbox PRIVATE tests/leak_check.cpp)
         target_compile_definitions(jietuba_test_sandbox PRIVATE JIETUBA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -874,12 +956,16 @@ if(BUILD_TESTING)
     endforeach()
     # Loading the Snipping Tool engine clears the shared test cache of other versions' copies, and
     # two processes loading it at once can fail or hang, so these take turns.
-    set(jietuba_oneocr_users snipping_tool_ocr ocr_manager ocr_bands result_windows pin_window)
+    set(jietuba_oneocr_users ocr_manager ocr_bands result_windows pin_window)
     if(WIN32)
-        list(APPEND jietuba_oneocr_users result_windows_desktop)
+        list(APPEND jietuba_oneocr_users snipping_tool_ocr result_windows_desktop)
     endif()
     foreach(test IN LISTS jietuba_oneocr_users)
         set_property(TEST ${test} APPEND PROPERTY RESOURCE_LOCK oneocr_test_cache)
     endforeach()
+    if(APPLE)
+        # A test stuck in a system panel or an event loop ends by itself.
+        set_tests_properties(${jietuba_tests} PROPERTIES TIMEOUT 300)
+    endif()
 endif()
 install(TARGETS jietuba_cpp RUNTIME DESTINATION . BUNDLE DESTINATION .)

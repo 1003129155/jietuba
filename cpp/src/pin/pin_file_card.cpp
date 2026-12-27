@@ -1,4 +1,5 @@
 #include "pin/pin_file_card.h"
+#include "core/constants.h"
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "core/theme.h"
@@ -27,6 +28,8 @@
 #include <commoncontrols.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#else
+#include "core/mac_system.h"
 #endif
 
 namespace jietuba {
@@ -37,7 +40,7 @@ QString pin_tr(const char *text) { return i18n_tr(text, "PinWindow"); }
 constexpr int MANY_OPENED = 15;
 
 QFont card_font(int pixel_size, bool bold = false) {
-    QFont font("Microsoft YaHei UI");
+    QFont font(DEFAULT_UI_FONT_FAMILY);
     if (!font.exactMatch()) font = QFont("Segoe UI");
     font.setPixelSize(pixel_size);
     font.setBold(bold);
@@ -249,8 +252,7 @@ void PinFileCard::reveal(const QStringList &files) {
     QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
     thread->start();
 #else
-    // The folders open without the files selected.
-    for (auto it = by_folder.begin(); it != by_folder.end(); ++it) QDesktopServices::openUrl(QUrl::fromLocalFile(it.key()));
+    mac::reveal_in_finder(files);
 #endif
 }
 

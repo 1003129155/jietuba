@@ -1,5 +1,7 @@
 // Playing and re-exporting a recorded MP4 through the real worker process: this
 // executable is also the worker, as the application is.
+#include "core/constants.h"
+#include "core/save_locations.h"
 #include "gif/_widgets.h"
 #include "gif/click_effects.h"
 #include "gif/cursor_tracker.h"
@@ -25,6 +27,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMimeData>
 #include <QProcess>
@@ -35,13 +38,21 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
+#include <QWindow>
+#include <iostream>
+#include <stdexcept>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #include <shellapi.h>
-#include <iostream>
-#include <stdexcept>
+#else
+#include "capture/mac_screen.h"
+#include "core/permissions.h"
+#include "mac_test_video.h"
+#endif
 
 using namespace jietuba;
 
@@ -71,10 +82,14 @@ VideoExport half_second(const QString &output) {
     return task;
 }
 
+[[noreturn]] void sleep_forever() {
+    for (;;) QThread::sleep(1000);
+}
+
 // A worker that misbehaves as told.
 int fake_worker(const std::string &how, const std::string &task) {
     if (how == "crash") return 3;
-    if (how == "deaf") Sleep(INFINITE);
+    if (how == "deaf") sleep_forever();
     if (how == "full") {
         std::cout << "{\"event\":\"error\",\"data\":{\"code\":\"disk_full\"}}\n" << std::flush;
         return 0;
@@ -82,13 +97,13 @@ int fake_worker(const std::string &how, const std::string &task) {
     // Plays until its file is gone, or exports without an end until told to stop.
     if (how == "lost") {
         std::cout << "{\"event\":\"ready\",\"data\":{\"width\":326,\"height\":246,\"duration\":30000000,\"audio\":false}}\n" << std::flush;
-        while (QFile::exists(QString::fromStdString(task))) Sleep(20);
+        while (QFile::exists(QString::fromStdString(task))) QThread::msleep(20);
         return 3;
     }
     // Its player fails once <recording>.fail exists, its export completes once <recording>.go does.
     // Neither outlives the recording.
     const auto wait_for = [](const QString &recording, const char *name) {
-        while (QFile::exists(recording) && !QFile::exists(recording + name)) Sleep(5);
+        while (QFile::exists(recording) && !QFile::exists(recording + name)) QThread::msleep(5);
         return QFile::exists(recording);
     };
     if (how == "trips" && !task.empty()) {
@@ -129,7 +144,7 @@ int fake_worker(const std::string &how, const std::string &task) {
     }
     if (how == "chatter") {
         std::cout << "not json\n{\"event\":\"progress\",\"data\":{\"part\":0.5}}\n{\"event\":\"comp" << std::flush;
-        Sleep(50);
+        QThread::msleep(50);
         std::cout << "lete\",\"data\":{}}\n{\"event\":\"error\",\"data\":{\"code\":\"late\"}}\n" << std::flush;
         return 0;
     }
@@ -171,8 +186,8 @@ constexpr int HANG_MS = 700, SMOOTH_MS = 500;
 
 // A recording in a folder of its own, played back as the recording window does it.
 struct Playback {
-    explicit Playback(std::vector<CursorSample> clicks = {}, QStringList worker = own_worker(), RecordedKeys keys = {}, bool ask_where = false)
-        : view(*new VideoPlayback({file(), 30, 1'000'000, false, std::move(clicks), std::move(keys), ask_where}, AREA, [this](QWidget *) { ++placed; }, nullptr, worker)) {
+    explicit Playback(std::vector<CursorSample> clicks = {}, QStringList worker = own_worker(), RecordedKeys keys = {}, bool ask_where = false, const QString &name = {})
+        : view(*new VideoPlayback({file(), 30, 1'000'000, false, std::move(clicks), std::move(keys), ask_where, name}, AREA, [this](QWidget *) { ++placed; }, nullptr, worker)) {
         QFile::copy(RECORDING, file());
         QFile::setPermissions(file(), QFile::ReadOwner | QFile::WriteOwner);
     }
@@ -184,6 +199,12 @@ struct Playback {
     QString file() const { return QDir::toNativeSeparators(dir.filePath("clip.mp4")); }
     QStringList files() const { return QDir(dir.path()).entryList(QDir::Files); }
     PlaybackToolbar *toolbar() const { return view.playback_toolbar(); }
+    // The window with the picture.
+    QWidget *stage() const {
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (widget->findChild<VideoSurface *>()) return widget;
+        return nullptr;
+    }
     QPushButton *button(const char *tip) const {
         for (auto *button : toolbar()->findChildren<QPushButton *>())
             if (button->toolTip() == QString::fromUtf8(tip)) return button;
@@ -202,12 +223,17 @@ struct Playback {
             if (dialog->isVisible()) return dialog;
         return nullptr;
     }
+    static void accept(QFileDialog &dialog, const QString &path) {
+        // The name stays as it is while its field has the keys.
+        dialog.selectFile(path);
+        dialog.findChild<QLineEdit *>("fileNameEdit")->setText(QFileInfo(path).fileName());
+        static_cast<QDialog &>(dialog).accept();
+    }
     bool pick(const QString &path) const {
         button("保存")->click();
         auto *dialog = place_dialog();
         if (!dialog) return false;
-        dialog->selectFile(path);
-        static_cast<QDialog *>(dialog)->accept();
+        accept(*dialog, path);
         QCoreApplication::processEvents();
         return true;
     }
@@ -353,6 +379,7 @@ private slots:
     }
 
     void aPlayerProcessThatEndsOrIsMissingIsAFailure() {
+        if (ON_MAC) QSKIP("The player has no process of its own on macOS");
         for (const auto &command : {own_worker("--fake-worker=crash"), QStringList{"no-such-program.exe"}}) {
             VideoPlayer player(nullptr, command);
             QSignalSpy failed(&player, &VideoPlayer::failed);
@@ -363,6 +390,9 @@ private slots:
     }
 
     void closingEndsTheProcess() {
+#ifndef Q_OS_WIN
+        QSKIP("The player has no process of its own on macOS");
+#else
         WorkerLink link;
         QSignalSpy received(&link, &WorkerLink::received), ended(&link, &WorkerLink::ended);
         link.start(own_worker() + QStringList{"play", RECORDING});
@@ -376,6 +406,7 @@ private slots:
         CloseHandle(process);
         QVERIFY(gone);
         QCOMPARE(ended.count(), 0);
+#endif
     }
 
     void theExportHoldsOnlyTheChosenPart() {
@@ -411,6 +442,67 @@ private slots:
         QCOMPARE(player.size(), QSize(326, 246));
         QVERIFY(!player.has_audio());
         QVERIFY2(qAbs(player.duration() - SECOND / 2) < SECOND / 15, qPrintable(QString::number(player.duration())));
+    }
+
+    void theExportedPicturesAndSoundAreTheChosenOnes_data() {
+        QTest::addColumn<double>("rate");
+        QTest::addColumn<bool>("hardware");
+        QTest::newRow("as recorded") << 1.0 << false;
+        QTest::newRow("twice as fast") << 2.0 << true;
+        QTest::newRow("at half the speed") << 0.5 << false;
+    }
+    void theExportedPicturesAndSoundAreTheChosenOnes() {
+#ifdef Q_OS_WIN
+        QSKIP("Tested with the recorder on Windows");
+#else
+        QFETCH(const double, rate);
+        QFETCH(const bool, hardware);
+        const QTemporaryDir directory;
+        auto task = half_second(directory.filePath("part.mp4"));
+        // From the middle of picture 30 to the start of picture 60.
+        task.start = SECOND + SECOND / 60;
+        task.end = 2 * SECOND;
+        task.rate = rate;
+        task.hardware = hardware;
+        QImage solid(20, 20, QImage::Format_RGBA8888_Premultiplied), half(20, 20, QImage::Format_RGBA8888_Premultiplied);
+        solid.fill(Qt::red);
+        half.fill(QColor(0, 0, 255, 128));
+        // On pictures 40 to 49. The second one runs over the edge.
+        const qint64 from = 40 * SECOND / 30, to = 50 * SECOND / 30;
+        task.pictures = {{solid, half}, {{from, to, 0, {100, 100}}, {from, to, 1, {316, 236}}}};
+        VideoExporter exporter(nullptr, own_worker());
+        QSignalSpy completed(&exporter, &VideoExporter::completed), failed(&exporter, &VideoExporter::failed);
+        exporter.start(task);
+        QTRY_VERIFY_WITH_TIMEOUT(completed.count() + failed.count() > 0, 30000);
+        QVERIFY2(failed.isEmpty(), qPrintable(failed.value(0).value(1).toString()));
+
+        const auto video = mac_test::read_video(task.output);
+        const double length = (task.end - task.start) / rate;
+        QVERIFY2(qAbs(video.duration - length) < SECOND / 100, qPrintable(QString::number(video.duration)));
+        // As long as the pictures, but for what the encoder adds.
+        QVERIFY2(qAbs(video.sound_frames - length * 48000 / SECOND) <= 2 * 1024, qPrintable(QString::number(video.sound_frames)));
+        QCOMPARE(number_in(video.pictures.front().second), 30);
+        QCOMPARE(video.pictures.front().first, 0);
+        // Played faster, as many pictures as before are left of each second.
+        QVERIFY2(qAbs(qsizetype(video.pictures.size()) - (rate > 1 ? 15 : 30)) <= 1, qPrintable(QString::number(video.pictures.size())));
+        int last = 29, marked = 0;
+        for (const auto &[time, picture] : video.pictures) {
+            const int number = number_in(picture);
+            QVERIFY2(number > last && number <= last + (rate > 1 ? 3 : 1), qPrintable(QString("%1 after %2").arg(number).arg(last)));
+            last = number;
+            const double due = qMax(0.0, (number * SECOND / 30.0 - task.start) / rate);
+            QVERIFY2(qAbs(time - due) < SECOND / 1000, qPrintable(QString("%1 at %2").arg(number).arg(time)));
+            const QColor in(picture.pixel(110, 110)), edge(picture.pixel(323, 243)), beside(picture.pixel(130, 110)), above(picture.pixel(323, 230));
+            const bool shown = number >= 40 && number < 50;
+            marked += shown;
+            const QString seen = QString("%1: %2 %3 %4 %5").arg(number).arg(in.name(), edge.name(), beside.name(), above.name());
+            QVERIFY2((in.red() > 200 && in.green() < 60 && in.blue() < 60) == shown, qPrintable(seen));
+            QVERIFY2((edge.blue() - above.blue() > 40) == shown, qPrintable(seen));
+            QVERIFY2(qAbs(beside.red() - above.red()) < 12 && qAbs(beside.green() - above.green()) < 12, qPrintable(seen));
+        }
+        QCOMPARE(last, 59);
+        QVERIFY(marked >= (rate > 1 ? 4 : 10));
+#endif
     }
 
     void aCancelledExportLeavesNoFile() {
@@ -526,6 +618,16 @@ private slots:
         QVERIFY(playback.bin.taken().isEmpty());
     }
 
+    void thePictureLiesOverWhatWasRecorded() {
+        Playback playback;
+        QVERIFY(playback.open());
+        auto *stage = playback.stage();
+        QVERIFY(stage && stage->isVisible());
+        QCOMPARE(stage->windowHandle()->geometry(), Playback::AREA);
+        const auto *surface = stage->findChild<VideoSurface *>();
+        QCOMPARE(QRect(surface->mapToGlobal(QPoint()), surface->size()), Playback::AREA.adjusted(1, 1, -1, -1));
+    }
+
     void whatTheRecordingLacksCannotBeSwitched() {
         QTemporaryDir dir;
         VideoExport silent = half_second(dir.filePath("silent.mp4"));
@@ -565,6 +667,20 @@ private slots:
         playback.button("播放")->click();
         playback.button("暂停")->click();
         QVERIFY(!player->playing());
+    }
+
+    void anEndMovedBehindThePlayheadStopsIt() {
+        Playback playback;
+        QVERIFY(playback.open());
+        auto *player = playback.view.player();
+        QSignalSpy ended(player, &VideoPlayer::playback_finished);
+        playback.button("播放")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(player->position() > SECOND, 20000);
+        QVERIFY(player->playing());
+        emit playback.toolbar()->trim_changed(0, 500);
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 700);
+        QVERIFY(!player->playing());
+        QTRY_VERIFY_WITH_TIMEOUT(player->position() < SECOND / 15, 20000);
     }
 
     // The new video takes the recording's name, and the recording goes into the recycle bin.
@@ -717,7 +833,8 @@ private slots:
         discard_recording(file.fileName());
         QTRY_VERIFY(!background_tasks::busy());
         QCoreApplication::processEvents();
-        QCOMPARE(file.exists(), in_use);
+        // macOS deletes a file that is open.
+        QCOMPARE(file.exists(), in_use && !ON_MAC);
         QVERIFY(!visible_dialog());
     }
 
@@ -801,6 +918,41 @@ private slots:
         QCOMPARE(QFileInfo(get_tool_settings_manager()->get_recording_last_dir()), QFileInfo(playback.dir.filePath("picked")));
     }
 
+    // The recording waits under another name than it is to have.
+    void aRecordingGetsTheNameItIsMeantToHave_data() {
+        QTest::addColumn<bool>("changed");
+        QTest::newRow("as recorded") << false;
+        QTest::newRow("with its keys") << true;
+    }
+    void aRecordingGetsTheNameItIsMeantToHave() {
+        QFETCH(const bool, changed);
+        Playback playback({}, own_worker("--fake-worker=asked"), changed ? COPIED : RecordedKeys(), true, "named.mp4");
+        QVERIFY(playback.open());
+        save_locations::remember_folder(*get_tool_settings_manager(), save_locations::Recording, playback.dir.path());
+        const auto suggested = [&playback] {
+            playback.button("保存")->click();
+            auto *dialog = playback.place_dialog();
+            const QString name = dialog ? QFileInfo(dialog->selectedFiles().value(0)).fileName() : QString();
+            if (dialog) dialog->reject();
+            QCoreApplication::processEvents();
+            return name;
+        };
+        QCOMPARE(suggested(), QString("named.mp4"));
+        // Another file keeps its name.
+        QFile taken(playback.dir.filePath("named.mp4"));
+        QVERIFY(taken.open(QIODevice::WriteOnly) && taken.write("mine") == 4);
+        taken.close();
+        QCOMPARE(suggested(), QString("named_1.mp4"));
+        // Nobody is asked for the clipboard.
+        playback.button("复制到剪贴板")->click();
+        QTRY_COMPARE_WITH_TIMEOUT(playback.finished.count(), 1, 20000);
+        QCOMPARE(QFileInfo(QApplication::clipboard()->mimeData()->urls().value(0).toLocalFile()), QFileInfo(playback.dir.filePath("named_1.mp4")));
+        QTRY_COMPARE(playback.files(), (QStringList{"named.mp4", "named_1.mp4"}));
+        QCOMPARE(content_of(taken.fileName()), QByteArray("mine"));
+        QCOMPARE(content_of(playback.dir.filePath("named_1.mp4")).contains("marks"), changed);
+        QTRY_COMPARE(playback.bin.taken(), changed ? QStringList{"clip.mp4"} : QStringList());
+    }
+
     void theVideoMayStayWhereItIs() {
         Playback playback({}, own_worker(), {}, true);
         QVERIFY(playback.open());
@@ -865,8 +1017,7 @@ private slots:
         playback.button("保存")->click();
         auto *dialog = playback.place_dialog();
         QVERIFY(dialog);
-        dialog->selectFile(picked.filePath("mine.mp4"));
-        static_cast<QDialog *>(dialog)->accept();
+        Playback::accept(*dialog, picked.filePath("mine.mp4"));
         if (cancel) {
             // Its slot runs from the queue; the click follows before the copy can report back.
             QMetaObject::invokeMethod(&playback.view, [&playback] { playback.button("取消保存")->click(); }, Qt::QueuedConnection);
@@ -924,6 +1075,7 @@ private slots:
 
     // Another program that has the recording open does not cost the new video.
     void aFileInUseKeepsItsName() {
+        if (ON_MAC) QSKIP("macOS renames a file that is open");
         RecycleBin bin;
         QTemporaryDir dir;
         const auto write = [&dir](const char *name) {
@@ -987,7 +1139,22 @@ private slots:
         QVERIFY(playback.button("保存")->isEnabled());
     }
 
+    void aVideoThatCannotBePlayedIsGivenUp() {
+        Playback playback;
+        QFile file(playback.file());
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("not a video") > 0);
+        file.close();
+        QVERIFY(!playback.open());
+        QCOMPARE(playback.failed.count(), 1);
+        QCOMPARE(playback.opened.count(), 0);
+        QVERIFY(!playback.toolbar());
+        // The file is not this one's to throw away.
+        QCOMPARE(playback.files(), QStringList{"clip.mp4"});
+        QVERIFY(playback.bin.taken().isEmpty());
+    }
+
     void aPlayerThatEndsTakesThePlaybackDown() {
+        if (ON_MAC) QSKIP("The player has no process of its own on macOS");
         Playback refused({}, own_worker("--fake-worker=crash"));
         QVERIFY(!refused.open());
         QCOMPARE(refused.failed.count(), 1);
@@ -1002,6 +1169,7 @@ private slots:
 
     // The picture comes a moment after the mouse; the playhead must not wait for it or fall back to it.
     void aPlayerLostWhileSavingLeavesTheExportToFinish() {
+        if (ON_MAC) QSKIP("The player has no process of its own on macOS");
         Playback playback({}, own_worker("--fake-worker=trips"));
         QVERIFY(playback.open());
         const auto signal_worker = [&](const char *name) { return QFile(playback.file() + name).open(QIODevice::WriteOnly); };
@@ -1110,14 +1278,39 @@ private slots:
         QVERIFY(click_effects({}).marks.empty());
     }
 
+    // A video of a screen with twice the pixels: everything is twice as large in it, and as large as ever over the playback.
+    void clicksFollowTheDensityOfTheVideo() {
+        const std::vector<CursorSample> samples{at(100, 40, 1), at(150, 40), at(500, 70, 0, 1)};
+        const auto plain = click_effects(samples), dense = click_effects(samples, 2);
+        QCOMPARE(dense.marks.size(), plain.marks.size());
+        for (size_t i = 0; i < plain.marks.size(); ++i) {
+            const auto &a = plain.marks[i], &b = dense.marks[i];
+            QCOMPARE(b.start, a.start);
+            QCOMPARE(b.end, a.end);
+            QCOMPARE(b.image, a.image);
+            const auto centre = [](const PictureMarks &marks, const PictureMark &mark) { return QRect(mark.position, marks.images[mark.image].size()).center(); };
+            const auto off = centre(dense, b) - centre(plain, a) * 2;
+            QVERIFY2(off.manhattanLength() <= 4, qPrintable(QString("%1: %2,%3").arg(i).arg(off.x()).arg(off.y())));
+            const double larger = static_cast<double>(dense.images[b.image].width()) / plain.images[a.image].width();
+            QVERIFY2(larger > 1.75 && larger <= 2, qPrintable(QString::number(larger)));
+        }
+    }
+
+    void theOverlayDrawsTheMarksOfTheMoment_data() {
+        QTest::addColumn<double>("density");
+        QTest::newRow("as recorded") << 1.0;
+        QTest::newRow("twice as dense") << 2.0;
+    }
     void theOverlayDrawsTheMarksOfTheMoment() {
-        const auto effects = click_effects({at(100, 40, 1), at(150, 40)});
-        MarkOverlay overlay(effects);
+        QFETCH(const double, density);
+        const auto effects = click_effects({at(100, 40, 1), at(150, 40)}, density);
+        MarkOverlay overlay(effects, density);
         overlay.resize(200, 120);
         overlay.show();
         const auto drawn = [&overlay] {
             const auto image = overlay.grab().toImage().convertToFormat(QImage::Format_ARGB32);
-            return qAlpha(image.pixel(46, 56)) > 100;
+            const auto alpha = [&image](int x, int y) { return qAlpha(image.pixel(QPoint(x, y) * image.devicePixelRatio())); };
+            return alpha(46, 56) > 100 && alpha(100, 56) == 0;
         };
         overlay.set_time(1'200'000);
         QVERIFY(!drawn());
@@ -1186,7 +1379,10 @@ private slots:
     }
 
     void thePictureShowsInTheWindowAndFollowsItsSize() {
-        if (QGuiApplication::platformName() != "windows") QSKIP("Composition needs a real window");
+        if (QGuiApplication::platformName() == "offscreen") QSKIP("Composition needs a real window");
+#ifndef Q_OS_WIN
+        if (!permissions::allowed(permissions::Kind::ScreenRecording)) QSKIP("needs the Screen Recording permission");
+#endif
         QWidget window(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
         window.setAttribute(Qt::WA_ShowWithoutActivating);
         const auto area = QGuiApplication::primaryScreen()->availableGeometry();
@@ -1202,7 +1398,11 @@ private slots:
         QCOMPARE(failed.count(), 0);
         const auto shown = [&] {
             const auto at = surface.mapToGlobal(QPoint());
+#ifdef Q_OS_WIN
             return number_in(window.screen()->grabWindow(0, at.x() - window.screen()->geometry().x(), at.y() - window.screen()->geometry().y(), surface.width(), surface.height()).toImage());
+#else
+            return number_in(mac::capture_region(QRect(at, surface.size())));
+#endif
         };
         QTRY_COMPARE_WITH_TIMEOUT(shown(), 0, 3000);
         player.seek(77 * SECOND / 30 + 1000);
@@ -1221,7 +1421,8 @@ int leave_while_discarding(int argc, char **argv) {
     static QSemaphore called;
     recycle_bin() = [bin](const QString &) -> bool {
         called.release();
-        Sleep(bin == "never" ? INFINITE : 400);
+        if (bin == "never") sleep_forever();
+        QThread::msleep(400);
         if (bin == "breaks late") throw std::runtime_error("the recycle bin is broken");
         return false;
     };
@@ -1239,6 +1440,7 @@ int main(int argc, char **argv) {
     if (first == "--leaves-while-discarding") return leave_while_discarding(argc, argv);
     if (first.starts_with("--fake-worker=") && !half_real) return fake_worker(first.substr(14), argc > 3 ? argv[3] : "");
     if (first == "--video-player-worker" || half_real) {
+#ifdef Q_OS_WIN
         std::vector<std::string> args;
         int count = 0;
         if (LPWSTR *wide = CommandLineToArgvW(GetCommandLineW(), &count)) {
@@ -1246,6 +1448,9 @@ int main(int argc, char **argv) {
             LocalFree(wide);
         }
         return video::player_main(args);
+#else
+        return video::player_main({argv + 2, argv + argc});
+#endif
     }
     // Qt's own file dialog can be driven from the test.
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);

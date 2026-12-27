@@ -1,5 +1,7 @@
+#include "core/permissions.h"
 #include "core/resource_manager.h"
 #include "core/ui_scale.h"
+#include "core/constants.h"
 #include "core/theme.h"
 #include "core/ui_theme.h"
 #include "ocr/ocr_manager.h"
@@ -141,7 +143,7 @@ void ensure_ocr_refresh(SettingsDialog *dialog) {
     const QString root = ppocr_models::models_root();
     const QString fallback = ppocr_models::fallback_runtime_path();
     dialog->ocr_refresh = dialog->add_external_refresh([root, fallback] {
-        const bool runtime = ppocr_runtime_supported(QDir(root).filePath("onnxruntime.dll")) || ppocr_runtime_supported(fallback);
+        const bool runtime = !ppocr_models::choose_runtime(QDir(root).filePath(ppocr_models::RUNTIME_FILE), fallback, ON_MAC).isEmpty();
         return QVariantMap{{"has_oneocr", snipping_tool_ocr_installed()}, {"runtime_ready", runtime},
                            {"installed_models", ppocr_models::installed(root)}, {"catalog_models", ppocr_models::catalog().value("models").toArray()}};
     }, [dialog](const QVariantMap &state) {
@@ -171,6 +173,8 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     dialog->set_attr("capture_engine_combo", capture_engine_combo);
     engine_card->addControl(capture_engine_combo);
     grp_engine->addSettingCard(engine_card);
+    // macOS has one way to capture.
+    if (ON_MAC) grp_engine->setCardVisible(engine_card, false);
     const auto behavior_switch = [&](FluentIcon icon, const char *title, const char *content, bool checked, const QString &key) {
         auto *card = new SwitchSettingCard(icon, dialog->tr_text(title), dialog->tr_text(content), grp_engine);
         card->setChecked(checked);
@@ -232,10 +236,15 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     const auto show_exclusions = [grp_smart, excluded_card, auto_exclude_card, smart_mode_combo] {
         const bool element = smart_mode_combo->currentData().toString() == "element";
         grp_smart->setCardVisible(excluded_card, element);
-        grp_smart->setCardVisible(auto_exclude_card, element);
+        // On macOS every read ends by a timeout, so no program gets into trouble.
+        grp_smart->setCardVisible(auto_exclude_card, element && !ON_MAC);
     };
     QObject::connect(smart_mode_combo, &QComboBox::currentIndexChanged, grp_smart, show_exclusions);
     show_exclusions();
+    // Asked for as control detection is picked: a capture only ever falls back to windows.
+    QObject::connect(smart_mode_combo, &QComboBox::activated, dialog, [smart_mode_combo] {
+        if (smart_mode_combo->currentData().toString() == "element") permissions::ensure(permissions::Kind::Accessibility);
+    });
     add_attr_switch_card(dialog, grp_smart, FluentIcon::Sync, "Selection Switch Animation", "Slide the selection when it moves from one window or control to another.",
                 config->get_smart_selection_animation(), "smart_animation_toggle");
     layout->addWidget(grp_smart);
@@ -268,6 +277,8 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     auto *manage_btn = new PushButton(dialog->tr_text("Manage Color Formats"), formats_card->controlContainer);
     QObject::connect(manage_btn, &QPushButton::clicked, dialog, [dialog] { manage_color_formats(dialog); });
     dialog->set_attr("magnifier_color_formats_btn", manage_btn);
+    // Never narrower than its text; the description beside it wraps instead.
+    manage_btn->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     formats_card->addControl(manage_btn);
     grp_magnifier->addSettingCard(formats_card);
     layout->addWidget(grp_magnifier);
@@ -309,6 +320,7 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
     position_combo->setCurrentIndex(OCR_RESULT_POSITIONS.indexOf(config->get_ocr_result_position()));
     dialog->set_attr("ocr_result_position_combo", position_combo);
     ocr_position_card->addControl(position_combo);
+    ocr_position_card->setControlColumnMax(SettingCard::WIDE_CONTROL_COLUMN_MAX);
     grp_ocr->addSettingCard(ocr_position_card);
     // The result windows turn these on as well, and from then on stay away, so each description says what happens while it is on.
     add_attr_switch_card(dialog, grp_ocr, FluentIcon::Document, "Copy Text or Formula Results Directly",
@@ -318,7 +330,8 @@ PageBuild create_capture_page(SettingsDialog *dialog) {
                 "When only one QR code or barcode is found, copy its content instead of opening the result window. Multiple codes still open it.",
                 config->get_barcode_copy_single_enabled(), "barcode_copy_single_toggle", &ToolSettingsManager::barcode_copy_single_enabled_changed);
     auto *unavailable_card = new SettingCard(FluentIcon::Info, dialog->tr_text("Text recognition unavailable"),
-                                             dialog->tr_text("Install the Snipping Tool from the Microsoft Store or download the full version."), grp_ocr);
+                                             dialog->tr_text(ON_MAC ? "Download a model under Manage OCR Models."
+                                                                    : "Install the Snipping Tool from the Microsoft Store or download the full version."), grp_ocr);
     dialog->set_attr("ocr_unavailable_card", unavailable_card);
     grp_ocr->addSettingCard(unavailable_card);
     grp_ocr->setCardVisible(unavailable_card, false);
@@ -407,9 +420,10 @@ void fill_ocr_engines(SettingsDialog *dialog, const QString &engine, const QStri
     for (const auto &model : models) items.push_back({model.value("name").toString(), PPOCR_PREFIX + model.value("id").toString(), runtime_ready});
     const bool any = std::any_of(items.begin(), items.end(), [](const Item &item) { return item.enabled; });
     items.insert(items.begin(), {dialog->tr_text("Auto (Recommended)"), OCRManager::ENGINE_AUTO, any});
-    const QString selected = engine == OCRManager::ENGINE_PP_RUST ? PPOCR_PREFIX + model_id : engine;
+    const QString preference = platform_ocr_preference(engine);
+    const QString selected = preference == OCRManager::ENGINE_PP_RUST ? PPOCR_PREFIX + model_id : preference;
     if (std::none_of(items.begin(), items.end(), [&](const Item &item) { return item.data == selected; })) {
-        const QString name = engine == OCRManager::ENGINE_PP_RUST ? (model_id.isEmpty() ? QString("PP-OCRv6 small") : model_id) : dialog->tr_text("Snipping Tool OCR");
+        const QString name = preference == OCRManager::ENGINE_PP_RUST ? (model_id.isEmpty() ? QString("PP-OCRv6 small") : model_id) : dialog->tr_text("Snipping Tool OCR");
         items.push_back({dialog->tr_text("%1 (not installed)").replace("%1", name), selected, false});
     }
     const QSignalBlocker blocker(combo);

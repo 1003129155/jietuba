@@ -40,8 +40,8 @@ signals:
 protected:
     // Makes layer a window of its own over the area.
     static void prepare_layer(QWidget &layer);
-    // For show_layers(): the keys of the recording, shown over area if any were asked for.
-    void set_keys(RecordedKeys keys, const QRect &area);
+    // For show_layers(): the keys of the recording, shown over area if any were asked for. density is the MarkOverlay's.
+    void set_keys(RecordedKeys keys, const QRect &area, double density = 1);
     bool shows_keys() const { return keys_layer_ && !keys_layer_->marks().marks.empty(); }
     // Puts the layers and the toolbar on the screen; they belong to this from here on.
     void show_layers(QWidget *picture, QWidget *mouse, PlaybackToolbar *toolbar);
@@ -75,6 +75,7 @@ private:
     void show_keys(KeyPlace place);
 
     RecordedKeys keys_;
+    double density_ = 1;
     RepositionFn reposition_fn_;
     bool exporting_ = false;
     bool close_after_export_ = false;

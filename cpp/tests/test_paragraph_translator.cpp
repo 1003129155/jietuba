@@ -1,4 +1,5 @@
 #include "translation/paragraph_translator.h"
+#include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QTest>
 #include <QThread>
@@ -288,7 +289,9 @@ private slots:
         Fleet fleet(service, 2);
         HttpCancellation cancellation;
         std::unique_ptr<QThread> canceller(QThread::create([&] {
-            QThread::msleep(60);
+            // Once both requests are under way.
+            const QDeadlineTimer limit(5000);
+            while (service.batches() + service.singles() < 2 && !limit.hasExpired()) QThread::msleep(2);
             cancellation.cancel();
         }));
         canceller->start();

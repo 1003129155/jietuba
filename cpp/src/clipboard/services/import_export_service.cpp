@@ -8,12 +8,15 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <optional>
 #ifdef Q_OS_WIN
 #include <share.h>
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <CoreFoundation/CoreFoundation.h>
 #endif
 
 namespace jietuba::clipboard {
@@ -37,14 +40,16 @@ unsigned code_page(const QString &encoding) {
 }
 
 #ifndef Q_OS_WIN
-// The converter's name for a code page.
-const char *converter_name(unsigned page) {
-    switch (page) {
-    case 932: return "windows-31j";
-    case 936: return "GBK";
-    case 54936: return "GB18030";
-    default: return "windows-1252";
-    }
+// Qt has no converters for these pages here. Nothing when a character does not fit the page.
+std::optional<QByteArray> encode_exactly(QStringView text, CFStringEncoding encoding) {
+    CFStringRef string = CFStringCreateWithCharacters(nullptr, reinterpret_cast<const UniChar *>(text.utf16()), text.size());
+    if (!string) return std::nullopt;
+    CFDataRef data = CFStringCreateExternalRepresentation(nullptr, string, encoding, 0);
+    CFRelease(string);
+    if (!data) return std::nullopt;
+    QByteArray bytes(reinterpret_cast<const char *>(CFDataGetBytePtr(data)), CFDataGetLength(data));
+    CFRelease(data);
+    return bytes;
 }
 #endif
 
@@ -74,9 +79,18 @@ QByteArray encode(const QString &text, const QString &encoding) {
     WideCharToMultiByte(page, flags, source, size, out.data(), needed, fallback, nullptr);
     return out;
 #else
-    QStringEncoder encoder(converter_name(page));
-    if (!encoder.isValid()) throw CsvError(("Encoding not available: " + encoding).toStdString());
-    return encoder.encode(chars);
+    const CFStringEncoding target = CFStringConvertWindowsCodepageToEncoding(page);
+    if (target == kCFStringEncodingInvalidId) throw CsvError(("Encoding not available: " + encoding).toStdString());
+    // The system writes the euro sign by its newer code, which Windows reads as another character.
+    const bool own_euro = page == 936 && chars.contains(u'€');
+    if (const auto whole = own_euro ? std::nullopt : encode_exactly(chars, target)) return *whole;
+    QByteArray out;
+    for (qsizetype i = 0; i < chars.size(); ++i) {
+        const int length = chars[i].isHighSurrogate() && i + 1 < chars.size() ? 2 : 1;
+        out += own_euro && chars[i] == u'€' ? QByteArray("\x80") : encode_exactly(QStringView(chars).mid(i, length), target).value_or("?");
+        i += length - 1;
+    }
+    return out;
 #endif
 }
 
@@ -93,11 +107,11 @@ bool decode_page(const QByteArray &data, unsigned page, QString *out) {
     *out = QString::fromWCharArray(wide.data(), needed);
     return true;
 #else
-    QStringDecoder decoder(converter_name(page));
-    if (!decoder.isValid()) return false;
-    const QString text = decoder.decode(data);
-    if (decoder.hasError()) return false;
-    *out = text;
+    CFStringRef text = CFStringCreateWithBytes(nullptr, reinterpret_cast<const UInt8 *>(data.constData()), data.size(),
+                                               CFStringConvertWindowsCodepageToEncoding(page), false);
+    if (!text) return false;
+    *out = QString::fromCFString(text);
+    CFRelease(text);
     return true;
 #endif
 }

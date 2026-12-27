@@ -54,7 +54,7 @@ SETTING(remembered_answers, "app/remembered_answers", QStringList, {}, Internal,
 SETTING(hotkey_defaults_version, "app/hotkey_defaults_version", int, 0, Internal, Gen, Gen)
 SETTING(pause_hotkeys_in_games, "app/pause_hotkeys_in_games", bool, false, Internal, Gen, Gen)
 SETTING(quick_capture_copy, "app/quick_capture_copy", QString, "", Import, Gen, Gen)
-SETTING(quick_capture_pin, "app/quick_capture_pin", QString, "win+dragleft", Import, Gen, Gen)
+SETTING(quick_capture_pin, "app/quick_capture_pin", QString, per_system("win+dragleft", "alt+win+dragleft"), Import, Gen, Gen)
 SETTING(quick_capture_copy_pin, "app/quick_capture_copy_pin", QString, "", Import, Gen, Gen)
 SETTING(quick_capture_ocr, "app/quick_capture_ocr", QString, "", Import, Gen, Gen)
 SETTING(quick_capture_translate, "app/quick_capture_translate", QString, "", Import, Gen, Gen)
@@ -194,7 +194,8 @@ SETTING(save_dialog_path_tags, "app/save_dialog_path_tags", QStringList, {}, Int
 SETTING(save_dialog_aspect_locked, "app/save_dialog_aspect_locked", bool, false, Internal, Gen, Gen)
 SETTING(save_dialog_size_limited, "app/save_dialog_size_limited", bool, false, Internal, Gen, Gen)
 SETTING(save_dialog_size_limit_kb, "app/save_dialog_size_limit_kb", int, 200, Internal, Gen, Gen)
-SETTING(clipboard_file_reference_enabled, "app/clipboard_file_reference_enabled", bool, true, Import, Gen, Gen)
+// Off on macOS, where programs offered both the file and the picture mostly take the file.
+SETTING(clipboard_file_reference_enabled, "app/clipboard_file_reference_enabled", bool, per_system(true, false), Import, Gen, Gen)
 // Cloud upload: the targets as a JSON array (upload/s3_target.h), the id of the one the upload buttons use, and the copied link's form.
 SETTING(upload_targets, "upload/targets", QString, "", Import, Gen, Gen)
 SETTING(upload_default_target, "upload/default_target", QString, "", Import, Gen, Gen)
@@ -450,6 +451,8 @@ SETTING(auto_update_failed_version, "app/auto_update_failed_version", QString, "
 // The version that last started, to say so after an update.
 SETTING(last_run_version, "app/last_run_version", QString, "", Internal, Gen, Gen)
 SETTING(has_run_before, "app/has_run_before", bool, false, Local, Gen, Gen)
+// Set while the welcome wizard reopens the program, so it comes back.
+SETTING(reopen_wizard, "app/reopen_wizard", bool, false, Local, Gen, Gen)
 SETTING(welcome_wizard_done, "app/welcome_wizard_done", QString, "", Local, Gen, Gen)
 SETTING(language, "app/language", QString, "en", Import, Gen, Gen)
 SETTING(magnifier_enabled, "app/magnifier_enabled", bool, true, Import, Gen, Gen)

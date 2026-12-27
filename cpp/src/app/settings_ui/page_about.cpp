@@ -124,7 +124,7 @@ void connect_update_check(SettingsDialog *dialog, QPushButton *check_update_btn)
             return;
         }
         auto *controller = qobject_cast<UpdateController *>(qApp->property("_update_controller").value<QObject *>());
-        if (controller && !release.asset_name.isEmpty()) {
+        if (controller) {
             controller->present(release);
             return;
         }

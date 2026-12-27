@@ -8,13 +8,16 @@ namespace jietuba::startup_task {
 // The Store package's sign-in entry, the StartupTask its manifest declares. Windows keeps its state;
 // once the user turns it off in Windows, only the user can turn it back on.
 inline constexpr wchar_t TASK_ID[] = L"JietubaStartup";
-// StartupTaskState's values, and Unavailable when Windows gave no answer.
-enum class State { Disabled, DisabledByUser, Enabled, DisabledByPolicy, EnabledByPolicy, Unavailable };
+// StartupTaskState's values, Unavailable when the system gave no answer, and NeedsApproval for a macOS
+// login item the user has yet to allow.
+enum class State { Disabled, DisabledByUser, Enabled, DisabledByPolicy, EnabledByPolicy, Unavailable, NeedsApproval };
+// The switch shows and changes what the system keeps: the Store build's task, or the macOS login item.
+bool in_use();
 // Windows starts the program at sign-in.
 bool is_on(State state);
 // The program cannot change it: the user or a policy decides, or Windows gave no answer.
 bool is_locked(State state);
-// Why a switch showing the state cannot be changed; empty when it can, or when there is nothing to tell.
+// Why a switch showing the state cannot be changed, or what is left for the user to do; empty otherwise.
 QString locked_reason(State state);
 // Each call waits for Windows, so it runs off the UI thread. Failures are logged and read as Unavailable.
 State query();

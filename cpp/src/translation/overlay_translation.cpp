@@ -1,4 +1,5 @@
 #include "translation/overlay_translation.h"
+#include "core/constants.h"
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "ocr/ocr_line_geometry.h"
@@ -246,11 +247,11 @@ QRect ink_cover(const QImage &source, const QRect &box, const QColor &page, cons
 QString overlay_font_family(const QString &target_lang) {
     const auto lang = target_lang.toUpper();
     QStringList wanted;
-    if (lang.startsWith("ZH-HANT") || lang == "ZH-TW" || lang == "ZH-HK") wanted = {"Microsoft JhengHei UI", "Microsoft JhengHei", "PMingLiU"};
-    else if (lang.startsWith("ZH")) wanted = {"Microsoft YaHei UI", "Microsoft YaHei", "SimHei"};
-    else if (lang.startsWith("JA")) wanted = {"Yu Gothic UI", "Meiryo UI", "Meiryo", "MS UI Gothic"};
-    else if (lang.startsWith("KO")) wanted = {"Malgun Gothic", "Gulim"};
-    wanted << "Segoe UI" << "Arial";
+    if (lang.startsWith("ZH-HANT") || lang == "ZH-TW" || lang == "ZH-HK") wanted = ZH_HANT_FONTS;
+    else if (lang.startsWith("ZH")) wanted = ZH_HANS_FONTS;
+    else if (lang.startsWith("JA")) wanted = JA_FONTS;
+    else if (lang.startsWith("KO")) wanted = KO_FONTS;
+    wanted << LATIN_FONTS;
     for (const auto &family : wanted) {
         if (QFontInfo(QFont(family)).family().compare(family, Qt::CaseInsensitive) == 0) return family;
     }
@@ -269,7 +270,7 @@ QFont sized(const QString &family, int pixels) {
 // the target language may be much wider or narrower in the source's script.
 double source_font_size(const OverlayTextBlock &block) {
     const auto texts = block.line_texts.isEmpty() ? block.source.split('\n') : block.line_texts;
-    const QFontMetricsF metrics(sized(QStringLiteral("Segoe UI"), PROBE_FONT));
+    const QFontMetricsF metrics(sized(LATIN_FONTS.front(), PROBE_FONT));
     std::vector<double> sizes;
     for (int index = 0; index < texts.size() && index < block.line_rects.size(); ++index) {
         const auto ink = metrics.tightBoundingRect(texts[index]);
