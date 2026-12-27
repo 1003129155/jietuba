@@ -1,4 +1,5 @@
 #include "text_recognition/table.h"
+#include "text_recognition/ruled_table.h"
 #include "ocr/ocr_line_geometry.h"
 #include <QPolygonF>
 #include <QRegularExpression>
@@ -41,10 +42,10 @@ double median(std::vector<double> values) {
 
 int trunc_int(double v) { return static_cast<int>(std::trunc(v)); }
 
-// Trees trained on screenshots whose cells are known (scripts/table_model): one scores whether a
-// visual row continues the table row above it, the other whether a visual row belongs to the table
-// at all; a positive score says yes. A child index at or above zero is another split, below zero
-// the leaf ~index.
+// Trees trained on screenshots whose cells are known (scripts/table_model). They score whether a
+// visual row belongs to the table, whether a row beside it is its title or note, whether a place
+// parts two columns, and whether two visual rows are of one table row; a positive score says yes.
+// A child index at or above zero is another split, below zero the leaf ~index.
 struct ModelSplit {
     float threshold;
     short left;
@@ -60,15 +61,24 @@ namespace extent_model {
 namespace caption_model {
 #include "text_recognition/table_caption_model.inc"
 }
+namespace column_model {
+#include "text_recognition/table_column_model.inc"
+}
+static_assert(column_model::MODEL_FEATURE_COUNT == COLUMN_FEATURE_COUNT, "the column model was trained on another set of features");
 static_assert(caption_model::MODEL_FEATURE_COUNT == CAPTION_FEATURE_COUNT, "the caption model was trained on another set of features");
 static_assert(row_model::MODEL_FEATURE_COUNT == ROW_FEATURE_COUNT, "the row model was trained on another set of features");
 static_assert(extent_model::MODEL_FEATURE_COUNT == EXTENT_FEATURE_COUNT, "the extent model was trained on another set of features");
 // The trees overrule the rules only with this much confidence; a score closer to zero keeps the
 // rules' answer. Kept equal to MARGIN in scripts/table_model/train.py.
-constexpr double ROW_OVERRIDE_MARGIN = 0.5;
 constexpr double EXTENT_OVERRIDE_MARGIN = 0.5;
+constexpr double COLUMN_OVERRIDE_MARGIN = 0.5;
 // The rules keep no title or note; the trees keep one with the same confidence.
 constexpr double CAPTION_KEEP_SCORE = 0.5;
+// What the rules' answer adds to a score where the scores of several rows add up.
+constexpr double EXTENT_PRIOR = 0.5;
+constexpr double PAIR_PRIOR = 0.5;
+// The weight of a vote between rows with others between them.
+constexpr double FAR_PAIR_WEIGHT = 0.5;
 
 template <size_t N, size_t S, size_t L, size_t T>
 double tree_score(const std::array<float, N> &features, double baseline, const ModelSplit (&splits)[S], const double (&leaves)[L], const short (&trees)[T]) {
@@ -89,6 +99,9 @@ double row_score(const std::array<float, ROW_FEATURE_COUNT> &f) {
 double extent_score(const std::array<float, EXTENT_FEATURE_COUNT> &f) {
     return tree_score(f, extent_model::MODEL_BASELINE, extent_model::MODEL_SPLITS, extent_model::MODEL_LEAVES, extent_model::MODEL_TREES);
 }
+double column_score(const std::array<float, COLUMN_FEATURE_COUNT> &f) {
+    return tree_score(f, column_model::MODEL_BASELINE, column_model::MODEL_SPLITS, column_model::MODEL_LEAVES, column_model::MODEL_TREES);
+}
 double caption_score(const std::array<float, CAPTION_FEATURE_COUNT> &f) {
     return tree_score(f, caption_model::MODEL_BASELINE, caption_model::MODEL_SPLITS, caption_model::MODEL_LEAVES, caption_model::MODEL_TREES);
 }
@@ -107,6 +120,7 @@ struct Seg {
     double x0 = 0, x1 = 0, y0 = 0, y1 = 0;
     // The segment as read, before splitting at column boundaries.
     int origin = -1;
+    int line = -1;
 
     Seg(std::vector<PlacedWord> w, QString text) : words(std::move(w)), line_text(std::move(text)) {
         x0 = y0 = 1e18;
@@ -249,6 +263,7 @@ private:
     int spanning(int seg, const std::vector<Row> &rows, size_t own) const;
     bool multi_cell(const Row &row) const;
     void find_columns(const std::vector<Row> &rows, bool merged);
+    void choose_columns(const std::vector<Row> &rows, std::vector<std::pair<double, double>> gaps, const std::vector<Rule> &vx, double tx0, double tx1, double ty0, double ty1, double space);
     int col_of(double x) const {
         int i = 0;
         while (i < static_cast<int>(bounds_.size()) && x > bounds_[i]) ++i;
@@ -271,8 +286,13 @@ private:
     // ---- Context ----
     std::vector<Row> drop_context(std::vector<Row> rows) const;
     double fill_of(const Row &row, double x0, double x1) const;
+    double ink_of(const Row &row) const;
+    QString mark_in(double x0, double y0, double x1, double y1) const;
+    std::optional<std::pair<int, int>> sort_mark(double cx, double y0, double y1) const;
     std::vector<Row> table_extent(const std::vector<Row> &all, const std::vector<Row> &kept, const std::function<int(const Row &)> &straddles);
     QString join_text(std::vector<int> parts) const;
+    std::optional<Table> ruled(const std::vector<Row> &all, const RuledTable &grid, std::vector<Seg> sources, const std::vector<std::pair<int, int>> &from);
+    std::optional<RuledTable> read_lines(std::vector<Seg> &sources, std::vector<std::pair<int, int>> &from);
 
     QImage image_;
     const RowControl &control_;
@@ -284,17 +304,25 @@ private:
     // Rows just outside the table kept as its title (above) and its note (below), top to bottom.
     std::vector<Row> title_, note_;
     bool lattice_ = false;
+    // Set when lines alone say which visual rows the table has.
+    std::vector<uint8_t> forced_;
+    // Text left out of segs_: lines cut by an edge of the picture, and marks that are no text.
+    std::vector<Seg> cut_, marks_;
 };
 
 void Builder::make_segments(const QVector<Line> &lines) {
+    if (!image_.isNull()) gray_ = gray_of(image_);
     struct Group {
         std::vector<PlacedWord> words;
         QString line_text;
         double y0, y1;
+        int line;
     };
     std::vector<Group> all;
+    int line_no = -1;
     for (const auto &line : lines) {
         std::vector<PlacedWord> words;
+        ++line_no;
         int pos = 0;
         auto add = [&](const QString &text, double x0, double x1, double y0, double y1) {
             const int i = static_cast<int>(line.text.indexOf(text, pos));
@@ -323,7 +351,7 @@ void Builder::make_segments(const QVector<Line> &lines) {
                 y0 = std::min(y0, w.y0);
                 y1 = std::max(y1, w.y1);
             }
-            all.push_back({std::move(g), line.text, y0, y1});
+            all.push_back({std::move(g), line.text, y0, y1, line_no});
         }
     }
     // Lines cut short by the top or bottom edge of the selection are text around the table; a
@@ -342,13 +370,33 @@ void Builder::make_segments(const QVector<Line> &lines) {
             if (at_top ? all[k].y0 <= 1 : all[k].y1 >= height - 2) cut[k] = 1;
     }
     for (size_t k = 0; k < all.size(); ++k) {
-        if (cut[k]) continue;
+        if (cut[k]) {
+            cut_.emplace_back(all[k].words, all[k].line_text);
+            cut_.back().line = all[k].line;
+            continue;
+        }
         std::vector<PlacedWord> kept;
-        for (auto &w : all[k].words)
-            if (!is_junk(w.text)) kept.push_back(w);
+        for (auto &w : all[k].words) {
+            if (is_junk(w.text)) {
+                marks_.emplace_back(std::vector<PlacedWord>{w}, all[k].line_text);
+                marks_.back().line = all[k].line;
+                continue;
+            }
+            const double h = w.y1 - w.y0;
+            if (const auto whole = sort_mark((w.x0 + w.x1) / 2, w.y0, w.y1); whole && whole->first - 0.35 * h <= w.x0 && w.x1 <= whole->second + 0.35 * h) continue;
+            // Read as the last character of the header's text.
+            if (w.text.size() >= 2 && w.x1 - w.x0 > 1.2 * h)
+                if (const auto tail = sort_mark(w.x1 - 0.3 * h, w.y0, w.y1); tail && tail->first > w.x0 + 0.4 * h) {
+                    w.text.chop(1);
+                    w.x1 = tail->first - 1;
+                    if (w.end > 0) --w.end;
+                }
+            kept.push_back(w);
+        }
         if (kept.empty()) continue;
         segs_.emplace_back(std::move(kept), all[k].line_text);
         segs_.back().origin = static_cast<int>(segs_.size()) - 1;
+        segs_.back().line = all[k].line;
     }
 }
 
@@ -408,13 +456,12 @@ int Builder::split(int seg, double x, double reach) {
 void Builder::detect_rules() {
     const int width = image_.width(), height = image_.height();
     if (width < 2 || height < 2) return;
-    gray_ = gray_of(image_);
     const auto &gray = gray_;
     std::vector<uint8_t> text(static_cast<size_t>(width) * height, 0);
     for (const auto &s : segs_)
         for (const auto &w : s.words) {
             const int ya = std::max(0, trunc_int(w.y0) - 1), yb = std::min(height, trunc_int(w.y1) + 2);
-            const int xa = std::max(0, trunc_int(w.x0) - 1), xb = std::min(width, trunc_int(w.x1) + 2);
+            const int xa = std::clamp(trunc_int(w.x0) - 1, 0, width), xb = std::min(width, trunc_int(w.x1) + 2);
             for (int y = ya; y < yb; ++y) std::fill(text.begin() + static_cast<long>(y) * width + xa, text.begin() + static_cast<long>(y) * width + std::max(xa, xb), 1);
         }
     // Edges between pixels that differ, outside text; text pixels bridge a line passing behind words.
@@ -626,7 +673,290 @@ void Builder::find_columns(const std::vector<Row> &rows, bool merged) {
         for (const auto &v : vx)
             if (std::all_of(bounds_.begin(), bounds_.end(), [&](double b) { return std::abs(v.pos - b) > 3; }) && v.end - v.start >= 0.3 * (ty1 - ty0))
                 bounds_.push_back(v.pos);
-        std::sort(bounds_.begin(), bounds_.end());
+    }
+    if (merged && control_.use_column_model && column_model::MODEL_TRAINED) choose_columns(rows, gaps, vx, tx0, tx1, ty0, ty1, space);
+    std::sort(bounds_.begin(), bounds_.end());
+}
+
+// A place where two columns may part: what the rules chose, the whitespace they passed over, and the
+// vertical rules.
+struct ColumnCandidate {
+    double lo, hi, pos;
+    bool rules_in;
+    int source;  // 1 the rules' gaps, 2 whitespace, 3 a vertical rule alone
+    double rule_len = 0;
+};
+
+void Builder::choose_columns(const std::vector<Row> &rows, std::vector<std::pair<double, double>> gaps, const std::vector<Rule> &vx, double tx0, double tx1, double ty0, double ty1, double space) {
+    const double h = std::max(1.0, text_h_);
+    const int nrows = static_cast<int>(rows.size());
+    struct W { double x0, x1, y0, y1; int seg, line; const QString *text; };
+    std::vector<std::vector<W>> rw(nrows);
+    for (int r = 0; r < nrows; ++r) {
+        for (int s : rows[r])
+            for (const auto &w : segs_[s].words) rw[r].push_back({w.x0, w.x1, w.y0, w.y1, s, segs_[s].line, &w.text});
+        std::stable_sort(rw[r].begin(), rw[r].end(), [](const W &a, const W &b) { return a.x0 < b.x0; });
+    }
+    // ---- Candidates ----
+    std::vector<ColumnCandidate> cand;
+    auto rule_in = [&](double lo, double hi) {
+        const Rule *best = nullptr;
+        for (const auto &v : vx)
+            if (lo - 2 <= v.pos && v.pos <= hi + 2 && (!best || v.end - v.start > best->end - best->start)) best = &v;
+        return best;
+    };
+    auto propose = [&](double lo, double hi, bool rules, int source) {
+        const Rule *v = rule_in(lo, hi);
+        cand.push_back({lo, hi, v ? v->pos : (lo + hi) / 2, rules, source, v ? static_cast<double>(v->end - v->start) : 0.0});
+    };
+    for (const auto &[lo, hi] : gaps) propose(std::min(lo, hi), std::max(lo, hi), true, 1);
+    for (double b : bounds_)
+        if (std::none_of(cand.begin(), cand.end(), [&](const auto &c) { return std::abs(c.pos - b) < 0.01; })) {
+            const Rule *v = rule_in(b, b);
+            cand.push_back({b, b, b, true, 3, v ? static_cast<double>(v->end - v->start) : 0.0});
+        }
+    {
+        const int x0i = trunc_int(tx0), width = static_cast<int>(std::ceil(tx1)) - x0i + 2;
+        std::vector<int> cover(std::max(0, width), 0);
+        for (const auto &r : rw) {
+            std::vector<uint8_t> m(cover.size(), 0);
+            for (const auto &w : r)
+                for (int x = std::max(0, trunc_int(w.x0) - x0i), e = std::min(width, static_cast<int>(std::ceil(w.x1)) - x0i); x < e; ++x) m[x] = 1;
+            for (int x = 0; x < width; ++x) cover[x] += m[x];
+        }
+        std::set<int> levels{0, 1, 2};
+        for (double f : {0.05, 0.1, 0.18, 0.3, 0.42}) levels.insert(static_cast<int>(f * nrows));
+        for (int level : levels) {
+            if (level > 0.45 * nrows && level > 0) continue;
+            for (int x = 0; x < width;) {
+                if (cover[x] > level) {
+                    ++x;
+                    continue;
+                }
+                const int a = x;
+                while (x < width && cover[x] <= level) ++x;
+                const int b = x;
+                if (a <= 1 || b >= width - 2 || b - a < 0.22 * h || cand.size() > 90) continue;
+                const double lo = x0i + a, hi = x0i + b;
+                if (std::none_of(cand.begin(), cand.end(), [&](const auto &c) { return lo <= std::max(c.hi, c.pos) + 1 && hi >= std::min(c.lo, c.pos) - 1; })) propose(lo, hi, false, 2);
+            }
+        }
+    }
+    for (const auto &v : vx)
+        if (v.end - v.start >= 1.5 * h && std::none_of(cand.begin(), cand.end(), [&](const auto &c) { return std::abs(c.pos - v.pos) <= 3; }))
+            cand.push_back({v.pos, v.pos, v.pos, false, 3, static_cast<double>(v.end - v.start)});
+    std::stable_sort(cand.begin(), cand.end(), [](const auto &a, const auto &b) { return a.pos < b.pos; });
+    const int n = static_cast<int>(cand.size());
+    if (n == 0) return;
+    QVector<TracedColumn> traced(n);
+
+    // ---- Measurements ----
+    // Neighbours are the columns of the rules.
+    double max_rule = 0;
+    int with_rule = 0, kept_rules = 0;
+    std::vector<double> kept_width;
+    for (int k = 0; k < n; ++k) {
+        const auto &c = cand[k];
+        max_rule = std::max(max_rule, c.rule_len);
+        if (cand[k].rules_in) {
+            ++kept_rules;
+            with_rule += c.rule_len > 0;
+            kept_width.push_back(c.hi - c.lo);
+        }
+    }
+    const double typical_width = kept_width.empty() ? h : std::max(1.0, median(kept_width));
+    auto share = [&](std::vector<double> v) {  // of values within a quarter line of the most common one
+        if (v.empty()) return 0.0;
+        std::sort(v.begin(), v.end());
+        size_t best = 0;
+        for (size_t i = 0, j = 0; i < v.size(); ++i) {
+            while (v[i] - v[j] > 0.5 * h) ++j;
+            best = std::max(best, i - j + 1);
+        }
+        return static_cast<double>(best) / static_cast<double>(v.size());
+    };
+    auto quantile = [](std::vector<double> v, double q) {
+        if (v.empty()) return -1.0;
+        std::sort(v.begin(), v.end());
+        return v[static_cast<size_t>(q * static_cast<double>(v.size() - 1) + 0.5)];
+    };
+    auto frac = [](double a, double b) { return b > 0 ? a / b : -1.0; };
+    static const QString OPENERS = QStringLiteral("([（［【「『〔<{“‘\"'"), JOINERS = QStringLiteral(",，、;；:：/-–—+=~～・·&|*×("), CLOSERS = QStringLiteral(")]）］】」』〕>}%。.");
+    struct Side { std::vector<double> start, end, centre; double chars = 0; int rows = 0, digits = 0, cjk = 0; std::vector<double> width; };
+    for (int i = 0; i < n; ++i) {
+        const auto &c = cand[i];
+        const double m = c.pos;
+        double pl = tx0 - 1, pr = tx1 + 1;
+        for (int j = i - 1; j >= 0; --j)
+            if (cand[j].rules_in) { pl = cand[j].pos; break; }
+        for (int j = i + 1; j < n; ++j)
+            if (cand[j].rules_in) { pr = cand[j].pos; break; }
+        int cross = 0, cross_multi = 0, multi = 0, single = 0, cross_single = 0, both = 0, same_seg = 0, same_line = 0, any_left = 0, any_right = 0;
+        int lcjk = 0, rcjk = 0, ldig = 0, rdig = 0, opener = 0, joiner = 0, closer = 0, small = 0, close_rows = 0;
+        int only_left = 0, only_right = 0, both_cols = 0, neither = 0;
+        std::vector<double> gap, ratio, dy;
+        Side L, R, U;
+        auto put = [&](Side &side, double x0, double x1, int chars) {
+            side.start.push_back(x0); side.end.push_back(x1); side.centre.push_back((x0 + x1) / 2); side.chars += chars; ++side.rows; side.width.push_back(x1 - x0);
+        };
+        for (int r = 0; r < nrows; ++r) {
+            const auto &ws = rw[r];
+            const W *l = nullptr, *q = nullptr;
+            bool crossed = false;
+            double l0 = 1e18, l1 = -1e18, r0 = 1e18, r1 = -1e18;
+            int lc = 0, rc = 0;
+            for (const auto &w : ws) {
+                if (w.x0 < m - 1.5 && w.x1 > m + 1.5) { crossed = true; continue; }
+                const double x = (w.x0 + w.x1) / 2;
+                if (x < m) {
+                    l = &w;
+                    if (x > pl) { l0 = std::min(l0, w.x0); l1 = std::max(l1, w.x1); lc += static_cast<int>(w.text->size()); }
+                } else {
+                    if (!q) q = &w;
+                    if (x < pr) { r0 = std::min(r0, w.x0); r1 = std::max(r1, w.x1); rc += static_cast<int>(w.text->size()); }
+                }
+            }
+            const bool is_multi = rows[r].size() >= 2;
+            multi += is_multi; single += !is_multi;
+            cross += crossed; cross_multi += crossed && is_multi; cross_single += crossed && !is_multi;
+            any_left += l != nullptr; any_right += q != nullptr;
+            if (lc) put(L, l0, l1, lc);
+            if (rc) put(R, r0, r1, rc);
+            if (lc || rc) put(U, std::min(l0, r0), std::max(l1, r1), lc + rc);
+            if (!crossed) {
+                both_cols += lc && rc; only_left += lc && !rc; only_right += rc && !lc; neither += !lc && !rc;
+            }
+            if (l && q && !crossed) {
+                ++both;
+                const double g = q->x0 - l->x1;
+                gap.push_back(g / h);
+                small += g < 0.6 * h;
+                same_seg += l->seg == q->seg;
+                same_line += l->line == q->line;
+                if (g < 1.6 * h) {
+                    ++close_rows;
+                    ratio.push_back((q->y1 - q->y0) / std::max(1.0, l->y1 - l->y0));
+                    dy.push_back(((q->y0 + q->y1) - (l->y0 + l->y1)) / 2 / h);
+                }
+                const QChar a = l->text->back(), b = q->text->front();
+                lcjk += is_cjk(a); rcjk += is_cjk(b); ldig += a.isDigit(); rdig += b.isDigit();
+                opener += OPENERS.contains(b); joiner += JOINERS.contains(a) || JOINERS.contains(b); closer += CLOSERS.contains(a);
+            }
+        }
+        // The first row of several segments stands for the header.
+        int head = 0;
+        while (head < nrows - 1 && rows[head].size() < 2) ++head;
+        bool head_cross = false, head_left = false, head_right = false;
+        for (const auto &w : rw[head]) {
+            const double x = (w.x0 + w.x1) / 2;
+            if (w.x0 < m - 1.5 && w.x1 > m + 1.5) head_cross = true;
+            else if (x < m && x > pl) head_left = true;
+            else if (x > m && x < pr) head_right = true;
+        }
+        int narrower = 0;
+        for (const auto &o : cand) narrower += o.hi - o.lo < c.hi - c.lo;
+        int kept_before = 0;
+        for (int j = 0; j < i; ++j) kept_before += cand[j].rules_in;
+        const double b = both, nr = nrows;
+        auto &f = traced[i].features;
+        size_t next = 0;
+        auto add = [&](double v) { f[next++] = static_cast<float>(v); };
+        add((c.hi - c.lo) / h);
+        add(c.rules_in);
+        add(c.source);
+        add(c.rule_len > 0);
+        add(c.rule_len / std::max(1.0, ty1 - ty0));
+        add(frac(c.rule_len, max_rule));
+        add(cross / nr);
+        add(std::min(cross, 9));
+        add(frac(cross_multi, multi));
+        add(frac(cross_single, single));
+        add(both / nr);
+        add(frac(same_seg, b));
+        add(frac(same_line, b));
+        add(std::min(both, 30));
+        add(quantile(gap, 0));
+        add(quantile(gap, 0.1));
+        add(quantile(gap, 0.5));
+        add(quantile(gap, 0.9));
+        add(gap.empty() ? -1 : quantile(gap, 0) * h / std::max(1.0, space));
+        add(frac(small, b));
+        add(share(L.start));
+        add(share(L.centre));
+        add(share(L.end));
+        add(share(R.start));
+        add(share(R.centre));
+        add(share(R.end));
+        add(share(U.start));
+        add(share(U.centre));
+        add(share(U.end));
+        add(frac(lcjk, b));
+        add(frac(rcjk, b));
+        add(frac(ldig, b));
+        add(frac(rdig, b));
+        add(frac(opener, b));
+        add(frac(joiner, b));
+        add(frac(closer, b));
+        add((m - pl) / h);
+        add((pr - m) / h);
+        add(L.rows / nr);
+        add(R.rows / nr);
+        add(frac(L.chars, L.rows));
+        add(frac(R.chars, R.rows));
+        add(quantile(L.width, 0.5) / h);
+        add(quantile(R.width, 0.5) / h);
+        add(quantile(L.width, 0.9) / h);
+        add(quantile(R.width, 0.9) / h);
+        add(frac(both_cols, nrows - neither));
+        add(frac(only_left, nrows - neither));
+        add(frac(only_right, nrows - neither));
+        add(std::min(only_right, 9));
+        add(std::min(both_cols, 30));
+        add(any_left / nr);
+        add(any_right / nr);
+        add(std::min(any_left, 9));
+        add(std::min(any_right, 9));
+        add(head_cross);
+        add(head_left);
+        add(head_right);
+        add(nrows);
+        add(kept_rules);
+        add(n);
+        add(narrower / static_cast<double>(n));
+        add((c.hi - c.lo) / typical_width);
+        add(kept_before);
+        add(kept_rules - kept_before - (cand[i].rules_in ? 1 : 0));
+        add((m - tx0) / std::max(1.0, tx1 - tx0));
+        add((m - tx0) / h);
+        add((tx1 - m) / h);
+        add((tx1 - tx0) / h);
+        add(frac(with_rule, kept_rules));
+        add(ratio.empty() ? -1 : quantile(ratio, 0.5));
+        add(dy.empty() ? -9 : quantile(dy, 0.5));
+        add(close_rows / nr);
+        add(space / h);
+        add(i > 0 ? (m - cand[i - 1].pos) / h : (m - tx0) / h);
+        add(i + 1 < n ? (cand[i + 1].pos - m) / h : (tx1 - m) / h);
+        Q_ASSERT(next == f.size());
+        auto &column = traced[i];
+        column.x = c.pos;
+        column.rules_in = c.rules_in;
+        column.score = column_score(f);
+        column.kept = column.score >= (c.rules_in ? -COLUMN_OVERRIDE_MARGIN : COLUMN_OVERRIDE_MARGIN);
+    }
+
+    bounds_.clear();
+    int covered = 0;
+    for (int i = 0; i < n; ++i) {
+        if (!traced[i].kept) continue;
+        bounds_.push_back(cand[i].pos);
+        covered += cand[i].rule_len > 0;
+    }
+    lattice_ = !bounds_.empty() && covered >= 0.6 * static_cast<double>(bounds_.size());
+    if (control_.trace) {
+        control_.trace->columns = std::move(traced);
+        for (const auto &r : rw)
+            for (const auto &w : r) control_.trace->words.append(QRectF(QPointF(w.x0, w.y0), QPointF(w.x1, w.y1)));
     }
 }
 
@@ -765,6 +1095,51 @@ std::vector<Row> Builder::table_extent(const std::vector<Row> &all, const std::v
     };
     std::vector<uint8_t> in(n, 0);
     std::vector<double> scores(n, 0);
+    std::vector<double> inks(n), ink_sorted, rule_l, rule_r;
+    for (int i = 0; i < n; ++i) inks[i] = ink_of(all[i]);
+    const double ink_med = std::max(1e-3, median(inks));
+    for (const auto &hr : hrules_)
+        if (hr.end - hr.start >= 0.5 * w) {
+            rule_l.push_back(hr.start);
+            rule_r.push_back(hr.end);
+        }
+    const double frame_l = median(rule_l), frame_r = median(rule_r);
+    double hull_l = 1e18, hull_r = -1e18;
+    for (const auto &r : kept)
+        for (int s : r) {
+            hull_l = std::min(hull_l, segs_[s].x0);
+            hull_r = std::max(hull_r, segs_[s].x1);
+        }
+    std::vector<int> straddle(n), multi_upto(n + 1, 0), prose_upto(n + 1, 0);
+    for (int i = 0; i < n; ++i) {
+        straddle[i] = straddles(all[i]);
+        multi_upto[i + 1] = multi_upto[i] + (all[i].size() >= 2);
+        prose_upto[i + 1] = prose_upto[i] + (straddle[i] >= 2);
+    }
+    auto meets = [&](int a, int b, int how) {  // edges in line: 0 left, 1 centre, 2 right
+        const auto &p = segs_[a], &q = segs_[b];
+        const double d = how == 0 ? p.x0 - q.x0 : how == 1 ? (p.x0 + p.x1 - q.x0 - q.x1) / 2 : p.x1 - q.x1;
+        return std::abs(d) <= 0.3 * t;
+    };
+    auto aligned_with = [&](const Row &r, int from, int to) {
+        double most = -1;
+        for (int k = std::max(0, from); k <= std::min(n - 1, to); ++k) {
+            int m = 0;
+            for (int a : r)
+                m += std::any_of(all[k].begin(), all[k].end(), [&](int b) { return meets(a, b, 0) || meets(a, b, 1) || meets(a, b, 2); });
+            most = std::max(most, m / static_cast<double>(r.size()));
+        }
+        return most;
+    };
+    auto popular = [&](const Row &r, int how) {
+        double sum = 0;
+        for (int a : r) {
+            int m = 0;
+            for (const auto &other : all) m += std::any_of(other.begin(), other.end(), [&](int b) { return meets(a, b, how); });
+            sum += m;
+        }
+        return sum / static_cast<double>(r.size()) / n;
+    };
     for (int i = 0; i < n; ++i) {
         const Row &r = all[i];
         ExtentRow row;
@@ -859,8 +1234,34 @@ std::vector<Row> Builder::table_extent(const std::vector<Row> &all, const std::v
         f[39] = i > 0 ? shared_with(i - 1) : -1.f;
         f[40] = static_cast<float>(fill(i) / 255.0);
         f[41] = static_cast<float>(r.size() / std::max(1.0, typical));
-        const int given = i < static_cast<int>(control_.given_extent.size()) ? control_.given_extent[i] : -1;
-        if (extent_model::MODEL_TRAINED) scores[i] = extent_score(row.features);
+        size_t next = 42;
+        auto add = [&](double v) { f[next++] = static_cast<float>(v); };
+        add(rule_l.empty() ? -9 : (rx0 - frame_l) / t);
+        add(rule_l.empty() ? -9 : (frame_r - rx1) / t);
+        add(hull_l > hull_r ? -9 : (rx0 - hull_l) / t);
+        add(hull_l > hull_r ? -9 : (hull_r - rx1) / t);
+        add(aligned_with(r, i + 1, i + 1));
+        add(aligned_with(r, i + 1, i + 3));
+        add(aligned_with(r, i - 1, i - 1));
+        add(aligned_with(r, i - 3, i - 1));
+        add(popular(r, 0));
+        add(popular(r, 1));
+        add(popular(r, 2));
+        add(inks[i] / ink_med);
+        add(i ? prose_upto[i] / static_cast<double>(i) : -1);
+        add(i + 1 < n ? (prose_upto[n] - prose_upto[i + 1]) / static_cast<double>(n - 1 - i) : -1);
+        add(i ? multi_upto[i] / static_cast<double>(i) : -1);
+        add(i + 1 < n ? (multi_upto[n] - multi_upto[i + 1]) / static_cast<double>(n - 1 - i) : -1);
+        add(std::count_if(vrules_.begin(), vrules_.end(), [&](const Rule &v) { return tx0 - t < v.pos && v.pos < tx1 + t && v.start <= top(r) + 0.2 * t && v.end >= bottom(r) - 0.2 * t; }) / (nbounds + 1));
+        add(i > 0 && all[i - 1].size() ? (rx0 - segs_[all[i - 1].front()].x0) / t : -99);
+        add(i + 1 < n && all[i + 1].size() ? (rx0 - segs_[all[i + 1].front()].x0) / t : -99);
+        add(rule_l.size());
+        add(i > 0 ? straddle[i - 1] : -1);
+        add(i + 1 < n ? straddle[i + 1] : -1);
+        int given = i < static_cast<int>(control_.given_extent.size()) ? control_.given_extent[i] : -1;
+        if (!forced_.empty()) given = forced_[i];
+        Q_ASSERT(next == f.size());
+        if (extent_model::MODEL_TRAINED) row.score = scores[i] = extent_score(f);
         if (given == 0 || given == 1)
             row.in = given == 1;
         else if (control_.use_extent_model && extent_model::MODEL_TRAINED)
@@ -886,6 +1287,26 @@ std::vector<Row> Builder::table_extent(const std::vector<Row> &all, const std::v
     int first = 0, last = n - 1;
     while (first < n && !in[first]) ++first;
     while (last >= 0 && !in[last]) --last;
+    // The run of rows whose scores add up highest, unless rows are given.
+    if (control_.use_extent_model && extent_model::MODEL_TRAINED && forced_.empty() && control_.given_extent.isEmpty() && first <= last) {
+        double best = -1e18, sum = 0;
+        int start = 0;
+        for (int i = 0; i < n; ++i) {
+            const bool ruled = lo <= i && i <= hi;
+            double v = std::clamp(scores[i], -6.0, 6.0) + (ruled ? EXTENT_PRIOR : -EXTENT_PRIOR);
+            if (!ruled && straddle[i] >= std::max(2.0, std::floor(nbounds / 3))) v = std::min(v, -1.0);
+            if (sum <= 0) {
+                sum = 0;
+                start = i;
+            }
+            sum += v;
+            if (sum > best) {
+                best = sum;
+                first = start;
+                last = i;
+            }
+        }
+    }
     if (first > last) {
         if (lo < 0) return kept;
         first = lo;
@@ -971,11 +1392,51 @@ std::vector<Row> Builder::table_extent(const std::vector<Row> &all, const std::v
         f[27] = lo <= k && k <= hi ? 1.f : 0.f;
         f[28] = static_cast<float>(above ? first : n - 1 - last);
         f[29] = static_cast<float>(last - first + 1);
-        const int given = k < static_cast<int>(control_.given_caption.size()) ? control_.given_caption[k] : -1;
+        size_t next = 30;
+        auto add = [&](double v) { f[next++] = static_cast<float>(v); };
+        const int out = above ? k - 1 : k + 1;  // the row further out
+        const bool has = out >= 0 && out < n;
+        double ox0 = 1e18, ox1 = -1e18, body_ink = 0;
+        if (has)
+            for (int s : all[out]) {
+                ox0 = std::min(ox0, segs_[s].x0);
+                ox1 = std::max(ox1, segs_[s].x1);
+            }
+        for (int i = first; i <= last; ++i) body_ink += inks[i] / (last - first + 1);
+        add(has ? (above ? top(r) - bottom(all[out]) : top(all[out]) - bottom(r)) / t : -9);
+        add(has ? (ox1 - ox0) / bw : -1);
+        add(has ? (rx0 - ox0) / t : -99);
+        add(has ? median(hs) / std::max(1.0, segs_[all[out].front()].h()) : -1);
+        add(has ? inks[k] / std::max(1e-3, inks[out]) : -1);
+        add(inks[k] / std::max(1e-3, body_ink));
+        add(inks[k] / std::max(1e-3, inks[first]));
+        add(rule_l.empty() ? -9 : (rx0 - frame_l) / t);
+        add(rule_l.empty() ? -9 : std::abs((rx0 + rx1) / 2 - (frame_l + frame_r) / 2) / t);
+        const bool nearer = distance > 1;  // the row between this one and the table
+        double nx0 = 1e18, nx1 = -1e18;
+        for (int s : toward) {
+            nx0 = std::min(nx0, segs_[s].x0);
+            nx1 = std::max(nx1, segs_[s].x1);
+        }
+        add(nearer ? (nx1 - nx0) / bw : -1);
+        add(nearer ? (rx0 - nx0) / t : -99);
+        add(nearer ? inks[k] / std::max(1e-3, inks[above ? k + 1 : k - 1]) : -1);
+        add(nearer ? median(hs) / std::max(1.0, segs_[toward.front()].h()) : -1);
+        add(text.count('[') + text.count(QChar(0xFF3B)));
+        add(!text.isEmpty() && (text.back() == ']' || text.back() == QChar(0xFF3D)));
+        add(!text.isEmpty() && text.front().isDigit());
+        add(std::count_if(text.begin(), text.end(), [](QChar c) { return QStringLiteral(",，、。.;；").contains(c); }) / std::max(1.0, static_cast<double>(chars)));
+        add(words.size());
+        add(rx0 / std::max(1, image_.width()));
+        add(lo <= k && k <= hi ? 1 : 0);
+        add(straddle[k] / std::max(1.0, nbounds));
+        int given = k < static_cast<int>(control_.given_caption.size()) ? control_.given_caption[k] : -1;
+        Q_ASSERT(next == f.size());
+        if (caption_model::MODEL_TRAINED) row.score = caption_score(f);
         if (given == 0 || given == 1)
             row.kept = given == 1;
         else
-            row.kept = control_.use_caption_model && caption_model::MODEL_TRAINED && caption_score(row.features) >= CAPTION_KEEP_SCORE;
+            row.kept = control_.use_caption_model && caption_model::MODEL_TRAINED && row.score >= CAPTION_KEEP_SCORE;
         if (control_.trace) control_.trace->captions.append(row);
         return row.kept;
     };
@@ -992,6 +1453,130 @@ std::vector<Row> Builder::table_extent(const std::vector<Row> &all, const std::v
         if (open) note_.push_back(all[k]);
     }
     return std::vector<Row>(all.begin() + first, all.begin() + last + 1);
+}
+
+// Where a filled triangle stands on another pointing down, around cx on a line of text: the sort mark
+// of a column header, which engines read as a character.
+std::optional<std::pair<int, int>> Builder::sort_mark(double cx, double y0, double y1) const {
+    const int width = image_.width(), height = image_.height();
+    const double h = y1 - y0;
+    const int xa = std::clamp(trunc_int(cx - h), 0, width), xb = std::clamp(trunc_int(cx + h) + 1, 0, width);
+    const int ya = std::clamp(trunc_int(y0) - 2, 0, height), yb = std::clamp(trunc_int(y1) + 3, 0, height);
+    if (gray_.empty() || xb - xa < 5 || yb - ya < 7) return std::nullopt;
+    auto at = [&](int x, int y) { return static_cast<int>(gray_[static_cast<size_t>(y) * width + x]); };
+    std::array<int, 256> hist{};
+    for (int y = ya; y < yb; ++y)
+        for (int x = xa; x < xb; ++x) ++hist[at(x, y)];
+    const int bg = static_cast<int>(std::max_element(hist.begin(), hist.end()) - hist.begin());
+    // The mark alone: the inked columns around cx up to the blank ones on either side.
+    auto contrast = [&](int x) {
+        int far = 0;
+        for (int y = ya; y < yb; ++y) far = std::max(far, std::abs(at(x, y) - bg));
+        return far;
+    };
+    int c = std::clamp(trunc_int(cx), xa, xb - 1);
+    for (int d = 0; d <= 0.4 * h && contrast(c) < 24; ++d) {
+        const int l = trunc_int(cx) - d, r = trunc_int(cx) + d;
+        c = r < xb && contrast(r) >= 24 ? r : l >= xa && contrast(l) >= 24 ? l : c;
+    }
+    if (contrast(c) < 24) return std::nullopt;
+    int left = c, right = c;
+    while (left > xa && contrast(left - 1) >= 24) --left;
+    while (right + 1 < xb && contrast(right + 1) >= 24) ++right;
+    const int w = right - left + 1;
+    if (left == xa || right + 1 == xb || w < 5 || w > 1.1 * h) return std::nullopt;
+    int far = 0;
+    for (int x = left; x <= right; ++x) far = std::max(far, contrast(x));
+    if (far < 40) return std::nullopt;
+    struct Span { int y, a, b; };
+    std::vector<std::vector<Span>> parts;
+    for (int y = ya; y < yb; ++y) {
+        int a = -1, b = -1, count = 0;
+        for (int x = left; x <= right; ++x)
+            if (std::abs(at(x, y) - bg) * 2 > far) {
+                if (a < 0) a = x;
+                b = x;
+                ++count;
+            }
+        if (!count) continue;
+        if (count != b - a + 1) return std::nullopt;
+        if (parts.empty() || parts.back().back().y != y - 1) parts.emplace_back();
+        parts.back().push_back({y, a, b});
+    }
+    if (parts.size() != 2 || std::min(parts[0].size(), parts[1].size()) < 2) return std::nullopt;
+    if (std::max(parts[0].size(), parts[1].size()) > std::min(parts[0].size(), parts[1].size()) + 2) return std::nullopt;
+    std::reverse(parts[1].begin(), parts[1].end());
+    const double middle = (left + right) / 2.0;
+    int widest[2];
+    for (int k = 0; k < 2; ++k) {  // each from its tip to its base
+        const auto &p = parts[k];
+        int previous = 0;
+        for (const auto &r : p) {
+            const int span = r.b - r.a + 1;
+            if (span < previous - 1 || std::abs((r.a + r.b) / 2.0 - middle) > 1.0) return std::nullopt;
+            previous = std::max(previous, span);
+        }
+        widest[k] = previous;
+        if (previous < 4 || p.front().b - p.front().a + 1 > 0.6 * previous || p.back().b - p.back().a + 1 < previous - 1) return std::nullopt;
+    }
+    if (std::abs(widest[0] - widest[1]) > 2) return std::nullopt;
+    return std::make_pair(left, right + 1);
+}
+
+// The dash an area holds when that is all its ink, else nothing: engines skip a lone dash.
+QString Builder::mark_in(double x0, double y0, double x1, double y1) const {
+    const int width = image_.width(), height = image_.height();
+    const int xa = std::clamp(trunc_int(x0) + 1, 0, width), xb = std::clamp(trunc_int(x1), 0, width);
+    const int ya = std::clamp(trunc_int(y0), 0, height), yb = std::clamp(trunc_int(y1) + 1, 0, height);
+    if (gray_.empty() || xb - xa < 4 || yb - ya < 4) return {};
+    std::array<int, 256> hist{};
+    for (int y = ya; y < yb; ++y)
+        for (int x = xa; x < xb; ++x) ++hist[gray_[static_cast<size_t>(y) * width + x]];
+    const int bg = static_cast<int>(std::max_element(hist.begin(), hist.end()) - hist.begin());
+    int far = 0;
+    for (int v = 0; v < 256; ++v)
+        if (hist[v]) far = std::max(far, std::abs(v - bg));
+    if (far < 40) return {};
+    int left = xb, right = -1, up = yb, down = -1, count = 0;
+    for (int y = ya; y < yb; ++y) {
+        if (std::any_of(hrules_.begin(), hrules_.end(), [&](const Rule &r) { return std::abs(r.pos - y) <= 2 && r.end > x0 && r.start < x1; })) continue;
+        for (int x = xa; x < xb; ++x) {
+            if (std::abs(gray_[static_cast<size_t>(y) * width + x] - bg) * 2 <= far) continue;
+            if (std::any_of(vrules_.begin(), vrules_.end(), [&](const Rule &r) { return std::abs(r.pos - x) <= 2 && r.start <= y && y <= r.end; })) continue;
+            left = std::min(left, x);
+            right = std::max(right, x);
+            up = std::min(up, y);
+            down = std::max(down, y);
+            ++count;
+        }
+    }
+    if (right < 0) return {};
+    const double w = right - left + 1, h = down - up + 1;
+    if (h > std::max(2.0, 0.2 * text_h_) || w < 0.18 * text_h_ || w < 1.8 * h || w > 1.4 * text_h_ || count < 0.7 * w * h) return {};
+    return w < 0.4 * text_h_ ? QStringLiteral("-") : w < 0.68 * text_h_ ? QStringLiteral("\u2013") : QStringLiteral("\u2014");
+}
+
+// Share of a row's word boxes covered by ink, which bold text raises.
+double Builder::ink_of(const Row &row) const {
+    if (gray_.empty()) return 0;
+    const int width = image_.width(), height = image_.height();
+    long long ink = 0, area = 0;
+    for (int s : row)
+        for (const auto &w : segs_[s].words) {
+            const int xa = std::clamp(trunc_int(w.x0), 0, width), xb = std::clamp(trunc_int(w.x1) + 1, 0, width);
+            const int ya = std::clamp(trunc_int(w.y0), 0, height), yb = std::clamp(trunc_int(w.y1) + 1, 0, height);
+            std::array<int, 256> hist{};
+            for (int y = ya; y < yb; ++y)
+                for (int x = xa; x < xb; ++x) ++hist[gray_[static_cast<size_t>(y) * width + x]];
+            const int bg = static_cast<int>(std::max_element(hist.begin(), hist.end()) - hist.begin());
+            int far = 0;
+            for (int v = 0; v < 256; ++v)
+                if (hist[v]) far = std::max(far, std::abs(v - bg));
+            for (int v = 0; v < 256; ++v)
+                if (std::abs(v - bg) * 2 > far) ink += hist[v];
+            area += static_cast<long long>(xb - xa) * (yb - ya);
+        }
+    return area ? static_cast<double>(ink) / static_cast<double>(area) : 0;
 }
 
 // Background of a visual row: the median luma around its words from x0 to x1.
@@ -1035,6 +1620,106 @@ QString Builder::join_text(std::vector<int> parts) const {
     return text;
 }
 
+// The grid the lines of the picture close, if any.
+// from: the source and the place in it of each word handed over, -1 for marks.
+std::optional<RuledTable> Builder::read_lines(std::vector<Seg> &sources, std::vector<std::pair<int, int>> &from) {
+    std::vector<RuledWord> words;
+    auto put = [&](const Seg &s, const PlacedWord &w, bool mark) { words.push_back({w.x0, w.x1, w.y0, w.y1, s.line, !w.text.isEmpty() && w.text.front().unicode() > 0x2E80, mark}); };
+    sources = segs_;
+    sources.insert(sources.end(), cut_.begin(), cut_.end());
+    for (int s = 0; s < static_cast<int>(sources.size()); ++s)
+        for (int k = 0; k < static_cast<int>(sources[s].words.size()); ++k) {
+            put(sources[s], sources[s].words[k], false);
+            from.push_back({s, k});
+        }
+    for (const auto &m : marks_)
+        for (const auto &w : m.words) {
+            put(m, w, true);
+            from.push_back({-1, 0});
+        }
+    return read_ruled_table(image_, words);
+}
+
+// The table of drawn lines, its words in the boxes they stand in.
+std::optional<Table> Builder::ruled(const std::vector<Row> &all, const RuledTable &grid, std::vector<Seg> sources, const std::vector<std::pair<int, int>> &from) {
+    std::vector<Row> rows;
+    forced_.assign(all.size(), 0);
+    for (size_t i = 0; i < all.size(); ++i) {
+        forced_[i] = std::any_of(all[i].begin(), all[i].end(), [&](int s) { return grid.box.contains(QPointF((segs_[s].x0 + segs_[s].x1) / 2, segs_[s].yc())); });
+        if (forced_[i]) rows.push_back(all[i]);
+    }
+    if (rows.empty()) {
+        forced_.clear();
+        return std::nullopt;
+    }
+    bounds_ = grid.bounds;
+    // Rows of text above and below stay the title and the note where the trees keep them.
+    table_extent(all, rows, [&](const Row &row) {
+        int most = 0;
+        for (int s : row) {
+            int n = 0;
+            for (double b : bounds_)
+                n += std::any_of(segs_[s].words.begin(), segs_[s].words.end(), [&](const PlacedWord &w) { return w.x0 + 1 < b && b < w.x1 - 1; });
+            most = std::max(most, n);
+        }
+        return most;
+    });
+
+    std::vector<int> cell_of(from.size(), -1);
+    for (int k = 0; k < static_cast<int>(grid.cells.size()); ++k)
+        for (int w : grid.cells[k].words) cell_of[w] = k;
+    std::vector<std::vector<int>> parts(grid.cells.size());
+    std::vector<Seg> pieces;
+    const int first_piece = static_cast<int>(segs_.size());
+    for (size_t w = 0; w < from.size();) {
+        size_t end = w + 1;
+        while (end < from.size() && from[end].first == from[w].first && cell_of[end] == cell_of[w]) ++end;
+        if (cell_of[w] >= 0) {
+            const auto &s = sources[from[w].first];
+            Seg piece(std::vector<PlacedWord>(s.words.begin() + from[w].second, s.words.begin() + from[w].second + static_cast<long>(end - w)), s.line_text);
+            piece.origin = s.origin;
+            piece.line = s.line;
+            parts[cell_of[w]].push_back(first_piece + static_cast<int>(pieces.size()));
+            pieces.push_back(std::move(piece));
+        }
+        w = end;
+    }
+    segs_.insert(segs_.end(), std::make_move_iterator(pieces.begin()), std::make_move_iterator(pieces.end()));
+    auto boxes_of = [&](const std::vector<int> &segments) {
+        QVector<QRectF> boxes;
+        for (int s : segments) boxes.append(QRectF(QPointF(segs_[s].x0, segs_[s].y0), QPointF(segs_[s].x1, segs_[s].y1)));
+        return boxes;
+    };
+    Table table;
+    table.ruled = true;
+    table.rows = grid.rows;
+    table.columns = grid.columns;
+    const double inset = 0.15 * text_h_;
+    for (size_t k = 0; k < grid.cells.size(); ++k) {
+        const auto &g = grid.cells[k];
+        QString text = join_text(parts[k]);
+        if (text.isEmpty()) text = mark_in(g.box.left() + inset, g.box.top() + inset, g.box.right() - inset, g.box.bottom() - inset);
+        table.cells.push_back({g.row, g.column, g.row_span, g.column_span, text, boxes_of(parts[k])});
+    }
+    auto across = [&](const std::vector<Row> &lines, int row) {
+        std::vector<int> all_parts;
+        for (const auto &r : lines) all_parts.insert(all_parts.end(), r.begin(), r.end());
+        return Cell{row, 0, 1, table.columns, join_text(all_parts), boxes_of(all_parts)};
+    };
+    if (!title_.empty()) {
+        for (auto &c : table.cells) ++c.row;
+        table.cells.push_front(across(title_, 0));
+        ++table.rows;
+        table.title_rows = 1;
+    }
+    if (!note_.empty()) {
+        table.cells.push_back(across(note_, table.rows));
+        ++table.rows;
+        table.note_rows = 1;
+    }
+    return table;
+}
+
 Table Builder::build() {
     // Past a few thousand segments the screenshot is a page of text, not a table.
     if (segs_.empty() || segs_.size() > 3000) return {};
@@ -1042,7 +1727,12 @@ Table Builder::build() {
     for (const auto &s : segs_) heights.push_back(s.h());
     text_h_ = median(heights);
     detect_rules();
+    std::vector<Seg> sources;
+    std::vector<std::pair<int, int>> from;
     const auto all = visual_rows();
+    if (control_.use_lines)
+        if (const auto grid = read_lines(sources, from))
+            if (auto table = ruled(all, *grid, std::move(sources), from)) return *table;
     auto rows = drop_context(all);
 
     // Prose lines have gaps like merged cells, so the first pass counts only rows of several segments.
@@ -1567,13 +2257,38 @@ Table Builder::build() {
         return -1;
     };
     std::vector<uint8_t> joined(std::max(0, n - 1), 0);
-    for (int i = 0; i + 1 < n; ++i) {
-        const int j = i + 1;
+    std::vector<double> first_y;  // where the rows filling the first column stand
+    for (int i = 0; i < n; ++i)
+        if (cols[i].count(0)) first_y.push_back((top(rows[i]) + bottom(rows[i])) / 2);
+    std::vector<double> pitches;
+    for (size_t k = 1; k < first_y.size(); ++k) pitches.push_back(first_y[k] - first_y[k - 1]);
+    const double pitch = pitches.empty() ? 2 * text_h_ : std::max(1.0, median(pitches));
+    std::vector<double> col_counts;
+    for (const auto &c : cols) col_counts.push_back(static_cast<double>(c.size()));
+    const double typical_cols = std::max(1.0, median(col_counts));
+    std::vector<double> xe{tx0};
+    xe.insert(xe.end(), bounds_.begin(), bounds_.end());
+    xe.push_back(tx1);
+    auto rule_share = [&](double ya, double yb) {  // the widest rule between two heights, as a share of the table
+        double best = 0;
+        for (const auto &r : hrules_)
+            if (ya <= r.pos && r.pos <= yb) best = std::max(best, (std::min<double>(r.end, tx1) - std::max<double>(r.start, tx0)) / std::max(1.0, twidth));
+        return best;
+    };
+    auto col_ruled = [&](int c, double ya, double yb) {
+        for (const auto &r : hrules_)
+            if (ya - 2 <= r.pos && r.pos <= yb + 2 && std::min<double>(r.end, xe[c + 1]) - std::max<double>(r.start, xe[c]) >= 0.6 * (xe[c + 1] - xe[c])) return true;
+        return false;
+    };
+    // Rows i and j, the lower one up to PAIR_REACH rows further down.
+    auto measure = [&](const int i, const int j) {
         const Row &u = rows[i], &l = rows[j];
         RowPair pair;
+        pair.upper = i;
+        pair.lower = j;
         auto &f = pair.features;
         const double t = text_h_;
-        const double g = pair_gaps[i];
+        const double g = j == i + 1 ? pair_gaps[i] : gap(rows[i], rows[j]);
         f[0] = static_cast<float>(g / t);
         f[1] = static_cast<float>(i > 0 ? pair_gaps[i - 1] / t : -9);
         f[2] = static_cast<float>(j + 1 < n ? pair_gaps[j] / t : -9);
@@ -1678,7 +2393,6 @@ Table Builder::build() {
         const int overlap = shared(cl, taken);
         f[48] = static_cast<float>(cl.empty() ? 0.0 : overlap / static_cast<double>(cl.size()));
         f[49] = static_cast<float>(overlap);
-        pair.fixed = split_after.count(i) || split_after.count(j);
         f[50] = split_after.count(i) ? 1.f : 0.f;
         f[51] = split_after.count(j) ? 1.f : 0.f;
         f[52] = header_rows.count(j) ? 1.f : 0.f;
@@ -1693,15 +2407,100 @@ Table Builder::build() {
         };
         f[55] = i > 0 ? around(i - 1, i, j) : 0.f;
         f[56] = j + 1 < n ? around(i, j, j + 1) : 0.f;
-        const int given = i < static_cast<int>(control_.given.size()) ? control_.given[i] : -1;
-        if (given == 0 || given == 1)
-            pair.joined = given == 1;
-        else if (control_.use_model && row_model::MODEL_TRAINED)
-            pair.joined = row_score(pair.features) >= (pair.rules_join ? -ROW_OVERRIDE_MARGIN : ROW_OVERRIDE_MARGIN);
-        else
-            pair.joined = pair.rules_join;
-        joined[i] = pair.joined;
-        if (control_.trace) control_.trace->pairs.append(pair);
+        size_t next = 57;
+        auto add = [&](double v) { f[next++] = static_cast<float>(v); };
+        add(j - i);
+        int shared_cols = 0, shared_ruled = 0, shared_between = 0, all_cols = 0, all_ruled = 0;
+        for (int c = 0; c < ncols; ++c) {
+            const int a = seg_in(i, c), b = seg_in(j, c);
+            if (a >= 0 && b >= 0) {
+                ++shared_cols;
+                shared_ruled += col_ruled(c, segs_[a].yc(), segs_[b].yc());
+                bool between = false;
+                for (int k = i + 1; k < j; ++k) between = between || cols[k].count(c);
+                shared_between += between;
+            }
+            if (cu.count(c) || cl.count(c)) {
+                ++all_cols;
+                all_ruled += col_ruled(c, bottom(u), top(l));
+            }
+        }
+        add(shared_cols ? static_cast<double>(shared_ruled) / shared_cols : -1);
+        add(all_cols ? static_cast<double>(all_ruled) / all_cols : -1);
+        add(rule_share((top(u) + bottom(u)) / 2, (top(l) + bottom(l)) / 2));
+        add(rule_share(top(u) + 0.2 * t, bottom(u) - 0.2 * t));
+        add(rule_share(top(l) + 0.2 * t, bottom(l) - 0.2 * t));
+        add(shared_cols ? static_cast<double>(shared_between) / shared_cols : -1);
+        add(cu.count(0) > 0);
+        add(cl.count(0) > 0);
+        add(first_y.size() / static_cast<double>(n));
+        add(cu.size() / typical_cols);
+        add(cl.size() / typical_cols);
+        add(((top(l) + bottom(l)) - (top(u) + bottom(u))) / 2 / pitch);
+        add(pitch / t);
+        // Rows between the two: do they stand in columns both leave empty, as text centred over a row span does?
+        int mid_cols = 0, mid_free = 0;
+        double mid_rule = 0;
+        for (int k = i + 1; k < j; ++k) {
+            for (int c : cols[k]) {
+                ++mid_cols;
+                mid_free += !cu.count(c) && !cl.count(c);
+            }
+            mid_rule = std::max(mid_rule, rule_share(top(rows[k]) + 0.2 * t, bottom(rows[k]) - 0.2 * t));
+        }
+        add(mid_cols ? static_cast<double>(mid_free) / mid_cols : -1);
+        add(mid_rule);
+        add(shared_cols);
+        Q_ASSERT(next == f.size());
+        if (row_model::MODEL_TRAINED) pair.score = row_score(f);
+        return pair;
+    };
+    if (n > 1) {
+        std::vector<RowPair> measured;
+        if (control_.trace || (control_.use_model && row_model::MODEL_TRAINED))
+            for (int i = 0; i < n; ++i)
+                for (int j = i + 1; j < n && j <= i + PAIR_REACH; ++j) measured.push_back(measure(i, j));
+        if (control_.use_model && row_model::MODEL_TRAINED) {
+            // The grouping of consecutive visual rows whose votes add up highest.
+            std::vector<std::array<double, PAIR_REACH + 1>> votes(n, std::array<double, PAIR_REACH + 1>{});
+            for (const auto &p : measured) {
+                // The rows above and below text centred over a row span are neighbours.
+                const bool beside = p.lower == p.upper + 1 || (p.lower == p.upper + 2 && split_after.count(p.upper + 1));
+                votes[p.upper][p.lower - p.upper] = (p.score + (p.rules_join ? PAIR_PRIOR : -PAIR_PRIOR)) * (beside ? 1.0 : FAR_PAIR_WEIGHT);
+            }
+            constexpr int MOST_LINES = 60;  // of one table row
+            std::vector<double> best(n + 1, -1e18);
+            std::vector<int> start(n + 1, 0);
+            best[0] = 0;
+            for (int e = 1; e <= n; ++e) {
+                double inner = 0;  // votes among rows b..e-1
+                for (int b = e - 1; b >= 0 && b >= e - MOST_LINES; --b) {
+                    for (int d = 1; d <= PAIR_REACH && b + d < e; ++d) inner += votes[b][d];
+                    if (best[b] + inner > best[e] + 1e-9) {
+                        best[e] = best[b] + inner;
+                        start[e] = b;
+                    }
+                }
+            }
+            std::fill(joined.begin(), joined.end(), 1);
+            for (int e = n; e > 0; e = start[e])
+                if (start[e] > 0) joined[start[e] - 1] = 0;
+        } else {
+            for (int i = 0; i + 1 < n; ++i) joined[i] = ufind(i) == ufind(i + 1);
+        }
+        for (int i = 0; i + 1 < n && i < control_.given.size(); ++i)
+            if (control_.given[i] == 0 || control_.given[i] == 1) joined[i] = control_.given[i] == 1;
+        // Text centred over a row span goes with the row it starts in.
+        for (int m : split_after)
+            if (!joined[m - 1] || !joined[m]) {
+                joined[m - 1] = 1;
+                joined[m] = 0;
+            }
+        if (control_.trace)
+            for (auto &p : measured) {
+                p.joined = std::all_of(joined.begin() + p.upper, joined.begin() + p.lower, [](uint8_t v) { return v != 0; });
+                control_.trace->pairs.append(p);
+            }
     }
     // A row the rules took for text centred over a row span that the decisions put elsewhere is a
     // line of a wrapped cell: its cells no longer span down, nor the header above it across.
@@ -1766,6 +2565,16 @@ Table Builder::build() {
         parent[std::max(a, b)] = std::min(a, b);
         has_part[std::min(a, b)] = has_part[a] || has_part[b];
     };
+    std::vector<double> gy0, gy1;
+    for (const auto &g : groups) {
+        double t = 1e18, b = -1e18;
+        for (int vi : g) {
+            t = std::min(t, top(rows[vi]));
+            b = std::max(b, bottom(rows[vi]));
+        }
+        gy0.push_back(t);
+        gy1.push_back(b);
+    }
     for (const auto &key : part_keys)
         for (const auto &p : parts[key]) {
             const auto [ri, c0] = key;
@@ -1792,20 +2601,10 @@ Table Builder::build() {
             }
         }
     }
-    std::vector<double> ytop, ybot;
-    for (const auto &g : groups) {
-        double t = 1e18, b = -1e18;
-        for (int vi : g) {
-            t = std::min(t, top(rows[vi]));
-            b = std::max(b, bottom(rows[vi]));
-        }
-        ytop.push_back(t);
-        ybot.push_back(b);
-    }
     if (lattice_)
         for (int ri = 0; ri < nrows; ++ri)
             for (int j = 0; j < static_cast<int>(bounds_.size()); ++j)
-                if (!vrule_at(bounds_[j], ytop[ri] + 0.2 * text_h_, ybot[ri] - 0.2 * text_h_)) join(ri, j, ri, j + 1, true);
+                if (!vrule_at(bounds_[j], gy0[ri] + 0.2 * text_h_, gy1[ri] - 0.2 * text_h_)) join(ri, j, ri, j + 1, true);
     if (rule_mode) {
         std::vector<double> edges{tx0};
         edges.insert(edges.end(), bounds_.begin(), bounds_.end());
@@ -1813,7 +2612,7 @@ Table Builder::build() {
         for (int ri = 0; ri + 1 < nrows; ++ri) {
             std::vector<bool> ruled_cols;
             for (int c = 0; c < ncols; ++c)
-                ruled_cols.push_back(hrule_between(ybot[ri], ytop[ri + 1], edges[c], edges[c + 1], 0.5 * (edges[c + 1] - edges[c])));
+                ruled_cols.push_back(hrule_between(gy1[ri], gy0[ri + 1], edges[c], edges[c + 1], 0.5 * (edges[c + 1] - edges[c])));
             // A missing rule means a span only where the boundary is ruled elsewhere.
             if (std::none_of(ruled_cols.begin(), ruled_cols.end(), [](bool b) { return b; })) continue;
             for (int c = 0; c < ncols; ++c)
@@ -1843,6 +2642,12 @@ Table Builder::build() {
         const int r0 = root / ncols, c0 = root % ncols;
         out.push_back({r0, c0, r1 - r0 + 1, c1 - c0 + 1, join_text(segments), boxes_of(segments)});
     }
+    // A lone dash is a value too.
+    std::vector<double> ex{tx0 - 0.5 * text_h_};
+    ex.insert(ex.end(), bounds_.begin(), bounds_.end());
+    ex.push_back(tx1 + 0.5 * text_h_);
+    for (auto &c : out)
+        if (c.text.isEmpty() && c.row_span <= 2) c.text = mark_in(ex[c.column], gy0[c.row], ex[c.column + c.column_span], gy1[c.row + c.row_span - 1]);
     std::set<int> used_r, used_c;
     for (const auto &c : out)
         if (!c.text.isEmpty()) {
@@ -1960,14 +2765,19 @@ const std::array<const char *, CAPTION_FEATURE_COUNT> CAPTION_FEATURE_NAMES = {
     "above", "distance", "gap_toward", "gap_to_table", "segs", "width", "left_inset", "right_inset", "off_centre", "h_median",
     "h_max", "h_vs_body", "chars", "digits", "cjk", "colon_end", "stop_end", "note_mark", "caption_mark", "runs", "longest_run",
     "straddle_seg", "rule_between", "fill_diff", "from_image_edge", "edge_space", "extent_score", "rules_in", "rows_outside",
-    "table_rows"};
+    "table_rows", "gap_out", "width_out", "indent_out", "h_vs_out", "ink_vs_out", "ink_vs_body", "ink_vs_edge", "frame_inset",
+    "frame_off_centre", "width_toward", "indent_toward", "ink_vs_toward", "h_vs_toward", "brackets", "bracket_end", "digit_start",
+    "punctuation", "words", "image_inset", "in_rules_run", "straddle_share"};
 
 const std::array<const char *, EXTENT_FEATURE_COUNT> EXTENT_FEATURE_NAMES = {
     "from_top", "from_bottom", "visual_rows", "segs", "width", "left_inset", "right_inset", "off_centre", "h_median", "h_max",
     "gap_above", "gap_below", "gap_above_med", "gap_below_med", "straddle_seg", "straddle_row", "bounds", "cols", "longest_run",
     "runs", "rule_above", "rule_below", "in_frame", "above_frame", "below_frame", "vrule_through", "fill_diff_below",
     "fill_diff_above", "rules_in", "colon_end", "stop_end", "note_mark", "caption_mark", "chars", "digits", "cjk",
-    "segs_above", "segs_below", "shared_below", "shared_above", "fill", "segs_vs_typical"};
+    "segs_above", "segs_below", "shared_below", "shared_above", "fill", "segs_vs_typical",
+    "frame_left", "frame_right", "hull_left", "hull_right", "aligned_below", "aligned_below3", "aligned_above", "aligned_above3",
+    "popular_left", "popular_centre", "popular_right", "ink", "prose_above", "prose_below", "multi_above", "multi_below", "vrules",
+    "indent_above", "indent_below", "long_rules", "straddle_above", "straddle_below"};
 
 const std::array<const char *, ROW_FEATURE_COUNT> ROW_FEATURE_NAMES = {
     "gap", "gap_prev", "gap_next", "gap_med", "gap_row", "col_gap_min", "col_gap_max", "h_upper", "h_lower",
@@ -1976,7 +2786,21 @@ const std::array<const char *, ROW_FEATURE_COUNT> ROW_FEATURE_NAMES = {
     "upper_wide", "left_aligned", "index", "position", "head_zone", "rules_join", "header_over", "cell_lines", "cjk",
     "upper_open_end", "lower_lowercase", "lower_bracket", "upper_numeric", "lower_numeric", "fill_diff", "visual_rows",
     "centred", "gap_rank", "gap_p80", "gap_split", "split_spread", "gap_local", "taken_share", "taken_count",
-    "centred_upper", "centred_lower", "header_below", "cols_before", "cols_after", "around_upper", "around_lower"};
+    "centred_upper", "centred_lower", "header_below", "cols_before", "cols_after", "around_upper", "around_lower",
+    "distance", "shared_ruled", "all_ruled", "widest_rule_between", "rule_in_upper", "rule_in_lower", "shared_between", "first_upper",
+    "first_lower", "first_share", "cols_upper_typical", "cols_lower_typical", "pitch_share", "pitch", "between_free", "between_ruled",
+    "shared_segs"};
+
+const std::array<const char *, COLUMN_FEATURE_COUNT> COLUMN_FEATURE_NAMES = {
+    "width", "rules_in", "source", "ruled", "rule_share", "rule_vs_longest", "crossed", "crossed_count", "crossed_multi",
+    "crossed_single", "both", "same_segment", "same_line", "both_count", "gap_min", "gap_p10", "gap_median", "gap_p90", "gap_vs_space",
+    "small_gaps", "left_starts", "left_centres", "left_ends", "right_starts", "right_centres", "right_ends", "union_starts",
+    "union_centres", "union_ends", "left_cjk", "right_cjk", "left_digit", "right_digit", "opener", "joiner", "closer", "to_previous",
+    "to_next", "left_rows", "right_rows", "left_chars", "right_chars", "left_width", "right_width", "left_width_p90",
+    "right_width_p90", "both_columns", "only_left", "only_right", "only_right_count", "both_columns_count", "any_left", "any_right",
+    "any_left_count", "any_right_count", "head_crossed", "head_left", "head_right", "visual_rows", "rules_columns", "candidates",
+    "narrower", "width_vs_typical", "columns_before", "columns_after", "position", "from_left", "from_right", "table_width",
+    "ruled_columns", "height_ratio", "height_offset", "close_rows", "space", "candidate_before", "candidate_after"};
 
 Table build_table(const QImage &image, const QVector<Line> &lines) {
     static const RowControl usual;
@@ -1992,9 +2816,11 @@ bool is_table(const Table &table) {
     // The title and note rows say nothing about whether the rest is a table.
     const int body = table.rows - table.title_rows - table.note_rows;
     if (body < 2 || table.columns < 2) return false;
+    if (table.ruled) return true;
     std::vector<int> filled(table.rows, 0);
     for (const auto &c : table.cells)
-        if (!c.text.isEmpty()) ++filled[c.row];
+        if (!c.text.isEmpty())
+            for (int r = c.row; r < c.row + c.row_span; ++r) ++filled[r];
     const auto multi = std::count_if(filled.begin() + table.title_rows, filled.end() - table.note_rows, [](int k) { return k >= 2; });
     return multi >= 2 && multi * 2 >= body;
 }

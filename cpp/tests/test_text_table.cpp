@@ -1,4 +1,5 @@
 #include "text_recognition/table.h"
+#include <QElapsedTimer>
 #include <QPainter>
 #include <QTest>
 
@@ -137,6 +138,7 @@ private slots:
         for (const bool missed : {false, true}) {
             RowControl control;
             control.use_model = control.use_extent_model = !missed;
+            control.use_lines = false;
             auto image = blank(400, 250);
             QPainter painter(&image);
             painter.setPen(Qt::black);
@@ -167,22 +169,29 @@ private slots:
                                      line({{"a-b", 10, 45}}, 155), line({{"Subtracts", 130, 210}}, 155), line({{"ok", 270, 290}}, 155)};
         RowTrace trace;
         RowControl control;
+        control.use_lines = false;
         control.trace = &trace;
         const auto usual = build_table(image, lines, control);
         QCOMPARE(grid(usual), QStringList({"Op|Meaning|Note", "a+b|Adds two numbers|ok", "a-b|Subtracts|ok"}));
         QCOMPARE(trace.rows.size(), 4);
         QCOMPARE(trace.texts[2], QStringList({"numbers"}));
-        QCOMPARE(trace.pairs.size(), 3);
-        QVERIFY(!trace.pairs[0].joined && trace.pairs[1].joined && !trace.pairs[2].joined);
-        QVERIFY(trace.pairs[1].rules_join);
-        QCOMPARE(trace.pairs[1].features[0], 0.8f);  // gap over line height: 16 px between 20 px lines
+        QCOMPARE(trace.pairs.size(), 6);  // every two of the four rows
+        auto pair = [&](int upper, int lower) {
+            return *std::find_if(trace.pairs.begin(), trace.pairs.end(), [&](const RowPair &p) { return p.upper == upper && p.lower == lower; });
+        };
+        QVERIFY(!pair(0, 1).joined && pair(1, 2).joined && !pair(2, 3).joined && !pair(1, 3).joined);
+        QVERIFY(pair(1, 2).rules_join);
+        QCOMPARE(std::count_if(trace.columns.begin(), trace.columns.end(), [](const TracedColumn &c) { return c.kept; }), 2);
+        QCOMPARE(pair(1, 2).features[0], 0.8f);  // gap over line height: 16 px between 20 px lines
 
         // The wrapped line moved down to the next row: given decisions override model and rules.
         RowControl given;
+        given.use_lines = false;
         given.given = {-1, 0, 1};
         QCOMPARE(grid(build_table(image, lines, given)), QStringList({"Op|Meaning|Note", "a+b|Adds two|ok", "a-b|numbers Subtracts|ok"}));
 
         RowControl rules;
+        rules.use_lines = false;
         rules.use_model = false;
         QCOMPARE(grid(build_table(image, lines, rules)), grid(usual));
 
@@ -191,6 +200,7 @@ private slots:
         QCOMPARE(trace.extent.size(), 4);
         QVERIFY(trace.extent[0].in && trace.extent[0].rules_in);
         RowControl headless;
+        headless.use_lines = false;
         headless.given_extent = {0};
         QCOMPARE(grid(build_table(image, lines, headless)), QStringList({"a+b|Adds two numbers|ok", "a-b|Subtracts|ok"}));
     }
@@ -202,7 +212,8 @@ private slots:
         auto image = blank(1225, 600);
         QPainter painter(&image);
         painter.setPen(Qt::black);
-        for (int x : {0, 152, 306, 496, 688, 878, 1069, 1222}) painter.drawLine(x, 88, x, 597);
+        for (int x : {0, 152, 306, 688, 1069, 1222}) painter.drawLine(x, 88, x, 597);
+        for (int x : {496, 878}) painter.drawLine(x, 160, x, 597);
         for (int y : {88, 235, 308, 381, 453, 526, 597}) painter.drawLine(0, y, 1222, y);
         painter.drawLine(306, 160, 1069, 160);
         painter.end();
@@ -220,13 +231,95 @@ private slots:
             line({{"医疗", 50, 102}}, 478, 27), line({{"7270", 199, 259}}, 481, 22), line({{"9.80%", 367, 441}}, 481, 23),
             line({{"712.46", 549, 637}}, 480, 24), line({{"2%+3", 753, 813}}, 481, 22), line({{"148.4", 938, 1012}}, 480, 24),
             line({{"860.86", 1103, 1189}}, 480, 25)};
+        for (const bool from_lines : {true, false}) {
+            RowControl control;
+            control.use_lines = from_lines;
+            const auto table = build_table(image, lines, control);
+            QCOMPARE(table.ruled, from_lines);
+            QCOMPARE(grid(table).mid(0, 3), QStringList({"险种|基数|公司部分|<none>|个人部分|<none>|合计", "<none>|<none>|比例|金额|比例|金额|<none>",
+                                                         "养老|7270|16.00%|1163.2|8.00%|581.6|1744.8"}));
+            const Cell *company = cell_at(table, 0, 2), *personal = cell_at(table, 0, 4);
+            QVERIFY(company && personal);
+            QCOMPARE(company->column_span, 2);
+            QCOMPARE(personal->column_span, 2);
+        }
+    }
+
+    // Lines at xs and ys, each across the whole grid.
+    static QImage lattice(int width, int height, const QVector<int> &xs, const QVector<int> &ys) {
+        auto image = blank(width, height);
+        QPainter painter(&image);
+        painter.setPen(QColor(200, 200, 200));
+        for (int y : ys) painter.drawLine(xs.first(), y, xs.last(), y);
+        for (int x : xs) painter.drawLine(x, ys.first(), x, ys.last());
+        return image;
+    }
+
+    void closedLinesAreTheTableAsDrawn() {
+        // Columns closer than the words within them, a wrapped cell and an empty one: whitespace
+        // would part them elsewhere, the drawn boxes do not.
+        const auto image = lattice(400, 200, {5, 130, 250, 390}, {5, 45, 125, 165});
+        const QVector<Line> lines = {line({{"Key", 12, 50}}, 15), line({{"Value", 137, 190}}, 15), line({{"Remark", 257, 330}}, 15),
+                                     line({{"speed", 12, 126}}, 55), line({{"very", 137, 175}, {"fast", 205, 246}}, 55),
+                                     line({{"indeed", 137, 200}}, 95), line({{"size", 12, 50}}, 135), line({{"3", 137, 147}}, 135), line({{"cm", 257, 285}}, 135)};
         const auto table = build_table(image, lines);
-        QCOMPARE(grid(table).mid(0, 3), QStringList({"险种|基数|公司部分|<none>|个人部分|<none>|合计", "<none>|<none>|比例|金额|比例|金额|<none>",
-                                                     "养老|7270|16.00%|1163.2|8.00%|581.6|1744.8"}));
-        const Cell *company = cell_at(table, 0, 2), *personal = cell_at(table, 0, 4);
-        QVERIFY(company && personal);
-        QCOMPARE(company->column_span, 2);
-        QCOMPARE(personal->column_span, 2);
+        QVERIFY(table.ruled && is_table(table));
+        QCOMPARE(grid(table), QStringList({"Key|Value|Remark", "speed|very fast indeed|", "size|3|cm"}));
+        QCOMPARE(cell_at(table, 1, 1)->boxes.size(), 3);  // words this far apart are read as pieces of their own
+        // The same words without lines are no such table.
+        QVERIFY(!build_table(blank(400, 200), lines).ruled);
+    }
+
+    void aRuledCellKeepsALoneDash() {
+        // Engines skip a lone dash; the box it stands in tells it from a stray mark.
+        auto image = lattice(400, 140, {5, 130, 250, 390}, {5, 45, 85, 125});
+        QPainter painter(&image);
+        painter.fillRect(175, 64, 10, 2, Qt::black);
+        painter.end();
+        const auto table = build_table(image, {line({{"Key", 12, 50}}, 15), line({{"Low", 137, 190}}, 15), line({{"High", 257, 330}}, 15),
+                                               line({{"a", 12, 25}}, 55), line({{"7", 257, 270}}, 55),
+                                               line({{"b", 12, 25}}, 95), line({{"3", 137, 147}}, 95), line({{"9", 257, 270}}, 95)});
+        QCOMPARE(grid(table), QStringList({"Key|Low|High", "a|\u2013|7", "b|3|9"}));
+    }
+
+    void linesAroundPartOfTheTableDoNotSettleIt() {
+        // Only the first rows are ruled; the rest go on in the same columns without lines.
+        const auto image = lattice(560, 250, {5, 140, 280, 420, 550}, {5, 45, 83, 121});
+        QVector<Line> lines;
+        for (int r = 0; r < 6; ++r)
+            for (int c = 0; c < 4; ++c) lines.append(line({{QString("v%1%2").arg(r).arg(c), 15.0 + 135 * c, 60.0 + 135 * c}}, 15 + 38 * r));
+        const auto table = build_table(image, lines);
+        QVERIFY(!table.ruled);
+        QCOMPARE(table.columns, 4);
+        QCOMPARE(table.rows, 6);
+    }
+
+    void anUnreadLineAtTheEdgeOfTheSelectionIsNoRow() {
+        // The selection cuts through the row above: its remains hold no text.
+        auto image = lattice(400, 162, {5, 130, 250, 390}, {20, 60, 100, 140});
+        QPainter painter(&image);
+        painter.setPen(QColor(200, 200, 200));
+        for (int x : {5, 130, 250, 390}) painter.drawLine(x, 0, x, 20);
+        for (int left : {15, 140, 260})
+            for (int x = left; x < left + 60; x += 8) painter.fillRect(x, 0, 3, 13, Qt::black);
+        painter.end();
+        const auto table = build_table(image, {line({{"Key", 12, 50}}, 30), line({{"Low", 137, 190}}, 30), line({{"High", 257, 330}}, 30),
+                                               line({{"a", 12, 25}}, 70), line({{"1", 137, 147}}, 70), line({{"7", 257, 270}}, 70),
+                                               line({{"b", 12, 25}}, 110), line({{"3", 137, 147}}, 110), line({{"9", 257, 270}}, 110)});
+        QCOMPARE(grid(table), QStringList({"Key|Low|High", "a|1|7", "b|3|9"}));
+    }
+
+    void manyShortEdgesAreGivenUpQuickly() {
+        // A page of dashes closes no grid; the time must not grow with the square of their number.
+        auto image = blank(1600, 1200);
+        QPainter painter(&image);
+        for (int y = 0; y < 1200; y += 6)
+            for (int x = (y / 6 % 2) * 40; x < 1600; x += 80) painter.fillRect(x, y, 36, 2, Qt::black);
+        painter.end();
+        QElapsedTimer timer;
+        timer.start();
+        QVERIFY(!build_table(image, borderless_lines()).ruled);
+        QVERIFY2(timer.elapsed() < 5000, qPrintable(QString::number(timer.elapsed())));
     }
 
     void aTitleAndANoteBecomeRowsAcrossTheTable() {

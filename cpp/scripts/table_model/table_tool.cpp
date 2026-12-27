@@ -2,15 +2,17 @@
 // application's own code:
 //   ocr   --engine oneocr|ppocr [--ppocr-models DIR] --tag TAG DIR...
 //         recognizes every DIR/<name>.png that has a DIR/<name>.json answer, writes DIR/lines_TAG.jsonl
-//   build --tag TAG --out OUT [--rules] [--rules-extent] [--given FILE] [--given-extent FILE]
+//   build --tag TAG --out OUT [--rules] [--no-lines] [--given FILE] [--given-extent FILE]
 //         [--given-caption FILE] [--pred PRED] DIR...
 //         builds each table from DIR/lines_TAG.jsonl and writes OUT, one JSON object per image: every
 //         visual row with its extent measurements, the rows just outside the table (title and note
-//         candidates), the table's visual rows, each pair's measurements and decisions, the cells, and
-//         whether a table is offered. --rules leaves every decision to the rules (and keeps no title or
-//         note), --rules-extent only the extent; the --given files ({"dir/name": [1, 0, -1, ...]}) decide
-//         pairs, extent rows or caption rows from outside; --pred also writes DIR/pred_PRED/<name>.json.
-//   names [extent|caption]  the feature names of the row, extent or caption model
+//         candidates), the places its columns may part, the table's visual rows, the measurements of
+//         each pair of near rows, the cells, and whether a table is offered. Each decision comes with
+//         the model's score. --rules leaves every decision to the rules (and keeps no title or note);
+//         --no-lines reads no table from its lines alone, so that every image has all measurements;
+//         the --given files ({"dir/name": [1, 0, -1, ...]}) decide consecutive rows, extent rows or
+//         caption rows from outside (with --no-lines, or only where no lines settle the table); --pred also writes DIR/pred_PRED/<name>.json.
+//   names [extent|caption|columns]  the feature names of the row, extent, caption or column model
 // Linked with the test sandbox, so settings and engine copies go to a temporary folder.
 #include "ocr/ocr_manager.h"
 #include "ocr/ppocr_models.h"
@@ -124,8 +126,8 @@ int run_build(const QStringList &args) {
         std::fprintf(stderr, "build needs --out\n");
         return 2;
     }
-    const bool rules = args.contains("--rules"), rules_extent = rules || args.contains("--rules-extent");
-    for (const auto &name : folders(args, {"--rules", "--rules-extent"})) {
+    const bool rules = args.contains("--rules"), no_lines = args.contains("--no-lines");
+    for (const auto &name : folders(args, {"--rules", "--no-lines"})) {
         const QDir dir(name);
         QFile in(dir.filePath("lines_" + tag + ".jsonl"));
         if (!in.open(QIODevice::ReadOnly)) {
@@ -153,9 +155,8 @@ int run_build(const QStringList &args) {
             }
             RowTrace trace;
             RowControl control;
-            control.use_model = !rules;
-            control.use_extent_model = !rules_extent;
-            control.use_caption_model = !rules;
+            control.use_lines = !no_lines && !rules;
+            control.use_model = control.use_column_model = control.use_extent_model = control.use_caption_model = !rules;
             control.trace = &trace;
             const QString key = QFileInfo(name).fileName() + "/" + base;
             for (const auto &v : given.value(key).toArray()) control.given.append(v.toInt(-1));
@@ -170,41 +171,32 @@ int run_build(const QStringList &args) {
             max_ms = std::max(max_ms, ms);
             ++count;
             const bool offered = is_table(table);
-            QJsonArray all_rows, extent_rows, captions, rows, pairs, cells;
-            for (const auto &c : trace.captions) {
+            auto values = [](const auto &features) {
                 QJsonArray f;
-                for (float v : c.features) f.append(static_cast<double>(v));
-                captions.append(QJsonObject{{"row", c.row}, {"above", c.above}, {"f", f}, {"kept", c.kept}});
-            }
-            for (int r = 0; r < trace.all_rows.size(); ++r) {
-                QJsonArray segs;
-                for (int s = 0; s < trace.all_rows[r].size(); ++s) {
-                    const auto &b = trace.all_rows[r][s];
-                    segs.append(QJsonArray{b.left(), b.top(), b.right(), b.bottom(), trace.all_texts[r][s]});
+                for (float v : features) f.append(static_cast<double>(v));
+                return f;
+            };
+            auto segments = [](const auto &boxes, const auto &texts) {
+                QJsonArray out;
+                for (int r = 0; r < boxes.size(); ++r) {
+                    QJsonArray segs;
+                    for (int s = 0; s < boxes[r].size(); ++s) {
+                        const auto &b = boxes[r][s];
+                        segs.append(QJsonArray{b.left(), b.top(), b.right(), b.bottom(), texts[r][s]});
+                    }
+                    out.append(segs);
                 }
-                all_rows.append(segs);
-            }
-            for (const auto &e : trace.extent) {
-                QJsonArray f;
-                for (float v : e.features) f.append(static_cast<double>(v));
-                extent_rows.append(QJsonObject{{"f", f}, {"rules", e.rules_in}, {"in", e.in}});
-            }
-            for (int r = 0; r < trace.rows.size(); ++r) {
-                QJsonArray segs;
-                for (int s = 0; s < trace.rows[r].size(); ++s) {
-                    const auto &b = trace.rows[r][s];
-                    segs.append(QJsonArray{b.left(), b.top(), b.right(), b.bottom(), trace.texts[r][s]});
-                }
-                rows.append(segs);
-            }
-            for (const auto &p : trace.pairs) {
-                QJsonArray f;
-                for (float v : p.features) f.append(static_cast<double>(v));
-                pairs.append(QJsonObject{{"f", f}, {"rules", p.rules_join}, {"fixed", p.fixed}, {"joined", p.joined}});
-            }
+                return out;
+            };
+            QJsonArray extent_rows, captions, columns, words, pairs, cells;
+            for (const auto &e : trace.extent) extent_rows.append(QJsonObject{{"f", values(e.features)}, {"score", e.score}, {"rules", e.rules_in}, {"in", e.in}});
+            for (const auto &c : trace.captions) captions.append(QJsonObject{{"row", c.row}, {"above", c.above}, {"f", values(c.features)}, {"score", c.score}, {"kept", c.kept}});
+            for (const auto &c : trace.columns) columns.append(QJsonObject{{"x", c.x}, {"f", values(c.features)}, {"score", c.score}, {"rules", c.rules_in}, {"kept", c.kept}});
+            for (const auto &b : trace.words) words.append(QJsonArray{b.left(), b.top(), b.right(), b.bottom()});
+            for (const auto &p : trace.pairs) pairs.append(QJsonObject{{"i", p.upper}, {"j", p.lower}, {"f", values(p.features)}, {"score", p.score}, {"rules", p.rules_join}, {"joined", p.joined}});
             for (const auto &c : table.cells)
                 cells.append(QJsonObject{{"r", c.row}, {"c", c.column}, {"rs", c.row_span}, {"cs", c.column_span}, {"text", c.text}});
-            out.write(QJsonDocument(QJsonObject{{"key", key}, {"all_rows", all_rows}, {"extent", extent_rows}, {"captions", captions}, {"rows", rows}, {"pairs", pairs}, {"offered", offered}, {"cells", cells}, {"ms", ms}})
+            out.write(QJsonDocument(QJsonObject{{"key", key}, {"all_rows", segments(trace.all_rows, trace.all_texts)}, {"extent", extent_rows}, {"captions", captions}, {"columns", columns}, {"words", words}, {"rows", segments(trace.rows, trace.texts)}, {"pairs", pairs}, {"ruled", table.ruled}, {"offered", offered}, {"cells", cells}, {"ms", ms}})
                           .toJson(QJsonDocument::Compact) +
                       '\n');
             if (!pred.isEmpty()) {
@@ -231,6 +223,8 @@ int main(int argc, char **argv) {
             for (const auto *name : EXTENT_FEATURE_NAMES) std::printf("%s\n", name);
         else if (args.size() > 1 && args[1] == "caption")
             for (const auto *name : CAPTION_FEATURE_NAMES) std::printf("%s\n", name);
+        else if (args.size() > 1 && args[1] == "columns")
+            for (const auto *name : COLUMN_FEATURE_NAMES) std::printf("%s\n", name);
         else
             for (const auto *name : ROW_FEATURE_NAMES) std::printf("%s\n", name);
         return 0;
