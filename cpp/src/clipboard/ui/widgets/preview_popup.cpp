@@ -5,6 +5,7 @@
 #include "core/text_utils.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
+#include "settings/tool_settings.h"
 #include "ui/fluent_lite/inputs.h"
 #include <QApplication>
 #include <QCoreApplication>
@@ -214,7 +215,7 @@ void PreviewPopup::show_preview(const std::optional<ClipboardItem> &item, const 
         // The load starts with the hover and runs alongside the delay.
         loader_.cancel();
         loaded_image_.reset();
-        const auto request = image_request(*item, manager_, screen_at(pos)->size(), image_size_);
+        const auto request = image_request(*item, manager_, screen_at(pos)->size(), get_tool_settings_manager()->get_clipboard_preview_size());
         request_serial_ = request ? loader_.request(*request) : 0;
     }
     delay_elapsed_ = delay_ms <= 0;

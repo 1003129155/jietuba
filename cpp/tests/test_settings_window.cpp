@@ -1492,19 +1492,27 @@ private slots:
         QVERIFY(!config_->get_clipboard_close_on_click_outside());
     }
 
-    // No page has a control for the toolbar layouts; imported ones are written each to its own key.
-    void importedToolbarLayoutsAreSaved() {
+    // No page has a control for these; imported ones are written each to its own key.
+    void importedSettingsWithoutAControlAreSaved() {
+        const auto restore = qScopeGuard([this] {
+            config_->set_clipboard_no_activate(false);
+            config_->set_clipboard_preview_size("small");
+        });
         SettingsDialog dialog(config_, config_->get_hotkey());
         const QString screenshot_layout = R"([["pin", "show"], ["text", "hide"]])";
         const QString pin_layout = R"([["text", "show"], ["pen", "more"]])";
         // Keys missing from a file fall back to defaults, and another program may hold the default hotkeys.
         dialog.load_imported_settings({{"app/screenshot_toolbar_layout", screenshot_layout},
                                        {"pin/toolbar_layout", pin_layout},
+                                       {"clipboard/no_activate", "true"},
+                                       {"clipboard/preview_size", "large"},
                                        {"app/hotkey", config_->get_hotkey()},
                                        {"clipboard/hotkey", QString()}});
         QCOMPARE(config_->get_app_setting("screenshot_toolbar_layout").toString(), screenshot_layout);
         QCOMPARE(config_->get_app_setting("pin_toolbar_layout").toString(), pin_layout);
         QVERIFY(config_->settings().contains("pin/toolbar_layout"));
+        QVERIFY(config_->get_clipboard_no_activate());
+        QCOMPARE(config_->get_clipboard_preview_size(), QString("large"));
     }
 
     // An imported tray layout fills the tray page and is saved.

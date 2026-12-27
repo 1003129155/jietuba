@@ -1790,6 +1790,11 @@ void SettingsDialog::load_imported_settings(const QVariantMap &values) {
         if (value.typeId() == QMetaType::QString) config_manager->set_app_setting(key, value.toString());
     }
     if (has_attr("upload_group")) refresh_upload_group(this);
+    // The clipboard window's menu sets these, without a control here.
+    for (const char *key : {"clipboard_no_activate", "clipboard_preview_size"}) {
+        const QVariant value = values.value(ToolSettingsManager::app_setting_path(key));
+        if (value.isValid()) config_manager->set_app_setting(key, value);
+    }
     // No control shows the toolbar layouts. Absent from the file, or not text (edited by hand):
     // the current layout stays.
     for (const auto &key : toolbar_layout::setting_keys()) {

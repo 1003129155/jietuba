@@ -40,8 +40,6 @@ public:
     // Follows the toolbar and panel scale; a visible preview picks it up when shown again.
     void apply_scale();
     void set_manager(ClipboardManager *manager) { manager_ = manager; }
-    // "small", "medium" or "large", for pictures only.
-    void set_image_size(const QString &size) { image_size_ = size; }
     // Disabled also drops anything shown or pending.
     void set_display_enabled(bool enabled);
     // delay_ms 0 shows as soon as the item is ready: at once for text, when its picture has loaded for an image.
@@ -74,7 +72,6 @@ private:
     // Under the title, where the content starts.
     QWidget *title_line_ = nullptr;
     ClipboardManager *manager_ = nullptr;
-    QString image_size_ = "small";
     std::optional<qint64> current_item_id_;
     // A parentless top-level: late key or hover events can still arrive after the
     // clipboard window hides, so showing is gated instead of relying on one hide().
