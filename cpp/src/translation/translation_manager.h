@@ -17,6 +17,7 @@ class TranslationLoadingDialog;
 class TranslationPopup;
 class TranslationService;
 class TranslationWorker;
+struct TranslationEngine;
 struct UIThemeTokens;
 
 // OCR for screenshot translation. Holds only a QImage (a value type), never a widget.
@@ -74,6 +75,8 @@ public:
     void close_dialog();
     // Moves the open window and popup to the language just saved in the settings.
     void apply_target_lang(const QString &lang);
+    // Lists the engines anew in the open window and popup after the settings were saved.
+    void refresh_engines();
     // Closes the translation UI and lets network and OCR workers finish before exit.
     // timeout_ms defaults to the longest running request's timeout plus slack.
     void shutdown(std::optional<int> timeout_ms = std::nullopt, int ocr_timeout_ms = 3000);
@@ -93,9 +96,17 @@ private:
     // the configured values where absent.
     void apply_request_params(const QVariantMap &params);
     // Temporary DeepL overrides, only for legacy callers.
-    QVariantMap provider_overrides() const;
-    bool backend_ready() const;
-    QString backend_name() const;
+    QVariantMap provider_overrides(const QString &engine) const;
+    bool backend_ready(const QString &engine) const;
+    QString backend_name(const QString &engine) const;
+    // The engine a new text goes to: the one last chosen in the window or popup, else the default from the settings,
+    // else the first one set up. The default itself when none is.
+    QString window_engine() const;
+    // Every engine set up, the default first and the rest in the settings' order; without any, the default alone.
+    QList<TranslationEngine> engines() const;
+    void choose_engine(const QString &engine);
+    // The window's waiting state for the engine a new text goes to, which it returns.
+    QString begin_in_dialog();
     // Keeps the full editor and compact popup mutually exclusive.
     void activate_surface(const QString &target);
     QString current_theme_name() const;
@@ -103,14 +114,19 @@ private:
     void on_popup_input_changed();
     void on_popup_translate_requested(const QString &text);
     void on_popup_target_lang_changed(const QString &new_lang);
+    void show_engines_in_popup();
     TranslationPopup *ensure_popup();
     bool is_popup_valid() const { return !popup_.isNull(); }
     // Promotes compact content to the full editor without requesting it again.
-    void open_full_from_popup(const QString &source_text, const QString &translated_text, const QString &error_text);
+    void open_full_from_popup(const QString &source_text, const QString &translated_text, const QString &error_text, const QString &detected_lang);
     void ensure_dialog(const QString &text, std::optional<QPoint> position, const QString &source_lang, const QString &target_lang);
     bool is_dialog_valid() const { return !dialog_.isNull(); }
-    void start_translation(const QString &text, const QString &target_lang, const std::optional<QString> &source_lang, const QString &result_target);
-    // Invalidates the active request without blocking the GUI thread.
+    void start_translation(const QString &text, const QString &target_lang, const std::optional<QString> &source_lang, const QString &result_target,
+                           const QString &engine);
+    // Asks one more engine of the window for the text already translated.
+    void on_engine_requested(const QString &engine, const QString &text, const QString &source_lang, const QString &target_lang);
+    TranslationWorker *make_worker(const QString &text, const QString &target_lang, const std::optional<QString> &source_lang, const QString &engine) const;
+    // Invalidates the active request, and those of the window's other engines, without blocking the GUI thread.
     void stop_current_thread();
     // Drops superseded results and delivers only the latest request's.
     void on_thread_result(TranslationWorker *thread, int token, bool success, const QString &translated_text, const QString &error,
@@ -127,6 +143,10 @@ private:
     QPointer<TranslationLoadingDialog> dialog_;
     QPointer<TranslationPopup> popup_;
     TranslationWorker *thread_ = nullptr;
+    // The engine of the active request.
+    QString request_engine_;
+    // The requests of the window's other engines, by engine.
+    QHash<QString, TranslationWorker *> engine_threads_;
     // Keeps superseded network workers alive until they exit.
     QSet<TranslationWorker *> threads_;
     int request_token_ = 0;

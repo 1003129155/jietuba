@@ -13,16 +13,16 @@
 // image model: what a table recognition service returns, at the cost of a pass over the
 // OCR result.
 //
-// Columns come from two kinds of evidence: x ranges where the segments of different rows
-// overlap, and whitespace no row covers. The second also parts cells the engine read as
-// one line. Rows come from lines that share height, joined into one row where a cell's
-// text wraps. Thin lines and the edges of filled rows separate rows and columns, and where
-// one is missing between two ruled cells those cells are merged.
+// Lines that close a grid around the words are the table as it stands (ruled_table.h).
+// Otherwise rules propose and small decision trees decide, step by step: which lines of text
+// belong to the table, which beside it are its title and note, where its columns part, and
+// which lines share a row. The rules find columns where segments of different rows overlap and
+// in whitespace no row covers, and rows in lines that share height or wrap within a cell; thin
+// lines and the edges of filled rows separate both, and where one is missing between two ruled
+// cells those cells are merged.
 //
-// The thresholds were tuned on rendered table screenshots with known structure (local
-// notes, table_proto). Whether a line continues the row above is then scored by small
-// decision trees trained on rendered and real web tables (scripts/table_model), which read
-// the rules' own answer among their measurements. Positions are in image pixels.
+// The trees are trained on rendered and real web tables (scripts/table_model) and read the
+// rules' own answer among their measurements. Positions are in image pixels.
 namespace jietuba::text_table {
 // One word, or one CJK character, as it appears in its line's text.
 struct Word {
@@ -49,6 +49,8 @@ struct Table {
     QVector<Cell> cells;
     // As built: the first row holds the table's title and the last its note, each one cell across.
     int title_rows = 0, note_rows = 0;
+    // As built: the cells are the closed boxes of drawn lines.
+    bool ruled = false;
     bool operator==(const Table &other) const;
 };
 
@@ -61,48 +63,68 @@ QVector<Line> table_lines(const QVector<OcrLine> &lines);
 Table build_table(const QImage &image, const QVector<Line> &lines);
 
 // For training and checking the models (scripts/table_model). A visual row is one line of text
-// across the table; a cell that wraps spreads one table row over several visual rows. The builder
-// first decides which visual rows belong to the table (titles, captions and notes do not), then,
-// for each pair of consecutive visual rows of the table, whether the lower one continues the table
-// row of the upper one, from measurements the trees read.
-constexpr int ROW_FEATURE_COUNT = 57;
-extern const std::array<const char *, ROW_FEATURE_COUNT> ROW_FEATURE_NAMES;
-struct RowPair {
-    std::array<float, ROW_FEATURE_COUNT> features{};
-    bool rules_join = false;  // what the hand-written rules decide
-    bool fixed = false;       // next to a row the rules take for text centred over a row span
-    bool joined = false;
-};
-constexpr int EXTENT_FEATURE_COUNT = 42;
+// across the table; a cell that wraps spreads one table row over several visual rows. Each kind of
+// decision records the measurements the trees read, their score, and what was decided.
+constexpr int EXTENT_FEATURE_COUNT = 64;
 extern const std::array<const char *, EXTENT_FEATURE_COUNT> EXTENT_FEATURE_NAMES;
 struct ExtentRow {
     std::array<float, EXTENT_FEATURE_COUNT> features{};
+    double score = 0;
     bool rules_in = false;  // inside the run of rows the rules keep
-    bool in = false;
+    bool in = false;        // by its own score; the table is the run whose scores add up highest
 };
 // Rows just outside the table's extent: above it a title, below it a note, when the trees keep them.
-constexpr int CAPTION_FEATURE_COUNT = 30;
+constexpr int CAPTION_FEATURE_COUNT = 51;
 extern const std::array<const char *, CAPTION_FEATURE_COUNT> CAPTION_FEATURE_NAMES;
 struct CaptionRow {
     int row = 0;  // index into all_rows
     bool above = true;
     std::array<float, CAPTION_FEATURE_COUNT> features{};
+    double score = 0;
     bool kept = false;
 };
+// A place where two columns may part.
+constexpr int COLUMN_FEATURE_COUNT = 76;
+extern const std::array<const char *, COLUMN_FEATURE_COUNT> COLUMN_FEATURE_NAMES;
+struct TracedColumn {
+    double x = 0;
+    std::array<float, COLUMN_FEATURE_COUNT> features{};
+    double score = 0;
+    bool rules_in = false;
+    bool kept = false;
+};
+// Two visual rows of the table, at most PAIR_REACH apart: their scores are votes for one table row,
+// and the grouping of rows with the most votes is taken.
+constexpr int PAIR_REACH = 4;
+constexpr int ROW_FEATURE_COUNT = 74;
+extern const std::array<const char *, ROW_FEATURE_COUNT> ROW_FEATURE_NAMES;
+struct RowPair {
+    int upper = 0, lower = 0;
+    std::array<float, ROW_FEATURE_COUNT> features{};
+    double score = 0;
+    bool rules_join = false;  // what the hand-written rules decide
+    bool joined = false;      // in one table row
+};
+// A table read from its lines has no columns, rows or pairs here, and its extent is that of the lines.
 struct RowTrace {
     QVector<QVector<QRectF>> all_rows;  // every visual row's segment boxes, before the extent is chosen
     QVector<QStringList> all_texts;
     QVector<ExtentRow> extent;          // extent[i]: all_rows[i]
     QVector<CaptionRow> captions;
+    QVector<TracedColumn> columns;
+    QVector<QRectF> words;              // of the table's visual rows
     QVector<QVector<QRectF>> rows;      // the table's visual rows
     QVector<QStringList> texts;
-    QVector<RowPair> pairs;  // pairs[i]: rows i and i + 1
+    QVector<RowPair> pairs;
 };
+// Where lines settle the table (use_lines), only the title and the note are left to decide.
 struct RowControl {
+    bool use_lines = true;         // false: lines that close a grid do not settle the table
     bool use_model = true;         // false: the rules alone join rows
+    bool use_column_model = true;  // false: the rules alone choose the columns
     bool use_extent_model = true;  // false: the rules alone choose the table's rows
     bool use_caption_model = true; // false: no title or note rows
-    QVector<int> given;            // per pair, 1 joins and 0 parts the rows, overriding model and rules
+    QVector<int> given;            // per visual row and the next, 1 joins and 0 parts them, overriding model and rules
     QVector<int> given_extent;     // per visual row, 1 keeps and 0 drops it at either end
     QVector<int> given_caption;    // per visual row, 1 keeps it as title or note when it lies just outside
     RowTrace *trace = nullptr;
@@ -110,7 +132,7 @@ struct RowControl {
 Table build_table(const QImage &image, const QVector<Line> &lines, const RowControl &control);
 
 // Two or more rows and columns, and in most rows two or more filled cells: prose and
-// single lists are not offered as tables.
+// single lists are not offered as tables. A table read from its lines needs no filled cells.
 bool is_table(const Table &table);
 
 // The table for the clipboard: HTML keeps merged cells for spreadsheets and documents;

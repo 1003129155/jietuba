@@ -5,6 +5,7 @@
 #include "core/text_utils.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
+#include "settings/tool_settings.h"
 #include "ui/fluent_lite/inputs.h"
 #include <QApplication>
 #include <QCoreApplication>
@@ -18,16 +19,23 @@
 #include <QPainter>
 #include <QScreen>
 #include <QTextDocument>
+#include <algorithm>
 
 namespace jietuba::clipboard {
 namespace {
 QString tr_preview(const char *text) { return QCoreApplication::translate("ClipboardPreview", text); }
 
+QScreen *screen_at(const QPoint &pos) {
+    QScreen *screen = QGuiApplication::screenAt(pos);
+    return screen ? screen : QGuiApplication::primaryScreen();
+}
+
 // What the picture of an item's preview is loaded from; none for items shown as text.
-std::optional<PreviewImageRequest> image_request(const ClipboardItem &item, ClipboardManager *manager) {
+std::optional<PreviewImageRequest> image_request(const ClipboardItem &item, ClipboardManager *manager, const QSize &screen, const QString &size) {
     PreviewImageRequest request;
     request.manager = manager;
-    request.bound = QSize(scaled(400), scaled(300));
+    request.bound = preview_image_bound(screen);
+    request.zoom = preview_image_zoom(size, screen);
     if (item.content_type == "image") {
         request.image_id = item.image_id.value_or(QString());
         request.thumbnail = item.thumbnail.value_or(QString());
@@ -46,11 +54,19 @@ std::optional<PreviewImageRequest> image_request(const ClipboardItem &item, Clip
 }
 }
 
+QSize preview_image_bound(const QSize &screen) {
+    return QSize(scaled(400), scaled(300)).expandedTo(QSize(screen.width() * 400 / 1920, screen.height() * 300 / 1080));
+}
+
+double preview_image_zoom(const QString &size, const QSize &screen) {
+    const double wanted = size == "large" ? 2 : size == "medium" ? 1.5 : 1;
+    const QSize bound = preview_image_bound(screen);
+    return std::max(1.0, std::min({wanted, screen.width() * 0.45 / bound.width(), screen.height() * 0.9 / bound.height()}));
+}
+
 QPoint side_position(const QSize &size, const QPoint &pos, const std::optional<QRect> &avoid_rect, const QString &prefer_side, std::optional<int> gap_value) {
     const int gap = gap_value ? *gap_value : scaled(10);
-    QScreen *screen = QGuiApplication::screenAt(pos);
-    if (!screen) screen = QGuiApplication::primaryScreen();
-    const QRect screen_geo = screen->availableGeometry();
+    const QRect screen_geo = screen_at(pos)->availableGeometry();
     const int width = size.width(), height = size.height();
 
     int x = pos.x() + scaled(20);
@@ -199,7 +215,7 @@ void PreviewPopup::show_preview(const std::optional<ClipboardItem> &item, const 
         // The load starts with the hover and runs alongside the delay.
         loader_.cancel();
         loaded_image_.reset();
-        const auto request = image_request(*item, manager_);
+        const auto request = image_request(*item, manager_, screen_at(pos)->size(), get_tool_settings_manager()->get_clipboard_preview_size());
         request_serial_ = request ? loader_.request(*request) : 0;
     }
     delay_elapsed_ = delay_ms <= 0;

@@ -87,6 +87,8 @@ public:
 signals:
     void tool_changed(const QString &tool_id);
     void passthrough_changed(bool enabled);
+    // The layer has just come above the program's other windows, by taking up a tool or by a click.
+    void came_forward();
 protected:
     // Pass-through blocks every mouse event from CanvasView so windows below are not disturbed.
     void mousePressEvent(QMouseEvent *event) override;

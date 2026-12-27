@@ -63,7 +63,8 @@ public:
     bool hides_grouped() const;
     void switch_to_group(std::optional<qint64> group_id);
     // Asks first when parent_widget is given; tr translates in the caller's context.
-    bool delete_group(qint64 group_id, QWidget *parent_widget = nullptr, const std::function<QString(const char *)> &tr = {});
+    // With a parent it asks first, and where the items go; without one they go back to the history.
+    bool delete_group(qint64 group_id, QWidget *parent_widget = nullptr);
     QList<Group> get_groups();
     std::pair<bool, bool> get_group_move_state(qint64 group_id);
     bool move_group_order(qint64 group_id, int direction);

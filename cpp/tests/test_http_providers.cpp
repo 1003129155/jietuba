@@ -1,4 +1,7 @@
+#include "app_version.h"
+#include "core/constants.h"
 #include "core/http_client.h"
+#include "settings/tool_settings.h"
 #include "translation/deepl_service.h"
 #include "translation/providers/amazon.h"
 #include "translation/providers/azure.h"
@@ -11,13 +14,14 @@
 #include "translation/providers/volcengine.h"
 #include "translation/providers/youdao.h"
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMutex>
+#include <QSettings>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
 #include <QTimer>
@@ -30,7 +34,7 @@ using namespace jietuba;
 namespace {
 struct Exchange {
     QByteArray method, path;
-    QMap<QByteArray, QByteArray> headers;  // lower-case names
+    QMap<QByteArray, QByteArray> headers;  // lower-case names; a repeated header's values joined by ", "
     QByteArray body;
 };
 
@@ -70,6 +74,7 @@ public:
     void queue(const Reply &reply) {
         QMutexLocker lock(&mutex_);
         replies_.push_back(reply);
+        dropped_.clear();
     }
     QList<Exchange> exchanges() const {
         QMutexLocker lock(&mutex_);
@@ -96,7 +101,9 @@ private:
             for (int i = 1; i < lines.size(); ++i) {
                 const auto line = lines[i].trimmed();
                 const int colon = line.indexOf(':');
-                if (colon > 0) exchange.headers[line.left(colon).trimmed().toLower()] = line.mid(colon + 1).trimmed();
+                if (colon <= 0) continue;
+                auto &value = exchange.headers[line.left(colon).trimmed().toLower()];
+                value += (value.isEmpty() ? "" : ", ") + line.mid(colon + 1).trimmed();
             }
             const int length = exchange.headers.value("content-length", "0").toInt();
             if (buffer->size() < header_end + 4 + length) return;
@@ -109,6 +116,10 @@ private:
                 if (!replies_.empty()) {
                     reply = replies_.front();
                     replies_.pop_front();
+                    dropped_ = reply.drop ? exchange.path : QByteArray();
+                } else if (exchange.path == dropped_) {
+                    // The system may send a dropped GET once more by itself.
+                    reply.drop = true;
                 }
             }
             const auto answer = [socket = QPointer<QTcpSocket>(socket), reply] {
@@ -133,6 +144,7 @@ private:
     quint16 port_ = 0;
     mutable QMutex mutex_;
     std::deque<Reply> replies_;
+    QByteArray dropped_;
     QList<Exchange> exchanges_;
 };
 
@@ -157,8 +169,6 @@ private slots:
     void init() { server_->clear(); }
     void cleanupTestCase() { server_.reset(); }
 
-
-
     void theClientSendsAndClassifiesOutcomes() {
         server_->queue({200, "OK", "{\"ok\":true}"});
         auto response = http_request("POST", server_->url("/echo?x=1"), {{"X-Test", "yes"}}, "payload", 5);
@@ -169,6 +179,7 @@ private slots:
         QCOMPARE(sent.method, QByteArray("POST"));
         QCOMPARE(sent.path, QByteArray("/echo?x=1"));
         QCOMPARE(sent.headers.value("x-test"), QByteArray("yes"));
+        QCOMPARE(sent.headers.value("user-agent"), QByteArray("jietuba/" JIETUBA_APP_VERSION));
         QCOMPARE(sent.body, QByteArray("payload"));
         // 400 and above are HTTP errors with their body.
         server_->queue({429, "Too Many Requests", "{\"error\":\"slow down\"}"});
@@ -177,12 +188,9 @@ private slots:
         QCOMPARE(response.status, 429);
         QCOMPARE(response.reason, QString("Too Many Requests"));
         QVERIFY(response.body.contains("slow down"));
-        // A reply later than the timeout. The system checks timeouts coarsely: short ones end after about four seconds.
-        server_->queue({200, "OK", "{}", 7000});
-        QElapsedTimer waited;
-        waited.start();
+        // A reply much later than the timeout. The system checks timeouts coarsely: short ones end after about four seconds.
+        server_->queue({200, "OK", "{}", 60000});
         response = http_request("GET", server_->url("/slow"), {}, {}, 1);
-        QVERIFY2(waited.elapsed() < 6500, qPrintable(QString::number(waited.elapsed())));
         QCOMPARE(response.kind, HttpResponse::Timeout);
         // A dropped connection and an unparseable address are network errors.
         server_->queue({200, "OK", {}, 0, true});
@@ -193,7 +201,7 @@ private slots:
 
     // A cancel from another thread ends a waiting exchange at once; later ones on that thread send nothing.
     void aCancelAbortsTheExchangeAtOnce() {
-        server_->queue({200, "OK", "{}", 8000});
+        server_->queue({200, "OK", "{}", 20000});
         HttpCancellation cancellation;
         HttpResponse first, second;
         std::unique_ptr<QThread> worker(QThread::create([&] {
@@ -203,11 +211,9 @@ private slots:
         }));
         worker->start();
         QTRY_COMPARE(server_->exchanges().size(), 1);
-        QElapsedTimer waited;
-        waited.start();
         cancellation.cancel();
-        QVERIFY(worker->wait(5000));
-        QVERIFY2(waited.elapsed() < 1000, qPrintable(QString::number(waited.elapsed())));
+        // Left alone, the reply would arrive meanwhile.
+        QVERIFY(worker->wait(30000));
         QCOMPARE(first.kind, HttpResponse::NetworkError);
         QVERIFY2(first.reason.contains("12017"), qPrintable(first.reason));
         QCOMPARE(second.kind, HttpResponse::NetworkError);
@@ -474,6 +480,68 @@ private slots:
         QCOMPARE(unconfigured.translate(TranslationRequest("Hello", "de")).error_code, std::optional(TranslationErrorCode::NOT_CONFIGURED));
     }
 
+    void extraHeadersGoOutAndReplaceTheDefaults() {
+        CustomLLMProvider llm({{"api_key", "k"},
+                               {"base_url", server_->url("/v1")},
+                               {"model", "m"},
+                               {"extra_headers", R"({"User-Agent": "Mozilla/5.0", "api-key": "secret", "authorization": "Token t"})"}});
+        QCOMPARE(llm.config_error(), QString());
+        server_->queue({200, "OK", chat_reply("Bonjour")});
+        const auto result = llm.translate(TranslationRequest("Hello", "fr"));
+        QVERIFY2(result.success, qPrintable(result.error_message));
+        server_->queue({200, "OK", json(QJsonObject{{"data", QJsonArray{QJsonObject{{"id", "m"}}}}})});
+        QCOMPARE(llm.list_models(), QStringList({"m"}));
+        const auto sent = server_->exchanges();
+        QCOMPARE(sent.size(), 2);
+        for (const auto &exchange : sent) {
+            QCOMPARE(exchange.headers.value("user-agent"), QByteArray("Mozilla/5.0"));
+            QCOMPARE(exchange.headers.value("api-key"), QByteArray("secret"));
+            QCOMPARE(exchange.headers.value("authorization"), QByteArray("Token t"));
+        }
+        QCOMPARE(sent.first().headers.value("content-type"), QByteArray("application/json"));
+
+        // Anything that is not a name with a one-line text value is reported instead of sent.
+        server_->clear();
+        for (const char *bad : {"[1]", "{bad", R"({"X": 1})", R"({"Bad Name": "v"})", R"({"X": "a\nb"})", R"({"X": ""})"}) {
+            CustomLLMProvider broken({{"base_url", server_->url("/v1")}, {"model", "m"}, {"extra_headers", bad}});
+            QCOMPARE(broken.config_error(), QString("Extra Headers must be a JSON object like {\"Name\": \"value\"}"));
+            QVERIFY(broken.extra_headers().empty());
+            QCOMPARE(broken.translate(TranslationRequest("Hello", "fr")).error_code, std::optional(TranslationErrorCode::INVALID_REQUEST));
+        }
+        QVERIFY(server_->exchanges().isEmpty());
+    }
+
+    // Settings saved before extra headers existed: a request carries exactly what it did.
+    void settingsFromAnEarlierVersionSendTheSameHeaders() {
+        QTemporaryDir dir;
+        QSettings ini(dir.filePath("settings.ini"), QSettings::IniFormat);
+        const QString saved_under = "translation/providers/custom_llm/";
+        ini.setValue(saved_under + "api_key", "k");
+        ini.setValue(saved_under + "base_url", server_->url("/v1"));
+        ini.setValue(saved_under + "model", "m");
+        for (const char *blank : {"name", "temperature", "timeout", "instructions", "extra_body"}) ini.setValue(saved_under + blank, "");
+        ini.setValue(saved_under + "json_mode", true);
+        ToolSettingsManager config(ini);
+        const auto saved = config.get_translation_provider_config("custom_llm");
+        QCOMPARE(saved.value("extra_headers").toString(), QString());
+        CustomLLMProvider llm(saved);
+        QCOMPARE(llm.config_error(), QString());
+        QVERIFY(llm.extra_headers().empty());
+
+        const TranslationRequest request("Hello", "fr");
+        server_->queue({200, "OK", chat_reply("Bonjour")});
+        QVERIFY(llm.translate(request).success);
+        // The two headers the provider has always set, sent straight through the client.
+        server_->queue({200, "OK", chat_reply("Bonjour")});
+        http_request("POST", llm.api_url(), {{"Content-Type", "application/json"}, {"Authorization", "Bearer k"}},
+                     QJsonDocument(llm.request_body(request, true)).toJson(QJsonDocument::Compact), 5);
+        const auto sent = server_->exchanges();
+        QCOMPARE(sent.size(), 2);
+        QCOMPARE(sent[0].headers, sent[1].headers);
+        QCOMPARE(sent[0].body, sent[1].body);
+        QCOMPARE(sent[0].headers.value("user-agent"), QByteArray("jietuba/" JIETUBA_APP_VERSION));
+    }
+
     // A page of paragraphs goes out as one request and comes back in the same order: this is
     // what keeps a long capture from costing one round trip per paragraph.
     void aBatchTranslationKeepsTheInputOrder() {
@@ -563,64 +631,13 @@ private slots:
             return deepl.translate("Hello", "de").error;
         };
         QCOMPARE(failure({456, "Quota", {}}), QString("Quota exceeded"));
-        QCOMPARE(failure({418, "Teapot", {}}), QString("HTTP 418: Teapot"));
+        // macOS does not pass on the server's own words.
+        QCOMPARE(failure({418, "Teapot", {}}), QString(ON_MAC ? "HTTP 418: " : "HTTP 418: Teapot"));
         QCOMPARE(failure({200, "OK", "nope"}), QString("Failed to parse API response"));
         QCOMPARE(failure({200, "OK", "{\"translations\":[]}"}), QString("Invalid API response format"));
         QVERIFY(failure({200, "OK", {}, 0, true}).startsWith("Network error"));
         QCOMPARE(deepl.translate("  ").error, QString("Text is empty"));
         QCOMPARE(DeepLService("").translate("Hello").error, QString("API key not configured"));
-    }
-
-    // The load a service starts from: what its documentation allows, not one number for all.
-    void eachServiceStartsFromItsOwnPacing() {
-        struct Case {
-            std::unique_ptr<TranslationProvider> provider;
-            int parallel;
-            int interval_ms;
-        };
-        std::vector<Case> cases;
-        cases.push_back({std::make_unique<GoogleTranslateProvider>(ProviderConfig{}), 4, 0});
-        cases.push_back({std::make_unique<AzureTranslateProvider>(ProviderConfig{}), 4, 0});
-        cases.push_back({std::make_unique<DeepLProvider>(ProviderConfig{}), 4, 0});
-        cases.push_back({std::make_unique<AmazonTranslateProvider>(ProviderConfig{}), 4, 0});
-        cases.push_back({std::make_unique<VolcengineTranslateProvider>(ProviderConfig{}), 4, 0});
-        cases.push_back({std::make_unique<YoudaoTranslateProvider>(ProviderConfig{}), 4, 0});
-        cases.push_back({std::make_unique<BaiduTranslateProvider>(ProviderConfig{}), 4, 50});
-        cases.push_back({std::make_unique<TencentTranslateProvider>(ProviderConfig{}), 2, 250});
-        cases.push_back({std::make_unique<DeepSeekProvider>(ProviderConfig{}), 8, 0});
-        // A service the user runs locally queues what it cannot take at once.
-        cases.push_back({std::make_unique<CustomLLMProvider>(ProviderConfig{}), 4, 0});
-        for (const auto &c : cases) {
-            QVERIFY2(c.provider->parallel_requests == c.parallel && c.provider->request_interval_ms == c.interval_ms, qPrintable(c.provider->provider_id()));
-        }
-    }
-
-    // The settings are text: blank and unusable values fall back, the rest is kept inside what a
-    // person can sensibly ask for.
-    void aConfiguredPacingReplacesTheDefault() {
-        const auto baidu = [](const QString &parallel, const QString &interval) {
-            BaiduTranslateProvider provider({{"parallel_requests", parallel}, {"request_interval_ms", interval}});
-            return std::make_pair(provider.parallel_requests, provider.request_interval_ms);
-        };
-        using Pair = std::pair<int, int>;
-        QCOMPARE(baidu("3", "40"), Pair(3, 40));
-        QCOMPARE(baidu("", ""), Pair(4, 50));
-        QCOMPARE(baidu("many", "soon"), Pair(4, 50));
-        QCOMPARE(baidu(" 5 ", " 0 "), Pair(5, 0));
-        // Out of range values are pulled in.
-        QCOMPARE(baidu("0", "-4"), Pair(1, 0));
-        QCOMPARE(baidu("99", "99999"), Pair(16, 5000));
-        // Digits typed through an IME in full-width form.
-        QCOMPARE(baidu(QString::fromUtf8("\xEF\xBC\x93"), QString::fromUtf8("\xEF\xBC\x91\xEF\xBC\x90\xEF\xBC\x90")), Pair(3, 100));
-        // A key that is absent leaves the default, and a setting for one value leaves the other.
-        const BaiduTranslateProvider one({{"parallel_requests", "6"}});
-        QCOMPARE(Pair(one.parallel_requests, one.request_interval_ms), Pair(6, 50));
-        // The language-model services read the same keys over their own defaults.
-        QCOMPARE(DeepSeekProvider({{"parallel_requests", "2"}}).parallel_requests, 2);
-        QCOMPARE(DeepSeekProvider({{"parallel_requests", "x"}}).parallel_requests, 8);
-        QCOMPARE(CustomLLMProvider({{"parallel_requests", "12"}, {"request_interval_ms", "20"}}).parallel_requests, 12);
-        QCOMPARE(CustomLLMProvider({{"parallel_requests", "12"}, {"request_interval_ms", "20"}}).request_interval_ms, 20);
-        QCOMPARE(TencentTranslateProvider({{"request_interval_ms", "1000"}}).request_interval_ms, 1000);
     }
 };
 

@@ -59,7 +59,7 @@ It is written in C++ (Qt6), with image processing, clipboard access, the PP-OCR 
 </td>
 <td width="50%" valign="top">
 <img width="100%" alt="GIF and MP4 recording" src="https://github.com/user-attachments/assets/284f09b1-24b2-4569-9bc7-278c3bcd34da" />
-<p><b>GIF / MP4 recording</b><br>Annotate while recording and trim GIFs in playback; MP4 with custom frame rate and bitrate, system audio and the pointer, no microphone.</p>
+<p><b>GIF / WebP / MP4 recording</b><br>Annotate or show your camera while recording, then play back, trim and show the shortcuts you pressed. MP4 with custom frame rate and bitrate, system audio, microphone and the pointer.</p>
 </td>
 </tr>
 <tr>
@@ -117,7 +117,7 @@ Select one formula in a screenshot to get editable LaTeX, recognized offline by 
 
 ### PP-OCR Pack (Lite)
 
-Lite includes PP-OCR's pre- and post-processing but not ONNX Runtime or models. Download them under **Manage OCR Models** in Settings: models come from ModelScope; ONNX Runtime is extracted from Microsoft's `onnxruntime` wheel, using PyPI or a mirror. Downloads are checked against the sizes and hashes in the built-in catalog. Choose from PP-OCRv6, PP-OCRv5 and language-specific recognizers, or add a local ONNX file. Downloading, adding and switching need no restart.
+Lite includes PP-OCR's pre- and post-processing but not ONNX Runtime or models. Download them under **Manage OCR Models** in Settings: models come from ModelScope, with GitHub as a fallback; ONNX Runtime is extracted from Microsoft's `onnxruntime` wheel, using PyPI or a mirror. Downloads are checked against the sizes and hashes in the built-in catalog. Choose from PP-OCRv6, PP-OCRv5 and language-specific recognizers, or add a local ONNX file. Downloading, adding and switching need no restart.
 
 You can also place the files by hand in the `models/` folder beside the exe: `PP-OCRv6_det_small.onnx` and `PP-OCRv6_rec_small.onnx` (both are in the repository's [models/](models/)), plus a CPU-only `onnxruntime.dll` of ONNX Runtime 1.24 or later.
 
@@ -138,8 +138,8 @@ Capture, OCR, annotation, recording and clipboard history are processed and stor
 
 - Everyday capture, OCR recognition and clipboard recording do not require uploading your content. PP-OCR needs local models and ONNX Runtime before recognition.
 - Translation sends the text to the service selected in Settings, using the credentials you configure; that service's privacy policy applies. A custom OpenAI-compatible endpoint can also point to a service on your own computer, in which case the text goes to that local endpoint.
-- With automatic updates on (the default; turn them off in the welcome wizard or under **Other → Updates** in Settings), the program contacts GitHub once a day to read release information and downloads a release package once it has been public for two days. Checking or installing under **About → Check for Updates** contacts GitHub as well.
-- Downloading models or ONNX Runtime in **Manage OCR Models** contacts ModelScope, Hugging Face, hf-mirror.com, PyPI or mirrors listed in the built-in catalog. These requests download components; they do not upload images for recognition.
+- With automatic updates on (the default; turn them off in the welcome wizard or under **Other → Updates** in Settings), the program contacts GitHub once a day to read release information and downloads a release package once it has been public for two days. Checking or installing under **About → Check for Updates** contacts GitHub as well. If GitHub fails several times in a row, a community mirror on Gitee is used instead; every package is checked against this project's signature before it is installed.
+- Downloading models or ONNX Runtime in **Manage OCR Models** contacts ModelScope, GitHub, Hugging Face, hf-mirror.com, PyPI or mirrors listed in the built-in catalog. These requests download components; they do not upload images for recognition.
 - Testing a translation connection or fetching a model list contacts the service endpoint you configure. Connection tests send fixed sample text; fetching a model list does not send clipboard content.
 
 ---
@@ -201,20 +201,21 @@ Releases are made by [build.yml](.github/workflows/build.yml): the tag must be `
 ├── cpp/                     # C++ (Qt6) implementation
 │   ├── src/                 # Source, organized as <package>/<module>
 │   │   ├── annotation/      # Live screen annotation — one layer over every screen, pass-through, drawings move across screens
+│   │   ├── app/             # Application — startup, capture window, settings window, tray menu, welcome wizard, updates
 │   │   ├── barcode/         # QR code and barcode recognition (zxing-cpp)
 │   │   ├── canvas/          # Canvas — editing core, undo, layers
 │   │   ├── capture/         # Capture — screenshots, window and element detection
 │   │   ├── clipboard/       # Clipboard manager — history, groups/quick launch, import/export, search
-│   │   ├── core/            # Core — bootstrap, logging, resources, theme, i18n, hotkeys
+│   │   ├── core/            # Core — logging, resources, theme, i18n, hotkeys
 │   │   ├── gif/             # GIF/MP4 recording, GIF editing, playback, export
 │   │   ├── ocr/             # Snipping Tool OCR and PP-OCR
 │   │   ├── pin/             # Pins — text, images, files, annotation, OCR and translation
 │   │   ├── settings/        # Unified settings
 │   │   ├── stitch/          # Long screenshot stitching
 │   │   ├── text_recognition/ # OCR result layout
-│   │   ├── tools/           # Drawing tools — pen, rectangle, arrow, text, mosaic and more
+│   │   ├── tools/           # Drawing tools — pen, rectangle, arrow, text, mosaic and more, with the toolbar and settings panels
 │   │   ├── translation/     # Multi-provider translation and read-aloud
-│   │   ├── ui/              # UI components, capture window, toolbar, settings window
+│   │   ├── ui/              # UI components shared by every window
 │   │   └── video/           # MP4 recording worker
 │   ├── native/              # C interface to rust_libs, linked statically
 │   ├── resources/           # Default settings, UI translations (XML), log messages

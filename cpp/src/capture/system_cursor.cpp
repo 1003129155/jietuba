@@ -3,12 +3,17 @@
 #include <cstring>
 #include <optional>
 #include <tuple>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include "capture/mac_screen.h"
+#endif
 
 namespace jietuba {
+#ifdef Q_OS_WIN
 namespace {
 // (width, height, hotspot x, hotspot y) of the pointer image.
 std::optional<std::tuple<int, int, int, int>> icon_geometry(HICON handle) {
@@ -93,4 +98,20 @@ void SystemCursor::draw_onto(QImage &image, int origin_x, int origin_y) const {
     painter.drawImage(x0, y0, drawn);
     painter.end();
 }
+#else
+std::shared_ptr<SystemCursor> SystemCursor::grab() {
+    const auto [image, position] = mac::pointer_image();
+    if (image.isNull()) return nullptr;
+    const auto size = image.deviceIndependentSize().toSize();
+    return std::shared_ptr<SystemCursor>(new SystemCursor(new QImage(image), position.x(), position.y(), size.width(), size.height()));
+}
+
+SystemCursor::~SystemCursor() { delete static_cast<QImage *>(handle_); }
+
+void SystemCursor::draw_onto(QImage &image, int origin_x, int origin_y) const {
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.drawImage(QRect(x - origin_x, y - origin_y, width, height), *static_cast<QImage *>(handle_));
+}
+#endif
 }

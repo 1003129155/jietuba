@@ -17,13 +17,41 @@
 #include <QTextEdit>
 #include <QWidget>
 #include <stdexcept>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
+#ifdef Q_OS_MACOS
+#include "core/mac_hotkeys.h"
+#endif
 
 namespace jietuba {
 namespace {
+// A hotkey the system reports to this program while any other is in front; false when it is taken, and always
+// where the system has none to give.
+bool register_system_hotkey(int id, int mods, int vk) {
+#ifdef Q_OS_WIN
+    return RegisterHotKey(nullptr, id, static_cast<UINT>(mods), static_cast<UINT>(vk)) != FALSE;
+#elif defined(Q_OS_MACOS)
+    return mac::register_hotkey(id, mods, vk);
+#else
+    Q_UNUSED(id); Q_UNUSED(mods); Q_UNUSED(vk);
+    return false;
+#endif
+}
+
+void unregister_system_hotkey(int id) {
+#ifdef Q_OS_WIN
+    UnregisterHotKey(nullptr, id);
+#elif defined(Q_OS_MACOS)
+    mac::unregister_hotkey(id);
+#else
+    Q_UNUSED(id);
+#endif
+}
+
 // Input hub side-button names <-> tokens.
 QString token_of_side_button(const QString &name) {
     if (name == "x1") return MOUSE_BUTTON_BACK;
@@ -125,6 +153,7 @@ bool ShortcutHandler::handle_mouse_hotkey(const QString &, const std::function<v
 bool ShortcutHandler::handle_captured_key(const QString &) { return false; }
 
 bool HotkeyEventFilter::nativeEventFilter(const QByteArray &event_type, void *message, qintptr *result) {
+#ifdef Q_OS_WIN
     if (event_type != "windows_generic_MSG" && event_type != "windows_dispatcher_MSG") return false;
     const auto *msg = static_cast<const MSG *>(message);
     if (msg->message != WM_HOTKEY_MESSAGE) return false;
@@ -132,6 +161,9 @@ bool HotkeyEventFilter::nativeEventFilter(const QByteArray &event_type, void *me
         if (result) *result = 0;
         return true;
     }
+#else
+    Q_UNUSED(event_type); Q_UNUSED(message); Q_UNUSED(result);
+#endif
     return false;
 }
 
@@ -144,6 +176,10 @@ ShortcutManager *ShortcutManager::instance() {
         if (auto *app = QCoreApplication::instance()) {
             app->installEventFilter(manager);
             app->installNativeEventFilter(&manager->native_filter_);
+#ifdef Q_OS_MACOS
+            // Queued: the hotkey's work may run an event loop, which does not belong inside the system's dispatch.
+            mac::set_hotkey_handler([](int id) { QMetaObject::invokeMethod(manager, [id] { manager->on_wm_hotkey(id); }, Qt::QueuedConnection); });
+#endif
             log_debug(T("ShortcutManager 已安装（KeyPress + WM_HOTKEY）"), "Shortcut");
         }
     }
@@ -228,7 +264,12 @@ bool ShortcutManager::dispatch_to_owners(QWidget *window, const char *method, co
 
 QList<QWidget *> ShortcutManager::hotkey_target_windows() const {
     QList<QWidget *> windows;
-    if (auto *foreground = QWidget::find(reinterpret_cast<WId>(GetForegroundWindow()))) windows.append(foreground->window());
+#ifdef Q_OS_WIN
+    auto *foreground = QWidget::find(reinterpret_cast<WId>(GetForegroundWindow()));
+#else
+    auto *foreground = QApplication::activeWindow();
+#endif
+    if (foreground) windows.append(foreground->window());
     // With another program in front, the window under the pointer may still hold a selection of its own.
     if (auto *under_pointer = QApplication::widgetAt(QCursor::pos()))
         if (!windows.contains(under_pointer->window())) windows.append(under_pointer->window());
@@ -367,10 +408,10 @@ void ShortcutManager::apply_registrations() {
     for (auto it = registrations_.begin(); it != registrations_.end(); ++it) {
         const bool on = active(*it);
         if (!on && it->registered) {
-            UnregisterHotKey(nullptr, it.key());
+            unregister_system_hotkey(it.key());
             it->registered = false;
         } else if (on && !it->registered) {
-            it->registered = RegisterHotKey(nullptr, it.key(), static_cast<UINT>(it->mods), static_cast<UINT>(it->vk));
+            it->registered = register_system_hotkey(it.key(), it->mods, it->vk);
         }
     }
     sync_hook_hotkeys();
@@ -524,8 +565,8 @@ bool ShortcutManager::check_hotkey_availability(const QString &hotkey_str) {
         const auto [mods, vk] = parsed;
         if (registered_keys_global_.contains({mods, vk})) return true;
         const int test_id = 9999;
-        if (RegisterHotKey(nullptr, test_id, static_cast<UINT>(mods), static_cast<UINT>(vk))) {
-            UnregisterHotKey(nullptr, test_id);
+        if (register_system_hotkey(test_id, mods, vk)) {
+            unregister_system_hotkey(test_id);
             return true;
         }
         return false;
@@ -537,7 +578,7 @@ bool ShortcutManager::check_hotkey_availability(const QString &hotkey_str) {
 
 void ShortcutManager::unregister_all_hotkeys() {
     for (auto it = registrations_.cbegin(); it != registrations_.cend(); ++it) {
-        if (it->registered) UnregisterHotKey(nullptr, it.key());
+        if (it->registered) unregister_system_hotkey(it.key());
         registered_keys_global_.remove({it->mods, it->vk});
     }
     registrations_.clear();
@@ -646,12 +687,21 @@ int event_key(QInputEvent *event) {
     return Qt::Key_unknown;
 }
 
+Qt::KeyboardModifiers event_modifiers(const QInputEvent *event) { return event->modifiers() & ~Qt::KeypadModifier; }
+
 bool event_is_auto_repeat(QInputEvent *event) {
     if (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) return static_cast<QKeyEvent *>(event)->isAutoRepeat();
     return false;
 }
 
 bool is_mouse_shortcut_event(QInputEvent *event) { return dynamic_cast<QMouseEvent *>(event) != nullptr; }
+
+bool is_mac_alternative_key(const QString &cfg_key, int key, Qt::KeyboardModifiers modifiers, const KeyBinding &binding) {
+    // ControlModifier is the Command key there.
+    if (cfg_key == "inapp_redo")
+        return binding == KeyBinding{Qt::Key_Y, Qt::ControlModifier} && key == Qt::Key_Z && modifiers == (Qt::ControlModifier | Qt::ShiftModifier);
+    return cfg_key == "inapp_delete" && binding == KeyBinding{Qt::Key_Delete, Qt::NoModifier} && key == Qt::Key_Backspace && modifiers == Qt::NoModifier;
+}
 
 bool match_inapp_binding(QInputEvent *event, const QString &cfg_key, const QHash<QString, KeyBinding> &key_bindings, const QHash<QString, MouseBinding> &mouse_bindings) {
     if (auto *mouse = dynamic_cast<QMouseEvent *>(event)) {
@@ -661,7 +711,11 @@ bool match_inapp_binding(QInputEvent *event, const QString &cfg_key, const QHash
     }
     if (!key_bindings.contains(cfg_key)) return false;
     const auto &binding = key_bindings[cfg_key];
-    return same_key(event_key(event), binding.first) && (event->modifiers() & ~Qt::KeypadModifier) == binding.second;
+    const auto modifiers = event_modifiers(event);
+#ifdef Q_OS_MACOS
+    if (is_mac_alternative_key(cfg_key, event_key(event), modifiers, binding)) return true;
+#endif
+    return same_key(event_key(event), binding.first) && modifiers == binding.second;
 }
 
 QHash<int, std::pair<int, int>> load_move_keys() {

@@ -75,6 +75,13 @@ template <> QVariant default_value<QVariantList>(const QVariantList &values) {
     for (const auto &value : values) result.append(value.typeId() == QMetaType::Int ? default_value(value.toInt()) : value);
     return result;
 }
+template <typename T> constexpr T per_system([[maybe_unused]] T windows, [[maybe_unused]] T mac) {
+#ifdef Q_OS_MACOS
+    return mac;
+#else
+    return windows;
+#endif
+}
 }
 
 const std::vector<AppSetting> &APP_SETTINGS() {
@@ -139,7 +146,11 @@ bool SettingsStore::sync() const {
 
 std::unique_ptr<QSettings> open_local_settings() {
     if (!test_sandbox_dir().isEmpty()) return std::make_unique<QSettings>(data_location().settings_file(), QSettings::IniFormat);
+#ifdef Q_OS_WIN
     return std::make_unique<QSettings>(LOCAL_SETTINGS_KEY, QSettings::NativeFormat);
+#else
+    return std::make_unique<QSettings>(QDir(get_app_data_dir()).filePath("local.ini"), QSettings::IniFormat);
+#endif
 }
 
 QVariant ToolSettings::get(const QString &key, const QVariant &fallback) const {
@@ -356,7 +367,8 @@ void ToolSettingsManager::import_settings(const QVariantMap &values) {
 void ToolSettingsManager::keep_older_hotkey_defaults() {
     constexpr int CURRENT = 2;
     if (get_hotkey_defaults_version() >= CURRENT) return;
-    // A settings file with anything in it, or a computer this ran on, means an earlier version.
+#ifdef Q_OS_WIN
+    // A settings file with anything in it, or a computer this ran on, means an earlier version; elsewhere there was none.
     if (!is_first_run() || !qsettings.settings().allKeys().isEmpty()) {
         static const std::pair<const char *, const char *> OLDER[] = {
             {"clipboard/hotkey", "ctrl+2"},
@@ -367,6 +379,7 @@ void ToolSettingsManager::keep_older_hotkey_defaults() {
         for (const auto &[path, value] : OLDER)
             if (!qsettings.contains(path)) qsettings.setValue(path, QString::fromLatin1(value));
     }
+#endif
     set_hotkey_defaults_version(CURRENT);
 }
 void ToolSettingsManager::split_clipboard_close_switch() {
@@ -469,6 +482,8 @@ const std::vector<MouseAction> &PIN_MOUSE_ACTIONS() {
         {"region", "Select Thumbnail Region", "dragright", "drag"},
         {"drag_out", "Drag Out Content", "ctrl+dragleft", "drag"},
         {"copy_text", "Copy Selected Text", "", "click"},
+        // Last, so a click the user had bound to something else keeps doing that.
+        {"multi_select", "Select Multiple Pins", "ctrl+left", "click"},
     };
     return actions;
 }
@@ -500,7 +515,7 @@ const std::vector<MouseAction> &CLIPBOARD_MOUSE_ACTIONS() {
 const std::vector<MouseAction> &QUICK_CAPTURE_ACTIONS() {
     static const std::vector<MouseAction> actions = {
         {"copy", "Screenshot", "", "global"},
-        {"pin", "Pin to Screen", "win+dragleft", "global"},
+        {"pin", "Pin to Screen", per_system("win+dragleft", "alt+win+dragleft"), "global"},
         {"copy_pin", "Copy and Pin", "", "global"},
         {"ocr", "Region Text Recognition", "", "global"},
         {"translate", "Region Translation", "", "global"},
@@ -521,7 +536,12 @@ QString default_binding(const std::vector<MouseAction> &actions, const QString &
 }
 
 QString get_quick_capture_binding(const ToolSettingsManager *config, const QString &action) {
-    return config->get_app_setting("quick_capture_" + action, default_binding(QUICK_CAPTURE_ACTIONS(), action)).toString();
+    const auto binding = config->get_app_setting("quick_capture_" + action, default_binding(QUICK_CAPTURE_ACTIONS(), action)).toString();
+#ifdef Q_OS_MACOS
+    // Control with the left button is the right click here; settings brought from Windows hold it.
+    if (binding == "win+dragleft") return "alt+win+dragleft";
+#endif
+    return binding;
 }
 
 std::vector<std::pair<std::pair<QStringList, QString>, QString>> get_quick_capture_bindings(const ToolSettingsManager *config) {
@@ -805,6 +825,15 @@ QString ToolSettingsManager::get_clipboard_image_size() const {
 
 void ToolSettingsManager::set_clipboard_image_size(const QString &value) {
     if (CLIPBOARD_IMAGE_SIZES.contains(value)) store_clipboard_image_size(value);
+}
+
+QString ToolSettingsManager::get_clipboard_preview_size() const {
+    const auto value = stored_clipboard_preview_size().toString();
+    return CLIPBOARD_IMAGE_SIZES.contains(value) ? value : default_clipboard_preview_size().toString();
+}
+
+void ToolSettingsManager::set_clipboard_preview_size(const QString &value) {
+    if (CLIPBOARD_IMAGE_SIZES.contains(value)) store_clipboard_preview_size(value);
 }
 
 QString ToolSettingsManager::get_clipboard_multi_paste_order() const {

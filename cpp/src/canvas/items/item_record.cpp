@@ -4,22 +4,92 @@
 #include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
 #include "canvas/items/polyline_item.h"
+#include "canvas/items/smart_erase_fill.h"
 #include "canvas/items/spotlight_item.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/items/text_item.h"
 #include "canvas/items/watermark_item.h"
 #include "canvas/layers.h"
+#include "core/save.h"
+#include <QDataStream>
+#include <QIODevice>
 #include <QPolygonF>
 #include <algorithm>
+#include <cmath>
 
 namespace jietuba {
 namespace {
 using K = AnnotationKind;
 
+constexpr quint8 RECORDS_VERSION = 1;
+constexpr auto STREAM_VERSION = QDataStream::Qt_6_0;
+
 void record_arrow_style(const ArrowStyledItem &item, QVariantMap &values) {
     values["color"] = QColor(item.color);
     values["width"] = item.base_width;
     values["style"] = item._arrow_style.isEmpty() ? QString("single") : item._arrow_style;
+}
+
+// What create_item cannot do without, by the type it is stored as.
+QList<std::pair<const char *, QMetaType::Type>> required_values(const QString &kind) {
+    if (kind == QLatin1String(WATERMARK_RECORD))
+        return {{"template", QMetaType::QString}, {"style", QMetaType::QVariantMap}, {"created_at", QMetaType::QDateTime}};
+    switch (annotation_info(kind)->kind) {
+    case K::PenStroke:
+    case K::HighlighterStroke: return {{"pen", QMetaType::QPen}};
+    case K::PenLine:
+    case K::HighlighterLine: return {{"start", QMetaType::QPointF}, {"end", QMetaType::QPointF}, {"pen", QMetaType::QPen}};
+    case K::HighlighterRect:
+    case K::Rect: return {{"rect", QMetaType::QRectF}, {"pen", QMetaType::QPen}, {"brush", QMetaType::QBrush}};
+    case K::Ellipse: return {{"rect", QMetaType::QRectF}, {"pen", QMetaType::QPen}};
+    case K::Spotlight: return {{"rect", QMetaType::QRectF}, {"darkness", QMetaType::Double}};
+    case K::Arrow: return {{"start", QMetaType::QPointF}, {"end", QMetaType::QPointF}, {"color", QMetaType::QColor}, {"width", QMetaType::Double}};
+    case K::Polyline: return {{"points", QMetaType::QPolygonF}, {"color", QMetaType::QColor}, {"width", QMetaType::Double}};
+    case K::Text: return {{"text", QMetaType::QString}, {"font", QMetaType::QFont}, {"color", QMetaType::QColor}};
+    case K::Number: return {{"number", QMetaType::Int}, {"radius", QMetaType::Double}, {"color", QMetaType::QColor}};
+    case K::MosaicStroke:
+    case K::MosaicBox: return {{"width", QMetaType::Double}, {"block", QMetaType::Int}, {"ink", QMetaType::Int}};
+    }
+    return {};
+}
+
+bool readable(const ItemRecord &record) {
+    if (record.kind != QLatin1String(WATERMARK_RECORD) && !annotation_info(record.kind)) return false;
+    const auto required = required_values(record.kind);
+    return std::all_of(required.begin(), required.end(), [&](const auto &entry) { return record.values.value(entry.first).metaType().id() == entry.second; });
+}
+
+// The blocks of a reduced image that lie in area, still with one block around them; rect becomes
+// where they lie.
+QImage ink_within(const QImage &image, qreal block, const QRectF &area, QRectF &rect) {
+    const auto first = [block](qreal from, qreal start) { return std::max(0, int(std::floor((from - start) / block)) - 1); };
+    const auto last = [block](qreal to, qreal start, int count) { return std::min(count, int(std::ceil((to - start) / block)) + 1); };
+    const int left = first(area.left(), rect.left()), right = last(area.right(), rect.left(), image.width() - 2);
+    const int top = first(area.top(), rect.top()), bottom = last(area.bottom(), rect.top(), image.height() - 2);
+    if (left >= right || top >= bottom) return {};
+    const QPointF origin = rect.topLeft();
+    rect &= QRectF(origin + QPointF(left, top) * block, origin + QPointF(right, bottom) * block);
+    return image.copy(left, top, right - left + 2, bottom - top + 2);
+}
+
+struct StoredImage {
+    qint32 format = 0;
+    QByteArray png;
+};
+QDataStream &operator<<(QDataStream &stream, const StoredImage &image) { return stream << image.format << image.png; }
+QDataStream &operator>>(QDataStream &stream, StoredImage &image) { return stream >> image.format >> image.png; }
+
+StoredImage store_image(const QImage &image) {
+    // The least compression: these are written again after every edit.
+    SaveOptions options;
+    options.png = SaveOptions::PngCompression::Low;
+    return {image.format(), SaveService::encode_image(image, "PNG", options)};
+}
+
+QImage load_image(const StoredImage &stored) {
+    const auto image = QImage::fromData(stored.png, "png");
+    const auto format = QImage::Format(stored.format);
+    return image.isNull() || format <= QImage::Format_Invalid || format >= QImage::NImageFormats ? image : image.convertToFormat(format);
 }
 }
 
@@ -123,6 +193,10 @@ std::optional<ItemRecord> record_item(const QGraphicsItem *item) {
             values["width"] = mosaic->brush_width();
             values["block"] = mosaic->block_size();
             values["ink"] = int(mosaic->kind());
+            if (const auto *fill = mosaic->smart_erase_fill(); fill && fill->ready() && fill->patch()) {
+                record.patch = fill->patch()->image;
+                record.patch_rect = fill->patch()->scene_rect;
+            }
             break;
         }
         }
@@ -219,5 +293,70 @@ void place_item(QGraphicsItem *item, const ItemRecord &record) {
     item->setTransform(values.value("transform").value<QTransform>());
     item->setOpacity(values.value("opacity", 1.0).toDouble());
     if (values.contains("z")) item->setZValue(values.value("z").toDouble());
+}
+
+QByteArray records_to_bytes(const QList<ItemRecord> &records, const QRectF &area) {
+    struct Ink {
+        qint64 key;
+        QRectF from, rect;
+        qint32 index;
+    };
+    QList<Ink> inks;
+    QList<StoredImage> images;
+    const auto keep = [&images](const QImage &image) {
+        if (image.isNull()) return qint32(-1);
+        images.append(store_image(image));
+        return qint32(images.size() - 1);
+    };
+    QList<QByteArray> stored;
+    for (const auto &record : records) {
+        Ink ink{record.reduced_image.cacheKey(), record.background_rect, record.background_rect, -1};
+        if (!record.reduced_image.isNull()) {
+            const auto known = std::find_if(inks.cbegin(), inks.cend(), [&](const Ink &other) { return other.key == ink.key && other.from == ink.from; });
+            if (known != inks.cend()) {
+                ink = *known;
+            } else {
+                ink.index = keep(ink_within(record.reduced_image, std::max(2, record.values.value("block").toInt()), area, ink.rect));
+                inks.append(ink);
+            }
+        }
+        QByteArray bytes;
+        QDataStream stream(&bytes, QIODevice::WriteOnly);
+        stream.setVersion(STREAM_VERSION);
+        stream << record.kind << record.values << record.path << ink.index << ink.rect << keep(record.patch) << record.patch_rect;
+        stored.append(bytes);
+    }
+    QByteArray bytes;
+    QDataStream stream(&bytes, QIODevice::WriteOnly);
+    stream.setVersion(STREAM_VERSION);
+    stream << RECORDS_VERSION << images << stored;
+    return bytes;
+}
+
+std::optional<QList<ItemRecord>> records_from_bytes(const QByteArray &bytes) {
+    QDataStream stream(bytes);
+    stream.setVersion(STREAM_VERSION);
+    quint8 version = 0;
+    QList<StoredImage> images;
+    QList<QByteArray> stored;
+    stream >> version;
+    if (version != RECORDS_VERSION) return std::nullopt;
+    stream >> images >> stored;
+    if (stream.status() != QDataStream::Ok) return std::nullopt;
+    QList<QImage> loaded;
+    for (const auto &image : images) loaded.append(load_image(image));
+    QList<ItemRecord> records;
+    for (const auto &entry : stored) {
+        QDataStream fields(entry);
+        fields.setVersion(STREAM_VERSION);
+        ItemRecord record;
+        qint32 ink = -1, patch = -1;
+        fields >> record.kind >> record.values >> record.path >> ink >> record.background_rect >> patch >> record.patch_rect;
+        if (fields.status() != QDataStream::Ok || !readable(record)) continue;
+        record.reduced_image = loaded.value(ink);
+        record.patch = loaded.value(patch);
+        records.append(std::move(record));
+    }
+    return records;
 }
 }

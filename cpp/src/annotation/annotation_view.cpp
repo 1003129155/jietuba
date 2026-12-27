@@ -12,14 +12,14 @@
 
 namespace jietuba {
 // The board under the layer. Layered, so nothing shows before its first paint, which comes after the
-// session has stacked it; it never activates, so a click on it does not bring it above the pins.
+// session has stacked it; it never activates, so on Windows a click on it does not bring it above the pins.
 class AnnotationBoard : public QWidget {
 public:
-    AnnotationBoard(const QRect &geometry, const QColor &color)
-        : QWidget(nullptr, Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus), color_(color) {
+    AnnotationBoard(AnnotationView *view, const QColor &color)
+        : QWidget(nullptr, Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus), view_(view), color_(color) {
         setAttribute(Qt::WA_TranslucentBackground);
         setAttribute(Qt::WA_ShowWithoutActivating);
-        setGeometry(geometry);
+        setGeometry(view->geometry());
     }
     QColor color() const { return color_; }
     void set_color(const QColor &color) {
@@ -28,7 +28,9 @@ public:
     }
 protected:
     void paintEvent(QPaintEvent *) override { QPainter(this).fillRect(rect(), color_); }
+    void mousePressEvent(QMouseEvent *) override { emit view_->board_pressed(); }
 private:
+    AnnotationView *view_;
     QColor color_;
 };
 
@@ -72,7 +74,7 @@ void AnnotationView::set_board(const std::optional<QColor> &color) {
         board_->set_color(*color);
         return;
     }
-    board_ = std::make_unique<AnnotationBoard>(geometry(), *color);
+    board_ = std::make_unique<AnnotationBoard>(this, *color);
     board_->show();
 }
 

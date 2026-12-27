@@ -1,5 +1,5 @@
 #include "canvas/canvas_host.h"
-#include "ui/toolbar.h"
+#include "tools/toolbar.h"
 #include <QGraphicsScene>
 #include <QGraphicsView>
 #include <QWidget>

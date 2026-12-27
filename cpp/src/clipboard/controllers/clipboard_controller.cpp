@@ -1,6 +1,7 @@
 #include "clipboard/controllers/clipboard_controller.h"
 #include "clipboard/controllers/paste_keystroke.h"
 #include "clipboard/core/text_transform.h"
+#include "clipboard/ui/dialogs/delete_group_dialog.h"
 #include "clipboard/ui/dialogs/manage_dialog.h"
 #include "core/crash_handler.h"
 #include "core/logger.h"
@@ -231,17 +232,14 @@ void ClipboardController::switch_to_group(std::optional<qint64> group_id) {
     }
 }
 
-bool ClipboardController::delete_group(qint64 group_id, QWidget *parent_widget, const std::function<QString(const char *)> &tr) {
+bool ClipboardController::delete_group(qint64 group_id, QWidget *parent_widget) {
+    std::optional<qint64> move_to;
     if (parent_widget) {
-        QString title = "Confirm Delete";
-        QString message = "Are you sure you want to delete this group?\nItems in the group will be moved back to clipboard history.";
-        if (tr) {
-            title = tr("Confirm Delete");
-            message = tr("Are you sure you want to delete this group?") + "\n" + tr("Items in the group will be moved back to clipboard history.");
-        }
-        if (!show_confirm_dialog(parent_widget, title, message)) return false;
+        const auto choice = ask_delete_group(parent_widget, manager, group_id);
+        if (!choice) return false;
+        move_to = choice->move_to;
     }
-    if (!manager.delete_group(group_id)) return false;
+    if (!manager.delete_group(group_id, move_to)) return false;
     // The deleted group was on show: back to the clipboard history.
     if (current_group_id == group_id) current_group_id.reset();
     if (auto *dialog = get_existing_manage_dialog()) dialog->refresh_after_external_change(group_id);

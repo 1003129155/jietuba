@@ -16,6 +16,10 @@ std::function<void()> &opener() {
 
 void set_translation_settings_opener(std::function<void()> value) { opener() = std::move(value); }
 
+void open_translation_settings() {
+    if (opener()) opener()();
+}
+
 QDialog *ask_to_set_up_translation(QWidget *parent, std::function<void()> leaving) {
     auto *dialog = new StandardDialog(parent, setup_tr("Translation"), setup_tr("The translation engine is not set up yet. Set it up in Settings, then translate again."));
     dialog->setAttribute(Qt::WA_DeleteOnClose, true);
@@ -27,7 +31,7 @@ QDialog *ask_to_set_up_translation(QWidget *parent, std::function<void()> leavin
         // Not from inside the dialog: leaving may close the window it belongs to.
         QTimer::singleShot(0, [leaving] {
             if (leaving) leaving();
-            if (opener()) opener()();
+            open_translation_settings();
         });
     });
     open_dialog(dialog);

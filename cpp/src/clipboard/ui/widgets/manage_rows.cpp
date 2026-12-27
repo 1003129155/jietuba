@@ -1,4 +1,6 @@
 #include "clipboard/ui/widgets/manage_rows.h"
+#include "clipboard/core/line_icons.h"
+#include "clipboard/ui/group_icon.h"
 #include "clipboard/ui/widgets/reorder_list.h"
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
@@ -72,9 +74,14 @@ void GroupRowDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
     // The icon in the place and size of a navigation icon, without a tile.
     const int icon_box = dialog_scaled(20);
     const QRectF icon_rect(rect.left() + dialog_scaled(14), rect.center().y() - icon_box / 2.0, icon_box, icon_box);
-    painter->setFont(font_of(option.font, 15));
-    painter->setPen(css_color(tokens.fg));
-    painter->drawText(icon_rect, Qt::AlignCenter, index.data(ICON_ROLE).toString());
+    const QString icon = index.data(ICON_ROLE).toString();
+    if (is_line_icon(icon)) {
+        paint_line_icon(painter, icon_rect, dialog_scaled(18), icon, css_color(tokens.fg));
+    } else {
+        painter->setFont(font_of(option.font, 15));
+        painter->setPen(css_color(tokens.fg));
+        painter->drawText(icon_rect, Qt::AlignCenter, icon);
+    }
     int x = static_cast<int>(icon_rect.right()) + dialog_scaled(12);
 
     int right = rect.right() - dialog_scaled(10);

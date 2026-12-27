@@ -23,6 +23,11 @@ QString failure_message(const QString &code, const QString &detail);
 // The worker command line: this executable with --video-recorder-worker.
 QStringList worker_command();
 
+// The size in pixels of a video recorded from rect.
+QSize recorded_pixels(const QRect &rect);
+// The part of a selection that is recorded.
+QRect recorded_rect(const QRect &rect);
+
 class VideoRecorder : public QObject {
     Q_OBJECT
 public:
@@ -42,6 +47,8 @@ public:
 signals:
     void ready();
     void progress(double seconds);
+    // About ten times a second: how loud it was (0 to 1), whether it is connected, and the seconds missed so far while it was not.
+    void microphone_changed(double level, bool connected, double lost_seconds);
     void paused_changed(bool paused);
     void completed(const QString &path);
     void failed(const QString &code, const QString &message);

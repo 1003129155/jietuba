@@ -35,6 +35,8 @@ pub enum Event {
         encoder: String, hardware: bool, encoder_identified: bool,
         width: u32, height: u32, fps: u32, bitrate: u32, audio: bool,
     },
+    /// 录麦克风时每秒约 10 次；`level` 是这段时间的最大音量（0 到 1），`lost_ms` 是断开期间共有多少没录到。
+    Microphone { level: f32, connected: bool, lost_ms: u64 },
     Progress { statistics: Statistics, queued_bytes: u64, max_queued_bytes: u64 },
     Paused(Statistics),
     Resumed(Statistics),

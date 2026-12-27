@@ -1,5 +1,7 @@
 #pragma once
 #include <QObject>
+#include <QSize>
+#include <QString>
 #include <QVariant>
 #include <QWidget>
 #include <optional>
@@ -45,6 +47,11 @@ double scale_factor();
 int dialog_scaled(double base);
 double dialog_scaled_f(double base);
 int widget_scaled(const QWidget *widget, double base);
+// A window size a setting keeps as "width,height" before scaling; nullopt where the text is not two positive numbers.
+std::optional<QSize> parse_size(const QString &text);
+QString format_size(const QSize &size);
+// The size of a window under the window scale, without that scale.
+QSize unscaled_dialog_size(const QSize &size);
 void scale_dialog_font(QWidget &widget);
 void configure_dialog_control(QWidget &widget);
 void configure_dialog_controls(QWidget &root);

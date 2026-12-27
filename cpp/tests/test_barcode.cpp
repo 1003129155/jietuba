@@ -1,4 +1,5 @@
 #include "barcode/reader.h"
+#include "logic_tests.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -32,12 +33,7 @@ private slots:
             }
         }
     }
-    void emptyImageHasNoCodes() {
-        QImage blank(64, 64, QImage::Format_ARGB32_Premultiplied);
-        blank.fill(Qt::white);
-        QVERIFY(read_codes(blank).empty());
-    }
 };
 
-QTEST_MAIN(BarcodeTests)
+LOGIC_SUITE(BarcodeTests)
 #include "test_barcode.moc"

@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QXmlStreamReader>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -15,6 +16,7 @@
 #define SECURITY_WIN32
 #include <security.h>
 #include <shellapi.h>
+#endif
 
 namespace jietuba::elevation {
 namespace {
@@ -91,22 +93,31 @@ QString dirname(const QString &path) {
 // The hand-off runs before QApplication exists, when applicationFilePath() is still empty.
 QString own_exe() {
     if (test_environment().exe) return *test_environment().exe;
+#ifdef Q_OS_WIN
     wchar_t path[MAX_PATH * 4] = {};
     const DWORD length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
     return QString::fromWCharArray(path, static_cast<int>(length));
+#else
+    return QCoreApplication::applicationFilePath();
+#endif
 }
 
 QString user_name() {
     if (test_environment().user) return *test_environment().user;
+#ifdef Q_OS_WIN
     wchar_t buffer[256] = {};
     ULONG size = static_cast<ULONG>(std::size(buffer));
     if (GetUserNameExW(NameSamCompatible, buffer, &size)) return QString::fromWCharArray(buffer, static_cast<int>(size));
     log_exception(QString("[WinError %1]").arg(GetLastError()), T("查询当前用户名"));
     return qEnvironmentVariable("USERNAME");
+#else
+    return qEnvironmentVariable("USER");
+#endif
 }
 
 QString quote(const QString &arg) { return arg.contains(' ') || arg.isEmpty() ? '"' + arg + '"' : arg; }
 
+#ifdef Q_OS_WIN
 std::pair<int, QByteArray> run_schtasks_process(const QStringList &args) {
     // Tests never touch the real scheduled tasks.
     if (!test_sandbox_dir().isEmpty()) return {-1, {}};
@@ -147,6 +158,10 @@ std::pair<int, QByteArray> run_schtasks_process(const QStringList &args) {
     CloseHandle(process.hProcess);
     return {static_cast<int>(code), out};
 }
+#else
+// There are no scheduled tasks and no elevated instances here; elevation_state() keeps the option hidden.
+std::pair<int, QByteArray> run_schtasks_process(const QStringList &) { return {-1, {}}; }
+#endif
 
 std::pair<int, QByteArray> run_schtasks(const QStringList &args) {
     return test_runner() ? test_runner()(args) : run_schtasks_process(args);
@@ -157,6 +172,7 @@ SchtasksRunner &test_elevated_runner() {
     return runner;
 }
 
+#ifdef Q_OS_WIN
 // Through UAC; an elevated process started this way gives no output. -1 when UAC was cancelled.
 std::pair<int, QByteArray> run_schtasks_elevated_process(const QStringList &args) {
     if (!test_sandbox_dir().isEmpty()) return {-1, {}};
@@ -176,12 +192,16 @@ std::pair<int, QByteArray> run_schtasks_elevated_process(const QStringList &args
     CloseHandle(info.hProcess);
     return {static_cast<int>(code), {}};
 }
+#else
+std::pair<int, QByteArray> run_schtasks_elevated_process(const QStringList &) { return {-1, {}}; }
+#endif
 
 std::function<bool()> &test_self_launcher() {
     static std::function<bool()> launcher;
     return launcher;
 }
 
+#ifdef Q_OS_WIN
 // Through UAC, with the working directory the task would give the program.
 bool run_self_elevated_process() {
     if (!test_sandbox_dir().isEmpty()) return false;
@@ -195,6 +215,9 @@ bool run_self_elevated_process() {
     info.nShow = SW_SHOWNORMAL;
     return ShellExecuteExW(&info);
 }
+#else
+bool run_self_elevated_process() { return false; }
+#endif
 
 // Creating or removing the task needs elevation; querying and running it does not.
 std::pair<int, QByteArray> run_changing_schtasks(const QStringList &args) {
@@ -217,6 +240,7 @@ QString elevation_state() {
     if (test_environment().state) return *test_environment().state;
     // A packaged app cannot register the highest-privilege logon task, so the option stays hidden.
     if (is_packaged()) return STANDARD;
+#ifdef Q_OS_WIN
     HANDLE token = nullptr;
     if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return STANDARD;
     QString state = STANDARD;
@@ -235,6 +259,27 @@ QString elevation_state() {
     }
     CloseHandle(token);
     return state;
+#else
+    return STANDARD;
+#endif
+}
+
+bool process_is_elevated(quint32 pid) {
+#ifdef Q_OS_WIN
+    const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return false;
+    TOKEN_ELEVATION elevation{};
+    if (HANDLE token = nullptr; OpenProcessToken(process, TOKEN_QUERY, &token)) {
+        DWORD size = 0;
+        if (!GetTokenInformation(token, TokenElevation, &elevation, sizeof(elevation), &size)) elevation = {};
+        CloseHandle(token);
+    }
+    CloseHandle(process);
+    return elevation.TokenIsElevated != 0;
+#else
+    Q_UNUSED(pid);
+    return false;
+#endif
 }
 
 QString task_name() {

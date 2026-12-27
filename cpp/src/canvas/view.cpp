@@ -16,20 +16,20 @@
 #include "capture/msaa_element_finder.h"
 #include "capture/window_finder.h"
 #include "core/clipboard_utils.h"
-#include "core/export.h"
+#include "canvas/export.h"
 #include "core/logger.h"
 #include "settings/tool_settings.h"
 #include "tools/controller.h"
 #include "tools/cursor_manager.h"
 #include "tools/number.h"
-#include "ui/arrow_settings_panel.h"
-#include "ui/magnifier.h"
-#include "ui/mosaic_settings_panel.h"
-#include "ui/number_settings_panel.h"
-#include "ui/paint_settings_panel.h"
-#include "ui/shape_settings_panel.h"
-#include "ui/text_settings_panel.h"
-#include "ui/toolbar.h"
+#include "tools/arrow_settings_panel.h"
+#include "canvas/magnifier.h"
+#include "tools/mosaic_settings_panel.h"
+#include "tools/number_settings_panel.h"
+#include "tools/paint_settings_panel.h"
+#include "tools/shape_settings_panel.h"
+#include "tools/text_settings_panel.h"
+#include "tools/toolbar.h"
 #include <QApplication>
 #include <QCursor>
 #include <QGraphicsTextItem>
@@ -339,7 +339,7 @@ void CanvasView::showEvent(QShowEvent *event) {
     }
 }
 
-void CanvasView::enable_smart_selection(const QString &requested) {
+void CanvasView::enable_smart_selection(const QString &requested, const std::vector<quintptr> &pictures) {
     QString mode = requested.toLower();
     if (mode != "off" && mode != "window" && mode != "element") mode = "off";
     smart_selection_enabled = mode != "off";
@@ -362,13 +362,13 @@ void CanvasView::enable_smart_selection(const QString &requested) {
         // The scene uses physical screen coordinates, so no offset.
         if (!window_finder) window_finder = std::make_unique<WindowFinder>(0, 0);
         // Keep the target window roots below the capture overlay.
-        window_finder->find_windows();
+        window_finder->find_windows(pictures);
         log_debug(T("已启用，找到 {window_count} 个窗口", {{"window_count", static_cast<int>(window_finder->windows.size())}}), "SmartSelect");
         if (smart_selection_drills_to_elements) {
             use_element_finder(std::make_unique<MSAAElementFinder>(this));
             const auto cursor_pos = QCursor::pos();
             initial_selection_point_ = cursor_pos;
-            if (const auto hit = window_finder->find_window_at_point_info(cursor_pos.x(), cursor_pos.y()))
+            if (const auto hit = window_finder->find_window_at_point_info(cursor_pos.x(), cursor_pos.y()); hit && !hit->picture)
                 element_finder->request_refresh_if_needed(hit->hwnd, cursor_pos.x(), cursor_pos.y());
         }
     } else {
@@ -388,7 +388,7 @@ bool CanvasView::prepare_initial_selection() {
     const auto point = QCursor::pos();
     initial_selection_point_ = point;
     const auto hit = window_finder->find_window_at_point_info(point.x(), point.y());
-    return !hit || element_finder->prepare_at(hit->hwnd, point.x(), point.y());
+    return !hit || hit->picture || element_finder->prepare_at(hit->hwnd, point.x(), point.y());
 }
 
 QRectF CanvasView::get_smart_selection_rect(const QPointF &scene_pos) {
@@ -407,7 +407,8 @@ std::vector<SmartRect> CanvasView::smart_selection_chain(int x, int y, const Sma
     // control -> window -> the screen under the pointer, which is always the last level.
     std::vector<SmartRect> chain;
     if (const auto hit = window_finder->find_window_at_point_info(x, y)) {
-        for (const auto &rect : element_rects(hit->hwnd, hit->rect, x, y, capture_rect)) append_level(chain, rect);
+        if (!hit->picture)
+            for (const auto &rect : element_rects(hit->hwnd, hit->rect, x, y, capture_rect)) append_level(chain, rect);
         append_level(chain, hit->rect);
     }
     const auto screen = window_finder->find_monitor_rect_at_point(x, y);
@@ -467,7 +468,7 @@ bool CanvasView::adjust_smart_selection_level(int delta, const QPointF &scene_po
     const int x = static_cast<int>(scene_pos.x()), y = static_cast<int>(scene_pos.y());
     if (delta > 0 && element_finder) {
         const auto hit = window_finder->find_window_at_point_info(x, y);
-        if (hit && !element_finder->has_parent_chain(hit->hwnd, x, y)) {
+        if (hit && !hit->picture && !element_finder->has_parent_chain(hit->hwnd, x, y)) {
             element_finder->request_parent_chain(hit->hwnd, x, y);
             return true;
         }
@@ -1246,7 +1247,20 @@ void CanvasView::wheelEvent(QWheelEvent *event) {
     const int delta = event->angleDelta().y();
     if (controller_tools->current_tool_id() == "cursor") {
         // With control detection the wheel walks granularity; the magnifier zoom has its own keys.
-        if (delta != 0 && adjust_smart_selection_level(delta, mapToScene(event->position().toPoint()))) {
+        int level_delta = delta;
+#ifdef Q_OS_MACOS
+        // A trackpad sends a stream of small scrolls where a wheel sends one a notch: a level per notch's worth.
+        if (event->phase() != Qt::NoScrollPhase && smart_selection_drills_to_elements && !canvas_scene->selection_model->is_confirmed()) {
+            if (event->phase() == Qt::ScrollBegin) level_scroll_ = 0;
+            if (event->phase() != Qt::ScrollMomentum) level_scroll_ += delta;
+            level_delta = std::abs(level_scroll_) >= QWheelEvent::DefaultDeltasPerStep ? std::exchange(level_scroll_, 0) : 0;
+            if (level_delta == 0) {
+                event->accept();
+                return;
+            }
+        }
+#endif
+        if (level_delta != 0 && adjust_smart_selection_level(level_delta, mapToScene(event->position().toPoint()))) {
             event->accept();
             return;
         }
@@ -1494,6 +1508,28 @@ void CanvasView::end_text_edit(QGraphicsTextItem *text_item) {
     log_debug(T("结束文本编辑"), "CanvasView");
     text_item->clearFocus();
     finalize_text_edit_state(text_item);
+}
+
+void CanvasView::end_open_text_edit() {
+    auto *item = canvas_scene ? dynamic_cast<QGraphicsTextItem *>(canvas_scene->focusItem()) : nullptr;
+    if (!item || !(item->textInteractionFlags() & Qt::TextEditorInteraction)) return;
+    if (!item->hasFocus()) {
+        // A toolbar that is a window of its own took the activation with the click. The text waits for it to come
+        // back and has no focus to clear, so it is told that typing ended.
+        QFocusEvent ended(QEvent::FocusOut, Qt::OtherFocusReason);
+        canvas_scene->sendEvent(item, &ended);
+    }
+    end_text_edit(item);
+}
+
+void CanvasView::undo() {
+    end_open_text_edit();
+    canvas_scene->undo_stack->undo();
+}
+
+void CanvasView::redo() {
+    end_open_text_edit();
+    canvas_scene->undo_stack->redo();
 }
 
 void CanvasView::finalize_text_edit_state(QGraphicsTextItem *text_item) {

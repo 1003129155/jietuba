@@ -8,32 +8,55 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <optional>
+#ifdef Q_OS_WIN
 #include <share.h>
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <CoreFoundation/CoreFoundation.h>
+#endif
 
 namespace jietuba::clipboard {
 namespace {
 constexpr qsizetype FIELD_LIMIT = 131072;
 
 [[noreturn]] void raise_os_error(int error_number, const QString &path) {
+#ifdef Q_OS_WIN
     char message[256] = {};
     strerror_s(message, sizeof(message), error_number);
+#else
+    const char *message = std::strerror(error_number);
+#endif
     throw CsvError((QString::fromLocal8Bit(message) + ": " + QDir::toNativeSeparators(path)).toStdString());
 }
 
 // shift_jis, gbk and the others go through the Windows code pages Excel reads and writes.
-UINT code_page(const QString &encoding) {
-    static const QHash<QString, UINT> pages{{"shift_jis", 932}, {"cp932", 932}, {"gbk", 936}, {"gb2312", 936}, {"gb18030", 54936}, {"cp1252", 1252}};
+unsigned code_page(const QString &encoding) {
+    static const QHash<QString, unsigned> pages{{"shift_jis", 932}, {"cp932", 932}, {"gbk", 936}, {"gb2312", 936}, {"gb18030", 54936}, {"cp1252", 1252}};
     return pages.value(encoding, 0);
 }
+
+#ifndef Q_OS_WIN
+// Qt has no converters for these pages here. Nothing when a character does not fit the page.
+std::optional<QByteArray> encode_exactly(QStringView text, CFStringEncoding encoding) {
+    CFStringRef string = CFStringCreateWithCharacters(nullptr, reinterpret_cast<const UniChar *>(text.utf16()), text.size());
+    if (!string) return std::nullopt;
+    CFDataRef data = CFStringCreateExternalRepresentation(nullptr, string, encoding, 0);
+    CFRelease(string);
+    if (!data) return std::nullopt;
+    QByteArray bytes(reinterpret_cast<const char *>(CFDataGetBytePtr(data)), CFDataGetLength(data));
+    CFRelease(data);
+    return bytes;
+}
+#endif
 
 QByteArray encode(const QString &text, const QString &encoding) {
     if (encoding == "utf-8-sig") return QByteArray("\xEF\xBB\xBF") + text.toUtf8();
     if (encoding == "utf-8") return text.toUtf8();
-    const UINT page = code_page(encoding);
+    const unsigned page = code_page(encoding);
     if (!page || text.isEmpty()) return text.toUtf8();
     QString chars = text;
     if (page != 54936) {
@@ -45,6 +68,7 @@ QByteArray encode(const QString &text, const QString &encoding) {
             if (pair) ++i;
         }
     }
+#ifdef Q_OS_WIN
     const auto source = reinterpret_cast<LPCWCH>(chars.utf16());
     const int size = static_cast<int>(chars.size());
     // No best-fit mapping: unencodable characters become "?" as errors="replace" does.
@@ -54,19 +78,42 @@ QByteArray encode(const QString &text, const QString &encoding) {
     QByteArray out(needed, '\0');
     WideCharToMultiByte(page, flags, source, size, out.data(), needed, fallback, nullptr);
     return out;
+#else
+    const CFStringEncoding target = CFStringConvertWindowsCodepageToEncoding(page);
+    if (target == kCFStringEncodingInvalidId) throw CsvError(("Encoding not available: " + encoding).toStdString());
+    // The system writes the euro sign by its newer code, which Windows reads as another character.
+    const bool own_euro = page == 936 && chars.contains(u'€');
+    if (const auto whole = own_euro ? std::nullopt : encode_exactly(chars, target)) return *whole;
+    QByteArray out;
+    for (qsizetype i = 0; i < chars.size(); ++i) {
+        const int length = chars[i].isHighSurrogate() && i + 1 < chars.size() ? 2 : 1;
+        out += own_euro && chars[i] == u'€' ? QByteArray("\x80") : encode_exactly(QStringView(chars).mid(i, length), target).value_or("?");
+        i += length - 1;
+    }
+    return out;
+#endif
 }
 
-bool decode_page(const QByteArray &data, UINT page, QString *out) {
+bool decode_page(const QByteArray &data, unsigned page, QString *out) {
     if (data.isEmpty()) {
         out->clear();
         return true;
     }
+#ifdef Q_OS_WIN
     const int needed = MultiByteToWideChar(page, MB_ERR_INVALID_CHARS, data.constData(), static_cast<int>(data.size()), nullptr, 0);
     if (needed <= 0) return false;
     std::wstring wide(static_cast<size_t>(needed), L'\0');
     MultiByteToWideChar(page, MB_ERR_INVALID_CHARS, data.constData(), static_cast<int>(data.size()), wide.data(), needed);
     *out = QString::fromWCharArray(wide.data(), needed);
     return true;
+#else
+    CFStringRef text = CFStringCreateWithBytes(nullptr, reinterpret_cast<const UInt8 *>(data.constData()), data.size(),
+                                               CFStringConvertWindowsCodepageToEncoding(page), false);
+    if (!text) return false;
+    *out = QString::fromCFString(text);
+    CFRelease(text);
+    return true;
+#endif
 }
 
 // Strict decoding; false when the bytes are not valid in the encoding.
@@ -84,7 +131,7 @@ bool decode(const QByteArray &data, const QString &encoding, QString *out) {
         *out = QString::fromLatin1(data);
         return true;
     }
-    const UINT page = code_page(encoding);
+    const unsigned page = code_page(encoding);
     if (!page) return false;
     if (page == 1252) {
         // Python's cp1252 leaves these bytes undefined; Windows maps them through.
@@ -97,9 +144,17 @@ bool decode(const QByteArray &data, const QString &encoding, QString *out) {
     return decode_page(data, page, out);
 }
 
+// Shared like Python's open(), so a file another program keeps open can still be used.
+FILE *open_file(const QString &path, bool write) {
+#ifdef Q_OS_WIN
+    return _wfsopen(reinterpret_cast<const wchar_t *>(path.utf16()), write ? L"wb" : L"rb", _SH_DENYNO);
+#else
+    return std::fopen(QFile::encodeName(path).constData(), write ? "wb" : "rb");
+#endif
+}
+
 QByteArray read_file(const QString &file_path) {
-    // Shared like Python's open(), so a file another program keeps open can still be used.
-    FILE *file = _wfsopen(reinterpret_cast<const wchar_t *>(file_path.utf16()), L"rb", _SH_DENYNO);
+    FILE *file = open_file(file_path, false);
     if (!file) raise_os_error(errno, file_path);
     QByteArray data;
     char buffer[65536];
@@ -257,12 +312,12 @@ QString format_csv_row(const QStringList &row) {
 }
 
 void write_csv_rows(const QString &file_path, const QStringList &header, const QList<QStringList> &rows, const QString &encoding) {
-    // Shared like Python's open(), so a file another program keeps open can still be used.
-    FILE *file = _wfsopen(reinterpret_cast<const wchar_t *>(file_path.utf16()), L"wb", _SH_DENYNO);
-    if (!file) raise_os_error(errno, file_path);
+    // Encoded before the file is opened: an encoding that is missing must not leave an empty file behind.
     QString text = format_csv_row(header);
     for (const auto &row : rows) text += format_csv_row(row);
     const QByteArray data = encode(text, encoding);
+    FILE *file = open_file(file_path, true);
+    if (!file) raise_os_error(errno, file_path);
     // A full disk fails the export as the reference's write raises, not silently.
     const bool written = fwrite(data.constData(), 1, static_cast<size_t>(data.size()), file) == static_cast<size_t>(data.size());
     const int write_error = written ? 0 : (errno ? errno : EIO);

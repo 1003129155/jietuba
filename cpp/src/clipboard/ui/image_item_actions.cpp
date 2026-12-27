@@ -1,6 +1,7 @@
 #include "clipboard/ui/image_item_actions.h"
 #include "clipboard/core/manager.h"
 #include "core/save.h"
+#include "core/save_locations.h"
 #include "settings/tool_settings.h"
 #include "ui/dialogs.h"
 #include "ui/save_image_dialog.h"
@@ -46,13 +47,14 @@ void save_image_item_as(QWidget *parent, ClipboardManager &manager, const std::o
         const auto outcome = SaveImageDialog::run(parent, image, base_name, nullptr).first;
         if (outcome != SaveImageDialog::Outcome::CLASSIC) return;
     }
-    const QString default_name = base_name + ".png";
-    auto [file_path, selected_filter] = get_save_file_name(parent, tr_window("Save as"), default_name,
+    auto &config = *get_tool_settings_manager();
+    auto [file_path, selected_filter] = get_save_file_name(parent, tr_window("Save as"), SaveService(config).suggest_path(base_name + ".png"),
                                                            tr_window("PNG Image (*.png);;JPEG Image (*.jpg *.jpeg);;Bitmap Image (*.bmp);;WebP Image (*.webp);;PDF (*.pdf)"));
     if (file_path.isEmpty()) return;
     const QString image_format = format_from_save_filter(file_path, selected_filter);
     if (extension_of(file_path).isEmpty()) file_path = file_path + "." + image_format.toLower();
-    if (!SaveService::save_qimage_to_path(image, file_path, image_format, SaveOptions::from_settings(*get_tool_settings_manager()))) show_warning_dialog(parent, tr_window("Save Failed"), tr_window("Failed to save image."));
+    if (SaveService::save_qimage_to_path(image, file_path, image_format, SaveOptions::from_settings(config))) save_locations::remember_file(config, save_locations::Image, file_path);
+    else show_warning_dialog(parent, tr_window("Save Failed"), tr_window("Failed to save image."));
 }
 
 QString format_from_save_filter(const QString &file_path, const QString &selected_filter) {

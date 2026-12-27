@@ -1,14 +1,17 @@
 #include "gif/overlay.h"
+#include "core/platform_utils.h"
 #include <QCursor>
 #include <QHash>
 #include <QMouseEvent>
 #include <QPainter>
 #include <cstdlib>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #undef PASSTHROUGH
+#endif
 
 namespace jietuba {
 namespace {
@@ -16,6 +19,9 @@ namespace {
 constexpr int BORDER_W = 3;
 // Clickable border width (px), centred on the border line; the outer margin is for hit testing only.
 constexpr int HIT_MARGIN = 8;
+#ifndef Q_OS_WIN
+constexpr int POINTER_POLL_MS = 30;
+#endif
 const QColor COLOR_IDLE("#2196F3");
 const QColor COLOR_RECORD("#F44336");
 const QColor COLOR_PAUSED("#E5AD32");
@@ -27,6 +33,10 @@ CaptureOverlay::CaptureOverlay(const QRect &rect, QWidget *parent) : QWidget(par
     setFocusPolicy(Qt::NoFocus);
     setMouseTracking(true);
     setGeometry(outer_geom());
+    set_keeps_front(*this);
+#ifndef Q_OS_WIN
+    connect(&pointer_timer_, &QTimer::timeout, this, &CaptureOverlay::follow_pointer);
+#endif
     set_passthrough(true);
 }
 
@@ -49,6 +59,7 @@ void CaptureOverlay::update_rect(const QRect &rect) {
 }
 
 void CaptureOverlay::set_passthrough(bool enable) {
+#ifdef Q_OS_WIN
     const auto hwnd = reinterpret_cast<HWND>(winId());
     LONG style = GetWindowLongW(hwnd, GWL_EXSTYLE);
     if (enable) {
@@ -58,7 +69,25 @@ void CaptureOverlay::set_passthrough(bool enable) {
         style |= WS_EX_LAYERED;
     }
     SetWindowLongW(hwnd, GWL_EXSTYLE, style);
+#else
+    // The mouse passes through whole windows only, so the border takes it just while the pointer is where it can be dragged.
+    if (enable) {
+        pointer_timer_.stop();
+        set_window_click_through(static_cast<quintptr>(winId()), true);
+    } else {
+        pointer_timer_.start(POINTER_POLL_MS);
+        follow_pointer();
+    }
+#endif
 }
+
+#ifndef Q_OS_WIN
+void CaptureOverlay::follow_pointer() {
+    const QPoint position = mapFromGlobal(QCursor::pos());
+    const bool draggable = isVisible() && (!drag_edge_.isEmpty() || (rect().contains(position) && !hit_edge(position).isEmpty()));
+    set_window_click_through(static_cast<quintptr>(winId()), !draggable);
+}
+#endif
 
 void CaptureOverlay::paintEvent(QPaintEvent *) {
     QPainter p(this);

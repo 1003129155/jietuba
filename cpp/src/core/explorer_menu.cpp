@@ -12,14 +12,17 @@
 #include <optional>
 #include <string>
 #include <utility>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #include <appmodel.h>
 #include <shlobj.h>
+#endif
 
 namespace jietuba::explorer_menu {
+#ifdef Q_OS_WIN
 namespace {
 // Records the executable that wrote a verb, whatever its command line says.
 constexpr wchar_t OWNER_VALUE[] = L"JietubaExe";
@@ -109,6 +112,7 @@ bool remove_verb(const std::wstring &extension_key, const std::wstring &verb_pat
     return true;
 }
 }
+#endif
 
 Mode mode_from_word(const QString &word) {
     for (int i = 0; i < static_cast<int>(std::size(MODE_WORDS)); ++i)
@@ -139,6 +143,7 @@ QString verb_key(const QString &extension, const QString &exe_path) {
     return QStringLiteral("SystemFileAssociations\\.%1\\shell\\%2").arg(extension, verb_name(exe_path));
 }
 
+#ifdef Q_OS_WIN
 bool reconcile_registry(const Menu &menu, const Environment &environment) {
     const std::wstring root = wide(environment.classes_root);
     bool changed = false;
@@ -161,6 +166,10 @@ bool reconcile_registry(const Menu &menu, const Environment &environment) {
     else SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
     return true;
 }
+#else
+// There is no registry to register the menu entry in.
+bool reconcile_registry(const Menu &, const Environment &) { return false; }
+#endif
 
 bool write_preference_file(const Menu &menu, const QString &path) {
     // One line per field, so none may hold a line break.
@@ -175,6 +184,7 @@ bool write_preference_file(const Menu &menu, const QString &path) {
 }
 
 QString preference_file_path() {
+#ifdef Q_OS_WIN
     if (!is_packaged()) return {};
     UINT32 length = PACKAGE_FAMILY_NAME_MAX_LENGTH + 1;
     std::wstring family(length, L'\0');
@@ -182,6 +192,9 @@ QString preference_file_path() {
     const QString base = qEnvironmentVariable("LOCALAPPDATA");
     if (base.isEmpty()) return {};
     return QDir(base).filePath(QStringLiteral("Packages/%1/LocalState/%2").arg(QString::fromWCharArray(family.c_str()), QString::fromWCharArray(PREFERENCE_FILE)));
+#else
+    return {};
+#endif
 }
 
 void apply(const Menu &menu, const Environment &environment) {

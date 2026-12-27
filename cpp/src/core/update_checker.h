@@ -48,7 +48,9 @@ ReleaseInfo release_from_check_output(const QByteArray &output, int exit_code);
 class GitHubReleaseChecker : public QObject {
     Q_OBJECT
 public:
-    explicit GitHubReleaseChecker(QObject *parent = nullptr, int timeout_ms = 10000);
+    // The helper gives a silent host 30 seconds: three tries at GitHub, then two pages of the mirror.
+    static constexpr int TIMEOUT_MS = 180000;
+    explicit GitHubReleaseChecker(QObject *parent = nullptr, int timeout_ms = TIMEOUT_MS);
     ~GitHubReleaseChecker() override;
     bool is_checking() const { return process_ != nullptr; }
     bool check();

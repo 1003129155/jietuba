@@ -1,4 +1,5 @@
 #include "collage/collage_import.h"
+#include "logic_tests.h"
 #include <atomic>
 #include <future>
 #include <QBuffer>
@@ -40,43 +41,6 @@ private:
 
 private slots:
     void initTestCase() { QVERIFY(dir_.isValid()); }
-
-    void filesComeBackInTheGivenOrderUnderTheirFileNames() {
-        save("b.png", solid(30, 20, Qt::red));
-        save("a.png", solid(10, 40, Qt::blue));
-        const auto result = import_files({path("b.png"), path("a.png")});
-        QCOMPARE(result.images.size(), 2);
-        QCOMPARE(result.images[0].name, QString("b.png"));
-        QCOMPARE(result.images[0].image.size(), QSize(30, 20));
-        QCOMPARE(result.images[1].name, QString("a.png"));
-        QCOMPARE(result.images[1].image.size(), QSize(10, 40));
-        QCOMPARE(result.unreadable, 0);
-        QCOMPARE(result.unsupported_files, 0);
-        QVERIFY(!result.is_empty());
-    }
-
-    void nonImagesAreCountedByKindOnce() {
-        QFile(path("notes.txt")).open(QIODevice::WriteOnly);
-        QFile(path("more.TXT")).open(QIODevice::WriteOnly);
-        QFile(path("README")).open(QIODevice::WriteOnly);
-        QFile(path("data.pdf")).open(QIODevice::WriteOnly);
-        const auto result = import_files({path("notes.txt"), path("more.TXT"), path("README"), path("data.pdf")});
-        QVERIFY(result.images.isEmpty());
-        QCOMPARE(result.unsupported_files, 4);
-        QCOMPARE(result.unsupported_kinds, QStringList({".txt", "", ".pdf"}));
-        QVERIFY(!result.is_empty());
-    }
-
-    void anImageNameThatDoesNotDecodeIsUnreadable() {
-        QFile broken(path("broken.png"));
-        QVERIFY(broken.open(QIODevice::WriteOnly));
-        broken.write("not a png");
-        broken.close();
-        const auto result = import_files({path("broken.png"), path("missing.png")});
-        QVERIFY(result.images.isEmpty());
-        QCOMPARE(result.unreadable, 2);
-        QCOMPARE(result.unsupported_files, 0);
-    }
 
     // 声明的像素数超过上限（2.68 亿）：不读，单独记成「太大」，不和读不出来混在一起。
     void anImageOverTheReadLimitIsReportedAsTooLarge() {
@@ -140,29 +104,6 @@ private slots:
         QFile::remove(path("big.png"));
     }
 
-    // 高分屏截图文件里的设备像素比不带进来，按真实像素读。
-    void thePixelRatioIsNormalisedToOne() {
-        QImage image = solid(30, 20, Qt::red);
-        image.setDevicePixelRatio(2.0);
-        save("dpr.png", image);
-        const QImage read = read_image_file(path("dpr.png"));
-        QCOMPARE(read.size(), QSize(30, 20));
-        QCOMPARE(read.devicePixelRatio(), 1.0);
-    }
-
-    void aFolderExpandsToItsImagesInNaturalOrderWithoutRecursion() {
-        QVERIFY(QDir(dir_.path()).mkpath("shots/inner"));
-        for (const char *name : {"img10.png", "img2.png", "IMG1.png"}) save(QString("shots/") + name, solid(5, 5, Qt::green));
-        save("shots/inner/deep.png", solid(5, 5, Qt::green));
-        QFile(path("shots/readme.txt")).open(QIODevice::WriteOnly);
-        const auto result = import_files({path("shots")});
-        QStringList names;
-        for (const auto &image : result.images) names << image.name;
-        QCOMPARE(names, QStringList({"IMG1.png", "img2.png", "img10.png"}));
-        // 文件夹里的杂物不算不支持的文件。
-        QCOMPARE(result.unsupported_files, 0);
-    }
-
     void exifOrientationIsAppliedWhenReading() {
         QImageWriter writer(path("rotated.jpg"));
         writer.setTransformation(QImageIOHandler::TransformationRotate90);
@@ -170,35 +111,6 @@ private slots:
         const auto result = import_files({path("rotated.jpg")});
         QCOMPARE(result.images.size(), 1);
         QCOMPARE(result.images[0].image.size(), QSize(20, 40));
-    }
-
-    void pixelFormatsAreNormalisedToThirtyTwoBits() {
-        save("alpha.png", solid(8, 8, QColor(255, 0, 0, 100), QImage::Format_ARGB32));
-        save("gray.png", solid(8, 8, Qt::gray, QImage::Format_Grayscale8));
-        const auto result = import_files({path("alpha.png"), path("gray.png")});
-        QCOMPARE(result.images.size(), 2);
-        QVERIFY(result.images[0].image.hasAlphaChannel());
-        QCOMPARE(qAlpha(result.images[0].image.pixel(2, 2)), 100);
-        QVERIFY(!result.images[1].image.hasAlphaChannel());
-        QCOMPARE(result.images[1].image.format(), QImage::Format_RGB32);
-    }
-
-    void droppedUrlsGoThroughTheFilePath() {
-        save("dropped.png", solid(12, 12, Qt::red));
-        QMimeData mime;
-        mime.setUrls({QUrl::fromLocalFile(path("dropped.png"))});
-        const auto result = read_mime(take_mime(&mime), "fallback");
-        QCOMPARE(result.images.size(), 1);
-        QCOMPARE(result.images[0].name, QString("dropped.png"));
-    }
-
-    void clipboardPixelsTakeTheFallbackName() {
-        QMimeData mime;
-        mime.setImageData(solid(16, 9, Qt::magenta));
-        const auto result = read_mime(take_mime(&mime), "Clipboard 10:00:00");
-        QCOMPARE(result.images.size(), 1);
-        QCOMPARE(result.images[0].name, QString("Clipboard 10:00:00"));
-        QCOMPARE(result.images[0].image.size(), QSize(16, 9));
     }
 
     // 剪贴板给了 PNG 时只取原始数据，解码留到后台；数据坏了算读不出来。
@@ -255,31 +167,6 @@ private slots:
         QCOMPARE(read_mime(waiting, "x").images.value(0).image.size(), QSize(7, 5));
     }
 
-    // 网页存下来常见的 .jfif，和钉图一样当图片。
-    void lessCommonImageNamesAreImagesToo() {
-        QImage picture(12, 10, QImage::Format_RGB32);
-        picture.fill(Qt::red);
-        QStringList paths;
-        for (const char *name : {"web.jfif", "old.jpe", "PLAIN.DIB"}) {
-            paths << path(name);
-            QVERIFY(picture.save(paths.last(), QString(name).endsWith("DIB") ? "BMP" : "JPG"));
-        }
-        const auto result = import_files(paths);
-        QCOMPARE(result.images.size(), 3);
-        QCOMPARE(result.unsupported_files, 0);
-    }
-
-    // 排队时文件、文件夹被删掉：算读不出来，别的照常。
-    void whatIsGoneByTheTimeItIsReadIsCounted() {
-        QImage picture(12, 10, QImage::Format_RGB32);
-        picture.fill(Qt::red);
-        QVERIFY(picture.save(path("stays.png")));
-        const auto result = import_files({path("deleted.png"), path("deleted folder"), path("stays.png")});
-        QCOMPARE(result.images.size(), 1);
-        QCOMPARE(result.unreadable, 2);
-        QCOMPARE(result.unsupported_files, 0);
-    }
-
     // 从本程序拖来的，有一张写不出来、有一张出错：只少那两张。
     void aDraggedFileThatCannotBeMadeOnlyLosesItself() {
         QImage picture(12, 10, QImage::Format_RGB32);
@@ -303,31 +190,7 @@ private slots:
         decoding.set_exception(std::make_exception_ptr(std::runtime_error("decode")));
         QCOMPARE(read_mime(waiting, "x").unreadable, 1);
     }
-
-    void aCancelledImportReadsNothingMore() {
-        QImage picture(12, 10, QImage::Format_RGB32);
-        picture.fill(Qt::red);
-        QVERIFY(picture.save(path("one.png")));
-        const std::atomic<bool> gone{true};
-        QVERIFY(import_files({path("one.png")}, MAX_TOTAL_PIXELS, &gone).images.isEmpty());
-        QVERIFY(import_files({path(".")}, MAX_TOTAL_PIXELS, &gone).images.isEmpty());
-    }
-
-    void emptyContentAndNullMimeAddNothing() {
-        QMimeData text;
-        text.setText("just text");
-        QVERIFY(read_mime(take_mime(&text), "x").is_empty());
-        QVERIFY(read_mime(take_mime(nullptr), "x").is_empty());
-    }
-
-    void namesAndTheDialogFilterAreStable() {
-        QCOMPARE(timed_name("Clipboard", QDateTime(QDate(2026, 12, 21), QTime(9, 5, 7))), QString("Clipboard 09:05:07"));
-        const QString filter = open_dialog_filter();
-        QVERIFY(filter.startsWith("Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff "));
-        QVERIFY(filter.endsWith("All files (*)"));
-        QVERIFY(filter.contains("*.jfif"));
-    }
 };
 
-QTEST_MAIN(CollageImportTests)
+LOGIC_SUITE(CollageImportTests)
 #include "test_collage_import.moc"

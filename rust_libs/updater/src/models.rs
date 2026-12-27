@@ -3,7 +3,7 @@
 //! 文件也可以取自一个 ZIP（例如官方 wheel 里的 onnxruntime.dll）：先校验整个压缩包，再取出
 //! 那一个成员并校验它，压缩包随后删掉。
 
-use crate::{contract::DownloadArtifact, download, fail, hash_file, safe_join, Result};
+use crate::{download, fail, hash_file, safe_join, Result};
 use serde::Deserialize;
 use std::{
     fs,
@@ -112,7 +112,7 @@ pub fn extract_member(archive: &Path, member: &str, target: &Path, size: u64) ->
     Ok(())
 }
 
-/// 下载请求里的全部文件，返回临时目录。失败或取消时删掉临时目录。
+/// 下载请求里的全部文件，返回临时目录。失败或取消时留着已下的部分，下次接着下。
 /// `progress` 收到的是全部文件合计的已下载字节数和总字节数。
 pub async fn download(
     request: &ModelRequest,
@@ -123,10 +123,7 @@ pub async fn download(
     validate(request)?;
     fs::create_dir_all(models_root)?;
     let staging = safe_join(models_root, &format!(".download-{}", request.staging))?;
-    if staging.exists() {
-        fs::remove_dir_all(&staging)?;
-    }
-    fs::create_dir(&staging)?;
+    fs::create_dir_all(&staging)?;
     let download_size = |f: &ModelFile| f.archive.as_ref().map_or(f.size, |a| a.size);
     let total: u64 = request.files.iter().map(download_size).sum();
     let result = async {
@@ -135,6 +132,11 @@ pub async fn download(
         let mut served_by: Option<String> = None;
         for file in &request.files {
             let target = safe_join(&staging, &file.name)?;
+            if verify(&target, file).is_ok() {
+                done += download_size(file);
+                continue;
+            }
+            let _ = fs::remove_file(&target);
             let downloaded = match &file.archive {
                 Some(_) => safe_join(&staging, &format!("{}.zip", file.name))?,
                 None => target.clone(),
@@ -144,12 +146,11 @@ pub async fn download(
                 let url = urls.remove(i);
                 urls.insert(0, url);
             }
-            let artifact = DownloadArtifact { urls, size: Some(download_size(file)) };
             let expected = match &file.archive {
                 Some(archive) => download::Expected { size: archive.size, sha256: &archive.sha256 },
                 None => download::Expected { size: file.size, sha256: &file.sha256 },
             };
-            let used = download::download_file(&artifact, &downloaded, flag, Some(expected), |received, _, source| progress(done + received, total, source)).await?;
+            let used = download::download_file(&urls, &downloaded, flag, expected, 2, |received, _, source| progress(done + received, total, source)).await?;
             served_by = origin(&used);
             if flag.load(Ordering::Acquire) {
                 return fail("cancelled", "下载已取消");
@@ -161,13 +162,20 @@ pub async fn download(
             }
             done += download_size(file);
         }
+        // 清单换过文件名时，上次留下的旧文件不能跟着就位。
+        for entry in fs::read_dir(&staging)?.flatten() {
+            if !request.files.iter().any(|file| entry.file_name() == file.name.as_str()) {
+                fs::remove_file(entry.path())?;
+            }
+        }
         Ok(())
     }
     .await;
     match result {
         Ok(()) => Ok(staging),
         Err(e) => {
-            let _ = fs::remove_dir_all(&staging);
+            // 只删得掉空目录。
+            let _ = fs::remove_dir(&staging);
             Err(e)
         }
     }
@@ -290,6 +298,30 @@ mod tests {
         }
         // 只有第一个文件试过不通的源（网络错误试两次），后面的文件直接从下成功的源开始。
         assert_eq!(paths.map(|path| dead.hits(&path)), [2, 0, 0]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_failed_download_goes_on_from_the_files_it_already_has() {
+        use crate::download::fake_source::{block_on, Reply, Source};
+        let source = Source::start(vec![("/a.onnx", Reply::Body(b"abc".to_vec())), ("/b.onnx", Reply::Ranged(b"abc".to_vec(), 1)), ("/late/b.onnx", Reply::Ranged(b"abc".to_vec(), 3))]);
+        let request = |b: &str| ModelRequest {
+            staging: "x".into(),
+            files: vec![ModelFile { urls: vec![source.url("/a.onnx")], ..file("a.onnx") }, ModelFile { urls: vec![source.url(b)], ..file("b.onnx") }],
+        };
+        let root = std::env::temp_dir().join(format!("updater-model-resume-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let run = |b: &str| block_on(download(&request(b), &root, &AtomicBool::new(false), |_, _, _| Ok(())));
+        assert_eq!(run("/b.onnx").unwrap_err().code, "network");
+        // 另一版清单留下的文件不会混进装好的模型。
+        fs::write(root.join(".download-x").join("old.part"), b"old").unwrap();
+        let staging = run("/late/b.onnx").unwrap();
+        assert_eq!([source.hits("/a.onnx"), source.hits("/late/b.onnx")], [1, 1]);
+        assert_eq!(source.ranges("/late/b.onnx"), ["bytes=2-"]);
+        let mut names: Vec<_> = fs::read_dir(&staging).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        names.sort();
+        assert_eq!(names, ["a.onnx", "b.onnx"]);
+        assert_eq!(fs::read(staging.join("b.onnx")).unwrap(), b"abc");
         let _ = fs::remove_dir_all(&root);
     }
 

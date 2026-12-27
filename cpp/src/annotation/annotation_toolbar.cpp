@@ -5,14 +5,14 @@
 #include "core/platform_utils.h"
 #include "core/ui_scale.h"
 #include "settings/tool_settings.h"
-#include "ui/arrow_settings_panel.h"
-#include "ui/mosaic_settings_panel.h"
-#include "ui/number_settings_panel.h"
-#include "ui/paint_settings_panel.h"
-#include "ui/shape_settings_panel.h"
-#include "ui/text_settings_panel.h"
+#include "tools/arrow_settings_panel.h"
+#include "tools/mosaic_settings_panel.h"
+#include "tools/number_settings_panel.h"
+#include "tools/paint_settings_panel.h"
+#include "tools/shape_settings_panel.h"
+#include "tools/text_settings_panel.h"
 #include "ui/toolbar_layout.h"
-#include "ui/watermark_settings_panel.h"
+#include "tools/watermark_settings_panel.h"
 #include <QCursor>
 #include <QGuiApplication>
 #include <QScreen>
@@ -121,6 +121,7 @@ void AnnotationToolbar::prepare_floating_windows() {
     for (auto *window : windows) {
         // Qt shows tooltips only for the active window otherwise.
         window->setAttribute(Qt::WA_AlwaysShowToolTips);
+        set_above_topmost(*window);
         if (!set_window_exclude_from_capture(static_cast<quintptr>(window->winId()), hidden))
             log_debug(T("屏幕标注工具栏未能排除出截图: {error_code}", {{"error_code", get_last_error()}}), "Annotation");
     }

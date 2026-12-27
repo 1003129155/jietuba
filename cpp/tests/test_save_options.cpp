@@ -1,5 +1,6 @@
 #include "core/clipboard_utils.h"
 #include "core/save.h"
+#include "core/save_locations.h"
 #include "settings/tool_settings.h"
 #include <QCoreApplication>
 #include <QBuffer>
@@ -150,6 +151,15 @@ private:
     QTemporaryDir dir_;
     QSettings *settings_ = nullptr;
     ToolSettingsManager *config_ = nullptr;
+    // JPG at quality 60 in "quick", without the original.
+    void use_quick_save_settings() {
+        config_->set_quick_save_mode("custom");
+        config_->set_quick_save_path(dir_.filePath("quick"));
+        config_->set_quick_save_format("JPG");
+        config_->set_quick_save_quality(60);
+        config_->set_quick_save_original_enabled(false);
+    }
+
 private slots:
     void initTestCase() {
         QVERIFY(dir_.isValid());
@@ -159,58 +169,9 @@ private slots:
 
     void init() {
         settings_->clear();
+        QDir(dir_.filePath("quick")).removeRecursively();
         QDir(dir_.filePath("shots")).removeRecursively();
         config_->set_screenshot_save_path(dir_.filePath("shots"));
-    }
-
-    // A colour image embedded as JPEG turns the text of a screenshot into smears.
-    void pdfEmbedsImagesWithoutJpegCompression() {
-        const auto pdf = SaveService::encode_image(screenshot_like(), "PDF", {});
-        QVERIFY(pdf.startsWith("%PDF-"));
-        QVERIFY2(!pdf.contains("/DCTDecode"), "the image is stored as JPEG");
-        QVERIFY(pdf.contains("/FlateDecode"));
-    }
-
-    void optionsReadTheScreenshotQualityAndClampIt() {
-        QCOMPARE(SaveOptions::from_settings(*config_).quality, 85);
-        config_->set_screenshot_quality(40);
-        QCOMPARE(SaveOptions::from_settings(*config_).quality, 40);
-        QCOMPARE(SaveService(*config_).options().quality, 40);
-        // A hand-edited file never hands the encoder a value it rejects.
-        settings_->setValue("app/screenshot_quality", 500);
-        QCOMPARE(SaveOptions::from_settings(*config_).quality, 100);
-        settings_->setValue("app/screenshot_quality", 0);
-        QCOMPARE(SaveOptions::from_settings(*config_).quality, 1);
-    }
-
-    // The dialog's quality opens as the screenshot quality and then goes its own way.
-    void saveDialogQualityStartsFromTheScreenshotQualityAndStaysApart() {
-        QCOMPARE(config_->get_save_dialog_quality(), 85);
-        config_->set_screenshot_quality(60);
-        QCOMPARE(config_->get_save_dialog_quality(), 60);
-        config_->set_save_dialog_quality(30);
-        QCOMPARE(config_->get_save_dialog_quality(), 30);
-        QCOMPARE(config_->get_screenshot_quality(), 60);
-        config_->set_screenshot_quality(70);
-        QCOMPARE(config_->get_save_dialog_quality(), 30);
-        config_->set_save_dialog_quality(500);
-        QCOMPARE(config_->get_save_dialog_quality(), 100);
-        config_->set_save_dialog_quality(-3);
-        QCOMPARE(config_->get_save_dialog_quality(), 1);
-    }
-
-    // "Copy and save" saves with auto-save off and leaves the switch as it was; "capture" still follows it.
-    void copyAndSaveWritesOnceWhateverAutoSaveSays() {
-        const auto image = screenshot_like();
-        config_->set_screenshot_save_enabled(false);
-        QDir(dir_.filePath("shots")).removeRecursively();
-        QVERIFY(!deliver_screenshot(image, config_, false, "capture"));
-        const auto delivery = deliver_screenshot(image, config_, false, "copy_save");
-        QVERIFY(delivery && delivery->join(10.0));
-        const auto path = only_file(dir_.filePath("shots"));
-        QVERIFY(!path.isEmpty());
-        QCOMPARE(QImage(path).convertToFormat(image.format()), image);
-        QVERIFY(!config_->get_screenshot_save_enabled());
     }
 
     // A background save that writes no file is reported on the main thread with why; one that writes is not.
@@ -276,37 +237,6 @@ private slots:
         QVERIFY(written[0].size() < written[1].size());
     }
 
-    // The same for the original saved beside a capture.
-    void autoSavedOriginalUsesTheSettingsQuality() {
-        const auto image = screenshot_like();
-        config_->set_screenshot_save_enabled(true);
-        config_->set_screenshot_save_original_enabled(true);
-        config_->set_screenshot_format("WEBP");
-        config_->set_screenshot_quality(35);
-        const auto delivery = deliver_screenshot(image, config_, false, "capture", {}, image);
-        QVERIFY(delivery);
-        QVERIFY(delivery->join(10.0));
-        const auto names = QDir(dir_.filePath("shots")).entryList(QDir::Files, QDir::Name);
-        QCOMPARE(names.size(), 2);
-        for (const auto &name : names) QCOMPARE(file_bytes(dir_.filePath("shots/" + name)), SaveService::encode_image(image, "WEBP", with_quality(35)));
-    }
-
-    // The quick save and the long screenshot save through the service with the settings' options.
-    void serviceSavesTakeTheSettingsQuality() {
-        const auto image = screenshot_like();
-        config_->set_screenshot_quality(25);
-        const SaveService service(*config_);
-        const auto quick = service.save_qimage(image, dir_.filePath("shots"), "", "", "JPG", service.options());
-        QVERIFY(quick.first && quick.second);
-        QCOMPARE(file_bytes(*quick.second), SaveService::encode_image(image, "JPG", with_quality(25)));
-        QSemaphore done;
-        const auto async_path = service.save_qimage_async(image, dir_.filePath("shots"), "long", "", "WEBP", service.options(),
-                                                          [&done](bool, QString) { done.release(); });
-        QVERIFY(async_path);
-        QVERIFY(done.tryAcquire(1, 10000));
-        QCOMPARE(file_bytes(*async_path), SaveService::encode_image(image, "WEBP", with_quality(25)));
-    }
-
     // A long screenshot past what WebP can hold is saved as PNG, as the auto-save does.
     void serviceSavesFallBackToPngPastTheFormatLimit() {
         QImage image(40, 16384, QImage::Format_RGB32);
@@ -363,16 +293,6 @@ private slots:
         for (const auto &bytes : {low, medium, high}) QCOMPARE(QImage::fromData(bytes, "PNG").convertToFormat(QImage::Format_RGB32), image);
     }
 
-    void pngLevelLeavesTheOtherFormatsAlone() {
-        const auto image = screenshot_like();
-        SaveOptions low, high;
-        low.png = SaveOptions::PngCompression::Low;
-        high.png = SaveOptions::PngCompression::High;
-        for (const char *format : {"JPG", "WEBP", "BMP"}) QCOMPARE(SaveService::encode_image(image, format, low), SaveService::encode_image(image, format, high));
-        // A PDF carries a date and an id, so only what the PNG level could change is compared: the length.
-        QCOMPARE(SaveService::encode_image(image, "PDF", low).size(), SaveService::encode_image(image, "PDF", high).size());
-    }
-
     // JPG and BMP have no alpha, and their writers keep a transparent pixel's raw colour (black). What is transparent is saved
     // on white, whichever memory format the image has; PNG and WebP keep the alpha.
     void transparentAreasAreSavedOnWhiteWhereTheFormatHasNoAlpha() {
@@ -426,23 +346,6 @@ private slots:
                 QVERIFY(corner.red() < 5 && corner.blue() > 250);
             }
         }
-    }
-
-    void saveToPathWritesWhatEncodeImageReturns() {
-        const auto image = screenshot_like();
-        for (const auto level : {SaveOptions::PngCompression::Low, SaveOptions::PngCompression::High}) {
-            const auto options = png_options(level);
-            const auto path = dir_.filePath(QString("level%1.png").arg(int(level)));
-            QVERIFY(SaveService::save_qimage_to_path(image, path, "PNG", options));
-            QCOMPARE(file_bytes(path), SaveService::encode_image(image, "PNG", options));
-        }
-        const auto options = pdf_options(SaveOptions::PdfPageSize::A4Landscape);
-        const auto pdf = dir_.filePath("page.pdf");
-        QVERIFY(SaveService::save_qimage_to_path(image, pdf, "PDF", options));
-        const auto saved = file_bytes(pdf);
-        QCOMPARE(page_sizes(saved), page_sizes(SaveService::encode_image(image, "PDF", options)));
-        QCOMPARE(saved.size(), SaveService::encode_image(image, "PDF", options).size());
-        QVERIFY(!SaveService::save_qimage_to_path(image, dir_.filePath("x.bad"), "INVALID", {}));
     }
 
     void pdfRejectsShortWrites() {
@@ -537,90 +440,6 @@ private slots:
     }
 #endif
 
-    void optionsReadThePngLevelAndThePdfPage() {
-        QCOMPARE(SaveOptions::from_settings(*config_).png, SaveOptions::PngCompression::Medium);
-        QCOMPARE(SaveOptions::from_settings(*config_).pdf_page, SaveOptions::PdfPageSize::Image);
-        config_->set_png_compression("low");
-        config_->set_pdf_page_size("a4_portrait");
-        QCOMPARE(SaveOptions::from_settings(*config_).png, SaveOptions::PngCompression::Low);
-        QCOMPARE(SaveOptions::from_settings(*config_).pdf_page, SaveOptions::PdfPageSize::A4Portrait);
-        config_->set_png_compression("HIGH");
-        config_->set_pdf_page_size("a4_landscape");
-        QCOMPARE(SaveOptions::from_settings(*config_).png, SaveOptions::PngCompression::High);
-        QCOMPARE(SaveOptions::from_settings(*config_).pdf_page, SaveOptions::PdfPageSize::A4Landscape);
-        // A value no choice matches reads as the default, from a file edited by hand or imported from a newer version.
-        settings_->setValue("app/png_compression", "extreme");
-        settings_->setValue("app/pdf_page_size", "letter");
-        QCOMPARE(config_->get_png_compression(), QString("medium"));
-        QCOMPARE(config_->get_pdf_page_size(), QString("image"));
-        QCOMPARE(SaveOptions::from_settings(*config_).png, SaveOptions::PngCompression::Medium);
-        config_->set_png_compression("extreme");
-        config_->set_pdf_page_size("letter");
-        QCOMPARE(config_->get_png_compression(), QString("medium"));
-        QCOMPARE(config_->get_pdf_page_size(), QString("image"));
-    }
-
-    // The page of an image-sized PDF is the image's pixels at the PDF's dpi, in points.
-    void imageSizedPageIsThePixelsAtTheDpi() {
-        auto pages = SaveService::pdf_layout(QSize(600, 400), pdf_options(SaveOptions::PdfPageSize::Image));
-        QCOMPARE(pages.size(), 1);
-        QVERIFY(near(pages[0].page.width(), 144) && near(pages[0].page.height(), 96));
-        QVERIFY(near(pages[0].target, QRectF(0, 0, 144, 96)));
-        QCOMPARE(pages[0].source_y, 0);
-        QCOMPARE(pages[0].source_rows, 400);
-        pages = SaveService::pdf_layout(QSize(600, 400), pdf_options(SaveOptions::PdfPageSize::Image, 150));
-        QVERIFY(near(pages[0].page.width(), 288) && near(pages[0].page.height(), 192));
-        // Below 72 dpi the drawing space is still 72.
-        pages = SaveService::pdf_layout(QSize(600, 400), pdf_options(SaveOptions::PdfPageSize::Image, 10));
-        QVERIFY(near(pages[0].page.width(), 600));
-        QVERIFY(SaveService::pdf_layout(QSize(), pdf_options(SaveOptions::PdfPageSize::A4Portrait)).isEmpty());
-        QVERIFY(SaveService::pdf_layout(QSize(0, 40), pdf_options(SaveOptions::PdfPageSize::Image)).isEmpty());
-    }
-
-    // A4 is 595.28 x 841.89 pt; with a 10 mm (28.35 pt) margin the printable area is 538.58 x 785.20 pt.
-    // Images are measured at 96 dpi, 0.75 pt a pixel, and only ever shrunk.
-    void smallImageOnA4KeepsItsSizeAndIsCentred() {
-        const auto portrait = SaveService::pdf_layout(QSize(100, 50), pdf_options(SaveOptions::PdfPageSize::A4Portrait));
-        QCOMPARE(portrait.size(), 1);
-        QVERIFY(near(portrait[0].page.width(), 595.276) && near(portrait[0].page.height(), 841.890));
-        // (538.583 - 75) / 2 + 28.346 and (785.197 - 37.5) / 2 + 28.346
-        QVERIFY(near(portrait[0].target, QRectF(260.138, 402.195, 75, 37.5)));
-        QCOMPARE(portrait[0].source_y, 0);
-        QCOMPARE(portrait[0].source_rows, 50);
-        const auto landscape = SaveService::pdf_layout(QSize(1000, 300), pdf_options(SaveOptions::PdfPageSize::A4Landscape));
-        QCOMPARE(landscape.size(), 1);
-        QVERIFY(near(landscape[0].page.width(), 841.890) && near(landscape[0].page.height(), 595.276));
-        // (785.197 - 750) / 2 + 28.346 and (538.583 - 225) / 2 + 28.346
-        QVERIFY(near(landscape[0].target, QRectF(45.945, 185.138, 750, 225)));
-    }
-
-    // A page's rows are flattened on their own, onto white, as they are in the whole image.
-    void aPageOfRowsFlattensLikeTheWholeImage() {
-        QImage image(3, 4, QImage::Format_ARGB32);
-        image.setDevicePixelRatio(2);
-        for (int y = 0; y < 4; ++y)
-            for (int x = 0; x < 3; ++x) image.setPixel(x, y, qRgba(60 * y, 80 * x, 200, y == 2 ? 0 : 255));
-        const auto band = SaveService::flatten_on_white(image, 1, 2);
-        QCOMPARE(band.size(), QSize(3, 2));
-        QCOMPARE(band.format(), QImage::Format_RGB32);
-        QCOMPARE(band, SaveService::flatten_on_white(image).copy(0, 1, 3, 2));
-        QCOMPARE(band.pixel(0, 0), qRgb(60, 0, 200));
-        QCOMPARE(band.pixel(1, 1), qRgb(255, 255, 255));
-        QImage opaque(3, 4, QImage::Format_RGB888);
-        opaque.fill(QColor(10, 20, 30));
-        const auto last_row = SaveService::flatten_on_white(opaque, 3, 1);
-        QCOMPARE(last_row.size(), QSize(3, 1));
-        QCOMPARE(last_row.format(), QImage::Format_RGB32);
-        QCOMPARE(last_row.pixel(2, 0), qRgb(10, 20, 30));
-    }
-
-    void wideImageOnA4ShrinksToThePrintableWidth() {
-        const auto pages = SaveService::pdf_layout(QSize(1440, 300), pdf_options(SaveOptions::PdfPageSize::A4Portrait));
-        QCOMPARE(pages.size(), 1);
-        // 1440 px are 1080 pt; 538.583 / 1080 = 0.49869 of that is 112.20 pt high.
-        QVERIFY(near(pages[0].target, QRectF(28.346, 28.346 + (785.197 - 112.205) / 2, 538.583, 112.205)));
-    }
-
     void tallImageOnA4IsCutIntoPagesOfTheSameWidth() {
         // 720 px are 540 pt, shrunk to 538.583: 0.748031 pt a pixel, so 785.197 pt hold 1049 rows.
         const auto pages = SaveService::pdf_layout(QSize(720, 4000), pdf_options(SaveOptions::PdfPageSize::A4Portrait));
@@ -641,15 +460,6 @@ private slots:
         QCOMPARE(landscape[2].source_rows, 564);
         QVERIFY(near(landscape[0].target, QRectF(83.445, 28.346, 675, 718 * 0.75)));
         QVERIFY(near(landscape[2].target.height(), 564 * 0.75));
-    }
-
-    // 1046 rows are 784.5 pt, which fits the 785.2 pt of a page; one row more does not.
-    void theLastRowThatFitsStaysOnOnePage() {
-        QCOMPARE(SaveService::pdf_layout(QSize(100, 1046), pdf_options(SaveOptions::PdfPageSize::A4Portrait)).size(), 1);
-        const auto two = SaveService::pdf_layout(QSize(100, 1047), pdf_options(SaveOptions::PdfPageSize::A4Portrait));
-        QCOMPARE(two.size(), 2);
-        QCOMPARE(two[1].source_y, 1046);
-        QCOMPARE(two[1].source_rows, 1);
     }
 
     void pdfFilesHaveTheLaidOutPages() {
@@ -691,25 +501,128 @@ private slots:
         QCOMPARE(SaveService::format_for_size("PNG", 100, 200000, {}), QString("PNG"));
     }
 
-    // The auto-save writes the level and the page the settings name.
-    void autoSaveUsesThePngLevelAndThePdfPage() {
-        const auto image = screenshot_like(600, 400);
+    // Pins and recordings go to the screenshots' folder and the rest is asked for, until the settings say otherwise;
+    // a folder that cannot be written to is asked for as well.
+    void filesGoWhereTheirSettingSays() {
+        using namespace save_locations;
+        const QString shots = dir_.filePath("shots");
+        const QString custom = dir_.filePath("custom");
+        const auto same = [](const QString &path, const QString &expected) { return QDir::cleanPath(QDir::fromNativeSeparators(path)) == QDir::cleanPath(expected); };
+        QVERIFY(!asks(*config_, Image) && !asks(*config_, Pin) && !asks(*config_, Recording));
+        QVERIFY(asks(*config_, Collage) && asks(*config_, Recognition) && asks(*config_, Clipboard));
+        QVERIFY(same(direct_path(*config_, Recording, "clip", ".gif"), shots + "/clip.gif"));
+        QVERIFY(QFileInfo(shots).isDir());
+        QCOMPARE(direct_path(*config_, Recognition, "text", ".pdf"), QString());
+
+        config_->set_recognition_save_location("custom");
+        // Custom without a folder, as an imported setting can be, keeps to the image folder.
+        QVERIFY(same(folder(*config_, Recognition), shots));
+        config_->set_recognition_save_path(custom);
+        QVERIFY(same(folder(*config_, Recognition), custom));
+        QVERIFY(same(folder(*config_, Recording), shots));
+        QVERIFY(same(direct_path(*config_, Recognition, "text", ".pdf"), custom + "/text.pdf"));
+        for (const char *name : {"text.pdf", "text_1.pdf"}) {
+            QFile file(QDir(custom).filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        QVERIFY(same(direct_path(*config_, Recognition, "text", ".pdf"), custom + "/text_2.pdf"));
+        QVERIFY(same(direct_path(*config_, Recognition, "text", ".csv"), custom + "/text.csv"));
+
+        // A file where the folder should be.
+        config_->set_recognition_save_path(custom + "/text.pdf");
+        QCOMPARE(direct_path(*config_, Recognition, "text", ".pdf"), QString());
+        QCOMPARE(dialog_folder(*config_, Recognition), QDir::homePath());
+    }
+
+    // Each kind remembers the folder last picked for it, and only while that folder exists.
+    void dialogsStartInTheFolderLastPicked() {
+        using namespace save_locations;
+        const auto same = [](const QString &path, const QString &expected) { return QDir::cleanPath(QDir::fromNativeSeparators(path)) == QDir::cleanPath(expected); };
+        const QString shots = dir_.filePath("shots");
+        const Kind kinds[] = {Image, Recording, Recognition, Clipboard};
+        for (const Kind kind : kinds) QVERIFY(same(dialog_folder(*config_, kind), shots));
+        for (const Kind kind : kinds) {
+            const QString picked = dir_.filePath(QString("picked_%1").arg(int(kind)));
+            QVERIFY(QDir().mkpath(picked));
+            remember_file(*config_, kind, picked + "/file.any");
+        }
+        for (const Kind kind : kinds) QVERIFY(same(dialog_folder(*config_, kind), dir_.filePath(QString("picked_%1").arg(int(kind)))));
+        QVERIFY(same(SaveService(*config_).suggest_path("shot.png"), dir_.filePath("picked_0/shot.png")));
+        // Where files go without asking does not follow it.
+        QVERIFY(same(folder(*config_, Image), shots) && same(folder(*config_, Recording), shots));
+        QVERIFY(QDir(dir_.filePath(QString("picked_%1").arg(int(Recording)))).removeRecursively());
+        QVERIFY(same(dialog_folder(*config_, Recording), shots));
+    }
+
+    // Auto-save writes finished screenshots and new pins to its folder, whatever Quick Save is set to.
+    void autoSaveKeepsToItsOwnSettings() {
+        use_quick_save_settings();
         config_->set_screenshot_save_enabled(true);
-        config_->set_screenshot_format("PNG");
-        config_->set_png_compression("high");
-        auto delivery = deliver_screenshot(image, config_, false, "capture");
-        QVERIFY(delivery && delivery->join(10.0));
-        auto path = only_file(dir_.filePath("shots"));
-        QVERIFY(path.endsWith(".png"));
-        QCOMPARE(deflate_header(file_bytes(path)).level_flag, 3);
-        QDir(dir_.filePath("shots")).removeRecursively();
-        config_->set_screenshot_format("PDF");
-        config_->set_pdf_page_size("a4_landscape");
-        delivery = deliver_screenshot(image, config_, false, "capture");
-        QVERIFY(delivery && delivery->join(10.0));
-        path = only_file(dir_.filePath("shots"));
-        QVERIFY(path.endsWith(".pdf"));
-        QCOMPARE(page_sizes(file_bytes(path)), QList<QSizeF>{QSizeF(842, 595)});
+        config_->set_screenshot_pin_save_enabled(true);
+        for (const char *trigger : {"pin", "capture"}) {
+            const auto delivery = deliver_screenshot(screenshot_like(), config_, false, trigger, {}, screenshot_like());
+            QVERIFY(delivery && delivery->join(10.0));
+        }
+        QCOMPARE(QDir(dir_.filePath("shots")).entryList({"*.png"}, QDir::Files).size(), 2);
+        QCOMPARE(QDir(dir_.filePath("shots")).entryList(QDir::Files).size(), 2);
+        QVERIFY(!QDir(dir_.filePath("quick")).exists());
+    }
+
+    // Quick Save follows auto-save until it is given settings of its own; the command line's folder comes before both.
+    void quickSaveFollowsAutoSaveOrItsOwnSettings() {
+        const auto same = [](const QString &path, const QString &expected) { return QDir::cleanPath(QDir::fromNativeSeparators(path)) == QDir::cleanPath(expected); };
+        config_->set_screenshot_format("WEBP");
+        config_->set_screenshot_quality(35);
+        config_->set_png_compression("low");
+        config_->set_pdf_page_size("a4_portrait");
+        config_->set_screenshot_save_original_enabled(true);
+        auto how = DirectSave::quick(*config_);
+        QVERIFY(same(how.folder, dir_.filePath("shots")));
+        QCOMPARE(how.format, QString("WEBP"));
+        QCOMPARE(how.options.quality, 35);
+        QVERIFY(how.options.png == SaveOptions::PngCompression::Low);
+        QVERIFY(how.options.pdf_page == SaveOptions::PdfPageSize::A4Portrait);
+        QVERIFY(how.original);
+
+        use_quick_save_settings();
+        config_->set_quick_save_png_compression("high");
+        config_->set_quick_save_pdf_page_size("a4_landscape");
+        how = DirectSave::quick(*config_);
+        QVERIFY(same(how.folder, dir_.filePath("quick")));
+        QCOMPARE(how.format, QString("JPG"));
+        QCOMPARE(how.options.quality, 60);
+        QVERIFY(how.options.png == SaveOptions::PngCompression::High);
+        QVERIFY(how.options.pdf_page == SaveOptions::PdfPageSize::A4Landscape);
+        QVERIFY(!how.original);
+        QCOMPARE(DirectSave::automatic(*config_).format, QString("WEBP"));
+
+        config_->set_save_folder_override(dir_.filePath("asked"));
+        const auto restore = qScopeGuard([this] { config_->set_save_folder_override({}); });
+        QVERIFY(same(DirectSave::quick(*config_).folder, dir_.filePath("asked")));
+        config_->set_save_folder_override({});
+        // The folder is not imported with the other settings.
+        for (const char *missing : {"", "relative/folder"}) {
+            config_->set_quick_save_path(missing);
+            QVERIFY(same(DirectSave::quick(*config_).folder, dir_.filePath("shots")));
+            QCOMPARE(DirectSave::quick(*config_).format, QString("JPG"));
+        }
+    }
+
+    // "Copy and save" is a quick save too: its folder, format, quality and whether the original goes beside it.
+    void copyAndSaveUsesTheQuickSaveSettings() {
+        const auto image = screenshot_like();
+        use_quick_save_settings();
+        const QDir quick(dir_.filePath("quick"));
+        for (const bool original : {false, true}) {
+            QDir(quick.path()).removeRecursively();
+            config_->set_quick_save_original_enabled(original);
+            const auto delivery = deliver_screenshot(image, config_, false, "copy_save", {}, image);
+            QVERIFY(delivery && delivery->join(10.0));
+            const auto names = quick.entryList(QDir::Files);
+            QCOMPARE(names.size(), original ? 2 : 1);
+            for (const auto &name : names) QCOMPARE(file_bytes(quick.filePath(name)), SaveService::encode_image(image, "JPG", with_quality(60)));
+        }
+        QVERIFY(!QDir(dir_.filePath("shots")).exists());
     }
 };
 

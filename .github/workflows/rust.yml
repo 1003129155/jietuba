@@ -7,10 +7,12 @@ on:
     branches: [master2, master]
     paths:
       - "rust_libs/**"
+      - ".cargo/**"
       - ".github/workflows/rust.yml"
   pull_request:
     paths:
       - "rust_libs/**"
+      - ".cargo/**"
       - ".github/workflows/rust.yml"
   workflow_dispatch:
 
@@ -100,4 +102,4 @@ jobs:
           Write-Host "全部包的第三方许可声明均为最新"
 
       - name: Build independent updater
-        run: cargo rustc --locked --release --target ${{ matrix.rust-target }} --manifest-path rust_libs/Cargo.toml -p jietuba-updater --bin jietuba_updater -- -C target-feature=+crt-static
+        run: cargo rustc --locked --profile updater --target ${{ matrix.rust-target }} --manifest-path rust_libs/Cargo.toml -p jietuba-updater --bin jietuba_updater -- -C target-feature=+crt-static

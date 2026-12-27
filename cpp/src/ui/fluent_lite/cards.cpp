@@ -3,8 +3,11 @@
 #include "core/ui_scale.h"
 #include "ui/fluent_lite/labels.h"
 #include "ui/fluent_lite/switch.h"
+#include <QKeyEvent>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPolygonF>
+#include <utility>
 
 namespace jietuba {
 namespace {
@@ -14,6 +17,30 @@ constexpr int CARD_GAP = 20;
 constexpr int ICON_SIZE = 20;
 constexpr int ROW_MIN_HEIGHT = 52;
 constexpr int ARROW_SIZE = 32;
+
+QPen chevron_pen() {
+    return QPen(css_color(get_ui_theme()->tokens().fg_muted), std::max(1.0, dialog_scaled_f(1.4)), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+}
+
+// A link row's mark: a chevron that points to the right. Clicks go through to the row.
+class LinkMark : public QWidget {
+public:
+    explicit LinkMark(QWidget *parent) : QWidget(parent) {
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setFixedSize(dialog_scaled(ICON_SIZE), dialog_scaled(ICON_SIZE));
+        connect(get_ui_theme(), &UIThemeManager::theme_changed, this, [this] { update(); });
+    }
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(chevron_pen());
+        const double half = dialog_scaled_f(4), depth = dialog_scaled_f(2);
+        const QPointF center = QRectF(rect()).center();
+        painter.drawPolyline(QPolygonF{QPointF(center.x() - depth, center.y() - half), QPointF(center.x() + depth, center.y()),
+                                       QPointF(center.x() - depth, center.y() + half)});
+    }
+};
 
 // The expander's arrow: a chevron that points up while the rows are shown.
 class ArrowButton : public QAbstractButton {
@@ -36,7 +63,7 @@ protected:
             painter.setBrush(css_color(t.item_hover));
             painter.drawRoundedRect(QRectF(rect()), dialog_scaled(CARD_RADIUS), dialog_scaled(CARD_RADIUS));
         }
-        painter.setPen(QPen(css_color(t.fg_muted), std::max(1.0, dialog_scaled_f(1.4)), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setPen(chevron_pen());
         const double half = dialog_scaled_f(4), drop = dialog_scaled_f(2) * (isChecked() ? -1 : 1);
         const QPointF center = QRectF(rect()).center();
         painter.drawPolyline(QPolygonF{QPointF(center.x() - half, center.y() - drop), QPointF(center.x(), center.y() + drop),
@@ -193,13 +220,25 @@ int SettingCard::controlColumnHint() const {
 }
 
 void SettingCard::setControlColumnWidth(int width) {
-    controlContainer->setFixedWidth(std::min(width, dialog_scaled(CONTROL_COLUMN_MAX)));
+    controlContainer->setFixedWidth(std::min(width, dialog_scaled(control_column_max_)));
     // A card not shown yet is laid out when it is.
     if (!isVisible()) return;
     // The group unifies widths in showEvent after a first layout pass; relayout now
     // so right-aligned switches do not wait for the next resize.
     hBoxLayout->activate();
     controlLayout->activate();
+}
+
+void SettingCard::setControlColumnMax(int width) {
+    control_column_max_ = width;
+    setControlColumnWidth(controlColumnHint());
+}
+
+void SettingCard::setSubRow() {
+    iconBadge->hide();
+    const auto margins = hBoxLayout->contentsMargins();
+    hBoxLayout->setContentsMargins(card_text_left(), margins.top(), margins.right(), margins.bottom());
+    setMinimumHeight(dialog_scaled(ROW_MIN_HEIGHT));
 }
 
 void SettingCard::setTone(const QString &tone) { own_tone_ = tone; }
@@ -226,10 +265,63 @@ bool SwitchSettingCard::isChecked() const { return switchButton->isChecked(); }
 
 SubSwitchSettingCard::SubSwitchSettingCard(const QString &title, const QString &content, QWidget *parent)
     : SwitchSettingCard(IconSource{}, title, content, parent) {
-    iconBadge->hide();
-    const auto margins = hBoxLayout->contentsMargins();
-    hBoxLayout->setContentsMargins(card_text_left(), margins.top(), margins.right(), margins.bottom());
-    setMinimumHeight(dialog_scaled(ROW_MIN_HEIGHT));
+    setSubRow();
+}
+
+LinkSettingCard::LinkSettingCard(const IconSource &icon, const QString &title, const QString &content, QWidget *parent)
+    : SettingCard(icon, title, content, parent) {
+    setCursor(Qt::PointingHandCursor);
+    setFocusPolicy(Qt::TabFocus);
+    setAccessibleName(title);
+    setAccessibleDescription(content);
+    addControl(new LinkMark(controlContainer), Qt::AlignRight);
+}
+
+void LinkSettingCard::paintEvent(QPaintEvent *event) {
+    SettingCard::paintEvent(event);
+    if (!underMouse() && !hasFocus()) return;
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(css_color(get_ui_theme()->tokens().item_hover));
+    const int radius = dialog_scaled(CARD_RADIUS);
+    painter.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), radius, radius);
+}
+
+void LinkSettingCard::enterEvent(QEnterEvent *event) {
+    SettingCard::enterEvent(event);
+    update();
+}
+
+void LinkSettingCard::leaveEvent(QEvent *event) {
+    SettingCard::leaveEvent(event);
+    update();
+}
+
+void LinkSettingCard::focusInEvent(QFocusEvent *event) {
+    SettingCard::focusInEvent(event);
+    update();
+}
+
+void LinkSettingCard::focusOutEvent(QFocusEvent *event) {
+    SettingCard::focusOutEvent(event);
+    update();
+}
+
+void LinkSettingCard::mousePressEvent(QMouseEvent *event) {
+    pressed_ = event->button() == Qt::LeftButton;
+    event->accept();
+}
+
+void LinkSettingCard::mouseReleaseEvent(QMouseEvent *event) {
+    event->accept();
+    if (event->button() != Qt::LeftButton || !std::exchange(pressed_, false)) return;
+    if (rect().contains(event->position().toPoint())) emit clicked();
+}
+
+void LinkSettingCard::keyPressEvent(QKeyEvent *event) {
+    if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter || event->key() == Qt::Key_Space) emit clicked();
+    else SettingCard::keyPressEvent(event);
 }
 
 CardSurface::CardSurface(QWidget *parent) : QFrame(parent) {
@@ -316,9 +408,15 @@ void SettingExpander::refreshItems(bool animated) {
         any = any || visible;
     }
     body_->setOpen(any && expanded_, animated);
-    arrow_->setVisible(any);
+    arrow_->setVisible(any && foldable_);
     header_->setJoinedBelow(!body_->isHidden());
     emit resized();
+}
+
+void SettingExpander::setFoldable(bool foldable) {
+    foldable_ = foldable;
+    if (!foldable) setExpanded(true, false);
+    else refreshItems(false);
 }
 
 void SettingExpander::setExpanded(bool expanded, bool animated) {
@@ -356,20 +454,7 @@ void SettingCardGroup::addSettingCard(QWidget *card) {
     if (auto *sub = qobject_cast<SubSwitchSettingCard *>(card)) {
         auto *header = qobject_cast<SettingCard *>(last_top_);
         if (header && !qobject_cast<SubSwitchSettingCard *>(header)) {
-            auto *expander = expanders_.value(header);
-            if (!expander) {
-                const int index = cardLayout->indexOf(header);
-                cardLayout->removeWidget(header);
-                expander = new SettingExpander(header, this);
-                cardLayout->insertWidget(index, expander);
-                expanders_.insert(header, expander);
-                connect(expander, &SettingExpander::resized, this, [this] { refreshHeight(); });
-                expander->setVisible(!header->isHidden());
-            }
-            expander->addItem(sub);
-            hosts_.insert(sub, expander);
-            cards_.append(card);
-            if (isVisible()) adjustSize();
+            add_under(header, sub);
             return;
         }
     }
@@ -381,6 +466,34 @@ void SettingCardGroup::addSettingCard(QWidget *card) {
     // Unshown pages add many cards at once. The layout already has their size hints, and
     // showEvent sets the height when needed. Sizing here would measure the same rows repeatedly.
     if (isVisible()) adjustSize();
+}
+
+SettingExpander *SettingCardGroup::add_under(SettingCard *header, SettingCard *row) {
+    auto *expander = expanders_.value(header);
+    if (!expander) {
+        const int index = cardLayout->indexOf(header);
+        cardLayout->removeWidget(header);
+        expander = new SettingExpander(header, this);
+        cardLayout->insertWidget(index, expander);
+        expanders_.insert(header, expander);
+        connect(expander, &SettingExpander::resized, this, [this] { refreshHeight(); });
+        expander->setVisible(!header->isHidden());
+    }
+    expander->addItem(row);
+    hosts_.insert(row, expander);
+    cards_.append(row);
+    if (isVisible()) adjustSize();
+    return expander;
+}
+
+void SettingCardGroup::addSubRow(SettingCard *card) {
+    auto *header = qobject_cast<SettingCard *>(last_top_);
+    if (!header) {
+        addSettingCard(card);
+        return;
+    }
+    card->setSubRow();
+    add_under(header, card)->setFoldable(false);
 }
 
 void SettingCardGroup::addSettingCards(const QList<QWidget *> &cards) {

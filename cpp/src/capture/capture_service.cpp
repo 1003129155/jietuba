@@ -2,6 +2,7 @@
 #include "capture/system_cursor.h"
 #include "core/logger.h"
 #include "core/native.h"
+#include "core/platform_utils.h"
 #include "core/serial_executor.h"
 #include "settings/tool_settings.h"
 #include <algorithm>
@@ -9,14 +10,18 @@
 #include <cstring>
 #include <stdexcept>
 #include <vector>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include <dwmapi.h>
+#else
+#include "capture/mac_screen.h"
+#endif
 
 namespace jietuba {
 namespace {
+#ifdef Q_OS_WIN
 // The BitBlt path of the reference's capture library: top-down 32-bit DIB of the
 // screen DC, CAPTUREBLT so layered windows are included.
 QImage grab_gdi(int left, int top, int width, int height) {
@@ -49,6 +54,7 @@ QImage grab_gdi(int left, int top, int width, int height) {
     }
     return image;
 }
+#endif
 
 // DXGI frames and BitBlt both lack the pointer, so both paths add it here; a
 // failure keeps the capture without it.
@@ -284,7 +290,7 @@ void log_tone_map_peaks(const HdrFrame &frame) {
 // varying with the picture; long screenshots need identical overlaps and use the
 // static mapping.
 HdrFrame grab_hdr_frame(size_t monitor_index, bool adaptive) {
-    DwmFlush();
+    wait_for_composition();
     auto frame = HdrSession::instance().grab(monitor_index, adaptive);
     log_tone_map_peaks(frame);
     return frame;
@@ -293,7 +299,7 @@ HdrFrame grab_hdr_frame(size_t monitor_index, bool adaptive) {
 // Reads back only this region: cropped on the GPU within one display, composed from
 // the whole virtual desktop across displays.
 QImage grab_region(const QRect &rect, bool adaptive) {
-    DwmFlush();
+    wait_for_composition();
     auto frame = HdrSession::instance().grab_region(rect, adaptive);
     log_tone_map_peaks(frame);
     return frame.image;
@@ -366,6 +372,16 @@ std::pair<QImage, QRectF> CaptureService::capture_all_screens(const std::shared_
     return {image, rect};
 }
 
+QImage CaptureService::capture_again(const QRectF &rect, const std::shared_ptr<SystemCursor> &cursor) {
+#ifdef Q_OS_WIN
+    Q_UNUSED(rect);
+    return capture_all_screens(cursor).first;
+#else
+    // The pointer may have moved to another display since.
+    return capture_region(rect.toRect(), cursor);
+#endif
+}
+
 template <class Result>
 Result CaptureService::with_engine(const std::function<Result()> &capture_hdr, const std::function<Result()> &capture_mss) const {
     if (!uses_hdr_engine(engine)) {
@@ -398,6 +414,10 @@ std::pair<QImage, QRectF> CaptureService::capture_with_hdr() {
     return {frame.image, QRectF(monitor.x, monitor.y, monitor.width, monitor.height)};
 }
 
+#ifdef Q_OS_WIN
+bool screen_capture_allowed() { return true; }
+void request_screen_capture() {}
+
 QImage CaptureService::capture_region_with_mss(const QRect &rect) { return grab_gdi(rect.x(), rect.y(), rect.width(), rect.height()); }
 
 std::pair<QImage, QRectF> CaptureService::capture_with_mss() {
@@ -408,4 +428,16 @@ std::pair<QImage, QRectF> CaptureService::capture_with_mss() {
     const int height = GetSystemMetrics(SM_CYVIRTUALSCREEN);
     return {grab_gdi(left, top, width, height), QRectF(left, top, width, height)};
 }
+#else
+bool screen_capture_allowed() { return mac::screen_recording_allowed(); }
+void request_screen_capture() { mac::ask_for_screen_recording(); }
+
+QImage CaptureService::capture_region_with_mss(const QRect &rect) { return mac::capture_region(rect); }
+
+std::pair<QImage, QRectF> CaptureService::capture_with_mss() {
+    // Each display has desktops of its own, so one window cannot cover several of them.
+    const auto [image, rect] = mac::capture_pointer_display();
+    return {image, QRectF(rect)};
+}
+#endif
 }

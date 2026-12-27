@@ -18,6 +18,7 @@ void build_form(ManageDialog *dialog, const QString &title_placeholder, const QS
     auto *content_edit = new TextEdit;
     dialog->content_edit = content_edit;
     content_edit->setPlainText(content);
+    dialog->shown_content = content_edit->toPlainText();
     content_edit->setLineWrapMode(QTextEdit::NoWrap);
     content_edit->setMinimumHeight(dialog_scaled(220));
     dialog->detail_layout->addWidget(content_edit, 1);

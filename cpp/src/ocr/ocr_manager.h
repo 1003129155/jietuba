@@ -153,9 +153,12 @@ private:
     std::recursive_mutex engine_lock_;
 };
 
-// "available", "missing_models" (the chosen model is not installed) or "missing_engine" (no usable onnxruntime.dll).
+// "available", "missing_models" (the chosen model is not installed) or "missing_engine" (no usable ONNX Runtime).
 QString get_ppocr_status();
-// Whether a file's version resource names an ONNX Runtime the PP-OCR engine can load.
+// The stored engine choice as this platform takes it: the Snipping Tool OCR exists only on Windows,
+// so elsewhere a setting that chose it means Auto.
+QString platform_ocr_preference(const QString &preference);
+// Whether a file's version number names an ONNX Runtime the PP-OCR engine can load.
 bool ppocr_runtime_supported(const QString &dll);
 // Tests hide or show the Snipping Tool OCR; nullopt goes back to detecting it.
 void set_oneocr_available_for_test(std::optional<bool> available);

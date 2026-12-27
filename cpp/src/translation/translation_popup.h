@@ -1,6 +1,6 @@
 #pragma once
 #include <QFrame>
-#include <QLabel>
+#include <QList>
 #include <QPointer>
 #include <QPropertyAnimation>
 #include <QPushButton>
@@ -9,12 +9,15 @@
 #include <optional>
 
 namespace jietuba {
+class DashboardPinButton;
 class EllipsisAnimator;
 class InputHub;
+class MenuButton;
+class ReadingEdit;
 class SpeechButton;
-class TextEdit;
 class VectorToolButton;
 struct DashboardPalette;
+struct TranslationEngine;
 
 // One compact, always-editable window for both selected and typed text. Entry
 // points differ only in whether the popup takes keyboard focus on show
@@ -24,14 +27,9 @@ class TranslationPopup : public QWidget {
     Q_OBJECT
 public:
     static constexpr int WIDTH = 420;
-    // The empty-input layout needs 132 px; a taller floor would only spread blank
-    // space above and below the controls.
-    static constexpr int MIN_HEIGHT = 132;
-    static constexpr int MAX_HEIGHT = 520;
-    static constexpr int SOURCE_MIN_HEIGHT = 44;
-    static constexpr int SOURCE_MAX_HEIGHT = 120;
-    static constexpr int RESULT_MIN_HEIGHT = 44;
-    static constexpr int RESULT_MAX_HEIGHT = 208;
+    static constexpr int MAX_HEIGHT = 560;
+    static constexpr int SOURCE_MAX_HEIGHT = 132;
+    static constexpr int RESULT_MAX_HEIGHT = 320;
 
     static constexpr const char *WATCHER = "translation_popup";
 
@@ -48,19 +46,20 @@ public:
     void show_popup(const QString &source_text = {}, std::optional<QPoint> position = std::nullopt, bool activate = false);
     void show_result(const QString &translated_text, const QString &detected_lang = {});
     void show_error(const QString &message);
-    // Backward-compatible helper for older callers.
-    void set_backend_ready(bool ready) { set_backend_status("DeepL API", ready); }
-    void set_backend_status(const QString &name, bool ready);
+    // The engines to choose from and the one in use; ready is off while that one lacks its credentials.
+    void set_engines(const QList<TranslationEngine> &engines, const QString &current, bool ready);
     void set_theme(const QString &theme_name);
 
-    QLabel *backend_badge = nullptr;
-    QPushButton *close_button = nullptr;
-    TextEdit *source_edit = nullptr;
-    QFrame *divider = nullptr;
-    TextEdit *result_edit = nullptr;
-    QPushButton *lang_button = nullptr;
-    QPushButton *copy_button = nullptr;
-    QPushButton *full_button = nullptr;
+    MenuButton *engine_button = nullptr;
+    // Checked, the popup stays open; unchecked, a click outside it or switching windows closes it.
+    DashboardPinButton *pin_button = nullptr;
+    VectorToolButton *close_button = nullptr;
+    ReadingEdit *source_edit = nullptr;
+    ReadingEdit *result_edit = nullptr;
+    MenuButton *lang_button = nullptr;
+    VectorToolButton *copy_button = nullptr;
+    VectorToolButton *settings_button = nullptr;
+    VectorToolButton *full_button = nullptr;
     VectorToolButton *speak_source_button = nullptr;
     VectorToolButton *speak_result_button = nullptr;
 
@@ -70,13 +69,15 @@ public:
     QString source_text_lang() const;
 
 signals:
-    void open_full_requested(const QString &source_text, const QString &translated_text, const QString &error_text);
+    void open_full_requested(const QString &source_text, const QString &translated_text, const QString &error_text, const QString &detected_lang);
     void manual_translate_requested(const QString &text);
     void manual_input_changed();
     void target_lang_changed(const QString &lang_code);
+    void engine_chosen(const QString &engine_id);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
@@ -85,8 +86,13 @@ protected:
 
 private:
     void build_ui();
-    TextEdit *make_text_view(const QString &object_name, bool editable = false);
+    ReadingEdit *make_text_view(const QString &object_name, bool editable = false);
+    // The entry picked from a menu above or below the button, empty for none or the one already in use.
+    QString pick(QWidget *button, const QList<QPair<QString, QString>> &entries, const QString &current);
     void show_lang_menu();
+    void show_engine_menu();
+    // Asks again after the language or the engine changed.
+    void translate_again();
     // Fills the original box without triggering auto-translation.
     void set_source_text(const QString &text);
     // Reveals the result area in its pending state.
@@ -97,13 +103,15 @@ private:
     void on_source_changed();
     void request_manual_translation();
     void refresh_result_style();
-    void fit_text_view(TextEdit *view, int minimum, int maximum);
+    void fit_text_view(ReadingEdit *view, int width, int maximum);
     void fit_content();
     void place_near(const QPoint &position);
     void show_animated();
     void copy_translation();
     void open_full();
     void hide_popup();
+    void on_toggle_pin(bool pinned);
+    void show_pin(bool pinned);
     // The global mouse watcher behind translation_popup_auto_close, on only while the popup shows.
     void watch_outside_clicks(bool on);
     void on_global_press(const QPoint &global);
@@ -117,6 +125,11 @@ private:
     // Guards textChanged while the popup fills the box programmatically.
     bool suppress_auto_ = false;
     bool backend_ready_ = true;
+    QList<QPair<QString, QString>> engines_;
+    QString engine_;
+    QWidget *source_band_ = nullptr;
+    // The buttons on the top right corner of the original.
+    QWidget *source_tools_ = nullptr;
     std::optional<QPoint> drag_offset_;
     QString target_lang_ = "ZH";
     EllipsisAnimator *loading_dots_ = nullptr;

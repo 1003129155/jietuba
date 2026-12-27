@@ -3,7 +3,7 @@
 #include "core/ui_scale.h"
 #include "core/ui_theme.h"
 #include "ui/fluent_lite/theme.h"
-#include "ui/settings_ui/components.h"
+#include "ui/settings_components.h"
 #include <QEvent>
 #include <QPainter>
 #include <QResizeEvent>

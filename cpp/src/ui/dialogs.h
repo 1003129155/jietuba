@@ -76,6 +76,24 @@ struct DialogButton {
 // Returns the id of the clicked button (the reject-role id when closed).
 QVariant show_custom_confirm_dialog(QWidget *parent, const QString &title, const QString &message, const std::vector<DialogButton> &buttons_config);
 bool show_confirm_dialog(QWidget *parent, const QString &title, const QString &message);
+
+// The questions that can be answered for good: their dialog has a "don't ask again" box, and once it is ticked the
+// answer is kept in the settings and given without asking. Only for repeated questions where a wrong
+// answer costs little; any other is always asked.
+enum class RememberedQuestion { SMALL_PIN, MANY_PINS, MANY_FILES, DELETE_CLIPBOARD_ITEM, DROP_INTO_FOLDER, DISCARD_RECORDING };
+// False when cancelled, which is not kept: the action would then do nothing without a word.
+bool confirm_unless_remembered(QWidget *parent, RememberedQuestion question, const QString &title, const QString &message);
+struct DialogChoice {
+    QString id;
+    QString text;
+};
+// The id of the answer picked from a list, which starts on the first; empty when cancelled, which is not kept.
+QString choose_unless_remembered(QWidget *parent, RememberedQuestion question, const QString &title, const QString &message,
+                                 const std::vector<DialogChoice> &choices);
+bool has_remembered_answers();
+// Every question is asked again.
+void forget_remembered_answers();
+
 // (confirmed, checkbox checked)
 std::pair<bool, bool> show_confirm_checkbox_dialog(QWidget *parent, const QString &title, const QString &message, const QString &checkbox_text,
                                                    bool checkbox_checked = false);

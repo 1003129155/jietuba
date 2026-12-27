@@ -1,10 +1,13 @@
 #include "gif/playback_toolbar.h"
 #include "core/i18n.h"
+#include "core/platform_utils.h"
 #include "core/ui_scale.h"
+#include "core/ui_theme.h"
 #include "gif/_widgets.h"
 #include "ui/base_settings_panel.h"
 #include <QCursor>
 #include <QHBoxLayout>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QVBoxLayout>
@@ -13,6 +16,24 @@
 namespace jietuba {
 namespace {
 QString tr_text(const char *text) { return i18n_tr(text, "GifPlaybackToolbar"); }
+
+constexpr int BASE_SEPARATOR_HEIGHT = 24;
+
+// Faded while the button is disabled.
+QIcon button_icon(const QString &svg) {
+    const int size = scaled(PlaybackToolbar::BASE_ICON);
+    QIcon icon = svg_icon(svg, size);
+    const QPixmap normal = icon.pixmap(size);
+    QPixmap faded(normal.size());
+    faded.setDevicePixelRatio(normal.devicePixelRatio());
+    faded.fill(Qt::transparent);
+    QPainter painter(&faded);
+    painter.setOpacity(0.3);
+    painter.drawPixmap(0, 0, normal);
+    painter.end();
+    icon.addPixmap(faded, QIcon::Disabled);
+    return icon;
+}
 }
 
 RangeSlider::RangeSlider(QWidget *parent) : QWidget(parent) {
@@ -26,8 +47,9 @@ void RangeSlider::apply_scale() {
     update();
 }
 
-void RangeSlider::set_range(int total) {
+void RangeSlider::set_range(int total, int min_span) {
     total_ = std::max(total, 1);
+    min_span_ = std::max(1, std::min(min_span, total_ - 1));
     trim_start_ = 0;
     trim_end_ = total_ - 1;
     playhead_ = 0;
@@ -35,6 +57,7 @@ void RangeSlider::set_range(int total) {
 }
 
 void RangeSlider::set_playhead(int index) {
+    if (dragging_ == "playhead") return;
     playhead_ = std::max(0, std::min(index, total_ - 1));
     update();
 }
@@ -74,6 +97,7 @@ QRect RangeSlider::handle_rect(int index) const {
 void RangeSlider::paintEvent(QPaintEvent *) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
+    if (!isEnabled()) p.setOpacity(0.4);
     const auto tr = track_rect();
     // The background track.
     p.setPen(Qt::NoPen);
@@ -106,16 +130,31 @@ void RangeSlider::mousePressEvent(QMouseEvent *event) {
     const int slack = scaled(BASE_GRAB_SLACK);
     if (handle_rect(trim_start_).adjusted(-slack, -slack, slack, slack).contains(pos)) dragging_ = "start";
     else if (handle_rect(trim_end_).adjusted(-slack, -slack, slack, slack).contains(pos)) dragging_ = "end";
-    else emit seek_requested(x_to_index(pos.x()));  // a click on empty track seeks
+    else {
+        dragging_ = "playhead";
+        drag_playhead(pos.x());
+    }
     QWidget::mousePressEvent(event);
+}
+
+void RangeSlider::drag_playhead(int x) {
+    const int index = std::clamp(x_to_index(x), trim_start_, trim_end_);
+    if (index == playhead_) return;
+    playhead_ = index;
+    update();
+    emit seek_requested(index);
 }
 
 void RangeSlider::mouseMoveEvent(QMouseEvent *event) {
     if (!dragging_.isEmpty()) {
         const int idx = x_to_index(event->pos().x());
-        if (dragging_ == "start") trim_start_ = std::max(0, std::min(idx, trim_end_ - 1));
-        else trim_end_ = std::min(total_ - 1, std::max(idx, trim_start_ + 1));
-        emit trim_changed(trim_start_, trim_end_);
+        if (dragging_ == "playhead") {
+            drag_playhead(event->pos().x());
+        } else {
+            if (dragging_ == "start") trim_start_ = std::max(0, std::min(idx, trim_end_ - min_span_));
+            else trim_end_ = std::min(total_ - 1, std::max(idx, trim_start_ + min_span_));
+            emit trim_changed(trim_start_, trim_end_);
+        }
         update();
     }
     QWidget::mouseMoveEvent(event);
@@ -126,10 +165,11 @@ void RangeSlider::mouseReleaseEvent(QMouseEvent *event) {
     QWidget::mouseReleaseEvent(event);
 }
 
-PlaybackToolbar::PlaybackToolbar(QWidget *parent) : QWidget(parent) {
+PlaybackToolbar::PlaybackToolbar(Kind kind, QWidget *parent) : QWidget(parent), kind_(kind) {
     setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
     setAttribute(Qt::WA_TranslucentBackground);
     setFocusPolicy(Qt::NoFocus);
+    set_keeps_front(*this);
     build_ui();
     // Recomputes sizes on scale changes; the connection ends with this widget.
     connect(&get_ui_scale(), &UIScaleManager::scale_changed, this, &PlaybackToolbar::apply_scale);
@@ -137,13 +177,16 @@ PlaybackToolbar::PlaybackToolbar(QWidget *parent) : QWidget(parent) {
 
 void PlaybackToolbar::paintEvent(QPaintEvent *) { paint_rounded_panel(this); }
 
-void PlaybackToolbar::set_toolbar_side(bool below) { speed_label_->popup_below = below; }
+void PlaybackToolbar::set_toolbar_side(bool below) {
+    below_ = below;
+    speed_label_->popup_below = below;
+}
 
 void PlaybackToolbar::set_button_icon(QPushButton *button, const QString &svg) {
     auto it = std::find_if(button_svgs_.begin(), button_svgs_.end(), [button](const auto &entry) { return entry.first == button; });
     if (it == button_svgs_.end()) button_svgs_.emplace_back(button, svg);
     else it->second = svg;
-    button->setIcon(svg_icon(svg, scaled(BASE_ICON)));
+    button->setIcon(button_icon(svg));
 }
 
 void PlaybackToolbar::apply_scale() {
@@ -151,6 +194,8 @@ void PlaybackToolbar::apply_scale() {
     vbox_->setContentsMargins(scaled(10), scaled(6), scaled(10), scaled(6));
     vbox_->setSpacing(scaled(4));
     row_->setSpacing(scaled(6));
+    controls_row_->setSpacing(scaled(6));
+    for (auto *separator : separators_) separator->setFixedSize(1, scaled(BASE_SEPARATOR_HEIGHT));
     slider_->apply_scale();
     time_label_->setStyleSheet(QString("color: #666; font-size: %1px;").arg(scaled(12)));
     speed_label_->apply_scale();
@@ -159,10 +204,10 @@ void PlaybackToolbar::apply_scale() {
     for (const auto &[button, svg] : button_svgs_) {
         button->setFixedSize(btn_w, btn_h);
         button->setIconSize(QSize(icon, icon));
-        button->setIcon(svg_icon(svg, icon));
+        button->setIcon(button_icon(svg));
     }
-    setMinimumWidth(scaled(BASE_MIN_WIDTH));
-    setFixedHeight(scaled(BASE_HEIGHT));
+    container_->setFixedHeight(scaled(BASE_HEIGHT));
+    layout()->activate();
 }
 
 void PlaybackToolbar::build_ui() {
@@ -170,6 +215,8 @@ void PlaybackToolbar::build_ui() {
     auto *outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(0);
+    // As wide as its buttons.
+    outer->setSizeConstraint(QLayout::SetFixedSize);
     outer->addWidget(container_);
 
     vbox_ = new QVBoxLayout(container_);
@@ -180,52 +227,53 @@ void PlaybackToolbar::build_ui() {
     connect(slider_, &RangeSlider::trim_changed, this, &PlaybackToolbar::trim_changed);
     vbox_->addWidget(slider_);
 
-    // Second row: buttons.
+    // Second row: the playback, what the file will contain, and what to do with it.
     row_ = new QHBoxLayout;
+    controls_ = new QWidget;
+    controls_row_ = new QHBoxLayout(controls_);
+    controls_row_->setContentsMargins(0, 0, 0, 0);
+    row_->addWidget(controls_);
 
-    // Play / pause: stopped shows "restart", playing shows "pause".
-    play_btn_ = new QPushButton;
-    set_button_icon(play_btn_, QString::fromUtf8("重开录制.svg"));
-    play_btn_->setToolTip(tr_text("播放"));
+    play_btn_ = add_button(QString::fromUtf8("重开录制.svg"), tr_text("播放"));
     connect(play_btn_, &QPushButton::clicked, this, &PlaybackToolbar::on_play_clicked);
-    row_->addWidget(play_btn_);
 
     time_label_ = new QLabel("00:00 / 00:00");
-    row_->addWidget(time_label_);
+    controls_row_->addWidget(time_label_);
 
     // Speed, chosen from a menu.
     speed_label_ = new ClickMenuButton({{"0.5x", 0.5}, {"0.75x", 0.75}, {"1.0x", 1.0}, {"1.25x", 1.25}, {"1.5x", 1.5}, {"2.0x", 2.0}}, 2);
     connect(speed_label_, &ClickMenuButton::option_selected, this, [this](const QVariant &value) { emit speed_changed(value.toDouble()); });
-    row_->addWidget(speed_label_);
+    controls_row_->addWidget(speed_label_);
+    add_separator();
 
-    row_->addStretch();
+    if (kind_ == Kind::Gif) {
+        // On by default and shown checked.
+        cursor_btn_ = add_button(QString::fromUtf8("鼠标指针.svg"), tr_text("显示鼠标光标"));
+        cursor_btn_->setCheckable(true);
+        cursor_btn_->setChecked(true);
+        connect(cursor_btn_, &QPushButton::clicked, this, [this] { emit cursor_toggled(cursor_btn_->isChecked()); });
+    } else {
+        audio_btn_ = add_button(QString::fromUtf8("录制声音.svg"), tr_text("关闭声音"));
+        connect(audio_btn_, &QPushButton::clicked, this, &PlaybackToolbar::on_audio_clicked);
+        clicks_btn_ = add_button(QString::fromUtf8("点击效果.svg"), tr_text("显示点击效果"));
+        clicks_btn_->setCheckable(true);
+        connect(clicks_btn_, &QPushButton::clicked, this, [this] { emit clicks_toggled(clicks_btn_->isChecked()); });
+    }
+    keys_btn_ = add_button(QString::fromUtf8("按键关闭.svg"), tr_text("按键显示"));
+    keys_btn_->hide();
+    connect(keys_btn_, &QPushButton::clicked, this, &PlaybackToolbar::show_keys_menu);
+    add_separator();
 
-    rerecord_btn_ = new QPushButton;
-    set_button_icon(rerecord_btn_, QString::fromUtf8("重新录制.svg"));
-    rerecord_btn_->setToolTip(tr_text("重新录制"));
+    rerecord_btn_ = add_button(QString::fromUtf8("重新录制.svg"), tr_text("重新录制"));
     connect(rerecord_btn_, &QPushButton::clicked, this, &PlaybackToolbar::rerecord);
-    row_->addWidget(rerecord_btn_);
-
-    // The cursor switch, right of re-record; on by default and shown checked.
-    cursor_btn_ = new QPushButton;
-    cursor_btn_->setCheckable(true);
-    cursor_btn_->setChecked(true);
-    cursor_btn_->setToolTip(tr_text("显示鼠标光标"));
-    set_button_icon(cursor_btn_, QString::fromUtf8("鼠标指针.svg"));
-    connect(cursor_btn_, &QPushButton::clicked, this, [this] { emit cursor_toggled(cursor_btn_->isChecked()); });
-    row_->addWidget(cursor_btn_);
-
-    copy_btn_ = new QPushButton;
-    set_button_icon(copy_btn_, "copy.svg");
-    copy_btn_->setToolTip(tr_text("复制到剪贴板"));
+    if (kind_ == Kind::Video) {
+        folder_btn_ = add_button("clipboard_folder.svg", tr_text("打开文件夹"));
+        connect(folder_btn_, &QPushButton::clicked, this, &PlaybackToolbar::folder_requested);
+    }
+    copy_btn_ = add_button("copy.svg", tr_text("复制到剪贴板"));
     connect(copy_btn_, &QPushButton::clicked, this, &PlaybackToolbar::copy_requested);
-    row_->addWidget(copy_btn_);
-
-    save_btn_ = new QPushButton;
-    set_button_icon(save_btn_, QString::fromUtf8("下载.svg"));
-    save_btn_->setToolTip(tr_text("另存为"));
-    connect(save_btn_, &QPushButton::clicked, this, &PlaybackToolbar::save_requested);
-    row_->addWidget(save_btn_);
+    auto *save_btn = add_button(QString::fromUtf8("保存.svg"), tr_text("保存"));
+    connect(save_btn, &QPushButton::clicked, this, &PlaybackToolbar::save_requested);
 
     close_btn_ = new QPushButton;
     set_button_icon(close_btn_, QString::fromUtf8("结束截图.svg"));
@@ -237,17 +285,32 @@ void PlaybackToolbar::build_ui() {
     apply_scale();
 }
 
+QPushButton *PlaybackToolbar::add_button(const QString &svg, const QString &tip) {
+    auto *button = new QPushButton;
+    set_button_icon(button, svg);
+    button->setToolTip(tip);
+    controls_row_->addWidget(button);
+    return button;
+}
+
+void PlaybackToolbar::add_separator() {
+    auto *separator = new QWidget;
+    set_own_style(separator, QString("background: %1; border: none;").arg(DIVIDER_COLOR.name(QColor::HexArgb)));
+    controls_row_->addWidget(separator);
+    separators_.push_back(separator);
+}
+
 QString PlaybackToolbar::fmt(double seconds) {
     const int whole = static_cast<int>(seconds);
     return QString("%1:%2").arg(whole / 60, 2, 10, QChar('0')).arg(whole % 60, 2, 10, QChar('0'));
 }
 
-void PlaybackToolbar::set_total_frames(int total, int fps, int total_ms) {
+void PlaybackToolbar::set_total_frames(int total, int fps, int total_ms, int min_span) {
     fps_ = std::max(fps, 1);
     total_frames_ = std::max(total, 1);
     // The real total duration in ms; 0 falls back to frame indices.
     total_ms_ = total_ms;
-    slider_->set_range(total);
+    slider_->set_range(total, min_span);
     const double total_s = total_ms > 0 ? total_ms / 1000.0 : (total > 1 ? static_cast<double>(total - 1) / fps_ : 0.0);
     time_label_->setText("00:00 / " + fmt(total_s));
 }
@@ -264,6 +327,61 @@ void PlaybackToolbar::set_playhead(int index, std::optional<int> total, std::opt
 double PlaybackToolbar::speed() const { return speed_label_->current_value().toDouble(); }
 
 bool PlaybackToolbar::cursor_shown() const { return cursor_btn_->isChecked(); }
+
+void PlaybackToolbar::set_cursor_shown(bool shown) { cursor_btn_->setChecked(shown); }
+
+void PlaybackToolbar::set_has_audio(bool has_audio) {
+    set_button_icon(audio_btn_, QString::fromUtf8(has_audio ? "录制声音.svg" : "录制静音.svg"));
+    audio_btn_->setEnabled(has_audio);
+    audio_btn_->setToolTip(has_audio ? tr_text("关闭声音") : tr_text("视频没有声音"));
+}
+
+void PlaybackToolbar::set_has_clicks(bool has_clicks) {
+    clicks_btn_->setEnabled(has_clicks);
+    clicks_btn_->setToolTip(has_clicks ? tr_text("显示点击效果") : tr_text("录制时没有点击"));
+}
+
+bool PlaybackToolbar::clicks_shown() const { return clicks_btn_->isChecked(); }
+
+void PlaybackToolbar::on_audio_clicked() {
+    muted_ = !muted_;
+    set_button_icon(audio_btn_, QString::fromUtf8(muted_ ? "录制静音.svg" : "录制声音.svg"));
+    audio_btn_->setToolTip(muted_ ? tr_text("打开声音") : tr_text("关闭声音"));
+    emit muted_toggled(muted_);
+}
+
+void PlaybackToolbar::set_keys(bool any, KeyPlace place) {
+    keys_btn_->show();
+    keys_btn_->setEnabled(any);
+    keys_btn_->setToolTip(any ? tr_text("按键显示") : tr_text("没有录到按键"));
+    show_key_place(any ? place : KeyPlace::Hidden);
+}
+
+void PlaybackToolbar::show_key_place(KeyPlace place) {
+    key_place_ = place;
+    set_button_icon(keys_btn_, QString::fromUtf8(place == KeyPlace::Hidden ? "按键关闭.svg" : "按键.svg"));
+}
+
+void PlaybackToolbar::show_keys_menu() {
+    auto *menu = new QMenu(this);
+    const std::pair<const char *, KeyPlace> places[] = {{"不显示按键", KeyPlace::Hidden}, {"显示在下方", KeyPlace::Bottom}, {"显示在上方", KeyPlace::Top}};
+    for (const auto &[text, place] : places) {
+        auto *action = menu->addAction(tr_text(text));
+        action->setCheckable(true);
+        action->setChecked(place == key_place_);
+        connect(action, &QAction::triggered, this, [this, place = place] {
+            show_key_place(place);
+            emit key_place_selected(place);
+        });
+    }
+    popup_menu(menu, keys_btn_, below_);
+}
+
+void PlaybackToolbar::set_saving(bool saving) {
+    slider_->setEnabled(!saving);
+    controls_->setEnabled(!saving);
+    close_btn_->setToolTip(saving ? tr_text("取消保存") : tr_text("关闭"));
+}
 
 void PlaybackToolbar::set_playing(bool playing) {
     playing_ = playing;

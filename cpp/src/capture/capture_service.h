@@ -35,6 +35,12 @@ void shutdown_hdr_session();
 // After the capture engine setting is saved; never blocks.
 void apply_capture_engine(const QString &engine);
 
+// Whether the system lets this program record the screen; always on Windows. The answer stays the same until
+// the program starts again.
+bool screen_capture_allowed();
+// Opens the system's settings for it.
+void request_screen_capture();
+
 // Multi-monitor virtual desktop capture. On HDR displays GDI BitBlt clips content
 // above desktop white to pure white; the HDR engine tone-maps on the GPU.
 // auto: HDR when a display has HDR on, else GDI, falling back to GDI when HDR fails;
@@ -42,10 +48,13 @@ void apply_capture_engine(const QString &engine);
 class CaptureService {
 public:
     explicit CaptureService(const QString &engine = {});
-    // A region of the virtual desktop in physical pixels; the origin may be negative.
+    // A region of the virtual desktop in screen coordinates, which are physical pixels on Windows; the origin
+    // may be negative. Where a screen has several pixels per coordinate, the image says so in its device pixel ratio.
     QImage capture_region(const QRect &rect, const std::shared_ptr<SystemCursor> &cursor = nullptr);
-    // The whole virtual desktop and its rect; draws the pointer when given.
+    // The whole virtual desktop and its rect, on macOS the display the pointer is on; draws the pointer when given.
     std::pair<QImage, QRectF> capture_all_screens(const std::shared_ptr<SystemCursor> &cursor = nullptr);
+    // What capture_all_screens() took, as it is now; rect is the one that came with it.
+    QImage capture_again(const QRectF &rect, const std::shared_ptr<SystemCursor> &cursor = nullptr);
     QString engine;
 private:
     template <class Result>

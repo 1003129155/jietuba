@@ -27,7 +27,8 @@ std::optional<Target> default_target(ToolSettingsManager &config);
 // the result; on success the link goes to the clipboard in the chosen form. Returns false, doing nothing,
 // when there is no default target. The ending is reported on the main thread to done when given; without
 // done a failure also opens a warning with its hint, since a toast cannot hold it.
-bool start_upload(const QImage &image, ToolSettingsManager &config, Source source, std::function<void(const Report &)> done = {});
+// only_copy says nothing else holds the image any more: a failure then puts it on the clipboard.
+bool start_upload(const QImage &image, ToolSettingsManager &config, Source source, std::function<void(const Report &)> done = {}, bool only_copy = false);
 
 // Tells the user to add a target first: used by every entry before it closes anything.
 void show_no_target_hint();

@@ -5,8 +5,10 @@
 #include "ui/motion.h"
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
+#include <QtCore/qtestsupport_core.h>
 #include <QtGlobal>
 #include <memory>
 #ifdef Q_OS_WIN
@@ -40,6 +42,10 @@ struct TestSandbox {
         // fails instead of opening a system dialog that outlives the test. Children inherit this.
         SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
 #endif
+        // A wait ends as soon as what it waits for is there, so a generous limit costs nothing. On a busy machine
+        // what the program leaves to threads of low priority can take long. A failed wait goes on for twice as long
+        // to tell what would have been enough, all within the five minutes a test function has.
+        QTest::defaultTryTimeout = std::chrono::minutes(1);
         // Transitions run in tests whatever this machine's animation setting is.
         jietuba::motion::set_enabled_override(true);
         // A child process started by a test keeps its parent's sandbox and environment.
@@ -53,6 +59,14 @@ struct TestSandbox {
         qputenv("JIETUBA_TEST_SANDBOX", QDir::toNativeSeparators(dir->path()).toLocal8Bit());
         qputenv("LOCALAPPDATA", QDir::toNativeSeparators(root.filePath("LocalAppData")).toLocal8Bit());
         qputenv("APPDATA", QDir::toNativeSeparators(root.filePath("AppData")).toLocal8Bit());
+#ifdef Q_OS_MACOS
+        // Foundation and QDir take the home folder from these, so settings, the desktop and the other
+        // user folders are the sandbox's.
+        root.mkpath("Home/Library/Preferences");
+        const QByteArray home = QFile::encodeName(root.filePath("Home"));
+        qputenv("HOME", home);
+        qputenv("CFFIXED_USER_HOME", home);
+#endif
     }
 };
 

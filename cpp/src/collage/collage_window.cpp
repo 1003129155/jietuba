@@ -14,13 +14,14 @@
 #include "collage/collage_preview.h"
 #include "collage/collage_settings_panel.h"
 #include "core/clipboard_utils.h"
+#include "core/file_names.h"
 #include "core/i18n.h"
 #include "core/platform_utils.h"
 #include "core/save.h"
+#include "core/save_locations.h"
 #include "core/shortcut_manager.h"
 #include "core/ui_scale.h"
 #include "settings/tool_settings.h"
-#include "tools/action.h"
 #include "ui/dialogs.h"
 #include "ui/fluent_lite/fluent_lite.h"
 #include "ui/save_image_dialog.h"
@@ -28,7 +29,6 @@
 #include "ui/wait_bar.h"
 #include <QApplication>
 #include <QClipboard>
-#include <QDateTime>
 #include <QDir>
 #include <QCursor>
 #include <QDragEnterEvent>
@@ -157,6 +157,7 @@ CollageWindow::CollageWindow(QWidget *parent) : FramelessWindow(parent), documen
     };
     panel_ = new CollageSettingsPanel(document_, this);
     action_bar_ = new CollageActionBar(this);
+    show_save_choice();
     add_popup_ = new CollageAddPopup(this);
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(dialog_scaled(1), title_bar->height(), dialog_scaled(1), dialog_scaled(1));
@@ -313,26 +314,33 @@ void CollageWindow::default_delivery() {
     delivery.save = [](QWidget *parent, const QImage &image, const QString &base_name, std::function<void(bool)> done) {
         auto *config = get_tool_settings_manager();
         const QPointer<QWidget> window(parent);
+        const SaveOptions options = SaveOptions::from_settings(*config);
+        // 窗口中途关了也把文件写完，写不成照样提示。
+        const auto write = [window, image, options, done](const QString &path, const QString &format) {
+            collage::run_async<bool>(
+                qApp, "collage_save", [image, path, format, options] { return SaveService::save_qimage_to_path(image, path, format, options); },
+                [window, done](const bool &saved) {
+                    if (!saved) show_warning_dialog(window, tr_window("Save Failed"), tr_window("Failed to save image."));
+                    done(saved);
+                });
+        };
+        const QString set_format = SaveService::format_for_size(config->get_screenshot_format(), image.width(), image.height(), options);
+        const QString direct = save_locations::direct_path(*config, save_locations::Collage, base_name, "." + set_format.toLower());
+        if (!direct.isEmpty()) return write(direct, set_format);
         if (use_modern_save_dialog(config)) {
-            const auto [outcome, path] = SaveImageDialog::run(parent, image, base_name, config);
+            const auto [outcome, path] = SaveImageDialog::run(parent, image, base_name, config, save_locations::Collage);
             if (outcome != SaveImageDialog::Outcome::CLASSIC) return done(outcome == SaveImageDialog::Outcome::SAVED);
         }
-        auto [file_path, selected_filter] = get_save_file_name(window, tr_window("Save collage"), SaveService(*config).suggest_path(base_name + ".png"),
+        auto [file_path, selected_filter] = get_save_file_name(window, tr_window("Save collage"), SaveService(*config).suggest_path(base_name + ".png", save_locations::Collage),
                                                                "PNG (*.png);;JPG (*.jpg);;BMP (*.bmp);;WebP (*.webp);;PDF (*.pdf)");
         if (file_path.isEmpty()) return done(false);
-        const QString format = ActionTools::format_from_save_path(file_path, selected_filter);
+        const QString format = SaveService::format_from_save_path(file_path, selected_filter);
         if (QFileInfo(file_path).suffix().isEmpty()) {
             file_path += "." + format.toLower();
             if (!confirm_replace_file(window, file_path)) return done(false);
         }
-        const SaveOptions options = SaveOptions::from_settings(*config);
-        // 窗口中途关了也把文件写完，写不成照样提示。
-        collage::run_async<bool>(
-            qApp, "collage_save", [image, path = file_path, format, options] { return SaveService::save_qimage_to_path(image, path, format, options); },
-            [window, done](const bool &saved) {
-                if (!saved) show_warning_dialog(window, tr_window("Save Failed"), tr_window("Failed to save image."));
-                done(saved);
-            });
+        save_locations::remember_file(*config, save_locations::Collage, file_path);
+        write(file_path, format);
     };
     delivery.pin = [](const QImage &image) { return clipboard::pin_image(image) != nullptr; };
 }
@@ -919,7 +927,7 @@ void CollageWindow::deliver(Output output, const QImage &image, const collage::S
         close_after(output);
         break;
     case Output::Save: {
-        const QString base_name = "collage_" + QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss");
+        const QString base_name = file_names::stem(*get_tool_settings_manager(), file_names::Collage);
         saving_ = true;
         // 保存对话框自带事件循环，写盘又在后台，期间窗口可能已经关掉。
         QPointer<CollageWindow> self(this);
@@ -960,6 +968,14 @@ void CollageWindow::showEvent(QShowEvent *event) {
     if (!event->spontaneous() && pin_button_->isChecked()) set_window_topmost(static_cast<quintptr>(winId()), true);
     if (!event->spontaneous()) refresh_history();
 }
+
+void CollageWindow::changeEvent(QEvent *event) {
+    FramelessWindow::changeEvent(event);
+    // 设置可能在别的窗口里改过。
+    if (event->type() == QEvent::ActivationChange && action_bar_) show_save_choice();
+}
+
+void CollageWindow::show_save_choice() { action_bar_->set_save_asks(save_locations::asks(*get_tool_settings_manager(), save_locations::Collage)); }
 
 void CollageWindow::refresh_history() {
     const quint64 seq = ++history_seq_;

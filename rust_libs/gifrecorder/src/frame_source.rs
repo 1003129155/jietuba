@@ -1,117 +1,66 @@
-//! 录制帧来源：优先 DXGI Desktop Duplication，拿不到帧时用 GDI BitBlt 顶上。
-//!
-//! 开启 HDR 的显示器上 BitBlt 会把超出桌面白的内容逐通道截断，彩色高光偏色；DXGI 路径经
-//! hdrcapture 在 GPU 上按固定映射转成 sRGB，只读回录制区域。SDR 内容两条路径逐像素一致，
-//! 所以同一段录制里混用两者看不出接缝。
+//! 录制帧来源：一块屏幕区域的画面，DXGI 和 GDI 的切换见 screen_source。
+
+use std::sync::{Arc, Mutex, PoisonError};
 
 use hdrcapture::hdr_capture::display::Rect;
-use hdrcapture::hdr_capture::{Capture, Error as HdrError, ToneMapping};
+use hdrcapture::hdr_capture::Capture;
+use screen_source::{Backend, Config, RegionSource};
 
-use crate::capture::ScreenCapture;
+/// 抓屏方式变化的记录，录完后由调用方写进日志。
+pub(crate) type Notes = Arc<Mutex<Vec<String>>>;
 
-/// DXGI 采集会话，与录制区域无关，可以在确定区域之前建好。
+/// 这个系统能否截取屏幕；为 false 时录制一开始就报错
+pub(crate) fn available() -> bool {
+    true
+}
+
+/// 确定录制区域之前先建好的 DXGI 会话。
 ///
-/// 录制线程自建会话：同一进程每块屏只能有一个 duplication，截图会话须先释放，否则这里
-/// 建会话失败、整段回落 GDI。会话绑定在创建它的线程上，只能在录制线程里建和用。
-pub(crate) struct DxgiCapture {
-    capture: Capture,
-    pixels: Vec<u8>,
+/// 会话绑定在创建它的线程上，只能在录制线程里建和用。同一进程每块屏只能有一个 duplication，
+/// 截图会话须先释放。
+pub(crate) struct Prepared {
+    prefer_dxgi: bool,
+    session: Option<Capture>,
 }
 
-impl DxgiCapture {
-    pub fn new() -> Result<Self, HdrError> {
-        // 等待预算为 0：桌面没有新的 present 就说明画面没变，缓存帧正是当前画面；
-        // 录制节拍由调用方控制，不能在这里等。
-        Ok(Self { capture: Capture::with_timeout(0)?, pixels: Vec::new() })
-    }
-
-    fn refresh(&mut self, region: Rect) -> Result<(), HdrError> {
-        // 固定映射只看单个像素，相邻帧的同一内容结果一致。
-        let frame = self.capture.grab_region(region, 0, ToneMapping::Static)?;
-        self.pixels = frame.bgra;
-        Ok(())
+impl Prepared {
+    /// `prefer_dxgi` 为 false 时只用 GDI。
+    pub fn new(prefer_dxgi: bool) -> Self {
+        // 建不起来时录制开始后会再试，原因也在那时记下。
+        Self { prefer_dxgi, session: prefer_dxgi.then(|| Capture::with_timeout(0).ok()).flatten() }
     }
 }
 
-enum Attempt {
-    Dxgi,
-    /// 新会话在第一次真实桌面 present 之前没有帧；这一帧用 GDI，之后继续试 DXGI。
-    NotYet,
-    /// DXGI 已不可用（会话建不起来、显示器配置变了等），本次录制剩下的帧都用 GDI。
-    GiveUp,
-}
-
-/// 最近一帧由哪条路径截取，供调用方记日志。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Backend {
-    Dxgi,
-    Gdi,
-}
-
-pub(crate) struct FrameSource {
-    dxgi: Option<DxgiCapture>,
-    gdi: ScreenCapture,
-    region: Rect,
-    last_backend: Option<Backend>,
-}
+pub(crate) struct FrameSource(RegionSource);
 
 impl FrameSource {
-    /// `dxgi` 为 None 时只用 GDI（截图引擎设为 mss，或 DXGI 会话没建起来）。
-    pub fn new(dxgi: Option<DxgiCapture>, left: i32, top: i32, width: i32, height: i32) -> Result<Self, String> {
-        let gdi = ScreenCapture::new(left, top, width, height)?;
-        let region = Rect::new(left, top, gdi.width(), gdi.height());
-        Ok(Self { dxgi, gdi, region, last_backend: None })
+    pub fn new(prepared: Prepared, left: i32, top: i32, width: i32, height: i32, fps: u32, notes: Notes) -> Result<Self, String> {
+        let region = Rect::new(left, top, width.max(0) as u32, height.max(0) as u32);
+        RegionSource::new(Config {
+            region, fps, prefer_dxgi: prepared.prefer_dxgi, session: prepared.session, capture_blt: false,
+            report: Box::new(move |code, detail| {
+                notes.lock().unwrap_or_else(PoisonError::into_inner).push(format!("{code}: {detail}"));
+            }),
+        }).map(Self)
     }
 
-    pub fn last_backend(&self) -> Option<Backend> {
-        self.last_backend
-    }
-
-    /// 截取一帧，返回紧凑的 BGRA 像素。
-    pub fn grab(&mut self) -> Result<&[u8], String> {
-        let region = self.region;
-        let attempt = match self.dxgi.as_mut().map(|dxgi| dxgi.refresh(region)) {
-            None => Attempt::GiveUp,
-            Some(Ok(())) => Attempt::Dxgi,
-            Some(Err(HdrError::InitialFrameTimeout { .. })) => Attempt::NotYet,
-            Some(Err(e)) => {
-                eprintln!("[gifrecorder] DXGI 截取失败，本次录制改用 GDI: {e}");
-                Attempt::GiveUp
-            }
-        };
-        if matches!(attempt, Attempt::GiveUp) {
-            self.dxgi = None;
-        }
-        match (attempt, &self.dxgi) {
-            (Attempt::Dxgi, Some(dxgi)) => {
-                self.last_backend = Some(Backend::Dxgi);
-                Ok(&dxgi.pixels)
-            }
-            _ => {
-                self.last_backend = Some(Backend::Gdi);
-                self.gdi.grab()
-            }
+    /// 最近一帧的截取路径：1 DXGI，2 GDI，0 尚无
+    pub fn backend(&self) -> u8 {
+        match self.0.backend() {
+            None => 0,
+            Some(Backend::Dxgi) => 1,
+            Some(Backend::Gdi) => 2,
         }
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn gdi_only_source_captures_the_requested_size() {
-        let mut source = FrameSource::new(None, 0, 0, 64, 48).unwrap();
-        assert!(source.dxgi.is_none());
-        assert_eq!(source.grab().unwrap().len(), 64 * 48 * 4);
-        assert_eq!(source.last_backend(), Some(Backend::Gdi));
-    }
-
-    #[test]
-    fn dxgi_source_matches_gdi_size_whichever_path_serves_the_frame() {
-        let mut source = FrameSource::new(DxgiCapture::new().ok(), 0, 0, 64, 48).unwrap();
-        for _ in 0..3 {
-            assert_eq!(source.grab().unwrap().len(), 64 * 48 * 4);
+    /// 把当前画面按紧凑的 BGRA 写满 `bgra`；屏幕暂时读不到时返回 false，这一帧跳过。
+    pub fn grab(&mut self, bgra: &mut [u8]) -> bool {
+        match self.0.read() {
+            Ok(Some(pixels)) => {
+                bgra.copy_from_slice(pixels);
+                true
+            }
+            Ok(None) | Err(_) => false,
         }
     }
 }

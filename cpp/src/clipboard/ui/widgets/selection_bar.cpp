@@ -1,5 +1,6 @@
 #include "clipboard/ui/widgets/selection_bar.h"
 #include "core/i18n.h"
+#include "core/resource_manager.h"
 #include "core/ui_scale.h"
 #include "ui/fluent_lite/theme.h"
 #include <QHBoxLayout>
@@ -35,7 +36,6 @@ SelectionBar::SelectionBar(QWidget *parent) : QWidget(parent) {
     layout->addWidget(save_button);
 
     more_button = new QToolButton;
-    more_button->setText(QString::fromUtf8("···"));
     connect(more_button, &QToolButton::clicked, this, &SelectionBar::more_requested);
     // An SVG cross: the ✕ character is not in the UI fonts, and the fallback differs between Windows versions.
     exit_button = new QToolButton;
@@ -72,8 +72,10 @@ void SelectionBar::apply_style(const Theme &theme) {
     static_cast<QHBoxLayout *>(layout())->setSpacing(scaled(4));
     for (QPushButton *button : {paste_button, save_button}) button->setFixedHeight(scaled(24));
     for (QToolButton *button : {more_button, exit_button}) button->setFixedSize(scaled(28), scaled(28));
-    exit_button->setIcon(tinted_icon(FluentIcon::Cancel, "#FFFFFF"));
-    exit_button->setIconSize(QSize(scaled(18), scaled(18)));
+    const QString icon_color = "#FFFFFF";
+    more_button->setIcon(tinted_icon(ResourceManager::get_icon_path("collage_more.svg"), icon_color));
+    exit_button->setIcon(tinted_icon(FluentIcon::Cancel, icon_color));
+    for (QToolButton *button : {more_button, exit_button}) button->setIconSize(QSize(scaled(18), scaled(18)));
     setStyleSheet(QString(R"(
         #selection_bar { background: %1; }
         QLabel { color: white; font-size: %2; font-weight: bold; background: transparent; }
@@ -81,9 +83,9 @@ void SelectionBar::apply_style(const Theme &theme) {
         #selection_paste:hover { background: rgba(255, 255, 255, 0.86); }
         #selection_save { background: transparent; color: white; border: 1px solid rgba(255, 255, 255, 0.7); border-radius: %3; padding: 0 %4; font-size: %5; font-weight: bold; }
         #selection_save:hover { background: rgba(255, 255, 255, 0.18); }
-        QToolButton { background: transparent; color: white; border: none; border-radius: %6; font-size: %7; font-weight: bold; }
+        QToolButton { background: transparent; border: none; border-radius: %6; }
         QToolButton:hover { background: rgba(255, 255, 255, 0.18); }
     )")
-                      .arg(accent, px(13), px(12), px(14), px(12), px(4), px(15)));
+                      .arg(accent, px(13), px(12), px(14), px(12), px(4)));
 }
 }

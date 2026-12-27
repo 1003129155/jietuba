@@ -63,6 +63,7 @@ public:
     std::optional<double> temperature() const { return temperature_; }
     bool json_mode() const { return json_mode_; }
     const QJsonObject &extra_body() const { return extra_body_; }
+    const HttpHeaders &extra_headers() const { return extra_headers_; }
 
 protected:
     QString api_key_;
@@ -73,6 +74,9 @@ protected:
     bool requires_api_key_;
     QString thinking_hint_;
     QJsonObject extra_body_;
+    // Sent with every request, replacing a default header of the same name: some
+    // services authenticate with a header other than Authorization.
+    HttpHeaders extra_headers_;
     QString instructions_;
     // Invalid advanced settings; not "unconfigured", reported when translating.
     QString config_error_;

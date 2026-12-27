@@ -16,12 +16,12 @@ public:
     SystemCursor &operator=(const SystemCursor &) = delete;
     // origin is the screen position of the image's top-left corner.
     void draw_onto(QImage &image, int origin_x, int origin_y) const;
-    // Top-left of the pointer image in physical screen coordinates, hotspot already subtracted.
+    // Top-left of the pointer image in screen coordinates, hotspot already subtracted.
     int x, y, width, height;
 private:
     SystemCursor(void *handle, int x, int y, int width, int height) : x(x), y(y), width(width), height(height), handle_(handle) {}
-    // A copy of the cursor handle: the original belongs to the foreground program,
-    // which may destroy it mid-session while background refreshes still draw it.
+    // A copy of the cursor handle, on macOS a QImage: the original belongs to the foreground
+    // program, which may destroy it mid-session while background refreshes still draw it.
     void *handle_;
 };
 }

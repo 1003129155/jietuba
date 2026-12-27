@@ -26,8 +26,6 @@ void set_focus_host_for_test(std::function<std::optional<quintptr>()> probe);
 bool is_own_window(quintptr hwnd);
 // Adds or removes WS_EX_NOACTIVATE on the native window without recreating it; nothing off Windows.
 void set_style(QWidget *window, bool on);
-// Activates the window although another program is in front; false when Windows refused.
-bool bring_forward(QWidget *window);
 
 // The keys the window takes: typing and navigation keys alone or with Shift, and the given in-app
 // bindings, as (modifier names, virtual key).

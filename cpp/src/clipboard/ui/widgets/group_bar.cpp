@@ -1,6 +1,9 @@
 #include "clipboard/ui/widgets/group_bar.h"
 #include "clipboard/controllers/clipboard_controller.h"
+#include "clipboard/core/line_icons.h"
+#include "clipboard/services/group_service.h"
 #include "clipboard/ui/dialogs/manage_dialog.h"
+#include "clipboard/ui/group_icon.h"
 #include "clipboard/ui/menus/action_menu.h"
 #include "clipboard/ui/theme/theme_styles.h"
 #include "clipboard/ui/windows/clipboard_window.h"
@@ -26,6 +29,7 @@ constexpr int BUTTON = 34;
 constexpr int BAR = 42;
 constexpr int INDICATOR_THICKNESS = 4;
 constexpr int INDICATOR_INSET = 8;
+constexpr int LINE_ICON = 20;
 
 std::optional<qint64> button_group_id(const QPushButton *button) {
     const QVariant value = button->property("group_id");
@@ -38,6 +42,21 @@ void GroupButton::set_indicator(std::optional<Qt::Edge> edge, const QColor &colo
     edge_ = edge;
     color_ = color;
     update();
+}
+
+void GroupButton::set_group_icon(const QString &icon) {
+    group_icon_ = icon;
+    setText(is_line_icon(icon) ? QString() : icon);
+}
+
+void GroupButton::tint_icon(int side, const QColor &color, const QColor &checked_color) {
+    if (!is_line_icon(group_icon_)) return;
+    const qreal ratio = devicePixelRatioF();
+    QIcon icon;
+    icon.addPixmap(line_icon_pixmap(group_icon_, side, color, ratio), QIcon::Normal, QIcon::Off);
+    icon.addPixmap(line_icon_pixmap(group_icon_, side, checked_color, ratio), QIcon::Normal, QIcon::On);
+    setIconSize(QSize(side, side));
+    setIcon(icon);
 }
 
 void GroupButton::paintEvent(QPaintEvent *event) {
@@ -111,13 +130,14 @@ void GroupBar::apply_button_look() {
     const QSize cell = top ? QSize(scaled(BUTTON), across) : QSize(across, scaled(BUTTON));
     const std::optional<Qt::Edge> edge = top ? Qt::BottomEdge : position == "left" ? Qt::LeftEdge : Qt::RightEdge;
     const QColor accent(colors.accent_primary);
-    const QString emoji_style = sidebar_btn_style();
-    QList<GroupButton *> emoji_buttons{clipboard_btn};
-    emoji_buttons.append(group_buttons);
-    for (auto *btn : emoji_buttons) {
+    const QString group_style = sidebar_btn_style();
+    QList<GroupButton *> buttons{clipboard_btn};
+    buttons.append(group_buttons);
+    for (auto *btn : buttons) {
         btn->setFixedSize(cell);
-        btn->setStyleSheet(emoji_style);
+        btn->setStyleSheet(group_style);
         btn->set_indicator(edge, accent);
+        btn->tint_icon(scaled(LINE_ICON), QColor(colors.text_secondary), accent);
     }
     const QString icon_style = icon_btn_style();
     const QSize icon_size(scaled(14), scaled(14));
@@ -150,12 +170,15 @@ void GroupBar::refresh_buttons() {
     group_buttons_layout->addSpacing(scaled(8));
 
     if (!hidden_groups.isEmpty()) {
-        auto *overflow_btn = new QPushButton(QString::fromUtf8("···"));
-        overflow_btn->setFixedSize(scaled(BUTTON), scaled(28));
+        auto *overflow_btn = new QPushButton;
+        overflow_btn->setObjectName("group_overflow");
+        overflow_btn->setIcon(tinted_icon(ResourceManager::get_icon_path("collage_more.svg"), current_theme_.colors.text_secondary));
+        overflow_btn->setIconSize(QSize(scaled(18), scaled(18)));
+        overflow_btn->setFixedSize(is_top ? scaled(BUTTON) : scaled(BAR) - 1, scaled(28));
         overflow_btn->setCursor(Qt::PointingHandCursor);
         overflow_btn->setFocusPolicy(Qt::NoFocus);
         overflow_btn->setToolTip(tr_text("More groups ({n})").replace("{n}", QString::number(hidden_groups.size())));
-        overflow_btn->setStyleSheet(overflow_btn_style());
+        overflow_btn->setStyleSheet(icon_btn_style());
         connect(overflow_btn, &QPushButton::clicked, this, [this, hidden = hidden_groups] { show_overflow_group_menu(hidden); });
         group_buttons_layout->addWidget(overflow_btn);
     }
@@ -183,7 +206,8 @@ QPushButton *GroupBar::create_close_btn() {
 }
 
 GroupButton *GroupBar::create_clipboard_btn() {
-    auto *btn = new GroupButton(QString::fromUtf8("📋"), this);
+    auto *btn = new GroupButton(this);
+    btn->set_group_icon(line_icon("clipboard"));
     btn->setCursor(Qt::PointingHandCursor);
     btn->setToolTip(tr_text("Clipboard History"));
     btn->setCheckable(true);
@@ -203,7 +227,8 @@ QPushButton *GroupBar::create_add_group_btn() {
 }
 
 GroupButton *GroupBar::make_group_btn(const Group &group) {
-    auto *btn = new GroupButton(group.icon && !group.icon->isEmpty() ? *group.icon : QString::fromUtf8("📁"));
+    auto *btn = new GroupButton;
+    btn->set_group_icon(get_group_display_icon(group.icon, group.group_type, group.filter_rule));
     btn->setCursor(Qt::PointingHandCursor);
     btn->setToolTip(group.name);
     btn->setCheckable(true);
@@ -356,27 +381,6 @@ QString GroupBar::sidebar_btn_style() const {
         .arg(scaled(12));
 }
 
-QString GroupBar::overflow_btn_style() const {
-    const auto &theme = current_theme_.colors;
-    return QString(R"(
-            QPushButton {
-                background: transparent;
-                color: %1;
-                border: none;
-                font-size: %2px;
-                font-weight: 600;
-                padding: 0px;
-                letter-spacing: 1px;
-            }
-            QPushButton:hover {
-                color: %3;
-            }
-        )")
-        .arg(theme.text_tertiary)
-        .arg(scaled(24))
-        .arg(theme.text_primary);
-}
-
 QString GroupBar::menu_style() const { return ThemeStyleGenerator(current_theme_).generate_menu_style(); }
 
 // ================================================================
@@ -411,10 +415,10 @@ void GroupBar::switch_adjacent_group(int delta) {
 void GroupBar::show_overflow_group_menu(const QList<Group> &hidden_groups) {
     if (hidden_groups.isEmpty()) return;
     QMenu menu(this);
-    menu.setStyleSheet(menu_style());
+    menu.setStyleSheet(menu_style() + group_menu_icon_style(menu_icon_size()));
     for (const auto &group : hidden_groups) {
-        const QString icon = group.icon && !group.icon->isEmpty() ? *group.icon : QString::fromUtf8("📁");
-        auto *action = new QAction(icon + "  " + group.name, &menu);
+        const QString icon = get_group_display_icon(group.icon, group.group_type, group.filter_rule);
+        auto *action = new QAction(group_menu_icon(icon, menu_icon_size(), QColor(current_theme_.colors.text_primary), devicePixelRatioF()), group.name, &menu);
         action->setCheckable(true);
         action->setChecked(group.id == controller_->current_group_id);
         const qint64 group_id = group.id;
@@ -454,7 +458,7 @@ void GroupBar::show_group_context_menu(QPushButton *btn, qint64 group_id, const 
 }
 
 void GroupBar::delete_group(qint64 group_id) {
-    if (controller_->delete_group(group_id, this, [](const char *text) { return tr_text(text); })) refresh_buttons();
+    if (controller_->delete_group(group_id, this)) refresh_buttons();
 }
 
 void GroupBar::move_group_order(qint64 group_id, int direction) {

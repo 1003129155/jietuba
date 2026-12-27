@@ -2,6 +2,7 @@
 #include "core/constants.h"
 #include "core/logger.h"
 #include "core/native.h"
+#include <QtSystemDetection>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -11,6 +12,8 @@
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <dbghelp.h>
+#else
+#include "core/mac_system.h"
 #endif
 
 namespace jietuba {
@@ -135,12 +138,14 @@ void run_thread_guarded(const QString &name, const std::function<void()> &body) 
 void install_crash_hooks() {
     std::set_terminate(&terminate_handler);
     jb_set_panic_handler(&report_rust_panic);
-#ifdef Q_OS_WIN
     ensure_log_dir();
     append(FAULT_LOG_NAME, QString("\n--- session %1 ---\n").arg(QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss")));
+#ifdef Q_OS_WIN
     const auto previous = SetUnhandledExceptionFilter(&unhandled_exception_filter);
     // A second install must not chain to itself.
     if (previous != &unhandled_exception_filter) runtime_filter = previous;
+#else
+    mac::install_signal_handlers(QDir(log_dir()).filePath(FAULT_LOG_NAME));
 #endif
 }
 }

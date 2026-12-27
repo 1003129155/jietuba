@@ -35,6 +35,7 @@ public:
 signals:
     // A press while drawing: the toolbar comes back above the layer.
     void pressed();
+    void board_pressed();
 protected:
     // Only a new text is selected, to type into: selection handles on a shape would show on the screen
     // and in recordings. A drawing is still selected by clicking it.

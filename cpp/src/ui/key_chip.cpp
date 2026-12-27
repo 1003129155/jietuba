@@ -5,22 +5,41 @@
 #include "core/ui_theme.h"
 #include "ui/fluent_lite/theme.h"
 #include <QFontMetrics>
+#include <QKeySequence>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <algorithm>
+#include <iterator>
 #include <stdexcept>
 
 namespace jietuba {
 namespace {
 QString tr_text(const char *text) { return i18n_tr(text, "KeyChip"); }
 
+#ifdef Q_OS_MACOS
+// As the system's menus write them: symbols in this order, with nothing between.
+const std::pair<const char *, const char *> MODIFIER_NAMES[] = {{"win", "⌃"}, {"meta", "⌃"}, {"alt", "⌥"}, {"shift", "⇧"}, {"ctrl", "⌘"}};
+constexpr QLatin1StringView JOINER(""), PENDING(""), MENU_JOINER("");
+#else
+const std::pair<const char *, const char *> MODIFIER_NAMES[] = {{"ctrl", "Ctrl"}, {"shift", "Shift"}, {"alt", "Alt"}, {"win", "Win"}, {"meta", "Win"}};
+constexpr QLatin1StringView JOINER(" + "), PENDING(" +"), MENU_JOINER("+");
+#endif
+
+// The part's place in MODIFIER_NAMES, or after them all.
+qsizetype modifier_index(const QString &part) {
+    return std::find_if(std::begin(MODIFIER_NAMES), std::end(MODIFIER_NAMES), [&](const auto &entry) { return part == QLatin1StringView(entry.first); }) - std::begin(MODIFIER_NAMES);
+}
+
 QString part_display(const QString &part) {
-    static const QMap<QString, QString> modifier_names{{"ctrl", "Ctrl"}, {"shift", "Shift"}, {"alt", "Alt"}, {"win", "Win"}, {"meta", "Win"}};
-    if (modifier_names.contains(part)) return modifier_names.value(part);
+    if (const auto index = modifier_index(part); index < std::ssize(MODIFIER_NAMES)) return QString::fromUtf8(MODIFIER_NAMES[index].second);
     if (part == MOUSE_BUTTON_BACK) return tr_text("Mouse Back");
     if (part == MOUSE_BUTTON_FORWARD) return tr_text("Mouse Forward");
     if (part == MOUSE_BUTTON_MIDDLE) return i18n_tr("Middle", "InAppShortcut");
     const auto &parse_map = get_key_parse_map();
+#ifdef Q_OS_MACOS
+    if (const auto it = parse_map.find(part); it != parse_map.end()) return QKeySequence(*it).toString(QKeySequence::NativeText);
+#endif
     if (const auto it = parse_map.find(part); it != parse_map.end() && get_key_display_map().contains(*it)) return get_key_display_map().value(*it);
     // Letters, digits and F keys in capitals; other rare key names capitalised.
     return part.size() <= 3 ? part.toUpper() : part.left(1).toUpper() + part.mid(1).toLower();
@@ -35,6 +54,9 @@ std::pair<QStringList, bool> shortcut_display_parts(const QString &value) {
     for (const auto &part : text.split('+'))
         if (!part.isEmpty()) parts.append(part);
     if (text.endsWith("++")) parts.append("+");
+#ifdef Q_OS_MACOS
+    std::stable_sort(parts.begin(), parts.end(), [](const QString &a, const QString &b) { return modifier_index(a) < modifier_index(b); });
+#endif
     QStringList display;
     for (const auto &part : parts) display.append(part_display(part));
     return {display, pending};
@@ -42,8 +64,10 @@ std::pair<QStringList, bool> shortcut_display_parts(const QString &value) {
 
 QString format_shortcut_text(const QString &value) {
     const auto [parts, pending] = shortcut_display_parts(value);
-    return parts.join(" + ") + (pending ? " +" : "");
+    return parts.join(JOINER) + (pending ? PENDING : QLatin1StringView());
 }
+
+QString shortcut_menu_text(const QString &value) { return shortcut_display_parts(value).first.join(MENU_JOINER); }
 
 QFont key_chip_font(const QFont &base) {
     QFont font(base);
@@ -54,7 +78,7 @@ QFont key_chip_font(const QFont &base) {
 double paint_shortcut_parts(QPainter &painter, double x, double baseline, const QString &value, const QColor &text_color, const QColor &sep_color) {
     const auto [parts, pending] = shortcut_display_parts(value);
     const QFontMetrics metrics(painter.font());
-    const QString sep = " + ";
+    const QString sep = JOINER, tail = PENDING;
     for (int index = 0; index < parts.size(); ++index) {
         if (index) {
             painter.setPen(sep_color);
@@ -67,8 +91,8 @@ double paint_shortcut_parts(QPainter &painter, double x, double baseline, const 
     }
     if (pending) {
         painter.setPen(sep_color);
-        painter.drawText(QPointF(x, baseline), " +");
-        x += metrics.horizontalAdvance(" +");
+        painter.drawText(QPointF(x, baseline), tail);
+        x += metrics.horizontalAdvance(tail);
     }
     return x;
 }
@@ -202,8 +226,7 @@ void KeyChipLineEdit::paintEvent(QPaintEvent *) {
         painter.setPen(sep_color);
         painter.drawText(QPointF(pad, baseline), metrics.elidedText(tr_text("Press keys…"), Qt::ElideRight, available));
     } else {
-        const QString sep = " + ";
-        const QString full = parts.join(sep) + (pending ? " +" : "");
+        const QString full = format_shortcut_text(text());
         if (metrics.horizontalAdvance(full) > available) {
             painter.setPen(text_color);
             painter.drawText(QPointF(pad, baseline), metrics.elidedText(full, Qt::ElideRight, available));

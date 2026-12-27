@@ -4,6 +4,7 @@
 #   .\scripts\coverage.ps1                    # 构建并统计
 #   .\scripts\coverage.ps1 -TestFilter gif    # 只跑名字匹配的测试
 #   .\scripts\coverage.ps1 -TestExclude '_desktop$|_windows_parity$'   # 跳过名字匹配的测试
+#   .\scripts\coverage.ps1 -LabelExclude layout  # 跳过带这个标签的测试
 #   .\scripts\coverage.ps1 -SkipBuild         # 沿用上次的覆盖率构建
 #   .\scripts\coverage.ps1 -BuildOnly         # 只构建
 #   .\scripts\coverage.ps1 -SkipBuild -Append # 再跑一批测试，和上一批合并统计
@@ -14,6 +15,7 @@ param(
     [string]$QtRoot = '',
     [string]$TestFilter = '',
     [string]$TestExclude = '',
+    [string]$LabelExclude = '',
     [switch]$SkipBuild,
     [switch]$BuildOnly,
     [switch]$Append,
@@ -67,6 +69,7 @@ $raw = Join-Path $rawDir ("run-{0}.xml" -f @(Get-ChildItem $rawDir -Filter '*.xm
 $ctestArgs = @('--test-dir', $buildDir, '-C', $config, '--output-on-failure', '--timeout', '600', '-j', $Jobs)
 if ($TestFilter) { $ctestArgs += @('-R', $TestFilter) }
 if ($TestExclude) { $ctestArgs += @('-E', $TestExclude) }
+if ($LabelExclude) { $ctestArgs += @('-LE', $LabelExclude) }
 & $console collect $ctest @ctestArgs -o $raw -f cobertura -s (Join-Path $PSScriptRoot 'coverage_settings.xml')
 $testsFailed = $LASTEXITCODE -ne 0
 if (-not (Test-Path $raw)) { throw 'No coverage report was written.' }

@@ -1,12 +1,15 @@
 #include "pin/pin_file_card.h"
+#include "core/constants.h"
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "core/theme.h"
+#include "core/ui_scale.h"
 #include "ui/dialogs.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFileIconProvider>
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QMap>
@@ -16,6 +19,7 @@
 #include <QThread>
 #include <QUrl>
 #include <cmath>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -24,6 +28,9 @@
 #include <commoncontrols.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#else
+#include "core/mac_system.h"
+#endif
 
 namespace jietuba {
 namespace {
@@ -33,7 +40,7 @@ QString pin_tr(const char *text) { return i18n_tr(text, "PinWindow"); }
 constexpr int MANY_OPENED = 15;
 
 QFont card_font(int pixel_size, bool bold = false) {
-    QFont font("Microsoft YaHei UI");
+    QFont font(DEFAULT_UI_FONT_FAMILY);
     if (!font.exactMatch()) font = QFont("Segoe UI");
     font.setPixelSize(pixel_size);
     font.setBold(bold);
@@ -62,6 +69,7 @@ QStringList name_lines(const QString &name, const QFont &font, int width) {
     return lines;
 }
 
+#ifdef Q_OS_WIN
 QImage list_icon(int list_kind, int index) {
     IImageList *list = nullptr;
     if (FAILED(SHGetImageList(list_kind, IID_IImageList, reinterpret_cast<void **>(&list))) || !list) return {};
@@ -96,6 +104,9 @@ QImage system_icon(const QString &path) {
     if (!jumbo.isNull() && fills_beyond(jumbo, 48)) return jumbo;
     return list_icon(SHIL_EXTRALARGE, info.iIcon);
 }
+#else
+QImage system_icon(const QString &path) { return QFileIconProvider().icon(QFileInfo(path)).pixmap(256, 256).toImage(); }
+#endif
 }
 
 PinFileCard::PinFileCard(const QStringList &files, const QSize &max_size) : files_(files) {
@@ -217,6 +228,7 @@ void PinFileCard::copy_paths(const QStringList &files) {
 void PinFileCard::reveal(const QStringList &files) {
     QMap<QString, QStringList> by_folder;
     for (const auto &file : files) by_folder[QFileInfo(file).absolutePath()].append(QDir::toNativeSeparators(QFileInfo(file).absoluteFilePath()));
+#ifdef Q_OS_WIN
     // The shell can take a moment to answer, so the pin never waits for it.
     auto *thread = QThread::create([by_folder] {
         const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -239,14 +251,30 @@ void PinFileCard::reveal(const QStringList &files) {
     });
     QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
     thread->start();
+#else
+    mac::reveal_in_finder(files);
+#endif
 }
 
 void PinFileCard::open(const QString &file) { QDesktopServices::openUrl(QUrl::fromLocalFile(file)); }
 
 void PinFileCard::open(const QStringList &files, QWidget *parent) {
     if (files.size() > MANY_OPENED &&
-        !show_confirm_dialog(parent, pin_tr("Open Many Files"), pin_tr("Open %1 files at once?").arg(files.size())))
+        !confirm_unless_remembered(parent, RememberedQuestion::MANY_FILES, pin_tr("Open Many Files"), pin_tr("Open %1 files at once?").arg(files.size())))
         return;
     for (const auto &file : files) open(file);
+}
+
+FolderDrop::Action PinFileCard::choose_drop(const QString &folder, const QStringList &files, QWidget *parent) {
+    // Shortened to stay on the dialog's lines: a name without spaces cannot wrap.
+    const auto name = [](const QString &path) {
+        const QString text = QFileInfo(path).fileName();
+        return QFontMetrics(card_font(dialog_scaled(13))).elidedText(text.isEmpty() ? QDir::toNativeSeparators(path) : text, Qt::ElideMiddle, dialog_scaled(300));
+    };
+    const QString message = files.size() == 1 ? pin_tr("Put \"{name}\" into the folder \"{folder}\".").replace("{name}", name(files.front()))
+                                              : pin_tr("Put {count} items into the folder \"{folder}\".").replace("{count}", QString::number(files.size()));
+    const QString answer = choose_unless_remembered(parent, RememberedQuestion::DROP_INTO_FOLDER, pin_tr("Copy or Move?"), QString(message).replace("{folder}", name(folder)),
+                                                    {{"copy", pin_tr("Copy")}, {"move", pin_tr("Move")}});
+    return answer == "copy" ? FolderDrop::Action::COPY : answer == "move" ? FolderDrop::Action::MOVE : FolderDrop::Action::NONE;
 }
 }

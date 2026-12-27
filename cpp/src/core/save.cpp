@@ -2,6 +2,7 @@
 #include "core/background_tasks.h"
 #include "core/file_names.h"
 #include "core/logger.h"
+#include "core/save_locations.h"
 #include "settings/tool_settings.h"
 #include <algorithm>
 #include <QBuffer>
@@ -13,10 +14,10 @@
 #include <QPainter>
 #include <QPageLayout>
 #include <QPdfWriter>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QDebug>
 #include <stdexcept>
-#include <filesystem>
 #include <system_error>
 #include <cerrno>
 #include <fcntl.h>
@@ -32,11 +33,33 @@ namespace jietuba {
 SaveOptions SaveOptions::from_settings(const ToolSettingsManager &config) {
     SaveOptions options;
     options.quality = std::clamp(config.get_screenshot_quality(), 1, 100);
-    const auto png = config.get_png_compression();
-    options.png = png == "low" ? PngCompression::Low : png == "high" ? PngCompression::High : PngCompression::Medium;
-    const auto page = config.get_pdf_page_size();
-    options.pdf_page = page == "a4_portrait" ? PdfPageSize::A4Portrait : page == "a4_landscape" ? PdfPageSize::A4Landscape : PdfPageSize::Image;
+    options.png = png_level(config.get_png_compression());
+    options.pdf_page = pdf_page_size(config.get_pdf_page_size());
     return options;
+}
+
+DirectSave DirectSave::automatic(const ToolSettingsManager &config) {
+    return {config.get_screenshot_save_path(), config.get_screenshot_format(), SaveOptions::from_settings(config), config.get_screenshot_save_original_enabled()};
+}
+
+DirectSave DirectSave::quick(const ToolSettingsManager &config) {
+    auto how = automatic(config);
+    if (config.get_quick_save_mode() != "custom") return how;
+    if (const QString own = config.get_quick_save_path(); !config.save_folder_overridden() && ToolSettingsManager::is_absolute_save_path(own)) how.folder = own;
+    how.format = config.get_quick_save_format();
+    how.options.quality = std::clamp(config.get_quick_save_quality(), 1, 100);
+    how.options.png = SaveOptions::png_level(config.get_quick_save_png_compression());
+    how.options.pdf_page = SaveOptions::pdf_page_size(config.get_quick_save_pdf_page_size());
+    how.original = config.get_quick_save_original_enabled();
+    return how;
+}
+
+SaveOptions::PngCompression SaveOptions::png_level(const QString &value) {
+    return value == "low" ? PngCompression::Low : value == "high" ? PngCompression::High : PngCompression::Medium;
+}
+
+SaveOptions::PdfPageSize SaveOptions::pdf_page_size(const QString &value) {
+    return value == "a4_portrait" ? PdfPageSize::A4Portrait : value == "a4_landscape" ? PdfPageSize::A4Landscape : PdfPageSize::Image;
 }
 
 namespace {
@@ -110,16 +133,8 @@ QString SaveService::save_folder(const QString &directory) const {
     return directory.isEmpty() || !ToolSettingsManager::is_absolute_save_path(directory) ? get_default_directory() : directory;
 }
 
-// Given only a file name, the dialog opens in the process working directory (the install directory when packaged).
-QString SaveService::suggest_path(const QString &filename) const {
-    const auto directory = get_default_directory();
-    std::error_code error;
-    std::filesystem::create_directories(std::filesystem::path(directory.toStdWString()), error);
-    if (error) {
-        log_warning(T("无法创建保存目录: {directory} ({e})", {{"directory", directory}, {"e", QString::fromLocal8Bit(error.message())}}), "Save");
-        return filename;
-    }
-    return QDir(directory).filePath(filename);
+QString SaveService::suggest_path(const QString &filename, save_locations::Kind kind) const {
+    return QDir(save_locations::dialog_folder(config_manager, kind)).filePath(filename);
 }
 QString SaveService::normalize_format(QString format) {
     if (format.isEmpty()) format = "PNG";
@@ -127,6 +142,15 @@ QString SaveService::normalize_format(QString format) {
     while (format.startsWith('.')) format.remove(0, 1);
     format = format.toUpper();
     return format == "JPEG" ? "JPG" : format;
+}
+QString SaveService::format_from_save_path(const QString &file_path, const QString &selected_filter) {
+    const auto ext = QFileInfo(file_path).suffix();
+    if (!ext.isEmpty()) return ext.toUpper();
+    // The first extension of the filter, e.g. "JPEG (*.jpg *.jpeg)" -> "jpg".
+    static const QRegularExpression pattern(R"(\*\.(\w+))");
+    const auto match = pattern.match(selected_filter);
+    if (match.hasMatch()) return match.captured(1).toUpper();
+    return "PNG";
 }
 QString SaveService::format_for_size(QString format, int width, int height, const SaveOptions &options) {
     format = normalize_format(format);
@@ -404,10 +428,10 @@ std::optional<QString> SaveService::save_beside(const QImage &image, const QStri
     return save_reserved_image(image, target, {}, options) ? std::optional<QString>(target) : std::nullopt;
 }
 
-void SaveService::save_original_beside(const QImage &original, const QString &saved_path) const {
-    if (original.isNull() || saved_path.isEmpty() || !config_manager.get_screenshot_save_original_enabled()) return;
+void SaveService::save_original_beside(const QImage &original, const QString &saved_path, const DirectSave &how) const {
+    if (original.isNull() || saved_path.isEmpty() || !how.original) return;
     const auto suffix = file_names::load(config_manager).at(file_names::OriginalSuffix);
-    const auto save = [original, saved_path, suffix, options = options()] { save_beside(original, saved_path, suffix, options); };
+    const auto save = [original, saved_path, suffix, options = how.options] { save_beside(original, saved_path, suffix, options); };
     try {
         background_tasks::start_thread(save, "SaveOriginal");
     } catch (const std::runtime_error &) {

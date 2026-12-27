@@ -4,6 +4,7 @@
 #include "pin/pin_border_overlay.h"
 #include "pin/pin_canvas.h"
 #include "pin/pin_canvas_view.h"
+#include "pin/pin_selection.h"
 #include "pin/pin_toolbar.h"
 #include "pin/pin_window.h"
 #include <algorithm>
@@ -63,16 +64,18 @@ void PinImageTransform::apply_to_window(PinWindow *pin_window) const {
     if (pin_window->toolbar && pin_window->toolbar->isVisible()) pin_window->toolbar->sync_with_pin_window();
     refresh_border(pin_window);
     pin_window->update();
+    emit pin_window->changed();
     log_debug(T("变换已应用: rotation={rotation}, flip_h={flip_h}, flip_v={flip_v}", {{"rotation", rotation_}, {"flip_h", flip_h_}, {"flip_v", flip_v_}}),
               "ImageTransform");
 }
 
 void PinImageTransform::refresh_border(PinWindow *pin_window) const {
-    const bool locked = pin_window->locked();
+    const bool locked = pin_window->locked(), selected = PinSelection::instance().contains(pin_window);
     const auto color = pin_window->frame_color();
-    if (pin_window->border_enabled || locked) {
+    if (pin_window->border_enabled || locked || selected) {
         if (!pin_window->border_overlay) pin_window->border_overlay = new PinBorderOverlay(pin_window, pin_window->corner, color);
         else pin_window->border_overlay->set_border_color(color);
+        pin_window->border_overlay->set_checked(selected);
         pin_window->border_overlay->setGeometry(0, 0, pin_window->width(), pin_window->height());
         pin_window->border_overlay->show();
         pin_window->border_overlay->raise();

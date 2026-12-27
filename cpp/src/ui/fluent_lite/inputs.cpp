@@ -2,10 +2,13 @@
 #include "core/ui_scale.h"
 #include "ui/fluent_lite/text_context_menu.h"
 #include "ui/fluent_lite/theme.h"
+#include <QApplication>
 #include <QContextMenuEvent>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QPointer>
 #include <QPolygonF>
+#include <QScrollArea>
 #include <QStyleOptionComboBox>
 #include <QStylePainter>
 
@@ -119,9 +122,46 @@ ControlBox input_box(const QWidget *widget, QStyle::State state, bool focus_rule
     const QColor fill = css_color(state & QStyle::State_MouseOver ? t.control_hover : t.control);
     return {fill, css_color(t.control_border), css_color(t.control_border_bottom)};
 }
+
+class WheelToScrollArea : public QObject {
+public:
+    using QObject::QObject;
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        if (event->type() != QEvent::Wheel) return false;
+        const auto *parent = static_cast<QWidget *>(watched)->parentWidget();
+        while (parent && !parent->isWindow() && !qobject_cast<const QAbstractScrollArea *>(parent)) parent = parent->parentWidget();
+        if (!qobject_cast<const QAbstractScrollArea *>(parent)) return false;
+        // Left unaccepted, so Qt offers it to the parents in turn: a list that has nothing to scroll passes it on to its page.
+        event->ignore();
+        return true;
+    }
+};
+}
+
+bool enter_in_number_box(const QWidget *scope, const QKeyEvent *event) {
+    if ((event->key() != Qt::Key_Return && event->key() != Qt::Key_Enter) || (event->modifiers() & ~Qt::KeypadModifier)) return false;
+    auto *box = qobject_cast<QAbstractSpinBox *>(QApplication::focusWidget());
+    if (!box || !scope->isAncestorOf(box)) return false;
+    // The chain is a ring that starts at the window.
+    for (auto *next = box->nextInFocusChain(); next && !next->isWindow(); next = next->nextInFocusChain()) {
+        if (!qobject_cast<QAbstractSpinBox *>(next) || !scope->isAncestorOf(next) || !next->isVisible() || !next->isEnabled()) continue;
+        next->setFocus(Qt::TabFocusReason);
+        for (auto *parent = next->parentWidget(); parent; parent = parent->parentWidget())
+            if (auto *area = qobject_cast<QScrollArea *>(parent)) area->ensureWidgetVisible(next);
+        break;
+    }
+    return true;
+}
+
+void leave_wheel_to_scroll_area(QWidget *control) {
+    // WheelFocus is StrongFocus plus the wheel.
+    control->setFocusPolicy(static_cast<Qt::FocusPolicy>(control->focusPolicy() & Qt::StrongFocus));
+    control->installEventFilter(new WheelToScrollArea(control));
 }
 
 ComboBox::ComboBox(QWidget *parent) : QComboBox(parent) {
+    leave_wheel_to_scroll_area(this);
     _apply_theme();
     connect(get_ui_theme(), &UIThemeManager::theme_changed, this, [this] { _apply_theme(); });
 }
@@ -279,6 +319,7 @@ void LineEdit::contextMenuEvent(QContextMenuEvent *event) { show_text_context_me
 void TextEdit::contextMenuEvent(QContextMenuEvent *event) { show_text_context_menu(this, event->globalPos()); }
 
 SpinBox::SpinBox(QWidget *parent) : QSpinBox(parent) {
+    leave_wheel_to_scroll_area(this);
     _apply_theme();
     connect(get_ui_theme(), &UIThemeManager::theme_changed, this, [this] { _apply_theme(); });
     // Centred like the combo boxes: the value is much narrower than the box.
@@ -291,6 +332,7 @@ void SpinBox::_apply_theme() { apply_style_sheet(this, input_qss(this)); }
 ValueSlider::ValueSlider(QWidget *parent) : QWidget(parent), slider_(new QSlider(Qt::Horizontal, this)), value_label_(new QLabel(this)) {
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
+    leave_wheel_to_scroll_area(slider_);
     layout->addWidget(slider_, 1);
     layout->addWidget(value_label_);
     value_label_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -335,6 +377,7 @@ void ValueSlider::_apply_theme() {
 }
 
 DoubleSpinBox::DoubleSpinBox(QWidget *parent) : QDoubleSpinBox(parent) {
+    leave_wheel_to_scroll_area(this);
     _apply_theme();
     connect(get_ui_theme(), &UIThemeManager::theme_changed, this, [this] { _apply_theme(); });
     setAlignment(Qt::AlignCenter);

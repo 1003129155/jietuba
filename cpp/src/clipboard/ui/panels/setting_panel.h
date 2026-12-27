@@ -24,6 +24,7 @@ struct SettingPanelOptions {
     QVariantList opacity_options;
     int display_lines = 1;
     QString image_size = "small";
+    QString preview_size = "small";
     bool close_after_paste = true;
     bool close_on_click_outside = true;
     bool no_activate = false;
@@ -33,6 +34,7 @@ struct SettingPanelOptions {
     std::function<void(int)> on_set_opacity;
     std::function<void(int)> on_set_display_lines;
     std::function<void(const QString &)> on_set_image_size;
+    std::function<void(const QString &)> on_set_preview_size;
     std::function<void(bool)> on_toggle_close_after_paste;
     std::function<void(bool)> on_toggle_close_on_click_outside;
     std::function<void(bool)> on_toggle_no_activate;
@@ -115,6 +117,7 @@ public:
     QLabel *opacity_value = nullptr;
     QButtonGroup *lines_group = nullptr;
     QButtonGroup *image_group = nullptr;
+    QButtonGroup *preview_group = nullptr;
     PanelSwitch *close_after_paste_switch = nullptr;
     PanelSwitch *close_on_click_outside_switch = nullptr;
     PanelSwitch *no_activate_switch = nullptr;

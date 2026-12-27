@@ -1,6 +1,11 @@
 #include "ui/hotkey_edit.h"
 #include "core/i18n.h"
 #include "core/ui_scale.h"
+#ifdef Q_OS_MACOS
+#include "core/input_hub.h"
+#include "core/mac_hotkeys.h"
+#include <QMouseEvent>
+#endif
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QKeySequence>
@@ -20,7 +25,24 @@ QStringList modifier_parts(Qt::KeyboardModifiers modifiers) {
     return parts;
 }
 
+// A letter, digit or punctuation key as global_hotkey names it.
+QString character_key_text(const QKeyEvent *event) {
+#ifdef Q_OS_MACOS
+    // The event carries what the key types: another character with Shift held, or a letter of another script.
+    if (event->nativeModifiers())
+        if (const int vk = mac::virtual_key(event->nativeVirtualKey())) return global_hotkey::format_hotkey(0, vk).value_or(QString());
+#endif
+    const QString text = QKeySequence(event->key()).toString(QKeySequence::PortableText);
+    return text.isEmpty() ? event->text().toUpper() : text;
+}
+
 bool is_modifier_key(int key) { return key == Qt::Key_Control || key == Qt::Key_Shift || key == Qt::Key_Alt || key == Qt::Key_Meta; }
+
+#ifdef Q_OS_MACOS
+constexpr const char *RESERVED_TIP = "macOS uses this shortcut. Turn it off in System Settings > Keyboard > Keyboard Shortcuts to use it here.";
+#else
+constexpr const char *RESERVED_TIP = "Reserved by Windows. No app can use it.";
+#endif
 }
 
 bool HotkeyEditHandler::owns_window(const QWidget *window) const { return line_edit_ && window == line_edit_->window(); }
@@ -84,9 +106,7 @@ void HotkeyLineEdit::capture_key(QKeyEvent *event) {
         } else if (Qt::Key_F1 <= key && key <= Qt::Key_F35) {
             key_text = QString("F%1").arg(key - Qt::Key_F1 + 1);
         } else {
-            QString text = QKeySequence(key).toString(QKeySequence::PortableText);
-            if (text.isEmpty()) text = event->text().toUpper();
-            key_text = text;
+            key_text = character_key_text(event);
         }
     }
 
@@ -134,6 +154,16 @@ void HotkeyLineEdit::focusInEvent(QFocusEvent *event) {
     }
 }
 
+#ifdef Q_OS_MACOS
+void HotkeyLineEdit::mousePressEvent(QMouseEvent *event) {
+    const bool back = event->button() == Qt::BackButton;
+    if (!hasFocus() || (!back && event->button() != Qt::ForwardButton)) return KeyChipLineEdit::mousePressEvent(event);
+    event->accept();
+    setText(back ? MOUSE_BUTTON_BACK : MOUSE_BUTTON_FORWARD);
+    ensure_input_permission();
+}
+
+#endif
 void HotkeyLineEdit::focusOutEvent(QFocusEvent *event) {
     release_capture();
     if (text().endsWith("+")) setText(before_prefix_);
@@ -244,7 +274,7 @@ void HotkeyEdit::render_status() {
     else if (*system_available_ && taken_over_)
         state = "ok", tip = tr_text("Another app uses this shortcut too. This app takes it over while running; clear it to give it back.");
     else if (*system_available_) state = "ok", tip = tr_text("Available");
-    else if (route_ == global_hotkey::Route::Reserved) state = "error", tip = tr_text("Reserved by Windows. No app can use it.");
+    else if (route_ == global_hotkey::Route::Reserved) state = "error", tip = tr_text(RESERVED_TIP);
     else if (route_ == global_hotkey::Route::Invalid) state = "error", tip = tr_text("This key can't be used as a global hotkey.");
     else state = "error", tip = tr_text("Already in use by another app.");
     status_icon->setState(state, tip);

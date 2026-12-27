@@ -11,10 +11,10 @@
 #include "canvas/undo.h"
 #include "settings/tool_settings.h"
 #include "tools/number.h"
-#include "ui/arrow_settings_panel.h"
-#include "ui/number_settings_panel.h"
-#include "ui/text_settings_panel.h"
-#include "ui/toolbar.h"
+#include "tools/arrow_settings_panel.h"
+#include "tools/number_settings_panel.h"
+#include "tools/text_settings_panel.h"
+#include "tools/toolbar.h"
 #include <QGraphicsScene>
 #include <QGraphicsTextItem>
 #include <algorithm>

@@ -7,12 +7,13 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use video_recorder::error::Failure;
-use video_recorder::options::Options;
+use video_recorder::audio;
+use video_recorder::options::{Microphone, Options};
 use video_recorder::recording;
 use video_recorder::session::{ControlState, Event, Statistics};
 
 use crate::panic::{guard, guard_with};
-use crate::text::{str_arg, write_text};
+use crate::text::{owned_text, str_arg, write_text};
 
 pub struct JbVideoRecorder {
     // run takes the options once; recording holds no lock, controls only write atomics.
@@ -22,6 +23,51 @@ pub struct JbVideoRecorder {
 
 /// Receives (event name, JSON data); returning false fails the recording as a callback error.
 pub type JbVideoEventCallback = Option<unsafe extern "C" fn(name: *const c_char, json: *const c_char, user: *mut c_void) -> bool>;
+
+/// Null for no microphone, an empty id for the system default.
+unsafe fn microphone_arg(id: *const c_char, name: *const c_char) -> Option<Microphone> {
+    str_arg(id).map(|id| if id.is_empty() {
+        Microphone::Default
+    } else {
+        Microphone::Device { id: id.to_owned(), name: str_arg(name).unwrap_or_default().to_owned() }
+    })
+}
+
+/// The connected microphones as [{"id", "name"}], freed with jb_microphones_free; null with the message on failure.
+#[no_mangle]
+pub unsafe extern "C" fn jb_microphones(error: *mut c_char, error_len: usize) -> *mut c_char {
+    guard(std::ptr::null_mut(), || match audio::microphones() {
+        Ok(found) => {
+            let list: Vec<_> = found.iter().map(|(id, name)| serde_json::json!({"id": id, "name": name})).collect();
+            owned_text(&serde_json::Value::Array(list).to_string())
+        }
+        Err(failure) => {
+            write_text(&failure.message, error, error_len);
+            std::ptr::null_mut()
+        }
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn jb_microphones_free(list: *mut c_char) {
+    guard((), || {
+        if !list.is_null() {
+            drop(CString::from_raw(list));
+        }
+    })
+}
+
+/// Opens a microphone once and closes it again; false with the error code. Windows asks the user for permission here.
+#[no_mangle]
+pub unsafe extern "C" fn jb_microphone_probe(id: *const c_char, name: *const c_char, code: *mut c_char, code_len: usize, message: *mut c_char,
+    message_len: usize) -> bool {
+    guard(false, || {
+        let Err(failure) = audio::probe(&microphone_arg(id, name).unwrap_or(Microphone::Default)) else { return true };
+        write_text(failure.code, code, code_len);
+        write_text(&failure.message, message, message_len);
+        false
+    })
+}
 
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
@@ -34,6 +80,10 @@ pub unsafe extern "C" fn jb_video_recorder_new(
     fps: u32,
     bitrate: u32,
     system_audio: bool,
+    system_gain: f32,
+    microphone: *const c_char,
+    microphone_name: *const c_char,
+    microphone_gain: f32,
     hardware: bool,
     cursor: bool,
     prefer_dxgi: bool,
@@ -49,6 +99,9 @@ pub unsafe extern "C" fn jb_video_recorder_new(
             fps,
             bitrate,
             audio: system_audio,
+            audio_gain: system_gain,
+            microphone: microphone_arg(microphone, microphone_name),
+            microphone_gain,
             hardware,
             cursor,
             prefer_dxgi,
@@ -197,6 +250,10 @@ fn event_json(event: Event) -> (&'static str, String) {
                 bitrate,
                 json_string(if audio { "system" } else { "none" })
             ),
+        ),
+        Event::Microphone { level, connected, lost_ms } => (
+            "microphone",
+            format!("{{\"level\":{level:.4},\"connected\":{connected},\"lost_ms\":{lost_ms}}}"),
         ),
         Event::Progress { statistics, queued_bytes, max_queued_bytes } => (
             "progress",

@@ -81,12 +81,15 @@ public:
     explicit DialogButtonRow(QWidget *parent = nullptr);
     // The first accepting button is drawn as the primary one and answers Enter.
     QPushButton *addButton(const QString &text, QDialogButtonBox::ButtonRole role);
+    // Puts widget at the left; the buttons then keep to the right at their own width, the primary one last.
+    void setLeading(QWidget *widget);
     QList<QAbstractButton *> buttons() const;
     QDialogButtonBox::ButtonRole buttonRole(QAbstractButton *button) const;
     QSize minimumSizeHint() const override;
 private:
     void relayout();
     QHBoxLayout *layout_;
+    QWidget *leading_ = nullptr;
     QList<std::pair<QPushButton *, QDialogButtonBox::ButtonRole>> buttons_;
 };
 }

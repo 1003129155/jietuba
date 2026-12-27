@@ -76,7 +76,8 @@ public:
     bool can_apply_tool_cursor() const;
 
     // "off", "window" or "element" (element adds the control under the pointer, found through MSAA, below windows).
-    void enable_smart_selection(const QString &mode);
+    // pictures: windows to find that are one picture, see WindowFinder.
+    void enable_smart_selection(const QString &mode, const std::vector<quintptr> &pictures = {});
     bool prepare_initial_selection();
     QRectF get_smart_selection_rect(const QPointF &scene_pos);
     // Late answers re-evaluate the hover under the cursor.
@@ -114,6 +115,9 @@ public:
     // Ends editing: focus-out lets the item settle its content (commit, discard
     // or undoable clear), then view-side state is cleared.
     void end_text_edit(QGraphicsTextItem *text_item);
+    // For toolbars and keys: text being typed is no step yet, so it is ended first and becomes the step undone.
+    void undo();
+    void redo();
     void export_and_close();
 
     CanvasScene *canvas_scene = nullptr;
@@ -216,6 +220,7 @@ private:
     MagnifierOverlay *get_magnifier_overlay() const;
     void connect_text_geometry_updates(QGraphicsTextItem *item);
     void disconnect_text_geometry_updates(QGraphicsTextItem *item);
+    void end_open_text_edit();
     void finalize_text_edit_state(QGraphicsTextItem *text_item);
 
     std::optional<DoubleClickCandidate> double_click_candidate_;
@@ -223,6 +228,8 @@ private:
     // While the mouse is over the view: a move turns it on, leaving turns it off.
     bool watching_modifier_keys_ = false;
     int smart_selection_level_ = 0;
+    // Trackpad scroll not yet worth a level.
+    int level_scroll_ = 0;
     std::optional<SmartRect> smart_selection_level_anchor_;
     std::optional<QPoint> initial_selection_point_;
     std::unique_ptr<SmartSelectionAnimator> smart_selection_anim_;

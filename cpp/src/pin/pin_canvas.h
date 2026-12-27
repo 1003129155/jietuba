@@ -13,6 +13,7 @@ namespace jietuba {
 class CanvasScene;
 class CanvasView;
 class CommandUndoStack;
+struct ItemRecord;
 class PinToolbar;
 class PinWindow;
 class ToolController;
@@ -26,6 +27,8 @@ public:
     // Takes over the capture's vector annotations, moved by -selection_offset;
     // number_next syncs the number counter (nullopt: no numbers to sync).
     void initialize_from_items(const QList<QGraphicsItem *> &drawing_items, const QPoint &selection_offset, std::optional<int> number_next = std::nullopt);
+    // The annotations a pin had when it was written down, and its number counter; each can be undone.
+    void restore_items(const QList<ItemRecord> &records, int number_next);
     // Draws the scene into target_rect (window coordinates).
     void render_to_painter(QPainter *painter, const QRectF &target_rect);
     // Enters editing; the only criterion is whether this scene registered the tool.

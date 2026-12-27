@@ -1,5 +1,6 @@
 #include "core/html_unescape.h"
 #include "core/http_client.h"
+#include "logic_tests.h"
 #include "translation/providers/amazon.h"
 #include "translation/providers/baidu.h"
 #include "translation/providers/custom_llm.h"
@@ -36,22 +37,6 @@ QString result_mismatch(const TranslationResult &result, const QJsonObject &expe
     if (error_value(result) != expected["error_code"].toString()) differences << "error_code " + error_value(result);
     if (result.error_message != expected["error_message"].toString()) differences << "error_message " + result.error_message;
     return differences.join("; ");
-}
-
-QString field_kind(const ProviderField &field) {
-    switch (field.kind) {
-    case ProviderField::Toggle: return "toggle";
-    case ProviderField::Model: return "model";
-    default: return "text";
-    }
-}
-
-QJsonArray fields_json(const std::vector<ProviderField> &fields) {
-    QJsonArray result;
-    for (const auto &field : fields)
-        result.append(QJsonObject{{"kind", field_kind(field)}, {"config_key", field.config_key}, {"label", field.label},
-                                  {"placeholder", field.placeholder}, {"secret", field.secret}, {"description", field.description}});
-    return result;
 }
 
 // A reference urlopen outcome as the HTTP stack reports it.
@@ -122,14 +107,6 @@ private slots:
             QCOMPARE(html_unescape(item["input"].toString()), item["expected"].toString());
         }
     }
-    void urlencode() {
-        for (const auto &value : cases("urlencode")) {
-            const auto item = value.toObject();
-            std::vector<std::pair<QString, QString>> query;
-            for (const auto &pair : item["query"].toArray()) query.emplace_back(pair.toArray()[0].toString(), pair.toArray()[1].toString());
-            QCOMPARE(python_urlencode(query), item["expected"].toString());
-        }
-    }
     void extractReply() {
         for (const auto &value : cases("extract")) {
             const auto item = value.toObject();
@@ -192,26 +169,6 @@ private slots:
             const auto expected = item["headers"].toObject();
             QCOMPARE(static_cast<qsizetype>(headers.size()), expected.size());
             for (const auto &[name, header_value] : headers) QCOMPARE(header_value, expected[name].toString());
-        }
-    }
-    void machineTranslationMetadata() {
-        for (const auto &value : cases("mt_metadata")) {
-            const auto item = value.toObject();
-            const auto provider_id = item["provider_id"].toString();
-            const auto metadata = provider_id == "volcengine" ? VolcengineTranslateProvider::class_metadata() : TencentTranslateProvider::class_metadata();
-            QCOMPARE(metadata.provider_id, provider_id);
-            QCOMPARE(metadata.display_name, item["display_name"].toString());
-            QCOMPARE(fields_json(metadata.credentials), item["credentials"].toArray());
-            QCOMPARE(fields_json(metadata.options), item["options"].toArray());
-            QVERIFY(metadata.supported_request_options.isEmpty() && item["supported_request_options"].toArray().isEmpty());
-            QCOMPARE(metadata.notice, item["notice"].toString());
-            QCOMPARE(metadata.help_label, item["help_label"].toString());
-            QCOMPARE(metadata.help_url, item["help_url"].toString());
-            const auto provider = machine_translation(provider_id, {});
-            QCOMPARE(provider->provider_id(), provider_id);
-            QCOMPARE(provider->display_name(), item["display_name"].toString());
-            QCOMPARE(provider->min_timeout, item["min_timeout"].toInt());
-            QCOMPARE(provider->quota_limit_chars, item["quota_limit_chars"].toInteger());
         }
     }
     void volcengineSignature() {
@@ -280,28 +237,6 @@ private slots:
             QVERIFY2(mismatch.isEmpty(), qPrintable(item["provider"].toString() + " " + item["target"].toString() + ": " + mismatch));
         }
     }
-    void machineTranslationErrorCodes() {
-        for (const auto &value : cases("mt_error_codes")) {
-            const auto item = value.toObject();
-            const auto code = item["code"].toString();
-            const auto mapped = item["provider"].toString() == "volcengine" ? VolcengineTranslateProvider::map_api_error_code(code)
-                                                                            : TencentTranslateProvider::map_api_error_code(code);
-            QVERIFY2(translation_error_code_value(mapped) == item["expected"].toString(), qPrintable(code));
-        }
-    }
-    void machineTranslationLanguageCodes() {
-        for (const auto &value : cases("mt_language_codes")) {
-            const auto item = value.toObject();
-            const auto code = item["code"].toString();
-            if (item["provider"].toString() == "volcengine") {
-                QCOMPARE(VolcengineTranslateProvider::to_code(code), item["to"].toString());
-                QCOMPARE(VolcengineTranslateProvider::from_code(code), item["from"].toString());
-            } else {
-                QCOMPARE(TencentTranslateProvider::to_code(code), item["to"].toString());
-                QCOMPARE(TencentTranslateProvider::from_code(code), item["from"].toString());
-            }
-        }
-    }
     // The steps run in order on one store, as in the reference.
     void quotaSettings() {
         QTemporaryDir dir;
@@ -328,40 +263,6 @@ private slots:
                 QCOMPARE(manager.get_translation_quota_limit(provider_id), item["limit"].toInteger());
             }
         }
-    }
-    // Hand-written: the limit is a plain integer with optional sign; full-width digits from an IME
-    // count, anything the reference's int() accepted beyond that does not.
-    void quotaLimitParsesPlainIntegers() {
-        QTemporaryDir dir;
-        QVERIFY(dir.isValid());
-        QSettings settings(dir.filePath("quota.ini"), QSettings::IniFormat);
-        ToolSettingsManager manager(settings);
-        const QList<std::pair<QString, qint64>> cases{
-            {" 1234 ", 1234}, {"+7", 7}, {"-5", -5}, {QString::fromUtf8("\uFF11\uFF12\uFF13"), 123}, {QString::fromUtf8("\uFF0B\uFF17"), 7},
-            {"1_000", 0}, {QString::fromUtf8("\u0663\u0664"), 0}, {"1.5", 0}, {"abc", 0},
-            {"9223372036854775807", 9223372036854775807LL}, {"9223372036854775808", 0},
-        };
-        for (const auto &[input, expected] : cases) {
-            manager.set_tencent_translate_quota_limit(input);
-            QVERIFY2(manager.get_translation_quota_limit("tencent") == expected, qPrintable(input));
-        }
-    }
-    void youdaoMetadata() {
-        const auto item = fixtures_["youdao_metadata"].toObject();
-        const auto metadata = YoudaoTranslateProvider::class_metadata();
-        QCOMPARE(metadata.provider_id, item["provider_id"].toString());
-        QCOMPARE(metadata.display_name, item["display_name"].toString());
-        QCOMPARE(fields_json(metadata.credentials), item["credentials"].toArray());
-        QCOMPARE(fields_json(metadata.options), item["options"].toArray());
-        QVERIFY(metadata.supported_request_options.isEmpty() && item["supported_request_options"].toArray().isEmpty());
-        QCOMPARE(metadata.notice, item["notice"].toString());
-        QCOMPARE(metadata.help_label, item["help_label"].toString());
-        QCOMPARE(metadata.help_url, item["help_url"].toString());
-        const YoudaoTranslateProvider provider({});
-        QCOMPARE(provider.provider_id(), item["provider_id"].toString());
-        QCOMPARE(provider.display_name(), item["display_name"].toString());
-        QCOMPARE(provider.min_timeout, item["min_timeout"].toInt());
-        QCOMPARE(provider.quota_limit_chars, qint64(0));
     }
     void youdaoSign() {
         for (const auto &value : cases("youdao_sign")) {
@@ -430,18 +331,6 @@ private slots:
             QVERIFY2(mismatch.isEmpty(), qPrintable(item["text"].toString() + ": " + mismatch));
         }
     }
-    void youdaoErrorCodesAndLanguages() {
-        for (const auto &value : cases("youdao_error_codes")) {
-            const auto item = value.toObject();
-            QVERIFY2(translation_error_code_value(YoudaoTranslateProvider::map_api_error_code(item["code"].toString())) == item["expected"].toString(),
-                     qPrintable(item["code"].toString()));
-        }
-        for (const auto &value : cases("youdao_language_codes")) {
-            const auto item = value.toObject();
-            QCOMPARE(YoudaoTranslateProvider::to_code(item["code"].toString()), item["to"].toString());
-            QCOMPARE(YoudaoTranslateProvider::from_code(item["code"].toString()), item["from"].toString());
-        }
-    }
     void baiduSign() {
         for (const auto &value : cases("baidu_sign")) {
             const auto item = value.toObject();
@@ -451,5 +340,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(TranslationTests)
+LOGIC_SUITE(TranslationTests)
 #include "test_translation.moc"

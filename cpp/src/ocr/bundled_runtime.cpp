@@ -4,10 +4,13 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QSaveFile>
+#ifdef Q_OS_WIN
 #include <windows.h>
+#endif
 
 namespace jietuba::bundled_runtime {
 QByteArrayView data() {
+#ifdef Q_OS_WIN
     static const QByteArrayView view = [] {
         HRSRC resource = FindResourceW(nullptr, L"ORT_RUNTIME", RT_RCDATA);
         HGLOBAL loaded = resource ? LoadResource(nullptr, resource) : nullptr;
@@ -16,6 +19,9 @@ QByteArrayView data() {
         return bytes && size ? QByteArrayView(static_cast<const char *>(bytes), static_cast<qsizetype>(size)) : QByteArrayView();
     }();
     return view;
+#else
+    return {};
+#endif
 }
 
 SeedResult seed(QByteArrayView bytes, const QString &path, QString *error) {
@@ -50,6 +56,6 @@ SeedResult seed_with_fallback(QByteArrayView bytes, const QString &primary, cons
 }
 
 SeedResult seed_embedded(QString *written, QString *error) {
-    return seed_with_fallback(data(), QDir(ppocr_models::models_root()).filePath("onnxruntime.dll"), ppocr_models::fallback_runtime_path(), written, error);
+    return seed_with_fallback(data(), QDir(ppocr_models::models_root()).filePath(ppocr_models::RUNTIME_FILE), ppocr_models::fallback_runtime_path(), written, error);
 }
 }

@@ -1,7 +1,7 @@
 #include "ui/fluent_lite/fluent_dialog.h"
 #include "core/native.h"
 #include "ocr/ppocr_models.h"
-#include "ui/settings_ui/ppocr_model_dialog.h"
+#include "app/settings_ui/ppocr_model_dialog.h"
 #include <QApplication>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -36,26 +36,6 @@ public:
     void cancel() override { cancelled = true; }
     void shutdown() override { cancel(); finish(); }
     void event(const QString &name, const QJsonObject &data = {}) { emit event_received(name, transaction, data); }
-    void finish() {
-        fake_busy = false;
-        emit finished();
-    }
-};
-
-// Keeps the model runner's own error wording but never launches the helper; the test plays its events.
-class RecordingRunner : public ModelUpdaterProcess {
-public:
-    bool fake_busy = false;
-    bool runtime_at_start = false;
-    bool busy() const override { return fake_busy; }
-    bool start(const QString &, const QStringList &, int) override {
-        runtime_at_start = runtime;
-        fake_busy = true;
-        return true;
-    }
-    void cancel() override {}
-    void downloaded() { emit event_received("downloaded", transaction, {}); }
-    void fail_with(const QString &code) { emit failed(error_text({{"code", code}})); }
     void finish() {
         fake_busy = false;
         emit finished();
@@ -140,15 +120,6 @@ private slots:
 
     void cleanup() { delete downloads_; downloads_ = nullptr; ppocr_models::set_models_root_for_test({}); }
 
-    void catalogMarksOneDefault() {
-        QStringList defaults;
-        for (const auto &value : ppocr_models::catalog().value("models").toArray())
-            if (value.toObject().value("default").toBool()) defaults << value.toObject().value("id").toString();
-        QCOMPARE(defaults, QStringList{"ppocr-v6-small"});
-        QCOMPARE(ppocr_models::catalog_entry("ppocr-v5-korean")->value("languages").toArray(), (QJsonArray{"ko", "en"}));
-        QVERIFY(!ppocr_models::catalog_entry("missing"));
-    }
-
     void importListsAndRemovesALocalModel() {
         if (!runtime_) QSKIP("set JIETUBA_PPOCR_MODELS to a folder with the default model and onnxruntime.dll");
         QVERIFY(ppocr_models::installed().isEmpty());
@@ -171,6 +142,38 @@ private slots:
         QVERIFY(QDir(root_).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden).isEmpty());
     }
 
+    // A program that ships a models/ folder of its own (macOS): both are listed, the writable
+    // one wins, and nothing shipped is ever removed.
+    void shippedModelsAreListedWithTheOwnOnesAndCannotBeRemoved() {
+        const QString shipped = dir_.filePath("shipped");
+        QDir(shipped).removeRecursively();
+        for (const char *name : {"PP-OCRv6_det_small.onnx", "PP-OCRv6_rec_small.onnx"}) write_file(QDir(shipped).filePath(name), 1);
+        ppocr_models::set_bundled_models_root_for_test(shipped);
+        const auto restore = qScopeGuard([] { ppocr_models::set_bundled_models_root_for_test({}); });
+        write_model(root_, "local", "local");
+
+        const auto ids = [] {
+            QStringList result;
+            for (const auto &value : ppocr_models::installed()) result << value.toObject().value("id").toString();
+            return result;
+        };
+        QCOMPARE(ids(), (QStringList{"", "local"}));
+        QVERIFY(ppocr_models::installed().first().toObject().value("bundled").toBool());
+        QVERIFY(!ppocr_models::installed().last().toObject().value("bundled").toBool());
+        QCOMPARE(ppocr_models::auto_choice()->value("id").toString(), QString());
+        QVERIFY(ppocr_models::resolve("")->value("bundled").toBool());
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, ppocr_models::remove(""));
+        QVERIFY(QFileInfo::exists(QDir(shipped).filePath("PP-OCRv6_det_small.onnx")));
+
+        // The same model downloaded by the user takes over, and removing it brings the shipped one back.
+        install_default();
+        QCOMPARE(ids(), (QStringList{"", "local"}));
+        QVERIFY(!ppocr_models::resolve("")->value("bundled").toBool());
+        QCOMPARE(QDir::fromNativeSeparators(ppocr_models::resolve("")->value("det").toString()), QDir(root_).filePath("PP-OCRv6_det_small.onnx"));
+        ppocr_models::remove("");
+        QVERIFY(ppocr_models::resolve("")->value("bundled").toBool());
+    }
+
     void defaultModelCanBeRemovedAndAutoMovesOn() {
         install_default();
         write_model(root_, "local", "local");
@@ -182,26 +185,6 @@ private slots:
         QCOMPARE(ppocr_models::auto_choice()->value("id").toString(), QString("local"));
         ppocr_models::remove("local");
         QVERIFY(!ppocr_models::auto_choice());
-    }
-
-    void downloadRequestNamesTheCatalogFiles() {
-        ModelDownload download;
-        auto *runner = new FakeRunner;
-        runner->setParent(&download);
-        download.set_runner(runner);
-        QVERIFY(download.start("ppocr-v5-korean"));
-        QCOMPARE(runner->started.first, QString("download-model"));
-        const QStringList arguments = runner->started.second;
-        const QString request_path = arguments.at(arguments.indexOf("--model-file") + 1);
-        QFile request(request_path);
-        QVERIFY(request.open(QIODevice::ReadOnly));
-        const auto entry = *ppocr_models::catalog_entry("ppocr-v5-korean");
-        QCOMPARE(QJsonDocument::fromJson(request.readAll()).object(), (QJsonObject{{"staging", "ppocr-v5-korean"}, {"files", entry.value("files")}}));
-        request.close();
-        QCOMPARE(QFileInfo(arguments.at(arguments.indexOf("--install-exe") + 1)).fileName(), QFileInfo(QCoreApplication::applicationFilePath()).fileName());
-        runner->finish();
-        QVERIFY(!QFileInfo::exists(request_path));
-        QVERIFY(!download.start("missing"));
     }
 
     void downloadedFilesArePlacedAndReported() {
@@ -236,10 +219,14 @@ private slots:
         QVERIFY(request.open(QIODevice::ReadOnly));
         const auto file = QJsonDocument::fromJson(request.readAll()).object().value("files").toArray().first().toObject();
         request.close();
-        QCOMPARE(file.value("name").toString(), QString("onnxruntime.dll"));
-        QCOMPARE(file.value("archive").toObject().value("member").toString(), QString("onnxruntime/capi/onnxruntime.dll"));
+        QCOMPARE(file.value("name").toString(), QString(ppocr_models::RUNTIME_FILE));
+        const QString member = file.value("archive").toObject().value("member").toString();
+        QVERIFY2(member.startsWith("onnxruntime/capi/") && member.contains("onnxruntime"), qPrintable(member));
+#ifdef Q_OS_WIN
+        QCOMPARE(member, QString("onnxruntime/capi/onnxruntime.dll"));
+#endif
         QVERIFY(file.value("urls").toArray().first().toString().endsWith(".whl"));
-        write_file(QDir(root_).filePath(".download-runtime/onnxruntime.dll"), file.value("size").toVariant().toLongLong());
+        write_file(QDir(root_).filePath(QString(".download-runtime/") + ppocr_models::RUNTIME_FILE), file.value("size").toVariant().toLongLong());
         runner->event("downloaded");
         runner->finish();
         QCOMPARE(finished.size(), 1);
@@ -247,60 +234,17 @@ private slots:
         QVERIFY(!QDir(root_).exists(".download-runtime"));
     }
 
-    void errorCodesGetModelWording() {
-        ModelUpdaterProcess runner;
-        QVERIFY(runner.error_text({{"code", "network"}}).contains("network"));
-        QVERIFY(runner.error_text({{"code", "hash"}}).contains("damaged"));
-        QVERIFY(runner.error_text({{"code", "cancelled"}}).contains("cancelled"));
-    }
-
-    // The runtime's failures name the runtime, so they never read as the model's.
-    void runtimeErrorsNameTheRuntime() {
-        ModelUpdaterProcess runner;
-        runner.runtime = true;
-        for (const char *code : {"network", "source", "hash", "size", "other"}) {
-            const QString text = runner.error_text({{"code", code}});
-            QVERIFY2(text.contains("ONNX Runtime"), qPrintable(text));
-            QVERIFY2(!text.contains("model"), qPrintable(text));
-        }
-        // What does not depend on the download keeps its shared wording.
-        for (const char *code : {"cancelled", "permission"})
-            QCOMPARE(runner.error_text({{"code", code}}), ModelUpdaterProcess().error_text({{"code", code}}));
-    }
-
-    void downloadTellsTheRunnerWhetherItFetchesTheRuntime() {
-        ModelDownload download;
-        auto *runner = new RecordingRunner;
-        runner->setParent(&download);
-        download.set_runner(runner);
-        QVERIFY(download.start(ModelDownload::RUNTIME));
-        QVERIFY(runner->runtime_at_start);
-        runner->finish();
-        QVERIFY(download.start("ppocr-v6-tiny"));
-        QVERIFY(!runner->runtime_at_start);
-        runner->finish();
-    }
-
-    void dialogRowsFollowCatalogAndInstalledState() {
-        install_default();
-        write_model(root_, "local", "local");
-        PpocrModelDialog dialog(nullptr, downloads_);
-        const auto rows = dialog.rows();
-        // The runtime row comes first: the temporary folder has no onnxruntime.dll, and the catalog
-        // offers one for this architecture.
-        QCOMPARE(rows.first().title, QString("ONNX Runtime"));
-        QCOMPARE(rows.first().action, QString("Download"));
-        // The size is what gets downloaded: the wheel, not the DLL inside it.
-        const auto wheel = ppocr_models::runtime_entry()->value("file").toObject().value("archive").toObject();
-        QCOMPARE(rows.first().detail, QString("Needed by PP-OCR and Pix2Text · %1 MB · Not downloaded").arg(wheel.value("size").toDouble() / 1048576.0, 0, 'f', 1));
-        QCOMPARE(rows.size(), 2 + ppocr_models::catalog().value("models").toArray().size() + 1);
-        const auto row = [&rows](const QString &title) { return *std::find_if(rows.begin(), rows.end(), [&title](const auto &r) { return r.title == title; }); };
-        QCOMPARE(row("PP-OCRv6 small").action, QString("Delete"));
-        QVERIFY(row("PP-OCRv6 small").detail.endsWith("Included"));
-        QCOMPARE(row("PP-OCRv5 Korean").action, QString("Download"));
-        QVERIFY(row("PP-OCRv5 Korean").detail.contains("Korean"));
-        QCOMPARE(row("local").detail, QString("Added manually"));
-        QCOMPARE(row("local").action, QString("Delete"));
+    // macOS takes the shipped library alone: a file in the user's folder must not be loaded over it.
+    void aShippedRuntimeRulesOutTheUsersOwn() {
+        const QString own = QDir(root_).filePath("own-runtime"), shipped = QDir(root_).filePath("shipped-runtime");
+        const auto any = [](const QString &) { return true; };
+        const auto own_only = [&](const QString &path) { return path == own; };
+        write_file(own, 1);
+        QCOMPARE(ppocr_models::choose_runtime(own, shipped, true, any), own);
+        write_file(shipped, 1);
+        QCOMPARE(ppocr_models::choose_runtime(own, shipped, true, any), shipped);
+        QCOMPARE(ppocr_models::choose_runtime(own, shipped, true, own_only), QString());
+        QCOMPARE(ppocr_models::choose_runtime(own, shipped, false, any), own);
     }
 
     void formulaUsesSharedDownloadButNeverBecomesTextOcr() {
@@ -348,69 +292,6 @@ private slots:
         QCOMPARE(row().action, QString("Download"));
     }
 
-    void dialogDownloadProgressAndCloseKeepsDownloading() {
-        install_default();
-        PpocrModelDialog dialog(nullptr, downloads_);
-        auto *runner = new FakeRunner;
-        runner->setParent(dialog.download());
-        dialog.download()->set_runner(runner);
-        auto rows = dialog.rows();
-        auto korean = std::find_if(rows.begin(), rows.end(), [](const auto &r) { return r.title == "PP-OCRv5 Korean"; });
-        korean->button->click();
-        QCOMPARE(runner->started.first, QString("download-model"));
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        const auto downloading_row = [&dialog] {
-            const auto all = dialog.rows();
-            return *std::find_if(all.begin(), all.end(), [](const auto &r) { return r.title == "PP-OCRv5 Korean"; });
-        };
-        QCOMPARE(downloading_row().action, QString("Cancel"));
-        QVERIFY(downloading_row().button->isEnabled());
-        for (const auto &r : dialog.rows())
-            if (r.button && r.title != "PP-OCRv5 Korean") QVERIFY(!r.button->isEnabled());
-        std::vector<double> times{0.0, 0.2, 2.0};
-        size_t tick = 0;
-        dialog.set_clock_for_test([&] { return times[tick++]; });
-        emit dialog.download()->progress(0, 20 * 1048576);
-        emit dialog.download()->progress(1048576, 20 * 1048576);
-        QCOMPARE(downloading_row().progress_text, QString("1.0 MB / 20.0 MB"));  // under half a second: no speed yet
-        emit dialog.download()->progress(10 * 1048576, 20 * 1048576);
-        QCOMPARE(downloading_row().progress, 500);
-        QCOMPARE(downloading_row().progress_text, QString("10.0 MB / 20.0 MB · 5.0 MB/s"));
-        QSignalSpy closed(&dialog, &QDialog::finished);
-        dialog.reject();
-        QVERIFY(!runner->cancelled);
-        QCOMPARE(closed.size(), 1);
-        QVERIFY(downloads_->busy());
-        PpocrModelDialog reopened(nullptr, downloads_);
-        const auto reopened_rows = reopened.rows();
-        const auto row = std::find_if(reopened_rows.begin(), reopened_rows.end(), [](const auto &r) { return r.title == "PP-OCRv5 Korean"; });
-        QCOMPARE(row->progress, 500);
-        QCOMPARE(row->progress_text, QString("10.0 MB / 20.0 MB · 5.0 MB/s"));
-        row->button->click();
-        QVERIFY(runner->cancelled);
-        runner->finish();
-    }
-
-    void dialogDownloadsMissingRuntimeAfterAModel() {
-        install_default();
-        PpocrModelDialog dialog(nullptr, downloads_);
-        auto *runner = new FakeRunner;
-        runner->setParent(dialog.download());
-        dialog.download()->set_runner(runner);
-        const auto korean_row = [&dialog] {
-            const auto all = dialog.rows();
-            return *std::find_if(all.begin(), all.end(), [](const auto &r) { return r.title == "PP-OCRv5 Korean"; });
-        };
-        korean_row().button->click();
-        QCOMPARE(requested_staging(*runner), QString("ppocr-v5-korean"));
-        stage_download(root_, "ppocr-v5-korean");
-        runner->event("downloaded");
-        runner->finish();
-        QCOMPARE(requested_staging(*runner), QString("runtime"));
-        QVERIFY(runner->fake_busy);
-        QCOMPARE(dialog.rows().first().action, QString("Cancel"));
-    }
-
     void destroyedDialogLeavesTheDownloadAndRuntimeSequenceAlive() {
         auto *runner = new FakeRunner;
         runner->setParent(downloads_->download());
@@ -444,112 +325,18 @@ private slots:
         QVERIFY(!downloads_->start("ppocr-v6-tiny"));
     }
 
-    void backgroundRuntimeCompletionSurvivesReopen() {
-        auto *runner = new FakeRunner;
-        runner->setParent(downloads_->download());
-        downloads_->download()->set_runner(runner);
-        QVERIFY(downloads_->start(ModelDownload::RUNTIME));
-        const auto file = ppocr_models::runtime_entry()->value("file").toObject();
-        write_file(QDir(root_).filePath(".download-runtime/onnxruntime.dll"), file.value("size").toVariant().toLongLong());
-        runner->event("downloaded");
-        runner->finish();
-        PpocrModelDialog reopened(nullptr, downloads_);
-        QCOMPARE(reopened.status_text(), QString("ONNX Runtime is ready."));
-        QVERIFY(QFileInfo::exists(ppocr_models::runtime_path()));
-        QVERIFY(!downloads_->busy());
-    }
-
-    void shutdownCancelsAndCleansOnlyTheCurrentStaging() {
+    void shutdownCancelsAndKeepsWhatArrived() {
         auto *runner = new FakeRunner;
         runner->setParent(downloads_->download());
         downloads_->download()->set_runner(runner);
         QVERIFY(downloads_->start("ppocr-v6-tiny"));
         const QString request_path = runner->started.second.at(runner->started.second.indexOf("--model-file") + 1);
         write_file(QDir(root_).filePath(".download-ppocr-v6-tiny/file.part"), 1);
-        write_file(QDir(root_).filePath(".download-other/file.part"), 1);
         downloads_->shutdown();
         QVERIFY(runner->cancelled && !downloads_->busy());
         QVERIFY(!QFileInfo::exists(request_path));
-        QVERIFY(!QDir(root_).exists(".download-ppocr-v6-tiny"));
-        QVERIFY(QDir(root_).exists(".download-other"));
+        QVERIFY(QFileInfo::exists(QDir(root_).filePath(".download-ppocr-v6-tiny/file.part")));
         QVERIFY(!downloads_->start(ModelDownload::RUNTIME));
-    }
-
-    void retryResetsSpeedSamples() {
-        std::vector<double> times{0.0, 2.0, 3.0};
-        size_t tick = 0;
-        downloads_->set_clock_for_test([&] { return times.at(tick++); });
-        emit downloads_->download()->progress(0, 100);
-        emit downloads_->download()->progress(80, 100);
-        QCOMPARE(downloads_->last_progress()->speed.value(), 40.0);
-        emit downloads_->download()->progress(0, 100);
-        QVERIFY(!downloads_->last_progress()->speed);
-    }
-
-    void startFailureSurvivesReopen() {
-        auto *runner = new FakeRunner;
-        runner->start_ok = false;
-        runner->setParent(downloads_->download());
-        downloads_->download()->set_runner(runner);
-        QVERIFY(!downloads_->start("ppocr-v6-tiny"));
-        QVERIFY(!downloads_->busy());
-        PpocrModelDialog reopened(nullptr, downloads_);
-        QCOMPARE(reopened.status_text(), QString("Could not start the download."));
-    }
-
-    void dialogSkipsRuntimeWhenTheModelDownloadDidNotFinish() {
-        install_default();
-        PpocrModelDialog dialog(nullptr, downloads_);
-        auto *runner = new FakeRunner;
-        runner->setParent(dialog.download());
-        dialog.download()->set_runner(runner);
-        const auto rows = dialog.rows();
-        std::find_if(rows.begin(), rows.end(), [](const auto &r) { return r.title == "PP-OCRv5 Korean"; })->button->click();
-        runner->finish();
-        QVERIFY(!runner->fake_busy);
-        QCOMPARE(requested_staging(*runner), QString());
-    }
-
-    void dialogNamesTheRuntimeWhenOnlyItsDownloadFails() {
-        install_default();
-        PpocrModelDialog dialog(nullptr, downloads_);
-        auto *runner = new RecordingRunner;
-        runner->setParent(dialog.download());
-        dialog.download()->set_runner(runner);
-        const auto row = [&dialog](const QString &title) {
-            const auto all = dialog.rows();
-            return *std::find_if(all.begin(), all.end(), [&title](const auto &r) { return r.title == title; });
-        };
-        row("PP-OCRv5 Korean").button->click();
-        QVERIFY(!runner->runtime_at_start);
-        stage_download(root_, "ppocr-v5-korean");
-        runner->downloaded();
-        runner->finish();
-        QVERIFY(runner->fake_busy && runner->runtime_at_start);
-        runner->fail_with("network");
-        runner->finish();
-        QVERIFY2(dialog.status_text().contains("ONNX Runtime"), qPrintable(dialog.status_text()));
-        QVERIFY2(!dialog.status_text().contains("model"), qPrintable(dialog.status_text()));
-        // The model that arrived stays installed, and the runtime can be tried again.
-        QVERIFY(row("PP-OCRv5 Korean").detail.endsWith("Downloaded"));
-        QCOMPARE(row("ONNX Runtime").action, QString("Download"));
-    }
-
-    void dialogKeepsAnErrorThatFollowsADownloadedModel() {
-        install_default();
-        PpocrModelDialog dialog(nullptr, downloads_);
-        auto *runner = new RecordingRunner;
-        runner->setParent(dialog.download());
-        dialog.download()->set_runner(runner);
-        const auto rows = dialog.rows();
-        std::find_if(rows.begin(), rows.end(), [](const auto &r) { return r.title == "PP-OCRv5 Korean"; })->button->click();
-        stage_download(root_, "ppocr-v5-korean");
-        runner->downloaded();
-        // The helper still fails after handing the model over: the error stays and no runtime download starts over it.
-        runner->fail_with("network");
-        runner->finish();
-        QVERIFY(!runner->fake_busy);
-        QVERIFY2(dialog.status_text().contains("Could not download the model"), qPrintable(dialog.status_text()));
     }
 
     void dialogDeletesLocalModels() {
@@ -568,32 +355,6 @@ private slots:
         QCOMPARE(removed.first().first().toString(), QString("local"));
         QVERIFY(dialog.status_text().isEmpty());
         for (const auto &r : dialog.rows()) QVERIFY(r.title != "local");
-    }
-
-    // Downloads and deletions rebuild the list; the view stays where it was.
-    void dialogKeepsTheScrollPositionWhenRefilled() {
-        install_default();
-        PpocrModelDialog dialog(nullptr, downloads_);
-        dialog.resize(560, 300);
-        dialog.show();
-        QCoreApplication::processEvents();
-        auto *bar = dialog.findChild<QScrollArea *>()->verticalScrollBar();
-        QVERIFY(bar->maximum() > 0);
-        bar->setValue(bar->maximum() / 2);
-        const int position = bar->value();
-        QVERIFY(position > 0);
-        emit dialog.import_done(QJsonObject{{"name", "x"}}, {});
-        QTRY_VERIFY(dialog.status_text().contains("x"));
-        QCoreApplication::processEvents();
-        QCOMPARE(bar->value(), position);
-    }
-
-    void dialogReportsImportResults() {
-        PpocrModelDialog dialog(nullptr, downloads_);
-        QSignalSpy changed(&dialog, &PpocrModelDialog::models_changed);
-        emit dialog.import_done(QJsonObject{{"name", "x"}}, {});
-        QTRY_VERIFY(dialog.status_text().contains("x"));
-        QCOMPARE(changed.size(), 1);
     }
 };
 

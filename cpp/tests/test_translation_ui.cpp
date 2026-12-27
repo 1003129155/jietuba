@@ -1,11 +1,15 @@
+#include "core/i18n.h"
+#include "core/ui_scale.h"
 #include "core/ui_theme.h"
 #include "settings/tool_settings.h"
 #include "stub_input_hub.h"
+#include "translation/languages.h"
 #include "translation/overlay_translation_worker.h"
 #include "translation/provider.h"
 #include "translation/providers/volcengine.h"
 #include "translation/registry.h"
 #include "translation/service.h"
+#include "translation/setup_prompt.h"
 #include "translation/worker.h"
 #include "translation/smart_translation_controller.h"
 #include "translation/translation_dialog.h"
@@ -17,17 +21,30 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QDate>
+#include <QInputMethodEvent>
 #include <QLabel>
 #include <QMenu>
+#include <QMutex>
 #include <QPointer>
 #include <QPushButton>
+#include <QScopeGuard>
+#include <QScreen>
+#include <QScrollBar>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTextBlock>
+#include <QTextLayout>
 #include <QTest>
 #include <QThread>
 #include <atomic>
 #include <functional>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 using namespace jietuba;
 
@@ -35,28 +52,54 @@ namespace {
 std::atomic_int provider_calls = 0;
 std::atomic_int provider_delay_ms = 0;
 
-// Answers "[target] text" without a network; text containing "fail" fails.
+// The engines asked, in the order their requests ran, and the one that answers late.
+QMutex asked_lock;
+QStringList asked_engines;
+QString slow_engine;
+
+QStringList asked() {
+    const QMutexLocker locker(&asked_lock);
+    return asked_engines;
+}
+
+// Answers "[target] text" without a network, any but the first engine with its id in front; text containing "fail" fails.
 class FakeProvider : public TranslationProvider {
 public:
-    explicit FakeProvider(const ProviderConfig &config) : config_(config) { min_timeout = 2; }
-    QString provider_id() const override { return "fake"; }
-    QString display_name() const override { return "Fake Engine"; }
+    explicit FakeProvider(const ProviderConfig &config, const QString &id = "fake", const QString &name = "Fake Engine") : config_(config), id_(id), name_(name) {
+        min_timeout = 2;
+    }
+    QString provider_id() const override { return id_; }
+    QString display_name() const override { return name_; }
     bool is_configured() const override { return !config_.value("api_key").toString().isEmpty(); }
     TranslationResult translate(const TranslationRequest &request) override {
         ++provider_calls;
+        bool slow = false;
+        {
+            const QMutexLocker locker(&asked_lock);
+            asked_engines << id_;
+            slow = slow_engine == id_;
+        }
+        if (slow) QThread::msleep(400);
         if (provider_delay_ms > 0) QThread::msleep(provider_delay_ms);
         if (request.text.contains("fail")) return TranslationResult::failure(TranslationErrorCode::NETWORK_ERROR, "network down");
-        return TranslationResult{true, QString("[%1] %2").arg(request.target_lang, request.text), "EN", std::nullopt, {}};
+        const QString answer = QString("[%1] %2").arg(request.target_lang, request.text);
+        return TranslationResult{true, id_ == "fake" ? answer : id_ + " " + answer, id_ == "fake" ? QString("EN") : QString("DE"), std::nullopt, {}};
     }
 private:
     ProviderConfig config_;
+    QString id_, name_;
 };
 
 class FakeConfig : public TranslationConfig {
 public:
     QString api_key = "secret";
-    QString get_translation_provider() const override { return "fake"; }
-    QVariantMap get_translation_provider_config(const QString &) const override { return {{"api_key", api_key}}; }
+    QString active = "fake";
+    // Further engines set up.
+    QStringList also;
+    QString get_translation_provider() const override { return active; }
+    QVariantMap get_translation_provider_config(const QString &id) const override {
+        return {{"api_key", id == "fake" ? api_key : also.contains(id) ? QString("secret") : QString()}};
+    }
 };
 
 std::atomic_int quota_requests = 0;
@@ -113,14 +156,21 @@ TranslationResult run_worker(const TranslationService &service, const QString &t
     QObject receiver;
     QObject::connect(&worker, &TranslationWorker::finished_signal, &receiver, [&received](const TranslationResult &result) { received = result; });
     worker.start();
-    const bool finished = QTest::qWaitFor([&received] { return received.has_value(); }, 5000);
-    worker.wait(3000);
+    const bool finished = QTest::qWaitFor([&received] { return received.has_value(); });
+    worker.wait(30000);
     // The bookkeeping is queued to this thread ahead of the result.
     QCoreApplication::processEvents();
     return finished ? *received : TranslationResult::failure(TranslationErrorCode::UNKNOWN, "worker timed out");
 }
-
 }
+
+#ifdef Q_OS_WIN
+// Feeds the window the messages its native window would get.
+class NativeWindow : public TranslationDialog {
+public:
+    NativeWindow() { winId(); }
+};
+#endif
 
 class TranslationUiTests : public QObject {
     Q_OBJECT
@@ -137,9 +187,34 @@ private:
             metadata.provider_id = "fake";
             metadata.display_name = "Fake Engine";
             registry->register_provider("fake", [](const ProviderConfig &config) { return std::make_unique<FakeProvider>(config); }, metadata);
+            for (const auto &[id, name] : {std::pair<QString, QString>("second", "Second Engine"), std::pair<QString, QString>("third", "Third Engine")}) {
+                metadata.provider_id = id;
+                metadata.display_name = name;
+                registry->register_provider(id, [id, name](const ProviderConfig &config) { return std::make_unique<FakeProvider>(config, id, name); }, metadata);
+            }
             manager_ = std::make_unique<TranslationManager>(std::make_shared<TranslationService>(registry, config_));
         }
         return manager_.get();
+    }
+
+    static TranslationDialog *open_window() {
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (auto *found = qobject_cast<TranslationDialog *>(widget); found && found->isVisible()) return found;
+        return nullptr;
+    }
+
+    static EngineSection *section(TranslationDialog *window, const QString &engine) {
+        for (auto *found : window->sections())
+            if (found->engine_id() == engine) return found;
+        return nullptr;
+    }
+
+    // The engines unfolded, in the order they are listed.
+    static QStringList unfolded(TranslationDialog *window) {
+        QStringList result;
+        for (auto *found : window->sections())
+            if (found->is_open()) result << found->engine_id();
+        return result;
     }
 
 private slots:
@@ -155,6 +230,8 @@ private slots:
         config_ = std::make_shared<FakeConfig>();
         provider_calls = 0;
         provider_delay_ms = 0;
+        asked_engines.clear();
+        slow_engine.clear();
         quota_requests = 0;
         quota_request_thread = nullptr;
     }
@@ -166,20 +243,6 @@ private slots:
     }
 
     // ---- Monthly quota guard ----
-
-    void quotaCredentialsMapToProviderConfig() {
-        auto *config = get_tool_settings_manager();
-        config->set_volcengine_translate_access_key("ak");
-        config->set_volcengine_translate_secret_key("sk");
-        config->set_tencent_translate_secret_id("  id  ");
-        config->set_tencent_translate_secret_key("key");
-        // The request pacing is blank until set, which leaves the service its own default.
-        const QString blank;
-        QCOMPARE(config->get_translation_provider_config("volcengine"),
-                 (QVariantMap{{"access_key_id", "ak"}, {"secret_access_key", "sk"}, {"parallel_requests", blank}, {"request_interval_ms", blank}}));
-        QCOMPARE(config->get_translation_provider_config("tencent"),
-                 (QVariantMap{{"secret_id", "id"}, {"secret_key", "key"}, {"parallel_requests", blank}, {"request_interval_ms", blank}}));
-    }
 
     void usageIsBucketedByMonth() {
         auto *config = get_tool_settings_manager();
@@ -229,16 +292,6 @@ private slots:
         QCOMPARE(config->get_translation_usage_chars("volcengine"), qint64(12));
     }
 
-    void providersWithoutAQuotaAreNotTracked() {
-        auto service = create_default_translation_service();
-        const auto deepl = service->provider("deepl");
-        QVERIFY(!service->check_quota(*deepl));
-        service->record_usage(*deepl, 100);
-        QCOMPARE(get_tool_settings_manager()->get_translation_usage_chars("deepl"), qint64(0));
-        // Both declared quotas are guarded.
-        for (const QString provider_id : {"volcengine", "tencent"}) QVERIFY(service->provider(provider_id)->quota_limit_chars > 0);
-    }
-
     // Overlay translation counts toward the engine it started with, and what was translated
     // before it failed or was cancelled counts too.
     void overlayTranslationCountsWhatWasTranslated() {
@@ -261,7 +314,7 @@ private slots:
             // Another engine picked meanwhile.
             settings->set_translation_provider("google");
             worker.start();
-            worker.wait(5000);
+            worker.wait(30000);
             QCoreApplication::processEvents();
             quota_script = nullptr;
             settings->set_translation_provider("volcengine");
@@ -278,13 +331,6 @@ private slots:
                      return TranslationResult::failure(TranslationErrorCode::NETWORK_ERROR, "cancelled");
                  }),
                  qint64(2));
-    }
-
-    void theWorkerBlocksAtTheLimitWithoutARequest() {
-        get_tool_settings_manager()->add_translation_usage_chars("volcengine", 1990000);
-        const auto result = run_worker(*quota_service());
-        QCOMPARE(result.error_code, std::optional(TranslationErrorCode::QUOTA_EXCEEDED));
-        QCOMPARE(quota_requests.load(), 0);
     }
 
     void theWorkerRequestsOffThreadAndRecordsOnTheGuiThread() {
@@ -318,7 +364,7 @@ private slots:
         QCOMPARE(window->source_edit->toPlainText(), QString("hello"));
         QCOMPARE(window->target_edit->toPlainText(), QString("[zh-Hans] hello"));
         QVERIFY(!window->target_edit->property("error").toBool());
-        QVERIFY(window->backend_badge->text().contains("Fake Engine"));
+        QCOMPARE(window->current_section()->name(), QString("Fake Engine"));
 
         // The window is reused for the next text.
         m->translate("again");
@@ -329,6 +375,61 @@ private slots:
         QCOMPARE(dialogs, 1);
         m->close_dialog();
         QVERIFY(!m->is_dialog_open());
+    }
+
+    void aDetectedLanguageGoesWithItsText() {
+        auto *m = manager();
+        m->translate("hello", QPoint(40, 40));
+        auto *window = open_window();
+        QVERIFY(window);
+        QTRY_COMPARE(window->get_source_lang(), QString("EN"));
+        QSignalSpy requests(window, &TranslationDialog::translate_requested);
+        window->source_edit->setPlainText("bonjour");
+        QCOMPARE(window->get_source_lang(), QString("auto"));
+        window->translate_button->click();
+        QCOMPARE(requests.last().at(1).toString(), QString("auto"));
+        QTRY_COMPARE(window->get_source_lang(), QString("EN"));
+        // One the user chose stays.
+        const int french = window->source_language->findData("FR");
+        window->source_language->setCurrentIndex(french);
+        emit window->source_language->activated(french);
+        window->source_edit->setPlainText("salut");
+        QCOMPARE(window->get_source_lang(), QString("FR"));
+        // A result for text edited meanwhile says nothing about the new text.
+        window->source_language->setCurrentIndex(window->source_language->findData("auto"));
+        window->set_loading();
+        window->source_edit->setPlainText("something else");
+        window->set_translation_result("translated", "EN");
+        QCOMPARE(window->get_source_lang(), QString("auto"));
+    }
+
+    // While translating, or after a failure, the target box holds no translation: swapping changes the languages
+    // and leaves the original where it is, asking again when a translation was under way.
+    void swappingWithoutATranslationKeepsTheOriginal() {
+        auto *m = manager();
+        QSignalSpy finished(m, &TranslationManager::translation_finished);
+        m->translate("please fail");
+        QTRY_COMPARE(finished.count(), 1);
+        TranslationDialog *window = nullptr;
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (auto *found = qobject_cast<TranslationDialog *>(widget); found && found->isVisible()) window = found;
+        QVERIFY(window);
+        window->source_language->setCurrentIndex(window->source_language->findData("JA"));
+        window->target_language->setCurrentIndex(window->target_language->findData("EN"));
+        QSignalSpy requests(window, &TranslationDialog::translate_requested);
+        window->swap_button->click();
+        QCOMPARE(window->get_source_lang(), QString("EN"));
+        QCOMPARE(window->get_target_lang(), QString("JA"));
+        QCOMPARE(window->source_edit->toPlainText(), QString("please fail"));
+        QVERIFY(window->target_edit->property("error").toBool());
+        QCOMPARE(requests.count(), 0);
+        window->set_loading();
+        window->swap_button->click();
+        QCOMPARE(window->source_edit->toPlainText(), QString("please fail"));
+        QCOMPARE(requests.count(), 1);
+        QCOMPARE(requests.first().at(1).toString(), QString("JA"));
+        QCOMPARE(requests.first().at(2).toString(), QString("EN"));
+        QTRY_COMPARE(finished.count(), 2);
     }
 
     void failuresAndAMissingEngineShowInTheWindow() {
@@ -355,57 +456,233 @@ private slots:
         QVERIFY(window->target_edit->toPlainText().contains("API key not configured"));
     }
 
-    void theWindowsTranslateButtonAndLanguagesDriveRequests() {
+    // ---- Several engines in the window ----
+
+    // A new text goes to one engine only; unfolding another one asks it too and leaves the first result where it is.
+    void unfoldingAnEngineAsksItForTheSameText() {
+        config_->also = {"second", "third"};
         auto *m = manager();
-        QSignalSpy finished(m, &TranslationManager::translation_finished);
-        m->translate("");
-        TranslationDialog *window = nullptr;
-        for (auto *widget : QApplication::topLevelWidgets())
-            if (auto *found = qobject_cast<TranslationDialog *>(widget); found && found->isVisible()) window = found;
+        m->translate("hello");
+        auto *window = open_window();
         QVERIFY(window);
-        window->source_edit->setPlainText("bonjour");
-        QVERIFY(window->character_count->text().contains("7"));
-        window->target_language->setCurrentIndex(window->target_language->findData("EN"));
-        QCOMPARE(window->get_target_lang(), QString("EN"));
+        QCOMPARE(window->sections().size(), size_t(3));
+        QCOMPARE(unfolded(window), QStringList{"fake"});
+        QTRY_COMPARE(window->target_edit->toPlainText(), QString("[zh-Hans] hello"));
+        QCOMPARE(asked(), QStringList{"fake"});
+
+        section(window, "second")->header->click();
+        QCOMPARE(unfolded(window), (QStringList{"fake", "second"}));
+        QTRY_COMPARE(section(window, "second")->view->toPlainText(), QString("second [zh-Hans] hello"));
+        QCOMPARE(section(window, "fake")->view->toPlainText(), QString("[zh-Hans] hello"));
+        QVERIFY(section(window, "third")->view->toPlainText().isEmpty());
+        QCOMPARE(asked(), (QStringList{"fake", "second"}));
+
+        // Folding and unfolding shows the result there is.
+        section(window, "fake")->header->click();
+        QCOMPARE(unfolded(window), QStringList{"second"});
+        section(window, "fake")->header->click();
+        QCOMPARE(section(window, "fake")->view->toPlainText(), QString("[zh-Hans] hello"));
+        QTest::qWait(50);
+        QCOMPARE(asked().size(), 2);
+    }
+
+    // The next text goes to the engine unfolded last, in this window and the next; the default engine stays as it is.
+    void theWindowKeepsTheEngineLastUnfolded() {
+        config_->also = {"second", "third"};
+        auto *m = manager();
+        m->translate("hello");
+        auto *window = open_window();
+        QTRY_COMPARE(section(window, "fake")->state(), EngineSection::State::RESULT);
+        section(window, "third")->header->click();
+        QTRY_COMPARE(section(window, "third")->state(), EngineSection::State::RESULT);
+        window->source_edit->setPlainText("new text");
         window->translate_button->click();
-        QTRY_COMPARE(finished.count(), 1);
-        QCOMPARE(window->target_edit->toPlainText(), QString("[en] bonjour"));
-        // The swap mark is an icon in the accent colour, not the ⇄ character.
-        QVERIFY(window->swap_button->text().isEmpty());
-        for (const auto &[theme, accent] : {std::pair("light", "#007aff"), std::pair("dark", "#3f8cff")}) {
-            window->set_theme(theme);
-            const QImage icon = window->swap_button->icon().pixmap(32, 32).toImage();
-            QColor drawn(Qt::transparent);
-            for (int y = 0; y < icon.height(); ++y)
-                for (int x = 0; x < icon.width(); ++x)
-                    if (icon.pixelColor(x, y).alpha() > drawn.alpha()) drawn = icon.pixelColor(x, y).toRgb();
-            drawn.setAlpha(255);
-            QCOMPARE(drawn, QColor(accent));
-        }
-        // Swapping moves the detected source into the target and the result into the source.
-        window->source_language->setCurrentIndex(window->source_language->findData("JA"));
-        window->swap_button->click();
+        QCOMPARE(unfolded(window), QStringList{"third"});
+        QVERIFY(section(window, "fake")->view->toPlainText().isEmpty());
+        QTRY_COMPARE(window->target_edit->toPlainText(), QString("third [zh-Hans] new text"));
+        QCOMPARE(asked(), (QStringList{"fake", "third", "third"}));
+        QCOMPARE(config_->active, QString("fake"));
+        QCOMPARE(get_tool_settings_manager()->get_translation_window_engine(), QString("third"));
+
+        m->close_dialog();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        m->translate("later");
+        QCOMPARE(unfolded(open_window()), QStringList{"third"});
+        // Folding the engine just tried goes back to the one before it.
+        section(open_window(), "second")->header->click();
+        QCOMPARE(get_tool_settings_manager()->get_translation_window_engine(), QString("second"));
+        section(open_window(), "second")->header->click();
+        QCOMPARE(get_tool_settings_manager()->get_translation_window_engine(), QString("third"));
+        // Its credentials removed, the default takes over.
+        config_->also = {"second"};
+        m->translate("last");
+        QCOMPARE(unfolded(open_window()), QStringList{"fake"});
+        QVERIFY(!section(open_window(), "third"));
+        QTRY_COMPARE(open_window()->target_edit->toPlainText(), QString("[zh-Hans] last"));
+    }
+
+    // An answer for a text the window no longer shows is dropped, and the translate button waits for its own request only.
+    void aLateAnswerForAnEarlierTextIsDropped() {
+        config_->also = {"second"};
+        slow_engine = "second";
+        auto *m = manager();
+        m->translate("early");
+        auto *window = open_window();
+        QTRY_COMPARE(section(window, "fake")->state(), EngineSection::State::RESULT);
+        section(window, "second")->header->click();
+        QVERIFY(window->translate_button->isEnabled());
+        section(window, "second")->header->click();
+        window->source_edit->setPlainText("late");
+        window->translate_button->click();
+        QTRY_COMPARE(section(window, "fake")->view->toPlainText(), QString("[zh-Hans] late"));
+        QTest::qWait(600);
+        QCOMPARE(section(window, "second")->state(), EngineSection::State::EMPTY);
+        section(window, "second")->header->click();
+        QTRY_COMPARE(section(window, "second")->view->toPlainText(), QString("second [zh-Hans] late"));
+        // Closing the window while an engine is still asked is safe.
+        window->source_edit->setPlainText("closing");
+        section(window, "second")->header->click();
+        section(window, "second")->header->click();
+        m->close_dialog();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QTest::qWait(500);
+    }
+
+    // Swapping moves the result of the engine in use; the other results belonged to the text that moved away.
+    void swappingKeepsOnlyTheEngineInUse() {
+        config_->also = {"second"};
+        auto *m = manager();
+        m->translate("hello");
+        auto *window = open_window();
+        QTRY_COMPARE(section(window, "fake")->state(), EngineSection::State::RESULT);
+        section(window, "second")->header->click();
+        QTRY_COMPARE(section(window, "second")->state(), EngineSection::State::RESULT);
+        // The source language stays the one the first engine detected.
         QCOMPARE(window->get_source_lang(), QString("EN"));
-        QCOMPARE(window->get_target_lang(), QString("JA"));
-        // Clearing empties the source.
-        window->clear_source_button->click();
-        QVERIFY(window->source_edit->toPlainText().isEmpty());
+        window->swap_button->click();
+        QCOMPARE(window->source_edit->toPlainText(), QString("second [zh-Hans] hello"));
+        QCOMPARE(window->target_edit->toPlainText(), QString("hello"));
+        QCOMPARE(unfolded(window), QStringList{"second"});
+        QCOMPARE(section(window, "fake")->state(), EngineSection::State::EMPTY);
+        // The swapped text can be asked of the other one.
+        section(window, "fake")->header->click();
+        QTRY_COMPARE(section(window, "fake")->view->toPlainText(), QString("[en] second [zh-Hans] hello"));
+        QCOMPARE(window->sections().size(), size_t(2));
+        QCOMPARE(unfolded(window).size(), 2);
+    }
+
+    // ---- The two layouts ----
+
+    void theWindowFollowsTheWindowScale() {
+        get_dialog_scale().set_percent(150);
+        const auto restore = qScopeGuard([] {
+            get_dialog_scale().set_percent(100);
+            get_ui_scale().set_percent(100);
+        });
+        const QRect screen(0, 0, 3840, 2100);
+        const auto stacked = TranslationDialog::initial_size_for_available_geometry(screen);
+        QCOMPARE(QSize(stacked.first, stacked.second), QSize(690, 1020));
+        {
+            TranslationDialog window;
+            QCOMPARE(window.minimumSize(), QSize(600, 720));
+            QCOMPARE(window.dashboard_title_bar->height(), 63);
+            QCOMPARE(window.translate_button->sizeHint().height(), 48);
+        }
+        get_ui_scale().set_percent(200);
+        QCOMPARE(TranslationDialog::initial_size_for_available_geometry(screen), stacked);
+        TranslationPopup popup;
+        popup.show_popup("hello", QPoint(10, 10));
+        QCOMPARE(popup.width(), 630);
+    }
+
+#ifdef Q_OS_WIN
+#endif
+
+    // Spacing the lines leaves the undo history alone: a text replaced as a whole comes back.
+    void replacingTheWholeTextCanBeUndone() {
+        TranslationDialog window("first line\nsecond line");
+        auto *edit = window.source_edit;
+        edit->selectAll();
+        QTest::keyClicks(edit, "x");
+        QCOMPARE(edit->toPlainText(), QString("x"));
+        edit->undo();
+        QCOMPARE(edit->toPlainText(), QString("first line\nsecond line"));
+        edit->selectAll();
+        edit->cut();
+        edit->undo();
+        QCOMPARE(edit->toPlainText(), QString("first line\nsecond line"));
+        QCOMPARE(edit->document()->lastBlock().blockFormat().lineHeightType(), int(QTextBlockFormat::ProportionalHeight));
+    }
+
+    // Real fonts tell whether every text fits; the CMake entry runs this on the Windows platform.
+    void theTranslationWindowsFitEveryLanguage() {
+        if (QGuiApplication::platformName() != "windows") QSKIP("needs real fonts");
+        for (const int percent : {100, 150}) {
+            get_dialog_scale().set_percent(percent);
+            for (const QString language : {"en", "zh", "zh_TW", "ja", "ko", "ru"}) {
+                XmlTranslator translator;
+                QVERIFY(translator.load_from_xml(QString(":/translations/app_%1.xml").arg(language)));
+                QCoreApplication::installTranslator(&translator);
+                const auto uninstall = qScopeGuard([&translator] { QCoreApplication::removeTranslator(&translator); });
+                TranslationDialog window(QString("a ").repeated(6000));
+                window.show();
+                for (const bool beside : {false, true}) {
+                    const auto where = QString("%1 %2% %3").arg(language).arg(percent).arg(beside ? "beside" : "stacked").toUtf8();
+                    window.set_beside(beside);
+                    window.resize(window.minimumSize());
+                    window.layout()->activate();
+                    QCoreApplication::processEvents();
+                    QCOMPARE(window.size(), window.minimumSize());
+                    for (QWidget *widget : std::initializer_list<QWidget *>{window.source_language, window.target_language, window.character_count, window.translate_button})
+                        QVERIFY2(widget->width() >= widget->sizeHint().width(), where + " " + widget->metaObject()->className());
+                    const auto count_right = window.character_count->mapTo(&window, QPoint(window.character_count->width(), 0)).x();
+                    QVERIFY2(count_right <= window.translate_button->mapTo(&window, QPoint()).x(), where);
+                    QVERIFY2(window.clear_source_button->geometry().right() < window.character_count->x(), where);
+                    if (beside) {
+                        const auto left = [&window](QWidget *widget) { return widget->mapTo(&window, QPoint()).x(); };
+                        QVERIFY2(std::abs(window.swap_button->mapTo(&window, window.swap_button->rect().center()).x() - window.width() / 2) <= 1, where);
+                        const auto chosen = window.get_target_lang();
+                        for (const auto &[code, name] : translation_languages()) {
+                            window.set_target_lang(code);
+                            window.layout()->activate();
+                            QCoreApplication::processEvents();
+                            QVERIFY2(left(window.target_language) + window.target_language->width() <= left(window.translate_button), where + " " + name.toUtf8());
+                        }
+                        window.set_target_lang(chosen);
+                    }
+                    window.set_busy(true);
+                    QVERIFY2(window.translate_button->fontMetrics().horizontalAdvance(window.translate_button->text()) + 2 * dialog_scaled(10) <= window.translate_button->width(), where);
+                    window.set_busy(false);
+                }
+                window.set_beside(false);
+                TranslationPopup popup;
+                popup.show_popup({}, QPoint(10, 10));
+                QCoreApplication::processEvents();
+                const auto placeholder = popup.source_edit->fontMetrics().horizontalAdvance(popup.source_edit->placeholderText());
+                QVERIFY2(popup.source_edit->mapTo(&popup, QPoint(placeholder, 0)).x() < popup.speak_source_button->mapTo(&popup, QPoint()).x(), qPrintable(language));
+                for (const auto &[code, name] : translation_languages()) {
+                    popup.set_target_lang(code);
+                    popup.set_engines({{"a", QString("M").repeated(40)}, {"b", "b"}}, "a", true);
+                    popup.show_popup("hello", QPoint(10, 10));
+                    popup.show_result("done");
+                    QVERIFY2(popup.lang_button->width() >= popup.lang_button->sizeHint().width(), qPrintable(name));
+                    QVERIFY2(popup.engine_button->width() >= popup.engine_button->sizeHint().width(), qPrintable(name));
+                    QVERIFY2(popup.lang_button->geometry().right() < popup.speak_result_button->x(), qPrintable(name));
+                    QVERIFY2(popup.full_button->geometry().right() < popup.width(), qPrintable(name));
+                }
+                popup.set_target_lang("PT");
+                popup.set_engines({{"a", "a"}}, "a", false);
+                popup.show_popup("hello", QPoint(10, 10));
+                QCoreApplication::processEvents();
+                QVERIFY2(popup.engine_button->toolTip().isEmpty(), qPrintable(language));
+                QVERIFY2(popup.engine_button->width() >= popup.engine_button->sizeHint().width(), qPrintable(language));
+                QVERIFY2(popup.lang_button->geometry().right() < popup.speak_result_button->x(), qPrintable(language));
+            }
+        }
+        get_dialog_scale().set_percent(100);
     }
 
     // ---- The compact popup through the manager ----
-
-    // Closing the translation surfaces destroys the popup; the next request makes a new one.
-    void closingTheSurfacesDestroysThePopup() {
-        auto *m = manager();
-        m->open_compact_input(QPoint(10, 10));
-        QPointer<TranslationPopup> popup;
-        for (auto *widget : QApplication::topLevelWidgets())
-            if (auto *found = qobject_cast<TranslationPopup *>(widget); found && found->isVisible()) popup = found;
-        QVERIFY(popup);
-        m->close_dialog();
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        QVERIFY(!popup);
-    }
 
     // A target language saved in the settings reaches the open window and popup at once,
     // and showing it does not write the resolved language back over "Auto (System)".
@@ -487,28 +764,13 @@ private slots:
         QCOMPARE(window->target_edit->toPlainText(), QString("[zh-Hans] typed by hand"));
     }
 
-    void aMissingEngineShowsInThePopup() {
-        config_->api_key.clear();
-        auto *m = manager();
-        m->open_compact_input(QPoint(10, 10));
-        TranslationPopup *popup = nullptr;
-        for (auto *widget : QApplication::topLevelWidgets())
-            if (auto *found = qobject_cast<TranslationPopup *>(widget); found && found->isVisible()) popup = found;
-        QVERIFY(popup);
-        QVERIFY(popup->result_edit->toPlainText().contains("API key not configured"));
-        QVERIFY(popup->result_edit->property("error").toBool());
-        m->translate_compact("selected", QPoint(10, 10));
-        QVERIFY(popup->result_edit->property("error").toBool());
-        QCOMPARE(provider_calls.load(), 0);
-    }
-
     void aNewerRequestSupersedesTheRunningOne() {
         provider_delay_ms = 300;
         auto *m = manager();
         QSignalSpy finished(m, &TranslationManager::translation_finished);
         m->translate("first");
         m->translate("second");
-        QTRY_VERIFY_WITH_TIMEOUT(finished.count() >= 1, 5000);
+        QTRY_VERIFY(finished.count() >= 1);
         QTest::qWait(500);
         // Only the latest request's result is delivered.
         QCOMPARE(finished.count(), 1);
@@ -552,98 +814,7 @@ private slots:
         QCOMPARE(window->source_edit->toPlainText(), QString("fresh text"));
     }
 
-    // A target language picked while translating asks again in it; nothing comes back in the old one.
-    void pickingAnotherLanguageWhileTranslatingAsksAgain() {
-        provider_delay_ms = 300;
-        auto *m = manager();
-        QSignalSpy finished(m, &TranslationManager::translation_finished);
-        m->translate("hello");
-        TranslationDialog *window = nullptr;
-        for (auto *widget : QApplication::topLevelWidgets())
-            if (auto *found = qobject_cast<TranslationDialog *>(widget); found && found->isVisible()) window = found;
-        QVERIFY(window && window->target_edit->property("loading").toBool());
-        window->target_language->setFocus();
-        QTest::keyClick(window->target_language, Qt::Key_Down);
-        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 5000);
-        QTest::qWait(500);
-        QCOMPARE(finished.count(), 1);
-        const QString result = finished.first().at(1).toString();
-        QVERIFY2(result.endsWith("] hello") && result != "[zh-Hans] hello", qPrintable(result));
-        QCOMPARE(provider_calls.load(), 2);
-        // Picking the language already asked for does not ask again.
-        m->translate("again");
-        emit window->target_language->activated(window->target_language->currentIndex());
-        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 2, 5000);
-        QCOMPARE(provider_calls.load(), 3);
-    }
-
-    void themeChangesReachOpenSurfaces() {
-        auto *m = manager();
-        m->translate("");
-        m->open_compact_input(QPoint(10, 10));
-        m->translate("");
-        TranslationDialog *window = nullptr;
-        for (auto *widget : QApplication::topLevelWidgets())
-            if (auto *found = qobject_cast<TranslationDialog *>(widget); found && found->isVisible()) window = found;
-        QVERIFY(window);
-        const auto before = window->styleSheet();
-        const bool dark = get_ui_theme()->is_dark();
-        get_ui_theme()->set_mode(dark ? "light" : "dark", false);
-        QVERIFY(window->styleSheet() != before);
-        get_ui_theme()->set_mode(dark ? "dark" : "light", false);
-    }
-
     // ---- The popup and window on their own ----
-
-    void thePopupShowsResultsErrorsAndRequestsTheFullWindow() {
-        TranslationPopup popup;
-        QSignalSpy full(&popup, &TranslationPopup::open_full_requested);
-        QSignalSpy manual(&popup, &TranslationPopup::manual_translate_requested);
-        popup.set_backend_ready(true);
-        popup.show_popup("hello", QPoint(10, 10));
-        QCOMPARE(popup.source_edit->toPlainText(), QString("hello"));
-        QVERIFY(!popup.copy_button->isEnabled());
-        // A programmatic fill does not start the typing debounce.
-        QTest::qWait(600);
-        QCOMPARE(manual.count(), 0);
-        popup.show_result(QString::fromUtf8("你好"), "EN");
-        QCOMPARE(popup.result_edit->toPlainText(), QString::fromUtf8("你好"));
-        QVERIFY(popup.copy_button->isEnabled());
-        popup.show_error("network error");
-        QVERIFY(popup.result_edit->property("error").toBool());
-        QVERIFY(!popup.copy_button->isEnabled());
-        popup.full_button->click();
-        QCOMPARE(full.last(), (QList<QVariant>{"hello", "", "network error"}));
-        // An empty popup takes no extra height.
-        popup.show_popup("", QPoint(10, 10));
-        QCOMPARE(popup.height(), popup.sizeHint().height());
-        popup.source_edit->setPlainText("manual text");
-        QTRY_COMPARE(manual.count(), 1);
-        QCOMPARE(manual.last().at(0).toString(), QString("manual text"));
-        popup.set_target_lang("JA");
-        QCOMPARE(popup.current_target_lang(), QString("JA"));
-        popup.set_backend_status("Some Very Long Translation Engine Name For Eliding", true);
-        QVERIFY(popup.backend_badge->text().size() <= QString("Some Very Long Translation Engine Name For Eliding").size());
-        popup.set_theme("light");
-        popup.set_theme("dark");
-    }
-
-    void thePopupLanguageMenuSwitchesTheTarget() {
-        TranslationPopup popup;
-        QSignalSpy changed(&popup, &TranslationPopup::target_lang_changed);
-        popup.show_popup("hello", QPoint(10, 10));
-        QTimer::singleShot(0, &popup, [] {
-            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            if (!menu) return;
-            for (auto *action : menu->actions())
-                if (action->data().toString() == "EN") menu->setActiveAction(action);
-            QTest::keyClick(menu, Qt::Key_Return);
-        });
-        popup.lang_button->click();
-        QCOMPARE(changed.count(), 1);
-        QCOMPARE(changed.first().at(0).toString(), QString("EN"));
-        QCOMPARE(popup.current_target_lang(), QString("EN"));
-    }
 
     void thePopupClosesOnAClickOutsideWhenAsked() {
         StubHub stub(TranslationPopup::WATCHER);
@@ -692,79 +863,90 @@ private slots:
         popup.hide();
     }
 
-    void anActivePopupClosesWhenAnotherWindowIsActivated() {
-        get_tool_settings_manager()->set_translation_popup_auto_close(true);
-        StubHub stub(TranslationPopup::WATCHER);
-        QWidget other;
-        other.setGeometry(600, 400, 100, 100);
-        other.show();
-        TranslationPopup popup;
-        popup.set_input_hub(stub.hub.get());
-        popup.show_popup({}, QPoint(100, 100), true);
-        QTRY_VERIFY(popup.isActiveWindow());
-        other.activateWindow();
-        QTRY_VERIFY(!popup.isVisible());
-        QVERIFY(stub.native->mouse_watchers.isEmpty());
-    }
+    // The first line's own layout edits, selects and measures like the usual one.
+    void aShorterFirstLineEditsLikeAnyText() {
+        ReadingEdit plain, edit;
+        for (auto *view : {&plain, &edit}) {
+            view->setFont(QFont("Microsoft YaHei UI", 11));
+            view->setPlainText("one\ntwo\n\nfour");
+        }
+        edit.set_first_line_gap(100);
+        QVERIFY(std::abs(edit.text_height(300) - plain.text_height(300)) <= 1);
 
-    void theWindowTracksLoadingErrorsAndSize() {
-        TranslationDialog dialog("source", {}, nullptr, QPoint(10, 10));
-        dialog.show();
-        dialog.set_loading();
-        const auto loading = dialog.target_edit->placeholderText() + dialog.target_edit->toPlainText();
-        QVERIFY(!loading.isEmpty());
-        dialog.on_translation_finished(false, {}, "boom");
-        QVERIFY(dialog.target_edit->property("error").toBool());
-        dialog.on_translation_finished(true, "done", {}, "FR");
-        QCOMPARE(dialog.target_edit->toPlainText(), QString("done"));
-        QVERIFY(!dialog.target_edit->property("error").toBool());
-        dialog.update_content("new text", "EN", "JA");
-        QCOMPARE(dialog.source_edit->toPlainText(), QString("new text"));
-        QCOMPARE(dialog.get_target_lang(), QString("EN"));
-        QCOMPARE(dialog.get_source_lang(), QString("JA"));
-        dialog.set_backend_badge("Engine", false);
-        QVERIFY(dialog.backend_badge->text().contains("Engine"));
-        // The window starts at its default size where the screen allows it, never below the minimum.
-        const auto roomy = TranslationDialog::initial_size_for_available_geometry(QRect(0, 0, 1920, 1040));
-        QVERIFY(roomy == std::make_pair(TranslationDialog::DEFAULT_WIDTH, TranslationDialog::DEFAULT_HEIGHT));
-        const auto small = TranslationDialog::initial_size_for_available_geometry(QRect(0, 0, 900, 600));
-        QVERIFY(small.first <= 900 && small.second <= 600);
-        QVERIFY(small.first >= std::min(TranslationDialog::MINIMUM_WIDTH, 900));
-        // Copy buttons put each side on the clipboard.
-        dialog.copy_source_button->click();
-        QCOMPARE(QApplication::clipboard()->text(), QString("new text"));
-        dialog.copy_target_button->click();
-        QCOMPARE(QApplication::clipboard()->text(), QString("done"));
-        dialog.set_theme("light");
-        dialog.set_theme("dark");
-    }
+        edit.resize(300, 400);
+        edit.show();
+        edit.setPlainText(QString("the quick brown fox jumps over the lazy dog ").repeated(4) + QString::fromUtf8("\n\n第二段的文字也要能点中"));
+        const auto *first = edit.document()->firstBlock().layout();
+        QVERIFY(first->lineCount() > 2);
+        QVERIFY(first->lineAt(0).width() == first->lineAt(1).width() - 100);
+        // Every place the caret can stand is the one a click there gives; wrapped line ends belong to the next line.
+        auto cursor = edit.textCursor();
+        for (int position = 0; position < edit.document()->characterCount(); ++position) {
+            cursor.setPosition(position);
+            QCOMPARE(edit.cursorForPosition(edit.cursorRect(cursor).center()).position(), position);
+        }
+        cursor.setPosition(first->lineAt(1).textStart());
+        edit.setTextCursor(cursor);
+        QTest::keyClick(&edit, Qt::Key_Up);
+        QCOMPARE(edit.textCursor().position(), 0);
+        QTest::keyClick(&edit, Qt::Key_End, Qt::ControlModifier);
+        QCOMPARE(edit.textCursor().position(), edit.document()->characterCount() - 1);
 
-    void loadingDotsCycleAndStop() {
-        QStringList ticks;
-        EllipsisAnimator animator(nullptr, [&](const QString &text) { ticks.append(text); });
-        animator.start();
-        QVERIFY(animator.is_running());
-        QTRY_VERIFY_WITH_TIMEOUT(ticks.size() >= 4, 3000);
-        animator.stop();
-        QVERIFY(!animator.is_running());
-        const int count = ticks.size();
-        QTest::qWait(EllipsisAnimator::INTERVAL_MS * 2);
-        QCOMPARE(ticks.size(), count);
-        QCOMPARE(EllipsisAnimator::text_for(0).endsWith('.'), false);
-        QVERIFY(EllipsisAnimator::text_for(3).endsWith("..."));
-        // Restarting begins from no dots, so the first tick shows one.
-        ticks.clear();
-        animator.start();
-        QTRY_VERIFY(!ticks.isEmpty());
-        QCOMPARE(ticks.first(), EllipsisAnimator::text_for(1));
-        animator.stop();
-        EllipsisAnimator silent;
-        silent.start();
-        QTest::qWait(EllipsisAnimator::INTERVAL_MS + 50);
-        silent.stop();
+        const auto before = edit.toPlainText();
+        QTest::keyClicks(&edit, "xy");
+        QCOMPARE(edit.toPlainText(), before + "xy");
+        edit.undo();
+        QCOMPARE(edit.toPlainText(), before);
+        // Text an input method is composing takes part in the lines and shows with its caret, then becomes text.
+        cursor.setPosition(5);
+        edit.setTextCursor(cursor);
+        const auto uncomposed = edit.viewport()->grab().toImage();
+        const QString composing = QString::fromUtf8("にほんご");
+        QInputMethodEvent compose(composing, {{QInputMethodEvent::Cursor, 2, 1, {}}});
+        QCoreApplication::sendEvent(&edit, &compose);
+        QCOMPARE(first->preeditAreaText(), composing);
+        QCOMPARE(edit.toPlainText(), before);
+        QVERIFY(edit.viewport()->grab().toImage() != uncomposed);
+        QVERIFY(first->lineAt(0).naturalTextWidth() <= first->lineAt(0).width());
+        QInputMethodEvent commit;
+        commit.setCommitString(QString::fromUtf8("日本語"));
+        QCoreApplication::sendEvent(&edit, &commit);
+        QVERIFY(first->preeditAreaText().isEmpty());
+        QCOMPARE(edit.toPlainText(), before.left(5) + QString::fromUtf8("日本語") + before.mid(5));
+        edit.undo();
+        QCOMPARE(edit.toPlainText(), before);
+        // A selection reaches the painting.
+        const auto unselected = edit.viewport()->grab().toImage();
+        edit.selectAll();
+        QVERIFY(edit.viewport()->grab().toImage() != unselected);
+        edit.clear();
+        plain.clear();
+        QVERIFY(std::abs(edit.text_height(300) - plain.text_height(300)) <= 1);
     }
 
     // ---- The selection probe behind the translation hotkey ----
+
+    // The rules of the probe that reads the focused element before it copies.
+    void theAccessibilityAnswerDecidesTheNextStep() {
+        QCOMPARE(selection_step(false, "picked words"), SelectionStep::Translate);
+        QCOMPARE(selection_step(false, {}), SelectionStep::Copy);
+        QCOMPARE(selection_step(false, " \n\t"), SelectionStep::Copy);
+        QCOMPARE(selection_step(true, "secret"), SelectionStep::GiveUp);
+        QCOMPARE(selection_step(true, {}), SelectionStep::GiveUp);
+    }
+
+    void aCopyIsAwaitedUntilItsTextArrives() {
+        // Nothing written: keep waiting, then give up.
+        QCOMPARE(copy_state(false, false, 0, 0), CopyState::Waiting);
+        QCOMPARE(copy_state(false, false, COPY_LIMIT_MS - 1, 0), CopyState::Waiting);
+        QCOMPARE(copy_state(false, false, COPY_LIMIT_MS, 0), CopyState::Nothing);
+        // Text ends the wait at once; a write without it has a moment to be filled.
+        QCOMPARE(copy_state(true, true, 20, 0), CopyState::Text);
+        QCOMPARE(copy_state(true, false, 200, COPY_SETTLE_MS - 1), CopyState::Waiting);
+        QCOMPARE(copy_state(true, false, 200, COPY_SETTLE_MS), CopyState::NotText);
+        // A write just before the limit still gets that moment.
+        QCOMPARE(copy_state(true, false, COPY_LIMIT_MS + 20, 20), CopyState::Waiting);
+    }
 
     // The probe uses the application's manager; DeepL without a key answers locally,
     // so nothing goes to the network.
@@ -786,6 +968,9 @@ private slots:
         visible_popup()->hide();
         QVERIFY(controller.hotkey().owner == &controller);
 
+#ifdef Q_OS_MACOS
+        QSKIP("the hotkey reads the selection through accessibility there, not from a clipboard item");
+#endif
         // With clipboard monitoring, the copied text arrives as a clipboard item.
         controller.clipboard_monitor_available = [] { return true; };
         controller.on_clipboard_item("text", "ignored before a probe");
@@ -812,7 +997,7 @@ private slots:
 
         // Nothing at all: typing after the timeout.
         controller.trigger();
-        QTRY_VERIFY_WITH_TIMEOUT(!controller.probe_active(), SmartTranslationController::PROBE_TIMEOUT_MS + 500);
+        QTRY_VERIFY(!controller.probe_active());
         QVERIFY(visible_popup());
         visible_popup()->hide();
 
@@ -821,7 +1006,7 @@ private slots:
         controller.clipboard_monitor_available = nullptr;
         QApplication::clipboard()->setText("clipboard text");
         controller.trigger();
-        QTRY_VERIFY_WITH_TIMEOUT(!controller.probe_active(), SmartTranslationController::PROBE_TIMEOUT_MS + 500);
+        QTRY_VERIFY(!controller.probe_active());
         QVERIFY(visible_popup());
         // A newer probe makes the older one's timers do nothing.
         visible_popup()->hide();

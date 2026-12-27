@@ -33,5 +33,5 @@ private:
 };
 
 void build_file_content_form(ManageDialog *dialog, bool add_stretch = true);
-void build_edit_file_content_form(ManageDialog *dialog, const ClipboardItem &item, const QString &file_path);
+void build_edit_file_content_form(ManageDialog *dialog, const ClipboardItem &item);
 }

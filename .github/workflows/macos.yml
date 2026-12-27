@@ -1,0 +1,95 @@
+name: macOS
+
+# Builds the program on macOS and runs its C++ and Rust tests, as the C++ and Rust workflows do on Windows.
+# It is not a required check of master2: Mac runners can take long to start, and a pull request may be merged
+# without waiting for them. scripts/check_macos.py finds most of what breaks the build here in seconds.
+on:
+  workflow_dispatch:
+  push:
+    branches: [master2]
+    paths: ["cpp/**", "rust_libs/**", ".cargo/**", ".github/workflows/macos.yml"]
+  pull_request:
+    branches: [master2]
+    paths: ["cpp/**", "rust_libs/**", ".cargo/**", ".github/workflows/macos.yml"]
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Not named test: master2 requires the check of that name.
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 500M
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Qt, Ninja and ccache
+        run: |
+          brew install ninja ccache
+          version=$(sed -n "s/^\$QtVersion = '\(.*\)'.*/\1/p" cpp/scripts/qt_sdk.ps1)
+          python3 -m venv "$RUNNER_TEMP/aqt"
+          "$RUNNER_TEMP/aqt/bin/pip" install --quiet aqtinstall
+          "$RUNNER_TEMP/aqt/bin/aqt" install-qt mac desktop "$version" clang_64 -m qtimageformats -O "$HOME/Qt"
+          echo "QT_ROOT=$HOME/Qt/$version/macos" >> "$GITHUB_ENV"
+
+      # Written by master2 alone, so that pull requests do not push each other's out.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            .ccache
+            build/native
+          key: macos-${{ github.run_id }}
+          restore-keys: macos-
+
+      - name: Configure
+        run: >
+          cmake -S cpp -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON "-DCMAKE_PREFIX_PATH=$QT_ROOT"
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
+
+      # Goes on after an error, so that one run shows them all; they are repeated at the end of the log.
+      - name: Build
+        run: |
+          set -o pipefail
+          cmake --build build -- -k 0 2>&1 | tee build.log || {
+            echo "::group::Errors"
+            grep -E '^FAILED: |error: |error\[|Undefined symbols|referenced from|^ld: ' build.log | sort -u | head -200
+            echo "::endgroup::"
+            exit 1
+          }
+
+      # A second try, since the shared runners are at times too busy for the tests that wait for something.
+      # The stack dump of a stuck test starts a debugger, which hangs here.
+      - name: C++ tests
+        env:
+          QTEST_DISABLE_STACK_DUMP: "1"
+        run: ctest --test-dir build -j "$(sysctl -n hw.ncpu)" --timeout 300 --repeat until-pass:2 --output-on-failure
+
+      # ctest does not show QtTest's own reports.
+      - if: failure()
+        run: grep -a -A4 -E '^(FAIL!|QFATAL|XPASS)' build/test_reports/*.txt | head -200 || true
+
+      # The two crates left out record the Windows screen.
+      - name: Rust tests
+        if: success() || failure()
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/build/native/tests
+        run: cargo test --locked --workspace --exclude hdrcapture --exclude video_recorder --release --no-fail-fast --manifest-path rust_libs/Cargo.toml
+
+      - if: github.ref == 'refs/heads/master2'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            .ccache
+            build/native
+          key: macos-${{ github.run_id }}

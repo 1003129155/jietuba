@@ -49,6 +49,8 @@ QuickEditPopup::QuickEditPopup(QWidget *parent) : QWidget(parent, Qt::Tool | Qt:
 void QuickEditPopup::open_for(const ClipboardItem &item, const QPoint &anchor, const QRect &avoid_rect, const Theme &theme) {
     item_id_ = item.id;
     editor->setPlainText(item.content);
+    content_ = item.content;
+    shown_ = editor->toPlainText();
     editor->moveCursor(QTextCursor::End);
 
     // Read on each open, so keys changed in settings apply next time.
@@ -79,13 +81,18 @@ void QuickEditPopup::open_for(const ClipboardItem &item, const QPoint &anchor, c
     editor->setFocus();
 }
 
-void QuickEditPopup::commit(bool paste) { finish(editor->toPlainText(), paste); }
+QString QuickEditPopup::edited_text() const {
+    const QString text = editor->toPlainText();
+    return text == shown_ ? content_ : text;
+}
 
-void QuickEditPopup::paste_without_saving() { finish(editor->toPlainText(), true, false); }
+void QuickEditPopup::commit(bool paste) { finish(edited_text(), paste); }
+
+void QuickEditPopup::paste_without_saving() { finish(edited_text(), true, false); }
 
 void QuickEditPopup::cancel() { finish(std::nullopt); }
 
-void QuickEditPopup::close_for_focus_loss() { finish(editor->toPlainText(), false, true, true); }
+void QuickEditPopup::close_for_focus_loss() { finish(edited_text(), false, true, true); }
 
 void QuickEditPopup::finish(const std::optional<QString> &text, bool paste, bool save, bool focus_left) {
     if (!item_id_) return;

@@ -21,6 +21,8 @@ public:
     // Set by the OCR manager once recognition starts; owned there.
     PinTextSelection *text_selection = nullptr;
     bool window_dragging = false;
+    // Moves the pin with the pointer from here on, as a press at global_pos does.
+    void start_window_drag(const QPoint &global_pos);
     // The image painted over the annotations, which stay in the scene untouched.
     bool annotations_hidden = false;
 protected:

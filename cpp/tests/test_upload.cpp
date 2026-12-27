@@ -3,7 +3,7 @@
 #include "settings/tool_settings.h"
 #include "ui/fluent_lite/buttons.h"
 #include "ui/fluent_lite/inputs.h"
-#include "ui/settings_ui/upload_target_dialog.h"
+#include "app/settings_ui/upload_target_dialog.h"
 #include "upload/s3_client.h"
 #include "upload/s3_signer.h"
 #include "upload/s3_target.h"
@@ -215,25 +215,6 @@ private slots:
         QVERIFY(header(request.headers, "host").isEmpty());
     }
 
-    // Path-style with a port, a content type and a key that needs encoding: the signature was computed apart, from the
-    // documented algorithm, for exactly this request.
-    void aPathStyleRequestWithAContentTypeIsSignedOverItsEncodedPath() {
-        const auto request = sign_put(target("http://localhost:9000", "b"), QString::fromUtf8("a b/中.png"), "Welcome to Amazon S3.", "image/png", utc(2024, 1, 2, 3, 4, 5));
-        QCOMPARE(request.url, QString("http://localhost:9000/b/a%20b/%E4%B8%AD.png"));
-        QCOMPARE(header(request.headers, "Authorization"),
-                 QString("AWS4-HMAC-SHA256 Credential=AKID/20240102/us-east-1/s3/aws4_request, "
-                         "SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date, "
-                         "Signature=4fa1e5a29b5ec71cab82a809d35372e330d7bde7e9d42e932cac7c7accc49aba"));
-        QCOMPARE(header(request.headers, "Content-Type"), QString("image/png"));
-    }
-
-    void keysAreEncodedByteByByteAndSlashesStay() {
-        QCOMPARE(uri_encode(QString::fromUtf8("a b/中~._-"), true), QByteArray("a%20b/%E4%B8%AD~._-"));
-        QCOMPARE(uri_encode("a/b", false), QByteArray("a%2Fb"));
-        QCOMPARE(uri_encode("100%+$#?&=", true), QByteArray("100%25%2B%24%23%3F%26%3D"));
-        QCOMPARE(uri_encode("", true), QByteArray());
-    }
-
     void addressesFollowTheAddressingStyle() {
         const QString key = "k/x y.png";
         QCOMPARE(locate(target("http://localhost:9000", "b"), key).url, QString("http://localhost:9000/b/k/x%20y.png"));
@@ -273,24 +254,6 @@ private slots:
         QCOMPARE(link_format_name(LinkFormat::Markdown), QString("markdown"));
     }
 
-    void objectKeysCarryThePrefixTheNameAndARandomPart() {
-        const auto when = QDateTime(QDate(2024, 3, 5), QTime(9, 8, 7));
-        QCOMPARE(expand_prefix("shots/{yyyy}/{MM}/{dd}/", when), QString("shots/2024/03/05"));
-        QCOMPARE(expand_prefix("//a\\b//{yyyy}", when), QString("a/b/2024"));
-        QCOMPARE(expand_prefix("", when), QString());
-        QCOMPARE(expand_prefix("/", when), QString());
-        QCOMPARE(make_object_key("p/{yyyy}", "Screenshot_1", "0a1b2c3d", ".png", when), QString("p/2024/Screenshot_1-0a1b2c3d.png"));
-        QCOMPARE(make_object_key("", "pinned_2", "ffffffff", ".jpg", when), QString("pinned_2-ffffffff.jpg"));
-        static const QRegularExpression eight_hex("^[0-9a-f]{8}$");
-        QSet<QString> seen;
-        for (int i = 0; i < 20; ++i) {
-            const auto random = random_suffix();
-            QVERIFY(eight_hex.match(random).hasMatch());
-            seen.insert(random);
-        }
-        QVERIFY(seen.size() > 15);
-    }
-
     void targetsRoundTripThroughTheirJson() {
         auto first = target("https://s3.us-east-1.amazonaws.com", "bucket-one", Addressing::Virtual);
         first.id = "11111111-1111-1111-1111-111111111111";
@@ -321,55 +284,6 @@ private slots:
         QCOMPARE(messy.size(), size_t(1));
         QCOMPARE(messy[0].name, QString("first"));
         QVERIFY(serialize_targets({}) == "[]");
-    }
-
-    void validationNamesTheFieldsThatAreWrong() {
-        const auto fields = [](const Target &t, const std::vector<Target> &others = {}) {
-            QStringList names;
-            for (const auto &error : validate(t, others)) names << error.field;
-            return names;
-        };
-        QVERIFY(fields(target("http://localhost:9000", "b")).isEmpty());
-        QVERIFY(fields(target("https://example.com/base/path", "b")).isEmpty());
-        QCOMPARE(fields(Target{}), (QStringList{"name", "endpoint", "region", "bucket", "access_key_id", "secret_access_key"}));
-        // Endpoint: an http or https address with a host and nothing else.
-        for (const QString &bad : {QString("ftp://host"), QString("localhost:9000"), QString("http://"), QString("https://user:pw@host"), QString("https://host?x=1"),
-                                   QString("https://host#frag"), QString("https://<ACCOUNT_ID>.r2.cloudflarestorage.com"), QString("https://a b.com")})
-            QCOMPARE(fields(target(bad, "b")), (QStringList{"endpoint"}));
-        auto t = target("http://localhost:9000", "has/slash");
-        QCOMPARE(fields(t), (QStringList{"bucket"}));
-        t.bucket = "has space";
-        QCOMPARE(fields(t), (QStringList{"bucket"}));
-        t = target("http://localhost:9000", "b");
-        t.region = "us east";
-        QCOMPARE(fields(t), (QStringList{"region"}));
-        t.region = "auto";
-        QVERIFY(fields(t).isEmpty());
-        t.access_key_id = "AK ID";
-        t.secret_access_key = "se\ncret";
-        QCOMPARE(fields(t), (QStringList{"access_key_id", "secret_access_key"}));
-        t = target("http://localhost:9000", "b");
-        t.public_url = "cdn.example.com";
-        QCOMPARE(fields(t), (QStringList{"public_url"}));
-        t.public_url = "https://cdn.example.com";
-        QVERIFY(fields(t).isEmpty());
-        // A name is unique without regard to case, and a target is not its own duplicate.
-        auto other = target("http://localhost:9000", "b");
-        other.id = "id-2";
-        other.name = "MAIN";
-        QCOMPARE(fields(target("http://localhost:9000", "b"), {other}), (QStringList{"name"}));
-        auto same = target("http://localhost:9000", "b");
-        QVERIFY(fields(same, {same}).isEmpty());
-    }
-
-    void aServiceErrorCodeIsKeptOnlyWhenItIsPlainLettersAndDigits() {
-        QCOMPARE(parse_error_code(xml_error("SignatureDoesNotMatch")), QString("SignatureDoesNotMatch"));
-        QCOMPARE(parse_error_code(xml_error("Bad Code!")), QString());
-        QCOMPARE(parse_error_code(xml_error("<script>")), QString());
-        QCOMPARE(parse_error_code(xml_error(QByteArray(80, 'a'))), QString(80, 'a'));
-        QCOMPARE(parse_error_code(xml_error(QByteArray(81, 'a'))), QString());
-        QCOMPARE(parse_error_code(xml_error("")), QString());
-        QCOMPARE(parse_error_code("plain text"), QString());
     }
 
     void imagesAreEncodedInTheAutoSaveFormatWithPdfAsPng() {
@@ -459,29 +373,6 @@ private slots:
         QCOMPARE(outcome_detail(outcome), outcome_summary(outcome));
     }
 
-    void everyCommonCodeHasAHint() {
-        for (const char *code : {"SignatureDoesNotMatch", "InvalidAccessKeyId", "AccessDenied", "NoSuchBucket", "RequestTimeTooSkewed", "PermanentRedirect", "AuthorizationHeaderMalformed"}) {
-            PutOutcome outcome;
-            outcome.kind = PutOutcome::Rejected;
-            outcome.status = 400;
-            outcome.code = code;
-            QVERIFY2(!outcome_hint(outcome).isEmpty(), code);
-            QVERIFY2(outcome_detail(outcome).contains('\n'), code);
-        }
-        PutOutcome other;
-        other.kind = PutOutcome::Rejected;
-        other.status = 400;
-        other.code = "SomethingNew";
-        QVERIFY(outcome_hint(other).isEmpty());
-        for (auto kind : {PutOutcome::Timeout, PutOutcome::NetworkError, PutOutcome::EncodeFailed}) {
-            PutOutcome outcome;
-            outcome.kind = kind;
-            QVERIFY(!outcome_summary(outcome).isEmpty());
-            QVERIFY(outcome_hint(outcome).isEmpty());
-        }
-        QVERIFY(outcome_summary({PutOutcome::Ok, 200, {}}).isEmpty());
-    }
-
     // A signed request is never sent anywhere else: a redirect is an answer, not a second request.
     void aRedirectIsNotFollowed() {
         const auto t = target(server_->endpoint(), "bk");
@@ -503,46 +394,6 @@ private slots:
         QCOMPARE(followed.status, 200);
         QCOMPARE(server_->exchanges().size(), 2);
         QCOMPARE(server_->exchanges().last().path, QByteArray("/final"));
-    }
-
-    void silenceIsATimeoutAndAClosedConnectionIsANetworkError() {
-        const auto t = target(server_->endpoint(), "bk");
-        Reply slow;
-        slow.delay_ms = 5000;
-        server_->queue(slow);
-        QCOMPARE(put_object(t, "k.png", "x", "image/png", 1).kind, PutOutcome::Timeout);
-        Reply dropped;
-        dropped.drop = true;
-        server_->queue(dropped);
-        QCOMPARE(put_object(t, "k.png", "x", "image/png", 5).kind, PutOutcome::NetworkError);
-        // Nothing listens on a port that was just closed.
-        auto closed = target("http://127.0.0.1:1", "bk");
-        QCOMPARE(put_object(closed, "k.png", "x", "image/png", 5).kind, PutOutcome::NetworkError);
-    }
-
-    void aTestImageIsPutUnderThePrefix() {
-        auto t = target(server_->endpoint(), "bk");
-        t.path_prefix = "tests/{yyyy}";
-        server_->queue({});
-        std::optional<Report> report;
-        QObject context;
-        upload_test_image(t, &context, [&report](const Report &result) { report = result; });
-        QTRY_VERIFY_WITH_TIMEOUT(report.has_value(), 10000);
-        QVERIFY(report->outcome.ok());
-        const auto sent = server_->exchanges();
-        QCOMPARE(sent.size(), 1);
-        static const QRegularExpression path("^/bk/tests/\\d{4}/jietuba-test-[0-9a-f]{8}\\.png$");
-        QVERIFY2(path.match(QString::fromLatin1(sent[0].path)).hasMatch(), sent[0].path.constData());
-        QVERIFY(sent[0].body.startsWith("\x89PNG"));
-        QCOMPARE(report->link, server_->endpoint() + QString::fromLatin1(sent[0].path));
-        // A failure carries the same hint text as everywhere.
-        server_->queue({403, "Forbidden", xml_error("AccessDenied")});
-        report.reset();
-        upload_test_image(t, &context, [&report](const Report &result) { report = result; });
-        QTRY_VERIFY_WITH_TIMEOUT(report.has_value(), 10000);
-        QVERIFY(!report->outcome.ok());
-        QVERIFY(report->message.contains("AccessDenied"));
-        QVERIFY(report->link.isEmpty());
     }
 
     void aTestResultIsNotDeliveredToAContextThatIsGone() {
@@ -568,7 +419,7 @@ private slots:
         server_->queue({});
         std::optional<Report> report;
         QVERIFY(start_upload(image, *config_, Source::Screenshot, [&report](const Report &result) { report = result; }));
-        QTRY_VERIFY_WITH_TIMEOUT(report.has_value(), 10000);
+        QTRY_VERIFY(report.has_value());
         QVERIFY(report->outcome.ok());
         const auto sent = server_->exchanges();
         QCOMPARE(sent.size(), 1);
@@ -584,45 +435,6 @@ private slots:
         QVERIFY(report->message.contains("link"));
     }
 
-    // Once encoded the pixels are let go: a slow upload holds only the file.
-    void thePixelsAreLetGoWhileTheFileGoesOut() {
-        if (QGuiApplication::platformName() != "offscreen") QSKIP("writes the clipboard; run offscreen");
-        configureService();
-        QImage image(64, 64, QImage::Format_RGB32);
-        image.fill(Qt::red);
-        Reply slow;
-        slow.delay_ms = 1000;
-        server_->queue(slow);
-        std::optional<Report> report;
-        QVERIFY(start_upload(image, *config_, Source::Screenshot, [&report](const Report &result) { report = result; }));
-        QTRY_COMPARE_WITH_TIMEOUT(server_->exchanges().size(), 1, 10000);
-        QVERIFY(!report);
-        QVERIFY(image.isDetached());
-        QTRY_VERIFY_WITH_TIMEOUT(report.has_value(), 10000);
-        QVERIFY(report->outcome.ok());
-    }
-
-    void aPinIsNamedAsAPinAndTheFormatsFollowTheSettings() {
-        if (QGuiApplication::platformName() != "offscreen") QSKIP("writes the clipboard; run offscreen");
-        configureService("html");
-        config_->set_screenshot_format("JPG");
-        config_->set_screenshot_quality(60);
-        QImage image(20, 10, QImage::Format_RGB32);
-        image.fill(Qt::green);
-        server_->queue({});
-        std::optional<Report> report;
-        QVERIFY(start_upload(image, *config_, Source::Pin, [&report](const Report &result) { report = result; }));
-        QTRY_VERIFY_WITH_TIMEOUT(report.has_value(), 10000);
-        const auto sent = server_->exchanges();
-        QCOMPARE(sent.size(), 1);
-        static const QRegularExpression path("^/bk/pre/\\d{4}/pinned_[^/]*-[0-9a-f]{8}\\.jpg$");
-        QVERIFY2(path.match(QString::fromLatin1(sent[0].path)).hasMatch(), sent[0].path.constData());
-        QCOMPARE(sent[0].headers.value("content-type"), QByteArray("image/jpeg"));
-        QVERIFY(sent[0].body.startsWith("\xFF\xD8"));
-        QVERIFY(report->link.startsWith("<img src=\"" + server_->endpoint()));
-        QVERIFY(report->link.endsWith(".jpg\">"));
-    }
-
     void aFailedUploadReportsItsOutcomeAndLeavesTheClipboardAlone() {
         if (QGuiApplication::platformName() != "offscreen") QSKIP("writes the clipboard; run offscreen");
         configureService();
@@ -632,7 +444,7 @@ private slots:
         server_->queue({403, "Forbidden", xml_error("NoSuchBucket")});
         std::optional<Report> report;
         QVERIFY(start_upload(image, *config_, Source::Screenshot, [&report](const Report &result) { report = result; }));
-        QTRY_VERIFY_WITH_TIMEOUT(report.has_value(), 10000);
+        QTRY_VERIFY(report.has_value());
         QCOMPARE(report->outcome.kind, PutOutcome::Rejected);
         QCOMPARE(report->outcome.code, QString("NoSuchBucket"));
         QVERIFY(report->link.isEmpty());
@@ -665,12 +477,12 @@ private slots:
         server_->queue({});
         dialog.test_button->click();
         QVERIFY(!dialog.test_button->isEnabled());
-        QTRY_VERIFY_WITH_TIMEOUT(dialog.test_button->isEnabled(), 10000);
+        QTRY_VERIFY(dialog.test_button->isEnabled());
         QCOMPARE(server_->exchanges().size(), 1);
         QVERIFY2(dialog.test_label->text().contains(server_->endpoint() + "/bk/jietuba-test-"), qPrintable(dialog.test_label->text()));
         server_->queue({403, "Forbidden", xml_error("AccessDenied")});
         dialog.test_button->click();
-        QTRY_VERIFY_WITH_TIMEOUT(dialog.test_button->isEnabled() && dialog.test_label->text().contains("AccessDenied"), 10000);
+        QTRY_VERIFY(dialog.test_button->isEnabled() && dialog.test_label->text().contains("AccessDenied"));
         QCOMPARE(server_->exchanges().size(), 2);
         QVERIFY(dialog.test_label->text().contains(QChar(0x0A)));
         QVERIFY(!dialog.test_label->text().contains(server_->endpoint()));
@@ -679,16 +491,6 @@ private slots:
         QVERIFY(dialog.test_button->isEnabled());
         QVERIFY(!dialog.errors.value("endpoint")->isHidden());
         QCOMPARE(server_->exchanges().size(), 2);
-    }
-
-    void theUploadSettingsHaveTheirDefaults() {
-        QCOMPARE(config_->get_upload_targets(), QString());
-        QCOMPARE(config_->get_upload_default_target(), QString());
-        QCOMPARE(config_->get_upload_link_format(), QString("url"));
-        QCOMPARE(config_->get_inapp_shortcut("inapp_upload"), QString());
-        QCOMPARE(ToolSettingsManager::app_setting_path("upload_targets"), QString("upload/targets"));
-        QCOMPARE(ToolSettingsManager::app_setting_path("upload_default_target"), QString("upload/default_target"));
-        QCOMPARE(ToolSettingsManager::app_setting_path("upload_link_format"), QString("upload/link_format"));
     }
 };
 

@@ -28,7 +28,7 @@ QImage BackgroundItem::average_blocks(const QImage &rgba, int block) {
     return out;
 }
 
-BackgroundItem::BackgroundItem(const QImage &image, const QRectF &scene_rect) : scene_rect_(scene_rect), image_size_(image.size()), cached_image_(image) {
+BackgroundItem::BackgroundItem(const QImage &image, const QRectF &scene_rect) : scene_rect_(scene_rect), image_size_(image.size()), pixel_ratio_(image.devicePixelRatio()), cached_image_(image) {
     setZValue(0);
     setPixmap(QPixmap::fromImage(image));
     hold_pixels_once();
@@ -52,6 +52,7 @@ void BackgroundItem::update_image(const QImage &image, const QPixmap &pixmap) {
     image_source_ = nullptr;
     cached_image_ = image;
     image_size_ = image.size();
+    pixel_ratio_ = image.devicePixelRatio();
     has_cached_image_ = true;
     reduced_cache_key_.reset();
     reduced_cache_image_ = QImage();
@@ -98,7 +99,7 @@ QImage BackgroundItem::reduce_image(const QImage &source, int block_size) {
     block_size = std::max(2, block_size);
     if (source.isNull()) return QImage();
     const auto rgba = source.convertToFormat(QImage::Format_RGBA8888);
-    const auto reduced = average_blocks(rgba, block_size);
+    const auto reduced = average_blocks(rgba, qRound(block_size * source.devicePixelRatio()));
     // Replicated border: the mosaic tiles this image with bilinear sampling for
     // blur, which would otherwise blend in the opposite edge.
     const int width = reduced.width(), height = reduced.height();
@@ -135,14 +136,19 @@ void BackgroundItem::set_overlay_visible(bool visible) {
 void BackgroundItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget) {
     QGraphicsPixmapItem::paint(painter, option, widget);
     if (!overlay_visible()) return;
+    // Where size pixels from position on lie, at ratio pixels per unit.
+    const auto placed = [this](const QPoint &position, const QSize &size, qreal ratio) {
+        return QRectF(offset() + QPointF(position) / ratio, QSizeF(size) / ratio);
+    };
+    const QRectF whole = placed(overlay_position_, overlay_.size(), pixel_ratio_);
     if (transform().isIdentity()) {
-        painter->drawImage(offset() + overlay_position_, overlay_);
+        painter->drawImage(whole, overlay_);
         return;
     }
     // The display pixmap is resampled under a compensating transform, while the layer stays in
     // image pixels.
     if (!display_overlay_.isNull() && pixmap().size() == display_overlay_for_) {
-        painter->drawPixmap(offset() + display_overlay_position_, display_overlay_);
+        painter->drawPixmap(placed(display_overlay_position_, display_overlay_.size(), pixmap().devicePixelRatio()), display_overlay_, QRectF(display_overlay_.rect()));
         return;
     }
     bool invertible = false;
@@ -151,7 +157,7 @@ void BackgroundItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *op
     painter->save();
     painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
     painter->setTransform(to_item, true);
-    painter->drawImage(offset() + overlay_position_, overlay_);
+    painter->drawImage(whole, overlay_);
     painter->restore();
 }
 

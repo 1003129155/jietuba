@@ -86,20 +86,18 @@ void set_own_style(QWidget *widget, const QString &declarations);
 
 UIThemeManager *get_ui_theme();
 
-// Translation style: the translation window and the translation popup keep a look of
-// their own instead of the window palette above.
+// The colours of the translation window and the translation popup, taken from the tokens above. Opaque where a
+// painter or QPalette reads them: line is the only translucent text.
 struct DashboardPalette {
-    QString window, field, surface_strong, text, text_2, text_3, accent, accent_hover, accent_tint, fill, fill_hover;
-    QColor fill_color, fill_hover_color;
-    QString danger, green;
+    // The window, the strip its language row and the popup's original text lie on, the lines between parts, drop-down lists.
+    QString window, band, line, popup;
+    QString text, text_2, text_3;
+    // Marks and small text in the accent colour; the filled button is its own set because it carries white text.
+    QString accent, accent_tint, accent_fill, accent_fill_hover, accent_fill_pressed;
     // Text, selection and caption symbols drawn over accent or danger fills.
     QString on_accent;
-    // The primary button while disabled.
-    QString accent_disabled;
-    // Window background gradient from the top edge; equal stops draw a flat window.
-    QString window_top, window_bottom;
-    // The pinned (checked) always-on-top button's background.
-    QColor pin_checked_fill;
+    QString danger, danger_fill;
+    QColor hover, pressed, handle;
 };
 const DashboardPalette &dashboard_dark();
 const DashboardPalette &dashboard_light();

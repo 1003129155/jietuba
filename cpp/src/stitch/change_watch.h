@@ -1,4 +1,5 @@
 #pragma once
+#include <QImage>
 #include <QObject>
 #include <QRect>
 #include <atomic>
@@ -19,7 +20,12 @@
 // of piling up. The app's own toolbar and preview inside the region also trigger
 // captures; stitching then only records the position.
 namespace jietuba {
+#ifdef Q_OS_MACOS
+// A look takes the system longer here, while a trackpad's flick carries the page further than a wheel does.
+constexpr int CHANGE_WATCH_INTERVAL_MS = 30;
+#else
 constexpr int CHANGE_WATCH_INTERVAL_MS = 100;
+#endif
 
 // A region to compare against its previous capture.
 class ChangeRegion {
@@ -30,6 +36,7 @@ public:
     virtual bool changed() = 0;
 };
 
+#ifdef Q_OS_WIN
 // A screen region (physical pixels) captured alternately into two buffers. GDI handles
 // belong to the creating thread and are released on it by the destructor.
 class ScreenRegion : public ChangeRegion {
@@ -51,6 +58,16 @@ private:
     int current_ = 0;
     bool filled_ = false;
 };
+#else
+class ScreenRegion : public ChangeRegion {
+public:
+    explicit ScreenRegion(const QRect &rect) : rect_(rect) {}
+    bool changed() override;
+private:
+    QRect rect_;
+    QImage last_;
+};
+#endif
 
 using ChangeRegionFactory = std::function<std::unique_ptr<ChangeRegion>(const QRect &)>;
 

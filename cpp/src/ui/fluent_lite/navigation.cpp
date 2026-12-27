@@ -29,11 +29,14 @@ protected:
 };
 
 // Geometry at 100%: rows are 36 high with a 4 px side margin (set on the list), the icon 16 and
-// the text 14. Sub-items have no icon and start their text where the item text starts.
+// the text 14. Sub-items have no icon and start their text where the item text starts; a guide line
+// under the item's icon ties them together.
 int row_height() { return dialog_scaled(36); }
 int icon_left() { return dialog_scaled(12); }
 int text_left() { return icon_left() + dialog_scaled(16) + dialog_scaled(12); }
 int text_right_pad() { return dialog_scaled(12); }
+int guide_width() { return std::max(1, dialog_scaled(1)); }
+int guide_left() { return icon_left() + (dialog_scaled(16) - guide_width()) / 2; }
 // The press target of an item's unfold arrow, at the right end of the row.
 int arrow_width() { return dialog_scaled(32); }
 
@@ -41,6 +44,12 @@ QFont row_font() {
     QFont font;
     font.setFamilies(FONT_FAMILIES());
     font.setPixelSize(dialog_scaled(14));
+    return font;
+}
+
+QFont heading_font() {
+    QFont font = row_font();
+    font.setWeight(QFont::DemiBold);
     return font;
 }
 
@@ -67,7 +76,7 @@ public:
     // The bar of the current row, in the row's coordinates.
     QRectF bar_rect() const {
         const qreal bar_width = dialog_scaled(3), bar_height = dialog_scaled(16);
-        return QRectF(0, (height() - bar_height) / 2, bar_width, bar_height);
+        return QRectF(bar_left(), (height() - bar_height) / 2, bar_width, bar_height);
     }
     // A row whose bar the list's indicator draws does not draw it itself.
     void set_bar_drawn_elsewhere(bool elsewhere) { bar_elsewhere_ = elsewhere; }
@@ -81,7 +90,10 @@ protected:
         if (on_hover) on_hover(false);
     }
     virtual bool current() const = 0;
-    void paint_row(QPainter &painter) {
+    virtual int bar_left() const { return 0; }
+    // What the fill and the focus outline cover.
+    virtual QRect fill_rect() const { return rect(); }
+    void paint_row(QPainter &painter, const QFont &font) {
         const auto &tokens = ui_tokens(this);
         painter.setRenderHint(QPainter::Antialiasing);
         const qreal radius = dialog_scaled(4);
@@ -89,7 +101,7 @@ protected:
         if (lit || underMouse() || isDown()) {
             painter.setPen(Qt::NoPen);
             painter.setBrush(row_fill(tokens, isDown() && !lit));
-            painter.drawRoundedRect(QRectF(rect()), radius, radius);
+            painter.drawRoundedRect(QRectF(fill_rect()), radius, radius);
         }
         if (lit && !bar_elsewhere_) {
             const QRectF bar = bar_rect();
@@ -100,9 +112,9 @@ protected:
         if (hasFocus()) {
             painter.setPen(QPen(css_color(ACCENT), 1));
             painter.setBrush(Qt::NoBrush);
-            painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+            painter.drawRoundedRect(QRectF(fill_rect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
         }
-        painter.setFont(row_font());
+        painter.setFont(font);
         painter.setPen(css_color(tokens.fg));
     }
 private:
@@ -113,6 +125,7 @@ private:
 class NavItemButton : public NavRowButton {
 public:
     explicit NavItemButton(const QString &text, QWidget *parent) : NavRowButton(text, parent) {
+        setFont(heading_font());
         setFixedHeight(row_height());
         turn_.setEasingCurve(motion::decelerate());
         connect(&turn_, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
@@ -152,7 +165,7 @@ public:
     }
     qreal arrowAngle() const { return angle_; }
     QRect arrow_rect() const { return QRect(width() - arrow_width(), 0, arrow_width(), height()); }
-    QSize sizeHint() const override { return QSize(text_left() + QFontMetrics(row_font()).horizontalAdvance(text()) + right_room(), row_height()); }
+    QSize sizeHint() const override { return QSize(text_left() + QFontMetrics(heading_font()).horizontalAdvance(text()) + right_room(), row_height()); }
     QSize minimumSizeHint() const override { return QSize(0, row_height()); }
 protected:
     // Folded, the current sub-item is hidden, so the item marks the page itself.
@@ -186,7 +199,7 @@ protected:
     }
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
-        paint_row(painter);
+        paint_row(painter, heading_font());
         const int icon_size = dialog_scaled(16);
         if (!icon().isNull())
             painter.drawPixmap(QPoint(icon_left(), (height() - icon_size) / 2), icon().pixmap(QSize(icon_size, icon_size), devicePixelRatioF()));
@@ -237,13 +250,37 @@ public:
     QSize minimumSizeHint() const override { return QSize(0, row_height()); }
 protected:
     bool current() const override { return active_; }
+    int bar_left() const override { return guide_left() + (guide_width() - dialog_scaled(3)) / 2; }
+    QRect fill_rect() const override { return rect().adjusted(text_left() - dialog_scaled(12), 0, 0, 0); }
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
-        paint_row(painter);
+        paint_row(painter, row_font());
+        if (!active_ && !underMouse() && !hasFocus()) painter.setPen(css_color(ui_tokens(this).fg_muted));
         painter.drawText(QRect(text_left(), 0, std::max(0, width() - text_left() - text_right_pad()), height()), Qt::AlignVCenter | Qt::AlignLeft | Qt::TextWordWrap, text());
     }
 private:
     bool active_ = false;
+};
+
+// The line down the left of a page's sub-items, over the whole height of the parent.
+class NavGuide : public QWidget {
+public:
+    explicit NavGuide(QWidget *parent) : QWidget(parent) {
+        setObjectName("FluentLiteNavGuide");
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        parent->installEventFilter(this);
+    }
+protected:
+    bool eventFilter(QObject *, QEvent *event) override {
+        const int inset = dialog_scaled(2);
+        if (event->type() == QEvent::Resize) setGeometry(guide_left(), inset, guide_width(), std::max(0, parentWidget()->height() - 2 * inset));
+        return false;
+    }
+    void paintEvent(QPaintEvent *) override {
+        QColor color = css_color(ui_tokens(this).fg_muted);
+        color.setAlphaF(color.alphaF() * 0.35F);
+        QPainter(this).fillRect(rect(), color);
+    }
 };
 }
 
@@ -399,6 +436,8 @@ public:
         setObjectName("FluentLiteNavSubList");
         rows_->setContentsMargins(0, 0, 0, 0);
         rows_->setSpacing(dialog_scaled(2));
+        // Made before the rows, so it lies under them.
+        new NavGuide(content());
     }
     std::vector<NavSubButton *> buttons;
 

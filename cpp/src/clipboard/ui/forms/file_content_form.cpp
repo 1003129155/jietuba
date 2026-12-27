@@ -1,7 +1,9 @@
 #include "clipboard/ui/forms/file_content_form.h"
+#include "clipboard/services/file_payload_service.h"
 #include "clipboard/ui/dialogs/manage_dialog.h"
 #include "clipboard/ui/forms/form_widgets.h"
 #include "clipboard/ui/layout_scale.h"
+#include "core/ui_scale.h"
 #include "ui/fluent_lite/buttons.h"
 #include "ui/fluent_lite/inputs.h"
 #include "ui/fluent_lite/theme.h"
@@ -127,10 +129,21 @@ void build_file_content_form(ManageDialog *dialog, bool add_stretch) {
     if (add_stretch) dialog->detail_layout->addStretch();
 }
 
-void build_edit_file_content_form(ManageDialog *dialog, const ClipboardItem &item, const QString &file_path) {
+void build_edit_file_content_form(ManageDialog *dialog, const ClipboardItem &item) {
     build_file_content_form(dialog, false);
     dialog->title_input->setText(item.title.value_or(QString()));
-    dialog->selected_file_path = file_path.isEmpty() ? std::nullopt : std::optional<QString>(file_path);
-    dialog->file_path_input->setText(file_path);
+    dialog->file_path_input->setText(extract_first_file_path_from_content(item.content));
+
+    QStringList paths = item_paths(item);
+    if (paths.size() < 2) return;
+    for (auto &path : paths) path = normalize_file_path(path);
+    auto *file_list_view = new TextEdit;
+    dialog->file_list_view = file_list_view;
+    file_list_view->setReadOnly(true);
+    file_list_view->setLineWrapMode(QTextEdit::NoWrap);
+    file_list_view->setPlainText(paths.join('\n'));
+    file_list_view->setFixedHeight(dialog_scaled(110));
+    dialog->detail_layout->insertWidget(dialog->detail_layout->indexOf(dialog->file_path_input) + 1, file_list_view);
+    dialog->file_path_input->hide();
 }
 }

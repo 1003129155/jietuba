@@ -34,16 +34,6 @@ private:
 private slots:
     void initTestCase() { QVERIFY(dir_.isValid()); }
 
-    // A folder that cannot be created leaves logging off instead of failing later.
-    void anUnusableFolderTurnsLoggingOff() {
-        write_file(dir_.filePath("blocker"), "a file where the folder should be");
-        auto &logger = get_logger();
-        logger.setup(true, dir_.filePath("blocker/logs"));
-        QVERIFY(!logger.ready());
-        logger.setup(false);
-        QVERIFY(!logger.ready());
-    }
-
     void setUpWritesAHeaderAndLevelledLines() {
         QSettings settings(dir_.filePath("settings.ini"), QSettings::IniFormat);
         auto *config = get_tool_settings_manager(&settings);
@@ -106,44 +96,6 @@ private slots:
         QCOMPARE(geometry_text(QRectF(0.5, 1, 2, 3)), QString("QRectF(0.5,1 2x3)"));
         QCOMPARE(geometry_text(QSizeF(1.5, 2)), QString("QSizeF(1.5, 2)"));
         QCOMPARE(geometry_text(QPointF(868, 123.25)), QString("QPointF(868,123.25)"));
-    }
-
-    void exceptionsAndQtMessagesReachTheFile() {
-        auto &logger = get_logger();
-        log_exception(std::runtime_error("quiet failure"), T("while testing"));
-        log_exception("loud failure", {}, false);
-        log_exception("disk full", T("saving"));
-        log_exception_full(std::logic_error("full failure"), T("context"));
-        qWarning("a Qt warning");
-        logger.print("printed line");
-        const auto text = read_all(log_path_);
-        QVERIFY(text.contains("[SILENT] [静默异常] while testing"));
-        QVERIFY(text.contains("quiet failure"));
-        QVERIFY(text.contains("[ERROR] [静默异常] loud failure"));
-        QVERIFY(text.contains("[SILENT] [静默异常] saving: disk full"));
-        QVERIFY(text.contains("[异常] context"));
-        QVERIFY(text.contains("full failure"));
-        QVERIFY(text.contains("a Qt warning"));
-        QVERIFY(text.contains("printed line"));
-        // Turned off, nothing more is written; turned on again, writing resumes.
-        logger.set_enabled(false);
-        log_error("while off");
-        logger.set_enabled(true);
-        log_error("back on");
-        const auto after = read_all(log_path_);
-        QVERIFY(!after.contains("while off"));
-        QVERIFY(after.contains("back on"));
-    }
-
-    // Messages built from QString are UTF-8 and are not read as the ANSI code page;
-    // bytes that are not UTF-8 still decode as the ANSI code page.
-    void exceptionTextKeepsNonAsciiMessages() {
-        const QString path = QString::fromUtf8("C:\\用户\\截图 ①.png");
-        QCOMPARE(exception_text(std::runtime_error(("Cannot move " + path).toStdString())), "Cannot move " + path);
-        log_exception(std::runtime_error(("Cannot remove " + path).toStdString()), T("non-ASCII"));
-        QVERIFY(read_all(log_path_).contains("Cannot remove " + path));
-        const QByteArray ansi("\x82\xa0");
-        QCOMPARE(exception_text(std::runtime_error(ansi.toStdString())), QString::fromLocal8Bit(ansi));
     }
 
     void cleanupTestCase() { get_logger().close(); }

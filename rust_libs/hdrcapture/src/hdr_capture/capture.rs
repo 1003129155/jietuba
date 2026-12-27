@@ -9,13 +9,16 @@ use windows::Win32::Graphics::Dxgi::Common::{
 
 use super::display::{self, MonitorDescriptor, Rect};
 use super::gpu::{self, GpuCompositor, GpuToneMapper};
-use crate::d3d11::create_d3d_device_for_monitor;
+use crate::d3d11::{create_d3d_device_for_monitor, create_video_device_for_monitor, device_drives_monitor};
 use crate::dxgi_duplication_api::{DxgiDuplicationApi, DxgiDuplicationFormat, Error as DuplicationError};
 use crate::monitor::Monitor as NativeMonitor;
 
 const CAPTURE_FORMATS: [DxgiDuplicationFormat; 3] =
     [DxgiDuplicationFormat::Rgba16F, DxgiDuplicationFormat::Rgba8, DxgiDuplicationFormat::Bgra8];
 const PERFORMANCE_SAMPLE_LIMIT: usize = 240;
+/// How stale the display topology may get under [`Capture::region_texture`], which is called once
+/// per video frame and cannot afford an enumeration each time.
+const TOPOLOGY_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
 /// A monitor exposed by [`Capture::monitors`].
 ///
@@ -110,6 +113,17 @@ impl Frame {
     }
 }
 
+/// A region still on the GPU, as returned by [`Capture::region_texture`].
+#[derive(Clone, Debug)]
+pub struct RegionTexture {
+    /// `BGRA8` UNORM texture holding sRGB bytes; it may be larger than the region.
+    pub texture: ID3D11Texture2D,
+    /// Horizontal position of the region inside `texture`.
+    pub x: u32,
+    /// Vertical position of the region inside `texture`.
+    pub y: u32,
+}
+
 /// Rolling timing information gathered by [`Capture`].
 #[derive(Clone, Debug, Default)]
 pub struct CaptureStats {
@@ -171,6 +185,9 @@ pub enum Error {
     /// No duplication sessions exist because the last rebuild failed; the next capture retries it.
     #[error("no capture sessions are available after a failed rebuild")]
     SessionsUnavailable,
+    /// The region spans monitors on different GPUs, so no single texture can hold it.
+    #[error("region spans monitors on different GPUs")]
+    CrossAdapterRegion,
     /// A monitor's DXGI frame dimensions no longer match its display-topology rectangle.
     #[error(
         "monitor {index} changed dimensions from {expected_width}x{expected_height} to {actual_width}x{actual_height}"
@@ -201,6 +218,10 @@ pub struct Capture {
     monitors: Vec<Monitor>,
     displays: Vec<MonitorDescriptor>,
     virtual_rect: Rect,
+    /// The recorded region of a [`Self::for_video`] capture; `None` for screenshots.
+    video_region: Option<Rect>,
+    topology_checked: Instant,
+    shared_device: ID3D11Device,
     shared_context: ID3D11DeviceContext,
     sessions: Vec<MonitorSession>,
     compositor: Option<GpuCompositor>,
@@ -229,6 +250,7 @@ impl MonitorSession {
         display: MonitorDescriptor,
         shared_device: &ID3D11Device,
         shared_context: &ID3D11DeviceContext,
+        video: bool,
     ) -> Result<Self, Error> {
         let monitor = NativeMonitor::from_index(display.index)?;
         let duplication = match DxgiDuplicationApi::new_with_device(
@@ -242,7 +264,15 @@ impl MonitorSession {
                 // This output is on another adapter. The individual session creates a device on
                 // that adapter; capture remains correct, with CPU composition as the explicit
                 // cross-GPU fallback.
-                (DxgiDuplicationApi::new_options(monitor, &CAPTURE_FORMATS)?, false)
+                let duplication = if video {
+                    let handle = windows::Win32::Graphics::Gdi::HMONITOR(monitor.as_raw_hmonitor());
+                    let (device, context) =
+                        create_video_device_for_monitor(handle).map_err(DuplicationError::DirectXError)?;
+                    DxgiDuplicationApi::new_with_device(monitor, device, context, &CAPTURE_FORMATS)?
+                } else {
+                    DxgiDuplicationApi::new_options(monitor, &CAPTURE_FORMATS)?
+                };
+                (duplication, false)
             }
             Err(error) => return Err(Error::Duplication(error)),
         };
@@ -365,25 +395,60 @@ impl Capture {
 
     /// Creates a capture service with a per-monitor DXGI wait budget in milliseconds.
     pub fn with_timeout(timeout_ms: u32) -> Result<Self, Error> {
-        Self::from_displays(timeout_ms, display::enumerate_displays()?)
+        Self::from_displays(timeout_ms, display::enumerate_displays()?, None, None)
     }
 
-    fn from_displays(timeout_ms: u32, displays: Vec<MonitorDescriptor>) -> Result<Self, Error> {
+    /// Creates a capture service for recording `region`, in virtual-desktop physical pixels.
+    ///
+    /// Only the monitors the region touches get a session, so only this region (or parts of it)
+    /// can be captured. The wait budget is zero and the D3D11 devices can be shared with a video
+    /// encoder.
+    ///
+    /// `device` is a video device already in use, kept if it drives the region's monitor.
+    pub fn for_video(region: Rect, device: Option<(ID3D11Device, ID3D11DeviceContext)>) -> Result<Self, Error> {
+        Self::from_displays(0, display::enumerate_displays()?, Some(region), device)
+    }
+
+    /// `previous` is the shared device to keep using if it still can.
+    fn from_displays(
+        timeout_ms: u32,
+        displays: Vec<MonitorDescriptor>,
+        video_region: Option<Rect>,
+        previous: Option<(ID3D11Device, ID3D11DeviceContext)>,
+    ) -> Result<Self, Error> {
         let virtual_rect = virtual_rect(&displays)?;
+        let selected = session_displays(&displays, video_region);
         // Anchor the shared device on a real active output instead of relying on D3D11's default
         // adapter selection. This maximizes the number of outputs that can share the GPU-only
         // composition path on multi-adapter machines.
-        let primary_monitor = NativeMonitor::from_index(displays.first().ok_or(Error::NoDisplays)?.index)?;
-        let (shared_device, shared_context) =
-            create_d3d_device_for_monitor(windows::Win32::Graphics::Gdi::HMONITOR(primary_monitor.as_raw_hmonitor()))
-                .map_err(DuplicationError::DirectXError)?;
-        let mut sessions = Vec::with_capacity(displays.len());
-        for display in &displays {
-            sessions.push(MonitorSession::new(display.clone(), &shared_device, &shared_context)?);
+        let anchor = anchor_display(&selected, video_region)
+            .ok_or_else(|| video_region.map_or(Error::NoDisplays, Error::InvalidRegion))?;
+        let anchor = NativeMonitor::from_index(anchor.index)?;
+        let anchor = windows::Win32::Graphics::Gdi::HMONITOR(anchor.as_raw_hmonitor());
+        let reusable = previous.filter(|(device, _)| {
+            unsafe { device.GetDeviceRemovedReason() }.is_ok() && device_drives_monitor(device, anchor)
+        });
+        let (shared_device, shared_context) = match reusable {
+            Some(previous) => previous,
+            None if video_region.is_some() => {
+                create_video_device_for_monitor(anchor).map_err(DuplicationError::DirectXError)?
+            }
+            None => create_d3d_device_for_monitor(anchor).map_err(DuplicationError::DirectXError)?,
+        };
+        let mut sessions = Vec::with_capacity(selected.len());
+        for display in &selected {
+            sessions.push(MonitorSession::new(
+                (*display).clone(),
+                &shared_device,
+                &shared_context,
+                video_region.is_some(),
+            )?);
         }
 
         let all_share_primary_device = sessions.iter().all(|session| session.shares_primary_device);
-        let compositor = all_share_primary_device
+        let needs_composition =
+            video_region.is_none_or(|region| !selected.iter().any(|display| display.rect.contains(region)));
+        let compositor = (needs_composition && all_share_primary_device)
             .then(|| GpuCompositor::new(&shared_device, virtual_rect.width, virtual_rect.height))
             .transpose()?;
         let monitors = public_monitors(&displays, virtual_rect);
@@ -393,6 +458,9 @@ impl Capture {
             monitors,
             displays,
             virtual_rect,
+            video_region,
+            topology_checked: Instant::now(),
+            shared_device,
             shared_context,
             sessions,
             compositor,
@@ -400,6 +468,35 @@ impl Capture {
             grab_samples: Vec::new(),
             readback_samples: Vec::new(),
         })
+    }
+
+    /// The device and immediate context [`Self::region_texture`] renders `region` with.
+    ///
+    /// They change only if the previous device can no longer be used, so compare devices after
+    /// each call to `region_texture`.
+    pub fn video_device(&self, region: Rect) -> Result<(ID3D11Device, ID3D11DeviceContext), Error> {
+        let session = self.sessions.iter().find(|session| session.display.rect.contains(region));
+        Ok(session.map_or_else(
+            || (self.shared_device.clone(), self.shared_context.clone()),
+            |session| (session.duplication.device().clone(), session.duplication.device_context().clone()),
+        ))
+    }
+
+    /// The newest picture of `region`, left on the GPU. The next capture overwrites the texture's
+    /// content.
+    ///
+    /// Display topology is re-checked at most once a second rather than on every call.
+    pub fn region_texture(
+        &mut self,
+        region: Rect,
+        timeout_ms: u32,
+        tone_mapping: ToneMapping,
+    ) -> Result<RegionTexture, Error> {
+        // No displays means the last rebuild failed, which must be retried at once.
+        if self.displays.is_empty() || self.topology_checked.elapsed() >= TOPOLOGY_CHECK_INTERVAL {
+            self.refresh_topology()?;
+        }
+        self.with_retry(|capture| capture.region_texture_once(region, timeout_ms, tone_mapping))
     }
 
     /// Returns virtual-desktop selector zero followed by all physical monitor selectors.
@@ -464,11 +561,20 @@ impl Capture {
         self.grab_with_retry(|capture| capture.grab_region_once(region, timeout_ms, tone_mapping))
     }
 
-    fn grab_with_retry(&mut self, mut grab: impl FnMut(&mut Self) -> Result<Frame, Error>) -> Result<Frame, Error> {
+    fn grab_with_retry(&mut self, grab: impl FnMut(&mut Self) -> Result<Frame, Error>) -> Result<Frame, Error> {
         let start = Instant::now();
         self.refresh_topology()?;
 
-        let result = grab(self).or_else(|error| {
+        let result = self.with_retry(grab);
+
+        if result.is_ok() {
+            self.record_timing(start.elapsed(), Duration::ZERO);
+        }
+        result
+    }
+
+    fn with_retry<T>(&mut self, mut capture: impl FnMut(&mut Self) -> Result<T, Error>) -> Result<T, Error> {
+        capture(self).or_else(|error| {
             if !matches!(error, Error::AccessLost | Error::DimensionsChanged { .. }) && !self.device_lost() {
                 return Err(error);
             }
@@ -476,13 +582,8 @@ impl Capture {
             // format; a lost device fails every later call. Re-enumerate first, then retry exactly
             // once so persistent failures surface.
             self.rebuild(display::enumerate_displays()?)?;
-            grab(self)
-        });
-
-        if result.is_ok() {
-            self.record_timing(start.elapsed(), Duration::ZERO);
-        }
-        result
+            capture(self)
+        })
     }
 
     /// Whether a session's D3D device was removed or reset, e.g. by a driver update, a TDR
@@ -499,6 +600,7 @@ impl Capture {
         if current != self.displays {
             self.rebuild(current)?;
         }
+        self.topology_checked = Instant::now();
         Ok(())
     }
 
@@ -515,7 +617,9 @@ impl Capture {
         self.sessions.clear();
         self.compositor = None;
         self.displays.clear();
-        let mut rebuilt = Self::from_displays(self.timeout_ms, displays)?;
+        // An encoder stays bound to a video capture's device for the whole recording.
+        let previous = self.video_region.map(|_| (self.shared_device.clone(), self.shared_context.clone()));
+        let mut rebuilt = Self::from_displays(self.timeout_ms, displays, self.video_region, previous)?;
         rebuilt.stats = stats;
         rebuilt.grab_samples = grab_samples;
         rebuilt.readback_samples = readback_samples;
@@ -552,9 +656,7 @@ impl Capture {
     }
 
     fn grab_region_once(&mut self, region: Rect, timeout_ms: u32, tone_mapping: ToneMapping) -> Result<Frame, Error> {
-        if region.width == 0 || region.height == 0 || !self.virtual_rect.contains(region) {
-            return Err(Error::InvalidRegion(region));
-        }
+        self.check_region(region)?;
         let Some(session) = self.sessions.iter_mut().find(|session| session.display.rect.contains(region)) else {
             let desktop = self.grab_virtual_desktop(timeout_ms, tone_mapping)?;
             return Ok(crop_frame(desktop, self.virtual_rect, region));
@@ -579,26 +681,64 @@ impl Capture {
         Ok(Frame { bgra, width: region.width, height: region.height, monitor_info })
     }
 
-    fn grab_virtual_desktop(&mut self, timeout_ms: u32, tone_mapping: ToneMapping) -> Result<Frame, Error> {
-        // With no sessions the CPU composition below would return an all-black desktop as success.
+    fn check_region(&self, region: Rect) -> Result<(), Error> {
+        // A video capture has no sessions for the monitors outside its region.
+        let covered = self
+            .displays
+            .iter()
+            .filter(|display| intersects(display.rect, region))
+            .all(|display| self.sessions.iter().any(|session| session.display.index == display.index));
+        if region.width == 0 || region.height == 0 || !self.virtual_rect.contains(region) || !covered {
+            return Err(Error::InvalidRegion(region));
+        }
+        Ok(())
+    }
+
+    fn region_texture_once(
+        &mut self,
+        region: Rect,
+        timeout_ms: u32,
+        tone_mapping: ToneMapping,
+    ) -> Result<RegionTexture, Error> {
+        self.check_region(region)?;
+        if let Some(session) = self.sessions.iter_mut().find(|session| session.display.rect.contains(region)) {
+            session.update(timeout_ms, tone_mapping)?;
+            return Ok(RegionTexture {
+                texture: session.converter.output().clone(),
+                x: offset_from_virtual(region.x, session.display.rect.x)?,
+                y: offset_from_virtual(region.y, session.display.rect.y)?,
+            });
+        }
+
+        self.update_all(timeout_ms, tone_mapping)?;
+        let Some(compositor) = &self.compositor else {
+            return Err(Error::CrossAdapterRegion);
+        };
+        compose(compositor, &self.shared_context, &self.sessions, self.virtual_rect)?;
+        Ok(RegionTexture {
+            texture: compositor.texture().clone(),
+            x: offset_from_virtual(region.x, self.virtual_rect.x)?,
+            y: offset_from_virtual(region.y, self.virtual_rect.y)?,
+        })
+    }
+
+    fn update_all(&mut self, timeout_ms: u32, tone_mapping: ToneMapping) -> Result<(), Error> {
+        // With no sessions CPU composition would return an all-black desktop as success.
         if self.sessions.is_empty() {
             return Err(Error::SessionsUnavailable);
         }
         for session in &mut self.sessions {
             session.update(timeout_ms, tone_mapping)?;
         }
+        Ok(())
+    }
+
+    fn grab_virtual_desktop(&mut self, timeout_ms: u32, tone_mapping: ToneMapping) -> Result<Frame, Error> {
+        self.update_all(timeout_ms, tone_mapping)?;
 
         let readback_start = Instant::now();
         let bgra = if let Some(compositor) = &mut self.compositor {
-            let mut sources: Vec<(&ID3D11Texture2D, u32, u32)> = Vec::with_capacity(self.sessions.len());
-            for session in &self.sessions {
-                sources.push((
-                    session.converter.output(),
-                    offset_from_virtual(session.display.rect.x, self.virtual_rect.x)?,
-                    offset_from_virtual(session.display.rect.y, self.virtual_rect.y)?,
-                ));
-            }
-            compositor.compose(&self.shared_context, &sources);
+            compose(compositor, &self.shared_context, &self.sessions, self.virtual_rect)?;
             compositor.readback(&self.shared_context)?
         } else {
             self.compose_cross_adapter_cpu()?
@@ -666,6 +806,44 @@ impl Capture {
         self.stats.p95_grab_time = percentile_95(&self.grab_samples);
         self.stats.average_readback_time = average_duration(&self.readback_samples);
     }
+}
+
+/// The monitors that need a duplication session: all of them, or those a video region touches.
+fn session_displays(displays: &[MonitorDescriptor], video_region: Option<Rect>) -> Vec<&MonitorDescriptor> {
+    displays.iter().filter(|display| video_region.is_none_or(|region| intersects(display.rect, region))).collect()
+}
+
+/// The monitor the shared device is created for: the one holding the whole video region if any,
+/// otherwise the first selected one.
+fn anchor_display<'a>(selected: &[&'a MonitorDescriptor], video_region: Option<Rect>) -> Option<&'a MonitorDescriptor> {
+    video_region
+        .and_then(|region| selected.iter().find(|display| display.rect.contains(region)))
+        .or_else(|| selected.first())
+        .copied()
+}
+
+/// Whether the two rectangles share at least one pixel.
+fn intersects(a: Rect, b: Rect) -> bool {
+    i64::from(a.x.max(b.x)) < a.right().min(b.right()) && i64::from(a.y.max(b.y)) < a.bottom().min(b.bottom())
+}
+
+/// Copies every session's converted monitor to its place in the virtual-desktop texture.
+fn compose(
+    compositor: &GpuCompositor,
+    context: &ID3D11DeviceContext,
+    sessions: &[MonitorSession],
+    virtual_rect: Rect,
+) -> Result<(), Error> {
+    let mut sources: Vec<(&ID3D11Texture2D, u32, u32)> = Vec::with_capacity(sessions.len());
+    for session in sessions {
+        sources.push((
+            session.converter.output(),
+            offset_from_virtual(session.display.rect.x, virtual_rect.x)?,
+            offset_from_virtual(session.display.rect.y, virtual_rect.y)?,
+        ));
+    }
+    compositor.compose(context, &sources);
+    Ok(())
 }
 
 /// Cuts `region` out of a composed virtual-desktop frame; the caller keeps it inside `desktop_rect`.
@@ -784,7 +962,7 @@ fn percentile_95(samples: &[Duration]) -> Option<Duration> {
 
 #[cfg(test)]
 mod tests {
-    use super::{average_duration, offset_from_virtual, percentile_95, virtual_rect};
+    use super::{anchor_display, average_duration, offset_from_virtual, percentile_95, session_displays, virtual_rect};
     use crate::hdr_capture::display::{MonitorDescriptor, Rect};
     use std::time::Duration;
 
@@ -815,6 +993,46 @@ mod tests {
         assert_eq!(rect, Rect::new(-1_280, -720, 4_224, 1_800));
         assert_eq!(offset_from_virtual(0, rect.x).unwrap(), 1_280);
         assert_eq!(offset_from_virtual(-720, rect.y).unwrap(), 0);
+    }
+
+    /// Indices of the monitors given a session, and of the anchor.
+    fn video_plan(displays: &[MonitorDescriptor], region: Rect) -> (Vec<usize>, Option<usize>) {
+        let selected = session_displays(displays, Some(region));
+        let anchor = anchor_display(&selected, Some(region)).map(|display| display.index);
+        (selected.iter().map(|display| display.index).collect(), anchor)
+    }
+
+    #[test]
+    fn video_sessions_cover_only_the_monitors_the_region_touches() {
+        let displays = [
+            display(1, Rect::new(0, 0, 1_920, 1_080)),
+            display(2, Rect::new(1_920, 0, 1_920, 1_080)),
+            display(3, Rect::new(-1_280, 0, 1_280, 720)),
+        ];
+        let plan = |region| video_plan(&displays, region);
+
+        assert_eq!(plan(Rect::new(0, 0, 1_920, 1_080)), (vec![1], Some(1)), "edges only touch neighbours");
+        assert_eq!(plan(Rect::new(2_000, 10, 100, 100)), (vec![2], Some(2)));
+        assert_eq!(plan(Rect::new(-500, 10, 100, 100)), (vec![3], Some(3)));
+        assert_eq!(plan(Rect::new(1_900, 0, 40, 40)), (vec![1, 2], Some(1)));
+        assert_eq!(plan(Rect::new(-20, 0, 40, 40)), (vec![1, 3], Some(1)));
+        assert_eq!(plan(Rect::new(0, 5_000, 40, 40)), (vec![], None));
+        assert_eq!(plan(Rect::new(10, 10, 0, 40)), (vec![], None), "an empty region touches nothing");
+    }
+
+    #[test]
+    fn video_anchor_prefers_the_monitor_holding_the_whole_region() {
+        // Overlapping rectangles: the second monitor is the first that holds the region.
+        let displays = [display(1, Rect::new(0, 0, 800, 600)), display(2, Rect::new(0, 0, 1_920, 1_080))];
+        assert_eq!(video_plan(&displays, Rect::new(700, 500, 200, 200)), (vec![1, 2], Some(2)));
+    }
+
+    #[test]
+    fn screenshot_sessions_cover_every_monitor() {
+        let displays = [display(1, Rect::new(0, 0, 800, 600)), display(2, Rect::new(800, 0, 800, 600))];
+        let selected = session_displays(&displays, None);
+        assert_eq!(selected.len(), 2);
+        assert_eq!(anchor_display(&selected, None).map(|display| display.index), Some(1));
     }
 
     #[test]
@@ -1358,14 +1576,30 @@ mod region_crop {
 #[cfg(test)]
 mod real_desktop {
     //! Needs an interactive desktop with Desktop Duplication, which CI runners lack.
-    //! Run with `cargo test -p hdrcapture -- --ignored`. Kept to a single test: a process may
-    //! hold only one duplication session per output, so parallel tests would fail each other.
+    //! Run with `cargo test -p hdrcapture -- --ignored`. A process may hold only one duplication
+    //! session per output, so every test holds `DESKTOP`.
 
-    use super::{Capture, Error, ToneMapping};
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+    use std::time::{Duration, Instant};
+
+    use windows::Win32::Graphics::Direct3D10::ID3D10Multithread;
+    use windows::Win32::Graphics::Direct3D11::{D3D11_BOX, D3D11_CREATE_DEVICE_VIDEO_SUPPORT};
+    use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+    use windows::core::Interface;
+
+    use super::{Capture, Error, Rect, ToneMapping};
+    use crate::d3d11::{MappedStagingTexture, StagingTexture};
+
+    static DESKTOP: Mutex<()> = Mutex::new(());
+
+    fn desktop() -> MutexGuard<'static, ()> {
+        DESKTOP.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 
     #[test]
     #[ignore = "needs a real desktop"]
     fn a_failed_rebuild_errors_until_the_next_grab_rebuilds() {
+        let _desktop = desktop();
         let mut capture = Capture::with_timeout(100).expect("capture session");
         assert!(capture.rebuild(Vec::new()).is_err());
 
@@ -1375,5 +1609,121 @@ mod real_desktop {
         let frame = capture.grab(0).expect("the next grab rebuilds the sessions");
         assert!(!capture.sessions.is_empty());
         assert_eq!((frame.width, frame.height), (capture.virtual_rect.width, capture.virtual_rect.height));
+    }
+
+    /// Retries while the desktop has not presented yet; `None` after about a second of that.
+    fn first_frame<T>(mut capture: impl FnMut() -> Result<T, Error>) -> Option<T> {
+        let start = Instant::now();
+        loop {
+            match capture() {
+                Ok(value) => return Some(value),
+                Err(Error::InitialFrameTimeout { .. }) if start.elapsed() < Duration::from_secs(1) => {}
+                Err(Error::InitialFrameTimeout { .. }) => return None,
+                Err(error) => panic!("capture failed: {error}"),
+            }
+        }
+    }
+
+    /// The 64x48 tile of the primary monitor with the most varied pixels, so that a capture taken
+    /// from the wrong place cannot compare equal.
+    fn busy_region() -> Option<Rect> {
+        let mut capture = Capture::new().expect("capture session");
+        let primary = capture.monitors().iter().find(|monitor| (monitor.rect.x, monitor.rect.y) == (0, 0));
+        let primary = primary.expect("primary monitor").index;
+        let frame = first_frame(|| capture.grab(primary))?;
+        let width = frame.width as usize;
+        let tiles =
+            (0..frame.height - 48).step_by(48).flat_map(|y| (0..frame.width - 64).step_by(64).map(move |x| (x, y)));
+        let (x, y) = tiles.max_by_key(|&(x, y)| {
+            // Counts pixels that differ from their left neighbour.
+            (y as usize..y as usize + 48)
+                .map(|row| {
+                    let start = (row * width + x as usize) * 4;
+                    let row = &frame.bgra[start..start + 64 * 4];
+                    row.chunks_exact(4).zip(row.chunks_exact(4).skip(1)).filter(|(a, b)| a != b).count()
+                })
+                .sum::<usize>()
+        })?;
+        Some(Rect::new(x as i32, y as i32, 64, 48))
+    }
+
+    #[test]
+    #[ignore = "needs a real desktop"]
+    fn region_texture_holds_the_pixels_grab_region_returns() {
+        let _desktop = desktop();
+        let Some(region) = busy_region() else {
+            return println!("skipped: the desktop presented nothing");
+        };
+        let mut capture = Capture::for_video(region, None).expect("video capture");
+        assert_eq!((capture.timeout_ms(), capture.sessions.len()), (0, 1));
+        assert!(capture.compositor.is_none());
+
+        for _ in 0..20 {
+            let Some(picture) = first_frame(|| capture.region_texture(region, 16, ToneMapping::Static)) else {
+                return println!("skipped: the desktop presented nothing");
+            };
+            let (device, context) = capture.video_device(region).expect("video device");
+            let staging = StagingTexture::new(&device, region.width, region.height, DXGI_FORMAT_B8G8R8A8_UNORM)
+                .expect("staging texture");
+            let (x, y) = (picture.x, picture.y);
+            let bounds =
+                D3D11_BOX { left: x, top: y, front: 0, right: x + region.width, bottom: y + region.height, back: 1 };
+            unsafe {
+                context.CopySubresourceRegion(staging.texture(), 0, 0, 0, 0, &picture.texture, 0, Some(&bounds));
+            }
+            let mapped = MappedStagingTexture::map_owned(&context, staging).expect("map");
+            let on_gpu: Vec<u8> = mapped
+                .as_slice(region.height)
+                .chunks_exact(mapped.row_pitch() as usize)
+                .flat_map(|row| row[..region.width as usize * 4].iter().copied())
+                .collect();
+            drop(mapped);
+
+            let frame = capture.grab_region(region, 16, ToneMapping::Static).expect("grab_region");
+            if on_gpu == frame.bgra {
+                return;
+            }
+        }
+        panic!("region_texture never matched grab_region at {region:?}");
+    }
+
+    #[test]
+    #[ignore = "needs a real desktop"]
+    fn a_video_capture_keeps_its_device_across_rebuilds() {
+        let _desktop = desktop();
+        let region = Rect::new(0, 0, 64, 48);
+        let mut capture = Capture::for_video(region, None).expect("video capture");
+        let (device, _) = capture.video_device(region).expect("video device");
+        assert_ne!(unsafe { device.GetCreationFlags() } & D3D11_CREATE_DEVICE_VIDEO_SUPPORT.0, 0);
+        let multithread = device.cast::<ID3D10Multithread>().expect("multithread interface");
+        assert!(unsafe { multithread.GetMultithreadProtected() }.as_bool());
+        let same_device = |capture: &Capture| capture.video_device(region).expect("video device").0 == device;
+
+        let displays = capture.displays.clone();
+        capture.rebuild(displays).expect("rebuild");
+        assert!(same_device(&capture));
+
+        // A region no monitor shows fails the rebuild; the next call recovers with the same device.
+        let mut moved = capture.displays.clone();
+        for display in &mut moved {
+            display.rect.x += 100_000;
+        }
+        assert!(matches!(capture.rebuild(moved), Err(Error::InvalidRegion(_))));
+        assert!(capture.sessions.is_empty());
+        let _ = first_frame(|| capture.region_texture(region, 16, ToneMapping::Static));
+        assert_eq!(capture.sessions.len(), 1);
+        assert!(same_device(&capture));
+
+        let beyond = Rect::new(100_000, 0, 64, 48);
+        let result = capture.region_texture(beyond, 0, ToneMapping::Static);
+        assert!(matches!(result, Err(Error::InvalidRegion(_))));
+    }
+
+    #[test]
+    #[ignore = "needs a real desktop"]
+    fn screenshot_devices_have_no_video_support() {
+        let _desktop = desktop();
+        let capture = Capture::new().expect("capture session");
+        assert_eq!(unsafe { capture.shared_device.GetCreationFlags() } & D3D11_CREATE_DEVICE_VIDEO_SUPPORT.0, 0);
     }
 }

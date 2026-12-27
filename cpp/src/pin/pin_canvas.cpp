@@ -3,8 +3,10 @@
 #include "canvas/items/polyline_item.h"
 #include "canvas/items/drawing_items.h"
 #include "canvas/items/item_clone.h"
+#include "canvas/items/item_record.h"
 #include "canvas/items/line_item.h"
 #include "canvas/items/mosaic_item.h"
+#include "canvas/items/smart_erase_fill.h"
 #include "canvas/items/spotlight_item.h"
 #include "canvas/items/stroke_item.h"
 #include "canvas/items/text_item.h"
@@ -24,7 +26,7 @@
 #include "pin/pin_window.h"
 #include "tools/controller.h"
 #include "tools/number.h"
-#include "ui/paint_settings_panel.h"
+#include "tools/paint_settings_panel.h"
 #include <QPainter>
 #include <QTimer>
 
@@ -84,6 +86,18 @@ void PinCanvas::initialize_from_items(const QList<QGraphicsItem *> &drawing_item
              "PinCanvas");
     if (number_next) sync_number_next(*number_next);
     undo_stack->print_stack_status();
+}
+
+void PinCanvas::restore_items(const QList<ItemRecord> &records, int number_next) {
+    for (const auto &record : records) {
+        auto *item = create_item(record);
+        if (!item) continue;
+        place_item(item, record);
+        undo_stack->push_command(new AddItemCommand(scene, reference_of(item)));
+        // Entering the scene drops the pixels.
+        if (auto *mosaic = dynamic_cast<MosaicItem *>(item); mosaic && !record.patch.isNull()) mosaic->show_patch(SmartErasePatch{record.patch, record.patch_rect});
+    }
+    sync_number_next(number_next);
 }
 
 void PinCanvas::sync_number_next(int number_next) {
@@ -181,8 +195,8 @@ void PinCanvas::deactivate_tool() {
 
 void PinCanvas::connect_toolbar(PinToolbar *toolbar, CanvasView *view) {
     connect(toolbar, &Toolbar::tool_changed, this, [this, toolbar, view](const QString &name) { on_tool_changed(name, toolbar, view); });
-    connect(toolbar, &Toolbar::undo_clicked, this, [this] { undo_stack->undo(); });
-    connect(toolbar, &Toolbar::redo_clicked, this, [this] { undo_stack->redo(); });
+    connect(toolbar, &Toolbar::undo_clicked, view, &CanvasView::undo);
+    connect(toolbar, &Toolbar::redo_clicked, view, &CanvasView::redo);
     toolbar->bind_canvas(view);
     // Saving and copying stay with the window.
     connect(toolbar, &Toolbar::save_clicked, parent_window, &PinWindow::save_image);

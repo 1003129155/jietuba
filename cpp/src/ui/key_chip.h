@@ -21,9 +21,11 @@ constexpr int STATUS_GAP = 12;
 // Configuration value to (display name of each part, whether it is an unfinished prefix such as "ctrl+").
 std::pair<QStringList, bool> shortcut_display_parts(const QString &value);
 QString format_shortcut_text(const QString &value);
+// The same for the shortcut column of a menu.
+QString shortcut_menu_text(const QString &value);
 // The font chips draw their text in, based on the widget's font.
 QFont key_chip_font(const QFont &base);
-// Draws value from x on baseline in the painter's font, the joining " + " in sep_color; returns where it ends.
+// Draws value from x on baseline in the painter's font, what joins the parts in sep_color; returns where it ends.
 double paint_shortcut_parts(QPainter &painter, double x, double baseline, const QString &value, const QColor &text_color, const QColor &sep_color);
 // The dashed "+ Add shortcut" chip filling rect, in the painter's font; the text is elided to fit.
 void paint_add_shortcut_chip(QPainter &painter, const QRectF &rect, const QColor &muted);

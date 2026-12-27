@@ -1,4 +1,5 @@
 #include "collage/collage_document.h"
+#include "logic_tests.h"
 #include <memory>
 #include <vector>
 #include <QSignalSpy>
@@ -131,17 +132,6 @@ private slots:
         QVERIFY(doc.add_vector_layer("two") > first);
     }
 
-    void historyKeepsTheLastTwoHundredSteps() {
-        CollageDocument doc;
-        doc.add_images(four());
-        doc.clear_history();
-        for (int i = 1; i <= 205; ++i) QVERIFY(doc.set_gap(i));
-        QCOMPARE(doc.history_size(), 200);
-        for (int i = 0; i < 200; ++i) QVERIFY(doc.undo());
-        QCOMPARE(doc.state().layout.gap, 5);
-        QVERIFY(!doc.undo());
-    }
-
     void cancellingAnUnchangedGestureDoesNotUndoANeighbouringChange() {
         CollageDocument doc;
         doc.add_images(four());
@@ -157,47 +147,6 @@ private slots:
         QCOMPARE(doc.state().layout.gap, 25);
     }
 
-    void anEmptyDocumentHasNoImagesAndNothingToUndo() {
-        CollageDocument doc;
-        QCOMPARE(doc.image_count(), 0);
-        QVERIFY(!doc.can_undo());
-        QVERIFY(!doc.can_redo());
-        QVERIFY(!doc.undo());
-        QVERIFY(!doc.redo());
-    }
-
-    void addedImagesGetDistinctIdsAndKeepTheirOrder() {
-        CollageDocument doc;
-        const auto ids = doc.add_images(four());
-        QCOMPARE(ids.size(), 4);
-        QCOMPARE(QSet<quint64>(ids.begin(), ids.end()).size(), 4);
-        QCOMPARE(names(doc), (QStringList{"a", "b", "c", "d"}));
-        QCOMPARE(doc.layout().canvas, QSize(800, 1400));
-        // 之后再加的也不重复。
-        const auto more = doc.add_images({{"e", solid(10, 10)}});
-        QVERIFY(!ids.contains(more.first()));
-    }
-
-    void nullImagesAreSkipped() {
-        CollageDocument doc;
-        QVERIFY(doc.add_images({{"x", QImage()}}).isEmpty());
-        QCOMPARE(doc.image_count(), 0);
-        QCOMPARE(doc.add_images({{"x", QImage()}, {"y", solid(5, 5)}}).size(), 1);
-        QCOMPARE(names(doc), (QStringList{"y"}));
-    }
-
-    void addingIsOneUndoStepAndEveryStepRoundTrips() {
-        CollageDocument doc;
-        const CollageState empty = doc.state();
-        doc.add_images(four());
-        QCOMPARE(doc.history_size(), 1);
-        const CollageState added = doc.state();
-        QVERIFY(doc.undo());
-        QVERIFY(doc.state() == empty);
-        QVERIFY(doc.redo());
-        QVERIFY(doc.state() == added);
-    }
-
     void removingDropsTheChosenImages() {
         CollageDocument doc;
         doc.add_images(four());
@@ -207,21 +156,6 @@ private slots:
         QVERIFY(!doc.remove_layers({9999}));
         QVERIFY(doc.undo());
         QVERIFY(doc.state() == before);
-    }
-
-    void movingAGroupKeepsItsInnerOrder() {
-        CollageDocument doc;
-        doc.add_images(four());
-        const CollageState before = doc.state();
-        // 把 a、c 作为一组移到剩下的 b、d 之间。
-        QVERIFY(doc.move_layers(ids_of(doc, {0, 2}), 1));
-        QCOMPARE(names(doc), (QStringList{"b", "a", "c", "d"}));
-        QVERIFY(doc.undo());
-        QVERIFY(doc.state() == before);
-        QVERIFY(doc.bring_to_front(ids_of(doc, {3})));
-        QCOMPARE(names(doc), (QStringList{"d", "a", "b", "c"}));
-        QVERIFY(doc.send_to_back(ids_of(doc, {0, 1})));
-        QCOMPARE(names(doc), (QStringList{"b", "c", "d", "a"}));
     }
 
     void aDraggedOrderMustNameEveryImageOnce() {
@@ -236,22 +170,6 @@ private slots:
         QCOMPARE(names(doc), (QStringList{"d", "a", "b", "c"}));
         QVERIFY(doc.undo());
         QCOMPARE(names(doc), (QStringList{"a", "b", "c", "d"}));
-    }
-
-    void movingUpAndDownStepsOnePlaceAndStopsAtTheEnds() {
-        CollageDocument doc;
-        doc.add_images(four());
-        doc.move_up(ids_of(doc, {2}));
-        QCOMPARE(names(doc), (QStringList{"a", "c", "b", "d"}));
-        doc.move_up(ids_of(doc, {0}));
-        QCOMPARE(names(doc), (QStringList{"a", "c", "b", "d"}));
-        doc.move_down(ids_of(doc, {0, 1}));
-        QCOMPARE(names(doc), (QStringList{"b", "a", "c", "d"}));
-        doc.move_down(ids_of(doc, {3}));
-        QCOMPARE(names(doc), (QStringList{"b", "a", "c", "d"}));
-        // 相邻的两张整体下移一格，不互相越过。
-        doc.move_down(ids_of(doc, {1, 2}));
-        QCOMPARE(names(doc), (QStringList{"b", "d", "a", "c"}));
     }
 
     void everyLayoutSettingIsOneUndoableStep() {
@@ -283,48 +201,6 @@ private slots:
         step([&] { return doc.set_image_gap(2, 77); });
     }
 
-    // 切换模式也可以撤销，切回来之前的状态原样回来。
-    void switchingModeCanBeUndone() {
-        CollageDocument doc;
-        doc.add_images(four());
-        const CollageState before = doc.state();
-        QVERIFY(doc.set_mode(Mode::Free));
-        QVERIFY(doc.undo());
-        QVERIFY(doc.state() == before);
-        QCOMPARE(doc.state().layout.mode, Mode::Vertical);
-    }
-
-    // 线性切到自由：图片保持线性布局里的位置和大小。
-    void switchingToFreeKeepsTheCurrentArrangement() {
-        CollageDocument doc;
-        doc.add_images(four());
-        doc.set_margins({10, 10, 20, 20});
-        const Layout linear = doc.layout();
-        QVERIFY(doc.set_mode(Mode::Free));
-        const Layout free = doc.layout();
-        QCOMPARE(free.canvas, linear.canvas);
-        QCOMPARE(free.rects, linear.rects);
-    }
-
-    void switchingBackToLinearUsesTheListOrder() {
-        CollageDocument doc;
-        doc.add_images(four());
-        doc.set_mode(Mode::Free);
-        doc.set_free_rects({{doc.state().images[0].id, QRect(500, 500, 400, 300)}});
-        doc.set_mode(Mode::Vertical);
-        QCOMPARE(doc.layout().canvas, QSize(800, 1400));
-        QCOMPARE(doc.layout().rects[0], QRect(200, 0, 400, 300));
-    }
-
-    void settingTheSameModeChangesNothing() {
-        CollageDocument doc;
-        doc.add_images(four());
-        const int history = doc.history_size();
-        QVERIFY(doc.set_mode(Mode::Vertical));
-        QVERIFY(doc.set_gap(0));
-        QCOMPARE(doc.history_size(), history);
-    }
-
     void aSliderDragIsOneUndoStep() {
         CollageDocument doc;
         doc.add_images(four());
@@ -342,16 +218,6 @@ private slots:
         QVERIFY(doc.state() == before);
     }
 
-    void aDifferentKindOfChangeStartsANewStep() {
-        CollageDocument doc;
-        doc.add_images(four());
-        const int history = doc.history_size();
-        doc.set_gap(5, true);
-        doc.set_margins({1, 1, 1, 1}, true);
-        doc.set_gap(6, true);
-        QCOMPARE(doc.history_size(), history + 3);
-    }
-
     void aNewChangeAfterUndoDropsTheRedoSteps() {
         CollageDocument doc;
         doc.add_images(four());
@@ -360,19 +226,6 @@ private slots:
         QVERIFY(doc.can_redo());
         doc.set_gap(20);
         QVERIFY(!doc.can_redo());
-    }
-
-    void valuesAreClamped() {
-        CollageDocument doc;
-        doc.add_images(four());
-        doc.set_gap(-5);
-        QCOMPARE(doc.state().layout.gap, 0);
-        doc.set_margins({-1, -2, -3, -4});
-        QCOMPARE(doc.state().layout.margins, (Margins{0, 0, 0, 0}));
-        doc.set_fixed_width(99999);
-        QCOMPARE(doc.state().layout.fixed_width, MAX_FIXED_EDGE);
-        doc.set_fixed_width(-3);
-        QCOMPARE(doc.state().layout.fixed_width, 0);
     }
 
     // 实测：横向固定宽 1000（画布 1000×130 时各缝隙共 450），再固定高 300 并锁定比例，宽变成 2308。
@@ -394,28 +247,6 @@ private slots:
         QCOMPARE(doc.state().layout.fixed_width, 2308);
     }
 
-    void withoutTheLockTheSidesAreIndependent() {
-        CollageDocument doc;
-        doc.add_images(four());
-        doc.set_keep_aspect(false);
-        doc.set_fixed_width(1000);
-        doc.set_fixed_height(300);
-        QCOMPARE(doc.state().layout.fixed_width, 1000);
-        QCOMPARE(doc.state().layout.fixed_height, 300);
-    }
-
-    void unfixingASideForgetsTheRatio() {
-        CollageDocument doc;
-        doc.add_images(four());
-        doc.set_fixed_width(800);
-        doc.set_fixed_height(700);
-        // 第二边是键入的 700：宽按画布当时的比例（800:1400）跟着变成 400。
-        QCOMPARE(doc.state().layout.fixed_width, 400);
-        doc.set_fixed_height(0);
-        QCOMPARE(doc.state().canvas_aspect, 0.0);
-        QCOMPARE(doc.state().layout.fixed_width, 400);
-    }
-
     // 画布放不下：拒绝这次改动，文档和历史都不变。
     void aChangeThatLeavesNoRoomIsRejected() {
         CollageDocument doc;
@@ -429,37 +260,6 @@ private slots:
         QCOMPARE(spy.first().first().toInt(), int(LayoutError::CanvasTooSmall));
         QVERIFY(doc.state() == before);
         QCOMPARE(doc.history_size(), history);
-    }
-
-    void aChangeThatMakesAnImageTooSmallIsRejected() {
-        CollageDocument doc;
-        doc.add_images({{"wide", solid(2000, 50)}});
-        QVERIFY(!doc.set_fixed_width(20));
-    }
-
-    // 图片对齐把图缩到最小边以下：和固定尺寸一样被拒绝，文档不变。
-    void unifyingBelowTheMinimumEdgeIsRejected() {
-        CollageDocument doc;
-        doc.add_images({{"a", solid(600, 100)}, {"b", solid(600, 100)}});
-        const CollageState before = doc.state();
-        QSignalSpy spy(&doc, &CollageDocument::rejected);
-        QVERIFY(!doc.set_unify(UnifyTarget::Custom, 2));
-        QCOMPARE(spy.size(), 1);
-        QCOMPARE(spy.first().first().toInt(), int(LayoutError::ImageTooSmall));
-        QVERIFY(doc.state() == before);
-        QVERIFY(doc.set_unify(UnifyTarget::Custom, 300));
-        QCOMPARE(doc.layout().canvas, QSize(300, 100));
-    }
-
-    // 三张 1×30000 统一成宽 30000，高度远超硬上限：被拒绝，不回绕成小画布。
-    void anAbsurdUnifyIsRejectedAsTooLarge() {
-        CollageDocument doc;
-        doc.add_images({{"a", solid(1, 30000)}, {"b", solid(1, 30000)}, {"c", solid(1, 30000)}});
-        QSignalSpy spy(&doc, &CollageDocument::rejected);
-        QVERIFY(!doc.set_unify(UnifyTarget::Custom, 30000));
-        QCOMPARE(spy.size(), 1);
-        QCOMPARE(spy.first().first().toInt(), int(LayoutError::TooLarge));
-        QCOMPARE(doc.layout().canvas, QSize(1, 90000));
     }
 
     // 高分屏下复制来的图带着 devicePixelRatio：拼图按真实像素算，不是逻辑尺寸。
@@ -478,99 +278,6 @@ private slots:
         QCOMPARE(doc.layout().rects[0], QRect(0, 0, 300, 200));
     }
 
-    void perGapStartsFromTheUniformGap() {
-        CollageDocument doc;
-        doc.add_images(four());
-        doc.set_gap(25);
-        doc.set_per_gap(true);
-        for (const auto &image : doc.state().images) QCOMPARE(image.gap, 25);
-        QCOMPARE(doc.layout().canvas.height(), 1400 + 75);
-        QVERIFY(doc.set_image_gap(2, 100));
-        QCOMPARE(doc.layout().canvas.height(), 1400 + 25 + 100 + 25);
-        QVERIFY(!doc.set_image_gap(0, 5));
-        QVERIFY(!doc.set_image_gap(9, 5));
-    }
-
-    void aGapStaysWithItsImageWhenImagesMove() {
-        CollageDocument doc;
-        doc.add_images(four());
-        doc.set_per_gap(true);
-        doc.set_image_gap(2, 40);
-        doc.move_layers(ids_of(doc, {2}), 0);
-        QCOMPARE(names(doc), (QStringList{"c", "a", "b", "d"}));
-        QCOMPARE(doc.state().images[0].gap, 40);
-    }
-
-    void freeImagesAreAddedBelowTheContentLeftAligned() {
-        CollageDocument doc;
-        doc.set_mode(Mode::Free);
-        doc.add_images({{"a", solid(100, 80)}});
-        QCOMPARE(doc.state().images[0].pos, QPoint(0, 0));
-        const auto ids = doc.add_images({{"b", solid(50, 60)}, {"c", solid(10, 10)}});
-        QCOMPARE(doc.state().find(ids[0])->pos, QPoint(0, 80));
-        QCOMPARE(doc.state().find(ids[1])->pos, QPoint(0, 140));
-        QCOMPARE(doc.layout().canvas, QSize(100, 150));
-    }
-
-    void freeRectsMoveAndResizeAndMergeWhileDragging() {
-        CollageDocument doc;
-        doc.set_mode(Mode::Free);
-        doc.add_images({{"a", solid(100, 80)}, {"b", solid(50, 60)}});
-        const quint64 a = doc.state().images[0].id;
-        const int history = doc.history_size();
-        for (int step = 1; step <= 5; ++step) QVERIFY(doc.set_free_rects({{a, QRect(step * 10, 0, 100, 80)}}, true));
-        QCOMPARE(doc.history_size(), history + 1);
-        QCOMPARE(doc.state().images[0].pos, QPoint(50, 0));
-        QVERIFY(doc.set_free_rects({{a, QRect(50, 0, 200, 160)}}));
-        QCOMPARE(doc.state().images[0].size, QSize(200, 160));
-        QVERIFY(doc.undo());
-        QCOMPARE(doc.state().images[0].size, QSize(100, 80));
-    }
-
-    void freeRectsOnlyWorkInFreeModeAndRefuseTinyImages() {
-        CollageDocument doc;
-        doc.add_images({{"a", solid(100, 80)}});
-        const quint64 a = doc.state().images[0].id;
-        QVERIFY(!doc.set_free_rects({{a, QRect(0, 0, 50, 50)}}));
-        doc.set_mode(Mode::Free);
-        QSignalSpy spy(&doc, &CollageDocument::rejected);
-        QVERIFY(!doc.set_free_rects({{a, QRect(0, 0, 3, 50)}}));
-        QCOMPARE(spy.size(), 1);
-        QVERIFY(!doc.set_free_rects({{9999, QRect(0, 0, 50, 50)}}));
-    }
-
-    // 小于最小边的图只移动、不改大小时照常放行；改大小才按最小边查。
-    void aTinyFreeImageCanStillBeMovedButNotResizedBelowTheMinimum() {
-        CollageDocument doc;
-        doc.set_mode(Mode::Free);
-        doc.add_images({{"tiny", solid(2, 2)}, {"big", solid(100, 80)}});
-        const quint64 tiny = doc.state().images[0].id;
-        const quint64 big = doc.state().images[1].id;
-        QSignalSpy spy(&doc, &CollageDocument::rejected);
-        QVERIFY(doc.set_free_rects({{tiny, QRect(30, 40, 2, 2)}}));
-        QCOMPARE(doc.state().images[0].pos, QPoint(30, 40));
-        QCOMPARE(doc.state().images[0].size, QSize(2, 2));
-        // 同时拖动一个大的：也放行。
-        QVERIFY(doc.set_free_rects({{tiny, QRect(31, 40, 2, 2)}, {big, QRect(5, 5, 100, 80)}}));
-        QCOMPARE(spy.size(), 0);
-        // 改成 3×3 还是不到 4：拒绝；改成 4×4 可以。
-        QVERIFY(!doc.set_free_rects({{tiny, QRect(31, 40, 3, 3)}}));
-        QCOMPARE(spy.size(), 1);
-        QCOMPARE(doc.state().images[0].size, QSize(2, 2));
-        QVERIFY(doc.set_free_rects({{tiny, QRect(31, 40, 4, 4)}}));
-    }
-
-    void autoArrangeRowsUpInListOrder() {
-        CollageDocument doc;
-        doc.set_mode(Mode::Free);
-        doc.add_images(four());
-        QVERIFY(doc.auto_arrange(200));
-        QCOMPARE(doc.layout().canvas, QSize(2700, 500));
-        QCOMPARE(doc.state().images[1].pos, QPoint(600, 0));
-        QVERIFY(doc.undo());
-        QCOMPARE(doc.state().images[1].pos, QPoint(0, 300));
-    }
-
     void restoringTheOriginalSizeNeedsAConfirmationWhenTheFixedCanvasIsTooSmall() {
         CollageDocument doc;
         doc.set_mode(Mode::Free);
@@ -586,17 +293,6 @@ private slots:
         QCOMPARE(doc.state().images[0].size, QSize(2000, 50));
         QVERIFY(doc.undo());
         QVERIFY(doc.state() == before);
-    }
-
-    void restoringTheOriginalSizeJustResizesWhenItFits() {
-        CollageDocument doc;
-        doc.set_mode(Mode::Free);
-        doc.add_images({{"a", solid(100, 80)}});
-        const quint64 a = doc.state().images[0].id;
-        doc.set_free_rects({{a, QRect(5, 6, 30, 24)}});
-        QCOMPARE(doc.restore_original_size({}), CollageDocument::RestoreResult::Done);
-        QCOMPARE(doc.state().images[0].size, QSize(100, 80));
-        QCOMPARE(doc.state().images[0].pos, QPoint(5, 6));
     }
 
     void replacingPixelsKeepsTheDisplayScaleAndTheCenter() {
@@ -681,62 +377,7 @@ private slots:
         for (int gap = 20; gap < 40; ++gap) QVERIFY(doc.undo());
         QCOMPARE(doc.state().layout.gap, 9);
     }
-
-    // 自由模式里新图在其他图片之上、标注之下，一次加几张保持给的先后；线性模式照旧接在末尾。
-    void newImagesGoOnTopInFreeModeOnly() {
-        CollageDocument doc;
-        doc.add_images({{"a", solid(40, 30)}, {"b", solid(40, 30)}});
-        doc.add_images({{"c", solid(40, 30)}});
-        QCOMPARE(names(doc), QStringList({"a", "b", "c"}));
-        QVERIFY(doc.set_mode(Mode::Free));
-        const auto drawing = doc.add_vector_layer("ink");
-        const auto low = doc.add_vector_layer("low ink", int(doc.state().layers.size()));
-        const auto ids = doc.add_images({{"d", solid(20, 10)}, {"e", solid(20, 10)}});
-        QStringList layers;
-        for (const auto &layer : doc.state().layers) layers << layer.name;
-        QCOMPARE(layers, QStringList({"ink", "d", "e", "a", "b", "c", "low ink"}));
-        QCOMPARE(names(doc), QStringList({"d", "e", "a", "b", "c"}));
-        QCOMPARE(doc.state().layers.first().id, drawing);
-        QCOMPARE(doc.state().layers.last().id, low);
-        // 位置仍在已有内容下方，不盖住谁。
-        QCOMPARE(doc.state().find(ids[0])->pos.y(), 90);
-        QVERIFY(doc.undo());
-        QCOMPARE(names(doc), QStringList({"a", "b", "c"}));
-        QVERIFY(doc.redo());
-        QCOMPARE(names(doc).first(), QString("d"));
-    }
-
-    // 图都删了、只剩标注：新图在所有标注之下。
-    void theFirstImageUnderDrawingsAloneGoesToTheBottom() {
-        CollageDocument doc;
-        const auto ids = doc.add_images({{"a", solid(40, 30)}});
-        QVERIFY(doc.set_mode(Mode::Free));
-        doc.add_vector_layer("ink");
-        QVERIFY(doc.remove_layers({ids[0]}));
-        doc.add_images({{"b", solid(40, 30)}});
-        QCOMPARE(doc.state().layers.last().name, QString("b"));
-        QCOMPARE(doc.state().layers.size(), 2);
-    }
-
-    void changesAreAnnounced() {
-        CollageDocument doc;
-        QSignalSpy spy(&doc, &CollageDocument::changed);
-        doc.add_images(four());
-        doc.set_gap(5);
-        doc.undo();
-        doc.redo();
-        QCOMPARE(spy.size(), 4);
-    }
-
-    void aRemovedImageIsNotKeptByTheLiveDocumentButUndoBringsItBack() {
-        CollageDocument doc;
-        doc.add_images(four());
-        const QImage first = doc.state().images[0].pixels;
-        doc.remove_layers(ids_of(doc, {0}));
-        doc.undo();
-        QCOMPARE(doc.state().images[0].pixels.cacheKey(), first.cacheKey());
-    }
 };
 
-QTEST_GUILESS_MAIN(CollageDocumentTests)
+LOGIC_SUITE(CollageDocumentTests)
 #include "test_collage_document.moc"

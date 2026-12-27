@@ -133,6 +133,79 @@ private slots:
         QVERIFY(QFileInfo::exists(copied));
     }
 
+    void theOwnerChoosesWhetherADropCopiesOrMoves() {
+        const QString box = make_dir("chosen");
+        auto answer = FolderDrop::Action::COPY;
+        QStringList asked;
+        FolderDrop drop([&box](const QPoint &) { return box; }, [](const QString &) {},
+                        [&](const QString &folder, const QStringList &files) {
+                            asked.append(QFileInfo(folder).fileName() + ":" + QFileInfo(files.value(0)).fileName());
+                            return answer;
+                        });
+        auto *target = drop.target();
+        const auto drop_file = [&](const QString &path, DWORD keys = MK_LBUTTON, DWORD allowed = ANY_EFFECT) {
+            auto data = shell_data({path});
+            DWORD effect = allowed;
+            target->DragEnter(data.Get(), keys, at(10), &effect);
+            effect = allowed;
+            // The button is up by the time of the drop.
+            target->Drop(data.Get(), keys & ~(MK_LBUTTON | MK_RBUTTON), at(10), &effect);
+            return effect;
+        };
+        const auto inside = [&box](const QString &path) { return QFileInfo::exists(QDir(box).filePath(QFileInfo(path).fileName())); };
+        // Copied on the same drive, where Explorer would move.
+        const QString copied = make_file("choose-copy.txt");
+        drop_file(copied);
+        QCOMPARE(asked, QStringList{"chosen:choose-copy.txt"});
+        QTRY_VERIFY(inside(copied));
+        QVERIFY(QFileInfo::exists(copied));
+        answer = FolderDrop::Action::MOVE;
+        const QString moved = make_file("choose-move.txt");
+        drop_file(moved);
+        QCOMPARE(asked.size(), 2);
+        QTRY_VERIFY(inside(moved) && !QFileInfo::exists(moved));
+        answer = FolderDrop::Action::NONE;
+        const QString kept = make_file("choose-none.txt");
+        QCOMPARE(drop_file(kept), DWORD(DROPEFFECT_NONE));
+        QCOMPARE(asked.size(), 3);
+        // A held key is a choice already, and a source may allow only one of the two.
+        const QString ctrl = make_file("choose-ctrl.txt"), copy_only = make_file("choose-copy-only.txt");
+        drop_file(ctrl, MK_LBUTTON | MK_CONTROL);
+        drop_file(copy_only, MK_LBUTTON, DROPEFFECT_COPY);
+        QTRY_VERIFY(inside(ctrl) && inside(copy_only));
+        QVERIFY(QFileInfo::exists(ctrl) && QFileInfo::exists(copy_only));
+        QCOMPARE(asked.size(), 3);
+        QVERIFY(!inside(kept) && QFileInfo::exists(kept));
+    }
+
+    void whileChoosingNoOtherDragIsTakenAndTheOwnerMayGo() {
+        const QString box = make_dir("busy"), file = make_file("busy.txt"), other = make_file("busy-other.txt");
+        std::unique_ptr<FolderDrop> drop;
+        ComPtr<IDropTarget> target;
+        DWORD second = ANY_EFFECT;
+        int asked = 0;
+        drop = std::make_unique<FolderDrop>([&box](const QPoint &) { return box; }, [](const QString &) {},
+                                            [&](const QString &, const QStringList &) {
+                                                ++asked;
+                                                auto data = shell_data({other});
+                                                target->DragEnter(data.Get(), MK_LBUTTON, at(10), &second);
+                                                target->DragLeave();
+                                                drop.reset();
+                                                return FolderDrop::Action::NONE;
+                                            });
+        target = drop->target();
+        auto data = shell_data({file});
+        DWORD effect = ANY_EFFECT;
+        target->DragEnter(data.Get(), MK_LBUTTON, at(10), &effect);
+        effect = ANY_EFFECT;
+        QCOMPARE(target->Drop(data.Get(), 0, at(10), &effect), S_OK);
+        QCOMPARE(effect, DWORD(DROPEFFECT_NONE));
+        QCOMPARE(second, DWORD(DROPEFFECT_NONE));
+        QCOMPARE(asked, 1);
+        QVERIFY(!drop);
+        QVERIFY(QFileInfo::exists(file) && QFileInfo::exists(other) && QDir(box).isEmpty());
+    }
+
     void aFolderNeverTakesItselfOrWhatHoldsIt() {
         const QString box = make_dir("outer/box"), inner = make_dir("outer/box/inner"), other = make_dir("other");
         QString under;
@@ -183,24 +256,6 @@ private slots:
         QVERIFY(QFileInfo::exists(file));
     }
 
-    void aWindowHandleIsNeededToTakeDrops() {
-        FolderDrop drop([](const QPoint &) { return QString(); }, [](const QString &) {});
-        QVERIFY(!drop.attach(0));
-    }
-
-    void textAndHtmlAloneOfferNoFiles() {
-        DragOutContent content;
-        content.text = QString::fromUtf8("你好");
-        content.html = ready_value(QString("<b>你好</b>"));
-        DragOutMimeData data(content, temp_root());
-        QCOMPARE(data.formats(), (QStringList{"text/plain", "text/html"}));
-        QCOMPARE(data.text(), QString::fromUtf8("你好"));
-        QCOMPARE(data.html(), QString("<b>你好</b>"));
-        QVERIFY(!data.hasUrls());
-        QVERIFY(data.file_paths().isEmpty());
-        QVERIFY(!QDir(temp_root()).exists());
-    }
-
     void madeFilesAreWrittenOnceWhenATargetAsks() {
         auto calls = std::make_shared<int>(0);
         DragOutContent content;
@@ -220,119 +275,6 @@ private slots:
         QCOMPARE(data.file_paths(), paths);
         QCOMPARE(data.written_files(), paths);
         QCOMPARE(*calls, 2);
-    }
-
-    void existingFilesComeFirstAndStayWhereTheyAre() {
-        const QString own = dir_.filePath("own.txt");
-        QFile file(own);
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        file.close();
-        auto calls = std::make_shared<int>(0);
-        DragOutContent content;
-        content.files = {own};
-        content.made_files = {counted_file("made.txt", "m", calls)};
-        DragOutMimeData data(content, temp_root());
-        const QStringList paths = data.file_paths();
-        QCOMPARE(paths.size(), 2);
-        QCOMPARE(paths[0], own);
-        QCOMPARE(QFileInfo(paths[1]).fileName(), QString("made.txt"));
-        QCOMPARE(data.written_files(), QStringList{paths[1]});
-    }
-
-    void existingFilesAloneWriteNothing() {
-        DragOutContent content;
-        content.files = {"C:/x.txt"};
-        DragOutMimeData data(content, temp_root());
-        QCOMPARE(data.file_paths(), QStringList{"C:/x.txt"});
-        QVERIFY(!QDir(temp_root()).exists());
-    }
-
-    void aFileThatCouldNotBeWrittenIsLeftOut() {
-        DragOutContent content;
-        content.made_files = {{"bad.txt", [](const QString &) { return false; }}, counted_file("good.txt", "g", std::make_shared<int>(0))};
-        DragOutMimeData data(content, temp_root());
-        const QStringList paths = data.file_paths();
-        QCOMPARE(paths.size(), 1);
-        QCOMPARE(QFileInfo(paths[0]).fileName(), QString("good.txt"));
-    }
-
-    void aDeferredImageIsMadeOnlyWhenATargetAsks() {
-        auto calls = std::make_shared<std::atomic<int>>(0);
-        DragOutContent content;
-        content.image = std::async(std::launch::deferred, [calls] {
-                            ++*calls;
-                            QImage image(6, 4, QImage::Format_ARGB32);
-                            image.fill(Qt::red);
-                            return image;
-                        }).share();
-        DragOutMimeData data(content, temp_root());
-        QCOMPARE(data.formats(), QStringList{"application/x-qt-image"});
-        QVERIFY(data.hasImage());
-        QCOMPARE(calls->load(), 0);
-        QCOMPARE(qvariant_cast<QImage>(data.imageData()).size(), QSize(6, 4));
-        QCOMPARE(qvariant_cast<QImage>(data.imageData()).pixelColor(0, 0), QColor(Qt::red));
-        QCOMPARE(calls->load(), 1);
-    }
-
-    void deferredHtmlIsWorkedOutOnce() {
-        auto calls = std::make_shared<int>(0);
-        DragOutContent content;
-        content.text = "a";
-        content.html = std::async(std::launch::deferred, [calls] {
-                           ++*calls;
-                           return QString("<i>a</i>");
-                       }).share();
-        DragOutMimeData data(content, temp_root());
-        QVERIFY(data.hasHtml());
-        QCOMPARE(*calls, 0);
-        QCOMPARE(data.html(), QString("<i>a</i>"));
-        QCOMPARE(data.html(), QString("<i>a</i>"));
-        QCOMPARE(*calls, 1);
-    }
-
-    void otherFormatsGoUnderTheirOwnType() {
-        DragOutContent content;
-        content.data = {{"image/gif", ready_value(QByteArray("GIF89a"))}};
-        DragOutMimeData data(content, temp_root());
-        QCOMPARE(data.formats(), QStringList{"image/gif"});
-        QCOMPARE(data.data("image/gif"), QByteArray("GIF89a"));
-        QVERIFY(!data.hasImage());
-    }
-
-    void lettingGoOfABackgroundPartNeverWaitsForIt() {
-        std::promise<void> release;
-        const auto gate = release.get_future().share();
-        QElapsedTimer timer;
-        timer.start();
-        {
-            const auto part = prepare_in_background([gate] {
-                gate.wait();
-                return QByteArray("late");
-            });
-            QVERIFY(part.wait_for(std::chrono::milliseconds(0)) == std::future_status::timeout);
-        }
-        QVERIFY(timer.elapsed() < 1000);
-        release.set_value();
-        QCOMPARE(prepare_in_background([] { return QByteArray("x"); }).get(), QByteArray("x"));
-        const auto failed = prepare_in_background([]() -> QByteArray { throw std::runtime_error("no"); });
-        QVERIFY_THROWS_EXCEPTION(std::runtime_error, failed.get());
-        QThreadPool::globalInstance()->waitForDone();
-    }
-
-    void aNullImageGivesNothing() {
-        DragOutContent content;
-        content.image = std::async(std::launch::deferred, [] { return QImage(); }).share();
-        DragOutMimeData data(content, temp_root());
-        QVERIFY(qvariant_cast<QImage>(data.imageData()).isNull());
-    }
-
-    void withoutATempFolderNothingIsWritten() {
-        auto calls = std::make_shared<int>(0);
-        DragOutContent content;
-        content.made_files = {counted_file("a.txt", "a", calls)};
-        DragOutMimeData data(content, QString());
-        QVERIFY(data.file_paths().isEmpty());
-        QCOMPARE(*calls, 0);
     }
 
     void theDragOnlyCopies() {

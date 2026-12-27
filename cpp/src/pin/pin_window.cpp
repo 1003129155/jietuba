@@ -11,6 +11,7 @@
 #include "core/platform_utils.h"
 #include "core/qt_utils.h"
 #include "core/save.h"
+#include "core/save_locations.h"
 #include "core/file_names.h"
 #include "core/shortcut_manager.h"
 #include "core/theme.h"
@@ -24,26 +25,27 @@
 #include "pin/pin_file_selection.h"
 #include "pin/pin_manager.h"
 #include "pin/pin_overlay_translation.h"
+#include "pin/pin_selection.h"
 #include "pin/pin_shortcut.h"
 #include "pin/pin_text_content.h"
 #include "pin/pin_toolbar.h"
 #include "settings/tool_settings.h"
 #include "tools/controller.h"
 #include "tools/cursor_manager.h"
-#include "translation/overlay_translation_session.h"
+#include "canvas/overlay_translation_session.h"
 #include "upload/upload_service.h"
 #include "ui/dialogs.h"
 #include "ui/save_image_dialog.h"
 #include "ui/toast.h"
-#include "ui/translation_panel.h"
-#include "ui/arrow_settings_panel.h"
-#include "ui/mosaic_settings_panel.h"
-#include "ui/number_settings_panel.h"
-#include "ui/paint_settings_panel.h"
-#include "ui/shape_settings_panel.h"
-#include "ui/text_settings_panel.h"
+#include "translation/translation_panel.h"
+#include "tools/arrow_settings_panel.h"
+#include "tools/mosaic_settings_panel.h"
+#include "tools/number_settings_panel.h"
+#include "tools/paint_settings_panel.h"
+#include "tools/shape_settings_panel.h"
+#include "tools/text_settings_panel.h"
 #include "ui/wait_bar.h"
-#include "ui/watermark_settings_panel.h"
+#include "tools/watermark_settings_panel.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QCursor>
@@ -56,7 +58,6 @@
 #include <QMutex>
 #include <QPropertyAnimation>
 #include <QPainter>
-#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QScreen>
 #include <QStandardPaths>
@@ -69,10 +70,14 @@
 #include <cmath>
 #include <future>
 #include <numbers>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace jietuba {
 namespace {
@@ -108,8 +113,12 @@ constexpr qint64 MAX_COPIED_ANIMATION_BYTES = 32 * 1024 * 1024;
 
 // A hard link, instant on the same disk, else a copy.
 bool link_or_copy(const QString &source, const QString &target) {
+#ifdef Q_OS_WIN
     return CreateHardLinkW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(target).utf16()), reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(source).utf16()), nullptr) ||
            QFile::copy(source, target);
+#else
+    return link(QFile::encodeName(source).constData(), QFile::encodeName(target).constData()) == 0 || QFile::copy(source, target);
+#endif
 }
 
 // The clipboard's own name for the file, so pasting works after the pin and its copy are gone. Only the latest is kept.
@@ -206,8 +215,11 @@ private:
             if (scaled.isNull()) continue;
             // Made into a pixmap here too, which takes the UI thread a frame or more for a large image.
             auto pixmap = std::make_shared<QPixmap>(QPixmap::fromImage(scaled));
-            QMetaObject::invokeMethod(qApp, [context = job.context, done = std::move(job.done), pixmap] {
-                if (context) done(std::move(*pixmap));
+            // Held by pointer: a std::function moved from may still hold its target.
+            auto done = std::make_shared<std::function<void(QPixmap)>>();
+            done->swap(job.done);
+            QMetaObject::invokeMethod(qApp, [context = job.context, done = std::move(done), pixmap] {
+                if (context) (*done)(std::move(*pixmap));
             }, Qt::QueuedConnection);
         }
     }
@@ -218,24 +230,32 @@ private:
 
 PinWindow::PinWindow(const QImage &image, const QPoint &position, ToolSettingsManager *config_manager, const QList<QGraphicsItem *> &items,
                      const std::optional<QPoint> &offset, std::optional<int> number_next)
+    : PinWindow(image, position, config_manager, items, offset, number_next, nullptr) {}
+
+PinWindow::PinWindow(const QImage &image, const PinPlacement &placement, ToolSettingsManager *config_manager)
+    : PinWindow(image, placement.position, config_manager, {}, std::nullopt, std::nullopt, &placement) {}
+
+PinWindow::PinWindow(const QImage &image, const QPoint &position, ToolSettingsManager *config_manager, const QList<QGraphicsItem *> &items,
+                     const std::optional<QPoint> &offset, std::optional<int> number_next, const PinPlacement *restored)
     : QWidget(nullptr), config_manager(config_manager), drawing_items(items), selection_offset(offset.value_or(QPoint(0, 0))) {
     // Border style.
-    border_enabled = config_manager ? config_manager->get_pin_auto_border() : true;
+    border_enabled = restored ? restored->border : config_manager ? config_manager->get_pin_auto_border() : true;
+    locked_ = restored && restored->locked;
     border_color = get_theme().theme_color();
     border_color.setAlpha(200);
     mouse_click_timer_ = new QTimer(this);
     mouse_click_timer_->setSingleShot(true);
     connect(mouse_click_timer_, &QTimer::timeout, this, &PinWindow::finish_mouse_click);
     click_through_opacity_ = opacity_setting("pin_click_through_opacity");
-    setWindowFlags(Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint);
+    setWindowFlags(Qt::FramelessWindowHint | Qt::Tool | (restored && !restored->on_top ? Qt::WindowType() : Qt::WindowStaysOnTopHint));
     setAttribute(Qt::WA_DeleteOnClose, true);
     // The same window with or without a border.
     setAttribute(Qt::WA_TranslucentBackground, true);
     setMouseTracking(true);
-    orig_size_ = image.size();
+    orig_size_ = size_on_screen(image);
     display_scaler_ = std::make_shared<PinDisplayScaler>();
     translation_scaler_ = std::make_shared<PinDisplayScaler>();
-    win_opacity_ = opacity_setting("pin_default_opacity");
+    win_opacity_ = restored ? std::clamp(restored->opacity, MIN_OPACITY, 1.0) : opacity_setting("pin_default_opacity");
     if (win_opacity_ < 1.0) setWindowOpacity(win_opacity_);
     // Zoom percentage hint.
     zoom_label_ = new QLabel(this);
@@ -253,7 +273,14 @@ PinWindow::PinWindow(const QImage &image, const QPoint &position, ToolSettingsMa
     zoom_hide_timer_->setSingleShot(true);
     zoom_hide_timer_->setInterval(1000);
     connect(zoom_hide_timer_, &QTimer::timeout, zoom_label_, &QLabel::hide);
-    setGeometry(initial_geometry(position, image.size()));
+    image_transform_ = std::make_unique<PinImageTransform>();
+    if (restored) {
+        image_transform_->set(restored->rotation, restored->flip_h, restored->flip_v);
+        if (restored->scale > 0) scale_factor = std::min(restored->scale, MAX_SCALE);
+        setGeometry(QRect(position, scaled_size(scale_factor)));
+    } else {
+        setGeometry(initial_geometry(position, orig_size_));
+    }
     setup_control_buttons();
     canvas = new PinCanvas(this, orig_size_, image);
     // The background's own pixmap: one copy of the pixels, which a large image takes milliseconds to make.
@@ -264,17 +291,16 @@ PinWindow::PinWindow(const QImage &image, const QPoint &position, ToolSettingsMa
     view->setParent(this);
     view->setGeometry(0, 0, width(), height());
     view->set_corner_radius(corner);
-    image_transform_ = std::make_unique<PinImageTransform>();
     update_view_transform();
     view->viewport()->installEventFilter(this);
     // Once the caller has made it a text or animation pin, so nothing is scaled for nothing.
-    if (scale_factor != 1.0) QMetaObject::invokeMethod(this, &PinWindow::refresh_background_for_scale, Qt::QueuedConnection);
+    if (scale_factor != 1.0 || image.devicePixelRatio() != devicePixelRatioF()) QMetaObject::invokeMethod(this, &PinWindow::refresh_background_for_scale, Qt::QueuedConnection);
     // The toolbar is created on demand.
     hover_controls = std::make_unique<PinHoverControls>(this);
     ocr_mgr_ = std::make_unique<PinOCRManager>(this, config_manager);
     thumbnail_ = std::make_unique<PinThumbnailMode>(this);
     // One theme-colour outline, no shadow.
-    if (border_enabled) {
+    if (border_enabled || locked_) {
         border_overlay = new PinBorderOverlay(this, corner, frame_color());
         border_overlay->setGeometry(0, 0, width(), height());
         border_overlay->raise();
@@ -284,16 +310,45 @@ PinWindow::PinWindow(const QImage &image, const QPoint &position, ToolSettingsMa
         // Selected files grey out with the pin inactive.
         if (file_selection_) file_selection_->refresh();
     });
+    setAttribute(Qt::WA_ShowWithoutActivating, restored);
     show();
+    setAttribute(Qt::WA_ShowWithoutActivating, false);
     update_button_positions();
     PinShortcutController::instance()->register_pin(this);
-    // OCR starts 300 ms later, once the pin is fully shown; recognition runs on a worker thread.
-    QTimer::singleShot(300, this, [this] {
-        if (recognizable()) ocr_mgr_->init_now();
-    });
+    if (restored) {
+        recognition_deferred_ = true;
+        if (restored->thumbnail) thumbnail_->restore(*restored->thumbnail);
+        if (restored->click_through_opacity) {
+            click_through_opacity_ = std::clamp(*restored->click_through_opacity, MIN_OPACITY, 1.0);
+            switch_click_through(true);
+        }
+        set_annotations_hidden(restored->annotations_hidden);
+    } else {
+        // OCR starts 300 ms later, once the pin is fully shown; recognition runs on a worker thread.
+        QTimer::singleShot(300, this, [this] {
+            if (recognizable()) ocr_mgr_->init_now();
+        });
+    }
     log_info(T("创建成功: {width}x{height}, 位置: ({x}, {y})", {{"width", image.width()}, {"height", image.height()}, {"x", position.x()}, {"y", position.y()}}),
              "PinWindow");
     if (!drawing_items.isEmpty()) log_debug(T("继承了 {count} 个绘制项目（向量数据）", {{"count", static_cast<int>(drawing_items.size())}}), "PinWindow");
+}
+
+PinPlacement PinWindow::placement() const {
+    PinPlacement placement;
+    placement.position = thumbnail_->return_position();
+    placement.scale = scale_factor;
+    placement.rotation = image_transform_->rotation();
+    placement.flip_h = image_transform_->flip_h();
+    placement.flip_v = image_transform_->flip_v();
+    placement.opacity = opacity_before_click_through_.value_or(win_opacity_);
+    if (click_through_) placement.click_through_opacity = win_opacity_;
+    placement.on_top = windowFlags().testFlag(Qt::WindowStaysOnTopHint);
+    placement.locked = locked_;
+    placement.border = border_enabled;
+    placement.annotations_hidden = annotations_hidden_;
+    placement.thumbnail = thumbnail_->state();
+    return placement;
 }
 
 Toolbar *PinWindow::canvas_toolbar() const { return toolbar; }
@@ -382,7 +437,20 @@ void PinWindow::start_window_drag(const QPoint &global_pos) {
     is_dragging_ = true;
     drag_start_pos_ = global_pos;
     drag_start_window_pos_ = pos();
-    if (!lock_blocks("move")) setCursor(Qt::ClosedHandCursor);
+    drag_followers_.clear();
+    if (lock_blocks("move")) return;
+    setCursor(Qt::ClosedHandCursor);
+    if (!PinSelection::instance().contains(this)) return;
+    for (auto *pin : PinSelection::instance().pins()) {
+        if (pin == this || pin->is_closed() || pin->lock_blocks("move")) continue;
+        if (pin->shake_) pin->shake_->stop();
+        drag_followers_.append({pin, pin->pos()});
+    }
+}
+
+void PinWindow::move_with_toolbar(const QPoint &pos) {
+    move(pos);
+    if (toolbar && toolbar->isVisible()) toolbar->sync_with_pin_window();
 }
 
 void PinWindow::update_window_drag(const QPoint &global_pos) {
@@ -396,8 +464,9 @@ void PinWindow::update_window_drag(const QPoint &global_pos) {
         }
         return;
     }
-    move(drag_start_window_pos_ + delta);
-    if (toolbar && toolbar->isVisible()) toolbar->sync_with_pin_window();
+    move_with_toolbar(drag_start_window_pos_ + delta);
+    for (const auto &[pin, start] : drag_followers_)
+        if (pin && !pin->is_closed()) pin->move_with_toolbar(start + delta);
 }
 
 void PinWindow::end_window_drag() {
@@ -548,9 +617,15 @@ void PinWindow::refresh_background_for_scale() {
         return;
     }
     // File cards are drawn again at the size shown, in screen pixels, rather than an image resampled.
+    const double ratio = devicePixelRatioF();
+    const QSize pixels = QSize(tw, th) * ratio;
     QPixmap scaled;
-    if (file_card_) scaled = QPixmap::fromImage(file_card_->render(QSize(tw, th), devicePixelRatioF()));
-    else if (base_pixmap_.size() == QSize(tw, th)) scaled = base_pixmap_;
+    if (file_card_) {
+        scaled = QPixmap::fromImage(file_card_->render(QSize(tw, th), ratio));
+    } else if (base_pixmap_.size() == pixels) {
+        scaled = base_pixmap_;
+        scaled.setDevicePixelRatio(ratio);
+    }
     // Only the rendered pixmap changes, not update_image(): that would feed this
     // display-resolution copy into the content cache, and mosaic reductions would then
     // sample display pixels instead of the original's, misplacing mosaics after zooming.
@@ -560,8 +635,9 @@ void PinWindow::refresh_background_for_scale() {
     }
     // Scaled on a worker thread, which a large image takes long enough to hold the UI for; until then the
     // view stretches what it shows.
-    display_scaler_->request(base_pixmap_.toImage(), QSize(tw, th), this, [this, ticket, to_scene](QPixmap pixmap) {
+    display_scaler_->request(base_pixmap_.toImage(), pixels, this, [this, ticket, to_scene, ratio](QPixmap pixmap) {
         if (is_closed_ || ticket != display_ticket_ || !canvas || !canvas->scene) return;
+        pixmap.setDevicePixelRatio(ratio);
         canvas->scene->background->set_display_pixmap(pixmap, to_scene);
     });
 }
@@ -584,11 +660,13 @@ void PinWindow::resizeEvent(QResizeEvent *event) {
     if (seek_bar_) place_seek_bar();
     sync_click_through_bar();
     QWidget::resizeEvent(event);
+    emit changed();
 }
 
 void PinWindow::moveEvent(QMoveEvent *event) {
     QWidget::moveEvent(event);
     sync_click_through_bar();
+    emit changed();
 }
 
 void PinWindow::sync_click_through_bar() {
@@ -665,8 +743,7 @@ void PinWindow::adjust_mouse_value(const QString &action, int delta) {
     if (action == "opacity") {
         double step = pin_setting("pin_opacity_step").toDouble() / 100;
         if (delta < 0) step = -step;
-        win_opacity_ = std::max(MIN_OPACITY, std::min(1.0, round4(win_opacity_ + step)));
-        setWindowOpacity(win_opacity_);
+        set_window_opacity(std::max(MIN_OPACITY, std::min(1.0, round4(win_opacity_ + step))));
         show_hint_label(QString::fromUtf8("α %1%").arg(python_round(win_opacity_ * 100)));
     } else if (action == "zoom" || action == "fine_zoom") {
         if (lock_blocks("move")) {
@@ -687,6 +764,11 @@ void PinWindow::adjust_mouse_value(const QString &action, int delta) {
 
 QSize PinWindow::display_base_size() const { return image_transform_ ? image_transform_->display_size(orig_size_) : orig_size_; }
 
+QSize PinWindow::scaled_size(double scale) const {
+    const auto base = display_base_size();
+    return QSize(std::max(1, static_cast<int>(python_round(base.width() * scale))), std::max(1, static_cast<int>(python_round(base.height() * scale))));
+}
+
 void PinWindow::scale_around(double scale, double fx, double fy, std::optional<QPointF> anchor) {
     const auto base = display_base_size();
     // A pin already under the minimum side can still return to its own size.
@@ -694,8 +776,7 @@ void PinWindow::scale_around(double scale, double fx, double fy, std::optional<Q
     scale = std::max(min_scale, std::min(scale, MAX_SCALE));
     if (std::abs(scale - 1.0) < 1e-6) scale = 1.0;
     // Always from the original size, never re-rounding the current integer window size.
-    const int nw = std::max(1, static_cast<int>(python_round(base.width() * scale)));
-    const int nh = std::max(1, static_cast<int>(python_round(base.height() * scale)));
+    const auto [nw, nh] = scaled_size(scale);
     if (!anchor) {
         const auto geo = geometry();
         anchor = QPointF(geo.x() + fx * geo.width(), geo.y() + fy * geo.height());
@@ -755,6 +836,7 @@ void PinWindow::run_mouse_action(const QString &action, const std::optional<QPoi
     else if (action == "reset" && !thumbnail_mode()) reset_to_original_size();
     else if (action == "thumbnail") toggle_thumbnail_mode();
     else if (action == "copy_text" && text_selection()) text_selection()->copy_selected_text();
+    else if (action == "multi_select") PinSelection::instance().toggle(this);
     else if (action == "context_menu" && position) show_context_menu(*position);
 }
 
@@ -793,16 +875,33 @@ bool PinWindow::handle_mouse_gesture(QMouseEvent *event) {
             return true;
         }
     }
-    if (kind == QEvent::MouseButtonPress && !gesture.isEmpty()) {
+    // On a file card, Ctrl+click on a file picks the file and beside the files the whole card.
+    const auto on_file = [&] { return file_selection_ && file_selection_->in_effect() && file_at(event->globalPosition().toPoint()) >= 0; };
+    // The second of two quick clicks arrives as a double click; it takes the pin out again.
+    const bool picks_again = kind == QEvent::MouseButtonDblClick && !gesture.isEmpty() && matching_mouse_action(event, gesture) == QString("multi_select") && !on_file();
+    if ((kind == QEvent::MouseButtonPress || picks_again) && !gesture.isEmpty()) {
         const auto action = matching_mouse_action(event, gesture);
         const auto drag_action = matching_mouse_action(event, "drag" + gesture);
         const bool region = drag_action == QString("region");
         const bool drag_out = drag_action == QString("drag_out");
         const bool defer_menu = gesture == "right" && matching_mouse_action(event, "doubleright").has_value();
+        // Picking pins and dragging content out keep the selection; any other press ends it, on a selected
+        // pin only once it turns out to be a click.
+        if (button == Qt::LeftButton) {
+            selected_press_.reset();
+            if (action != QString("multi_select") && !drag_out) {
+                if (PinSelection::instance().contains(this)) selected_press_ = event->globalPosition().toPoint();
+                else PinSelection::instance().clear();
+            }
+        }
         if (action || (region && !thumbnail_mode()) || drag_out || defer_menu) {
             mouse_gesture_ = MouseGesture{button, event->globalPosition().toPoint(), action, region, drag_out};
             return true;
         }
+    }
+    if (kind == QEvent::MouseButtonRelease && button == Qt::LeftButton && selected_press_) {
+        const auto pressed = *std::exchange(selected_press_, std::nullopt);
+        if ((event->globalPosition().toPoint() - pressed).manhattanLength() < QApplication::startDragDistance()) PinSelection::instance().clear();
     }
     if (!mouse_gesture_) return false;
     const auto state = *mouse_gesture_;
@@ -813,6 +912,12 @@ bool PinWindow::handle_mouse_gesture(QMouseEvent *event) {
             mouse_gesture_.reset();
             start_drag_out(state.start);
             return true;
+        }
+        if (state.action == QString("multi_select") && !state.region && dragged) {
+            // Only a click picks pins; with no drag bound to the same keys, a drag moves them as usual.
+            mouse_gesture_.reset();
+            view->start_window_drag(state.start);
+            return false;
         }
         if (state.region && dragged) {
             if (!mouse_band_) mouse_band_ = new QRubberBand(QRubberBand::Rectangle, view->viewport());
@@ -836,6 +941,7 @@ bool PinWindow::handle_mouse_gesture(QMouseEvent *event) {
         } else if (!dragged) {
             auto action = state.action;
             if (!action && button == Qt::RightButton) action = QString("context_menu");
+            if (action == QString("multi_select") && (event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier)) && on_file()) action.reset();
             // A Ctrl+click held for the drag-out gesture still picks files.
             if (!action && button == Qt::LeftButton) click_file(current, event->modifiers());
             if (action) {
@@ -878,6 +984,7 @@ void PinWindow::show_hint_label(const QString &text, int duration_ms) {
 void PinWindow::enterEvent(QEnterEvent *event) {
     QWidget::enterEvent(event);
     hover_controls->set_pin_hovered(true);
+    if (std::exchange(recognition_deferred_, false) && recognizable()) ocr_mgr_->init_now();
 }
 
 void PinWindow::leaveEvent(QEvent *event) {
@@ -911,7 +1018,7 @@ bool PinWindow::has_keyboard_focus() const {
 
 QColor PinWindow::frame_color() const {
     if (locked_) return LOCKED_BORDER_COLOR;
-    return has_keyboard_focus() ? border_color : UNFOCUSED_BORDER_COLOR;
+    return has_keyboard_focus() || PinSelection::instance().contains(this) ? border_color : UNFOCUSED_BORDER_COLOR;
 }
 
 void PinWindow::pin_as_text() {
@@ -1050,7 +1157,10 @@ void PinWindow::open_animation(AnimationSource source) {
 
 void PinWindow::show_animation_frame(const QImage &frame) {
     if (is_closed_ || frame.isNull()) return;
+    // Frames decode at one pixel per unit; the pin keeps the density its first one was shown at.
+    const qreal ratio = base_pixmap_.devicePixelRatio();
     base_pixmap_ = QPixmap::fromImage(frame);
+    base_pixmap_.setDevicePixelRatio(ratio);
     last_background_scale_size_.reset();
     refresh_background_for_scale();
     if (seek_bar_ && !animation_->seeking()) seek_bar_->dismiss();
@@ -1079,7 +1189,8 @@ void PinWindow::open_files(const PinFileCard &card) {
     folder_drop_ = std::make_unique<FolderDrop>([this](const QPoint &screen) { return drop_folder_at(screen); },
                                                 [this](const QString &folder) {
                                                     file_selection_->set_drop_target(folder.isEmpty() ? -1 : static_cast<int>(file_card_->files().indexOf(folder)));
-                                                });
+                                                },
+                                                [this](const QString &folder, const QStringList &files) { return PinFileCard::choose_drop(folder, files, this); });
     folder_drop_->attach(winId());
     // At 100% too: the first image has the screen's logical pixels only.
     last_background_scale_size_.reset();
@@ -1110,7 +1221,7 @@ bool PinWindow::open_file_at(const QPoint &global_pos) {
 }
 
 void PinWindow::replace_base_image(const QImage &image, const QPixmap &pixmap) {
-    orig_size_ = image.size();
+    orig_size_ = size_on_screen(image);
     if (!text_content_) base_pixmap_ = QPixmap::fromImage(image);
     if (canvas) {
         canvas->base_size = orig_size_;
@@ -1122,9 +1233,7 @@ void PinWindow::replace_base_image(const QImage &image, const QPixmap &pixmap) {
         else canvas->scene->background->update_image(image, pixmap);
         canvas->scene->selection_model->initialize_confirmed_rect(rect);
     }
-    const auto base = display_base_size();
-    setGeometry(x(), y(), std::max(1, static_cast<int>(python_round(base.width() * scale_factor))),
-                std::max(1, static_cast<int>(python_round(base.height() * scale_factor))));
+    setGeometry(QRect(pos(), scaled_size(scale_factor)));
     last_background_scale_size_.reset();
     update_view_transform();
     refresh_background_for_scale();
@@ -1140,6 +1249,7 @@ void PinWindow::set_annotations_hidden(bool hidden) {
         view->annotations_hidden = hidden;
         view->viewport()->update();
     }
+    emit changed();
 }
 
 void PinWindow::toggle_annotations_hidden() {
@@ -1246,10 +1356,9 @@ QImage PinWindow::recognition_image() {
     auto *background = canvas && canvas->scene ? canvas->scene->background : nullptr;
     // With nothing drawn over the picture it is what the pin shows: shared rather than drawn again,
     // which on a long image costs a full-size copy and time on the UI thread.
-    const double dpr = devicePixelRatioF();
-    const QSize drawn(static_cast<int>(orig_size_.width() * dpr), static_cast<int>(orig_size_.height() * dpr));
+    const QSize drawn = orig_size_ * image_ratio();
     if (background && !text_content_ && !file_card_ && !animation_ && background->image_size() == drawn && !annotations_shown()) {
-        const auto image = background->image();
+        const auto image = as_pixels(background->image());
         return image_transform_ ? image_transform_->transform_image(image) : image;
     }
     const bool layered = background && background->overlay_visible();
@@ -1263,10 +1372,11 @@ void PinWindow::refresh_translation_for_scale() {
     auto *background = canvas && canvas->scene ? canvas->scene->background : nullptr;
     if (!background || !overlay_translation_ || !last_background_scale_size_ || orig_size_.isEmpty()) return;
     const QImage layer = background->overlay();
-    const QSize shown(last_background_scale_size_->first, last_background_scale_size_->second);
+    const QSize shown = QSize(last_background_scale_size_->first, last_background_scale_size_->second) * devicePixelRatioF();
+    const QSize drawn = orig_size_ * background->pixel_ratio();
     // At 100% the layer is drawn as it is; while a run goes on it keeps changing and is stretched.
-    if (layer.isNull() || shown == orig_size_ || overlay_translation_->busy()) return;
-    const double sx = double(shown.width()) / orig_size_.width(), sy = double(shown.height()) / orig_size_.height();
+    if (layer.isNull() || shown == drawn || overlay_translation_->busy()) return;
+    const double sx = double(shown.width()) / drawn.width(), sy = double(shown.height()) / drawn.height();
     const auto region = overlay_translation_->session()->region();
     const QPoint position(static_cast<int>(python_round(region.x() * sx)), static_cast<int>(python_round(region.y() * sy)));
     const QSize size(std::max(1, static_cast<int>(python_round(layer.width() * sx))), std::max(1, static_cast<int>(python_round(layer.height() * sy))));
@@ -1323,7 +1433,12 @@ void PinWindow::show_context_menu(const QPoint &global_pos) {
         state.files_selected = !file_selection_->selected_files().isEmpty();
         state.chosen_selected = state.files_selected && file_selection_->is_selected(index);
     }
-    state.close_shortcut_enabled = !(canvas && canvas->is_editing()) && !lock_blocks("key_close") && !click_through_;
+    if (const auto &selection = PinSelection::instance(); selection.contains(this)) {
+        state.selected_pins = static_cast<int>(selection.pins().size());
+        for (const auto *pin : selection.pins()) state.collage_pins += pin->can_join_collage();
+    }
+    // With pins selected, Esc ends the selection first.
+    state.close_shortcut_enabled = !(canvas && canvas->is_editing()) && !lock_blocks("key_close") && !click_through_ && PinSelection::instance().is_empty();
     // An open menu counts as hover, so the toolbar is not hidden behind it and its switches stay accurate.
     hover_controls->set_menu_open(true);
     const QPointer<PinWindow> alive(this);
@@ -1341,6 +1456,7 @@ void PinWindow::toggle_stay_on_top() {
     setWindowFlags(flags);
     setGeometry(geo);
     show();
+    emit changed();
 }
 
 void PinWindow::toggle_lock() { set_locked(!locked_); }
@@ -1351,6 +1467,7 @@ void PinWindow::set_locked(bool value) {
     end_window_drag();
     end_border_resize();
     image_transform_->refresh_border(this);
+    emit changed();
     if (pin_setting("pin_lock_hint").toBool()) show_hint_label(value ? pin_tr("Locked, right-click to unlock") : pin_tr("Unlocked"));
 }
 
@@ -1372,6 +1489,11 @@ void PinWindow::toggle_click_through() { set_click_through(!click_through_); }
 
 void PinWindow::set_click_through(bool enabled) {
     if (is_closed_ || enabled == click_through_) return;
+    switch_click_through(enabled);
+    show_hint_label(enabled ? pin_tr("Click-through on") : pin_tr("Click-through off"));
+}
+
+void PinWindow::switch_click_through(bool enabled) {
     click_through_ = enabled;
     end_window_drag();
     if (enabled) {
@@ -1388,7 +1510,6 @@ void PinWindow::set_click_through(bool enabled) {
     set_window_click_through(static_cast<quintptr>(winId()), enabled);
     // Entering click-through while editing hides the toolbar here, ending the drawing tool.
     hover_controls->sync();
-    show_hint_label(enabled ? pin_tr("Click-through on") : pin_tr("Click-through off"));
 }
 
 void PinWindow::set_click_through_opacity(double opacity) {
@@ -1400,12 +1521,14 @@ void PinWindow::set_click_through_opacity(double opacity) {
 void PinWindow::set_window_opacity(double opacity) {
     win_opacity_ = opacity;
     setWindowOpacity(opacity);
+    emit changed();
 }
 
 void PinWindow::toggle_border_effect() {
     border_enabled = !border_enabled;
     image_transform_->refresh_border(this);
     update();
+    emit changed();
 }
 
 void PinWindow::toggle_text_selection() {
@@ -1415,7 +1538,7 @@ void PinWindow::toggle_text_selection() {
 }
 
 void PinWindow::reset_to_original_size() {
-    const auto sz = image_transform_ && image_transform_->has_transform() ? image_transform_->display_size(orig_size_) : orig_size_;
+    const auto sz = display_base_size();
     // The top-left corner stays, as with wheel zoom.
     setGeometry(x(), y(), sz.width(), sz.height());
     scale_factor = 1.0;
@@ -1454,8 +1577,13 @@ void PinWindow::reset_image_transform() {
     image_transform_->apply_to_window(this);
 }
 
+double PinWindow::image_ratio() const {
+    // Text and files are drawn for the screen; a picture has the pixels it has.
+    return text_content_ || file_card_ || base_pixmap_.isNull() ? devicePixelRatioF() : base_pixmap_.devicePixelRatio();
+}
+
 QImage PinWindow::get_current_image(bool image_only) {
-    const double dpr = devicePixelRatioF();
+    const double dpr = image_ratio();
     // The original's resolution whatever the zoom: the background shows it, instead of the copy sized
     // for the screen, while the scene is drawn.
     auto *background = canvas && canvas->scene ? canvas->scene->background : nullptr;
@@ -1487,7 +1615,7 @@ QImage PinWindow::get_current_image(bool image_only) {
     }
     // Rotation and flips.
     if (image_transform_) img = image_transform_->transform_image(img);
-    return img;
+    return as_pixels(std::move(img));
 }
 
 QTransform PinWindow::from_current_image(const QSize &size) const {
@@ -1525,15 +1653,10 @@ void PinWindow::save_image() {
     }
     // The save window opens once a smart erase still rebuilding is done; the pin shows it at work meanwhile.
     when_pixels_ready([this] {
-        if (use_modern_save_dialog(config_manager)) {
-            QImage image;
-            with_edit_paused([this, &image] { image = get_current_image(); });
-            const auto base_name = file_names::stem(*(config_manager ? config_manager : get_tool_settings_manager()), file_names::Pin);
-            const auto [outcome, path] = SaveImageDialog::run(this, image, base_name, config_manager);
-            if (outcome == SaveImageDialog::Outcome::SAVED) log_info(T("保存成功: {file_path}", {{"file_path", path}}), "PinWindow");
-            if (outcome != SaveImageDialog::Outcome::CLASSIC) return;
-        }
-        save_image_with_system_dialog();
+        QImage image;
+        with_edit_paused([this, &image] { image = get_current_image(); });
+        auto &config = *(config_manager ? config_manager : get_tool_settings_manager());
+        save_image_interactively(this, image, file_names::stem(config, file_names::Pin), &config, std::make_shared<SaveService>(config), save_locations::Pin);
     });
 }
 
@@ -1568,7 +1691,7 @@ void PinWindow::quick_save_image() {
         const auto &source = animation_->source();
         std::optional<QString> path;
         try {
-            path = SaveService(config).reserve_save_path(config.get_screenshot_save_path(), "pinned", {}, QString::fromLatin1(source.format));
+            path = SaveService(config).reserve_save_path(DirectSave::quick(config).folder, "pinned", {}, QString::fromLatin1(source.format));
         } catch (const std::exception &) {
         }
         const bool copied = path && SaveService::copy_animation_file(source.path(), *path);
@@ -1577,42 +1700,17 @@ void PinWindow::quick_save_image() {
         return;
     }
     when_pixels_ready([this, &config, report] {
+        const auto how = DirectSave::quick(config);
         QImage image;
         QImage original;
-        with_edit_paused([this, &image, &original, &config] {
+        with_edit_paused([this, &image, &original, &how] {
             image = get_current_image();
-            if (annotations_shown() && config.get_screenshot_save_original_enabled()) original = get_current_image(true);
+            if (annotations_shown() && how.original) original = get_current_image(true);
         });
         const SaveService save_service(config);
-        const auto [success, path] = save_service.save_qimage(image, config.get_screenshot_save_path(), "pinned", {}, config.get_screenshot_format(), save_service.options());
-        if (success) save_service.save_original_beside(original, *path);
+        const auto [success, path] = save_service.save_qimage(image, how.folder, "pinned", {}, how.format, how.options);
+        if (success) save_service.save_original_beside(original, *path, how);
         report(success, path);
-    });
-}
-
-void PinWindow::save_image_with_system_dialog() {
-    const auto fmt = (config_manager ? config_manager->get_screenshot_format() : QString("PNG")).toLower();
-    const auto default_name = file_names::stem(*(config_manager ? config_manager : get_tool_settings_manager()), file_names::Pin) + "." + fmt;
-    const SaveService save_service(config_manager ? *config_manager : *get_tool_settings_manager());
-    auto [file_path, selected_filter] = get_save_file_name(this, pin_tr("Save Pin Image"), save_service.suggest_path(default_name), "PNG (*.png);;JPG (*.jpg);;BMP (*.bmp);;WebP (*.webp);;PDF (*.pdf)");
-    if (file_path.isEmpty()) return;
-    const auto ext = QFileInfo(file_path).suffix();
-    QString image_format;
-    if (!ext.isEmpty()) {
-        image_format = ext.toUpper();
-    } else {
-        static const QRegularExpression pattern(R"(\*\.(\w+))");
-        const auto match = pattern.match(selected_filter);
-        image_format = match.hasMatch() ? match.captured(1).toUpper() : QString("PNG");
-        file_path = file_path + "." + image_format.toLower();
-    }
-    const auto options = save_service.options();
-    when_pixels_ready([this, file_path, image_format, options] {
-        with_edit_paused([this, file_path, image_format, options] {
-            const auto image = get_current_image();
-            if (SaveService::save_qimage_to_path(image, file_path, image_format, options)) log_info(T("保存成功: {file_path}", {{"file_path", file_path}}), "PinWindow");
-            else log_error(T("保存失败: {file_path}", {{"file_path", file_path}}), "PinWindow");
-        });
     });
 }
 
@@ -1623,11 +1721,16 @@ void PinWindow::save_animation() {
     if (name.isEmpty()) name = file_names::stem(*(config_manager ? config_manager : get_tool_settings_manager()), file_names::Pin) + "." + suffix;
     const SaveService save_service(config_manager ? *config_manager : *get_tool_settings_manager());
     auto [file_path, selected_filter] =
-        get_save_file_name(this, pin_tr("Save Animation"), save_service.suggest_path(name), QString("%1 (*.%2)").arg(suffix.toUpper(), suffix));
+        get_save_file_name(this, pin_tr("Save Animation"), save_service.suggest_path(name, save_locations::Pin), QString("%1 (*.%2)").arg(suffix.toUpper(), suffix));
     if (file_path.isEmpty()) return;
     if (QFileInfo(file_path).suffix().isEmpty()) file_path += "." + suffix;
-    if (SaveService::copy_animation_file(source.path(), file_path)) log_info(T("保存成功: {file_path}", {{"file_path", file_path}}), "PinWindow");
-    else log_error(T("保存失败: {file_path}", {{"file_path", file_path}}), "PinWindow");
+    if (SaveService::copy_animation_file(source.path(), file_path)) {
+        save_locations::remember_file(save_service.config_manager, save_locations::Pin, file_path);
+        log_info(T("保存成功: {file_path}", {{"file_path", file_path}}), "PinWindow");
+    } else {
+        log_error(T("保存失败: {file_path}", {{"file_path", file_path}}), "PinWindow");
+        show_warning_dialog(this, pin_tr("Save Failed"), file_path);
+    }
 }
 
 void PinWindow::copy_animation() {
@@ -1643,7 +1746,10 @@ void PinWindow::copy_animation() {
 }
 
 void PinWindow::copy_current_frame() {
-    if (animation_) deliver_image_async(animation_->current_frame());
+    if (!animation_) return;
+    QImage frame = animation_->current_frame();
+    frame.setDevicePixelRatio(base_pixmap_.devicePixelRatio());
+    deliver_image_async(frame);
 }
 
 void PinWindow::copy_to_clipboard() {
@@ -1796,6 +1902,7 @@ void PinWindow::copy_ocr_text(bool success, const QString &result, const QString
 void PinWindow::close_window() {
     if (is_closed_) return;
     log_debug(T("开始关闭"), "PinWindow");
+    emit closing();
     is_closed_ = true;
     cleanup();
     emit closed();
@@ -1805,6 +1912,7 @@ void PinWindow::close_window() {
 void PinWindow::cleanup() {
     log_debug(T("清理资源..."), "PinWindow");
     PinShortcutController::instance()->unregister_pin(this);
+    PinSelection::instance().remove(this);
     // The decoder thread stops before the window it draws on goes.
     if (animation_) animation_->stop();
     folder_drop_.reset();
@@ -1860,6 +1968,7 @@ void PinWindow::cleanup() {
 
 void PinWindow::closeEvent(QCloseEvent *event) {
     if (!is_closed_) {
+        emit closing();
         is_closed_ = true;
         cleanup();
         emit closed();

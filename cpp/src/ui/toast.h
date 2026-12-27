@@ -26,6 +26,8 @@ public:
     explicit Toast(const QString &text, const QRect &corner_area = {});
     // Line breaks collapse to spaces and long text is elided: one line only.
     void set_text(const QString &text);
+    // Lines shown whole, for what takes more than one.
+    void set_lines(const QStringList &lines);
     void finish();
     void finish(const QString &text);
     // Shows new text again from the start, also while fading out.

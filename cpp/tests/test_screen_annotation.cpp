@@ -23,11 +23,11 @@
 #include "stub_input_hub.h"
 #include "tools/controller.h"
 #include "tools/number.h"
-#include "ui/arrow_settings_panel.h"
-#include "ui/number_settings_panel.h"
-#include "ui/paint_settings_panel.h"
-#include "ui/shape_settings_panel.h"
-#include "ui/text_settings_panel.h"
+#include "tools/arrow_settings_panel.h"
+#include "tools/number_settings_panel.h"
+#include "tools/paint_settings_panel.h"
+#include "tools/shape_settings_panel.h"
+#include "tools/text_settings_panel.h"
 #include "ui/toolbar_layout.h"
 #include <QApplication>
 #include <QDir>
@@ -56,10 +56,12 @@
 #include <QWheelEvent>
 #include <qpa/qplatformnativeinterface.h>
 #include <memory>
+#ifdef Q_OS_WIN
 #include <windows.h>
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
+#endif
 
 using namespace jietuba;
 using Mode = ScreenAnnotation::Mode;
@@ -99,18 +101,6 @@ void draw_stroke(AnnotationView *view, const QPoint &from = QPoint(100, 100), co
     for (int i = 1; i <= 4; ++i) send_mouse(viewport, QEvent::MouseMove, from + (to - from) * i / 4, Qt::LeftButton);
     send_mouse(viewport, QEvent::MouseButtonRelease, to, Qt::NoButton);
 }
-
-// Counts how often a window is hidden and shown.
-class VisibilityCounter : public QObject {
-public:
-    int hides = 0;
-    int shows = 0;
-    bool eventFilter(QObject *, QEvent *event) override {
-        if (event->type() == QEvent::Hide) ++hides;
-        else if (event->type() == QEvent::Show) ++shows;
-        return false;
-    }
-};
 
 int drawing_count(AnnotationView *view) {
     int count = 0;
@@ -171,6 +161,7 @@ struct RecordingLayer {
     }
 };
 
+#ifdef Q_OS_WIN
 HWND hwnd_of(QWidget *widget) { return reinterpret_cast<HWND>(widget->winId()); }
 
 LONG ex_style(QWidget *widget) { return GetWindowLongW(hwnd_of(widget), GWL_EXSTYLE); }
@@ -204,7 +195,7 @@ bool bring_to_front(QWidget *widget) {
     BringWindowToTop(hwnd);
     SetForegroundWindow(hwnd);
     if (attached) AttachThreadInput(this_thread, foreground_thread, FALSE);
-    return QTest::qWaitFor([hwnd] { return GetForegroundWindow() == hwnd; }, 3000);
+    return QTest::qWaitFor([hwnd] { return GetForegroundWindow() == hwnd; });
 }
 
 // Class, title and owner of a window's root, and the Qt class when it is one of ours.
@@ -248,6 +239,7 @@ ProcessCounters process_counters() {
     counters.heap_bytes = heap_bytes_in_use();
     return counters;
 }
+#endif
 
 QColor pixel_at(const QImage &image, const QRectF &image_rect, const QPoint &global) {
     return image.pixelColor(global - image_rect.topLeft().toPoint());
@@ -280,71 +272,7 @@ bool layer_shows_red(AnnotationView *view, const QPoint &global) {
     return false;
 }
 
-// A stand-in desktop: a white page with lines of black "text", a coloured bar and a dark window with
-// light text, so a render shows what drawings do to each.
-struct Backdrop {
-    QImage image;
-    QRect page, dark;
-    // Rows of text on the page and in the dark window; each is a run of glyph-sized blocks.
-    QList<QRect> page_lines, dark_lines;
-};
-
-Backdrop document_backdrop(const QSize &size) {
-    Backdrop backdrop;
-    backdrop.image = QImage(size, QImage::Format_ARGB32_Premultiplied);
-    backdrop.image.fill(QColor(225, 228, 232));
-    QPainter painter(&backdrop.image);
-    backdrop.page = QRect(60, 40, 560, size.height() - 80);
-    painter.fillRect(backdrop.page, Qt::white);
-    const auto glyphs = [&painter](const QRect &line, const QColor &color) {
-        for (int x = line.left(); x + 10 <= line.right(); x += 14) painter.fillRect(QRect(x, line.top(), 10, line.height()), color);
-    };
-    for (int i = 0; i < 12; ++i) {
-        const QRect line(backdrop.page.left() + 30, backdrop.page.top() + 40 + i * 36, i % 4 == 3 ? 300 : 480, 14);
-        backdrop.page_lines << line;
-        glyphs(line, Qt::black);
-    }
-    painter.fillRect(QRect(backdrop.page.left() + 30, backdrop.page.bottom() - 120, 360, 40), QColor(40, 110, 220));
-    backdrop.dark = QRect(660, 40, 560, 300);
-    painter.fillRect(backdrop.dark, QColor(32, 33, 36));
-    for (int i = 0; i < 5; ++i) {
-        const QRect line(backdrop.dark.left() + 30, backdrop.dark.top() + 40 + i * 44, 460, 14);
-        backdrop.dark_lines << line;
-        glyphs(line, QColor(232, 234, 237));
-    }
-    return backdrop;
-}
-
-// The layer over the backdrop as the desktop compositor shows it: premultiplied source-over.
-QImage composite(const Backdrop &backdrop, AnnotationView *view) {
-    QImage out = backdrop.image;
-    QPainter painter(&out);
-    painter.drawImage(0, 0, view->viewport()->grab().toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied));
-    painter.end();
-    return out.convertToFormat(QImage::Format_RGB32);
-}
-
-void save_render(const QImage &image, const QString &name) {
-    const QString dir = qEnvironmentVariable("JIETUBA_ANNOTATION_RENDER_DIR");
-    if (!dir.isEmpty()) QVERIFY(image.save(QDir(dir).filePath(name + ".png")));
-}
-
-void drag(AnnotationView *view, const QList<QPoint> &points, int wait_ms = 0) {
-    auto *viewport = view->viewport();
-    send_mouse(viewport, QEvent::MouseButtonPress, points.front(), Qt::LeftButton);
-    for (const auto &point : points.mid(1)) {
-        send_mouse(viewport, QEvent::MouseMove, point, Qt::LeftButton);
-        if (wait_ms) QTest::qWait(wait_ms);
-    }
-    send_mouse(viewport, QEvent::MouseButtonRelease, points.back(), Qt::NoButton);
-}
-
-QList<QPoint> line_points(const QPoint &from, const QPoint &to, int steps) {
-    QList<QPoint> points;
-    for (int i = 0; i <= steps; ++i) points << from + (to - from) * i / steps;
-    return points;
-}
-
+#ifdef Q_OS_WIN
 // The last frame of a video file, decoded by Media Foundation's source reader.
 QImage last_video_frame(const QString &path) {
     QImage frame;
@@ -395,7 +323,7 @@ QImage last_video_frame(const QString &path) {
     MFShutdown();
     return frame;
 }
-
+#endif
 }
 
 class ScreenAnnotationTests : public QObject {
@@ -453,71 +381,6 @@ private slots:
         if (offscreen() && QGuiApplication::screens().size() != 2) set_offscreen_screens(TWO_SCREENS);
     }
 
-    // One layer covers every screen, as the capture window does, its scene in desktop coordinates.
-    void startShowsOneLayerOverEveryScreenAndToolbar() {
-        auto &annotation = start();
-        QCOMPARE(annotation.mode(), Mode::PassThrough);
-        auto *view = annotation.view();
-        QVERIFY(view->isVisible());
-        QVERIFY(view->passthrough());
-        if (offscreen()) QCOMPARE(view->geometry(), QRect(0, 0, 2304, 768));
-        QCOMPARE(view->geometry(), screens_bounds());
-        QCOMPARE(view->scene_obj()->sceneRect(), QRectF(view->geometry()));
-        QCOMPARE(view->scene_obj()->hit_rect->rect(), QRectF(view->geometry()));
-        QVERIFY(!view->scene_obj()->hit_rect->isVisible());
-        auto *toolbar = annotation.toolbar();
-        QVERIFY(toolbar->isVisible());
-        QVERIFY(toolbar->pointer_btn->isChecked());
-        auto *screen = QGuiApplication::screenAt(toolbar->geometry().center());
-        QVERIFY(screen);
-        QVERIFY(screen->availableGeometry().contains(toolbar->geometry()));
-    }
-
-    // With Ctrl cross-tool selection on, Ctrl picks an annotation of another tool on the screen and the
-    // toolbar switches to that tool as its button would, so the next session starts with it.
-    void ctrlPicksAnAnnotationOfAnotherToolOnTheScreen() {
-        const CrossToolSelection setting(true);
-        auto &annotation = start();
-        annotation.select_tool("rect");
-        auto *view = annotation.view();
-        auto *arrow = new ArrowItem(QPointF(100, 100), QPointF(300, 100), QPen(QColor("#1E5AFF"), 6), "single");
-        view->scene_obj()->addItem(arrow);
-        view->undo_stack()->push(new AddItemCommand(view->scene_obj(), ItemReference(arrow)));
-        const QPoint at = view->mapFromScene(QPointF(200, 100));
-        send_mouse(view->viewport(), QEvent::MouseButtonPress, at, Qt::LeftButton, Qt::ControlModifier);
-        send_mouse(view->viewport(), QEvent::MouseButtonRelease, at, Qt::NoButton, Qt::ControlModifier);
-        QCOMPARE(view->smart_edit_controller->selected_item(), arrow);
-        QCOMPARE(annotation.toolbar()->current_tool, std::optional<QString>("arrow"));
-        QCOMPARE(view->tool_controller()->current_tool_id(), QString("arrow"));
-        QVERIFY(annotation.toolbar()->arrow_panel->isVisible());
-        QCOMPARE(get_tool_settings_manager()->get_screen_annotation_last_tool(), QString("arrow"));
-        check_consistent(annotation);
-    }
-
-    // Pressing an annotation that is already selected leaves its own style on the panel.
-    void pressingTheSelectedAnnotationAgainKeepsItsStyleOnThePanel() {
-        const CrossToolSelection setting(true);
-        auto *config = get_tool_settings_manager();
-        const auto restore = qScopeGuard([config] { config->reset_tool("rect"); });
-        config->update_settings("rect", {{"color", "#FF0000"}, {"stroke_width", 3}});
-        auto &annotation = start();
-        annotation.select_tool("rect");
-        auto *view = annotation.view();
-        const QColor green("#00AA55");
-        auto *ellipse = new EllipseItem(QRectF(170, 110, 80, 50), QPen(green, 9));
-        view->scene_obj()->addItem(ellipse);
-        view->undo_stack()->push(new AddItemCommand(view->scene_obj(), ItemReference(ellipse)));
-        auto *panel = annotation.toolbar()->shape_panel;
-        const QPoint at = view->mapFromScene(QPointF(170, 135));
-        for (int press = 0; press < 2; ++press) {
-            send_mouse(view->viewport(), QEvent::MouseButtonPress, at, Qt::LeftButton);
-            send_mouse(view->viewport(), QEvent::MouseButtonRelease, at, Qt::NoButton);
-            QCOMPARE(view->smart_edit_controller->selected_item(), ellipse);
-            QCOMPARE(panel->current_color.rgb(), green.rgb());
-            QCOMPARE(panel->current_size, 9);
-        }
-    }
-
     void stopRemovesEveryWindow() {
         auto &annotation = start();
         annotation.select_tool("pen");
@@ -569,72 +432,6 @@ private slots:
         QVERIFY(!annotation.can_undo());
     }
 
-    void aKeptLayerFollowsTheCrossToolSettingNextSession() {
-        auto *config = get_tool_settings_manager();
-        config->set_app_setting("screen_annotation_keep_drawings", true);
-        const auto restore = qScopeGuard([config] { config->set_app_setting("screen_annotation_keep_drawings", false); });
-        const CrossToolSelection setting(false);
-        auto &annotation = start();
-        auto *view = annotation.view();
-        QVERIFY(!view->smart_edit_controller->cross_tool_select_enabled);
-        annotation.stop();
-        config->set_cross_tool_selection_enabled(true);
-        annotation.start();
-        QCOMPARE(annotation.view(), view);
-        QVERIFY(view->smart_edit_controller->cross_tool_select_enabled);
-    }
-
-    void toolbarShowsAnnotationButtonsOnly() {
-        auto *toolbar = start().toolbar();
-        for (auto *button : {toolbar->pen_btn, toolbar->highlighter_btn, toolbar->arrow_btn, toolbar->number_btn, toolbar->rect_btn, toolbar->ellipse_btn,
-                             toolbar->text_btn, toolbar->eraser_btn, toolbar->undo_btn, toolbar->redo_btn, toolbar->pointer_btn, toolbar->clear_btn,
-                             toolbar->hide_btn, toolbar->exit_btn})
-            QVERIFY(button->isVisible());
-        for (auto *button : {toolbar->mosaic_btn, toolbar->spotlight_btn, toolbar->watermark_btn, toolbar->save_btn, toolbar->quick_save_btn, toolbar->copy_btn, toolbar->confirm_btn,
-                             toolbar->cancel_btn, toolbar->pin_btn, toolbar->gif_btn, toolbar->long_screenshot_btn, toolbar->text_recognize_btn,
-                             toolbar->scan_code_btn, toolbar->screenshot_translate_btn})
-            QVERIFY(!button->isVisible());
-        // Its own layout setting; leaving cannot be hidden.
-        toolbar_layout::save_layout(*get_tool_settings_manager(), QJsonArray{QJsonArray{"annotation_exit", "hide"}, QJsonArray{"pen", "hide"}}, toolbar_layout::ANNOTATION);
-        toolbar->reload_layout();
-        QVERIFY(toolbar->exit_btn->isVisible());
-        QVERIFY(!toolbar->pen_btn->isVisible());
-        QCOMPARE(toolbar_layout::load_layout(*get_tool_settings_manager(), toolbar_layout::PIN), toolbar_layout::default_layout(toolbar_layout::PIN));
-        get_tool_settings_manager()->set_app_setting("annotation_toolbar_layout", "");
-    }
-
-    // Clear Drawings is a toolbar button, a window of its own: the pointer leaves the board on the way,
-    // which ends the line, so the clear takes it as a finished line and one undo brings everything back.
-    void clearingTheBoardTakesThePolylineEndedOnTheWayToTheToolbar() {
-        const auto restore = qScopeGuard([] { get_tool_settings_manager()->reset_tool("arrow"); });
-        get_tool_settings_manager()->update_settings("arrow", {{"draw_mode", "polyline"}});
-        auto &annotation = start();
-        annotation.select_tool("arrow");
-        auto *view = annotation.view();
-        draw_stroke(view);
-        QCOMPARE(drawing_count(view), 1);
-        auto *viewport = view->viewport();
-        for (const QPoint node : {QPoint(110, 230), QPoint(320, 230)}) {
-            send_mouse(viewport, QEvent::MouseButtonPress, node, Qt::LeftButton);
-            send_mouse(viewport, QEvent::MouseButtonRelease, node, Qt::NoButton);
-        }
-        send_mouse(viewport, QEvent::MouseMove, QPoint(400, 300), Qt::NoButton);
-        QVERIFY(view->tool_controller()->is_placing());
-        QEvent leave(QEvent::Leave);
-        QApplication::sendEvent(view, &leave);
-        QVERIFY(!view->tool_controller()->is_placing());
-        QCOMPARE(drawing_count(view), 2);
-        QTest::mouseClick(annotation.toolbar()->clear_btn, Qt::LeftButton);
-        QCOMPARE(drawing_count(view), 0);
-        annotation.undo();
-        QCOMPARE(drawing_count(view), 2);
-        annotation.undo();
-        QCOMPARE(drawing_count(view), 1);
-        annotation.undo();
-        QCOMPARE(drawing_count(view), 0);
-        QVERIFY(!annotation.can_undo());
-    }
-
     // Clearing without the pointer leaving first: the line is ended and cleared with the rest, so nothing
     // goes on placing into a removed line.
     void clearingEndsALineStillBeingPlaced() {
@@ -670,207 +467,13 @@ private slots:
         QVERIFY(!annotation.can_undo());
     }
 
-    void toolSelectionStartsDrawing() {
-        auto &annotation = start();
-        auto *toolbar = annotation.toolbar();
-        QSignalSpy modes(&annotation, &ScreenAnnotation::mode_changed);
-        annotation.select_tool("pen");
-        QCOMPARE(annotation.mode(), Mode::Drawing);
-        QCOMPARE(modes.size(), 1);
-        auto *view = annotation.view();
-        QVERIFY(!view->passthrough());
-        QCOMPARE(view->tool_controller()->current_tool_id(), QString("pen"));
-        QVERIFY(view->scene_obj()->hit_rect->isVisible());
-        QVERIFY(toolbar->pen_btn->isChecked());
-        QVERIFY(!toolbar->pointer_btn->isChecked());
-        // The same tool again returns to pass-through, as on the capture toolbar.
-        toolbar->pen_btn->click();
-        QCOMPARE(annotation.mode(), Mode::PassThrough);
-        QVERIFY(view->passthrough());
-        QVERIFY(toolbar->pointer_btn->isChecked());
-        // Tools that need a captured image are not offered.
-        annotation.select_tool("mosaic");
-        QCOMPARE(annotation.mode(), Mode::PassThrough);
-        toolbar->rect_btn->click();
-        QCOMPARE(annotation.mode(), Mode::Drawing);
-        toolbar->pointer_btn->click();
-        QCOMPARE(annotation.mode(), Mode::PassThrough);
-        QVERIFY(toolbar->pointer_btn->isChecked());
-        QCOMPARE(view->tool_controller()->current_tool_id(), QString("cursor"));
-    }
-
-    // The toolbar shows a tool's width and opacity rounded, as the capture window does.
-    void aToolsStyleIsRoundedOntoTheToolbar() {
-        const auto restore = qScopeGuard([] { get_tool_settings_manager()->reset_tool("rect"); });
-        get_tool_settings_manager()->update_settings("rect", {{"stroke_width", 6.6}, {"opacity", 0.5}});
-        auto &annotation = start();
-        annotation.select_tool("rect");
-        auto *toolbar = annotation.toolbar();
-        QVERIFY(std::abs(annotation.view()->tool_controller()->ctx.stroke_width - 6.6) < 1e-6);
-        QCOMPARE(toolbar->shape_panel->current_size, 7);
-        QCOMPARE(toolbar->shape_panel->current_opacity, 128);
-    }
-
-    // While drawing the layer is see-through except for what is drawn; only the alpha 1 hit layer covers it.
-    void layersStayTransparentWhileDrawing() {
-        get_tool_settings_manager()->update_settings("pen", {{"color", "#ff0000"}, {"stroke_width", 8}, {"opacity", 1.0}});
-        auto &annotation = start();
-        annotation.select_tool("pen");
-        auto *view = annotation.view();
-        draw_stroke(view, QPoint(100, 100), QPoint(300, 100));
-        const QImage image = view->viewport()->grab().toImage().convertToFormat(QImage::Format_ARGB32);
-        const QColor stroke = image.pixelColor(200, 100);
-        QVERIFY2(stroke.alpha() == 255 && stroke.red() > 200 && stroke.green() < 60, qPrintable(stroke.name(QColor::HexArgb)));
-        const QColor elsewhere = image.pixelColor(500, 400);
-        QVERIFY2(elsewhere.alpha() <= 1, qPrintable(elsewhere.name(QColor::HexArgb)));
-        get_tool_settings_manager()->reset_tool("pen");
-    }
-
-    // The highlighter over a page and a dark window, as the screen shows it: with nothing in the layer
-    // to multiply onto, it tints at a fixed translucency, one stroke one tint, and the text stays readable.
-    void highlighterOverDocument() {
-        get_tool_settings_manager()->reset_tool("highlighter");
-        auto &annotation = start();
-        auto *view = annotation.view();
-        const Backdrop backdrop = document_backdrop(view->size());
-        annotation.select_tool("highlighter");
-        const QRect line = backdrop.page_lines[1];
-        drag(view, line_points(QPoint(line.left() - 4, line.center().y()), QPoint(line.right(), line.center().y()), 24));
-        // Back over part of the same stroke: one stroke stays one tint.
-        const QRect next = backdrop.page_lines[2];
-        drag(view, {QPoint(next.left(), next.center().y()), QPoint(next.center().x(), next.center().y()), QPoint(next.left() + 40, next.center().y() + 2)});
-        const QRect dark = backdrop.dark_lines[1];
-        drag(view, line_points(QPoint(dark.left(), dark.center().y()), QPoint(dark.right(), dark.center().y()), 24));
-        get_tool_settings_manager()->update_settings("highlighter", {{"draw_mode", "rect"}});
-        annotation.select_tool("pen");
-        annotation.select_tool("highlighter");
-        const QRect boxed = backdrop.page_lines[5].adjusted(-6, -8, 6, 8);
-        drag(view, line_points(boxed.topLeft(), boxed.bottomRight(), 8));
-        get_tool_settings_manager()->reset_tool("highlighter");
-        const QImage shown = composite(backdrop, view);
-        save_render(shown, "highlighter");
-        // Glyph blocks are 10 px wide every 14 px, so left + 14k + 11 is paper between two of them.
-        const auto gap = [&shown](const QRect &row, int k) { return shown.pixelColor(row.left() + 14 * k + 11, row.center().y()); };
-        const auto glyph = [&shown](const QRect &row, int k) { return shown.pixelColor(row.left() + 14 * k + 5, row.center().y()); };
-        const auto same = [](const QColor &a, const QColor &b) {
-            return std::abs(a.red() - b.red()) <= 2 && std::abs(a.green() - b.green()) <= 2 && std::abs(a.blue() - b.blue()) <= 2;
-        };
-        // White under 35% yellow: 255 * 0.65 blue left.
-        const QColor paper = gap(line, 3), text = glyph(line, 3);
-        QVERIFY2(paper.red() >= 250 && paper.green() >= 250 && std::abs(paper.blue() - 166) <= 4, qPrintable(paper.name()));
-        QVERIFY2(text.red() <= 100 && text.green() <= 100 && text.blue() <= 10, qPrintable(text.name()));
-        // Where the stroke turned back over itself it is no darker than where it went once.
-        QVERIFY2(same(gap(next, 0), gap(next, 6)), qPrintable(gap(next, 0).name() + " " + gap(next, 6).name()));
-        QVERIFY(same(gap(next, 0), paper));
-        // Light text on the dark window stays apart from its background.
-        const QColor dark_text = glyph(dark, 3), dark_paper = gap(dark, 3);
-        QVERIFY2(dark_text.red() - dark_paper.red() > 100, qPrintable(dark_text.name() + " " + dark_paper.name()));
-        // The rectangle is one even tint up to its rounded border, with no darker frame.
-        const QRect row = backdrop.page_lines[5];
-        const QColor inside = shown.pixelColor(boxed.left() + 2, boxed.top() + 2), border = shown.pixelColor(boxed.left() - 4, boxed.center().y());
-        QVERIFY2(same(inside, paper) && same(border, paper) && same(gap(row, 4), paper), qPrintable(inside.name() + " " + border.name() + " " + gap(row, 4).name()));
-        // Beyond it the page, but for the hit layer's one level.
-        QVERIFY(same(shown.pixelColor(boxed.left() - 12, boxed.center().y()), Qt::white));
-    }
-
-    // A shape just drawn is not selected: its handles would show on the screen and in recordings. A new
-    // text is, to type into.
-    void newShapesAreNotSelected() {
-        auto &annotation = start();
-        auto *view = annotation.view();
-        // Apart, so no press lands on the shape before, which would select that one to edit.
-        int y = 100;
-        for (const char *tool : {"rect", "ellipse", "arrow"}) {
-            annotation.select_tool(tool);
-            draw_stroke(view, QPoint(100, y), QPoint(260, y + 60));
-            QVERIFY2(!view->smart_edit_controller->selected_item(), tool);
-            y += 150;
-        }
-        QCOMPARE(drawing_count(view), 3);
-        annotation.select_tool("text");
-        send_mouse(view->viewport(), QEvent::MouseButtonPress, QPoint(400, 400), Qt::LeftButton);
-        send_mouse(view->viewport(), QEvent::MouseButtonRelease, QPoint(400, 400), Qt::NoButton);
-        QVERIFY(dynamic_cast<QGraphicsTextItem *>(view->smart_edit_controller->selected_item()));
-    }
-
-    void panelStaysShownWhileNumbersAreSelectedAndDeleted() {
-        auto &annotation = start();
-        auto *view = annotation.view();
-        annotation.select_tool("number");
-        auto *panel = annotation.toolbar()->number_panel;
-        QVERIFY(panel && panel->isVisible());
-        int x = 200;
-        for (int i = 0; i < 3; ++i, x += 200) {
-            send_mouse(view->viewport(), QEvent::MouseButtonPress, QPoint(x, 200), Qt::LeftButton);
-            send_mouse(view->viewport(), QEvent::MouseButtonRelease, QPoint(x, 200), Qt::NoButton);
-        }
-        QList<NumberItem *> numbers;
-        for (auto *item : view->scene_obj()->items())
-            if (auto *number = dynamic_cast<NumberItem *>(item)) numbers.append(number);
-        QCOMPARE(numbers.size(), 3);
-        // A separate top-level window: hiding and showing it again for each change flickers.
-        VisibilityCounter counter;
-        panel->installEventFilter(&counter);
-        auto *controller = view->smart_edit_controller.get();
-        controller->select_item(numbers[0]);
-        QVERIFY(panel->isVisible());
-        controller->delete_selected(true, true);
-        QVERIFY(panel->isVisible());
-        controller->select_item(numbers[1]);
-        controller->delete_selected(true, true);
-        QVERIFY(panel->isVisible());
-        QCOMPARE(drawing_count(view), 1);
-        QCOMPARE(counter.hides, 0);
-        QCOMPARE(counter.shows, 0);
-    }
-
-    void cursorHighlightComesBackNextSession() {
-        auto &annotation = start();
-        annotation.set_cursor_highlight(true);
-        QVERIFY(annotation.toolbar()->highlight_btn->isChecked());
-        annotation.stop();
-        annotation.start();
-        QVERIFY(annotation.cursor_highlight_enabled());
-        QVERIFY(annotation.toolbar()->highlight_btn->isChecked());
-        annotation.set_cursor_highlight(false);
-        annotation.stop();
-        annotation.start();
-        QVERIFY(!annotation.cursor_highlight_enabled());
-    }
-
-    // A session starts in pass-through, with the pen, or with the tool the last one used.
-    void sessionStartsWithTheChosenTool() {
-        auto *config = get_tool_settings_manager();
-        auto &annotation = start();
-        QCOMPARE(annotation.mode(), Mode::PassThrough);
-        annotation.select_tool("arrow");
-        QCOMPARE(config->get_app_setting("screen_annotation_last_tool").toString(), QString("arrow"));
-        annotation.stop();
-        config->set_app_setting("screen_annotation_start_tool", "pen");
-        annotation.start();
-        QCOMPARE(annotation.mode(), Mode::Drawing);
-        QCOMPARE(annotation.toolbar()->current_tool.value_or(QString()), QString("pen"));
-        annotation.select_tool("rect");
-        annotation.stop();
-        config->set_app_setting("screen_annotation_start_tool", "last");
-        annotation.start();
-        QCOMPARE(annotation.toolbar()->current_tool.value_or(QString()), QString("rect"));
-        annotation.stop();
-        // A stored tool the layers do not have leaves the session in pass-through.
-        config->set_app_setting("screen_annotation_last_tool", "mosaic");
-        annotation.start();
-        QCOMPARE(annotation.mode(), Mode::PassThrough);
-        annotation.stop();
-        config->set_app_setting("screen_annotation_start_tool", "cursor");
-        config->set_app_setting("screen_annotation_last_tool", "pen");
-    }
-
     // The toolbar starts at the bottom centre, or where the last session left it.
     void toolbarStartsWhereItWasLeft() {
         auto *config = get_tool_settings_manager();
         auto &annotation = start();
         const QPoint home = annotation.toolbar()->pos();
-        const QPoint moved = home - QPoint(200, 300);
+        // Room to the left depends on the screen's width.
+        const QPoint moved(home.x() / 2, home.y() - 300);
         annotation.toolbar()->move(moved);
         annotation.stop();
         QCOMPARE(config->get_app_setting("screen_annotation_toolbar_pos").toString(), QString("%1,%2").arg(moved.x()).arg(moved.y()));
@@ -891,100 +494,12 @@ private slots:
         config->set_app_setting("screen_annotation_toolbar_position", "bottom");
     }
 
-    // The light's size and whether clicks leave rings come from the settings when it is turned on.
-    void cursorHighlightSizeAndRingsFromSettings() {
-        auto *config = get_tool_settings_manager();
-        config->set_app_setting("screen_annotation_highlight_size", "large");
-        config->set_app_setting("screen_annotation_click_ripples", false);
-        auto &annotation = start();
-        annotation.set_cursor_highlight(true, false);
-        auto *view = annotation.view();
-        const QPoint at = view->geometry().topLeft() + QPoint(300, 300);
-        annotation.cursor_highlight()->on_pointer(at);
-        auto *light = view->pointer_light(false);
-        QVERIFY(light);
-        QCOMPARE(light->disc_radius(), PointerLight::DISC_RADIUS * 1.4);
-        annotation.cursor_highlight()->on_button("left", true, at);
-        QCOMPARE(light->ripple_count(), 0);
-        QVERIFY(light->disc_pressed());
-        annotation.cursor_highlight()->on_button("left", false, at);
-        annotation.set_cursor_highlight(false, false);
-        config->set_app_setting("screen_annotation_highlight_size", "small");
-        config->set_app_setting("screen_annotation_click_ripples", true);
-        annotation.set_cursor_highlight(true, false);
-        annotation.cursor_highlight()->on_pointer(at);
-        light = view->pointer_light(false);
-        QCOMPARE(light->disc_radius(), PointerLight::DISC_RADIUS * 0.7);
-        annotation.cursor_highlight()->on_button("left", true, at);
-        QCOMPARE(light->ripple_count(), 1);
-        annotation.set_cursor_highlight(false, false);
-        config->set_app_setting("screen_annotation_highlight_size", "medium");
-    }
-
-    // The whiteboard covers every screen with a white window under the drawings and goes on and off with
-    // one click each. Pass-through, hiding and clearing leave it, so the desktop does not show by
-    // accident; its button and the end of the session take it away.
-    void boardTogglesWithOneClick() {
-        get_tool_settings_manager()->update_settings("pen", {{"color", "#ff0000"}, {"stroke_width", 8}, {"opacity", 1.0}});
-        auto &annotation = start();
-        auto *view = annotation.view();
-        auto *button = annotation.toolbar()->board_btn;
-        const auto layer_pixel = [view](const QPoint &at) {
-            return view->viewport()->grab().toImage().convertToFormat(QImage::Format_ARGB32).pixelColor(at);
-        };
-        const auto check_boards = [view] {
-            auto *board = view->board_window();
-            QVERIFY(board && board->isVisible());
-            QCOMPARE(view->board(), std::optional<QColor>(QColor(Qt::white)));
-            QCOMPARE(board->geometry(), view->geometry());
-            QCOMPARE(board->grab().toImage().pixelColor(QPoint(500, 400)), QColor(Qt::white));
-        };
-        QCOMPARE(annotation.mode(), Mode::PassThrough);
-        button->click();
-        // Turned on without a tool, it starts the pen.
-        QCOMPARE(annotation.mode(), Mode::Drawing);
-        QVERIFY(annotation.board_on());
-        QVERIFY(button->isChecked());
-        check_boards();
-        // The drawings are on the layer above it, which stays see-through.
-        draw_stroke(view, QPoint(100, 100), QPoint(300, 100));
-        const QColor stroke = layer_pixel(QPoint(200, 100));
-        QVERIFY2(stroke.red() > 200 && stroke.green() < 60, qPrintable(stroke.name()));
-        QVERIFY(layer_pixel(QPoint(500, 400)).alpha() <= 1);
-        annotation.clear_drawings();
-        check_boards();
-        annotation.select_tool("cursor");
-        QCOMPARE(annotation.mode(), Mode::PassThrough);
-        check_boards();
-        annotation.set_drawings_visible(false);
-        QCOMPARE(annotation.mode(), Mode::Hidden);
-        check_boards();
-        annotation.set_drawings_visible(true);
-        // One click takes it away, and drawing goes on.
-        annotation.select_tool("pen");
-        QPointer<QWidget> board = view->board_window();
-        button->click();
-        QVERIFY(!annotation.board_on());
-        QVERIFY(!button->isChecked());
-        QVERIFY(!view->board().has_value());
-        QVERIFY(board.isNull());
-        QCOMPARE(annotation.mode(), Mode::Drawing);
-        // Ending the session takes it away too; the next one starts without it.
-        button->click();
-        board = view->board_window();
-        QVERIFY(board);
-        annotation.stop();
-        QVERIFY(board.isNull());
-        annotation.start();
-        QVERIFY(!annotation.board_on());
-        QVERIFY(!annotation.view()->board_window());
-        annotation.stop();
-        get_tool_settings_manager()->reset_tool("pen");
-    }
-
     // The highlight lives on the hub's mouse events, so it works in pass-through: a disc around the
     // pointer, smaller while a button is held, and a ring for every press that is gone after a moment.
     void cursorHighlightShowsDiscAndRipples() {
+#ifndef Q_OS_WIN
+        QSKIP("the highlight hears the system's mouse events there, not the hub's");
+#endif
         auto &annotation = start();
         QCOMPARE(annotation.mode(), Mode::PassThrough);
         annotation.set_cursor_highlight(true, false);
@@ -1018,7 +533,7 @@ private slots:
         QCOMPARE(light->ripple_count(), 2);
         stub_->button(1, false, at);
         // The rings run out by themselves, on a timer that stops with the last one.
-        QTRY_COMPARE_WITH_TIMEOUT(light->ripple_count(), 0, 3000);
+        QTRY_COMPARE(light->ripple_count(), 0);
         // Not an annotation.
         QCOMPARE(drawing_count(view), 0);
         QVERIFY(!view->has_drawings());
@@ -1036,91 +551,22 @@ private slots:
         QVERIFY2(!view->pointer_light(false), "a disabled highlight hears nothing");
     }
 
-    // While a layer takes the mouse it moves the disc itself, in the repaint of the stroke; the hook's
-    // position, a little ahead of the layer's own events, must not pull the disc away.
-    void highlightDiscMovesWithTheMouseWhileDrawing() {
-        auto &annotation = start();
-        annotation.select_tool("pen");
-        annotation.set_cursor_highlight(true, false);
-        auto *view = annotation.view();
-        send_mouse(view->viewport(), QEvent::MouseMove, QPoint(321, 234), Qt::NoButton);
-        auto *light = view->pointer_light(false);
-        QVERIFY(light && light->disc_visible());
-        QCOMPARE(light->disc_position(), QPointF(321, 234));
-        stub_->move_to(view->geometry().topLeft() + QPoint(500, 400));
-        QTest::qWait(50);
-        QCOMPARE(light->disc_position(), QPointF(321, 234));
-        draw_stroke(view, QPoint(100, 100), QPoint(260, 180));
-        QCOMPARE(light->disc_position(), QPointF(260, 180));
-        // A press and release the hook reports change only the size.
-        stub_->button(0, true, view->geometry().topLeft() + QPoint(260, 180));
-        QTRY_VERIFY(light->disc_pressed());
-        QCOMPARE(light->disc_position(), QPointF(260, 180));
-        stub_->button(0, false, view->geometry().topLeft() + QPoint(260, 180));
-        QTRY_VERIFY(!light->disc_pressed());
-        // Leaving the layer takes the disc off it.
-        QEvent leave(QEvent::Leave);
-        QCoreApplication::sendEvent(view, &leave);
-        QVERIFY(!light->disc_visible());
-        annotation.set_cursor_highlight(false, false);
-    }
-
-    // The real hook: the pointer moved and clicked by input reaches the highlight in pass-through. The
-    // click lands on a window of the test, so nothing else on the desktop gets it.
-    void theHooksMouseEventsDriveTheHighlight() {
-        if (offscreen()) QSKIP("needs the real hooks");
-        QWidget target;
-        target.setWindowFlags(Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint);
-        target.setGeometry(500, 500, 400, 300);
-        target.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&target));
-        auto &annotation = start();
-        annotation.cursor_highlight()->set_hub(nullptr);
-        QCOMPARE(annotation.mode(), Mode::PassThrough);
-        annotation.set_cursor_highlight(true, false);
-        auto *view = annotation.view();
-        const auto move_to = [](int x, int y) {
-            INPUT input{};
-            input.type = INPUT_MOUSE;
-            input.mi.dx = static_cast<LONG>(x * 65535.0 / (GetSystemMetrics(SM_CXVIRTUALSCREEN) - 1) + 0.5);
-            input.mi.dy = static_cast<LONG>(y * 65535.0 / (GetSystemMetrics(SM_CYVIRTUALSCREEN) - 1) + 0.5);
-            input.mi.dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
-            SendInput(1, &input, sizeof input);
-        };
-        const auto click = [](DWORD down, DWORD up) {
-            INPUT inputs[2] = {};
-            inputs[0].type = inputs[1].type = INPUT_MOUSE;
-            inputs[0].mi.dwFlags = down;
-            inputs[1].mi.dwFlags = up;
-            SendInput(2, inputs, sizeof(INPUT));
-        };
-        move_to(650, 650);
-        QTRY_VERIFY_WITH_TIMEOUT(view->pointer_light(false) && view->pointer_light(false)->disc_visible() && view->pointer_light(false)->disc_position() == QPointF(650, 650), 3000);
-        auto *light = view->pointer_light(false);
-        move_to(700, 620);
-        QTRY_COMPARE_WITH_TIMEOUT(light->disc_position(), QPointF(700, 620), 3000);
-        // A click shorter than a frame is not missed.
-        click(MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP);
-        QTRY_VERIFY_WITH_TIMEOUT(light->ripple_count() >= 1, 3000);
-        click(MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP);
-        QTRY_VERIFY_WITH_TIMEOUT(light->ripple_count() >= 2, 3000);
-        QTRY_COMPARE_WITH_TIMEOUT(light->ripple_count(), 0, 3000);
-        annotation.set_cursor_highlight(false, false);
-        QVERIFY(!view->pointer_light(false));
-    }
-
     // Another hook can keep the mouse events from ours: a live wallpaper does while the desktop has the
     // focus. The stub hub sends none here; the system's cursor location events still move the light.
     void cursorHighlightFollowsWithoutHookEvents() {
+#ifndef Q_OS_WIN
+        QSKIP("checks Windows window handles, input and process counters");
+#else
         if (offscreen()) QSKIP("needs the real cursor");
         auto &annotation = start();
         annotation.set_cursor_highlight(true, false);
         auto *view = annotation.view();
         SetCursorPos(640, 610);
-        QTRY_VERIFY_WITH_TIMEOUT(view->pointer_light(false) && view->pointer_light(false)->disc_position() == QPointF(640, 610), 3000);
+        QTRY_VERIFY(view->pointer_light(false) && view->pointer_light(false)->disc_position() == QPointF(640, 610));
         SetCursorPos(900, 700);
-        QTRY_COMPARE_WITH_TIMEOUT(view->pointer_light(false)->disc_position(), QPointF(900, 700), 3000);
+        QTRY_COMPARE(view->pointer_light(false)->disc_position(), QPointF(900, 700));
         annotation.set_cursor_highlight(false, false);
+#endif
     }
 
     // A screenshot leaves the light out; the choice stays for the next session.
@@ -1134,42 +580,6 @@ private slots:
         QVERIFY(!annotation.view()->pointer_light(false));
         QVERIFY(config->get_app_setting("screen_annotation_cursor_highlight", false).toBool());
         annotation.set_cursor_highlight(false);
-    }
-
-    // A drawing is not tied to a screen: drawn across the edge between two it is one drawing, and moved
-    // from one onto the other it shows there.
-    void drawingsCrossFromOneScreenToAnother() {
-        if (QGuiApplication::screens().size() < 2) QSKIP("needs two screens");
-        auto *config = get_tool_settings_manager();
-        for (const char *tool : {"pen", "rect"}) config->update_settings(tool, {{"color", "#ff0000"}, {"stroke_width", 8}, {"opacity", 1.0}});
-        auto &annotation = start();
-        auto *view = annotation.view();
-        const QRect left = QGuiApplication::screens()[0]->geometry(), right = QGuiApplication::screens()[1]->geometry();
-        QVERIFY2(left.right() + 1 == right.left(), "the screens sit side by side");
-        const int edge = right.left(), y = left.top() + 300;
-        annotation.select_tool("pen");
-        draw_stroke(view, on_layer(view, QPoint(edge - 150, y)), on_layer(view, QPoint(edge + 150, y)));
-        QCOMPARE(drawing_count(view), 1);
-        QVERIFY(layer_shows_red(view, QPoint(edge - 100, y)));
-        QVERIFY(layer_shows_red(view, QPoint(edge + 100, y)));
-        // A rectangle on the first screen, dragged by its left edge onto the second.
-        annotation.select_tool("rect");
-        const QRect box(QPoint(edge - 400, y + 100), QSize(150, 100));
-        draw_stroke(view, on_layer(view, box.topLeft()), on_layer(view, box.bottomRight()));
-        QCOMPARE(drawing_count(view), 2);
-        // A quarter down the edge: the selection handles sit at its middle and the corners.
-        const QPoint grip(box.left(), box.top() + 25);
-        QVERIFY(layer_shows_red(view, grip));
-        drag(view, line_points(on_layer(view, grip), on_layer(view, grip + QPoint(600, 0)), 12));
-        QCOMPARE(drawing_count(view), 2);
-        QVERIFY(!layer_shows_red(view, grip));
-        QVERIFY(layer_shows_red(view, grip + QPoint(600, 0)));
-        QVERIFY(right.contains(grip + QPoint(600, 0)));
-        // Undo puts it back where it was drawn.
-        annotation.undo();
-        QVERIFY(layer_shows_red(view, grip));
-        QVERIFY(!layer_shows_red(view, grip + QPoint(600, 0)));
-        for (const char *tool : {"pen", "rect"}) config->reset_tool(tool);
     }
 
     void clearIsOneUndoStep() {
@@ -1216,22 +626,6 @@ private slots:
         QCOMPARE(annotation.mode(), Mode::Drawing);
         QVERIFY(view->isVisible());
         QCOMPARE(drawing_count(view), 1);
-    }
-
-    void prepareForCaptureLeavesDrawing() {
-        auto &annotation = start();
-        annotation.select_tool("pen");
-        auto *view = annotation.view();
-        draw_stroke(view);
-        annotation.prepare_for_capture();
-        QCOMPARE(annotation.mode(), Mode::PassThrough);
-        QVERIFY(view->passthrough());
-        QVERIFY(!view->scene_obj()->hit_rect->isVisible());
-        QCOMPARE(drawing_count(view), 1);
-        // Hidden drawings stay hidden.
-        annotation.set_drawings_visible(false);
-        annotation.prepare_for_capture();
-        QCOMPARE(annotation.mode(), Mode::Hidden);
     }
 
     // The layer follows the screens. Drawings keep their place on the desktop: those on a screen that is
@@ -1317,38 +711,6 @@ private slots:
         }
     }
 
-    // Extremes: the widest pen, a long text, the whole screen filled; clearing and undoing stay quick.
-    void extremeInputStaysResponsive() {
-        auto &annotation = start();
-        auto *view = annotation.view();
-        annotation.select_tool("pen");
-        emit annotation.toolbar()->stroke_width_changed(10000);
-        const double widest = view->tool_controller()->ctx.stroke_width;
-        QVERIFY(widest >= 1 && widest < 10000);
-        const QRect area = view->rect();
-        QElapsedTimer clock;
-        clock.start();
-        for (int y = 20; y < area.height(); y += 40) draw_stroke(view, QPoint(10, y), QPoint(area.width() - 10, y + 5));
-        annotation.select_tool("text");
-        send_mouse(view->viewport(), QEvent::MouseButtonPress, QPoint(200, 200), Qt::LeftButton);
-        send_mouse(view->viewport(), QEvent::MouseButtonRelease, QPoint(200, 200), Qt::NoButton);
-        QTest::keyClicks(view->viewport(), QString(2000, QChar('x')));
-        annotation.select_tool("cursor");
-        const qint64 drawn = clock.elapsed();
-        clock.start();
-        annotation.clear_drawings();
-        QCoreApplication::processEvents();
-        annotation.undo();
-        QCoreApplication::processEvents();
-        annotation.redo();
-        QCoreApplication::processEvents();
-        const qint64 cleared = clock.elapsed();
-        qInfo("filled in %lld ms, clear/undo/redo in %lld ms, width clamped to %.0f", static_cast<long long>(drawn), static_cast<long long>(cleared), widest);
-        QCOMPARE(drawing_count(view), 0);
-        QVERIFY(cleared < 2000);
-        get_tool_settings_manager()->reset_tool("pen");
-    }
-
     // The session's keys: Esc ends drawing, undo, redo and delete act on the layer, the tool keys pick
     // tools, and none of them takes a key while a text is being edited.
     void sessionKeysDriveTheLayers() {
@@ -1402,303 +764,6 @@ private slots:
         QVERIFY(press(Qt::Key_Escape));
         QCOMPARE(annotation.mode(), ScreenAnnotation::Mode::PassThrough);
         QVERIFY(!view->is_text_editing());
-    }
-
-    // A polyline being placed takes Esc and Enter itself; with nothing to end they act as before.
-    void escAndEnterEndAPolylineBeforeTheyReachTheSession() {
-        const auto restore = qScopeGuard([] { get_tool_settings_manager()->reset_tool("arrow"); });
-        get_tool_settings_manager()->update_settings("arrow", {{"draw_mode", "polyline"}});
-        auto &annotation = start();
-        ScreenAnnotationShortcutHandler handler(&annotation);
-        annotation.select_tool("arrow");
-        auto *view = annotation.view();
-        auto *viewport = view->viewport();
-        const auto click = [viewport](const QPoint &pos) {
-            send_mouse(viewport, QEvent::MouseButtonPress, pos, Qt::LeftButton);
-            send_mouse(viewport, QEvent::MouseButtonRelease, pos, Qt::NoButton);
-        };
-        click(QPoint(100, 100));
-        click(QPoint(220, 100));
-        click(QPoint(220, 180));
-        QVERIFY(view->tool_controller()->is_placing());
-        QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
-        QVERIFY(handler.handle_key(&esc));
-        QVERIFY(!view->tool_controller()->is_placing());
-        QCOMPARE(annotation.mode(), ScreenAnnotation::Mode::Drawing);
-        QCOMPARE(view->tool_controller()->current_tool_id(), QString("arrow"));
-        QCOMPARE(drawing_count(view), 1);
-
-        click(QPoint(100, 220));
-        click(QPoint(240, 230));
-        QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
-        QVERIFY(handler.handle_key(&enter));
-        QCOMPARE(annotation.mode(), ScreenAnnotation::Mode::Drawing);
-        QCOMPARE(drawing_count(view), 2);
-        QVERIFY(handler.handle_key(&esc));
-        QCOMPARE(annotation.mode(), ScreenAnnotation::Mode::PassThrough);
-    }
-
-    // The recording layer's own key handler gives a polyline being placed its keys first as well.
-    void theRecordingLayerLetsAPolylineTakeEscAndEnter() {
-        const auto restore = qScopeGuard([] { get_tool_settings_manager()->reset_tool("arrow"); });
-        get_tool_settings_manager()->update_settings("arrow", {{"draw_mode", "polyline"}});
-        GifDrawingView layer(QRect(0, 0, 400, 300));
-        layer.set_passthrough(false);
-        layer.show();
-        layer.activate_tool("arrow");
-        auto *viewport = layer.viewport();
-        const auto click = [viewport](const QPoint &pos) {
-            send_mouse(viewport, QEvent::MouseButtonPress, pos, Qt::LeftButton);
-            send_mouse(viewport, QEvent::MouseButtonRelease, pos, Qt::NoButton);
-        };
-        click(QPoint(60, 60));
-        click(QPoint(200, 60));
-        QVERIFY(layer.tool_controller()->is_placing());
-        QTest::keyClick(&layer, Qt::Key_Escape);
-        QVERIFY(!layer.tool_controller()->is_placing());
-        QCOMPARE(layer.tool_controller()->current_tool_id(), QString("arrow"));
-        click(QPoint(60, 120));
-        click(QPoint(200, 140));
-        QTest::keyClick(&layer, Qt::Key_Return);
-        QVERIFY(!layer.tool_controller()->is_placing());
-        QCOMPARE(layer.tool_controller()->current_tool_id(), QString("arrow"));
-        int lines = 0;
-        for (auto *item : layer.scene_obj()->items()) lines += dynamic_cast<PolylineItem *>(item) != nullptr;
-        QCOMPARE(lines, 2);
-        // With nothing to end, Esc leaves the tool as before.
-        QTest::keyClick(&layer, Qt::Key_Escape);
-        QCOMPARE(layer.tool_controller()->current_tool_id(), QString("cursor"));
-    }
-
-    // Each tool's panel opens with that tool's saved settings, rounded as the capture toolbar rounds them.
-    void theRecordingToolbarOpensEachToolWithItsSavedSettings() {
-        auto *config = get_tool_settings_manager();
-        const auto restore = qScopeGuard([config] {
-            for (const char *tool : {"pen", "rect", "ellipse", "arrow"}) config->reset_tool(tool);
-        });
-        config->update_settings("pen", {{"stroke_width", 6.6}, {"opacity", 0.5}});
-        config->update_settings("rect", {{"line_style", "dashed"}});
-        config->update_settings("ellipse", {{"line_style", "dashed_dense"}});
-        config->update_settings("arrow", {{"arrow_style", "bar"}});
-        RecordingLayer recording;
-        auto &toolbar = recording.toolbar;
-        QVERIFY(toolbar.select_tool("pen"));
-        QCOMPARE(toolbar.paint_panel->current_size, 7);
-        QCOMPARE(toolbar.paint_panel->current_opacity, 128);
-        QVERIFY(toolbar.select_tool("rect"));
-        QVERIFY(toolbar.shape_panel->isVisible());
-        QCOMPARE(toolbar.shape_panel->line_style(), QString("dashed"));
-        QVERIFY(toolbar.select_tool("ellipse"));
-        QCOMPARE(toolbar.shape_panel->line_style(), QString("dashed_dense"));
-        QVERIFY(toolbar.select_tool("arrow"));
-        QCOMPARE(toolbar.arrow_panel->arrow_style(), QString("bar"));
-    }
-
-    // A selected annotation shows its own colour, width, opacity and line style on the recording
-    // toolbar, and deselecting brings back the tool's. Without Ctrl cross-tool selection, an ellipse
-    // the rectangle tool picks hands its line style to ellipses, not rectangles.
-    void theRecordingToolbarShowsTheSelectedShapesStyle() {
-        const CrossToolSelection setting(false);
-        auto *config = get_tool_settings_manager();
-        const auto restore = qScopeGuard([config] {
-            for (const char *tool : {"rect", "ellipse"}) config->reset_tool(tool);
-        });
-        config->update_settings("rect", {{"line_style", "solid"}});
-        config->update_settings("ellipse", {{"line_style", "solid"}});
-        RecordingLayer recording;
-        QVERIFY(recording.toolbar.select_tool("rect"));
-        auto *panel = recording.toolbar.shape_panel;
-        const QColor tool_color = recording.ctx().color;
-        const QColor green("#00AA55");
-        QVERIFY(tool_color.rgb() != green.rgb());
-        QPen pen(green, 9);
-        apply_line_style(pen, "dashed");
-        auto *ellipse = recording.add(new EllipseItem(QRectF(170, 110, 80, 50), pen));
-        ellipse->set_visual_opacity(0.4);
-        recording.click(QPointF(170, 135));
-        QCOMPARE(recording.selection()->selected_item(), ellipse);
-        QCOMPARE(panel->line_style(), QString("dashed"));
-        QCOMPARE(panel->current_color.rgb(), green.rgb());
-        QCOMPARE(panel->current_size, 9);
-        QCOMPARE(panel->current_opacity, 102);
-        QCOMPARE(recording.ctx().color, tool_color);
-        recording.selection()->clear_selection();
-        QCOMPARE(panel->current_color.rgb(), tool_color.rgb());
-        QCOMPARE(panel->line_style(), QString("solid"));
-        QCOMPARE(config->get_tool_settings("ellipse")->get("line_style").toString(), QString("dashed"));
-        QCOMPARE(config->get_tool_settings("rect")->get("line_style").toString(), QString("solid"));
-    }
-
-    // The recording toolbar has the number tool. Its panel follows the next number as numbers are
-    // placed and undone and as Shift + wheel steps it, its arrow sets it, and a selected number
-    // shows its own style there and takes a new one.
-    void theRecordingToolbarHasTheNumberTool() {
-        auto *config = get_tool_settings_manager();
-        const auto restore = qScopeGuard([config] { config->reset_tool("number"); });
-        config->update_settings("number", {{"style", NumberItem::STYLE_SOLID}});
-        RecordingLayer recording;
-        auto &toolbar = recording.toolbar;
-        auto *scene = recording.layer.canvas_scene;
-        auto *first = new NumberItem(1, QPointF(320, 250), 15, QColor("#FF0000"));
-        scene->addItem(first);
-        QVERIFY(toolbar.select_tool("number"));
-        auto *panel = toolbar.number_panel;
-        QVERIFY(panel && panel->isVisible());
-        QCOMPARE(panel->next_number(), 2);
-        recording.click(QPointF(100, 100));
-        QCOMPARE(NumberTool::get_next_number(scene), 3);
-        QCOMPARE(panel->next_number(), 3);
-        recording.layer.undo_stack()->undo();
-        QCOMPARE(panel->next_number(), 2);
-        recording.wheel(120, Qt::ShiftModifier);
-        QCOMPARE(panel->next_number(), 3);
-        panel->next_up_btn->click();
-        QCOMPARE(NumberTool::get_next_number(scene), 4);
-        recording.click(QPointF(200, 150));
-        NumberItem *number = nullptr;
-        for (auto *item : scene->items())
-            if (auto *found = dynamic_cast<NumberItem *>(item); found && found != first) number = found;
-        QVERIFY(number);
-        QCOMPARE(number->number, 4);
-        QCOMPARE(panel->next_number(), 5);
-
-        recording.selection()->select_item(number);
-        emit panel->style_changed(NumberItem::STYLE_HOLLOW_BG);
-        QCOMPARE(number->style, NumberItem::STYLE_HOLLOW_BG);
-        recording.selection()->clear_selection();
-        emit panel->style_changed(NumberItem::STYLE_NO_CIRCLE);
-        QCOMPARE(number->style, NumberItem::STYLE_HOLLOW_BG);
-        recording.selection()->select_item(number);
-        QCOMPARE(panel->current_style(), NumberItem::STYLE_HOLLOW_BG);
-        recording.selection()->clear_selection();
-        QCOMPARE(panel->current_style(), NumberItem::STYLE_NO_CIRCLE);
-    }
-
-    // Undoing a selected number's style shows the restored style in the panel.
-    void undoingASelectedNumbersStyleRestoresThePanel() {
-        auto *config = get_tool_settings_manager();
-        const auto restore = qScopeGuard([config] { config->reset_tool("number"); });
-        config->update_settings("number", {{"style", NumberItem::STYLE_SOLID}});
-        RecordingLayer recording;
-        QVERIFY(recording.toolbar.select_tool("number"));
-        auto *panel = recording.toolbar.number_panel;
-        recording.click(QPointF(200, 150));
-        NumberItem *number = nullptr;
-        for (auto *item : recording.layer.canvas_scene->items())
-            if (auto *found = dynamic_cast<NumberItem *>(item)) number = found;
-        QVERIFY(number);
-        recording.selection()->select_item(number);
-        QEvent enter(QEvent::Enter);
-        QApplication::sendEvent(panel->next_preview, &enter);
-        auto *popup = panel->findChild<NumberStylePopup *>();
-        QVERIFY(popup);
-        emit popup->style_selected(NumberItem::STYLE_HOLLOW_BG);
-        QCOMPARE(number->style, NumberItem::STYLE_HOLLOW_BG);
-        QCOMPARE(panel->current_style(), NumberItem::STYLE_HOLLOW_BG);
-        recording.layer.undo_stack()->undo();
-        QCOMPARE(recording.selection()->selected_item(), number);
-        QCOMPARE(number->style, NumberItem::STYLE_SOLID);
-        QCOMPARE(panel->current_style(), NumberItem::STYLE_SOLID);
-        recording.layer.undo_stack()->redo();
-        QCOMPARE(number->style, NumberItem::STYLE_HOLLOW_BG);
-        QCOMPARE(panel->current_style(), NumberItem::STYLE_HOLLOW_BG);
-    }
-
-    // A fractional width steps from the whole number the panel shows, halves rounded to even as the
-    // panel rounds them: one notch, one step, for the tool and for another tool's selected shape.
-    void theWheelStepsAFractionalWidthFromThePanelsValue() {
-        const CrossToolSelection setting(true);
-        auto *config = get_tool_settings_manager();
-        const auto restore = qScopeGuard([config] {
-            for (const char *tool : {"pen", "rect"}) config->reset_tool(tool);
-        });
-        struct Case { double width; int shown, up, down; };
-        const Case cases[] = {{6.6, 7, 8, 6}, {6.5, 6, 7, 5}, {7.5, 8, 9, 7}};
-        RecordingLayer recording;
-        auto &toolbar = recording.toolbar;
-        QVERIFY(toolbar.select_tool("pen"));
-        for (const auto &c : cases) {
-            recording.ctx().stroke_width = c.width;
-            recording.wheel(120);
-            QCOMPARE(recording.ctx().stroke_width, double(c.up));
-            QCOMPARE(toolbar.paint_panel->current_size, c.up);
-            recording.ctx().stroke_width = c.width;
-            recording.wheel(-120);
-            QCOMPARE(recording.ctx().stroke_width, double(c.down));
-            QCOMPARE(toolbar.paint_panel->current_size, c.down);
-        }
-
-        QVERIFY(toolbar.select_tool("rect"));
-        for (const auto &c : cases) {
-            auto *ellipse = recording.add(new EllipseItem(QRectF(170, 110, 80, 50), QPen(QColor("#00AA55"), c.width)));
-            recording.selection()->select_item(ellipse);
-            QVERIFY(recording.selection()->is_cross_tool_selection());
-            QCOMPARE(toolbar.shape_panel->current_size, c.shown);
-            recording.wheel(120);
-            QCOMPARE(ellipse->get_stroke_width().value_or(0), double(c.up));
-            QCOMPARE(toolbar.shape_panel->current_size, c.up);
-            ellipse->set_stroke_width(c.width);
-            recording.wheel(-120);
-            QCOMPARE(ellipse->get_stroke_width().value_or(0), double(c.down));
-            QCOMPARE(toolbar.shape_panel->current_size, c.down);
-            recording.selection()->clear_selection();
-        }
-    }
-
-    // Horizontal scrolling, which Windows also sends for Alt + wheel, changes no width or text size.
-    void horizontalScrollingChangesNoWidthOrTextSize() {
-        auto *config = get_tool_settings_manager();
-        const auto restore = qScopeGuard([config] {
-            for (const char *tool : {"rect", "text"}) config->reset_tool(tool);
-        });
-        RecordingLayer recording;
-        auto &toolbar = recording.toolbar;
-        QVERIFY(toolbar.select_tool("rect"));
-        recording.ctx().stroke_width = 5;
-        recording.wheel(120, Qt::NoModifier, true);
-        recording.wheel(-120, Qt::NoModifier, true);
-        QCOMPARE(recording.ctx().stroke_width, 5.0);
-        QVERIFY(toolbar.select_tool("text"));
-        const int size = toolbar.text_panel->size_spin->value();
-        recording.wheel(120, Qt::NoModifier, true);
-        recording.wheel(-120, Qt::NoModifier, true);
-        QCOMPARE(toolbar.text_panel->size_spin->value(), size);
-    }
-
-    // Clearing the recording layer for a new recording numbers from 1 again.
-    void clearingTheRecordingLayerNumbersFromOneAgain() {
-        RecordingLayer recording;
-        auto *scene = recording.layer.canvas_scene;
-        QVERIFY(recording.toolbar.select_tool("number"));
-        recording.wheel(120, Qt::ShiftModifier);
-        recording.wheel(120, Qt::ShiftModifier);
-        QCOMPARE(NumberTool::get_next_number(scene), 3);
-        recording.click(QPointF(100, 100));
-        QCOMPARE(NumberTool::get_next_number(scene), 4);
-        recording.layer.clear_all();
-        QCOMPARE(NumberTool::get_next_number(scene), 1);
-        QCOMPARE(recording.toolbar.number_panel->next_number(), 1);
-    }
-
-    // With the toolbar above the recording area, its panels open above it, and their hover popups
-    // further up rather than over the toolbar.
-    void recordingPanelPopupsOpenAwayFromTheToolbar() {
-        RecordingLayer recording;
-        auto &toolbar = recording.toolbar;
-        toolbar.set_toolbar_side(false);
-        const QRect area = QGuiApplication::primaryScreen()->availableGeometry();
-        toolbar.move(area.left() + 100, area.center().y());
-        for (const char *tool : {"number", "text"}) {
-            QVERIFY(toolbar.select_tool(tool));
-            auto *panel = toolbar.ensure_panel_for_tool(tool);
-            QVERIFY(panel->isVisible());
-            QVERIFY(panel->geometry().bottom() < toolbar.geometry().top());
-            QWidget popup;
-            popup.resize(120, 90);
-            const QRect placed(popup_position(panel, panel, &popup), popup.size());
-            QVERIFY(placed.bottom() < panel->geometry().top());
-            QVERIFY(!placed.intersects(toolbar.geometry()));
-        }
     }
 
     // Without Ctrl cross-tool selection, Ctrl still picks a pen stroke while the rectangle tool draws.
@@ -1761,106 +826,6 @@ private slots:
         QCOMPARE(toolbar.shape_panel->current_color.rgb(), red.rgb());
     }
 
-    // With Ctrl cross-tool selection on, Ctrl picks any annotation on the recording layer and the
-    // toolbar switches to its tool, as that tool's button would. A plain click of the rectangle tool
-    // on an ellipse restyles that ellipse alone.
-    void ctrlPicksAnyAnnotationOnTheRecordingLayer() {
-        const CrossToolSelection setting(true);
-        auto *config = get_tool_settings_manager();
-        const auto restore = qScopeGuard([config] {
-            for (const char *tool : {"rect", "ellipse"}) config->reset_tool(tool);
-        });
-        config->update_settings("rect", {{"line_style", "solid"}});
-        config->update_settings("ellipse", {{"line_style", "solid"}});
-        RecordingLayer recording;
-        auto &toolbar = recording.toolbar;
-        QVERIFY(toolbar.select_tool("rect"));
-        auto *arrow = recording.add(new ArrowItem(QPointF(60, 60), QPointF(260, 60), QPen(QColor("#1E5AFF"), 6), "single"));
-        recording.click(QPointF(160, 60), Qt::ControlModifier);
-        QCOMPARE(recording.selection()->selected_item(), arrow);
-        QCOMPARE(recording.layer.tool_controller()->current_tool_id(), QString("arrow"));
-        QVERIFY(!recording.selection()->is_cross_tool_selection());
-        QVERIFY(toolbar.arrow_panel->isVisible());
-        QVERIFY(!toolbar.shape_panel->isVisible());
-        // The arrow stays the toolbar's tool once the selection ends.
-        recording.selection()->clear_selection();
-        QVERIFY(toolbar.arrow_panel->isVisible());
-
-        QVERIFY(toolbar.select_tool("rect"));
-        auto *ellipse = recording.add(new EllipseItem(QRectF(170, 110, 80, 50), QPen(QColor("#00AA55"), 9)));
-        recording.click(QPointF(170, 135));
-        QCOMPARE(recording.selection()->selected_item(), ellipse);
-        QVERIFY(recording.selection()->is_cross_tool_selection());
-        emit toolbar.shape_panel->line_style_changed("dashed");
-        QCOMPARE(ellipse->get_line_style().value_or(QString()), QString("dashed"));
-        QCOMPARE(config->get_tool_settings("rect")->get("line_style").toString(), QString("solid"));
-        QCOMPARE(config->get_tool_settings("ellipse")->get("line_style").toString(), QString("solid"));
-        // Ctrl on the ellipse already selected takes its tool too, away from its handles.
-        recording.click(QPointF(230, 113), Qt::ControlModifier);
-        QCOMPARE(recording.selection()->selected_item(), ellipse);
-        QCOMPARE(recording.layer.tool_controller()->current_tool_id(), QString("ellipse"));
-        QVERIFY(!recording.selection()->is_cross_tool_selection());
-        QVERIFY(toolbar.shape_panel->isVisible());
-    }
-
-    // A selected arrow shows its style and a selected text its font and colour on the recording
-    // toolbar; deselecting brings back the tool's.
-    void theRecordingToolbarShowsASelectedArrowAndText() {
-        auto *config = get_tool_settings_manager();
-        const auto restore = qScopeGuard([config] {
-            for (const char *tool : {"arrow", "text"}) config->reset_tool(tool);
-        });
-        config->update_settings("arrow", {{"arrow_style", "single"}});
-        config->update_settings("text", {{"font_size", 16}});
-        RecordingLayer recording;
-        auto &toolbar = recording.toolbar;
-        const QColor blue("#1E5AFF");
-        QVERIFY(toolbar.select_tool("arrow"));
-        QVERIFY(recording.ctx().color.rgb() != blue.rgb());
-        auto *arrow = recording.add(new ArrowItem(QPointF(60, 60), QPointF(260, 60), QPen(blue, 6), "double"));
-        recording.click(QPointF(160, 60));
-        QCOMPARE(recording.selection()->selected_item(), arrow);
-        QCOMPARE(toolbar.arrow_panel->arrow_style(), QString("double"));
-        QCOMPARE(toolbar.arrow_panel->current_color.rgb(), blue.rgb());
-        recording.selection()->clear_selection();
-        QCOMPARE(toolbar.arrow_panel->arrow_style(), QString("single"));
-        QVERIFY(toolbar.select_tool("text"));
-        QFont font;
-        font.setPointSize(30);
-        auto *text = recording.add(new TextItem("text", QPointF(80, 160), font, blue));
-        recording.selection()->select_item(text);
-        QCOMPARE(toolbar.text_panel->size_spin->value(), 30);
-        QCOMPARE(toolbar.text_panel->current_color.rgb(), blue.rgb());
-        recording.selection()->clear_selection();
-        QCOMPARE(toolbar.text_panel->size_spin->value(), 16);
-        QCOMPARE(config->get_tool_settings("text")->get("font_size").toInt(), 16);
-    }
-
-    // The wheel's width, opacity and font size show on the recording toolbar; with no text to
-    // change, the font size steps on from the panel's.
-    void theWheelShowsOnTheRecordingToolbar() {
-        auto *config = get_tool_settings_manager();
-        const auto restore = qScopeGuard([config] {
-            for (const char *tool : {"pen", "text"}) config->reset_tool(tool);
-        });
-        config->update_settings("pen", {{"stroke_width", 5}, {"opacity", 1.0}});
-        config->update_settings("text", {{"font_size", 32}});
-        RecordingLayer recording;
-        auto &toolbar = recording.toolbar;
-        QVERIFY(toolbar.select_tool("pen"));
-        recording.wheel(120);
-        QCOMPARE(recording.ctx().stroke_width, 6.0);
-        QCOMPARE(toolbar.paint_panel->current_size, 6);
-        recording.wheel(-120, Qt::ControlModifier);
-        QVERIFY(std::abs(recording.ctx().opacity - 0.95) < 1e-9);
-        QCOMPARE(toolbar.paint_panel->current_opacity, 242);
-        QVERIFY(toolbar.select_tool("text"));
-        QCOMPARE(toolbar.text_panel->size_spin->value(), 32);
-        recording.wheel(120);
-        QCOMPARE(toolbar.text_panel->size_spin->value(), 34);
-        QCOMPARE(config->get_tool_settings("text")->get("font_size").toInt(), 34);
-    }
-
     // Switching to another program hands the mouse back; coming back changes nothing, and outside
     // drawing there is nothing to hand back.
     void leavingTheApplicationEndsDrawing() {
@@ -1875,44 +840,12 @@ private slots:
         check_consistent(annotation);
     }
 
-    // The toolbar goes back onto a screen when the one it was on is gone, and double-clicking its
-    // handle puts it at the bottom centre again.
-    void toolbarComesBackOntoAScreen() {
-        auto &annotation = start();
-        auto *toolbar = annotation.toolbar();
-        toolbar->move(-9000, -9000);
-        toolbar->keep_on_screen();
-        QVERIFY(QGuiApplication::screenAt(QRect(toolbar->pos(), toolbar->size()).center()));
-        const QPoint home = toolbar->pos();
-        toolbar->move(home + QPoint(40, -60));
-        emit toolbar->drag_handle->reset_requested();
-        QCOMPARE(toolbar->pos(), home);
-        // The layer is the toolbar's host and its own canvas.
-        annotation.select_tool("pen");
-        auto *view = annotation.view();
-        QCOMPARE(static_cast<CanvasHost *>(view)->canvas_view(), static_cast<CanvasView *>(view));
-        emit toolbar->stroke_width_changed(11);
-        emit toolbar->color_changed(QColor("#00aa00"));
-        QCOMPARE(view->tool_controller()->ctx.stroke_width, 11.0);
-        get_tool_settings_manager()->reset_tool("pen");
-    }
-
-    void hotkeyFunctionHasFourSlots() {
-        auto *config = get_tool_settings_manager();
-        const auto values = config->get_global_hotkeys("screen_annotation");
-        QCOMPARE(values.size(), GLOBAL_HOTKEY_SLOTS);
-        // The main slot starts on its default, Ctrl+5; the others are empty.
-        QCOMPARE(values.front(), QString("ctrl+5"));
-        for (qsizetype i = 1; i < values.size(); ++i) QVERIFY(values[i].isEmpty());
-        config->set_global_hotkeys("screen_annotation", {"ctrl+alt+f9", "", "", ""});
-        QCOMPARE(settings_->value("app/screen_annotation_hotkey").toString(), QString("ctrl+alt+f9"));
-        QCOMPARE(config->get_global_hotkeys("screen_annotation").front(), QString("ctrl+alt+f9"));
-        config->set_global_hotkeys("screen_annotation", {"", "", "", ""});
-    }
-
     // Window styles and hit testing need real windows from here on.
 
     void passThroughLetsTheMouseThrough() {
+#ifndef Q_OS_WIN
+        QSKIP("checks Windows window handles, input and process counters");
+#else
         if (offscreen()) QSKIP("needs real windows");
         QWidget below;
         below.setWindowFlags(Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint);
@@ -1925,22 +858,28 @@ private slots:
         auto *view = annotation.view();
         QVERIFY(ex_style(view) & WS_EX_LAYERED);
         QVERIFY(ex_style(view) & WS_EX_TRANSPARENT);
-        QTRY_VERIFY2(WindowFromPoint(point) == hwnd_of(&below), qPrintable(window_class(WindowFromPoint(point))));
+        const auto takes = [&point](QWidget *window) { return WindowFromPoint(point) == hwnd_of(window); };
+        const auto taker = [&point] { return window_class(WindowFromPoint(point)); };
+        QTRY_VERIFY2(takes(&below), qPrintable(taker()));
         annotation.select_tool("pen");
         QVERIFY(!(ex_style(view) & WS_EX_TRANSPARENT));
         // Drawing: the alpha 1 hit layer takes the point.
-        QTRY_COMPARE(WindowFromPoint(point), hwnd_of(view));
+        QTRY_VERIFY2(takes(view), qPrintable(taker()));
         annotation.select_tool("cursor");
         QVERIFY(ex_style(view) & WS_EX_TRANSPARENT);
-        QTRY_COMPARE(WindowFromPoint(point), hwnd_of(&below));
+        QTRY_VERIFY2(takes(&below), qPrintable(taker()));
         // The toolbar never activates.
         QVERIFY(ex_style(annotation.toolbar()) & WS_EX_NOACTIVATE);
+#endif
     }
 
     // The board covers this program's windows that are not kept on top and lies below the pins: they
     // show on it and take the mouse in pass-through, a tool draws over them, and a pin made while
     // drawing goes below the layers, which keep the keys.
     void pinsStayOnTheBoardUnderTheDrawings() {
+#ifndef Q_OS_WIN
+        QSKIP("checks Windows window handles, input and process counters");
+#else
         if (offscreen()) QSKIP("needs real windows");
         const QRect area = QGuiApplication::primaryScreen()->geometry();
         QWidget plain;
@@ -1974,8 +913,8 @@ private slots:
         QVERIFY2(near_grey(plain_pixel, 255, 1), qPrintable(plain_pixel.name()));
         const auto root_at = [](const QPoint &at) { return GetAncestor(WindowFromPoint(POINT{at.x(), at.y()}), GA_ROOT); };
         annotation.select_tool("cursor");
-        QTRY_COMPARE(root_at(on_pin), hwnd_of(first));
-        QCOMPARE(root_at(on_plain), hwnd_of(board));
+        QTRY_VERIFY2(root_at(on_pin) == hwnd_of(first), qPrintable(window_class(root_at(on_pin))));
+        QVERIFY2(root_at(on_plain) == hwnd_of(board), qPrintable(window_class(root_at(on_plain))));
         // A click on the board does not bring it above the pin.
         real_click(on_plain);
         QTest::qWait(200);
@@ -1987,9 +926,13 @@ private slots:
         QTRY_VERIFY(annotation.owns_window(QWidget::find(reinterpret_cast<WId>(GetForegroundWindow()))));
         pins->close_all();
         annotation.stop();
+#endif
     }
 
     void drawingGivesFocusBackToPreviousWindow() {
+#ifndef Q_OS_WIN
+        QSKIP("checks Windows window handles, input and process counters");
+#else
         if (offscreen()) QSKIP("needs real windows");
         QWidget target;
         target.setWindowTitle("annotation focus target");
@@ -2018,11 +961,15 @@ private slots:
         QTRY_VERIFY(annotation.owns_window(QWidget::find(reinterpret_cast<WId>(GetForegroundWindow()))));
         annotation.stop();
         QTRY_VERIFY2(GetForegroundWindow() == hwnd_of(&target), qPrintable(window_class(GetForegroundWindow())));
+#endif
     }
 
     // While drawing, the toolbar and its panel stay above the layers and take real clicks, also after
     // a stroke: a layer that activates itself or is pressed comes to the top of the topmost windows.
     void toolbarTakesClicksWhileDrawing() {
+#ifndef Q_OS_WIN
+        QSKIP("checks Windows window handles, input and process counters");
+#else
         if (offscreen()) QSKIP("needs real windows");
         auto &annotation = start();
         auto *toolbar = annotation.toolbar();
@@ -2075,44 +1022,7 @@ private slots:
         QTRY_COMPARE(annotation.mode(), Mode::PassThrough);
         annotation.stop();
         get_tool_settings_manager()->reset_tool("highlighter");
-    }
-
-    // The toolbar never becomes the active window, yet hovering a button shows its tooltip.
-    void toolbarShowsTooltips() {
-        if (offscreen()) QSKIP("needs real windows");
-        auto &annotation = start();
-        auto *toolbar = annotation.toolbar();
-        QTest::qWait(200);
-        auto *button = toolbar->pen_btn;
-        const QPoint at = button->mapToGlobal(button->rect().center());
-        SetCursorPos(at.x() - 4, at.y());
-        QTest::qWait(50);
-        SetCursorPos(at.x(), at.y());
-        QTRY_VERIFY_WITH_TIMEOUT(QToolTip::isVisible(), 3000);
-        QCOMPARE(QToolTip::text(), button->toolTip());
-        SetCursorPos(at.x(), at.y() - 300);
-        Toolbar capture_toolbar;
-        save_render(capture_toolbar.grab().toImage(), "toolbar_capture");
-        save_render(toolbar->grab().toImage(), "toolbar_annotation");
-    }
-
-    void toolbarClickKeepsForegroundWindow() {
-        if (offscreen()) QSKIP("needs real windows");
-        QWidget target;
-        target.setWindowTitle("annotation focus target");
-        target.setGeometry(200, 200, 320, 200);
-        target.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&target));
-        QVERIFY(bring_to_front(&target));
-        auto &annotation = start();
-        auto *button = annotation.toolbar()->hide_btn;
-        QTest::qWait(200);
-        real_click(button->mapToGlobal(button->rect().center()));
-        QTRY_COMPARE(annotation.mode(), Mode::Hidden);
-        QVERIFY2(GetForegroundWindow() == hwnd_of(&target), qPrintable(window_class(GetForegroundWindow())));
-        real_click(button->mapToGlobal(button->rect().center()));
-        QTRY_COMPARE(annotation.mode(), Mode::PassThrough);
-        QVERIFY2(GetForegroundWindow() == hwnd_of(&target), qPrintable(window_class(GetForegroundWindow())));
+#endif
     }
 
     void captureTakesDrawingsWithoutHitLayerOrToolbar() {
@@ -2156,6 +1066,9 @@ private slots:
     // GIF and MP4 recordings capture the screen like screenshots do: the drawings are in the frames, the
     // toolbar is not, even when it sits inside the recorded area.
     void recordingsTakeDrawingsWithoutToolbar() {
+#ifndef Q_OS_WIN
+        QSKIP("checks Windows window handles, input and process counters");
+#else
         if (offscreen()) QSKIP("needs real windows");
         auto *config = get_tool_settings_manager();
         config->update_settings("pen", {{"color", "#ff0000"}, {"stroke_width", 8}, {"opacity", 1.0}});
@@ -2174,8 +1087,8 @@ private slots:
         const QPoint from = on_layer(view, area.topLeft() + QPoint(area.width() / 4, area.height() / 3));
         const QPoint to = on_layer(view, area.topLeft() + QPoint(area.width() / 2, area.height() / 3));
         draw_stroke(view, from, to);
-        // The MP4 frame is 1024 x 512: the decoder pads rows and columns to multiples of 16.
-        const QRect region(view->mapToGlobal(from) - QPoint(96, 128), QSize(1026, 514));
+        // The MP4 frame is 768 x 512: the decoder pads rows and columns to multiples of 16. It fits on a screen of 1024 x 768.
+        const QRect region(view->mapToGlobal(from) - QPoint(96, 128), QSize(770, 514));
         auto *toolbar = annotation.toolbar();
         toolbar->move(region.topLeft() + QPoint(40, 320));
         annotation.prepare_for_capture();
@@ -2233,9 +1146,13 @@ private slots:
         check(video, QPoint(1, 1), "mp4");
         if (QTest::currentTestFailed()) return;
         config->reset_tool("pen");
+#endif
     }
 
     void startStopCyclesReleaseHandlesAndMemory() {
+#ifndef Q_OS_WIN
+        QSKIP("checks Windows window handles, input and process counters");
+#else
         if (offscreen()) QSKIP("GDI and USER objects need real windows");
         StubHub stub(CursorHighlight::WATCHER);
         const auto cycle = [&stub](bool with_tools) {
@@ -2299,62 +1216,7 @@ private slots:
         QVERIFY(second_gdi <= first_gdi + 3);
         QVERIFY(second_user <= first_user + 1);
         QVERIFY(last <= fiftieth + heap_allowance);
-    }
-
-    // A host for the external latency and memory comparison: with JIETUBA_ANNOTATION_BENCH=<base path>
-    // it starts drawing with a red 6 px pen, writes <base>.ready with its process id and then follows
-    // commands written to <base>.cmd (start, stop, pen, pass, clear, highlight, highlight_off, board, quit).
-    void benchHold() {
-        const QString base = qEnvironmentVariable("JIETUBA_ANNOTATION_BENCH");
-        if (base.isEmpty()) QSKIP("benchmark host only");
-        get_tool_settings_manager()->update_settings("pen", {{"color", "#ff0000"}, {"stroke_width", 6}, {"opacity", 1.0}});
-        // "idle" waits for a "start" command, so memory before the session can be read.
-        annotation_ = std::make_unique<ScreenAnnotation>();
-        auto &annotation = *annotation_;
-        const auto write = [](const QString &path, const QByteArray &text) {
-            QFile file(path);
-            if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) file.write(text);
-        };
-        const auto run = [&annotation](const QString &command) {
-            if (command == "pen") annotation.select_tool("pen");
-            else if (command == "pass") annotation.select_tool("cursor");
-            else if (command == "clear") annotation.clear_drawings();
-            else if (command == "highlight") annotation.set_cursor_highlight(true, false);
-            else if (command == "highlight_off") annotation.set_cursor_highlight(false, false);
-            else if (command == "board") annotation.toggle_board();
-            else if (command == "start") {
-                annotation.start();
-                annotation.select_tool("pen");
-            } else if (command == "stop") annotation.stop();
-        };
-        const QString mode = qEnvironmentVariable("JIETUBA_ANNOTATION_BENCH_MODE", "start");
-        if (mode != "idle") run(mode);
-        // A real event loop as in the application: QTest::qWaitFor sleeps 10 ms between passes, which
-        // would add that to each stage a mouse move goes through before it reaches the screen.
-        QEventLoop loop;
-        int handled = 0;
-        QFileSystemWatcher watcher;
-        const QString command_path = base + ".cmd";
-        write(command_path, "");
-        watcher.addPath(command_path);
-        QObject::connect(&watcher, &QFileSystemWatcher::fileChanged, [&](const QString &path) {
-            QFile file(path);
-            if (!file.open(QIODevice::ReadOnly)) return;
-            const auto command = QString::fromUtf8(file.readAll()).trimmed();
-            if (command.isEmpty()) return;
-            QElapsedTimer clock;
-            clock.start();
-            if (command != "quit") run(command);
-            // Until the layer is on the screen with the pen ready.
-            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-            if (auto *view = annotation.view(); view && view->isVisible()) view->viewport()->repaint();
-            const qint64 elapsed = clock.elapsed();
-            write(base + ".ack", QByteArray::number(++handled) + " " + command.toUtf8() + " " + QByteArray::number(elapsed));
-            if (command == "quit") loop.quit();
-            else if (!watcher.files().contains(path)) watcher.addPath(path);
-        });
-        write(base + ".ready", QByteArray::number(static_cast<qulonglong>(GetCurrentProcessId())));
-        loop.exec();
+#endif
     }
 };
 

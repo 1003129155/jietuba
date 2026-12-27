@@ -7,11 +7,16 @@
 //! 此时整块区域按最近色不透明写出。
 //! 量化与比较按行并行，不依赖 `crate` 内其他模块。
 
-use color_quant::NeuQuant;
 use rayon::prelude::*;
 
-/// 调色板第 0 项保留给透明；`NeuQuant` 的下标要整体 +1。
+/// 调色板第 0 项保留给透明
 pub const TRANSPARENT_INDEX: u8 = 0;
+
+/// 一套调色板
+pub trait Nearest: Sync {
+    /// 与 RGBA 像素最接近的调色板下标，不会是 [`TRANSPARENT_INDEX`]
+    fn index_of(&self, pixel: &[u8]) -> u8;
+}
 
 /// 差分参数
 #[derive(Clone, Copy, Debug)]
@@ -68,14 +73,14 @@ impl Canvas {
     }
 
     /// 写入首帧：整帧量化，返回全帧下标
-    pub fn start(&mut self, rgba: &[u8], quantizer: &NeuQuant) -> Vec<u8> {
+    pub fn start(&mut self, rgba: &[u8], quantizer: &dyn Nearest) -> Vec<u8> {
         debug_assert_eq!(rgba.len(), self.width * self.height * 4);
         self.nearest
             .par_chunks_mut(self.width)
             .zip(rgba.par_chunks(self.width * 4))
             .for_each(|(near, row)| {
                 for (n, px) in near.iter_mut().zip(row.chunks_exact(4)) {
-                    *n = (quantizer.index_of(px) + 1) as u8;
+                    *n = quantizer.index_of(px);
                 }
             });
         self.shown.copy_from_slice(&self.nearest);
@@ -89,7 +94,7 @@ impl Canvas {
         prev: &[u8],
         cur: &[u8],
         palette_rgb: &[u8],
-        quantizer: &NeuQuant,
+        quantizer: &dyn Nearest,
         params: DiffParams,
     ) -> Option<Region> {
         let w = self.width;
@@ -159,7 +164,7 @@ struct RowContext<'a> {
     width: usize,
     height: usize,
     palette_rgb: &'a [u8],
-    quantizer: &'a NeuQuant,
+    quantizer: &'a dyn Nearest,
     params: DiffParams,
 }
 
@@ -185,7 +190,7 @@ fn diff_row(
             continue;
         }
         source_changed += 1;
-        let nearest = (ctx.quantizer.index_of(cur) + 1) as u8;
+        let nearest = ctx.quantizer.index_of(cur);
         near[x] = nearest;
         if nearest == shown[x] {
             continue;
@@ -261,6 +266,13 @@ fn within_tolerance(px: &[u8], palette_rgb: &[u8], index: u8, tolerance: i32) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use color_quant::NeuQuant;
+
+    impl Nearest for NeuQuant {
+        fn index_of(&self, pixel: &[u8]) -> u8 {
+            NeuQuant::index_of(self, pixel) as u8 + 1
+        }
+    }
 
     const TOL: i32 = 8;
     const SPARSE: DiffParams = DiffParams { tolerance: TOL, coherent_tolerance: 2, dense_ratio: 2.0 };

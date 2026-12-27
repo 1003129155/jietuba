@@ -24,5 +24,7 @@ private:
     QTimer timer_;
     std::unique_ptr<QWindow> window_;
     std::unique_ptr<DisplayChangeFilter> filter_;
+    // Drops the system's wake notification.
+    std::shared_ptr<void> wake_watch_;
 };
 }

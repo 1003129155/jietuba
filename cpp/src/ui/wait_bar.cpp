@@ -1,4 +1,5 @@
 #include "ui/wait_bar.h"
+#include "core/platform_utils.h"
 #include <algorithm>
 
 namespace jietuba {
@@ -6,6 +7,7 @@ WaitBar::WaitBar(QWidget *parent, const QSize &size) : QProgressBar(parent) {
     if (!parent) {
         setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
         setAttribute(Qt::WA_TranslucentBackground);
+        set_shows_in_place(*this);
     } else {
         // Over a window it only tells; clicks go to what is under it.
         setAttribute(Qt::WA_TransparentForMouseEvents);

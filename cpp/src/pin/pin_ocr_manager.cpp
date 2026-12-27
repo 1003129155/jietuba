@@ -2,6 +2,7 @@
 #include "core/i18n.h"
 #include "core/logger.h"
 #include "core/platform_utils.h"
+#include "canvas/items/background_item.h"
 #include "canvas/scene.h"
 #include "canvas/smart_erase_wait.h"
 #include "pin/pin_canvas.h"
@@ -48,7 +49,7 @@ void PinOcrThread::run() {
         layout = OcrTextLayout(*result, to_image_);
         image_lines = *result;
         for (auto &line : image_lines->data) {
-            for (auto &point : line.box) point = to_image_.map(point);
+            for (auto &point : line.box) point = to_image_.map(point) * pixel_ratio_;
             line.chars.clear();
             line.words.clear();
         }
@@ -124,7 +125,8 @@ bool PinOCRManager::start_recognition() {
         pixels_wait_.reset();
         const auto image = win_->recognition_image();
         log_debug(T("开始异步识别文字..."), "OCR");
-        ocr_thread = new PinOcrThread(image, win_->from_current_image(image.size()), win_);
+        const auto *background = win_->canvas && win_->canvas->scene ? win_->canvas->scene->background : nullptr;
+        ocr_thread = new PinOcrThread(image, win_->from_current_image(image.size()), background ? background->pixel_ratio() : 1.0, win_);
         QObject::connect(ocr_thread, &QThread::finished, win_, [this] { on_finished(); });
         ocr_thread->start();
     });

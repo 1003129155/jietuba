@@ -55,6 +55,8 @@ public:
         p->setRenderHint(QPainter::Antialiasing);
         QGraphicsPathItem::paint(p, option, widget);
     }
+    // The line alone: the default shape closes the path, and the part of the line inside it can miss clicks.
+    QPainterPath shape() const override { return QPainterPathStroker(pen()).createStroke(path()); }
 };
 }
 QGraphicsItem *annotation_owner(QGraphicsItem *item) {

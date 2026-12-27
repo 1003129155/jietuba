@@ -6,276 +6,74 @@
 #include "core/ui_scale.h"
 #include "settings/tool_settings.h"
 #include "translation/languages.h"
+#include "translation/setup_prompt.h"
 #include "translation/speech_service.h"
-#include "translation/ui/widgets.h"
 #include "ui/fluent_lite/theme.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QCursor>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
-#include <QLinearGradient>
 #include <QLocale>
 #include <QPainter>
-#include <QPolygonF>
-#include <QRegularExpression>
 #include <QScreen>
 #include <QStyle>
 #include <QVBoxLayout>
 #include <algorithm>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace jietuba {
 namespace {
 QString tr_text(const char *text) { return i18n_tr(text, "TranslationDialog"); }
-}
 
-void set_badge_text(QLabel *badge, const QString &text, int padding) {
-    const int max_width = dialog_scaled(BADGE_MAX_WIDTH);
-    badge->setMaximumWidth(max_width);
-    // Font size and weight come from the style sheet; polish first to measure correctly.
-    badge->ensurePolished();
-    const auto shown = badge->fontMetrics().elidedText(text, Qt::ElideRight, max_width - 2 * dialog_scaled(padding));
-    badge->setText(shown);
-    badge->setToolTip(shown != text ? text : QString());
-}
-
-QString fill_dashboard_sheet(QString sheet, const DashboardPalette &p) {
-    const auto s = [](double value) { return QString::number(dialog_scaled(value)); };
-    // Longest names first so "@text_2" is not consumed by "@text".
-    const std::vector<std::pair<QString, QString>> values = {
-        {"@surface_strong", p.surface_strong}, {"@surface_radius", s(SURFACE_CORNER_RADIUS)}, {"@control_radius", s(CONTROL_CORNER_RADIUS)},
-        {"@accent_tint", p.accent_tint}, {"@fill_hover", p.fill_hover}, {"@stroke", s(1)}, {"@text_2", p.text_2}, {"@text_3", p.text_3},
-        {"@on_accent", p.on_accent}, {"@accent", p.accent}, {"@danger", p.danger}, {"@field", p.field}, {"@green", p.green}, {"@fill", p.fill}, {"@text", p.text},
-    };
-    for (const auto &[key, value] : values) sheet.replace(key, value);
-    static const QRegularExpression scaled(R"(@s(\d+))");
-    QString result;
-    qsizetype last = 0;
-    for (auto it = scaled.globalMatch(sheet); it.hasNext();) {
-        const auto match = it.next();
-        result += sheet.mid(last, match.capturedStart() - last) + s(match.captured(1).toInt());
-        last = match.capturedEnd();
-    }
-    return result + sheet.mid(last);
-}
-
-VectorToolButton::VectorToolButton(const QString &icon_name, const QString &tooltip, QWidget *parent)
-    : QAbstractButton(parent), icon_name_(icon_name), palette_(&dashboard_dark()) {
-    setToolTip(tooltip);
-    setAccessibleName(tooltip);
-    setCursor(Qt::PointingHandCursor);
-    setFixedSize(dialog_scaled(32), dialog_scaled(30));
-}
-
-void VectorToolButton::set_tooltip(const QString &tooltip) {
-    setToolTip(tooltip);
-    setAccessibleName(tooltip);
-}
-
-void VectorToolButton::set_icon(const QString &icon_name) {
-    if (icon_name != icon_name_) {
-        icon_name_ = icon_name;
-        update();
-    }
-}
-
-void VectorToolButton::apply_palette(const DashboardPalette &palette) {
-    palette_ = &palette;
-    update();
-}
-
-void VectorToolButton::enterEvent(QEnterEvent *event) {
-    update();
-    QAbstractButton::enterEvent(event);
-}
-
-void VectorToolButton::leaveEvent(QEvent *event) {
-    update();
-    QAbstractButton::leaveEvent(event);
-}
-
-void VectorToolButton::paintEvent(QPaintEvent *) {
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing);
-    const bool enabled = isEnabled();
-    if (enabled && isDown()) painter.setBrush(palette_->fill_hover_color);
-    else if (enabled && underMouse()) painter.setBrush(palette_->fill_color);
-    else painter.setBrush(Qt::NoBrush);
-    painter.setPen(Qt::NoPen);
-    painter.drawRoundedRect(QRectF(rect()).adjusted(dialog_scaled(2), dialog_scaled(2), -dialog_scaled(2), -dialog_scaled(2)), dialog_scaled(9), dialog_scaled(9));
-
-    const QColor color(!enabled ? palette_->text_3 : underMouse() ? palette_->text : palette_->text_2);
-    QPen pen(color, 1.8);
-    pen.setCapStyle(Qt::RoundCap);
-    pen.setJoinStyle(Qt::RoundJoin);
-    painter.setPen(pen);
-    painter.setBrush(Qt::NoBrush);
-
-    // The icon is a set of interlocking hand-drawn coordinates; scaling the whole
-    // painter keeps their proportions, rounding each point would not.
-    painter.save();
-    painter.scale(get_dialog_scale().factor(), get_dialog_scale().factor());
-    if (icon_name_ == "copy") {
-        painter.drawRoundedRect(QRectF(7.5, 6.5, 11, 12), 2, 2);
-        painter.drawRoundedRect(QRectF(11.5, 10.5, 11, 12), 2, 2);
-    } else if (icon_name_ == "speak") {
-        painter.drawPolygon(QPolygonF({QPointF(6.5, 11.5), QPointF(10.0, 11.5), QPointF(14.5, 7.0), QPointF(14.5, 22.0), QPointF(10.0, 17.5),
-                                       QPointF(6.5, 17.5)}));
-        painter.drawArc(QRectF(11.0, 10.5, 8.0, 8.0), -50 * 16, 100 * 16);
-        painter.drawArc(QRectF(8.0, 7.0, 15.0, 15.0), -50 * 16, 100 * 16);
-    } else if (icon_name_ == "stop") {
-        painter.setBrush(color);
-        painter.drawRoundedRect(QRectF(9.5, 9.0, 11.0, 11.0), 2, 2);
-    } else {
-        painter.drawLine(QPointF(8.5, 9.0), QPointF(21.5, 9.0));
-        painter.drawLine(QPointF(12.0, 6.0), QPointF(18.0, 6.0));
-        painter.drawRoundedRect(QRectF(10.0, 11.0, 10.0, 12.0), 2, 2);
-        painter.drawLine(QPointF(13.5, 14.0), QPointF(13.5, 20.0));
-        painter.drawLine(QPointF(16.5, 14.0), QPointF(16.5, 20.0));
-    }
-    painter.restore();
-}
-
-SpeechButton::SpeechButton(VectorToolButton *button, std::function<QString()> text, std::function<QString()> lang_code)
-    : QObject(button), button_(button), text_(std::move(text)), lang_code_(std::move(lang_code)), token_(SpeechService::new_owner()) {
-    connect(button_, &QAbstractButton::clicked, this, &SpeechButton::toggle);
-}
-
-SpeechService *SpeechButton::service() {
-    if (!service_) {
-        service_ = SpeechService::instance();
-        connect(service_, &SpeechService::state_changed, this, &SpeechButton::refresh);
-    }
-    return service_;
-}
-
-bool SpeechButton::speaking() const { return service_ && service_->is_speaking(token_); }
-
-void SpeechButton::toggle() {
-    const auto text = text_();
-    if (!text.isEmpty() || speaking()) service()->toggle(token_, text, lang_code_());
-}
-
-void SpeechButton::stop() {
-    if (service_) service_->stop(token_);
-}
-
-void SpeechButton::refresh() {
-    if (speaking()) {
-        button_->setEnabled(true);
-        button_->set_icon("stop");
-        button_->set_tooltip(tr_text("Stop Reading"));
-        return;
-    }
-    button_->set_icon("speak");
-    if (text_().isEmpty()) {
-        button_->setEnabled(false);
-        button_->set_tooltip(tr_text("Read Aloud"));
-    } else if (service()->can_speak(lang_code_())) {
-        button_->setEnabled(true);
-        button_->set_tooltip(tr_text("Read Aloud"));
-    } else {
-        button_->setEnabled(false);
-        button_->set_tooltip(tr_text("No voice installed for this language. Add one in Windows Settings > Time & language > Speech."));
-    }
-}
-
-TranslateButton::TranslateButton(QWidget *parent) : QAbstractButton(parent), palette_(&dashboard_dark()), idle_text_(tr_text("Translate")) {
-    setText(idle_text_);
-    setToolTip(tr_text("Translate text"));
-    setCursor(Qt::PointingHandCursor);
-    setFixedSize(dialog_scaled(96), dialog_scaled(34));
-}
-
-void TranslateButton::retranslate(bool busy) {
-    idle_text_ = tr_text("Translate");
-    setText(busy ? tr_text("Translating...") : idle_text_);
-    setToolTip(tr_text("Translate text"));
-    setAccessibleName(tr_text("Translate text"));
-    update();
-}
-
-void TranslateButton::apply_palette(const DashboardPalette &palette) {
-    palette_ = &palette;
-    update();
-}
-
-void TranslateButton::enterEvent(QEnterEvent *event) {
-    update();
-    QAbstractButton::enterEvent(event);
-}
-
-void TranslateButton::leaveEvent(QEvent *event) {
-    update();
-    QAbstractButton::leaveEvent(event);
-}
-
-void TranslateButton::paintEvent(QPaintEvent *) {
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing);
-    QString color = underMouse() ? palette_->accent_hover : palette_->accent;
-    if (!isEnabled()) color = palette_->accent_disabled;
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(color));
-    painter.drawRoundedRect(QRectF(rect()), dialog_scaled(17), dialog_scaled(17));
-    painter.setPen(QColor(palette_->on_accent));
-    painter.setFont(QFont("Microsoft YaHei UI", dialog_scaled(10), QFont::DemiBold));
-    painter.drawText(rect(), Qt::AlignCenter, text());
-}
-
-void DashboardPinButton::apply_palette(const DashboardPalette &palette) {
-    palette_ = &palette;
-    update();
-}
-
-std::pair<QColor, QColor> DashboardPinButton::colors() const {
-    const auto &palette = *palette_;
-    if (isChecked()) {
-        return {QColor(palette.accent), palette.pin_checked_fill};
-    }
-    if (isDown()) return {QColor(palette.text), palette.fill_hover_color};
-    if (underMouse()) return {QColor(palette.text), palette.fill_color};
-    return {QColor(palette.text_2), QColor(0, 0, 0, 0)};
+constexpr int SOURCE_TOOLS_HEIGHT = 58;
+constexpr int BAND_HEIGHT = 46;
+// Right of the translate button, in either of its places.
+constexpr int ACTION_RIGHT_MARGIN = 18;
+// Between the original's scroll bar and the edge of the pane.
+constexpr int SCROLL_BAR_MARGIN = 5;
+// Beside the translation the first line is level with the engine's name.
+constexpr int SOURCE_TOP = 6;
+constexpr int SOURCE_TOP_BESIDE = 12;
+// Above the translation the original grows with its text from three lines to this share of the height they divide.
+constexpr int SOURCE_MIN_LINES = 3;
+constexpr double SOURCE_MAX_SHARE = 0.45;
 }
 
 DashboardTitleBar::DashboardTitleBar(QWidget *parent) : FluentTitleBar(parent) {
-    // The base constructor applied the theme's caption colours; use the palette's.
-    apply_caption_colors();
-    apply_layout_metrics();
-
-    logo = iconLabel;
-    logo->setObjectName("appLogo");
-    logo->setAccessibleName(tr_text("Translation"));
-    const auto logo_icon = ResourceManager::get_icon(ResourceManager::get_icon_path(QString::fromUtf8("翻译.svg")), dialog_scaled(22));
-    if (logo_icon.isNull()) {
-        setIcon(QIcon());
-        logo->setText(tr_text("Translation"));
-    } else {
-        // Tinted at a large size; the bar scales it to the caption.
-        auto logo_pixmap = logo_icon.pixmap(64, 64);
-        QPainter logo_painter(&logo_pixmap);
-        logo_painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        logo_painter.fillRect(logo_pixmap.rect(), QColor(palette_->on_accent));
-        logo_painter.end();
-        setIcon(QIcon(logo_pixmap));
-    }
-
-    app_name = titleLabel;
-    app_name->setText("jietuba");
-    app_name->setObjectName("appName");
-
+    iconLabel->hide();
+    titleLabel->hide();
     pin_button = new DashboardPinButton(this);
     configure_dialog_control(*pin_button);
+    pin_button->set_compact(true);
     pin_button->setObjectName("pinButton");
-    pin_button->setAccessibleName(tr_text("Toggle always on top"));
+    layout_button = new VectorToolButton("beside", {}, this);
+    layout_button->setObjectName("layoutButton");
+    hBoxLayout->insertWidget(0, pin_button);
+    hBoxLayout->insertSpacing(1, dialog_scaled(4));
+    hBoxLayout->insertWidget(2, layout_button);
+    settings_button = new VectorToolButton("settings", {}, this);
+    settings_button->setObjectName("settingsButton");
+    const int caption = hBoxLayout->indexOf(minBtn);
+    hBoxLayout->insertWidget(caption, settings_button);
+    hBoxLayout->insertSpacing(caption + 1, dialog_scaled(6));
+    // The base constructor applied the theme's caption colours and metrics.
+    apply_caption_colors();
+    apply_layout_metrics();
     update_translations();
-
-    hBoxLayout->insertWidget(hBoxLayout->indexOf(minBtn), pin_button);
 }
 
 void DashboardTitleBar::update_translations() {
     pin_button->setAccessibleName(tr_text("Toggle always on top"));
+    layout_button->set_tooltip(beside_ ? tr_text("Switch to stacked layout") : tr_text("Switch to side-by-side layout"));
+    settings_button->set_tooltip(tr_text("Translation settings"));
     // Caption symbols are universally understood; keep their names for
     // accessibility without redundant hover bubbles.
     const std::pair<QAbstractButton *, QString> buttons[] = {{minBtn, tr_text("Minimize")}, {maxBtn, tr_text("Maximize")}, {closeBtn, tr_text("Close")}};
@@ -285,29 +83,40 @@ void DashboardTitleBar::update_translations() {
     }
 }
 
+void DashboardTitleBar::show_layout(bool beside) {
+    beside_ = beside;
+    layout_button->set_icon(beside ? "stacked" : "beside");
+    // A narrow column has no use for the whole screen.
+    maxBtn->setVisible(beside);
+    setDoubleClickEnabled(beside);
+    update_translations();
+}
+
 void DashboardTitleBar::apply_palette(const DashboardPalette &palette) {
     palette_ = &palette;
     pin_button->apply_palette(palette);
+    layout_button->apply_palette(palette);
+    settings_button->apply_palette(palette);
     apply_caption_colors();
 }
 
 void DashboardTitleBar::apply_layout_metrics() {
-    hBoxLayout->setContentsMargins(widget_scaled(this, 12), 0, 0, 0);
-    titleLabel->setIndent(-1);
+    setFixedHeight(widget_scaled(this, HEIGHT));
+    for (auto *button : {minBtn, maxBtn, closeBtn}) button->setFixedSize(widget_scaled(this, 46), widget_scaled(this, HEIGHT));
+    hBoxLayout->setContentsMargins(widget_scaled(this, 14), 0, 0, 0);
 }
 
 void DashboardTitleBar::apply_caption_colors() {
-    const auto &palette = *palette_;
     for (auto *button : {minBtn, maxBtn, closeBtn}) {
-        button->setNormalColor(QColor(palette.text_2));
-        button->setHoverColor(QColor(palette.text));
-        button->setPressedColor(QColor(palette.text));
-        button->setNormalBackgroundColor(QColor(0, 0, 0, 0));
-        button->setHoverBackgroundColor(palette.fill_hover_color);
-        button->setPressedBackgroundColor(palette.fill_color);
+        button->setNormalColor(QColor(palette_->text_2));
+        button->setHoverColor(QColor(palette_->text));
+        button->setPressedColor(QColor(palette_->text));
+        button->setNormalBackgroundColor(Qt::transparent);
+        button->setHoverBackgroundColor(palette_->hover);
+        button->setPressedBackgroundColor(palette_->pressed);
     }
-    closeBtn->setHoverColor(QColor(palette.on_accent));
-    closeBtn->setHoverBackgroundColor(QColor(palette.danger));
+    closeBtn->setHoverColor(QColor(palette_->on_accent));
+    closeBtn->setHoverBackgroundColor(QColor(palette_->danger_fill));
 }
 
 void SourceEdit::keyPressEvent(QKeyEvent *event) {
@@ -315,16 +124,7 @@ void SourceEdit::keyPressEvent(QKeyEvent *event) {
         emit translate_shortcut();
         return;
     }
-    TextEdit::keyPressEvent(event);
-}
-
-bool FocusPane::eventFilter(QObject *watched, QEvent *event) {
-    if (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut) {
-        setProperty("focused", event->type() == QEvent::FocusIn);
-        style()->unpolish(this);
-        style()->polish(this);
-    }
-    return QFrame::eventFilter(watched, event);
+    ReadingEdit::keyPressEvent(event);
 }
 
 TranslationDialog::TranslationDialog(const QString &original_text, const QString &translated_text, QWidget *parent, std::optional<QPoint> position,
@@ -334,12 +134,10 @@ TranslationDialog::TranslationDialog(const QString &original_text, const QString
     const auto saved_target_lang = config->get_saved_translation_target_lang();
     this->target_lang = !saved_target_lang.isEmpty() ? saved_target_lang : !target_lang.isEmpty() ? target_lang : QString("ZH");
     is_on_top_ = config->get_translation_on_top();
+    beside_ = config->get_translation_window_beside();
 
     setObjectName("dashboardWindow");
     setWindowTitle("jietuba");
-    setMinimumSize(dialog_scaled(MINIMUM_WIDTH), dialog_scaled(MINIMUM_HEIGHT));
-    resize(dialog_scaled(DEFAULT_WIDTH), dialog_scaled(DEFAULT_HEIGHT));
-    setFont(QFont("Microsoft YaHei UI", dialog_scaled(10)));
     setAttribute(Qt::WA_DeleteOnClose, true);
     setAttribute(Qt::WA_TranslucentBackground, true);
     setAutoFillBackground(false);
@@ -349,15 +147,19 @@ TranslationDialog::TranslationDialog(const QString &original_text, const QString
     setTitleBar(dashboard_title_bar);
     dashboard_title_bar->pin_button->setChecked(is_on_top_);
     connect(dashboard_title_bar->pin_button, &QAbstractButton::clicked, this, &TranslationDialog::on_toggle_pin);
+    connect(dashboard_title_bar->layout_button, &QAbstractButton::clicked, this, [this] { set_beside(!beside_); });
+    connect(dashboard_title_bar->settings_button, &QAbstractButton::clicked, this, [] { open_translation_settings(); });
     update_pin_tooltip();
 
     build_ui();
+    // TranslationManager supplies the engines.
+    set_engines({{QString(), tr_text("Engine not configured")}}, {});
+    if (!translated_text.isEmpty()) current_->set_result(translated_text, get_target_lang());
+    arrange();
     set_theme("dark");
+    setMinimumSize(minimum_size(beside_));
 
     connect(I18nManager::instance().language_signals(), &I18nSignals::language_changed, this, [this](const QString &) { retranslate_ui(); });
-
-    // TranslationManager supplies the selected provider and readiness.
-    set_backend_badge(tr_text("Engine not configured"), false);
     retranslate_ui();
 
     place_initial_window(position);
@@ -365,14 +167,49 @@ TranslationDialog::TranslationDialog(const QString &original_text, const QString
     log_debug("Translation dashboard created", "Translation");
 }
 
+QSize TranslationDialog::minimum_size(bool beside) {
+    const auto size = beside ? MINIMUM_SIZE_BESIDE : MINIMUM_SIZE;
+    return {dialog_scaled(size.width()), dialog_scaled(size.height())};
+}
+
+QSize TranslationDialog::opening_size(bool beside, const QRect &available) {
+    auto *config = get_tool_settings_manager();
+    const auto kept = parse_size(beside ? config->get_translation_window_size_beside() : config->get_translation_window_size());
+    const auto size = kept.value_or(beside ? DEFAULT_SIZE_BESIDE : DEFAULT_SIZE);
+    return QSize(dialog_scaled(size.width()), dialog_scaled(size.height())).boundedTo(available.size()).expandedTo(minimum_size(beside));
+}
+
 std::pair<int, int> TranslationDialog::initial_size_for_available_geometry(const QRect &available_geometry) {
-    const int minimum_width = dialog_scaled(MINIMUM_WIDTH);
-    const int minimum_height = dialog_scaled(MINIMUM_HEIGHT);
-    const int default_width = dialog_scaled(DEFAULT_WIDTH);
-    const int default_height = dialog_scaled(DEFAULT_HEIGHT);
-    const int width = std::max(minimum_width, std::min(default_width, available_geometry.width()));
-    const int height = std::max(minimum_height, std::min(default_height, available_geometry.height()));
-    return {width, height};
+    const auto size = opening_size(get_tool_settings_manager()->get_translation_window_beside(), available_geometry);
+    return {size.width(), size.height()};
+}
+
+void TranslationDialog::remember_size() const {
+    if (isMaximized() || isFullScreen()) return;
+    auto *config = get_tool_settings_manager();
+    const auto size = format_size(unscaled_dialog_size(this->size()));
+    if (beside_) config->set_translation_window_size_beside(size);
+    else config->set_translation_window_size(size);
+}
+
+bool TranslationDialog::nativeEvent(const QByteArray &event_type, void *message, qintptr *result) {
+#ifdef Q_OS_WIN
+    const auto *msg = event_type == "windows_generic_MSG" ? static_cast<MSG *>(message) : nullptr;
+    if (msg && internalWinId() && msg->hwnd == reinterpret_cast<HWND>(internalWinId())) {
+        // WM_SIZING comes only from dragging an edge, so changing the layout or snapping does not count.
+        if (msg->message == WM_SIZING) resized_by_edge_ = true;
+        else if (msg->message == WM_EXITSIZEMOVE && std::exchange(resized_by_edge_, false)) remember_size();
+    }
+#endif
+    return FramelessWindow::nativeEvent(event_type, message, result);
+}
+
+namespace {
+QPoint kept_within(const QPoint &corner, const QSize &size, const QRect &available) {
+    const int max_x = std::max(available.left(), available.left() + available.width() - size.width());
+    const int max_y = std::max(available.top(), available.top() + available.height() - size.height());
+    return {std::min(std::max(corner.x(), available.left()), max_x), std::min(std::max(corner.y(), available.top()), max_y)};
+}
 }
 
 void TranslationDialog::place_initial_window(std::optional<QPoint> position) {
@@ -385,146 +222,213 @@ void TranslationDialog::place_initial_window(std::optional<QPoint> position) {
         return;
     }
     const auto available = screen->availableGeometry();
-    const auto [width, height] = initial_size_for_available_geometry(available);
-    resize(width, height);
+    const auto size = opening_size(beside_, available);
+    resize(size);
+    const QPoint centred(available.left() + python_floordiv(available.width() - size.width(), 2),
+                         available.top() + python_floordiv(available.height() - size.height(), 2));
+    move(kept_within(position.value_or(centred), size, available));
+}
 
-    int desired_x, desired_y;
-    if (!position) {
-        desired_x = available.left() + python_floordiv(available.width() - width, 2);
-        desired_y = available.top() + python_floordiv(available.height() - height, 2);
-    } else {
-        desired_x = position->x();
-        desired_y = position->y();
-    }
-    const int max_x = std::max(available.left(), available.left() + available.width() - width);
-    const int max_y = std::max(available.top(), available.top() + available.height() - height);
-    move(std::min(std::max(desired_x, available.left()), max_x), std::min(std::max(desired_y, available.top()), max_y));
+void TranslationDialog::set_beside(bool beside) {
+    if (beside == beside_) return;
+    // pos() still names the maximised corner right after showNormal(); normalGeometry() leaves the resize border out.
+    const auto corner = isMaximized() ? normalGeometry().topLeft() - (geometry().topLeft() - pos()) : pos();
+    if (isMaximized()) showNormal();
+    beside_ = beside;
+    get_tool_settings_manager()->set_translation_window_beside(beside);
+    // One step to the new size: the old layout's minimum would hold a narrower window open, the new one's widen it early.
+    setMinimumSize(0, 0);
+    arrange();
+    auto *on = screen() ? screen() : QApplication::primaryScreen();
+    const auto available = on ? on->availableGeometry() : QRect(pos(), size());
+    const auto size = opening_size(beside, available);
+    setGeometry(QRect(kept_within(corner, size, available), size));
+    setMinimumSize(minimum_size(beside));
+    engine_list->show_section(current_);
 }
 
 void TranslationDialog::build_ui() {
-    auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(dialog_scaled(18), dashboard_title_bar->height() + dialog_scaled(6), dialog_scaled(18), dialog_scaled(15));
-    root->setSpacing(0);
+    body_ = new QGridLayout(this);
+    body_->setContentsMargins(0, dashboard_title_bar->height(), 0, 0);
+    body_->setSpacing(0);
+    build_source_pane();
+    build_language_band();
+    divider_ = new QFrame(this);
+    divider_->setObjectName("paneDivider");
+    divider_->setFixedWidth(std::max(1, dialog_scaled(1)));
+    engine_list = new EngineList(this);
 
-    auto *language_bar = new QHBoxLayout;
-    language_bar->setContentsMargins(0, dialog_scaled(2), 0, dialog_scaled(14));
-    language_bar->setSpacing(dialog_scaled(12));
-    language_bar->addStretch();
+    update_count();
+    source_speech_->refresh();
+}
 
-    source_language = language_combo(true);
-    target_language = language_combo(false);
+void TranslationDialog::build_language_band() {
+    band_ = new QFrame(this);
+    band_->setObjectName("languageBand");
+    band_->setFixedHeight(dialog_scaled(BAND_HEIGHT));
+    // Its content must not set a width for the window: that would hold it wide while the layout changes.
+    band_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    source_language = new LanguageCombo;
+    source_language->addItem(tr_text("Auto Detect"), "auto");
+    target_language = new LanguageCombo;
+    for (auto *combo : {source_language, target_language})
+        for (const auto &[code, name] : translation_languages()) combo->addItem(name, code);
     set_combo_data(source_language, source_lang, "auto");
     set_combo_data(target_language, target_lang, "ZH");
     connect(target_language, &QComboBox::currentIndexChanged, this, &TranslationDialog::on_target_lang_changed);
     // A language picked while translating asks again; the result in the old one is dropped.
     connect(target_language, &QComboBox::activated, this, [this] {
-        if (target_edit->property("loading").toBool() && source_edit->isEnabled() && get_target_lang() != loading_target_) request_translation();
+        if (waits_for_result() && source_edit->isEnabled() && (!asked_ || get_target_lang() != asked_->target)) request_translation();
     });
+    connect(source_language, &QComboBox::currentIndexChanged, source_speech_, &SpeechButton::refresh);
+    connect(source_language, &QComboBox::currentIndexChanged, this, [this] { source_detected_ = false; });
+    connect(source_language, &QComboBox::activated, this, [this] { source_detected_ = false; });
 
     // An SVG rather than ⇄, which is not in the UI fonts and falls back differently on each Windows version.
     swap_button = new QPushButton;
     swap_button->setIconSize(QSize(dialog_scaled(18), dialog_scaled(18)));
     swap_button->setObjectName("swapButton");
-    swap_button->setToolTip(tr_text("Swap languages"));
     swap_button->setCursor(Qt::PointingHandCursor);
-    swap_button->setFixedSize(dialog_scaled(36), dialog_scaled(36));
+    swap_button->setFixedSize(dialog_scaled(40), dialog_scaled(32));
     connect(swap_button, &QPushButton::clicked, this, &TranslationDialog::swap_languages);
 
-    language_bar->addWidget(source_language);
-    language_bar->addWidget(swap_button);
-    language_bar->addWidget(target_language);
-    language_bar->addStretch();
-    root->addLayout(language_bar);
+    // The swap mark keeps to the middle whatever the languages are called.
+    const auto half = [](LanguageCombo *combo, Qt::Alignment side) {
+        auto *holder = new QWidget;
+        holder->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        auto *row = new QHBoxLayout(holder);
+        row->setContentsMargins(0, 0, 0, 0);
+        row->addWidget(combo, 0, side | Qt::AlignVCenter);
+        return holder;
+    };
+    band_left_ = new QWidget;
+    band_right_ = new QWidget;
+    auto *right = new QHBoxLayout(band_right_);
+    right->setContentsMargins(0, 0, dialog_scaled(ACTION_RIGHT_MARGIN), 0);
+    right->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    auto *row = new QHBoxLayout(band_);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(dialog_scaled(2));
+    row->addWidget(band_left_);
+    row->addWidget(half(source_language, Qt::AlignRight), 1);
+    row->addWidget(swap_button);
+    row->addWidget(half(target_language, Qt::AlignLeft), 1);
+    row->addWidget(band_right_);
+}
 
-    auto *panes = new QHBoxLayout;
-    panes->setSpacing(dialog_scaled(13));
-
-    source_pane = new FocusPane;
-    source_pane->setObjectName("sourcePane");
-    auto *source_layout = new QVBoxLayout(source_pane);
-    source_layout->setContentsMargins(dialog_scaled(10), dialog_scaled(10), dialog_scaled(10), dialog_scaled(8));
-    source_layout->setSpacing(dialog_scaled(2));
+void TranslationDialog::build_source_pane() {
+    source_pane = new QWidget(this);
+    auto *pane = new QVBoxLayout(source_pane);
+    pane->setContentsMargins(0, 0, 0, 0);
+    pane->setSpacing(0);
 
     source_edit = new SourceEdit;
     source_edit->setObjectName("sourceEdit");
-    source_edit->setAcceptRichText(false);
-    source_edit->setPlaceholderText(source_placeholder());
     source_edit->setPlainText(original_text);
     connect(source_edit, &SourceEdit::translate_shortcut, this, &TranslationDialog::request_translation);
-    connect(source_edit, &QTextEdit::textChanged, this, &TranslationDialog::update_count);
-    source_pane->watch_focus(source_edit);
-    source_layout->addWidget(source_edit, 1);
+    connect(source_edit, &QTextEdit::textChanged, this, [this] {
+        update_count();
+        fit_source();
+        // A detected language holds only for the text it was detected in.
+        if (source_detected_ && source_edit->toPlainText() != detected_for_text_) set_combo_data(source_language, "auto", "auto");
+    });
+    source_edit->set_right_space(dialog_scaled(TEXT_SIDE_MARGIN - SCROLL_BAR_MARGIN));
+    source_text_ = new QHBoxLayout;
+    source_text_->addWidget(source_edit);
+    pane->addLayout(source_text_, 1);
 
-    auto *source_tools = new QHBoxLayout;
-    source_tools->setSpacing(dialog_scaled(3));
-    copy_source_button = tool_button("copy", tr_text("Copy Original"));
+    copy_source_button = tool_button("copy", {});
     connect(copy_source_button, &QAbstractButton::clicked, this, &TranslationDialog::copy_source);
-    clear_source_button = tool_button("trash", tr_text("Clear Original"));
+    clear_source_button = tool_button("trash", {});
     connect(clear_source_button, &QAbstractButton::clicked, source_edit, &QTextEdit::clear);
-    speak_source_button = tool_button("speak", tr_text("Read Aloud"));
+    speak_source_button = tool_button("speak", {});
     source_speech_ = new SpeechButton(speak_source_button, [this] { return source_edit->toPlainText().trimmed(); }, [this] { return source_text_lang(); });
     // Editing the text being read stops it; the button's state follows the text.
     connect(source_edit, &QTextEdit::textChanged, source_speech_, [this] {
         source_speech_->stop();
         source_speech_->refresh();
     });
-    connect(source_language, &QComboBox::currentIndexChanged, source_speech_, &SpeechButton::refresh);
-    character_count = new QLabel("");
+    character_count = new QLabel;
     character_count->setObjectName("characterCount");
-    source_tools->addWidget(copy_source_button);
-    source_tools->addWidget(clear_source_button);
-    source_tools->addWidget(speak_source_button);
-    source_tools->addStretch();
-    source_tools->addWidget(character_count);
-    source_layout->addLayout(source_tools);
-
-    target_pane = new QFrame;
-    target_pane->setObjectName("targetPane");
-    auto *target_layout = new QVBoxLayout(target_pane);
-    target_layout->setContentsMargins(dialog_scaled(10), dialog_scaled(10), dialog_scaled(10), dialog_scaled(8));
-    target_layout->setSpacing(dialog_scaled(2));
-
-    target_edit = new TextEdit;
-    target_edit->setObjectName("targetEdit");
-    target_edit->setAcceptRichText(false);
-    target_edit->setReadOnly(true);
-    target_edit->setPlaceholderText(tr_text("Translation will appear here..."));
-    target_edit->setPlainText(translated_text);
-    loading_dots_ = new EllipsisAnimator(this, [this](const QString &text) { target_edit->setPlainText(text); });
-    target_layout->addWidget(target_edit, 1);
-
-    auto *target_tools = new QHBoxLayout;
-    target_tools->setSpacing(dialog_scaled(3));
-    copy_target_button = tool_button("copy", tr_text("Copy Translation"));
-    connect(copy_target_button, &QAbstractButton::clicked, this, &TranslationDialog::copy_target);
-    speak_target_button = tool_button("speak", tr_text("Read Aloud"));
-    target_speech_ = new SpeechButton(speak_target_button, [this] { return speakable_text(); }, [this] { return target_text_lang_; });
-    target_tools->addWidget(copy_target_button);
-    target_tools->addWidget(speak_target_button);
-    target_tools->addStretch();
-    target_layout->addLayout(target_tools);
-
-    panes->addWidget(source_pane, 1);
-    panes->addWidget(target_pane, 1);
-    root->addLayout(panes, 1);
-
-    auto *footer = new QHBoxLayout;
-    footer->setContentsMargins(dialog_scaled(2), dialog_scaled(13), dialog_scaled(2), 0);
-    backend_badge = new QLabel(tr_text("Engine not configured"), this);
-    backend_badge->setObjectName("backendBadge");
-    backend_badge->setAlignment(Qt::AlignCenter);
-    backend_badge->setFixedHeight(dialog_scaled(22));
-    footer->addWidget(backend_badge);
-    footer->addStretch();
-    translate_button = new TranslateButton;
+    character_count->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    translate_button = new PrimaryPushButton;
+    configure_dialog_control(*translate_button);
+    translate_button->setCursor(Qt::PointingHandCursor);
+    label_translate_button(false);
     connect(translate_button, &QAbstractButton::clicked, this, &TranslationDialog::request_translation);
-    footer->addWidget(translate_button);
-    root->addLayout(footer);
+    button_below_ = new QWidget;
+    auto *below = new QHBoxLayout(button_below_);
+    below->setContentsMargins(dialog_scaled(12), 0, 0, 0);
+    below->addWidget(translate_button);
 
-    update_count();
-    target_text_lang_ = get_target_lang();
-    source_speech_->refresh();
-    target_speech_->refresh();
+    auto *tools_holder = new QWidget;
+    tools_holder->setFixedHeight(dialog_scaled(SOURCE_TOOLS_HEIGHT));
+    auto *tools = new QHBoxLayout(tools_holder);
+    tools->setContentsMargins(dialog_scaled(14), dialog_scaled(4), dialog_scaled(ACTION_RIGHT_MARGIN), dialog_scaled(4));
+    tools->setSpacing(0);
+    tools->addWidget(speak_source_button);
+    tools->addWidget(copy_source_button);
+    tools->addWidget(clear_source_button);
+    tools->addStretch(1);
+    tools->addWidget(character_count);
+    tools->addWidget(button_below_);
+    pane->addWidget(tools_holder);
+}
+
+void TranslationDialog::arrange() {
+    for (QWidget *part : std::initializer_list<QWidget *>{source_pane, band_, divider_, engine_list}) body_->removeWidget(part);
+    if (beside_) {
+        body_->addWidget(band_, 0, 0, 1, 3);
+        body_->addWidget(source_pane, 1, 0);
+        body_->addWidget(divider_, 1, 1);
+        body_->addWidget(engine_list, 1, 2);
+    } else {
+        body_->addWidget(source_pane, 0, 0, 1, 3);
+        body_->addWidget(band_, 1, 0, 1, 3);
+        body_->addWidget(engine_list, 2, 0, 1, 3);
+    }
+    body_->setRowStretch(0, 0);
+    body_->setRowStretch(1, beside_ ? 1 : 0);
+    body_->setRowStretch(2, beside_ ? 0 : 1);
+    body_->setColumnStretch(0, 1);
+    body_->setColumnStretch(2, 1);
+    source_pane->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    engine_list->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
+    divider_->setVisible(beside_);
+    auto *place = beside_ ? band_right_ : button_below_;
+    if (translate_button->parentWidget() != place) {
+        translate_button->parentWidget()->layout()->removeWidget(translate_button);
+        translate_button->setParent(place);
+        place->layout()->addWidget(translate_button);
+        translate_button->show();
+    }
+    button_below_->setVisible(!beside_);
+    band_left_->setVisible(beside_);
+    band_right_->setVisible(beside_);
+    fit_band_sides();
+    source_text_->setContentsMargins(dialog_scaled(TEXT_SIDE_MARGIN), dialog_scaled(beside_ ? SOURCE_TOP_BESIDE : SOURCE_TOP), dialog_scaled(SCROLL_BAR_MARGIN), 0);
+    dashboard_title_bar->show_layout(beside_);
+    fit_source();
+}
+
+void TranslationDialog::fit_band_sides() {
+    // The same room on both sides keeps the swap mark over the divider.
+    const int side = translate_button->width() + dialog_scaled(ACTION_RIGHT_MARGIN);
+    band_left_->setFixedWidth(side);
+    band_right_->setFixedWidth(side);
+}
+
+void TranslationDialog::fit_source() {
+    if (beside_) {
+        source_edit->setMinimumHeight(0);
+        source_edit->setMaximumHeight(QWIDGETSIZE_MAX);
+        return;
+    }
+    const int shared = height() - dashboard_title_bar->height() - dialog_scaled(SOURCE_TOP + SOURCE_TOOLS_HEIGHT + BAND_HEIGHT);
+    const int lowest = SOURCE_MIN_LINES * source_edit->line_height();
+    const int highest = std::max(lowest, static_cast<int>(shared * SOURCE_MAX_SHARE));
+    const int text_width = width() - 2 * dialog_scaled(TEXT_SIDE_MARGIN);
+    source_edit->setFixedHeight(std::clamp(source_edit->text_height(text_width), lowest, highest));
 }
 
 VectorToolButton *TranslationDialog::tool_button(const QString &icon_name, const QString &tooltip) {
@@ -539,14 +443,103 @@ void TranslationDialog::set_combo_data(QComboBox *combo, const QString &value, c
     if (index >= 0) combo->setCurrentIndex(index);
 }
 
-QComboBox *TranslationDialog::language_combo(bool include_auto) {
-    auto *combo = new QComboBox;
-    combo->setObjectName("languageCombo");
-    if (include_auto) combo->addItem(tr_text("Auto Detect"), "auto");
-    for (const auto &[code, name] : translation_languages()) combo->addItem(name, code);
-    combo->setFixedWidth(dialog_scaled(150));
-    combo->setFixedHeight(dialog_scaled(36));
-    return combo;
+EngineSection *TranslationDialog::section_of(const QString &engine_id) const {
+    const auto found = std::find_if(sections_.cbegin(), sections_.cend(), [&](const EngineSection *section) { return section->engine_id() == engine_id; });
+    return found == sections_.cend() ? nullptr : *found;
+}
+
+EngineSection *TranslationDialog::add_section(const TranslationEngine &engine) {
+    auto *section = new EngineSection(engine.id);
+    section->apply_palette(*palette_);
+    connect(section->header, &QAbstractButton::clicked, this, [this, section] { on_section_clicked(section); });
+    return section;
+}
+
+void TranslationDialog::set_engines(const QList<TranslationEngine> &engines, const QString &current) {
+    if (engines.isEmpty()) return;
+    std::vector<EngineSection *> listed;
+    for (const auto &engine : engines) {
+        auto *section = section_of(engine.id);
+        if (!section) section = add_section(engine);
+        section->set_name(engine.name);
+        section->set_foldable(engines.size() > 1);
+        listed.push_back(section);
+    }
+    const auto kept = [&listed](EngineSection *section) { return std::find(listed.cbegin(), listed.cend(), section) != listed.cend(); };
+    std::vector<EngineSection *> dropped;
+    std::copy_if(sections_.cbegin(), sections_.cend(), std::back_inserter(dropped), [&kept](EngineSection *section) { return !kept(section); });
+    sections_ = listed;
+    engine_list->set_sections(sections_);
+
+    if (!kept(current_) || current_->state() == EngineSection::State::EMPTY) {
+        auto *section = section_of(current);
+        if (!section) section = sections_.front();
+        for (auto *other : sections_)
+            if (other != section && other->state() == EngineSection::State::EMPTY) other->set_open(false);
+        section->set_open(true);
+        make_current(section);
+    }
+    if (sections_.size() == 1) current_->set_open(true);
+    if (busy_ && !kept(busy_)) {
+        busy_ = nullptr;
+        set_busy(false);
+    }
+    for (auto *section : dropped) {
+        section->speech->stop();
+        section->hide();
+        section->deleteLater();
+    }
+    engine_list->refresh();
+}
+
+void TranslationDialog::make_current(EngineSection *section) {
+    current_ = section;
+    target_edit = section->view;
+    copy_target_button = section->copy_button;
+    speak_target_button = section->speak_button;
+}
+
+void TranslationDialog::on_section_clicked(EngineSection *section) {
+    using State = EngineSection::State;
+    if (sections_.size() < 2) return;
+    if (section->is_open()) {
+        section->set_open(false);
+        // Folding the engine just tried goes back to the one unfolded before it.
+        EngineSection *before = nullptr;
+        for (auto *other : sections_)
+            if (other->is_open() && (!before || other->opened_at() > before->opened_at())) before = other;
+        if (section == current_ && before) {
+            make_current(before);
+            emit engine_chosen(before->engine_id());
+        }
+        engine_list->refresh();
+        return;
+    }
+    for (auto *other : sections_)
+        if (other->state() == State::EMPTY) other->set_open(false);
+    section->set_open(true);
+    make_current(section);
+    emit engine_chosen(section->engine_id());
+    engine_list->refresh();
+    engine_list->show_section(section);
+    // A result already there is shown as it is; an error is worth another try.
+    if (section->state() == State::RESULT || section->state() == State::LOADING) return;
+    if (!source_edit->isEnabled() || source_edit->toPlainText().trimmed().isEmpty()) return;
+    if (!shows_the_asked_text()) {
+        request_translation();
+        return;
+    }
+    section->set_loading(asked_->target);
+    emit engine_requested(section->engine_id(), asked_->text, asked_->source, asked_->target);
+}
+
+bool TranslationDialog::waits_for_result() const {
+    return std::any_of(sections_.cbegin(), sections_.cend(), [](const EngineSection *section) { return section->state() == EngineSection::State::LOADING; });
+}
+
+bool TranslationDialog::shows_the_asked_text() const {
+    return asked_ && source_edit->toPlainText().trimmed() == asked_->text && get_target_lang() == asked_->target &&
+           (get_source_lang() == asked_->source || get_source_lang() == asked_->detected);
 }
 
 void TranslationDialog::swap_languages() {
@@ -562,16 +555,27 @@ void TranslationDialog::swap_languages() {
     source_language->setCurrentIndex(source_index);
     target_language->setCurrentIndex(target_index);
 
+    // No translation to move up then, so the original stays where it is.
+    if (current_->state() == EngineSection::State::LOADING) {
+        if (source_edit->isEnabled()) request_translation();
+        return;
+    }
+    if (current_->state() != EngineSection::State::RESULT) return;
+
     const auto source_text = source_edit->toPlainText();
     const auto target_text = target_edit->toPlainText();
-    if (!target_text.isEmpty()) {
-        target_speech_->stop();
-        source_edit->setPlainText(target_text);
-        target_edit->setPlainText(source_text);
-        set_target_state(false, false);
-        target_text_lang_ = source_code;
-        target_speech_->refresh();
+    if (target_text.isEmpty()) return;
+    source_edit->setPlainText(target_text);
+    // The other engines' results were for the text that moved away.
+    for (auto *section : sections_) {
+        if (section == current_) continue;
+        section->clear();
+        section->set_open(false);
     }
+    current_->set_result(source_text, source_code);
+    current_->set_open(true);
+    engine_list->refresh();
+    asked_ = Request{target_text.trimmed(), target_code, source_code, {}};
 }
 
 void TranslationDialog::request_translation() {
@@ -580,10 +584,8 @@ void TranslationDialog::request_translation() {
         source_edit->setFocus();
         return;
     }
-    const auto source = source_language->currentData().toString();
-    const auto target = target_language->currentData().toString();
     set_loading();
-    emit translate_requested(text, source, target);
+    emit translate_requested(text, get_source_lang(), get_target_lang());
 }
 
 void TranslationDialog::update_count() {
@@ -594,28 +596,30 @@ void TranslationDialog::update_count() {
     character_count->setText(count ? count_text : QString());
 }
 
-QString TranslationDialog::source_placeholder() {
-    return tr_text("Enter or paste text...") + QString::fromUtf8("\n\n⌃ Enter ") + tr_text("Translate");
-}
-
 void TranslationDialog::retranslate_ui() {
     dashboard_title_bar->update_translations();
     update_pin_tooltip();
     swap_button->setToolTip(tr_text("Swap languages"));
-    source_edit->setPlaceholderText(source_placeholder());
-    target_edit->setPlaceholderText(tr_text("Translation will appear here..."));
+    source_edit->setPlaceholderText(tr_text("Enter or paste text..."));
     copy_source_button->set_tooltip(tr_text("Copy Original"));
     clear_source_button->set_tooltip(tr_text("Clear Original"));
-    copy_target_button->set_tooltip(tr_text("Copy Translation"));
     source_speech_->refresh();
-    target_speech_->refresh();
     source_language->setItemText(0, tr_text("Auto Detect"));
-    translate_button->retranslate(!translate_button->isEnabled());
+    source_language->updateGeometry();
+    label_translate_button(busy_ != nullptr);
+    fit_band_sides();
     update_count();
-    if (!backend_configured_) backend_badge->setText(tr_text("Engine not configured"));
-    if (target_edit->property("loading").toBool()) target_edit->setPlainText(tr_text("Translating..."));
-    else if (target_edit->property("error").toBool() && last_error_message_)
-        target_edit->setPlainText(tr_text("Translation failed:") + " " + *last_error_message_);
+    for (auto *section : sections_) section->retranslate();
+}
+
+void TranslationDialog::label_translate_button(bool busy) {
+    const auto idle = tr_text("Translate"), working = tr_text("Translating...");
+    translate_button->setText(busy ? working : idle);
+    translate_button->setToolTip(tr_text("Translate text") + " (Ctrl+Enter)");
+    translate_button->setAccessibleName(tr_text("Translate text"));
+    const auto metrics = translate_button->fontMetrics();
+    const int text_width = std::max(metrics.horizontalAdvance(idle), metrics.horizontalAdvance(working));
+    translate_button->setFixedWidth(text_width + 2 * translate_button->horizontal_padding() + dialog_scaled(2));
 }
 
 void TranslationDialog::on_target_lang_changed(int) {
@@ -642,6 +646,11 @@ void TranslationDialog::showEvent(QShowEvent *event) {
     set_window_topmost(static_cast<quintptr>(winId()), is_on_top_);
 }
 
+void TranslationDialog::resizeEvent(QResizeEvent *event) {
+    fit_source();
+    FramelessWindow::resizeEvent(event);
+}
+
 void TranslationDialog::update_pin_tooltip() {
     dashboard_title_bar->pin_button->setToolTip(is_on_top_ ? tr_text("Always on top: ON") : tr_text("Always on top: OFF"));
 }
@@ -654,19 +663,6 @@ void TranslationDialog::copy_source() {
     }
 }
 
-void TranslationDialog::copy_target() {
-    const auto text = target_edit->toPlainText();
-    if (!text.isEmpty()) {
-        QApplication::clipboard()->setText(text);
-        log_info("Copied translation", "Translation");
-    }
-}
-
-QString TranslationDialog::speakable_text() const {
-    if (target_edit->property("loading").toBool() || target_edit->property("error").toBool()) return {};
-    return target_edit->toPlainText().trimmed();
-}
-
 QString TranslationDialog::source_text_lang() const {
     const auto selected = get_source_lang();
     if (selected != "auto") return selected;
@@ -675,61 +671,75 @@ QString TranslationDialog::source_text_lang() const {
     return guess_text_language(text);
 }
 
-void TranslationDialog::stop_speaking() { target_speech_->stop(); }
-
 void TranslationDialog::closeEvent(QCloseEvent *event) {
     source_speech_->stop();
-    target_speech_->stop();
+    for (auto *section : sections_) section->speech->stop();
     FramelessWindow::closeEvent(event);
 }
 
-void TranslationDialog::set_target_state(bool error, bool loading) {
-    target_edit->setProperty("error", error);
-    target_edit->setProperty("loading", loading);
-    target_edit->style()->unpolish(target_edit);
-    target_edit->style()->polish(target_edit);
-}
-
-void TranslationDialog::set_translation_result(const QString &text, const QString &detected_lang) {
-    stop_speaking();
-    loading_dots_->stop();
-    set_target_state(false, false);
-    target_edit->setPlainText(text);
-    translated_text = text;
-    target_text_lang_ = get_target_lang();
-    if (!detected_lang.isEmpty()) {
+void TranslationDialog::set_translation_result(const QString &text, const QString &detected_lang, const QString &engine_id) {
+    auto *section = engine_id.isEmpty() ? current_ : section_of(engine_id);
+    if (!section) return;
+    section->set_result(text, section->state() == EngineSection::State::LOADING ? section->text_lang() : get_target_lang());
+    if (section == current_) translated_text = text;
+    // A further engine only fills in a source language still open.
+    const bool leading = engine_id.isEmpty() || section == busy_;
+    const bool same_text = !asked_ || source_edit->toPlainText().trimmed() == asked_->text;
+    if (!detected_lang.isEmpty() && same_text && (leading || get_source_lang() == "auto")) {
         detected_source_lang_ = detected_lang;
         detected_for_text_ = source_edit->toPlainText();
+        const auto shown = get_source_lang();
         set_combo_data(source_language, detected_lang, "auto");
+        if (get_source_lang() != shown) source_detected_ = true;
+        if (asked_) asked_->detected = get_source_lang();
     }
-    set_busy(false);
+    if (leading) {
+        busy_ = nullptr;
+        set_busy(false);
+    }
     source_speech_->refresh();
-    target_speech_->refresh();
 }
 
-void TranslationDialog::set_translation_error(const QString &error_msg) {
-    stop_speaking();
-    loading_dots_->stop();
-    last_error_message_ = error_msg;
-    set_target_state(true, false);
-    target_edit->setPlainText(tr_text("Translation failed:") + " " + error_msg);
-    set_busy(false);
-    target_speech_->refresh();
+void TranslationDialog::set_translation_error(const QString &error_msg, const QString &engine_id) {
+    auto *section = engine_id.isEmpty() ? current_ : section_of(engine_id);
+    if (!section) return;
+    section->set_error(error_msg);
+    if (!busy_ || section == busy_) {
+        busy_ = nullptr;
+        set_busy(false);
+    }
 }
 
-void TranslationDialog::set_loading() {
-    loading_target_ = get_target_lang();
-    stop_speaking();
-    set_target_state(false, true);
-    target_edit->setPlainText(tr_text("Translating..."));
-    loading_dots_->start();
+void TranslationDialog::set_loading(const QString &engine_id) {
+    if (auto *section = section_of(engine_id); section && !engine_id.isEmpty()) make_current(section);
+    for (auto *section : sections_) {
+        if (section == current_) continue;
+        section->clear();
+        section->set_open(false);
+    }
+    current_->set_open(true);
+    current_->set_loading(get_target_lang());
+    asked_ = Request{source_edit->toPlainText().trimmed(), get_source_lang(), get_target_lang(), {}};
+    busy_ = current_;
     set_busy(true);
-    target_speech_->refresh();
+    engine_list->refresh();
+    engine_list->show_section(current_);
+}
+
+void TranslationDialog::clear_results() {
+    for (auto *section : sections_) {
+        section->clear();
+        section->set_open(section == current_);
+    }
+    asked_.reset();
+    busy_ = nullptr;
+    set_busy(false);
+    engine_list->refresh();
 }
 
 void TranslationDialog::set_busy(bool busy) {
     translate_button->setDisabled(busy);
-    translate_button->retranslate(busy);
+    label_translate_button(busy);
 }
 
 void TranslationDialog::set_recognizing(bool recognizing) {
@@ -737,9 +747,13 @@ void TranslationDialog::set_recognizing(bool recognizing) {
     translate_button->setEnabled(!recognizing);
 }
 
-void TranslationDialog::on_translation_finished(bool success, const QString &text, const QString &error, const QString &detected_lang) {
-    if (success) set_translation_result(text, detected_lang);
-    else set_translation_error(error);
+void TranslationDialog::on_translation_finished(bool success, const QString &text, const QString &error, const QString &detected_lang, const QString &engine_id) {
+    if (!engine_id.isEmpty()) {
+        const auto *section = section_of(engine_id);
+        if (!section || section->state() != EngineSection::State::LOADING) return;
+    }
+    if (success) set_translation_result(text, detected_lang, engine_id);
+    else set_translation_error(error, engine_id);
 }
 
 QString TranslationDialog::get_source_lang() const { return source_language->currentData().toString(); }
@@ -749,6 +763,7 @@ void TranslationDialog::set_target_lang(const QString &lang) {
     // Saving here would replace "Auto (System)" in the settings with the language it resolved to.
     const QSignalBlocker blocker(target_language);
     set_combo_data(target_language, lang, get_target_lang());
+    target_language->updateGeometry();
     target_lang = get_target_lang();
 }
 
@@ -762,98 +777,59 @@ void TranslationDialog::update_content(const QString &text, const QString &new_t
     if (!new_target_lang.isEmpty()) set_combo_data(target_language, new_target_lang, get_target_lang());
 }
 
-void TranslationDialog::set_backend_badge(const QString &text, bool configured) {
-    backend_configured_ = configured;
-    backend_badge->setProperty("configured", configured);
-    backend_badge->style()->unpolish(backend_badge);
-    backend_badge->style()->polish(backend_badge);
-    set_badge_text(backend_badge, text, 10);
-}
-
 void TranslationDialog::paintEvent(QPaintEvent *) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setCompositionMode(QPainter::CompositionMode_Source);
     painter.fillRect(rect(), Qt::transparent);
     painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
-
-    const double radius = isMaximized() ? 0.0 : dialog_scaled(WINDOW_CORNER_RADIUS);
-    QRectF area(rect());
-    if (!isMaximized()) area.adjust(0.5, 0.5, -0.5, -0.5);
-    if (palette_->window_top != palette_->window_bottom) {
-        QLinearGradient background(0, 0, 0, std::min(dialog_scaled(190), height()));
-        background.setColorAt(0.0, QColor(palette_->window_top));
-        background.setColorAt(1.0, QColor(palette_->window_bottom));
-        painter.setBrush(background);
-    } else {
-        painter.setBrush(QColor(palette_->window));
-    }
     painter.setPen(Qt::NoPen);
-    painter.drawRoundedRect(area, radius, radius);
+    painter.setBrush(QColor(palette_->window));
+    const double radius = isMaximized() ? 0.0 : WINDOW_CORNER_RADIUS;
+    painter.drawRoundedRect(QRectF(rect()), radius, radius);
 }
 
 void TranslationDialog::set_theme(const QString &theme_name) {
-    theme_name_ = theme_name == "light" ? "light" : "dark";
-    palette_ = theme_name_ == "light" ? &dashboard_light() : &dashboard_dark();
+    palette_ = theme_name == "light" ? &dashboard_light() : &dashboard_dark();
     setStyleSheet(style_sheet(*palette_));
     swap_button->setIcon(tinted_icon(ResourceManager::get_icon_path("swap.svg"), palette_->accent));
     dashboard_title_bar->apply_palette(*palette_);
     for (auto *button : tool_buttons_) button->apply_palette(*palette_);
-    translate_button->apply_palette(*palette_);
-
-    for (QTextEdit *edit : {static_cast<QTextEdit *>(source_edit), static_cast<QTextEdit *>(target_edit)}) {
-        auto edit_palette = edit->palette();
-        edit_palette.setColor(QPalette::PlaceholderText, QColor(palette_->text_3));
-        edit->setPalette(edit_palette);
-    }
+    for (auto *combo : {source_language, target_language}) combo->apply_palette(*palette_);
+    auto edit_palette = source_edit->palette();
+    edit_palette.setColor(QPalette::PlaceholderText, QColor(palette_->text_3));
+    source_edit->setPalette(edit_palette);
+    for (auto *section : sections_) section->apply_palette(*palette_);
+    fit_source();
     update();
 }
 
 QString TranslationDialog::style_sheet(const DashboardPalette &p) {
     const QString sheet = R"(
-        QWidget { color: @text; font-size: @s13px; }
-        QLabel#appLogo {
-            color: @on_accent; background: @accent; border: none; border-radius: @s7px;
-            font-size: @s9px; font-weight: 700;
-        }
-        QLabel#appName { font-size: @s13px; font-weight: 600; padding-left: @s3px; }
-        QLabel#backendBadge {
-            color: @accent; background: @accent_tint;
-            border-radius: @s11px; padding: 0 @s10px; font-size: @s11px; font-weight: 600;
-        }
-        QLabel#backendBadge[configured="true"] { color: @green; }
-        QComboBox#languageCombo {
-            color: @text; background: @fill; border: none; border-radius: @s18px;
-            padding: 0 @s14px;
-        }
-        QComboBox#languageCombo:hover { background: @fill_hover; }
-        QComboBox#languageCombo::drop-down { border: none; width: @s24px; }
+        QFrame#languageBand { background: @band; border: none; border-top: @strokepx solid @line; border-bottom: @strokepx solid @line; }
+        QFrame#paneDivider { background: @line; border: none; }
+        QScrollArea#engineList, QWidget#engineListContent { background: transparent; border: none; }
         QComboBox#languageCombo QAbstractItemView {
-            color: @text; background: @surface_strong;
-            border: @strokepx solid @fill_hover; border-radius: @control_radiuspx;
-            padding: @s5px;
-            outline: none; selection-color: @on_accent; selection-background-color: @accent;
+            color: @text; background: @popup; font: @s14px @font; font-weight: 400;
+            border: @strokepx solid @line; padding: @s5px; outline: none;
         }
-        QPushButton#swapButton { background: @accent_tint; border: none; border-radius: @s18px; }
-        QPushButton#swapButton:hover { background: @fill_hover; }
-        QFrame#sourcePane, QFrame#targetPane {
-            background: @field; border: @strokepx solid transparent;
-            border-radius: @surface_radiuspx;
-        }
-        QFrame#sourcePane[focused="true"] { border-color: @accent; }
+        QComboBox#languageCombo QAbstractItemView::item { min-height: @s30px; padding: 0 @s12px; border-radius: @s4px; }
+        QComboBox#languageCombo QAbstractItemView::item:selected { color: @accent; background: @accent_tint; }
+        QPushButton#swapButton { background: transparent; border: none; border-radius: @control_radiuspx; }
+        QPushButton#swapButton:hover { background: @hover; }
+        QPushButton#swapButton:pressed { background: @pressed; }
         QTextEdit#sourceEdit, QTextEdit#targetEdit {
-            color: @text; background: transparent; border: none;
-            padding: @s1px @s3px; font-size: @s15px;
-            selection-color: @on_accent; selection-background-color: @accent;
+            color: @text; background: transparent; border: none; padding: 0;
+            selection-color: @on_accent; selection-background-color: @accent_fill;
         }
-        QTextEdit#targetEdit[error="true"] { color: @danger; }
-        QTextEdit#targetEdit[loading="true"] { color: @text_2; font-style: italic; }
-        QLabel#characterCount { color: @text_3; font-size: @s11px; padding-right: @s5px; }
+        QTextEdit#sourceEdit { font: @s15px @font; }
+        QTextEdit#targetEdit { font: @s16px @font; }
+        QTextEdit#targetEdit[error="true"] { color: @danger; font: @s14px @font; }
+        QTextEdit#targetEdit[loading="true"] { color: @text_2; }
+        QLabel#characterCount { color: @text_3; font: @s12px @font; background: transparent; }
         QScrollBar:vertical { background: transparent; width: @s7px; margin: @s2px; }
-        QScrollBar::handle:vertical {
-            background: @fill; min-height: @s28px; border-radius: @s3px;
-        }
-        QScrollBar::handle:vertical:hover { background: @fill_hover; }
+        QScrollBar::handle:vertical { background: @handle; min-height: @s28px; border-radius: @s3px; }
+        QScrollBar::handle:vertical:hover { background: @text_3; }
         QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
         QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
         )";

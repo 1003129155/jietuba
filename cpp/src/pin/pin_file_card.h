@@ -1,4 +1,5 @@
 #pragma once
+#include "core/folder_drop.h"
 #include <QImage>
 #include <QRect>
 #include <QSize>
@@ -53,6 +54,8 @@ public:
     static void open(const QString &file);
     // Each of them; opening many at once asks first.
     static void open(const QStringList &files, QWidget *parent);
+    // Whether files dropped onto folder are copied or moved in, as the user answers or once answered for good.
+    static FolderDrop::Action choose_drop(const QString &folder, const QStringList &files, QWidget *parent);
 private:
     void paint_card(QPainter &painter, int index, const QImage &icon) const;
     void paint_count(QPainter &painter, const QRect &cell) const;

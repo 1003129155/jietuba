@@ -56,8 +56,13 @@ TitleBarPinButton::TitleBarPinButton(QWidget *parent) : QAbstractButton(parent) 
 }
 
 void TitleBarPinButton::_apply_theme() {
-    setFixedSize(widget_scaled(this, 46), widget_scaled(this, 32));
+    setFixedSize(widget_scaled(this, compact_ ? 28 : 46), widget_scaled(this, compact_ ? 26 : 32));
     update();
+}
+
+void TitleBarPinButton::set_compact(bool on) {
+    compact_ = on;
+    _apply_theme();
 }
 
 std::pair<QColor, QColor> TitleBarPinButton::colors() const {
@@ -86,18 +91,20 @@ void TitleBarPinButton::paintEvent(QPaintEvent *) {
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
     painter.setBrush(background);
-    const auto bounds = QRectF(rect()).adjusted(widget_scaled(this, 7), widget_scaled(this, 4), -widget_scaled(this, 7), -widget_scaled(this, 4));
+    const int side_gap = compact_ ? 0 : widget_scaled(this, 7), end_gap = compact_ ? 0 : widget_scaled(this, 4);
+    const auto bounds = QRectF(rect()).adjusted(side_gap, end_gap, -side_gap, -end_gap);
     const int radius = widget_scaled(this, 4);
     painter.drawRoundedRect(bounds, radius, radius);
     if (hasFocus()) {
         painter.setPen(QPen(css_color(ui_tokens(this).accent), 1));
         painter.setBrush(Qt::NoBrush);
-        const int gap = widget_scaled(this, 2);
+        // A compact button has no room around its fill.
+        const double gap = compact_ ? -0.5 : widget_scaled(this, 2);
         painter.drawRoundedRect(bounds.adjusted(-gap, -gap, gap, gap), radius, radius);
     }
     // Rendered at twice the size and scaled back; the rotated icon would look ragged otherwise.
-    const int side = widget_scaled(this, 18);
-    QPixmap pixmap = icon_.pixmap(side * 2, side * 2);
+    const int side = widget_scaled(this, compact_ ? 16 : 18);
+    QPixmap pixmap = icon_.pixmap(QSize(side * 2, side * 2), 1.0);
     if (pixmap.isNull()) return;
     QPainter tint(&pixmap);
     tint.setCompositionMode(QPainter::CompositionMode_SourceIn);

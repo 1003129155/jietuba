@@ -124,6 +124,10 @@ bool OpenAICompatibleProvider::is_configured() const {
 HttpHeaders OpenAICompatibleProvider::headers() const {
     HttpHeaders result = {{"Content-Type", "application/json"}};
     if (!api_key_.isEmpty()) result.emplace_back("Authorization", "Bearer " + api_key_);
+    for (const auto &header : extra_headers_) {
+        std::erase_if(result, [&](const auto &existing) { return existing.first.compare(header.first, Qt::CaseInsensitive) == 0; });
+        result.push_back(header);
+    }
     return result;
 }
 

@@ -1,4 +1,5 @@
 #pragma once
+#include "core/save_locations.h"
 #include <QByteArray>
 #include <QImage>
 #include <QList>
@@ -28,6 +29,22 @@ struct SaveOptions {
     // The resolution of the PDF's drawing space; an image-sized page is the image's pixels at this dpi.
     int pdf_dpi = DEFAULT_PDF_DPI;
     static SaveOptions from_settings(const ToolSettingsManager &config);
+    // The values of the png_compression and pdf_page_size settings.
+    static PngCompression png_level(const QString &value);
+    static PdfPageSize pdf_page_size(const QString &value);
+};
+
+// How an exit saves an image without asking.
+struct DirectSave {
+    QString folder;
+    QString format;
+    SaveOptions options;
+    // Whether the image without annotations or watermark is saved beside it.
+    bool original = false;
+    // As auto-save does.
+    static DirectSave automatic(const ToolSettingsManager &config);
+    // As Quick Save does: like auto-save unless it has settings of its own. The command line's folder comes first.
+    static DirectSave quick(const ToolSettingsManager &config);
 };
 
 // One page of a PDF: its size and where the rows from source_y on go, in points.
@@ -46,8 +63,9 @@ public:
     QString get_default_directory() const;
     // The folder a save into directory goes to: the default one when directory is empty or relative.
     QString save_folder(const QString &directory) const;
-    QString suggest_path(const QString &filename) const;
-    // The options the settings give for the exits that save without asking.
+    // filename in the folder a file dialog for this kind starts in.
+    QString suggest_path(const QString &filename, save_locations::Kind kind = save_locations::Image) const;
+    // The options auto-save's settings give.
     SaveOptions options() const { return SaveOptions::from_settings(config_manager); }
     // A supplied path must come from reserve_save_path. Only reserved files are removed on failure.
     std::pair<bool, std::optional<QString>> save_qimage(const QImage &image, QString directory, QString prefix, QString suffix,
@@ -57,9 +75,9 @@ public:
     QString reserve_save_path(QString directory = {}, QString prefix = {}, QString suffix = {}, QString image_format = "PNG") const;
     static QString format_for_size(QString image_format, int width, int height, const SaveOptions &options);
     static std::optional<QString> save_beside(const QImage &image, const QString &saved_path, const QString &tag, const SaveOptions &options);
-    // With "Also save the original" on, saves original beside saved_path in the background. The caller
-    // passes a null image when nothing was drawn over what it saved.
-    void save_original_beside(const QImage &original, const QString &saved_path) const;
+    // Saves original beside saved_path in the background when how asks for it. The caller passes a null
+    // image when nothing was drawn over what it saved.
+    void save_original_beside(const QImage &original, const QString &saved_path, const DirectSave &how) const;
     // Formats without a quality ignore options.quality. An empty image_format is taken from the path's suffix.
     // JPG and BMP have no alpha: what is transparent is saved on white, as in a PDF.
     static bool save_qimage_to_path(const QImage &image, const QString &target_path, QString image_format, const SaveOptions &options);
@@ -83,6 +101,8 @@ public:
     // is cut into pages of the same width, each from the top, the last one holding what is left.
     static QList<PdfPageSlice> pdf_layout(const QSize &image_size, const SaveOptions &options);
     static QString normalize_format(QString image_format);
+    // The format a save dialog was answered with: the extension typed, else the chosen filter's.
+    static QString format_from_save_path(const QString &file_path, const QString &selected_filter);
     static QString claim_first_free(const QString &stem, const QString &ext);
     static void cleanup_failed_placeholder(const QString &path);
 private:

@@ -21,8 +21,9 @@ class PinOcrThread : public QThread {
     Q_OBJECT
 public:
     // The image is what the pin shows, at the screen's pixel ratio; to_image maps its pixels to
-    // the pin's image pixels, where layout comes out.
-    PinOcrThread(const QImage &image, const QTransform &to_image, QObject *parent = nullptr) : QThread(parent), image_(image), to_image_(to_image) {}
+    // the pin's scene, where layout comes out. pixel_ratio is the pin's image pixels per scene unit.
+    PinOcrThread(const QImage &image, const QTransform &to_image, double pixel_ratio = 1.0, QObject *parent = nullptr)
+        : QThread(parent), image_(image), to_image_(to_image), pixel_ratio_(pixel_ratio) {}
     // Stops PP-OCR at its next tile or line; the result is then empty.
     void cancel() { cancelled_ = true; }
     std::optional<OcrResult> result;
@@ -34,6 +35,7 @@ protected:
 private:
     QImage image_;
     QTransform to_image_;
+    double pixel_ratio_;
     std::atomic_bool cancelled_ = false;
 };
 

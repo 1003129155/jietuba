@@ -70,6 +70,7 @@ void FloatingToolbar::paintEvent(QPaintEvent *) { paint_rounded_panel(this); }
 void FloatingToolbar::setup_toolbar_window() {
     setWindowFlags(Qt::WindowStaysOnTopHint | Qt::FramelessWindowHint | Qt::Tool);
     setAttribute(Qt::WA_TranslucentBackground);
+    set_shows_in_place(*this);
 }
 
 void FloatingToolbar::showEvent(QShowEvent *event) {
@@ -79,7 +80,7 @@ void FloatingToolbar::showEvent(QShowEvent *event) {
     QTimer::singleShot(0, this, &FloatingToolbar::drop_system_shadow);
 }
 
-void FloatingToolbar::drop_system_shadow() { set_window_rounded_corners(static_cast<quintptr>(winId()), false); }
+void FloatingToolbar::drop_system_shadow() { drop_window_shadow(static_cast<quintptr>(winId())); }
 
 void FloatingToolbar::apply_scale() {
     setFixedHeight(scaled(BASE_HEIGHT));

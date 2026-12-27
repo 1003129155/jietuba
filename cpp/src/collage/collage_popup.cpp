@@ -4,6 +4,7 @@
 #include "ui/motion.h"
 #include <QCursor>
 #include <QGuiApplication>
+#include <QKeyEvent>
 #include <QPainter>
 #include <QScreen>
 #include <QToolButton>
@@ -137,6 +138,10 @@ bool CollagePopup::take_closed_by(const QWidget *anchor) {
 void CollagePopup::refit() {
     layout()->activate();
     adjustSize();
+}
+
+void CollagePopup::keyPressEvent(QKeyEvent *event) {
+    if (!enter_in_number_box(this, event)) QFrame::keyPressEvent(event);
 }
 
 void CollagePopup::hideEvent(QHideEvent *event) {

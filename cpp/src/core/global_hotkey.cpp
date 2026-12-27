@@ -1,4 +1,7 @@
 #include "core/global_hotkey.h"
+#ifdef Q_OS_MACOS
+#include "core/mac_hotkeys.h"
+#endif
 #include <QHash>
 #include <QSet>
 #include <stdexcept>
@@ -161,6 +164,10 @@ Route route(const QString &text) {
 
 Route route_of(int mods, int vk) {
     mods &= ~MOD_NOREPEAT;
+#ifdef Q_OS_MACOS
+    if (!mac::has_key(vk) || (!mods && !binds_alone(vk))) return Route::Invalid;
+    return mac::system_uses_hotkey(mods, vk) ? Route::Reserved : Route::Register;
+#else
     // Win+L locks and Ctrl+Alt+Del is the secure attention sequence, both handled before
     // any hook; extra modifiers change nothing.
     if ((mods & MOD_WIN) && vk == VK_L) return Route::Reserved;
@@ -169,10 +176,16 @@ Route route_of(int mods, int vk) {
     // The combinations the system keeps are mostly Win ones; PrtSc may register and still open the system capture.
     if ((mods & MOD_WIN) || vk == VK_SNAPSHOT) return Route::Hook;
     return Route::Register;
+#endif
 }
 
 bool hook_can_bind(int mods, int vk, bool hook_first) {
+#ifdef Q_OS_WIN
     return (mods & (MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_WIN)) || vk == VK_SNAPSHOT || (hook_first && is_function_key(vk));
+#else
+    Q_UNUSED(mods); Q_UNUSED(vk); Q_UNUSED(hook_first);
+    return false;
+#endif
 }
 
 bool is_function_key(int vk) { return 0x70 <= vk && vk < 0x88; }

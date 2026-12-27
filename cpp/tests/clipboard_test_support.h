@@ -160,6 +160,8 @@ public:
         timer_.start();
     }
     QStringList seen;
+    // The entries that carry an icon.
+    QStringList with_icon;
     bool shown = false;
     bool picked = false;
     QAction *found(const QString &text) const { return actions_.value(text); }
@@ -173,6 +175,7 @@ private:
         for (auto *action : menu->findChildren<QAction *>()) {
             if (action->text().isEmpty()) continue;
             seen << action->text();
+            if (!action->icon().isNull()) with_icon << action->text();
             actions_.insert(action->text(), action);
         }
         QPointer<QAction> target = actions_.value(text_);

@@ -1,5 +1,6 @@
 #include "pin/pin_file_selection.h"
 #include "core/theme.h"
+#include "pin/pin_border_overlay.h"
 #include "pin/pin_canvas.h"
 #include "pin/pin_canvas_view.h"
 #include "pin/pin_file_card.h"
@@ -116,21 +117,8 @@ void PinFileSelection::paint(QPainter *painter) const {
     // An outline and a checked corner rather than a fill, so the card reads the same; grey on an inactive pin.
     const QColor color = pin_->has_keyboard_focus() ? get_theme().theme_color() : QColor(0xa0, 0xa0, 0xa0);
     const auto draw = [painter, &color, &outline_of](const QRectF &cell) {
-        const QRectF r = cell.adjusted(INSET, INSET, -INSET, -INSET);
-        const QPainterPath outline = outline_of(cell);
-        QPainterPath corner;
-        corner.moveTo(r.right(), r.bottom() - BADGE);
-        corner.lineTo(r.right(), r.bottom());
-        corner.lineTo(r.right() - BADGE, r.bottom());
-        corner.closeSubpath();
-        painter->fillPath(corner.intersected(outline), color);
-        painter->strokePath(outline, QPen(color, OUTLINE));
-        // The check sits on the badge's centroid.
-        const QPointF c(r.right() - BADGE / 3, r.bottom() - BADGE / 3);
-        const double s = BADGE / 7;
-        const QPointF check[] = {c + QPointF(-s, 0), c + QPointF(-s / 3, s * 0.7), c + QPointF(s, -s * 0.7)};
-        painter->setPen(QPen(Qt::white, OUTLINE, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        painter->drawPolyline(check, 3);
+        painter->strokePath(outline_of(cell), QPen(color, OUTLINE));
+        paint_checked_corner(painter, cell.adjusted(INSET, INSET, -INSET, -INSET), RADIUS, BADGE, color);
     };
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, true);

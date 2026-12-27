@@ -15,6 +15,8 @@ load-dynamic = ["ort/load-dynamic"]
 ort = { version = "=2.0.0-rc.12", default-features = false, features = ["std", "ndarray", "tracing", "download-binaries", "tls-native", "api-24"] }
 ndarray = "0.16"
 image = { version = "0.25", default-features = false }
-imageproc = "0.25"
 serde = { workspace = true }
 serde_json = { workspace = true }
+
+[dev-dependencies]
+imageproc = "0.25"

@@ -35,7 +35,7 @@ void activate_window_at(int x, int y);
 // as with WM_MOUSEWHEEL / WM_MOUSEHWHEEL.
 void inject_wheel(int delta, bool horizontal);
 
-// Where the cursor is read and placed; QCursor by default.
+// Where the cursor is read and placed; the system's by default.
 struct CursorAccess {
     std::function<QPoint()> pos;
     std::function<void(const QPoint &)> set_pos;

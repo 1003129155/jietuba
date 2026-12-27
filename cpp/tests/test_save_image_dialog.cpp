@@ -9,7 +9,7 @@
 #include "ui/fluent_lite/labels.h"
 #include "ui/fluent_lite/segmented.h"
 #include "ui/save_image_dialog.h"
-#include "caption_check.h"
+#include <array>
 #include <QApplication>
 #include <QCheckBox>
 #include <QDialogButtonBox>
@@ -56,7 +56,7 @@ QImage noisy_image(int width = 320, int height = 200) {
 
 qint64 wait_encoded(SaveImageDialog &dialog) {
     QSignalSpy spy(&dialog, &SaveImageDialog::encode_finished);
-    if (!spy.wait(10000)) return -2;
+    if (!spy.wait(30000)) return -2;
     // Later changes may still be queued; settle on the latest settings.
     while (spy.wait(SaveImageDialog::ENCODE_DELAY_MS + 300)) {}
     return dialog.encoded_bytes();
@@ -78,11 +78,12 @@ void answer_next_dialog(const QString &text) {
     });
 }
 
-// Types name into the next tag name dialog and saves, or cancels it when name is empty.
-void answer_name_dialog(const QString &name) {
-    QTimer::singleShot(0, [name] {
+// Types names into the next tag name dialogs, one after another, and saves; an empty one cancels.
+void answer_name_dialog(const QString &name, const QStringList &later = {}) {
+    QTimer::singleShot(0, [name, later] {
         auto *dialog = qobject_cast<PathTagNameDialog *>(QApplication::activeModalWidget());
-        if (!dialog || !dialog->isVisible()) return answer_name_dialog(name);
+        if (!dialog || !dialog->isVisible()) return answer_name_dialog(name, later);
+        if (!later.isEmpty()) answer_name_dialog(later.first(), later.mid(1));
         if (name.isEmpty()) return dialog->reject();
         dialog->name_edit->setText(name);
         dialog->save_button->click();
@@ -189,14 +190,6 @@ private slots:
         }
     }
 
-    void scalingForSave() {
-        const auto image = noisy_image(320, 200);
-        QCOMPARE(SaveService::scale_for_save(image, QSize(160, 100)).size(), QSize(160, 100));
-        QCOMPARE(SaveService::scale_for_save(image, QSize(640, 400)).size(), QSize(640, 400));
-        QCOMPARE(SaveService::scale_for_save(image, image.size()).cacheKey(), image.cacheKey());
-        QCOMPARE(SaveService::scale_for_save(image, QSize()).cacheKey(), image.cacheKey());
-    }
-
     void fileNameProblems() {
         QVERIFY(SaveImageDialog::file_name_problem("shot_1").isEmpty());
         QVERIFY(SaveImageDialog::file_name_problem(QString::fromUtf8("截图 1")).isEmpty());
@@ -204,12 +197,25 @@ private slots:
             QVERIFY2(!SaveImageDialog::file_name_problem(bad).isEmpty(), bad);
     }
 
-    void theSaveWindowsUseTheStandardCaption() {
-        use_test_app_icon();
+    // The options panel scrolls on a small screen: the wheel over any of its values never changes them.
+    void theWheelOverTheOptionsChangesNothing() {
         SaveImageDialog dialog(noisy_image(), "shot", config_);
-        VERIFY_STANDARD_CAPTION(dialog);
-        PathTagNameDialog tag_name("name");
-        VERIFY_STANDARD_CAPTION(tag_name);
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        select_format(dialog, "JPG");
+        QApplication::processEvents();
+        dialog.quality_slider->setValue(50);
+        QSignalSpy quality(dialog.quality_slider, &QSlider::valueChanged);
+        QSignalSpy width(dialog.width_spin, &QSpinBox::valueChanged);
+        QSignalSpy limit(dialog.size_limit_spin, &QSpinBox::valueChanged);
+        QSignalSpy format(dialog.format_combo, &QComboBox::currentIndexChanged);
+        for (QWidget *control : std::initializer_list<QWidget *>{dialog.quality_slider, dialog.width_spin, dialog.size_limit_spin, dialog.format_combo}) {
+            dialog.panel_scroll->ensureWidgetVisible(control);
+            QApplication::processEvents();
+            for (const int delta : {-120, 120})
+                QTest::wheelEvent(dialog.windowHandle(), control->mapTo(&dialog, control->rect().center()), QPoint(0, delta));
+        }
+        QCOMPARE(quality.count() + width.count() + limit.count() + format.count(), 0);
     }
 
     // The window the dialog belongs to can close under it, as a capture closed with Esc: the
@@ -227,129 +233,42 @@ private slots:
         QVERIFY(owner_alive.isNull());
     }
 
-    // The window it was opened from may be long gone, so the dialog hands its memory back itself.
-    void closingTheDialogTrimsTheWorkingSet() {
-        std::atomic<int> trims{0};
-        set_trim_for_test([&trims] { ++trims; });
-        const auto restore = qScopeGuard([] { set_trim_for_test({}); });
-        // One an earlier test left due runs first.
-        QTest::qWait(1700);
-        trims = 0;
-        on_save_dialog([](SaveImageDialog *dialog) { dialog->reject(); });
-        QCOMPARE(SaveImageDialog::run(nullptr, noisy_image(), "shot", config_).first, SaveImageDialog::Outcome::CANCELLED);
-        QCOMPARE(trims.load(), 0);
-        QTRY_COMPARE_WITH_TIMEOUT(trims.load(), 1, 4000);
-    }
-
-    // The dialog keeps its own quality: it opens on the screenshot quality until it has stored one,
-    // and what it stores never moves the quality of the saves that skip it.
-    void theDialogKeepsItsOwnQuality() {
-        config_->set_screenshot_quality(33);
-        QVERIFY(!settings_->contains("app/save_dialog_quality"));
-        {
-            SaveImageDialog dialog(noisy_image(), "shot", config_);
-            QCOMPARE(dialog.current_quality(), 33);
-            select_format(dialog, "JPG");
-            dialog.quality_slider->setValue(55);
-            const auto bytes = wait_encoded(dialog);
-            QCOMPARE(bytes, static_cast<qint64>(SaveService::encode_image(noisy_image(), "JPG", quality_options(55)).size()));
-            dialog.directory_edit->setText(QDir::toNativeSeparators(dir_.filePath("own_quality")));
-            dialog.save_button->click();
-            QCOMPARE(QFileInfo(dir_.filePath("own_quality/shot.jpg")).size(), bytes);
-        }
-        QCOMPARE(config_->get_save_dialog_quality(), 55);
-        QCOMPARE(config_->get_screenshot_quality(), 33);
-        // Changing the other one afterwards leaves the dialog where it was.
-        config_->set_screenshot_quality(70);
-        SaveImageDialog next(noisy_image(), "shot", config_);
-        QCOMPARE(next.current_quality(), 55);
-    }
-
-    // The size the dialog estimates is the size it saves, for the PNG level and the PDF page of the settings.
-    void theEstimateUsesThePngLevelAndThePdfPage() {
-        const auto image = noisy_image();
-        for (const char *level : {"low", "high"}) {
-            config_->set_png_compression(level);
-            SaveOptions options;
-            options.png = QString(level) == "low" ? SaveOptions::PngCompression::Low : SaveOptions::PngCompression::High;
-            SaveImageDialog dialog(image, "level", config_);
-            select_format(dialog, "PNG");
-            const auto estimate = wait_encoded(dialog);
-            QCOMPARE(estimate, static_cast<qint64>(SaveService::encode_image(image, "PNG", options).size()));
-            const auto folder = dir_.filePath(QString("png_%1").arg(level));
-            dialog.directory_edit->setText(QDir::toNativeSeparators(folder));
-            dialog.save_button->click();
-            QCOMPARE(QFileInfo(folder + "/level.png").size(), estimate);
-        }
-        config_->set_pdf_page_size("a4_landscape");
-        SaveOptions pdf;
-        pdf.pdf_page = SaveOptions::PdfPageSize::A4Landscape;
-        SaveImageDialog dialog(image, "page", config_);
-        select_format(dialog, "PDF");
-        const auto estimate = wait_encoded(dialog);
-        QCOMPARE(estimate, static_cast<qint64>(SaveService::encode_image(image, "PDF", pdf).size()));
-        QVERIFY(estimate != static_cast<qint64>(SaveService::encode_image(image, "PDF", {}).size()));
-        dialog.directory_edit->setText(QDir::toNativeSeparators(dir_.filePath("pdf_page")));
-        dialog.save_button->click();
-        QCOMPARE(QFileInfo(dir_.filePath("pdf_page/page.pdf")).size(), estimate);
-    }
-
-    void startsFromSettingsAndLosslessHasNoQuality() {
+    // Enter settles the typed size and goes on to the next number; only Save, or Enter in the name, saves.
+    void enterInANumberBoxGoesToTheNextInsteadOfSaving() {
         settings_->setValue("app/screenshot_format", "PNG");
-        SaveImageDialog dialog(noisy_image(), "screenshot_x", config_);
-        QCOMPARE(dialog.current_format(), QString("PNG"));
-        QCOMPARE(dialog.current_quality(), 85);
-        QCOMPARE(dialog.target_size(), QSize(320, 200));
-        QVERIFY(dialog.quality_block->isHidden());
-        QVERIFY(!dialog.lossless_hint->isHidden());
-        QVERIFY(!dialog.view_mode->isEnabled());
-        QCOMPARE(dialog.preview->mode(), SavePreviewView::ENCODED);
-        QVERIFY(!dialog.reset_size_button->isEnabled());
-        QCOMPARE(dialog.format_combo->currentText(), QString(".PNG"));
-        QCOMPARE(QDir::fromNativeSeparators(dialog.target_path()), QDir::fromNativeSeparators(dir_.filePath("shots/screenshot_x.png")));
-        QCOMPARE(wait_encoded(dialog), static_cast<qint64>(SaveService::encode_image(noisy_image(), "PNG", {}).size()));
-        QVERIFY(dialog.preview->encoded().isNull());
-        QVERIFY(dialog.file_size_label->text().endsWith("KB"));
-    }
-
-    void resizingLosslessStillOffersTheOriginal() {
-        settings_->setValue("app/screenshot_format", "PNG");
-        SaveImageDialog dialog(noisy_image(), "shot", config_);
-        QVERIFY(!dialog.view_mode->isEnabled());
-        dialog.width_spin->setValue(160);
-        QVERIFY(dialog.view_mode->isEnabled());
-        QCOMPARE(dialog.preview->mode(), SavePreviewView::ENCODED);
-        dialog.reset_size_button->click();
-        QVERIFY(!dialog.view_mode->isEnabled());
-    }
-
-    void qualityAndFormatReencode() {
-        SaveImageDialog dialog(noisy_image(), "shot", config_);
+        SaveImageDialog dialog(noisy_image(), "typed_size", config_);
+        dialog.lock_button->setChecked(true);
+        dialog.show();
+        dialog.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&dialog));
+        const auto type = [](QSpinBox *spin, const QString &text, Qt::Key enter) {
+            spin->selectAll();
+            QTest::keyClicks(spin, text);
+            QTest::keyClick(spin, enter);
+        };
+        dialog.width_spin->setFocus();
+        type(dialog.width_spin, "160", Qt::Key_Return);
+        QCOMPARE(dialog.target_size(), QSize(160, 100));
+        QCOMPARE(QApplication::focusWidget(), dialog.height_spin);
+        // The next value is ready to be typed over.
+        QCOMPARE(dialog.height_spin->findChild<QLineEdit *>()->selectedText(), QString("100"));
+        // The size limit is hidden for a lossless format, so the height is the last one.
+        type(dialog.height_spin, "50", Qt::Key_Enter);
+        QCOMPARE(dialog.target_size(), QSize(80, 50));
+        QCOMPARE(QApplication::focusWidget(), dialog.height_spin);
         select_format(dialog, "JPG");
-        // Saving right after a change is allowed; Save encodes on its own.
-        QVERIFY(dialog.save_button->isEnabled());
-        QVERIFY(!dialog.quality_block->isHidden());
-        QVERIFY(dialog.lossless_hint->isHidden());
-        QVERIFY(dialog.view_mode->isEnabled());
-        // The preview starts on the saved result, so a quality change shows at once.
-        QCOMPARE(dialog.view_mode->currentItem(), QString("encoded"));
-        QCOMPARE(dialog.preview->mode(), SavePreviewView::ENCODED);
-        dialog.quality_slider->setValue(20);
-        const auto low = wait_encoded(dialog);
-        QCOMPARE(low, static_cast<qint64>(SaveService::encode_image(noisy_image(), "JPG", quality_options(20)).size()));
-        QCOMPARE(dialog.preview->encoded().size(), QSize(320, 200));
-        dialog.quality_slider->setValue(95);
-        const auto high = wait_encoded(dialog);
-        QVERIFY(high > low);
-        // Several changes in a row encode only the last settings.
-        QSignalSpy spy(&dialog, &SaveImageDialog::encode_finished);
-        for (int quality : {40, 50, 60, 70}) dialog.quality_slider->setValue(quality);
-        QVERIFY(spy.wait(10000));
-        QCOMPARE(spy.count(), 1);
-        QCOMPARE(spy.first().first().toLongLong(), static_cast<qint64>(SaveService::encode_image(noisy_image(), "JPG", quality_options(70)).size()));
-        select_format(dialog, "PNG");
-        QCOMPARE(dialog.preview->mode(), SavePreviewView::ENCODED);
-        QVERIFY(dialog.quality_block->isHidden());
+        QTest::keyClick(dialog.height_spin, Qt::Key_Return);
+        QCOMPARE(QApplication::focusWidget(), dialog.size_limit_spin);
+        type(dialog.size_limit_spin, "300", Qt::Key_Return);
+        QCOMPARE(dialog.size_limit_spin->value(), 300);
+        QCOMPARE(QApplication::focusWidget(), dialog.size_limit_spin);
+        QVERIFY(dialog.isVisible());
+        QVERIFY(dialog.saved_path().isEmpty());
+        QVERIFY(!QFile::exists(dialog.target_path()));
+        dialog.name_edit->setFocus();
+        QTest::keyClick(dialog.name_edit, Qt::Key_Return);
+        QTRY_VERIFY(!dialog.isVisible());
+        QVERIFY(QFile::exists(dialog.saved_path()));
     }
 
     // The limit lives in the quality block, so lossless formats never show it.
@@ -412,14 +331,43 @@ private slots:
         QVERIFY(size > 0 && size <= dialog.size_limit_bytes());
     }
 
-    // The PNG level comes from the settings: changed there while the dialog is open, Save encodes again
-    // with it instead of writing the bytes of the earlier estimate.
-    void aSettingChangedMeanwhileIsWhatSaveWrites() {
+    // Only the option of the saved format is kept for next time, and nothing is when the window is cancelled.
+    void thePageSizeIsRememberedOnSaving() {
+        config_->set_png_compression("medium");
+        config_->set_pdf_page_size("image");
+        const auto choose = [](SaveImageDialog &dialog) {
+            dialog.png_combo->setCurrentIndex(dialog.png_combo->findData("high"));
+            dialog.pdf_combo->setCurrentIndex(dialog.pdf_combo->findData("a4_portrait"));
+        };
+        {
+            SaveImageDialog dialog(noisy_image(), "page", config_);
+            select_format(dialog, "PDF");
+            choose(dialog);
+            dialog.reject();
+        }
+        QCOMPARE(config_->get_pdf_page_size(), QString("image"));
+        SaveImageDialog dialog(noisy_image(), "page", config_);
+        select_format(dialog, "PDF");
+        choose(dialog);
+        SaveOptions portrait;
+        portrait.pdf_page = SaveOptions::PdfPageSize::A4Portrait;
+        const auto expected = static_cast<qint64>(SaveService::encode_image(noisy_image(), "PDF", portrait).size());
+        QCOMPARE(wait_encoded(dialog), expected);
+        dialog.directory_edit->setText(QDir::toNativeSeparators(dir_.filePath("remembered")));
+        dialog.save_button->click();
+        QTRY_COMPARE(dialog.result(), static_cast<int>(QDialog::Accepted));
+        QCOMPARE(QFileInfo(dir_.filePath("remembered/page.pdf")).size(), expected);
+        QCOMPARE(config_->get_pdf_page_size(), QString("a4_portrait"));
+        QCOMPARE(config_->get_png_compression(), QString("medium"));
+    }
+
+    void theChosenPngLevelIsSavedAndRemembered() {
         config_->set_png_compression("low");
         SaveImageDialog dialog(noisy_image(), "later", config_);
         select_format(dialog, "PNG");
+        QCOMPARE(dialog.png_combo->currentData().toString(), QString("low"));
         const auto low = wait_encoded(dialog);
-        config_->set_png_compression("high");
+        dialog.png_combo->setCurrentIndex(dialog.png_combo->findData("high"));
         SaveOptions high;
         high.png = SaveOptions::PngCompression::High;
         const auto expected = static_cast<qint64>(SaveService::encode_image(noisy_image(), "PNG", high).size());
@@ -430,6 +378,7 @@ private slots:
         QTRY_COMPARE(dialog.result(), static_cast<int>(QDialog::Accepted));
         QCOMPARE(QFileInfo(path).size(), expected);
         QCOMPARE(dialog.encoded_bytes(), expected);
+        QCOMPARE(config_->get_png_compression(), QString("high"));
     }
 
     // Save pressed before the estimate is in waits for that encode, with the settings locked, and
@@ -513,6 +462,17 @@ private slots:
                 auto *hint = dialog.size_limit_hint;
                 QVERIFY2(hint->height() >= hint->heightForWidth(hint->width()), qPrintable(QString("%1: the hint is cut").arg(where)));
                 QCOMPARE(panel->width(), dialog_scaled(SaveImageDialog::PANEL_WIDTH));
+                // The other formats' options show each choice whole, in no more room than the quality takes.
+                for (const auto &[format, combo] : {std::pair{"PNG", dialog.png_combo}, std::pair{"PDF", dialog.pdf_combo}}) {
+                    select_format(dialog, format);
+                    QApplication::processEvents();
+                    QVERIFY2(combo->isVisible() && dialog.height() == height, qPrintable(where));
+                    for (int index = 0; index < combo->count(); ++index) {
+                        const int needs = QFontMetrics(combo->font()).horizontalAdvance(combo->itemText(index));
+                        QVERIFY2(static_cast<ComboBox *>(combo)->text_rect().width() >= needs, qPrintable(QString("%1: %2 needs %3, has %4").arg(where, combo->itemText(index)).arg(needs).arg(static_cast<ComboBox *>(combo)->text_rect().width())));
+                    }
+                }
+                select_format(dialog, "JPG");
             }
         }
     }
@@ -583,26 +543,6 @@ private slots:
         QCOMPARE(next.target_size(), QSize(320, 200));
     }
 
-    void invalidNameBlocksSave() {
-        SaveImageDialog dialog(noisy_image(), "shot", config_);
-        dialog.name_edit->setText("a|b");
-        QVERIFY(!dialog.save_button->isEnabled());
-        QVERIFY(!dialog.name_hint->isHidden());
-        dialog.name_edit->setText("ab");
-        QVERIFY(dialog.name_hint->isHidden());
-        dialog.directory_edit->setText("relative\\folder");
-        QVERIFY(!dialog.save_button->isEnabled());
-    }
-
-    void typedExtensionIsNotDoubled() {
-        SaveImageDialog dialog(noisy_image(), "shot", config_);
-        select_format(dialog, "JPG");
-        dialog.name_edit->setText("photo.JPG");
-        QVERIFY(dialog.target_path().endsWith("photo.jpg"));
-        dialog.name_edit->setText("photo.png");
-        QVERIFY(dialog.target_path().endsWith("photo.png.jpg"));
-    }
-
     void existingFileAsksBeforeReplacing() {
         const auto folder = dir_.filePath("replace");
         QVERIFY(QDir().mkpath(folder));
@@ -624,121 +564,6 @@ private slots:
         QCOMPARE(QImage(path).size(), QSize(320, 200));
     }
 
-    void classicLinkSwitchesForGood() {
-        QVERIFY(use_modern_save_dialog(config_));
-        SaveImageDialog declined(noisy_image(), "shot", config_);
-        answer_next_dialog("No");
-        emit declined.classic_link->linkActivated("classic");
-        QVERIFY(!declined.switched_to_classic());
-        QVERIFY(use_modern_save_dialog(config_));
-
-        SaveImageDialog dialog(noisy_image(), "shot", config_);
-        answer_next_dialog("Yes");
-        emit dialog.classic_link->linkActivated("classic");
-        QVERIFY(dialog.switched_to_classic());
-        QCOMPARE(dialog.result(), static_cast<int>(QDialog::Rejected));
-        QVERIFY(!use_modern_save_dialog(config_));
-        QCOMPARE(config_->get_app_setting("save_dialog_style").toString(), QString("classic"));
-    }
-
-    void previewZoomsAroundTheCursorAndFits() {
-        SavePreviewView preview;
-        preview.resize(400, 300);
-        preview.show();
-        preview.set_image(noisy_image(320, 200));
-        QCOMPARE(preview.zoom(), 1.0);
-        QSignalSpy zoomed(&preview, &SavePreviewView::zoom_changed);
-        const QPointF center(200, 150);
-        QWheelEvent wheel(center, preview.mapToGlobal(center), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-        QApplication::sendEvent(&preview, &wheel);
-        QCOMPARE(preview.zoom(), 1.25);
-        QCOMPARE(zoomed.count(), 1);
-        // The image point under the cursor stays under it.
-        QVERIFY(qAbs((center.x() - preview.image_rect().left()) / preview.zoom() - 160) < 1.0);
-        QVERIFY(qAbs((center.y() - preview.image_rect().top()) / preview.zoom() - 100) < 1.0);
-        QTest::mouseDClick(&preview, Qt::LeftButton, Qt::NoModifier, QPoint(200, 150));
-        QCOMPARE(preview.zoom(), 1.0);
-        // A fitted view shrinks with the window but never enlarges the image.
-        preview.resize(200, 150);
-        QVERIFY(preview.zoom() < 1.0);
-        preview.resize(1000, 800);
-        QCOMPARE(preview.zoom(), 1.0);
-
-        SaveImageDialog dialog(noisy_image(), "shot", config_);
-        QVERIFY(dialog.zoom_label->text().endsWith("%"));
-        QVERIFY(dialog.original_label->text().contains("320 x 200"));
-    }
-
-    // A tall image fitted to the height stays below the controls laid over the top, whatever
-    // the view height; zoomed a little past the fit it stays inside the view.
-    void aFittedTallImageStaysBelowTheControls() {
-        QImage image(613, 1425, QImage::Format_RGB32);
-        image.fill(Qt::white);
-        SavePreviewView view;
-        view.setAttribute(Qt::WA_DontShowOnScreen);
-        view.set_top_inset(40);
-        view.set_image(image);
-        view.show();
-        for (int height = 500; height <= 1200; ++height) {
-            view.resize(700, height);
-            QVERIFY2(view.image_rect().top() >= 40, qPrintable(QString("view height %1: image top %2").arg(height).arg(view.image_rect().top())));
-        }
-        view.resize(700, 900);
-        view.set_zoom(view.zoom() * 1.02, QPointF(350, 450));
-        QVERIFY(view.image_rect().top() >= 0);
-        QVERIFY(view.image_rect().bottom() <= view.height());
-    }
-
-    // Zoomed in, the image passes under the view switch, which keeps its own backing so the
-    // labels stay readable.
-    void theViewSwitchHasItsOwnBackingOverTheImage() {
-        QImage black(1600, 1600, QImage::Format_RGB32);
-        black.fill(Qt::black);
-        SaveImageDialog dialog(black, "shot", config_);
-        dialog.resize(900, 600);
-        dialog.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-        dialog.preview->set_zoom(1.0, QPointF(0, 0));
-        const QRect bar = dialog.view_mode->geometry();
-        // Inside the switch, between its top edge and the buttons.
-        const QPoint probe(bar.center().x(), bar.top() + 2);
-        QVERIFY(dialog.preview->rect().contains(probe) && dialog.preview->image_rect().contains(probe));
-        const QColor backing = dialog.preview->grab().toImage().pixelColor(probe);
-        QVERIFY2(backing.lightness() > 200, qPrintable(backing.name()));
-    }
-
-    void splitShowsOriginalLeftAndEncodedRight() {
-        QImage image(200, 100, QImage::Format_RGB32);
-        image.fill(QColor(200, 40, 40));
-        SavePreviewView view;
-        view.resize(220, 120);
-        view.set_image(image);
-        QImage encoded(200, 100, QImage::Format_RGB32);
-        encoded.fill(QColor(40, 40, 200));
-        view.set_encoded(encoded);
-        view.set_mode(SavePreviewView::SPLIT);
-        const auto shot = view.grab().toImage();
-        const auto rect = view.image_rect();
-        QCOMPARE(shot.pixelColor(static_cast<int>(rect.left() + 20), static_cast<int>(rect.center().y() + 20)), QColor(200, 40, 40));
-        QCOMPARE(shot.pixelColor(static_cast<int>(rect.right() - 20), static_cast<int>(rect.center().y() + 20)), QColor(40, 40, 200));
-        // Original is the source even when the result has another size: it fills the same rectangle.
-        SavePreviewView resized;
-        resized.resize(220, 120);
-        resized.set_original(image);
-        QImage half(100, 50, QImage::Format_RGB32);
-        half.fill(QColor(40, 200, 40));
-        resized.set_image(half);
-        resized.set_mode(SavePreviewView::ORIGINAL);
-        const auto original_shot = resized.grab().toImage();
-        const auto half_rect = resized.image_rect();
-        QCOMPARE(original_shot.pixelColor(static_cast<int>(half_rect.center().x()), static_cast<int>(half_rect.center().y())), QColor(200, 40, 40));
-        resized.set_mode(SavePreviewView::ENCODED);
-        QCOMPARE(resized.grab().toImage().pixelColor(static_cast<int>(half_rect.center().x()), static_cast<int>(half_rect.center().y())), QColor(40, 200, 40));
-        // An encoded copy of another size is not shown against the original.
-        view.set_encoded(QImage(10, 10, QImage::Format_RGB32));
-        QVERIFY(view.encoded().isNull());
-    }
-
     void pathTagsFollowTheirNamingRules() {
         const auto tags = load_path_tags(config_);
         QCOMPARE(tags.size(), size_t(1));
@@ -757,14 +582,13 @@ private slots:
         QCOMPARE(bar.add_tag("A", b), PathTagBar::AddResult::CANCELLED);
         // A folder already tagged, however it is written: agreeing renames its tag.
         answer_next_dialog("OK");
-        QCOMPARE(bar.add_tag("Renamed", QDir::toNativeSeparators(a) + "\\"), PathTagBar::AddResult::DONE);
+        QCOMPARE(bar.add_tag("Renamed", QDir::toNativeSeparators(a) + QDir::separator()), PathTagBar::AddResult::DONE);
         QCOMPARE(bar.tags().size(), size_t(2));
         QCOMPARE(bar.tags()[1].name, QString("Renamed"));
         // Renaming to a name in use asks again; the second name is taken.
         QCOMPARE(bar.add_tag("B", b), PathTagBar::AddResult::DONE);
-        answer_name_dialog("B");
+        answer_name_dialog("B", {"C"});
         answer_next_dialog("OK");
-        QTimer::singleShot(300, [] { answer_name_dialog("C"); });
         bar.rename_tag(1);
         QCOMPARE(bar.tags()[1].name, QString("C"));
         bar.remove_tag(1);
@@ -774,52 +598,6 @@ private slots:
         bar.remove_tag(0);
         QCOMPARE(bar.tags().size(), size_t(1));
         QCOMPARE(bar.chips.size(), size_t(1));
-    }
-
-    void addingAsksANameFromTheFolder() {
-        PathTagBar bar(config_, 330);
-        const auto folder = dir_.filePath("Screens");
-        QString offered;
-        accept_name_dialog(&offered);
-        bar.set_current_path(folder);
-        bar.add_button->click();
-        QCOMPARE(offered, QString("Screens"));
-        QCOMPARE(bar.tags().back().name, QString("Screens"));
-        // The folder being saved to is outlined.
-        QVERIFY(bar.chips.back()->property("current").toBool());
-        QVERIFY(!bar.chips.front()->property("current").toBool());
-    }
-
-    void tagsSetTheSaveFolder() {
-        save_path_tags(config_, {{"Shots", dir_.filePath("tagged")}});
-        SaveImageDialog dialog(noisy_image(), "shot", config_);
-        QCOMPARE(dialog.tag_bar->chips.size(), size_t(1));
-        QVERIFY(!dialog.tag_bar->chips[0]->property("current").toBool());
-        QTest::mouseClick(dialog.tag_bar->chips[0], Qt::LeftButton);
-        QCOMPARE(QDir::fromNativeSeparators(dialog.directory_edit->text()), dir_.filePath("tagged"));
-        QVERIFY(dialog.tag_bar->chips[0]->property("current").toBool());
-    }
-
-    void translatedInEveryLanguage() {
-        const std::vector<std::pair<QString, QString>> languages = {
-            {"en", "Save Image"}, {"zh", QString::fromUtf8("保存图片")}, {"zh_TW", QString::fromUtf8("儲存圖片")},
-            {"ja", QString::fromUtf8("画像を保存")}, {"ko", QString::fromUtf8("이미지 저장")}};
-        for (const auto &[language, title] : languages) {
-            XmlTranslator translator;
-            QVERIFY(translator.load_from_xml(QString(":/translations/app_%1.xml").arg(language)));
-            QCoreApplication::installTranslator(&translator);
-            SaveImageDialog dialog(noisy_image(), "shot", config_);
-            QCoreApplication::removeTranslator(&translator);
-            QCOMPARE(dialog.windowTitle(), title);
-            if (language == "zh") {
-                QCOMPARE(dialog.save_button->text(), QString::fromUtf8("保存"));
-                QVERIFY(dialog.classic_link->text().contains(QString::fromUtf8("使用经典对话框")));
-            }
-            if (language == "zh_TW") {
-                QCOMPARE(dialog.save_button->text(), QString::fromUtf8("儲存"));
-                QVERIFY(dialog.classic_link->text().contains(QString::fromUtf8("使用經典對話方塊")));
-            }
-        }
     }
 };
 

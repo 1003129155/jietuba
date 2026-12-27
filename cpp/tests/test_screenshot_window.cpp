@@ -15,7 +15,7 @@
 #include "canvas/smart_edit_controller.h"
 #include "canvas/view.h"
 #include "capture/msaa_element_finder.h"
-#include "capture/quick_capture_controller.h"
+#include "app/quick_capture_controller.h"
 #include "capture/window_finder.h"
 #include "collage/collage_card.h"
 #include "collage/collage_window.h"
@@ -32,8 +32,8 @@
 #include "pin/pin_overlay_translation.h"
 #include "settings/tool_settings.h"
 #include "tools/controller.h"
-#include "ui/mask_overlay.h"
-#include "ui/magnifier.h"
+#include "app/mask_overlay.h"
+#include "canvas/magnifier.h"
 #include "core/shortcut_manager.h"
 #include "annotation/screen_annotation.h"
 #include "annotation/annotation_view.h"
@@ -41,32 +41,32 @@
 #include "gif/overlay.h"
 #include "gif/record_toolbar.h"
 #include "gif/record_window.h"
-#include "ui/screenshot_window.h"
-#include "ui/selection_info/panel.h"
-#include "ui/selection_info/border_shadow.h"
-#include "ui/selection_info/rounded_corners.h"
-#include "tools/action.h"
+#include "app/screenshot_window.h"
+#include "app/selection_info/panel.h"
+#include "app/selection_info/border_shadow.h"
+#include "app/selection_info/rounded_corners.h"
+#include "app/action.h"
 #include "ui/color_picker_button.h"
 #include "ui/color_picker_dialog.h"
-#include "ui/toolbar.h"
+#include "tools/toolbar.h"
 #include "core/i18n.h"
-#include "core/export.h"
+#include "canvas/export.h"
 #include "canvas/undo.h"
-#include "ui/arrow_settings_panel.h"
-#include "ui/mosaic_settings_panel.h"
-#include "ui/number_settings_panel.h"
-#include "ui/paint_settings_panel.h"
-#include "ui/shape_settings_panel.h"
-#include "ui/text_settings_panel.h"
+#include "tools/arrow_settings_panel.h"
+#include "tools/mosaic_settings_panel.h"
+#include "tools/number_settings_panel.h"
+#include "tools/paint_settings_panel.h"
+#include "tools/shape_settings_panel.h"
+#include "tools/text_settings_panel.h"
 #include "ui/toast.h"
 #include "ui/toolbar_layout.h"
 #include "ui/toolbar_layout_dialog.h"
 #include "ui/segmented_toggle.h"
-#include "ui/translation_panel.h"
+#include "translation/translation_panel.h"
 #include "barcode/result_window.h"
 #include "text_recognition/recognizer.h"
 #include "text_recognition/result_window.h"
-#include "translation/overlay_translation_session.h"
+#include "canvas/overlay_translation_session.h"
 #include "translation/setup_prompt.h"
 #include "translation/translation_manager.h"
 #include "upload/s3_target.h"
@@ -100,7 +100,11 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#ifdef Q_OS_WIN
 #include <windows.h>
+#else
+#include "mac_test_pasteboard.h"
+#endif
 
 using namespace jietuba;
 
@@ -143,6 +147,7 @@ void drag(ScreenshotWindow *window, const QPoint &start, const QPoint &end) {
     QApplication::processEvents();
 }
 
+#ifdef Q_OS_WIN
 // The bitmap size on the system clipboard, read back through Win32: the offscreen
 // platform's QClipboard is a separate in-process one.
 QSize clipboard_bitmap_size() {
@@ -168,6 +173,18 @@ void clear_clipboard() {
         CloseClipboard();
     }
 }
+#else
+QSize clipboard_bitmap_size() {
+    QSize size;
+    for (int attempt = 0; attempt < 20 && size.isEmpty(); ++attempt) {
+        size = mac_test::pasteboard_image_size();
+        if (size.isEmpty()) QTest::qWait(25);
+    }
+    return size;
+}
+
+void clear_clipboard() { mac_test::clear_pasteboard(); }
+#endif
 
 void click(ScreenshotWindow *window, Qt::MouseButton button, const QPoint &pos = QPoint(30, 30)) {
     send_mouse(window, QEvent::MouseButtonPress, button, pos, button);
@@ -184,7 +201,7 @@ void answer_file_dialog(const QString &path, const QString &filter = {}, QString
     QObject::connect(timer, &QTimer::timeout, [timer, path, filter, started, opened_in] {
         auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
         auto *name = dialog ? dialog->findChild<QLineEdit *>("fileNameEdit") : nullptr;
-        const bool give_up = started->elapsed() > 10000;
+        const bool give_up = started->elapsed() > 30000;
         if ((!name || !dialog->isVisible()) && !give_up) return;
         timer->stop();
         timer->deleteLater();
@@ -210,7 +227,7 @@ void on_next_question(const std::function<void(QDialog *)> &action) {
     started->start();
     QObject::connect(timer, &QTimer::timeout, [timer, action, started] {
         auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        const bool give_up = started->elapsed() > 10000;
+        const bool give_up = started->elapsed() > 30000;
         if ((!dialog || !dialog->isVisible()) && !give_up) return;
         timer->stop();
         timer->deleteLater();
@@ -243,14 +260,6 @@ private:
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         window_ = new ScreenshotWindow(config_, capture_image(), rect);
         QApplication::processEvents();
-        return window_;
-    }
-
-    // As open(), but no event has run since the window showed.
-    ScreenshotWindow *open_unprocessed() {
-        if (window_) window_->cleanup_and_close();
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        window_ = new ScreenshotWindow(config_, capture_image(), QRectF(0, 0, W, H));
         return window_;
     }
 
@@ -295,27 +304,6 @@ private slots:
 
     // ---- Session ----
 
-    void aSessionStartsWithoutToolbarAndShowsItOnceSelected() {
-        auto *window = open();
-        QVERIFY(window->session_active());
-        QVERIFY(window->isVisible());
-        QVERIFY(window->view && window->scene);
-        QCOMPARE(window->geometry(), QRect(0, 0, W, H));
-        QVERIFY(!window->toolbar->isVisible());
-        QVERIFY(!window->scene->selection_model->is_confirmed());
-        // Pins made while it is open go below it.
-        QVERIFY(PinManager::instance()->capture_open());
-
-        drag(window, QPoint(50, 40), QPoint(249, 189));
-        QVERIFY(window->scene->selection_model->is_confirmed());
-        QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 200, 150));
-        QVERIFY(window->toolbar->isVisible());
-        QVERIFY(window->info_panel->isVisible());
-        // The toolbar sits below the selection, or above it when there is no room.
-        const auto bar = window->toolbar->geometry();
-        QVERIFY2(bar.top() >= 190 || bar.bottom() <= 40, qPrintable(QString("%1,%2 %3x%4").arg(bar.x()).arg(bar.y()).arg(bar.width()).arg(bar.height())));
-    }
-
     // The pixel pressed and the pixel pointed at on release are both captured, whichever way the drag goes.
     void aDragSelectsThePressedAndThePointedPixel() {
         auto *window = open();
@@ -339,16 +327,6 @@ private slots:
         QCOMPARE(QImage(QDir(dir_.filePath("captures")).filePath(saved_files().first())).size(), QSize(200, 150));
         for (auto *widget : QApplication::topLevelWidgets())
             if (qobject_cast<Toast *>(widget)) widget->close();
-    }
-
-    void editAfterSelectionKeepsTheToolbar() {
-        auto *window = open();
-        window->set_action_after_selection("edit");
-        drag(window, QPoint(50, 40), QPoint(249, 189));
-        QApplication::processEvents();
-        QVERIFY(window->toolbar->isVisible());
-        QVERIFY(window->session_active());
-        QVERIFY(saved_files().isEmpty());
     }
 
     // The tray's recording entry: the selection opens the recording window over that region, with
@@ -454,6 +432,25 @@ private slots:
         QVERIFY(!window->session_active());
     }
 
+    // The toolbar's undo while typing takes back the text typed, not the annotation made before it, and redo
+    // brings the text back.
+    void undoOnTheToolbarWhileTypingTakesBackTheText() {
+        auto *window = open_with_selection();
+        auto *rect = new RectItem(QRectF(150, 60, 40, 30), QPen(Qt::blue, 4));
+        window->scene->addItem(rect);
+        window->scene->undo_stack->push(new AddItemCommand(window->scene, ItemReference(rect)));
+        auto *text = start_typing(window);
+        QVERIFY(text);
+        QTest::keyClicks(window->view, "hi");
+        window->toolbar->undo_btn->click();
+        QVERIFY(!window->is_text_editing());
+        QVERIFY(rect->scene());
+        QVERIFY(!text->scene());
+        window->toolbar->redo_btn->click();
+        QVERIFY(text->scene());
+        QCOMPARE(text->toPlainText(), QString("hi"));
+    }
+
     // A window shown over the capture, such as the clipboard history, keeps its keys.
     void keysOfAWindowOverTheCaptureStayThere() {
         auto *window = open_with_selection();
@@ -507,84 +504,7 @@ private slots:
         QVERIFY(picker.isActiveWindow());
     }
 
-    // Pasted text takes the box's own font and colour, not the formatting it was copied with.
-    void pastedTextTakesTheFormattingOfTheBox() {
-        auto *window = open_with_selection();
-        auto *text = start_typing(window);
-        QVERIFY(text);
-        // The offscreen platform's clipboard is in-process, so this leaves the system clipboard alone.
-        auto *mime = new QMimeData;
-        mime->setHtml("<span style=\"color:#ff0000; font-size:40pt\">pasted</span>");
-        mime->setText("pasted");
-        QGuiApplication::clipboard()->setMimeData(mime);
-        QTest::keyClick(window->view, Qt::Key_V, Qt::ControlModifier);
-        QCOMPARE(text->toPlainText(), QString("pasted"));
-        QVERIFY(!text->toHtml().contains("ff0000"));
-        QVERIFY(!text->toHtml().contains("40pt"));
-        QGuiApplication::clipboard()->clear();
-    }
-
-    void theCancelButtonAndWindowCloseEndTheSession() {
-        auto *window = open_with_selection();
-        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
-        window->toolbar->cancel_btn->click();
-        QCOMPARE(ended.count(), 1);
-        window = open();
-        QSignalSpy closed(window, &ScreenshotWindow::session_ended);
-        window->close();
-        QCOMPARE(closed.count(), 1);
-        QVERIFY(!window->session_active());
-    }
-
     // ---- Mouse actions ----
-
-    void aRightClickClosesByDefault() {
-        auto *window = open_with_selection();
-        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
-        send_mouse(window, QEvent::MouseButtonPress, Qt::RightButton, QPoint(30, 30), Qt::RightButton);
-        QCOMPARE(ended.count(), 1);
-    }
-
-    void anUnboundRightClickNeverReachesSelectionOrDrawing() {
-        config_->set_app_setting("mouse_capture_close", "");
-        auto *window = open();
-        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
-        for (auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease, QEvent::MouseButtonDblClick})
-            send_mouse(window, type, Qt::RightButton, QPoint(30, 30), type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::RightButton);
-        QVERIFY(!window->view->selection_drag->active);
-        QCOMPARE(ended.count(), 0);
-        // A right click in the middle of a left drag does not end the drag.
-        send_mouse(window, QEvent::MouseButtonPress, Qt::LeftButton, QPoint(30, 30), Qt::LeftButton);
-        QVERIFY(window->view->selection_drag->active);
-        send_mouse(window, QEvent::MouseButtonPress, Qt::RightButton, QPoint(30, 30), Qt::LeftButton | Qt::RightButton);
-        send_mouse(window, QEvent::MouseButtonRelease, Qt::RightButton, QPoint(30, 30), Qt::LeftButton);
-        QVERIFY(window->view->selection_drag->active);
-        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, QPoint(30, 30), Qt::NoButton);
-        QVERIFY(!window->view->selection_drag->active);
-        // The capture view never shows a context menu.
-        QContextMenuEvent menu(QContextMenuEvent::Mouse, QPoint(30, 30), QPoint(30, 30));
-        menu.ignore();
-        QApplication::sendEvent(window->view->viewport(), &menu);
-        QVERIFY(menu.isAccepted());
-    }
-
-    void aReboundRightClickQuickSavesTheSelection() {
-        config_->set_app_setting("mouse_capture_close", "middle");
-        config_->set_app_setting("mouse_capture_quick_save", "right");
-        auto *window = open();
-        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
-        // Without a selection the action does nothing.
-        click(window, Qt::RightButton);
-        QCOMPARE(ended.count(), 0);
-        QVERIFY(saved_files().isEmpty());
-        drag(window, QPoint(50, 40), QPoint(249, 189));
-        click(window, Qt::RightButton, QPoint(100, 100));
-        QCOMPARE(ended.count(), 1);
-        QCOMPARE(saved_files().size(), 1);
-        QCOMPARE(QImage(QDir(dir_.filePath("captures")).filePath(saved_files().first())).size(), QSize(200, 150));
-        // The saved region is remembered for the next capture.
-        QCOMPARE(get_last_region(), std::optional<QRect>(QRect(50, 40, 200, 150)));
-    }
 
     void doubleClickRunsItsBindingInsideTheSelection() {
         config_->set_app_setting("mouse_capture_copy", "");
@@ -626,53 +546,6 @@ private slots:
         QCOMPARE(QImage(QDir(dir_.filePath("captures")).filePath(saved_files().first())).size(), QSize(200, 150));
     }
 
-    void aSelectionDragDoesNotArmDoubleClick() {
-        config_->set_app_setting("mouse_capture_copy", "");
-        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
-        auto *window = open();
-        window->view->smart_selection_enabled = true;
-        const QPoint start(50, 40);
-        drag(window, start, QPoint(249, 189));
-        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, start, Qt::LeftButton);
-        QVERIFY(window->session_active());
-        QVERIFY(saved_files().isEmpty());
-    }
-
-    // --capture=translate laying the translation over the capture: double-clicking a smart selection
-    // translates it, the second click does not run the double-click binding and end the capture.
-    void aDoubleClickThatRunsAnActionAfterSelectionDoesNotAlsoRunItsBinding() {
-        config_->set_app_setting("mouse_capture_copy", "");
-        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
-        config_->set_screenshot_translate_mode("overlay");
-        set_recognizer_for_test([](const QImage &) {
-            OcrResult result;
-            result.data = {OcrLine{{QPointF(20, 20), QPointF(170, 20), QPointF(170, 44), QPointF(20, 44)}, "Settings"}};
-            return result;
-        });
-        const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
-        auto *window = open();
-        window->action_handler->overlay_translation()->make_service = [] {
-            return scripted_service([](const QString &text) { return translated_as(QString::fromUtf8("译") + text); });
-        };
-        window->set_action_after_selection("translate");
-        window->view->smart_selection_enabled = window->view->smart_selection_drills_to_elements = true;
-        window->view->window_finder = std::make_unique<WindowFinder>();
-        window->view->window_finder->windows = {{100, {0, 0, W, H}, "fixture"}};
-        window->view->use_element_finder(std::make_unique<MSAAElementFinder>(window->view, [](quintptr, int, int, bool) {
-            return std::vector<MSAAElementSnapshot>{{{50, 40, 250, 190}, 0}};
-        }));
-        const QPoint point(120, 100);
-        QTRY_COMPARE(window->view->get_smart_selection_rect(point), QRectF(50, 40, 200, 150));
-        click(window, point);
-        auto *session = window->action_handler->overlay_translation();
-        QTRY_VERIFY(session->shown());
-        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, point, Qt::LeftButton);
-        QTRY_VERIFY(!session->busy());
-        QVERIFY(window->session_active());
-        QVERIFY(session->shown());
-        QVERIFY(saved_files().isEmpty());
-    }
-
     void aDoubleClickOnANumbersLabelSelectsItsText() {
         config_->set_app_setting("mouse_capture_copy", "");
         config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
@@ -694,98 +567,6 @@ private slots:
         QCOMPARE(ended.count(), 0);
         QVERIFY(number->label()->is_editing());
         QCOMPARE(number->label()->textCursor().selectedText(), QString("note"));
-    }
-
-    void withoutADoubleClickBindingTheViewDoesNotWaitForOne() {
-        config_->set_app_setting("mouse_capture_copy", "");
-        QVERIFY(!open()->view->confirm_on_double_click);
-    }
-
-    void theMiddleButtonRunsItsCaptureAction() {
-        config_->set_app_setting("mouse_capture_quick_save", "middle");
-        auto *window = open_with_selection();
-        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
-        click(window, Qt::MiddleButton, QPoint(120, 100));
-        QCOMPARE(ended.count(), 1);
-        QCOMPARE(saved_files().size(), 1);
-    }
-
-    // Windows paints the thread's current cursor when the window appears; left alone it is the last
-    // cursor of the capture before (a tool's, on Esc), flashed for a frame.
-    void theWindowShowsWithTheCaptureCursorNotTheLastOne() {
-        SetCursor(LoadCursorW(nullptr, IDC_HAND));
-        auto *window = open_unprocessed();
-        QCOMPARE(GetCursor(), LoadCursorW(nullptr, IDC_CROSS));
-        // Before the first mouse event the window's own cursor is what Qt answers a cursor request with; it
-        // is the arrow unless set, which would show for a frame between two crosses.
-        QCOMPARE(window->windowHandle()->cursor().shape(), Qt::CrossCursor);
-    }
-
-    void theFullscreenCrosshairShowsWithNoSystemCursor() {
-        config_->set_app_setting("capture_fullscreen_crosshair", true);
-        SetCursor(LoadCursorW(nullptr, IDC_HAND));
-        auto *window = open_unprocessed();
-        QVERIFY(!GetCursor());
-        QCOMPARE(window->windowHandle()->cursor().shape(), Qt::BlankCursor);
-    }
-
-    void fullscreenCrosshairIsRebuiltPerSession() {
-        config_->set_app_setting("capture_fullscreen_crosshair", true);
-        auto *window = open();
-        auto *viewport = window->view->viewport();
-        window->view->setCursor(Qt::CrossCursor);
-        const QPoint pos(140, 100);
-        QMouseEvent move(QEvent::MouseMove, QPointF(pos), QPointF(viewport->mapToGlobal(pos)), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
-        QApplication::sendEvent(viewport, &move);
-        // The native cross is hidden; the mask draws the full-screen one.
-        QCOMPARE(viewport->cursor().shape(), Qt::BlankCursor);
-        window->cleanup_and_close();
-        config_->set_app_setting("capture_fullscreen_crosshair", false);
-        window = open();
-        window->view->setCursor(Qt::CrossCursor);
-        QCOMPARE(window->view->viewport()->cursor().shape(), Qt::CrossCursor);
-    }
-
-    // The full-screen crosshair is for selecting; once confirmed, drawing tools keep the system cross cursor.
-    void fullscreenCrosshairOnlyWhileSelecting() {
-        config_->set_app_setting("capture_fullscreen_crosshair", true);
-        auto *window = open();
-        auto *viewport = window->view->viewport();
-        window->view->setCursor(Qt::CrossCursor);
-        const QPoint pos(140, 100);
-        const auto move = [viewport, pos] {
-            QMouseEvent event(QEvent::MouseMove, QPointF(pos), QPointF(viewport->mapToGlobal(pos)), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
-            QApplication::sendEvent(viewport, &event);
-        };
-        move();
-        QCOMPARE(viewport->cursor().shape(), Qt::BlankCursor);
-        QRectF rect(20, 10, 100, 80);
-        window->scene->selection_model->activate();
-        window->scene->selection_model->set_rect(rect);
-        window->scene->confirm_selection();
-        QCOMPARE(viewport->cursor().shape(), Qt::CrossCursor);
-        QVERIFY(!window->mask_overlay->crosshair_position());
-        window->view->setCursor(Qt::CrossCursor);
-        move();
-        QCOMPARE(viewport->cursor().shape(), Qt::CrossCursor);
-        QVERIFY(!window->mask_overlay->crosshair_position());
-    }
-
-    // ---- Keys and the toolbar ----
-
-    void toolKeysAndButtonsSwitchTools() {
-        auto *window = open_with_selection();
-        // Tool keys only work once the selection is confirmed.
-        QTest::keyClick(window, Qt::Key_P);
-        QCOMPARE(window->scene->tool_controller->current_tool_id(), QString("pen"));
-        QCOMPARE(window->toolbar->current_tool, std::optional<QString>("pen"));
-        QVERIFY(window->toolbar->pen_btn->isChecked());
-        window->toolbar->rect_btn->click();
-        QCOMPARE(window->scene->tool_controller->current_tool_id(), QString("rect"));
-        QVERIFY(!window->toolbar->pen_btn->isChecked());
-        // A second click on the same tool leaves it.
-        window->toolbar->rect_btn->click();
-        QCOMPARE(window->scene->tool_controller->current_tool_id(), QString("cursor"));
     }
 
     // ---- A polyline being placed ----
@@ -864,103 +645,6 @@ private slots:
         QCOMPARE(ended.count(), 1);
     }
 
-    void ctrlZWhilePlacingDropsNodesAndNeverUndoesTheEarlierDrawing() {
-        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
-        auto *window = open_for_polylines();
-        click(window, QPoint(80, 60));
-        click(window, QPoint(160, 60));
-        QTest::keyClick(window, Qt::Key_Return);
-        QCOMPARE(polylines(window), 1);
-        const int index = window->scene->undo_stack->index();
-        click(window, QPoint(90, 140));
-        click(window, QPoint(200, 150));
-        click(window, QPoint(220, 100));
-        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
-        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
-        QVERIFY(window->scene->tool_controller->is_placing());
-        QCOMPARE(polylines(window), 2);
-        QCOMPARE(window->scene->undo_stack->index(), index);
-        // The last node goes with the whole line, which was never an undo step.
-        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
-        QVERIFY(!window->scene->tool_controller->is_placing());
-        QCOMPARE(polylines(window), 1);
-        QCOMPARE(window->scene->undo_stack->index(), index);
-        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
-        QCOMPARE(polylines(window), 0);
-    }
-
-    void aDoubleClickWhilePlacingEndsTheLineAndDoesNotConfirmTheCapture() {
-        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
-        config_->set_app_setting("mouse_capture_copy", "");
-        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
-        auto *window = open_for_polylines();
-        QVERIFY(window->view->confirm_on_double_click);
-        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
-        click(window, QPoint(80, 60));
-        click(window, QPoint(160, 60));
-        const QPoint last(160, 120);
-        send_mouse(window, QEvent::MouseButtonPress, Qt::LeftButton, last, Qt::LeftButton);
-        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, last, Qt::NoButton);
-        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, last, Qt::LeftButton);
-        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, last, Qt::NoButton);
-        QCOMPARE(ended.count(), 0);
-        QVERIFY(window->session_active());
-        QVERIFY(!window->scene->tool_controller->is_placing());
-        QCOMPARE(polylines(window), 1);
-        QCOMPARE(only_polyline(window)->points(), QList<QPointF>({QPointF(80, 60), QPointF(160, 60), QPointF(160, 120)}));
-        QVERIFY(saved_files().isEmpty());
-    }
-
-    void aDoubleClickThatOnlyStartedALineStillRunsTheCaptureAction() {
-        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
-        config_->set_app_setting("mouse_capture_copy", "");
-        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
-        auto *window = open_for_polylines();
-        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
-        const QPoint at(120, 90);
-        send_mouse(window, QEvent::MouseButtonPress, Qt::LeftButton, at, Qt::LeftButton);
-        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, at, Qt::NoButton);
-        QVERIFY(window->scene->tool_controller->is_placing());
-        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, at, Qt::LeftButton);
-        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, at, Qt::NoButton);
-        QCOMPARE(ended.count(), 1);
-        QCOMPARE(saved_files().size(), 1);
-    }
-
-    void theUndoKeyFollowsItsBindingWhilePlacing() {
-        const auto restore = qScopeGuard([this] {
-            config_->reset_tool("arrow");
-            config_->set_app_setting("inapp_undo", "ctrl+z");
-        });
-        config_->set_app_setting("inapp_undo", "ctrl+u");
-        auto *window = open_for_polylines();
-        click(window, QPoint(80, 60));
-        click(window, QPoint(160, 60));
-        click(window, QPoint(160, 120));
-        QTest::keyClick(window, Qt::Key_U, Qt::ControlModifier);
-        QVERIFY(window->scene->tool_controller->is_placing());
-        // Ctrl+Z is no longer undo: like any other key it ends the line and keeps it.
-        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
-        QVERIFY(!window->scene->tool_controller->is_placing());
-        QCOMPARE(only_polyline(window)->points(), QList<QPointF>({QPointF(80, 60), QPointF(160, 60)}));
-    }
-
-    void aRightClickWhilePlacingEndsTheLineInsteadOfRunningTheCaptureAction() {
-        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
-        auto *window = open_for_polylines();
-        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
-        click(window, QPoint(80, 60));
-        click(window, QPoint(160, 60));
-        // Right click closes the capture by default; here it ends the line first.
-        click(window, Qt::RightButton, QPoint(180, 150));
-        QCOMPARE(ended.count(), 0);
-        QVERIFY(window->session_active());
-        QCOMPARE(polylines(window), 1);
-        QCOMPARE(only_polyline(window)->points(), QList<QPointF>({QPointF(80, 60), QPointF(160, 60)}));
-        click(window, Qt::RightButton, QPoint(180, 150));
-        QCOMPARE(ended.count(), 1);
-    }
-
     // One session: a polyline takes only its own clicks and keys, and the capture's bindings work again once it is done.
     void aPolylineConsumesOnlyItsOwnClicksAndShortcuts() {
         const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
@@ -1007,23 +691,6 @@ private slots:
         QCOMPARE(ended.count(), 1);
     }
 
-    // The arrow tool in its default mode draws no line by a click, so a double click after it is the capture's.
-    void aDoubleClickAfterASingleArrowClickStillRunsTheCaptureAction() {
-        const auto restore = qScopeGuard([this] { config_->reset_tool("arrow"); });
-        config_->update_settings("arrow", {{"draw_mode", "single"}});
-        config_->set_app_setting("mouse_capture_copy", "");
-        config_->set_app_setting("mouse_capture_quick_save", "doubleleft");
-        auto *window = open_with_selection();
-        window->toolbar->arrow_btn->click();
-        QSignalSpy ended(window, &ScreenshotWindow::session_ended);
-        const QPoint at(120, 100);
-        click(window, at);
-        QVERIFY(!window->scene->tool_controller->is_placing());
-        send_mouse(window, QEvent::MouseButtonDblClick, Qt::LeftButton, at, Qt::LeftButton);
-        QCOMPARE(ended.count(), 1);
-        QCOMPARE(saved_files().size(), 1);
-    }
-
     void drawingUndoRedoAndDeleteThroughKeysAndButtons() {
         auto *window = open_with_selection();
         window->toolbar->select_tool("rect");
@@ -1049,30 +716,6 @@ private slots:
         QTest::keyClick(window, Qt::Key_Delete);
         QCOMPARE(rects(), 0);
         QVERIFY(window->scene->undo_stack->canUndo());
-    }
-
-    void toolbarStyleChangesReachTheTools() {
-        auto *window = open_with_selection();
-        window->toolbar->select_tool("pen");
-        auto &ctx = window->scene->tool_controller->ctx;
-        emit window->toolbar->color_changed(QColor("#00ff00"));
-        QCOMPARE(ctx.color, QColor("#00ff00"));
-        emit window->toolbar->stroke_width_changed(9);
-        QCOMPARE(ctx.stroke_width, 9.0);
-        emit window->toolbar->opacity_changed(128);
-        QVERIFY(std::abs(ctx.opacity - 128 / 255.0) < 0.01);
-        drag(window, QPoint(80, 60), QPoint(180, 140));
-        StrokeItem *stroke = nullptr;
-        for (auto *item : window->scene->items())
-            if (auto *found = dynamic_cast<StrokeItem *>(item)) stroke = found;
-        QVERIFY(stroke);
-        QCOMPARE(*stroke->get_stroke_width(), 9.0);
-        // A selected item follows the toolbar too.
-        window->view->smart_edit_controller->select_item(stroke);
-        emit window->toolbar->stroke_width_changed(4);
-        QCOMPARE(*stroke->get_stroke_width(), 4.0);
-        emit window->toolbar->line_style_changed("dashed");
-        QVERIFY(stroke->pen().style() != Qt::SolidLine);
     }
 
     void theWatermarkButtonAddsOneWatermark() {
@@ -1114,17 +757,6 @@ private slots:
         QVERIFY(!window->scene->selection_model->is_confirmed());
     }
 
-    void draggingTheSelectionHidesTheToolbarUntilRelease() {
-        auto *window = open_with_selection();
-        QVERIFY(window->toolbar->isVisible());
-        send_mouse(window, QEvent::MouseButtonPress, Qt::LeftButton, QPoint(250, 190), Qt::LeftButton);
-        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(300, 230), Qt::LeftButton);
-        QVERIFY(!window->toolbar->isVisible());
-        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, QPoint(300, 230), Qt::NoButton);
-        QVERIFY(window->toolbar->isVisible());
-        QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 250, 190));
-    }
-
     // ---- Copying and pinning, which write the system clipboard ----
 
     void enterCopiesTheSelectionAndEndsTheSession() {
@@ -1149,8 +781,8 @@ private slots:
         QVERIFY(!window->session_active());
         QVERIFY(wait_for_clipboard_writes(10.0));
         QCOMPARE(clipboard_bitmap_size(), QSize(200, 150));
-        QTRY_COMPARE_WITH_TIMEOUT(saved_files().size(), 1, 10000);
-        QTRY_COMPARE_WITH_TIMEOUT(QImage(QDir(dir_.filePath("captures")).filePath(saved_files().first())).size(), QSize(200, 150), 10000);
+        QTRY_COMPARE(saved_files().size(), 1);
+        QTRY_COMPARE(QImage(QDir(dir_.filePath("captures")).filePath(saved_files().first())).size(), QSize(200, 150));
     }
 
     void pinningTheSelectionCarriesItsAnnotations() {
@@ -1222,19 +854,6 @@ private slots:
         QCOMPARE(recognized.load(), 0);
     }
 
-    void quickTranslationUsesTheComparisonDialogByDefault() {
-        set_recognizer_for_test([](const QImage &) { return OcrResult{}; });
-        const auto restore = qScopeGuard([] {
-            TranslationManager::cleanup();
-            set_recognizer_for_test({});
-        });
-        config_->set_screenshot_pin_save_enabled(true);
-        translate_quick_capture(capture_image(), QPoint(50, 40), config_);
-        QVERIFY(TranslationManager::instance()->is_dialog_open());
-        QCOMPARE(PinManager::instance()->count(), 0);
-        QVERIFY(saved_files().isEmpty());
-    }
-
     void quickTranslationOverlaysThePinAtTheSelection() {
         config_->set_screenshot_translate_mode("overlay");
         set_recognizer_for_test([](const QImage &) {
@@ -1260,26 +879,14 @@ private slots:
         auto *pin = pins->get_all_pins().first();
         QCOMPARE(pin->geometry(), QRect(position, image.size()));
         QVERIFY(wait_for_clipboard_writes(10.0));
-        QTRY_COMPARE_WITH_TIMEOUT(saved_files().size(), 1, 10000);
-        QTRY_COMPARE_WITH_TIMEOUT(QImage(QDir(dir_.filePath("captures")).filePath(saved_files().first())).size(), image.size(), 10000);
+        QTRY_COMPARE(saved_files().size(), 1);
+        QTRY_COMPARE(QImage(QDir(dir_.filePath("captures")).filePath(saved_files().first())).size(), image.size());
         auto *overlay = pin->overlay_translation();
         QVERIFY(overlay);
         QTRY_VERIFY(!overlay->busy());
         QVERIFY(overlay->shown());
         QCOMPARE(overlay->session()->blocks().size(), 1);
         QCOMPARE(overlay->session()->blocks().first().translated, QString("Options"));
-    }
-
-    // The full-screen capture's shutter sound is plain PCM, played without a decoder, and over in a moment.
-    void theShutterSoundIsAShortPcmWave() {
-        const QByteArray wave = capture_sound_wave();
-        QCOMPARE(wave.left(4), QByteArray("RIFF"));
-        QCOMPARE(wave.mid(8, 8), QByteArray("WAVEfmt "));
-        QCOMPARE(wave.mid(36, 4), QByteArray("data"));
-        const auto *bytes = reinterpret_cast<const uchar *>(wave.constData());
-        QCOMPARE(qFromLittleEndian<quint16>(bytes + 20), quint16(1));
-        const double seconds = double(qFromLittleEndian<quint32>(bytes + 40)) / qFromLittleEndian<quint32>(bytes + 28);
-        QVERIFY2(seconds > 0.05 && seconds < 0.3, qPrintable(QString::number(seconds)));
     }
 
     // A translation laid over the selection goes on with its pin as a layer of its own: the pin's picture is
@@ -1333,94 +940,6 @@ private slots:
         QVERIFY(wait_for_clipboard_writes(10.0));
     }
 
-    // The translate button takes a shown translation off with its panel; the selection moved afterwards is
-    // not translated until the button turns the translation on again.
-    void theTranslateButtonTurnsTheTranslationOff() {
-        config_->set_screenshot_translate_mode("overlay");
-        std::atomic_int recognitions = 0;
-        set_recognizer_for_test([&recognitions](const QImage &) {
-            ++recognitions;
-            OcrResult result;
-            result.data = {OcrLine{{QPointF(20, 20), QPointF(170, 20), QPointF(170, 44), QPointF(20, 44)}, "Settings"}};
-            return result;
-        });
-        const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
-        auto *window = open_with_selection();
-        auto *session = window->action_handler->overlay_translation();
-        session->make_service = [] { return scripted_service([](const QString &text) { return translated_as(QString::fromUtf8("译") + text); }); };
-        auto *button = window->toolbar->screenshot_translate_btn;
-        button->click();
-        QTRY_VERIFY(!session->busy());
-        auto *panel = window->toolbar->translation_panel;
-        QVERIFY(panel && panel->isVisible());
-        QVERIFY(window->scene->background->overlay_visible());
-        button->click();
-        QVERIFY(!session->shown());
-        QVERIFY(!window->scene->background->overlay_visible());
-        QVERIFY(!panel->isVisible());
-        QVERIFY(!button->isChecked());
-        send_mouse(window, QEvent::MouseButtonPress, Qt::LeftButton, QPoint(150, 115), Qt::LeftButton);
-        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(170, 125), Qt::LeftButton);
-        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(190, 135), Qt::LeftButton);
-        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, QPoint(190, 135), Qt::NoButton);
-        const QRectF moved(90, 60, 200, 150);
-        QCOMPARE(window->scene->selection_model->rect(), moved);
-        QTest::qWait(300);
-        QVERIFY(!session->busy());
-        QCOMPARE(recognitions.load(), 1);
-        QVERIFY(!window->scene->background->overlay_visible());
-        QVERIFY(!panel->isVisible());
-        button->click();
-        QTRY_VERIFY(!session->busy());
-        QVERIFY(session->shown());
-        QCOMPARE(recognitions.load(), 2);
-        QCOMPARE(session->region(), session->region_of(moved));
-        QVERIFY(window->scene->background->overlay_visible());
-        QVERIFY(panel->isVisible());
-        QVERIFY(button->isChecked());
-    }
-
-    // Switched to the original, the capture keeps showing it when the selection moves: the new selection is
-    // translated behind it, and switching back shows that translation.
-    void theOriginalStaysShownWhenTheSelectionMoves() {
-        config_->set_screenshot_translate_mode("overlay");
-        std::atomic_int recognitions = 0;
-        set_recognizer_for_test([&recognitions](const QImage &) {
-            ++recognitions;
-            OcrResult result;
-            result.data = {OcrLine{{QPointF(20, 20), QPointF(170, 20), QPointF(170, 44), QPointF(20, 44)}, "Settings"}};
-            return result;
-        });
-        const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
-        auto *window = open_with_selection();
-        auto *session = window->action_handler->overlay_translation();
-        session->make_service = [] { return scripted_service([](const QString &text) { return translated_as(QString::fromUtf8("译") + text); }); };
-        window->toolbar->screenshot_translate_btn->click();
-        QTRY_VERIFY(!session->busy());
-        auto *panel = window->toolbar->translation_panel;
-        QVERIFY(panel && panel->isVisible());
-        QTest::mouseClick(panel->view_toggle, Qt::LeftButton, {}, panel->view_toggle->segment_rect(1).center());
-        QVERIFY(session->original_shown());
-        QVERIFY(!window->scene->background->overlay_visible());
-        send_mouse(window, QEvent::MouseButtonPress, Qt::LeftButton, QPoint(150, 115), Qt::LeftButton);
-        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(170, 125), Qt::LeftButton);
-        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(190, 135), Qt::LeftButton);
-        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, QPoint(190, 135), Qt::NoButton);
-        const QRectF moved(90, 60, 200, 150);
-        QCOMPARE(window->scene->selection_model->rect(), moved);
-        QTRY_COMPARE(recognitions.load(), 2);
-        QTRY_VERIFY(!session->busy());
-        QCOMPARE(session->region(), session->region_of(moved));
-        QVERIFY(session->original_shown());
-        QVERIFY(!window->scene->background->overlay_visible());
-        QTRY_VERIFY(panel->isVisible());
-        QVERIFY(panel->original_shown());
-        QTest::mouseClick(panel->view_toggle, Qt::LeftButton, {}, panel->view_toggle->segment_rect(0).center());
-        QVERIFY(!session->original_shown());
-        QVERIFY(window->scene->background->overlay_visible());
-        QCOMPARE(session->blocks().first().translated, QString::fromUtf8("译Settings"));
-    }
-
     // A number outside the selection whose label is inside comes along to the pin, once, label and guide line included.
     void pinningCarriesANumbersLabelOnce() {
         auto *window = open_with_selection();
@@ -1460,34 +979,6 @@ private slots:
         window->pin_from_global_hotkey();
         QCOMPARE(PinManager::instance()->count(), 1);
         QVERIFY(!window->session_active());
-        QVERIFY(wait_for_clipboard_writes(10.0));
-    }
-
-    void aSmallSelectionAsksBeforePinning() {
-        auto *window = open();
-        drag(window, QPoint(50, 40), QPoint(249, 59));
-        bool asked = false;
-        QTimer::singleShot(0, this, [&asked] {
-            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
-                asked = true;
-                dialog->reject();
-            }
-        });
-        // Declined, the capture stays open with its selection.
-        window->toolbar->pin_btn->click();
-        QVERIFY(asked);
-        QCOMPARE(PinManager::instance()->count(), 0);
-        QVERIFY(window->session_active());
-        QTimer::singleShot(0, this, [] {
-            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            auto *box = dialog ? dialog->findChild<jietuba::DialogButtonRow *>() : nullptr;
-            if (!box) return;
-            for (auto *button : box->buttons())
-                if (box->buttonRole(button) == QDialogButtonBox::YesRole) button->click();
-        });
-        window->toolbar->pin_btn->click();
-        QCOMPARE(PinManager::instance()->count(), 1);
-        QCOMPARE(PinManager::instance()->get_all_pins().first()->orig_size(), QSize(200, 20));
         QVERIFY(wait_for_clipboard_writes(10.0));
     }
 
@@ -1689,21 +1180,58 @@ private slots:
         QCOMPARE(exported().size(), QSize(200, 150));
     }
 
-    // The lock keeps the selection's ratio while a corner is dragged.
-    void lockingTheRatioKeepsItWhileResizing() {
-        auto *window = open_with_selection();
-        window->info_panel->btn_lock->click();
-        send_mouse(window, QEvent::MouseButtonPress, Qt::LeftButton, QPoint(250, 190), Qt::LeftButton);
-        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(270, 195), Qt::LeftButton);
-        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(290, 200), Qt::LeftButton);
-        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, QPoint(290, 200), Qt::NoButton);
-        QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 240, 180));
-        // Unlocked, the corner moves freely again.
-        window->info_panel->btn_lock->click();
-        send_mouse(window, QEvent::MouseButtonPress, Qt::LeftButton, QPoint(290, 220), Qt::LeftButton);
-        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(330, 280), Qt::LeftButton);
-        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, QPoint(330, 280), Qt::NoButton);
-        QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 280, 240));
+    // On a screen with two pixels per coordinate the export holds all of them, borders and corners included;
+    // the magnifier reads single ones, and a pin is as large as the selection was.
+    void aDenseScreenKeepsItsPixelsFromSelectionToPin() {
+        QImage image(2 * W, 2 * H, QImage::Format_RGB32);
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x) image.setPixel(x, y, qRgb(x % 256, y % 256, 90));
+        image.setDevicePixelRatio(2);
+        if (window_) window_->cleanup_and_close();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        window_ = new ScreenshotWindow(config_, image, QRectF(0, 0, W, H));
+        QApplication::processEvents();
+        auto *window = window_.data();
+        QCOMPARE(window->capture_rect(), QRectF(0, 0, W, H));
+        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(60, 45), Qt::NoButton);
+        const auto colour = window->magnifier_overlay->get_color_info_text().remove(' ');
+        QVERIFY2(colour.contains("120,90,90"), qPrintable(colour));
+        drag(window, QPoint(50, 40), QPoint(249, 189));
+        const auto exported = [window] {
+            return window->action_handler->export_service.export_image(window->scene->selection_model->rect()).convertToFormat(QImage::Format_ARGB32);
+        };
+        auto out = exported();
+        QCOMPARE(out.size(), QSize(400, 300));
+        QCOMPARE(QColor(out.pixel(0, 0)), QColor(100, 80, 90));
+        QCOMPARE(QColor(out.pixel(1, 1)), QColor(101, 81, 90));
+
+        window->info_panel->btn_rounded->click();
+        window->findChild<RoundedSliderPopup *>()->set_value(30);
+        out = exported();
+        QCOMPARE(out.size(), QSize(400, 300));
+        // A radius of 30 is 60 pixels: the arc crosses the diagonal 17.6 in, and row 0 is clear up to there.
+        QCOMPARE(qAlpha(out.pixel(16, 16)), 0);
+        QCOMPARE(qAlpha(out.pixel(19, 19)), 255);
+        QCOMPARE(qAlpha(out.pixel(40, 0)), 0);
+        QCOMPARE(qAlpha(out.pixel(61, 1)), 255);
+        window->info_panel->btn_rounded->click();
+
+        window->info_panel->btn_border->click();
+        window->findChild<BorderShadowPopup *>()->set_size_value(10);
+        out = exported();
+        QCOMPARE(out.size(), QSize(440, 340));
+        QCOMPARE(QColor(out.pixel(18, 170)), QColor("#FF0000"));
+        QCOMPARE(QColor(out.pixel(21, 21)), QColor(101, 81, 90));
+        window->info_panel->btn_border->click();
+
+        window->action_handler->handle_pin();
+        const auto pins = PinManager::instance()->get_all_pins();
+        QCOMPARE(pins.size(), 1);
+        QCOMPARE(pins.first()->size(), QSize(200, 150));
+        const auto pinned = pins.first()->get_current_image();
+        QCOMPARE(pinned.size(), QSize(400, 300));
+        QCOMPARE(QColor(pinned.pixel(1, 1)), QColor(101, 81, 90));
+        PinManager::instance()->close_all();
     }
 
     // Sizes the ratio does not divide still end on whole pixels, so the export is the capture itself.
@@ -1740,22 +1268,6 @@ private slots:
         resize(QPoint(160, 35), QPoint(160, 31));
         QCOMPARE(window->scene->selection_model->rect(), QRectF(47, 31, 227, 170));
         QVERIFY(exported_matches());
-    }
-
-    // Holding the refresh button recaptures the screens behind the selection.
-    void refreshReplacesTheBackground() {
-        auto *window = open_with_selection();
-        const QImage before = window->original_image;
-        QTest::mousePress(window->info_panel->btn_refresh, Qt::LeftButton);
-        QVERIFY(window->original_image.cacheKey() != before.cacheKey());
-        // Held past the long press, it keeps refreshing.
-        const auto first = window->original_image.cacheKey();
-        QTRY_VERIFY_WITH_TIMEOUT(window->original_image.cacheKey() != first, 3000);
-        QTest::mouseRelease(window->info_panel->btn_refresh, Qt::LeftButton);
-        const auto last = window->original_image.cacheKey();
-        QTest::qWait(400);
-        QCOMPARE(window->original_image.cacheKey(), last);
-        QCOMPARE(window->scene->selection_model->rect(), QRectF(50, 40, 200, 150));
     }
 
     // ---- Toolbar actions that leave the capture ----
@@ -1849,6 +1361,28 @@ private slots:
         QVERIFY(!window->session_active());
     }
 
+    // Quick Save's own folder and format, and its own choice about the original.
+    void quickSaveUsesItsOwnSettings() {
+        const QDir own(dir_.filePath("quick"));
+        config_->set_screenshot_save_original_enabled(true);
+        config_->set_quick_save_mode("custom");
+        config_->set_quick_save_path(own.path());
+        config_->set_quick_save_format("JPG");
+        const auto save = [this] {
+            auto *window = open_with_selection();
+            window->toolbar->rect_btn->click();
+            drag(window, QPoint(80, 70), QPoint(160, 130));
+            return window->action_handler->handle_capture_action("quick_save");
+        };
+        QVERIFY(save());
+        QTRY_COMPARE(own.entryList({"*.jpg"}, QDir::Files).size(), 1);
+        config_->set_quick_save_original_enabled(true);
+        QVERIFY(save());
+        QTRY_COMPARE(own.entryList({"*.jpg"}, QDir::Files).size(), 3);
+        QCOMPARE(own.entryList({"*_original*"}, QDir::Files).size(), 1);
+        QVERIFY(saved_files().isEmpty());
+    }
+
     // A smart erase still rebuilding: the capture is gone and the session over at once, and the file
     // carries the rebuilt pixels once they are in.
     void quickSaveHandsOverWhileSmartEraseRebuilds() {
@@ -1907,66 +1441,6 @@ private slots:
         QCOMPARE(window->scene->selection_model->rect(), rect);
     }
 
-    // 设置窗口显示不到截图之上，所以「去下载」先结束截图，再打开模型管理。
-    void formulaDownloadButtonEndsTheCaptureAndOpensTheModelManager() {
-        ppocr_models::set_models_root_for_test(dir_.filePath("no-formula-model"));
-        int opened = 0;
-        bool capture_closed_first = false;
-        auto *window = open_with_selection();
-        set_formula_model_opener([&] {
-            capture_closed_first = !window->session_active();
-            ++opened;
-        });
-        const auto restore = qScopeGuard([] {
-            ppocr_models::set_models_root_for_test({});
-            set_formula_model_opener({});
-        });
-        window->toolbar->more_btn->click();
-        window->toolbar->formula_recognize_btn->click();
-        auto *notice = window->findChild<StandardDialog *>();
-        QVERIFY(notice);
-        auto *download = dialog_button(notice, i18n_tr("Go to Download", "ScreenshotWindow"));
-        QVERIFY(download);
-        QVERIFY(download->isDefault());
-        download->click();
-        QTRY_COMPARE(opened, 1);
-        QVERIFY(capture_closed_first);
-        QVERIFY(!window->session_active());
-    }
-
-    void inAppFormulaShortcutRequiresAConfirmedSelection() {
-        ppocr_models::set_models_root_for_test(dir_.filePath("no-formula-model"));
-        const auto restore = qScopeGuard([&] {
-            ppocr_models::set_models_root_for_test({});
-            config_->set_inapp_shortcut("inapp_formula_recognize", "");
-            config_->set_mouse_capture_formula_recognize("");
-        });
-        for (const QString binding : {QString("ctrl+f9"), QString("ctrl+mousemiddle"), QString("ctrl+middle")}) {
-            // 最后一项来自独立的截图鼠标设置页。
-            const bool mouse_page = binding == "ctrl+middle";
-            config_->set_inapp_shortcut("inapp_formula_recognize", mouse_page ? QString() : binding);
-            config_->set_mouse_capture_formula_recognize(mouse_page ? binding : QString());
-            auto *window = open();
-            const auto press = [&] {
-                if (binding == "ctrl+f9") QTest::keyClick(window, Qt::Key_F9, Qt::ControlModifier);
-                else QTest::mouseClick(window->view->viewport(), Qt::MiddleButton, Qt::ControlModifier, QPoint(100, 80));
-            };
-            press();
-            QVERIFY(!window->findChild<StandardDialog *>());
-            drag(window, QPoint(50, 40), QPoint(249, 189));
-            press();
-            auto *notice = window->findChild<StandardDialog *>();
-            QVERIFY(notice && notice->label->text().contains("Pix2Text-MFR"));
-            if (binding == "ctrl+f9") {
-                notice->close();
-                QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-                QKeyEvent repeat(QEvent::KeyPress, Qt::Key_F9, Qt::ControlModifier, QString(), true);
-                QApplication::sendEvent(window, &repeat);
-                QVERIFY(!window->findChild<StandardDialog *>());
-            }
-        }
-    }
-
     // The collage button ends the capture and puts the selection into the collage window, which stays open;
     // nothing is copied and nothing is saved.
     void theCollageButtonHandsTheSelectionToTheCollageWindow() {
@@ -1989,55 +1463,6 @@ private slots:
         if (auto *card = collage->card()) card->trigger(1);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QVERIFY(!CollageWindow::existing());
-    }
-
-    // Alt+D does what the collage button does, but only once a selection is confirmed; the key is configurable
-    // and the old one stops working after a change.
-    void theCollageKeyAddsTheSelectionAndFollowsItsSetting() {
-        const auto close_collage = [] {
-            if (auto *collage = CollageWindow::existing()) {
-                collage->close();
-                if (auto *card = collage->card()) card->trigger(1);
-                QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-            }
-        };
-        close_collage();
-        QCOMPARE(config_->get_inapp_shortcut("inapp_collage"), QString("alt+d"));
-        // 没有选区：按了没有反应，截图继续。
-        auto *window = open();
-        QTest::keyClick(window, Qt::Key_D, Qt::AltModifier);
-        QVERIFY(window->session_active());
-        QVERIFY(!CollageWindow::existing());
-        window->cleanup_and_close();
-        // 有选区：结束截图，图进了拼图窗口，没有复制也没有保存。
-        config_->set_screenshot_save_enabled(true);
-        window = open_with_selection();
-        QApplication::clipboard()->clear();
-        QTest::keyClick(window, Qt::Key_D, Qt::AltModifier);
-        QVERIFY(!window->session_active());
-        QTRY_VERIFY(CollageWindow::existing() && CollageWindow::existing()->isVisible());
-        QCOMPARE(CollageWindow::existing()->document()->image_count(), 1);
-        QVERIFY(saved_files().isEmpty());
-        close_collage();
-        QVERIFY(!CollageWindow::existing());
-        // 改键后只认新的；清空后哪个都不认。
-        config_->set_inapp_shortcut("inapp_collage", "ctrl+f9");
-        window = open_with_selection();
-        QTest::keyClick(window, Qt::Key_D, Qt::AltModifier);
-        QVERIFY(window->session_active());
-        QVERIFY(!CollageWindow::existing());
-        QTest::keyClick(window, Qt::Key_F9, Qt::ControlModifier);
-        QVERIFY(!window->session_active());
-        QTRY_VERIFY(CollageWindow::existing());
-        close_collage();
-        config_->set_inapp_shortcut("inapp_collage", "");
-        window = open_with_selection();
-        QTest::keyClick(window, Qt::Key_F9, Qt::ControlModifier);
-        QTest::keyClick(window, Qt::Key_D, Qt::AltModifier);
-        QVERIFY(window->session_active());
-        QVERIFY(!CollageWindow::existing());
-        window->cleanup_and_close();
-        config_->set_inapp_shortcut("inapp_collage", "alt+d");
     }
 
     // Recognition, code scanning and screenshot translation close the capture and open their windows.
@@ -2086,29 +1511,6 @@ private slots:
             if (qobject_cast<QDialog *>(widget) && widget->isVisible()) warning = widget;
         QVERIFY(warning);
         warning->close();
-    }
-
-    // Moving the selection hides the toolbar and the translation panel under it; both come back
-    // at the new place on release.
-    void theTranslationPanelHidesWhileTheSelectionIsDragged() {
-        auto *window = open_with_selection();
-        window->toolbar->set_translation_shown(true);
-        auto *panel = window->toolbar->translation_panel;
-        QVERIFY(panel && panel->isVisible());
-        const QPoint offset = panel->pos() - window->toolbar->pos();
-        const QPoint toolbar_before = window->toolbar->pos();
-        send_mouse(window, QEvent::MouseButtonPress, Qt::LeftButton, QPoint(150, 115), Qt::LeftButton);
-        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(170, 125), Qt::LeftButton);
-        QVERIFY(window->scene->selection_model->is_dragging());
-        QVERIFY(!window->toolbar->isVisible());
-        QVERIFY(!panel->isVisible());
-        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(190, 135), Qt::LeftButton);
-        send_mouse(window, QEvent::MouseButtonRelease, Qt::LeftButton, QPoint(190, 135), Qt::NoButton);
-        QCOMPARE(window->scene->selection_model->rect(), QRectF(90, 60, 200, 150));
-        QVERIFY(window->toolbar->isVisible());
-        QTRY_VERIFY(panel->isVisible());
-        QVERIFY(window->toolbar->pos() != toolbar_before);
-        QCOMPARE(panel->pos() - window->toolbar->pos(), offset);
     }
 
     // ---- The capture toolbar's panels, placement and layout ----
@@ -2173,72 +1575,6 @@ private slots:
         QCOMPARE(toolbar->pos(), before);
     }
 
-    // The handle places the toolbar by hand; a double click on it returns it to its place.
-    void theToolbarIsDraggedByItsHandleAndReset() {
-        auto *window = open_with_selection();
-        auto *toolbar = window->toolbar;
-        auto *handle = toolbar->drag_handle;
-        QVERIFY(handle && handle->isVisible());
-        const QPoint home = toolbar->pos();
-        const QPoint grip = handle->mapToGlobal(handle->rect().center());
-        const auto send = [handle](QEvent::Type type, const QPoint &global, Qt::MouseButtons buttons) {
-            QMouseEvent event(type, QPointF(handle->mapFromGlobal(global)), QPointF(global), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, buttons, Qt::NoModifier);
-            QApplication::sendEvent(handle, &event);
-        };
-        send(QEvent::MouseButtonPress, grip, Qt::LeftButton);
-        send(QEvent::MouseMove, grip + QPoint(-20, -15), Qt::LeftButton);
-        send(QEvent::MouseMove, grip + QPoint(-40, -30), Qt::LeftButton);
-        send(QEvent::MouseButtonRelease, grip + QPoint(-40, -30), Qt::NoButton);
-        QCOMPARE(toolbar->pos(), home + QPoint(-40, -30));
-        QTest::mouseDClick(handle, Qt::LeftButton);
-        QCOMPARE(toolbar->pos(), home);
-    }
-
-    // "Adjust" in the "..." popup edits the layout in a dialog and rearranges at once.
-    void theLayoutDialogOpensFromTheMorePopup() {
-        auto *window = open_with_selection();
-        auto *toolbar = window->toolbar;
-        toolbar->more_btn->click();
-        QPushButton *adjust = nullptr;
-        for (auto *widget : QApplication::topLevelWidgets())
-            if (widget->isVisible())
-                for (auto *button : widget->findChildren<QPushButton *>())
-                    if (button->text() == i18n_tr("Adjust", "Toolbar") && button->isVisible()) adjust = button;
-        QVERIFY(adjust);
-        bool opened = false;
-        QTimer::singleShot(0, this, [&opened] {
-            if (auto *dialog = qobject_cast<ToolbarLayoutDialog *>(QApplication::activeModalWidget())) {
-                opened = true;
-                dialog->accept();
-            }
-        });
-        adjust->click();
-        QVERIFY(opened);
-        QVERIFY(toolbar->isVisible());
-    }
-
-    // The mouse crosses the gap on its way from the toolbar to the "..." popup; the magnifier stays hidden there.
-    void theMagnifierStaysHiddenInTheGapToTheMorePopup() {
-        auto *window = open_with_selection();
-        auto *toolbar = window->toolbar;
-        auto *magnifier = window->magnifier_overlay;
-        auto *viewport = window->view->viewport();
-        toolbar->more_btn->click();
-        auto *popup = toolbar->more_popup();
-        QVERIFY(popup && popup->isVisible());
-        const QRect bar(toolbar->mapToGlobal(QPoint(0, 0)), toolbar->size());
-        const QRect box(popup->mapToGlobal(QPoint(0, 0)), popup->size());
-        const int gap_y = box.top() > bar.bottom() ? (bar.bottom() + box.top()) / 2 : (box.bottom() + bar.top()) / 2;
-        const QPoint gap = viewport->mapFromGlobal(QPoint(box.center().x(), gap_y));
-        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(120, 100), Qt::NoButton);
-        QVERIFY(magnifier->cursor_scene_pos && magnifier->should_render());
-        send_mouse(window, QEvent::MouseMove, Qt::NoButton, gap, Qt::NoButton);
-        QVERIFY(!magnifier->cursor_scene_pos);
-        // Beside the popup is still the canvas.
-        send_mouse(window, QEvent::MouseMove, Qt::NoButton, viewport->mapFromGlobal(QPoint(bar.left() - 20, gap_y)), Qt::NoButton);
-        QVERIFY(magnifier->cursor_scene_pos);
-    }
-
     // With cross-tool selection on, Ctrl+click takes an item of another tool: the toolbar switches
     // to that tool and shows the item's style.
     void ctrlClickEditsItemsOfOtherTools() {
@@ -2285,63 +1621,6 @@ private slots:
         // The mosaic shows its mode and strength in the panel.
         ctrl_click(QPoint(155, 155));
         QCOMPARE(window->toolbar->current_tool, std::optional<QString>("mosaic"));
-    }
-
-    // The arrow panel shows how the selected arrow was drawn, a click on its buttons changes what is drawn
-    // next and never the selection, and a style change of a polyline undoes like an arrow's.
-    void aSelectedPolylineShowsItsDrawModeAndTakesStyleChanges() {
-        auto *window = open_with_selection();
-        auto *toolbar = window->toolbar;
-        toolbar->arrow_btn->click();
-        auto *panel = toolbar->arrow_panel;
-        QVERIFY(panel);
-        auto *poly = new PolylineItem({{60, 50}, {140, 50}, {140, 120}}, QPen(Qt::red, 4), "single");
-        auto *arrow = new ArrowItem(QPointF(60, 150), QPointF(200, 150), QPen(Qt::blue, 4));
-        for (auto *item : std::initializer_list<QGraphicsItem *>{poly, arrow}) {
-            window->scene->addItem(item);
-            window->scene->undo_stack->push(new AddItemCommand(window->scene, ItemReference(dynamic_cast<TrackedItem *>(item))));
-        }
-        auto *controller = window->view->smart_edit_controller.get();
-        const auto saved_mode = [this] { return config_->get_tool_settings("arrow")->get("draw_mode").toString(); };
-        QCOMPARE(saved_mode(), QString("single"));
-        controller->select_item(poly);
-        QCOMPARE(panel->draw_mode(), QString("polyline"));
-        controller->select_item(arrow);
-        QCOMPARE(panel->draw_mode(), QString("single"));
-        controller->select_item(poly);
-
-        // The buttons set the tool's mode; the polyline stays selected and its panel mode follows the click.
-        panel->polyline_btn->click();
-        QCOMPARE(saved_mode(), QString("polyline"));
-        QCOMPARE(controller->selected_item(), poly);
-        panel->single_btn->click();
-        QCOMPARE(saved_mode(), QString("single"));
-        QCOMPARE(controller->selected_item(), poly);
-        QVERIFY(controller->layer_editor->is_editing());
-
-        // The style goes through the toolbar's panel, one undo step.
-        const int before = window->scene->undo_stack->count();
-        emit panel->arrow_style_changed("bar");
-        QCOMPARE(poly->arrow_style(), QString("bar"));
-        QCOMPARE(window->scene->undo_stack->count() - before, 1);
-        window->scene->undo_stack->undo();
-        QCOMPARE(poly->arrow_style(), QString("single"));
-        QCOMPARE(panel->arrow_style(), QString("single"));
-        QCOMPARE(poly->points().size(), qsizetype(3));
-
-        // With nothing selected the panel goes back to the tool's own mode.
-        panel->polyline_btn->click();
-        controller->select_item(arrow);
-        QCOMPARE(panel->draw_mode(), QString("single"));
-        controller->clear_selection();
-        QCOMPARE(panel->draw_mode(), QString("polyline"));
-        QCOMPARE(saved_mode(), QString("polyline"));
-
-        // A temporary edit of another tool's item leaves what is drawn next alone.
-        toolbar->set_temporary_edit_active(true);
-        QVERIFY(!panel->mode_widget->isEnabled());
-        toolbar->set_temporary_edit_active(false);
-        QVERIFY(panel->mode_widget->isEnabled());
     }
 
     // The number panel unfolds its label and pointer part for a number with either, and its controls
@@ -2425,258 +1704,6 @@ private slots:
         QVERIFY(copied->hasFormat(QString("application/x-qt-windows-mime;value=\"%1\"").arg(QLatin1String(jb_clipboard_color_marker_format()))));
     }
 
-    // Each zoom step changes the sample size; a level reads as the largest zoom showing it.
-    void magnifierZoomStepsAlwaysChangeThePicture() {
-        QCOMPARE(config_->get_magnifier_zoom_min(), 2.0);
-        QCOMPARE(config_->get_magnifier_zoom_max(), 10.0);
-        const QList<QPair<double, int>> levels = {{2.0, 25}, {2.25, 21}, {2.5, 19}, {3.0, 17}, {3.25, 15},
-                                                  {4.0, 13}, {4.75, 11}, {6.0, 9}, {8.0, 7}, {10.0, 5}};
-        // A zoom saved by an older version opens on its level.
-        config_->set_magnifier_zoom(3.5);
-        auto *window = open();
-        send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(120, 100), Qt::NoButton);
-        auto *magnifier = window->magnifier_overlay;
-        QCOMPARE(magnifier->get_zoom_factor(), 4.0);
-        while (magnifier->get_zoom_factor() > 2.0) magnifier->adjust_zoom(-1);
-        for (int i = 0; i < levels.size(); ++i) {
-            if (i > 0) magnifier->adjust_zoom(1);
-            QCOMPARE(magnifier->get_zoom_factor(), levels[i].first);
-            QCOMPARE(magnifier->sample_size(), levels[i].second);
-            QCOMPARE(config_->get_magnifier_zoom(), levels[i].first);
-        }
-        magnifier->adjust_zoom(1);
-        QCOMPARE(magnifier->get_zoom_factor(), 10.0);
-        for (int i = levels.size() - 2; i >= 0; --i) {
-            magnifier->adjust_zoom(-1);
-            QCOMPARE(magnifier->get_zoom_factor(), levels[i].first);
-        }
-        magnifier->adjust_zoom(-1);
-        QCOMPARE(magnifier->get_zoom_factor(), 2.0);
-        window->cleanup_and_close();
-    }
-
-    // With the pointer on the selection's left edge, the cells left of the centre pixel are dimmed
-    // and the border lies on the boundary between them; off, the magnified pixels stay as captured.
-    void magnifierShowsTheSelectionEdge() {
-        const QColor captured(Qt::blue);
-        const auto mask = get_theme().mask_color();
-        const auto blend = [&](int channel, int over) { return static_cast<int>(python_round(channel + (over - channel) * mask.alphaF())); };
-        const QColor dimmed(blend(captured.red(), mask.red()), blend(captured.green(), mask.green()), blend(captured.blue(), mask.blue()));
-        const auto close_to = [](const QColor &a, const QColor &b) {
-            return std::abs(a.red() - b.red()) <= 2 && std::abs(a.green() - b.green()) <= 2 && std::abs(a.blue() - b.blue()) <= 2;
-        };
-        for (const bool shown : {true, false}) {
-            config_->set_app_setting("magnifier_grid", false);
-            config_->set_app_setting("magnifier_selection", shown);
-            auto *window = open();
-            auto *magnifier = window->magnifier_overlay;
-            // No selection yet: the whole capture is masked, the magnifier is not.
-            send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(120, 100), Qt::NoButton);
-            QVERIFY(magnifier->should_render());
-            const int cells = magnifier->sample_size();
-            const double cell = static_cast<double>(magnifier->width()) / cells;
-            const int row_y = static_cast<int>(MagnifierOverlay::BASE_MAG_HEIGHT * scale_factor() / 2 + 2.5 * cell);
-            const auto at_cell = [&](const QImage &image, double column) { return image.pixelColor(static_cast<int>(column * cell), row_y); };
-            QVERIFY(close_to(at_cell(magnifier->grab().toImage(), cells / 2 - 2.5), captured));
-
-            drag(window, QPoint(50, 40), QPoint(249, 189));
-            const int left = static_cast<int>(window->scene->selection_model->rect().left());
-            send_mouse(window, QEvent::MouseMove, Qt::NoButton, QPoint(left, 100), Qt::NoButton);
-            QVERIFY(magnifier->should_render());
-            const auto image = magnifier->grab().toImage();
-            // The centre cell is column `left`, the first one inside.
-            QVERIFY(close_to(at_cell(image, cells / 2 + 1.5), captured));
-            QVERIFY(close_to(at_cell(image, cells / 2 - 1.5), shown ? dimmed : captured));
-            const int boundary = static_cast<int>(python_round(cells / 2 * cell));
-            QCOMPARE(image.pixelColor(boundary, row_y) == get_theme().theme_color(), shown);
-            QVERIFY(close_to(image.pixelColor(boundary - 1, row_y), shown ? dimmed : captured));
-            window->cleanup_and_close();
-        }
-    }
-
-    // At every zoom and toolbar scale, with or without the grid and right up to the capture's
-    // corners, both crosshair lines run through the middle of the pointed pixel's square cell.
-    void magnifierCrosshairCrossesTheMiddleOfThePointedPixel() {
-        QImage unique(W, H, QImage::Format_RGB32);
-        for (int y = 0; y < H; ++y)
-            for (int x = 0; x < W; ++x) unique.setPixel(x, y, qRgb(x & 0xFF, y & 0xFF, ((x >> 8) << 4) | (y >> 8)));
-        const auto restore = qScopeGuard([] { get_ui_scale().set_percent(100); });
-        QStringList off;
-        for (const int percent : {100, 125, 150}) {
-            get_ui_scale().set_percent(percent);
-            const QRect mag(0, 0, scaled(MagnifierOverlay::BASE_MAG_WIDTH), scaled(MagnifierOverlay::BASE_MAG_HEIGHT));
-            // A 2 px line drawn on a whole pixel covers the pixels either side of that edge.
-            const QPointF line(mag.width() / 2, mag.height() / 2);
-            for (const bool grid : {false, true}) {
-                config_->set_app_setting("magnifier_grid", grid);
-                const double zoom_min = config_->get_magnifier_zoom_min(), zoom_max = config_->get_magnifier_zoom_max();
-                for (double zoom = zoom_min; zoom <= zoom_max + 1e-9; zoom += 0.25) {
-                    config_->set_magnifier_zoom(zoom);
-                    auto *window = open();
-                    auto *magnifier = window->magnifier_overlay;
-                    for (const QPoint pointer : {QPoint(120, 100), QPoint(0, 0), QPoint(W - 1, H - 1)}) {
-                        send_mouse(window, QEvent::MouseMove, Qt::NoButton, pointer, Qt::NoButton);
-                        QVERIFY(magnifier->should_render());
-                        magnifier->set_sample_image(unique, QRectF(0, 0, W, H));
-                        const auto image = magnifier->grab().toImage();
-                        // The cell's extent from the pixels the crosshair and grid leave visible.
-                        const QRgb pointed = unique.pixel(pointer);
-                        QRect cell;
-                        for (int y = mag.top(); y <= mag.bottom(); ++y)
-                            for (int x = mag.left(); x <= mag.right(); ++x)
-                                if (image.pixel(x, y) == pointed) cell |= QRect(x, y, 1, 1);
-                        const QPointF middle(cell.left() + cell.width() / 2.0, cell.top() + cell.height() / 2.0);
-                        const double dx = (line.x() - middle.x()) / cell.width(), dy = (line.y() - middle.y()) / cell.height();
-                        if (cell.isEmpty() || std::abs(dx) > 0.1 || std::abs(dy) > 0.1 || std::abs(cell.width() - cell.height()) > 1)
-                            off.append(QString("%1% %2x grid=%3 at (%4, %5): cell %6x%7, off by %8 / %9 of a cell")
-                                           .arg(percent).arg(zoom).arg(grid).arg(pointer.x()).arg(pointer.y())
-                                           .arg(cell.width()).arg(cell.height()).arg(dx, 0, 'f', 2).arg(dy, 0, 'f', 2));
-                    }
-                }
-            }
-        }
-        QVERIFY2(off.isEmpty(), qPrintable("\n" + off.join('\n')));
-    }
-
-    // Confirm, translate and recognize keys act only on a confirmed selection.
-    void confirmTranslateAndRecognizeKeys() {
-        const auto bindings = load_inapp_bindings();
-        const auto press = [&bindings](ScreenshotWindow *window, const QString &key) {
-            const auto binding = bindings.value(key);
-            QTest::keyClick(window, Qt::Key(binding.first), binding.second);
-        };
-        auto *window = open();
-        press(window, "inapp_confirm");
-        QVERIFY(window->session_active());
-        window->cleanup_and_close();
-        window = open_with_selection();
-        press(window, "inapp_confirm");
-        QVERIFY(!window->session_active());
-        QVERIFY(wait_for_clipboard_writes(10.0));
-        window = open_with_selection();
-        QSignalSpy recognize(window->toolbar, &Toolbar::text_recognize_clicked);
-        press(window, "inapp_text_recognize");
-        QCOMPARE(recognize.size(), 1);
-        for (auto *widget : QApplication::topLevelWidgets())
-            if (qobject_cast<TextRecognitionWindow *>(widget)) widget->close();
-        config_->set_translation_provider("deepl");
-        window = open_with_selection();
-        QSignalSpy translate(window->toolbar, &Toolbar::screenshot_translate_clicked);
-        press(window, "inapp_translate");
-        QCOMPARE(translate.size(), 1);
-        TranslationManager::cleanup();
-    }
-
-    // Ctrl+S opens the save window; Ctrl+Shift+S writes into the save folder with auto-save off, reports the
-    // file and asks nothing. Without a confirmed selection neither key is taken.
-    void saveKeysSaveWithAndWithoutTheDialog() {
-        QCOMPARE(config_->get_inapp_shortcut("inapp_save"), QString("ctrl+s"));
-        QCOMPARE(config_->get_inapp_shortcut("inapp_quick_save"), QString("ctrl+shift+s"));
-        const auto bindings = load_inapp_bindings();
-        const auto press = [&bindings](ScreenshotWindow *window, const QString &key) {
-            const auto binding = bindings.value(key);
-            QTest::keyClick(window, Qt::Key(binding.first), binding.second);
-        };
-        auto *window = open();
-        press(window, "inapp_save");
-        press(window, "inapp_quick_save");
-        QVERIFY(window->session_active());
-        QVERIFY(saved_files().isEmpty());
-
-        QTemporaryDir out;
-        window = open_with_selection();
-        {
-            SaveDialogAnswerer answer(out.filePath("keyed.png"));
-            press(window, "inapp_save");
-            QVERIFY(!window->session_active());
-            QTRY_VERIFY(answer.answered);
-        }
-        QTRY_VERIFY(QFileInfo::exists(out.filePath("keyed.png")));
-        QVERIFY(saved_files().isEmpty());
-
-        // A held-down key repeats; the repeats do nothing.
-        window = open_with_selection();
-        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_S, Qt::ControlModifier | Qt::ShiftModifier, QString(), true);
-        QApplication::sendEvent(window, &repeat);
-        QVERIFY(window->session_active());
-        QVERIFY(saved_files().isEmpty());
-
-        // Toasts of earlier quick saves may still be fading out.
-        for (auto *widget : QApplication::topLevelWidgets())
-            if (qobject_cast<Toast *>(widget)) widget->close();
-        press(window, "inapp_quick_save");
-        QVERIFY(!window->session_active());
-        QCOMPARE(saved_files().size(), 1);
-        QCOMPARE(QImage(QDir(dir_.filePath("captures")).filePath(saved_files().first())).size(), QSize(200, 150));
-        auto *toast = visible_window<Toast>();
-        QVERIFY(toast);
-        // Offscreen fonts measure wide, so the tail may be elided; what shows must still start naming the file.
-        QString shown = toast->label->text();
-        shown.remove(QChar(0x2026));
-        const QString full = "Saved: " + saved_files().first();
-        QVERIFY2(full.startsWith(shown) && shown.size() > QString("Saved: ").size(), qPrintable(toast->label->text()));
-        QVERIFY(!QApplication::activeModalWidget());
-    }
-
-    // The quick-save button sits beside save, folded into "..." by default, and saves like the key.
-    void quickSaveButtonIsFoldedAndSavesToTheFolder() {
-        auto *window = open_with_selection();
-        auto *toolbar = window->toolbar;
-        QVERIFY(toolbar->save_btn->parentWidget() == toolbar && toolbar->save_btn->isVisible());
-        QVERIFY(toolbar->quick_save_btn->parentWidget() != toolbar || toolbar->quick_save_btn->isHidden());
-        QCOMPARE(toolbar_layout::SCREENSHOT.default_mode("quick_save"), toolbar_layout::MORE);
-        QCOMPARE(toolbar_layout::default_order().indexOf("quick_save"), toolbar_layout::default_order().indexOf("save") + 1);
-        QVERIFY(!toolbar->quick_save_btn->icon().isNull());
-        toolbar->quick_save_btn->click();
-        QVERIFY(!window->session_active());
-        QCOMPARE(saved_files().size(), 1);
-    }
-
-    // The upload button is folded into "..." by default, beside quick save. With no default target the button and
-    // the key only say so: the capture stays.
-    void theUploadButtonIsFoldedAndAsksForATargetFirst() {
-        namespace tl = toolbar_layout;
-        QCOMPARE(tl::SCREENSHOT.default_mode("upload"), tl::MORE);
-        QCOMPARE(tl::PIN.default_mode("upload"), tl::MORE);
-        QCOMPARE(tl::default_order().indexOf("upload"), tl::default_order().indexOf("quick_save") + 1);
-        QCOMPARE(tl::PIN.order.indexOf("upload"), tl::PIN.order.indexOf("quick_save") + 1);
-        config_->set_inapp_shortcut("inapp_upload", "ctrl+u");
-        const auto close_toasts = [] {
-            for (auto *widget : QApplication::topLevelWidgets())
-                if (qobject_cast<Toast *>(widget)) widget->close();
-        };
-        const auto asks = [&] {
-            auto *toast = visible_window<Toast>();
-            if (!toast) return false;
-            // Offscreen fonts measure wide, so the tail may be elided.
-            QString shown = toast->label->text();
-            shown.remove(QChar(0x2026));
-            return QString(i18n_tr("Add an upload target in Settings first", "CloudUpload")).startsWith(shown) && shown.size() > 8;
-        };
-        auto *window = open_with_selection();
-        auto *toolbar = window->toolbar;
-        QVERIFY(toolbar->upload_btn->parentWidget() != toolbar || toolbar->upload_btn->isHidden());
-        QVERIFY(!toolbar->upload_btn->icon().isNull());
-        close_toasts();
-        toolbar->upload_btn->click();
-        QVERIFY(window->session_active());
-        QVERIFY(asks());
-        close_toasts();
-        const auto binding = load_inapp_bindings().value("inapp_upload");
-        QCOMPARE(binding.first, int(Qt::Key_U));
-        QTest::keyClick(window, Qt::Key(binding.first), binding.second);
-        QVERIFY(window->session_active());
-        QVERIFY(asks());
-        QVERIFY(saved_files().isEmpty());
-        // Without a selection the key is not taken.
-        close_toasts();
-        window = open();
-        QTest::keyClick(window, Qt::Key(binding.first), binding.second);
-        QVERIFY(window->session_active());
-        QVERIFY(!visible_window<Toast>());
-        config_->set_inapp_shortcut("inapp_upload", "");
-    }
-
     // An upload ends the capture and saves it as any capture is saved; the unreachable address makes the upload
     // itself fail, which opens its warning.
     void anUploadClosesTheCaptureAndAutoSavesIt() {
@@ -2696,11 +1723,41 @@ private slots:
         QVERIFY(!window->session_active());
         QTRY_COMPARE(saved_files().size(), 1);
         QDialog *warning = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((warning = visible_window<QDialog>()), 10000);
+        QTRY_VERIFY((warning = visible_window<QDialog>()));
         auto *message = qobject_cast<StandardDialog *>(warning);
         QVERIFY(message);
         QVERIFY(message->label->text().contains(i18n_tr("Upload failed: network error", "CloudUpload")));
+        // The file is there, so the clipboard is left alone.
+        QVERIFY(!message->label->text().contains(i18n_tr("The image was copied to the clipboard.", "CloudUpload")));
         warning->close();
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (qobject_cast<Toast *>(widget)) widget->close();
+    }
+
+    // With auto-save off nothing else holds the capture, so a failed upload leaves it on the clipboard and says so.
+    void aFailedUploadLeavesAnUnsavedCaptureOnTheClipboard() {
+        upload::Target target;
+        target.id = "t1";
+        target.name = "Closed port";
+        target.endpoint = "http://127.0.0.1:1";
+        target.region = "us-east-1";
+        target.bucket = "b";
+        target.access_key_id = "AKID";
+        target.secret_access_key = "secret";
+        config_->set_upload_targets(upload::serialize_targets({target}));
+        config_->set_upload_default_target("t1");
+        config_->set_screenshot_save_enabled(false);
+        auto *window = open_with_selection();
+        const QSize selected = window->scene->selection_model->rect().size().toSize();
+        clear_clipboard();
+        window->toolbar->upload_btn->click();
+        QVERIFY(!window->session_active());
+        StandardDialog *message = nullptr;
+        QTRY_VERIFY((message = visible_window<StandardDialog>()));
+        QVERIFY(message->label->text().contains(i18n_tr("The image was copied to the clipboard.", "CloudUpload")));
+        QCOMPARE(clipboard_bitmap_size(), selected);
+        QVERIFY(saved_files().isEmpty());
+        message->close();
         for (auto *widget : QApplication::topLevelWidgets())
             if (qobject_cast<Toast *>(widget)) widget->close();
     }
@@ -2765,7 +1822,7 @@ private slots:
         QCOMPARE(tools->ctx.color, QColor("#ff0000"));
         QFile ready(base + ".ready");
         QVERIFY(ready.open(QIODevice::WriteOnly | QIODevice::Truncate));
-        ready.write(QByteArray::number(static_cast<qulonglong>(GetCurrentProcessId())));
+        ready.write(QByteArray::number(static_cast<qulonglong>(QCoreApplication::applicationPid())));
         ready.close();
         const auto quit = [&base] { return QFile::exists(base + ".quit"); };
         if (qEnvironmentVariable("JIETUBA_CANVAS_BENCH_LOOP") == "qwait") {

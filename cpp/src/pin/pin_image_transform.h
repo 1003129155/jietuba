@@ -21,6 +21,11 @@ public:
     void rotate_ccw() { rotation_ = (rotation_ + 270) % 360; }
     void flip_horizontal() { flip_h_ = !flip_h_; }
     void flip_vertical() { flip_v_ = !flip_v_; }
+    void set(int rotation, bool flip_h, bool flip_v) {
+        rotation_ = ((rotation / 90 % 4) + 4) % 4 * 90;
+        flip_h_ = flip_h;
+        flip_v_ = flip_v;
+    }
     void reset() {
         rotation_ = 0;
         flip_h_ = flip_v_ = false;

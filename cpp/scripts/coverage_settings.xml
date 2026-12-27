@@ -7,5 +7,11 @@
         <Function>.*\$_(Destroy|Resume)Coro\$.*</Function>
       </Exclude>
     </Functions>
+    <!-- The report is on our sources; Qt's headers and the generated code would more than double what is collected. -->
+    <Sources>
+      <Include>
+        <Source>.*\\cpp\\src\\.*</Source>
+      </Include>
+    </Sources>
   </CodeCoverage>
 </Configuration>

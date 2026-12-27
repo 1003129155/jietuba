@@ -8,7 +8,7 @@ use std::path::Path;
 
 use ppocr_rust::{engine, models};
 use crate::panic::{guard, guard_error};
-use crate::text::{str_arg, write_text};
+use crate::text::{owned_text, str_arg, write_text};
 
 pub struct JbPpocr {
     // None after close: ONNX models are tens of MB and must not wait for the handle.
@@ -187,10 +187,6 @@ pub unsafe extern "C" fn jb_ppocr_lines_free(lines: *mut JbOcrLine, count: usize
             }
         }
     })
-}
-
-fn owned_text(text: &str) -> *mut c_char {
-    CString::new(text.replace('\0', "")).map(CString::into_raw).unwrap_or(std::ptr::null_mut())
 }
 
 fn owned_json(value: &impl serde::Serialize) -> *mut c_char {

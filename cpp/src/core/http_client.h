@@ -5,8 +5,8 @@
 #include <vector>
 
 namespace jietuba {
-// One blocking HTTP exchange through the system's HTTP stack (WinHTTP, using the
-// system proxy settings), with urllib's outcome classes: a status of 400 or more is an
+// One blocking HTTP exchange through the system's HTTP stack (WinHTTP, or NSURLSession on
+// macOS, using the system proxy settings), with urllib's outcome classes: a status of 400 or more is an
 // HTTP error carrying status, reason and body; timeouts and other network failures are
 // told apart.
 struct HttpResponse {
@@ -53,8 +53,11 @@ struct HttpOptions {
     bool follow_redirects = true;
 };
 
+// The standard reason phrase of a status, empty for one without: NSURLSession does not hand on the server's own.
+QString http_reason(int status);
+
 // timeout_seconds applies to resolving, connecting, sending and each receive. A cancelled
-// exchange is a network error ([WinError 12017]).
+// exchange is a network error ([WinError 12017], on macOS too).
 HttpResponse http_request(const QString &method, const QString &url, const HttpHeaders &headers = {}, const QByteArray &body = {},
                           double timeout_seconds = 30, const HttpOptions &options = {});
 

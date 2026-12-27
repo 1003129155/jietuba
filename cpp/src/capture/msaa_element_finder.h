@@ -18,6 +18,15 @@ struct MSAAElementSnapshot {
     int order = 0;
     bool contains(int x, int y) const { return rect[0] <= x && x < rect[2] && rect[1] <= y && y < rect[3]; }
 };
+// A control's frame among its containers'; a clipping one shows nothing of its content outside itself.
+struct ElementFrame {
+    std::array<int, 4> rect;
+    bool clips = false;
+};
+// The levels under the point, from the frames of a control and its containers, innermost first.
+std::vector<MSAAElementSnapshot> element_levels(const std::vector<ElementFrame> &frames, int x, int y);
+// Whether a control whose window lies at surface is in the window at window, not in one behind it.
+bool element_in_window(const std::array<int, 4> &window, const std::array<int, 4> &surface);
 using MSAAQuery = std::function<std::vector<MSAAElementSnapshot>(quintptr, int, int, bool)>;
 struct MSAASession;
 void prepare_point_detection();

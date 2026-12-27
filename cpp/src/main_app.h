@@ -2,7 +2,7 @@
 #include "app_version.h"
 #include "clipboard/core/models.h"
 #include "core/instance_request.h"
-#include "core/update_controller.h"
+#include "app/update_controller.h"
 #include <QApplication>
 #include <QEventLoopLocker>
 #include <QIcon>
@@ -30,6 +30,7 @@ class GifRecordWindow;
 class HotkeySystem;
 class InstanceInbox;
 class PinRequestQueue;
+class PinSession;
 class PreloadManager;
 class QuickCaptureController;
 class ScreenAnnotation;
@@ -116,6 +117,8 @@ public:
     // over (its single-instance check ends this one). Stays when that instance does not come up.
     void hand_off_to_admin();
     bool quit_app() override;
+    // Set once the program is leaving: code resumed from a nested loop then starts nothing again.
+    bool quitting() const { return quitting_; }
     QString update_busy_reason() override;
     std::pair<bool, QString> prepare_for_update() override;
     void cancel_update_preparation() override;
@@ -124,6 +127,8 @@ public:
     // A one-line balloon under the program's name and icon (the Start menu shortcut gives Windows both).
     void show_tray_line(const QString &text, std::function<void()> on_click = {});
     void setup_pin_tray_updates();
+    // Opens the pins of the last run and keeps the open ones for the next, as the setting says.
+    void start_pin_session();
     // Creates the capture window once the screen is captured.
     void on_capture_ready(const QImage &image, const QRectF &rect, std::shared_ptr<SystemCursor> cursor = nullptr);
     // Capturing is being prepared or running, or the global mouse drags or grabs.
@@ -167,6 +172,7 @@ signals:
 private:
     void on_display_changed();
     void on_about_to_quit();
+    bool quitting_ = false;
     void on_language_changed(const QString &lang_code);
     void on_ui_theme_changed(const UIThemeTokens &tokens);
     void on_game_mode_changed(bool active);
@@ -209,6 +215,8 @@ private:
     QPointer<ScreenshotCountdown> screenshot_countdown_;
     DisplayChangeWatcher *display_watcher_ = nullptr;
     PinRequestQueue *pin_requests_ = nullptr;
+    // Null in a capture-once process, whose pins end with it.
+    PinSession *pin_session_ = nullptr;
     std::unique_ptr<PreloadManager> preloader_;
 };
 }

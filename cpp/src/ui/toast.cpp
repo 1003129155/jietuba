@@ -50,6 +50,12 @@ void Toast::set_text(const QString &text) {
     place();
 }
 
+void Toast::set_lines(const QStringList &lines) {
+    label->setText(lines.join('\n'));
+    adjustSize();
+    place();
+}
+
 void Toast::finish(const QString &text) {
     set_text(text);
     finish();
@@ -93,7 +99,10 @@ void Toast::fade_out() { fade_to(0.0); }
 void Toast::place() {
     const int offset = dialog_scaled(16);
     if (corner_area_.isValid()) {
-        move(corner_area_.right() + 1 - offset - width(), corner_area_.bottom() + 1 - offset - height());
+        // The text can be wider than a small area at the edge of the screen.
+        const auto *screen = QApplication::screenAt(corner_area_.center());
+        const QPoint least = screen ? screen->geometry().topLeft() : corner_area_.topLeft();
+        move(std::max(corner_area_.right() + 1 - offset - width(), least.x()), std::max(corner_area_.bottom() + 1 - offset - height(), least.y()));
         return;
     }
     auto *screen = QApplication::screenAt(anchor_);

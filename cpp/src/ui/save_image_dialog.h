@@ -6,6 +6,8 @@
 #include <QPixmap>
 #include <QTimer>
 #include <QToolButton>
+#include <QVariant>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -24,8 +26,15 @@ class PushButton;
 class SegmentedWidget;
 class ToolSettingsManager;
 
+// The values of the png_compression and pdf_page_size settings with their labels.
+std::vector<std::pair<QString, QVariant>> png_compression_choices();
+std::vector<std::pair<QString, QVariant>> pdf_page_size_choices();
+
 // Whether interactive saves open SaveImageDialog rather than the system Save As dialog.
 bool use_modern_save_dialog(ToolSettingsManager *config);
+// The save window, or the system Save As dialog when the setting asks for it.
+void save_image_interactively(QWidget *parent, const QImage &image, const QString &base_name, ToolSettingsManager *config,
+                              const std::shared_ptr<SaveService> &service, save_locations::Kind kind = save_locations::Image);
 
 // A frequently used save folder, shown as a tag under the folder field.
 struct PathTag {
@@ -180,16 +189,18 @@ public:
     static constexpr int SIZE_LIMIT_KB_MIN = 10;
     static constexpr int SIZE_LIMIT_KB_MAX = 100000;
     // base_name is the file name without extension.
-    SaveImageDialog(const QImage &image, const QString &base_name, ToolSettingsManager *config, QWidget *parent = nullptr);
+    SaveImageDialog(const QImage &image, const QString &base_name, ToolSettingsManager *config, QWidget *parent = nullptr,
+                    save_locations::Kind kind = save_locations::Image);
     // Shows the dialog and writes the file on Save. CLASSIC: the user switched to the system
     // dialog, which the caller opens for this save.
-    static std::pair<Outcome, QString> run(QWidget *parent, const QImage &image, const QString &base_name, ToolSettingsManager *config);
+    static std::pair<Outcome, QString> run(QWidget *parent, const QImage &image, const QString &base_name, ToolSettingsManager *config,
+                                           save_locations::Kind kind = save_locations::Image);
     // Why name cannot be a file name, empty when it can.
     static QString file_name_problem(const QString &name);
     QString target_path() const;
     QString current_format() const;
     int current_quality() const;
-    // What a save with the dialog's choices writes: the settings' options with the dialog's quality.
+    // What a save with the dialog's choices writes.
     SaveOptions current_options() const;
     // The byte limit the quality is chosen under; 0 when off or the format has no quality.
     qint64 size_limit_bytes() const;
@@ -216,6 +227,12 @@ public:
     QToolButton *lock_button;
     QToolButton *reset_size_button;
     QLabel *lossless_hint;
+    // Of the three only the one that applies to the format shows. The PNG level and the PDF page are the
+    // settings every other save uses too, stored by a save in that format.
+    QWidget *png_block;
+    QComboBox *png_combo;
+    QWidget *pdf_block;
+    QComboBox *pdf_combo;
     QWidget *quality_block;
     QSlider *quality_slider;
     QLabel *quality_value;
@@ -239,7 +256,6 @@ private:
     struct Encoded {
         QImage scaled, decoded;
         QByteArray file;
-        SaveOptions options;
         qint64 bytes = -1;
         // Chosen under a size limit; -1 without one.
         int quality = -1;
@@ -254,7 +270,7 @@ private:
     void on_size_typed(bool width_changed);
     void set_target_size(const QSize &size);
     void show_size();
-    void update_quality_controls();
+    void update_format_controls();
     void on_size_limit_changed();
     void update_view_mode();
     void update_status();
@@ -268,6 +284,7 @@ private:
     void place(QWidget *parent);
     QImage image_;
     ToolSettingsManager *config_;
+    save_locations::Kind kind_;
     QSize size_;
     QTimer encode_timer_;
     int generation_ = 0;
@@ -278,7 +295,6 @@ private:
     qint64 encoded_bytes_ = -1;
     // What the latest settings encode to, which Save writes; empty until that encode is in.
     QByteArray encoded_file_;
-    SaveOptions encoded_options_;
     // Save was pressed while encoding: the settings are held until the encode comes in.
     bool saving_ = false;
     QString saving_path_;

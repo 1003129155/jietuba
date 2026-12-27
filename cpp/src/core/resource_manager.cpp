@@ -1,4 +1,5 @@
 #include "core/resource_manager.h"
+#include "core/constants.h"
 #include "core/logger.h"
 #include <QCoreApplication>
 #include <QDir>
@@ -46,7 +47,7 @@ QString ResourceManager::get_resource_path(const QString &relative_path) {
     const auto normalized = QDir::fromNativeSeparators(relative_path);
     const auto embedded = ":/" + normalized;
     if (QFile::exists(embedded)) return embedded;
-    return QDir(QCoreApplication::applicationDirPath()).filePath(normalized);
+    return QDir(external_files_dir()).filePath(normalized);
 }
 
 QString ResourceManager::get_icon_path(const QString &icon_name) { return get_resource_path("svg/" + icon_name); }

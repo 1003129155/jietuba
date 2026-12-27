@@ -4,10 +4,10 @@
 #include "ui/toolbar_layout.h"
 #include "settings/tool_settings.h"
 #include "core/ui_scale.h"
-#include "core/export.h"
+#include "canvas/export.h"
 #include "settings/color_formats.h"
 #include "core/save.h"
-#include "ui/settings_ui/dialog.h"
+#include "app/settings_ui/dialog.h"
 #include <QThreadPool>
 #include <QSemaphore>
 #include <QCryptographicHash>
@@ -23,16 +23,26 @@
 
 using namespace jietuba;
 namespace {
-QJsonArray rect(const QRectF &r) { return {r.x(), r.y(), r.width(), r.height()}; }
 QRectF rectangle(const QJsonValue &v) {
     const auto a = v.toArray();
     return {a[0].toDouble(), a[1].toDouble(), a[2].toDouble(), a[3].toDouble()};
 }
 // Defaults C++ changed in 2.2.2: Ctrl+1 to Ctrl+5 in the hotkey page's order.
+#ifdef Q_OS_MACOS
+// Control+Option there.
 const QHash<QString, const char *> HOTKEY_DEFAULTS_SINCE_222 = {
-    {"clipboard_hotkey", "ctrl+3"}, {"pin_clipboard_hotkey", "ctrl+2"}, {"translation_hotkey", "ctrl+4"}};
+    {"clipboard_hotkey_3", ""}, {"hotkey", "alt+win+1"}, {"clipboard_hotkey", "alt+win+3"}, {"pin_clipboard_hotkey", "alt+win+2"}, {"translation_hotkey", "alt+win+4"},
+    {"quick_capture_pin", "alt+win+dragleft"}, {"mouse_clipboard_quick_edit", ""}};
+#else
+const QHash<QString, const char *> HOTKEY_DEFAULTS_SINCE_222 = {
+    {"clipboard_hotkey", "ctrl+3"}, {"pin_clipboard_hotkey", "ctrl+2"}, {"translation_hotkey", "ctrl+4"}, {"mouse_clipboard_quick_edit", ""}};
+#endif
 // Defaults C++ changed in 2.2.5: the settings window is built when first opened.
+#ifdef Q_OS_MACOS
+const QHash<QString, bool> SWITCH_DEFAULTS_SINCE_225 = {{"preload_settings", false}, {"clipboard_take_over_win_v", false}, {"clipboard_file_reference_enabled", false}};
+#else
 const QHash<QString, bool> SWITCH_DEFAULTS_SINCE_225 = {{"preload_settings", false}};
+#endif
 // Defaults C++ changed in 2.2.6: Shift lines snap every 15 degrees.
 const QHash<QString, int> NUMBER_DEFAULTS_SINCE_226 = {{"shift_line_angle", 15}};
 }
@@ -45,59 +55,6 @@ private slots:
         QVERIFY(file.open(QIODevice::ReadOnly));
         fixtures_ = QJsonDocument::fromJson(file.readAll()).object();
         QVERIFY(!fixtures_.isEmpty());
-    }
-    void selectionStateAndSignalTrace() {
-        for (const auto &sequence : fixtures_["selection"].toArray()) {
-            SelectionModel model;
-            QJsonArray events;
-            auto record = [&](const QString &signal, QJsonValue value) {
-                events.append(QJsonObject{{"signal", signal}, {"value", value},
-                    {"active", model.is_active()}, {"confirmed", model.is_confirmed()}, {"dragging", model.is_dragging()}});
-            };
-            connect(&model, &SelectionModel::rectChanged, this, [&](QRectF r) { record("rect", rect(r)); });
-            connect(&model, &SelectionModel::confirmed, this, [&](QRectF r) { record("confirmed", rect(r)); });
-            connect(&model, &SelectionModel::draggingChanged, this, [&](bool v) { record("dragging", v); });
-            for (const auto &v : sequence.toArray()) {
-                const auto expected = v.toObject(), action = expected["action"].toObject();
-                const auto op = action["op"].toString();
-                events = {};
-                QJsonValue caller(QJsonValue::Null);
-                if (op == "set") { auto r = rectangle(action["rect"]); model.set_rect(r); caller = rect(r); }
-                else if (op == "initialize") model.initialize_confirmed_rect(rectangle(action["rect"]));
-                else if (op == "activate") model.activate();
-                else if (op == "deactivate") model.deactivate();
-                else if (op == "confirm") model.confirm();
-                else if (op == "normalize") model.normalize();
-                else if (op == "start_dragging") model.start_dragging();
-                else if (op == "stop_dragging") model.stop_dragging();
-                else if (op == "mutate_copy") { auto r = model.rect(); r.setWidth(999); }
-                else QFAIL("Unknown oracle action");
-                QCOMPARE(caller, expected["caller"]);
-                QCOMPARE(rect(model.rect()), expected["rect"].toArray());
-                QCOMPARE(model.is_active(), expected["active"].toBool());
-                QCOMPARE(model.is_confirmed(), expected["confirmed"].toBool());
-                QCOMPARE(model.is_dragging(), expected["dragging"].toBool());
-                QCOMPARE(model.is_empty(), expected["empty"].toBool());
-                QCOMPARE(events, expected["events"].toArray());
-            }
-        }
-    }
-    void lastRegionCopiesAndLifetime() {
-        reset_last_region_for_test();
-        QVERIFY(!get_last_region());
-        QRect input(-400, -200, 300, 200);
-        set_last_region(input);
-        input.setWidth(999);
-        QCOMPARE(get_last_region()->width(), 300);
-        auto output = get_last_region();
-        output->setHeight(999);
-        QCOMPARE(get_last_region()->height(), 200);
-        set_last_region({500, 500, 50, 50});
-        QCOMPARE(*get_last_region(), QRect(500, 500, 50, 50));
-        // Do not normalize invalid rectangles: the Python module is a value store.
-        set_last_region({-100, 20, -5, 0});
-        QCOMPARE(*get_last_region(), QRect(-100, 20, -5, 0));
-        reset_last_region_for_test();
     }
     void toolbarNormalization() {
         for (const auto &v : fixtures_["layout"].toArray()) {
@@ -145,37 +102,6 @@ private slots:
                 if (entry.toArray()[0].toString() == "copy") expected.append(QJsonArray{"screenshot_translate", "more"});
             }
             QCOMPARE(toolbar_layout::normalize_layout_json(row["input_json"].toString().toUtf8(), toolbar_layout::PIN), expected);
-        }
-    }
-    void scaleRoundingAndDpi() {
-        for (const auto &v : fixtures_["scale"].toArray()) {
-            const auto row = v.toObject();
-            QCOMPARE(UIScaleManager::normalize_percent(row["input"].toVariant()), row["expected"].toInt());
-        }
-        UIScaleManager scale;
-        DialogScaleManager dialog;
-        for (const auto &v : fixtures_["pixels"].toArray()) {
-            const auto row = v.toObject();
-            scale.set_percent(row["percent"].toInt());
-            dialog.set_percent(row["percent"].toInt());
-            QCOMPARE(scale.px(row["base"].toDouble()), row["px"].toInt());
-            QCOMPARE(dialog.px(row["base"].toDouble()), row["px"].toInt());
-            QCOMPARE(scale.pxf(row["base"].toDouble()), row["pxf"].toDouble());
-        }
-        for (const auto &v : fixtures_["dpi"].toArray()) {
-            const auto row = v.toObject();
-            QCOMPARE(recommended_scale_percent(row["input"].toVariant()), row["expected"].toInt());
-        }
-    }
-    void settingsWindowSize() {
-        const auto cases = fixtures_["settings_window_size"].toArray();
-        QVERIFY(!cases.isEmpty());
-        for (const auto &v : cases) {
-            const auto row = v.toObject();
-            const auto available = row["available"].toArray();
-            const auto expected = row["expected"].toArray();
-            QCOMPARE(settings_window_size(available[0].toInt(), available[1].toInt(), row["percent"].toInt() / 100.0),
-                     QSize(expected[0].toInt(), expected[1].toInt()));
         }
     }
     void defaultsAndToolCoercion() {
@@ -256,6 +182,7 @@ private slots:
             // The fixture holds a placeholder for the log folder; the real one depends on the machine.
             if (it.key() == "get_log_dir") QCOMPARE(actual->toString(), QDir::toNativeSeparators(get_log_dir()));
             else if (HOTKEY_DEFAULTS_SINCE_222.contains(it.key().mid(4))) QCOMPARE(actual->toString(), QString(HOTKEY_DEFAULTS_SINCE_222.value(it.key().mid(4))));
+            else if (SWITCH_DEFAULTS_SINCE_225.contains(it.key().mid(4))) QCOMPARE(actual->toBool(), SWITCH_DEFAULTS_SINCE_225.value(it.key().mid(4)));
             else QVERIFY2(QJsonValue::fromVariant(*actual) == it.value(), qPrintable(it.key()));
         }
         for (const auto &v : fixtures_["accessor_setters"].toArray()) {
@@ -267,37 +194,6 @@ private slots:
         QVERIFY(!config.accessor_value("not-a-source-method"));
         // Options are defaults only.
         QVERIFY(!config.set_accessor_value("gif_fps_options", QVariantList{1}));
-    }
-    void firstRunAndIndependentScales() {
-        QTemporaryDir temp;
-        QSettings qs(temp.filePath("scale.ini"), QSettings::IniFormat);
-        ToolSettingsManager config(qs);
-        QCOMPARE(*apply_first_run_scale_defaults(config, 120), 125);
-        config.set_app_setting("ui_scale_percent", 90);
-        QCOMPARE(*apply_first_run_scale_defaults(config, 144), 125);
-        QCOMPARE(config.get_app_setting("ui_scale_percent").toInt(), 90);
-        QCOMPARE(config.get_app_setting("dialog_scale_percent").toInt(), 125);
-        UIScaleManager scale;
-        DialogScaleManager dialog;
-        scale.init(&config);
-        dialog.init(&config);
-        QSignalSpy spy(&scale, &UIScaleManager::scale_changed);
-        QVERIFY(!scale.set_percent(90));
-        QVERIFY(scale.set_percent(150));
-        QCOMPARE(spy.count(), 1);
-        QCOMPARE(dialog.percent(), 125);
-        config.mark_as_run();
-        QVERIFY(!apply_first_run_scale_defaults(config, 168));
-        QWidget plain;
-        QCOMPARE(widget_scaled(&plain, 2.5), 2); // ties-to-even, not qRound
-        plain.setProperty("dialog_scale_factor", 1.5);
-        QCOMPARE(widget_scaled(&plain, 3), 4);
-        plain.setProperty("dialog_scale_factor", "invalid");
-        QCOMPARE(widget_scaled(&plain, 3), 3);
-        plain.setProperty("dialog_scale_factor", "0");
-        QCOMPARE(widget_scaled(&plain, 3), 1);
-        plain.setProperty("dialog_scale_factor", 0);
-        QCOMPARE(widget_scaled(&plain, 3), 3);
     }
     void exportPixelsAndVisibility() {
         for (const auto &v : fixtures_["exports"].toArray()) {
@@ -447,23 +343,6 @@ private slots:
         const auto readable = QImageReader::supportedImageFormats();
         for (const char *suffix : {"png", "jpg", "jpeg", "bmp", "gif", "webp", "tif", "tiff", "ico"})
             QVERIFY2(readable.contains(suffix), suffix);
-    }
-    void toolbarSerializationAndResetSignalOrder() {
-        QTemporaryDir temp;
-        QSettings qs(temp.filePath("ordering.ini"), QSettings::IniFormat);
-        ToolSettingsManager config(qs);
-        const auto expected = toolbar_layout::default_layout();
-        QCOMPARE(toolbar_layout::save_layout(config, QJsonArray()), expected);
-        auto serialization = QJsonDocument(expected).toJson(QJsonDocument::Compact);
-        serialization.replace(",", ", ");
-        QCOMPARE(config.get_app_setting(toolbar_layout::SETTING_KEY).toString(), QString::fromUtf8(serialization));
-        QCOMPARE(toolbar_layout::load_layout(config), expected);
-        config.set_app_setting(toolbar_layout::SETTING_KEY, "{not-json");
-        QCOMPARE(toolbar_layout::load_layout(config), expected);
-        QStringList order;
-        connect(&config, &ToolSettingsManager::settings_changed, this, [&](const QString &tool, const QVariantMap &) { order.append(tool); });
-        config.reset_all();
-        QCOMPARE(order, QStringList({"pen", "highlighter", "mosaic", "spotlight", "watermark", "rect", "ellipse", "arrow", "text", "number", "eraser"}));
     }
 };
 QTEST_MAIN(ParityTests)

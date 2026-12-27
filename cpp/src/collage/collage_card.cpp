@@ -127,6 +127,7 @@ void CollageCard::mousePressEvent(QMouseEvent *event) {
 }
 
 void CollageCard::keyPressEvent(QKeyEvent *event) {
+    if (enter_in_number_box(this, event)) return;
     switch (event->key()) {
     case Qt::Key_Escape: trigger(cancel_index_); return;
     case Qt::Key_Return:

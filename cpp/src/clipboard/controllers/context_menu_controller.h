@@ -11,6 +11,8 @@ class ClipboardController;
 struct MenuAction {
     QString label;
     QString key;
+    // A group's icon (core/line_icons.h); empty for none.
+    QString icon;
     bool enabled = true;
     bool checkable = false;
     bool checked = false;

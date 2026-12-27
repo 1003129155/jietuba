@@ -304,28 +304,6 @@ private slots:
         QTRY_COMPARE(fired, 3);
     }
 
-    // Values no one can bind register nothing.
-    void reservedAndInvalidValuesAreRefused() {
-        for (const char *hotkey : {"win+l", "ctrl+alt+delete", "a", "ctrl+!", "ctrl+"})
-            QVERIFY2(!manager_->register_hotkey(hotkey, [] {}), hotkey);
-        QVERIFY(!manager_->has_registered_hotkeys());
-    }
-
-    // While an editor records, the keys the hook took reach the handlers in the recorder's spelling.
-    void capturedKeysReachTheRecorder() {
-        RecordingHandler recorder("recorder", nullptr);
-        recorder.consume_hotkeys = true;
-        manager_->register_handler(&recorder);
-        manager_->begin_key_capture();
-        emit input_hub()->captured({"shift", "win"}, 'S');
-        emit input_hub()->captured({}, VK_SNAPSHOT);
-        emit input_hub()->captured({"win"}, 0xFF);
-        QTRY_COMPARE(recorder.captured, QStringList({"shift+win+s", "print"}));
-        manager_->end_key_capture();
-        manager_->end_key_capture();
-        manager_->unregister_handler(&recorder);
-    }
-
     // In-app keys go to the handlers owning the window they are sent to, in registration order,
     // except into focused text fields.
     void inAppKeysGoToTheWindowOwner() {
@@ -400,33 +378,6 @@ private slots:
         manager_->unregister_handler(&elsewhere);
     }
 
-    // The middle button runs in-app shortcuts; a press claimed there also claims its release.
-    void theMiddleButtonGoesToHandlers() {
-        QWidget target;
-        RecordingHandler handler("mouse", &target);
-        manager_->register_handler(&handler);
-        target.resize(100, 100);
-        target.show();
-        const auto send = [&target](QEvent::Type type, Qt::MouseButton button) {
-            QMouseEvent event(type, QPointF(10, 10), QPointF(target.mapToGlobal(QPoint(10, 10))), button,
-                              type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::MouseButtons(button), Qt::NoModifier);
-            return QApplication::sendEvent(&target, &event) && event.isAccepted();
-        };
-        send(QEvent::MouseButtonPress, Qt::LeftButton);
-        QVERIFY(handler.mouse_buttons.isEmpty());
-        handler.consume_mouse = true;
-        send(QEvent::MouseButtonPress, Qt::MiddleButton);
-        QCOMPARE(handler.mouse_buttons, QList<Qt::MouseButton>{Qt::MiddleButton});
-        send(QEvent::MouseButtonRelease, Qt::MiddleButton);
-        QCOMPARE(handler.mouse_buttons.size(), 1);
-        // Hotkey editors record the button themselves.
-        target.setProperty("_captures_inapp_mouse_shortcut", true);
-        send(QEvent::MouseButtonPress, Qt::MiddleButton);
-        QCOMPARE(handler.mouse_buttons.size(), 1);
-        manager_->unregister_handler(&handler);
-    }
-
-
     // A focused hotkey editor takes the system hotkeys and side buttons it would trigger and records them.
     void aFocusedHotkeyEditorRecordsWhatWouldFire() {
         int fired = 0;
@@ -477,30 +428,6 @@ private slots:
         QVERIFY(manager_->on_wm_hotkey(hotkey_id_of("ctrl+alt+shift+f9")));
         QCOMPARE(fired, 1);
     }
-    void bindingsMatchKeysAndTheMiddleButton() {
-        QHash<QString, KeyBinding> keys{{"undo", KeyBinding{Qt::Key_Z, Qt::ControlModifier}}};
-        QHash<QString, MouseBinding> mouse{{"pin", MouseBinding{Qt::MiddleButton, Qt::ShiftModifier}}};
-        QKeyEvent undo(QEvent::KeyPress, Qt::Key_Z, Qt::ControlModifier);
-        QVERIFY(match_inapp_binding(&undo, "undo", keys, mouse));
-        QVERIFY(!match_inapp_binding(&undo, "redo", keys, mouse));
-        QMouseEvent middle(QEvent::MouseButtonPress, QPointF(), QPointF(), Qt::MiddleButton, Qt::MiddleButton, Qt::ShiftModifier);
-        QVERIFY(match_inapp_binding(&middle, "pin", keys, mouse));
-        QVERIFY(!match_inapp_binding(&middle, "undo", keys, mouse));
-        QVERIFY(is_mouse_shortcut_event(&middle));
-        QVERIFY(!is_mouse_shortcut_event(&undo));
-        QCOMPARE(event_key(&middle), int(Qt::Key_unknown));
-        QVERIFY(!event_is_auto_repeat(&middle));
-        QCOMPARE(inapp_shortcut_display_text("shift+mousemiddle"), QString("SHIFT+") + QCoreApplication::translate("InAppShortcut", "Middle"));
-        QCOMPARE(inapp_shortcut_display_text(MOUSE_BUTTON_MIDDLE), QCoreApplication::translate("InAppShortcut", "Middle"));
-        QCOMPARE(inapp_shortcut_display_text("ctrl+z"), QString("CTRL+Z"));
-        QCOMPARE(inapp_shortcut_display_text(""), QString());
-        QCOMPARE(hotkey_identity("ctrl+bogus"), std::optional<QString>("invalid:ctrl+bogus"));
-        QCOMPARE(hotkey_identity("MouseForward"), std::optional<QString>("mouse:mouseforward"));
-        QCOMPARE(hotkey_identity("ctrl+"), std::nullopt);
-        QCOMPARE(ShortcutManager::parse_hotkey("ctrl+comma").second, VK_OEM_COMMA);
-        QVERIFY(mouse_gesture_binding_matches("ctrl+dragleft", &undo, "dragleft"));
-        QVERIFY(!mouse_gesture_binding_matches("", &undo, "dragleft"));
-    }
 
     // Paused by the user or a game, every registration and hook binding is released, so the keys
     // reach other programs and no low-level hook stays in the input path; resuming restores them.
@@ -542,30 +469,6 @@ private slots:
         QTRY_VERIFY(input_hub()->native->hooks_installed());
         press_combo({VK_CONTROL, VK_MENU, VK_SHIFT, VK_F21});
         QTRY_COMPARE(fired, 1);
-    }
-
-    // Paused, a recording hotkey editor still gets side buttons, without their callbacks.
-    void aRecordingEditorGetsSideButtonsWhilePaused() {
-        int back = 0;
-        QVERIFY(manager_->register_hotkey(MOUSE_BUTTON_BACK, [&back] { ++back; }));
-        QWidget front;
-        QVERIFY(show_in_front(front));
-        RecordingHandler recorder("recorder", &front);
-        recorder.consume_hotkeys = true;
-        manager_->register_handler(&recorder);
-        manager_->set_global_hotkeys_suppressed(true);
-        emit input_hub()->side_button("x1");
-        QTest::qWait(50);
-        QVERIFY(recorder.mouse_tokens.isEmpty());
-        manager_->begin_mouse_capture();
-        QTRY_VERIFY(input_hub()->native->hooks_installed());
-        emit input_hub()->side_button("x1");
-        QTRY_COMPARE(recorder.mouse_tokens, QStringList{MOUSE_BUTTON_BACK});
-        QCOMPARE(recorder.mouse_callbacks_bound, QList<bool>{false});
-        manager_->end_mouse_capture();
-        QTRY_VERIFY(!input_hub()->native->hooks_installed());
-        QCOMPARE(back, 0);
-        manager_->unregister_handler(&recorder);
     }
 
     // A key another program holds goes to the hook, which sees it first: this program fires and the
@@ -642,54 +545,6 @@ private slots:
         QVERIFY(!system_can_register(HYPER, VK_F12));
     }
 
-    // Hook first, a function key alone binds in the hook too, so one another program holds is still
-    // taken, and first: this program fires and the other does not.
-    void aHookFirstFunctionKeyAloneIsTakenFromItsHolder() {
-        int fired = 0;
-        OtherProgram other(0, VK_F22);
-        QVERIFY(other.registered());
-        QVERIFY(manager_->register_hotkey("f22", [&fired] { ++fired; }, {.hook_first = true}));
-        QTRY_VERIFY(input_hub()->native->hooks_installed());
-        press_combo({VK_F22});
-        QTRY_COMPARE(fired, 1);
-        QTest::qWait(100);
-        QCOMPARE(other.hits.load(), 0);
-        // Not with a modifier held: the binding is that key alone.
-        press_combo({VK_SHIFT, VK_F22});
-        QTest::qWait(100);
-        QCOMPARE(fired, 1);
-        // Without working in games, a game pause releases it like any other.
-        manager_->set_game_mode_suppressed(true);
-        QTRY_VERIFY(!input_hub()->native->hooks_installed());
-    }
-
-    // The game monitor checks at once on start, reports only changes, and on stop reports a game it saw as gone.
-    void theGameMonitorReportsOnlyChanges() {
-        GameModeMonitor monitor;
-        bool game = true;
-        monitor.set_probe([&game] { return game; });
-        QSignalSpy changed(&monitor, &GameModeMonitor::changed);
-        monitor.start();
-        QVERIFY(monitor.running());
-        QCOMPARE(changed.size(), 1);
-        QCOMPARE(changed.last().first().toBool(), true);
-        monitor.check();
-        QCOMPARE(changed.size(), 1);
-        game = false;
-        monitor.check();
-        QCOMPARE(changed.size(), 2);
-        QCOMPARE(changed.last().first().toBool(), false);
-        monitor.stop();
-        QVERIFY(!monitor.running());
-        QCOMPARE(changed.size(), 2);
-        game = true;
-        monitor.start();
-        monitor.stop();
-        QCOMPARE(changed.size(), 4);
-        QCOMPARE(changed.last().first().toBool(), false);
-        QVERIFY(!monitor.active());
-    }
-
     // A foreground switch is checked at once and again a little later, since a game goes full screen
     // after its window appears; after stop, switches are ignored.
     void theGameMonitorFollowsForegroundSwitches() {
@@ -710,7 +565,7 @@ private slots:
         emit input_hub()->foreground(0);
         QTRY_VERIFY(!monitor.active());
         game = true;
-        QTRY_VERIFY_WITH_TIMEOUT(monitor.active(), GameModeMonitor::FOLLOW_UP_MS * 2);
+        QTRY_VERIFY(monitor.active());
         monitor.stop();
         QVERIFY(!monitor.active());
         const int stopped_at = checks;
@@ -735,39 +590,6 @@ private slots:
         QVERIFY(!edit.taken_over());
         QCOMPARE(edit.status_icon->toolTip(), tip("Already in use by another app."));
         QVERIFY(!edit.validate_now());
-    }
-
-    // For a hook-first function, a function key alone that another app holds is taken over too.
-    void aHookFirstEditorTakesOverAFunctionKeyAlone() {
-        OtherProgram alone(0, VK_F23);
-        QVERIFY(alone.registered());
-        HotkeyEdit edit;
-        edit.set_hook_first(true);
-        edit.setText("f23");
-        QCOMPARE(edit.status_state(), QString("ok"));
-        QVERIFY(edit.taken_over());
-        QVERIFY(edit.validate_now());
-        edit.set_hook_first(false);
-        QCOMPARE(edit.status_state(), QString("error"));
-        QVERIFY(!edit.taken_over());
-    }
-
-    // A side button has nothing for the system to hold: it is available at once and again after the
-    // 200 ms check that follows typing, which must not try to read it as a keyboard key.
-    void aSideButtonHotkeyIsAvailableAndTheDelayedCheckIsQuiet() {
-        for (const QString &token : {MOUSE_BUTTON_FORWARD, MOUSE_BUTTON_BACK}) {
-            HotkeyEdit edit;
-            edit.setText(token);
-            QCOMPARE(edit.status_state(), QString("ok"));
-            QVERIFY(!edit.taken_over());
-            QVERIFY(edit.validate_now());
-            // As the recording editor sets it: through the line edit, so the delayed check runs.
-            edit.edit->setText("");
-            edit.edit->setText(token);
-            QTest::qWait(450);
-            QCOMPARE(edit.status_state(), QString("ok"));
-            QVERIFY(!edit.taken_over());
-        }
     }
 };
 

@@ -1,4 +1,5 @@
 #include "clipboard/core/kind_catalog.h"
+#include "clipboard/core/line_icons.h"
 #include "clipboard/core/models.h"
 #include "core/native.h"
 #include <QJsonArray>
@@ -7,23 +8,23 @@
 namespace jietuba::clipboard {
 const QList<KindInfo> &kind_catalog() {
     static const QList<KindInfo> catalog = {
-        {"text", "Text", QString::fromUtf8("📝")},
-        {SUB_KIND_URL, "Link", QString::fromUtf8("🔗")},
-        {SUB_KIND_COLOR, "Color", QString::fromUtf8("🎨")},
-        {SUB_KIND_PATH, "Path", QString::fromUtf8("📂")},
-        {"image", "Image", QString::fromUtf8("🖼️")},
-        {"file", "File", QString::fromUtf8("📄")},
-        {"file:image", nullptr, QString::fromUtf8("🖼️")},
-        {"file:spreadsheet", nullptr, QString::fromUtf8("📊")},
-        {"file:document", nullptr, QString::fromUtf8("📄")},
-        {"file:presentation", nullptr, QString::fromUtf8("📽️")},
-        {"file:pdf", nullptr, QString::fromUtf8("📕")},
-        {"file:markdown", nullptr, QString::fromUtf8("📝")},
-        {"file:text", nullptr, QString::fromUtf8("📄")},
-        {"file:archive", nullptr, QString::fromUtf8("🗜️")},
-        {"file:audio", nullptr, QString::fromUtf8("🎵")},
-        {"file:video", nullptr, QString::fromUtf8("🎬")},
-        {"file:folder", nullptr, QString::fromUtf8("📁")},
+        {"text", "Text", line_icon("text")},
+        {SUB_KIND_URL, "Link", line_icon("link")},
+        {SUB_KIND_COLOR, "Color", line_icon("palette")},
+        {SUB_KIND_PATH, "Path", line_icon("folder_open")},
+        {"image", "Image", line_icon("image")},
+        {"file", "File", line_icon("file")},
+        {"file:image", nullptr, line_icon("image")},
+        {"file:spreadsheet", nullptr, line_icon("table")},
+        {"file:document", nullptr, line_icon("file")},
+        {"file:presentation", nullptr, line_icon("file")},
+        {"file:pdf", nullptr, line_icon("file")},
+        {"file:markdown", nullptr, line_icon("text")},
+        {"file:text", nullptr, line_icon("file")},
+        {"file:archive", nullptr, line_icon("file")},
+        {"file:audio", nullptr, line_icon("music")},
+        {"file:video", nullptr, line_icon("video")},
+        {"file:folder", nullptr, line_icon("folder")},
     };
     return catalog;
 }

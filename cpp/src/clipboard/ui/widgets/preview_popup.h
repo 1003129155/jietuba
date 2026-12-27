@@ -23,6 +23,13 @@ class ClipboardManager;
 QPoint side_position(const QSize &size, const QPoint &pos, const std::optional<QRect> &avoid_rect = std::nullopt, const QString &prefer_side = "auto",
                      std::optional<int> gap = std::nullopt);
 
+// The largest picture the preview shows on a screen of this size. It follows the panel scale, and on a large
+// screen takes at least the share of it that 400 x 300 has of 1920 x 1080.
+QSize preview_image_bound(const QSize &screen);
+// How many times larger a picture shows for "small", "medium" or "large". Limited to what fits beside the mouse:
+// a preview over it would close and reopen.
+double preview_image_zoom(const QString &size, const QSize &screen);
+
 // Hover preview of an item: full text, file list or the picture (a stored image, or the one image
 // file a file item names). Pictures are prepared on worker threads; the preview appears when the
 // delay is up and the picture is ready. One instance.

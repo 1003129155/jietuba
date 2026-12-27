@@ -58,7 +58,11 @@ protected:
 private:
     void finish(const std::optional<QString> &text, bool paste = false, bool save = true, bool focus_left = false);
     void on_editor_focus_out();
+    // The item's own content while the text is as it was opened: the editor alone already turns its line ends and
+    // no-break spaces into others, and a changed content loses the formatting.
+    QString edited_text() const;
     std::optional<qint64> item_id_;
+    QString content_, shown_;
     QHash<QString, KeyBinding> bindings_;
     QVBoxLayout *layout_ = nullptr;
     QHBoxLayout *footer_ = nullptr;

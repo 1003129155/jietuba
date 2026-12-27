@@ -1,4 +1,5 @@
 #pragma once
+#include "pin/pin_state.h"
 #include <QPointF>
 #include <QRect>
 #include <QRectF>
@@ -17,10 +18,18 @@ public:
     void toggle();
     // Shows a region the user selected, without changing the source image.
     void enter_region(const QRectF &rect);
+    // Goes back to a thumbnail state() gave, from the pin at its full size.
+    void restore(const PinThumbnail &thumbnail);
+    // nullopt when the pin shows at its full size.
+    std::optional<PinThumbnail> state() const;
+    // Where leaving puts the pin's top-left corner.
+    QPoint return_position() const;
     // Shows the area around the scene centre point.
     void update_view();
 private:
     void enter(const std::optional<QRectF> &region = std::nullopt);
+    // From the window's current geometry to shown.
+    void shrink_to(const QRect &shown);
     void exit();
     PinWindow *win_;
     bool active_ = false;

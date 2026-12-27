@@ -1,5 +1,6 @@
 #include "upload/upload_service.h"
 #include "core/background_tasks.h"
+#include "core/clipboard_utils.h"
 #include "core/file_names.h"
 #include "core/i18n.h"
 #include "core/logger.h"
@@ -66,7 +67,7 @@ std::optional<Target> default_target(ToolSettingsManager &config) {
 
 void show_no_target_hint() { show_toast(upload_tr("Add an upload target in Settings first")); }
 
-bool start_upload(const QImage &image, ToolSettingsManager &config, Source source, std::function<void(const Report &)> done) {
+bool start_upload(const QImage &image, ToolSettingsManager &config, Source source, std::function<void(const Report &)> done, bool only_copy) {
     const auto target = default_target(config);
     if (!target || image.isNull()) return false;
     const QString stem = file_names::stem(config, source == Source::Pin ? file_names::Pin : file_names::Screenshot);
@@ -91,7 +92,7 @@ bool start_upload(const QImage &image, ToolSettingsManager &config, Source sourc
             if (finished.outcome.ok()) finished.link = public_link(target, key);
             return finished;
         },
-        [toast, format, done = std::move(done)](const Finished &finished) {
+        [toast, format, done = std::move(done), kept = only_copy ? image : QImage()](const Finished &finished) {
             log_outcome(finished.outcome);
             Report report;
             report.outcome = finished.outcome;
@@ -102,6 +103,10 @@ bool start_upload(const QImage &image, ToolSettingsManager &config, Source sourc
                 if (toast) toast->finish(report.message);
             } else {
                 report.message = outcome_detail(finished.outcome);
+                if (!kept.isNull()) {
+                    deliver_image_async(kept);
+                    report.message += "\n" + upload_tr("The image was copied to the clipboard.");
+                }
                 if (toast) toast->finish(outcome_summary(finished.outcome));
                 if (!done) show_modeless_warning_dialog(nullptr, upload_tr("Upload"), report.message);
             }

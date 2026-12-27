@@ -1,5 +1,7 @@
 #include "clipboard/core/manager.h"
+#include "core/clipboard_utils.h"
 #include "core/constants.h"
+#include "core/data_location.h"
 #include "core/logger.h"
 #include "core/native.h"
 #include "core/text_utils.h"
@@ -11,6 +13,7 @@
 namespace jietuba::clipboard {
 namespace {
 constexpr size_t ERROR_LEN = 1024;
+constexpr qint64 FAILURE_REPORT_INTERVAL_MS = 5 * 60 * 1000;
 std::mutex callback_lock;
 
 QByteArray utf8(const QString &text) { return text.toUtf8(); }
@@ -104,9 +107,13 @@ void ClipboardManager::drop_backend() {
 QString ClipboardManager::default_db_path() {
     // The backend's own default, which the reference gets by passing no path: the roaming
     // data folder (%APPDATA%), shared with the Python version.
-    QString base = qEnvironmentVariable("APPDATA");
-    if (base.isEmpty()) base = QDir(QDir::homePath()).filePath("AppData/Roaming");
-    return QDir::toNativeSeparators(QDir(base).filePath("pyclipboard/clipboard.db"));
+#ifdef Q_OS_WIN
+    const QString file = "pyclipboard/clipboard.db";
+#else
+    // No older version here: the history sits with the settings.
+    const QString file = "Jietuba/clipboard.db";
+#endif
+    return QDir::toNativeSeparators(QDir(roaming_app_data_dir()).filePath(file));
 }
 
 QString ClipboardManager::resolve_db_path(const QString &db_path) const {
@@ -198,6 +205,19 @@ void ClipboardManager::on_native_item(const char *item_json, void *user) {
     }
 }
 
+void ClipboardManager::on_native_failure(bool disk_full, const char *message, void *user) {
+    try {
+        log_error(T("剪贴板内容保存失败: {e}", {{"e", QString::fromUtf8(message)}}), "Clipboard");
+        // Every copy fails while the cause lasts; one message now and then is enough.
+        auto &reported = static_cast<ClipboardManager *>(user)->failure_reported_;
+        if (reported.isValid() && !reported.hasExpired(FAILURE_REPORT_INTERVAL_MS)) return;
+        reported.start();
+        report_save_failure(disk_full ? SaveFailure::HistoryDiskFull : SaveFailure::History);
+    } catch (const std::exception &e) {
+        log_exception(e, LogMsg("ClipboardManager.on_native_failure"));
+    }
+}
+
 void ClipboardManager::on_item(const ClipboardItem &item, qint64 encoded) {
     // Line breaks removed so the log line stays whole.
     QString preview = left_chars(item.display_text(), 50);
@@ -237,7 +257,7 @@ void ClipboardManager::start_monitoring(Callback callback) {
         callback_ = std::move(callback);
     }
     char error[ERROR_LEN] = {};
-    if (jb_clipboard_start_monitor(backend.get(), &ClipboardManager::on_native_item, this, error, ERROR_LEN))
+    if (jb_clipboard_start_monitor(backend.get(), &ClipboardManager::on_native_item, &ClipboardManager::on_native_failure, this, error, ERROR_LEN))
         log_info(T("开始监听剪贴板"), "Clipboard");
     else
         log_error(T("启动监听失败: {e}", {{"e", QString::fromUtf8(error)}}), "Clipboard");
@@ -508,11 +528,27 @@ QList<Group> ClipboardManager::get_groups() {
     return groups;
 }
 
-bool ClipboardManager::delete_group(qint64 group_id) {
+ClipboardManager::GroupContents ClipboardManager::group_contents(qint64 group_id) {
+    const auto backend = this->backend();
+    if (!backend) return {};
+    char *json = nullptr;
+    char error[ERROR_LEN] = {};
+    if (!jb_clipboard_group_contents(backend.get(), group_id, &json, error, ERROR_LEN)) {
+        log_error(T("获取分组内容失败: {e}", {{"e", QString::fromUtf8(error)}}), "Clipboard");
+        return {};
+    }
+    const auto object = take_json(json).object();
+    GroupContents contents{object["count"].toInteger(), {}};
+    for (const auto &id : object["accepted_by"].toArray()) contents.accepted_by.append(id.toInteger());
+    return contents;
+}
+
+bool ClipboardManager::delete_group(qint64 group_id, std::optional<qint64> move_to) {
     const auto backend = this->backend();
     if (!backend) return false;
     char error[ERROR_LEN] = {};
-    if (!jb_clipboard_delete_group(backend.get(), group_id, error, ERROR_LEN)) {
+    const bool at_top = get_tool_settings_manager()->get_clipboard_group_add_position() == "top";
+    if (!jb_clipboard_delete_group(backend.get(), group_id, optional_id(move_to), at_top, error, ERROR_LEN)) {
         log_error(T("删除分组失败: {e}", {{"e", QString::fromUtf8(error)}}), "Clipboard");
         return false;
     }

@@ -1,4 +1,5 @@
 #include "clipboard/ui/forms/group_icon_picker.h"
+#include "clipboard/core/line_icons.h"
 #include "clipboard/services/group_service.h"
 #include "clipboard/ui/dialogs/manage_dialog.h"
 #include "clipboard/ui/forms/form_widgets.h"
@@ -7,13 +8,14 @@
 #include "core/ui_theme.h"
 #include "ui/fluent_lite/inputs.h"
 #include "ui/fluent_lite/theme.h"
-#include "ui/settings_ui/components.h"
+#include "ui/settings_components.h"
 #include <QElapsedTimer>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLayout>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSignalBlocker>
 #include <QTextBoundaryFinder>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -100,7 +102,7 @@ private:
         const int end = std::min(grid_->count() + 12, static_cast<int>(emojis_.size()));
         for (int index = grid_->count(); index < end; ++index) {
             const QString icon = emojis_[index];
-            auto *btn = new QPushButton(icon, this);
+            auto *btn = is_line_icon(icon) ? new LineIconButton(icon, scale_ui(22), this) : new QPushButton(icon, this);
             btn->setFixedSize(scale_ui(36), scale_ui(36));
             btn->setAutoDefault(false);
             btn->setCursor(Qt::PointingHandCursor);
@@ -124,6 +126,11 @@ private:
 };
 }
 
+const QString &LINE_ICON_GROUP() {
+    static const QString key = "Line Icons";
+    return key;
+}
+
 void create_group_icon_picker(ManageDialog *dialog, const QString &current_icon) {
     // Category tabs, manual input and the scrolling grid share one card; the preview tile is in the name row
     // (group_form builds it).
@@ -136,13 +143,16 @@ void create_group_icon_picker(ManageDialog *dialog, const QString &current_icon)
 
     auto *icon_input = new LineEdit;
     dialog->icon_input = icon_input;
-    icon_input->setPlaceholderText(ManageDialog::tr_text("Enter or paste emoji..."));
+    icon_input->setPlaceholderText(ManageDialog::tr_text("Emoji"));
     // No length cap: on_icon_input_changed keeps one character, and 👩‍❤️‍💋‍👨 alone is 11 UTF-16 units.
-    icon_input->setText(current_icon);
-    icon_input->setFixedWidth(scale_ui(150));
+    icon_input->setFixedWidth(scale_ui(90));
     QObject::connect(icon_input, &QLineEdit::textChanged, dialog, [dialog, form_token](const QString &text) { dialog->on_icon_input_changed_checked(text, form_token); });
 
-    const auto [group_order, emoji_groups] = get_emoji_groups();
+    choose_group_icon(dialog, current_icon);
+
+    auto [group_order, emoji_groups] = get_emoji_groups();
+    group_order.prepend(LINE_ICON_GROUP());
+    emoji_groups.insert(LINE_ICON_GROUP(), line_icons());
 
     auto *tab_bar = new QHBoxLayout;
     tab_bar->setSpacing(scale_ui(2));
@@ -152,16 +162,19 @@ void create_group_icon_picker(ManageDialog *dialog, const QString &current_icon)
     dialog->emoji_groups = emoji_groups;
 
     for (int idx = 0; idx < group_order.size(); ++idx) {
-        auto *btn = new QPushButton(get_group_icon(group_order[idx]));
-        btn->setFixedSize(scale_x(36), scale_y(30));
+        auto *btn = idx == 0 ? new LineIconButton(line_icon("star"), scale_ui(18)) : new QPushButton(get_group_icon(group_order[idx]));
+        // Narrower in a narrow window, so that the row does not widen the form past its column.
+        btn->setMinimumWidth(scale_ui(24));
+        btn->setMaximumWidth(scale_x(36));
+        btn->setFixedHeight(scale_y(30));
         btn->setCursor(Qt::PointingHandCursor);
         btn->setCheckable(true);
         btn->setStyleSheet(emoji_tab_style(false, dialog));
         QObject::connect(btn, &QPushButton::clicked, dialog, [dialog, idx, form_token] { dialog->switch_emoji_group_checked(idx, form_token); });
-        tab_bar->addWidget(btn);
+        tab_bar->addWidget(btn, 100);
         dialog->emoji_tab_buttons.append(btn);
     }
-    tab_bar->addStretch();
+    tab_bar->addStretch(1);
     tab_bar->addWidget(icon_input);
     panel_layout->addLayout(tab_bar);
 
@@ -180,7 +193,8 @@ void create_group_icon_picker(ManageDialog *dialog, const QString &current_icon)
     dialog->switch_emoji_group_checked(0, form_token);
 }
 
-IconPreview::IconPreview(const QString &icon) : QLabel(icon) {
+IconPreview::IconPreview(const QString &icon) : GroupIconLabel(scale_ui(28)) {
+    set_icon(icon);
     setFixedSize(scale_ui(52), scale_ui(52));
     setAlignment(Qt::AlignCenter);
     _apply_theme();
@@ -249,26 +263,18 @@ QString first_icon_cluster(const QString &text) {
     return end > 0 ? rest.left(end) : rest;
 }
 
-void on_icon_input_changed(ManageDialog *dialog, const QString &text) {
-    if (text.trimmed().isEmpty()) {
-        dialog->icon_preview->setText(QString::fromUtf8("📁"));
-        return;
+void choose_group_icon(ManageDialog *dialog, const QString &icon) {
+    dialog->chosen_icon = icon;
+    const QString text = is_line_icon(icon) ? QString() : icon;
+    if (dialog->icon_input->text() != text) {
+        const QSignalBlocker blocker(dialog->icon_input);
+        dialog->icon_input->setText(text);
     }
-    const QString first_char = first_icon_cluster(text);
-    if (first_char.isEmpty()) {
-        dialog->icon_preview->setText(QString::fromUtf8("📁"));
-        return;
-    }
-    if (text.trimmed().size() > first_char.size()) {
-        dialog->icon_input->blockSignals(true);
-        dialog->icon_input->setText(first_char);
-        dialog->icon_input->blockSignals(false);
-    }
-    dialog->icon_preview->setText(first_char);
+    dialog->icon_preview->set_icon(icon);
 }
 
-void on_preset_icon_clicked(ManageDialog *dialog, const QString &icon) {
-    dialog->icon_input->setText(icon);
-    dialog->icon_preview->setText(icon);
+void on_icon_input_changed(ManageDialog *dialog, const QString &text) {
+    const QString icon = first_icon_cluster(text);
+    choose_group_icon(dialog, icon.isEmpty() ? get_default_group_icon(dialog->selected_group_type(), dialog->selected_filter_rule()) : icon);
 }
 }
