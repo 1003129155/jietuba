@@ -4,11 +4,11 @@
 
 # jietuba
 
-**Windows 向けスクリーンショット・画面描画・OCR・ピン留め・翻訳・クリップボードツール**
+**Windows・macOS 向けスクリーンショット・画面描画・OCR・ピン留め・翻訳・クリップボードツール**
 
-[![build](https://img.shields.io/github/actions/workflow/status/1003129155/jietuba/cpp.yml?branch=master2&label=build&style=flat-square)](https://github.com/1003129155/jietuba/actions/workflows/cpp.yml) [![license](https://img.shields.io/github/license/1003129155/jietuba?style=flat-square)](LICENSE) [![release](https://img.shields.io/github/v/release/1003129155/jietuba?style=flat-square)](https://github.com/1003129155/jietuba/releases/latest) ![platform](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-0078D4?style=flat-square)
+[![build](https://img.shields.io/github/actions/workflow/status/1003129155/jietuba/cpp.yml?branch=master2&label=build&style=flat-square)](https://github.com/1003129155/jietuba/actions/workflows/cpp.yml) [![license](https://img.shields.io/github/license/1003129155/jietuba?style=flat-square)](LICENSE) [![release](https://img.shields.io/github/v/release/1003129155/jietuba?style=flat-square)](https://github.com/1003129155/jietuba/releases/latest) ![platform](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-0078D4?style=flat-square) ![platform](https://img.shields.io/badge/macOS%2015%2B-Apple%20silicon-000000?style=flat-square)
 
-[Windows 版をダウンロード](https://github.com/1003129155/jietuba/releases/latest) · [ソースからビルド](#source-setup) · [開発とテスト](#development)
+[Windows 版・macOS 版をダウンロード](https://github.com/1003129155/jietuba/releases/latest) · [ソースからビルド](#source-setup) · [開発とテスト](#development)
 
 [簡体中文](README_zh-CN.md) | [繁體中文](README_zh-TW.md) | [English](README.md) | **日本語** | [한국어](README_KO.md)
 
@@ -16,18 +16,18 @@
 
 ## 概要
 
-jietuba は Windows 向けの無料・オープンソースのスクリーンショット・作業支援ツールです。スクリーンショットへの注釈、画面描画、OCR、翻訳、何でもピン留め、録画、クリップボード履歴をひとつに統合。キャプチャ・ピン留め・クリップボードがつながり、撮ったものはいつでも見つけ出して再利用できます。
+jietuba は Windows と macOS 向けの無料・オープンソースのスクリーンショット・作業支援ツールです。スクリーンショットへの注釈、画面描画、OCR、翻訳、何でもピン留め、録画、クリップボード履歴をひとつに統合。キャプチャ・ピン留め・クリップボードがつながり、撮ったものはいつでも見つけ出して再利用できます。
 
 ## スクリーンショット ⇄ ピン留め ⇄ クリップボード、滑らかにつながる
 
 キャプチャを履歴に保存し、ワンクリックで画面にピン留め。注釈を加えたり文字を取り出したりして、再びクリップボードへ。3 つの機能が連携し、ひと続きの操作で完結します。
 
-- **豊富なキャプチャツール、滑らかな操作感**：ウィンドウやコントロールに吸着し、十数種類の注釈ツールをすぐに使用。上下左右のスクロールキャプチャ、自動スクロール、複数モニター、異なる DPI、HDR キャプチャに対応。
+- **豊富なキャプチャツール、滑らかな操作感**：ウィンドウやコントロールに吸着し、十数種類の注釈ツールをすぐに使用。上下左右のスクロールキャプチャ、自動スクロール、複数モニター、異なる DPI に対応し、Windows では HDR キャプチャも使えます。
 - **何でもピン留め**：テキストも画像もファイルも、必要なものをワンクリックで画面に固定して、見ながら作業。拡大縮小、注釈、文字の取り出し、翻訳もその場で。
 - **クリップボードですべて記録**：自分で撮ったスクリーンショットだけでなく、どこからコピーしたものでも履歴に保存。グループやお気に入りで整理し、検索・絞り込み・複数項目のドラッグで、大切な情報をいつでも取り出せます。内容を使いたいウィンドウに直接ドラッグしたり、画面にピン留めしたりできます。
-- **軽くて快適、少ないメモリ**：徹底した性能最適化で応答が速く、低スペック PC でも負荷の高い作業を滑らかにこなせます。実測の常駐メモリ（ワーキングセット）はアイドル時に約 3 MB まで下がり、負荷の高い使い方でもメモリ使用量を低く抑えています。インストール不要、展開してすぐ使えます。
+- **軽くて快適、少ないメモリ**：徹底した性能最適化で応答が速く、低スペック PC でも負荷の高い作業を滑らかにこなせます。Windows では実測の常駐メモリ（ワーキングセット）がアイドル時に約 3 MB まで下がり、負荷の高い使い方でもメモリ使用量を低く抑えています。インストールも不要で、展開してすぐ使えます。
 
-C++（Qt6）で実装し、画像処理・クリップボード・PP-OCR エンジンなどのコアは Rust で実装しています。Windows x86_64 および ARM64 に対応。以前の Python（PySide6）実装は [`archive/python`](https://github.com/1003129155/jietuba/tree/archive/python) ブランチにアーカイブ済みで、今後は更新しません。
+C++（Qt6）で実装し、画像処理・クリップボード・PP-OCR エンジンなどのコアは Rust で実装しています。Windows x86_64 および ARM64 と、Apple シリコン搭載 Mac の macOS 15 以降に対応。以前の Python（PySide6）実装は [`archive/python`](https://github.com/1003129155/jietuba/tree/archive/python) ブランチにアーカイブ済みで、今後は更新しません。
 
 ## 機能一覧
 
@@ -49,7 +49,7 @@ C++（Qt6）で実装し、画像処理・クリップボード・PP-OCR エン�
 </td>
 <td width="50%" valign="top">
 <img width="100%" alt="OCR 文字認識" src="https://github.com/user-attachments/assets/60a16100-5edc-4543-9a35-daf05b1e244e" />
-<p><b>OCR 文字認識</b><br>Windows 11 Snipping Tool の OCR と PP-OCR の 2 エンジン、オフライン認識。折り返しの結合や句読点も自動で整えます。</p>
+<p><b>OCR 文字認識</b><br>Windows と macOS の両方で PP-OCR を使え、Windows 11 では Snipping Tool の OCR も選べます。すべてオフライン認識。折り返しの結合や句読点も自動で整えます。</p>
 </td>
 </tr>
 <tr>
@@ -83,6 +83,8 @@ C++（Qt6）で実装し、画像処理・クリップボード・PP-OCR エン�
 
 ## ダウンロードと起動
 
+### Windows
+
 1. [Releases ページ](https://github.com/1003129155/jietuba/releases/latest)を開き、端末に合わせて `-x64.zip` または `-arm64.zip` で終わるファイルをダウンロードします。ランタイムのインストールは不要です。
 2. ZIP 全体を展開し、中の exe をダブルクリックして起動します。
 
@@ -103,19 +105,34 @@ C++（Qt6）で実装し、画像処理・クリップボード・PP-OCR エン�
 > [!TIP]
 > 設定は既定で `%APPDATA%\Jietuba\settings.ini` に保存されます。exe の隣に `settings.ini`（空のファイルでも可）を置くとそちらを使うので、プログラムのフォルダーをコピーすれば設定も持ち運べます。スクリーンショットの保存先、クリップボード履歴の場所、自動起動など、このパソコンでしか意味のない項目は引き続きレジストリに残ります。クリップボード履歴は既定で `%APPDATA%\pyclipboard` にあり、設定の「クリップボード」ページで場所を変えられます。
 
+### macOS
+
+Apple シリコン搭載の Mac と macOS 15 以降が必要です。
+
+1. [Releases ページ](https://github.com/1003129155/jietuba/releases/latest)から `jietuba-<バージョン>-macos-arm64.dmg` をダウンロードし、開いて jietuba を「アプリケーション」にドラッグします。
+2. Apple の公証を受けていないため、最初に開くときは macOS にブロックされます。「システム設定 → プライバシーとセキュリティ」を開き、下にスクロールして「このまま開く」をクリックしてください。
+3. 求められる 2 つの権限を許可します。「画面収録とシステムオーディオ録音」はスクリーンショットと録画に、「アクセシビリティ」はマウスショートカット、自動スクロール、キー表示、他のアプリへの貼り付けに使います。マイクとカメラは、録画で使うときにだけ確認されます。
+
+PP-OCR と既定のモデルを同梱しているので、すぐに文字認識を使えます。Snipping Tool OCR、HDR キャプチャ、エクスプローラーの右クリックメニュー、管理者としての実行は Windows 版だけの機能です。
+
+> [!TIP]
+> 既定のホットキーは Control + Option（⌃⌥）と数字の 1～5 です。設定とクリップボード履歴は `~/Library/Application Support/Jietuba` にあり、クリップボード履歴の場所は設定の「クリップボード」ページで変えられます。
+
 ### 更新
 
-更新機能を含む最初のリリースをインストールした後、**バージョン情報 → 更新を確認 → 更新して再起動**で更新できます。対応する GitHub Release ZIP をダウンロードし、メイン EXE のみを置換して再起動します。設定、クリップボード履歴、モデルなどのファイルは保持されます。録画、書き出し、保存を終了してからインストールしてください。直前の EXE は `.jietuba-update/` に保存されます。[復元手順](rust_libs/updater/README.md)を参照してください。2.1.8 より前の Python 版はワンクリック更新で C++ 版に置き換わり、設定・クリップボード履歴・モデルはそのまま保持されます。
+Windows 版では、更新機能を含む最初のリリースをインストールした後、**バージョン情報 → 更新を確認 → 更新して再起動**で更新できます。対応する GitHub Release ZIP をダウンロードし、メイン EXE のみを置換して再起動します。設定、クリップボード履歴、モデルなどのファイルは保持されます。録画、書き出し、保存を終了してからインストールしてください。直前の EXE は `.jietuba-update/` に保存されます。[復元手順](rust_libs/updater/README.md)を参照してください。2.1.8 より前の Python 版はワンクリック更新で C++ 版に置き換わり、設定・クリップボード履歴・モデルはそのまま保持されます。
 
 自動更新は既定でオンです。起動の約 1 分後に確認し、その後は 1 日 1 回確認します。新しいリリースは公開から 2 日たつとバックグラウンドでダウンロードされ、次回の起動時にインストールされます。ウェルカムウィザードまたは設定の**その他 → 更新**でオフにできます。手動の更新確認には 2 日の待ち時間はありません。
 
-### 数式認識（両エディション共通）
+macOS 版も自動で確認しますが、新しいバージョンがあることを知らせるだけです。新しい `.dmg` をダウンロードし、「アプリケーション」の jietuba を置き換えてください。設定、クリップボード履歴、許可した権限はそのまま残ります。
+
+### 数式認識（全パッケージ共通）
 
 数式を 1 つ囲むと、Pix2Text-MFR がオフラインで認識し、編集できる LaTeX にします（約 39 MiB、「OCR モデルの管理」でダウンロード）。
 
 <a id="ppocr-pack"></a>
 
-### PP-OCR コンポーネント（軽量版）
+### PP-OCR コンポーネント（Windows 軽量版）
 
 軽量版には PP-OCR の前処理・後処理は含まれますが、ONNX Runtime とモデルは含まれません。設定の「OCR モデルの管理」から取得できます。モデルは ModelScope（失敗時は GitHub）から、ONNX Runtime は PyPI またはミラーで配布される Microsoft の `onnxruntime` wheel から取得し、内蔵カタログのサイズとハッシュで検証します。PP-OCRv6、PP-OCRv5、各種言語別のモデルを選ぶほか、ローカルの ONNX ファイルも追加できます。ダウンロード、追加、切り替えに再起動は不要です。
 
@@ -124,6 +141,8 @@ C++（Qt6）で実装し、画像処理・クリップボード・PP-OCR エン�
 ## コード署名ポリシー
 
 Windows 版の `jietuba_pp.exe` と `jietuba_lite.exe` は、GitHub Actions が本リポジトリの [cpp/](cpp/) の C++ ソースからビルドします。リリース手順は SignPath によるコード署名に対応していますが、署名の有無はビルド設定によって異なります。各リリースの説明と EXE のデジタル署名をご確認ください。
+
+macOS 版のディスクイメージも、GitHub Actions が同じソースからビルドします。本プロジェクト独自の証明書で署名しており、Apple の公証は受けていません。
 
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
@@ -138,7 +157,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 - 通常のキャプチャ、OCR 認識、クリップボード記録に内容のアップロードは不要です。PP-OCR の認識にはローカルのモデルと ONNX Runtime が必要です。
 - 翻訳対象のテキストは、設定で選んだサービスに設定済みの認証情報を使って送信され、そのサービスのプライバシーポリシーが適用されます。独自の OpenAI 互換エンドポイントをこの PC 上のサービスに設定した場合は、そのローカルエンドポイントに送信します。
-- 自動更新がオンのとき（既定でオン。ウェルカムウィザードまたは設定の**その他 → 更新**でオフにできます）、1 日 1 回 GitHub に接続してリリース情報を取得し、公開から 2 日たったリリースのパッケージをダウンロードします。**バージョン情報 → 更新を確認**で手動で確認・インストールするときも GitHub に接続します。GitHub に続けて何度も接続できない場合は、Gitee 上のコミュニティミラーから取得します。パッケージはインストール前に必ず本プロジェクトの署名を検証します。
+- 自動更新がオンのとき（既定でオン。ウェルカムウィザードまたは設定の**その他 → 更新**でオフにできます）、1 日 1 回 GitHub に接続してリリース情報を取得し、Windows 版では公開から 2 日たったリリースのパッケージもダウンロードします。**バージョン情報 → 更新を確認**で手動で確認・インストールするときも GitHub に接続します。GitHub に続けて何度も接続できない場合は、Gitee 上のコミュニティミラーから取得します。パッケージはインストール前に必ず本プロジェクトの署名を検証します。
 - 「OCR モデルの管理」でモデルや ONNX Runtime を取得する際は、ModelScope、GitHub、Hugging Face、hf-mirror.com、PyPI、内蔵カタログのミラーに接続します。コンポーネントのダウンロード用であり、認識対象の画像は送信しません。
 - 翻訳設定で接続テストやモデル一覧の取得を行うと、設定したサービスのエンドポイントに接続します。接続テストは固定のサンプル文を送り、モデル一覧の取得ではクリップボードの内容を送りません。
 
@@ -147,6 +166,8 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 <a id="source-setup"></a>
 
 ## ソースからビルド
+
+### Windows
 
 Visual Studio の「C++ によるデスクトップ開発」（CMake を含む）、Rust MSVC ツールチェーン、Qt 6.12 の MSVC SDK が必要です。`cpp/` で PowerShell から実行します。
 
@@ -168,6 +189,23 @@ ARM64 版は x64 上でクロスコンパイルします。先に x64 の静的 
 
 PP-OCR モデルはリポジトリの [models/](models/) にあります（`PP-OCRv6_det_small.onnx` と `PP-OCRv6_rec_small.onnx`）。Snipping Tool OCR はローカルの Windows 11 Snipping Tool のファイルを使い、初回使用時に `%LOCALAPPDATA%\Jietuba\oneocr` へ自動コピーするため、追加のダウンロードは不要です。
 
+### macOS
+
+Apple シリコン搭載の Mac、Xcode のコマンドラインツール、CMake、Ninja、PowerShell（`pwsh`）、Rust ツールチェーン、macOS 用の公式 Qt 6.12.1 が必要です（Homebrew の Qt ではパッケージを作成できません）。リポジトリのルートで実行します。
+
+```bash
+aqt install-qt mac desktop 6.12.1 clang_64 -m qtimageformats -O ~/Qt    # 先に pip install aqtinstall
+cpp/scripts/package_macos.sh --qt ~/Qt/6.12.1/macos                     # dmg は cpp/dist/macos に作成
+```
+
+ビルドしてテストだけを実行するには次のようにします。
+
+```bash
+cmake -S cpp -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_PREFIX_PATH=$HOME/Qt/6.12.1/macos
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
 ---
 
 <a id="development"></a>
@@ -185,7 +223,9 @@ ctest --test-dir build\msvc -C Release --output-on-failure -E "_desktop$|_window
 
 [C++ CI](.github/workflows/cpp.yml) はすべてのプルリクエストでビルドし、オフスクリーンテストと行カバレッジの確認を行います。デスクトップテストは別に実行し、その失敗はこのチェックをブロックしません。`rust_libs/` の変更時は [Rust CI](.github/workflows/rust.yml) が Rust の単体テストとサードパーティライセンスの再確認を行います。
 
-リリースは [build.yml](.github/workflows/build.yml) で行い、タグは `release-<VERSION ファイルのバージョン>` とします。[lite.yml](.github/workflows/lite.yml) が x64 と ARM64 の軽量版・完全版をビルドし、リリース処理が設定に応じて署名・パッケージ化して、`jietuba_lite-<tag>-<arch>.zip` と `jietuba_pp-<tag>-<arch>.zip` を作成します。
+Windows と macOS はコードの大部分を共有しています。`cpp/` や `rust_libs/` の変更時は [macOS CI](.github/workflows/macos.yml) が Mac 上でビルドとテストを行いますが、プルリクエストはブロックしません。Windows では `python scripts\check_macos.py` で、macOS でのコンパイルエラーの大半を約 1 分で見つけられます。
+
+リリースは [build.yml](.github/workflows/build.yml) で行い、タグは `release-<VERSION ファイルのバージョン>` とします。[lite.yml](.github/workflows/lite.yml) が x64 と ARM64 の軽量版・完全版をビルドし、リリース処理が設定に応じて署名・パッケージ化して、`jietuba_lite-<tag>-<arch>.zip` と `jietuba_pp-<tag>-<arch>.zip` を作成します。macOS 版のディスクイメージは、手動で起動する [macos_package.yml](.github/workflows/macos_package.yml) がビルドします。
 
 ---
 
@@ -199,7 +239,7 @@ ctest --test-dir build\msvc -C Release --output-on-failure -E "_desktop$|_window
 ├── licenses/                # 配布パッケージに同梱するサードパーティライセンス
 │
 ├── cpp/                     # C++（Qt6）実装
-│   ├── src/                 # ソース（<パッケージ>/<モジュール> 構成）
+│   ├── src/                 # ソース（<パッケージ>/<モジュール> 構成、macOS 専用のコードは mac_* ファイル）
 │   │   ├── annotation/      # 画面注釈 — 全画面を覆う1枚のレイヤー、透過の切り替え、注釈は画面をまたいで移動可
 │   │   ├── app/             # アプリ本体 — 起動、キャプチャ画面、設定画面、トレイメニュー、初回ウィザード、更新
 │   │   ├── barcode/         # QR コード・バーコード認識（zxing-cpp）
@@ -227,11 +267,11 @@ ctest --test-dir build\msvc -C Release --output-on-failure -E "_desktop$|_window
 │   ├── longstitch/          # 長いスクリーンショット結合アルゴリズム
 │   ├── pyclipboard/         # クリップボード操作
 │   ├── ppocr_rust/          # PP-OCR (PaddleOCR) + Pix2Text-MFR ONNX 認識エンジン
-│   ├── hdrcapture/          # HDR デスクトップキャプチャ
-│   ├── updater/             # メイン EXE だけを置き換える独立した更新機能
-│   └── video_recorder/      # Media Foundation 録画と WASAPI システム音声の取得
+│   ├── hdrcapture/          # HDR デスクトップキャプチャ（Windows）
+│   ├── updater/             # 独立した更新機能：Windows ではメイン EXE だけを置き換え、macOS では新しいバージョンを確認
+│   └── video_recorder/      # Media Foundation 録画と WASAPI システム音声の取得（Windows）
 │
-├── models/                  # PP-OCR ONNX モデル（フル版に同梱）
+├── models/                  # PP-OCR ONNX モデル（完全版と macOS 版に同梱）
 │   ├── PP-OCRv6_det_small.onnx   # 文字検出モデル (DBNet)
 │   └── PP-OCRv6_rec_small.onnx   # 文字認識モデル (CRNN/CTC)
 │

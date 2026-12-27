@@ -4,11 +4,11 @@
 
 # 截圖吧
 
-**Windows 截圖、螢幕繪製、OCR、釘圖、翻譯與剪貼簿工具**
+**Windows 與 macOS 截圖、螢幕繪製、OCR、釘圖、翻譯與剪貼簿工具**
 
-[![build](https://img.shields.io/github/actions/workflow/status/1003129155/jietuba/cpp.yml?branch=master2&label=build&style=flat-square)](https://github.com/1003129155/jietuba/actions/workflows/cpp.yml) [![license](https://img.shields.io/github/license/1003129155/jietuba?style=flat-square)](LICENSE) [![release](https://img.shields.io/github/v/release/1003129155/jietuba?style=flat-square)](https://github.com/1003129155/jietuba/releases/latest) ![platform](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-0078D4?style=flat-square)
+[![build](https://img.shields.io/github/actions/workflow/status/1003129155/jietuba/cpp.yml?branch=master2&label=build&style=flat-square)](https://github.com/1003129155/jietuba/actions/workflows/cpp.yml) [![license](https://img.shields.io/github/license/1003129155/jietuba?style=flat-square)](LICENSE) [![release](https://img.shields.io/github/v/release/1003129155/jietuba?style=flat-square)](https://github.com/1003129155/jietuba/releases/latest) ![platform](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-0078D4?style=flat-square) ![platform](https://img.shields.io/badge/macOS%2015%2B-Apple%20silicon-000000?style=flat-square)
 
-[下載 Windows 版](https://github.com/1003129155/jietuba/releases/latest) · [從原始碼建置](#source-setup) · [開發與測試](#development)
+[下載 Windows 版與 macOS 版](https://github.com/1003129155/jietuba/releases/latest) · [從原始碼建置](#source-setup) · [開發與測試](#development)
 
 [简体中文](README_zh-CN.md) | **繁體中文** | [English](README.md) | [日本語](README_JA.md) | [한국어](README_KO.md)
 
@@ -16,18 +16,18 @@
 
 ## 專案簡介
 
-截圖吧是一款免費開源的 Windows 截圖與效率工具，集截圖標註、螢幕繪製、OCR、翻譯、萬物釘圖、螢幕錄影與剪貼簿歷史於一體。打通截圖、釘圖與剪貼簿，截下來的內容隨時找回、隨手再利用。
+截圖吧是一款免費開源的截圖與效率工具，支援 Windows 和 macOS，集截圖標註、螢幕繪製、OCR、翻譯、萬物釘圖、螢幕錄影與剪貼簿歷史於一體。打通截圖、釘圖與剪貼簿，截下來的內容隨時找回、隨手再利用。
 
 ## 截圖 ⇄ 釘圖 ⇄ 剪貼簿，三向互通
 
 截完存入歷史，從歷史一鍵釘回螢幕；釘圖繼續標註、取字，再複製回剪貼簿，三者聯動，一氣呵成。
 
-- **豐富截圖工具，絲滑操作**：智慧吸附視窗與控制項，十餘種標註工具隨手可用；四向長截圖、自動滾動、多螢幕與混合 DPI、HDR 截圖。
+- **豐富截圖工具，絲滑操作**：智慧吸附視窗與控制項，十餘種標註工具隨手可用；四向長截圖、自動滾動、多螢幕與混合 DPI，Windows 上還支援 HDR 截圖。
 - **萬物釘圖**：一鍵釘住你需要的內容，文字、圖片、檔案，邊看邊用；縮放、標註、取字、翻譯，隨手完成。
 - **剪貼簿記錄一切**：不只是自己的截圖，任何來源複製即記錄，群組收藏、搜尋篩選、多選拖出，重要內容隨時找回；任何內容都可以直接拖曳到想要的視窗，或者釘在桌面。
-- **流暢又省記憶體**：效能深度最佳化，回應迅速，低階電腦的複雜場景也能流暢執行；實測閒置時常駐記憶體（工作集）可低至約 3 MB，高強度使用時記憶體占用同樣很低。免安裝，解壓即用。
+- **流暢又省記憶體**：效能深度最佳化，回應迅速，低階電腦的複雜場景也能流暢執行；Windows 上實測閒置時常駐記憶體（工作集）可低至約 3 MB，高強度使用時記憶體占用同樣很低，而且免安裝，解壓即用。
 
-由 C++（Qt6）實作，影像處理、剪貼簿、PP-OCR 引擎等核心由 Rust 實作，支援 Windows x86_64 與 ARM64。早期的 Python（PySide6）實作已封存到 [`archive/python`](https://github.com/1003129155/jietuba/tree/archive/python) 分支，不再更新。
+由 C++（Qt6）實作，影像處理、剪貼簿、PP-OCR 引擎等核心由 Rust 實作，支援 Windows x86_64 與 ARM64，以及 Apple 晶片的 macOS 15 及以上。早期的 Python（PySide6）實作已封存到 [`archive/python`](https://github.com/1003129155/jietuba/tree/archive/python) 分支，不再更新。
 
 ## 功能一覽
 
@@ -49,7 +49,7 @@
 </td>
 <td width="50%" valign="top">
 <img width="100%" alt="OCR 文字辨識" src="https://github.com/user-attachments/assets/60a16100-5edc-4543-9a35-daf05b1e244e" />
-<p><b>OCR 文字辨識</b><br>Windows 11 剪取工具 OCR 與 PP-OCR 雙引擎，離線辨識，自動合併換行、整理標點。</p>
+<p><b>OCR 文字辨識</b><br>Windows 和 macOS 都有 PP-OCR，Windows 11 還能用系統剪取工具的 OCR，全部離線辨識，自動合併換行、整理標點。</p>
 </td>
 </tr>
 <tr>
@@ -82,6 +82,8 @@
 
 ## 下載與使用
 
+### Windows
+
 1. 開啟 [Releases 下載頁](https://github.com/1003129155/jietuba/releases/latest)，依裝置下載以 `-x64.zip` 或 `-arm64.zip` 結尾的程式套件，無需安裝執行環境。
 2. 完整解壓縮後按兩下其中的 exe 啟動。
 
@@ -102,19 +104,34 @@
 > [!TIP]
 > 設定預設保存在 `%APPDATA%\Jietuba\settings.ini`。在 exe 旁放一個 `settings.ini`（空檔案也可以），程式就改用它，複製程式資料夾即可帶走設定。截圖儲存資料夾、剪貼簿歷史位置、開機自動啟動這類只對本機有意義的項目仍留在登錄檔；剪貼簿歷史預設在 `%APPDATA%\pyclipboard`，可在設定的「剪貼簿」頁更換位置。
 
+### macOS
+
+需要 Apple 晶片的 Mac，系統為 macOS 15 或以上。
+
+1. 開啟 [Releases 下載頁](https://github.com/1003129155/jietuba/releases/latest)，下載 `jietuba-<版本>-macos-arm64.dmg`，打開後把 jietuba 拖進「應用程式」。
+2. 安裝檔沒有經過 Apple 公證，第一次打開會被系統擋下。到「系統設定 → 隱私權與安全性」，向下捲動，按「強制打開」即可。
+3. 依提示開啟兩項權限：「螢幕與系統錄音」用於截圖和螢幕錄影；「輔助使用」用於滑鼠快速鍵、自動滾動、顯示按鍵和貼到其他程式。麥克風和相機只在錄影時選用它們才會詢問。
+
+安裝檔內建 PP-OCR 和預設模型，裝好就能辨識文字。剪取工具 OCR、HDR 截圖、檔案總管右鍵選單和以系統管理員身分執行只有 Windows 版有。
+
+> [!TIP]
+> 預設快速鍵是 Control + Option（⌃⌥）加數字 1 到 5。設定和剪貼簿歷史都在 `~/Library/Application Support/Jietuba`，剪貼簿歷史可在設定的「剪貼簿」頁更換位置。
+
 ### 更新
 
-首次安裝包含更新器的版本後，可在**關於 → 檢查更新 → 一鍵更新並重新啟動**中升級。更新器下載符合架構的 GitHub Release ZIP，僅替換主 EXE 後重新啟動；保留設定、剪貼簿歷史、模型和其他檔案。錄製、匯出或背景儲存未結束時保留下載結果，結束工作後重試。最近一次主程式備份保存在 `.jietuba-update/` 中，詳見[更新器復原說明](rust_libs/updater/README.md)。2.1.8 之前的 Python 版一鍵更新後會換成 C++ 實作，設定、剪貼簿歷史和模型照常保留。
+Windows 版首次安裝包含更新器的版本後，可在**關於 → 檢查更新 → 一鍵更新並重新啟動**中升級。更新器下載符合架構的 GitHub Release ZIP，僅替換主 EXE 後重新啟動；保留設定、剪貼簿歷史、模型和其他檔案。錄製、匯出或背景儲存未結束時保留下載結果，結束工作後重試。最近一次主程式備份保存在 `.jietuba-update/` 中，詳見[更新器復原說明](rust_libs/updater/README.md)。2.1.8 之前的 Python 版一鍵更新後會換成 C++ 實作，設定、剪貼簿歷史和模型照常保留。
 
 自動更新預設開啟：程式啟動約 1 分鐘後檢查一次，之後每天一次；新版本發行滿兩天後在背景下載，下次啟動程式時安裝。可在歡迎精靈或設定的**其他 → 更新**中關閉。手動檢查更新不受兩天的限制。
 
-### 公式辨識（兩個版本皆支援）
+macOS 版同樣會自動檢查，但只提示有新版本：下載新的 `.dmg`，取代「應用程式」裡的 jietuba 即可，設定、剪貼簿歷史和已經給的權限都會保留。
+
+### 公式辨識（各版本皆支援）
 
 框選單一公式即可得到可編輯的 LaTeX，由 Pix2Text-MFR 離線辨識（約 39 MiB，於「管理 OCR 模型」中下載）。
 
 <a id="ppocr-pack"></a>
 
-### PP-OCR 元件包（輕量版）
+### PP-OCR 元件包（Windows 輕量版）
 
 輕量版帶 PP-OCR 的前後處理，但不帶 ONNX Runtime 和模型。可在設定的「管理 OCR 模型」中下載：模型從 ModelScope 取得，失敗時改用 GitHub，ONNX Runtime 從微軟發行的 `onnxruntime` wheel 中提取，下載來源包括 PyPI 和鏡像站；下載後依內建清單驗證檔案大小與雜湊。支援 PP-OCRv6、PP-OCRv5 和多種語種辨識模型，也可以新增本地 ONNX 檔案。下載、新增、切換都不用重新啟動。
 
@@ -123,6 +140,8 @@
 ## 程式碼簽章政策
 
 Windows 發行套件中的 `jietuba_pp.exe` 和 `jietuba_lite.exe` 均由 GitHub Actions 從本存放庫 [cpp/](cpp/) 的 C++ 原始碼建置。發行流程支援透過 SignPath 進行程式碼簽章；是否簽章取決於該次建置組態，請以具體發行套件的 EXE 數位簽章和發行說明為準。
+
+macOS 安裝檔由 GitHub Actions 從同一份原始碼建置，用本專案自己的憑證簽章，沒有經過 Apple 公證。
 
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
@@ -137,7 +156,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 - 日常截圖、OCR 辨識和剪貼簿記錄不需要上傳內容；使用 PP-OCR 前需準備好本地模型和執行階段程式庫。
 - 翻譯時，待翻譯文字會傳送到設定中選定的服務，並使用你設定的憑證；該服務的隱私權政策適用。自訂 OpenAI 相容介面也可以指向本機服務，此時文字傳送到該本地端點。
-- 自動更新開啟時（預設開啟，可在歡迎精靈或設定的**其他 → 更新**中關閉），程式每天存取一次 GitHub 取得版本資訊，新版本發行滿兩天後下載發行套件；在**關於 → 檢查更新**中手動檢查或安裝時也會存取 GitHub。連續多次連不上 GitHub 時，改從 Gitee 上的社群鏡像取得；發行套件安裝前都要核對本專案的簽章。
+- 自動更新開啟時（預設開啟，可在歡迎精靈或設定的**其他 → 更新**中關閉），程式每天存取一次 GitHub 取得版本資訊，Windows 版還會在新版本發行滿兩天後下載發行套件；在**關於 → 檢查更新**中手動檢查或安裝時也會存取 GitHub。連續多次連不上 GitHub 時，改從 Gitee 上的社群鏡像取得；發行套件安裝前都要核對本專案的簽章。
 - 在「管理 OCR 模型」中下載模型或執行階段程式庫時，會存取 ModelScope、GitHub、Hugging Face、hf-mirror.com、PyPI 或內建清單中的鏡像來源；這些請求用於下載元件，不上傳待辨識圖片。
 - 在翻譯設定中測試連線或取得模型清單時，會請求你設定的服務端點。連線測試傳送固定範例文字；取得模型清單不傳送剪貼簿內容。
 
@@ -146,6 +165,8 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 <a id="source-setup"></a>
 
 ## 從原始碼建置
+
+### Windows
 
 需要 Visual Studio 的「使用 C++ 的桌面開發」（含 CMake）、Rust MSVC 工具鏈和 Qt 6.12 的 MSVC SDK。在 `cpp/` 目錄下用 PowerShell 執行：
 
@@ -167,6 +188,23 @@ ARM64 版在 x64 上交叉編譯：先建置好 x64 靜態 Qt，再執行 `.\scr
 
 PP-OCR 模型放在存放庫的 [models/](models/) 目錄中，包括 `PP-OCRv6_det_small.onnx` 和 `PP-OCRv6_rec_small.onnx`。剪取工具 OCR 所需檔案取自本機的 Windows 11 剪取工具，首次使用時自動複製到 `%LOCALAPPDATA%\Jietuba\oneocr`，不需要另外下載。
 
+### macOS
+
+需要 Apple 晶片的 Mac、Xcode 命令列工具、CMake、Ninja、PowerShell（`pwsh`）、Rust 工具鏈和官方的 macOS 版 Qt 6.12.1（Homebrew 的 Qt 不能用來封裝）。在存放庫根目錄執行：
+
+```bash
+aqt install-qt mac desktop 6.12.1 clang_64 -m qtimageformats -O ~/Qt    # 先 pip install aqtinstall
+cpp/scripts/package_macos.sh --qt ~/Qt/6.12.1/macos                     # dmg 在 cpp/dist/macos
+```
+
+只編譯並執行測試：
+
+```bash
+cmake -S cpp -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_PREFIX_PATH=$HOME/Qt/6.12.1/macos
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
 ---
 
 <a id="development"></a>
@@ -184,7 +222,9 @@ ctest --test-dir build\msvc -C Release --output-on-failure -E "_desktop$|_window
 
 [C++ CI](.github/workflows/cpp.yml) 在每個 PR 上編譯、執行離屏測試並檢查行涵蓋率；桌面測試另行執行，其失敗不阻斷該檢查。改到 `rust_libs/` 時，[Rust CI](.github/workflows/rust.yml) 執行 Rust 單元測試並複查第三方授權。
 
-發行由 [build.yml](.github/workflows/build.yml) 完成：標籤必須是 `release-<VERSION 檔案裡的版本>`；[lite.yml](.github/workflows/lite.yml) 建置輕量版和完整版（x64 與 ARM64），再由發行流程按組態簽章、封裝，分別產生 `jietuba_lite-<tag>-<arch>.zip` 和 `jietuba_pp-<tag>-<arch>.zip`。
+Windows 和 macOS 共用大部分程式碼。改到 `cpp/` 或 `rust_libs/` 時，[macOS CI](.github/workflows/macos.yml) 會在 Mac 上編譯並執行測試，不阻斷 PR；在 Windows 上用 `python scripts\check_macos.py`，約一分鐘就能查出大部分 macOS 編譯錯誤。
+
+發行由 [build.yml](.github/workflows/build.yml) 完成：標籤必須是 `release-<VERSION 檔案裡的版本>`；[lite.yml](.github/workflows/lite.yml) 建置輕量版和完整版（x64 與 ARM64），再由發行流程按組態簽章、封裝，分別產生 `jietuba_lite-<tag>-<arch>.zip` 和 `jietuba_pp-<tag>-<arch>.zip`。macOS 安裝檔由手動觸發的 [macos_package.yml](.github/workflows/macos_package.yml) 建置。
 
 ---
 
@@ -198,7 +238,7 @@ ctest --test-dir build\msvc -C Release --output-on-failure -E "_desktop$|_window
 ├── licenses/                # 發行套件附帶的第三方授權
 │
 ├── cpp/                     # C++（Qt6）實作
-│   ├── src/                 # 原始碼，按 <套件>/<模組> 組織
+│   ├── src/                 # 原始碼，按 <套件>/<模組> 組織，macOS 專用程式碼在 mac_* 檔案裡
 │   │   ├── annotation/      # 螢幕即時標註 — 一層蓋住所有螢幕、穿透切換、標註可跨螢幕拖動
 │   │   ├── app/             # 應用層 — 啟動引導、截圖視窗、設定視窗、系統匣選單、歡迎精靈、更新
 │   │   ├── barcode/         # QR Code/條碼辨識（zxing-cpp）
@@ -226,11 +266,11 @@ ctest --test-dir build\msvc -C Release --output-on-failure -E "_desktop$|_window
 │   ├── longstitch/          # 長截圖拼接演算法
 │   ├── pyclipboard/         # 剪貼簿底層操作
 │   ├── ppocr_rust/          # PP-OCR (PaddleOCR) + Pix2Text-MFR ONNX 辨識引擎
-│   ├── hdrcapture/          # HDR 桌面截圖
-│   ├── updater/             # 只替換主 EXE 的獨立更新器
-│   └── video_recorder/      # Media Foundation 錄製與 WASAPI 系統聲音採集
+│   ├── hdrcapture/          # HDR 桌面截圖（Windows）
+│   ├── updater/             # 獨立更新器：Windows 上只替換主 EXE，macOS 上檢查新版本
+│   └── video_recorder/      # Media Foundation 錄製與 WASAPI 系統聲音採集（Windows）
 │
-├── models/                  # PP-OCR ONNX 模型（完整版隨套件發行）
+├── models/                  # PP-OCR ONNX 模型（隨完整版和 macOS 版發行）
 │   ├── PP-OCRv6_det_small.onnx   # 文字偵測模型 (DBNet)
 │   └── PP-OCRv6_rec_small.onnx   # 文字辨識模型 (CRNN/CTC)
 │

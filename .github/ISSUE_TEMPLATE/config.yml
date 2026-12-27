@@ -5,4 +5,4 @@ contact_links:
     about: 查看功能介绍、下载方式和源码运行说明。
   - name: 最新发布版本
     url: https://github.com/1003129155/jietuba/releases/latest
-    about: 查看发布说明和 Windows x64 / ARM64 下载包。
+    about: 查看发布说明，下载 Windows（x64 / ARM64）和 macOS 安装包。
