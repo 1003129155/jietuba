@@ -1,0 +1,42 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="desktop.css">
+<style>
+  /* scene_annotate.cpp knows where the windows and cards are. */
+  .main { left: 224px; top: 70px; width: 620px; height: 420px; }
+  .timer { left: 36px; top: 118px; width: 164px; height: 236px; background: #fff; text-align: center; }
+  .timer h2 { margin-top: 16px; font-size: 18px; font-weight: 600; }
+  .timer svg { margin-top: 14px; width: 116px; height: 116px; }
+  .timer p { margin-top: 12px; font-size: 16px; color: #6a7080; }
+  .sales { left: 16px; top: 64px; width: 348px; height: 340px; }
+  .customers { left: 376px; top: 64px; width: 228px; height: 340px; }
+  .sales .k { position: absolute; left: 20px; top: 14px; font-size: 17px; color: #6a7080; }
+  .sales .v { position: absolute; left: 20px; top: 36px; font-size: 36px; font-weight: 700; }
+  .sales .d { position: absolute; right: 18px; top: 14px; font-size: 18px; font-weight: 600; color: #13a06a; }
+  .col { position: absolute; bottom: 42px; width: 32px; border-radius: 6px; background: #c7d2fe; }
+  .col.on { background: #3b82f6; }
+  .lab { position: absolute; bottom: 12px; width: 44px; margin-left: -6px; text-align: center; font-size: 15px; color: #6a7080; }
+  .customers h2 { position: absolute; left: 18px; top: 14px; font-size: 19px; font-weight: 600; }
+  .row { position: absolute; left: 16px; right: 0; height: 60px; }
+  .row i { position: absolute; left: 0; top: 7px; width: 38px; height: 38px; border-radius: 19px; font: 600 17px/38px "Segoe UI"; color: #fff; text-align: center; }
+  .row b { position: absolute; left: 50px; top: 3px; font-size: 17px; font-weight: 600; }
+  .row span { position: absolute; left: 50px; top: 25px; font-size: 14px; color: #6a7080; }
+</style></head>
+<body>
+  <div class="win timer"><h2>Focus</h2>
+    <svg viewBox="0 0 116 116"><circle cx="58" cy="58" r="50" fill="none" stroke="#e6e9f2" stroke-width="10"/>
+      <circle cx="58" cy="58" r="50" fill="none" stroke="#10b981" stroke-width="10" stroke-linecap="round" stroke-dasharray="210 400" transform="rotate(-90 58 58)"/>
+      <text x="58" y="67" text-anchor="middle" font-size="26" font-weight="700" fill="#1f2430" font-family="Segoe UI">24:10</text></svg>
+    <p>Write the report</p></div>
+  <div class="win main"><div class="bar" data-controls><b></b><h1>Sales overview</h1></div>
+    <div class="card sales"><div class="k">This week</div><div class="v">$12,480</div><div class="d">+19.7%</div></div>
+    <div class="card customers"><h2>Customers</h2></div>
+  </div>
+  <script>
+    const sales = document.querySelector(".sales"), customers = document.querySelector(".customers");
+    [["Mon", 62], ["Tue", 88], ["Wed", 74], ["Thu", 104], ["Fri", 94], ["Sat", 150], ["Sun", 118]].forEach(([day, height], i) =>
+      sales.insertAdjacentHTML("beforeend", `<div class="col${day === "Sat" ? " on" : ""}" style="left:${20 + i * 46}px;height:${height}px"></div><div class="lab" style="left:${20 + i * 46}px">${day}</div>`));
+    [["Mia Carter", "mia@example.com", "#f97316"], ["Leo Brooks", "leo@example.com", "#8b5cf6"], ["Ava Lin", "ava@example.com", "#0ea5e9"], ["Noah Reed", "noah@example.com", "#ec4899"]].forEach(([name, mail, color], i) =>
+      customers.insertAdjacentHTML("beforeend", `<div class="row" style="top:${60 + i * 68}px"><i style="background:${color}">${name[0]}</i><b>${name}</b><span>${mail}</span></div>`));
+  </script>
+  <script src="wall.js"></script>
+</body></html>
