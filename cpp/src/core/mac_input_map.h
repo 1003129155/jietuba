@@ -1,6 +1,7 @@
 #pragma once
 #include "core/input_engine.h"
 #include <cstdlib>
+#include <utility>
 
 // What macOS input events mean to the engine. Plain values only, so it builds and is tested everywhere.
 namespace jietuba::input::mac_map {
@@ -55,6 +56,23 @@ public:
 private:
     unsigned bits_ = 0;
 };
+
+constexpr uint64_t FLAG_CAPS_LOCK = 0x10000;
+constexpr uint32_t VK_CAPS_LOCK = 0x14;
+constexpr size_t CODE_CAPS_LOCK = 0x39;
+
+// The virtual key of a key that hotkeys have no name for: the keypad's and those only some keyboards have. 0 for others.
+constexpr uint32_t unnamed_key(size_t code) {
+    constexpr std::pair<size_t, uint32_t> KEYS[] = {
+        {0x52, 0x60}, {0x53, 0x61}, {0x54, 0x62}, {0x55, 0x63}, {0x56, 0x64}, {0x57, 0x65}, {0x58, 0x66}, {0x59, 0x67}, {0x5B, 0x68}, {0x5C, 0x69},
+        {0x43, 0x6A}, {0x45, 0x6B}, {0x5F, 0x6C}, {0x4E, 0x6D}, {0x41, 0x6E}, {0x4B, 0x6F}, {0x51, 0x92}, {0x4C, 0x0D},
+        // Next to the left Shift or above Tab on ISO keyboards, then the two of Japanese ones.
+        {0x0A, 0xE2}, {0x5D, 0xDC}, {0x5E, 0xE2},
+    };
+    for (const auto &[key, vk] : KEYS)
+        if (key == code) return vk;
+    return 0;
+}
 
 // CGEvent button numbers.
 inline std::optional<Button> button_of_number(int64_t number) {

@@ -213,6 +213,8 @@ void go_back_unless_replaced(bool came_over) {
 void leave_front(QWindow *window) {
     if (keys_window() != window) return;
     QWindow *focus = QGuiApplication::focusWindow(), *owner = window->transientParent();
+    // A toolbar without the keys has no use for those of a dialog over it.
+    while (owner && owner->property(KEEPS_FRONT).toBool() && !owner->property(TAKES_KEYS).toBool()) owner = owner->transientParent();
     if (window->modality() == Qt::WindowModal) {
         QWindow *next = owner;
         while (next && next->flags().testFlag(Qt::WindowDoesNotAcceptFocus)) next = next->transientParent();

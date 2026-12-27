@@ -27,8 +27,8 @@ void go_back();
 // application in front before gets the keys back, unless another window of the program took them. Call
 // before it shows.
 void set_covers_screen(QWindow &window);
-// Marks a tool window whose clicks leave the application in front as it is; without takes_keys they leave it the
-// keys too. Call before it shows.
+// Marks a tool window whose clicks leave the application in front as it is, though they take its keys. With
+// takes_keys showing the window takes them too. Call before it shows.
 void set_keeps_front(QWindow &window, bool takes_keys);
 // Marks a topmost tool window to have a level above the others. Call before it shows.
 void set_above_topmost(QWindow &window);

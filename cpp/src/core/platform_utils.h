@@ -96,10 +96,13 @@ void set_covers_screen(QWidget &window);
 // page being scrolled. On macOS it brings the whole program forward otherwise; Windows has no such step and is
 // left alone. Call before the window shows.
 void set_shows_in_place(QWidget &window);
-// Clicking the window leaves the application in front too, as for the controls beside a page being recorded;
-// it gets the keys only with a focus policy. Includes set_shows_in_place. Call after setting the window flags
-// and the focus policy.
+// Clicking the window leaves the application in front too, as for the controls beside a page being recorded, but
+// the keys come to the window; with a focus policy they do so once it shows. Includes set_shows_in_place. Call
+// after setting the window flags and the focus policy.
 void set_keeps_front(QWidget &window);
+// The keys that such a window has taken go back to the application in front; nothing on Windows, where the click
+// has brought the program itself to the front.
+void give_keys_back();
 // A tool window that takes the keys when shown while the application in front stays in front; nothing
 // on Windows. Call before the window shows.
 void set_keyboard_panel(QWidget &window);

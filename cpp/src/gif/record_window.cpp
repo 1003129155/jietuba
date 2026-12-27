@@ -36,6 +36,7 @@
 #include <QPointer>
 #include <QScreen>
 #include <QUrl>
+#include <QWindow>
 #include <utility>
 
 namespace jietuba {
@@ -76,6 +77,7 @@ GifRecordWindow::GifRecordWindow(const QRect &capture_rect, QObject *parent) : Q
     connect_record_toolbar();
     drawing_view_->set_panel_host(record_toolbar_);
     connect(drawing_view_, &GifDrawingView::came_forward, this, &GifRecordWindow::raise_over_drawing);
+    connect(drawing_view_, &GifDrawingView::passthrough_changed, this, &GifRecordWindow::leave_keys);
     drawing_view_->set_tool_selector([toolbar = QPointer<RecordToolbar>(record_toolbar_)](const QString &tool_id) { return toolbar && toolbar->select_tool(tool_id); });
     drawing_view_->set_shortcut_scope([toolbar = QPointer<RecordToolbar>(record_toolbar_)](const QWidget *window) { return toolbar && toolbar->owns_window(window); });
 
@@ -160,6 +162,15 @@ void GifRecordWindow::connect_record_toolbar() {
     connect(tb, &RecordToolbar::number_style_changed, this, [this](const QString &style) {
         NumberTool::apply_style_change(style, drawing_view_, drawing_view_->canvas_scene->undo_stack);
     });
+    connect(tb, &RecordToolbar::menu_closed, this, &GifRecordWindow::leave_keys);
+    // On macOS, where it has its native window by now, a click anywhere on it takes the keys.
+    if (auto *window = tb->windowHandle()) window->installEventFilter(this);
+}
+
+bool GifRecordWindow::eventFilter(QObject *watched, QEvent *event) {
+    // Before a widget has it, which a disabled button never does.
+    if (event->type() == QEvent::MouseButtonRelease) QMetaObject::invokeMethod(this, &GifRecordWindow::leave_keys, Qt::QueuedConnection);
+    return QObject::eventFilter(watched, event);
 }
 
 // ── The recording ──
@@ -261,6 +272,14 @@ void GifRecordWindow::raise_over_drawing() {
 void GifRecordWindow::leave_drawing() {
     drawing_view_->activate_tool("cursor");
     record_toolbar_->highlight_tool(std::nullopt);
+}
+
+void GifRecordWindow::leave_keys() {
+    // Already before the first picture.
+    if (!session_->area_locked() || session_->status().phase == RecordingPhase::Stopping) return;
+    // What the click has opened needs them.
+    if (save_dialog_ || asking_ || QApplication::activePopupWidget()) return;
+    if (drawing_view_ && drawing_view_->passthrough()) give_keys_back();
 }
 
 void GifRecordWindow::on_failed(const QString &message) {

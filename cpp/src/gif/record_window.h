@@ -34,6 +34,8 @@ public:
     void close_all();
 signals:
     void closed();
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
 private:
     // The playback's while there is one.
     QWidget *current_toolbar() const;
@@ -43,6 +45,8 @@ private:
     void show_session();
     // Back to pass-through.
     void leave_drawing();
+    // What is typed next belongs to the program being recorded, and is shown only there.
+    void leave_keys();
     void sync_geometry(const QRect &rect, bool reposition = true);
     // Below the selection first, then above, left, right; inside its bottom edge when it fills the screen.
     void reposition_toolbar(QWidget *toolbar);

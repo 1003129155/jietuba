@@ -25,6 +25,7 @@
 #include <shobjidl.h>
 #include <winver.h>
 #else
+#include "core/mac_front_app.h"
 #include "core/mac_system.h"
 #include "core/mac_windows.h"
 #include <libproc.h>
@@ -455,6 +456,12 @@ void set_keeps_front(QWidget &window) {
 #ifndef Q_OS_WIN
     window.winId();
     mac::set_keeps_front(*window.windowHandle(), window.focusPolicy() != Qt::NoFocus);
+#endif
+}
+
+void give_keys_back() {
+#ifndef Q_OS_WIN
+    mac::yield_keys();
 #endif
 }
 

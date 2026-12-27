@@ -96,6 +96,7 @@ struct InputTap::Impl : std::enable_shared_from_this<InputTap::Impl> {
     bool refusal_logged = false;
     map::HeldModifiers modifiers;
     std::set<uint32_t> keys_down;
+    bool caps_lock = false;
     // Buttons the engine was told are down, and those whose press it swallowed.
     uint8_t down = 0, swallowed = 0;
     Scroll scroll;
@@ -138,19 +139,30 @@ struct InputTap::Impl : std::enable_shared_from_this<InputTap::Impl> {
             }, false);
         };
         switch (type) {
-        case kCGEventFlagsChanged: run([](input::Engine &, input::Events &) {}); break;
+        case kCGEventFlagsChanged: {
+            // Caps Lock tells only that it turned on or off.
+            const bool on = flags & map::FLAG_CAPS_LOCK;
+            const bool turned = CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode) == map::CODE_CAPS_LOCK && on != std::exchange(caps_lock, on);
+            run([&](input::Engine &engine, input::Events &out) {
+                if (!turned) return;
+                for (const bool pressed : {true, false}) engine.on_key({map::VK_CAPS_LOCK, pressed, false, false, true, map::CODE_CAPS_LOCK}, platform, out);
+            });
+            break;
+        }
         case kCGEventKeyDown:
         case kCGEventKeyUp: {
             const auto code = static_cast<size_t>(CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode));
-            const uint32_t vk = code < keys.size() ? keys[code].load(std::memory_order_relaxed) : 0;
+            const uint32_t named = code < keys.size() ? keys[code].load(std::memory_order_relaxed) : 0;
+            const uint32_t vk = named ? named : map::unnamed_key(code);
             if (!vk) break;
+            const auto key = [&](bool down) { return input::KeyInput{vk, down, false, false, !named, static_cast<int32_t>(code)}; };
             const bool pressed = type == kCGEventKeyDown;
             const bool repeat = pressed && CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat);
             run([&](input::Engine &engine, input::Events &out) {
                 // A release nobody reported, as during secure input.
-                if (pressed && !repeat && keys_down.count(vk)) engine.on_key({vk, false}, platform, out);
+                if (pressed && !repeat && keys_down.count(vk)) engine.on_key(key(false), platform, out);
                 platform.repeating = repeat ? vk : 0;
-                swallow = engine.on_key({vk, pressed}, platform, out);
+                swallow = engine.on_key(key(pressed), platform, out);
                 if (pressed) keys_down.insert(vk);
                 else keys_down.erase(vk);
             });
@@ -264,6 +276,7 @@ struct InputTap::Impl : std::enable_shared_from_this<InputTap::Impl> {
         if (!tap) return false;
         tap_source = CFMachPortCreateRunLoopSource(nullptr, tap, 0);
         CFRunLoopAddSource(loop, tap_source, kCFRunLoopCommonModes);
+        caps_lock = CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & kCGEventFlagMaskAlphaShift;
         CGEventTapEnable(tap, true);
         installed.store(true, std::memory_order_release);
         return true;

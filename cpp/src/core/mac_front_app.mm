@@ -114,11 +114,8 @@ bool activate_application(quintptr pid) {
 
 void yield_keys() {
     @autoreleasepool {
-        NSWindow *key = NSApp.keyWindow;
-        if (program_in_front() || !key || !key.visible) return;
-        // Off the screen and back: the keys return to the program in front, and the panel does not take them again.
-        [key orderOut:nil];
-        [key orderFrontRegardless];
+        // Active without being in front: a panel has them.
+        if (NSApp.active && !program_in_front()) [NSApp deactivate];
     }
 }
 
