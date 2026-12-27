@@ -8,6 +8,9 @@
 #include "canvas/undo.h"
 #include "clipboard/controllers/paste_keystroke.h"
 #include "core/logger.h"
+#ifdef Q_OS_MACOS
+#include "core/mac_windows.h"
+#endif
 #include "core/platform_utils.h"
 #include "pin/pin_canvas.h"
 #include "pin/pin_manager.h"
@@ -205,6 +208,10 @@ void ScreenAnnotation::create_view() {
     });
     if (highlight_) highlight_->set_view(view_);
     connect(view_, &AnnotationView::pressed, this, &ScreenAnnotation::raise_toolbar);
+#ifdef Q_OS_MACOS
+    // The system brings the board to the front as it is clicked.
+    connect(view_, &AnnotationView::board_pressed, this, &ScreenAnnotation::stack_board);
+#endif
     fit_view();
 }
 
@@ -311,10 +318,10 @@ void ScreenAnnotation::apply_board() {
 void ScreenAnnotation::stack_board() {
     auto *board = view_ ? view_->board_window() : nullptr;
     if (!board) return;
-#ifdef Q_OS_WIN
-    const HWND board_hwnd = reinterpret_cast<HWND>(board->winId());
     // The board covers other programs and the windows of this one that are not kept on top. Those kept
     // on top, the pins, the layer and the toolbar among them, stay above it in their order.
+#ifdef Q_OS_WIN
+    const HWND board_hwnd = reinterpret_cast<HWND>(board->winId());
     std::vector<HWND> above;
     const DWORD process = GetCurrentProcessId();
     for (HWND hwnd = GetTopWindow(nullptr); hwnd; hwnd = GetWindow(hwnd, GW_HWNDNEXT)) {
@@ -331,10 +338,10 @@ void ScreenAnnotation::stack_board() {
         after = hwnd;
     }
 #else
-    // Only the layer and the toolbar are put back above the board; the order of the other windows cannot be read.
-    board->raise();
-    if (view_->isVisible()) view_->raise();
-    raise_toolbar();
+    // From the back, each above the one before it.
+    const auto views = mac::views_front_to_back();
+    for (auto view = views.rbegin(); view != views.rend(); ++view)
+        if (auto *window = QWidget::find(*view); window && window != board && window->windowFlags().testFlag(Qt::WindowStaysOnTopHint)) raise_in_place(*window);
 #endif
 }
 

@@ -1,5 +1,8 @@
 // What only the real macOS desktop shows: which windows it lists, what its keyboard layouts type and the keys it reports.
 #include "mac_test_video.h"
+#include "annotation/annotation_toolbar.h"
+#include "annotation/annotation_view.h"
+#include "annotation/screen_annotation.h"
 #include "capture/mac_screen_stream.h"
 #include "capture/window_finder.h"
 #include "core/input_hub.h"
@@ -14,6 +17,8 @@
 #include "gif/playback_toolbar.h"
 #include "gif/record_toolbar.h"
 #include "gif/record_window.h"
+#include "pin/pin_manager.h"
+#include "pin/pin_window.h"
 #include "settings/tool_settings.h"
 #include <QApplication>
 #include <QDialog>
@@ -242,6 +247,38 @@ private slots:
         tracker.stop();
     }
 
+    void pinsStayOnTheBoardUnderTheDrawings() {
+        const QPoint middle = QGuiApplication::primaryScreen()->availableGeometry().center();
+        QImage image(200, 120, QImage::Format_RGB32);
+        image.fill(Qt::blue);
+        const auto pin = [&](const QPoint &at) { return QPointer<PinWindow>(PinManager::instance()->create_pin(image, at, get_tool_settings_manager())); };
+        const auto lower = pin(middle - QPoint(320, 60)), upper = pin(middle - QPoint(260, 30));
+        const auto close = qScopeGuard([] { PinManager::instance()->close_all(); });
+        for (const auto &window : {lower, upper}) QVERIFY(QTest::qWaitForWindowExposed(window));
+        ScreenAnnotation annotation;
+        annotation.start();
+        annotation.toggle_board();
+        auto *board = annotation.view()->board_window();
+        QVERIFY(board && QTest::qWaitForWindowExposed(board));
+        // Front to back.
+        const QList<const QWidget *> expected = {annotation.toolbar(), annotation.view(), upper, lower, board};
+        const auto shown = [&expected] {
+            QList<const QWidget *> order;
+            for (const auto view : mac::views_front_to_back())
+                if (const auto *window = QWidget::find(view); expected.contains(window)) order << window;
+            return order;
+        };
+        QTRY_COMPARE(shown(), expected);
+        // The mouse goes through the drawings to the board.
+        annotation.select_tool("cursor");
+        QSignalSpy pressed(annotation.view(), &AnnotationView::board_pressed);
+        QTest::qWait(500);
+        click(*board);
+        QTRY_VERIFY(!pressed.isEmpty());
+        QTRY_COMPARE(shown(), expected);
+        annotation.stop();
+    }
+
     // As the clipboard window does. What is typed there is the program's own, though another one is in front.
     void aPanelOverAnotherProgramHasTheKeys() {
         NSRunningApplication *finder = [NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.finder"].firstObject;
@@ -320,7 +357,7 @@ private slots:
         QTest::qWait(1500);
         QCOMPARE(hidden.count(), 0);
         EnableSecureEventInput();
-        const bool told = QTest::qWaitFor([&] { return hidden.count() == 1; }, 5000);
+        const bool told = QTest::qWaitFor([&] { return hidden.count() == 1; });
         QTest::qWait(1500);
         DisableSecureEventInput();
         QVERIFY(told);
@@ -352,7 +389,7 @@ private slots:
         const QPoint middle = bubble.geometry().center() - area.topLeft();
         QVERIFY(!is_red(recorded, middle));
         bubble.open(camera);
-        const bool shown = QTest::qWaitFor([&] { return is_red(recorded, middle); }, 15000);
+        const bool shown = QTest::qWaitFor([&] { return is_red(recorded, middle); });
         QVERIFY2(shown, ended.isEmpty() ? "" : qPrintable(ended.first().at(0).toString() + ' ' + ended.first().at(1).toString()));
         bubble.close_camera();
         QTRY_VERIFY(!is_red(recorded, middle));
