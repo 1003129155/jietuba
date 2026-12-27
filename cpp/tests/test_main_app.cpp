@@ -131,7 +131,7 @@ private slots:
     // Hotkeys and the tray come before preloading; tests start once start-up has finished,
     // so no preload step runs alongside them.
     void initTestCase() {
-        QTRY_VERIFY_WITH_TIMEOUT(!main_app_->starting_up(), 30000);
+        QTRY_VERIFY(!main_app_->starting_up());
         QVERIFY(main_app_->tray_icon);
     }
 
@@ -455,11 +455,11 @@ private slots:
                 QTest::qWait(30);
             }
             // The selection is shown while dragging.
-            const bool started = QTest::qWaitFor([&] { return main_app_->quick_capture->busy(); }, 2000);
+            const bool started = QTest::qWaitFor([&] { return main_app_->quick_capture->busy(); });
             send_mouse(end, MOUSEEVENTF_LEFTUP);
             send_key(VK_MENU, false);
             send_key(VK_CONTROL, false);
-            return started && QTest::qWaitFor([] { return PinManager::instance()->count() == 1; }, 5000);
+            return started && QTest::qWaitFor([] { return PinManager::instance()->count() == 1; });
         };
         bool pinned = drag();
         if (!pinned) {
@@ -889,7 +889,7 @@ private slots:
         QTimer stuck;
         stuck.setSingleShot(true);
         connect(&stuck, &QTimer::timeout, main_app_, [] { QCoreApplication::exit(1); });
-        stuck.start(10000);
+        stuck.start(60000);
         QCOMPARE(main_app_->run(), 0);
         QVERIFY(quit);
         QCOMPARE(quitting.count(), 1);

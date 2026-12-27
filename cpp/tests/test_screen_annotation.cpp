@@ -195,7 +195,7 @@ bool bring_to_front(QWidget *widget) {
     BringWindowToTop(hwnd);
     SetForegroundWindow(hwnd);
     if (attached) AttachThreadInput(this_thread, foreground_thread, FALSE);
-    return QTest::qWaitFor([hwnd] { return GetForegroundWindow() == hwnd; }, 3000);
+    return QTest::qWaitFor([hwnd] { return GetForegroundWindow() == hwnd; });
 }
 
 // Class, title and owner of a window's root, and the Qt class when it is one of ours.
@@ -472,7 +472,8 @@ private slots:
         auto *config = get_tool_settings_manager();
         auto &annotation = start();
         const QPoint home = annotation.toolbar()->pos();
-        const QPoint moved = home - QPoint(200, 300);
+        // Room to the left depends on the screen's width.
+        const QPoint moved(home.x() / 2, home.y() - 300);
         annotation.toolbar()->move(moved);
         annotation.stop();
         QCOMPARE(config->get_app_setting("screen_annotation_toolbar_pos").toString(), QString("%1,%2").arg(moved.x()).arg(moved.y()));
@@ -532,7 +533,7 @@ private slots:
         QCOMPARE(light->ripple_count(), 2);
         stub_->button(1, false, at);
         // The rings run out by themselves, on a timer that stops with the last one.
-        QTRY_COMPARE_WITH_TIMEOUT(light->ripple_count(), 0, 3000);
+        QTRY_COMPARE(light->ripple_count(), 0);
         // Not an annotation.
         QCOMPARE(drawing_count(view), 0);
         QVERIFY(!view->has_drawings());
@@ -561,9 +562,9 @@ private slots:
         annotation.set_cursor_highlight(true, false);
         auto *view = annotation.view();
         SetCursorPos(640, 610);
-        QTRY_VERIFY_WITH_TIMEOUT(view->pointer_light(false) && view->pointer_light(false)->disc_position() == QPointF(640, 610), 3000);
+        QTRY_VERIFY(view->pointer_light(false) && view->pointer_light(false)->disc_position() == QPointF(640, 610));
         SetCursorPos(900, 700);
-        QTRY_COMPARE_WITH_TIMEOUT(view->pointer_light(false)->disc_position(), QPointF(900, 700), 3000);
+        QTRY_COMPARE(view->pointer_light(false)->disc_position(), QPointF(900, 700));
         annotation.set_cursor_highlight(false, false);
 #endif
     }
@@ -857,14 +858,16 @@ private slots:
         auto *view = annotation.view();
         QVERIFY(ex_style(view) & WS_EX_LAYERED);
         QVERIFY(ex_style(view) & WS_EX_TRANSPARENT);
-        QTRY_VERIFY2(WindowFromPoint(point) == hwnd_of(&below), qPrintable(window_class(WindowFromPoint(point))));
+        const auto takes = [&point](QWidget *window) { return WindowFromPoint(point) == hwnd_of(window); };
+        const auto taker = [&point] { return window_class(WindowFromPoint(point)); };
+        QTRY_VERIFY2(takes(&below), qPrintable(taker()));
         annotation.select_tool("pen");
         QVERIFY(!(ex_style(view) & WS_EX_TRANSPARENT));
         // Drawing: the alpha 1 hit layer takes the point.
-        QTRY_COMPARE(WindowFromPoint(point), hwnd_of(view));
+        QTRY_VERIFY2(takes(view), qPrintable(taker()));
         annotation.select_tool("cursor");
         QVERIFY(ex_style(view) & WS_EX_TRANSPARENT);
-        QTRY_COMPARE(WindowFromPoint(point), hwnd_of(&below));
+        QTRY_VERIFY2(takes(&below), qPrintable(taker()));
         // The toolbar never activates.
         QVERIFY(ex_style(annotation.toolbar()) & WS_EX_NOACTIVATE);
 #endif
@@ -910,8 +913,8 @@ private slots:
         QVERIFY2(near_grey(plain_pixel, 255, 1), qPrintable(plain_pixel.name()));
         const auto root_at = [](const QPoint &at) { return GetAncestor(WindowFromPoint(POINT{at.x(), at.y()}), GA_ROOT); };
         annotation.select_tool("cursor");
-        QTRY_COMPARE(root_at(on_pin), hwnd_of(first));
-        QCOMPARE(root_at(on_plain), hwnd_of(board));
+        QTRY_VERIFY2(root_at(on_pin) == hwnd_of(first), qPrintable(window_class(root_at(on_pin))));
+        QVERIFY2(root_at(on_plain) == hwnd_of(board), qPrintable(window_class(root_at(on_plain))));
         // A click on the board does not bring it above the pin.
         real_click(on_plain);
         QTest::qWait(200);
@@ -1084,8 +1087,8 @@ private slots:
         const QPoint from = on_layer(view, area.topLeft() + QPoint(area.width() / 4, area.height() / 3));
         const QPoint to = on_layer(view, area.topLeft() + QPoint(area.width() / 2, area.height() / 3));
         draw_stroke(view, from, to);
-        // The MP4 frame is 1024 x 512: the decoder pads rows and columns to multiples of 16.
-        const QRect region(view->mapToGlobal(from) - QPoint(96, 128), QSize(1026, 514));
+        // The MP4 frame is 768 x 512: the decoder pads rows and columns to multiples of 16. It fits on a screen of 1024 x 768.
+        const QRect region(view->mapToGlobal(from) - QPoint(96, 128), QSize(770, 514));
         auto *toolbar = annotation.toolbar();
         toolbar->move(region.topLeft() + QPoint(40, 320));
         annotation.prepare_for_capture();

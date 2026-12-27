@@ -168,7 +168,7 @@ public:
         QObject::connect(&guard_, &QTimer::timeout, &guard_, [] {
             if (auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) dialog->reject();
         });
-        guard_.start(10000);
+        guard_.start(30000);
     }
 private:
     QTimer answer_;
@@ -241,7 +241,7 @@ private slots:
     // A failed test can leave its window open; the next one must not find its toolbar.
     void cleanup() {
         if (auto window = active_gif_window()) window->close_all();
-        QTRY_VERIFY_WITH_TIMEOUT(active_gif_window().isNull(), 30000);
+        QTRY_VERIFY(active_gif_window().isNull());
         for (auto *widget : QApplication::topLevelWidgets())
             if (qobject_cast<QDialog *>(widget) && widget->isVisible()) widget->close();
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
@@ -293,10 +293,10 @@ private slots:
         QVERIFY2(failed.isEmpty(), qPrintable(failed.isEmpty() ? QString() : failed.at(0).at(1).toString()));
         QTest::qWait(400);
         QVERIFY(recorder.pause(true));
-        QVERIFY(paused.wait(5000));
+        QVERIFY(paused.wait(30000));
         QCOMPARE(paused.at(0).at(0).toBool(), true);
         QVERIFY(recorder.pause(false));
-        QVERIFY(paused.wait(5000));
+        QVERIFY(paused.wait(30000));
         QCOMPARE(paused.at(1).at(0).toBool(), false);
         QTest::qWait(300);
         recorder.stop();
@@ -391,7 +391,7 @@ private slots:
         window->close_all();
         QCOMPARE(closed.size(), 1);
         QVERIFY(active_gif_window().isNull());
-        QVERIFY(destroyed.wait(5000));
+        QVERIFY(destroyed.wait(30000));
         // The session comes back in the background; captures work again once it has.
         QString last_error;
         const auto session_back = [&last_error] {
@@ -402,7 +402,7 @@ private slots:
                 return false;
             }
         };
-        QTRY_VERIFY2_WITH_TIMEOUT(session_back(), qPrintable(last_error), 10000);
+        QTRY_VERIFY2(session_back(), qPrintable(last_error));
     }
 
     // The background stop outlives the recorder: the window may close and delete it meanwhile.
@@ -418,7 +418,7 @@ private slots:
         const auto released = recorder->release();
         delete recorder;
         if (released.valid()) released.wait();
-        QTRY_COMPARE_WITH_TIMEOUT(store->state(), gifrecorder::STATE_STOPPED, 5000);
+        QTRY_COMPARE(store->state(), gifrecorder::STATE_STOPPED);
         QVERIFY(store->frame_count() > 0);
     }
 
@@ -441,11 +441,11 @@ private slots:
         auto *record = button_with_tooltip(toolbar, "开始录制");
         QVERIFY(record);
         record->click();
-        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "停止录制"), 3000);
+        QTRY_VERIFY(button_with_tooltip(toolbar, "停止录制"));
         QTest::qWait(1000);
         button_with_tooltip(toolbar, "停止录制")->click();
         PlaybackToolbar *playback = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((playback = visible_top_level<PlaybackToolbar>()), 10000);
+        QTRY_VERIFY((playback = visible_top_level<PlaybackToolbar>()));
         const auto [first, last] = playback->get_trim_range();
         QCOMPARE(first, 0);
         QVERIFY2(last >= 5, qPrintable(QString::number(last)));
@@ -461,7 +461,7 @@ private slots:
             copy->click();
             QVERIFY(window->video_busy());
             QVERIFY(!copy->isEnabled() && button_with_tooltip(playback, "取消保存"));
-            QTRY_VERIFY_WITH_TIMEOUT(!window->video_busy(), 30000);
+            QTRY_VERIFY(!window->video_busy());
             QCOMPARE(closed.size(), 0);
             QVERIFY(copy->isEnabled() && !button_with_tooltip(playback, "取消保存"));
         }
@@ -479,7 +479,7 @@ private slots:
         window->close_all();
         QCOMPARE(closed.size(), 0);
         QCOMPARE(active_gif_window().data(), window);
-        QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 30000);
+        QTRY_COMPARE(closed.size(), 1);
         const auto after = QDir(settings_dir_.path()).entryList({"*.gif"});
         QCOMPARE(after.size(), before.size() + 1);
         QString gif;
@@ -586,10 +586,10 @@ private slots:
         QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
         const auto record = [&]() -> PlaybackToolbar * {
             button_with_tooltip(toolbar, "开始录制")->click();
-            if (!QTest::qWaitFor([&] { return button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(); }, 30000)) return nullptr;
+            if (!QTest::qWaitFor([&] { return button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(); })) return nullptr;
             QTest::qWait(700);
             button_with_tooltip(toolbar, "停止录制")->click();
-            return QTest::qWaitFor([] { return visible_top_level<PlaybackToolbar>() != nullptr; }, 30000) ? visible_top_level<PlaybackToolbar>() : nullptr;
+            return QTest::qWaitFor([] { return visible_top_level<PlaybackToolbar>() != nullptr; }) ? visible_top_level<PlaybackToolbar>() : nullptr;
         };
         const auto videos = [&out] { return QDir(out.path()).entryList({"*.mp4"}, QDir::Files); };
         auto *playback = record();
@@ -615,7 +615,7 @@ private slots:
         QVERIFY(toolbar->isVisible());
         QVERIFY(button_with_tooltip(toolbar, "开始录制")->isEnabled());
         QTRY_VERIFY(!visible_top_level<PlaybackToolbar>());
-        QTRY_COMPARE_WITH_TIMEOUT(videos().size(), 0, 10000);
+        QTRY_COMPARE(videos().size(), 0);
         QCOMPARE(bin_->taken().size(), 1);
         QVERIFY((playback = record()));
         // Left before the toolbars have changed places, the playback goes and the recording toolbar stays.
@@ -625,12 +625,12 @@ private slots:
         button_with_tooltip(toolbar, "开始录制")->click();
         QTRY_VERIFY(!visible_top_level<PlaybackToolbar>());
         QVERIFY(toolbar->isVisible());
-        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 30000);
+        QTRY_VERIFY(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled());
         QTest::qWait(400);
         QVERIFY(toolbar->isVisible());
         button_with_tooltip(toolbar, "停止录制")->click();
-        QTRY_VERIFY_WITH_TIMEOUT(!window->video_busy(), 30000);
-        QTRY_COMPARE_WITH_TIMEOUT(bin_->taken().size(), 2, 10000);
+        QTRY_VERIFY(!window->video_busy());
+        QTRY_COMPARE(bin_->taken().size(), 2);
         // Closing right after the end of a recording must not leave a playback behind. The user did not ask for it, so the
         // file stays.
         window->close_all();
@@ -677,11 +677,11 @@ private slots:
         button_with_tooltip(toolbar, "开始录制")->click();
         // The place is asked for afterwards.
         QVERIFY(!toolbar->findChild<QFileDialog *>());
-        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 30000);
+        QTRY_VERIFY(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled());
         QTest::qWait(500);
         button_with_tooltip(toolbar, "停止录制")->click();
         PlaybackToolbar *playback = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((playback = visible_top_level<PlaybackToolbar>()), 30000);
+        QTRY_VERIFY((playback = visible_top_level<PlaybackToolbar>()));
         const auto videos = [&out] { return QDir(out.path()).entryList({"*.mp4"}, QDir::Files); };
         QCOMPARE(videos().size(), 1);
         const bool kept = action != QString::fromUtf8("关闭");
@@ -697,9 +697,9 @@ private slots:
             dialog->selectFile(out.filePath("picked.mp4"));
             static_cast<QDialog *>(dialog)->accept();
         }
-        QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 10000);
+        QTRY_COMPARE(closed.size(), 1);
         QTRY_VERIFY(active_gif_window().isNull());
-        QTRY_COMPARE_WITH_TIMEOUT(bin_->taken().size(), kept ? 0 : 1, 10000);
+        QTRY_COMPARE(bin_->taken().size(), kept ? 0 : 1);
         QCOMPARE(videos().size(), kept ? 1 : 0);
         if (ask) QCOMPARE(videos(), QStringList{"picked.mp4"});
         QCOMPARE(catcher.urls.size(), action == QString::fromUtf8("打开文件夹") ? 1 : 0);
@@ -732,12 +732,12 @@ private slots:
         QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
         button_with_tooltip(toolbar, "开始录制")->click();
         QVERIFY(!toolbar->findChild<QFileDialog *>());
-        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 30000);
+        QTRY_VERIFY(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled());
         QTest::qWait(400);
         if (clicked) {
             answer_question(false);
             button_with_tooltip(toolbar, "关闭")->click();
-            QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 5000);
+            QTRY_VERIFY(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled());
             QTest::qWait(200);
             answer_question(true);
             button_with_tooltip(toolbar, "关闭")->click();
@@ -747,11 +747,11 @@ private slots:
         }
         // The window stays until the worker has written the file.
         QCOMPARE(closed.size(), 0);
-        QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 30000);
+        QTRY_COMPARE(closed.size(), 1);
         config->set_app_setting("recording_format", "gif");
         const auto videos = QDir(out.path()).entryList({"*.mp4"}, QDir::Files);
         if (clicked) {
-            QTRY_COMPARE_WITH_TIMEOUT(bin_->taken().size(), 1, 10000);
+            QTRY_COMPARE(bin_->taken().size(), 1);
             QCOMPARE(QDir(out.path()).entryList({"*.mp4"}, QDir::Files).size(), 0);
             QVERIFY(QFileInfo(bin_->path(bin_->taken().first())).size() > 0);
             return;
@@ -779,13 +779,13 @@ private slots:
         RecordToolbar *toolbar = nullptr;
         QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
         button_with_tooltip(toolbar, "开始录制")->click();
-        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "停止录制"), 3000);
+        QTRY_VERIFY(button_with_tooltip(toolbar, "停止录制"));
         QTest::qWait(600);
         button_with_tooltip(toolbar, "停止录制")->click();
         // Straight away, before the frames have been synced back from the capture thread.
         window->close_all();
         QCOMPARE(closed.size(), 1);
-        QVERIFY(destroyed.wait(5000));
+        QVERIFY(destroyed.wait(30000));
         QVERIFY(active_gif_window().isNull());
         // A stop that lands after the window is gone must not open playback.
         QTest::qWait(1000);
@@ -812,7 +812,7 @@ private slots:
             return texts;
         };
         button_with_tooltip(toolbar, "开始录制")->click();
-        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "停止录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 10000);
+        QTRY_VERIFY(button_with_tooltip(toolbar, "停止录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled());
         auto *recorder = window->findChild<VideoRecorder *>();
         QVERIFY(recorder);
         emit recorder->microphone_changed(0, false, 3.4);
@@ -820,7 +820,7 @@ private slots:
         QTest::qWait(500);
         QVERIFY(warnings().isEmpty());
         button_with_tooltip(toolbar, "停止录制")->click();
-        QTRY_COMPARE_WITH_TIMEOUT(warnings(), QStringList{QString::fromUtf8("录制中麦克风断开过，有 3 秒没录到。")}, 15000);
+        QTRY_COMPARE(warnings(), QStringList{QString::fromUtf8("录制中麦克风断开过，有 3 秒没录到。")});
         QTest::qWait(300);
         QCOMPARE(warnings().size(), 1);
     }
@@ -851,11 +851,11 @@ private slots:
         QTRY_VERIFY(shows_camera(bubble));
         const QPoint middle = bubble->geometry().center() - recorded_rect(rect).topLeft();
         button_with_tooltip(toolbar, "开始录制")->click();
-        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 5000);
+        QTRY_VERIFY(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled());
         QTest::qWait(500);
         button_with_tooltip(toolbar, "停止录制")->click();
         PlaybackToolbar *playback = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((playback = visible_top_level<PlaybackToolbar>()), 10000);
+        QTRY_VERIFY((playback = visible_top_level<PlaybackToolbar>()));
         QTRY_VERIFY(!bubble->isVisible());
         QVERIFY(!bubble->on());
         auto *recorder = window->findChild<FrameRecorder *>();
@@ -889,16 +889,16 @@ private slots:
             return false;
         };
         button_with_tooltip(toolbar, "开始录制")->click();
-        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 5000);
+        QTRY_VERIFY(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled());
         emit toolbar->camera_selected({file.path(), "Camera"});
         auto *bubble = visible_top_level<CameraBubble>();
         QVERIFY(bubble);
-        QTRY_VERIFY_WITH_TIMEOUT(!bubble->isVisible(), 15000);
+        QTRY_VERIFY(!bubble->isVisible());
         QVERIFY(button_with_tooltip(toolbar, "停止录制"));
         QTest::qWait(200);
         QVERIFY(!warned("摄像头"));
         button_with_tooltip(toolbar, "停止录制")->click();
-        QTRY_VERIFY_WITH_TIMEOUT(warned("录制中摄像头断开了"), 10000);
+        QTRY_VERIFY(warned("录制中摄像头断开了"));
         QVERIFY(!bubble->isVisible());
         window->close_all();
         QTRY_VERIFY(active_gif_window().isNull());
@@ -923,11 +923,11 @@ private slots:
         RecordToolbar *toolbar = nullptr;
         QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
         button_with_tooltip(toolbar, "开始录制")->click();
-        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 30000);
+        QTRY_VERIFY(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled());
         QTest::qWait(300);
         button_with_tooltip(toolbar, "停止录制")->click();
         PlaybackToolbar *playback = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((playback = visible_top_level<PlaybackToolbar>()), 30000);
+        QTRY_VERIFY((playback = visible_top_level<PlaybackToolbar>()));
         button_with_tooltip(playback, "保存")->click();
         QPointer<QFileDialog> dialog = playback->findChild<QFileDialog *>();
         QVERIFY(dialog && dialog->isVisible());
@@ -1153,11 +1153,11 @@ private slots:
         RecordToolbar *toolbar = nullptr;
         QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
         button_with_tooltip(toolbar, "开始录制")->click();
-        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "停止录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 3000);
+        QTRY_VERIFY(button_with_tooltip(toolbar, "停止录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled());
         QTest::qWait(2300);
         button_with_tooltip(toolbar, "停止录制")->click();
         PlaybackToolbar *playback = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((playback = visible_top_level<PlaybackToolbar>()), 10000);
+        QTRY_VERIFY((playback = visible_top_level<PlaybackToolbar>()));
         auto *slider = playback->slider();
         const int last = slider->trim_end();
         QVERIFY2(last >= 10, qPrintable(QString::number(last)));
@@ -1187,7 +1187,7 @@ private slots:
         QVERIFY(pick_from_menu(speed, "2.0x"));
         button_with_tooltip(playback, "播放")->click();
         QVERIFY(button_with_tooltip(playback, "暂停"));
-        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(playback, "播放"), 10000);
+        QTRY_VERIFY(button_with_tooltip(playback, "播放"));
         // Pausing part-way keeps the position.
         button_with_tooltip(playback, "播放")->click();
         QTest::qWait(150);
@@ -1212,7 +1212,7 @@ private slots:
         button_with_tooltip(playback, "保存")->click();
         QVERIFY(window->video_busy());
         QVERIFY(!button_with_tooltip(playback, "播放")->isEnabled());
-        QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 30000);
+        QTRY_COMPARE(closed.size(), 1);
         QImageReader reader(target);
         QVERIFY2(reader.canRead(), qPrintable(reader.errorString()));
         QVERIFY2(std::abs(reader.imageCount() - (trim_end - trim_start + 1)) <= 1, qPrintable(QString("%1 vs %2").arg(reader.imageCount()).arg(trim_end - trim_start + 1)));

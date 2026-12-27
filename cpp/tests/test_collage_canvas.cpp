@@ -117,7 +117,7 @@ Rendered rendered(const Snapshot &snapshot, std::shared_ptr<std::atomic<bool>> c
         result.error = error;
         ++result.calls;
     });
-    if (!QTest::qWaitFor([&result] { return result.calls > 0; }, 20000)) qWarning("export did not finish");
+    if (!QTest::qWaitFor([&result] { return result.calls > 0; })) qWarning("export did not finish");
     QApplication::processEvents();
     return result;
 }
@@ -639,7 +639,7 @@ private slots:
     }
     static const SmartEraseFill *settled(const Fixture &f, quint64 layer) {
         const auto *fill = f.only<MosaicItem>(layer)->smart_erase_fill();
-        if (!QTest::qWaitFor([fill] { return fill->ready(); }, 20000)) qWarning("smart erase did not finish");
+        if (!QTest::qWaitFor([fill] { return fill->ready(); })) qWarning("smart erase did not finish");
         QApplication::processEvents();
         return fill;
     }
@@ -782,7 +782,7 @@ private slots:
             if (i % 2) guard.reset();
             QElapsedTimer waited;
             waited.start();
-            while (!watched.expired() && waited.elapsed() < 5000) QCoreApplication::processEvents();
+            while (!watched.expired() && waited.elapsed() < 30000) QCoreApplication::processEvents();
             QVERIFY(watched.expired());
         }
         QCOMPARE(elsewhere.load(), 0);

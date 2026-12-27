@@ -1567,7 +1567,7 @@ private slots:
         window->transform_selected(Transform::FlipHorizontal);
         // 处理完才生成，复制出去的是转过之后的样子。
         QVERIFY(window->start_output(CollageWindow::Output::Copy));
-        QTRY_COMPARE_WITH_TIMEOUT(recorder.copied.size(), 1, 10000);
+        QTRY_COMPARE(recorder.copied.size(), 1);
         QCOMPARE(window->document()->state().find(id)->pixels.size(), QSize(1600, 3000));
         QCOMPARE(window->document()->history_size(), 2);
         QCOMPARE(recorder.copied[0].size(), QSize(1600, 3060));

@@ -220,7 +220,7 @@ class ClipboardBackendTests : public QObject {
         const bool recorded = QTest::qWaitFor([&] {
             found = find_item("image", [&content](const ClipboardItem &item) { return item.content == content && item.image_id; });
             return found.has_value();
-        }, 10000);
+        });
         return recorded ? found : std::nullopt;
     }
 
@@ -286,7 +286,7 @@ private slots:
         start_watching();
         QVERIFY(run_sql("CREATE TRIGGER refuse BEFORE INSERT ON clipboard BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END"));
         copy_image_to_clipboard(solid(QSize(13, 7), Qt::darkGreen));
-        QTRY_COMPARE_WITH_TIMEOUT(reported, QList<SaveFailure>{SaveFailure::HistoryDiskFull}, 10000);
+        QTRY_COMPARE(reported, QList<SaveFailure>{SaveFailure::HistoryDiskFull});
         copy_image_to_clipboard(solid(QSize(14, 7), Qt::darkGreen));
         QTest::qWait(1500);
         QCOMPARE(reported.size(), 1);
@@ -517,7 +517,7 @@ private slots:
         // first; once the plain one is recorded, the marked one has been handled.
         const auto then_copy_plain = [&](bool copied, const QString &plain) {
             QTest::qWait(600);
-            return copied && ClipboardManager::set_clipboard_text(plain) && QTest::qWaitFor([&] { return recorded(plain); }, 10000);
+            return copied && ClipboardManager::set_clipboard_text(plain) && QTest::qWaitFor([&] { return recorded(plain); });
         };
 #ifdef Q_OS_WIN
         const char *private_formats[] = {"CanIncludeInClipboardHistory", "ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore"};
@@ -540,7 +540,7 @@ private slots:
         for (const char *format : private_formats) {
             const QString text = QString("private: %1").arg(format);
             QVERIFY(write_history_marked_text(text, format));
-            QTRY_VERIFY2_WITH_TIMEOUT(recorded(text), format, 10000);
+            QTRY_VERIFY2(recorded(text), format);
         }
     }
 
@@ -551,7 +551,7 @@ private slots:
         start_watching();
         QString error;
         QVERIFY2(ClipboardManager::set_clipboard_text("copied by the test", &error), qPrintable(error));
-        QTRY_VERIFY_WITH_TIMEOUT(find_item("text", [](const ClipboardItem &item) { return item.content == "copied by the test"; }), 10000);
+        QTRY_VERIFY(find_item("text", [](const ClipboardItem &item) { return item.content == "copied by the test"; }));
         QTRY_VERIFY(received_count() >= 1);
 
         const auto image = record_image(solid(QSize(40, 30), Qt::red));
@@ -566,7 +566,7 @@ private slots:
         const auto delivery = deliver_image_async(solid(QSize(24, 12), Qt::yellow), true);
         QVERIFY(delivery && delivery->join(10.0));
         std::optional<ClipboardItem> delivered;
-        QVERIFY(QTest::qWaitFor([&] { return (delivered = find_item("image", [](const ClipboardItem &item) { return item.content == "[24x12]"; })).has_value(); }, 10000));
+        QVERIFY(QTest::qWaitFor([&] { return (delivered = find_item("image", [](const ClipboardItem &item) { return item.content == "[24x12]"; })).has_value(); }));
 #ifdef Q_OS_WIN
         QVERIFY2(delivered->source_app && delivered->source_app->startsWith("jietuba", Qt::CaseInsensitive), qPrintable(delivered->source_app.value_or("none")));
         QCOMPARE(ids_of(manager().get_history(0, 50, std::nullopt, FilterRule{QString("image"), OWN_SOURCE_APP})).size(), 2);
@@ -575,7 +575,7 @@ private slots:
         // Text with the color picker's marker is a color whatever it says.
         QVERIFY(write_marked_color("255, 0, 0"));
         std::optional<ClipboardItem> picked;
-        QVERIFY(QTest::qWaitFor([&] { return (picked = find_item("text", [](const ClipboardItem &item) { return item.content == "255, 0, 0"; })).has_value(); }, 10000));
+        QVERIFY(QTest::qWaitFor([&] { return (picked = find_item("text", [](const ClipboardItem &item) { return item.content == "255, 0, 0"; })).has_value(); }));
         QCOMPARE(picked->sub_kind, SUB_KIND_COLOR);
         QCOMPARE(picked->color, std::optional(QColor(255, 0, 0)));
         const auto data = manager().get_image_data(*image->image_id);
@@ -587,7 +587,7 @@ private slots:
         QVERIFY(solid(QSize(8, 8), Qt::blue).save(path));
         copy_image_to_clipboard(solid(QSize(8, 8), Qt::blue), path);
         wait_for_clipboard_writes(5.0);
-        QTRY_VERIFY_WITH_TIMEOUT(find_item("image", [](const ClipboardItem &item) { return item.content == "[8x8]"; }), 10000);
+        QTRY_VERIFY(find_item("image", [](const ClipboardItem &item) { return item.content == "[8x8]"; }));
         QVERIFY(!find_item("file"));
 
         // No update while images are being written; afterwards it may proceed.
@@ -619,7 +619,7 @@ private slots:
         QVERIFY(manager().reset_storage(db));
         QTest::qWait(500);
         QVERIFY2(ClipboardManager::set_clipboard_text("after moving", &error), qPrintable(error));
-        QTRY_VERIFY_WITH_TIMEOUT(find_item("text", [](const ClipboardItem &item) { return item.content == "after moving"; }), 10000);
+        QTRY_VERIFY(find_item("text", [](const ClipboardItem &item) { return item.content == "after moving"; }));
     }
 
 #ifdef Q_OS_WIN
@@ -637,7 +637,7 @@ private slots:
         QVERIFY(!find_item("text", [](const ClipboardItem &item) { return item.content == "left + right"; }));
         env_.config->set_clipboard_multi_paste_keep_merged(true);
         QVERIFY(controller.paste_items({ids[0], ids[1]}));
-        QTRY_VERIFY_WITH_TIMEOUT(find_item("text", [](const ClipboardItem &item) { return item.content == "left + right"; }), 10000);
+        QTRY_VERIFY(find_item("text", [](const ClipboardItem &item) { return item.content == "left + right"; }));
         env_.config->set_clipboard_multi_paste_keep_merged(false);
         env_.config->set_clipboard_multi_paste_separator("\n");
     }
@@ -657,7 +657,7 @@ private slots:
         QVERIFY(controller.paste_text_unrecorded("not kept"));
         QTest::qWait(600);
         QVERIFY(ClipboardManager::set_clipboard_text("kept"));
-        QTRY_VERIFY_WITH_TIMEOUT(recorded("kept"), 10000);
+        QTRY_VERIFY(recorded("kept"));
         QVERIFY(!recorded("not kept"));
     }
 
@@ -818,9 +818,9 @@ private slots:
         controller.auto_paste_enabled = true;
         controller.load_history();
         QVERIFY(controller.paste_items({first->id, second->id}));
-        QTRY_VERIFY_WITH_TIMEOUT(!env_.pastes.isEmpty(), 10000);
+        QTRY_VERIFY(!env_.pastes.isEmpty());
         QVERIFY(controller.paste_items({first->id, second->id}, {}, false, false, "horizontal"));
-        QTRY_VERIFY_WITH_TIMEOUT(env_.pastes.size() >= 2, 10000);
+        QTRY_VERIFY(env_.pastes.size() >= 2);
     }
 
     void imagesPastedWithTextsStayBetweenThem() {
@@ -838,7 +838,7 @@ private slots:
 
         // Plain text leaves the image out, and is written before the call returns.
         QVERIFY(controller.paste_items(ids, {}, false, true));
-        QTRY_VERIFY_WITH_TIMEOUT(merged_item(), 10000);
+        QTRY_VERIFY(merged_item());
         QVERIFY(merged_item()->html_content.value_or(QString()).isEmpty());
         QVERIFY(manager().delete_item(merged_item()->id));
         QTRY_COMPARE(env_.pastes.size(), 1);
@@ -846,8 +846,8 @@ private slots:
         int closed = 0;
         QVERIFY(controller.paste_items(ids, [&closed] { ++closed; }));
         QCOMPARE(closed, 1);
-        QTRY_COMPARE_WITH_TIMEOUT(env_.pastes.size(), 2, 10000);
-        QTRY_VERIFY_WITH_TIMEOUT(merged_item(), 10000);
+        QTRY_COMPARE(env_.pastes.size(), 2);
+        QTRY_VERIFY(merged_item());
         const QString html = merged_item()->html_content.value_or(QString());
         const auto before = html.indexOf("https://example.com/a"), picture = html.indexOf("<img src=\"file:///"), after = html.indexOf("after");
         QVERIFY2(before >= 0 && picture > before && after > picture, qPrintable(html));
@@ -867,7 +867,7 @@ private slots:
         // Without its library file the picture travels inside the HTML.
         QVERIFY(QFile::remove(QDir(manager().get_images_dir().value_or(QString())).filePath(*image->image_id + ".png")));
         QVERIFY(controller.paste_items(ids));
-        QTRY_VERIFY_WITH_TIMEOUT(merged_item(), 10000);
+        QTRY_VERIFY(merged_item());
         QVERIFY(merged_item()->html_content.value_or(QString()).contains("<img src=\"data:image/png;base64,"));
         QTRY_COMPARE(env_.pastes.size(), 6);
     }
@@ -958,7 +958,7 @@ private slots:
         dialog->title_input->setText("magenta");
         QSignalSpy added(dialog, &ManageDialog::content_added);
         dialog->save_btn->click();
-        QTRY_VERIFY_WITH_TIMEOUT(!manager().get_by_group(*group).isEmpty(), 10000);
+        QTRY_VERIFY(!manager().get_by_group(*group).isEmpty());
         const auto item = manager().get_by_group(*group).first();
         QCOMPARE(item.content, QString("[44x33]"));
         QCOMPARE(item.title.value_or(QString()), QString("magenta"));
@@ -1000,7 +1000,7 @@ private slots:
         {
             ModalAnswerer yes(true);
             dialog->save_btn->click();
-            QTRY_VERIFY_WITH_TIMEOUT(yes.answered() == 1, 10000);
+            QTRY_VERIFY(yes.answered() == 1);
             QVERIFY(yes.texts.first().contains("Pictures"));
         }
         QTRY_COMPARE(manager().get_by_group(*other).size(), 1);
@@ -1012,7 +1012,7 @@ private slots:
         {
             ModalAnswerer ok(true);
             dialog->save_btn->click();
-            QTRY_VERIFY_WITH_TIMEOUT(ok.answered() == 1, 10000);
+            QTRY_VERIFY(ok.answered() == 1);
             QVERIFY(ok.texts.first().contains("not recorded"));
         }
     }
@@ -1213,7 +1213,7 @@ private slots:
         // The real check, with nothing injected, turns away a server name without asking the network.
         set_preview_image_test_hooks({});
         hover(preview, file_item(4, {R"(\\no-such-server.invalid\share\picture.png)"}));
-        QTRY_VERIFY_WITH_TIMEOUT(preview->isVisible(), 1000);
+        QTRY_VERIFY(preview->isVisible());
         QVERIFY(!preview->image_label->isVisible());
         QCOMPARE(preview_image_reads_for_test(), reads + 2);
     }

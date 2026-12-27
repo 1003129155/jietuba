@@ -61,7 +61,7 @@ private slots:
             QSignalSpy pictures(&feed, &CameraFeed::picture), failures(&feed, &CameraFeed::failed);
             feed.set_shape({64, 64}, false);
             feed.start(video());
-            return QTest::qWaitFor([&] { return !pictures.isEmpty() || !failures.isEmpty(); }, 10000) && failures.isEmpty();
+            return QTest::qWaitFor([&] { return !pictures.isEmpty() || !failures.isEmpty(); }) && failures.isEmpty();
         };
         QVERIFY(readable() || readable());
 #else
@@ -86,7 +86,7 @@ private slots:
         bubble.set_area(AREA);
         QSignalSpy failed(&bubble, &CameraBubble::failed);
         bubble.open({"id", "Camera"});
-        QVERIFY(!failed.isEmpty() || failed.wait(5000));
+        QVERIFY(!failed.isEmpty() || failed.wait(30000));
         QCOMPARE(failed.first().first().toString(), "camera");
         QVERIFY(!bubble.isVisible() && !bubble.on());
     }
@@ -99,7 +99,7 @@ private slots:
         feed.start(video());
         const auto next = [&] {
             pictures.clear();
-            if (!pictures.wait(10000)) return QImage();
+            if (!pictures.wait(30000)) return QImage();
             return pictures.last().first().value<QImage>();
         };
         const auto image = next();
@@ -124,7 +124,7 @@ private slots:
         QCOMPARE(large.size(), QSize(1280, 720));
         QVERIFY(is_opaque(large));
         // The file ends as a camera that is pulled out does.
-        QVERIFY(!failures.isEmpty() || failures.wait(10000));
+        QVERIFY(!failures.isEmpty() || failures.wait(30000));
         QCOMPARE(failures.first().first().toString(), "camera_missing");
         QVERIFY(!feed.running());
     }
@@ -138,7 +138,7 @@ private slots:
             feed.stop();
         }
         feed.start(video());
-        QVERIFY(pictures.wait(10000));
+        QVERIFY(pictures.wait(30000));
         QVERIFY(failures.isEmpty());
         feed.stop();
         pictures.clear();

@@ -271,7 +271,7 @@ class ExplorerCommandTests : public QObject {
                                         QDir::toNativeSeparators(output));
         QProcess powershell;
         powershell.start("powershell.exe", {"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script});
-        QVERIFY(powershell.waitForStarted(10000));
+        QVERIFY(powershell.waitForStarted(30000));
         QVERIFY2(powershell.waitForFinished(120000), "powershell did not finish");
         QVERIFY2(powershell.exitCode() == 0, powershell.readAllStandardError().constData());
 

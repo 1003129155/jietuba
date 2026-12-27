@@ -415,7 +415,7 @@ private slots:
         // The sender's message needs this thread's message loop.
         QElapsedTimer waited;
         waited.start();
-        while (route < 0 && waited.elapsed() < 5000) {
+        while (route < 0 && waited.elapsed() < 30000) {
             QTest::qWait(10);
 #ifndef Q_OS_WIN
             // The offscreen platform's event loop leaves the run loop out.

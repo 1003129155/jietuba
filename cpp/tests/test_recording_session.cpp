@@ -180,7 +180,7 @@ private slots:
         QTest::qWait(1200);
         QCOMPARE(f.gif->starts.size(), 0);
         f.session.toggle();
-        QTRY_COMPARE_WITH_TIMEOUT(f.gif->starts.size(), 1, 3000);
+        QTRY_COMPARE(f.gif->starts.size(), 1);
         QCOMPARE(f.phase(), RecordingPhase::Preparing);
     }
 

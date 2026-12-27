@@ -268,6 +268,8 @@ pub(crate) mod tests {
     use std::sync::Condvar;
     use std::time::{Duration, Instant};
 
+    const LIMIT: Duration = Duration::from_secs(60);
+
     /// 读写都可以卡住的硬盘
     #[derive(Default)]
     pub(crate) struct Gate {
@@ -278,6 +280,8 @@ pub(crate) mod tests {
     #[derive(Default)]
     struct GateState {
         stuck: bool,
+        /// 一直没人放开，只好自己放行：有人在等卡住的硬盘
+        waited_for: bool,
         /// 卡在里面的读写
         waiting: usize,
         broken: Option<io::ErrorKind>,
@@ -290,13 +294,19 @@ pub(crate) mod tests {
             let mut state = self.state.lock().unwrap();
             state.waiting += 1;
             self.changed.notify_all();
-            state = self.changed.wait_while(state, |state| state.stuck).unwrap();
+            let (mut state, late) = self.changed.wait_timeout_while(state, LIMIT, |state| state.stuck).unwrap();
+            if late.timed_out() {
+                state.stuck = false;
+                state.waited_for = true;
+            }
             state.waiting -= 1;
             state
         }
 
         pub(crate) fn set_stuck(&self, stuck: bool) {
-            self.state.lock().unwrap().stuck = stuck;
+            let mut state = self.state.lock().unwrap();
+            assert!(!state.waited_for, "卡住的硬盘被等了");
+            state.stuck = stuck;
             self.changed.notify_all();
         }
 
@@ -319,7 +329,7 @@ pub(crate) mod tests {
 
         fn wait(&self, done: impl Fn(&GateState) -> bool) {
             let state = self.state.lock().unwrap();
-            let late = self.changed.wait_timeout_while(state, Duration::from_secs(5), |state| !done(state)).unwrap().1;
+            let late = self.changed.wait_timeout_while(state, LIMIT, |state| !done(state)).unwrap().1;
             assert!(!late.timed_out());
         }
     }
@@ -373,7 +383,7 @@ pub(crate) mod tests {
     fn wait_until(done: impl Fn() -> bool) {
         let start = Instant::now();
         while !done() {
-            assert!(start.elapsed() < Duration::from_secs(5));
+            assert!(start.elapsed() < LIMIT);
             thread::sleep(Duration::from_millis(1));
         }
     }
@@ -468,10 +478,9 @@ pub(crate) mod tests {
         gate.set_stuck(true);
         let slots: Vec<_> = (0..50).map(|i| spill.keep(vec![i; 100])).collect();
         gate.wait_for_stuck(1);
-        let start = Instant::now();
+        // 硬盘到最后才放开，等它就会停在这里
         drop(slots);
         drop(spill);
-        assert!(start.elapsed() < Duration::from_millis(500));
         gate.set_stuck(false);
         gate.wait_for_close();
         // 不要了的不再写
@@ -491,9 +500,7 @@ pub(crate) mod tests {
                 thread::sleep(Duration::from_millis(20));
             }
             gate.set_stuck(true);
-            let start = Instant::now();
             drop((slots, spill));
-            assert!(start.elapsed() < Duration::from_millis(500));
             gate.wait_for_stuck(1);
             gate.set_stuck(false);
             gate.wait_for_close();

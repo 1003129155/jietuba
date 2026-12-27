@@ -431,7 +431,7 @@ private slots:
             QVERIFY(move.answered);
         }
         const QString new_db = QDir::toNativeSeparators(QDir(target).filePath("clipboard.db"));
-        QTRY_COMPARE_WITH_TIMEOUT(env_.config->get_clipboard_db_path(), new_db, 10000);
+        QTRY_COMPARE(env_.config->get_clipboard_db_path(), new_db);
         QTRY_COMPARE(ClipboardManager::instance().get_db_path().value_or(QString()), new_db);
         // The path is committed before source cleanup. The card changes on completion.
         QTRY_COMPARE(dialog.attr<SettingCard>("_clipboard_storage_card")->contentLabel->text(), new_db);
@@ -513,7 +513,7 @@ private slots:
             button("Change")->click();
             QCOMPARE(replace.answered(), 1);
         }
-        QTRY_COMPARE_WITH_TIMEOUT(env_.config->get_clipboard_db_path(), occupied_db, 10000);
+        QTRY_COMPARE(env_.config->get_clipboard_db_path(), occupied_db);
         QTRY_COMPARE(ClipboardManager::instance().get_db_path().value_or(QString()), occupied_db);
         QCOMPARE(contents_of(ClipboardManager::instance().get_history()), QStringList{"elsewhere"});
         QTRY_COMPARE(dialog.attr<SettingCard>("_clipboard_storage_card")->contentLabel->text(), occupied_db);

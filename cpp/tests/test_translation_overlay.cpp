@@ -318,7 +318,7 @@ private slots:
         QSignalSpy finished(&worker, &OverlayTranslationWorker::finished_signal);
         QSignalSpy progress(&worker, &OverlayTranslationWorker::progress_changed);
         worker.start();
-        QVERIFY(worker.wait(10000));
+        QVERIFY(worker.wait(30000));
         QCOMPARE(finished.count(), 1);
         QVERIFY2(finished.first().first().toBool(), qPrintable(worker.error_text()));
         QCOMPARE(worker.blocks().size(), 3);
@@ -346,7 +346,7 @@ private slots:
             OverlayTranslationWorker worker(source, {{"target_lang", "zh-Hans"}}, scripted_service(script));
             QSignalSpy finished(&worker, &OverlayTranslationWorker::finished_signal);
             worker.start();
-            const bool reported = worker.wait(10000) && finished.count() == 1 && !finished.first().first().toBool();
+            const bool reported = worker.wait(30000) && finished.count() == 1 && !finished.first().first().toBool();
             return reported ? worker.error_text() : QString("no failure reported");
         };
         QCOMPARE(run([](const QString &) { return TranslationResult::failure(TranslationErrorCode::AUTH_FAILED, "invalid key"); }), QString("invalid key"));
@@ -377,7 +377,7 @@ private slots:
         QSignalSpy finished(&worker, &OverlayTranslationWorker::finished_signal);
         QSignalSpy settled(&worker, &OverlayTranslationWorker::block_translated);
         worker.start();
-        QVERIFY(worker.wait(10000));
+        QVERIFY(worker.wait(30000));
         QCOMPARE(finished.count(), 1);
         QVERIFY2(finished.first().first().toBool(), qPrintable(worker.error_text()));
         QCOMPARE(asked, QStringList{"Settings"});
@@ -584,7 +584,7 @@ private slots:
             QVERIFY(session.show(QRectF(10, 10, 200 + step * 5, 150)));
             QTest::qWait(8);
         }
-        QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 10000);
+        QTRY_VERIFY(!session.busy());
         QCOMPARE(most.load(), 1);
         // A run starts only when the one before has ended, with the newest selection, so the
         // recognitions follow how long they take rather than how many selections were asked for.
@@ -671,10 +671,10 @@ private slots:
         };
         QVERIFY(session.show(QRectF(40, 30, 300, 200)));
         // No events are processed here, so what the thread posts as it ends waits in the queue.
-        QDeadlineTimer deadline(10000);
+        QDeadlineTimer deadline(30000);
         while (!worker && !deadline.hasExpired()) QThread::msleep(1);
         QVERIFY(worker.load());
-        QVERIFY(worker.load()->wait(10000));
+        QVERIFY(worker.load()->wait(30000));
         QVERIFY(session.busy());
 
         session.set_target_language(config.get_translation_target_lang() == "JA" ? "KO" : "JA");

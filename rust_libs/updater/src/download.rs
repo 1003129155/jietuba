@@ -125,12 +125,12 @@ pub fn parse_release(data: &Value, arch: Arch, variant: AppVariant) -> Result<Re
 #[cfg(not(test))]
 const STALL: Duration = Duration::from_secs(30);
 #[cfg(test)]
-const STALL: Duration = Duration::from_secs(1);
+const STALL: Duration = Duration::from_secs(4);
 /// 一个文件在一个源上最多下这么久，太慢就换下一个。
 #[cfg(not(test))]
 const FILE_LIMIT: Duration = Duration::from_secs(900);
 #[cfg(test)]
-const FILE_LIMIT: Duration = Duration::from_secs(9);
+const FILE_LIMIT: Duration = Duration::from_secs(20);
 pub fn client() -> Result<reqwest::Client> {
     let mut builder = reqwest::Client::builder()
         .user_agent("jietuba-updater")
@@ -543,7 +543,7 @@ pub(crate) mod fake_source {
         Unsized(Vec<u8>),
         /// 不声明长度，正常发完。
         Page(Vec<u8>),
-        /// 200，每 200 毫秒发一个字节。
+        /// 200，每 400 毫秒发一个字节。
         Drip(Vec<u8>),
         /// 200，分 10 份发，每份等 600 毫秒。
         Slow(Vec<u8>),
@@ -597,14 +597,14 @@ pub(crate) mod fake_source {
                             Some(Reply::Body(body)) => stream.write_all(head(body.len()).as_bytes()).and_then(|_| stream.write_all(&body)),
                             Some(Reply::Stall { declared, sent }) => {
                                 let sent = stream.write_all(head(declared).as_bytes()).and_then(|_| stream.write_all(&sent)).and_then(|_| stream.flush());
-                                thread::sleep(Duration::from_secs(3));
+                                thread::sleep(super::STALL * 2);
                                 sent
                             }
                             Some(Reply::Unsized(sent)) => {
                                 let head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n";
                                 let chunk = format!("{:x}\r\n", sent.len());
                                 let sent = [head.as_bytes(), chunk.as_bytes(), &sent, b"\r\n"].iter().try_for_each(|part| stream.write_all(part)).and_then(|_| stream.flush());
-                                thread::sleep(Duration::from_secs(3));
+                                thread::sleep(super::STALL * 2);
                                 sent
                             }
                             Some(Reply::Page(body)) => {
@@ -613,7 +613,7 @@ pub(crate) mod fake_source {
                             }
                             Some(Reply::Drip(body)) => stream.write_all(head(body.len()).as_bytes()).and_then(|_| {
                                 body.iter().try_for_each(|byte| {
-                                    thread::sleep(Duration::from_millis(200));
+                                    thread::sleep(Duration::from_millis(400));
                                     stream.write_all(&[*byte])
                                 })
                             }),

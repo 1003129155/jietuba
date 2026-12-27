@@ -15,6 +15,7 @@
 #include <QEventLoop>
 #include <QElapsedTimer>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QSignalSpy>
@@ -27,6 +28,8 @@
 #include <iostream>
 #include <atomic>
 #include <chrono>
+#include <memory>
+#include <semaphore>
 #include <thread>
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -67,9 +70,16 @@ void hover(CanvasView &view, const QPointF &scene_pos) {
 }
 #ifdef Q_OS_WIN
 // A coverage run under full load can take seconds to start this executable or to get its answer.
-constexpr int host_wait_ms = 15000;
-// A stuck program is waited for at least half a second; an answer that came sooner did without it.
-constexpr double without_waiting_ms = 400;
+constexpr int host_wait_ms = 60000;
+// Whether a program known to be stuck is left alone. Asking it again would hold every answer for at least half a
+// second; one that came sooner, out of a few, shows that it was not asked, however busy this machine is.
+bool answers_without_asking(MSAAElementFinder &finder, quintptr hwnd, int x, int y) {
+    for (int i = 0; i < 5; ++i) {
+        if (!QTest::qWaitFor([&] { return finder.prepare_at(hwnd, x + i, y); })) return false;
+        if (finder.last_elapsed_ms() < 400) return true;
+    }
+    return false;
+}
 // Starts this executable as a window host and returns the handles it prints.
 QJsonObject start_host(QProcess &host, const QStringList &arguments) {
     host.start(QCoreApplication::applicationFilePath(), arguments);
@@ -109,7 +119,7 @@ private slots:
             const auto point = row["point"].toArray(), minimum = row["min"].toArray();
             const auto answer = elements(row["rects"].toArray());
             MSAAElementFinder finder(nullptr, [answer](quintptr, int, int, bool) { return answer; });
-            QTRY_VERIFY_WITH_TIMEOUT(finder.prepare_at(100, point[0].toInt(), point[1].toInt()), 1000);
+            QTRY_VERIFY(finder.prepare_at(100, point[0].toInt(), point[1].toInt()));
             QCOMPARE(rects(finder.elements_at(100, point[0].toInt(), point[1].toInt(), QSize(minimum[0].toInt(), minimum[1].toInt()))), row["expected"].toArray());
         }
     }
@@ -123,12 +133,12 @@ private slots:
         const int x = bar_rect.left + 4, y = bar_rect.top + 8;
         MSAAElementFinder finder;
         const auto hwnd = reinterpret_cast<quintptr>(frame);
-        QTRY_VERIFY_WITH_TIMEOUT(finder.prepare_at(hwnd, x, y), 3000);
+        QTRY_VERIFY(finder.prepare_at(hwnd, x, y));
         QVERIFY2(finder.last_error().isEmpty(), qPrintable(finder.last_error()));
         QCOMPARE(rects(finder.elements_at(hwnd, x, y)), window_rects({bar, frame}));
         finder.close();
         host.closeWriteChannel();
-        QVERIFY(host.waitForFinished(5000));
+        QVERIFY(host.waitForFinished(30000));
     }
     void stuckProviderIsAnsweredFromItsWindowAndHoldsNothingElse() {
         QObject context;
@@ -144,44 +154,47 @@ private slots:
         // The host hands out its accessible object and then stops answering calls on it.
         QVERIFY(arm(stuck_host));
         MSAAElementFinder finder;
-        QTRY_VERIFY_WITH_TIMEOUT(finder.prepare_at(stuck_id, sx, sy), 3000);
+        QTRY_VERIFY(finder.prepare_at(stuck_id, sx, sy));
         QCOMPARE(rects(finder.elements_at(stuck_id, sx, sy)), window_rects({stuck}));
         // The same screenshot goes on to another program.
-        QTRY_VERIFY_WITH_TIMEOUT(finder.prepare_at(other_id, ox, oy), 1000);
+        QTRY_VERIFY(finder.prepare_at(other_id, ox, oy));
         QCOMPARE(rects(finder.elements_at(other_id, ox, oy)), window_rects({other}));
         // A later screenshot is answered without calling the stuck program again.
         MSAAElementFinder later;
-        QTRY_VERIFY_WITH_TIMEOUT(later.prepare_at(stuck_id, sx + 10, sy), 1000);
+        QVERIFY(answers_without_asking(later, stuck_id, sx + 10, sy));
         QCOMPARE(rects(later.elements_at(stuck_id, sx + 10, sy)), window_rects({stuck}));
-        QVERIFY(later.last_elapsed_ms() < without_waiting_ms);
         // Held for seconds, the program is reported once.
-        QVERIFY(reported.isEmpty());
-        QTRY_COMPARE_WITH_TIMEOUT(reported, QStringList{host_program()}, 7000);
+        QTRY_COMPARE(reported, QStringList{host_program()});
         finder.close();
         later.close();
         stuck_host.kill();
-        QVERIFY(stuck_host.waitForFinished(5000));
+        QVERIFY(stuck_host.waitForFinished(30000));
         other_host.closeWriteChannel();
-        QVERIFY(other_host.waitForFinished(5000));
+        QVERIFY(other_host.waitForFinished(30000));
         QTest::qWait(300);
         QCOMPARE(reported, QStringList{host_program()});
     }
     void excludedProgramIsAnsweredFromItsWindowWithoutBeingRead() {
-        QProcess host;
-        const HWND frame = window_of(start_host(host, {"--stuck-host"}), "frame");
-        RECT r{};
-        QVERIFY(GetWindowRect(frame, &r));
-        const auto id = reinterpret_cast<quintptr>(frame);
         const auto restore = qScopeGuard([] { ElementExclusions::instance().set_programs({}); });
         ElementExclusions::instance().set_programs({host_program().toUpper()});
-        QVERIFY(arm(host));
-        MSAAElementFinder excluded;
-        QTRY_VERIFY_WITH_TIMEOUT(excluded.prepare_at(id, r.left + 50, r.top + 50), 1000);
-        QCOMPARE(rects(excluded.elements_at(id, r.left + 50, r.top + 50)), window_rects({frame}));
-        QVERIFY(excluded.last_elapsed_ms() < without_waiting_ms);
-        excluded.close();
-        host.kill();
-        QVERIFY(host.waitForFinished(5000));
+        // Reading it would hold the answer for at least half a second. A busy machine gets another try with a new program.
+        bool unread = false;
+        for (int i = 0; i < 3 && !unread; ++i) {
+            QProcess host;
+            const HWND frame = window_of(start_host(host, {"--stuck-host"}), "frame");
+            RECT r{};
+            QVERIFY(GetWindowRect(frame, &r));
+            const auto id = reinterpret_cast<quintptr>(frame);
+            QVERIFY(arm(host));
+            MSAAElementFinder excluded;
+            QTRY_VERIFY(excluded.prepare_at(id, r.left + 50, r.top + 50));
+            QCOMPARE(rects(excluded.elements_at(id, r.left + 50, r.top + 50)), window_rects({frame}));
+            unread = excluded.last_elapsed_ms() < 400;
+            excluded.close();
+            host.kill();
+            QVERIFY(host.waitForFinished(30000));
+        }
+        QVERIFY(unread);
     }
     void crashWhileReadIsReportedButAnOrdinaryExitIsNot() {
         QObject context;
@@ -197,8 +210,8 @@ private slots:
             const auto id = reinterpret_cast<quintptr>(frame);
             MSAAElementFinder finder;
             QVERIFY(arm(host));
-            QTRY_VERIFY_WITH_TIMEOUT(finder.prepare_at(id, r.left + 50, r.top + 50), 3000);
-            QTRY_COMPARE_WITH_TIMEOUT(host.state(), QProcess::NotRunning, 5000);
+            QTRY_VERIFY(finder.prepare_at(id, r.left + 50, r.top + 50));
+            QTRY_COMPARE(host.state(), QProcess::NotRunning);
             QTest::qWait(500);
             QCOMPARE(reported, expected);
             finder.close();
@@ -229,7 +242,7 @@ private slots:
         });
         finder.elements_at(100, 20, 20);
         finder.elements_at(100, 80, 20);
-        QTRY_VERIFY_WITH_TIMEOUT(finder.prepare_at(100, 80, 20), 1000);
+        QTRY_VERIFY(finder.prepare_at(100, 80, 20));
         QTest::qWait(45);
         QJsonArray expected;
         expected.append(QJsonArray{75, 10, 85, 40});
@@ -254,8 +267,11 @@ private slots:
         QCursor::setPos(20, 20);
         CanvasScene scene(image(), QRectF(0, 0, 400, 300));
         CanvasView view(&scene);
-        setup_view(view, [](quintptr, int, int, bool) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(InitialSelectionGate::WAIT_MS + 200));
+        // The gate opens although the answer is still out.
+        const auto released = std::make_shared<std::counting_semaphore<>>(0);
+        const auto release = qScopeGuard([released] { released->release(8); });
+        setup_view(view, [released](quintptr, int, int, bool) {
+            released->acquire();
             return Elements{};
         });
         InitialSelectionGate gate;
@@ -263,7 +279,7 @@ private slots:
         QElapsedTimer timer;
         timer.start();
         gate.start(&view);
-        QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, InitialSelectionGate::WAIT_MS + 100);
+        QTRY_COMPARE(ready.count(), 1);
         QVERIFY(timer.elapsed() >= InitialSelectionGate::WAIT_MS - 20);
         QCOMPARE(view.get_smart_selection_rect(QPointF(20, 20)), QRectF(0, 0, 300, 200));
         gate.start(&view);

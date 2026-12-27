@@ -234,7 +234,7 @@ private slots:
         QVERIFY(checker.check());
         QVERIFY(checker.is_checking());
         QVERIFY(!checker.check());
-        QTRY_COMPARE_WITH_TIMEOUT(found.count(), 1, 10000);
+        QTRY_COMPARE(found.count(), 1);
         QCOMPARE(found.first().first().value<ReleaseInfo>().tag_name, QString("v99.0.0"));
         QVERIFY(!checker.is_checking());
         QFile file(record);
@@ -252,7 +252,7 @@ private slots:
         GitHubReleaseChecker checker;
         QSignalSpy failed(&checker, &GitHubReleaseChecker::failed);
         QVERIFY(checker.check());
-        QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 10000);
+        QTRY_COMPARE(failed.count(), 1);
         QCOMPARE(failed.first().first().toString(), QString("network unavailable"));
         set_helper_source_for_test(QDir(local_->path()).filePath("missing.exe"));
         QVERIFY(checker.check());
@@ -351,14 +351,14 @@ private slots:
         QSignalSpy errors(&runner, &UpdaterProcess::failed);
         QVERIFY(runner.start("check", {}, 10000));
         QVERIFY(!runner.start("check", {}));
-        QTRY_VERIFY_WITH_TIMEOUT(!received.isEmpty(), 10000);
+        QTRY_VERIFY(!received.isEmpty());
         QCOMPARE(received.first().first().toString(), QString("progress"));
         if (cancel) {
             runner.cancel();
         } else {
             QVERIFY(runner.send("go"));
         }
-        QTRY_VERIFY_WITH_TIMEOUT(!runner.busy(), 10000);
+        QTRY_VERIFY(!runner.busy());
         QCOMPARE(errors.count(), cancel ? 1 : 0);
         if (cancel) QCOMPARE(errors.first().first().toString(), QString("The update was cancelled."));
         QCOMPARE(received.last().first().toString(), cancel ? QString("error") : QString("downloaded"));
@@ -371,7 +371,7 @@ private slots:
         QSignalSpy received(&chunked, &UpdaterProcess::event_received);
         QSignalSpy errors(&chunked, &UpdaterProcess::failed);
         QVERIFY(chunked.start("check", {}));
-        QTRY_VERIFY_WITH_TIMEOUT(!chunked.busy(), 10000);
+        QTRY_VERIFY(!chunked.busy());
         QCOMPARE(received.count(), 1);
         QCOMPARE(received.first().first().toString(), QString("progress"));
         QCOMPARE(errors.first().first().toString(), QString("Invalid updater protocol"));
@@ -379,7 +379,7 @@ private slots:
         UpdaterProcess large;
         QSignalSpy large_errors(&large, &UpdaterProcess::failed);
         QVERIFY(large.start("check", {}));
-        QTRY_VERIFY_WITH_TIMEOUT(!large.busy(), 10000);
+        QTRY_VERIFY(!large.busy());
         QCOMPARE(large_errors.first().first().toString(), QString("Updater message too large"));
     }
 
@@ -396,7 +396,7 @@ private slots:
         QSignalSpy stopped(&runner, &UpdaterProcess::finished);
         QSignalSpy failed(&runner, &UpdaterProcess::failed);
         QVERIFY(runner.start("download-model", {}));
-        QVERIFY(runner.process()->waitForStarted(3000));
+        QVERIFY(runner.process()->waitForStarted(30000));
         const QString helper = runner.process()->program();
         runner.shutdown();
         QCOMPARE(runner.process()->state(), QProcess::NotRunning);
@@ -421,7 +421,7 @@ private slots:
         set_helper_source_for_test(FAKE_HELPER);
         qputenv("JIETUBA_FAKE_UPDATER", "stderr");
         QVERIFY(runner.start("check", {}));
-        QTRY_VERIFY_WITH_TIMEOUT(!runner.busy(), 10000);
+        QTRY_VERIFY(!runner.busy());
         QCOMPARE(errors.last().first().toString(), QString("diagnostic"));
     }
 
@@ -443,7 +443,7 @@ private slots:
         set_helper_source_for_test(FAKE_HELPER);
         qputenv("JIETUBA_FAKE_UPDATER", "sleep");
         QVERIFY(runner.start("check", {}, 500));
-        QTRY_VERIFY_WITH_TIMEOUT(!runner.busy(), 10000);
+        QTRY_VERIFY(!runner.busy());
         QCOMPARE(errors.count(), 2);
         QCOMPARE(errors.last().first().toString(), QString("Update process timed out"));
     }
@@ -460,7 +460,7 @@ private slots:
         qputenv("JIETUBA_FAKE_UPDATER", success ? "downloaded" : "fail");
         UpdaterProcess runner;
         QVERIFY(runner.start("download", {"--transaction", transaction}));
-        QTRY_VERIFY_WITH_TIMEOUT(!runner.busy(), 10000);
+        QTRY_VERIFY(!runner.busy());
         QVERIFY(QDir(QDir(cache_).filePath("helpers")).entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty());
         QCOMPARE(QFileInfo::exists(stage), success);
     }
@@ -495,7 +495,7 @@ private slots:
         const QString copied = helper_path();
         QProcess process;
         process.start(copied, {"--version"});
-        QVERIFY(process.waitForFinished(10000));
+        QVERIFY(process.waitForFinished(30000));
         const QJsonObject reply = QJsonDocument::fromJson(process.readAllStandardOutput()).object();
         QCOMPARE(reply.value("event").toString(), QString("version"));
         QCOMPARE(reply.value("data").toObject().value("test_build").toBool(true), false);
@@ -621,7 +621,7 @@ private slots:
         AutoUpdater updater(config_.get(), controller_);
         QSignalSpy ready(&updater, &AutoUpdater::update_ready);
         updater.check_now();
-        QTRY_COMPARE_WITH_TIMEOUT(runner_->calls.size(), 1, 10000);
+        QTRY_COMPARE(runner_->calls.size(), 1);
         QCOMPARE(runner_->calls.first().first, QString("download"));
         QVERIFY(!controller_->dialog);
         QCOMPARE(updater.timer.interval(), updater.interval_ms);
@@ -630,7 +630,7 @@ private slots:
         QCOMPARE(ready.first().first().value<ReleaseInfo>().tag_name, QString("v99.0.0"));
         // The next check finds it downloaded and says nothing again.
         updater.check_now();
-        QTRY_VERIFY_WITH_TIMEOUT(!updater.checking(), 10000);
+        QTRY_VERIFY(!updater.checking());
         QCOMPARE(runner_->calls.size(), 1);
         QCOMPARE(ready.count(), 1);
     }
@@ -642,7 +642,7 @@ private slots:
         AutoUpdater updater(config_.get(), controller_);
         const auto check = [&updater] {
             updater.check_now();
-            QTRY_VERIFY_WITH_TIMEOUT(!updater.checking(), 10000);
+            QTRY_VERIFY(!updater.checking());
         };
         qputenv("JIETUBA_FAKE_PUBLISHED", days_ago(1));
         check();

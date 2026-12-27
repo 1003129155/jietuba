@@ -73,7 +73,7 @@ private slots:
         QVERIFY(button(dialog, "permission_reopen"));
         const QString refused = state_text(dialog);
         granted_ = {Kind::ScreenRecording};
-        QTRY_VERIFY_WITH_TIMEOUT(state_text(dialog) != refused, 2500);
+        QTRY_VERIFY(state_text(dialog) != refused);
         QTest::qWait(1800);
         QVERIFY(dialog && dialog->isVisible());
         button(dialog, "permission_reopen")->click();
@@ -150,7 +150,7 @@ private slots:
         };
         QCOMPARE(states(), 0);
         granted_ = {Kind::Accessibility};
-        QTRY_COMPARE_WITH_TIMEOUT(states(), 1, 3000);
+        QTRY_COMPARE(states(), 1);
         QSignalSpy reopen(&page, &PermissionPage::reopen_requested);
         const auto button = [&page]() -> QPushButton * {
             for (auto *each : page.findChildren<QPushButton *>())
@@ -161,7 +161,7 @@ private slots:
         button()->click();
         QCOMPARE(reopen.size(), 1);
         granted_ = {Kind::Accessibility, Kind::ScreenRecording};
-        QTRY_COMPARE_WITH_TIMEOUT(states(), 2, 3000);
+        QTRY_COMPARE(states(), 2);
         QVERIFY(!button());
     }
 

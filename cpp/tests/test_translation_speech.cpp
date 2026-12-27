@@ -184,7 +184,7 @@ private slots:
         QVERIFY(service()->is_speaking(owner));
 
         backend_->done = true;
-        QTRY_VERIFY_WITH_TIMEOUT(!service()->is_speaking(owner), 3000);
+        QTRY_VERIFY(!service()->is_speaking(owner));
         QCOMPARE(changes, (QList<bool>{true, false}));
         QVERIFY(!service()->polling());
     }

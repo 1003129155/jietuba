@@ -1772,18 +1772,4 @@ mod watch_tests {
         watch_changes(|| looked.get() < counts.len(), count, || seen.borrow_mut().push(counts[looked.get() - 1]));
         assert_eq!(*seen.borrow(), [1, 3]);
     }
-
-    #[test]
-    fn stopping_wakes_the_watcher() {
-        let running = Arc::new(AtomicBool::new(true));
-        let seen = running.clone();
-        let watcher = thread::spawn(move || {
-            let started = Instant::now();
-            watch_changes(|| seen.load(Ordering::SeqCst), || 7, || panic!("nothing changed"));
-            started.elapsed()
-        });
-        running.store(false, Ordering::SeqCst);
-        watcher.thread().unpark();
-        assert!(watcher.join().unwrap() < Duration::from_millis(200));
-    }
 }

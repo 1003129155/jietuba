@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
+#include <QtCore/qtestsupport_core.h>
 #include <QtGlobal>
 #include <memory>
 #ifdef Q_OS_WIN
@@ -41,6 +42,10 @@ struct TestSandbox {
         // fails instead of opening a system dialog that outlives the test. Children inherit this.
         SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
 #endif
+        // A wait ends as soon as what it waits for is there, so a generous limit costs nothing. On a busy machine
+        // what the program leaves to threads of low priority can take long. A failed wait goes on for twice as long
+        // to tell what would have been enough, all within the five minutes a test function has.
+        QTest::defaultTryTimeout = std::chrono::minutes(1);
         // Transitions run in tests whatever this machine's animation setting is.
         jietuba::motion::set_enabled_override(true);
         // A child process started by a test keeps its parent's sandbox and environment.

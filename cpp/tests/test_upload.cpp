@@ -419,7 +419,7 @@ private slots:
         server_->queue({});
         std::optional<Report> report;
         QVERIFY(start_upload(image, *config_, Source::Screenshot, [&report](const Report &result) { report = result; }));
-        QTRY_VERIFY_WITH_TIMEOUT(report.has_value(), 10000);
+        QTRY_VERIFY(report.has_value());
         QVERIFY(report->outcome.ok());
         const auto sent = server_->exchanges();
         QCOMPARE(sent.size(), 1);
@@ -444,7 +444,7 @@ private slots:
         server_->queue({403, "Forbidden", xml_error("NoSuchBucket")});
         std::optional<Report> report;
         QVERIFY(start_upload(image, *config_, Source::Screenshot, [&report](const Report &result) { report = result; }));
-        QTRY_VERIFY_WITH_TIMEOUT(report.has_value(), 10000);
+        QTRY_VERIFY(report.has_value());
         QCOMPARE(report->outcome.kind, PutOutcome::Rejected);
         QCOMPARE(report->outcome.code, QString("NoSuchBucket"));
         QVERIFY(report->link.isEmpty());
@@ -477,12 +477,12 @@ private slots:
         server_->queue({});
         dialog.test_button->click();
         QVERIFY(!dialog.test_button->isEnabled());
-        QTRY_VERIFY_WITH_TIMEOUT(dialog.test_button->isEnabled(), 10000);
+        QTRY_VERIFY(dialog.test_button->isEnabled());
         QCOMPARE(server_->exchanges().size(), 1);
         QVERIFY2(dialog.test_label->text().contains(server_->endpoint() + "/bk/jietuba-test-"), qPrintable(dialog.test_label->text()));
         server_->queue({403, "Forbidden", xml_error("AccessDenied")});
         dialog.test_button->click();
-        QTRY_VERIFY_WITH_TIMEOUT(dialog.test_button->isEnabled() && dialog.test_label->text().contains("AccessDenied"), 10000);
+        QTRY_VERIFY(dialog.test_button->isEnabled() && dialog.test_label->text().contains("AccessDenied"));
         QCOMPARE(server_->exchanges().size(), 2);
         QVERIFY(dialog.test_label->text().contains(QChar(0x0A)));
         QVERIFY(!dialog.test_label->text().contains(server_->endpoint()));

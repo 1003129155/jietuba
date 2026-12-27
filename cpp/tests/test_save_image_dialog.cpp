@@ -56,7 +56,7 @@ QImage noisy_image(int width = 320, int height = 200) {
 
 qint64 wait_encoded(SaveImageDialog &dialog) {
     QSignalSpy spy(&dialog, &SaveImageDialog::encode_finished);
-    if (!spy.wait(10000)) return -2;
+    if (!spy.wait(30000)) return -2;
     // Later changes may still be queued; settle on the latest settings.
     while (spy.wait(SaveImageDialog::ENCODE_DELAY_MS + 300)) {}
     return dialog.encoded_bytes();
@@ -78,11 +78,12 @@ void answer_next_dialog(const QString &text) {
     });
 }
 
-// Types name into the next tag name dialog and saves, or cancels it when name is empty.
-void answer_name_dialog(const QString &name) {
-    QTimer::singleShot(0, [name] {
+// Types names into the next tag name dialogs, one after another, and saves; an empty one cancels.
+void answer_name_dialog(const QString &name, const QStringList &later = {}) {
+    QTimer::singleShot(0, [name, later] {
         auto *dialog = qobject_cast<PathTagNameDialog *>(QApplication::activeModalWidget());
-        if (!dialog || !dialog->isVisible()) return answer_name_dialog(name);
+        if (!dialog || !dialog->isVisible()) return answer_name_dialog(name, later);
+        if (!later.isEmpty()) answer_name_dialog(later.first(), later.mid(1));
         if (name.isEmpty()) return dialog->reject();
         dialog->name_edit->setText(name);
         dialog->save_button->click();
@@ -586,9 +587,8 @@ private slots:
         QCOMPARE(bar.tags()[1].name, QString("Renamed"));
         // Renaming to a name in use asks again; the second name is taken.
         QCOMPARE(bar.add_tag("B", b), PathTagBar::AddResult::DONE);
-        answer_name_dialog("B");
+        answer_name_dialog("B", {"C"});
         answer_next_dialog("OK");
-        QTimer::singleShot(300, [] { answer_name_dialog("C"); });
         bar.rename_tag(1);
         QCOMPARE(bar.tags()[1].name, QString("C"));
         bar.remove_tag(1);

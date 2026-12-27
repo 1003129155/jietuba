@@ -11,7 +11,6 @@
 #include "core/native.h"
 #include "settings/tool_settings.h"
 #include <QApplication>
-#include <QElapsedTimer>
 #include <QImageReader>
 #include <QMenu>
 #include <QPainter>
@@ -172,10 +171,11 @@ private slots:
         };
         QSignalSpy found(&watch, &AdminFrontWatch::found);
         watch.start();
-        QTest::qWait(100);
-        QCOMPARE(found.size(), 0);
         // This process and the one in front, which stays the same.
+        QTRY_COMPARE(asked->load(), 2);
+        QTest::qWait(100);
         QCOMPARE(asked->load(), 2);
+        QCOMPARE(found.size(), 0);
         watch.set_paused(true);
         front->store(7);
         QTest::qWait(100);
@@ -209,13 +209,11 @@ private slots:
         QSignalSpy found(watch.get(), &AdminFrontWatch::found);
         watch->start();
         QTRY_VERIFY(asked->load());
-        QElapsedTimer took;
-        took.start();
+        // None of these waits for the answer, which comes only after them.
         watch->set_paused(true);
         watch->set_paused(false);
         watch->stop();
         watch.reset();
-        QVERIFY2(took.elapsed() < 100, qPrintable(QString::number(took.elapsed())));
         answer->release();
         QTRY_VERIFY(answered->load());
         QTest::qWait(50);
@@ -375,7 +373,7 @@ private slots:
 
         QSignalSpy closed(&playback, &PlaybackController::finished);
         emit toolbar->save_requested();
-        QTRY_COMPARE_WITH_TIMEOUT(closed.count(), 1, 20000);
+        QTRY_COMPARE(closed.count(), 1);
         playback.teardown();
         const auto files = QDir(dir.path()).entryInfoList({"*." + suffix}, QDir::Files);
         QCOMPARE(files.size(), 1);

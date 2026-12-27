@@ -139,7 +139,7 @@ bool wait_until_written() {
     return QTest::qWaitFor([&before] {
         const int now = Disk::get().read(&Disk::written);
         return std::exchange(before, now) == now && now >= SPILLED - 5;
-    }, 5000);
+    });
 }
 
 QStringList temporary_files() { return QDir(QDir::tempPath()).entryList({QString("jietuba-gif-%1-*").arg(QCoreApplication::applicationPid())}, QDir::Files); }
@@ -214,7 +214,7 @@ Open open_now() {
 #endif
 
 std::pair<QImage, int> wait_for_frame(QSignalSpy &spy) {
-    if (spy.isEmpty() && !spy.wait(3000)) return {QImage(), -1};
+    if (spy.isEmpty() && !spy.wait(30000)) return {QImage(), -1};
     const auto args = spy.takeFirst();
     return {args.at(0).value<QImage>(), args.at(1).toInt()};
 }
@@ -255,7 +255,7 @@ private slots:
             });
             picker.start(20);
             emit playback.playback_toolbar()->save_requested();
-            const bool saved = playback.exporting() && (!closed.isEmpty() || closed.wait(10000));
+            const bool saved = playback.exporting() && (!closed.isEmpty() || closed.wait(30000));
             playback.teardown();
             return saved;
         };
@@ -320,7 +320,7 @@ private slots:
             QSignalSpy closed(&playback, &PlaybackController::finished);
             if (copied) emit toolbar->copy_requested();
             else emit toolbar->save_requested();
-            const bool done = !closed.isEmpty() || closed.wait(10000);
+            const bool done = !closed.isEmpty() || closed.wait(30000);
             playback.teardown();
             return done;
         };
@@ -426,7 +426,7 @@ private slots:
 
         QSignalSpy closed(&playback, &PlaybackController::finished);
         emit playback.playback_toolbar()->save_requested();
-        QVERIFY(!closed.isEmpty() || closed.wait(10000));
+        QVERIFY(!closed.isEmpty() || closed.wait(30000));
         playback.teardown();
         const auto files = QDir(dir.path()).entryInfoList({"*.gif"}, QDir::Files);
         QCOMPARE(files.size(), 1);
@@ -458,7 +458,7 @@ private slots:
             dialog->start(std::move(options), QPoint(100, 100));
             QCOMPARE(completed.size(), 0);
         }
-        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 10000);
+        QTRY_COMPARE(completed.size(), 1);
         QTRY_VERIFY(!dialog);
         QVERIFY(!stale_callback);
         QImageReader saved(path);
@@ -480,7 +480,7 @@ private slots:
             QCOMPARE(image.size(), QSize(8, 6));
             QVERIFY2(near(image.pixelColor(4, 3), COLORS[i]), qPrintable(image.pixelColor(4, 3).name()));
         }
-        QVERIFY(finished.count() == 1 || finished.wait(3000));
+        QVERIFY(finished.count() == 1 || finished.wait(30000));
     }
 
     // The recording has to stop, and everything up to then can be played and saved.
@@ -497,7 +497,7 @@ private slots:
         Playback playback(store);
         playback.button("播放")->click();
         QSignalSpy finished(playback.view->engine(), &PlaybackEngine::playback_finished);
-        QVERIFY(finished.wait(5000));
+        QVERIFY(finished.wait(30000));
         QVERIFY(playback.right && playback.shown.contains(SPILLED - 1));
         QTemporaryDir dir;
         store->export_animation(gifrecorder::AnimationFormat::Gif, dir.filePath("all.gif"));
@@ -584,7 +584,7 @@ private slots:
                 emit playback.toolbar()->save_requested();
                 if (way == "left while saving") playback.view->close_after_export();
                 Disk::get().set(false);
-                QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 10000);
+                QTRY_COMPARE(closed.size(), 1);
             }
             playback.view->teardown();
         };
@@ -633,7 +633,7 @@ private slots:
         RecordingOptions options;
         options.quality = VideoQuality::Highest;
         QVERIFY(recorder.start(QRect(0, 0, 1922, 1082), dir.filePath("a.mp4"), options));
-        QVERIFY(finished.wait(10000));
+        QVERIFY(finished.wait(30000));
         QFile arguments(dir.filePath("arguments.txt"));
         QVERIFY(arguments.open(QIODevice::ReadOnly));
         const QString text = QString::fromLocal8Bit(arguments.readAll());

@@ -350,7 +350,7 @@ mod host_source_tests {
         let mut session = RecordSession::prepare(false);
         session.begin(store.clone(), -30, 20, 64, 48, 100).unwrap();
         let start = Instant::now();
-        while store.frame_count() < 5 && start.elapsed() < Duration::from_secs(5) {
+        while store.frame_count() < 5 && start.elapsed() < Duration::from_secs(60) {
             thread::sleep(Duration::from_millis(1));
         }
         assert_eq!(closed.load(Ordering::SeqCst), 0);
@@ -373,7 +373,7 @@ mod host_source_tests {
         let mut session = RecordSession::prepare(false);
         session.begin(store.clone(), 0, 0, 64, 48, 100).unwrap();
         let start = Instant::now();
-        while !session.is_stopped() && start.elapsed() < Duration::from_secs(5) {
+        while !session.is_stopped() && start.elapsed() < Duration::from_secs(60) {
             thread::sleep(Duration::from_millis(1));
         }
         assert!(session.is_stopped());
@@ -393,12 +393,23 @@ mod tests {
         Arc::new(FrameStore::new(64, 48, fps, RecordConfig { jpeg_quality: 80 }))
     }
 
-    fn wait_for_frames(store: &FrameStore, count: usize, limit: Duration) -> Duration {
+    fn wait_for_frames(store: &FrameStore, count: usize) -> Duration {
         let start = Instant::now();
-        while store.frame_count() < count && start.elapsed() < limit {
+        while store.frame_count() < count {
+            assert!(start.elapsed() < Duration::from_secs(60), "{} of {count} frames", store.frame_count());
             thread::sleep(Duration::from_millis(1));
         }
         start.elapsed()
+    }
+
+    /// 几次里最快的一次：机器忙时单独一次可能很慢，真要等的话每次都慢。
+    fn quickest(enough: Duration, mut attempt: impl FnMut() -> Duration) -> Duration {
+        let mut best = Duration::MAX;
+        for _ in 0..5 {
+            best = best.min(attempt());
+            if best < enough { break; }
+        }
+        best
     }
 
     #[test]
@@ -406,32 +417,33 @@ mod tests {
         let mut session = RecordSession::prepare(true);
         // 建 DXGI 会话的耗时看机器：没有显卡的 CI 上要一秒多，没有 DXGI 的环境会放弃改用 GDI
         let setup = Instant::now();
-        while !session.is_ready() && setup.elapsed() < Duration::from_secs(10) {
+        while !session.is_ready() && setup.elapsed() < Duration::from_secs(60) {
             thread::sleep(Duration::from_millis(5));
         }
         assert!(session.is_ready());
         assert!(!session.is_recording());
 
-        // 1fps：开始后若没有立即截取，第一帧要等将近一整个帧间隔
+        // 1fps：开始后若没有立即截取，第一帧要等将近一整个帧间隔。看帧上记的时间，抓得慢也不影响
         let store = small_store(1);
         session.begin(store.clone(), 0, 0, 64, 48, 1).unwrap();
-        let first_frame = wait_for_frames(&store, 1, Duration::from_secs(3));
+        wait_for_frames(&store, 1);
         session.stop();
-
-        assert!(store.frame_count() >= 1);
-        assert!(first_frame < Duration::from_millis(500), "first frame after {first_frame:?}");
+        assert!(store.frame_timestamps()[0] < 500, "{:?}", store.frame_timestamps());
     }
 
     #[test]
     fn stop_does_not_wait_for_the_next_frame() {
-        let store = small_store(1);
-        let mut session = RecordSession::start(store.clone(), 0, 0, 64, 48, 1, false).unwrap();
-        wait_for_frames(&store, 1, Duration::from_secs(2));
-
         // 1fps 时下一帧要等将近 1 秒，stop() 应当叫醒线程而不是等它
-        let stop_start = Instant::now();
-        session.stop();
-        assert!(stop_start.elapsed() < Duration::from_millis(300), "stop took {:?}", stop_start.elapsed());
+        let enough = Duration::from_millis(300);
+        let took = quickest(enough, || {
+            let store = small_store(1);
+            let mut session = RecordSession::start(store.clone(), 0, 0, 64, 48, 1, false).unwrap();
+            wait_for_frames(&store, 1);
+            let start = Instant::now();
+            session.stop();
+            start.elapsed()
+        });
+        assert!(took < enough, "stop took {took:?}");
     }
 
     #[test]
@@ -440,13 +452,14 @@ mod tests {
         // 截一帧再慢也用不了它的一半，这样测到的就是 resume() 有没有叫醒线程。
         let store = small_store(100);
         let mut session = RecordSession::start(store.clone(), 0, 0, 64, 48, 100, false).unwrap();
-        wait_for_frames(&store, 1, Duration::from_secs(2));
-        session.pause();
-        thread::sleep(Duration::from_millis(120));
-
-        let paused_count = store.frame_count();
-        session.resume();
-        let next_frame = wait_for_frames(&store, paused_count + 1, Duration::from_secs(3));
+        wait_for_frames(&store, 1);
+        let next_frame = quickest(PAUSE_POLL / 2, || {
+            session.pause();
+            thread::sleep(Duration::from_millis(120));
+            let paused_count = store.frame_count();
+            session.resume();
+            wait_for_frames(&store, paused_count + 1)
+        });
         session.stop();
         assert!(next_frame < PAUSE_POLL / 2, "first frame after resume took {next_frame:?}");
     }
@@ -457,7 +470,7 @@ mod tests {
         let mut session = RecordSession::prepare(false);
         assert_eq!(session.elapsed(), Duration::ZERO);
         session.begin(store.clone(), 0, 0, 64, 48, 20).unwrap();
-        wait_for_frames(&store, 3, Duration::from_secs(3));
+        wait_for_frames(&store, 3);
         session.pause();
         // 录制线程看到暂停才停表，忙的机器上不止几十毫秒。
         thread::sleep(Duration::from_millis(500));
@@ -467,7 +480,7 @@ mod tests {
         assert_eq!(session.elapsed(), held);
         let before = store.frame_count();
         session.resume();
-        wait_for_frames(&store, before + 2, Duration::from_secs(3));
+        wait_for_frames(&store, before + 2);
         session.stop();
         let times = store.frame_timestamps();
         assert!(times.windows(2).all(|pair| pair[0] < pair[1]), "{times:?}");
@@ -482,7 +495,7 @@ mod tests {
         let picture = |value: usize| vec![(value * 7) as u8; 64 * 48 * 4];
         let mut session = RecordSession::prepare(false);
         session.begin(store.clone(), 0, 0, 64, 48, 50).unwrap();
-        wait_for_frames(&store, 2, Duration::from_secs(3));
+        wait_for_frames(&store, 2);
         // 屏幕上的画面可能一直不变，另存几帧各不相同的，让内存放不下
         for i in 0..8 { store.push_bgra(&picture(i), u32::MAX).unwrap(); }
         gate.set_stuck(true);
@@ -492,12 +505,12 @@ mod tests {
         thread::sleep(Duration::from_millis(60));
         let paused = store.frame_count();
         session.resume();
-        wait_for_frames(&store, paused + 3, Duration::from_secs(3));
+        wait_for_frames(&store, paused + 3);
         session.pause();
         gate.set_stuck(false);
         session.resume();
         let resumed = store.frame_count();
-        wait_for_frames(&store, resumed + 3, Duration::from_secs(3));
+        wait_for_frames(&store, resumed + 3);
         session.stop();
         store.spill.wait_until_written();
         assert!(store.frame_count() >= paused + 6 && store.trouble().is_none());
@@ -536,7 +549,7 @@ mod tests {
         assert!(session.is_recording());
 
         // 截取在 DXGI 会话建好或放弃之后才开始，没有显卡的 CI 上要一秒多，从第一帧起计时
-        wait_for_frames(&store, 1, Duration::from_secs(10));
+        wait_for_frames(&store, 1);
         thread::sleep(Duration::from_millis(300));
 
         session.stop();
@@ -557,7 +570,7 @@ mod tests {
         ).unwrap();
 
         // 从第一帧起录制 200ms，理由同 record_session_basic
-        wait_for_frames(&store, 1, Duration::from_secs(10));
+        wait_for_frames(&store, 1);
         thread::sleep(Duration::from_millis(200));
         let count1 = store.frame_count();
 

@@ -101,7 +101,7 @@ private slots:
             reported = gone;
             thread = QThread::currentThreadId();
         });
-        QTRY_VERIFY_WITH_TIMEOUT(done, 30000);
+        QTRY_VERIFY(done);
         QVERIFY(ok);
         QCOMPARE(reported, QStringList{missing});
         QCOMPARE(thread, QThread::currentThreadId());
@@ -166,11 +166,11 @@ private slots:
         QFile::remove(pid_file());
         const QString app_data = dir_.filePath("instance");
         auto first = start_child("--instance", app_data);
-        QVERIFY(first->waitForReadyRead(10000));
+        QVERIFY(first->waitForReadyRead(30000));
         QCOMPARE(read_all(pid_file()).split('\n').first().toLongLong(), first->processId());
         auto second = start_child("--instance", app_data);
-        QVERIFY(second->waitForReadyRead(10000));
-        QVERIFY(first->waitForFinished(10000));
+        QVERIFY(second->waitForReadyRead(30000));
+        QVERIFY(first->waitForFinished(30000));
         QCOMPARE(read_all(pid_file()).split('\n').first().toLongLong(), second->processId());
         // A record of someone else's process (here: this test) is not acted on.
         QFile record(pid_file());
@@ -178,18 +178,18 @@ private slots:
         record.write(QByteArray::number(QCoreApplication::applicationPid()) + "\n12345\n");
         record.close();
         auto third = start_child("--instance", app_data);
-        QVERIFY(third->waitForReadyRead(10000));
+        QVERIFY(third->waitForReadyRead(30000));
         QCOMPARE(second->state(), QProcess::Running);
         // A damaged record is rewritten.
         QVERIFY(record.open(QIODevice::WriteOnly | QIODevice::Truncate));
         record.write("not a pid\n");
         record.close();
         auto fourth = start_child("--instance", app_data);
-        QVERIFY(fourth->waitForReadyRead(10000));
+        QVERIFY(fourth->waitForReadyRead(30000));
         QCOMPARE(read_all(pid_file()).split('\n').first().toLongLong(), fourth->processId());
         for (auto *child : {second.get(), third.get(), fourth.get()}) {
             child->kill();
-            child->waitForFinished(5000);
+            child->waitForFinished(30000);
         }
         QFile::remove(pid_file());
     }

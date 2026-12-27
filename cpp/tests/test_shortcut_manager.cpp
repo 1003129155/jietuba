@@ -565,7 +565,7 @@ private slots:
         emit input_hub()->foreground(0);
         QTRY_VERIFY(!monitor.active());
         game = true;
-        QTRY_VERIFY_WITH_TIMEOUT(monitor.active(), GameModeMonitor::FOLLOW_UP_MS * 2);
+        QTRY_VERIFY(monitor.active());
         monitor.stop();
         QVERIFY(!monitor.active());
         const int stopped_at = checks;

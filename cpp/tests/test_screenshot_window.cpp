@@ -201,7 +201,7 @@ void answer_file_dialog(const QString &path, const QString &filter = {}, QString
     QObject::connect(timer, &QTimer::timeout, [timer, path, filter, started, opened_in] {
         auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
         auto *name = dialog ? dialog->findChild<QLineEdit *>("fileNameEdit") : nullptr;
-        const bool give_up = started->elapsed() > 10000;
+        const bool give_up = started->elapsed() > 30000;
         if ((!name || !dialog->isVisible()) && !give_up) return;
         timer->stop();
         timer->deleteLater();
@@ -227,7 +227,7 @@ void on_next_question(const std::function<void(QDialog *)> &action) {
     started->start();
     QObject::connect(timer, &QTimer::timeout, [timer, action, started] {
         auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        const bool give_up = started->elapsed() > 10000;
+        const bool give_up = started->elapsed() > 30000;
         if ((!dialog || !dialog->isVisible()) && !give_up) return;
         timer->stop();
         timer->deleteLater();
@@ -781,8 +781,8 @@ private slots:
         QVERIFY(!window->session_active());
         QVERIFY(wait_for_clipboard_writes(10.0));
         QCOMPARE(clipboard_bitmap_size(), QSize(200, 150));
-        QTRY_COMPARE_WITH_TIMEOUT(saved_files().size(), 1, 10000);
-        QTRY_COMPARE_WITH_TIMEOUT(QImage(QDir(dir_.filePath("captures")).filePath(saved_files().first())).size(), QSize(200, 150), 10000);
+        QTRY_COMPARE(saved_files().size(), 1);
+        QTRY_COMPARE(QImage(QDir(dir_.filePath("captures")).filePath(saved_files().first())).size(), QSize(200, 150));
     }
 
     void pinningTheSelectionCarriesItsAnnotations() {
@@ -879,8 +879,8 @@ private slots:
         auto *pin = pins->get_all_pins().first();
         QCOMPARE(pin->geometry(), QRect(position, image.size()));
         QVERIFY(wait_for_clipboard_writes(10.0));
-        QTRY_COMPARE_WITH_TIMEOUT(saved_files().size(), 1, 10000);
-        QTRY_COMPARE_WITH_TIMEOUT(QImage(QDir(dir_.filePath("captures")).filePath(saved_files().first())).size(), image.size(), 10000);
+        QTRY_COMPARE(saved_files().size(), 1);
+        QTRY_COMPARE(QImage(QDir(dir_.filePath("captures")).filePath(saved_files().first())).size(), image.size());
         auto *overlay = pin->overlay_translation();
         QVERIFY(overlay);
         QTRY_VERIFY(!overlay->busy());
@@ -1723,7 +1723,7 @@ private slots:
         QVERIFY(!window->session_active());
         QTRY_COMPARE(saved_files().size(), 1);
         QDialog *warning = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((warning = visible_window<QDialog>()), 10000);
+        QTRY_VERIFY((warning = visible_window<QDialog>()));
         auto *message = qobject_cast<StandardDialog *>(warning);
         QVERIFY(message);
         QVERIFY(message->label->text().contains(i18n_tr("Upload failed: network error", "CloudUpload")));
@@ -1753,7 +1753,7 @@ private slots:
         window->toolbar->upload_btn->click();
         QVERIFY(!window->session_active());
         StandardDialog *message = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((message = visible_window<StandardDialog>()), 10000);
+        QTRY_VERIFY((message = visible_window<StandardDialog>()));
         QVERIFY(message->label->text().contains(i18n_tr("The image was copied to the clipboard.", "CloudUpload")));
         QCOMPARE(clipboard_bitmap_size(), selected);
         QVERIFY(saved_files().isEmpty());

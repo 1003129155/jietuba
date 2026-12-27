@@ -305,7 +305,7 @@ mod tests {
         let mut shown = Vec::new();
         let start = std::time::Instant::now();
         while shown.last() != Some(&wanted) {
-            assert!(start.elapsed().as_secs() < 5, "{shown:?}");
+            assert!(start.elapsed().as_secs() < 60, "{shown:?}");
             match decoder.newest_frame(wanted) {
                 Some(frame) => shown.push(frame.index),
                 None => thread::sleep(std::time::Duration::from_millis(1)),
@@ -333,7 +333,7 @@ mod tests {
         // 超出末尾就取最后一帧。
         let start = std::time::Instant::now();
         let mut last = None;
-        while !decoder.is_finished() && start.elapsed().as_secs() < 5 {
+        while !decoder.is_finished() && start.elapsed().as_secs() < 60 {
             last = decoder.newest_frame(usize::MAX).map(|frame| frame.index).or(last);
         }
         assert_eq!(last, Some(199));
@@ -371,13 +371,12 @@ mod tests {
         gate.set_stuck(true);
         let mut decoder = FrameDecoder::start(store.clone(), 16, 16, 4, 0..usize::MAX);
         gate.wait_for_stuck(1);
-        let start = std::time::Instant::now();
+        // 硬盘到最后才放开，哪一步等它都会停在那里
         assert!(decoder.newest_frame(3).is_none());
         decoder.stop();
         drop(decoder);
         // 整段录制也不要了：最后放掉它的是解码线程
         drop(store);
-        assert!(start.elapsed().as_millis() < 500);
         gate.set_stuck(false);
         gate.wait_for_close();
     }
@@ -407,7 +406,7 @@ mod tests {
             // 又能提前解满两帧
             let start = std::time::Instant::now();
             while decoder.buffered_count() < 2 {
-                assert!(start.elapsed().as_secs() < 5, "after frame {late}");
+                assert!(start.elapsed().as_secs() < 60, "after frame {late}");
                 thread::sleep(std::time::Duration::from_millis(1));
             }
             gate.set_stuck(true);

@@ -248,7 +248,7 @@ private:
         window_ = mouse_actions ? new MouseActionWindow(area_, config_) : new ScrollCaptureWindow(area_, nullptr, config_);
         window_->show();
         window_->activateWindow();
-        if (!QTest::qWaitFor([&] { return window_ && window_->screenshots >= 1; }, 3000)) return nullptr;
+        if (!QTest::qWaitFor([&] { return window_ && window_->screenshots >= 1; })) return nullptr;
         // The change watch starts after the first frame and takes its own first look as the
         // baseline; a person starts scrolling only once the window is up.
         QTest::qWait(CHANGE_WATCH_INTERVAL_MS + 150);
@@ -260,7 +260,7 @@ private:
         for (int top : tops) {
             const int before = window_->screenshots;
             page_window_->scroll_to(top);
-            if (!QTest::qWaitFor([&] { return window_->screenshots > before; }, 5000)) return false;
+            if (!QTest::qWaitFor([&] { return window_->screenshots > before; })) return false;
         }
         return true;
     }
@@ -573,7 +573,7 @@ private slots:
         const QString path = dir_.filePath(QString("edge-%1-%2.png").arg(horizontal ? "horizontal" : "vertical", at_start ? "start" : "end"));
         SaveDialogAnswerer answer(path);
         window_->toolbar->save_btn->click();
-        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(path), 5000);
+        QTRY_VERIFY(QFileInfo::exists(path));
         QVERIFY(answer.answered);
         QCOMPARE(QImage(path).convertToFormat(QImage::Format_RGB32), expected);
     }
@@ -703,7 +703,7 @@ private slots:
         window->toolbar->save_btn->click();
         QCOMPARE(finished.count(), 1);
         const QString path = QDir(folder).filePath("long.png");
-        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(path), 5000);
+        QTRY_VERIFY(QFileInfo::exists(path));
         QVERIFY2(suggested.startsWith("long_vertical_"), qPrintable(suggested));
         QVERIFY2(QRegularExpression("_\\d{8}_\\d{6}$").match(suggested).hasMatch(), qPrintable(suggested));
         const QImage saved(path);
@@ -729,8 +729,8 @@ private slots:
         });
         clock.start();
         mover.start();
-        QTRY_VERIFY_WITH_TIMEOUT(!mover.isActive(), 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(window->toolbar->size_label->text().contains(QString::number(PAGE_H)), 3000);
+        QTRY_VERIFY(!mover.isActive());
+        QTRY_VERIFY(window->toolbar->size_label->text().contains(QString::number(PAGE_H)));
         window->toolbar->pin_btn->click();
         const auto pins = PinManager::instance()->get_all_pins();
         QCOMPARE(pins.size(), 1);
@@ -763,7 +763,7 @@ private slots:
             QTest::keyClick(menu, Qt::Key_Return);
         });
         window->toolbar->crop_btn->click();
-        QTRY_VERIFY_WITH_TIMEOUT(window->toolbar->size_label->text().contains(QString::number(VIEW_H + 300)), 5000);
+        QTRY_VERIFY(window->toolbar->size_label->text().contains(QString::number(VIEW_H + 300)));
         window->toolbar->cancel_btn->click();
     }
 
@@ -788,7 +788,7 @@ private slots:
         clicks[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
         clicks[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
         SendInput(2, clicks, sizeof(INPUT));
-        QTRY_COMPARE_WITH_TIMEOUT(clicked.count(), 1, 3000);
+        QTRY_COMPARE(clicked.count(), 1);
         QCursor::setPos(restore);
     }
 
@@ -857,7 +857,7 @@ private slots:
         window->toolbar->auto_scroll_btn->click();
         QVERIFY(window->toolbar->auto_scroll_btn->isChecked());
         // Stops at the page end, or early if someone moves the mouse.
-        QTRY_VERIFY_WITH_TIMEOUT(!window->toolbar->auto_scroll_btn->isChecked(), 30000);
+        QTRY_VERIFY(!window->toolbar->auto_scroll_btn->isChecked());
         if (page_window_->top() < PAGE_H - VIEW_H) QSKIP("the mouse moved during auto scrolling");
         // The long image covers the whole page.
         const auto stitched_height = [window] {
@@ -866,7 +866,7 @@ private slots:
             for (auto it = number.globalMatch(window->toolbar->size_label->text()); it.hasNext();) best = std::max(best, it.next().captured().toInt());
             return best;
         };
-        QTRY_VERIFY2_WITH_TIMEOUT(std::abs(stitched_height() - PAGE_H) <= 3, qPrintable(window->toolbar->size_label->text()), 10000);
+        QTRY_VERIFY2(std::abs(stitched_height() - PAGE_H) <= 3, qPrintable(window->toolbar->size_label->text()));
         // Clicking again while running stops it.
         page_window_->scroll_to(0);
         window->toolbar->auto_scroll_btn->click();
@@ -892,7 +892,7 @@ private slots:
             // Held, it does not repeat.
             emit input_hub()->key("stitch", 0xA0, true, {});
             emit input_hub()->key("stitch", 0xA0, false, {});
-            QTRY_VERIFY_WITH_TIMEOUT(window->screenshots > before, 5000);
+            QTRY_VERIFY(window->screenshots > before);
         }
         QCursor::setPos(restore);
         QCOMPARE(page_window_->left(), 4 * 60);
@@ -901,7 +901,7 @@ private slots:
         emit input_hub()->key("stitch", 0x41, true, {});
         QTest::qWait(300);
         QCOMPARE(page_window_->left(), 4 * 60);
-        QTRY_VERIFY_WITH_TIMEOUT(window->toolbar->size_label->text().contains(QString::number(PAGE_W + 4 * 60)), 5000);
+        QTRY_VERIFY(window->toolbar->size_label->text().contains(QString::number(PAGE_W + 4 * 60)));
         window->toolbar->cancel_btn->click();
         page_ = synthetic_page();
     }
@@ -919,12 +919,12 @@ private slots:
         painter.end();
         const int before = window->screenshots;
         page_window_->set_page(stranger);
-        QTRY_VERIFY_WITH_TIMEOUT(window->preview_panel->warning_label->isVisible(), 8000);
+        QTRY_VERIFY(window->preview_panel->warning_label->isVisible());
         QCOMPARE(window->preview_panel->warning_label->text(), i18n_tr("Couldn't join. Scroll back a little.", "ScrollCaptureWindow"));
         QCOMPARE(window->screenshots, before);
         page_window_->set_page(page_);
         page_window_->scroll_to(180);
-        QTRY_VERIFY_WITH_TIMEOUT(!window->preview_panel->warning_label->isVisible(), 8000);
+        QTRY_VERIFY(!window->preview_panel->warning_label->isVisible());
         window->toolbar->cancel_btn->click();
     }
 
@@ -946,7 +946,7 @@ private slots:
         QVERIFY(scroll);
         QCOMPARE(scroll->capture_rect, area_);
         window_ = scroll;
-        QTRY_VERIFY_WITH_TIMEOUT(scroll->screenshots >= 1, 3000);
+        QTRY_VERIFY(scroll->screenshots >= 1);
         // A long screenshot started from a new capture replaces the running one.
         const QPointer<ScrollCaptureWindow> first_scroll = scroll;
         const QRect other = area_.translated(20, 20);
@@ -960,7 +960,7 @@ private slots:
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QTRY_VERIFY(!first_scroll);
         QTRY_VERIFY(!again);
-        QTRY_VERIFY_WITH_TIMEOUT(scroll->screenshots >= 1, 3000);
+        QTRY_VERIFY(scroll->screenshots >= 1);
         scroll->toolbar->cancel_btn->click();
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QTRY_VERIFY(!qApp->property("_scroll_window").value<QObject *>());

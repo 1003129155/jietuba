@@ -1082,7 +1082,7 @@ private slots:
         wheel(pin, -120, Qt::NoModifier, false, 3);
         QVERIFY(pin->scale_factor < 1.0);
         // Redrawn on a low-priority worker, which a fully loaded runner starves for seconds.
-        QTRY_COMPARE_WITH_TIMEOUT(background->pixmap().deviceIndependentSize(), QSizeF(pin->size()), 15000);
+        QTRY_COMPARE(background->pixmap().deviceIndependentSize(), QSizeF(pin->size()));
         QVERIFY(same_pixels(pin->get_current_image(), content->render(pin->orig_size(), pin->devicePixelRatioF())));
     }
 
@@ -1771,7 +1771,7 @@ private slots:
             context.reset();
             QElapsedTimer waited;
             waited.start();
-            while (!watched.expired() && waited.elapsed() < 5000) QCoreApplication::processEvents();
+            while (!watched.expired() && waited.elapsed() < 30000) QCoreApplication::processEvents();
             QVERIFY(watched.expired());
         }
         QCOMPARE(elsewhere.load(), 0);
@@ -1782,7 +1782,7 @@ private slots:
         auto *pin = make_pin();
         pin->pin_as_text();
         QCOMPARE(hint_text(pin), QString("Recognizing..."));
-        QTRY_COMPARE_WITH_TIMEOUT(text_pins().size(), 1, 10000);
+        QTRY_COMPARE(text_pins().size(), 1);
         QCOMPARE(text_pins().front()->text_content()->text(), QString("hello pin"));
     }
 
@@ -1790,12 +1790,12 @@ private slots:
         StandInEngine engine([](const QImage &) { return ocr_result({}); });
         auto *pin = make_pin();
         pin->pin_as_text();
-        QTRY_COMPARE_WITH_TIMEOUT(hint_text(pin), QString("No text was recognized"), 10000);
+        QTRY_COMPARE(hint_text(pin), QString("No text was recognized"));
         QVERIFY(text_pins().isEmpty());
         // Nothing found is no result: asked again, it reads the image again.
         pin->pin_as_text();
         QCOMPARE(hint_text(pin), QString("Recognizing..."));
-        QTRY_COMPARE_WITH_TIMEOUT(hint_text(pin), QString("No text was recognized"), 10000);
+        QTRY_COMPARE(hint_text(pin), QString("No text was recognized"));
         QVERIFY(text_pins().isEmpty());
     }
 
@@ -2052,7 +2052,7 @@ private slots:
         QVERIFY(pin->ocr_manager()->recognize_then([&](bool, const QString &) { called = true; }));
         QPointer<PinOcrThread> thread = pin->ocr_manager()->ocr_thread.data();
         pin->close_window();
-        if (thread) QTRY_VERIFY_WITH_TIMEOUT(!thread || thread->isFinished(), 30000);
+        if (thread) QTRY_VERIFY(!thread || thread->isFinished());
         QTest::qWait(50);
         QVERIFY(!called);
     }
@@ -2149,7 +2149,7 @@ private slots:
                 succeeded = success;
                 text = result;
             }));
-            QTRY_VERIFY_WITH_TIMEOUT(answered, 10000);
+            QTRY_VERIFY(answered);
             QVERIFY2(!succeeded, fail ? "failed run" : "empty run");
             QCOMPARE(text, QString("No text was recognized"));
             QTRY_VERIFY(!pin->ocr_manager()->is_running());
@@ -2170,7 +2170,7 @@ private slots:
         pin->show();
         QApplication::clipboard()->clear();
         pin->copy_all_text();
-        QTRY_COMPARE_WITH_TIMEOUT(clipboard_text(), QString("hello pin"), 10000);
+        QTRY_COMPARE(clipboard_text(), QString("hello pin"));
         QCOMPARE(hint_text(pin), QString("Text copied"));
         QTRY_VERIFY(!pin->ocr_manager()->is_running());
         QApplication::clipboard()->clear();
@@ -2185,7 +2185,7 @@ private slots:
         };
         pin_menu(pin, "Translate");
         QVERIFY(dialog());
-        QTRY_VERIFY_WITH_TIMEOUT(dialog()->source_edit->toPlainText().contains("hello pin"), 10000);
+        QTRY_VERIFY(dialog()->source_edit->toPlainText().contains("hello pin"));
         QCOMPARE(runs.load(), 1);
         TranslationManager::cleanup();
         // Translating a pin before it has any result recognizes it first.
@@ -2193,7 +2193,7 @@ private slots:
         second->show();
         pin_menu(second, "Translate");
         QVERIFY(dialog());
-        QTRY_VERIFY_WITH_TIMEOUT(dialog()->source_edit->toPlainText().contains("hello pin"), 10000);
+        QTRY_VERIFY(dialog()->source_edit->toPlainText().contains("hello pin"));
         QVERIFY(second->ocr_has_result());
         QCOMPARE(runs.load(), 2);
         TranslationManager::cleanup();
@@ -2288,7 +2288,7 @@ private slots:
                 return;
             }
             gone_before_ok = toolbar.isNull();
-            if (!gone_before_ok && waited.elapsed() < 5000) return;
+            if (!gone_before_ok && waited.elapsed() < 30000) return;
             poll.stop();
             dialog->accept();
         });
@@ -2714,7 +2714,7 @@ private slots:
             QObject::connect(timer, &QTimer::timeout, [timer, started, &out, &opened_in, name, filter] {
                 auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
                 auto *edit = dialog ? dialog->findChild<QLineEdit *>("fileNameEdit") : nullptr;
-                const bool give_up = started->elapsed() > 10000;
+                const bool give_up = started->elapsed() > 30000;
                 if ((!edit || !dialog->isVisible()) && !give_up) return;
                 timer->stop();
                 timer->deleteLater();

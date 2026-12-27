@@ -99,7 +99,7 @@ using namespace jietuba;
 
 namespace {
 // Answers the next modal question: yes clicks its Yes / OK button, no rejects it. Gives up
-// after two seconds, so a question that never comes cannot catch a later one.
+// in the end, so a question that never comes does not leave it behind.
 // asked_over, if given, gets the window the question was asked over.
 void answer_next(bool yes, QWidget **asked_over = nullptr) {
     auto *timer = new QTimer;
@@ -107,7 +107,7 @@ void answer_next(bool yes, QWidget **asked_over = nullptr) {
     waited.start();
     QObject::connect(timer, &QTimer::timeout, [timer, yes, waited, asked_over] {
         auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        if (!modal && waited.elapsed() < 2000) return;
+        if (!modal && waited.elapsed() < 30000) return;
         timer->stop();
         timer->deleteLater();
         if (!modal) return;
@@ -134,7 +134,7 @@ void drive_upload_dialog(std::function<void(UploadTargetDialog *)> act) {
     waited.start();
     QObject::connect(timer, &QTimer::timeout, [timer, act, waited] {
         auto *dialog = qobject_cast<UploadTargetDialog *>(QApplication::activeModalWidget());
-        if (!dialog && waited.elapsed() < 3000) return;
+        if (!dialog && waited.elapsed() < 30000) return;
         timer->stop();
         timer->deleteLater();
         if (!dialog) return;
@@ -2557,7 +2557,7 @@ private slots:
         auto *test = button_in("deepl", "Test Connection");
         QVERIFY(test);
         test->click();
-        QTRY_VERIFY_WITH_TIMEOUT(status->text().startsWith(QString::fromUtf8("✗")), 10000);
+        QTRY_VERIFY(status->text().startsWith(QString::fromUtf8("✗")));
         QVERIFY(test->isEnabled());
         // The custom service's model list, from an address nothing listens on.
         auto base_url = qobject_cast<QLineEdit *>(dialog.provider_field_widgets->value("custom_llm_base_url").data());
@@ -2567,7 +2567,7 @@ private slots:
         QVERIFY(fetch);
         fetch->click();
         auto custom_status = dialog.provider_status_labels.value("custom_llm");
-        QTRY_VERIFY_WITH_TIMEOUT(custom_status->text().startsWith(QString::fromUtf8("✗")), 15000);
+        QTRY_VERIFY(custom_status->text().startsWith(QString::fromUtf8("✗")));
         QVERIFY(fetch->isEnabled());
         // Like any edit, the address is saved once typing pauses.
         QTRY_COMPARE(config_->accessor_value("custom_llm_base_url")->toString(), QString("http://127.0.0.1:9/v1"));
@@ -2606,7 +2606,7 @@ private slots:
         QVERIFY(test);
         test->click();
         auto status = dialog.provider_status_labels.value("custom_llm");
-        QTRY_VERIFY_WITH_TIMEOUT(status->text().startsWith(QString::fromUtf8("✓")), 15000);
+        QTRY_VERIFY(status->text().startsWith(QString::fromUtf8("✓")));
         const QByteArray sent = received.left(received.indexOf("\r\n\r\n") + 2).toLower();
         QVERIFY2(sent.contains("\r\nuser-agent: mozilla/5.0\r\n"), sent.constData());
         QVERIFY2(!sent.contains("jietuba/"), sent.constData());
@@ -2649,7 +2649,7 @@ private slots:
         QVERIFY(scroll->verticalScrollBar()->value() > 0);
         const QRect in_view(target->mapTo(scroll->viewport(), QPoint()), target->size());
         QVERIFY2(scroll->viewport()->rect().contains(in_view), qPrintable(QString("row at %1,%2 in a %3 px view").arg(in_view.top()).arg(in_view.bottom()).arg(scroll->viewport()->height())));
-        QTRY_VERIFY_WITH_TIMEOUT(!flash_over(target), 4000);
+        QTRY_VERIFY(!flash_over(target));
     }
 
     // Saves each page as PNG for visual review when JIETUBA_SETTINGS_SHOTS names a folder;

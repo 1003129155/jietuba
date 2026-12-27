@@ -156,8 +156,8 @@ TranslationResult run_worker(const TranslationService &service, const QString &t
     QObject receiver;
     QObject::connect(&worker, &TranslationWorker::finished_signal, &receiver, [&received](const TranslationResult &result) { received = result; });
     worker.start();
-    const bool finished = QTest::qWaitFor([&received] { return received.has_value(); }, 5000);
-    worker.wait(3000);
+    const bool finished = QTest::qWaitFor([&received] { return received.has_value(); });
+    worker.wait(30000);
     // The bookkeeping is queued to this thread ahead of the result.
     QCoreApplication::processEvents();
     return finished ? *received : TranslationResult::failure(TranslationErrorCode::UNKNOWN, "worker timed out");
@@ -314,7 +314,7 @@ private slots:
             // Another engine picked meanwhile.
             settings->set_translation_provider("google");
             worker.start();
-            worker.wait(5000);
+            worker.wait(30000);
             QCoreApplication::processEvents();
             quota_script = nullptr;
             settings->set_translation_provider("volcengine");
@@ -770,7 +770,7 @@ private slots:
         QSignalSpy finished(m, &TranslationManager::translation_finished);
         m->translate("first");
         m->translate("second");
-        QTRY_VERIFY_WITH_TIMEOUT(finished.count() >= 1, 5000);
+        QTRY_VERIFY(finished.count() >= 1);
         QTest::qWait(500);
         // Only the latest request's result is delivered.
         QCOMPARE(finished.count(), 1);
@@ -997,7 +997,7 @@ private slots:
 
         // Nothing at all: typing after the timeout.
         controller.trigger();
-        QTRY_VERIFY_WITH_TIMEOUT(!controller.probe_active(), SmartTranslationController::PROBE_TIMEOUT_MS + 500);
+        QTRY_VERIFY(!controller.probe_active());
         QVERIFY(visible_popup());
         visible_popup()->hide();
 
@@ -1006,7 +1006,7 @@ private slots:
         controller.clipboard_monitor_available = nullptr;
         QApplication::clipboard()->setText("clipboard text");
         controller.trigger();
-        QTRY_VERIFY_WITH_TIMEOUT(!controller.probe_active(), SmartTranslationController::PROBE_TIMEOUT_MS + 500);
+        QTRY_VERIFY(!controller.probe_active());
         QVERIFY(visible_popup());
         // A newer probe makes the older one's timers do nothing.
         visible_popup()->hide();

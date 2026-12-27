@@ -41,7 +41,7 @@ private:
         window_ = new ScreenshotWindow(config_, image, QRectF(screen()));
         // The window shows once its first selection is known, at most the gate's wait later; wheel
         // events need it on screen.
-        QTest::qWaitFor([this] { return window_ && window_->isVisible(); }, 3000);
+        (void)QTest::qWaitFor([this] { return window_ && window_->isVisible(); });
         return window_;
     }
 
@@ -107,21 +107,21 @@ private slots:
         const auto button = global_rect(first_);
         hover(button.center());
         // The window stands in until the point query returns.
-        QTRY_COMPARE_WITH_TIMEOUT(selection(), button, 10000);
+        QTRY_COMPARE(selection(), button);
         wheel(button.center(), 120);
-        QTRY_COMPARE_WITH_TIMEOUT(selection(), probe_->geometry(), 5000);
+        QTRY_COMPARE(selection(), probe_->geometry());
         wheel(button.center(), 120);
-        QVERIFY(selection().contains(probe_->geometry()));
-        // Beyond the outermost level it stays there.
+        QTRY_VERIFY(selection() != probe_->geometry() && selection().contains(probe_->geometry()));
+        // Beyond the outermost level it stays there, and one notch back leaves it.
         const auto outermost = selection();
         wheel(button.center(), 120);
         QCOMPARE(selection(), outermost);
         wheel(button.center(), -120);
-        QCOMPARE(selection(), probe_->geometry());
+        QTRY_COMPARE(selection(), probe_->geometry());
         // Moving within the same control keeps the level; another control resets it.
         hover(button.center() + QPoint(5, 3));
         QCOMPARE(selection(), probe_->geometry());
-        QTRY_COMPARE_WITH_TIMEOUT((hover(global_rect(second_).center()), selection()), global_rect(second_), 5000);
+        QTRY_COMPARE((hover(global_rect(second_).center()), selection()), global_rect(second_));
         // Once confirmed the wheel no longer changes the level.
         const auto local = window->view->viewport()->mapFromGlobal(global_rect(second_).center());
         QTest::mouseClick(window->view->viewport(), Qt::LeftButton, Qt::NoModifier, local);
@@ -148,7 +148,7 @@ private slots:
             QTest::qWait(300);
             QCOMPARE(selection(), pin->geometry());
             hover(global_rect(second_).center());
-            QTRY_COMPARE_WITH_TIMEOUT(selection(), mode == "window" ? probe_->geometry() : global_rect(second_), 10000);
+            QTRY_COMPARE(selection(), mode == "window" ? probe_->geometry() : global_rect(second_));
             hover(on_pin);
             QCOMPARE(selection(), pin->geometry());
             if (mode == "element") {

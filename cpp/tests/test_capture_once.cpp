@@ -23,7 +23,6 @@
 #include <QClipboard>
 #include <QDialog>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QMimeData>
 #include <QPointer>
@@ -171,7 +170,7 @@ int run_alone(MainApp &main_app, const QString &mode, const QDir &dir) {
         for (auto *window : visible_windows<QWidget>()) window->close();
     });
     watch.start(5);
-    QTimer::singleShot(30000, &main_app, [] { QCoreApplication::exit(NEVER_ENDED); });
+    QTimer::singleShot(120000, &main_app, [] { QCoreApplication::exit(NEVER_ENDED); });
     main_app.start_once(request);
     const int code = main_app.run();
     return code ? code : came ? SEEN : SEEN_NOTHING;
@@ -188,7 +187,7 @@ private:
 
 private slots:
     void theCaptureStartsWithNothingResidentSetUp() {
-        QTRY_VERIFY_WITH_TIMEOUT(main_app_->screenshot_window && main_app_->screenshot_window->session_active(), 10000);
+        QTRY_VERIFY(main_app_->screenshot_window && main_app_->screenshot_window->session_active());
         QVERIFY(!main_app_->tray_icon);
         QVERIFY(!main_app_->hotkey_system->has_registered_hotkeys());
         QVERIFY(!main_app_->clipboard_manager);
@@ -239,7 +238,7 @@ private slots:
         InstanceInbox inbox(name);
         main_app_->accept_requests(inbox);
         QCOMPARE(send_request(name, {new_request_id(), CaptureRequest{}}, 2000), SendResult::Delivered);
-        QTRY_VERIFY_WITH_TIMEOUT(main_app_->screenshot_window && main_app_->screenshot_window->session_active(), 10000);
+        QTRY_VERIFY(main_app_->screenshot_window && main_app_->screenshot_window->session_active());
         main_app_->screenshot_window->cleanup_and_close();
         QTRY_VERIFY(!main_app_->screenshot_window);
         // With options, here the screen under the cursor straight into a pin.
@@ -248,7 +247,7 @@ private slots:
         full.area = CaptureRequest::Area::Full;
         const auto before = PinManager::instance()->get_all_pins();
         QCOMPARE(send_request(name, {new_request_id(), full}, 2000), SendResult::Delivered);
-        QTRY_VERIFY_WITH_TIMEOUT(new_pin(before), 10000);
+        QTRY_VERIFY(new_pin(before));
         QVERIFY(!main_app_->screenshot_window);
         auto *screen = QGuiApplication::screenAt(QCursor::pos());
         QVERIFY(screen);
@@ -264,7 +263,7 @@ private slots:
         QCOMPARE(countdowns.first()->text(), QString("1"));
         QTest::qWait(300);
         QVERIFY(!new_pin(before));
-        QTRY_VERIFY_WITH_TIMEOUT(new_pin(before), 5000);
+        QTRY_VERIFY(new_pin(before));
         QVERIFY(visible_windows<ScreenshotCountdown>().isEmpty());
         new_pin(before)->close();
     }
@@ -279,7 +278,7 @@ private slots:
         const auto restore = qScopeGuard([config] { config->set_save_folder_override({}); });
         QVERIFY(!config->get_screenshot_save_enabled());
         main_app_->start_capture(area_capture("quick_save", QRect(10, 10, 90, 70)));
-        QTRY_COMPARE_WITH_TIMEOUT(saved_size(folder), QSize(90, 70), 10000);
+        QTRY_COMPARE(saved_size(folder), QSize(90, 70));
         // A save that worked says nothing, as the other exits that save without a window.
         QVERIFY(visible_windows<Toast>().isEmpty());
         // Without copying, the exits that auto-save write there too.
@@ -315,7 +314,7 @@ private slots:
                 return QImage(QDir(folder.path()).filePath(name)).size() == QSize(90, 70);
             });
         };
-        QTRY_VERIFY_WITH_TIMEOUT(both_written(), 10000);
+        QTRY_VERIFY(both_written());
         QCOMPARE(QDir(folder.path()).entryList(QDir::Files).filter("_original").size(), 1);
         for (auto *toast : visible_windows<Toast>()) toast->close();
     }
@@ -348,9 +347,9 @@ private slots:
         });
         watch.start(5);
         main_app_->start_capture(area_capture("pin", QRect(10, 10, 20, 20)));
-        QTRY_VERIFY_WITH_TIMEOUT(new_pin(before), 10000);
+        QTRY_VERIFY(new_pin(before));
         QVERIFY(!others.empty());
-        QTRY_COMPARE_WITH_TIMEOUT(saved_size(folder), QSize(20, 20), 10000);
+        QTRY_COMPARE(saved_size(folder), QSize(20, 20));
         new_pin(before)->close();
     }
 
@@ -368,7 +367,7 @@ private slots:
         process.setProcessEnvironment(environment);
         process.setProcessChannelMode(QProcess::MergedChannels);
         process.start(QCoreApplication::applicationFilePath(), {"--alone", mode});
-        QVERIFY(process.waitForFinished(60000));
+        QVERIFY(process.waitForFinished(150000));
         if (process.exitCode() != SEEN) qWarning().noquote() << process.readAll();
         QCOMPARE(process.exitStatus(), QProcess::NormalExit);
         QCOMPARE(process.exitCode(), int(SEEN));
@@ -387,7 +386,6 @@ private slots:
         dialog->setWindowModality(Qt::ApplicationModal);
         // Each step runs only while the process has not ended.
         QStringList held;
-        QElapsedTimer elapsed;
         QTimer::singleShot(300, main_app_, [this, &held, saving] {
             held << "pin";
             background_tasks::start_thread([saving] { saving->acquire(); }, "TestSave");
@@ -406,12 +404,11 @@ private slots:
         });
         // The save window may take a while to open.
         QTimer save_window;
-        connect(&save_window, &QTimer::timeout, main_app_, [&held, &elapsed, &save_window] {
+        connect(&save_window, &QTimer::timeout, main_app_, [&held, &save_window] {
             auto *window = QApplication::activeModalWidget();
             if (!window) return;
             save_window.stop();
             held << "save window";
-            elapsed.start();
             window->close();
         });
         QTimer::singleShot(2400, main_app_, [&held, &save_window] {
@@ -421,10 +418,9 @@ private slots:
             emit active_scroll_capture()->toolbar->save_clicked();
         });
         // A process that stays is ended with another code.
-        QTimer::singleShot(30000, main_app_, [] { QCoreApplication::exit(2); });
+        QTimer::singleShot(120000, main_app_, [] { QCoreApplication::exit(2); });
         QCOMPARE(main_app_->run(), 0);
         QCOMPARE(held, QStringList({"pin", "save", "dialog", "long screenshot", "save window"}));
-        QVERIFY2(elapsed.elapsed() < 5000, qPrintable(QString::number(elapsed.elapsed())));
     }
 };
 

@@ -38,7 +38,7 @@ fn write_app(path: &Path, version: &str) {
 fn rename(from: &Path, to: &Path) {
     let started = Instant::now();
     while let Err(error) = fs::rename(from, to) {
-        assert!(started.elapsed() < Duration::from_secs(10), "{error}");
+        assert!(started.elapsed() < Duration::from_secs(60), "{error}");
         std::thread::sleep(Duration::from_millis(50));
     }
 }
@@ -114,7 +114,7 @@ impl Install {
         outcome?;
         let started = Instant::now();
         while !result.exists() {
-            assert!(started.elapsed() < Duration::from_secs(20), "更新没有结束");
+            assert!(started.elapsed() < Duration::from_secs(60), "更新没有结束");
             std::thread::sleep(Duration::from_millis(20));
         }
         let result: Value = serde_json::from_slice(&fs::read(result).unwrap()).unwrap();

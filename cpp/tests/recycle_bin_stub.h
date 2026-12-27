@@ -31,7 +31,7 @@ public:
     }
     ~RecycleBin() {
         resume.release(100);
-        (void)QTest::qWaitFor([] { return !jietuba::background_tasks::busy(); }, 10000);
+        (void)QTest::qWaitFor([] { return !jietuba::background_tasks::busy(); });
         jietuba::recycle_bin() = std::move(real_);
     }
     QStringList taken() const {

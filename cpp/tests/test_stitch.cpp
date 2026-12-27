@@ -55,7 +55,7 @@ bool prepare(IncrementalStitcher &stitcher, const StitchFrame &frame, quint64 re
     stitcher.prepare_extension(frame, request);
     // Also proves that preparation itself does not commit: export is an ordered barrier.
     stitcher.export_image();
-    if (ready.isEmpty() && !ready.wait(3000)) return false;
+    if (ready.isEmpty() && !ready.wait(30000)) return false;
     return ready.last()[0].toULongLong() == request && ready.last()[1].toBool();
 }
 }

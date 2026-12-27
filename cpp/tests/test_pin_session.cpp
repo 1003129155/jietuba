@@ -89,7 +89,7 @@ private:
         QSignalSpy restored(session_.get(), &PinSession::restored);
         session_->start();
         if (!session_->restoring()) return 0;
-        if (!QTest::qWaitFor([&] { return !restored.isEmpty(); }, 10000)) return -1;
+        if (!QTest::qWaitFor([&] { return !restored.isEmpty(); })) return -1;
         return restored[0][0].toInt();
     }
     // The process ends at once, as when another start ends it: nothing gets a chance to write.
@@ -117,7 +117,7 @@ private:
     }
     // Waits until what is on the disk no longer changes.
     bool settle() {
-        if (!QTest::qWaitFor([&] { return files("*.pin").size() == manager()->count(); }, 5000)) return false;
+        if (!QTest::qWaitFor([&] { return files("*.pin").size() == manager()->count(); })) return false;
         QTest::qWait(SETTLED_MS);
         return true;
     }

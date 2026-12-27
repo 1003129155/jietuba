@@ -199,7 +199,7 @@ private slots:
         options.system_volume = 50;
         options.microphone_volume = 250;
         QVERIFY(recorder.start(QRect(0, 0, 102, 102), folder.filePath("a.mp4"), options));
-        QVERIFY(finished.wait(10000));
+        QVERIFY(finished.wait(30000));
         QCOMPARE(state.size(), 1);
         QCOMPARE(state[0], (QVariantList{0.25, false, 1.5}));
         QFile args(folder.filePath("args.txt"));

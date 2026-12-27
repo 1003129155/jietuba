@@ -224,12 +224,12 @@ private slots:
 
     void aCancelEndsTheRunWithoutSendingTheRest() {
         Service service;
-        service.delay_ms = 150;
+        service.delay_ms = 1000;
         Fleet fleet(service, 2);
         HttpCancellation cancellation;
         std::unique_ptr<QThread> canceller(QThread::create([&] {
             // Once both requests are under way.
-            const QDeadlineTimer limit(5000);
+            const QDeadlineTimer limit(30000);
             while (service.batches() + service.singles() < 2 && !limit.hasExpired()) QThread::msleep(2);
             cancellation.cancel();
         }));
