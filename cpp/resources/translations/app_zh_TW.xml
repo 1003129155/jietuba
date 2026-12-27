@@ -3140,6 +3140,10 @@ Replace it?</source>
         <translation>清除搜尋</translation>
     </message>
     <message>
+        <source>Clear filters</source>
+        <translation>清除篩選</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>設定</translation>
     </message>

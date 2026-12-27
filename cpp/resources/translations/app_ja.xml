@@ -3133,6 +3133,10 @@ Replace it?</source>
         <translation>検索をクリア</translation>
     </message>
     <message>
+        <source>Clear filters</source>
+        <translation>フィルターをクリア</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>設定</translation>
     </message>

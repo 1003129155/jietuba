@@ -3116,6 +3116,10 @@ Replace it?</source>
         <translation>검색 지우기</translation>
     </message>
     <message>
+        <source>Clear filters</source>
+        <translation>필터 지우기</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>설정</translation>
     </message>

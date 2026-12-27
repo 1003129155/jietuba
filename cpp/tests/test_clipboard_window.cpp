@@ -3,6 +3,7 @@
 #include "clipboard/controllers/clipboard_controller.h"
 #include "clipboard/ui/dialogs/manage_dialog.h"
 #include "clipboard/ui/panels/setting_panel.h"
+#include "clipboard/ui/theme/theme_styles.h"
 #include "clipboard/ui/theme/themes.h"
 #include "clipboard/ui/widgets/emoji_images.h"
 #include "clipboard/ui/widgets/emoji_page.h"
@@ -925,6 +926,9 @@ private slots:
                     const int needed = scaled(6) + scaled(16) + scaled(5) + button->fontMetrics().horizontalAdvance(button->text()) + scaled(5) + scaled(7) + scaled(6);
                     QVERIFY2(button->width() >= needed, qPrintable(QString("%1: %2 wide, needs %3").arg(where).arg(button->width()).arg(needed)));
                     QVERIFY2(bar->rect().contains(button->geometry()), qPrintable(QString("%1: ends at %2 in a bar %3 wide").arg(where).arg(button->geometry().right()).arg(bar->width())));
+                    if (bar->clear_button->isVisible())
+                        QVERIFY2(bar->rect().contains(bar->clear_button->geometry()) && bar->clear_button->x() > button->geometry().right(),
+                                 qPrintable(QString("%1: the clear button is at %2 in a bar %3 wide").arg(where).arg(bar->clear_button->x()).arg(bar->width())));
                 }
             }
         }
@@ -1405,6 +1409,85 @@ private slots:
         window->search_input->setText("banana");
         window->hide();
         QCOMPARE(window->search_input->text(), QString("banana"));
+    }
+
+    void theBarShowsWhatFilters() {
+        const auto image = manager().add_item("[24x16]", "image");
+        QVERIFY(image);
+        add_texts({"apple", "banana"});
+        const auto pictures = manager().create_group("Pictures", std::nullopt, std::nullopt, static_cast<int>(GroupType::FILTER), FilterRule::of_kind("image"));
+        QVERIFY(pictures);
+        auto *window = open_window();
+        auto *bar = window->filter_bar;
+        auto *funnel = window->time_filter_toggle_btn;
+        const QColor fill(ThemeStyleGenerator(get_theme_manager()->get_current_theme()).filled_accent());
+        // Beside the icon and the text, inside the rounded corners.
+        const auto filled = [&fill](QWidget *button) { return color_distance(button->grab().toImage().pixelColor(QPoint(button->width() / 2, scaled(2))), fill) < 6; };
+        const auto marks = [&] { return QList<bool>{filled(bar->type_buttons[5]), filled(bar->time_button), filled(funnel), bar->clear_button->isVisible()}; };
+
+        // Open is not filtered: nothing is filled, "All" included.
+        funnel->click();
+        QCOMPARE(marks(), QList<bool>({false, false, false, false}));
+        QVERIFY(!filled(bar->type_buttons[0]));
+        bar->type_buttons[5]->click();
+        QCOMPARE(marks(), QList<bool>({true, false, true, true}));
+        pick_period("Today");
+        QCOMPARE(marks(), QList<bool>({true, true, true, true}));
+        QCOMPARE(window->list_widget->count(), 1);
+        // Back to everything by hand.
+        bar->type_buttons[0]->click();
+        QCOMPARE(marks(), QList<bool>({false, true, true, true}));
+        pick_period("All time");
+        QCOMPARE(marks(), QList<bool>({false, false, false, false}));
+
+        // The clear button drops both and leaves the bar open for the next pick.
+        bar->type_buttons[5]->click();
+        pick_period("Today");
+        bar->clear_button->click();
+        QCOMPARE(marks(), QList<bool>({false, false, false, false}));
+        QVERIFY(bar->isVisible());
+        QVERIFY(funnel->isChecked());
+        QCOMPARE(window->list_widget->count(), 3);
+
+        // The emoji page has the funnel for its categories; the filter is back with the list.
+        bar->type_buttons[5]->click();
+        window->emoji_toggle_btn->click();
+        QVERIFY(!filled(funnel));
+        window->emoji_toggle_btn->click();
+        QVERIFY(filled(funnel));
+
+        // The kind a filter group is made of is not the user's filter.
+        QTRY_VERIFY(!window->group_bar->group_buttons.isEmpty());
+        window->group_bar->group_buttons.first()->click();
+        QCOMPARE(marks(), QList<bool>({false, false, false, false}));
+        QVERIFY(bar->type_buttons[5]->isChecked());
+        pick_period("Today");
+        QCOMPARE(marks(), QList<bool>({false, true, true, true}));
+    }
+
+    void theClearButtonGivesWayInANarrowBar() {
+        // In a parent, as in the window: on its own the bar could not get narrower than its layout.
+        QWidget host;
+        host.resize(scaled(800), scaled(100));
+        auto *bar = new FilterBar(&host);
+        bar->apply_style(get_theme_manager()->get_current_theme());
+        bar->set_period(FilterBar::Period::Today);
+        bar->resize(scaled(600), bar->height());
+        host.show();
+        QApplication::processEvents();
+        QVERIFY(bar->clear_button->isVisible());
+        const int needed = bar->layout()->sizeHint().width();
+        bar->resize(needed, bar->height());
+        QVERIFY(bar->clear_button->isVisible());
+        bar->resize(needed - 1, bar->height());
+        QVERIFY(!bar->clear_button->isVisible());
+        bar->resize(needed, bar->height());
+        QVERIFY(bar->clear_button->isVisible());
+        // Longer text on the period button takes its room as well.
+        bar->set_period(FilterBar::Period::Month);
+        QVERIFY(!bar->clear_button->isVisible());
+        bar->set_period(FilterBar::Period::Today);
+        QVERIFY(bar->clear_button->isVisible());
     }
 
     void theGearPanelChangesTheWindow() {

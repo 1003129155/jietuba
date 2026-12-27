@@ -205,6 +205,8 @@ private:
     QString menu_style() const;
     void show_main_menu();
     void toggle_time_filter_bar(bool checked);
+    // Back to every type and all time; the bar stays as it is.
+    void clear_filters();
     void apply_time_range_filter();
     void set_window_opacity_percent(int percent);
     void set_font_size(int size);
@@ -230,6 +232,8 @@ private:
     void apply_menu_btn_style();
     void on_marks_changed();
     void apply_time_filter_styles();
+    // The funnel: filled while the list is filtered, faintly marked while its bar is only open.
+    void refresh_filter_button();
     void clear_search();
     // A filter group's kind is fixed; other views show the user's choice.
     void refresh_fixed_type();

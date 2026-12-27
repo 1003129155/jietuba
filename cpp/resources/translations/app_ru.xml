@@ -3191,6 +3191,10 @@ Replace it?</source>
             <translation>Очистить поиск</translation>
         </message>
         <message>
+            <source>Clear filters</source>
+            <translation>Сбросить фильтры</translation>
+        </message>
+        <message>
             <source>Settings</source>
             <translation>Настройки</translation>
         </message>

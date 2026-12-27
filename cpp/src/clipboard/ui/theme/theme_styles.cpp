@@ -5,12 +5,26 @@
 #include <QApplication>
 #include <QFontInfo>
 #include <algorithm>
+#include <cmath>
 
 namespace jietuba::clipboard {
 namespace {
 QString px(int base) { return QString::number(scaled(base)) + "px"; }
 // How strong the dividers are: the text color at this alpha.
 constexpr double DIVIDER_ALPHA = 0.22;
+// The least contrast that keeps small text and thin icons readable on a fill.
+constexpr double FILL_CONTRAST = 4.0;
+
+// WCAG relative luminance.
+double luminance(const QColor &color) {
+    const auto linear = [](double channel) { return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4); };
+    return 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF()) + 0.0722 * linear(color.blueF());
+}
+
+double contrast(const QColor &a, const QColor &b) {
+    const auto [dark, light] = std::minmax({luminance(a), luminance(b)});
+    return (light + 0.05) / (dark + 0.05);
+}
 }
 
 int menu_text_size() { return std::max(scaled(12), QFontInfo(QApplication::font("QMenu")).pixelSize()); }
@@ -261,9 +275,45 @@ QString ThemeStyleGenerator::generate_clear_search_btn_style() const {
         .arg(c.bg_hover, px(10));
 }
 
-QString ThemeStyleGenerator::generate_filter_toggle_btn_style() const {
+QString ThemeStyleGenerator::filled_accent() const {
     const auto &c = theme_.colors;
-    // Checked, the button holds the accent while the filter bar is open.
+    for (const QString &color : {c.accent_primary, c.accent_hover})
+        if (contrast(QColor(color), QColor(FILLED_INK)) >= FILL_CONTRAST) return color;
+    return c.text_primary;
+}
+
+QString ThemeStyleGenerator::generate_filter_btn_style(bool filtering) const {
+    const auto &c = theme_.colors;
+    const QString text = hex_to_rgb(c.text_primary);
+    const QString fill = hex_to_rgb(filled_accent());
+    const QString ground = filtering ? QString("rgb(%1)").arg(fill) : QString("transparent");
+    const QString hover = filtering ? QString("rgba(%1, 0.88)").arg(fill) : c.bg_hover;
+    // Checked without filtering: the open funnel, "All", and the kind a filter group is made of.
+    const QString checked = filtering ? ground : QString("rgba(%1, 0.08)").arg(text);
+    const QString checked_hover = filtering ? hover : QString("rgba(%1, 0.14)").arg(text);
+    return QString(R"(
+            QToolButton {
+                background: %2;
+                border: none;
+                border-radius: %1;
+                padding: 0px;
+            }
+            QToolButton:hover {
+                background: %3;
+            }
+            QToolButton:checked {
+                background: %4;
+            }
+            QToolButton:checked:hover {
+                background: %5;
+            }
+        )")
+        .arg(px(6), ground, hover, checked, checked_hover);
+}
+
+QString ThemeStyleGenerator::generate_emoji_toggle_btn_style() const {
+    const auto &c = theme_.colors;
+    // Checked, the button holds the accent while the emoji page shows.
     const QString accent = hex_to_rgb(c.accent_primary);
     return QString(R"(
             QToolButton {
@@ -391,11 +441,12 @@ QString ThemeStyleGenerator::generate_time_filter_calendar_style() const {
         .arg(c.text_disabled, px(12));
 }
 
-QString ThemeStyleGenerator::generate_time_filter_button_style() const {
+QString ThemeStyleGenerator::generate_time_filter_button_style(bool filtering) const {
     const auto &c = theme_.colors;
+    const QString fill = hex_to_rgb(filled_accent());
     return QString(R"(
             QToolButton {
-                background: transparent;
+                background: %4;
                 border: none;
                 border-radius: %1;
                 font-size: %2;
@@ -404,12 +455,12 @@ QString ThemeStyleGenerator::generate_time_filter_button_style() const {
                 background: %3;
             }
         )")
-        .arg(px(6), px(12), c.bg_hover);
+        .arg(px(6), px(12), filtering ? QString("rgba(%1, 0.88)").arg(fill) : c.bg_hover, filtering ? QString("rgb(%1)").arg(fill) : QString("transparent"));
 }
 
 QString ThemeStyleGenerator::generate_menu_btn_style() const {
     const auto &c = theme_.colors;
-    // While its panel is open the gear holds the same accent wash as the open filter funnel.
+    // While its panel is open the gear holds the same accent wash as the emoji button on its page.
     return QString(R"(
             QPushButton {
                 background: transparent;

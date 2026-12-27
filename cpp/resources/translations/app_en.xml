@@ -3042,6 +3042,10 @@ Replace it?</translation>
         <translation>Clear search</translation>
     </message>
     <message>
+        <source>Clear filters</source>
+        <translation>Clear filters</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>Settings</translation>
     </message>

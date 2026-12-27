@@ -484,8 +484,15 @@ void ClipboardWindow::setup_ui() {
 
     filter_bar = new FilterBar;
     filter_bar->hide();
-    connect(filter_bar, &FilterBar::kind_picked, this, [this](const QString &kind) { controller->set_content_type_filter(kind.isEmpty() ? std::nullopt : std::optional(kind)); });
-    connect(filter_bar, &FilterBar::period_picked, this, [this] { apply_time_range_filter(); });
+    connect(filter_bar, &FilterBar::kind_picked, this, [this](const QString &kind) {
+        refresh_filter_button();
+        controller->set_content_type_filter(kind.isEmpty() ? std::nullopt : std::optional(kind));
+    });
+    connect(filter_bar, &FilterBar::period_picked, this, [this] {
+        refresh_filter_button();
+        apply_time_range_filter();
+    });
+    connect(filter_bar, &FilterBar::clear_requested, this, [this] { clear_filters(); });
     left_layout->addWidget(filter_bar);
 
     selection_bar = new SelectionBar;
@@ -623,12 +630,15 @@ void ClipboardWindow::show_main_menu() {
 }
 
 void ClipboardWindow::toggle_time_filter_bar(bool checked) {
-    if (!checked) {
-        filter_bar->reset();
-        controller->clear_time_and_type_filters();
-    }
+    if (!checked) clear_filters();
     time_filter_open_ = checked;
     sync_page_controls();
+}
+
+void ClipboardWindow::clear_filters() {
+    filter_bar->reset();
+    refresh_filter_button();
+    controller->clear_time_and_type_filters();
 }
 
 void ClipboardWindow::apply_time_range_filter() {
@@ -821,20 +831,23 @@ void ClipboardWindow::mark_items_to(qint64 item_id) { selection_manager->mark_ra
 
 void ClipboardWindow::apply_time_filter_styles() {
     const ThemeStyleGenerator generator(current_theme);
-    if (time_filter_toggle_btn) {
-        time_filter_toggle_btn->setStyleSheet(generator.generate_filter_toggle_btn_style());
-        // Open, the funnel takes the accent along with its background.
-        const auto &colors = current_theme.colors;
-        time_filter_toggle_btn->setIcon(tinted_icon(FluentIcon::Filter, time_filter_toggle_btn->isChecked() ? colors.text_accent : colors.text_secondary));
-        time_filter_toggle_btn->setIconSize(QSize(scaled(16), scaled(16)));
-    }
+    refresh_filter_button();
     if (emoji_toggle_btn) {
-        emoji_toggle_btn->setStyleSheet(generator.generate_filter_toggle_btn_style());
+        emoji_toggle_btn->setStyleSheet(generator.generate_emoji_toggle_btn_style());
         const auto &colors = current_theme.colors;
         emoji_toggle_btn->setIcon(tinted_icon(FluentIcon::Emoji, emoji_toggle_btn->isChecked() ? colors.text_accent : colors.text_secondary));
         emoji_toggle_btn->setIconSize(QSize(scaled(16), scaled(16)));
     }
     if (filter_bar) filter_bar->apply_style(current_theme);
+}
+
+void ClipboardWindow::refresh_filter_button() {
+    if (!time_filter_toggle_btn) return;
+    // On the emoji page the funnel is about the categories; the list's filters wait out of sight.
+    const bool filtering = !emoji_page_active() && filter_bar->filtering();
+    time_filter_toggle_btn->setStyleSheet(ThemeStyleGenerator(current_theme).generate_filter_btn_style(filtering));
+    time_filter_toggle_btn->setIcon(tinted_icon(FluentIcon::Filter, filtering ? FILLED_INK : current_theme.colors.text_secondary));
+    time_filter_toggle_btn->setIconSize(QSize(scaled(16), scaled(16)));
 }
 
 void ClipboardWindow::clear_search() {
@@ -845,6 +858,7 @@ void ClipboardWindow::clear_search() {
 void ClipboardWindow::refresh_fixed_type() {
     const auto rule = controller->current_filter_rule();
     filter_bar->set_fixed_kind(rule ? rule->kind : std::nullopt);
+    refresh_filter_button();
 }
 
 void ClipboardWindow::on_group_switched(std::optional<qint64> group_id) {

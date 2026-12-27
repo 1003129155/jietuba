@@ -3109,6 +3109,10 @@ Replace it?</source>
         <translation>清除搜索</translation>
     </message>
     <message>
+        <source>Clear filters</source>
+        <translation>清除筛选</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>设置</translation>
     </message>

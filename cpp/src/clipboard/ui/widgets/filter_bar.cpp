@@ -237,6 +237,13 @@ FilterBar::FilterBar(QWidget *parent) : QWidget(parent) {
     connect(time_button, &QToolButton::clicked, this, &FilterBar::show_time_menu);
     layout_->addWidget(time_button);
     layout_->addStretch(1);
+
+    clear_button = new QToolButton;
+    clear_button->setCursor(Qt::PointingHandCursor);
+    clear_button->setFocusPolicy(Qt::NoFocus);
+    clear_button->hide();
+    connect(clear_button, &QToolButton::clicked, this, &FilterBar::clear_requested);
+    layout_->addWidget(clear_button);
     retranslate();
 }
 
@@ -250,19 +257,22 @@ void FilterBar::apply_style(const Theme &theme) {
     for (QToolButton *button : type_buttons) {
         button->setFixedSize(scaled(26), scaled(26));
         button->setIconSize(icon);
-        button->setStyleSheet(generator.generate_filter_toggle_btn_style());
     }
     separator_->setFixedSize(scaled(6) + 1, scaled(14));
     set_own_style(separator_, QString("border: none; background: %1; margin: 0px %2px;").arg(generator.divider_color()).arg(scaled(3)));
     time_button->setFixedHeight(scaled(26));
     time_button->setIconSize(icon);
-    time_button->setStyleSheet(generator.generate_time_filter_button_style());
-    time_button->setIcon(tinted_icon(line_icon_path(line_icon("calendar")), theme.colors.text_secondary));
-    time_button->set_colors(QColor(theme.colors.text_primary), QColor(theme.colors.text_secondary));
+    clear_button->setFixedSize(scaled(24), scaled(24));
+    clear_button->setIconSize(QSize(scaled(12), scaled(12)));
+    clear_button->setIcon(tinted_icon(FluentIcon::Cancel, theme.colors.text_primary));
+    clear_button->setStyleSheet(generator.generate_filter_btn_style(false));
     refresh_types();
+    refresh_time_button();
 }
 
 void FilterBar::retranslate() {
+    clear_button->setToolTip(tr_text("Clear filters"));
+    clear_button->setAccessibleName(clear_button->toolTip());
     refresh_types();
     refresh_time_button();
 }
@@ -279,8 +289,11 @@ void FilterBar::set_fixed_kind(const std::optional<QString> &kind) {
     refresh_types();
 }
 
+bool FilterBar::filtering() const { return period_ != Period::All || (type_index_ != 0 && !fixed_kind_); }
+
 void FilterBar::refresh_types() {
     const auto &entries = type_entries();
+    const ThemeStyleGenerator generator(theme_);
     int shown = type_index_;
     if (fixed_kind_) {
         const auto found = std::find_if(entries.begin(), entries.end(), [this](const TypeEntry &entry) { return entry.kind == *fixed_kind_; });
@@ -291,10 +304,13 @@ void FilterBar::refresh_types() {
         const QString name = tr_text(entries[index].name);
         button->setChecked(index == shown);
         button->setEnabled(!fixed_kind_);
-        button->setIcon(tinted_icon(line_icon_path(line_icon(entries[index].icon)), index == shown ? theme_.colors.text_accent : theme_.colors.text_secondary));
+        const bool filters = index == shown && index != 0 && !fixed_kind_;
+        button->setStyleSheet(generator.generate_filter_btn_style(filters));
+        button->setIcon(tinted_icon(line_icon_path(line_icon(entries[index].icon)), filters ? FILLED_INK : theme_.colors.text_secondary));
         button->setAccessibleName(name);
         button->setToolTip(fixed_kind_ ? tr_text("Fixed by this filter group") : name);
     }
+    refresh_clear_button();
 }
 
 void FilterBar::set_period(Period period) {
@@ -322,6 +338,18 @@ void FilterBar::refresh_time_button() {
     // Without the year, which the bar has no room for; the tooltip has the full dates.
     time_button->setText(custom ? joined(custom_, "MM/dd") : period_name(period_));
     time_button->setToolTip(custom ? joined(custom_, DATE_FORMAT) : tr_text("Time range"));
+    const bool filters = period_ != Period::All;
+    const auto &colors = theme_.colors;
+    time_button->setStyleSheet(ThemeStyleGenerator(theme_).generate_time_filter_button_style(filters));
+    time_button->setIcon(tinted_icon(line_icon_path(line_icon("calendar")), filters ? FILLED_INK : colors.text_secondary));
+    time_button->set_colors(filters ? FILLED_INK : colors.text_primary, filters ? FILLED_INK : colors.text_secondary);
+    refresh_clear_button();
+}
+
+void FilterBar::refresh_clear_button() {
+    int needed = layout_->sizeHint().width();
+    if (clear_button->isHidden()) needed += layout_->spacing() + clear_button->width();
+    clear_button->setVisible(filtering() && needed <= width());
 }
 
 void FilterBar::show_time_menu() {
@@ -358,5 +386,10 @@ void FilterBar::open_date_popup() {
 void FilterBar::hideEvent(QHideEvent *event) {
     if (date_popup_) date_popup_->close();
     QWidget::hideEvent(event);
+}
+
+void FilterBar::resizeEvent(QResizeEvent *event) {
+    QWidget::resizeEvent(event);
+    refresh_clear_button();
 }
 }

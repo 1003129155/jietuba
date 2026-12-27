@@ -54,7 +54,8 @@ private:
     Theme theme_;
 };
 
-// The bar the funnel opens under the list: one button per content type, and the period.
+// The bar the funnel opens under the list: one button per content type, the period, and a clear button while something
+// is filtered. What filters is filled with the accent, so an open bar never looks like a filtered list.
 class FilterBar : public QWidget {
     Q_OBJECT
 public:
@@ -70,6 +71,8 @@ public:
     void set_fixed_kind(const std::optional<QString> &kind);
     void set_period(Period period);
     Period period() const { return period_; }
+    // Whether the user narrowed the list here. The kind a filter group is made of does not count.
+    bool filtering() const;
     // What the period covers as of today; empty for all time.
     std::optional<DateRange> date_range() const;
     // The custom dates while they are open.
@@ -78,19 +81,24 @@ public:
     // In the order of the types: every type, text, link, color, path, image, file.
     QList<QToolButton *> type_buttons;
     TimeFilterButton *time_button = nullptr;
+    // Hidden without a filter, and where the bar has no room for it: the funnel clears as well.
+    QToolButton *clear_button = nullptr;
     std::function<QDate()> today = [] { return QDate::currentDate(); };
 
 signals:
     // The kind as FilterRule::kind has it; empty for every type.
     void kind_picked(const QString &kind);
     void period_picked();
+    void clear_requested();
 
 protected:
     void hideEvent(QHideEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
     void refresh_types();
     void refresh_time_button();
+    void refresh_clear_button();
     void show_time_menu();
     void open_date_popup();
 
