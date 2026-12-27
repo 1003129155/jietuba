@@ -7,9 +7,11 @@
 #include "core/mac_windows.h"
 #include "core/permissions.h"
 #include "core/platform_utils.h"
+#include "gif/_widgets.h"
 #include "gif/camera_bubble.h"
 #include "gif/key_tracker.h"
 #include "gif/mac_keys.h"
+#include "gif/playback_toolbar.h"
 #include "gif/record_toolbar.h"
 #include "gif/record_window.h"
 #include "settings/tool_settings.h"
@@ -343,6 +345,28 @@ private slots:
         dialog.reject();
         QTRY_VERIFY(!mac::program_in_front() && !mac::own_program_has_keys());
         QVERIFY(toolbar.isVisible());
+    }
+
+    void noButtonIsCutOff() {
+        // As in the program, which has its style sheet before any window.
+        qApp->setStyleSheet("QToolTip { color: black; }");
+        const auto restore = qScopeGuard([] { qApp->setStyleSheet({}); });
+        PlaybackToolbar toolbar(PlaybackToolbar::Kind::Video);
+        toolbar.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&toolbar));
+        int seen = 0;
+        for (const auto *button : toolbar.findChildren<QPushButton *>()) {
+            if (!button->isVisible()) continue;
+            ++seen;
+            QVERIFY2(button->parentWidget()->rect().contains(button->geometry()), qPrintable(button->toolTip()));
+        }
+        QVERIFY(seen > 5);
+    }
+
+    void recordingIconsAreSharpOnADenseScreen() {
+        const QIcon icon = svg_icon(QString::fromUtf8("麦克风.svg"), 22);
+        QCOMPARE(icon.pixmap(QSize(22, 22), 2.0).size(), QSize(44, 44));
+        QCOMPARE(icon.pixmap(QSize(22, 22), 1.0).size(), QSize(22, 22));
     }
 
     void keysHiddenByAPasswordAreToldOf() {

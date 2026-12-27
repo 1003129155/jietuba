@@ -251,6 +251,8 @@ class WindowBehavior : public QObject {
 public:
     using QObject::QObject;
     bool eventFilter(QObject *watched, QEvent *event) override {
+        // Layouts take a control for smaller than its widget, by the shadow of a native one. The ones here fill theirs and would be cut off.
+        if (event->type() == QEvent::Polish && watched->isWidgetType()) static_cast<QWidget *>(watched)->setAttribute(Qt::WA_LayoutUsesWidgetRect);
         if ((event->type() != QEvent::Show && event->type() != QEvent::Hide) || !watched->isWindowType()) return false;
         auto *window = static_cast<QWindow *>(watched);
         if (event->type() == QEvent::Hide) {

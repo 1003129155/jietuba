@@ -13,8 +13,8 @@ namespace jietuba::mac {
 // stay up while another application is in front and on every desktop, topmost ones above the menu bar and
 // the Dock, and a window above the one that owns it. A frameless window is resized by its edges only when its
 // widget has RESIZES_BY_EDGES, and a dialog that blocks its owner is a window rather than a sheet. Closing the
-// window the user typed in gives the keys back to the application it came up over. Call once, before the first
-// window shows.
+// window the user typed in gives the keys back to the application it came up over. Controls take the room in
+// layouts that they take on Windows. Call once, before the first window shows.
 void install_window_behavior();
 // Whether this program is the one in front. NSApp.active also says so while a panel of it holds the keys over
 // another program.
