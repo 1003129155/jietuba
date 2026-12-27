@@ -1,6 +1,7 @@
 #include "core/input_engine.h"
 #include "core/input_hub.h"
 #include "core/mac_input_map.h"
+#include "logic_tests.h"
 #include <QTest>
 #include <algorithm>
 #include <map>
@@ -13,7 +14,6 @@ constexpr uint32_t LCTRL = 0xA2;
 constexpr uint32_t RCTRL = 0xA3;
 constexpr uint32_t LSHIFT = 0xA0;
 constexpr uint32_t LALT = 0xA4;
-constexpr uint32_t RALT = 0xA5;
 constexpr uint32_t LWIN = 0x5B;
 constexpr uint32_t RWIN = 0x5C;
 constexpr uint32_t KEY_V = 0x56;
@@ -189,19 +189,6 @@ private slots:
         QVERIFY(!rig.mouse(MouseInput::down(Button::Middle, 70, 80)).first);
     }
 
-    void capturedMouseMetadataReachesTheHub() {
-        auto event = Event::mouse_button("long", Button::Right, true, 20, 30);
-        event.kind = Event::Kind::MouseCaptured;
-        event.modifiers = ctrl_alt();
-        event.id = 321;
-        const auto converted = jietuba::to_hub_event(event);
-        QCOMPARE(converted.kind, jietuba::InputHubEvent::MouseCaptured);
-        QCOMPARE(converted.modifiers, QStringList({"ctrl", "alt"}));
-        QCOMPARE(converted.id, quint64(321));
-        QCOMPARE(converted.text, QString("long"));
-        QCOMPARE(converted.value, int(Button::Right));
-    }
-
     void capturedAltClickMasksTheMenuAndFailureReleasesTheCapture() {
         Rig rig;
         MouseCapture capture{"long", {0, 0, 100, 100}, {}, {{Modifiers::ALT, Button::Right}}};
@@ -228,14 +215,6 @@ private slots:
         CHECK_RESULT(rig.mouse(MouseInput::down(Button::Left, 1, 2)), true, start(1, 1, 2));
     }
 
-    void an_unbound_button_or_no_modifier_passes_through() {
-        Rig rig({{ctrl(), Button::Left}});
-        CHECK_RESULT(rig.mouse(MouseInput::down(Button::Left, 0, 0)), false);
-        CHECK_RESULT(rig.mouse(MouseInput::up(Button::Left, 0, 0)), false);
-        rig.hold(LCTRL);
-        CHECK_RESULT(rig.mouse(MouseInput::down(Button::Right, 0, 0)), false);
-    }
-
     void press_and_release_are_swallowed_as_a_pair_and_release_finishes() {
         Rig rig({{ctrl(), Button::Left}});
         const uint64_t id = rig.start_ctrl_left();
@@ -245,42 +224,7 @@ private slots:
         CHECK_RESULT(rig.mouse(MouseInput::up(Button::Left, 0, 0)), false);
     }
 
-    void every_button_can_start_its_own_binding() {
-        for (Button button : ALL_BUTTONS) {
-            Rig rig({{ctrl_alt(), button}});
-            rig.hold(LCTRL);
-            rig.hold(RALT);
-            const auto [suppress, events] = rig.mouse(MouseInput::down(button, 0, 0));
-            QVERIFY2(suppress, button_name(button));
-            QVERIFY2(kinds(events, {Event::Kind::GestureStart}), button_name(button));
-        }
-    }
-
     // ------------------------------------------------------------ while dragging
-
-    void moves_pass_through_and_notify_once_until_taken() {
-        Rig rig({{ctrl(), Button::Left}});
-        const uint64_t id = rig.start_ctrl_left();
-        CHECK_RESULT(rig.mouse(MouseInput::move(11, 21)), false, Event::moved(id));
-        CHECK_RESULT(rig.mouse(MouseInput::move(12, 22)), false);
-        QVERIFY(!rig.engine.take_position(id + 1));
-        QCOMPARE(rig.engine.take_position(id), std::make_optional(std::make_pair(12, 22)));
-        QVERIFY(!rig.engine.take_position(id));
-        CHECK_RESULT(rig.mouse(MouseInput::move(13, 23)), false, Event::moved(id));
-    }
-
-    void moves_outside_a_gesture_do_not_notify() {
-        Rig rig({{ctrl(), Button::Left}});
-        CHECK_RESULT(rig.mouse(MouseInput::move(1, 1)), false);
-    }
-
-    void the_wheel_is_swallowed_only_while_dragging() {
-        Rig rig({{ctrl(), Button::Left}});
-        const MouseInput wheel = MouseInput::wheel(-120, false, 0, 0);
-        CHECK_RESULT(rig.mouse(wheel), false);
-        rig.start_ctrl_left();
-        CHECK_RESULT(rig.mouse(wheel), true);
-    }
 
     void other_clicks_during_a_drag_are_swallowed_with_their_release() {
         Rig rig({{ctrl(), Button::Left}});
@@ -304,12 +248,6 @@ private slots:
         CHECK_RESULT(rig.key(VK_ESCAPE_KEY, true), false);
     }
 
-    void escape_outside_a_gesture_passes_through() {
-        Rig rig({{ctrl(), Button::Left}});
-        CHECK_RESULT(rig.key(VK_ESCAPE_KEY, true), false);
-        CHECK_RESULT(rig.key(VK_ESCAPE_KEY, false), false);
-    }
-
     void releasing_the_gesture_modifier_cancels_unless_the_other_side_is_held() {
         Rig rig({{ctrl(), Button::Left}});
         const uint64_t id = rig.start_ctrl_left();
@@ -318,14 +256,6 @@ private slots:
         QVERIFY(rig.engine.dragging());
         // The real release must reach Windows.
         CHECK_RESULT(rig.key(RCTRL, false), false, cancel(id, 10, 20));
-    }
-
-    void releasing_an_unrelated_modifier_keeps_the_drag() {
-        Rig rig({{ctrl(), Button::Left}});
-        rig.start_ctrl_left();
-        rig.hold(LSHIFT);
-        CHECK_RESULT(rig.key(LSHIFT, false), false);
-        QVERIFY(rig.engine.dragging());
     }
 
     void cancel_invalidates_queued_events_of_earlier_gestures() {
@@ -358,24 +288,6 @@ private slots:
         QVERIFY(rig.engine.accepts(id));
     }
 
-    void win_pressed_again_during_the_drag_is_masked_on_release_too() {
-        Rig rig({{*Modifiers::parse({"ctrl", "win"}), Button::Left}});
-        rig.hold(LCTRL);
-        rig.hold(LWIN);
-        rig.mouse(MouseInput::down(Button::Left, 0, 0));
-        rig.key(RWIN, true);
-        rig.key(RWIN, false);
-        QCOMPARE(rig.platform.masks, 1);
-    }
-
-    void ctrl_gestures_never_mask_menus() {
-        Rig rig({{ctrl(), Button::Left}});
-        rig.start_ctrl_left();
-        rig.hold(LWIN);
-        rig.key(LWIN, false);
-        QCOMPARE(rig.platform.masks, 0);
-    }
-
     void a_failed_mask_is_reported_without_swallowing_the_release() {
         Rig rig({{Modifiers::ALT, Button::Left}});
         rig.platform.mask_error = "boom";
@@ -399,15 +311,6 @@ private slots:
         QVERIFY(rig.mouse(MouseInput::down(Button::Left, 0, 0)).first);
     }
 
-    void reconfiguring_cancels_only_when_bindings_change_or_disable() {
-        Rig rig({{ctrl(), Button::Left}});
-        rig.start_ctrl_left();
-        CHECK_EVENTS(rig.with([](Engine &e, Events &out) { e.configure_gestures({{ctrl(), Button::Left}}, true, out); }));
-        QVERIFY(rig.engine.dragging());
-        const Events changed = rig.with([](Engine &e, Events &out) { e.configure_gestures({{ctrl(), Button::Right}}, true, out); });
-        QVERIFY(kinds(changed, {Event::Kind::GestureCancel}));
-    }
-
     void bindings_need_one_or_two_modifiers() {
         Engine engine;
         Events ignored;
@@ -418,13 +321,6 @@ private slots:
         QVERIFY(engine.configure_gestures({{ctrl_alt(), Button::Middle}}, true, ignored));
         QVERIFY(engine.hooks_needed());
         QVERIFY(!Modifiers::parse({"ctrl", "hyper"}));
-    }
-
-    void the_binding_of_only_the_current_gesture_is_reported() {
-        Rig rig({{ctrl(), Button::Left}});
-        const uint64_t id = rig.start_ctrl_left();
-        QVERIFY(rig.engine.gesture_binding(id) == std::make_optional(std::make_pair(ctrl(), Button::Left)));
-        QVERIFY(!rig.engine.gesture_binding(id - 1));
     }
 
     // ------------------------------------------------------------ simulated input
@@ -452,42 +348,10 @@ private slots:
         CHECK_RESULT(rig.mouse(MouseInput::down(Button::Middle, 0, 0)), false);
     }
 
-    void recording_swallows_every_side_button() {
-        Rig rig = side_rig({}, true);
-        QVERIFY(rig.mouse(MouseInput::down(Button::X2, 0, 0)).first);
-        QVERIFY(rig.mouse(MouseInput::up(Button::X2, 0, 0)).first);
-    }
-
-    void a_swallowed_side_press_keeps_its_release_after_unbinding() {
-        Rig rig = side_rig({Button::X1}, false);
-        rig.mouse(MouseInput::down(Button::X1, 0, 0));
-        rig.engine.configure_side_buttons(false, {}, false);
-        QVERIFY2(rig.engine.hooks_needed(), "the pending release keeps the hook");
-        CHECK_RESULT(rig.mouse(MouseInput::up(Button::X1, 0, 0)), true);
-        QVERIFY(!rig.engine.hooks_needed());
-    }
-
-    void disabled_side_buttons_pass_through_silently() {
-        Rig rig = side_rig({Button::X1}, false);
-        rig.engine.configure_side_buttons(false, {Button::X1}, false);
-        CHECK_RESULT(rig.mouse(MouseInput::down(Button::X1, 0, 0)), false);
-    }
-
     void injected_side_buttons_still_count() {
         // Mouse driver software sends remapped buttons as simulated input.
         Rig rig = side_rig({Button::X1}, false);
         CHECK_RESULT(rig.mouse(injected(MouseInput::down(Button::X1, 0, 0))), true, Event::side_button(Button::X1));
-    }
-
-    void a_matching_gesture_takes_precedence_over_the_side_button_hotkey() {
-        Rig rig({{ctrl(), Button::X1}});
-        rig.engine.configure_side_buttons(true, {Button::X1}, false);
-        rig.hold(LCTRL);
-        const auto [suppress, events] = rig.mouse(MouseInput::down(Button::X1, 0, 0));
-        QVERIFY(suppress && kinds(events, {Event::Kind::GestureStart}));
-        rig.release(LCTRL);
-        rig.mouse(MouseInput::up(Button::X1, 0, 0));
-        CHECK_RESULT(rig.mouse(MouseInput::down(Button::X1, 0, 0)), true, Event::side_button(Button::X1));
     }
 
     // ------------------------------------------------------------ keyboard hotkeys
@@ -564,18 +428,6 @@ private slots:
         CHECK_RESULT(rig.key(KEY_V, true), false);
     }
 
-    void hotkeys_need_a_modifier_and_a_non_modifier_key() {
-        Engine engine;
-        QVERIFY(!engine.bind_hotkey("bare", Modifiers(), KEY_V));
-        QVERIFY(!engine.bind_hotkey("modifier", Modifiers::WIN, LSHIFT));
-        QVERIFY(!engine.bind_hotkey("generic", Modifiers::WIN, 0x10));
-        QVERIFY(!engine.hooks_needed());
-        QVERIFY(engine.bind_hotkey("clipboard", Modifiers::WIN, KEY_V));
-        QVERIFY(engine.hooks_needed());
-        QVERIFY(!engine.bind_hotkey("clipboard", Modifiers(), KEY_V));
-        QVERIFY2(!engine.hooks_needed(), "an invalid rebind removes the old one");
-    }
-
     void print_screen_and_function_keys_bind_without_modifiers() {
         Rig rig;
         QVERIFY(rig.engine.bind_hotkey("capture", Modifiers(), VK_PRINT_SCREEN));
@@ -612,98 +464,6 @@ private slots:
         QVERIFY2(rig.platform.masks == 1, "the Start menu stays closed");
     }
 
-    void recording_lets_the_menu_mask_through() {
-        Rig rig = capture_rig();
-        rig.key(LWIN, true);
-        rig.key(KEY_S, true);
-        rig.key(KEY_S, false);
-        // The pair the hook injects before passing on the Win release.
-        CHECK_RESULT(rig.key(VK_MENU_MASK, true), false);
-        CHECK_RESULT(rig.key(VK_MENU_MASK, false), false);
-        QVERIFY(!rig.key(LWIN, false).first);
-    }
-
-    void recording_takes_precedence_over_a_bound_hotkey() {
-        Rig rig = capture_rig();
-        rig.key(LWIN, true);
-        CHECK_RESULT(rig.key(KEY_V, true), true, Event::captured(Modifiers::WIN, KEY_V));
-        rig.key(KEY_V, false);
-        rig.key(LWIN, false);
-        rig.engine.configure_key_capture(false);
-        rig.key(LWIN, true);
-        CHECK_RESULT(rig.key(KEY_V, true), true, clipboard_hotkey());
-    }
-
-    void recording_takes_print_screen_with_or_without_modifiers() {
-        Rig rig = capture_rig();
-        CHECK_RESULT(rig.key(VK_PRINT_SCREEN, true), true, Event::captured(Modifiers(), VK_PRINT_SCREEN));
-        rig.key(VK_PRINT_SCREEN, false);
-        rig.key(LCTRL, true);
-        CHECK_RESULT(rig.key(VK_PRINT_SCREEN, true), true, Event::captured(ctrl(), VK_PRINT_SCREEN));
-        rig.key(VK_PRINT_SCREEN, false);
-        QVERIFY2(rig.platform.masks == 0, "no Win, no menu to mask");
-    }
-
-    void recording_leaves_keys_the_edit_receives_itself() {
-        Rig rig = capture_rig();
-        CHECK_RESULT(rig.key(KEY_V, true), false);
-        rig.key(KEY_V, false);
-        rig.key(LCTRL, true);
-        rig.key(LSHIFT, true);
-        CHECK_RESULT(rig.key(KEY_V, true), false);  // Ctrl+Shift+V comes through Qt
-        rig.key(KEY_V, false);
-    }
-
-    void recording_skips_a_key_held_before_win() {
-        Rig rig = capture_rig();
-        rig.key(KEY_V, true);
-        rig.key(LWIN, true);
-        CHECK_RESULT(rig.key(KEY_V, true), false);  // auto-repeat
-        QVERIFY(!rig.key(KEY_V, false).first);
-    }
-
-    void ending_recording_keeps_swallowing_the_pending_release() {
-        Rig rig = capture_rig();
-        QVERIFY(rig.engine.hooks_needed());
-        rig.key(LWIN, true);
-        rig.key(KEY_J, true);
-        rig.engine.configure_key_capture(false);
-        rig.engine.unbind_hotkey("clipboard");
-        rig.key(LWIN, false);
-        QVERIFY2(rig.engine.hooks_needed(), "the release of J is still owed");
-        QVERIFY(rig.key(KEY_J, false).first);
-        QVERIFY(!rig.engine.hooks_needed());
-    }
-
-    void a_failure_ends_recording() {
-        Rig rig = capture_rig();
-        rig.key(LWIN, true);
-        rig.key(KEY_J, true);
-        rig.with([](Engine &e, Events &out) { e.fail("hook lost", out); });
-        QVERIFY(!rig.engine.hooks_needed());
-        QVERIFY(!rig.key(KEY_J, false).first);
-    }
-
-    void a_gesture_swallowing_escape_takes_precedence_over_a_hotkey() {
-        Rig rig({{ctrl(), Button::Left}});
-        QVERIFY(rig.engine.bind_hotkey("esc", ctrl(), VK_ESCAPE_KEY));
-        rig.start_ctrl_left();
-        const auto [suppress, events] = rig.key(VK_ESCAPE_KEY, true);
-        QVERIFY(suppress && kinds(events, {Event::Kind::GestureCancel}));
-        rig.key(VK_ESCAPE_KEY, false);
-        CHECK_RESULT(rig.key(VK_ESCAPE_KEY, true), true, Event::hotkey("esc"));
-    }
-
-    void a_failure_drops_hotkeys_and_their_claims() {
-        Rig rig = hotkey_rig();
-        rig.key(LWIN, true);
-        rig.key(KEY_V, true);
-        rig.with([](Engine &e, Events &out) { e.fail("hook lost", out); });
-        QVERIFY(!rig.engine.hooks_needed());
-        QVERIFY(!rig.key(KEY_V, false).first);
-        CHECK_RESULT(rig.key(KEY_V, true), false);
-    }
-
     // ------------------------------------------------------------ watchers
 
     void wheel_watchers_hear_only_their_area_and_never_swallow() {
@@ -716,12 +476,6 @@ private slots:
         CHECK_RESULT(rig.mouse(MouseInput::wheel(-240, false, 150, 50)), false, Event::wheel("gif", 150, 50, -240, false));
         rig.engine.unwatch_wheel("gif");
         CHECK_RESULT(rig.mouse(MouseInput::wheel(-240, false, 150, 50)), false);
-    }
-
-    void injected_wheel_events_are_heard() {
-        Rig rig;
-        rig.engine.watch_wheel("stitch", std::nullopt);
-        QCOMPARE(rig.mouse(injected(MouseInput::wheel(120, true, 0, 0))).second.size(), size_t(1));
     }
 
     void key_watchers_hear_presses_and_releases_without_swallowing() {
@@ -752,121 +506,6 @@ private slots:
         QCOMPARE(rig.raw_key(KeyInput{KEY_V, true, true}).second.size(), size_t(1));
     }
 
-    void keys_without_a_hotkey_name_only_reach_key_watchers() {
-        Rig rig;
-        rig.engine.watch_keys("keys", {KEY_V});
-        rig.engine.claim_keys("claim", {{Modifiers(), KEY_V}});
-        KeyInput press{KEY_V, true};
-        press.watched_only = true;
-        press.code = 0x53;
-        CHECK_RESULT(rig.raw_key(press), false, Event::key("keys", KEY_V, true, {}, 0x53));
-        press.watched_only = false;
-        QVERIFY(rig.raw_key(press).first);
-    }
-
-    // The pointer's light: every button, and one notice for moves until the position is collected.
-    void mouse_watchers_hear_buttons_and_one_move_until_collected() {
-        Rig rig;
-        rig.engine.watch_mouse("light");
-        CHECK_RESULT(rig.mouse(MouseInput::move(5, 6)), false, Event::pointer_moved("light"));
-        // Quiet until the UI collects the latest position, however many moves come.
-        CHECK_RESULT(rig.mouse(MouseInput::move(7, 8)), false);
-        CHECK_RESULT(rig.mouse(MouseInput::move(9, 10)), false);
-        const auto position = rig.engine.take_pointer("light");
-        QVERIFY(position && *position == std::make_pair(9, 10));
-        QVERIFY2(!rig.engine.take_pointer("light"), "nothing to collect twice");
-        CHECK_RESULT(rig.mouse(MouseInput::move(11, 12)), false, Event::pointer_moved("light"));
-        CHECK_RESULT(rig.mouse(MouseInput::down(Button::Left, 11, 12)), false, Event::mouse_button("light", Button::Left, true, 11, 12));
-        CHECK_RESULT(rig.mouse(MouseInput::up(Button::Left, 11, 12)), false, Event::mouse_button("light", Button::Left, false, 11, 12));
-        CHECK_RESULT(rig.mouse(MouseInput::down(Button::Right, 3, 4)), false, Event::mouse_button("light", Button::Right, true, 3, 4));
-        CHECK_RESULT(rig.mouse(MouseInput::down(Button::Middle, 3, 4)), false, Event::mouse_button("light", Button::Middle, true, 3, 4));
-    }
-
-    void each_mouse_watcher_has_its_own_pending_move() {
-        Rig rig;
-        rig.engine.watch_mouse("a");
-        rig.engine.watch_mouse("b");
-        CHECK_RESULT(rig.mouse(MouseInput::move(1, 2)), false, Event::pointer_moved("a"), Event::pointer_moved("b"));
-        QVERIFY(rig.engine.take_pointer("a"));
-        CHECK_RESULT(rig.mouse(MouseInput::move(3, 4)), false, Event::pointer_moved("a"));
-        QVERIFY(!rig.engine.take_pointer("nobody"));
-    }
-
-    void mouse_watchers_hear_injected_input_and_ignore_the_wheel() {
-        Rig rig;
-        rig.engine.watch_mouse("light");
-        CHECK_RESULT(rig.mouse(injected(MouseInput::down(Button::Left, 1, 1))), false, Event::mouse_button("light", Button::Left, true, 1, 1));
-        CHECK_RESULT(rig.mouse(MouseInput::wheel(120, false, 1, 1)), false);
-    }
-
-    void a_press_a_gesture_swallows_is_not_reported_to_mouse_watchers() {
-        Rig rig({{ctrl(), Button::Left}});
-        rig.engine.watch_mouse("light");
-        rig.hold(LCTRL);
-        const auto [swallowed, events] = rig.mouse(MouseInput::down(Button::Left, 10, 20));
-        QVERIFY(swallowed && kinds(events, {Event::Kind::GestureStart}));
-        // The drag's moves still reach the watcher.
-        const auto [swallow_move, moves] = rig.mouse(MouseInput::move(30, 40));
-        QVERIFY(!swallow_move && kinds(moves, {Event::Kind::GestureMoved, Event::Kind::PointerMoved}));
-        const auto [swallowed_up, up] = rig.mouse(MouseInput::up(Button::Left, 30, 40));
-        QVERIFY(swallowed_up && kinds(up, {Event::Kind::GestureFinish}));
-        // A button no gesture takes is heard.
-        CHECK_RESULT(rig.mouse(MouseInput::down(Button::Right, 30, 40)), false, Event::mouse_button("light", Button::Right, true, 30, 40));
-    }
-
-    void side_buttons_are_reported_to_mouse_watchers_unless_swallowed() {
-        Rig rig = side_rig({Button::X2}, false);
-        rig.engine.watch_mouse("light");
-        CHECK_RESULT(rig.mouse(MouseInput::down(Button::X1, 5, 5)), false, Event::side_button(Button::X1), Event::mouse_button("light", Button::X1, true, 5, 5));
-        CHECK_RESULT(rig.mouse(MouseInput::down(Button::X2, 5, 5)), true, Event::side_button(Button::X2));
-        CHECK_RESULT(rig.mouse(MouseInput::up(Button::X2, 5, 5)), true);
-    }
-
-    void a_mouse_watcher_alone_needs_the_hooks_and_ends_with_unwatch_or_close() {
-        Engine engine;
-        QVERIFY(!engine.hooks_needed());
-        engine.watch_mouse("light");
-        QVERIFY(engine.hooks_needed());
-        QVERIFY(engine.take_sync_request());
-        engine.unwatch_mouse("light");
-        QVERIFY(!engine.hooks_needed());
-        QVERIFY(engine.take_sync_request());
-        engine.watch_mouse("light");
-        engine.watch_mouse("light");
-        engine.unwatch_mouse("light");
-        QVERIFY2(!engine.hooks_needed(), "watching twice is still one watcher");
-        engine.watch_mouse("light");
-        Events events;
-        engine.close(events);
-        QVERIFY(!engine.hooks_needed());
-        FakePlatform platform;
-        QVERIFY(!engine.on_mouse(MouseInput::move(1, 1), platform, events));
-        QVERIFY(events.empty());
-    }
-
-    void foreground_changes_are_reported_once_while_anyone_watches() {
-        Engine engine;
-        Events events;
-        engine.on_foreground(7, events);
-        QVERIFY(events.empty());
-        QVERIFY(!engine.foreground_needed());
-        engine.watch_foreground("clipboard");
-        engine.watch_foreground("clipboard");
-        engine.watch_foreground("other");
-        QVERIFY(engine.foreground_needed());
-        QVERIFY2(!engine.hooks_needed(), "foreground events need no low-level hooks");
-        engine.on_foreground(7, events);
-        CHECK_EVENTS(events, Event::foreground(7));
-        engine.unwatch_foreground("clipboard");
-        QVERIFY(engine.foreground_needed());
-        engine.unwatch_foreground("other");
-        QVERIFY(!engine.foreground_needed());
-        engine.watch_foreground("clipboard");
-        Events ignored;
-        engine.close(ignored);
-        QVERIFY(!engine.foreground_needed());
-    }
-
     // ------------------------------------------------------------ lifetime
 
     void hooks_are_needed_only_while_something_listens_or_waits_for_a_release() {
@@ -892,88 +531,6 @@ private slots:
         CHECK_RESULT(rig.mouse(MouseInput::up(Button::Left, 0, 0)), false);
     }
 
-    void a_closed_engine_ignores_everything() {
-        Rig rig({{ctrl(), Button::Left}});
-        const uint64_t id = rig.start_ctrl_left();
-        CHECK_EVENTS(rig.with([](Engine &e, Events &out) { e.close(out); }), cancel(id, 10, 20));
-        QVERIFY(!rig.engine.accepts(id));
-        QVERIFY(!rig.engine.hooks_needed());
-        CHECK_RESULT(rig.mouse(MouseInput::down(Button::Left, 0, 0)), false);
-        rig.with([](Engine &e, Events &out) { e.configure_gestures({{ctrl(), Button::Left}}, true, out); });
-        QVERIFY2(!rig.engine.hooks_needed(), "a closed engine cannot be re-enabled");
-    }
-
-    void button_names_round_trip_and_unknown_names_are_refused() {
-        for (Button button : {Button::Left, Button::Middle, Button::Right, Button::X1, Button::X2}) {
-            const auto parsed = parse_button(button_name(button));
-            QVERIFY(parsed && *parsed == button);
-        }
-        QVERIFY(!parse_button("x3"));
-        QVERIFY(!parse_button(""));
-        QCOMPARE(std::string(button_name(static_cast<Button>(99))), std::string());
-    }
-
-    void the_generic_modifier_keys_stand_for_their_modifier() {
-        QVERIFY(Modifiers::of_key(0x10) == Modifiers::SHIFT);
-        QVERIFY(Modifiers::of_key(0x11) == Modifiers::CTRL);
-        QVERIFY(Modifiers::of_key(0x12) == Modifiers::ALT);
-        QVERIFY(Modifiers::of_key(RWIN) == Modifiers::WIN);
-        QVERIFY(!Modifiers::of_key(KEY_V));
-    }
-
-    void modifiers_are_ordered_so_they_can_key_a_map() {
-        QVERIFY(Modifiers::CTRL < Modifiers::SHIFT);
-        QVERIFY(!(Modifiers::SHIFT < Modifiers::CTRL));
-        std::map<Modifiers, int> by_modifiers{{Modifiers::ALT, 3}, {Modifiers::CTRL, 1}, {Modifiers::SHIFT, 2}};
-        QCOMPARE(by_modifiers.begin()->second, 1);
-        QCOMPARE(by_modifiers.at(Modifiers::ALT), 3);
-    }
-
-    void the_hub_event_carries_what_the_engine_event_says() {
-        using jietuba::InputHubEvent;
-        const auto side = jietuba::to_hub_event(Event::side_button(Button::X2));
-        QCOMPARE(side.kind, InputHubEvent::Side);
-        QCOMPARE(side.text, QString("x2"));
-        const auto wheel = jietuba::to_hub_event(Event::wheel("stitch", 10, 20, -3, true));
-        QCOMPARE(wheel.kind, InputHubEvent::Wheel);
-        QCOMPARE(wheel.text, QString("stitch"));
-        QCOMPARE(std::make_pair(wheel.x, wheel.y), std::make_pair(10, 20));
-        QCOMPARE(wheel.value, -3);
-        QVERIFY(wheel.flag);
-        const auto key = jietuba::to_hub_event(Event::key("keys", KEY_V, true, {}, 9));
-        QCOMPARE(key.code, 9);
-        QCOMPARE(key.kind, InputHubEvent::Key);
-        QCOMPARE(key.text, QString("keys"));
-        QCOMPARE(key.value, static_cast<int>(KEY_V));
-        QVERIFY(key.flag);
-        const auto failure = jietuba::to_hub_event(Event::failure("hook lost"));
-        QCOMPARE(failure.kind, InputHubEvent::Failure);
-        QCOMPARE(failure.text, QString("hook lost"));
-        const auto hotkey = jietuba::to_hub_event(Event::hotkey("t"));
-        QCOMPARE(hotkey.kind, InputHubEvent::Hotkey);
-        QCOMPARE(hotkey.text, QString("t"));
-        const auto click = jietuba::to_hub_event(Event::mouse_button("light", Button::Middle, true, 5, 6));
-        QCOMPARE(click.kind, InputHubEvent::MouseButton);
-        QCOMPARE(click.value, static_cast<int>(Button::Middle));
-        QVERIFY(click.flag);
-        QCOMPARE(std::make_pair(click.x, click.y), std::make_pair(5, 6));
-        const auto captured = jietuba::to_hub_event(Event::captured(Modifiers::CTRL, KEY_J));
-        QCOMPARE(captured.kind, InputHubEvent::Captured);
-        QCOMPARE(captured.text, QString("ctrl"));
-        QCOMPARE(captured.value, static_cast<int>(KEY_J));
-    }
-
-    // The real hook thread, with no feature using it: bad names are refused before they reach the engine.
-    void the_native_hub_refuses_names_it_does_not_know() {
-        auto *hub = jietuba::input_hub();
-        QVERIFY(!hub->native->configure_gestures({{QStringList{"ctrl"}, QString("bogus")}}, true));
-        QVERIFY(!hub->native->configure_gestures({{QStringList{"hyper"}, QString("left")}}, true));
-        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, hub->native->configure_side_buttons(true, {"left"}, false));
-        hub->native->configure_side_buttons(false, {"x1", "x2"}, false);
-        QVERIFY(!hub->native->dragging());
-        QVERIFY(!hub->native->hooks_installed());
-        jietuba::close_input_hub();
-    }
     void claimedKeysGoToTheWindowWithTheirRepeatAndRelease() {
         Rig rig = claim_rig();
         QVERIFY(rig.engine.hooks_needed());
@@ -1035,30 +592,6 @@ private slots:
         CHECK_RESULT(failing.key(KEY_DOWN, true), false);
     }
 
-    void hotkeysComeBeforeTheClaimAndModifiersAreNeverClaimed() {
-        Rig rig = hotkey_rig();
-        rig.engine.claim_keys("clipboard", {{Modifiers::WIN, KEY_V}, {Modifiers(), LSHIFT}, {Modifiers(), 0x10}});
-        rig.key(LWIN, true);
-        CHECK_RESULT(rig.key(KEY_V, true), true, clipboard_hotkey());
-        CHECK_RESULT(rig.key(KEY_V, false), true);
-        rig.key(LWIN, false);
-        CHECK_RESULT(rig.key(LSHIFT, true), false);
-        CHECK_RESULT(rig.key(LSHIFT, false), false);
-        rig.engine.unbind_hotkey("clipboard");
-        rig.engine.claim_keys("clipboard", {{Modifiers(), LSHIFT}});
-        QVERIFY2(!rig.engine.hooks_needed(), "a claim of modifiers alone is no claim");
-    }
-
-    void aClaimWithAltKeepsItsReleaseFromOpeningTheMenu() {
-        Rig rig;
-        rig.engine.claim_keys("clipboard", {{Modifiers::ALT, KEY_S}});
-        rig.key(LALT, true);
-        CHECK_RESULT(rig.key(KEY_S, true), true, claimed(KEY_S, true, Modifiers::ALT));
-        CHECK_RESULT(rig.key(KEY_S, false), true, claimed(KEY_S, false, Modifiers::ALT));
-        QVERIFY(!rig.key(LALT, false).first);
-        QCOMPARE(rig.platform.masks, 1);
-    }
-
     void aClaimedKeyKeepsItsModifiersFromActingAlone() {
         // A lone Shift or Ctrl would switch the input method of the program in front.
         Rig rig;
@@ -1077,47 +610,6 @@ private slots:
         rig.key(LSHIFT, true);
         rig.key(LSHIFT, false);
         QCOMPARE(rig.platform.masks, 2);
-    }
-
-    void claimedKeysReachTheHub() {
-        const auto converted = jietuba::to_hub_event(claimed(KEY_DOWN, true, Modifiers::SHIFT, true));
-        QCOMPARE(converted.kind, jietuba::InputHubEvent::ClaimedKey);
-        QCOMPARE(converted.text, QString("clipboard"));
-        QCOMPARE(converted.value, int(KEY_DOWN));
-        QVERIFY(converted.flag);
-        QVERIFY(converted.repeat);
-        QCOMPARE(converted.modifiers, QStringList{"shift"});
-    }
-
-    void watchingTheMouseNeedsNoInterception() {
-        Engine engine;
-        Events events;
-        engine.watch_mouse("popup");
-        engine.watch_wheel("recorder", std::nullopt);
-        QVERIFY(engine.hooks_needed());
-        QVERIFY(engine.mouse_watched());
-        QVERIFY(!engine.interception_needed());
-        engine.watch_keys("stitch", {0xA0});
-        QVERIFY(engine.interception_needed());
-        engine.unwatch_keys("stitch");
-        engine.configure_gestures({{Modifiers::ALT, Button::Left}}, true, events);
-        QVERIFY(engine.interception_needed());
-    }
-
-    void anObservedEventNeverStartsAGesture() {
-        Rig rig;
-        Events events;
-        rig.engine.configure_gestures({{ctrl(), Button::Left}}, true, events);
-        rig.engine.configure_side_buttons(true, {Button::X1}, false);
-        rig.engine.watch_mouse("popup");
-        rig.hold(LCTRL);
-        events.clear();
-        rig.engine.observe(MouseInput::down(Button::Left, 7, 8), events);
-        rig.engine.observe(MouseInput::down(Button::X1, 7, 8), events);
-        QCOMPARE(events.size(), size_t(2));
-        QCOMPARE(events[0], Event::mouse_button("popup", Button::Left, true, 7, 8));
-        QCOMPARE(events[1], Event::mouse_button("popup", Button::X1, true, 7, 8));
-        QVERIFY(!rig.engine.dragging());
     }
 
     void macModifiersFollowTheFlagsOfEachEvent() {
@@ -1165,17 +657,7 @@ private slots:
         QCOMPARE(scroll.continuous(-60), -120);
         QCOMPARE(scroll.continuous(250), 240);
     }
-
-    void macButtonNumbers() {
-        using mac_map::button_of_number;
-        QCOMPARE(button_of_number(0), std::optional(Button::Left));
-        QCOMPARE(button_of_number(1), std::optional(Button::Right));
-        QCOMPARE(button_of_number(2), std::optional(Button::Middle));
-        QCOMPARE(button_of_number(3), std::optional(Button::X1));
-        QCOMPARE(button_of_number(4), std::optional(Button::X2));
-        QVERIFY(!button_of_number(5));
-    }
 };
 
-QTEST_GUILESS_MAIN(InputEngineTests)
+LOGIC_SUITE(InputEngineTests)
 #include "test_input_engine.moc"

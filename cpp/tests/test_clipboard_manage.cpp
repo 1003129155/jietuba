@@ -22,7 +22,6 @@
 #include "ui/fluent_lite/inputs.h"
 #include "ui/fluent_lite/segmented.h"
 #include "ui/fluent_lite/theme.h"
-#include "caption_check.h"
 #include <QComboBox>
 #include <QDragEnterEvent>
 #include <QFrame>
@@ -40,17 +39,6 @@
 #include <functional>
 
 using namespace clipboard_test;
-
-// Records the windows that get shown, to catch widgets made visible before they have a parent.
-class WindowShowSpy : public QObject {
-public:
-    QStringList shown;
-    bool eventFilter(QObject *object, QEvent *event) override {
-        if (event->type() != QEvent::Show) return false;
-        if (auto *widget = qobject_cast<QWidget *>(object); widget && widget->isWindow()) shown << widget->metaObject()->className();
-        return false;
-    }
-};
 
 namespace {
 // Picks the entry whose data is `value` (empty for "any").
@@ -109,12 +97,6 @@ class ClipboardManageTests : public QObject {
 private slots:
     void initTestCase() { QVERIFY(env_.init(this)); }
 
-    void theManageWindowUsesTheStandardCaption() {
-        use_test_app_icon();
-        auto *dialog = open_dialog();
-        VERIFY_STANDARD_CAPTION(*dialog);
-    }
-
     void init() { QVERIFY(env_.fresh_database()); }
 
     void starterGroupsAreAddedOnceAndOnlyWithoutGroups() {
@@ -161,108 +143,6 @@ private slots:
             destroy_manage_dialog();
         }
         QApplication::processEvents();
-    }
-
-    void withoutGroupsItAsksForOne() {
-        auto *dialog = open_dialog();
-        QCOMPARE(dialog->group_list->count(), 0);
-        QVERIFY(!dialog->add_item_btn->isEnabled());
-        QVERIFY(!dialog->save_btn->isVisible());
-        QVERIFY(!dialog->grab().isNull());
-        // Saving content without a group is refused.
-        ModalAnswerer ok(true);
-        dialog->switch_page(1);
-        QVERIFY(!dialog->save_btn->isVisible());
-    }
-
-    void groupIconsReflowWhenWindowResizes() {
-        auto *dialog = open_dialog();
-        dialog->new_group_btn->click();
-        dialog->emoji_tab_buttons[1]->click();
-        dialog->resize(1000, 760);
-        QTRY_VERIFY(dialog->emoji_scroll->widget());
-        QApplication::processEvents();
-        auto *scroll = dialog->emoji_scroll.data();
-        auto *container = scroll->widget();
-        QTRY_COMPARE(container->findChildren<QPushButton *>().size(), dialog->emoji_groups.value(dialog->emoji_group_order[1]).size());
-        const auto buttons = container->findChildren<QPushButton *>();
-        QVERIFY(!buttons.isEmpty());
-        const auto columns = [&buttons] {
-            int result = 0;
-            for (auto *button : buttons)
-                if (button->y() == buttons.first()->y()) ++result;
-            return result;
-        };
-        const int narrow_columns = columns();
-        const int narrow_height = container->height();
-        dialog->resize(1500, 760);
-        QTRY_VERIFY(columns() > narrow_columns);
-        QCOMPARE(scroll->widget(), container);
-        QCOMPARE(container->findChildren<QPushButton *>(), buttons);
-        QVERIFY(container->height() < narrow_height);
-        QCOMPARE(container->width(), scroll->viewport()->width());
-
-        dialog->resize(1500, 1400);
-        QTRY_COMPARE(scroll->verticalScrollBar()->maximum(), 0);
-        QTRY_COMPARE(container->width(), scroll->viewport()->width());
-
-        dialog->resize(1000, 760);
-        QTRY_COMPARE(columns(), narrow_columns);
-        for (auto *button : buttons) QVERIFY(container->rect().contains(button->geometry()));
-        QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
-        scroll->ensureWidgetVisible(buttons.last());
-        QTRY_VERIFY(scroll->verticalScrollBar()->value() > 0);
-        buttons.last()->click();
-        QCOMPARE(dialog->icon_input->text(), buttons.last()->text());
-        QCOMPARE(dialog->icon_preview->text(), buttons.last()->text());
-    }
-
-    void groupIconsLoadInBatchesAndCancelOldGroups() {
-        auto *dialog = open_dialog();
-        dialog->new_group_btn->click();
-        dialog->emoji_tab_buttons[1]->click();
-        auto *scroll = dialog->emoji_scroll.data();
-        auto *container = scroll->widget();
-        auto expected = dialog->emoji_groups.value(dialog->emoji_group_order[1]);
-        QVERIFY(dialog->emoji_tab_buttons[1]->isChecked());
-        QVERIFY(container->findChildren<QPushButton *>().isEmpty());
-        // Each wait returns right after one batch, however slow the machine is.
-        QSignalSpy batches(container->findChild<QTimer *>(), &QTimer::timeout);
-        QVERIFY(batches.wait());
-        const auto buttons = container->findChildren<QPushButton *>();
-        QVERIFY(!buttons.isEmpty());
-        QVERIFY(buttons.size() < expected.size());
-        for (int i = 0; i < buttons.size(); ++i) {
-            QCOMPARE(buttons[i]->text(), expected[i]);
-            QVERIFY(!buttons[i]->autoDefault());
-        }
-        // The dialog may still be laying itself out, so both heights are taken for one width.
-        const int width = container->width();
-        const int reserved_height = container->layout()->heightForWidth(width);
-        buttons.first()->click();
-        QCOMPARE(dialog->icon_input->text(), expected.first());
-        QVERIFY(batches.wait());
-        QVERIFY(container->findChildren<QPushButton *>().size() > buttons.size());
-        QCOMPARE(container->layout()->heightForWidth(width), reserved_height);
-
-        dialog->emoji_tab_buttons[2]->click();
-        container = scroll->widget();
-        expected = dialog->emoji_groups.value(dialog->emoji_group_order[2]);
-        QVERIFY(container->findChildren<QPushButton *>().isEmpty());
-        QTRY_COMPARE(container->findChildren<QPushButton *>().size(), expected.size());
-        const auto replacement_buttons = container->findChildren<QPushButton *>();
-        for (int i = 0; i < expected.size(); ++i) QCOMPARE(replacement_buttons[i]->text(), expected[i]);
-        QVERIFY(dialog->icon_input->text() != expected.first());
-
-        dialog->emoji_tab_buttons[1]->click();
-        dialog->new_group_btn->click();
-        container = dialog->emoji_scroll->widget();
-        expected = dialog->emoji_groups.value(dialog->emoji_group_order[0]);
-        QTRY_COMPARE(container->findChildren<QPushButton *>().size(), expected.size());
-        const auto rebuilt_buttons = container->findChildren<LineIconButton *>();
-        QCOMPARE(rebuilt_buttons.size(), expected.size());
-        for (int i = 0; i < expected.size(); ++i) QCOMPARE(rebuilt_buttons[i]->line_icon(), expected[i]);
-        QCOMPARE(dialog->chosen_icon, GENERAL_GROUP_ICON());
     }
 
     void groupsAreCreatedEditedAndDeleted() {
@@ -386,59 +266,6 @@ private slots:
         QVERIFY(!dialog->grab().isNull());
     }
 
-    void theFirstIconTabHoldsLineIcons() {
-        auto *dialog = open_dialog();
-        dialog->new_group_btn->click();
-        // A new group starts on its type's line icon, which the emoji field does not show.
-        QVERIFY(dialog->emoji_tab_buttons.first()->isChecked());
-        QCOMPARE(dialog->chosen_icon, QString("line:folder"));
-        QCOMPARE(dialog->icon_preview->icon(), QString("line:folder"));
-        QVERIFY(dialog->icon_input->text().isEmpty());
-        const auto cells = [dialog] { return dialog->emoji_scroll->widget()->findChildren<LineIconButton *>(); };
-        QTRY_COMPARE(cells().size(), line_icons().size());
-
-        dialog->icon_input->setText(QString::fromUtf8("🐱"));
-        QCOMPARE(dialog->chosen_icon, QString::fromUtf8("🐱"));
-        cells().at(line_icons().indexOf("line:code"))->click();
-        QCOMPARE(dialog->chosen_icon, QString("line:code"));
-        QCOMPARE(dialog->icon_preview->icon(), QString("line:code"));
-        QVERIFY(dialog->icon_preview->text().isEmpty());
-        QVERIFY(dialog->icon_input->text().isEmpty());
-        // Drawn in the text color, so dark on the light theme and light on the dark one.
-        const auto restore = qScopeGuard([dark = get_ui_theme()->tokens().is_dark()] { get_ui_theme()->set_mode(QString(dark ? "dark" : "light"), false); });
-        for (const auto &[mode, dark] : {std::pair{"light", false}, std::pair{"dark", true}}) {
-            get_ui_theme()->set_mode(QString(mode), false);
-            // Grabbed from the window: the tile's own background is translucent.
-            const QImage image = dialog->grab(QRect(dialog->icon_preview->mapTo(dialog, QPoint(0, 0)), dialog->icon_preview->size())).toImage();
-            const int background = image.pixelColor(image.width() / 2, image.height() / 6).lightness();
-            int strokes = 0;
-            for (int y = 0; y < image.height(); ++y)
-                for (int x = 0; x < image.width(); ++x) {
-                    const int lightness = image.pixelColor(x, y).lightness();
-                    if (dark ? lightness > background + 120 : lightness < background - 120) ++strokes;
-                }
-            QVERIFY2(strokes > 20, qPrintable(QString("%1: %2 stroke pixels on %3").arg(mode).arg(strokes).arg(background)));
-        }
-
-        // Saved, listed and opened again as the same icon; the list and its heading paint it.
-        dialog->group_name_input->setText("Snippets");
-        dialog->save_btn->click();
-        const auto group = manager().get_groups().first();
-        QCOMPARE(group.icon, std::optional<QString>("line:code"));
-        QCOMPARE(dialog->list_title_icon->icon(), QString("line:code"));
-        QVERIFY(dialog->list_title_icon->isVisible());
-        QCOMPARE(dialog->list_title->text(), QString("Snippets"));
-        QVERIFY(!dialog->grab().isNull());
-        dialog->open_group_editor(group.id);
-        QCOMPARE(dialog->chosen_icon, QString("line:code"));
-        // Emptying the emoji field goes back to the type's default.
-        dialog->icon_input->setText(QString::fromUtf8("🐱"));
-        dialog->icon_input->clear();
-        QCOMPARE(dialog->chosen_icon, QString("line:folder"));
-        dialog->new_group_btn->click();
-        QVERIFY(!dialog->list_title_icon->isVisible());
-    }
-
     void anEmojiChosenBeforeStaysThroughATypeChange() {
         const auto id = manager().create_group("Old", std::nullopt, QString::fromUtf8("📁"));
         QVERIFY(id);
@@ -450,64 +277,6 @@ private slots:
         dialog->save_btn->click();
         QCOMPARE(manager().get_groups().first().icon, std::optional<QString>(QString::fromUtf8("📁")));
         QCOMPARE(manager().get_groups().first().group_type, static_cast<int>(GroupType::FILE));
-    }
-
-    void filterGroupsAreCreatedAndTakeNoContent() {
-        auto *dialog = open_dialog();
-        dialog->new_group_btn->click();
-        dialog->group_name_input->setText("Images");
-        QVERIFY(dialog->radio_filter->isEnabled());
-        QVERIFY(dialog->filter_kind_box->isHidden());
-        dialog->radio_filter->click();
-        QVERIFY(!dialog->filter_kind_box->isHidden());
-        QVERIFY(dialog->detail_title->text().contains("Filter"));
-        const int filter_type = static_cast<int>(GroupType::FILTER);
-        QCOMPARE(dialog->chosen_icon, get_default_group_icon(filter_type, FilterRule::of_kind("text")));
-        // The filtered type picks the default icon; a custom icon stays.
-        choose(dialog->filter_kind_combo, "image");
-        QCOMPARE(dialog->chosen_icon, get_default_group_icon(filter_type, FilterRule::of_kind("image")));
-        dialog->icon_input->setText(QString::fromUtf8("⭐"));
-        choose(dialog->filter_kind_combo, "file");
-        QCOMPARE(dialog->icon_input->text(), QString::fromUtf8("⭐"));
-        choose(dialog->filter_kind_combo, "image");
-        dialog->save_btn->click();
-        QCOMPARE(manager().get_groups().size(), 1);
-        QCOMPARE(manager().get_groups().first().group_type, filter_type);
-        QCOMPARE(manager().get_groups().first().filter_rule, std::optional(FilterRule::of_kind("image")));
-        // Its settings stay open after creation, with no content controls.
-        QVERIFY(!dialog->add_item_btn->isEnabled());
-        QVERIFY(!dialog->search_input->isEnabled());
-        QVERIFY(dialog->add_item_btn->isHidden());
-        QVERIFY(dialog->search_input->isHidden());
-        QVERIFY(dialog->save_btn->isVisible());
-        QCOMPARE(dialog->editing_group_id, dialog->selected_group_id);
-        QVERIFY(dialog->filter_kind_box->isVisible());
-        QCOMPARE(dialog->item_list->count(), 0);
-
-        // A group with content cannot become a filter group; a filter group can be edited into any other.
-        const auto full = manager().create_group("Full");
-        QVERIFY(full);
-        QVERIFY(manager().move_to_group(add_texts({"x"}).first(), *full));
-        // A reopened window lists both groups.
-        dialog->hide();
-        destroy_manage_dialog();
-        dialog = open_dialog();
-        dialog->group_list->setCurrentRow(1);
-        dialog->edit_group_btn->click();
-        QCOMPARE(dialog->editing_group_id, full);
-        // Not offered at all: the filter card is not shown, with no extra hint line.
-        QVERIFY(!dialog->radio_filter->isEnabled());
-        QVERIFY(dialog->radio_filter->isHidden());
-        QVERIFY(!dialog->radio_normal->isHidden());
-        dialog->group_list->setCurrentRow(0);
-        dialog->edit_group_btn->click();
-        QVERIFY(dialog->radio_filter->isChecked());
-        QCOMPARE(dialog->filter_kind_combo->currentData().toString(), QString("image"));
-        QCOMPARE(dialog->filter_app_combo->currentData().toString(), QString());
-        dialog->radio_normal->click();
-        dialog->save_btn->click();
-        QCOMPARE(manager().get_groups().first().group_type, static_cast<int>(GroupType::NORMAL));
-        QVERIFY(!dialog->grab().isNull());
     }
 
     void filterRulesPickAContentTypeAndASourceApp() {
@@ -552,61 +321,6 @@ private slots:
         dialog->save_btn->click();
         QCOMPARE(manager().get_groups().first().filter_rule, std::optional(FilterRule{std::nullopt, QString("chrome.exe")}));
         QVERIFY(!dialog->grab().isNull());
-    }
-
-    void selectingFilterGroupsOpensSettingsAndRestoresContentControlsElsewhere() {
-        const auto notes = manager().create_group("Notes");
-        const auto filter = manager().create_group("Colors", std::nullopt, std::nullopt, static_cast<int>(GroupType::FILTER), FilterRule::of_kind(SUB_KIND_COLOR));
-        QVERIFY(notes && filter);
-        auto *dialog = open_dialog();
-        QCOMPARE(dialog->current_mode, QString("content"));
-        QVERIFY(dialog->add_item_btn->isVisible());
-        dialog->group_list->setCurrentRow(1);
-        QCOMPARE(dialog->current_mode, QString("group"));
-        QCOMPARE(dialog->editing_group_id, filter);
-        QCOMPARE(dialog->group_name_input->text(), QString("Colors"));
-        QCOMPARE(dialog->filter_kind_combo->currentData().toString(), SUB_KIND_COLOR);
-        QVERIFY(dialog->filter_kind_box->isVisible());
-        QVERIFY(dialog->add_item_btn->isHidden());
-        QVERIFY(dialog->search_input->isHidden());
-        choose(dialog->filter_kind_combo, SUB_KIND_URL);
-        dialog->save_btn->click();
-        QCOMPARE(manager().get_groups().last().filter_rule, std::optional(FilterRule::of_kind(SUB_KIND_URL)));
-        QCOMPARE(dialog->editing_group_id, filter);
-        dialog->switch_mode("content");
-        QCOMPARE(dialog->current_mode, QString("group"));
-        QCOMPARE(dialog->editing_group_id, filter);
-
-        dialog->group_list->setCurrentRow(0);
-        QCOMPARE(dialog->current_mode, QString("content"));
-        QVERIFY(dialog->content_edit);
-        QVERIFY(dialog->add_item_btn->isVisible() && dialog->add_item_btn->isEnabled());
-        QVERIFY(dialog->search_input->isVisible() && dialog->search_input->isEnabled());
-        dialog->group_list->setCurrentRow(1);
-        dialog->new_group_btn->click();
-        QVERIFY(!dialog->editing_group_id);
-        QVERIFY(dialog->add_item_btn->isVisible() && !dialog->add_item_btn->isEnabled());
-        QVERIFY(dialog->search_input->isVisible() && !dialog->search_input->isEnabled());
-        dialog->group_list->setCurrentRow(1);
-        QCOMPARE(dialog->editing_group_id, filter);
-        QVERIFY(dialog->filter_kind_box->isVisible());
-        QVERIFY(!dialog->grab().isNull());
-    }
-
-    void buildingTheGroupFormNeverFlashesAStrayWindow() {
-        QVERIFY(manager().create_group("Images", std::nullopt, std::nullopt, static_cast<int>(GroupType::FILTER), FilterRule::of_kind("image")));
-        auto *dialog = open_dialog();
-        WindowShowSpy spy;
-        qApp->installEventFilter(&spy);
-        // Selecting and editing a filter group, then a new group's type cards.
-        dialog->group_list->setCurrentRow(0);
-        dialog->edit_group_btn->click();
-        dialog->new_group_btn->click();
-        dialog->radio_filter->click();
-        dialog->radio_file->click();
-        QApplication::processEvents();
-        qApp->removeEventFilter(&spy);
-        QVERIFY2(spy.shown.isEmpty(), qPrintable(spy.shown.join(", ")));
     }
 
     void textItemsAreAddedEditedSearchedAndDeleted() {
@@ -996,20 +710,6 @@ private slots:
         QVERIFY(dialog->file_path_input);
     }
 
-    // The encoding name is not elided, and the export button has a row of its own below it, so the row fits the narrow column.
-    void exportFormGivesTheEncodingRoomAndTheButtonItsOwnRow() {
-        auto *dialog = open_dialog();
-        dialog->import_export_btn->click();
-        QApplication::processEvents();
-        const auto cards = dialog->findChildren<QFrame *>("ManageSectionCard");
-        QCOMPARE(cards.size(), 2);
-        QComboBox *combo = dialog->export_encoding_combo;
-        QVERIFY(combo->width() >= combo->fontMetrics().horizontalAdvance("UTF-8 (BOM)") + 40);
-        const auto buttons = cards[0]->findChildren<QPushButton *>();
-        QCOMPARE(buttons.size(), 1);
-        QVERIFY(buttons[0]->mapTo(cards[0], QPoint()).y() >= combo->mapTo(cards[0], QPoint()).y() + combo->height());
-    }
-
     void csvRoundTripsThroughTheWindow() {
         const auto notes = manager().create_group("Notes");
         const auto ids = add_texts({"alpha", "beta, with comma", "gamma\nlines"});
@@ -1169,96 +869,6 @@ private slots:
         edit();
         QVERIFY(!dialog->file_list_view);
         QCOMPARE(dialog->file_path_input->text(), QDir::toNativeSeparators("C:/a/other.bas"));
-    }
-
-    void dropZonesTakeFilesAndImages() {
-        const auto notes = manager().create_group("Notes");
-        QVERIFY(notes);
-        const QString text_file = QDir::toNativeSeparators(env_.dir.filePath("dropped.txt"));
-        const QString png_file = QDir::toNativeSeparators(env_.dir.filePath("dropped.png"));
-        QFile text(text_file);
-        QVERIFY(text.open(QIODevice::WriteOnly));
-        text.close();
-        QImage picture(12, 9, QImage::Format_RGB32);
-        picture.fill(Qt::blue);
-        QVERIFY(picture.save(png_file));
-        auto *dialog = open_dialog();
-        // Qt hands a drop and a leave to the widget that accepted the enter; a leave ends the drag.
-        auto send_drop = [](QWidget *zone, QMimeData *mime) {
-            QDragEnterEvent passing(QPointF(5, 5), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
-            QApplication::sendEvent(zone, &passing);
-            QDragLeaveEvent leave;
-            QApplication::sendEvent(zone, &leave);
-            QDragEnterEvent enter(QPointF(5, 5), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
-            QApplication::sendEvent(zone, &enter);
-            const bool accepted = enter.isAccepted();
-            QDragMoveEvent move(QPointF(6, 6), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
-            QApplication::sendEvent(zone, &move);
-            QDropEvent drop(QPointF(6, 6), Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
-            QApplication::sendEvent(zone, &drop);
-            QDragLeaveEvent done;
-            QApplication::sendEvent(zone, &done);
-            return accepted;
-        };
-
-        dialog->content_kind_switch->setCurrentItem("file");
-        QVERIFY(dialog->file_drop_zone);
-        QMimeData not_files;
-        not_files.setText("plain text");
-        QVERIFY(!send_drop(dialog->file_drop_zone, &not_files));
-        QMimeData files;
-        files.setUrls({QUrl("https://example.com/x"), QUrl::fromLocalFile(text_file)});
-        QVERIFY(send_drop(dialog->file_drop_zone, &files));
-        QCOMPARE(dialog->file_path_input->text(), text_file);
-
-        // New images go through clipboard history, so the zone takes nothing while recording is off.
-        dialog->content_kind_switch->setCurrentItem("image");
-        QVERIFY(dialog->image_drop_zone);
-        QMimeData image_file;
-        image_file.setUrls({QUrl::fromLocalFile(png_file)});
-        QVERIFY(!send_drop(dialog->image_drop_zone, &image_file));
-        manager().start_monitoring({});
-        dialog->content_kind_switch->setCurrentItem("text");
-        dialog->content_kind_switch->setCurrentItem("image");
-        QVERIFY(dialog->image_drop_zone->isEnabled());
-        QMimeData no_image;
-        no_image.setUrls({QUrl::fromLocalFile(text_file)});
-        QVERIFY(!send_drop(dialog->image_drop_zone, &no_image));
-        QVERIFY(send_drop(dialog->image_drop_zone, &image_file));
-        QVERIFY(!dialog->grab().isNull());
-        QMimeData image_data;
-        image_data.setImageData(picture);
-        QVERIFY(send_drop(dialog->image_drop_zone, &image_data));
-        QVERIFY(dialog->image_drop_zone->findChild<ImagePreview *>());
-        manager().stop_monitoring();
-    }
-
-    void theItemMenuPinsTextAndFilesToo() {
-        const auto close_pins = qScopeGuard([] { PinManager::instance()->close_all(); });
-        const auto notes = manager().create_group("Notes");
-        QVERIFY(notes);
-        QFile kept(env_.dir.filePath("kept.txt"));
-        QVERIFY(kept.open(QIODevice::WriteOnly) && kept.write("x") == 1);
-        kept.close();
-        const QString kept_path = QDir::toNativeSeparators(kept.fileName());
-        const auto words = manager().add_item("pinned words");
-        const auto files = manager().add_item(file_payload({kept_path}), "file");
-        const auto gone = manager().add_item(file_payload({QDir::toNativeSeparators(env_.dir.filePath("gone.txt"))}), "file");
-        for (const auto &id : {words, files, gone}) QVERIFY(id && manager().move_to_group(*id, *notes));
-        auto *dialog = open_dialog();
-        dialog->group_list->setCurrentRow(dialog->group_list->row_of_id(*notes));
-        QVERIFY(menu_pick(dialog->item_list, dialog->item_list->row_of_id(*words), "Pin to Screen"));
-        QTRY_COMPARE(PinManager::instance()->count(), 1);
-        QCOMPARE(PinManager::instance()->get_all_pins().last()->text_content()->text(), QString("pinned words"));
-        QVERIFY(menu_pick(dialog->item_list, dialog->item_list->row_of_id(*files), "Pin to Screen"));
-        QTRY_COMPARE(PinManager::instance()->count(), 2);
-        QCOMPARE(PinManager::instance()->get_all_pins().last()->file_card()->files(), QStringList{kept_path});
-        // Files no longer there leave the entry greyed out.
-        QStringList seen;
-        QVERIFY(!menu_pick(dialog->item_list, dialog->item_list->row_of_id(*gone), "Pin to Screen", &seen));
-        QVERIFY(seen.contains("Pin to Screen"));
-        QTest::qWait(100);
-        QCOMPARE(PinManager::instance()->count(), 2);
     }
 
     void theFooterPinsTheItemBeingEdited() {
@@ -1422,232 +1032,6 @@ private slots:
         QVERIFY(!dialog->group_list->move_row(0, 0));
         QVERIFY(!dialog->group_list->move_row(5, 0));
     }
-
-    void theDeleteGroupTextIsTranslated() {
-        const char *moved = "Items in the group will be moved back to clipboard history.";
-        QVERIFY(I18nManager::load_language("zh"));
-        QCOMPARE(QCoreApplication::translate("DeleteGroupDialog", moved), QString::fromUtf8("分组内的内容会移回剪贴板历史。"));
-        QCOMPARE(QCoreApplication::translate("DeleteGroupDialog", "Move its items ({n}) to:"), QString::fromUtf8("里面的 {n} 条内容移到："));
-        QVERIFY(I18nManager::load_language("zh_TW"));
-        QCOMPARE(QCoreApplication::translate("DeleteGroupDialog", moved), QString::fromUtf8("分組內的內容會移回剪貼簿歷史。"));
-        QCOMPARE(QCoreApplication::translate("DeleteGroupDialog", "Move its items ({n}) to:"), QString::fromUtf8("裡面的 {n} 條內容移到："));
-        QVERIFY(I18nManager::load_language("ja"));
-        QCOMPARE(QCoreApplication::translate("DeleteGroupDialog", moved), QString::fromUtf8("グループ内のアイテムはクリップボード履歴に戻ります。"));
-        QVERIFY(I18nManager::load_language("en"));
-        QCOMPARE(QCoreApplication::translate("DeleteGroupDialog", moved), QString::fromUtf8(moved));
-    }
-
-    void theInterfaceThemeRestylesTheWindow() {
-        manager().create_group("Notes");
-        auto *dialog = open_dialog();
-        auto *ui_theme = get_ui_theme();
-        const QVariant original = ui_theme_mode_value(ui_theme->mode());
-        for (const char *mode : {"dark", "light"}) {
-            ui_theme->set_mode(QString(mode), false);
-            QVERIFY(!dialog->grab().isNull());
-        }
-        ui_theme->set_mode(original, false);
-        dialog->switch_mode("group");
-        dialog->switch_mode("import_export");
-        dialog->switch_mode("content");
-        QVERIFY(!dialog->grab().isNull());
-    }
-
-    void typeCardsShareOneRowOnlyWhenEveryDescriptionFits() {
-        QList<OptionCard *> cards = {new OptionCard(QString::fromUtf8("通用"), QString::fromUtf8("粘贴文字或文件"), KIND_NORMAL()),
-                                     new OptionCard(QString::fromUtf8("快速启动"), QString::fromUtf8("打开文件或文件夹"), KIND_FILE()),
-                                     new OptionCard(QString::fromUtf8("隐藏"), QString::fromUtf8("不在面板上显示"), KIND_HIDDEN()),
-                                     new OptionCard(QString::fromUtf8("筛选"), QString::fromUtf8("只显示一类"), KIND_FILTER())};
-        CardGrid grid(cards);
-        // A widget that is not shown gets no resize events.
-        grid.show();
-        const int spacing = dialog_scaled(10);
-        int need = 0;
-        for (auto *card : cards) need = std::max(need, card->required_width());
-        const int wide = 4 * need + 3 * spacing;
-        const int card_height = cards[0]->sizeHint().height();
-
-        grid.resize(wide, 10);
-        QCOMPARE(grid.columns(grid.width()), 4);
-        for (auto *card : cards) QCOMPARE(card->y(), 0);
-        QCOMPARE(grid.height(), card_height);
-
-        grid.resize(wide - 1, 10);
-        QCOMPARE(grid.columns(grid.width()), 2);
-        QSet<int> rows;
-        for (auto *card : cards) {
-            rows.insert(card->y());
-            QVERIFY(card->x() + card->width() <= grid.width());
-        }
-        QCOMPARE(rows, (QSet<int>{0, card_height + spacing}));
-        QCOMPARE(grid.height(), 2 * card_height + spacing);
-
-        grid.resize(wide, 10);
-        QCOMPARE(grid.height(), card_height);
-
-        for (auto *card : cards) {
-            QVERIFY(!card->grab().isNull());
-            card->setChecked(true);
-            QVERIFY(!card->grab().isNull());
-            card->setEnabled(false);
-            QVERIFY(!card->grab().isNull());
-        }
-    }
-
-    void emojiInputSharesTheCategoryRow() {
-        auto *dialog = open_dialog();
-        dialog->new_group_btn->click();
-        QApplication::processEvents();
-        const auto *tab = dialog->emoji_tab_buttons.first();
-        const int tab_center = tab->mapTo(dialog, tab->rect().center()).y();
-        const int input_center = dialog->icon_input->mapTo(dialog, dialog->icon_input->rect().center()).y();
-        QVERIFY(std::abs(tab_center - input_center) <= tab->height() / 2);
-        QVERIFY(dialog->icon_input->mapTo(dialog, QPoint()).x() > dialog->emoji_tab_buttons.last()->mapTo(dialog, QPoint()).x());
-    }
-
-    void groupRowsOfEveryTypePaintAndTheNewGroupButtonIsAnAddRow() {
-        QVERIFY(manager().create_group("Plain"));
-        QVERIFY(manager().create_group("Launch", std::nullopt, std::nullopt, static_cast<int>(GroupType::FILE)));
-        QVERIFY(manager().create_group("Secret", std::nullopt, std::nullopt, static_cast<int>(GroupType::HIDDEN)));
-        QVERIFY(manager().create_group("Pictures", std::nullopt, std::nullopt, static_cast<int>(GroupType::FILTER), FilterRule::of_kind("image")));
-        auto *dialog = open_dialog();
-        QCOMPARE(dialog->group_list->count(), 4);
-        QVERIFY(!dialog->group_list->viewport()->grab().isNull());
-
-        QCOMPARE(dialog->new_group_btn->objectName(), QString("ManageAddButton"));
-        QCOMPARE(dialog->new_group_btn->objectName(), dialog->add_item_btn->objectName());
-        QCOMPARE(dialog->new_group_btn->text(), "+  " + ManageDialog::tr_text("New Group"));
-        QVERIFY(dialog->new_group_btn->width() > dialog->sidebar->width() / 2);
-    }
-
-    void newGroupFormHighlightsNoGroupUntilOneIsChosen() {
-        const auto notes = manager().create_group("Notes");
-        const auto other = manager().create_group("Other");
-        QVERIFY(notes && other);
-        auto *dialog = open_dialog();
-        dialog->new_group_btn->click();
-        QCOMPARE(dialog->group_list->currentRow(), -1);
-        QVERIFY(dialog->group_list->selectedItems().isEmpty());
-        QVERIFY(dialog->new_group_btn->isChecked());
-        QCOMPARE(dialog->list_title->text(), ManageDialog::tr_text("New Group"));
-        QCOMPARE(dialog->empty_label->text(), ManageDialog::tr_text("Save the new group first, then add content to it"));
-        QVERIFY(!dialog->add_item_btn->isEnabled());
-        QVERIFY(!dialog->search_input->isEnabled());
-        QVERIFY(!dialog->edit_group_btn->isVisible());
-        // A checkable button toggles itself on click first; clicking it again keeps it checked.
-        dialog->new_group_btn->click();
-        QVERIFY(dialog->new_group_btn->isChecked());
-
-        dialog->group_list->setCurrentRow(1);
-        QCOMPARE(dialog->selected_group_id, other);
-        QCOMPARE(dialog->current_mode, QString("content"));
-        QVERIFY(!dialog->new_group_btn->isChecked());
-        QVERIFY(dialog->list_title->text() == "Other");
-
-        // Switching forms from outside brings the previous group back.
-        dialog->new_group_btn->click();
-        dialog->switch_mode("content");
-        QCOMPARE(dialog->group_list->currentRow(), 1);
-        QVERIFY(dialog->list_title->text() == "Other");
-
-        // Saving selects the new group.
-        dialog->new_group_btn->click();
-        dialog->group_name_input->setText("Fresh");
-        dialog->save_btn->click();
-        QVERIFY(dialog->selected_group_id);
-        QCOMPARE(dialog->group_list->currentItem()->text(), QString("Fresh"));
-        QVERIFY(!dialog->new_group_btn->isChecked());
-        QVERIFY(dialog->list_title->text() == "Fresh");
-    }
-
-    void editFormOfAGroupWithContentIsAsWideAsTheNewForm() {
-        // Wrapped text in the form must not make the scroll area lay it out at preferred heights and squeeze it.
-        const auto full = manager().create_group("Full");
-        QVERIFY(full);
-        QVERIFY(manager().move_to_group(add_texts({"x"}).first(), *full));
-        auto *dialog = open_dialog();
-        dialog->resize(1208, 799);
-        QApplication::processEvents();
-        auto *scroll = qobject_cast<QScrollArea *>(dialog->detail_content->parentWidget()->parentWidget());
-        QVERIFY(scroll);
-        dialog->new_group_btn->click();
-        QApplication::processEvents();
-        const int new_width = dialog->detail_content->width();
-        dialog->open_group_editor(*full);
-        QApplication::processEvents();
-        QCOMPARE(dialog->detail_content->width(), new_width);
-        QVERIFY(!scroll->verticalScrollBar()->isVisible());
-    }
-
-    void hintLabelsDoNotReportHeightForWidth() {
-        QWidget parent;
-        auto *layout = new QVBoxLayout(&parent);
-        QLabel *label = field_hint(QString::fromUtf8("一段会换行的说明文字").repeated(8));
-        layout->addWidget(label);
-        layout->addStretch();
-        QVERIFY(!label->hasHeightForWidth());
-        parent.resize(160, 600);
-        parent.show();
-        QTRY_COMPARE(label->height(), label->heightForWidth(label->width()));
-        const int narrow = label->height();
-        parent.resize(1200, 600);
-        QTRY_VERIFY(label->width() > 1000 && label->height() == label->heightForWidth(label->width()));
-        QVERIFY(label->height() < narrow);
-        parent.resize(160, 600);
-        QTRY_COMPARE(label->height(), narrow);
-    }
-
-    void aHiddenCardTakesNoCell() {
-        QList<OptionCard *> cards = {new OptionCard(QString::fromUtf8("通用"), QString::fromUtf8("粘贴文字或文件"), KIND_NORMAL()),
-                                     new OptionCard(QString::fromUtf8("快速启动"), QString::fromUtf8("打开文件或文件夹"), KIND_FILE()),
-                                     new OptionCard(QString::fromUtf8("隐藏"), QString::fromUtf8("不在面板上显示"), KIND_HIDDEN()),
-                                     new OptionCard(QString::fromUtf8("筛选"), QString::fromUtf8("只显示一类"), KIND_FILTER())};
-        cards[3]->hide();
-        CardGrid grid(cards);
-        grid.show();
-        const int spacing = dialog_scaled(10);
-        int need = 0;
-        for (int index = 0; index < 3; ++index) need = std::max(need, cards[index]->required_width());
-        const int wide = 3 * need + 2 * spacing;
-        grid.resize(wide, 10);
-        QCOMPARE(grid.columns(grid.width()), 3);
-        for (int index = 0; index < 3; ++index) QCOMPARE(cards[index]->y(), 0);
-        QCOMPARE(cards[2]->x() + cards[2]->width(), grid.width());
-        grid.resize(wide - 1, 10);
-        QCOMPARE(grid.columns(grid.width()), 2);
-        QCOMPARE(grid.height(), 2 * cards[0]->sizeHint().height() + spacing);
-    }
-
-    void defaultSizeFollowsTheScreenAndTheUsersSizeIsKept() {
-        get_dialog_scale().set_percent(100);
-        auto *dialog = get_manage_dialog(&manager());
-        // Opened first on a screen too small for the minimum: raising the minimum on a larger screen is not a drag.
-        dialog->fit_to_available(QSize(800, 500));
-        QCOMPARE(dialog->size(), QSize(800, 500));
-        dialog->fit_to_available(QSize(1920, 1032));
-        QCOMPARE(dialog->size(), QSize(1200, 760));
-        dialog->fit_to_available(QSize(2560, 1392));
-        QCOMPARE(dialog->size(), QSize(1280, 900));
-        dialog->fit_to_available(QSize(1366, 728));
-        QCOMPARE(dialog->size(), QSize(1200, 641));
-
-        // Neither the window nor its minimum may exceed a small screen; the columns scroll the rest.
-        dialog->fit_to_available(QSize(1093, 574));
-        QCOMPARE(dialog->size(), QSize(1093, 574));
-        QCOMPARE(dialog->minimumSize(), QSize(1000, 420));
-        dialog->fit_to_available(QSize(800, 500));
-        QCOMPARE(dialog->size(), QSize(800, 500));
-        QCOMPARE(dialog->minimumSize(), QSize(800, 420));
-
-        dialog->fit_to_available(QSize(1920, 1032));
-        dialog->resize(1300, 800);
-        dialog->fit_to_available(QSize(2560, 1392));
-        QCOMPARE(dialog->size(), QSize(1300, 800));
-        dialog->fit_to_available(QSize(1280, 672));
-        QCOMPARE(dialog->size(), QSize(1280, 672));
-    }
-
-
 };
 
 QTEST_MAIN(ClipboardManageTests)

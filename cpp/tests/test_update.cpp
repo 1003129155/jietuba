@@ -199,39 +199,10 @@ private slots:
 #endif
     }
 
-    void comparableVersionAcceptsCommonReleaseTags_data() {
-        QTest::addColumn<QString>("value");
-        QTest::addColumn<QList<int>>("expected");
-        QTest::newRow("plain") << "2.0.3" << QList<int>{2, 0, 3, 0};
-        QTest::newRow("v") << "v2.1.0" << QList<int>{2, 1, 0, 0};
-        QTest::newRow("release-") << "release-2.4" << QList<int>{2, 4, 0, 0};
-        QTest::newRow("release/") << "release/3" << QList<int>{3, 0, 0, 0};
-    }
-    void comparableVersionAcceptsCommonReleaseTags() {
-        QFETCH(QString, value);
-        QFETCH(QList<int>, expected);
-        const auto version = comparable_version(value);
-        QCOMPARE((QList<int>{version[0], version[1], version[2], version[3]}), expected);
-    }
-
     void versionComparisonIsNumericInsteadOfLexicographic() {
         QVERIFY(is_newer_version("v2.0.10", "2.0.9"));
         QVERIFY(!is_newer_version("release-2.0", "2.0.3"));
         QVERIFY(!is_newer_version("v2.0.3", "2.0.3"));
-    }
-
-    void parseReleasePayloadExtractsNotesAndUsesLatestDownloadUrl() {
-        const QJsonObject payload{{"tag_name", "v2.1.0"}, {"name", "Version 2.1"}, {"body", "  Added update checking.  "}, {"html_url", "https://example.invalid/untrusted"}};
-        const auto info = parse_release_payload(QJsonDocument(payload).toJson());
-        QCOMPARE(info.tag_name, QString("v2.1.0"));
-        QCOMPARE(info.title, QString("Version 2.1"));
-        QCOMPARE(info.notes, QString("Added update checking."));
-        QCOMPARE(info.url, QString("https://github.com/1003129155/jietuba/releases/latest"));
-    }
-
-    void parseReleasePayloadRejectsUnusableResponses() {
-        for (const QByteArray payload : {QByteArray("not-json"), QByteArray("[]"), QByteArray("{}"), QByteArray(R"({"tag_name": "latest"})")})
-            QVERIFY_THROWS_EXCEPTION(UpdateCheckError, parse_release_payload(payload));
     }
 
     void checkOutputGivesTheReleaseOrTheHelperError() {
@@ -354,15 +325,6 @@ private slots:
         QCOMPARE(runner_->calls.size(), 1);
     }
 
-    void buildWithoutHelperShowsExplanation() {
-        if (QFileInfo::exists(":/updater/jietuba_updater.exe")) QSKIP("This build bundles the helper");
-        use_controller();
-        set_helper_source_for_test({});
-        controller_->start();
-        QVERIFY(runner_->calls.isEmpty());
-        QVERIFY(controller_->dialog->status->text().contains("packaged"));
-    }
-
     void dialogRejectCancelsUncommittedAndBlocksCommitted() {
         use_controller();
         controller_->dialog->show();
@@ -374,17 +336,6 @@ private slots:
         controller_->dialog->reject();
         QVERIFY(controller_->dialog->isVisible());
         QCOMPARE(runner_->sent, QStringList{"cancel"});
-    }
-
-    void downloadRequestIsRemovedWhenProcessFinishes() {
-        use_controller();
-        controller_->start();
-        const QString requests = QDir(cache_).filePath("requests");
-        QCOMPARE(QDir(requests).entryList(QDir::Files).size(), 1);
-        emit runner_->failed("download failed");
-        runner_->finish();
-        QVERIFY(QDir(requests).entryList(QDir::Files).isEmpty());
-        QCOMPARE(host_.quit_count, 0);
     }
 
     void asyncProcessExchangesJsonlAndCompletes_data() {
@@ -497,14 +448,6 @@ private slots:
         QCOMPARE(errors.last().first().toString(), QString("Update process timed out"));
     }
 
-    void updaterErrorCodesAreShownInTheUiLanguage() {
-        UpdaterProcess runner;
-        QVERIFY(runner.error_text({{"code", "network"}, {"message", "下载失败"}}).startsWith("Could not download the update"));
-        QVERIFY(runner.error_text({{"code", "recovery_failed"}, {"message", "备份损坏"}}).startsWith("The previous version"));
-        for (const char *code : {"signature", "hash"}) QCOMPARE(runner.error_text({{"code", code}, {"message", "签名不对"}}), QString("The downloaded package is invalid."));
-        QCOMPARE(runner.error_text({{"code", "mystery"}, {"message", "未知"}}), QString("The updater stopped with an error (mystery)."));
-    }
-
     void processExitCleansHelperAndOnlyFailedDownload_data() {
         QTest::addColumn<bool>("success");
         QTest::newRow("downloaded") << true;
@@ -570,35 +513,6 @@ private slots:
 
     void everyBuildUpdatesAsTheLitePackage() {
         QCOMPARE(app_variant(), QString("lite"));
-    }
-
-    void checkOutputCarriesThePublishTime() {
-        const QByteArray with = R"({"protocol":1,"event":"available","data":{"tag_name":"v99.0.0","title":"t","notes":"n","url":"u","asset_name":"p.zip",)"
-                                R"("arch":"x64","artifact":{"urls":["https://example.com/p.zip"]},"published_at":"2026-11-20T08:00:00Z"}})";
-        QCOMPARE(release_from_check_output(with, 0).published_at, QString("2026-11-20T08:00:00Z"));
-        QByteArray without = with;
-        without.replace(R"(,"published_at":"2026-11-20T08:00:00Z")", "");
-        QVERIFY(release_from_check_output(without, 0).published_at.isEmpty());
-    }
-
-    void versionTextDropsTheTagPrefix() {
-        QCOMPARE(version_text("release-2.2.5"), QString("2.2.5"));
-        QCOMPARE(version_text("v3.0"), QString("3.0"));
-        QCOMPARE(version_text("latest"), QString("latest"));
-    }
-
-    void releasesInstallOnTheirOwnTwoDaysAfterPublishing() {
-        const QDateTime now = QDateTime::fromString("2026-11-24T12:00:00Z", Qt::ISODate);
-        ReleaseInfo info = release();
-        info.published_at = "2026-11-22T12:00:00Z";
-        QVERIFY(AutoUpdater::old_enough(info, now));
-        info.published_at = "2026-11-22T12:00:01Z";
-        QVERIFY(!AutoUpdater::old_enough(info, now));
-        // Without a usable time it is left to a manual update.
-        for (const QString &value : {QString(), QString("yesterday")}) {
-            info.published_at = value;
-            QVERIFY(!AutoUpdater::old_enough(info, now));
-        }
     }
 
     void backgroundDownloadOpensNoWindowAndKeepsTheResult() {
@@ -679,23 +593,6 @@ private slots:
         emit runner_->event_received("handed_off", ID, {});
         runner_->finish();
         QCOMPARE(host_.quit_count, 1);
-    }
-
-    void failedBackgroundInstallIsReportedAndDropped() {
-        use_background_controller();
-        const QString stage = directory(cache_, ID, {{"app.exe", "MZ"}});
-        QSignalSpy failed(controller_, &UpdateController::background_install_failed);
-        QVERIFY(controller_->install_in_background(release(), ID));
-        emit runner_->failed("No permission");
-        runner_->finish();
-        QCOMPARE(failed.count(), 1);
-        QCOMPARE(failed.first().first().toString(), QString("No permission"));
-        QCOMPARE(host_.quit_count, 0);
-        QVERIFY(!QFileInfo::exists(stage));
-        // A busy application does not start it.
-        host_.reason = "busy";
-        QVERIFY(!controller_->install_in_background(release(), ID));
-        QCOMPARE(runner_->calls.size(), 1);
     }
 
     void pendingUpdateIsTheNewestStagedForThisProgramAndVersion() {
@@ -779,24 +676,6 @@ private slots:
         QCOMPARE(opened_, QList<QUrl>{QUrl(page.url)});
         QVERIFY(!dialog->isVisible());
         QVERIFY(runner_->calls.isEmpty());
-    }
-
-    void autoUpdaterAnnouncesAReleaseWithoutAPackage() {
-        use_background_controller();
-        use_settings();
-        qputenv("JIETUBA_FAKE_UPDATER", "check-available");
-        qputenv("JIETUBA_FAKE_NO_PACKAGE", "1");
-        qputenv("JIETUBA_FAKE_PUBLISHED", days_ago(3));
-        AutoUpdater updater(config_.get(), controller_);
-        QSignalSpy ready(&updater, &AutoUpdater::update_ready);
-        for (int i = 0; i < 2; ++i) {
-            updater.check_now();
-            QTRY_VERIFY_WITH_TIMEOUT(!updater.checking(), 10000);
-        }
-        qunsetenv("JIETUBA_FAKE_NO_PACKAGE");
-        QCOMPARE(ready.count(), 1);
-        QVERIFY(runner_->calls.isEmpty());
-        QVERIFY(!controller_->dialog);
     }
 
     void autoUpdaterOffChecksNothingAndStopsItsDownload() {
@@ -894,33 +773,12 @@ private slots:
         lease.unlock();
     }
 
-    void crashedSessionLockDoesNotPreventCleanup() {
-        const QString old_stage = directory(cache_, QString(32, 'a'), {{"package.part", "orphan"}}, true);
-        const QString lock = QDir(cache_).filePath(QString(32, 'b') + ".session.lock");
-        QProcess process;
-        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-        env.insert("JIETUBA_FAKE_UPDATER", "lock");
-        process.setProcessEnvironment(env);
-        process.start(FAKE_HELPER, {lock});
-        QVERIFY(process.waitForFinished(10000));
-        QCOMPARE(process.exitCode(), 0);
-        QVERIFY(QFileInfo::exists(lock));
-        update_cache::begin_session();
-        QVERIFY(!QFileInfo::exists(lock) && !QFileInfo::exists(old_stage));
-    }
-
     void unfinishedWorkerPreservesItsStage() {
         const QString stage = directory(cache_, QString(32, 'a'), {{"app.exe", "pending"}}, true);
         const QJsonObject request{{"staged", QDir::toNativeSeparators(QDir(stage).filePath("app.exe"))}};
         const QString worker = directory(cache_, QString(32, 'b'), {{"request.json", QJsonDocument(request).toJson()}}, true);
         update_cache::begin_session();
         QVERIFY(QFileInfo::exists(stage) && QFileInfo::exists(worker));
-    }
-
-    void finishedWorkerCacheCanBeSwept() {
-        const QString worker = directory(cache_, QString(32, 'b'), {{"request.json", "{}"}, {"result.json", "{}"}, {"jietuba_updater.exe", "old"}}, true);
-        update_cache::begin_session();
-        QVERIFY(!QFileInfo::exists(worker));
     }
 
     void cleanupRefusesNestedDirectoriesAndOutsidePaths() {

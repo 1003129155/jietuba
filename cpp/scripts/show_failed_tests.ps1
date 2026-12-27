@@ -1,9 +1,10 @@
 ﻿# 打印上一次 ctest 里失败的 QtTest 当时写下的报告，再把它重跑一遍并打印重跑的报告。
 # ctest 只显示进程退出码，QtTest 的失败位置和断言内容要靠 -o 写到文件；偶发失败只有第一份报告里有。
-# 用法（在 cpp 目录下，Qt 的 bin 要能找到）：.\scripts\show_failed_tests.ps1
+# 用法（在 cpp 目录下，Qt 的 bin 要能找到）：.\scripts\show_failed_tests.ps1，加 -NoRerun 只打印当时的报告
 param(
     [string]$BuildDir = 'build\coverage-build',
-    [string]$Config = 'RelWithDebInfo'
+    [string]$Config = 'RelWithDebInfo',
+    [switch]$NoRerun
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,6 +29,7 @@ foreach ($line in Get-Content $failedLog -ErrorAction SilentlyContinue) {
     $firstReport = Join-Path $BuildDir "test_reports\$name.txt"
     Write-Host "===== $name (failed run)"
     Get-Content $firstReport -ErrorAction SilentlyContinue
+    if ($NoRerun) { continue }
     $report = Join-Path $reportDir "$name.txt"
     $testArgs = @($test.command | Select-Object -Skip 1) + @('-o', "$report,txt")
     & $test.command[0] @testArgs | Out-Null

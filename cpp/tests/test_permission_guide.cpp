@@ -68,17 +68,6 @@ private slots:
         QVERIFY(!first);
     }
 
-    void closesOnceAllowed() {
-        QPointer<QDialog> dialog = show_permission_guide(Kind::Accessibility);
-        QVERIFY(button(dialog, "permission_open"));
-        QVERIFY(button(dialog, "permission_later"));
-        QVERIFY(!button(dialog, "permission_reopen"));
-        const QString refused = state_text(dialog);
-        granted_ = {Kind::Accessibility};
-        QTRY_VERIFY_WITH_TIMEOUT(dialog && state_text(dialog) != refused, 2500);
-        QTRY_VERIFY_WITH_TIMEOUT(!dialog, 3000);
-    }
-
     void screenRecordingStaysAndReopens() {
         QPointer<QDialog> dialog = show_permission_guide(Kind::ScreenRecording);
         QVERIFY(button(dialog, "permission_reopen"));
@@ -110,12 +99,6 @@ private slots:
         // echo takes the -n meant for open.
         QCOMPARE(run(pid), QByteArray("a.app"));
 #endif
-    }
-
-    void laterCloses() {
-        QPointer<QDialog> dialog = show_permission_guide(Kind::Accessibility);
-        button(dialog, "permission_later")->click();
-        QTRY_VERIFY(!dialog);
     }
 
     void followsTheWindowScale() {

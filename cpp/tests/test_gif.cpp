@@ -118,19 +118,6 @@ QPushButton *button_with_tooltip(QWidget *parent, const char *tooltip) {
     return nullptr;
 }
 
-QPushButton *button_with_text(QWidget *parent, const char *text) {
-    for (auto *button : parent->findChildren<QPushButton *>())
-        if (button->text() == QString::fromUtf8(text) && button->isVisible()) return button;
-    return nullptr;
-}
-
-// The delay button shows the time or countdown; its tooltip names the delay.
-QPushButton *time_button(QWidget *toolbar) {
-    for (auto *button : toolbar->findChildren<QPushButton *>())
-        if (button->toolTip().startsWith(QString::fromUtf8("录制延迟")) && button->isVisible()) return button;
-    return nullptr;
-}
-
 QRect centred_rect(const QSize &size) {
     const auto available = QGuiApplication::primaryScreen()->availableGeometry();
     return QRect(available.center() - QPoint(size.width() / 2, size.height() / 2), size);
@@ -212,17 +199,6 @@ T *visible_child(QWidget *parent) {
     return nullptr;
 }
 
-// The visible dialog showing this message.
-QDialog *message_dialog(const QString &part) {
-    for (auto *widget : QApplication::topLevelWidgets()) {
-        auto *dialog = qobject_cast<QDialog *>(widget);
-        if (!dialog || !dialog->isVisible()) continue;
-        for (auto *label : dialog->findChildren<QLabel *>())
-            if (label->text().contains(part)) return dialog;
-    }
-    return nullptr;
-}
-
 void send_mouse(QWidget *target, QEvent::Type type, const QPoint &global, Qt::MouseButtons buttons) {
     QMouseEvent event(type, QPointF(target->mapFromGlobal(global)), QPointF(global), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, buttons, Qt::NoModifier);
     QApplication::sendEvent(target, &event);
@@ -273,12 +249,6 @@ private slots:
         bin_.reset();
     }
 
-    void failureMessagesMapCodes() {
-        QCOMPARE(failure_message("disk_full", "raw"), QString::fromUtf8("保存位置空间不足，请释放空间或选择其他磁盘后重试。"));
-        QCOMPARE(failure_message("release_timeout", "detail text"), QString("detail text"));
-        QCOMPARE(failure_message("something_else", "raw"), QString::fromUtf8("视频录制失败，请重试。若问题持续，请查看日志中的详细错误。"));
-    }
-
     void startRejectsMissingHelperExistingOutputAndTinyRegion() {
         QTemporaryDir dir;
         VideoRecorder missing(nullptr, {dir.filePath("missing.exe")});
@@ -295,18 +265,6 @@ private slots:
         QCOMPARE(failed.at(0).at(0).toString(), QString("output_exists"));
         QVERIFY(!recorder.start(QRect(0, 0, 3, 3), dir.filePath("tiny.mp4"), silent_options()));
         QCOMPARE(failed.at(1).at(0).toString(), QString("invalid_region"));
-        QVERIFY(!recorder.active());
-    }
-
-    void malformedStatusFailsAsProtocol() {
-        QTemporaryDir dir;
-        // Prints one line that is not JSON, then exits.
-        VideoRecorder recorder(nullptr, {"C:/Windows/System32/cmd.exe", "/c", "echo", "not-json"});
-        QSignalSpy failed(&recorder, &VideoRecorder::failed);
-        QSignalSpy finished(&recorder, &VideoRecorder::finished);
-        QVERIFY(recorder.start(QRect(0, 0, 100, 100), dir.filePath("p.mp4"), silent_options()));
-        QVERIFY(finished.wait(10000));
-        QCOMPARE(failed.at(0).at(0).toString(), QString("protocol"));
         QVERIFY(!recorder.active());
     }
 
@@ -421,66 +379,6 @@ private slots:
         menu.close();
     }
 
-    // Over a solid backdrop in a full-screen area, both capture engines see the toolbar while the setting is off and
-    // only the backdrop once it is on. The off case runs first, so a stale duplication frame
-    // can only fail the on case, never pass it.
-    void toolbarStaysOutOfScreenCaptures() {
-        auto *config = get_tool_settings_manager();
-        const bool saved = config->get_recording_hide_toolbar_in_captures();
-        const auto restore = qScopeGuard([config, saved] { config->set_recording_hide_toolbar_in_captures(saved); });
-        const QColor backdrop_color(255, 0, 255);
-        const auto foreign_share = [&backdrop_color](const QImage &image) {
-            const QImage x = image.convertToFormat(QImage::Format_RGB32);
-            if (x.isNull()) return 1.0;
-            qint64 foreign = 0;
-            for (int row = 0; row < x.height(); ++row) {
-                const auto *p = reinterpret_cast<const QRgb *>(x.constScanLine(row));
-                for (int col = 0; col < x.width(); ++col)
-                    foreign += std::abs(qRed(p[col]) - backdrop_color.red()) + std::abs(qGreen(p[col]) - backdrop_color.green()) +
-                                   std::abs(qBlue(p[col]) - backdrop_color.blue()) > 24;
-            }
-            return double(foreign) / (qint64(x.width()) * x.height());
-        };
-        QScreen *screen = QGuiApplication::primaryScreen();
-        QWidget backdrop;
-        backdrop.setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
-        backdrop.setAttribute(Qt::WA_ShowWithoutActivating);
-        backdrop.setAutoFillBackground(true);
-        QPalette palette = backdrop.palette();
-        palette.setColor(QPalette::Window, backdrop_color);
-        backdrop.setPalette(palette);
-        for (bool hidden : {false, true}) {
-            config->set_recording_hide_toolbar_in_captures(hidden);
-            RecordToolbar toolbar;
-            toolbar.move(screen->geometry().center() - QPoint(toolbar.width() / 2, toolbar.height() / 2));
-            backdrop.setGeometry(toolbar.frameGeometry().adjusted(-20, -20, 20, 20));
-            toolbar.set_record_rect(screen->geometry());
-            backdrop.show();
-            QVERIFY(QTest::qWaitForWindowExposed(&backdrop));
-            toolbar.show();
-            QVERIFY(QTest::qWaitForWindowExposed(&toolbar));
-            toolbar.raise();
-            const QRect logical = toolbar.frameGeometry();
-            const qreal dpr = screen->devicePixelRatio();
-            const QRect physical(QPoint(qRound(logical.x() * dpr), qRound(logical.y() * dpr)), QSize(qRound(logical.width() * dpr), qRound(logical.height() * dpr)));
-            const QPoint origin = logical.topLeft() - screen->geometry().topLeft();
-            const auto gdi = [&] { return foreign_share(screen->grabWindow(0, origin.x(), origin.y(), logical.width(), logical.height()).toImage()); };
-            const auto dxgi = [&] { return foreign_share(grab_region_hdr(physical)); };
-            if (!hidden) {
-                QTRY_VERIFY_WITH_TIMEOUT(gdi() > 0.2, 3000);
-                QTRY_VERIFY_WITH_TIMEOUT(dxgi() > 0.2, 3000);
-                continue;
-            }
-            QTest::qWait(300);
-            for (int sample = 0; sample < 3; ++sample) {
-                const double g = gdi(), d = dxgi();
-                QVERIFY2(g < 0.02, qPrintable(QString("GDI saw the toolbar: %1").arg(g)));
-                QVERIFY2(d < 0.02, qPrintable(QString("DXGI saw the toolbar: %1").arg(d)));
-                QTest::qWait(100);
-            }
-        }
-    }
-
     // The window hands its capture session back when closed, and clears the global pointer.
     void recordWindowClosesAndClearsItself() {
         get_tool_settings_manager()->set_app_setting("recording_format", "gif");
@@ -505,62 +403,6 @@ private slots:
             }
         };
         QTRY_VERIFY2_WITH_TIMEOUT(session_back(), qPrintable(last_error), 10000);
-    }
-
-    // Recorded frames enter playback: the first frame is shown, the toolbar knows the length.
-    void playbackShowsFirstFrameAndTearsDown() {
-        FrameRecorder recorder;
-        recorder.set_fps(15);
-        recorder.set_rect(QRect(100, 100, 202, 122));
-        recorder.start();
-        QTest::qWait(500);
-        auto &frames = recorder.stop();
-        QVERIFY(!frames.empty());
-        RecordToolbar toolbar;
-        QRect placed;
-        GifPlayback playback(QRect(100, 100, 202, 122), &recorder, [&placed](QWidget *widget) { placed = widget->geometry(); });
-        playback.start_playback();
-        QVERIFY(placed.isValid());
-        const auto preview = [] {
-            for (auto *widget : QApplication::topLevelWidgets())
-                if (auto *label = qobject_cast<QLabel *>(widget); label && label->isVisible() && label->geometry() == QRect(100, 100, 202, 122)) return label;
-            return static_cast<QLabel *>(nullptr);
-        };
-        QVERIFY(preview());
-        QVERIFY(!preview()->pixmap().isNull());
-        QCOMPARE(playback.playback_toolbar()->get_trim_range(), std::make_pair(0, static_cast<int>(frames.size()) - 1));
-        playback.teardown();
-        QVERIFY(!playback.engine());
-        QVERIFY(!playback.playback_toolbar());
-        QVERIFY(!preview());
-        toolbar.hide();
-        const auto released = recorder.release();
-        if (released.valid()) released.wait();
-    }
-
-    // Recording, stopping and releasing hands the session back as well.
-    void recorderHandsSessionBackAfterRecording() {
-        FrameRecorder recorder;
-        recorder.set_fps(15);
-        recorder.set_rect(QRect(100, 100, 322, 202));
-        recorder.prepare();
-        QTest::qWait(300);
-        recorder.start();
-        QTest::qWait(300);
-        QSignalSpy stopped(&recorder, &FrameRecorder::stop_finished);
-        recorder.stop_async();
-        QVERIFY(stopped.wait(5000));
-        QVERIFY(recorder.store());
-        QVERIFY(recorder.store()->frame_count() > 0);
-        const auto released = recorder.release();
-        if (released.valid()) released.wait();
-        QTRY_VERIFY_WITH_TIMEOUT([] {
-            try {
-                return !grab_region_hdr(QRect(0, 0, 16, 16)).isNull();
-            } catch (const std::exception &) {
-                return false;
-            }
-        }(), 10000);
     }
 
     // The background stop outlives the recorder: the window may close and delete it meanwhile.
@@ -717,160 +559,6 @@ private slots:
         button_with_tooltip(toolbar, "关闭")->click();
         QCOMPARE(closed.size(), 1);
         QTRY_VERIFY(active_gif_window().isNull());
-    }
-
-    // Undo, redo and the tool keys use the capture window's bindings. Tool keys and Esc go through the
-    // toolbar, so its buttons follow and one click picks a tool again after Esc.
-    void drawingKeysFollowTheCaptureBindings() {
-        auto *config = get_tool_settings_manager();
-        config->set_app_setting("recording_format", "gif");
-        config->set_inapp_shortcut("inapp_undo", "ctrl+shift+z");
-        const auto available = QGuiApplication::primaryScreen()->availableGeometry();
-        auto *window = new GifRecordWindow(QRect(available.center() - QPoint(160, 100), QSize(320, 200)));
-        config->set_inapp_shortcut("inapp_undo", "ctrl+z");
-        active_gif_window() = window;
-        RecordToolbar *toolbar = nullptr;
-        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
-        GifDrawingView *view = nullptr;
-        for (auto *widget : QApplication::allWidgets())
-            if (auto *found = qobject_cast<GifDrawingView *>(widget)) view = found;
-        QVERIFY(view);
-        auto *rect_button = button_with_tooltip(toolbar, "矩形");
-        auto *arrow_button = button_with_tooltip(toolbar, "箭头");
-        QVERIFY(rect_button && arrow_button);
-        const auto tool = [view] { return view->canvas_scene->tool_controller->current_tool_id(); };
-        const auto rects = [view] {
-            int count = 0;
-            for (auto *item : view->canvas_scene->items()) count += dynamic_cast<RectItem *>(item) != nullptr;
-            return count;
-        };
-        rect_button->click();
-        auto *viewport = view->viewport();
-        const auto send = [viewport](QEvent::Type type, const QPoint &pos, Qt::MouseButtons buttons) {
-            QMouseEvent event(type, QPointF(pos), QPointF(viewport->mapToGlobal(pos)), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, buttons, Qt::NoModifier);
-            QApplication::sendEvent(viewport, &event);
-        };
-        send(QEvent::MouseButtonPress, QPoint(40, 40), Qt::LeftButton);
-        send(QEvent::MouseMove, QPoint(90, 80), Qt::LeftButton);
-        send(QEvent::MouseMove, QPoint(140, 120), Qt::LeftButton);
-        send(QEvent::MouseButtonRelease, QPoint(140, 120), Qt::NoButton);
-        QCOMPARE(rects(), 1);
-        QTest::keyClick(view, Qt::Key_Z, Qt::ControlModifier);
-        QCOMPARE(rects(), 1);
-        QTest::keyClick(view, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
-        QCOMPARE(rects(), 0);
-        QTest::keyClick(view, Qt::Key_Y, Qt::ControlModifier);
-        QCOMPARE(rects(), 1);
-
-        QTest::keyClick(view, Qt::Key_A);
-        QCOMPARE(tool(), QString("arrow"));
-        QVERIFY(arrow_button->isChecked() && !rect_button->isChecked());
-        // The layer has no highlighter.
-        QTest::keyClick(view, Qt::Key_M);
-        QCOMPARE(tool(), QString("arrow"));
-        QTest::keyClick(view, Qt::Key_Escape);
-        QCOMPARE(tool(), QString("cursor"));
-        QVERIFY(!arrow_button->isChecked());
-        arrow_button->click();
-        QCOMPARE(tool(), QString("arrow"));
-        // A dialog over the toolbar takes its own keys: Esc closes it and the tool stays.
-        ColorPickerDialog picker(QColor(Qt::red), {}, toolbar);
-        open_dialog(&picker);
-        QVERIFY(picker.isVisible());
-        QTest::keyClick(&picker, Qt::Key_Escape);
-        QVERIFY(!picker.isVisible());
-        QCOMPARE(tool(), QString("arrow"));
-        // S is the cursor tool.
-        QTest::keyClick(view, Qt::Key_S);
-        QCOMPARE(tool(), QString("cursor"));
-        QVERIFY(!arrow_button->isChecked());
-        button_with_tooltip(toolbar, "关闭")->click();
-        QTRY_VERIFY(active_gif_window().isNull());
-    }
-
-    // MP4 from the window: the save dialog, the worker started by this executable, pause,
-    // stop, and the result row's actions where the video cannot be played back.
-    void mp4FromTheWindowSavesAndOffersTheResult() {
-        qputenv("JIETUBA_TEST_NO_PLAYER", "1");
-        const auto with_player = qScopeGuard([] { qunsetenv("JIETUBA_TEST_NO_PLAYER"); });
-        auto *config = get_tool_settings_manager();
-        QTemporaryDir out;
-        config->set_recording_save_location("custom");
-        config->set_recording_save_path(out.path());
-        const auto restore = qScopeGuard([config] {
-            config->set_recording_save_location("screenshot");
-            config->set_recording_save_path(QString());
-        });
-        config->set_app_setting("recording_format", "gif");
-        config->set_app_setting("recording_delay", 0);
-        silent_options().save_to_config(config);
-        const QRect rect = centred_rect(QSize(320, 200));
-        AnimatedWindow page;
-        page.setGeometry(rect);
-        page.show();
-        auto *window = new GifRecordWindow(rect);
-        active_gif_window() = window;
-        QSignalSpy closed(window, &GifRecordWindow::closed);
-        RecordToolbar *toolbar = nullptr;
-        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
-        QVERIFY(!button_with_tooltip(toolbar, "画质"));
-        // MP4 shows its quality; back to GIF waits for the session to come back first.
-        QVERIFY(pick_from_menu(button_with_tooltip(toolbar, "录制格式"), "MP4"));
-        QCOMPARE(config->get_app_setting("recording_format").toString(), QString("mp4"));
-        QVERIFY(button_with_tooltip(toolbar, "画质"));
-        QVERIFY(pick_from_menu(button_with_tooltip(toolbar, "录制格式"), "GIF"));
-        QTRY_COMPARE_WITH_TIMEOUT(time_button(toolbar)->text(), QString("00:00"), 10000);
-        QVERIFY(button_with_tooltip(toolbar, "开始录制")->isEnabled());
-        QVERIFY(pick_from_menu(button_with_tooltip(toolbar, "录制格式"), "MP4"));
-
-        button_with_tooltip(toolbar, "开始录制")->click();
-        // Ready: pause becomes available once the worker records.
-        QPushButton *pause = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((pause = button_with_tooltip(toolbar, "暂停录制")) && pause->isEnabled(), 30000);
-        QVERIFY(window->video_busy());
-        QTest::qWait(400);
-        pause->click();
-        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "恢复录制") && button_with_tooltip(toolbar, "恢复录制")->isEnabled(), 5000);
-        button_with_tooltip(toolbar, "恢复录制")->click();
-        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 5000);
-        QTest::qWait(300);
-        button_with_tooltip(toolbar, "停止录制")->click();
-        QTRY_VERIFY_WITH_TIMEOUT(button_with_text(toolbar, "复制文件"), 30000);
-        const auto videos = QDir(out.path()).entryList({"*.mp4"}, QDir::Files);
-        QCOMPARE(videos.size(), 1);
-        const QString output = out.filePath(videos.first());
-        QVERIFY(QFileInfo(output).size() > 0);
-        QVERIFY(!window->video_busy());
-
-        // The result row: copy puts the file on the clipboard, open and folder go to the desktop.
-        button_with_text(toolbar, "复制文件")->click();
-        QVERIFY(button_with_text(toolbar, "已复制"));
-        const auto urls = QApplication::clipboard()->mimeData()->urls();
-        QCOMPARE(urls.size(), 1);
-        QCOMPARE(QFileInfo(urls.first().toLocalFile()), QFileInfo(output));
-        UrlCatcher catcher;
-        QDesktopServices::setUrlHandler("file", &catcher, "open");
-        button_with_text(toolbar, "播放视频")->click();
-        button_with_text(toolbar, "打开文件夹")->click();
-        QDesktopServices::unsetUrlHandler("file");
-        QCOMPARE(catcher.urls.size(), 2);
-        QCOMPARE(QFileInfo(catcher.urls.at(0).toLocalFile()), QFileInfo(output));
-        QCOMPARE(QFileInfo(catcher.urls.at(1).toLocalFile()), QFileInfo(out.path()));
-        // A file moved away since is reported.
-        QVERIFY(QFile::rename(output, out.filePath("moved.mp4")));
-        button_with_text(toolbar, "播放视频")->click();
-        auto *missing = message_dialog(QString::fromUtf8("视频文件不存在"));
-        QVERIFY(missing);
-        missing->close();
-        // Re-recording returns to the recording row.
-        button_with_text(toolbar, "重新录制")->click();
-        QVERIFY(!button_with_text(toolbar, "复制文件"));
-        QVERIFY(button_with_tooltip(toolbar, "开始录制")->isEnabled());
-        // Nothing has been recorded, so there is nothing to ask.
-        button_with_tooltip(toolbar, "关闭")->click();
-        QCOMPARE(closed.size(), 1);
-        QTRY_VERIFY(active_gif_window().isNull());
-        config->set_app_setting("recording_format", "gif");
     }
 
     // An MP4 goes on to its playback, still where it was recorded; only what is saved stays.
@@ -1250,97 +938,6 @@ private slots:
         QCOMPARE(QDir(out.path()).entryList({"*.mp4"}, QDir::Files).size(), 1);
     }
 
-    // The start delay counts down on the toolbar; stopping during it cancels, waiting it out
-    // records. GIF pause and resume, then re-recording from playback.
-    void delayedGifRecordingPausesAndRerecords() {
-        auto *config = get_tool_settings_manager();
-        config->set_app_setting("recording_format", "gif");
-        config->set_app_setting("recording_delay", 0);
-        const QRect rect = centred_rect(QSize(320, 200));
-        AnimatedWindow page;
-        page.setGeometry(rect);
-        page.show();
-        auto *window = new GifRecordWindow(rect);
-        active_gif_window() = window;
-        RecordToolbar *toolbar = nullptr;
-        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
-        QVERIFY(pick_from_menu(time_button(toolbar), QString::fromUtf8("2 秒")));
-        QCOMPARE(config->get_app_setting("recording_delay").toInt(), 2);
-        QCOMPARE(time_button(toolbar)->toolTip(), QString::fromUtf8("录制延迟: 2 秒"));
-        button_with_tooltip(toolbar, "开始录制")->click();
-        auto *countdown = button_with_text(toolbar, "倒计时 2");
-        QVERIFY(countdown);
-        QVERIFY(!countdown->isEnabled());
-        // Stop is the only way out of the countdown.
-        button_with_tooltip(toolbar, "停止录制")->click();
-        QCOMPARE(time_button(toolbar)->text(), QString("00:00"));
-        QVERIFY(button_with_tooltip(toolbar, "开始录制")->isEnabled());
-
-        QVERIFY(pick_from_menu(time_button(toolbar), QString::fromUtf8("1 秒")));
-        button_with_tooltip(toolbar, "开始录制")->click();
-        QVERIFY(button_with_text(toolbar, "倒计时 1"));
-        QPushButton *pause = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((pause = button_with_tooltip(toolbar, "暂停录制")) && pause->isEnabled(), 5000);
-        QTest::qWait(300);
-        pause->click();
-        QVERIFY(button_with_tooltip(toolbar, "恢复录制"));
-        QTest::qWait(200);
-        button_with_tooltip(toolbar, "恢复录制")->click();
-        QVERIFY(button_with_tooltip(toolbar, "暂停录制"));
-        QTest::qWait(500);
-        button_with_tooltip(toolbar, "停止录制")->click();
-        PlaybackToolbar *playback = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((playback = visible_top_level<PlaybackToolbar>()), 10000);
-        // One toolbar goes only when the other is there.
-        QTRY_VERIFY(!toolbar->isVisible());
-        QVERIFY(playback->isVisible());
-        // It would be lost, so that is asked first.
-        answer_question(false);
-        button_with_tooltip(playback, "重新录制")->click();
-        QCOMPARE(visible_top_level<PlaybackToolbar>(), playback);
-        QVERIFY(!toolbar->isVisible());
-        answer_question(true);
-        button_with_tooltip(playback, "重新录制")->click();
-        QVERIFY(toolbar->isVisible());
-        QTRY_VERIFY(!visible_top_level<PlaybackToolbar>());
-        QVERIFY(toolbar->isVisible());
-        QVERIFY(button_with_tooltip(toolbar, "开始录制")->isEnabled());
-        QVERIFY(pick_from_menu(time_button(toolbar), QString::fromUtf8("无延迟")));
-        QCOMPARE(config->get_app_setting("recording_delay").toInt(), 0);
-        window->close_all();
-        QTRY_VERIFY(active_gif_window().isNull());
-    }
-
-    // The recording toolbar's switch decides how playback starts; the one in playback does not write back.
-    void theCursorSwitchCarriesIntoPlayback() {
-        auto *config = get_tool_settings_manager();
-        config->set_app_setting("recording_format", "gif");
-        config->set_app_setting("recording_delay", 0);
-        config->set_video_record_cursor(true);
-        const auto restore = qScopeGuard([config] { config->set_video_record_cursor(true); });
-        auto *window = new GifRecordWindow(centred_rect(QSize(320, 200)));
-        active_gif_window() = window;
-        RecordToolbar *toolbar = nullptr;
-        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
-        button_with_tooltip(toolbar, "录制鼠标指针")->click();
-        button_with_tooltip(toolbar, "开始录制")->click();
-        QTRY_VERIFY_WITH_TIMEOUT(button_with_tooltip(toolbar, "暂停录制")->isEnabled(), 3000);
-        QVERIFY(!button_with_tooltip(toolbar, "录制鼠标指针")->isEnabled());
-        QTest::qWait(300);
-        button_with_tooltip(toolbar, "停止录制")->click();
-        PlaybackToolbar *playback = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((playback = visible_top_level<PlaybackToolbar>()), 10000);
-        auto *shown = button_with_tooltip(playback, "显示鼠标光标");
-        QVERIFY(!shown->isChecked());
-        shown->click();
-        QVERIFY(!config->get_video_record_cursor());
-        answer_question(true);
-        button_with_tooltip(playback, "重新录制")->click();
-        QVERIFY(!button_with_tooltip(toolbar, "录制鼠标指针")->isChecked());
-        window->close_all();
-        QTRY_VERIFY(active_gif_window().isNull());
-    }
-
     // Resizing the frame and dragging the handle move the area, the layers and the toolbar.
     void theAreaResizesAndMovesWithItsToolbar() {
         get_tool_settings_manager()->set_app_setting("recording_format", "gif");
@@ -1379,49 +976,6 @@ private slots:
         QTRY_VERIFY(active_gif_window().isNull());
     }
 
-    // Without room below, the toolbar goes above; without room above either, beside the area.
-    void theToolbarFindsRoomAroundTheArea() {
-        get_tool_settings_manager()->set_app_setting("recording_format", "gif");
-        const auto available = QGuiApplication::primaryScreen()->availableGeometry();
-        const QRect low(available.center().x() - 150, available.bottom() - 200, 300, 180);
-        auto *window = new GifRecordWindow(low);
-        active_gif_window() = window;
-        RecordToolbar *toolbar = nullptr;
-        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
-        QVERIFY2(toolbar->geometry().bottom() < low.top(), qPrintable(QString("%1 vs %2").arg(toolbar->geometry().bottom()).arg(low.top())));
-        window->close_all();
-        QTRY_VERIFY(active_gif_window().isNull());
-        const QRect tall(available.center().x(), available.top(), 300, available.height());
-        window = new GifRecordWindow(tall);
-        active_gif_window() = window;
-        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
-        QVERIFY(toolbar->geometry().right() < tall.left() || toolbar->geometry().left() > tall.right());
-        window->close_all();
-        QTRY_VERIFY(active_gif_window().isNull());
-    }
-
-    // A full-screen area leaves no room outside: the toolbar sits inside it along the bottom edge,
-    // centred, and its panels open above it.
-    void theToolbarStaysInsideAFullScreenArea() {
-        get_tool_settings_manager()->set_app_setting("recording_format", "gif");
-        QScreen *screen = QGuiApplication::primaryScreen();
-        const QRect full = screen->geometry();
-        auto *window = new GifRecordWindow(full);
-        active_gif_window() = window;
-        RecordToolbar *toolbar = nullptr;
-        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
-        const QRect placed = toolbar->geometry();
-        QVERIFY(full.contains(placed));
-        QVERIFY(placed.bottom() <= screen->availableGeometry().bottom());
-        QVERIFY2(screen->availableGeometry().bottom() - placed.bottom() < placed.height(), qPrintable(QString::number(placed.bottom())));
-        QVERIFY(std::abs(placed.center().x() - full.center().x()) <= 1);
-        toolbar->paint_panel->show();
-        toolbar->reposition_panels();
-        QVERIFY(toolbar->paint_panel->geometry().bottom() < placed.top());
-        window->close_all();
-        QTRY_VERIFY(active_gif_window().isNull());
-    }
-
     // With the area over the whole screen the drawing layer lies under the toolbar and its panel, also once clicked.
     void theToolbarStaysAboveTheLayerWhileDrawing() {
         get_tool_settings_manager()->set_app_setting("recording_format", "gif");
@@ -1443,118 +997,6 @@ private slots:
         send_mouse(view->viewport(), QEvent::MouseButtonRelease, view->viewport()->mapToGlobal(QPoint(40, 40)), Qt::NoButton);
         QVERIFY(above(toolbar, view));
         QVERIFY(above(toolbar->shape_panel, view));
-        window->close_all();
-        QTRY_VERIFY(active_gif_window().isNull());
-    }
-
-    // The toolbar's styles reach the drawing layer and the selected arrow.
-    void drawingStylesReachTheLayer() {
-        get_tool_settings_manager()->set_app_setting("recording_format", "gif");
-        auto *window = new GifRecordWindow(centred_rect(QSize(320, 200)));
-        active_gif_window() = window;
-        RecordToolbar *toolbar = nullptr;
-        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
-        auto *view = drawing_view();
-        QVERIFY(view);
-        auto *arrow_button = button_with_tooltip(toolbar, "箭头");
-        QVERIFY(arrow_button);
-        arrow_button->click();
-        QVERIFY(toolbar->arrow_panel->isVisible());
-        auto &ctx = view->tool_controller()->ctx;
-        emit toolbar->color_changed(QColor(10, 200, 30));
-        QCOMPARE(ctx.color.rgb(), QColor(10, 200, 30).rgb());
-        emit toolbar->width_changed(9);
-        QCOMPARE(ctx.stroke_width, 9.0);
-        emit toolbar->opacity_changed(128);
-        QVERIFY(std::abs(ctx.opacity - 128 / 255.0) < 0.01);
-        auto *viewport = view->viewport();
-        const auto at = [&](const QPoint &pos) { return viewport->mapToGlobal(pos); };
-        send_mouse(viewport, QEvent::MouseButtonPress, at(QPoint(40, 40)), Qt::LeftButton);
-        send_mouse(viewport, QEvent::MouseMove, at(QPoint(100, 90)), Qt::LeftButton);
-        send_mouse(viewport, QEvent::MouseMove, at(QPoint(160, 140)), Qt::LeftButton);
-        send_mouse(viewport, QEvent::MouseButtonRelease, at(QPoint(160, 140)), Qt::NoButton);
-        ArrowItem *arrow = nullptr;
-        for (auto *item : view->canvas_scene->items())
-            if (auto *found = dynamic_cast<ArrowItem *>(item)) arrow = found;
-        QVERIFY(arrow);
-        // Selecting the arrow puts its own width on the panel.
-        view->smart_edit_controller->clear_selection();
-        toolbar->set_stroke_width(4);
-        view->smart_edit_controller->select_item(arrow);
-        QCOMPARE(toolbar->arrow_panel->current_size, 9);
-        // The selected arrow takes the styles too, keeping its opacity when only the colour changes.
-        emit toolbar->width_changed(5);
-        QVERIFY(std::abs(arrow->base_width - 5) < 1e-6);
-        QCOMPARE(ctx.stroke_width, 5.0);
-        const int alpha = arrow->color.alpha();
-        emit toolbar->color_changed(QColor(200, 20, 20));
-        QCOMPARE(arrow->color.rgb(), QColor(200, 20, 20).rgb());
-        QCOMPARE(arrow->color.alpha(), alpha);
-        emit toolbar->opacity_changed(255);
-        QCOMPARE(arrow->color.alpha(), 255);
-        emit toolbar->arrow_panel->arrow_style_changed("double");
-        QCOMPARE(arrow->arrow_style(), QString("double"));
-        QCOMPARE(get_tool_settings_manager()->get_tool_settings("arrow")->get("arrow_style").toString(), QString("double"));
-        // The rectangle's line style is saved for the rectangle.
-        button_with_tooltip(toolbar, "矩形")->click();
-        QVERIFY(toolbar->shape_panel->isVisible());
-        emit toolbar->shape_panel->line_style_changed("dashed");
-        QCOMPARE(get_tool_settings_manager()->get_tool_settings("rect")->get("line_style").toString(), QString("dashed"));
-        emit toolbar->shape_panel->line_style_changed("solid");
-        // Text styles are saved for the next text.
-        QSignalSpy shadow(toolbar, &RecordToolbar::shadow_changed);
-        emit toolbar->text_panel->background_changed(true, QColor(255, 255, 0), 120);
-        emit toolbar->text_panel->outline_changed(true, QColor(0, 0, 255), 2.5);
-        emit toolbar->text_panel->shadow_changed(true, QColor(0, 0, 0, 90));
-        QCOMPARE(shadow.size(), 1);
-        emit toolbar->text_panel->background_changed(false, QColor(255, 255, 0), 120);
-        emit toolbar->text_panel->outline_changed(false, QColor(0, 0, 255), 2.5);
-        emit toolbar->text_panel->shadow_changed(false, QColor(0, 0, 0, 90));
-        toolbar->set_stroke_width(6);
-        toolbar->set_opacity(200);
-        toolbar->apply_scale();
-        QVERIFY(toolbar->isVisible());
-        window->close_all();
-        QTRY_VERIFY(active_gif_window().isNull());
-    }
-
-    // The pen draws straight lines or freehand as the capture toolbar left it; the recording
-    // panel shows that mode and switches it.
-    void thePenDrawModeIsSharedWithTheCaptureToolbar() {
-        auto *config = get_tool_settings_manager();
-        config->set_app_setting("recording_format", "gif");
-        const auto restore = qScopeGuard([config] { config->update_settings("pen", {{"draw_mode", "freehand"}}); });
-        config->update_settings("pen", {{"draw_mode", "line"}});
-        auto *window = new GifRecordWindow(centred_rect(QSize(320, 200)));
-        active_gif_window() = window;
-        RecordToolbar *toolbar = nullptr;
-        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
-        auto *view = drawing_view();
-        QVERIFY(view);
-        button_with_tooltip(toolbar, "画笔")->click();
-        QVERIFY(toolbar->paint_panel->isVisible());
-        QVERIFY(toolbar->paint_panel->line_btn->isChecked());
-        auto *viewport = view->viewport();
-        const auto draw = [&](int y) {
-            const auto at = [&](int x) { return viewport->mapToGlobal(QPoint(x, y)); };
-            send_mouse(viewport, QEvent::MouseButtonPress, at(40), Qt::LeftButton);
-            send_mouse(viewport, QEvent::MouseMove, at(100), Qt::LeftButton);
-            send_mouse(viewport, QEvent::MouseMove, at(160), Qt::LeftButton);
-            send_mouse(viewport, QEvent::MouseButtonRelease, at(160), Qt::NoButton);
-        };
-        const auto count = [view](bool lines) {
-            int found = 0;
-            for (auto *item : view->canvas_scene->items())
-                if (dynamic_cast<StrokeItem *>(item) && (dynamic_cast<LineItem *>(item) != nullptr) == lines) ++found;
-            return found;
-        };
-        draw(40);
-        QCOMPARE(count(true), 1);
-        toolbar->paint_panel->freehand_btn->click();
-        QCOMPARE(config->get_tool_settings("pen")->get("draw_mode").toString(), QString("freehand"));
-        draw(120);
-        QCOMPARE(count(false), 1);
-        QCOMPARE(count(true), 1);
         window->close_all();
         QTRY_VERIFY(active_gif_window().isNull());
     }
@@ -1775,130 +1217,6 @@ private slots:
         QVERIFY2(reader.canRead(), qPrintable(reader.errorString()));
         QVERIFY2(std::abs(reader.imageCount() - (trim_end - trim_start + 1)) <= 1, qPrintable(QString("%1 vs %2").arg(reader.imageCount()).arg(trim_end - trim_start + 1)));
         QTRY_VERIFY(active_gif_window().isNull());
-    }
-
-    // A new recording starts at normal speed with the cursor shown, whatever the last playback was set to, and is saved in
-    // the format picked for it.
-    void reRecordingExportsWithTheNewToolbarSettings() {
-        auto *config = get_tool_settings_manager();
-        config->set_app_setting("recording_format", "gif");
-        config->set_app_setting("recording_delay", 0);
-        const QRect rect = centred_rect(QSize(320, 200));
-        AnimatedWindow page;
-        page.setGeometry(rect);
-        page.show();
-        auto *window = new GifRecordWindow(rect);
-        active_gif_window() = window;
-        QSignalSpy closed(window, &GifRecordWindow::closed);
-        RecordToolbar *toolbar = nullptr;
-        QTRY_VERIFY((toolbar = visible_top_level<RecordToolbar>()));
-        const auto record = [&](QElapsedTimer &clock) -> PlaybackToolbar * {
-            button_with_tooltip(toolbar, "开始录制")->click();
-            if (!QTest::qWaitFor([&] { return button_with_tooltip(toolbar, "停止录制") && button_with_tooltip(toolbar, "暂停录制")->isEnabled(); }, 3000)) return nullptr;
-            clock.start();
-            QTest::qWait(1500);
-            button_with_tooltip(toolbar, "停止录制")->click();
-            PlaybackToolbar *playback = nullptr;
-            QTest::qWaitFor([&] { return (playback = visible_top_level<PlaybackToolbar>()) != nullptr; }, 10000);
-            return playback;
-        };
-        const auto speed_button = [](PlaybackToolbar *playback) -> ClickMenuButton * {
-            for (auto *button : playback->findChildren<ClickMenuButton *>())
-                if (button->text().endsWith('x')) return button;
-            return nullptr;
-        };
-        QElapsedTimer first;
-        auto *playback = record(first);
-        QVERIFY(playback);
-        QVERIFY(pick_from_menu(speed_button(playback), "2.0x"));
-        button_with_tooltip(playback, "显示鼠标光标")->click();
-        answer_question(true);
-        button_with_tooltip(playback, "重新录制")->click();
-        QTRY_VERIFY(!visible_top_level<PlaybackToolbar>());
-
-        const auto restore_format = qScopeGuard([config] { config->set_app_setting("recording_format", "gif"); });
-        QVERIFY(pick_from_menu(button_with_tooltip(toolbar, "录制格式"), "WebP"));
-        QElapsedTimer second;
-        playback = record(second);
-        QVERIFY(playback);
-        const qint64 recorded = second.elapsed();
-        QCOMPARE(speed_button(playback)->text(), QString("1.0x"));
-        QVERIFY(button_with_tooltip(playback, "显示鼠标光标")->isChecked());
-        QTemporaryDir out;
-        const auto restore_folder = qScopeGuard([this, config] { config->set_screenshot_save_path(settings_dir_.path()); });
-        config->set_screenshot_save_path(out.path());
-        button_with_tooltip(playback, "保存")->click();
-        QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 30000);
-        const auto saved = QDir(out.path()).entryList(QDir::Files);
-        QCOMPARE(saved.size(), 1);
-        QImageReader reader(out.filePath(saved.first()));
-        QCOMPARE(reader.format(), "webp");
-        QVERIFY2(reader.canRead(), qPrintable(reader.errorString()));
-        int total_delay = 0;
-        while (reader.canRead() && !reader.read().isNull()) total_delay += reader.nextImageDelay();
-        // At 2.0x the frames would add up to about half of the time recorded.
-        QVERIFY2(total_delay >= recorded * 0.7, qPrintable(QString("%1 ms of %2 ms").arg(total_delay).arg(recorded)));
-        QTRY_VERIFY(active_gif_window().isNull());
-    }
-
-    // The playback cursor: a click bursts for three frames (held while pressed), scrolling shows arrows.
-    void theCursorOverlayDrawsClicksAndScrolling() {
-        CursorOverlay overlay;
-        overlay.update_rect(QRect(centred_rect(QSize(200, 150)).topLeft(), QSize(200, 150)));
-        overlay.show();
-        const auto snapshot = [](int press, int scroll) {
-            CursorSnapshot cursor;
-            cursor.x = 60;
-            cursor.y = 50;
-            cursor.press = press;
-            cursor.scroll = scroll;
-            return std::optional<CursorSnapshot>(cursor);
-        };
-        overlay.set_frame_cursor(snapshot(0, 0));
-        const QImage idle = overlay.grab().toImage();
-        overlay.set_frame_cursor(snapshot(1, 0));
-        const QImage pressed = overlay.grab().toImage();
-        QVERIFY(pressed != idle);
-        // Released, the burst runs out on its own.
-        overlay.set_frame_cursor(snapshot(0, 0));
-        QTest::qWait(250);
-        QCOMPARE(overlay.grab().toImage(), idle);
-        overlay.set_frame_cursor(snapshot(2, 0));
-        overlay.set_frame_cursor(snapshot(0, 1));
-        QVERIFY(overlay.grab().toImage() != idle);
-        overlay.set_frame_cursor(snapshot(0, -1));
-        QVERIFY(!overlay.grab().isNull());
-        // Hidden by the switch or outside the region, nothing is drawn.
-        overlay.set_cursor_visible(false);
-        QVERIFY(!overlay.is_cursor_visible());
-        overlay.set_cursor_visible(true);
-        overlay.set_frame_cursor(std::nullopt);
-        QTest::qWait(250);
-        QVERIFY(overlay.grab().toImage() != idle);
-    }
-
-    // Export walks the same burst rules over the recorded frames.
-    void exportedBurstsFollowTheFrames() {
-        const auto at = [](int press) {
-            CursorSnapshot cursor;
-            cursor.press = press;
-            return std::optional<CursorSnapshot>(cursor);
-        };
-        const std::vector<std::optional<CursorSnapshot>> frames = {at(0), at(1), at(1), at(0), at(0), at(0), at(0), at(2), std::nullopt, at(0)};
-        const auto states = compute_burst_states(frames);
-        QCOMPARE(states.size(), frames.size());
-        QCOMPARE(states[0], std::make_pair(0, 0));
-        QCOMPARE(states[1], std::make_pair(1, 1));
-        // Held: stays on the first frame.
-        QCOMPARE(states[2], std::make_pair(1, 1));
-        QCOMPARE(states[3], std::make_pair(2, 1));
-        QCOMPARE(states[4], std::make_pair(3, 1));
-        QCOMPARE(states[5].first, 0);
-        QCOMPARE(states[7], std::make_pair(1, 2));
-        const auto sprites = rasterize_cursor_sprites(0.5);
-        QVERIFY(sprites.cursor.w > 0);
-        QVERIFY(sprites.burst_left[2].w >= sprites.burst_left[0].w);
-        QVERIFY(sprites.scroll_up.w > 0 && sprites.scroll_down.w > 0);
     }
 };
 

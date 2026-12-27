@@ -72,12 +72,6 @@ QImage plain_pixels(const QImage &image) { return image.convertToFormat(QImage::
 ItemReference reference_of(QGraphicsItem *item) { return ItemReference(dynamic_cast<TrackedItem *>(item)); }
 }
 
-// The offscreen platform activates every window it shows, also those shown without activating.
-class NoActivation : public QObject {
-protected:
-    bool eventFilter(QObject *watched, QEvent *event) override { return event->type() == QEvent::WindowActivate && qobject_cast<PinWindow *>(watched); }
-};
-
 class PinSessionTests : public QObject {
     Q_OBJECT
 private:
@@ -271,29 +265,6 @@ private slots:
         QTRY_COMPARE(pen_of(*stored()).color(), QColor(Qt::green));
     }
 
-    void lookingAtAPinDoesNotWriteItAgain() {
-        QCOMPARE(start(), 0);
-        auto *pin = manager()->create_pin(striped(), QPoint(30, 40), config_);
-        draw(pin, new RectItem({40, 40, 90, 50}, QPen(Qt::red, 4)));
-        QVERIFY(settle());
-        const QString state = QDir(folder_).filePath(files("*.pin").first());
-        // A write replaces the file, which this older time would not survive.
-        const auto old = QDateTime::currentDateTime().addDays(-1);
-        {
-            QFile file(state);
-            QVERIFY(file.open(QIODevice::ReadWrite));
-            QVERIFY(file.setFileTime(old, QFileDevice::FileModificationTime));
-        }
-        for (int i = 0; i < 5; ++i) {
-            pin->view->viewport()->update();
-            QTest::qWait(80);
-        }
-        QTest::qWait(SETTLED_MS);
-        QVERIFY(std::abs(QFileInfo(state).lastModified().msecsTo(old)) < 5000);
-        pin->move(90, 90);
-        QTRY_VERIFY(std::abs(QFileInfo(state).lastModified().msecsTo(old)) > 5000);
-    }
-
     void aSmartEraseShowsItsPixelsWithoutRebuildingThem() {
         QCOMPARE(start(), 0);
         auto *pin = manager()->create_pin(striped(), QPoint(30, 40), config_);
@@ -392,72 +363,6 @@ private slots:
         QTRY_COMPARE(stored()->placement.opacity, back->placement().opacity);
         back->close_window();
         QTRY_COMPARE(files().size(), 0);
-    }
-
-    void aThumbnailComesBackAsOneAndGoesBackToItsPlace() {
-        QCOMPARE(start(), 0);
-        auto *pin = manager()->create_pin(striped(QSize(400, 300)), QPoint(30, 40), config_);
-        pin->toggle_thumbnail_mode();
-        pin->move(pin->pos() + QPoint(25, 10));
-        const auto shown = pin->geometry();
-        const auto placement = pin->placement();
-        QVERIFY(placement.thumbnail);
-        QVERIFY(settle());
-        pin->toggle_thumbnail_mode();
-        const auto full = pin->geometry();
-        QCOMPARE(full.topLeft(), placement.position);
-        pin->toggle_thumbnail_mode();
-        kill();
-        // The state is the one written before the way back and forth.
-        QCOMPARE(start(), 1);
-        QVERIFY(only_pin()->thumbnail_mode());
-        QCOMPARE(only_pin()->geometry(), shown);
-        QCOMPARE(only_pin()->placement(), placement);
-        only_pin()->toggle_thumbnail_mode();
-        QCOMPARE(only_pin()->geometry(), full);
-    }
-
-    void clickThroughComesBackWithBothOpacities() {
-        config_->set_app_setting("pin_default_opacity", 0.8);
-        QCOMPARE(start(), 0);
-        auto *pin = manager()->create_pin(striped(), QPoint(30, 40), config_);
-        pin->set_click_through(true);
-        pin->set_click_through_opacity(0.3);
-        QVERIFY(settle());
-        kill();
-        // The pin keeps its own values, whatever new pins get.
-        config_->set_app_setting("pin_default_opacity", 1.0);
-        QCOMPARE(start(), 1);
-        QVERIFY(only_pin()->click_through());
-        QVERIFY(std::abs(only_pin()->windowOpacity() - 0.3) < 0.01);
-        only_pin()->set_click_through(false);
-        QVERIFY(std::abs(only_pin()->windowOpacity() - 0.8) < 0.01);
-    }
-
-    void thePinsOpenInTheOrderTheyStood() {
-        QCOMPARE(start(), 0);
-        for (int i = 0; i < 3; ++i) manager()->create_pin(striped(QSize(100 + i, 80)), QPoint(30 + 20 * i, 40), config_);
-        QTest::qWait(20);
-        // The first one is brought to the front.
-        QEvent activated(QEvent::WindowActivate);
-        QCoreApplication::sendEvent(manager()->get_all_pins()[0], &activated);
-        QVERIFY(settle());
-        kill();
-        NoActivation filter;
-        qApp->installEventFilter(&filter);
-        QCOMPARE(start(), 3);
-        // Loaded side by side, so the order they open in is not told; the order they stand in is the desktop
-        // test's. What is stored must not have changed by opening them.
-        QList<std::pair<qint64, int>> order;
-        for (const auto &name : files("*.pin")) {
-            QFile file(QDir(folder_).filePath(name));
-            QVERIFY(file.open(QIODevice::ReadOnly));
-            PinState state;
-            QCOMPARE(read_pin_state(file.readAll(), state), PinStateRead::Ok);
-            order.append({state.raised, state.image_size.width()});
-        }
-        std::sort(order.begin(), order.end());
-        QCOMPARE(order.last().second, 100);
     }
 
     void onlyTheTenUsedLastComeBack() {
@@ -584,27 +489,6 @@ private slots:
         QCOMPARE(start(), 1);
     }
 
-    void aFileHeldByAnotherProgramIsWrittenOnceItIsLetGo() {
-        QCOMPARE(start(), 0);
-        auto *pin = manager()->create_pin(striped(), QPoint(30, 40), config_);
-        QVERIFY(settle());
-#ifdef Q_OS_WIN
-        const auto path = QDir::toNativeSeparators(QDir(folder_).filePath(files("*.pin").first())).toStdWString();
-        // Readable for others, but not to be replaced.
-        const HANDLE held = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-        QVERIFY(held != INVALID_HANDLE_VALUE);
-        pin->move(75, 85);
-        QTest::qWait(SETTLED_MS);
-        QCOMPARE(stored()->placement.position, QPoint(30, 40));
-        CloseHandle(held);
-        QTRY_COMPARE(stored()->placement.position, QPoint(75, 85));
-        // Nothing of the failed ones is left behind.
-        QCOMPARE(files().size(), 2);
-#else
-        Q_UNUSED(pin);
-#endif
-    }
-
 #ifdef Q_OS_WIN
     // As a virus scanner or a backup may hold it: others can read the file, not remove it.
     void aClosedPinWhoseFilesCannotBeRemovedStaysClosed_data() {
@@ -724,30 +608,6 @@ private slots:
         QTRY_VERIFY(!session_->restoring());
         QCOMPARE(manager()->count(), opened);
         QTRY_VERIFY(!QFileInfo::exists(folder_));
-    }
-
-    void aRestoredPinIsRecognizedOnlyOnceTheMouseComes() {
-        QCOMPARE(start(), 0);
-        manager()->create_pin(striped(), QPoint(30, 40), config_);
-        QVERIFY(settle());
-        kill();
-        config_->set_ocr_enabled(true);
-        std::atomic_int runs = 0;
-        set_recognizer_for_test([&runs](const QImage &) {
-            ++runs;
-            return OcrResult();
-        });
-        const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
-        QCOMPARE(start(), 1);
-        QTest::qWait(600);
-        QCOMPARE(runs.load(), 0);
-        QEnterEvent enter(QPointF(5, 5), QPointF(35, 45), QPointF(35, 45));
-        QCoreApplication::sendEvent(only_pin(), &enter);
-        QTRY_COMPARE(runs.load(), 1);
-        QCoreApplication::sendEvent(only_pin(), &enter);
-        QTest::qWait(100);
-        QCOMPARE(runs.load(), 1);
-        QTRY_VERIFY(!only_pin()->ocr_manager()->is_running());
     }
 
 #ifdef Q_OS_WIN

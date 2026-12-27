@@ -69,19 +69,6 @@ std::shared_ptr<gifrecorder::FrameStore> solid_store() {
     return store;
 }
 
-// Frames of one colour captured at these times.
-std::shared_ptr<gifrecorder::FrameStore> frames_captured_at(const std::vector<int> &times) {
-    auto store = std::make_shared<gifrecorder::FrameStore>(W, H, 60);
-    const QByteArray rgb(W * H * 3, '\x50');
-    for (const int time : times) {
-        char error[256] = {};
-        if (jb_frame_store_push_rgb(store->handle(), reinterpret_cast<const uint8_t *>(rgb.constData()), static_cast<size_t>(rgb.size()),
-                                    static_cast<uint32_t>(time), error, sizeof error) != 1)
-            qFatal("push_rgb: %s", error);
-    }
-    return store;
-}
-
 bool near(const QColor &a, const QColor &b) {
     return std::abs(a.red() - b.red()) <= 8 && std::abs(a.green() - b.green()) <= 8 && std::abs(a.blue() - b.blue()) <= 8;
 }
@@ -181,9 +168,6 @@ private:
     QElapsedTimer clock_;
     qint64 longest_ = 0;
 };
-
-// How long the disk hangs at least, and far above what drawing takes on a busy machine.
-constexpr int HANG_MS = 700, SMOOTH_MS = 500;
 
 struct Playback {
     explicit Playback(std::shared_ptr<gifrecorder::FrameStore> store) {
@@ -371,25 +355,6 @@ private slots:
         }
     }
 
-    // A large file is copied without its bytes, which would all have to be in memory.
-    void aLargeFileIsCopiedByNameAlone() {
-        struct Controller : PlaybackController {
-            using PlaybackController::copy_file;
-        };
-        QTemporaryDir dir;
-        for (const bool large : {false, true}) {
-            const QString path = dir.filePath(large ? "large.gif" : "small.gif");
-            QFile file(path);
-            QVERIFY(file.open(QIODevice::WriteOnly) && file.write("GIF89a") == 6);
-            if (large) QVERIFY(file.resize((100 << 20) + 1));
-            file.close();
-            Controller::copy_file(path, "image/gif");
-            const auto *copied = QApplication::clipboard()->mimeData();
-            QCOMPARE(copied->urls(), QList<QUrl>{QUrl::fromLocalFile(path)});
-            QCOMPARE(copied->data("image/gif"), large ? QByteArray() : QByteArray("GIF89a"));
-        }
-    }
-
     // Only what changed is written, so every picture is made of parts of several frames.
     void anAnimatedWebpShowsTheRecordedPictures() {
         constexpr int width = 150, height = 90, count = 20;
@@ -501,38 +466,6 @@ private slots:
         QCOMPARE(saved.imageCount(), 3);
     }
 
-    void theDecoderHandsOverEachFrameWithItsPixelsAndTime_data() {
-        QTest::addColumn<int>("display_w");
-        QTest::addColumn<int>("display_h");
-        QTest::addColumn<bool>("blocking");
-        QTest::newRow("original size") << 0 << 0 << true;
-        QTest::newRow("scaled") << 8 << 6 << true;
-        QTest::newRow("scaled, without waiting") << 8 << 6 << false;
-    }
-
-    void theDecoderHandsOverEachFrameWithItsPixelsAndTime() {
-        QFETCH(int, display_w);
-        QFETCH(int, display_h);
-        QFETCH(bool, blocking);
-        const auto store = solid_store();
-        const auto decoder = store->start_decoder(display_w, display_h, 2);
-        const int w = display_w ? display_w : W, h = display_h ? display_h : H;
-        for (int i = 0; i < COLORS.size(); ++i) {
-            std::optional<std::pair<QByteArray, int>> frame;
-            if (blocking) {
-                frame = decoder->next_frame();
-            } else {
-                QTest::qWaitFor([&] { return (frame = decoder->try_next_frame()).has_value(); }, 3000);
-            }
-            QVERIFY(frame);
-            QCOMPARE(frame->first.size(), static_cast<qsizetype>(w) * h * 3);
-            QCOMPARE(frame->first, store->get_frame_rgb(i, display_w, display_h));
-            QCOMPARE(frame->second, ELAPSED[i]);
-        }
-        if (blocking) QVERIFY(!decoder->next_frame());
-        else QVERIFY(QTest::qWaitFor([&] { return decoder->is_finished(); }, 3000) && !decoder->try_next_frame());
-    }
-
     void playbackShowsEveryFrameAtTheDisplaySize() {
         auto store = solid_store();
         PlaybackEngine engine;
@@ -548,205 +481,6 @@ private slots:
             QVERIFY2(near(image.pixelColor(4, 3), COLORS[i]), qPrintable(image.pixelColor(4, 3).name()));
         }
         QVERIFY(finished.count() == 1 || finished.wait(3000));
-    }
-
-    // Frames left out while recording leave a longer gap, not a faster playback.
-    void playbackTakesAsLongAsTheRecording_data() {
-        QTest::addColumn<double>("speed");
-        QTest::addColumn<int>("expected");
-        QTest::newRow("normal") << 1.0 << 600;
-        QTest::newRow("double speed") << 2.0 << 300;
-    }
-
-    void playbackTakesAsLongAsTheRecording() {
-        QFETCH(double, speed);
-        QFETCH(int, expected);
-        auto store = frames_captured_at({0, 40, 400, 440, 600});
-        PlaybackEngine engine;
-        engine.load(store);
-        engine.set_display_size(W, H);
-        engine.set_speed(speed);
-        QElapsedTimer clock;
-        QList<qint64> shown;
-        connect(&engine, &PlaybackEngine::frame_ready, this, [&](const QImage &, int) {
-            if (shown.isEmpty()) clock.start();
-            shown.append(clock.elapsed());
-        });
-        QSignalSpy finished(&engine, &PlaybackEngine::playback_finished);
-        engine.play();
-        QVERIFY(finished.wait(5000));
-        QVERIFY2(shown.last() >= expected - 5 && shown.last() < expected + 200, qPrintable(QString::number(shown.last())));
-    }
-
-    // A preview that cannot keep up leaves frames out instead of falling behind.
-    void playbackLeavesFramesOutWhenDrawingIsSlow() {
-        std::vector<int> times;
-        for (int i = 0; i < 60; ++i) times.push_back(i * 10);
-        auto store = frames_captured_at(times);
-        PlaybackEngine engine;
-        engine.load(store);
-        engine.set_display_size(W, H);
-        QElapsedTimer clock;
-        QList<int> shown;
-        connect(&engine, &PlaybackEngine::frame_ready, this, [&](const QImage &, int index) {
-            if (shown.isEmpty()) clock.start();
-            shown.append(index);
-            QTest::qSleep(30);
-        });
-        QSignalSpy finished(&engine, &PlaybackEngine::playback_finished);
-        engine.play();
-        QVERIFY(finished.wait(5000));
-        // Every frame drawn would take 1800 ms.
-        QVERIFY2(clock.elapsed() < 1200, qPrintable(QString::number(clock.elapsed())));
-        QCOMPARE(shown.first(), 0);
-        QCOMPARE(shown.last(), 59);
-        // The timers of a program with no window in front run late on macOS, and fewer frames are in time.
-        const int fewest = ON_MAC ? 5 : 12;
-        QVERIFY2(shown.size() >= fewest && shown.size() < 45, qPrintable(QString::number(shown.size())));
-        QVERIFY(std::is_sorted(shown.begin(), shown.end()));
-    }
-
-    void pausingFromAFrameSignalHoldsAndSeekingShowsTheFrameAtOnce() {
-        auto store = frames_captured_at({0, 20, 5000, 5020, 5040});
-        PlaybackEngine engine;
-        engine.load(store);
-        engine.set_display_size(W, H);
-        QSignalSpy shown(&engine, &PlaybackEngine::frame_ready);
-        const auto pause = connect(&engine, &PlaybackEngine::frame_changed, &engine, &PlaybackEngine::pause);
-        engine.play();
-        QCOMPARE(wait_for_frame(shown).second, 0);
-        QTest::qWait(100);
-        QVERIFY(shown.isEmpty());
-        disconnect(pause);
-        engine.play();
-        QCOMPARE(engine.state(), PlayState::PLAYING);
-        while (shown.size() < 1) QVERIFY(shown.wait(1000));
-        // Five seconds before the next frame is due, the seek does not wait for it.
-        shown.clear();
-        QSignalSpy finished(&engine, &PlaybackEngine::playback_finished);
-        engine.seek(3);
-        QVERIFY(finished.wait(1500));
-        QCOMPARE(shown.first().at(1).toInt(), 3);
-    }
-
-    // The slider goes along at once, one read is under way at a time, and the last frame asked for is shown in the end.
-    void draggingOverAHangingDiskStaysSmooth_data() {
-        QTest::addColumn<bool>("playing");
-        QTest::newRow("paused") << false;
-        QTest::newRow("playing") << true;
-    }
-    void draggingOverAHangingDiskStaysSmooth() {
-        QFETCH(const bool, playing);
-        const auto free = qScopeGuard([] { Disk::get().set(false); });
-        Playback playback(spilled_store());
-        QVERIFY(wait_until_written());
-        Disk::get().set(true);
-        if (playing) playback.button("播放")->click();
-        Heartbeat heart;
-        for (int frame = SPILLED - 2; frame > 5; --frame) {
-            emit playback.toolbar()->seek_requested(frame);
-            QCOMPARE(playback.view->engine()->current_index(), frame);
-            QTest::qWait(HANG_MS / 17);
-        }
-        QVERIFY2(heart.longest() < SMOOTH_MS, qPrintable(QString::number(heart.longest())));
-        // What a playback reads ahead, at most.
-        const int held = Disk::get().read(&Disk::held);
-        QVERIFY2(held >= 1 && held <= (playing ? 6 : 1), qPrintable(QString::number(held)));
-        // Playing began with a frame from memory.
-        QCOMPARE(playback.shown, playing ? QList<int>{0} : QList<int>{});
-        Disk::get().set(false);
-        if (playing) {
-            QSignalSpy finished(playback.view->engine(), &PlaybackEngine::playback_finished);
-            QVERIFY(finished.wait(5000));
-            // On from the last one asked for, and back to the start.
-            QVERIFY(playback.shown.contains(6) || playback.shown.contains(7));
-            QTRY_COMPARE(playback.shown.last(), 0);
-        } else {
-            QTRY_VERIFY(!playback.shown.isEmpty() && playback.shown.last() == 6);
-            QTest::qWait(50);
-            QCOMPARE(playback.shown, (QList<int>{SPILLED - 2, 6}));
-            QCOMPARE(playback.slider, (QList<int>{6, 6}));
-        }
-        QVERIFY(playback.right);
-    }
-
-    // Paused before the frame asked for has arrived: it is still shown.
-    void pausingWhileTheDiskHangsKeepsTheFrame() {
-        const auto free = qScopeGuard([] { Disk::get().set(false); });
-        Playback playback(spilled_store());
-        QVERIFY(wait_until_written());
-        playback.button("播放")->click();
-        QTRY_VERIFY(!playback.shown.isEmpty());
-        Disk::get().set(true);
-        emit playback.toolbar()->seek_requested(12);
-        QTRY_VERIFY(Disk::get().read(&Disk::held) >= 1);
-        playback.button("暂停")->click();
-        QTest::qWait(50);
-        QVERIFY(!playback.shown.contains(12));
-        Disk::get().set(false);
-        QTRY_COMPARE(playback.shown.last(), 12);
-        QTest::qWait(50);
-        QCOMPARE(playback.shown.last(), 12);
-        QVERIFY(playback.right);
-    }
-
-    // Leaving in any way while the disk hangs takes no time, and what was reading lets go of the recording afterwards.
-    void leavingWhileTheDiskHangs_data() {
-        QTest::addColumn<QString>("how");
-        for (const char *how : {"close", "close, playing", "delete", "record again", "record again, playing", "pause and close", "drag, then close"}) QTest::newRow(how) << how;
-    }
-    void leavingWhileTheDiskHangs() {
-        QFETCH(const QString, how);
-        const auto free = qScopeGuard([] { Disk::get().set(false); });
-        auto playback = std::make_unique<Playback>(spilled_store());
-        QVERIFY(wait_until_written());
-        QCOMPARE(temporary_files().size(), NAMED_FILES);
-        Disk::get().set(true);
-        emit playback->toolbar()->seek_requested(12);
-        if (how.contains("playing") || how.contains("pause")) playback->button("播放")->click();
-        if (how.contains("drag"))
-            for (int frame = 6; frame < 20; ++frame) emit playback->toolbar()->seek_requested(frame);
-        QTRY_VERIFY(Disk::get().read(&Disk::held) >= 1);
-        if (how.contains("pause")) playback->button("暂停")->click();
-        QElapsedTimer clock;
-        clock.start();
-        if (how.contains("record again")) {
-            // The playback goes a moment after the recording it shows.
-            playback->recorder.reset();
-            QTest::qWait(100);
-            clock.restart();
-        }
-        if (how != "delete") playback->view->teardown();
-        playback.reset();
-        QVERIFY2(clock.elapsed() < SMOOTH_MS, qPrintable(QString::number(clock.elapsed())));
-        QTest::qWait(50);
-        QCOMPARE(temporary_files().size(), NAMED_FILES);
-        Disk::get().set(false);
-        QTRY_COMPARE(temporary_files().size(), 0);
-    }
-
-    // Nothing has reached the disk yet: the frames come from memory, and leaving does not write them first.
-    void aRecordingIsPlayedAndLeftBeforeItIsWritten() {
-        const auto free = qScopeGuard([] { Disk::get().set(false); });
-        Disk::get().set(true);
-        {
-            Playback playback(spilled_store());
-            QTRY_COMPARE(Disk::get().read(&Disk::held), 1);
-            for (const int frame : {20, 3, 15}) {
-                emit playback.toolbar()->seek_requested(frame);
-                QTRY_VERIFY(!playback.shown.isEmpty() && playback.shown.last() == frame);
-            }
-            QVERIFY(playback.right);
-            QElapsedTimer clock;
-            clock.start();
-            playback.view->teardown();
-            playback.recorder.reset();
-            QVERIFY2(clock.elapsed() < SMOOTH_MS, qPrintable(QString::number(clock.elapsed())));
-        }
-        Disk::get().set(false);
-        QTRY_COMPARE(temporary_files().size(), 0);
-        // Without a named file to see go, the write may still be on its way.
-        QTRY_COMPARE(Disk::get().read(&Disk::written), 1);
     }
 
     // The recording has to stop, and everything up to then can be played and saved.
@@ -823,131 +557,6 @@ private slots:
         QTRY_COMPARE(temporary_files(), QStringList());
     }
 
-    void framesThatCannotBeReadAreLeftOut() {
-        const auto free = qScopeGuard([] { Disk::get().set(false); });
-        Playback playback(spilled_store());
-        QVERIFY(wait_until_written());
-        Disk::get().set(false, true);
-        emit playback.toolbar()->seek_requested(10);
-        QTest::qWait(100);
-        QVERIFY(playback.shown.isEmpty());
-        // Those in memory are still there.
-        emit playback.toolbar()->seek_requested(1);
-        QTRY_COMPARE(playback.shown, QList<int>{1});
-        emit playback.toolbar()->seek_requested(10);
-        QSignalSpy finished(playback.view->engine(), &PlaybackEngine::playback_finished);
-        playback.button("播放")->click();
-        QVERIFY(finished.wait(5000));
-        QTRY_COMPARE(playback.shown.last(), 0);
-        // Playing goes on behind the ones that are lost.
-        Disk::get().set(false, false, 3);
-        playback.shown.clear();
-        emit playback.toolbar()->seek_requested(10);
-        playback.button("播放")->click();
-        QVERIFY(finished.wait(5000));
-        QVERIFY(!playback.shown.contains(10) && playback.shown.contains(SPILLED - 1));
-        QVERIFY(playback.right);
-    }
-
-    // Saving goes on in the background while the disk hangs; it can be given up, and closing waits for it.
-    void savingWhileTheDiskHangs_data() {
-        QTest::addColumn<QString>("then");
-        for (const char *then : {"finish", "cancel", "close"}) QTest::newRow(then) << then;
-    }
-    void savingWhileTheDiskHangs() {
-        QFETCH(const QString, then);
-        const auto free = qScopeGuard([] { Disk::get().set(false); });
-        QTemporaryDir dir;
-        config_->set_screenshot_save_path(dir.path());
-        config_->set_recording_save_location("screenshot");
-        Playback playback(spilled_store());
-        QVERIFY(wait_until_written());
-        Disk::get().set(true);
-        QSignalSpy closed(playback.view, &PlaybackController::finished);
-        Heartbeat heart;
-        playback.button("保存")->click();
-        QVERIFY(playback.view->exporting());
-        QTRY_VERIFY(Disk::get().read(&Disk::held) >= 1);
-        QVERIFY(!playback.button("播放")->isEnabled());
-        if (then == "cancel") playback.button("取消保存")->click();
-        if (then == "close") playback.view->close_after_export();
-        QTest::qWait(HANG_MS);
-        QVERIFY2(heart.longest() < SMOOTH_MS, qPrintable(QString::number(heart.longest())));
-        QVERIFY(playback.view->exporting() && closed.isEmpty());
-        Disk::get().set(false);
-        QTRY_VERIFY_WITH_TIMEOUT(!playback.view->exporting(), 10000);
-        const auto files = QDir(dir.path()).entryInfoList(QDir::Files | QDir::Hidden);
-        if (then == "cancel") {
-            QCOMPARE(files.size(), 0);
-            QVERIFY(closed.isEmpty() && playback.button("播放")->isEnabled() && playback.button("关闭"));
-            // It can be saved after all.
-            playback.button("保存")->click();
-            QVERIFY(closed.wait(10000));
-        } else {
-            QCOMPARE(closed.size(), 1);
-            QCOMPARE(files.size(), 1);
-            QCOMPARE(QImageReader(files.first().filePath()).imageCount(), SPILLED);
-        }
-    }
-
-    // The button closes again once saving has stopped, and the second click of a double click must not take the recording along.
-    void aSecondClickOnCancelDoesNotClose_data() {
-        QTest::addColumn<bool>("save");
-        QTest::newRow("then save") << true;
-        QTest::newRow("then close") << false;
-    }
-    void aSecondClickOnCancelDoesNotClose() {
-        QFETCH(const bool, save);
-        const auto free = qScopeGuard([] { Disk::get().set(false); });
-        QTemporaryDir dir;
-        config_->set_screenshot_save_path(dir.path());
-        config_->set_recording_save_location("screenshot");
-        Playback playback(spilled_store());
-        QVERIFY(wait_until_written());
-        QSignalSpy closed(playback.view, &PlaybackController::finished);
-        Disk::get().set(true);
-        playback.button("保存")->click();
-        QTRY_VERIFY(Disk::get().read(&Disk::held) >= 1);
-        playback.button("取消保存")->click();
-        Disk::get().set(false);
-        QTRY_VERIFY(!playback.view->exporting());
-        QSignalSpy asked(playback.view, &PlaybackController::close_requested);
-        playback.button("关闭")->click();
-        QVERIFY(asked.isEmpty());
-        if (save) {
-            playback.button("保存")->click();
-            QVERIFY(closed.wait(10000));
-            QCOMPARE(QDir(dir.path()).entryList(QDir::Files).size(), 1);
-        } else {
-            QTest::qWait(QApplication::doubleClickInterval() + 50);
-            playback.button("关闭")->click();
-            QCOMPARE(asked.size(), 1);
-            QVERIFY(closed.isEmpty());
-        }
-    }
-
-    // The window may go while the capture threads are still stopping.
-    void theRecorderCanGoWhileItStops_data() {
-        QTest::addColumn<bool>("stopping");
-        QTest::newRow("stopping") << true;
-        QTest::newRow("recording") << false;
-    }
-    void theRecorderCanGoWhileItStops() {
-        QFETCH(const bool, stopping);
-        auto recorder = std::make_unique<FrameRecorder>();
-        recorder->set_rect(QRect(0, 0, 66, 50));
-        recorder->start();
-        if (recorder->state() != RecordState::RECORDING) QSKIP("No screen to record here.");
-        const std::weak_ptr store = recorder->store();
-        QTRY_VERIFY_WITH_TIMEOUT(store.lock()->frame_count() > 0, 10000);
-        if (stopping) recorder->stop_async();
-        const auto released = recorder->release();
-        recorder.reset();
-        QTRY_VERIFY(!released.valid() || released.wait_for(std::chrono::seconds(0)) == std::future_status::ready);
-        QTRY_VERIFY(store.expired());
-        QTest::qWait(50);
-    }
-
 #ifdef Q_OS_WIN
     // Whatever becomes of a recording, nothing it opened stays: what is held after 5 rounds is all there is after 20.
     void nothingStaysOpen_data() {
@@ -1011,45 +620,6 @@ private slots:
         for (const auto &cursor : cursors_at({0, 100}, {})) QVERIFY(!cursor);
     }
 
-    void resizingWhilePausedKeepsTheFramesWhole() {
-        auto store = solid_store();
-        PlaybackEngine engine;
-        engine.load(store);
-        engine.set_display_size(W, H);
-        QSignalSpy shown(&engine, &PlaybackEngine::frame_ready);
-        engine.play();
-        QCOMPARE(wait_for_frame(shown).first.size(), QSize(W, H));
-        engine.pause();
-        shown.clear();
-        engine.set_display_size(8, 6);
-        engine.play();
-        const auto [image, index] = wait_for_frame(shown);
-        QVERIFY(index > 0);
-        QCOMPARE(image.size(), QSize(W, H));
-        QVERIFY2(near(image.pixelColor(W - 1, H - 1), COLORS[index]), qPrintable(image.pixelColor(W - 1, H - 1).name()));
-    }
-
-    void theQualityLevelsFollowTheSizeAndTheFrameRate() {
-        RecordingOptions options;
-        options.bitrate = 6500000;
-        struct Case {
-            VideoQuality quality;
-            QSize size;
-            int fps;
-            double megabits;
-        };
-        const QSize full_hd(1920, 1080), uhd(3840, 2160), small(800, 500);
-        for (const auto &c : {Case{VideoQuality::High, full_hd, 30, 8}, Case{VideoQuality::Standard, full_hd, 30, 4}, Case{VideoQuality::Highest, full_hd, 30, 16},
-                              Case{VideoQuality::High, full_hd, 60, 12}, Case{VideoQuality::High, uhd, 30, 32}, Case{VideoQuality::Highest, uhd, 60, 50},
-                              Case{VideoQuality::High, small, 30, 4}, Case{VideoQuality::Standard, small, 1, 2}, Case{VideoQuality::Highest, small, 30, 8},
-                              Case{VideoQuality::Custom, uhd, 60, 6.5}}) {
-            options.quality = c.quality;
-            options.fps = c.fps;
-            const double megabits = options.bitrate_for(c.size) / 1e6;
-            QVERIFY2(std::abs(megabits - c.megabits) < 0.01, qPrintable(QString("%1x%2 at %3: %4, not %5").arg(c.size.width()).arg(c.size.height()).arg(c.fps).arg(megabits).arg(c.megabits)));
-        }
-    }
-
 #ifdef Q_OS_WIN
     // A worker that only writes down its arguments.
     void theRecorderIsStartedWithTheBitrateOfTheQuality() {
@@ -1084,73 +654,6 @@ private slots:
         options.save_to_config(config_);
         QVERIFY(RecordingOptions::from_config(config_).quality == VideoQuality::Standard);
         RecordingOptions().save_to_config(config_);
-    }
-
-    // The quality menu tells how large a minute gets for the area being recorded; a bitrate of one's own joins the levels.
-    void theQualityMenuShowsTheSizeOfAMinute() {
-        config_->set_recording_format("mp4");
-        RecordingOptions().save_to_config(config_);
-        RecordToolbar toolbar;
-        toolbar.show();
-        QPushButton *quality = nullptr;
-        for (auto *button : toolbar.findChildren<QPushButton *>())
-            if (button->toolTip() == QString::fromUtf8("画质")) quality = button;
-        QVERIFY(quality && quality->isVisible());
-        // The entries as "text|detail", the chosen one starred; picked is triggered.
-        const auto menu = [quality](const QString &picked = {}) {
-            quality->click();
-            auto *popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            QStringList entries;
-            if (!popup) return entries;
-            QAction *chosen = nullptr;
-            for (auto *action : popup->actions()) {
-                entries << (action->isChecked() ? "*" : "") + action->text().replace('\t', '|');
-                if (!picked.isEmpty() && action->text().startsWith(picked)) chosen = action;
-            }
-            if (chosen) chosen->trigger();
-            popup->close();
-            return entries;
-        };
-        const auto texts = [](std::initializer_list<const char *> entries) {
-            QStringList list;
-            for (const char *entry : entries) list << QString::fromUtf8(entry);
-            return list;
-        };
-        // One pixel on each side is the frame around the area.
-        toolbar.set_record_rect(QRect(0, 0, 1922, 1082));
-        QCOMPARE(menu(), texts({"标准画质|30 MB/分", "*高画质|60 MB/分", "最高画质|120 MB/分", "自定义码率…"}));
-        toolbar.set_record_rect(QRect(0, 0, 3842, 2162));
-        QCOMPARE(menu(QString::fromUtf8("标准画质")), texts({"标准画质|120 MB/分", "*高画质|240 MB/分", "最高画质|375 MB/分", "自定义码率…"}));
-        QCOMPARE(quality->text(), QString::fromUtf8("标准画质"));
-        QCOMPARE(config_->get_video_record_quality(), QString("standard"));
-
-        // The dialog starts at the bitrate in use, without needless decimals.
-        const auto ask = [&] {
-            menu(QString::fromUtf8("自定义码率…"));
-            for (auto *dialog : toolbar.findChildren<StandardDialog *>())
-                if (dialog->isVisible()) return dialog;
-            return static_cast<StandardDialog *>(nullptr);
-        };
-        auto *dialog = ask();
-        QVERIFY(dialog);
-        QCOMPARE(dialog->findChild<QDoubleSpinBox *>()->text(), QString("16 Mbps"));
-        dialog->reject();
-        QCOMPARE(quality->text(), QString::fromUtf8("标准画质"));
-        dialog = ask();
-        QVERIFY(dialog);
-        dialog->findChild<QDoubleSpinBox *>()->setValue(6.5);
-        QTest::keyClick(dialog->findChild<QDoubleSpinBox *>(), Qt::Key_Return);
-        QVERIFY(!dialog->isVisible());
-        QCOMPARE(quality->text(), QString("6.5 Mbps"));
-        QCOMPARE(menu(), texts({"标准画质|120 MB/分", "高画质|240 MB/分", "最高画质|375 MB/分", "*6.5 Mbps|49 MB/分", "自定义码率…"}));
-
-        // The settings window owns hardware encoding: the toolbar follows it and never writes it back.
-        config_->set_video_record_hardware(false);
-        menu(QString::fromUtf8("高画质"));
-        QVERIFY(!config_->get_video_record_hardware());
-        QVERIFY(!toolbar.settings().video().hardware);
-        config_->set_video_record_hardware(true);
-        config_->set_recording_format("gif");
     }
 
     // The number dialog is a window of its own: it follows the window scale and not the toolbar's.

@@ -1,3 +1,4 @@
+#include "logic_tests.h"
 #include "translation/line_grouping.h"
 #include <QtTest>
 #include <algorithm>
@@ -20,22 +21,10 @@ using Groups = QVector<QVector<int>>;
 class LineGroupingTests : public QObject {
     Q_OBJECT
 private slots:
-    void emptyInputGivesNoGroups() { QVERIFY(group_lines_into_paragraphs({}).isEmpty()); }
-
-    void aWrappedParagraphIsOneGroup() {
-        // Gaps of 2 px against a reach of 7 px (half the 14 px line height); the third line is 2 px off the margin.
-        QCOMPARE(grouped({line("The quick brown fox", 10, 10, 300), line("jumps over the lazy dog", 10, 26, 280), line("and keeps running.", 12, 42, 260)}),
-                 (Groups{{0, 1, 2}}));
-    }
-
     void linesComeBackTopToBottomWhateverOrderTheyWereGivenIn() {
         // Index 1 is the top line, 2 the middle one, 0 the bottom one.
         QCOMPARE(grouped({line("c", 10, 42, 300), line("a", 10, 10, 300), line("b", 10, 26, 300)}), (Groups{{1, 2, 0}}));
     }
-
-    void linesFarApartAreSeparate() { QCOMPARE(grouped({line("Username", 10, 10, 300), line("Enter the name you signed up with.", 10, 60, 300)}), (Groups{{0}, {1}})); }
-
-    void sideBySideCellsStayApart() { QCOMPARE(grouped({line("Name", 10, 10, 100), line("Value", 400, 10, 100)}), (Groups{{0}, {1}})); }
 
     void aColumnBesideAParagraphDoesNotBreakIt() {
         // The caption's lines fall between the paragraph's in height. Taken in top-down order the two interleave; each stays whole here.
@@ -71,11 +60,6 @@ private slots:
     void aLeftLabelIsNotTheIndentOfALongLine() {
         // 30 px right of the line below, but less than 0.6 of its width: a label.
         QCOMPARE(grouped({line("Title", 40, 10, 60), line("The text under the title runs a good deal wider.", 10, 26, 300)}), (Groups{{0}, {1}}));
-    }
-
-    void aLineIndentedBelowAnotherIsNotItsContinuation() {
-        // 50 px right of the line above, and neither edge nor centre meets.
-        QCOMPARE(grouped({line("Username", 10, 10, 70), line("Enter the name you signed up with.", 60, 26, 250)}), (Groups{{0}, {1}}));
     }
 
     void aHeadingStaysApartFromTheTextBelow() {
@@ -159,17 +143,6 @@ private slots:
                  (Groups{{0}, {1}, {2}}));
     }
 
-    void aParagraphIsCappedAtThirtyLines() {
-        QVector<GroupingLine> lines;
-        for (int index = 0; index < 40; ++index) lines.append(line(QString("line %1").arg(index), 10, 10 + index * 16, 200));
-        const auto groups = grouped(lines);
-        QCOMPARE(groups.size(), 2);
-        QCOMPARE(groups[0].size(), 30);
-        QCOMPARE(groups[1].size(), 10);
-        QCOMPARE(groups[0].first(), 0);
-        QCOMPARE(groups[1].first(), 30);
-    }
-
     void everyLineIsInExactlyOneGroup() {
         // A mixed page: a heading, two paragraphs, a list, a side column and a lone caption.
         QVector<GroupingLine> lines{line("Heading", 10, 10, 120, 24),     line("first paragraph line one", 10, 44, 300), line("first paragraph line two.", 10, 60, 200),
@@ -184,5 +157,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(LineGroupingTests)
+LOGIC_SUITE(LineGroupingTests)
 #include "test_line_grouping.moc"

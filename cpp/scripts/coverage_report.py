@@ -29,18 +29,21 @@ def collect(reports):
     prefix = str(REPO).replace("\\", "/").lower().rstrip("/") + "/"
     files = {}
     for report in reports:
-        for cls in ET.parse(report).getroot().iter("class"):
+        # A report is gigabytes with dozens of test programs in it: one class at a time.
+        for _, cls in ET.iterparse(report):
+            if cls.tag != "class":
+                continue
             path = cls.get("filename", "").replace("\\", "/")
             lowered = path.lower()
             if lowered.startswith(prefix):
                 lowered = lowered[len(prefix):]
             name = tracked.get(lowered)
-            if name is None:
-                continue
-            lines = files.setdefault(name, {})
-            for line in cls.iter("line"):
-                number = int(line.get("number"))
-                lines[number] = lines.get(number, False) or int(line.get("hits", "0")) > 0
+            if name is not None:
+                lines = files.setdefault(name, {})
+                for line in cls.iter("line"):
+                    number = int(line.get("number"))
+                    lines[number] = lines.get(number, False) or int(line.get("hits", "0")) > 0
+            cls.clear()
     return files
 
 

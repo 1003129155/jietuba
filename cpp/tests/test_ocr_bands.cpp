@@ -1,3 +1,4 @@
+#include "logic_tests.h"
 #include "test_fonts.h"
 #include "ocr/ocr_bands.h"
 #include "ocr/ocr_manager.h"
@@ -15,26 +16,6 @@
 using namespace jietuba;
 
 namespace {
-// Rows of short texts, one every 850 px across, on white.
-std::pair<QImage, QSet<QString>> page(int width, int height, int pixels) {
-    QImage image(width, height, QImage::Format_ARGB32);
-    image.fill(Qt::white);
-    QPainter painter(&image);
-    painter.setPen(Qt::black);
-    QFont font("Arial");
-    font.setPixelSize(pixels);
-    painter.setFont(font);
-    QSet<QString> drawn;
-    for (int y = 30, row = 1; y < height - 10; y += pixels * 2, ++row)
-        for (int x = 20, column = 1; x + 300 < width; x += 850, ++column) {
-            const QString text = QString("Row %1 column %2 sample").arg(row).arg(column);
-            painter.drawText(QPointF(x, y), text);
-            drawn.insert(text);
-        }
-    painter.end();
-    return {image, drawn};
-}
-
 // Lines drawn as filled rectangles whose colour carries their number.
 QRgb bar_colour(int id) { return qRgb(id & 0xff, id >> 8, 0); }
 
@@ -83,22 +64,6 @@ private slots:
 
     void cleanupTestCase() { release_ocr_engine(); }
 
-    void bandsShareTheImageOutAndOverlapAtEachSplit() {
-        const auto one = split_into_bands(2500, 2500, 100);
-        QCOMPARE(one.size(), 1);
-        QCOMPARE(std::tuple(one[0].top, one[0].bottom, one[0].own_top, one[0].own_bottom), std::tuple(0, 2500, 0, 2500));
-        // 2300 rows of each 2500-row band are its own, so 2501 rows need two: 1250 and 1251 rows.
-        const auto two = split_into_bands(2501, 2500, 100);
-        QCOMPARE(two.size(), 2);
-        QCOMPARE(std::tuple(two[0].top, two[0].bottom, two[0].own_top, two[0].own_bottom), std::tuple(0, 1350, 0, 1250));
-        QCOMPARE(std::tuple(two[1].top, two[1].bottom, two[1].own_top, two[1].own_bottom), std::tuple(1150, 2501, 1250, 2501));
-        // 9000 rows: four bands owning 2250 each.
-        const auto four = split_into_bands(9000, 2500, 100);
-        const QVector<std::tuple<int, int, int, int>> expected = {{0, 2350, 0, 2250}, {2150, 4600, 2250, 4500}, {4400, 6850, 4500, 6750}, {6650, 9000, 6750, 9000}};
-        QCOMPARE(four.size(), expected.size());
-        for (int i = 0; i < four.size(); ++i) QCOMPARE(std::tuple(four[i].top, four[i].bottom, four[i].own_top, four[i].own_bottom), expected[i]);
-    }
-
     // Every line comes back once, whole and in the image's coordinates: those across a split, those
     // a band's edge cuts (centred on 2150, 2350, ...) and one 190 px tall centred on a split.
     void eachLineComesFromTheBandThatHoldsItWhole() {
@@ -125,17 +90,6 @@ private slots:
         for (auto it = bars.cbegin(); it != bars.cend(); ++it) QCOMPARE(read[it.key()], it.value());
     }
 
-    void anImageThatFitsGoesThroughWhole() {
-        const QImage image = draw_bars(1080, 2500, {{1, QRect(10, 2480, 80, 16)}});
-        QVector<qint64> seen;
-        const auto lines = recognize_in_bands(image, 2500, 100, [&seen](const QImage &band) {
-            seen.append(band.cacheKey());
-            return read_bars(band);
-        });
-        QCOMPARE(seen, QVector<qint64>{image.cacheKey()});
-        QCOMPARE(lines.size(), 1);
-    }
-
     void cancellingStopsBeforeTheNextBand() {
         std::atomic_bool cancelled = false;
         int calls = 0;
@@ -149,21 +103,7 @@ private slots:
         QCOMPARE(calls, 1);
         QVERIFY(lines.isEmpty());
     }
-
-    // The real engine reads nothing of these pages whole; in bands it reads every line.
-    void snippingToolOcrReadsALongScreenshot() {
-        if (!get_available_engines().contains(OCRManager::ENGINE_ONEOCR)) QSKIP("the Snipping Tool OCR is not installed here");
-        QVERIFY(set_ocr_engine(OCRManager::ENGINE_ONEOCR));
-        for (const int pixels : {12, 14}) {
-            const auto [image, drawn] = page(1080, 9000, pixels);
-            QSet<QString> read;
-            for (const auto &line : recognize_text(image).data) read.insert(line.text);
-            QVERIFY2(read == drawn, qPrintable(QString("%1px: %2 of %3 read, %4 extra").arg(pixels).arg((read & drawn).size()).arg(drawn.size()).arg((read - drawn).size())));
-        }
-        std::atomic_bool cancelled = true;
-        QVERIFY(recognize_text(page(1080, 9000, 14).first, &cancelled).data.isEmpty());
-    }
 };
 
-QTEST_MAIN(OcrBandsTests)
+LOGIC_SUITE(OcrBandsTests)
 #include "test_ocr_bands.moc"

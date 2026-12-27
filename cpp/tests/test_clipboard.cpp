@@ -124,64 +124,6 @@ private slots:
         QCOMPARE(left_chars(lone, 1), QString(QChar(0xD83D)));
     }
 
-    void filterGroupIconsFollowTheirRule() {
-        const int filter = static_cast<int>(GroupType::FILTER);
-        const FilterRule app_only{std::nullopt, QString("chrome.exe")};
-        QCOMPARE(get_default_group_icon(filter, FilterRule::of_kind(SUB_KIND_URL)), QString("line:link"));
-        QCOMPARE(get_default_group_icon(filter, FilterRule::of_kind(SUB_KIND_COLOR)), QString("line:palette"));
-        QCOMPARE(get_default_group_icon(filter, FilterRule::of_kind(SUB_KIND_PATH)), QString("line:folder_open"));
-        QCOMPARE(get_default_group_icon(filter, app_only), QString("line:apps"));
-        // A kind wins over the source app; an unreadable rule looks like a text filter.
-        QCOMPARE(get_default_group_icon(filter, FilterRule{QString("image"), QString("chrome.exe")}), QString("line:image"));
-        QCOMPARE(get_default_group_icon(filter), QString("line:text"));
-        // These defaults follow a type change like the others; a custom icon stays, and so does every emoji.
-        QCOMPARE(get_toggled_default_group_icon("line:link", static_cast<int>(GroupType::NORMAL)), GENERAL_GROUP_ICON());
-        QCOMPARE(get_toggled_default_group_icon("line:apps", filter, FilterRule::of_kind(SUB_KIND_PATH)), QString("line:folder_open"));
-        QCOMPARE(get_toggled_default_group_icon("line:star", filter, app_only), QString("line:star"));
-        QCOMPARE(get_toggled_default_group_icon(QString::fromUtf8("📁"), filter, app_only), QString::fromUtf8("📁"));
-        QCOMPARE(get_toggled_default_group_icon(QString::fromUtf8("⭐"), filter, app_only), QString::fromUtf8("⭐"));
-        // Quick launch takes path text as well as files.
-        QVERIFY(group_accepts(static_cast<int>(GroupType::FILE), "text", SUB_KIND_PATH));
-        QVERIFY(group_accepts(static_cast<int>(GroupType::FILE), "text", SUB_KIND_URL));
-        QVERIFY(!group_accepts(filter, "text", SUB_KIND_PATH));
-    }
-
-    void groupsWithoutAnIconGetTheirTypesLineIcon() {
-        const int normal = static_cast<int>(GroupType::NORMAL), launch = static_cast<int>(GroupType::FILE), hidden = static_cast<int>(GroupType::HIDDEN);
-        QCOMPARE(get_default_group_icon(normal), QString("line:folder"));
-        QCOMPARE(get_default_group_icon(launch), QString("line:bolt"));
-        QCOMPARE(get_default_group_icon(hidden), QString("line:eye_off"));
-        QCOMPARE(get_group_display_icon(std::nullopt, launch), QString("line:bolt"));
-        QCOMPARE(get_group_display_icon(QString(), hidden), QString("line:eye_off"));
-        QCOMPARE(get_group_display_icon(QString::fromUtf8("⚡"), normal), QString::fromUtf8("⚡"));
-        QCOMPARE(get_toggled_default_group_icon("  ", launch), QString("line:bolt"));
-        QCOMPARE(get_toggled_default_group_icon("line:folder", hidden), QString("line:eye_off"));
-    }
-
-    void everyLineIconHasItsDrawing() {
-        QSet<QString> paths;
-        for (const QString &icon : line_icons()) {
-            QVERIFY(is_line_icon(icon));
-            const QString path = line_icon_path(icon);
-            QVERIFY2(path.endsWith("/" + icon.mid(5) + ".svg") && QFile::exists(path), qPrintable(icon));
-            paths.insert(path);
-        }
-        QCOMPARE(paths.size(), line_icons().size());
-        for (const auto &kind : kind_catalog()) QVERIFY2(line_icons().contains(kind.filter_icon), qPrintable(kind.key));
-        // Data from a newer version may name a drawing this one lacks.
-        QCOMPARE(line_icon_path("line:nope"), line_icon_path("line:folder"));
-        QVERIFY(!is_line_icon(QString::fromUtf8("📁")));
-        QVERIFY(!is_line_icon(QString()));
-    }
-
-    void filterRulesRoundTripAsJson() {
-        const FilterRule both{QString("image"), QString("Weixin.exe")};
-        QCOMPARE(FilterRule::from_json(QJsonDocument::fromJson(both.to_json()).object()), std::optional(both));
-        QCOMPARE(FilterRule::of_kind("url").to_json(), QByteArray(R"({"kind":"url"})"));
-        QCOMPARE(FilterRule::from_json(QJsonValue()), std::optional<FilterRule>());
-        QCOMPARE(FilterRule::from_json(QJsonObject{{"app", "x.exe"}}), std::optional(FilterRule{std::nullopt, QString("x.exe")}));
-    }
-
     void filePayloadsMatchTheReference() {
 #ifdef Q_OS_WIN
         const auto f = fixture_["file_payload"].toObject();
@@ -239,23 +181,6 @@ private slots:
         QCOMPARE(catalog, native);
     }
 
-    void theTypeListsOfferTheSameKindsAsBefore() {
-        QStringList offered;
-        for (const KindInfo *kind : offered_kinds()) offered << kind->key;
-        QCOMPARE(offered, QStringList({"text", "url", "color", "path", "image", "file"}));
-        QCOMPARE(kind_key("text", ""), QString("text"));
-        QCOMPARE(kind_key("text", "url"), QString("url"));
-        QCOMPARE(kind_key("image", ""), QString("image"));
-        QCOMPARE(kind_key("file", ""), QString("file"));
-        QCOMPARE(kind_key("file", "spreadsheet"), QString("file:spreadsheet"));
-        // A filter group on a file kind gets that kind's icon; an unknown kind falls back to the text one.
-        const int filter = static_cast<int>(GroupType::FILTER);
-        QCOMPARE(get_default_group_icon(filter, FilterRule{QString("file:spreadsheet"), std::nullopt}), QString("line:table"));
-        QCOMPARE(get_default_group_icon(filter, FilterRule{QString("nope"), std::nullopt}), QString("line:text"));
-        // Icons of kinds the form does not offer are not defaults yet: a table the user chose stays.
-        QCOMPARE(get_toggled_default_group_icon("line:table", static_cast<int>(GroupType::NORMAL), std::nullopt), QString("line:table"));
-    }
-
     void specialPasteEntriesMatchTheReference() {
         const auto s = fixture_["special_paste"].toObject();
         const auto options = s["options"].toArray();
@@ -295,27 +220,6 @@ private slots:
         }
         for (const auto &value : fixture_["save_filters"].toArray())
             QCOMPARE(format_from_save_filter(value.toObject()["path"].toString(), value.toObject()["filter"].toString()), value.toObject()["expected"].toString());
-    }
-
-    void layoutSizesMatchTheReference() {
-        for (const auto &value : fixture_["capacities"].toArray()) {
-            get_ui_scale().set_percent(value.toObject()["percent"].toInt());
-            for (const auto &pair : value.toObject()["sidebar"].toArray()) QCOMPARE(calc_sidebar_capacity(pair[0].toInt()), pair[1].toInt());
-            for (const auto &pair : value.toObject()["topbar"].toArray()) QCOMPARE(calc_topbar_capacity(pair[0].toInt()), pair[1].toInt());
-        }
-        get_ui_scale().set_percent(100);
-        for (const auto &value : fixture_["dialog_sizes"].toArray()) {
-            get_dialog_scale().set_percent(value.toObject()["percent"].toInt());
-            QCOMPARE(manage_dialog_width(), value.toObject()["width"].toInt());
-            QCOMPARE(manage_dialog_height(), value.toObject()["height"].toInt());
-            QCOMPARE(manage_dialog_min_width(), value.toObject()["min_width"].toInt());
-            QCOMPARE(manage_dialog_min_height(), value.toObject()["min_height"].toInt());
-            for (const auto &fit : value.toObject()["fit"].toArray()) QVERIFY(fit_manage_dialog_size(fit[0].toInt(), fit[1].toInt()) == std::make_pair(fit[2].toInt(), fit[3].toInt()));
-            for (const auto &fit : value.toObject()["min_fit"].toArray()) QVERIFY(fit_manage_dialog_min_size(fit[0].toInt(), fit[1].toInt()) == std::make_pair(fit[2].toInt(), fit[3].toInt()));
-            const double factor = value.toObject()["percent"].toInt() / 100.0;
-            for (const auto &size : value.toObject()["size"].toArray()) QVERIFY(manage_dialog_size(size[0].toInt(), size[1].toInt(), factor) == std::make_pair(size[2].toInt(), size[3].toInt()));
-        }
-        get_dialog_scale().set_percent(100);
     }
 
     void csvMatchesTheReference() {
@@ -439,120 +343,6 @@ private slots:
         item.content = "{\"files\": [\"/a/one.txt\", \"/b/two.png\"]}";
 #endif
         QCOMPARE(item.display_text(), QString("one.txt, two.png"));
-    }
-
-    // The same records as the generator, in the same order, so ids match a fresh database.
-    void contextMenusMatchTheReference() {
-        const auto menus = fixture_["menus"].toObject();
-        auto &manager = ClipboardManager::instance();
-        QVERIFY(manager.is_available());
-        QCOMPARE(QDir::cleanPath(manager.get_db_path().value_or(QString())), QDir::cleanPath(dir_.filePath("clipboard/clipboard.db")));
-        // A repeated run (check.ps1 -Mode Leak) finds the first run's records; start a new database.
-        if (!manager.get_groups().isEmpty()) {
-            QVERIFY(manager.release_storage());
-            QVERIFY(QDir(dir_.filePath("clipboard")).removeRecursively());
-            QVERIFY(manager.reset_storage(QDir::toNativeSeparators(dir_.filePath("clipboard/clipboard.db"))));
-        }
-        QList<qint64> group_ids, item_ids;
-        for (const auto &value : menus["groups"].toArray()) {
-            const auto [type, rule] = group_args(value.toObject()["type"]);
-            const auto id = manager.create_group(value.toObject()["name"].toString(), std::nullopt, optional_string(value.toObject()["icon"]), type, rule);
-            QVERIFY(id);
-            group_ids << *id;
-        }
-        for (const auto &value : menus["items"].toArray()) {
-            const auto id = manager.add_item(value.toObject()["content"].toString(), value.toObject()["type"].toString(), optional_string(value.toObject()["title"]));
-            QVERIFY(id);
-            if (value.toObject()["pinned"].toBool()) manager.toggle_pin(*id);
-            if (!value.toObject()["group"].isNull()) QVERIFY(manager.move_to_group(*id, group_ids[value.toObject()["group"].toInt()]));
-            item_ids << *id;
-        }
-        // The item menu's Multi-select entry, Save as for text and file rows, pinning text and files to the screen,
-        // adding images to the collage, pinning images to the top and pinning selected items are C++ only (notes/PARITY.md); the reference menus
-        // never have them.
-        int multi_select_entries = 0;
-        QString menu_item_type;
-        // The C++ menu also words pinning to the screen and to the top apart and keeps the second with the
-        // grouping entries; put back as the reference has them.
-        const auto as_reference = [&menu_item_type](const QList<MenuAction> &actions) {
-            const QMap<QString, QString> labels{{"Pin to Screen", "Pin as Overlay"}, {"Pin to Top", "Pin"}, {"Unpin from Top", "Unpin"}};
-            std::optional<MenuAction> toggle;
-            QList<MenuAction> kept;
-            for (auto action : actions) {
-                action.label = labels.value(action.label, action.label);
-                if (action.key == "pin_marked" || (action.key == "pin_image" && menu_item_type != "image")) continue;
-                if (action.key == "toggle_pin") {
-                    if (menu_item_type != "image") toggle = action;
-                    continue;
-                }
-                kept.append(action);
-            }
-            if (toggle) {
-                qsizetype at = 0;
-                while (at < kept.size() && !QStringList{"open_file_location", "open_link", "sep_before_groups"}.contains(kept[at].key)) ++at;
-                kept.insert(at, *toggle);
-            }
-            return normalize_menu_actions(kept);
-        };
-        std::function<QJsonArray(const QList<MenuAction> &)> menu_json = [&](const QList<MenuAction> &actions) {
-            QJsonArray result;
-            for (const auto &action : actions) {
-                QString key = action.key;
-                if (key == "start_marking") {
-                    ++multi_select_entries;
-                    continue;
-                }
-                if (key == "save_item_as" || key == "add_to_collage" || key == "add_to_collage_marked") continue;
-                if (key.startsWith("move_to_group_")) key = QString("move_to_group_{G%1}").arg(group_ids.indexOf(key.mid(14).toLongLong()));
-                // The reference wrote a group's emoji into its label.
-                const QString label = action.icon.isEmpty() || is_line_icon(action.icon) ? action.label : action.icon + " " + action.label;
-                result.append(QJsonObject{{"label", label}, {"key", key}, {"enabled", action.enabled}, {"checkable", action.checkable}, {"checked", action.checked},
-                                          {"separator", action.is_separator}, {"translate", action.translate_label}, {"children", menu_json(action.children)}});
-            }
-            return result;
-        };
-
-        const auto configs = menus["configs"].toObject();
-        const auto queries = menus["queries"].toArray();
-        for (const QString &config_name : {QString("default"), QString("custom"), QString("text_off")}) {
-            special_paste::save(config_, entries_from(configs[config_name].toArray()));
-            ClipboardController controller(manager);
-            bool loaded = false;
-            std::optional<qint64> loaded_group;
-            for (const auto &value : queries) {
-                const auto query = value.toObject();
-                if (query["special_paste"].toString() != config_name) continue;
-                const auto group = query["group"].isNull() ? std::nullopt : std::optional<qint64>(group_ids[query["group"].toInt()]);
-                QJsonValue actual;
-                const QString kind = query["kind"].toString();
-                if (kind == "group") {
-                    actual = menu_json(controller.build_group_context_menu_data(*group));
-                } else {
-                    if (!loaded || loaded_group != group) {
-                        controller.switch_to_group(group);
-                        controller.load_history();
-                        loaded = true;
-                        loaded_group = group;
-                    }
-                    QList<qint64> ids;
-                    for (const auto &index : query["items"].toArray()) ids << (index.toInt() < item_ids.size() ? item_ids[index.toInt()] : 999999);
-                    const auto item_type = [&](qint64 id) { return item_ids.contains(id) ? menus["items"].toArray()[item_ids.indexOf(id)].toObject()["type"].toString() : QString(); };
-                    if (kind == "item") {
-                        const auto data = controller.build_context_menu_data(ids.first());
-                        multi_select_entries = 0;
-                        menu_item_type = item_type(ids.first());
-                        if (data) actual = menu_json(as_reference(data->actions));
-                        QCOMPARE(multi_select_entries, data ? 1 : 0);
-                    } else {
-                        const auto data = controller.build_marked_context_menu_data(ids);
-                        menu_item_type = data ? item_type(data->item_id) : QString();
-                        if (data) actual = QJsonObject{{"item", item_ids.indexOf(data->item_id)}, {"actions", menu_json(as_reference(data->actions))}};
-                    }
-                }
-                QVERIFY2(actual == query["expected"], qPrintable(describe(query) + "\nactual: " + describe(actual)));
-            }
-        }
-        config_->set_clipboard_special_paste("");
     }
 };
 

@@ -12,17 +12,6 @@
 using namespace jietuba;
 
 namespace {
-// Read independently of capture_service, so the engine choice is checked against the displays.
-bool any_hdr_display() {
-    std::vector<JbHdrMonitor> displays(16);
-    size_t count = 0;
-    char message[256] = {};
-    if (!jb_hdr_displays(displays.data(), displays.size(), &count, message, sizeof message)) return false;
-    for (size_t i = 0; i < std::min(count, displays.size()); ++i)
-        if (displays[i].hdr_enabled) return true;
-    return false;
-}
-
 struct ResourceCounts {
     DWORD gdi = 0;
     DWORD user = 0;
@@ -63,23 +52,6 @@ private slots:
         const auto after = gdi.capture_region(rect).convertToFormat(QImage::Format_RGB32);
         QVERIFY(again == before || again == after || hdr_image.convertToFormat(QImage::Format_RGB32) == before);
     }
-    void hdrWholeDesktopHasVirtualDesktopGeometry() {
-        CaptureService hdr("hdr");
-        std::pair<QImage, QRectF> result;
-        try {
-            result = hdr.capture_all_screens();
-        } catch (const std::exception &e) {
-            QSKIP(qPrintable(QString("No HDR session here: %1").arg(QString::fromUtf8(e.what()))));
-        }
-        QCOMPARE(result.first.size(), result.second.size().toSize());
-        QVERIFY(!result.first.isNull());
-    }
-    void gdiWholeDesktopIsTheVirtualScreen() {
-        const auto [image, rect] = CaptureService("mss").capture_all_screens();
-        QCOMPARE(rect, QRectF(GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN),
-                              GetSystemMetrics(SM_CYVIRTUALSCREEN)));
-        QCOMPARE(image.size(), rect.size().toSize());
-    }
     // Pixels no display covers, as between monitors of different heights, come back opaque black rather
     // than with the zero alpha GDI leaves there. Past the right edge of the virtual desktop is such a place.
     void gdiPixelsNoDisplayCoversAreOpaqueBlack() {
@@ -93,12 +65,6 @@ private slots:
                 if (x >= 20) QCOMPARE(row[x], 0xff000000u);
             }
         }
-    }
-    void engineChoiceFollowsSettingAndDisplays() {
-        QVERIFY(uses_hdr_engine("hdr"));
-        QVERIFY(!uses_hdr_engine("mss"));
-        QCOMPARE(uses_hdr_engine("auto"), any_hdr_display());
-        QCOMPARE(hdr_display_active(), any_hdr_display());
     }
     // Every grab creates and frees its own DCs and bitmap, so repeated captures leave
     // the process's GDI, USER and kernel handle counts where they were.

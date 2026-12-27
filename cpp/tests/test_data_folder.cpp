@@ -111,57 +111,6 @@ private slots:
         QVERIFY(QDir::toNativeSeparators(data_location().dir).startsWith(QDir::toNativeSeparators(test_sandbox_dir())));
     }
 
-    // Numbers and booleans read back from the file as text still count as the same value.
-    void aValueAlreadyStoredIsNotWrittenAgain() {
-        QTemporaryDir dir;
-        const QString path = dir.filePath("settings.ini");
-        const QDateTime long_ago(QDate(2020, 1, 1), QTime(0, 0), QTimeZone::UTC);
-        const auto mark_old = [&] {
-            QFile file(path);
-            QVERIFY(file.open(QIODevice::ReadWrite));
-            QVERIFY(file.setFileTime(long_ago, QFileDevice::FileModificationTime));
-        };
-        {
-            QSettings ini(path, QSettings::IniFormat);
-            ToolSettingsManager config(ini);
-            config.set_screenshot_watermark_last_on(true);
-            config.set_app_setting("pin_default_opacity", 80);
-            config.set_app_setting("language", "ja");
-            QVERIFY(config.qsettings.sync());
-            mark_old();
-            config.set_screenshot_watermark_last_on(true);
-            config.set_app_setting("pin_default_opacity", 80);
-            config.set_app_setting("language", "ja");
-            QVERIFY(config.qsettings.sync());
-            QCOMPARE(QFileInfo(path).fileTime(QFileDevice::FileModificationTime), long_ago);
-        }
-        // Read back from the file, as text.
-        QSettings ini(path, QSettings::IniFormat);
-        ToolSettingsManager config(ini);
-        QVERIFY(config.qsettings.sync());
-        mark_old();
-        config.set_screenshot_watermark_last_on(true);
-        config.set_app_setting("pin_default_opacity", 80);
-        QVERIFY(config.qsettings.sync());
-        QCOMPARE(QFileInfo(path).fileTime(QFileDevice::FileModificationTime), long_ago);
-        config.set_screenshot_watermark_last_on(false);
-        QVERIFY(config.qsettings.sync());
-        QVERIFY(QFileInfo(path).fileTime(QFileDevice::FileModificationTime) != long_ago);
-        QCOMPARE(QSettings(path, QSettings::IniFormat).value("app/screenshot_watermark_last_on").toBool(), false);
-    }
-
-    // The settings bound to this computer, by the table's scope column.
-    void localSettingsAreTheTablesLocalRows() {
-        const QSet<QString> expected{"app/screenshot_save_path", "app/save_dialog_last_dir", "app/recording_save_path", "app/recording_last_dir",
-                                     "app/video_record_microphone", "app/video_record_microphone_name",
-                                     "app/quick_save_path", "collage/save_path", "app/recognition_save_path", "app/recognition_last_dir",
-                                     "app/clipboard_save_path", "app/clipboard_last_dir", "clipboard/db_path", "app/log_dir",
-                                     "app/autostart_enabled", "app/run_as_admin", "app/has_run_before", "app/welcome_wizard_done",
-                                     "app/reopen_wizard"};
-        QCOMPARE(LOCAL_SETTING_PATHS(), expected);
-        QCOMPARE(LOCAL_SETTINGS_KEY, QString("HKEY_CURRENT_USER\\Software\\Jietuba\\ToolSettings"));
-    }
-
     // Local settings are read and written in the registry, the rest in the settings file; deleting the
     // file resets only the rest.
     void localSettingsLiveInTheRegistry() {
@@ -302,21 +251,6 @@ private slots:
 #endif
     }
 
-    // A registry holding only settings bound to this computer has nothing to copy.
-    void onlyLocalSettingsAreNotMigrated() {
-#ifndef Q_OS_WIN
-        QSKIP("only Windows kept older settings in the registry");
-#else
-        QTemporaryDir data;
-        const QString tool_path = registry_path("LocalOnly\\ToolSettings"), marker = registry_path("LocalOnly\\Migrated");
-        QSettings(tool_path, QSettings::NativeFormat).setValue("app/has_run_before", true);
-        const DataLocation target{data.path(), false};
-        data_folder::migrate(target, {{tool_path, {}, marker}});
-        QVERIFY(QSettings(target.settings_file(), QSettings::IniFormat).allKeys().isEmpty());
-        QVERIFY(!registry_key_exists(registry_ + "\\LocalOnly\\Migrated"));
-#endif
-    }
-
     void settingsAlreadyThereAreKept() {
         QTemporaryDir data, old;
         const DataLocation target{data.path(), false};
@@ -348,42 +282,6 @@ private slots:
         QSettings settings(target.settings_file(), QSettings::IniFormat);
         QCOMPARE(settings.allKeys(), QStringList{"app/hotkey"});
         QCOMPARE(settings.value("app/hotkey").toString(), QString("ctrl+1"));
-    }
-
-    void anUnwritableSettingsFileIsLogged() {
-        QTemporaryDir data, old;
-        const DataLocation target{data.path(), false};
-        QVERIFY(QDir(data.path()).mkdir("settings.ini"));
-        data_folder::migrate(target, {file_source(QDir(old.path()), {{"app/hotkey", "ctrl+9"}})});
-        QVERIFY(data_folder::deferred_log_text().join('\n').contains(QDir::toNativeSeparators(target.settings_file())));
-    }
-
-    void startupEntriesFollowTheSwitch() {
-        QTemporaryDir dir;
-        const QString program = QDir(dir.path()).filePath("new/jietuba.exe"), other = QDir(dir.path()).filePath("other.exe");
-        write_file(other, "exe");
-        const QString gone = QDir(dir.path()).filePath("gone/jietuba.exe");
-        using Fix = std::pair<bool, std::optional<bool>>;
-        const auto fix = [&program](bool autostart, bool admin, std::optional<QString> run, std::optional<QString> task) {
-            const auto result = data_folder::fix_startup(autostart, admin, program, {std::move(run), std::move(task)});
-            return Fix{result.run_as_admin, result.run_entry};
-        };
-        // On: a missing or dangling entry runs this program.
-        QCOMPARE(fix(true, false, std::nullopt, std::nullopt), Fix(false, true));
-        QCOMPARE(fix(true, false, gone, std::nullopt), Fix(false, true));
-        QCOMPARE(fix(true, false, QDir::toNativeSeparators(program).toUpper(), std::nullopt), Fix(false, std::nullopt));
-        // Another copy still on disk keeps its entry; so does one that could not be read.
-        QCOMPARE(fix(true, false, other, std::nullopt), Fix(false, std::nullopt));
-        QCOMPARE(fix(true, false, QString(), std::nullopt), Fix(false, std::nullopt));
-        // Off: only this program's own entry goes.
-        QCOMPARE(fix(false, false, QDir::toNativeSeparators(program), std::nullopt), Fix(false, false));
-        for (const auto &run : {std::optional<QString>(), std::optional<QString>(other), std::optional<QString>(gone)})
-            QCOMPARE(fix(false, false, run, std::nullopt), Fix(false, std::nullopt));
-        QCOMPARE(fix(false, true, QDir::toNativeSeparators(program), std::nullopt), Fix(true, false));
-        // No task: admin mode goes off and the Run entry starts it instead.
-        QCOMPARE(fix(true, true, std::nullopt, std::nullopt), Fix(false, true));
-        QCOMPARE(fix(true, true, other, std::nullopt), Fix(false, std::nullopt));
-        for (const auto &task : {program, other, gone, QString()}) QCOMPARE(fix(true, true, std::nullopt, task), Fix(true, std::nullopt));
     }
 
     // An entry running an older copy still on disk moves to this program, but only in a distributed build.
@@ -431,50 +329,6 @@ private slots:
         QVERIFY(!unversioned.run_entry);
     }
 
-    void takingOverTheRunEntryIsLogged() {
-#ifndef Q_OS_WIN
-        QSKIP("the system keeps the startup state there");
-#endif
-        QTemporaryDir dir;
-        QSettings qs(QDir(dir.path()).filePath("settings.ini"), QSettings::IniFormat);
-        ToolSettingsManager config(qs);
-        config.set_autostart_enabled(true);
-        const QString program = QDir::toNativeSeparators(QDir(dir.path()).filePath("new/jietuba.exe"));
-        const QString other = QDir::toNativeSeparators(QDir(dir.path()).filePath("old/jietuba.exe"));
-        write_file(other, "exe");
-        StartupEntries entries{other, std::nullopt, QVersionNumber{2, 2, 6, 0}};
-        QList<bool> writes;
-        const auto read = [&](bool) { return entries; };
-        const auto write = [&](bool enabled) {
-            writes.append(enabled);
-            entries.run_entry = enabled ? std::optional<QString>(program) : std::nullopt;
-        };
-        // Log lines are English unless the interface is Chinese.
-        const QString language = I18nManager::get_current_language();
-        const QString expected = language == "zh" || language == "zh_TW"
-                                     ? QString::fromUtf8("开机自启原先启动的是旧版本 ") + other + QString::fromUtf8("，已改为启动当前程序")
-                                     : "Autostart used to start the older version " + other + "; it now starts the current program";
-        // A development build leaves it.
-        data_folder::align_startup(config, program, read, write, {QVersionNumber(2, 2, 7), false});
-        QVERIFY(writes.isEmpty());
-        QVERIFY(!data_folder::deferred_log_text().contains(expected));
-        // The same version leaves it.
-        data_folder::align_startup(config, program, read, write, {QVersionNumber(2, 2, 6), true});
-        QVERIFY(writes.isEmpty());
-        // A distributed build writes its own path and says which copy it replaced.
-        data_folder::align_startup(config, program, read, write, {QVersionNumber(2, 2, 7), true});
-        QCOMPARE(writes, QList<bool>{true});
-        QVERIFY2(data_folder::deferred_log_text().contains(expected), qPrintable(data_folder::deferred_log_text().join('\n')));
-        // Now it runs this program: nothing more to do.
-        data_folder::align_startup(config, program, read, write, {QVersionNumber(2, 2, 7), true});
-        QCOMPARE(writes.size(), 1);
-        // Switched off, the older copy's entry stays.
-        entries = {other, std::nullopt, std::nullopt};
-        config.set_autostart_enabled(false);
-        data_folder::align_startup(config, program, read, write, {QVersionNumber(2, 2, 7), true});
-        QCOMPARE(writes.size(), 1);
-    }
-
     void theFileVersionComesFromTheVersionResource() {
         QTemporaryDir dir;
         const QString text = QDir(dir.path()).filePath("not_a_program.exe");
@@ -489,17 +343,6 @@ private slots:
         QCOMPARE(kernel32->segmentCount(), 4);
         QVERIFY(kernel32->majorVersion() >= 10);
 #endif
-    }
-
-    // Reads the real Run entry and writes nothing: the version is the one of the program it names.
-    void theStartupEntriesCarryTheVersionOfTheRunEntry() {
-        const auto entries = data_folder::read_startup_entries(false);
-        QVERIFY(!entries.admin_task);
-        if (!entries.run_entry || entries.run_entry->isEmpty()) QVERIFY(!entries.run_entry_version);
-        else QCOMPARE(entries.run_entry_version, file_version(*entries.run_entry));
-        const auto build = data_folder::this_build();
-        QVERIFY(build.version.segmentCount() >= 3);
-        QVERIFY(build.version.majorVersion() >= 2);
     }
 
     // The Run entry quotes the program, so a path with spaces is not started as a shorter

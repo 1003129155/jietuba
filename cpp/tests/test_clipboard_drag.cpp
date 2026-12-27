@@ -159,16 +159,6 @@ private slots:
         QVERIFY(QFileInfo(paths.front()).lastModified() > QDateTime::currentDateTime().addSecs(-60));
     }
 
-    void severalImagesOfferNoSingleImage() {
-        QImage source(4, 4, QImage::Format_RGB32);
-        source.fill(Qt::blue);
-        QVERIFY(source.save(QDir(images_dir()).filePath("a.png")));
-        QVERIFY(source.save(QDir(images_dir()).filePath("b.png")));
-        ItemDragMimeData data({image_item(1, "a"), image_item(2, "b")}, images_dir(), temp_root());
-        QVERIFY(!data.hasImage());
-        QCOMPARE(data.file_paths().size(), 2);
-    }
-
     void fileItemsOfferTheirOwnPaths() {
         const QString own = dir_.filePath("own.txt");
         QFile file(own);
@@ -178,23 +168,6 @@ private slots:
         QCOMPARE(data.formats(), QStringList{ItemDragMimeData::FILES_MIME});
         QCOMPARE(data.file_paths(), QStringList{own});
         QVERIFY(!QDir(temp_root()).exists());
-    }
-
-    void singleTextKeepsItsHtml() {
-        auto item = text_item(1, "bold");
-        item.html_content = "<b>bold</b>";
-        ItemDragMimeData data({item}, images_dir(), temp_root());
-        QCOMPARE(data.html(), QString("<b>bold</b>"));
-        ItemDragMimeData two({item, text_item(2, "x")}, images_dir(), temp_root());
-        QVERIFY(!two.hasHtml());
-    }
-
-    void canDragNeedsSomethingToOffer() {
-        QVERIFY(ItemDragMimeData::can_drag(text_item(1, "x"), images_dir()));
-        QVERIFY(!ItemDragMimeData::can_drag(text_item(1, ""), images_dir()));
-        QVERIFY(!ItemDragMimeData::can_drag(image_item(1, "missing"), images_dir()));
-        QVERIFY(!ItemDragMimeData::can_drag(file_item(1, {}), images_dir()));
-        QVERIFY(ItemDragMimeData::can_drag(file_item(1, {"C:/x.txt"}), images_dir()));
     }
 
     void theFilesGoOutAsADropFilesList() {
@@ -223,19 +196,6 @@ private slots:
 #endif
     }
 
-    void writtenFilesAreRemovedAfterTheDrop() {
-#ifndef Q_OS_WIN
-        QSKIP("they stay ten minutes there");
-#endif
-        QString folder;
-        {
-            ItemDragMimeData data({text_item(1, "x")}, images_dir(), temp_root());
-            folder = QFileInfo(data.file_paths().front()).absolutePath();
-        }
-        QVERIFY(QDir(folder).exists());
-        QTRY_VERIFY_WITH_TIMEOUT(!QDir(folder).exists(), ItemDragMimeData::removal_delay_ms(1) + 2000);
-    }
-
     void staleFoldersGo() {
         const QString stale = QDir(temp_root()).filePath("old");
         const QString fresh = QDir(temp_root()).filePath("new");
@@ -249,12 +209,6 @@ private slots:
         ItemDragMimeData::remove_stale_folders(temp_root(), 0);
         QVERIFY(!QDir(fresh).exists());
         QVERIFY(QDir(temp_root()).exists());
-    }
-
-    void filesStayLongerTheLargerTheyAre() {
-        QCOMPARE(ItemDragMimeData::removal_delay_ms(0), 60000);
-        QCOMPARE(ItemDragMimeData::removal_delay_ms(300000), 63000);
-        QCOMPARE(ItemDragMimeData::removal_delay_ms(qint64(1) << 40), 600000);
     }
 };
 

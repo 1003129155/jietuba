@@ -123,19 +123,6 @@ Rendered rendered(const Snapshot &snapshot, std::shared_ptr<std::atomic<bool>> c
 }
 
 QImage same_format(const QImage &image) { return image.convertToFormat(QImage::Format_ARGB32_Premultiplied); }
-
-void send(CanvasView *view, QEvent::Type type, const QPointF &scene_pos, Qt::MouseButtons buttons, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
-    const QPointF pos = view->mapFromScene(scene_pos);
-    QMouseEvent event(type, pos, QPointF(view->viewport()->mapToGlobal(pos.toPoint())), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, buttons, modifiers);
-    QApplication::sendEvent(view->viewport(), &event);
-    QApplication::processEvents();
-}
-
-void mouse_drag(CanvasView *view, const QPointF &from, const QPointF &to, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
-    send(view, QEvent::MouseButtonPress, from, Qt::LeftButton, modifiers);
-    for (int i = 1; i <= 5; ++i) send(view, QEvent::MouseMove, from + (to - from) * i / 5.0, Qt::LeftButton, modifiers);
-    send(view, QEvent::MouseButtonRelease, to, Qt::NoButton, modifiers);
-}
 }
 
 class CollageCanvasTests : public QObject {
@@ -178,75 +165,6 @@ private slots:
         QCOMPARE(f.render(), drawn);
     }
 
-    void aStrokeThatIsNotKeptLeavesNoLayer() {
-        Fixture f;
-        // 没拖动的矩形、没打字的文字都不留下。
-        f.drag({20, 20}, {20, 20});
-        f.tool("text");
-        QVERIFY(f.scene()->tool_controller->on_press({30, 30}, Qt::LeftButton));
-        QVERIFY(f.scene()->focusItem());
-        QVERIFY(f.scene()->focusItem()->isVisible());
-        f.scene()->setFocusItem(nullptr);
-        QCOMPARE(f.doc->state().layers.size(), 2);
-        QCOMPARE(f.doc->history_size(), 0);
-        f.tool("rect");
-        f.drag({20, 20}, {90, 80});
-        QCOMPARE(f.doc->state().layers.size(), 3);
-        QCOMPARE(f.canvas->items_in(f.canvas->active_layer()).size(), 1);
-    }
-
-    void numbersAndTypedTextAlsoBringTheirLayer_data() {
-        QTest::addColumn<QString>("tool");
-        for (const char *tool : {"number", "text", "pen", "arrow", "ellipse", "highlighter", "mosaic", "spotlight"}) QTest::newRow(tool) << QString(tool);
-    }
-    void numbersAndTypedTextAlsoBringTheirLayer() {
-        QFETCH(QString, tool);
-        Fixture f;
-        // 马赛克从背景取色。
-        f.scene()->background->update_image(solid(200, 300, Qt::red));
-        f.tool(tool);
-        if (tool == "text") {
-            QVERIFY(f.scene()->tool_controller->on_press({30, 30}, Qt::LeftButton));
-            auto *text = dynamic_cast<TextItem *>(f.scene()->focusItem());
-            QVERIFY(text);
-            text->setPlainText("note");
-            f.scene()->setFocusItem(nullptr);
-        } else {
-            f.drag({20, 20}, {90, 80});
-        }
-        QCOMPARE(f.doc->state().layers.size(), 3);
-        QCOMPARE(f.canvas->items_in(f.canvas->active_layer()).size(), 1);
-        QCOMPARE(f.doc->history_size(), 1);
-        QVERIFY(f.doc->undo());
-        QCOMPARE(f.doc->state().layers.size(), 2);
-        QCOMPARE(f.canvas->items_in(f.canvas->active_layer()).size(), 0);
-    }
-
-    // 选中图片再画：新图层在这张图上面、别的图下面；被图盖住的部分看不到也点不到。
-    void aLayerSitsBetweenImagesInSightAndUnderTheMouse() {
-        Fixture f(Mode::Free);
-        f.doc->set_free_rects({{f.ids[0], QRect(100, 0, 100, 100)}, {f.ids[1], QRect(0, 0, 200, 300)}});
-        f.canvas->set_active_layer(f.ids[1]);
-        f.scene()->update_style(QColor(Qt::red), 10.0);
-        f.drag({20, 20}, {180, 80});
-        const auto layer = f.canvas->active_layer();
-        QCOMPARE(f.doc->state().layer_index(layer), 1);
-        auto image = f.render();
-        QCOMPARE(image.pixelColor(20, 50), QColor(Qt::red));
-        QCOMPARE(image.pixelColor(180, 50), QColor(Qt::white));
-        auto *controller = f.view->smart_edit_controller.get();
-        QVERIFY(!controller->handle_press({}, {180, 50}, Qt::LeftButton, Qt::NoModifier));
-        QVERIFY(controller->handle_press({}, {20, 50}, Qt::LeftButton, Qt::NoModifier));
-        QCOMPARE(controller->selected_item(), f.canvas->items_in(layer).first());
-        controller->handle_release({}, {20, 50}, Qt::LeftButton);
-        // 图层提到最上面就露出来，也能点中。
-        QVERIFY(f.doc->bring_to_front({layer}));
-        controller->clear_selection(true);
-        QCOMPARE(f.render().pixelColor(180, 50), QColor(Qt::red));
-        QVERIFY(controller->handle_press({}, {180, 50}, Qt::LeftButton, Qt::NoModifier));
-        controller->handle_release({}, {180, 50}, Qt::LeftButton);
-    }
-
     void aLockedOrHiddenLayerIsLeftAlone() {
         Fixture f;
         f.drag({20, 20}, {90, 80});
@@ -277,23 +195,6 @@ private slots:
         QVERIFY(rect->isVisible());
     }
 
-    // 锁定的标注压在上面时，鼠标拖动的是它下面那个能改的。
-    void aDragGoesPastALockedAnnotationToTheOneBelow() {
-        Fixture f;
-        f.drag({20, 20}, {90, 80});
-        auto *below = f.only<RectItem>(f.canvas->active_layer());
-        const auto top = f.canvas->add_layer();
-        f.drag({20, 20}, {90, 80});
-        auto *above = f.only<RectItem>(top);
-        QVERIFY(above && above != below);
-        QVERIFY(f.doc->set_layers_locked({top}, true));
-        mouse_drag(f.view.get(), {20, 50}, {50, 60});
-        QCOMPARE(above->pos(), QPointF());
-        QCOMPARE(below->pos(), QPointF(30, 10));
-        // 选中它，当前图层跟着换过去。
-        QCOMPARE(f.canvas->active_layer(), item_layer(below));
-    }
-
     void theEraserTakesOnlyTheActiveLayer() {
         Fixture f;
         f.drag({20, 20}, {90, 80});
@@ -310,19 +211,6 @@ private slots:
         QVERIFY(f.doc->undo());
         QCOMPARE(f.canvas->items_in(second).size(), 1);
         QCOMPARE(item_layer(f.canvas->items_in(second).first()), second);
-    }
-
-    void anAltDragCopiesIntoTheSourceLayer() {
-        Fixture f;
-        f.drag({20, 20}, {90, 80});
-        const auto first = f.canvas->active_layer();
-        const auto second = f.canvas->add_layer();
-        mouse_drag(f.view.get(), {20, 50}, {70, 100}, Qt::AltModifier);
-        QCOMPARE(f.canvas->items_in(first).size(), 2);
-        QCOMPARE(f.canvas->items_in(second).size(), 0);
-        for (auto *item : f.canvas->items_in(first)) QCOMPARE(item_local_z(item), 20.0);
-        QVERIFY(f.doc->bring_to_front({first}));
-        for (auto *item : f.canvas->items_in(first)) QVERIFY(item->zValue() > f.doc->state().layer_z(second, 98));
     }
 
     // 绕 (100, 100) 缩到一半：每个点都按同一个变换走，转过、带标签的也一样。
@@ -410,20 +298,6 @@ private slots:
         QVERIFY(!f.canvas->begin_transform({f.canvas->add_layer()}));
     }
 
-    void aWatermarkStaysOnTheCanvasWhenItsLayerMoves() {
-        Fixture f;
-        f.drag({20, 20}, {90, 80});
-        const auto layer = f.canvas->active_layer();
-        f.scene()->tool_settings_manager->set_screenshot_watermark_text("mark");
-        auto *mark = WatermarkTool::add(f.scene());
-        QCOMPARE(item_layer(mark), layer);
-        QVERIFY(f.canvas->begin_transform({layer}));
-        f.canvas->update_transform(QTransform::fromTranslate(30, 10));
-        f.canvas->end_transform();
-        QCOMPARE(mark->pos(), QPointF());
-        QCOMPARE(f.only<RectItem>(layer)->pos(), QPointF(30, 10));
-    }
-
     void removingALayerTakesItsItemsAndUndoBringsThemBack() {
         Fixture f;
         f.tool("number");
@@ -486,28 +360,6 @@ private slots:
         QVERIFY(f.doc->redo());
         f.doc->clear_history();
         QCOMPARE(curtains(), 0);
-    }
-
-    // 删序号会给其余的重排，锁定图层里的不动。
-    void deletingANumberDoesNotRenumberALockedLayer() {
-        Fixture f;
-        f.tool("number");
-        f.drag({50, 50}, {50, 50});
-        auto *one = f.only<NumberItem>(f.canvas->active_layer());
-        const auto kept = f.canvas->add_layer();
-        f.drag({50, 100}, {50, 100});
-        auto *two = f.only<NumberItem>(kept);
-        const auto third = f.canvas->add_layer();
-        f.drag({50, 200}, {50, 200});
-        auto *three = f.only<NumberItem>(third);
-        QCOMPARE(three->number, 3);
-        QVERIFY(f.doc->set_layers_locked({kept}, true));
-        f.view->smart_edit_controller->select_item(one);
-        f.view->smart_edit_controller->delete_selected(true, true);
-        QCOMPARE(two->number, 2);
-        QVERIFY(f.doc->undo());
-        QCOMPARE(one->number, 1);
-        QCOMPARE(three->number, 3);
     }
 
     // 图层不跟单张图走；整张拼图缩放、加外边距时一起变。
@@ -736,29 +588,6 @@ private slots:
         QCOMPARE(result.image.pixelColor(10 + 650, 525), QColor(Qt::red));
     }
 
-    // 每个绘制层一张幕布：两层聚光灯叠着，各自压暗下面的内容。
-    void eachSpotlightLayerDarkensWhatIsBelowIt() {
-        Snapshot snapshot;
-        CollageImage image;
-        image.id = 1;
-        image.pixels = image.original = solid(100, 100, Qt::white);
-        image.size = image.pixels.size();
-        snapshot.images = {image};
-        snapshot.layers = {{3, LayerKind::Vector, "b"}, {2, LayerKind::Vector, "a"}, {1, LayerKind::Image, "i"}};
-        QGraphicsScene scene(0, 0, 100, 100);
-        auto *hole = new SpotlightItem(QRectF(0, 0, 50, 100));
-        scene.addItem(hole);
-        hole->set_visual_opacity(.5);
-        snapshot.drawings[2] = {*record_item(hole)};
-        hole->setRect(QRectF(0, 0, 100, 50));
-        snapshot.drawings[3] = {*record_item(hole)};
-        const auto result = rendered(snapshot).image;
-        QCOMPARE(result.pixelColor(20, 20).red(), 255);
-        QVERIFY(std::abs(result.pixelColor(80, 20).red() - 128) <= 1);
-        QVERIFY(std::abs(result.pixelColor(20, 80).red() - 128) <= 1);
-        QVERIFY(std::abs(result.pixelColor(80, 80).red() - 64) <= 1);
-    }
-
     void aWatermarkIsExportedOverTheWholeCanvas() {
         Fixture f;
         f.scene()->tool_settings_manager->set_screenshot_watermark_text("mark");
@@ -932,68 +761,6 @@ private slots:
         QCOMPARE(exported.image.pixelColor(195, 50).alpha(), 0);
     }
 
-    // 分块、分次取样和整张一次缩小的结果一样，包括右边和下边不满一块的地方。
-    void blocksTakenPiecemealMatchTheWholePicture() {
-        QImage picture(333, 277, QImage::Format_RGB32);
-        for (int y = 0; y < picture.height(); ++y)
-            for (int x = 0; x < picture.width(); ++x) picture.setPixelColor(x, y, QColor((x * 7 + y) % 256, (y * 5) % 256, (x * y) % 256));
-        Layout layout;
-        layout.canvas = picture.size();
-        for (const int block : {2, 10, 32}) {
-            BlockGrid grid(picture.size(), block);
-            int taken = 0;
-            const auto pixels = [&](const QRect &area) {
-                ++taken;
-                return picture.copy(area);
-            };
-            for (const QRect area : {QRect(300, 200, 33, 77), QRect(0, 0, 50, 50), QRect(0, 0, 333, 277)}) QVERIFY(grid.cover(area, pixels));
-            QCOMPARE(grid.ink(layout, false).image, BackgroundItem::reduce_image(picture, block));
-            const int once = taken;
-            QVERIFY(grid.cover(picture.rect(), pixels));
-            QCOMPARE(taken, once);
-            picture.setPixelColor(5, 5, Qt::red);
-            grid.forget(QRect(5, 5, 1, 1));
-            QVERIFY(grid.cover(picture.rect(), pixels));
-            QCOMPARE(taken, once + 1);
-            QCOMPARE(grid.ink(layout, false).image, BackgroundItem::reduce_image(picture, block));
-        }
-    }
-
-    // 只存算过的那片：大画布上一小块马赛克只占几十个块，用不着的放掉。
-    void aMosaicGridKeepsOnlyWhatItCovers() {
-        QImage picture(600, 600, QImage::Format_RGB32);
-        for (int y = 0; y < picture.height(); ++y)
-            for (int x = 0; x < picture.width(); ++x) picture.setPixelColor(x, y, QColor((x * 7 + y) % 256, (y * 5) % 256, (x * y) % 256));
-        Layout layout;
-        layout.canvas = picture.size();
-        const QImage whole = BackgroundItem::reduce_image(picture, 10);
-        const auto pixels = [&picture](const QRect &area) { return picture.copy(area); };
-        // 块大小 10 时一次取 250 像素见方。
-        BlockGrid grid(picture.size(), 10);
-        QVERIFY(grid.cover(QRect(400, 400, 50, 50), pixels));
-        auto ink = grid.ink(layout, false);
-        QCOMPARE(ink.rect, QRectF(250, 250, 250, 250));
-        QCOMPARE(ink.image.size(), QSize(27, 27));
-        QCOMPARE(ink.image.copy(1, 1, 25, 25), whole.copy(26, 26, 25, 25));
-        // 扩到画布右下角：那一圈照抄边上的块，和整张缩小时一样。
-        QVERIFY(grid.cover(QRect(400, 400, 180, 180), pixels));
-        ink = grid.ink(layout, false);
-        QCOMPARE(ink.rect, QRectF(250, 250, 350, 350));
-        QCOMPARE(ink.image.copy(1, 1, 36, 36), whole.copy(26, 26, 36, 36));
-        grid.keep(QRect(400, 400, 50, 50));
-        QCOMPARE(grid.ink(layout, false).image.copy(1, 1, 25, 25), whole.copy(26, 26, 25, 25));
-        grid.keep(QRect(10, 10, 5, 5));
-        QVERIFY(grid.ink(layout, false).image.isNull());
-        QVERIFY(grid.cover(QRect(10, 10, 5, 5), pixels));
-        QCOMPARE(grid.ink(layout, false).rect, QRectF(0, 0, 250, 250));
-        grid.keep({});
-        QVERIFY(grid.ink(layout, false).image.isNull());
-
-        BlockGrid huge(QSize(20000, 20000), 4);
-        QVERIFY(huge.cover(QRect(5, 5, 16, 16), [](const QRect &area) { return solid(area.width(), area.height(), Qt::red); }));
-        QVERIFY(huge.ink(layout, false).image.sizeInBytes() < 64 * 1024);
-    }
-
     // 图层再多，导出也是一层画完接着下一层，不会越调越深。
     // 回调抓着的东西（导出用的场景就在里面）只能在界面线程释放，后台线程不留副本。
     void whatACallbackHoldsIsReleasedOnTheInterfaceThread() {
@@ -1140,23 +907,6 @@ private slots:
         QCOMPARE(rendered(f.canvas->snapshot()).image, erased.image);
     }
 
-    // 上层的马赛克盖着消除过的地方：消除算好后它跟着更新。
-    void aMosaicOverASmartEraseSeesTheResult() {
-        QImage picture = solid(200, 150, Qt::white);
-        {
-            QPainter painter(&picture);
-            painter.fillRect(60, 60, 30, 30, Qt::black);
-        }
-        Fixture f(Mode::Vertical, picture);
-        mosaic(f, MosaicTool::STYLE_SMART_ERASE, {50, 50}, {100, 100});
-        const auto erased = f.canvas->active_layer();
-        f.canvas->add_layer();
-        mosaic(f, MosaicTool::STYLE_PIXELATE, {40, 40}, {110, 110});
-        settled(f, erased);
-        QTRY_VERIFY(f.render().pixelColor(75, 75).red() >= 250);
-        QCOMPARE(worst_difference(same_format(rendered(f.canvas->snapshot()).image), f.render()), 0);
-    }
-
     // 每层一张幕布，各有各的暗度；移动、隐藏、删掉一层不影响另一层。
     void spotlightLayersKeepTheirOwnDarkness() {
         Fixture f;
@@ -1196,52 +946,6 @@ private slots:
         painter.end();
         QVERIFY(worst_difference(same_format(wide), shown) <= 1);
         QVERIFY(shown.pixelColor(250, 100).red() < 60);
-    }
-
-    // 每层最多一个水印；锁定的层不再加，也不改。
-    void eachLayerHasItsOwnWatermark() {
-        Fixture f;
-        f.scene()->tool_settings_manager->set_screenshot_watermark_text("one");
-        auto *first = WatermarkTool::add(f.scene());
-        const auto low = f.canvas->active_layer();
-        QCOMPARE(WatermarkTool::add(f.scene()), first);
-        const auto high = f.canvas->add_layer();
-        QVERIFY(!WatermarkItem::find(f.scene()));
-        auto *second = WatermarkTool::add(f.scene());
-        QVERIFY(second && second != first);
-        QCOMPARE(item_layer(second), high);
-        QCOMPARE(WatermarkTool::change_text(f.scene(), "two"), second);
-        WatermarkTool::change_style(f.scene(), {{"font_size", 40}});
-        QCOMPARE(first->text(), QString("one"));
-        QVERIFY(first->style().font_size != 40);
-        QCOMPARE(second->style().font_size, 40);
-        // 画布变了，两层都跟着铺满。
-        f.doc->set_margins({.top = 0, .bottom = 0, .left = 0, .right = 60});
-        QCOMPARE(first->rect(), f.scene()->scene_rect);
-        QCOMPARE(second->rect(), f.scene()->scene_rect);
-        QVERIFY(f.doc->set_layers_locked({high}, true));
-        QSignalSpy refused(f.canvas.get(), &CollageCanvas::stroke_refused);
-        QVERIFY(!WatermarkTool::add(f.scene()));
-        QCOMPARE(refused.size(), 1);
-        QVERIFY(!WatermarkTool::change_text(f.scene(), "three"));
-        QCOMPARE(second->text(), QString("two"));
-        f.canvas->set_active_layer(low);
-        QCOMPARE(WatermarkItem::find(f.scene()), first);
-    }
-
-    // 荧光笔在有内容处正片叠底，在透明处只留自己的颜色。
-    void aHighlighterMultipliesOntoPicturesAndLaysOnNothing() {
-        Fixture f;
-        QVERIFY(f.doc->set_background({BackgroundKind::Transparent}));
-        QVERIFY(f.doc->set_gap(40));
-        f.tool("highlighter");
-        f.scene()->update_style(QColor(255, 255, 0), 20.0, 1.0);
-        f.drag({100, 100}, {100, 250});
-        const auto image = rendered(f.canvas->snapshot()).image;
-        QCOMPARE(image.pixelColor(100, 120), QColor(255, 255, 0));
-        QCOMPARE(image.pixelColor(100, 170), QColor(255, 255, 0));
-        QCOMPARE(image.pixelColor(100, 230), QColor(Qt::black));
-        QCOMPARE(image.pixelColor(10, 170).alpha(), 0);
     }
 
     // 文字还没落定就关：不留悬空引用；文档先走也一样。

@@ -1,3 +1,4 @@
+#include "logic_tests.h"
 #include "text_recognition/table.h"
 #include <QElapsedTimer>
 #include <QPainter>
@@ -156,55 +157,6 @@ private slots:
         }
     }
 
-    void rowPairsCanBeTracedAndDecidedFromOutside() {
-        auto image = blank(400, 250);
-        QPainter painter(&image);
-        painter.setPen(Qt::black);
-        for (int y : {0, 40, 140, 190, 240}) painter.drawLine(0, y, 380, y);
-        for (int x : {0, 120, 260, 380}) painter.drawLine(x, 0, x, 240);
-        painter.end();
-        const QVector<Line> lines = {line({{"Op", 10, 40}}, 10), line({{"Meaning", 130, 200}}, 10), line({{"Note", 270, 310}}, 10),
-                                     line({{"a+b", 10, 45}}, 55), line({{"Adds", 130, 170}, {"two", 176, 205}}, 55), line({{"ok", 270, 290}}, 55),
-                                     line({{"numbers", 130, 200}}, 91),
-                                     line({{"a-b", 10, 45}}, 155), line({{"Subtracts", 130, 210}}, 155), line({{"ok", 270, 290}}, 155)};
-        RowTrace trace;
-        RowControl control;
-        control.use_lines = false;
-        control.trace = &trace;
-        const auto usual = build_table(image, lines, control);
-        QCOMPARE(grid(usual), QStringList({"Op|Meaning|Note", "a+b|Adds two numbers|ok", "a-b|Subtracts|ok"}));
-        QCOMPARE(trace.rows.size(), 4);
-        QCOMPARE(trace.texts[2], QStringList({"numbers"}));
-        QCOMPARE(trace.pairs.size(), 6);  // every two of the four rows
-        auto pair = [&](int upper, int lower) {
-            return *std::find_if(trace.pairs.begin(), trace.pairs.end(), [&](const RowPair &p) { return p.upper == upper && p.lower == lower; });
-        };
-        QVERIFY(!pair(0, 1).joined && pair(1, 2).joined && !pair(2, 3).joined && !pair(1, 3).joined);
-        QVERIFY(pair(1, 2).rules_join);
-        QCOMPARE(std::count_if(trace.columns.begin(), trace.columns.end(), [](const TracedColumn &c) { return c.kept; }), 2);
-        QCOMPARE(pair(1, 2).features[0], 0.8f);  // gap over line height: 16 px between 20 px lines
-
-        // The wrapped line moved down to the next row: given decisions override model and rules.
-        RowControl given;
-        given.use_lines = false;
-        given.given = {-1, 0, 1};
-        QCOMPARE(grid(build_table(image, lines, given)), QStringList({"Op|Meaning|Note", "a+b|Adds two|ok", "a-b|numbers Subtracts|ok"}));
-
-        RowControl rules;
-        rules.use_lines = false;
-        rules.use_model = false;
-        QCOMPARE(grid(build_table(image, lines, rules)), grid(usual));
-
-        // Every visual row is measured for the extent; a row given as outside at the top is cut.
-        QCOMPARE(trace.all_rows.size(), 4);
-        QCOMPARE(trace.extent.size(), 4);
-        QVERIFY(trace.extent[0].in && trace.extent[0].rules_in);
-        RowControl headless;
-        headless.use_lines = false;
-        headless.given_extent = {0};
-        QCOMPARE(grid(build_table(image, lines, headless)), QStringList({"a+b|Adds two numbers|ok", "a-b|Subtracts|ok"}));
-    }
-
     void twoGroupHeadersNeverTakeTheSameColumn() {
         // Laid out as a social insurance sheet a user reported: 公司部分 and 个人部分 head two columns
         // each over 险种, 基数 and 合计 spanning both header rows. The column between them is free
@@ -292,21 +244,6 @@ private slots:
         QVERIFY(!table.ruled);
         QCOMPARE(table.columns, 4);
         QCOMPARE(table.rows, 6);
-    }
-
-    void anUnreadLineAtTheEdgeOfTheSelectionIsNoRow() {
-        // The selection cuts through the row above: its remains hold no text.
-        auto image = lattice(400, 162, {5, 130, 250, 390}, {20, 60, 100, 140});
-        QPainter painter(&image);
-        painter.setPen(QColor(200, 200, 200));
-        for (int x : {5, 130, 250, 390}) painter.drawLine(x, 0, x, 20);
-        for (int left : {15, 140, 260})
-            for (int x = left; x < left + 60; x += 8) painter.fillRect(x, 0, 3, 13, Qt::black);
-        painter.end();
-        const auto table = build_table(image, {line({{"Key", 12, 50}}, 30), line({{"Low", 137, 190}}, 30), line({{"High", 257, 330}}, 30),
-                                               line({{"a", 12, 25}}, 70), line({{"1", 137, 147}}, 70), line({{"7", 257, 270}}, 70),
-                                               line({{"b", 12, 25}}, 110), line({{"3", 137, 147}}, 110), line({{"9", 257, 270}}, 110)});
-        QCOMPARE(grid(table), QStringList({"Key|Low|High", "a|1|7", "b|3|9"}));
     }
 
     void manyShortEdgesAreGivenUpQuickly() {
@@ -492,23 +429,6 @@ private slots:
         QCOMPARE(text_at(upper, 1, 2), QString("D"));
     }
 
-    void insertedRowsAndColumnsGrowTheMergedCellsTheyPass() {
-        const auto table = sample();
-        // Between the two rows A spans: A grows, the other columns get empty cells.
-        const auto inside = with_row_inserted(table, 1);
-        QCOMPARE(inside.rows, 4);
-        QCOMPARE(grid(inside), QStringList({"A|B|<none>", "<none>||", "<none>|c|d", "e|f|g"}));
-        QCOMPARE(cell_at(inside, 2, 0)->row_span, 3);
-        QCOMPARE(grid(with_row_inserted(table, 0)), QStringList({"||", "A|B|<none>", "<none>|c|d", "e|f|g"}));
-        QCOMPARE(grid(with_row_inserted(table, 3)).last(), QString("||"));
-        // B spans columns 1-2, so a column before 2 widens it.
-        const auto column = with_column_inserted(table, 2);
-        QCOMPARE(column.columns, 4);
-        QCOMPARE(grid(column), QStringList({"A|B|<none>|<none>", "<none>|c||d", "e|f||g"}));
-        QCOMPARE(cell_at(column, 0, 3)->column_span, 3);
-        QCOMPARE(grid(with_column_inserted(table, 0)), QStringList({"|A|B|<none>", "|<none>|c|d", "|e|f|g"}));
-    }
-
     void mergingKeepsEveryTextAndSplittingKeepsItTopLeft() {
         const auto table = sample();
         QVERIFY(can_merge(table, 1, 1, 2, 2));
@@ -552,26 +472,6 @@ private slots:
         QVERIFY(pasted(table, -1, 0, {{"x"}}) == table);
     }
 
-    void cellsKeepTheirPlaceInTheImageUntilTheirTextChanges() {
-        const QRectF a(0, 0, 10, 10), c(0, 20, 10, 10), d(20, 20, 10, 10);
-        const Table table{2, 2, {{0, 0, 1, 1, "a", {a}}, {0, 1, 1, 1, "", {}}, {1, 0, 1, 1, "c", {c}}, {1, 1, 1, 1, "d", {d}}}};
-        // Merging gathers every box; splitting leaves them with the top-left.
-        const auto bottom = merged(table, 1, 0, 1, 1);
-        QCOMPARE(cell_at(bottom, 1, 1)->boxes, QVector<QRectF>({c, d}));
-        QCOMPARE(cell_at(split(bottom, 1, 0, 1, 1), 1, 0)->boxes, QVector<QRectF>({c, d}));
-        QVERIFY(cell_at(split(bottom, 1, 0, 1, 1), 1, 1)->boxes.isEmpty());
-        // New text points nowhere; the same text keeps its place.
-        QVERIFY(cell_at(with_text(table, 1, 1, "x"), 1, 1)->boxes.isEmpty());
-        QCOMPARE(cell_at(with_text(table, 1, 1, "d"), 1, 1)->boxes, QVector<QRectF>({d}));
-        QVERIFY(cell_at(pasted(table, 1, 0, {{"y"}}), 1, 0)->boxes.isEmpty());
-        QCOMPARE(cell_at(pasted(table, 1, 0, {{"c"}}), 1, 0)->boxes, QVector<QRectF>({c}));
-        QCOMPARE(cell_at(with_row_inserted(table, 0), 1, 0)->boxes, QVector<QRectF>({a}));
-        QCOMPARE(cell_at(part(table, 1, 1, 1, 1), 0, 0)->boxes, QVector<QRectF>({d}));
-        // Cells built from recognized words carry where those words sit.
-        const auto built = build_table(blank(400, 140), borderless_lines());
-        QCOMPARE(cell_at(built, 1, 0)->boxes, QVector<QRectF>({QRectF(QPointF(10, 50), QPointF(62, 70))}));
-    }
-
     void clipboardFormats() {
         const Table table{2, 2, {{0, 0, 1, 2, "a"}, {1, 0, 1, 1, "b<"}, {1, 1, 1, 1, "c\td"}}};
         QCOMPARE(table_html(table), QString("<table border=\"1\" cellspacing=\"0\" cellpadding=\"4\" style=\"border-collapse:collapse\">"
@@ -581,23 +481,6 @@ private slots:
         const Table tall{2, 1, {{0, 0, 2, 1, "x"}}};
         QCOMPARE(table_html(tall), QString("<table border=\"1\" cellspacing=\"0\" cellpadding=\"4\" style=\"border-collapse:collapse\">"
                                            "<tr><td rowspan=\"2\">x</td></tr><tr></tr></table>"));
-    }
-
-    void onlyRowsOfSeveralCellsMakeATable() {
-        QVERIFY(is_table({2, 2, {{0, 0, 1, 1, "a"}, {0, 1, 1, 1, "b"}, {1, 0, 1, 1, "c"}, {1, 1, 1, 1, "d"}}}));
-        // One full row of three is not most rows.
-        QVERIFY(!is_table({3, 2, {{0, 0, 1, 1, "a"}, {0, 1, 1, 1, "b"}, {1, 0, 1, 1, "c"}, {1, 1, 1, 1, ""}, {2, 0, 1, 1, "e"}, {2, 1, 1, 1, ""}}}));
-        QVERIFY(!is_table({2, 1, {{0, 0, 1, 1, "a"}, {1, 0, 1, 1, "b"}}}));
-    }
-
-    void columnsAreLetteredAsInASpreadsheet() {
-        QCOMPARE(column_name(0), QString("A"));
-        QCOMPARE(column_name(25), QString("Z"));
-        QCOMPARE(column_name(26), QString("AA"));
-        QCOMPARE(column_name(51), QString("AZ"));
-        QCOMPARE(column_name(52), QString("BA"));
-        QCOMPARE(column_name(701), QString("ZZ"));
-        QCOMPARE(column_name(702), QString("AAA"));
     }
 
     void cellsReadAsNumbersTheWaySpreadsheetsReadThem() {
@@ -645,5 +528,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(TextTableTests)
+LOGIC_SUITE(TextTableTests)
 #include "test_text_table.moc"

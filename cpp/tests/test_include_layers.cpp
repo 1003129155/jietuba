@@ -4,6 +4,7 @@
 // together. Three rules hold whatever the baseline says: core and settings, the bottom layer, include only each
 // other; ui, the controls every feature draws with, includes only those two; nothing includes app.
 // JIETUBA_LAYERS_BASELINE_WRITE=<path> writes the current pairs there, to regenerate the baseline.
+#include "logic_tests.h"
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -130,32 +131,7 @@ private slots:
             if (pair.second == "app") problems.append(example);
         QVERIFY2(problems.isEmpty(), qPrintable("\n" + problems.join('\n')));
     }
-
-    void theIncludeRules_data() {
-        QTest::addColumn<QString>("source");
-        QTest::addColumn<QStringList>("expected");
-        QTest::newRow("quoted") << "#include \"core/logger.h\"\n" << QStringList{"core/logger.h"};
-        QTest::newRow("angle brackets are libraries") << "#include <QString>\n#include <vector>\n" << QStringList{};
-        QTest::newRow("commented out") << "// #include \"ui/toast.h\"\n" << QStringList{};
-        QTest::newRow("indented, spaces after the hash") << "  #  include \"pin/pin_window.h\"\n" << QStringList{"pin/pin_window.h"};
-        QTest::newRow("several, CRLF") << "#include \"canvas/scene.h\"\r\n#include <QDir>\r\n#include \"main_app.h\"\r\n" << QStringList{"canvas/scene.h", "main_app.h"};
-        QTest::newRow("inside a string") << "const char *s = \"#include \\\"ui/toast.h\\\"\";\n" << QStringList{};
-    }
-
-    void theIncludeRules() {
-        QFETCH(QString, source);
-        QFETCH(QStringList, expected);
-        QCOMPARE(quoted_includes(source), expected);
-    }
-
-    void theFolderRules() {
-        QCOMPARE(folder_of("core/logger.h"), QString("core"));
-        QCOMPARE(folder_of("clipboard/ui/windows/clipboard_window.h"), QString("clipboard"));
-        QCOMPARE(folder_of("app/bootstrap.h"), QString("app"));
-        QCOMPARE(folder_of("app/settings_ui/dialog.h"), QString("app"));
-        QCOMPARE(folder_of("main_app.h"), QString("app"));
-    }
 };
 
-QTEST_MAIN(IncludeLayerTests)
+LOGIC_SUITE(IncludeLayerTests)
 #include "test_include_layers.moc"

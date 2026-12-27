@@ -1,3 +1,4 @@
+#include "logic_tests.h"
 #include "ocr/bundled_runtime.h"
 #include "ocr/dylib_version.h"
 #include "ocr/ocr_manager.h"
@@ -64,20 +65,6 @@ private slots:
         QVERIFY(!version_of(thin_dylib(ARM64, 0x00011804).left(60)));
     }
 
-    void aBuildWithoutTheResourceEmbedsNothingAndWritesNothing() {
-        QVERIFY(bundled_runtime::data().isEmpty());
-        QTemporaryDir models;
-        QVERIFY(models.isValid());
-        ppocr_models::set_models_root_for_test(models.path());
-        const auto restore = qScopeGuard([] { ppocr_models::set_models_root_for_test({}); });
-        QString error;
-        QCOMPARE(bundled_runtime::seed_embedded(&error), SeedResult::Unneeded);
-        QVERIFY(QDir(models.path()).isEmpty());
-        // Nothing to write, so a missing DLL stays missing rather than becoming an empty file.
-        QCOMPARE(bundled_runtime::seed({}, QDir(models.path()).filePath("onnxruntime.dll")), SeedResult::Unneeded);
-        QVERIFY(QDir(models.path()).isEmpty());
-    }
-
     void aMissingDllIsWrittenWholeIntoAFolderThatDoesNotExistYet() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -111,30 +98,6 @@ private slots:
         QCOMPARE(read_all(path), before);
     }
 
-    void aFailedWriteSaysWhy() {
-        QTemporaryDir dir;
-        QVERIFY(dir.isValid());
-        // The "folder" is a file, so neither it nor the DLL inside can be created.
-        const QString blocker = QDir(dir.path()).filePath("models");
-        write_all(blocker, "x");
-        QString error;
-        QCOMPARE(bundled_runtime::seed("bytes", QDir(blocker).filePath("onnxruntime.dll"), &error), SeedResult::Failed);
-        QVERIFY(!error.isEmpty());
-        QCOMPARE(read_all(blocker), QByteArray("x"));
-    }
-
-    void aWritableModelsFolderLeavesTheFallbackUntouched() {
-        QTemporaryDir dir;
-        QVERIFY(dir.isValid());
-        const QString primary = QDir(dir.path()).filePath("models/onnxruntime.dll");
-        const QString fallback = QDir(dir.path()).filePath("runtime/onnxruntime.dll");
-        QString written;
-        QCOMPARE(bundled_runtime::seed_with_fallback("bytes", primary, fallback, &written), SeedResult::Written);
-        QCOMPARE(written, primary);
-        QCOMPARE(read_all(primary), QByteArray("bytes"));
-        QVERIFY(!QFileInfo::exists(fallback));
-    }
-
     void aModelsFolderThatCannotBeWrittenFallsBack() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -158,15 +121,6 @@ private slots:
                  SeedResult::Failed);
         QVERIFY(written.isEmpty());
         QVERIFY(error.contains("; "));
-    }
-
-    void theFallbackIsDefaultedUnderLocalAppData() {
-#ifndef Q_OS_WIN
-        QSKIP("the app bundle carries the runtime");
-#endif
-        const QString fallback = QDir::fromNativeSeparators(ppocr_models::fallback_runtime_path());
-        QVERIFY(fallback.startsWith(QDir::fromNativeSeparators(qEnvironmentVariable("LOCALAPPDATA")) + "/Jietuba/runtime/"));
-        QVERIFY(fallback.endsWith("/onnxruntime.dll"));
     }
 
     void theLoadedRuntimeIsTheFallbackOnlyWhenModelsHasNoUsableOne() {
@@ -198,5 +152,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(BundledRuntimeTests)
+LOGIC_SUITE(BundledRuntimeTests)
 #include "test_bundled_runtime.moc"

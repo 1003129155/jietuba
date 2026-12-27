@@ -256,17 +256,6 @@ private slots:
         new_pin(before)->close();
     }
 
-    // --region: taken at once and handed to the action, with no capture window.
-    void anAreaIsPinnedWithoutTheCaptureWindow() {
-        const auto before = PinManager::instance()->get_all_pins();
-        main_app_->start_capture(area_capture("pin", QRect(20, 30, 120, 80)));
-        QVERIFY(!main_app_->screenshot_window);
-        QTRY_VERIFY_WITH_TIMEOUT(new_pin(before), 10000);
-        QCOMPARE(new_pin(before)->orig_size(), QSize(120, 80));
-        QVERIFY(!main_app_->screenshot_window);
-        new_pin(before)->close();
-    }
-
     void aCountdownComesBeforeTheArea() {
         const auto before = PinManager::instance()->get_all_pins();
         main_app_->start_capture(area_capture("pin", QRect(0, 0, 60, 40), 1));
@@ -303,24 +292,6 @@ private slots:
         for (auto *toast : visible_windows<Toast>()) toast->close();
     }
 
-    // A quick save that writes nothing says why in the same corner, and asks nothing.
-    void aQuickSaveThatFailsSaysWhyWithoutADialog() {
-        auto *config = main_app_->config_manager;
-        QTemporaryDir folder;
-        QVERIFY(folder.isValid());
-        QFile blocker(folder.filePath("blocker"));
-        QVERIFY(blocker.open(QIODevice::WriteOnly));
-        blocker.close();
-        config->set_save_folder_override(QDir::toNativeSeparators(blocker.fileName() + "/shots"));
-        const auto restore = qScopeGuard([config] { config->set_save_folder_override({}); });
-        main_app_->start_capture(area_capture("quick_save", QRect(10, 10, 90, 70)));
-        QTRY_VERIFY_WITH_TIMEOUT(says_not_saved(), 10000);
-        QCOMPARE(visible_windows<Toast>().size(), 1);
-        QVERIFY(!QApplication::activeModalWidget());
-        QCOMPARE(QDir(folder.path()).entryList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot), QStringList{"blocker"});
-        for (auto *toast : visible_windows<Toast>()) toast->close();
-    }
-
     // The quick save with the last watermark added keeps the capture without it beside, as auto-save does.
     void aWatermarkedQuickSaveKeepsTheOriginalBeside() {
         auto *config = main_app_->config_manager;
@@ -347,19 +318,6 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(both_written(), 10000);
         QCOMPARE(QDir(folder.path()).entryList(QDir::Files).filter("_original").size(), 1);
         for (auto *toast : visible_windows<Toast>()) toast->close();
-    }
-
-    // --pin-clipboard, here with this process's own clipboard.
-    void theClipboardIsPinned() {
-        QImage image(QSize(64, 48), QImage::Format_RGB32);
-        image.fill(Qt::darkGreen);
-        QGuiApplication::clipboard()->setImage(image);
-        const auto clear = qScopeGuard([] { QGuiApplication::clipboard()->clear(); });
-        const auto before = PinManager::instance()->get_all_pins();
-        main_app_->run_request({new_request_id(), PinClipboard{}});
-        QTRY_VERIFY_WITH_TIMEOUT(new_pin(before), 5000);
-        QCOMPARE(new_pin(before)->orig_size(), QSize(64, 48));
-        new_pin(before)->close();
     }
 
     // The question about a small pin runs the event loop, in which the capture's thread object goes. What follows

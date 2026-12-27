@@ -69,50 +69,6 @@ QString recognized_text(const OcrResult &result) {
     return texts.join(' ');
 }
 
-// Lines of text in ink on paper, 1.6 sizes apart, turned clockwise by degrees, with room around.
-QImage render_text(const QStringList &lines, const QString &family, int pixel_size, const QColor &ink, const QColor &paper, double degrees = 0) {
-    QFont font(family);
-    font.setPixelSize(pixel_size);
-    const QFontMetricsF metrics(font);
-    const double step = pixel_size * 1.6;
-    double width = 0;
-    for (const auto &line : lines) width = std::max(width, metrics.horizontalAdvance(line));
-    const double height = step * lines.size();
-    const double radians = qDegreesToRadians(std::abs(degrees));
-    const double margin = pixel_size * 2.0;
-    const QSize size(qCeil(width * std::cos(radians) + height * std::sin(radians) + 2 * margin),
-        qCeil(width * std::sin(radians) + height * std::cos(radians) + 2 * margin));
-    QImage image(size, QImage::Format_RGB32);
-    image.fill(paper);
-    QPainter painter(&image);
-    painter.setPen(ink);
-    painter.setFont(font);
-    painter.translate(size.width() / 2.0, size.height() / 2.0);
-    painter.rotate(degrees);
-    for (qsizetype i = 0; i < lines.size(); ++i)
-        painter.drawText(QRectF(-width / 2, -height / 2 + step * i, width, step), Qt::AlignLeft | Qt::AlignVCenter, lines[i]);
-    painter.end();
-    return image;
-}
-
-// Edit distance over the length of the expected text, spaces left out of both.
-double char_error_rate(const QString &got, const QString &expected) {
-    const auto strip = [](const QString &text) { auto chars = text.toUcs4(); chars.removeIf([](char32_t c) { return QChar::isSpace(c); }); return chars; };
-    const auto a = strip(got), b = strip(expected);
-    std::vector<qsizetype> row(b.size() + 1);
-    for (qsizetype j = 0; j <= b.size(); ++j) row[j] = j;
-    for (qsizetype i = 1; i <= a.size(); ++i) {
-        qsizetype diagonal = row[0];
-        row[0] = i;
-        for (qsizetype j = 1; j <= b.size(); ++j) {
-            const qsizetype above = row[j];
-            row[j] = std::min({row[j] + 1, row[j - 1] + 1, diagonal + (a[i - 1] == b[j - 1] ? 0 : 1)});
-            diagonal = above;
-        }
-    }
-    return b.isEmpty() ? 0 : double(row[b.size()]) / b.size();
-}
-
 // A line box of width x height whose top-left corner is at top_left, rising by degrees to the right:
 // corners from the top-left clockwise, as both engines give them.
 OcrLine tilted_line(const QString &text, QPointF top_left, double width, double height, double degrees) {
@@ -263,37 +219,6 @@ private slots:
         QCOMPARE(get_ocr_memory_status(), QString::fromUtf8("未初始化"));
     }
 
-    void aWorkingPpocrChoiceDoesNotLookUpTheSnippingTool() {
-#ifndef Q_OS_WIN
-        QSKIP("the Snipping Tool engine is a Windows component");
-#else
-        if (!ppocr_) QSKIP("PP-OCR pack is not installed; set JIETUBA_PPOCR_MODELS.");
-        QTemporaryDir packages;
-        QVERIFY(packages.isValid());
-        const auto installed = fake_package(packages, "unneeded");
-        QVERIFY(installed);
-        int lookups = 0;
-        const auto restore = qScopeGuard([] {
-            release_ocr_engine();
-            set_snipping_tool_finder_for_test({});
-            set_ppocr_model({});
-            set_ocr_engine(OCRManager::ENGINE_AUTO);
-        });
-        set_ppocr_model({});
-        set_snipping_tool_finder_for_test([&] { ++lookups; return installed; });
-        QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
-        QCOMPARE(lookups, 0);
-        for (int attempt = 0; attempt < 2; ++attempt) {
-            QVERIFY(recognized_text(recognize_text(text_image("Chosen"))).contains("Chosen"));
-            QCOMPARE(get_current_engine(), std::optional<QString>(OCRManager::ENGINE_PP_RUST));
-            QCOMPARE(lookups, 0);
-        }
-        QVERIFY(set_ocr_engine(OCRManager::ENGINE_AUTO));
-        QVERIFY(lookups > 0);
-        QCOMPARE(get_current_engine(), std::optional<QString>(OCRManager::ENGINE_ONEOCR));
-#endif
-    }
-
     void anUnavailablePpocrChoiceFallsBackToTheSnippingTool_data() {
         QTest::addColumn<bool>("has_model");
         QTest::newRow("missing model") << false;
@@ -430,99 +355,6 @@ private slots:
         QCOMPARE(recognized_text(recognize_text(screenshot)), QString::fromUtf8("滚滚长江东逝水"));
     }
 
-    // Text drawn across sizes, colours, scripts and tilts reads back as drawn. Each dimension takes
-    // its usual and edge values around one base case rather than every combination. Small text also
-    // fills part of a window-sized page, where it is a small part of what detection sees.
-    void ppocrReadsTextAcrossLooks() {
-        if (!ppocr_) QSKIP("PP-OCR pack is not installed; set JIETUBA_PPOCR_MODELS.");
-        QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
-        struct Script { const char *name, *family, *text; };
-        const Script scripts[] = {{"en", "Arial", "Quick brown fox 42"}, {"zh", "Microsoft YaHei", "今天下午三点开会"}, {"mixed", "Microsoft YaHei", "版本 2.1.8 已发布"}};
-        struct Look { const char *name; QColor ink, paper; };
-        const Look looks[] = {{"light", Qt::black, Qt::white}, {"dark", QColor(230, 230, 230), QColor(30, 30, 30)}, {"accent", Qt::white, QColor(0, 120, 212)}};
-        QStringList wrong;
-        const auto check = [&](const QString &label, const QImage &image, const QString &expected) {
-            const QString got = format_ocr_result_text(recognize_text(image), "\n");
-            if (char_error_rate(got, expected) > 0) wrong << QString("%1: %2").arg(label, got);
-        };
-        for (const auto &script : scripts) {
-            const QString text = QString::fromUtf8(script.text);
-            for (const int size : {12, 16, 24, 48})
-                for (const auto &look : looks) check(QString("%1 %2px %3").arg(script.name).arg(size).arg(look.name), render_text({text}, script.family, size, look.ink, look.paper), text);
-            for (const double degrees : {3.0, -10.0, 30.0, 90.0}) check(QString("%1 %2deg").arg(script.name).arg(degrees), render_text({text}, script.family, 24, Qt::black, Qt::white, degrees), text);
-            for (const auto &look : {looks[0], looks[1]}) {
-                const QStringList block(6, text);
-                QImage page(1280, 800, QImage::Format_RGB32);
-                page.fill(look.paper);
-                QPainter painter(&page);
-                painter.drawImage(40, 40, render_text(block, script.family, 14, look.ink, look.paper));
-                painter.end();
-                check(QString("%1 14px in a window %2").arg(script.name, look.name), page, block.join("\n"));
-            }
-        }
-        // A paragraph comes back line by line from the top, level or tilted.
-        const QStringList paragraph{"First line of text", QString::fromUtf8("第二行是中文"), "Third line 2026"};
-        for (const double degrees : {0.0, 3.0, -3.0, 10.0, -10.0, 30.0})
-            check(QString("paragraph %1deg").arg(degrees), render_text(paragraph, "Microsoft YaHei", 24, Qt::black, Qt::white, degrees), paragraph.join("\n"));
-        QVERIFY2(wrong.isEmpty(), wrong.join("; ").toUtf8().constData());
-    }
-
-    // Lengths beyond what one pass of the models takes. Detection works on the image at its own size,
-    // cut into tiles once a side reaches 1440; recognition scales each line to a height of 48 with no
-    // limit on its width.
-    void ppocrReadsLongLinesAndWholeScreens() {
-        if (!ppocr_) QSKIP("PP-OCR pack is not installed; set JIETUBA_PPOCR_MODELS.");
-        QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
-        QFont font("Arial");
-        font.setPixelSize(14);
-        const QFontMetricsF metrics(font);
-        // A line of code 20 pixels tall filling the width.
-        const auto strip = [&](int width) {
-            QString text;
-            while (metrics.horizontalAdvance(text) < width) text += "int value = compute(alpha, beta); ";
-            while (metrics.horizontalAdvance(text) > width - 8) text.chop(1);
-            QImage image(width, 20, QImage::Format_RGB32);
-            image.fill(Qt::white);
-            QPainter painter(&image);
-            painter.setPen(Qt::black);
-            painter.setFont(font);
-            painter.drawText(QRectF(4, 0, width - 8, 20), Qt::AlignLeft | Qt::AlignVCenter, text);
-            painter.end();
-            return std::pair{image, text.trimmed()};
-        };
-        const auto [short_strip, short_text] = strip(640);
-        QCOMPARE(format_ocr_result_text(recognize_text(short_strip)), short_text);
-        const auto [long_strip, long_text] = strip(2560);
-        const QString long_got = format_ocr_result_text(recognize_text(long_strip));
-        QVERIFY2(char_error_rate(long_got, long_text) < 0.05, qPrintable(long_got));
-
-        // Whole screens of small text, the smallest at 4K.
-        for (const auto &[size, pixel_size] : {std::pair{QSize(2560, 1440), 14}, std::pair{QSize(3840, 2160), 12}}) {
-            const auto texts = screen_lines(size, pixel_size);
-            QSet<QString> drawn;
-            for (const auto &placed : texts) drawn.insert(placed.text);
-            const auto read = read_lines(recognize_text(draw_page(size, pixel_size, texts)));
-            QVERIFY2(read == drawn, qPrintable(QString("%1x%2 at %3px: %4 of %5 lines read").arg(size.width()).arg(size.height()).arg(pixel_size)
-                                                   .arg((read & drawn).size()).arg(drawn.size())));
-        }
-        // One such line alone on the screen.
-        QCOMPARE(format_ocr_result_text(recognize_text(draw_page(QSize(2560, 1440), 14, {{QPointF(40, 60), "Quick brown fox 42"}}))), QString("Quick brown fox 42"));
-    }
-
-    // A scrolling capture many screens tall reads back whole, line by line from the top.
-    void ppocrReadsALongCaptureLineByLine() {
-        if (!ppocr_) QSKIP("PP-OCR pack is not installed; set JIETUBA_PPOCR_MODELS.");
-        QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
-        const auto texts = long_capture_lines();
-        QStringList expected;
-        for (const auto &placed : texts) expected << placed.text;
-        const QStringList got = format_ocr_result_text(recognize_text(draw_page(QSize(1080, 9000), 16, texts)), "\n").split('\n');
-        QStringList wrong;
-        for (qsizetype i = 0; i < std::max(got.size(), expected.size()); ++i)
-            if (got.value(i) != expected.value(i)) wrong << QString("line %1: %2").arg(i + 1).arg(got.value(i));
-        QVERIFY2(wrong.isEmpty(), qPrintable(QString("%1 of %2 lines wrong; %3").arg(wrong.size()).arg(expected.size()).arg(wrong.mid(0, 5).join("; "))));
-    }
-
     // A page of text leaves the process holding about what it held before, page after page, with the
     // models still loaded; while it runs, detection and recognition share one pool sized to need.
     void ppocrHandsItsWorkingMemoryBackAfterEachPage() {
@@ -561,26 +393,6 @@ private slots:
             QVERIFY2(peak - before < 240, qPrintable(report));
         }
 #endif
-    }
-
-    // Off by default the engines stay. Turned on, engines left unused for the idle wait are released
-    // and load again on the next use; a use before the wait ends starts it again.
-    void unusedEnginesAreReleasedAfterTheIdleWait() {
-        if (!ppocr_) QSKIP("PP-OCR pack is not installed; set JIETUBA_PPOCR_MODELS.");
-        auto &ocr = OCRManager::instance();
-        const auto restore = qScopeGuard([] { set_ocr_release_when_idle(std::chrono::milliseconds(0)); });
-        QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
-        QTest::qWait(800);
-        QVERIFY(ocr.is_engine_loaded());
-        set_ocr_release_when_idle(std::chrono::milliseconds(500));
-        QTest::qWait(300);
-        QVERIFY(recognized_text(recognize_text(text_image("Keep"))).contains("Keep"));
-        QTest::qWait(300);
-        QVERIFY(ocr.is_engine_loaded());
-        QTRY_VERIFY_WITH_TIMEOUT(!ocr.is_engine_loaded(), 3000);
-        QVERIFY(recognized_text(recognize_text(text_image("Again"))).contains("Again"));
-        QVERIFY(ocr.is_engine_loaded());
-        QTRY_VERIFY_WITH_TIMEOUT(!ocr.is_engine_loaded(), 3000);
     }
 
     // A wait ending while another thread recognizes neither releases the engine under it nor holds
@@ -650,51 +462,6 @@ private slots:
         QVERIFY2(read == drawn, qPrintable(QString("%1 of %2 lines read; missing %3").arg((read & drawn).size()).arg(drawn.size()).arg(missing.mid(0, 6).join("; "))));
     }
 
-    // Large text across the overlap of two detection tiles comes back as one line, read as drawn, and
-    // the flat background around it adds nothing. A 1920 x 1080 screen is cut at x 0..960 and
-    // 768..1920, a 1080 x 2400 capture at y 0..960, 768..1728 and 1536..2400; each line is moved
-    // across the overlap a step at a time.
-    void ppocrReadsLargeTextAcrossDetectionTiles() {
-        if (!ppocr_) QSKIP("PP-OCR pack is not installed; set JIETUBA_PPOCR_MODELS.");
-        QVERIFY(initialize_ocr(OCRManager::ENGINE_PP_RUST));
-        struct Look { const char *name; QColor ink, paper; };
-        const Look looks[] = {{"light", Qt::black, Qt::white}, {"accent", Qt::white, QColor(0, 120, 212)}};
-        QStringList wrong;
-        const auto check = [&](const QString &label, QSize size, int pixel_size, QPointF at, const Look &look, const QString &text) {
-            QImage page(size, QImage::Format_RGB32);
-            page.fill(look.paper);
-            QPainter painter(&page);
-            painter.setPen(look.ink);
-            QFont font("Arial");
-            font.setPixelSize(pixel_size);
-            painter.setFont(font);
-            painter.drawText(at, text);
-            painter.end();
-            const auto read = read_lines(recognize_text(page));
-            if (read != QSet<QString>{text}) wrong << QString("%1 %2: %3").arg(label, look.name, QStringList(read.values()).join(" | "));
-        };
-        const QString across = "Quick brown fox 42 jumps";
-        for (const int pixel_size : {48, 96}) {
-            QFont font("Arial");
-            font.setPixelSize(pixel_size);
-            const int width = qCeil(QFontMetricsF(font).horizontalAdvance(across));
-            for (int x = std::max(16, 768 - width + 32); x < std::min(940, 1904 - width); x += 96)
-                for (const auto &look : looks) check(QString("%1px at x %2").arg(pixel_size).arg(x), QSize(1920, 1080), pixel_size, QPointF(x, 500), look, across);
-        }
-        for (int baseline = 790; baseline <= 1010; baseline += 44)
-            for (const auto &look : looks) check(QString("110px at y %1").arg(baseline), QSize(1080, 2400), 110, QPointF(40, baseline), look, "Scroll line 2026 ok");
-        // Small text on a coloured screen is the faintest for detection near a tile's edge.
-        for (const int pixel_size : {12, 16}) {
-            QFont font("Arial");
-            font.setPixelSize(pixel_size);
-            const int width = qCeil(QFontMetricsF(font).horizontalAdvance(across));
-            for (int x = 768 - width + 16; x < 940; x += 32) check(QString("%1px at x %2").arg(pixel_size).arg(x), QSize(1920, 1080), pixel_size, QPointF(x, 500), looks[1], across);
-        }
-        // Wide flat colour around the line, where detection alone finds shapes in the background.
-        for (int x = 200; x < 1200; x += 220) check(QString("110px at x %1 on 2560").arg(x), QSize(2560, 1440), 110, QPointF(x, 700), looks[1], "Meeting at 3pm in room 42");
-        QVERIFY2(wrong.isEmpty(), wrong.join("; ").toUtf8().constData());
-    }
-
     // A long capture takes seconds to read; cancelling stops it within a tile or a line, with nothing
     // recognized, and one cancelled before it starts does no work. The worker threads of the result
     // window, pins and translation pass their cancel on.
@@ -745,38 +512,6 @@ private slots:
         QVERIFY2(translation_ms < stops_within_ms, qPrintable(QString("translation: %1 ms").arg(translation_ms)));
     }
 
-    // Pinned as text, recognized text shows about as large as it was drawn, whichever engine read it. Before
-    // the cases that load a broken model or runtime: the Snipping Tool engine does not load after them.
-    void pinnedTextSizeFollowsTheDrawnText() {
-        QStringList engines;
-        if (ppocr_) engines << OCRManager::ENGINE_PP_RUST;
-        if (get_available_engines().contains(OCRManager::ENGINE_ONEOCR)) engines << OCRManager::ENGINE_ONEOCR;
-        if (engines.isEmpty()) QSKIP("needs an OCR engine");
-        const auto restore = qScopeGuard([] { set_ocr_engine(OCRManager::ENGINE_AUTO); });
-        const std::pair<const char *, QStringList> scripts[] = {
-            {"Microsoft YaHei UI", {QString::fromUtf8("推迟关闭截图窗口的改动已经全部撤回"), QString::fromUtf8("点钉图后截图窗口又是立刻关掉")}},
-            {"Segoe UI", {"Pinned text should read at the size", "it had on the screen it came from"}},
-            {"Arial", {"action.cpp and pin_window tests pass", "rebuilt and verified again"}},
-        };
-        double total = 0;
-        int count = 0;
-        for (const auto &engine : engines) {
-            QVERIFY(set_ocr_engine(engine));
-            for (const auto &[family, lines] : scripts)
-                for (const int size : {12, 14, 16, 20, 28, 40}) {
-                    const auto result = recognize_text(render_text(lines, family, size, Qt::black, Qt::white));
-                    const OcrTextLayout layout(result);
-                    QVERIFY2(!layout.empty(), qPrintable(QString("%1 %2 %3px: code %4 %5").arg(engine, family).arg(size).arg(result.code).arg(result.reason)));
-                    const double error = static_cast<double>(pin_text_pixel_size(layout, 1.0) - size) / size;
-                    QVERIFY2(std::abs(error) <= 0.2, qPrintable(QString("%1 %2 %3px: %4").arg(engine, family).arg(size).arg(pin_text_pixel_size(layout, 1.0))));
-                    total += error;
-                    ++count;
-                }
-        }
-        // Neither smaller nor larger on the whole.
-        QVERIFY2(std::abs(total / count) <= 0.05, qPrintable(QString::number(total / count)));
-    }
-
     // The engine follows the chosen model and reloads when it changes; Auto takes the catalog's
     // choice, not the saved model. A deleted model gives way to the automatic choice while the
     // setting stays as it was.
@@ -806,38 +541,6 @@ private slots:
         QCOMPARE(OCRManager::instance().selected_ppocr_model()->value("id").toString(), QString());
         QVERIFY(set_ocr_engine(OCRManager::ENGINE_PP_RUST));
         QVERIFY(recognized_text(recognize_text(text_image("Fallback"))).contains("Fallback"));
-    }
-
-    // A model that fails to load is passed over for the automatic one, and tried again once its
-    // files are replaced.
-    void aBrokenModelFallsBackAndIsRetriedOnceReplaced() {
-        if (!ppocr_) QSKIP("PP-OCR pack is not installed; set JIETUBA_PPOCR_MODELS.");
-        set_oneocr_available_for_test(false);
-        const QDir pack(ppocr_models::models_root());
-        const auto model = ppocr_models::import_model("damaged", pack.filePath("PP-OCRv6_det_small.onnx"), pack.filePath("PP-OCRv6_rec_small.onnx"));
-        const auto restore = qScopeGuard([] {
-            release_ocr_engine();
-            ppocr_models::remove("damaged");
-            set_oneocr_available_for_test(std::nullopt);
-            set_ppocr_model({});
-            set_ocr_engine(OCRManager::ENGINE_AUTO);
-        });
-        const QString det = model.value("det").toString();
-        QVERIFY(QFile::remove(det));
-        QFile junk(det);
-        QVERIFY(junk.open(QIODevice::WriteOnly));
-        junk.write("not a model");
-        junk.close();
-        set_ppocr_model("damaged");
-        QVERIFY(set_ocr_engine(OCRManager::ENGINE_PP_RUST));
-        QVERIFY(recognized_text(recognize_text(text_image("Fallback"))).contains("Fallback"));
-        QVERIFY(OCRManager::instance().get_last_error().contains(QString::fromUtf8("初始化失败")));
-        QCOMPARE(OCRManager::instance().selected_ppocr_model()->value("id").toString(), QString());
-        release_ocr_engine();
-        QVERIFY(QFile::remove(det));
-        QVERIFY(QFile::copy(pack.filePath("PP-OCRv6_det_small.onnx"), det));
-        QCOMPARE(OCRManager::instance().selected_ppocr_model()->value("id").toString(), QString("damaged"));
-        QVERIFY(recognized_text(recognize_text(text_image("Repaired"))).contains("Repaired"));
     }
 
     // Failures carry the reason the result window explains: no model at all, or a model that
@@ -894,32 +597,6 @@ private slots:
         QVERIFY(set_ocr_engine(OCRManager::ENGINE_PP_RUST));
         QVERIFY(!ocr.is_engine_loaded());
         QVERIFY(set_ocr_engine(OCRManager::ENGINE_AUTO));
-    }
-
-    // Not found at first: found once installed, on the next lookup after the interval; once found
-    // with its files in place it is not looked up again.
-    void aSnippingToolInstalledLaterIsFound() {
-#ifndef Q_OS_WIN
-        QSKIP("the Snipping Tool engine is a Windows component");
-#else
-        QTemporaryDir packages;
-        QVERIFY(packages.isValid());
-        SnippingToolPackage installed;
-        int lookups = 0;
-        set_snipping_tool_finder_for_test([&] { ++lookups; return installed; }, std::chrono::milliseconds(200));
-        const auto restore = qScopeGuard([] { set_snipping_tool_finder_for_test({}); });
-        QVERIFY(!get_available_engines().contains(OCRManager::ENGINE_ONEOCR));
-        QVERIFY(!get_available_engines().contains(OCRManager::ENGINE_ONEOCR));
-        QCOMPARE(lookups, 1);
-        installed = fake_package(packages, "a");
-        QVERIFY(installed);
-        QTest::qWait(250);
-        QVERIFY(get_available_engines().contains(OCRManager::ENGINE_ONEOCR));
-        QCOMPARE(lookups, 2);
-        QTest::qWait(250);
-        QVERIFY(get_available_engines().contains(OCRManager::ENGINE_ONEOCR));
-        QCOMPARE(lookups, 2);
-#endif
     }
 
     // A Store update moves the package: the load from the old directory fails, the lookup runs

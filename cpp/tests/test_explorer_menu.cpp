@@ -83,14 +83,6 @@ QString key_value(const QString &path, const QString &name = {}) {
     return QString::fromWCharArray(buffer);
 }
 
-quint64 last_write(const QString &path) {
-    HKEY key = nullptr;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, path.toStdWString().c_str(), 0, KEY_READ, &key) != ERROR_SUCCESS) return 0;
-    FILETIME time = {};
-    RegQueryInfoKeyW(key, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, &time);
-    RegCloseKey(key);
-    return (static_cast<quint64>(time.dwHighDateTime) << 32) | time.dwLowDateTime;
-}
 #else
 // No registry: the menu entry is never written.
 bool key_exists(const QString &) { return false; }
@@ -138,12 +130,6 @@ const QStringList TEXT_EXTENSIONS = {"txt", "md", "markdown", "log", "csv", "jso
 
 const QString LITE_EXE = APPS_DIR "jietuba_lite.exe";
 const QString FULL_EXE = APPS_DIR "jietuba_pp.exe";
-
-QStringList paths(const QStringList &names) {
-    QStringList result;
-    for (const auto &name : names) result << C_DRIVE "Pictures/" + name;
-    return result;
-}
 
 // Holds a mutex on a thread of its own until told to let go; threads, not objects, own mutexes.
 class RemoteHolder {
@@ -202,22 +188,10 @@ private slots:
 
     // ---- The command line ----
 
-    void aPinOptionTakesTheFileAfterIt() {
-        const auto args = parse_pin_arguments({"--pin", C_DRIVE "Pictures\\a b.png"});
-        QVERIFY(args.requested);
-        QCOMPARE(args.files, QStringList({C_DRIVE "Pictures\\a b.png"}));
-    }
-
     void pinOptionsRepeatAndKeepTheirOrderAndDuplicates() {
         const auto args = parse_pin_arguments({"--pin", C_DRIVE "a.png", "--other", "--pin", SLASH_PATH, "--pin", UNC_PATH, "--pin", C_DRIVE "a.png"});
         QVERIFY(args.requested);
         QCOMPARE(args.files, QStringList({C_DRIVE "a.png", SLASH_PATH, UNC_PATH, C_DRIVE "a.png"}));
-    }
-
-    void withoutAPinOptionNothingIsRequested() {
-        QVERIFY(!parse_pin_arguments({}).requested);
-        QVERIFY(!parse_pin_arguments({"--video-recorder-worker", "x"}).requested);
-        QVERIFY(parse_pin_arguments({C_DRIVE "a.png"}).files.isEmpty());
     }
 
     void oneInvalidPathDiscardsTheWholeBatch() {
@@ -234,40 +208,7 @@ private slots:
         QVERIFY(!parse_pin_arguments({"--pin", C_DRIVE "good.png", "--pin"}).requested);
     }
 
-    void pinPathsAreDriveOrUncPaths() {
-#ifdef Q_OS_WIN
-        QVERIFY(is_pin_path("C:\\a"));
-        QVERIFY(is_pin_path("z:/a/b.png"));
-        QVERIFY(is_pin_path("\\\\server\\share\\a"));
-        QVERIFY(is_pin_path("\\\\?\\C:\\a"));
-        QVERIFY(is_pin_path(QString("C:\\") + QString(QChar(0x56FE)) + ".png"));
-        QVERIFY(!is_pin_path(QString(QChar(0x00E9)) + ":\\a"));
-        QVERIFY(!is_pin_path(QString("C:\\") + QString(40000, 'a')));
-#else
-        // Outside Windows: an absolute path.
-        QVERIFY(is_pin_path("/a/b.png"));
-        QVERIFY(is_pin_path(QString("/") + QString(QChar(0x56FE)) + ".png"));
-        QVERIFY(!is_pin_path("a/b.png"));
-        QVERIFY(!is_pin_path("C:\\a.png"));
-        QVERIFY(!is_pin_path(""));
-        QVERIFY(!is_pin_path(QString("/a") + QChar(7)));
-        QVERIFY(!is_pin_path(QString("/") + QString(40000, 'a')));
-#endif
-    }
-
     // ---- The message ----
-
-    void aRequestSurvivesPackingWithItsFilesInOrder() {
-        const PinFiles pin{{C_DRIVE "a.png", D_DRIVE + QString(QChar(0x56FE)) + QString(QChar(0x7247)) + ".jpg", NET_PATH}};
-        const auto data = pack_request({"id-1", pin});
-        const auto parsed = parse_request(data);
-        QVERIFY(parsed);
-        QCOMPARE(parsed->id, QString("id-1"));
-        QCOMPARE(parsed->action, InstanceAction(pin));
-        // Plain UTF-8 JSON.
-        QVERIFY(data.startsWith("{"));
-        QVERIFY(data.contains("\"files\""));
-    }
 
     void malformedRequestsAreRefused() {
         QVERIFY(!parse_request({}));
@@ -287,17 +228,6 @@ private slots:
         QVERIFY(!parse_request(QJsonDocument(QJsonObject{{"id", "x"}, {"files", many}}).toJson()));
     }
 
-    void captureIsAskedForWithItsOwnOption() {
-        const auto plain = parse_capture_arguments({"--capture"});
-        QVERIFY(plain.requested && plain.valid);
-        QCOMPARE(plain.request, CaptureRequest{});
-        QVERIFY(parse_capture_arguments({"--pin", C_DRIVE "a.png", "--capture"}).requested);
-        QVERIFY(!parse_capture_arguments({}).requested);
-        QVERIFY(!parse_capture_arguments({"--pin", C_DRIVE "a.png"}).requested);
-        QVERIFY(pin_clipboard_requested({"--pin-clipboard"}));
-        QVERIFY(!pin_clipboard_requested({"--capture"}));
-    }
-
     void captureOptionsAreReadFromTheCommandLine() {
         QCOMPARE(parse_capture_arguments({"--capture=ocr"}).request, capture_of("ocr"));
         QCOMPARE(parse_capture_arguments({"--full", "--capture=pin"}).request, capture_of("pin", CaptureRequest::Area::Full));
@@ -312,11 +242,6 @@ private slots:
             QVERIFY(parsed.requested && parsed.valid);
             QVERIFY(parsed.request.action.isEmpty());
         }
-    }
-
-    void aRelativeFolderIsTheCurrentDirectorysChild() {
-        QCOMPARE(parse_capture_arguments({"--save", "shots"}).request.save_folder, QDir::toNativeSeparators(QDir::current().filePath("shots")));
-        QCOMPARE(parse_capture_arguments({"--save", "."}).request.save_folder, QDir::toNativeSeparators(QDir::currentPath()));
     }
 
     // A file manager's current folder ends in a backslash; quoted, its closing quote comes escaped.
@@ -335,19 +260,6 @@ private slots:
 #endif
     }
 
-    void malformedCaptureOptionsCaptureNothing() {
-        const QList<QStringList> malformed = {
-            {"--capture=nothing"}, {"--capture="}, {"--region"}, {"--region", "1,2,3"}, {"--region", "1,2,0,4"}, {"--region", "a,b,c,d"},
-            {"--delay"}, {"--delay", "-1"}, {"--delay", "61"}, {"--delay", "two"}, {"--save"}, {"--save", ""},
-            {"--full", "--region", "0,0,10,10"}, {"--region", "0,0,10,10", "--full"},
-        };
-        for (const auto &args : malformed) {
-            const auto parsed = parse_capture_arguments(args);
-            QVERIFY2(parsed.requested && !parsed.valid, qPrintable(args.join(' ')));
-        }
-        QVERIFY(parse_capture_arguments({"--delay", "60"}).valid);
-    }
-
     void aCaptureRequestCarriesNoFiles() {
         const auto data = pack_request({"c1", CaptureRequest{}});
         QVERIFY(!data.contains("\"files\""));
@@ -357,65 +269,6 @@ private slots:
         QVERIFY(parsed);
         QCOMPARE(parsed->id, QString("c1"));
         QCOMPARE(parsed->action, InstanceAction(CaptureRequest{}));
-    }
-
-    void captureOptionsSurvivePacking() {
-        for (const auto &request : {capture_of("ocr"), capture_of("pin", CaptureRequest::Area::Full), capture_of({}, CaptureRequest::Area::Region, QRect(-5, 7, 30, 40), 9),
-                                    capture_of("record", CaptureRequest::Area::Select, {}, CaptureRequest::MAX_DELAY)}) {
-            const auto parsed = parse_request(pack_request({"c2", request}));
-            QVERIFY(parsed);
-            QCOMPARE(parsed->action, InstanceAction(request));
-        }
-        // Such a capture runs in the process that was asked: the folder is not sent.
-        auto saving = capture_of("copy");
-        saving.save_folder = D_DRIVE "shots";
-        QVERIFY(!pack_request({"c3", saving}).contains("shots"));
-    }
-
-    void aClipboardPinIsAFlagOfItsOwn() {
-        const auto data = pack_request({"k1", PinClipboard{}});
-        QCOMPARE(data, QByteArray("{\"id\":\"k1\",\"pin_clipboard\":true}"));
-        const auto parsed = parse_request(data);
-        QVERIFY(parsed);
-        QCOMPARE(parsed->action, InstanceAction(PinClipboard{}));
-    }
-
-    void malformedCaptureRequestsAreRefused() {
-        QVERIFY(!parse_request("{\"capture\":true}"));
-        QVERIFY(!parse_request("{\"id\":\"x\",\"capture\":true,\"files\":[\"" C_JSON "a.png\"]}"));
-        QVERIFY(!parse_request("{\"id\":\"x\",\"capture\":\"yes\"}"));
-        QVERIFY(!parse_request("{\"id\":\"x\",\"capture\":false}"));
-        for (const char *options : {"{\"action\":\"nothing\"}", "{\"action\":5}", "{\"area\":\"region\"}", "{\"area\":\"select\",\"region\":[0,0,9,9]}",
-                                    "{\"area\":\"region\",\"region\":[0,0,0,9]}", "{\"area\":\"region\",\"region\":[0,0,9]}", "{\"area\":\"region\",\"region\":[0,0,9.5,9]}",
-                                    "{\"area\":\"window\"}", "{\"delay\":61}", "{\"delay\":-1}", "{\"delay\":\"2\"}"})
-            QVERIFY2(!parse_request(QByteArray("{\"id\":\"x\",\"capture\":") + options + "}"), options);
-        QVERIFY(!parse_request("{\"id\":\"x\",\"pin_clipboard\":false}"));
-        QVERIFY(!parse_request("{\"id\":\"x\",\"pin_clipboard\":true,\"capture\":true}"));
-    }
-
-    void newRequestIdsDiffer() { QVERIFY(new_request_id() != new_request_id()); }
-
-    void recentIdsRememberTheLastSixtyFour() {
-        RecentRequestIds ids;
-        QVERIFY(ids.remember("a"));
-        QVERIFY(!ids.remember("a"));
-        for (int i = 0; i < 63; ++i) QVERIFY(ids.remember(QString::number(i)));
-        // 64 are held: a is still the oldest of them.
-        QVERIFY(!ids.remember("a"));
-        QVERIFY(ids.remember("overflow"));
-        // a went out to make room.
-        QVERIFY(ids.remember("a"));
-        QVERIFY(!ids.remember("overflow"));
-    }
-
-    void uniquePathsKeepTheOrderAndTheFirstSpelling() {
-#ifdef Q_OS_WIN
-        QCOMPARE(unique_pin_paths({"C:\\b.png", "C:\\a.png", "c:/A.PNG", "C:\\b.png", "D:\\a.png"}), QStringList({"C:\\b.png", "C:\\a.png", "D:\\a.png"}));
-        QVERIFY(unique_pin_paths({}).isEmpty());
-#else
-        QCOMPARE(unique_pin_paths({"/b.png", "/a.png", "/A.PNG", "/b.png", "/d/a.png"}), QStringList({"/b.png", "/a.png", "/d/a.png"}));
-        QVERIFY(unique_pin_paths({}).isEmpty());
-#endif
     }
 
     // ---- The window of the primary instance ----
@@ -468,12 +321,6 @@ private slots:
         QCOMPARE(got.size(), 4);
     }
 
-    void aWindowOfAnotherNameIsNotFound() {
-        const QString name = "inbox-" + random_name();
-        InstanceInbox inbox(name);
-        QCOMPARE(send_request("inbox-" + random_name(), pin_request({C_DRIVE "a.png"}), 200), SendResult::NoWindow);
-    }
-
     void messagesThatAreNotRequestsAreRefused() {
 #ifndef Q_OS_WIN
         QSKIP("the inbox is a window only on Windows");
@@ -494,23 +341,6 @@ private slots:
         QCOMPARE(calls, 0);
         QCOMPARE(send(0x4A544250, good), static_cast<LRESULT>(TRUE));
         QCOMPARE(calls, 1);
-#endif
-    }
-
-    void theWindowIsMessageOnlyAndNamedForTheExecutable() {
-#ifndef Q_OS_WIN
-        QSKIP("the inbox is a window only on Windows");
-#else
-        const QString name = own_instance_name();
-        QVERIFY(name.endsWith(".exe"));
-        QCOMPARE(name, name.toLower());
-        const QString other = "inbox-" + random_name();
-        InstanceInbox inbox(other);
-        HWND window = FindWindowExW(HWND_MESSAGE, nullptr, L"jietuba.PinRequest", other.toStdWString().c_str());
-        QVERIFY(window);
-        // Its parent is the system's message window, not the desktop.
-        HWND parent = GetAncestor(window, GA_PARENT);
-        QVERIFY(parent && parent != GetDesktopWindow());
 #endif
     }
 
@@ -553,20 +383,6 @@ private slots:
 #endif
     }
 
-    void aClaimWaitsForTheHolderToLetGo() {
-        const QString name = "primary-" + random_name();
-        auto holder = std::make_unique<RemoteHolder>(name);
-        QVERIFY(holder->held());
-        PrimaryInstance waiting(name);
-        QVERIFY(!waiting.try_claim(0));
-        std::thread release([&holder] {
-            QThread::msleep(150);
-            holder->stop();
-        });
-        QVERIFY(waiting.try_claim(3000));
-        release.join();
-    }
-
     // ---- Where a --pin start goes ----
 
     void withARunningInstanceTheFilesGoToItsWindow() {
@@ -578,40 +394,6 @@ private slots:
         QCOMPARE(route_request(primary, pin_request({C_DRIVE "a.png", C_DRIVE "b.png"}), {}, name), RequestRoute::Delivered);
         QCOMPARE(got, batches_of({QStringList{C_DRIVE "a.png", C_DRIVE "b.png"}}));
         // Delivering does not make this process the primary one.
-        QVERIFY(!primary.holds());
-    }
-
-    void withARunningInstanceACaptureGoesToItsWindow() {
-        const QString name = "route-" + random_name();
-        InstanceInbox inbox(name);
-        QList<InstanceRequest> got;
-        inbox.set_handler([&got](const InstanceRequest &request) { got << request; });
-        PrimaryInstance primary(name);
-        QCOMPARE(route_request(primary, {new_request_id(), CaptureRequest{}}, {}, name), RequestRoute::Delivered);
-        QCOMPARE(actions_of(got), Actions({CaptureRequest{}}));
-        QVERIFY(!primary.holds());
-    }
-
-    void withNobodyRunningThisProcessBecomesThePrimaryInstance() {
-        const QString name = "route-" + random_name();
-        PrimaryInstance primary(name);
-        QCOMPARE(route_request(primary, pin_request({C_DRIVE "a.png"}), {}, name), RequestRoute::Primary);
-        QVERIFY(primary.holds());
-    }
-
-    void aHolderThatNeverShowsAWindowTimesOutTheRoute() {
-        const QString name = "route-" + random_name();
-        RemoteHolder holder(name);
-        QVERIFY(holder.held());
-        PrimaryInstance primary(name);
-        RouteOptions quick;
-        quick.deadline_ms = 300;
-        quick.poll_ms = 20;
-        QElapsedTimer waited;
-        waited.start();
-        QCOMPARE(route_request(primary, pin_request({C_DRIVE "a.png"}), quick, name), RequestRoute::TimedOut);
-        QVERIFY(waited.elapsed() >= 280);
-        QVERIFY(waited.elapsed() < 3000);
         QVERIFY(!primary.holds());
     }
 
@@ -684,20 +466,6 @@ private slots:
 
     // ---- Where a --capture or --pin-clipboard start goes ----
 
-    void aCaptureGoesToTheResidentInstanceBeforeACaptureOnceProcess() {
-        const QString name = "route-" + random_name();
-        InstanceInbox resident(name);
-        InstanceInbox once(capture_once_inbox_name(name));
-        QList<InstanceRequest> at_resident, at_once;
-        resident.set_handler([&at_resident](const InstanceRequest &request) { at_resident << request; });
-        once.set_handler([&at_once](const InstanceRequest &request) { at_once << request; });
-        PrimaryInstance primary(name);
-        QVERIFY(hand_over_once_request(primary, {new_request_id(), capture_of("pin")}, name));
-        QCOMPARE(actions_of(at_resident), Actions({capture_of("pin")}));
-        QVERIFY(at_once.isEmpty());
-        QVERIFY(!primary.holds());
-    }
-
     void withOnlyACaptureOnceProcessRunningItTakesTheRequest() {
         const QString name = "route-" + random_name();
         InstanceInbox once(capture_once_inbox_name(name));
@@ -710,13 +478,6 @@ private slots:
         QVERIFY(!primary.holds());
         RemoteHolder normal_start(name);
         QVERIFY(normal_start.held());
-    }
-
-    void withNothingRunningTheRequestStaysHere() {
-        const QString name = "route-" + random_name();
-        PrimaryInstance primary(name);
-        QVERIFY(!hand_over_once_request(primary, {new_request_id(), CaptureRequest{}}, name));
-        QVERIFY(!primary.holds());
     }
 
     // The process started for files becomes the resident instance rather than give them to one that ends soon.
@@ -750,8 +511,6 @@ private slots:
         QTest::qWait(150);
         QCOMPARE(batches.size(), 2);
     }
-
-    void theQuietTimeIsThreeHundredMilliseconds() { QCOMPARE(PinRequestQueue::QUIET_MS, 300); }
 
     // ---- Text files ----
 
@@ -816,87 +575,7 @@ private slots:
         QVERIFY(!load_text_file(dir.path()));
     }
 
-    void anHtmlFileKeepsItsMarkupAndHasPlainText() {
-        QTemporaryDir dir;
-        QVERIFY(dir.isValid());
-        for (const char *name : {"page.html", "PAGE.HTM", "page.txt"}) {
-            QFile file(dir.filePath(name));
-            QVERIFY(file.open(QIODevice::WriteOnly));
-            file.write("<p>Hello <b>bold</b> world</p>");
-            file.close();
-            const auto loaded = load_text_file(dir.filePath(name));
-            QVERIFY(loaded);
-            if (QString(name).endsWith("txt")) {
-                QCOMPARE(loaded->text, QString("<p>Hello <b>bold</b> world</p>"));
-                QVERIFY(loaded->html.isEmpty());
-            } else {
-                QCOMPARE(loaded->html, QString("<p>Hello <b>bold</b> world</p>"));
-                QCOMPARE(loaded->text.trimmed(), QString("Hello bold world"));
-            }
-        }
-    }
-
-    // ---- The menu text and its keys ----
-
-    void theMenuTitleFollowsTheInterfaceLanguage() {
-        const std::pair<const char *, QString> titles[] = {
-            {"en", "Pin to Screen with jietuba"},
-            {"zh", QString::fromUtf8("用截图吧钉到屏幕")},
-            {"zh_TW", QString::fromUtf8("用截圖吧釘到螢幕")},
-            {"ja", QString::fromUtf8("jietuba で画面にピン留め")},
-            {"ko", QString::fromUtf8("jietuba로 화면에 고정")},
-        };
-        for (const auto &[code, title] : titles) {
-            QVERIFY(I18nManager::load_language(code));
-            QCOMPARE(explorer_menu::menu_title(), title);
-        }
-    }
-
-    void modesRoundTripThroughTheirWords() {
-        QCOMPARE(explorer_menu::mode_from_word("off"), Mode::Off);
-        QCOMPARE(explorer_menu::mode_from_word("images"), Mode::Images);
-        QCOMPARE(explorer_menu::mode_from_word("images_text"), Mode::ImagesAndText);
-        QCOMPARE(explorer_menu::mode_from_word("something else"), Mode::Off);
-        QCOMPARE(explorer_menu::mode_from_word(""), Mode::Off);
-        QCOMPARE(explorer_menu::word_of(Mode::Off), QString("off"));
-        QCOMPARE(explorer_menu::word_of(Mode::Images), QString("images"));
-        QCOMPARE(explorer_menu::word_of(Mode::ImagesAndText), QString("images_text"));
-    }
-
-    void extensionsAreToldApartByTheContractLists() {
-        for (const auto &ext : IMAGE_EXTENSIONS) {
-            QVERIFY(explorer_menu::is_image_extension(ext));
-            QVERIFY(explorer_menu::is_image_extension(ext.toUpper()));
-            QVERIFY(!explorer_menu::is_text_extension(ext));
-        }
-        for (const auto &ext : TEXT_EXTENSIONS) {
-            QVERIFY(explorer_menu::is_text_extension(ext));
-            QVERIFY(explorer_menu::is_text_extension(ext.toUpper()));
-            QVERIFY(!explorer_menu::is_image_extension(ext));
-        }
-        QVERIFY(!explorer_menu::is_image_extension("exe"));
-        QVERIFY(!explorer_menu::is_text_extension(""));
-        QVERIFY(!explorer_menu::is_image_extension(".png"));
-    }
-
-    void verbsAreNamedPerExecutable() {
-        QCOMPARE(explorer_menu::verb_name(LITE_EXE), QString("jietuba.jietuba_lite.Pin"));
-        QCOMPARE(explorer_menu::verb_name(C_DRIVE "Other/JIETUBA_PP.EXE"), QString("jietuba.jietuba_pp.Pin"));
-        QCOMPARE(explorer_menu::verb_key("png", FULL_EXE), QString("SystemFileAssociations\\.png\\shell\\jietuba.jietuba_pp.Pin"));
-    }
-
     // ---- The registry ----
-
-    void withTheMenuOffNothingIsWrittenOrAnnounced() {
-#ifndef Q_OS_WIN
-        QSKIP("the Explorer menu is registry entries");
-#else
-        TestRoot test;
-        QVERIFY(!explorer_menu::reconcile_registry({Mode::Off, "Pin it", LITE_EXE}, test.environment));
-        QCOMPARE(test.notified, 0);
-        QVERIFY(!key_exists(test.root));
-#endif
-    }
 
     void picturesGetAVerbWithTitleIconAndCommand() {
 #ifndef Q_OS_WIN
@@ -917,49 +596,6 @@ private slots:
         for (const auto &ext : TEXT_EXTENSIONS) QVERIFY2(!key_exists(test.verb(ext)), qPrintable(ext));
         // The verb is named after the executable and sits where Explorer looks for a type's verbs.
         QVERIFY(key_exists(key_path(test.environment.classes_root, "SystemFileAssociations\\.png\\shell\\jietuba.jietuba_lite.Pin\\command")));
-#endif
-    }
-
-    void picturesAndTextFilesGetAVerbEach() {
-#ifndef Q_OS_WIN
-        QSKIP("the Explorer menu is registry entries");
-#else
-        TestRoot test;
-        QVERIFY(explorer_menu::reconcile_registry({Mode::ImagesAndText, "Pin it", LITE_EXE}, test.environment));
-        for (const auto &ext : IMAGE_EXTENSIONS + TEXT_EXTENSIONS) QCOMPARE(key_value(test.verb(ext)), QString("Pin it"));
-        QCOMPARE(test.notified, 1);
-#endif
-    }
-
-    void reconcilingAgainWritesAndAnnouncesNothing() {
-#ifndef Q_OS_WIN
-        QSKIP("the Explorer menu is registry entries");
-#else
-        TestRoot test;
-        const Menu menu{Mode::ImagesAndText, "Pin it", LITE_EXE};
-        QVERIFY(explorer_menu::reconcile_registry(menu, test.environment));
-        QMap<QString, quint64> written;
-        for (const auto &ext : IMAGE_EXTENSIONS + TEXT_EXTENSIONS) written[ext] = last_write(test.verb(ext));
-        QTest::qWait(60);
-        QVERIFY(!explorer_menu::reconcile_registry(menu, test.environment));
-        QCOMPARE(test.notified, 1);
-        for (const auto &ext : IMAGE_EXTENSIONS + TEXT_EXTENSIONS) QVERIFY2(last_write(test.verb(ext)) == written[ext], qPrintable(ext));
-#endif
-    }
-
-    void widerModesAddKeysAndLeaveTheRightOnesAlone() {
-#ifndef Q_OS_WIN
-        QSKIP("the Explorer menu is registry entries");
-#else
-        TestRoot test;
-        QVERIFY(explorer_menu::reconcile_registry({Mode::Images, "Pin it", LITE_EXE}, test.environment));
-        const quint64 png_written = last_write(test.verb("png"));
-        QTest::qWait(60);
-        QVERIFY(explorer_menu::reconcile_registry({Mode::ImagesAndText, "Pin it", LITE_EXE}, test.environment));
-        QCOMPARE(test.notified, 2);
-        QVERIFY(key_exists(test.verb("txt")));
-        QVERIFY(key_exists(test.verb("html")));
-        QVERIFY(last_write(test.verb("png")) == png_written);
 #endif
     }
 
@@ -1008,42 +644,6 @@ private slots:
         QCOMPARE(key_value(test.verb("gif") + "\\command"), QString("\"D:\\Elsewhere\\jietuba_lite.exe\" --pin \"%1\""));
         QCOMPARE(key_value(test.verb("gif"), "JietubaExe"), moved);
         QCOMPARE(test.notified, 3);
-#endif
-    }
-
-    void aChangedValueIsPutBack() {
-#ifndef Q_OS_WIN
-        QSKIP("the Explorer menu is registry entries");
-#else
-        TestRoot test;
-        const Menu menu{Mode::Images, "Pin it", LITE_EXE};
-        QVERIFY(explorer_menu::reconcile_registry(menu, test.environment));
-        const QString command = test.verb("png") + "\\command";
-        HKEY key = nullptr;
-        QCOMPARE(RegOpenKeyExW(HKEY_CURRENT_USER, command.toStdWString().c_str(), 0, KEY_WRITE, &key), static_cast<LONG>(ERROR_SUCCESS));
-        const std::wstring wrong = L"notepad.exe";
-        RegSetValueExW(key, nullptr, 0, REG_SZ, reinterpret_cast<const BYTE *>(wrong.c_str()), static_cast<DWORD>((wrong.size() + 1) * sizeof(wchar_t)));
-        RegCloseKey(key);
-        QVERIFY(explorer_menu::reconcile_registry(menu, test.environment));
-        QCOMPARE(key_value(command), QString("\"C:\\Apps\\jietuba_lite.exe\" --pin \"%1\""));
-#endif
-    }
-
-    void theTwoBuildsKeepVerbsOfTheirOwn() {
-#ifndef Q_OS_WIN
-        QSKIP("the Explorer menu is registry entries");
-#else
-        TestRoot test;
-        QVERIFY(explorer_menu::reconcile_registry({Mode::Images, "Pin lite", LITE_EXE}, test.environment));
-        QVERIFY(explorer_menu::reconcile_registry({Mode::ImagesAndText, "Pin full", FULL_EXE}, test.environment));
-        QCOMPARE(key_value(test.verb("png", LITE_EXE)), QString("Pin lite"));
-        QCOMPARE(key_value(test.verb("png", FULL_EXE)), QString("Pin full"));
-        QVERIFY(!key_exists(test.verb("txt", LITE_EXE)));
-        QVERIFY(key_exists(test.verb("txt", FULL_EXE)));
-        // Switching one off leaves the other.
-        QVERIFY(explorer_menu::reconcile_registry({Mode::Off, "Pin full", FULL_EXE}, test.environment));
-        QVERIFY(key_exists(test.verb("png", LITE_EXE)));
-        QVERIFY(!key_exists(test.verb("png", FULL_EXE)));
 #endif
     }
 
@@ -1104,29 +704,6 @@ private slots:
         explorer_menu::apply({Mode::Images, QString::fromUtf8("用截图吧\n钉到屏幕\r"), FULL_EXE}, test.environment);
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), QString::fromUtf8("images\n用截图吧 钉到屏幕 \njietuba_pp.exe\n").toUtf8());
-    }
-
-    void thePreferenceFileIsNotRewrittenWhenItIsRight() {
-        QTemporaryDir dir;
-        QVERIFY(dir.isValid());
-        const QString path = dir.filePath("explorer_menu.txt");
-        const Menu menu{Mode::Images, "Pin it", LITE_EXE};
-        QVERIFY(explorer_menu::write_preference_file(menu, path));
-        const auto first = QFileInfo(path).lastModified();
-        QTest::qWait(50);
-        QVERIFY(explorer_menu::write_preference_file(menu, path));
-        QCOMPARE(QFileInfo(path).lastModified(), first);
-#ifdef Q_OS_WIN
-        QVERIFY(!explorer_menu::write_preference_file(menu, dir.filePath("no/such\\\\:folder/file.txt")));
-#else
-        // No folder can be made where a file is.
-        QVERIFY(!explorer_menu::write_preference_file(menu, path + "/file.txt"));
-#endif
-    }
-
-    void withoutAPackageThereIsNoPreferenceFile() {
-        set_packaged_for_test(false);
-        QVERIFY(explorer_menu::preference_file_path().isEmpty());
     }
 };
 

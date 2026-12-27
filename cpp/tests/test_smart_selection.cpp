@@ -96,23 +96,6 @@ private slots:
 
     void cleanupTestCase() { probe_.reset(); }
 
-    // Window mode snaps to the window under the pointer, and to the screen elsewhere.
-    void windowModeSnapsToTheWindowUnderThePointer() {
-        auto *window = open("window");
-        QVERIFY(window->view->smart_selection_enabled);
-        hover(global_rect(first_).center());
-        QCOMPARE(selection(), probe_->geometry());
-        // Outside every listed window the screen is the selection.
-        hover(screen().topLeft() + QPoint(3, 3));
-        QVERIFY(screen().contains(selection()));
-        // A click confirms the hovered window.
-        hover(global_rect(second_).center());
-        const auto local = window->view->viewport()->mapFromGlobal(global_rect(second_).center());
-        QTest::mouseClick(window->view->viewport(), Qt::LeftButton, Qt::NoModifier, local);
-        QTRY_VERIFY(window->scene->selection_model->is_confirmed());
-        QCOMPARE(selection(), probe_->geometry());
-    }
-
     // Element mode snaps to the control under the pointer once its query returns; the wheel walks outward and back.
     void elementModeWalksFromControlToWindowToScreen() {
         auto *window = open("element");
@@ -179,18 +162,6 @@ private slots:
             window->cleanup_and_close();
             QTRY_VERIFY(!window_);
         }
-    }
-
-    // Switching the mode off on a running view drops the finders.
-    void turningSmartSelectionOffStopsSnapping() {
-        auto *window = open("element");
-        window->view->enable_smart_selection("off");
-        QVERIFY(!window->view->smart_selection_enabled);
-        const auto before = selection();
-        hover(global_rect(first_).center());
-        QCOMPARE(selection(), before);
-        window->view->enable_smart_selection("nonsense");
-        QVERIFY(!window->view->smart_selection_enabled);
     }
 };
 

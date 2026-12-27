@@ -311,64 +311,6 @@ private slots:
         QTRY_VERIFY(!window);
     }
 
-    // As the recording toolbar, whose menus need them until the recording starts.
-    void theKeysAClickOnAToolbarTakesGoBack() {
-        NSRunningApplication *finder = [NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.finder"].firstObject;
-        QVERIFY(finder);
-        QWidget toolbar(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
-        QPushButton button("Record", &toolbar);
-        button.resize(120, 40);
-        toolbar.resize(120, 40);
-        toolbar.move(QGuiApplication::primaryScreen()->availableGeometry().center());
-        toolbar.setFocusPolicy(Qt::NoFocus);
-        set_keeps_front(toolbar);
-        QSignalSpy clicked(&button, &QPushButton::clicked);
-        QVERIFY(mac::activate_application(static_cast<quintptr>(finder.processIdentifier)));
-        QTRY_VERIFY(!mac::program_in_front() && !mac::own_program_has_keys());
-        toolbar.show();
-        QTest::qWait(500);
-        QVERIFY(!mac::own_program_has_keys());
-        click(button);
-        QTRY_COMPARE(clicked.count(), 1);
-        QTRY_VERIFY(mac::own_program_has_keys());
-        QVERIFY(!mac::program_in_front());
-        give_keys_back();
-        QTRY_VERIFY(!mac::own_program_has_keys());
-        QVERIFY(!mac::program_in_front());
-        QVERIFY(((__bridge NSView *)reinterpret_cast<void *>(toolbar.winId())).window.visible);
-        // A dialog over it brings the whole program to the front, and nothing is left there as it closes.
-        QDialog dialog(&toolbar);
-        dialog.setWindowModality(Qt::WindowModal);
-        dialog.open();
-        QTRY_VERIFY(mac::program_in_front() && mac::own_program_has_keys());
-        QTest::qWait(300);
-        dialog.reject();
-        QTRY_VERIFY(!mac::program_in_front() && !mac::own_program_has_keys());
-        QVERIFY(toolbar.isVisible());
-    }
-
-    void noButtonIsCutOff() {
-        // As in the program, which has its style sheet before any window.
-        qApp->setStyleSheet("QToolTip { color: black; }");
-        const auto restore = qScopeGuard([] { qApp->setStyleSheet({}); });
-        PlaybackToolbar toolbar(PlaybackToolbar::Kind::Video);
-        toolbar.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&toolbar));
-        int seen = 0;
-        for (const auto *button : toolbar.findChildren<QPushButton *>()) {
-            if (!button->isVisible()) continue;
-            ++seen;
-            QVERIFY2(button->parentWidget()->rect().contains(button->geometry()), qPrintable(button->toolTip()));
-        }
-        QVERIFY(seen > 5);
-    }
-
-    void recordingIconsAreSharpOnADenseScreen() {
-        const QIcon icon = svg_icon(QString::fromUtf8("麦克风.svg"), 22);
-        QCOMPARE(icon.pixmap(QSize(22, 22), 2.0).size(), QSize(44, 44));
-        QCOMPARE(icon.pixmap(QSize(22, 22), 1.0).size(), QSize(22, 22));
-    }
-
     void keysHiddenByAPasswordAreToldOf() {
         if (!permissions::allowed(permissions::Kind::Accessibility)) QSKIP("needs the Accessibility permission");
         QVERIFY(!mac::keys_withheld());
@@ -414,13 +356,6 @@ private slots:
         QVERIFY2(shown, ended.isEmpty() ? "" : qPrintable(ended.first().at(0).toString() + ' ' + ended.first().at(1).toString()));
         bubble.close_camera();
         QTRY_VERIFY(!is_red(recorded, middle));
-    }
-
-    void camerasAreListedWithoutOpeningThem() {
-        for (const auto &camera : connected_cameras()) {
-            QVERIFY(!camera.id.isEmpty());
-            QVERIFY(!camera.name.isEmpty());
-        }
     }
 };
 

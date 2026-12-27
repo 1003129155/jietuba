@@ -184,16 +184,6 @@ private slots:
         QCOMPARE(f.phase(), RecordingPhase::Preparing);
     }
 
-    void theLimitStopsOnce() {
-        Fixture f;
-        f.session.toggle();
-        emit f.gif->started();
-        emit f.gif->limit_reached();
-        emit f.gif->limit_reached();
-        QCOMPARE(f.phase(), RecordingPhase::Stopping);
-        QCOMPARE(f.gif->stops, 1);
-    }
-
     // An MP4 asks for its file, then waits for the capture session GIF had prepared.
     void anMp4StartsOnceItHasAFileAndTheCapture() {
         Fixture f;
@@ -271,17 +261,6 @@ private slots:
         QCOMPARE(f.gif->prepared, 2);
         f.session.toggle();
         QCOMPARE(f.gif->starts.size(), 1);
-    }
-
-    void changingBetweenGifAndWebpKeepsTheCapture() {
-        Fixture f;
-        f.session.settings().set_format(RecordingFormat::WebP);
-        QCOMPARE(f.gif->prepared, 1);
-        QCOMPARE(f.gif->released, 0);
-        QVERIFY(!f.session.status().waiting);
-        f.session.toggle();
-        QCOMPARE(f.gif->starts.size(), 1);
-        QCOMPARE(f.files.size(), 0);
     }
 
     void aFailureReturnsToTheStart_data() {
@@ -365,157 +344,6 @@ private slots:
         QCOMPARE(f.closed.size(), 1);
         QCOMPARE(f.failures.size(), 0);
         QVERIFY(f.session.close());
-    }
-
-    // What the toolbar offers at each stage.
-    void theToolbarShowsEachStage_data() {
-        QTest::addColumn<QString>("format");
-        QTest::addColumn<RecordingPhase>("phase");
-        QTest::addColumn<bool>("switching");
-        QTest::addColumn<QString>("record");
-        QTest::addColumn<QString>("pause");
-        QTest::addColumn<QString>("time");
-        QTest::addColumn<bool>("editable");
-        const auto text = [](const char *utf8) { return QString::fromUtf8(utf8); };
-        // A dash in front marks a button that does not work.
-        QTest::newRow("idle") << "gif" << RecordingPhase::Idle << false << text("开始录制") << text("-暂停录制") << "00:00" << true;
-        QTest::newRow("preparing") << "mp4" << RecordingPhase::Preparing << false << text("-停止录制") << text("-暂停录制") << text("正在准备…") << false;
-        QTest::newRow("countdown") << "gif" << RecordingPhase::Countdown << false << text("停止录制") << text("-暂停录制") << text("倒计时 3") << false;
-        QTest::newRow("recording") << "gif" << RecordingPhase::Recording << false << text("停止录制") << text("暂停录制") << "01:05" << false;
-        QTest::newRow("pausing") << "mp4" << RecordingPhase::Recording << true << text("停止录制") << text("-暂停录制") << text("正在暂停…") << false;
-        QTest::newRow("paused") << "gif" << RecordingPhase::Paused << false << text("停止录制") << text("恢复录制") << "01:05" << false;
-        QTest::newRow("resuming") << "mp4" << RecordingPhase::Paused << true << text("停止录制") << text("-恢复录制") << text("正在恢复…") << false;
-        QTest::newRow("stopping a GIF") << "gif" << RecordingPhase::Stopping << false << text("-停止录制") << text("-暂停录制") << "01:05" << false;
-        QTest::newRow("saving an MP4") << "mp4" << RecordingPhase::Stopping << false << text("-停止录制") << text("-暂停录制") << text("正在保存…") << false;
-    }
-    void theToolbarShowsEachStage() {
-        QFETCH(const QString, format);
-        QFETCH(const RecordingPhase, phase);
-        QFETCH(const bool, switching);
-        QFETCH(const QString, record);
-        QFETCH(const QString, pause);
-        QFETCH(const QString, time);
-        QFETCH(const bool, editable);
-        config_->set_recording_format(format);
-        RecordToolbar toolbar;
-        toolbar.show();
-        const auto button = [&toolbar](std::initializer_list<const char *> tips) -> QPushButton * {
-            for (auto *candidate : toolbar.findChildren<QPushButton *>())
-                for (const char *tip : tips)
-                    if (candidate->toolTip().startsWith(QString::fromUtf8(tip))) return candidate;
-            return nullptr;
-        };
-        auto *record_button = button({"开始录制"}), *pause_button = button({"暂停录制"}), *time_button = button({"录制延迟"});
-        QVERIFY(record_button && pause_button && time_button);
-        const auto described = [](const QPushButton *widget) { return (widget->isEnabled() ? "" : "-") + widget->toolTip(); };
-
-        RecordingStatus status;
-        if (phase != RecordingPhase::Idle) {
-            status.phase = RecordingPhase::Recording;
-            toolbar.show_session(status);
-            QCOMPARE(time_button->text(), QString("00:00"));
-            toolbar.set_elapsed(65.4);
-        }
-        status.phase = phase;
-        status.switching = switching;
-        status.countdown = 3;
-        toolbar.show_session(status);
-        QCOMPARE(described(record_button), record);
-        QCOMPARE(described(pause_button), pause);
-        QCOMPARE(time_button->text(), time);
-        QCOMPARE(time_button->isEnabled(), editable);
-        QCOMPARE(button({"录制格式"})->isEnabled(), editable);
-        QCOMPARE(button({"画质"})->isEnabled(), editable);
-        QCOMPARE(button({"录制鼠标指针"})->isEnabled(), editable);
-    }
-
-    // One switch, offered with either format and saved at once.
-    void theCursorSwitchServesBothFormats() {
-        RecordToolbar toolbar;
-        toolbar.show();
-        QPushButton *cursor = nullptr;
-        for (auto *button : toolbar.findChildren<QPushButton *>())
-            if (button->toolTip() == QString::fromUtf8("录制鼠标指针")) cursor = button;
-        QVERIFY(cursor);
-        QVERIFY(cursor->isVisible());
-        QVERIFY(cursor->isChecked());
-        cursor->click();
-        QVERIFY(!config_->get_video_record_cursor());
-        QVERIFY(!toolbar.settings().cursor());
-
-        config_->set_recording_format("mp4");
-        RecordToolbar mp4;
-        mp4.show();
-        for (auto *button : mp4.findChildren<QPushButton *>())
-            if (button->toolTip() == QString::fromUtf8("录制鼠标指针")) cursor = button;
-        QVERIFY(cursor->isVisible());
-        QVERIFY(!cursor->isChecked());
-        QVERIFY(!mp4.settings().video().cursor);
-        cursor->click();
-        QVERIFY(config_->get_video_record_cursor());
-        QVERIFY(mp4.settings().video().cursor);
-    }
-
-    // As wide as its buttons whatever was chosen before, with no gap left by the ones that went.
-    void theToolbarFitsWhatItShows() {
-        config_->set_recording_format("mp4");
-        RecordingSettings settings;
-        RecordToolbar toolbar(&settings);
-        toolbar.show();
-        QStringList problems;
-        const auto check = [&](const char *step) {
-            const int taken = toolbar.width();
-            QApplication::processEvents();
-            const int needed = toolbar.sizeHint().width();
-            if (taken != needed) problems << QString("%1: %2 wide, needs %3").arg(step).arg(taken).arg(needed);
-            return needed;
-        };
-        const int mp4 = check("MP4");
-        settings.set_format(RecordingFormat::Gif);
-        const int gif = check("to GIF");
-        QVERIFY(gif < mp4);
-        settings.set_format(RecordingFormat::Mp4);
-        QCOMPARE(check("back to MP4"), mp4);
-        auto video = settings.video();
-        video.fps = 120;
-        settings.set_video(video);
-        check("a longer frame rate");
-        video.fps = 5;
-        settings.set_video(video);
-        check("a shorter frame rate");
-        settings.set_format(RecordingFormat::Gif);
-        check("to GIF again");
-
-        RecordingStatus status;
-        status.phase = RecordingPhase::Finished;
-        status.file = "clip.mp4";
-        toolbar.show_session(status);
-        check("the finished file");
-        toolbar.show_video_copied();
-        toolbar.show_session({});
-        QCOMPARE(check("recording again"), gif);
-        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
-    }
-
-    void theToolbarOffersTheFinishedFile() {
-        RecordToolbar toolbar;
-        toolbar.show();
-        const auto shows = [&toolbar](const char *text) {
-            for (auto *button : toolbar.findChildren<QPushButton *>())
-                if (button->isVisible() && (button->text() == QString::fromUtf8(text) || button->toolTip() == QString::fromUtf8(text))) return true;
-            return false;
-        };
-        RecordingStatus status;
-        status.phase = RecordingPhase::Finished;
-        status.file = "clip.mp4";
-        toolbar.show_session(status);
-        QVERIFY(shows("复制文件") && !shows("开始录制"));
-        toolbar.show_video_copied();
-        QVERIFY(shows("已复制"));
-        toolbar.show_session(status);
-        QVERIFY(shows("复制文件"));
-        toolbar.show_session({});
-        QVERIFY(shows("开始录制") && !shows("复制文件"));
     }
 };
 

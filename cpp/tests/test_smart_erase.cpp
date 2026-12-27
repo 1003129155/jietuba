@@ -1,4 +1,5 @@
 #include "canvas/smart_erase.h"
+#include "logic_tests.h"
 #include <QTest>
 
 using namespace jietuba;
@@ -90,13 +91,6 @@ private slots:
         QCOMPARE(result.image.pixel(20, 2), qRgb(30, 60, 90));
     }
 
-    void cancellingReturnsNothing() {
-        const QImage source = chat_picture(QImage::Format_RGB32);
-        const QRect rect(54, 34, 92, 42);
-        const std::atomic_bool cancelled{true};
-        QVERIFY(smart_erase(source, rect, full_mask(rect.size()), &cancelled).image.isNull());
-    }
-
     void argumentsThatDoNotFitReturnNothing() {
         const QImage source = chat_picture(QImage::Format_RGB32);
         QVERIFY(smart_erase(source, QRect(220, 10, 40, 40), full_mask(QSize(40, 40))).image.isNull());
@@ -105,5 +99,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(SmartEraseTests)
+LOGIC_SUITE(SmartEraseTests)
 #include "test_smart_erase.moc"

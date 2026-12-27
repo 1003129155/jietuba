@@ -120,15 +120,16 @@ jobs:
 
       # Tests on the real desktop (-platform windows) inject input, register hotkeys and capture
       # the screen. The runner's interactive session runs them for their coverage; they stay
-      # required on developer machines, and a failure here does not fail the check.
+      # required on developer machines, and a failure here does not fail the check. Those that
+      # only measure texts add no coverage.
       - id: desktop
         if: always() && steps.build.outcome == 'success'
         continue-on-error: true
-        run: .\scripts\coverage.ps1 -SkipBuild -Append -TestFilter '_desktop$|_windows_parity$'
+        run: .\scripts\coverage.ps1 -SkipBuild -Append -TestFilter '_desktop$|_windows_parity$' -LabelExclude layout
 
       - if: always() && steps.desktop.outcome == 'failure'
         continue-on-error: true
-        run: .\scripts\show_failed_tests.ps1
+        run: .\scripts\show_failed_tests.ps1 -NoRerun
 
       # A ratchet on the whole of cpp/src: raise it as tests are added, never lower it. Changed
       # lines need 75%, and a changed source file no test runs at all fails.

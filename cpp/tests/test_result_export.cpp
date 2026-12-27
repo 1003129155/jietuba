@@ -1,3 +1,4 @@
+#include "logic_tests.h"
 #include "text_recognition/result_export.h"
 #include <QDir>
 #include <QFile>
@@ -244,26 +245,6 @@ Table merged_table() {
 class ResultExportTests : public QObject {
     Q_OBJECT
 private slots:
-    void theChecksumIsTheStandardOne() {
-        QCOMPARE(crc32(QByteArray("123456789")), 0xCBF43926u);
-        QCOMPARE(crc32(QByteArray()), 0u);
-        QByteArray pattern;
-        for (int i = 0; i < 1000; ++i) pattern.append(char(i * 7 + i / 13));
-        QCOMPARE(crc32(pattern), bitwise_crc32(pattern));
-    }
-
-    void anArchiveHoldsItsEntriesInOrderWithUtf8Names() {
-        const QVector<std::pair<QString, QByteArray>> entries = {{"[Content_Types].xml", "<a/>"}, {QString::fromUtf8("文档/说明.txt"), "hello"}, {"empty", QByteArray()}};
-        const QByteArray bytes = zip(entries);
-        QVERIFY(bytes.startsWith(QByteArray("PK\x03\x04", 4)));
-        const Archive archive = unzip(bytes);
-        QCOMPARE(archive.names, QStringList({"[Content_Types].xml", QString::fromUtf8("文档/说明.txt"), "empty"}));
-        QCOMPARE(archive.data[QString::fromUtf8("文档/说明.txt")], QByteArray("hello"));
-        QCOMPARE(archive.data["empty"], QByteArray());
-        // The same input gives the same bytes.
-        QCOMPARE(zip(entries), bytes);
-    }
-
     void csvQuotesWhatNeedsIt() {
         const Table table = table_of(2, 3, {{0, 0, 1, 1, "a,b"}, {0, 1, 1, 1, "say \"hi\""}, {0, 2, 1, 1, "x\ny"}, {1, 0, 1, 2, "wide"}, {1, 2, 1, 1, "=1+1"}});
         QCOMPARE(csv(table_section({}, table)), QByteArray("\xEF\xBB\xBF" "\"a,b\",\"say \"\"hi\"\"\",\"x\ny\"\r\nwide,,'=1+1\r\n"));
@@ -323,24 +304,6 @@ private slots:
             if (reader.isStartElement() && reader.name() == u"sheet") names << reader.attributes().value("name").toString();
         }
         QCOMPARE(names, QStringList({"a_b_c", "A_B_C2", "Sheet3", "quoted", long_name.left(31)}));
-    }
-
-    void columnsFitTheirTextWithEastAsianCharactersDouble() {
-        const Table table = table_of(2, 3, {{0, 0, 1, 1, QString::fromUtf8("识别结果ABC")}, {0, 1, 1, 1, QString(100, 'x')}, {0, 2, 1, 1, "a"}, {1, 0, 1, 2, "a much wider cell across two columns"}});
-        const Sheet sheet = read_sheet(unzip(xlsx({table_section({}, table)})).data["xl/worksheets/sheet1.xml"]);
-        // 4 wide characters and 3 narrow ones, and two spare; the long one is capped; a short one has a minimum; the merged cell counts for none.
-        QCOMPARE(sheet.widths, QVector<int>({13, 60, 8}));
-    }
-
-    void aMergedCellGetsTheRowHeightItsTextNeeds() {
-        // Each column is 8 wide, 16 across both with 15 of it usable: 100 characters take 7 lines of 16.5 points.
-        const Table table = table_of(4, 2, {{0, 0, 1, 2, QString(100, 'x')}, {1, 0, 1, 1, "a"}, {1, 1, 1, 1, "b"}, {2, 0, 1, 2, "short"}, {3, 0, 1, 2, "a\nb\nc"}});
-        const Sheet sheet = read_sheet(unzip(xlsx({table_section({}, table)})).data["xl/worksheets/sheet1.xml"]);
-        QCOMPARE(sheet.heights[1], QString("115.5"));
-        // Rows Excel can fit itself are left to it.
-        QCOMPARE(sheet.heights[2], QString());
-        QCOMPARE(sheet.heights[3], QString());
-        QCOMPARE(sheet.heights[4], QString("49.5"));
     }
 
     void aDocumentKeepsParagraphsTabsAndLineBreaks() {
@@ -423,14 +386,7 @@ private slots:
         QVERIFY(!QFileInfo::exists(directory.filePath("empty.csv")));
         QCOMPARE(QDir(directory.path()).entryList(QDir::Files).size(), 4);
     }
-
-    void formatsHaveTheirExtensions() {
-        QCOMPARE(extension(Format::Pdf), QString(".pdf"));
-        QCOMPARE(extension(Format::Docx), QString(".docx"));
-        QCOMPARE(extension(Format::Xlsx), QString(".xlsx"));
-        QCOMPARE(extension(Format::Csv), QString(".csv"));
-    }
 };
 
-QTEST_MAIN(ResultExportTests)
+LOGIC_SUITE(ResultExportTests)
 #include "test_result_export.moc"

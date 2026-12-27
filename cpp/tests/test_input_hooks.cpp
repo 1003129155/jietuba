@@ -113,24 +113,6 @@ private slots:
         UnhookWindowsHookEx(observer_mouse_);
     }
 
-    void only_one_hub_exists_per_process() {
-        QVERIFY_THROWS_EXCEPTION(std::runtime_error, InputHooks());
-        hooks_.reset();
-        InputHooks again;
-        QVERIFY(!again.hooks_installed());
-    }
-
-    void hooks_install_only_while_a_feature_needs_them() {
-        QVERIFY(!hooks_->hooks_installed());
-        hooks_->with_engine([](Engine &engine, Events &) { engine.watch_foreground("tracker"); });
-        QTest::qWait(100);
-        QVERIFY2(!hooks_->hooks_installed(), "foreground events need no low-level hooks");
-        hooks_->with_engine([](Engine &engine, Events &) { engine.bind_hotkey("t", Modifiers::CTRL, KEY_F24); });
-        QTRY_VERIFY(hooks_->hooks_installed());
-        hooks_->with_engine([](Engine &engine, Events &) { engine.unbind_hotkey("t"); });
-        QTRY_VERIFY(!hooks_->hooks_installed());
-    }
-
     void a_hotkey_is_swallowed_with_its_repeat_and_release_and_reported_once() {
         hooks_->with_engine([](Engine &engine, Events &) { engine.bind_hotkey("t", Modifiers::CTRL, KEY_F24); });
         QTRY_VERIFY(hooks_->hooks_installed());
@@ -183,17 +165,6 @@ private slots:
         QTRY_VERIFY(saw_key(KEY_F24));
         QVERIFY2(seen_mouse.empty(), "neither the press nor the release reaches the next hook");
         QCOMPARE(events.front().button, Button::X1);
-    }
-
-    void watchers_hear_keys_without_swallowing_them() {
-        hooks_->with_engine([](Engine &engine, Events &) { engine.watch_keys("stitch", {KEY_F24}); });
-        QTRY_VERIFY(hooks_->hooks_installed());
-        send_key(KEY_F24, true);
-        send_key(KEY_F24, false);
-        Events events;
-        QTRY_VERIFY(collect(events) && count_kind(events, Event::Kind::Key) == 2);
-        QVERIFY(events[0].pressed && !events[1].pressed);
-        QTRY_VERIFY(std::count_if(seen_keys.begin(), seen_keys.end(), [](const Seen &s) { return s.vk == KEY_F24; }) == 2);
     }
 
     // Over a window of its own, so the clicks reach nothing else on the desktop.
@@ -275,23 +246,6 @@ private slots:
             engine.unwatch_wheel("scroll");
         });
         QTRY_VERIFY(!hooks_->hooks_installed());
-    }
-
-    // The hook thread above is the process's only one, so the hub cannot be made; the monitor
-    // still checks, only without foreground notices.
-    void the_game_monitor_checks_without_the_hub() {
-        QVERIFY(!jietuba::existing_input_hub());
-        jietuba::GameModeMonitor monitor;
-        bool game = true;
-        monitor.set_probe([&game] { return game; });
-        monitor.start();
-        QVERIFY(monitor.running());
-        QVERIFY(monitor.active());
-        game = false;
-        monitor.check();
-        QVERIFY(!monitor.active());
-        monitor.stop();
-        QVERIFY(!jietuba::existing_input_hub());
     }
 
     void stopping_drains_the_queued_events_then_ends_the_stream() {

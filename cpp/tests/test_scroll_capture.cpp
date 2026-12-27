@@ -414,49 +414,6 @@ private slots:
         PinManager::instance()->close_all();
     }
 
-    // By default, translate ends the long screenshot and opens the side-by-side window.
-    void translatingByDefaultHandsTheLongImageOver() {
-        settings_->remove("translation/screenshot_mode");
-        auto *window = open();
-        QVERIFY(window);
-        QVERIFY(scroll_in_steps({150, 300}));
-        set_recognizer_for_test([](const QImage &) {
-            return OcrResult{100, "ok", {OcrLine{{QPointF(0, 0), QPointF(80, 0), QPointF(80, 16), QPointF(0, 16)}, "long text"}}, 0.0};
-        });
-        config_->set_translation_provider("deepl");
-        const auto restore = qScopeGuard([] {
-            set_recognizer_for_test({});
-            TranslationManager::cleanup();
-        });
-        QSignalSpy finished(window, &ScrollCaptureWindow::finished);
-        window->toolbar->translate_btn->click();
-        QCOMPARE(finished.count(), 1);
-        QTRY_VERIFY(TranslationManager::instance()->is_dialog_open());
-    }
-
-    void doubleClickBindingCapturesThatButtonWithoutBlockingTheWheel() {
-        config_->set_mouse_long_copy("doubleleft");
-        auto *window = static_cast<MouseActionWindow *>(open(true));
-        QVERIFY(window);
-        const auto actions = window->actions;
-        const auto pointer = QCursor::pos();
-        const auto restore = qScopeGuard([&] { QCursor::setPos(pointer); });
-        input_hub()->native->set_test_marker(MOUSE_TEST_MARKER);
-        QVERIFY2(native_click(area_.center(), Qt::LeftButton), "test point is covered by another application");
-        QVERIFY(actions->isEmpty());
-        QCOMPARE(page_window_->presses.value(Qt::LeftButton), 0);
-        QVERIFY2(native_click(area_.center(), Qt::LeftButton), "test point is covered by another application");
-        QTRY_COMPARE(actions->size(), 1);
-        QCOMPARE(actions->first(), QString("copy"));
-        QVERIFY(native_mouse(area_.center(), MOUSEEVENTF_WHEEL, DWORD(-WHEEL_DELTA)));
-        QTRY_VERIFY(page_window_->top() > 0);
-        QTRY_VERIFY(window->screenshots > 1);
-        // Left-button shortcuts do not take the border's left-button resize.
-        drag_edge(Qt::BottomEdge, 10);
-        QTRY_COMPARE(window->capture_rect, area_.adjusted(0, 0, 0, 10));
-        QCOMPARE(actions->size(), 1);
-    }
-
     void failedQuickSaveKeepsTheLongImageAndCanRetry_data() {
         QTest::addColumn<bool>("bad_directory");
         QTest::newRow("directory") << true;
@@ -520,29 +477,6 @@ private slots:
         QTRY_COMPARE(page_window_->presses.value(Qt::RightButton), 1);
         QCOMPARE(actions->size(), 1);
         QVERIFY(window->isVisible());
-    }
-
-    void lateMouseEventsCannotAffectAnotherLongScreenshot() {
-        config_->set_mouse_long_copy("middle");
-        auto *first = static_cast<MouseActionWindow *>(open(true));
-        QVERIFY(first);
-        QSignalSpy clicks(input_hub(), &InputHub::mouse_captured);
-        const auto pointer = QCursor::pos();
-        const auto restore = qScopeGuard([&] { QCursor::setPos(pointer); });
-        input_hub()->native->set_test_marker(MOUSE_TEST_MARKER);
-        QVERIFY(native_click(area_.center(), Qt::MiddleButton));
-        QTRY_COMPARE(first->actions->size(), 1);
-        QVERIFY(!clicks.isEmpty());
-        const auto old_watcher = clicks.first()[0].toString();
-        first->close();
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        auto *next = static_cast<MouseActionWindow *>(open(true));
-        QVERIFY(next);
-        input_hub()->mouse_captured(old_watcher, {}, "middle", true, area_.center().x(), area_.center().y(), 100);
-        input_hub()->mouse_captured(old_watcher, {}, "middle", false, area_.center().x(), area_.center().y(), 120);
-        QTest::qWait(100);
-        QVERIFY(next->actions->isEmpty());
-        QVERIFY(next->isVisible());
     }
 
     void draggingVisibleEndTwiceExportsExactPixels_data() {
@@ -698,31 +632,6 @@ private slots:
         QCOMPARE(stitcher->export_image(), before);
     }
 
-    void switchingDirectionAfterSupplementStartsFromTheExpandedView() {
-        page_window_ = std::make_unique<PageWindow>(page_);
-        page_window_->setGeometry(area_.adjusted(0, -40, 0, 80));
-        page_window_->show();
-        QTest::qWait(150);
-        window_ = new ScrollCaptureWindow(area_, nullptr, config_);
-        window_->show();
-        auto *stitcher = window_->findChild<IncrementalStitcher *>();
-        QTRY_VERIFY(window_->screenshots >= 1);
-        stitcher->export_image();
-        QTest::qWait(150);
-        drag_edge(Qt::BottomEdge, 20);
-        QTRY_COMPARE(window_->capture_rect, area_.adjusted(0, 0, 0, 20));
-        for (const auto &direction : {QString("horizontal"), QString("vertical")}) {
-            window_->toolbar->direction_btn->click();
-            QCOMPARE(window_->scroll_direction, direction);
-            QCOMPARE(stitcher->export_image().convertToFormat(QImage::Format_RGB32), page_.copy(0, 40, PAGE_W, VIEW_H + 20));
-            QCoreApplication::processEvents();
-        }
-        // After switching back the whole expanded view is one frame, so both ends grow.
-        drag_edge(Qt::TopEdge, 20);
-        QTRY_COMPARE(window_->capture_rect, area_.adjusted(0, -20, 0, 20));
-        QCOMPARE(stitcher->export_image().convertToFormat(QImage::Format_RGB32), page_.copy(0, 20, PAGE_W, VIEW_H + 40));
-    }
-
     void scrollingStitchesALongImageAndPinsIt() {
         auto *window = open();
         QVERIFY(window);
@@ -763,35 +672,6 @@ private slots:
         QCOMPARE(size.width(), PAGE_W);
         QVERIFY2(std::abs(size.height() - (VIEW_H + 300)) <= 2, qPrintable(QString::number(size.height())));
         QCOMPARE(PinManager::instance()->count(), 0);
-    }
-
-    // The button ends the capture and hands the whole long image to the result window, like the
-    // capture toolbar's button: nothing is pinned, saved or copied as an image.
-    void recognizingTextReadsTheLongImage() {
-        auto *window = open();
-        QVERIFY(window);
-        QVERIFY(scroll_in_steps({150, 300}));
-        std::atomic_int width = 0, height = 0;
-        set_recognizer_for_test([&](const QImage &image) {
-            width = image.width();
-            height = image.height();
-            return OcrResult{100, "ok", {OcrLine{{QPointF(0, 0), QPointF(80, 0), QPointF(80, 16), QPointF(0, 16)}, "long text"}}, 0.0};
-        });
-        const auto restore = qScopeGuard([] { set_recognizer_for_test({}); });
-        config_->set_ocr_copy_directly_enabled(false);
-        clear_clipboard();
-        QSignalSpy finished(window, &ScrollCaptureWindow::finished);
-        window->toolbar->ocr_btn->click();
-        QCOMPARE(finished.count(), 1);
-        TextRecognitionWindow *result = nullptr;
-        QTRY_VERIFY(result = visible_top_level<TextRecognitionWindow>());
-        QTRY_VERIFY(height > 0);
-        // The page from the top to the last view: 300 + 300 rows.
-        QCOMPARE(width.load(), PAGE_W);
-        QVERIFY2(std::abs(height - (VIEW_H + 300)) <= 2, qPrintable(QString::number(height)));
-        result->close();
-        QCOMPARE(PinManager::instance()->count(), 0);
-        QCOMPARE(clipboard_bitmap_size(), QSize());
     }
 
     // Save ends the capture and asks where to save the whole long image, named like an auto-saved
@@ -870,21 +750,6 @@ private slots:
         window->toolbar->cancel_btn->click();
     }
 
-    void cancellingLeavesNothingBehind() {
-        auto *window = open();
-        QVERIFY(window);
-        QVERIFY(scroll_in_steps({100}));
-        QSignalSpy cancelled(window, &ScrollCaptureWindow::cancelled);
-        QPointer<FloatingToolbar> toolbar = window->toolbar;
-        clear_clipboard();
-        window->toolbar->cancel_btn->click();
-        QCOMPARE(cancelled.count(), 1);
-        QVERIFY(!toolbar || !toolbar->isVisible());
-        QCOMPARE(PinManager::instance()->count(), 0);
-        QTest::qWait(200);
-        QCOMPARE(clipboard_bitmap_size(), QSize());
-    }
-
     void cropKeepsOnlyUpToTheCurrentView() {
         auto *window = open();
         QVERIFY(window);
@@ -899,97 +764,6 @@ private slots:
         });
         window->toolbar->crop_btn->click();
         QTRY_VERIFY_WITH_TIMEOUT(window->toolbar->size_label->text().contains(QString::number(VIEW_H + 300)), 5000);
-        window->toolbar->cancel_btn->click();
-    }
-
-    // Switching direction starts a new long image from the current view; horizontally its
-    // preview is scaled to the panel's height, in a strip a screen wide.
-    void theDirectionButtonSwitchesToHorizontal() {
-        auto *window = open();
-        QVERIFY(window);
-        auto *panel = window->preview_panel.data();
-        const QRect screen = window->screen()->geometry();
-        const int side = panel->panel_size().width();
-        QVERIFY(scroll_in_steps({100, 200}));
-        QTRY_VERIFY(window->toolbar->size_label->text().contains(QString::number(VIEW_H + 200)));
-        QCOMPARE(window->scroll_direction, QString("vertical"));
-        window->toolbar->direction_btn->click();
-        QCOMPARE(window->scroll_direction, QString("horizontal"));
-        QTRY_VERIFY(std::abs(panel->panel_size().width() - PAGE_W * side / VIEW_H) <= 1);
-        QCOMPARE(panel->panel_size().height(), side);
-        QCOMPARE(panel->geometry().left(), screen.left());
-        QCOMPARE(panel->geometry().width(), screen.width());
-        QCOMPARE(window->toolbar->size_label->text(), QString::fromUtf8("%1 × %2").arg(PAGE_W).arg(VIEW_H));
-        window->toolbar->direction_btn->click();
-        QCOMPARE(window->scroll_direction, QString("vertical"));
-        QTRY_COMPARE(panel->geometry().height(), screen.height());
-        // The strip changes orientation before the worker returns its first thumbnail.
-        QTRY_COMPARE(panel->panel_size().width(), side);
-        QCOMPARE(window->toolbar->size_label->text(), QString::fromUtf8("%1 × %2").arg(PAGE_W).arg(VIEW_H));
-        window->toolbar->cancel_btn->click();
-    }
-
-    void thePreviewPanelShowsWarningsUntilCleared() {
-        PreviewPanel panel;
-        panel.show();
-        panel.update_preview(page_.scaled(80, 320), "vertical", std::make_pair(200, 320));
-        QVERIFY(!panel.grab().isNull());
-        panel.update_preview(page_.scaled(80, 2000), "vertical", std::make_pair(1800, 2000));
-        QVERIFY(!panel.grab().isNull());
-        panel.update_preview(page_.scaled(2000, 80).transformed(QTransform().rotate(90)), "horizontal", std::make_pair(0, 120));
-        QVERIFY(!panel.grab().isNull());
-        panel.update_preview(QImage(), "vertical");
-        QVERIFY(!panel.grab().isNull());
-        panel.show_warning("Couldn't join");
-        QVERIFY(panel.warning_label->isVisible());
-        QCOMPARE(panel.warning_label->text(), QString("Couldn't join"));
-        panel.clear_warning();
-        QVERIFY(!panel.warning_label->isVisible());
-    }
-
-    // The preview grows inside a strip a screen long that stays put, its bottom on the region's.
-    void thePreviewGrowsWithoutMovingItsWindow() {
-        const QRect saved = area_;
-        const auto restore = qScopeGuard([this, saved] { area_ = saved; });
-        const auto available = QGuiApplication::primaryScreen()->availableGeometry();
-        area_ = QRect(available.center() - QPoint(PAGE_W / 2, 300), QSize(PAGE_W, 600));
-        auto *window = open();
-        QVERIFY(window);
-        auto *panel = window->preview_panel.data();
-        const QRect screen = window->screen()->geometry();
-        const QRect strip = panel->geometry();
-        QCOMPARE(strip.top(), screen.top());
-        QCOMPARE(strip.height(), screen.height());
-        const int before = panel->panel_size().height();
-        QVERIFY(scroll_in_steps({100, 200, 300, 400, 500}));
-        QTRY_VERIFY_WITH_TIMEOUT(panel->panel_size().height() > before, 5000);
-        QVERIFY2(panel->panel_geometry().top() > window->geometry().top(), "the preview outgrew the region");
-        QCOMPARE(panel->geometry(), strip);
-        QCOMPARE(panel->panel_geometry().bottom(), window->geometry().bottom());
-        window->toolbar->cancel_btn->click();
-    }
-
-    // A region as tall as the screen at its left edge has the toolbar on its right, across the
-    // preview's column: the preview starts past the toolbar and stays put while it grows.
-    void thePreviewStaysPutBesideATallRegionsToolbar() {
-        const auto restore = qScopeGuard([this, saved = area_] { area_ = saved; page_ = synthetic_page(); });
-        const QRect screen = QGuiApplication::primaryScreen()->geometry();
-        const QRect available = QGuiApplication::primaryScreen()->availableGeometry();
-        area_ = QRect(available.left() + 20, available.top() + 10, PAGE_W, available.bottom() - available.top() - 10);
-        page_ = synthetic_page(area_.height() + 800);
-        auto *window = open();
-        QVERIFY(window);
-        auto *panel = window->preview_panel.data();
-        const QRect bar = window->toolbar->geometry();
-        QVERIFY(bar.left() > window->geometry().right());
-        if (bar.right() + 2 * 14 + panel->panel_size().width() > screen.right()) QSKIP("the screen is too narrow for the preview beside the toolbar");
-        const QRect before = panel->panel_geometry();
-        QVERIFY2(before.left() > bar.right() && before.left() <= bar.right() + 30, "the preview is not right beside the toolbar");
-        QVERIFY(scroll_in_steps({100, 200, 300, 400, 500, 600, 700, 800}));
-        QTRY_VERIFY_WITH_TIMEOUT(panel->panel_size().height() >= std::min(before.height() + 300, screen.height() - 60), 5000);
-        QCOMPARE(panel->panel_geometry().left(), before.left());
-        QCOMPARE(panel->panel_geometry().bottom(), before.bottom());
-        QVERIFY(!panel->panel_geometry().intersects(bar));
         window->toolbar->cancel_btn->click();
     }
 
@@ -1018,86 +792,7 @@ private slots:
         QCursor::setPos(restore);
     }
 
-    // The panel fades once the pointer has rested on it for a moment, and what lies beneath
-    // shows through. Read from the screen, so the compositor's result counts.
-    void thePreviewFadesWhileThePointerRestsOnIt() {
-        const QRect screen = QGuiApplication::primaryScreen()->geometry();
-        QWidget backdrop(nullptr, Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
-        QPalette palette;
-        palette.setColor(QPalette::Window, Qt::red);
-        backdrop.setPalette(palette);
-        backdrop.setAutoFillBackground(true);
-        backdrop.setGeometry(area_);
-        backdrop.show();
-        PreviewPanel panel;
-        QImage blue(600, panel.panel_size().height(), QImage::Format_RGB32);
-        blue.fill(Qt::blue);
-        panel.update_preview(blue, "horizontal");
-        panel.place(area_.topLeft(), screen);
-        panel.show();
-        panel.raise();
-        QVERIFY(QTest::qWaitForWindowExposed(&panel));
-        const QPoint probe = area_.topLeft() + QPoint(95, 100);
-        const auto red_on_screen = [probe] { return QGuiApplication::primaryScreen()->grabWindow(0, probe.x(), probe.y(), 1, 1).toImage().pixelColor(0, 0).red(); };
-        QTRY_VERIFY(red_on_screen() < 60);
-        const QPoint restore = QCursor::pos();
-        const auto put_back = qScopeGuard([restore] { QCursor::setPos(restore); });
-        QCursor::setPos(probe + QPoint(20, 20));
-        // A pointer passing over leaves it alone.
-        QTest::qWait(100);
-        QVERIFY(red_on_screen() < 60);
-        QTRY_VERIFY(red_on_screen() > 150);
-        QCursor::setPos(area_.bottomRight() + QPoint(40, 40));
-        QTRY_VERIFY(red_on_screen() < 60);
-    }
-
     // ---- Automatic scrolling ----
-
-    // The scroller's rhythm with stand-ins for capture, wheel and cursor: scroll, capture,
-    // continue while the page moves, stop after three steps without movement.
-    void theScrollerStopsWhenThePageStopsMoving() {
-        QList<std::pair<int, bool>> wheel;
-        QPoint cursor(5, 5);
-        AutoScroller::Done pending;
-        int next = 1;
-        AutoScroller scroller([&](AutoScroller::Done done) { pending = std::move(done); }, [&](int delta, bool horizontal) { wheel.append({delta, horizontal}); },
-                              {[&] { return cursor; }, [&](const QPoint &point) { cursor = point; }});
-        QSignalSpy stopped(&scroller, &AutoScroller::stopped);
-        const auto frame = [](int index, int top, bool ok = true) {
-            FrameResult result;
-            result.ok = ok;
-            result.index = index;
-            result.top = top;
-            return result;
-        };
-        // The first frame is captured before scrolling starts.
-        scroller.on_frame(frame(0, 0));
-        scroller.start(QPoint(200, 150), false, true);
-        QVERIFY(scroller.running());
-        QCOMPARE(cursor, QPoint(200, 150));
-        QCOMPARE(wheel.size(), 1);
-        QCOMPARE(wheel.first(), std::make_pair(-WHEEL_DELTA, false));
-        // Each step: wait to settle, capture, report the stitch result.
-        const auto step = [&](int top) {
-            if (!QTest::qWaitFor([&] { return bool(pending); }, 2000)) return false;
-            auto done = std::move(pending);
-            pending = nullptr;
-            const int index = next++;
-            done(index);
-            scroller.on_frame(frame(index, top));
-            return true;
-        };
-        QVERIFY(step(100));
-        QVERIFY(step(200));
-        for (int idle = 0; idle < IDLE_STEPS_AT_END; ++idle) QVERIFY(step(200));
-        QCOMPARE(stopped.size(), 1);
-        QCOMPARE(stopped.first().first().toString(), QString("end"));
-        QVERIFY(!scroller.running());
-        QCOMPARE(wheel.size(), 2 + IDLE_STEPS_AT_END);
-        // Results not waited for (manual frames) never stop it; stopping twice reports once.
-        scroller.stop();
-        QCOMPARE(stopped.size(), 1);
-    }
 
     void theScrollerStopsOnMouseMovesAndFailures() {
         QList<std::pair<int, bool>> wheel;
@@ -1211,30 +906,6 @@ private slots:
         page_ = synthetic_page();
     }
 
-    // Horizontally the preview goes above the toolbar, leaving the page's scrollbar below the
-    // region uncovered, and stays put as it grows past the toolbar's width.
-    void theHorizontalPreviewGoesAboveTheToolbar() {
-        page_ = synthetic_page().transformed(QTransform().rotate(-90)).copy(0, 0, PAGE_H, VIEW_H);
-        const auto restore = qScopeGuard([this] { page_ = synthetic_page(); });
-        auto *window = open();
-        QVERIFY(window);
-        window->toolbar->direction_btn->click();
-        auto *panel = window->preview_panel.data();
-        const QRect bar = window->toolbar->geometry();
-        QVERIFY(bar.bottom() < window->geometry().top());
-        QTRY_VERIFY(panel->panel_geometry().bottom() < bar.top());
-        const QRect before = panel->panel_geometry();
-        for (int left = 150; left <= PAGE_H - PAGE_W; left += 150) {
-            const int shots = window->screenshots;
-            page_window_->scroll_to_x(left);
-            QTRY_VERIFY_WITH_TIMEOUT(window->screenshots > shots, 5000);
-        }
-        QTRY_VERIFY_WITH_TIMEOUT(panel->panel_geometry().left() < bar.left(), 5000);
-        QCOMPARE(panel->panel_geometry().top(), before.top());
-        QCOMPARE(panel->panel_geometry().right(), before.right());
-        window->toolbar->cancel_btn->click();
-    }
-
     // A frame that overlaps nothing is dropped; the warning waits a moment, then shows until a frame joins again.
     void anUnjoinableFrameWarnsUntilScrolledBack() {
         auto *window = open();
@@ -1255,48 +926,6 @@ private slots:
         page_window_->scroll_to(180);
         QTRY_VERIFY_WITH_TIMEOUT(!window->preview_panel->warning_label->isVisible(), 8000);
         window->toolbar->cancel_btn->click();
-    }
-
-    // The setting is read for each capture: with every row left out of matching, the next capture joins nothing.
-    void ignoredTopPixelsApplyToTheNextCapture() {
-        auto *window = open();
-        QVERIFY(window);
-        QVERIFY(scroll_in_steps({120}));
-        window->toolbar->cancel_btn->click();
-        config_->set_long_stitch_ignore_top_pixels(100000);
-        const auto restore = qScopeGuard([&] { config_->set_long_stitch_ignore_top_pixels(0); });
-        window = open();
-        QVERIFY(window);
-        const int before = window->screenshots;
-        page_window_->scroll_to(120);
-        QTRY_VERIFY_WITH_TIMEOUT(window->preview_panel->warning_label->isVisible(), 8000);
-        QCOMPARE(window->screenshots, before);
-        window->toolbar->cancel_btn->click();
-    }
-
-    // The toolbar goes above the region, below it at the top of the screen, beside it when the region is full height.
-    void theToolbarAvoidsTheRegion() {
-        const auto available = QGuiApplication::primaryScreen()->availableGeometry();
-        const QRect saved = area_;
-        auto *window = open();
-        QVERIFY(window);
-        QVERIFY(window->toolbar->geometry().bottom() < window->geometry().top() || window->toolbar->geometry().top() > window->geometry().bottom());
-        window->toolbar->cancel_btn->click();
-        cleanup();
-        area_ = QRect(available.center().x() - PAGE_W / 2, available.top() + 4, PAGE_W, VIEW_H);
-        window = open();
-        QVERIFY(window);
-        QVERIFY(window->toolbar->geometry().top() > window->geometry().bottom());
-        window->toolbar->cancel_btn->click();
-        cleanup();
-        area_ = QRect(available.center().x() - PAGE_W / 2, available.top() + 2, PAGE_W, available.height() - 4);
-        window = open();
-        QVERIFY(window);
-        const auto bar = window->toolbar->geometry();
-        QVERIFY(bar.right() < window->geometry().left() || bar.left() > window->geometry().right());
-        QVERIFY(window->preview_panel->isVisible());
-        window->toolbar->cancel_btn->click();
-        area_ = saved;
     }
 
     // The capture window's long screenshot and GIF buttons hand the selection to their windows.

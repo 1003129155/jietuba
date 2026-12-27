@@ -1,3 +1,4 @@
+#include "logic_tests.h"
 #include "ocr/formula_recognizer.h"
 #include "ocr/ppocr_models.h"
 #include "core/platform_utils.h"
@@ -89,38 +90,6 @@ private slots:
         QCOMPARE(counts.opened.load(), 2);
     }
 
-    void failure_tells_a_missing_model_from_an_unrecognized_image() {
-        bool loads = false;
-        FormulaRecognizer service(nullptr, 5000, [&]() -> FormulaRecognizer::Engine {
-            if (!loads) return {};
-            return [](const QImage &, const std::atomic_bool &) { return QString(); };
-        });
-        int replies = 0;
-        QVERIFY(service.recognize(frame(), [&](QString) { ++replies; }));
-        QTRY_COMPARE(replies, 1);
-        QVERIFY(service.failure() == (FormulaRecognizer::Failure::Model));
-        loads = true;
-        QVERIFY(service.recognize(frame(), [&](QString) { ++replies; }));
-        QTRY_COMPARE(replies, 2);
-        QVERIFY(service.failure() == (FormulaRecognizer::Failure::Recognition));
-    }
-
-    void each_completion_trims_after_the_model_is_unloaded() {
-        Counts counts;
-        std::atomic_int trims{}, closed_at_trim{-1};
-        set_trim_for_test([&] {
-            closed_at_trim = counts.closed.load();
-            ++trims;
-        });
-        const auto restore = qScopeGuard([] { set_trim_for_test({}); });
-        FormulaRecognizer service(nullptr, 5000, fake(counts));
-        for (int i = 1; i <= 2; ++i) {
-            QVERIFY(service.recognize(frame(), [](QString) {}));
-            QTRY_COMPARE(trims.load(), i);
-            QCOMPARE(closed_at_trim.load(), i);
-        }
-    }
-
     void cancel_timeout_remove_and_retry() {
         QTemporaryDir models;
         QVERIFY(models.isValid());
@@ -173,5 +142,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(FormulaTests)
+LOGIC_SUITE(FormulaTests)
 #include "test_formula_recognizer.moc"

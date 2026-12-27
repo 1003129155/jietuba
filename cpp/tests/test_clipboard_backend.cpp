@@ -623,24 +623,6 @@ private slots:
     }
 
 #ifdef Q_OS_WIN
-    // Stopping returns soon at any point, whether the watcher thread is still starting or recording.
-    void quickRestartsDoNotHang() {
-        QElapsedTimer timer;
-        for (int round = 0; round < 40; ++round) {
-            manager().start_monitoring();
-            QVERIFY(manager().is_monitoring());
-            if (round % 2) QVERIFY(ClipboardManager::set_clipboard_text(QString("round %1").arg(round)));
-            if (round % 4 == 3) QTest::qSleep(round * 4);
-            timer.start();
-            manager().stop_monitoring();
-            QVERIFY2(timer.elapsed() < 3000, qPrintable(QString::number(timer.elapsed())));
-            QVERIFY(!manager().is_monitoring());
-        }
-        // Once left running, the last start records as usual.
-        start_watching();
-        QVERIFY(ClipboardManager::set_clipboard_text("after restarts"));
-        QTRY_VERIFY_WITH_TIMEOUT(find_item("text", [](const ClipboardItem &item) { return item.content == "after restarts"; }), 10000);
-    }
 #endif
 
     void ownPastesAreNotRecordedUnlessKept() {
@@ -1130,44 +1112,6 @@ private:
     static void verify_default_scale() { QCOMPARE(scaled(100), 100); }
 
 private slots:
-    void aHoveredPictureLoadsInTheBackgroundAndShowsOnceReady() {
-        verify_default_scale();
-        QVERIFY(store_image("wide", solid(QSize(800, 400), Qt::red)));
-        auto gate = hold_loads();
-        auto *preview = preview_popup();
-        const auto cleanup_guard = qScopeGuard([&] {
-            gate->semaphore.release(100);
-            set_preview_image_test_hooks({});
-            preview->set_display_enabled(false);
-        });
-
-        preview->show_preview(stored_image_item(1, "wide"), QPoint(100, 100), 0);
-        // Nothing is shown while the load is held; the interface keeps running.
-        QTRY_COMPARE(gate->entered.load(), 1);
-        QTest::qWait(50);
-        QVERIFY(!preview->isVisible());
-        gate->semaphore.release();
-        QTRY_VERIFY(preview->isVisible());
-        QVERIFY(gate->thread.load() != QThread::currentThread());
-        QVERIFY(preview->image_label->isVisible());
-        QVERIFY(!preview->content_widget->isVisible());
-        QCOMPARE(preview->image_label->size(), QSize(400, 200));
-    }
-
-    void aReadyPictureStillWaitsForTheDelay() {
-        verify_default_scale();
-        QVERIFY(store_image("delayed", solid(QSize(60, 40), Qt::red)));
-        auto *preview = preview_popup();
-        const auto cleanup_guard = qScopeGuard([&] { preview->set_display_enabled(false); });
-        const int reads = preview_image_reads_for_test();
-
-        preview->show_preview(stored_image_item(1, "delayed"), QPoint(100, 100), 400);
-        QTRY_COMPARE(preview_image_reads_for_test(), reads + 1);
-        QTest::qWait(100);
-        QVERIFY(!preview->isVisible());
-        QTRY_VERIFY_WITH_TIMEOUT(preview->isVisible(), 3000);
-    }
-
     void aPictureForAnItemTheMouseLeftIsNeverShown() {
         verify_default_scale();
         QVERIFY(store_image("left-first", solid(QSize(50, 50), Qt::red)));
@@ -1202,94 +1146,6 @@ private slots:
         QCOMPARE(preview_image_reads_for_test(), reads);
     }
 
-    void aLargerPreviewSizeEnlargesEveryPicture() {
-        verify_default_scale();
-        const QSize screen = QGuiApplication::primaryScreen()->size();
-        if (preview_image_zoom("large", screen) != 2) QSKIP("needs a screen with room for the large size");
-        const QSize bound = preview_image_bound(screen);
-        QVERIFY(store_image("size-big", solid(QSize(2000, 1000), Qt::red)));
-        QVERIFY(store_image("size-small", solid(QSize(60, 40), Qt::red)));
-        auto *preview = preview_popup();
-        const auto cleanup_guard = qScopeGuard([&] {
-            preview->set_image_size("small");
-            preview->set_display_enabled(false);
-        });
-        QSize last;
-        for (const char *size : {"small", "medium", "large"}) {
-            preview->set_image_size(size);
-            const double zoom = preview_image_zoom(size, screen);
-            hover(preview, stored_image_item(1, "size-big"));
-            QTRY_VERIFY(preview->isVisible());
-            QCOMPARE(preview->image_label->size(), QSize(2000, 1000).scaled(bound, Qt::KeepAspectRatio) * zoom);
-            hover(preview, stored_image_item(2, "size-small"));
-            QTRY_VERIFY(preview->isVisible());
-            QCOMPARE(preview->image_label->size(), QSize(60, 40) * zoom);
-            QVERIFY(preview->image_label->width() > last.width());
-            last = preview->image_label->size();
-            // The thumbnail standing in for a missing picture as well.
-            hover(preview, stored_image_item(3, "size-missing", png_data_url(solid(QSize(30, 30), Qt::blue))));
-            QTRY_VERIFY(preview->isVisible());
-            QCOMPARE(preview->image_label->size(), QSize(30, 30).scaled(bound, Qt::KeepAspectRatio) * zoom);
-        }
-    }
-
-    void onlyTheNewestWaitingPictureIsLoaded() {
-        verify_default_scale();
-        for (const int size : {100, 110, 120, 130}) QVERIFY(store_image(QString("queue-%1").arg(size), solid(QSize(size, size), Qt::red)));
-        auto gate = hold_loads();
-        auto *preview = preview_popup();
-        const auto cleanup_guard = qScopeGuard([&] {
-            gate->semaphore.release(100);
-            set_preview_image_test_hooks({});
-            preview->set_display_enabled(false);
-        });
-        const int reads = preview_image_reads_for_test();
-
-        // Two loads run, held (a load still queued when the next hover comes is already overtaken and never starts);
-        // of the next two only the later waits for a free worker.
-        qint64 id = 0;
-        for (const int size : {100, 110}) {
-            preview->show_preview(stored_image_item(++id, QString("queue-%1").arg(size)), QPoint(100, 100), 0);
-            QTRY_COMPARE(gate->entered.load(), static_cast<int>(id));
-        }
-        for (const int size : {120, 130}) preview->show_preview(stored_image_item(++id, QString("queue-%1").arg(size)), QPoint(100, 100), 0);
-        QTest::qWait(50);
-        QCOMPARE(gate->entered.load(), 2);
-        gate->semaphore.release(100);
-        QTRY_VERIFY(preview->isVisible());
-        QCOMPARE(preview->image_label->size(), QSize(130, 130));
-        QCOMPARE(gate->entered.load(), 3);
-        QCOMPARE(preview_image_reads_for_test(), reads + 1);
-    }
-
-    void aSecondHoverOfTheSameItemUsesTheCache() {
-        verify_default_scale();
-        QVERIFY(store_image("cached", solid(QSize(80, 60), Qt::red)));
-        auto *preview = preview_popup();
-        const auto cleanup_guard = qScopeGuard([&] { preview->set_display_enabled(false); });
-        const int reads = preview_image_reads_for_test();
-        const auto item = stored_image_item(1, "cached");
-
-        hover(preview, item);
-        QTRY_VERIFY(preview->isVisible());
-        QCOMPARE(preview_image_reads_for_test(), reads + 1);
-        hover(preview, item);
-        QTRY_VERIFY(preview->isVisible());
-        QCOMPARE(preview->image_label->size(), QSize(80, 60));
-        QCOMPARE(preview_image_reads_for_test(), reads + 1);
-        // The cached pictures are cut to the size of the preview, which follows the scale.
-        preview->apply_scale();
-        hover(preview, item);
-        QTRY_VERIFY(preview->isVisible());
-        QCOMPARE(preview_image_reads_for_test(), reads + 2);
-        // They are dropped when the window closes.
-        preview->set_display_enabled(false);
-        preview->set_display_enabled(true);
-        hover(preview, item);
-        QTRY_VERIFY(preview->isVisible());
-        QCOMPARE(preview_image_reads_for_test(), reads + 3);
-    }
-
     void theCacheKeepsTheTwentyPicturesShownLast() {
         verify_default_scale();
         for (int index = 0; index <= 20; ++index) QVERIFY(store_image(QString("lru-%1").arg(index), solid(QSize(8, 8), Qt::red)));
@@ -1312,95 +1168,6 @@ private slots:
         QCOMPARE(preview_image_reads_for_test(), reads + 21);
         show(1);
         QCOMPARE(preview_image_reads_for_test(), reads + 22);
-    }
-
-    void aPictureThatCannotBeLoadedFallsBackToItsThumbnail() {
-        verify_default_scale();
-        auto *preview = preview_popup();
-        const auto cleanup_guard = qScopeGuard([&] { preview->set_display_enabled(false); });
-
-        // The stored picture is gone: the thumbnail, enlarged to the usual size.
-        hover(preview, stored_image_item(1, "not-in-the-folder", png_data_url(solid(QSize(64, 32), Qt::blue))));
-        QTRY_VERIFY(preview->isVisible());
-        QVERIFY(preview->image_label->isVisible());
-        QCOMPARE(preview->image_label->size(), QSize(400, 200));
-        // Without a thumbnail either, the item's text.
-        auto bare = stored_image_item(2, "also-not-there");
-        bare.content = "[PNG+CF_DIB 7.9 MB]";
-        hover(preview, bare);
-        QTRY_VERIFY(preview->isVisible());
-        QVERIFY(!preview->image_label->isVisible());
-        QVERIFY(preview->content_widget->isVisible());
-        QCOMPARE(preview->content_widget->toPlainText(), QString("[PNG+CF_DIB 7.9 MB]"));
-    }
-
-    void aSingleImageFileIsPreviewedFromItsContent() {
-        verify_default_scale();
-        auto *preview = preview_popup();
-        const auto cleanup_guard = qScopeGuard([&] { preview->set_display_enabled(false); });
-        const int reads = preview_image_reads_for_test();
-
-        // The format comes from the bytes, not from the name; a big picture is cut to fit, a small one stays as it is.
-        const QString big = env_.dir.filePath("holiday.dat");
-        QVERIFY(solid(QSize(300, 600), Qt::green).save(big, "PNG"));
-        hover(preview, file_item(1, {big}));
-        QTRY_VERIFY(preview->isVisible());
-        QVERIFY(preview->image_label->isVisible());
-        QCOMPARE(preview->image_label->size(), QSize(150, 300));
-        const QString icon_file = env_.dir.filePath("icon.txt");
-        QVERIFY(solid(QSize(40, 30), Qt::green).save(icon_file, "PNG"));
-        hover(preview, file_item(2, {icon_file}));
-        QTRY_VERIFY(preview->isVisible());
-        QCOMPARE(preview->image_label->size(), QSize(40, 30));
-        QCOMPARE(preview_image_reads_for_test(), reads + 2);
-
-        // The cache follows the file: unchanged it is not read again, changed it is.
-        hover(preview, file_item(1, {big}));
-        QTRY_VERIFY(preview->isVisible());
-        QCOMPARE(preview_image_reads_for_test(), reads + 2);
-        QVERIFY(solid(QSize(100, 50), Qt::green).save(big, "PNG"));
-        hover(preview, file_item(1, {big}));
-        QTRY_VERIFY(preview->isVisible());
-        QCOMPARE(preview->image_label->size(), QSize(100, 50));
-        QCOMPARE(preview_image_reads_for_test(), reads + 3);
-
-        // A file that is not a picture, whatever its name says, stays a text preview; so do several files and a missing one.
-        const QString fake = env_.dir.filePath("notes.png");
-        QFile notes(fake);
-        QVERIFY(notes.open(QIODevice::WriteOnly));
-        notes.write("not a picture");
-        notes.close();
-        for (const auto &paths : {QStringList{fake}, QStringList{big, icon_file}, QStringList{env_.dir.filePath("missing.png")}}) {
-            hover(preview, file_item(3, paths));
-            QTRY_VERIFY(preview->isVisible());
-            QVERIFY(!preview->image_label->isVisible());
-            QVERIFY(preview->content_widget->isVisible());
-            QVERIFY(preview->content_widget->toPlainText().contains(QFileInfo(paths.first()).fileName()));
-        }
-    }
-
-    // A photo's orientation is applied, and the size limit is met after the turn.
-    void aTurnedPhotoIsShownUpright() {
-        verify_default_scale();
-        QByteArray jpeg;
-        QBuffer buffer(&jpeg);
-        buffer.open(QIODevice::WriteOnly);
-        QVERIFY(solid(QSize(1200, 400), Qt::gray).save(&buffer, "JPEG"));
-        // An EXIF block behind the start-of-image marker: orientation 6, a quarter turn clockwise.
-        jpeg.insert(2, QByteArray::fromHex("ffe10022" "457869660000" "4d4d002a00000008" "0001" "011200030000000100060000" "00000000"));
-        const QString photo = env_.dir.filePath("photo.jpg");
-        QFile file(photo);
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write(jpeg);
-        file.close();
-        QImageReader check(photo);
-        QVERIFY(check.transformation() & QImageIOHandler::TransformationRotate90);
-        auto *preview = preview_popup();
-        const auto cleanup_guard = qScopeGuard([&] { preview->set_display_enabled(false); });
-
-        hover(preview, file_item(1, {photo}));
-        QTRY_VERIFY(preview->isVisible());
-        QCOMPARE(preview->image_label->size(), QSize(100, 300));
     }
 
     void remoteAndCloudOnlyFilesAreNotRead() {

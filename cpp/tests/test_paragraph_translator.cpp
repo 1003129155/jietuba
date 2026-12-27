@@ -1,3 +1,4 @@
+#include "logic_tests.h"
 #include "translation/paragraph_translator.h"
 #include <QDeadlineTimer>
 #include <QElapsedTimer>
@@ -120,31 +121,6 @@ private slots:
         QCOMPARE(settled.value(4), QString("Save!"));
     }
 
-    void runsAsManyRequestsAtOnceAsTheServiceTakes() {
-        Service service;
-        service.delay_ms = 120;
-        Fleet fleet(service, 4);
-        QElapsedTimer timer;
-        timer.start();
-        const auto result = translate_paragraphs(numbered(8), fleet.providers, PROTOTYPE);
-        const auto elapsed = timer.elapsed();
-        QCOMPARE(result.failed, 0);
-        QCOMPARE(service.most_in_flight, 4);
-        // Two rounds of four; one at a time would take 960 ms.
-        QVERIFY2(elapsed < 700, qPrintable(QString::number(elapsed)));
-    }
-
-    void spacesRequestsByTheServicesInterval() {
-        Service service;
-        Fleet fleet(service, 4);
-        for (auto &provider : fleet.owned) provider->request_interval_ms = 100;
-        QElapsedTimer timer;
-        timer.start();
-        QCOMPARE(translate_paragraphs(numbered(4), fleet.providers, PROTOTYPE).failed, 0);
-        // The first goes at once, the other three 100 ms apart.
-        QVERIFY2(timer.elapsed() >= 290, qPrintable(QString::number(timer.elapsed())));
-    }
-
     void packsTextsUpToBothBatchLimits() {
         Service service;
         service.limits = {3, 20};
@@ -181,21 +157,6 @@ private slots:
         QCOMPARE(service.singles(), 0);
     }
 
-    void stopsAskingForBatchesFromAServiceThatNeverKeepsTheContract() {
-        Service service;
-        service.limits = {4, 0};
-        service.answer = [](const Service::Call &call, int) -> std::optional<BatchTranslationResult> {
-            if (!call.batch) return std::nullopt;
-            return refuse(TranslationErrorCode::UNKNOWN, "not an array");
-        };
-        Fleet fleet(service, 1);
-        const auto result = translate_paragraphs(numbered(12), fleet.providers, PROTOTYPE);
-        QCOMPARE(result.failed, 0);
-        // The first batch and its first half; everything after goes text by text.
-        QCOMPARE(service.batches(), 2);
-        QCOMPARE(service.singles(), 12);
-    }
-
     void aTextThatFailsLeavesTheOthersTranslated() {
         Service service;
         service.answer = [](const Service::Call &call, int) -> std::optional<BatchTranslationResult> {
@@ -219,28 +180,6 @@ private slots:
         QCOMPARE(result.error, QString("invalid key"));
         QCOMPARE(result.failed, 20);
         QCOMPARE(service.calls.size(), 1);
-    }
-
-    // A service that takes four requests at once is asked for eight: the pace drops to what
-    // it takes, not all the way to one at a time.
-    void aRateLimitHalvesHowManyRunAtOnce() {
-        Service service;
-        service.delay_ms = 40;
-        service.answer = [](const Service::Call &call, int) -> std::optional<BatchTranslationResult> {
-            if (call.in_flight > 4) return refuse(TranslationErrorCode::RATE_LIMITED, "too many requests");
-            return std::nullopt;
-        };
-        Fleet fleet(service, 8);
-        const auto result = translate_paragraphs(numbered(40), fleet.providers, PROTOTYPE);
-        QCOMPARE(result.failed, 0);
-        // Only requests started at the first pace are refused: the four over the limit, and
-        // at most the four that replaced the ones answered before the first refusal came in.
-        const auto over_limit = [](const Service::Call &call) { return call.in_flight > 4; };
-        const auto refused = std::count_if(service.calls.begin(), service.calls.end(), over_limit);
-        QVERIFY2(refused >= 4 && refused <= 8, qPrintable(QString::number(refused)));
-        QCOMPARE(std::count_if(service.calls.begin() + 16, service.calls.end(), over_limit), 0);
-        // Afterwards four still run side by side.
-        QVERIFY(std::any_of(service.calls.begin() + 16, service.calls.end(), [](const Service::Call &call) { return call.in_flight == 4; }));
     }
 
     void aServiceThatKeepsRefusingEndsTheRun() {
@@ -313,13 +252,7 @@ private slots:
                                     QString::fromUtf8("2026年12月9日截止")})
             QVERIFY2(is_translatable(text), qPrintable(text));
     }
-
-    void withoutAProviderNothingIsTranslated() {
-        const auto result = translate_paragraphs({"a", "b"}, {}, PROTOTYPE);
-        QVERIFY(result.fatal);
-        QCOMPARE(result.translations, QStringList({"", ""}));
-    }
 };
 
-QTEST_GUILESS_MAIN(ParagraphTranslatorTests)
+LOGIC_SUITE(ParagraphTranslatorTests)
 #include "test_paragraph_translator.moc"

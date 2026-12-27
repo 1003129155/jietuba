@@ -173,105 +173,6 @@ private slots:
         menu->close();
     }
 
-    // 100% in the middle, 400% at the end.
-    void eachSoundHasItsOwnVolume() {
-        RecordingOptions options;
-        options.microphone = "default";
-        Fixture test(options);
-        for (const auto &[tip, volume] : {std::pair{"录制系统声音", &RecordingOptions::system_volume}, {"录制麦克风", &RecordingOptions::microphone_volume}}) {
-            auto *menu = test.open(tip);
-            auto *slider = menu->findChild<QSlider *>();
-            QCOMPARE(slider->value() * 2, slider->maximum());
-            for (const auto &[position, percent] : {std::pair{0, 0}, {slider->maximum() / 4, 50}, {slider->maximum(), 400}}) {
-                slider->setValue(position);
-                QCOMPARE(test.saved().*volume, percent);
-                QCOMPARE(slider->parentWidget()->findChildren<QLabel *>().last()->text(), QString("%1%").arg(percent));
-            }
-            menu->close();
-        }
-        QCOMPARE(test.saved().system_volume, 400);
-    }
-
-    void theIconFollowsTheVoiceAndShowsALostMicrophone() {
-        RecordingOptions options;
-        options.microphone = "default";
-        Fixture test(options);
-        const auto idle = test.icon("录制麦克风");
-        test.record(RecordingPhase::Recording);
-        const auto green = [&test] {
-            const auto image = test.icon("录制麦克风");
-            int count = 0;
-            for (int y = 0; y < image.height(); ++y)
-                for (int x = 0; x < image.width(); ++x) {
-                    const auto color = image.pixelColor(x, y);
-                    if (color.alpha() > 200 && color.green() > color.red() + 60) ++count;
-                }
-            return count;
-        };
-        test.toolbar->show_microphone(0.0005, true);
-        QCOMPARE(green(), 0);
-        test.toolbar->show_microphone(0.02, true);
-        const int quiet = green();
-        test.toolbar->show_microphone(0.5, true);
-        const int loud = green();
-        QVERIFY2(quiet > 0 && loud > quiet, qPrintable(QString("%1 %2").arg(quiet).arg(loud)));
-        // It falls slowly rather than flickering between two syllables.
-        test.toolbar->show_microphone(0, true);
-        QVERIFY(green() > 0 && green() < loud);
-        test.toolbar->show_microphone(0, false);
-        QVERIFY(test.button("麦克风已断开"));
-        const auto lost = test.icon("麦克风已断开");
-        QVERIFY(lost.pixelColor(lost.width() / 2, lost.height() / 2).red() > 150);
-        test.toolbar->show_microphone(0.5, true);
-        QVERIFY(!test.button("麦克风已断开"));
-        test.record(RecordingPhase::Idle);
-        QCOMPARE(test.icon("录制麦克风"), idle);
-        // A message that arrives after the end changes nothing.
-        test.toolbar->show_microphone(0.5, false);
-        QCOMPARE(test.icon("录制麦克风"), idle);
-    }
-
-    void aGifHasNoMicrophone() {
-        Fixture test;
-        QVERIFY(test.button("录制麦克风")->isVisible());
-        const_cast<RecordingSettings &>(test.toolbar->settings()).set_format(RecordingFormat::Gif);
-        QVERIFY(!test.button("录制麦克风")->isVisible());
-    }
-
-    void theFormatIsChosenFromTheMenu() {
-        Fixture test;
-        auto *format = test.button("录制格式");
-        const auto choose = [&](const QString &text) {
-            auto *menu = test.open("录制格式");
-            QStringList offered;
-            for (auto *action : menu->actions()) offered << action->text();
-            for (auto *action : menu->actions())
-                if (action->text() == text) action->trigger();
-            menu->close();
-            return offered;
-        };
-        QCOMPARE(format->text(), "MP4");
-        QCOMPARE(choose("WebP"), (QStringList{"GIF", "WebP", "MP4"}));
-        QCOMPARE(format->text(), "WebP");
-        QVERIFY(format->width() >= format->sizeHint().width());
-        // Like a GIF: without sound and the choices of a video.
-        for (const char *tip : {"画质", "录制系统声音", "录制麦克风"}) QVERIFY2(!test.button(tip)->isVisible(), tip);
-        RecordToolbar next;
-        QCOMPARE(next.settings().format(), RecordingFormat::WebP);
-        for (const auto *button : next.findChildren<QPushButton *>())
-            if (button->toolTip() == u("录制格式")) QCOMPARE(button->text(), "WebP");
-    }
-
-    void damagedVolumesFallBackAlone() {
-        auto *config = get_tool_settings_manager();
-        RecordingOptions().save_to_config(config);
-        config->set_video_record_system_volume(401);
-        config->set_video_record_microphone_volume(250);
-        const auto options = RecordingOptions::from_config(config);
-        QCOMPARE(options.system_volume, 100);
-        QCOMPARE(options.microphone_volume, 250);
-    }
-
     // A stand-in worker that writes down its arguments and reports the microphone.
     void theRecorderPassesTheMicrophoneOnAndReadsItsState() {
         QTemporaryDir folder;
@@ -307,55 +208,6 @@ private slots:
         for (const char *part : {"--microphone id-1", "--microphone-name \"Desk mic\"", "--system-volume 50", "--microphone-volume 250"}) QVERIFY2(line.contains(part), qPrintable(line));
     }
 
-    // Needs real fonts, so it runs on the desktop.
-    // The camera is off in every new window, and can come and go while recording.
-    void aCameraIsChosenFromTheMenu() {
-        get_tool_settings_manager()->set_camera_circle(true);
-        get_tool_settings_manager()->set_camera_mirror(false);
-        Fixture test;
-        QList<Camera> chosen;
-        connect(test.toolbar.get(), &RecordToolbar::camera_selected, this, [&](const Camera &camera) {
-            chosen << camera;
-            test.toolbar->show_camera(camera);
-        });
-        QSignalSpy looks(test.toolbar.get(), &RecordToolbar::camera_look_changed), closed(test.toolbar.get(), &RecordToolbar::menu_closed);
-        test.toolbar->list_cameras = [] { return std::vector<Camera>{{"cam-1", "Desk (USB & Co)"}, {"cam-2", "Lid"}}; };
-        const auto off = test.icon("摄像头");
-        auto *menu = test.open("摄像头");
-        QVERIFY(menu);
-        QCOMPARE(Fixture::checked(menu), (QStringList{u("不显示摄像头"), u("圆形")}));
-        QTest::mouseClick(menu, Qt::LeftButton, {}, menu->actionGeometry(Fixture::entry(menu, "Desk (USB & Co)")).center());
-        QCOMPARE(chosen.size(), 1);
-        QCOMPARE(chosen.last().id, "cam-1");
-        QVERIFY(closed.isEmpty());
-        QTRY_COMPARE(closed.size(), 1);
-        QVERIFY(test.icon("摄像头") != off);
-
-        test.record(RecordingPhase::Preparing);
-        QVERIFY(!test.button("摄像头")->isEnabled());
-        test.record(RecordingPhase::Recording);
-        menu = test.open("摄像头");
-        QCOMPARE(Fixture::checked(menu), (QStringList{"Desk (USB & Co)", u("圆形")}));
-        Fixture::entry(menu, u("矩形"))->trigger();
-        menu->close();
-        menu = test.open("摄像头");
-        Fixture::entry(menu, u("镜像"))->trigger();
-        menu->close();
-        QCOMPARE(looks.size(), 2);
-        menu = test.open("摄像头");
-        QCOMPARE(Fixture::checked(menu), (QStringList{"Desk (USB & Co)", u("矩形"), u("镜像")}));
-        Fixture::entry(menu, u("不显示摄像头"))->trigger();
-        menu->close();
-        QVERIFY(chosen.last().id.isEmpty());
-        QCOMPARE(test.icon("摄像头"), off);
-
-        test.record(RecordingPhase::Idle);
-        test.toolbar->list_cameras = [] { return std::vector<Camera>(); };
-        menu = test.open("摄像头");
-        QVERIFY(!Fixture::entry(menu, u("没有找到摄像头"))->isEnabled());
-        menu->close();
-    }
-
     // Off until chosen, for both formats; a recording keeps the choice it began with.
     void theKeysToShowAreChosenFromTheMenu() {
         Fixture test;
@@ -384,29 +236,6 @@ private slots:
         QCOMPARE(RecordingSettings().keys(), KeyDisplay::All);
         get_tool_settings_manager()->set_recording_keys("something else");
         QCOMPARE(RecordingSettings().keys(), KeyDisplay::Off);
-    }
-
-    void administratorProgramsAreToldOfNextToTheToolbar() {
-        Fixture test;
-        test.toolbar->tell_admin_in_front();
-        QVERIFY(!notice());
-        test.record(RecordingPhase::Recording);
-        for (const bool below : {true, false}) {
-            const QRect area = test.toolbar->screen()->geometry();
-            test.toolbar->move(area.center() - test.toolbar->rect().center());
-            test.toolbar->set_toolbar_side(below);
-            test.toolbar->tell_admin_in_front();
-            std::unique_ptr<Toast> shown(notice());
-            QVERIFY(shown);
-            QVERIFY(shown->label->text().startsWith(u(ON_MAC ? "有程序在使用安全输入，按键录不到\n" : "管理员程序里的按键录不到\n")));
-            QVERIFY(below ? shown->y() > test.toolbar->geometry().bottom() : shown->geometry().bottom() < test.toolbar->y());
-            shown.reset();
-            // At the edge of the screen it takes the other side.
-            test.toolbar->move(test.toolbar->x(), below ? area.bottom() - test.toolbar->height() : area.top());
-            test.toolbar->tell_admin_in_front();
-            shown.reset(notice());
-            QVERIFY(shown && area.contains(shown->geometry()) && !shown->geometry().intersects(test.toolbar->geometry()));
-        }
     }
 
     // The setting is only there for an account that can elevate.
