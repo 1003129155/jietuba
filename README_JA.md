@@ -34,49 +34,67 @@ C++（Qt6）で実装し、画像処理・クリップボード・PP-OCR エン�
 <table>
 <tr>
 <td width="50%" valign="top">
-<img width="100%" alt="キャプチャと注釈" src="https://github.com/user-attachments/assets/397d6a3a-51a6-4860-9d05-0aed2c7c0429" />
+<img width="100%" alt="キャプチャと注釈" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/annotate.gif" />
 <p><b>キャプチャと注釈</b><br>ウィンドウやコントロールを自動認識。ペン、矢印、番号、モザイク、スポットライト、透かしなど十数種の注釈をいつでも元に戻せます。</p>
 </td>
 <td width="50%" valign="top">
-<img width="100%" alt="クリップボード履歴" src="https://github.com/user-attachments/assets/d34ff233-fe7f-49dd-89ae-c5978fa25b5a" />
+<img width="100%" alt="クリップボード履歴" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/clipboard.gif" />
 <p><b>クリップボード履歴</b><br>すべて記録、何でもピン留め。グループ分け、お気に入り、検索、絞り込み、複数項目のドラッグで、コピーした情報がいつでも見つかります。</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img width="100%" alt="スクロールキャプチャ" src="https://github.com/user-attachments/assets/a179b3e7-d201-4208-b518-81cecc4e9661" />
+<img width="100%" alt="スクロールキャプチャ" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/scroll.gif" />
 <p><b>スクロールキャプチャ</b><br>上下左右の 4 方向を自動結合し、自動スクロールにも対応。戻しても位置合わせだけで短くならず、余分な部分はワンクリックで切り取れます。</p>
 </td>
 <td width="50%" valign="top">
-<img width="100%" alt="OCR 文字認識" src="https://github.com/user-attachments/assets/60a16100-5edc-4543-9a35-daf05b1e244e" />
-<p><b>OCR 文字認識</b><br>Windows と macOS の両方で PP-OCR を使え、Windows 11 では Snipping Tool の OCR も選べます。すべてオフライン認識。折り返しの結合や句読点も自動で整えます。</p>
+<img width="100%" alt="OCR 文字認識" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/ocr.gif" />
+<p><b>OCR 文字認識</b><br>Windows と macOS の両方で PP-OCR を使え、Windows 11 では Snipping Tool の OCR も選べます。すべてオフライン認識。折り返しの結合や句読点も自動で整え、表は Excel に書き出せます。</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img width="100%" alt="ピン留め" src="https://github.com/user-attachments/assets/d03e74e7-576b-46eb-8aea-21cc96d6a020" />
+<img width="100%" alt="ピン留め" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/pins.gif" />
 <p><b>何でもピン留め</b><br>ワンクリックで画面に固定し、見ながら作業。拡大縮小、注釈、文字の取り出し、翻訳もその場で。</p>
 </td>
 <td width="50%" valign="top">
-<img width="100%" alt="GIF と MP4 の録画" src="https://github.com/user-attachments/assets/284f09b1-24b2-4569-9bc7-278c3bcd34da" />
+<img width="100%" alt="GIF と MP4 の録画" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/record.gif" />
 <p><b>GIF / WebP / MP4 録画</b><br>録画中に注釈やカメラ映像を重ねられ、録画後は再生しながら編集でき、押したショートカットキーも表示可能。MP4 はフレームレートとビットレートを指定でき、システム音声・マイク・マウスポインターも録画。</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<p><b>翻訳</b><br>選択した文字をワンキーで翻訳。DeepL、Google、Azure、Amazon、Baidu、Volcengine、Tencent Cloud、Youdao、DeepSeek、OpenAI 互換 API に対応し、結果の読み上げもできます。</p>
+<img width="100%" alt="翻訳" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/translate.gif" />
+<p><b>翻訳</b><br>選択した文字をワンキーで翻訳。スクリーンショットも翻訳でき、訳文を原文の上にそのまま重ねて表示できます。DeepL、Google、Azure、Amazon、Baidu、Volcengine、Tencent Cloud、Youdao、DeepSeek、OpenAI 互換 API に対応し、結果の読み上げもできます。</p>
 </td>
 <td width="50%" valign="top">
+<img width="100%" alt="画面に直接描画" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/draw.gif" />
 <p><b>画面に直接描画</b><br>画面に直接書き込み、操作しながら説明。ホワイトボードとカーソルハイライトで、デモや授業をわかりやすく。</p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img width="100%" alt="コラージュ" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/collage.gif" />
+<p><b>コラージュ</b><br>複数の画像を 1 枚に。縦、横、自由配置から選べ、間隔や背景も調整できます。そのまま注釈を書き込み、コピー、保存、画面へのピン留めまで。</p>
+</td>
+<td width="50%" valign="top">
+<img width="100%" alt="グローバルマウスショートカット" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/shortcuts.gif" />
+<p><b>グローバルマウスショートカット</b><br>修飾キーを押したままドラッグして、すぐにキャプチャ・ピン留め・文字認識・翻訳・QRコード／バーコードの読み取り。</p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img width="100%" alt="コード読み取り" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/scan.gif" />
+<p><b>コード読み取り</b><br>選択範囲内の QR コードとバーコードを一度に複数読み取り、それぞれの位置を画像に示します。</p>
+</td>
+<td width="50%" valign="top">
+<img width="100%" alt="数式認識" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/formula.gif" />
+<p><b>数式認識</b><br>数式を囲むと、編集できる LaTeX に。数式モデルをダウンロードすれば、オフラインで認識します。</p>
 </td>
 </tr>
 </table>
 
-ほかにも：
-
-- **コード読み取り**：選択範囲内の QR コードとバーコードを一度に複数読み取ります。
-- **グローバルマウスショートカット**：修飾キーを押したままドラッグして、すぐにキャプチャ・ピン留め・文字認識・翻訳・QRコード／バーコードの読み取り。
-- **その他**：PDF エクスポート、透かし、遅延キャプチャ、6 つの表示言語（簡体字中国語、繁体字中国語、英語、日本語、韓国語、ロシア語）。
+ほかにも：PDF エクスポート、透かし、遅延キャプチャ、6 つの表示言語（簡体字中国語、繁体字中国語、英語、日本語、韓国語、ロシア語）。
 
 
 ---

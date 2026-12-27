@@ -7,6 +7,7 @@
 #include "ui/segmented_toggle.h"
 #include "translation/translation_panel.h"
 #include "ocr/ocr_manager.h"
+#include "pin/pin_manager.h"
 #include "settings/tool_settings.h"
 #include "tools/toolbar.h"
 #include "translation/translation_dialog.h"
@@ -87,15 +88,21 @@ bool translate_scene(const SceneContext &context) {
     stage.click(window->toolbar->screenshot_translate_btn);
     auto *panel = window->toolbar->ensure_translation_panel();
     stage.wait_until([&] { return panel->isVisible() && !window->toolbar->translation_busy_ring->isVisible(); });
-    stage.wait(1300);
+    stage.wait(1700);
     // The original for a moment.
     const auto half = [&](double part) { return panel->view_toggle->mapToGlobal(QPointF(panel->view_toggle->width() * part, panel->view_toggle->height() / 2.0)); };
     stage.click(half(0.75));
-    stage.wait(500);
+    stage.wait(700);
     stage.click(half(0.25));
-    stage.wait(1500);
+    stage.wait(900);
+    // Pinned with its translation, beside the page it is of.
+    stage.click(window->toolbar->pin_btn);
+    stage.wait_until([&] { return !PinManager::instance()->get_all_pins().isEmpty() && (!window || !window->isVisible()); });
+    stage.wait(300);
+    stage.drag({300, 66}, {606, 126}, 420);
+    stage.move({606, 590});
+    stage.wait(2200);
     const bool written = stage.stop();
-    window->cleanup_and_close();
     manager.shutdown();
     return written;
 }

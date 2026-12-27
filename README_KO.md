@@ -34,49 +34,67 @@ C++(Qt6)로 구현되었으며 이미지 처리, 클립보드, PP-OCR 엔진 등
 <table>
 <tr>
 <td width="50%" valign="top">
-<img width="100%" alt="캡처 및 주석" src="https://github.com/user-attachments/assets/397d6a3a-51a6-4860-9d05-0aed2c7c0429" />
+<img width="100%" alt="캡처 및 주석" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/annotate.gif" />
 <p><b>캡처 및 주석</b><br>창과 컨트롤을 스마트하게 인식합니다. 펜, 화살표, 번호, 모자이크, 스포트라이트, 워터마크 등 10여 가지 주석을 언제든 실행 취소/다시 실행할 수 있습니다.</p>
 </td>
 <td width="50%" valign="top">
-<img width="100%" alt="클립보드 히스토리" src="https://github.com/user-attachments/assets/d34ff233-fe7f-49dd-89ae-c5978fa25b5a" />
+<img width="100%" alt="클립보드 히스토리" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/clipboard.gif" />
 <p><b>클립보드 히스토리</b><br>모든 것을 기록하고 무엇이든 고정합니다. 그룹 즐겨찾기, 검색, 필터, 다중 선택 드래그 아웃까지. 복사했던 내용을 필요할 때 바로 찾습니다.</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img width="100%" alt="스크롤 캡처" src="https://github.com/user-attachments/assets/a179b3e7-d201-4208-b518-81cecc4e9661" />
+<img width="100%" alt="스크롤 캡처" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/scroll.gif" />
 <p><b>스크롤 긴 스크린샷</b><br>상하좌우 네 방향 자동 이어 붙이기와 자동 스크롤을 지원합니다. 뒤로 스크롤해도 위치만 이동할 뿐 잘리지 않으며, 한 번의 클릭으로 불필요한 부분을 잘라냅니다.</p>
 </td>
 <td width="50%" valign="top">
-<img width="100%" alt="OCR" src="https://github.com/user-attachments/assets/60a16100-5edc-4543-9a35-daf05b1e244e" />
-<p><b>OCR 텍스트 인식</b><br>Windows와 macOS 모두 PP-OCR을 사용할 수 있고, Windows 11에서는 캡처 도구 OCR도 쓸 수 있습니다. 모두 오프라인으로 인식합니다. 줄바꿈을 자동으로 병합하고 문장 부호를 정리합니다.</p>
+<img width="100%" alt="OCR" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/ocr.gif" />
+<p><b>OCR 텍스트 인식</b><br>Windows와 macOS 모두 PP-OCR을 사용할 수 있고, Windows 11에서는 캡처 도구 OCR도 쓸 수 있습니다. 모두 오프라인으로 인식합니다. 줄바꿈을 자동으로 병합하고 문장 부호를 정리하며, 표는 Excel로 내보낼 수 있습니다.</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img width="100%" alt="고정" src="https://github.com/user-attachments/assets/d03e74e7-576b-46eb-8aea-21cc96d6a020" />
+<img width="100%" alt="고정" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/pins.gif" />
 <p><b>무엇이든 고정</b><br>한 번의 클릭으로 화면에 고정해 두고 보며 사용합니다. 확대/축소, 주석, 텍스트 추출, 번역을 흐름을 끊지 않고 해결합니다.</p>
 </td>
 <td width="50%" valign="top">
-<img width="100%" alt="GIF 및 MP4 녹화" src="https://github.com/user-attachments/assets/284f09b1-24b2-4569-9bc7-278c3bcd34da" />
+<img width="100%" alt="GIF 및 MP4 녹화" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/record.gif" />
 <p><b>GIF / WebP / MP4 녹화</b><br>녹화 중 주석을 남기거나 카메라를 띄울 수 있고, 녹화 후 재생하며 편집하고 누른 단축키를 표시할 수 있습니다. MP4는 프레임 속도와 비트레이트를 조절하며 시스템 사운드, 마이크, 마우스 커서를 담습니다.</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<p><b>번역</b><br>선택한 텍스트를 한 번의 단축키로 번역합니다. DeepL, Google, Azure, Amazon, Baidu, Volcengine, Tencent Cloud, Youdao, DeepSeek 및 OpenAI 호환 API를 지원하며, 결과를 소리 내어 읽어 줍니다.</p>
+<img width="100%" alt="번역" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/translate.gif" />
+<p><b>번역</b><br>선택한 텍스트를 한 번의 단축키로 번역합니다. 스크린샷도 번역할 수 있으며, 번역문을 원문 위에 바로 겹쳐 보여 줍니다. DeepL, Google, Azure, Amazon, Baidu, Volcengine, Tencent Cloud, Youdao, DeepSeek 및 OpenAI 호환 API를 지원하며, 결과를 소리 내어 읽어 줍니다.</p>
 </td>
 <td width="50%" valign="top">
+<img width="100%" alt="화면 그리기" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/draw.gif" />
 <p><b>화면 그리기</b><br>화면에 직접 쓰고 주석을 달며 설명합니다. 화이트보드와 커서 강조로 발표와 수업이 더 직관적입니다.</p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img width="100%" alt="콜라주" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/collage.gif" />
+<p><b>콜라주</b><br>여러 이미지를 한 장으로 합칩니다. 세로, 가로, 자유 배치를 고르고 간격과 배경을 조절하며, 바로 주석을 달아 복사하거나 저장하거나 화면에 고정합니다.</p>
+</td>
+<td width="50%" valign="top">
+<img width="100%" alt="전역 마우스 단축키" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/shortcuts.gif" />
+<p><b>전역 마우스 단축키</b><br>보조 키를 누른 채 드래그하면 바로 스크린샷, 고정, 텍스트 인식, 번역 또는 코드 스캔(QR 코드 / 바코드)을 실행합니다.</p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img width="100%" alt="코드 스캔" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/scan.gif" />
+<p><b>코드 스캔</b><br>선택 영역의 QR 코드와 바코드를 한 번에 여러 개 인식하고, 각 코드의 위치를 이미지에 표시합니다.</p>
+</td>
+<td width="50%" valign="top">
+<img width="100%" alt="수식 인식" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/formula.gif" />
+<p><b>수식 인식</b><br>수식을 선택하면 편집 가능한 LaTeX로 바꿔 줍니다. 수식 모델을 내려받으면 오프라인으로 인식합니다.</p>
 </td>
 </tr>
 </table>
 
-또한:
-
-- **코드 스캔**: 선택 영역의 QR 코드와 바코드를 한 번에 여러 개 인식합니다.
-- **전역 마우스 단축키**: 보조 키를 누른 채 드래그하면 바로 스크린샷, 고정, 텍스트 인식, 번역 또는 코드 스캔(QR 코드 / 바코드)을 실행합니다.
-- **더 보기**: PDF 내보내기, 스크린샷 워터마크, 지연 캡처, 여섯 가지 인터페이스 언어(간체 중국어, 번체 중국어, 영어, 일본어, 한국어, 러시아어).
+또한: PDF 내보내기, 스크린샷 워터마크, 지연 캡처, 여섯 가지 인터페이스 언어(간체 중국어, 번체 중국어, 영어, 일본어, 한국어, 러시아어).
 
 ---
 

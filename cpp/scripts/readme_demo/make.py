@@ -3,7 +3,8 @@
     python scripts/readme_demo/make.py [scenes] [--language en] [--output folder]
 
 Needs the jietuba_readme_demo target built, Pillow, NumPy, and Edge or Chrome. Nothing appears on the screen, and the program
-runs in a window station of its own, so the clipboard stays as it is."""
+runs in a window station of its own, so the clipboard stays as it is. The README files show the pictures from the
+readme-media branch, which holds nothing else."""
 import argparse
 import ctypes
 import json
