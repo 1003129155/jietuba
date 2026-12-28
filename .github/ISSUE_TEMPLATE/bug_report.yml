@@ -22,10 +22,11 @@ body:
     id: variant
     attributes:
       label: 版本类型
-      description: 下载的文件名以 jietuba_pp 开头的是完整版，以 jietuba_lite 开头的是轻量版。
+      description: 下载的文件名以 jietuba_pp 开头的是完整版，以 jietuba_lite 开头的是轻量版，.dmg 是 macOS 版。
       options:
         - 完整版（jietuba_pp）
         - 轻量版（jietuba_lite）
+        - macOS 版（dmg）
         - 源码运行
         - 不确定
     validations:
@@ -38,6 +39,7 @@ body:
       options:
         - GitHub Releases 下载的 Windows x64 版
         - GitHub Releases 下载的 Windows ARM64 版
+        - GitHub Releases 下载的 macOS 版
         - 源码运行
         - 自行打包或 PR 测试构建
         - 第三方渠道下载
@@ -49,8 +51,8 @@ body:
     id: environment
     attributes:
       label: 系统环境
-      description: 填写 Windows 版本和系统架构，不清楚的部分可写“不确定”。
-      placeholder: "例如：Windows 11 24H2，x64"
+      description: 填写 Windows 或 macOS 的版本和系统架构，不清楚的部分可写“不确定”。
+      placeholder: "例如：Windows 11 24H2，x64；macOS 26.1，M2"
     validations:
       required: true
 
@@ -68,7 +70,7 @@ body:
         - 剪贴板历史、粘贴或分组
         - OCR 或文字识别
         - 翻译
-        - GIF 录制
+        - 录屏（GIF、WebP、MP4）
         - 保存、导出或复制
         - 快捷键
         - 设置、界面、语言或显示缩放
@@ -112,7 +114,8 @@ body:
       description: 只填写与问题有关的信息，无需上传整个配置文件。
       placeholder: |
         显示问题：显示器数量、各屏分辨率和缩放比例、主副屏位置、是否启用 HDR。
-        快捷键问题：具体组合键、当时操作的软件、两个程序是否以管理员身份运行。
+        快捷键问题：具体组合键、当时操作的软件、两个程序是否以管理员身份运行（Windows）。
+        权限问题（macOS）：系统设置的“隐私与安全性”里，录屏和辅助功能是否已打开。
         OCR / 翻译问题：引擎或服务名称、识别或翻译的语言（不要填写密钥）。
         剪贴板问题：内容类型，以及是否同时运行其他剪贴板工具。
         如升级后才出现，请补充最后一个正常使用的版本。
@@ -121,5 +124,5 @@ body:
     id: evidence
     attributes:
       label: 截图、录屏或日志（选填）
-      description: 可粘贴文字或拖入附件。日志默认在 %LOCALAPPDATA%\Jietuba\Logs；若修改过日志目录，以设置中的路径为准。只需提供问题发生时间附近的相关内容，并先移除隐私信息和密钥。
+      description: 可粘贴文字或拖入附件。日志默认在 %LOCALAPPDATA%\Jietuba\Logs，macOS 在 ~/Library/Application Support/Jietuba/Logs；若修改过日志目录，以设置中的路径为准。只需提供问题发生时间附近的相关内容，并先移除隐私信息和密钥。
       placeholder: "问题发生时间、相关报错或经过脱敏的附件；没有日志也可以提交。"

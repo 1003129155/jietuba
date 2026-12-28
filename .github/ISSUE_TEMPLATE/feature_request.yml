@@ -13,7 +13,7 @@ body:
     id: problem
     attributes:
       label: 使用场景与遇到的问题
-      description: 你想完成什么任务？现在的操作有哪些不便？如果是在改进已有功能，请说明相关功能和当前使用的版本。
+      description: 你想完成什么任务？现在的操作有哪些不便？如果是在改进已有功能，请说明相关功能、当前使用的版本和系统（Windows 或 macOS）。
       placeholder: "我经常需要……，目前要先……再……，不方便的地方是……"
     validations:
       required: true
