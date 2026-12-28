@@ -1,0 +1,10 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 880px; height: 660px; overflow: hidden; }
+body { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; color: #1f2430; position: relative; }
+.wall { position: absolute; inset: 0; width: 880px; height: 660px; }
+.win { position: absolute; border-radius: 10px; background: #f3f5fa; overflow: hidden; box-shadow: 0 16px 40px rgba(5, 20, 70, .4), 0 0 0 1px rgba(255, 255, 255, .35); }
+.bar { position: absolute; inset: 0 0 auto 0; height: 48px; background: #fff; border-bottom: 1px solid #e6e8ee; }
+.bar b { position: absolute; left: 18px; top: 16px; width: 16px; height: 16px; border-radius: 5px; background: #3b82f6; }
+.bar h1 { position: absolute; left: 46px; top: 9px; font-size: 20px; font-weight: 600; }
+.bar svg { position: absolute; right: 18px; top: 17px; width: 84px; height: 14px; }
+.card { position: absolute; background: #fff; border-radius: 10px; }

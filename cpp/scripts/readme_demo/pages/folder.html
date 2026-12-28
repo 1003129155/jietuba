@@ -1,0 +1,22 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="desktop.css">
+<style>
+  .main { left: 32px; top: 128px; width: 372px; height: 400px; background: #fff; }
+  .main .bar b { background: #f5b83d; }
+  .file { position: absolute; width: 104px; text-align: center; font-size: 15px; line-height: 19px; }
+  .file svg { display: block; margin: 0 auto 6px; width: 64px; height: 64px; }
+</style></head>
+<body>
+  <div class="win main"><div class="bar" data-controls><b></b><h1>Lisbon trip</h1></div></div>
+  <script>
+    const sheet = (color, mark) => `<svg viewBox="0 0 64 64"><path d="M12 4h28l14 14v38a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="#f4f6fb" stroke="#c9d0e0"/><path d="M40 4v14h14z" fill="#dfe4f0"/>${mark}<rect x="8" y="46" width="46" height="4" fill="${color}"/></svg>`;
+    const LINES = `<path d="M18 26h26M18 33h26M18 40h16" stroke="#9aa4ba" stroke-width="3" stroke-linecap="round"/>`;
+    const PICTURE = `<path d="M16 40l9-12 7 8 5-6 9 10z" fill="#7aa7f7"/><circle cx="26" cy="22" r="3.5" fill="#f5b83d"/>`;
+    const FOLDER = `<svg viewBox="0 0 64 64"><path d="M4 16a4 4 0 0 1 4-4h16l6 6h26a4 4 0 0 1 4 4v28a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z" fill="#f0a92c"/><path d="M4 26h56v24a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z" fill="#ffc95c"/></svg>`;
+    const files = [[FOLDER, "Tickets"], [sheet("#e2574c", LINES), "Hotel.pdf"]];
+    if (location.search === "?dropped") files.push([sheet("#3b82f6", PICTURE), "Photo 1.png"], [sheet("#3b82f6", PICTURE), "Photo 2.png"], [sheet("#8b93a7", LINES), "Notes.txt"]);
+    files.forEach(([icon, name], i) => document.querySelector(".main").insertAdjacentHTML("beforeend",
+      `<div class="file" style="left:${20 + (i % 3) * 114}px;top:${72 + Math.floor(i / 3) * 118}px">${icon}${name}</div>`));
+  </script>
+  <script src="wall.js"></script>
+</body></html>

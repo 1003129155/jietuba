@@ -1,0 +1,22 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; color: #1f2430; background: #fff; overflow: hidden; }
+  .note { background: #fff6d8; width: 270px; height: 214px; padding: 16px 20px; }
+  .note h2 { font-size: 20px; margin-bottom: 8px; }
+  .note div { font-size: 18px; line-height: 33px; }
+  .note i { display: inline-block; width: 18px; height: 18px; margin-right: 11px; border: 2px solid #c79a2c; border-radius: 5px; vertical-align: -3px; }
+  .note i.on { background: #c79a2c url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><path d="M2 7l3.5 3.5L12 3.5" fill="none" stroke="white" stroke-width="2.4"/></svg>') center/12px no-repeat; }
+  .chart { width: 290px; height: 200px; position: relative; }
+  .chart h2 { position: absolute; left: 18px; top: 12px; font-size: 18px; }
+</style></head>
+<body><script>
+  const CARDS = {
+    note: `<div class="note"><h2>Pack</h2><div><i class="on"></i>Gloves and hats</div><div><i class="on"></i>Head torch</div><div><i></i>Ski boots</div><div><i></i>Board games</div></div>`,
+    chart: `<div class="chart"><h2>Snow depth, cm</h2><svg width="290" height="200" viewBox="0 0 290 200"><path d="M18 172h254M18 132h254M18 92h254" stroke="#e6e9f2" stroke-width="1.5"/>
+      <path d="M22 158 L66 146 L110 150 L154 118 L198 100 L268 58 V172 H22Z" fill="#3b82f6" opacity=".16"/><path d="M22 158 L66 146 L110 150 L154 118 L198 100 L268 58" fill="none" stroke="#3b82f6" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+      <g font-family="Segoe UI" font-size="13" fill="#6a7080"><text x="18" y="191">Mon</text><text x="98" y="191">Wed</text><text x="186" y="191">Fri</text><text x="246" y="191">Sun</text></g></svg></div>`,
+  };
+  document.body.innerHTML = CARDS[location.search.slice(1)];
+</script></body></html>

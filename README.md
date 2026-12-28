@@ -34,49 +34,67 @@ It is written in C++ (Qt6), with image processing, clipboard access, the PP-OCR 
 <table>
 <tr>
 <td width="50%" valign="top">
-<img width="100%" alt="Capture and annotation" src="https://github.com/user-attachments/assets/397d6a3a-51a6-4860-9d05-0aed2c7c0429" />
+<img width="100%" alt="Capture and annotation" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/annotate.gif" />
 <p><b>Capture and annotation</b><br>Snaps to windows and controls; pen, arrow, number, mosaic, spotlight, watermark and more, all undoable.</p>
 </td>
 <td width="50%" valign="top">
-<img width="100%" alt="Clipboard history" src="https://github.com/user-attachments/assets/d34ff233-fe7f-49dd-89ae-c5978fa25b5a" />
+<img width="100%" alt="Clipboard history" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/clipboard.gif" />
 <p><b>Clipboard history</b><br>Record everything. Pin anything. Group favorites, search, filter and drag multiple items out. Find what you copied when you need it.</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img width="100%" alt="Scrolling capture" src="https://github.com/user-attachments/assets/a179b3e7-d201-4208-b518-81cecc4e9661" />
+<img width="100%" alt="Scrolling capture" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/scroll.gif" />
 <p><b>Scrolling capture</b><br>Stitches in all four directions, with auto-scroll; scrolling back only repositions, and one click trims the rest.</p>
 </td>
 <td width="50%" valign="top">
-<img width="100%" alt="OCR" src="https://github.com/user-attachments/assets/60a16100-5edc-4543-9a35-daf05b1e244e" />
-<p><b>OCR</b><br>PP-OCR on Windows and macOS, plus Windows 11 Snipping Tool OCR, all offline; wrapped lines are joined and punctuation tidied.</p>
+<img width="100%" alt="OCR" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/ocr.gif" />
+<p><b>OCR</b><br>PP-OCR on Windows and macOS, plus Windows 11 Snipping Tool OCR, all offline; wrapped lines are joined and punctuation tidied. Tables export to Excel.</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img width="100%" alt="Pins" src="https://github.com/user-attachments/assets/d03e74e7-576b-46eb-8aea-21cc96d6a020" />
+<img width="100%" alt="Pins" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/pins.gif" />
 <p><b>Pin anything</b><br>One click keeps it on screen, ready to use. Zoom, annotate, grab text and translate without breaking your flow.</p>
 </td>
 <td width="50%" valign="top">
-<img width="100%" alt="GIF and MP4 recording" src="https://github.com/user-attachments/assets/284f09b1-24b2-4569-9bc7-278c3bcd34da" />
+<img width="100%" alt="GIF and MP4 recording" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/record.gif" />
 <p><b>GIF / WebP / MP4 recording</b><br>Annotate or show your camera while recording, then play back, trim and show the shortcuts you pressed. MP4 with custom frame rate and bitrate, system audio, microphone and the pointer.</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<p><b>Translation</b><br>Translate selected text with a single shortcut. Works with DeepL, Google, Azure, Amazon, Baidu, Volcengine, Tencent Cloud, Youdao, DeepSeek and any OpenAI-compatible API, and reads results aloud.</p>
+<img width="100%" alt="Translation" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/translate.gif" />
+<p><b>Translation</b><br>Translate selected text with a single shortcut, or a whole screenshot with the translation laid right over the original. Works with DeepL, Google, Azure, Amazon, Baidu, Volcengine, Tencent Cloud, Youdao, DeepSeek and any OpenAI-compatible API, and reads results aloud.</p>
 </td>
 <td width="50%" valign="top">
+<img width="100%" alt="Screen drawing" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/draw.gif" />
 <p><b>Screen drawing</b><br>Write and annotate directly on screen as you demonstrate. A whiteboard and cursor highlights make presentations and lessons easy to follow.</p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img width="100%" alt="Collage" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/collage.gif" />
+<p><b>Collage</b><br>Several pictures in one: stacked, side by side or placed freely, with your own spacing and background. Annotate it, then copy, save or pin the result.</p>
+</td>
+<td width="50%" valign="top">
+<img width="100%" alt="Global mouse shortcuts" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/shortcuts.gif" />
+<p><b>Global mouse shortcuts</b><br>Hold modifiers and drag to capture, pin, recognize text, translate or scan QR codes / barcodes straight away.</p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img width="100%" alt="Code scanning" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/scan.gif" />
+<p><b>Code scanning</b><br>Reads several QR codes and barcodes in a selection at once and marks each one in the picture.</p>
+</td>
+<td width="50%" valign="top">
+<img width="100%" alt="Formula recognition" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/formula.gif" />
+<p><b>Formula recognition</b><br>Select a formula to get editable LaTeX, recognized offline once its model is downloaded.</p>
 </td>
 </tr>
 </table>
 
-Also:
-
-- **Code scanning**: reads several QR codes and barcodes in a selection at once.
-- **Global mouse shortcuts**: hold modifiers and drag to capture, pin, recognize text, translate or scan QR codes / barcodes straight away.
-- **And more**: PDF export, watermarks, delayed capture, six interface languages (Simplified and Traditional Chinese, English, Japanese, Korean, Russian).
+Also: PDF export, watermarks, delayed capture, six interface languages (Simplified and Traditional Chinese, English, Japanese, Korean, Russian).
 
 
 ---

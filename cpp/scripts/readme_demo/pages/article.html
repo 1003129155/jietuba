@@ -1,0 +1,20 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 500px; height: 2150px; overflow: hidden; background: #fff; color: #1f2430; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; }
+  h1 { padding: 22px 30px 4px; font-size: 32px; }
+  h2 { padding: 24px 30px 10px; font-size: 24px; }
+  p { padding: 0 30px; font-size: 19px; line-height: 30px; color: #3a4152; }
+  div { width: 440px; height: 240px; margin: 6px 30px 14px; overflow: hidden; border-radius: 10px; }
+  iframe { width: 640px; height: 420px; border: 0; transform: scale(.6875); transform-origin: 0 24px; margin-top: -24px; }
+</style></head>
+<body><h1>Five days, five places</h1><p style="padding-bottom:14px">One bag, slow trains and no plan after dinner.</p>
+<script>
+  const DAYS = [["lake", "The lake", "We came over the pass at sunset. The water was so still that the peaks stood in it twice."],
+    ["beach", "The bay", "A small red boat, warm sand and nothing else until the evening bus."],
+    ["forest", "The old wood", "Four hours under the trees, then soup at the mill at the end of the path."],
+    ["desert", "The dunes", "We walked before nine and slept through the afternoon, as everyone here does."],
+    ["snow", "The cabin", "The last night was the coldest one, and the best: a stove, a lamp and fresh snow."]];
+  DAYS.forEach(([photo, title, text], i) => document.write(`<h2>${i + 1}. ${title}</h2><div><iframe src="photo.html?${photo}" scrolling="no"></iframe></div><p>${text}</p>`));
+</script></body></html>

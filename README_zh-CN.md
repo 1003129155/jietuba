@@ -34,49 +34,67 @@
 <table>
 <tr>
 <td width="50%" valign="top">
-<img width="100%" alt="截图与标注" src="https://github.com/user-attachments/assets/397d6a3a-51a6-4860-9d05-0aed2c7c0429" />
+<img width="100%" alt="截图与标注" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/annotate.gif" />
 <p><b>截图与标注</b><br>智能识别窗口和控件，画笔、箭头、序号、马赛克、聚光灯、水印等十余种标注，随时撤销重做。</p>
 </td>
 <td width="50%" valign="top">
-<img width="100%" alt="剪贴板历史" src="https://github.com/user-attachments/assets/d34ff233-fe7f-49dd-89ae-c5978fa25b5a" />
+<img width="100%" alt="剪贴板历史" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/clipboard.gif" />
 <p><b>剪贴板历史</b><br>记录一切，万物钉图。分组收藏、搜索筛选、多选拖出，复制过的内容随时找回。</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img width="100%" alt="滚动长截图" src="https://github.com/user-attachments/assets/a179b3e7-d201-4208-b518-81cecc4e9661" />
+<img width="100%" alt="滚动长截图" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/scroll.gif" />
 <p><b>滚动长截图</b><br>上下左右四个方向自动拼接，可自动滚动；往回滚只定位不截短，一键裁掉多余部分。</p>
 </td>
 <td width="50%" valign="top">
-<img width="100%" alt="OCR 文字识别" src="https://github.com/user-attachments/assets/60a16100-5edc-4543-9a35-daf05b1e244e" />
-<p><b>OCR 文字识别</b><br>Windows 和 macOS 都有 PP-OCR，Windows 11 还能用系统截图工具的 OCR，全部离线识别，自动合并折行、整理标点。</p>
+<img width="100%" alt="OCR 文字识别" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/ocr.gif" />
+<p><b>OCR 文字识别</b><br>Windows 和 macOS 都有 PP-OCR，Windows 11 还能用系统截图工具的 OCR，全部离线识别，自动合并折行、整理标点；表格可导出 Excel。</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img width="100%" alt="钉图" src="https://github.com/user-attachments/assets/d03e74e7-576b-46eb-8aea-21cc96d6a020" />
+<img width="100%" alt="钉图" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/pins.gif" />
 <p><b>万物钉图</b><br>一键钉在屏幕上，边看边用。缩放、标注、取字、翻译，随手完成。</p>
 </td>
 <td width="50%" valign="top">
-<img width="100%" alt="GIF 与 MP4 录制" src="https://github.com/user-attachments/assets/284f09b1-24b2-4569-9bc7-278c3bcd34da" />
+<img width="100%" alt="GIF 与 MP4 录制" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/record.gif" />
 <p><b>GIF / WebP / MP4 录制</b><br>录制中可标注、可显示摄像头，录完可回放剪辑、可显示按过的快捷键；MP4 可调帧率码率，可录系统声音、麦克风和鼠标指针。</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<p><b>翻译</b><br>选中文字，一键翻译。支持 DeepL、Google、Azure、Amazon、百度、火山引擎、腾讯云、有道、DeepSeek 与 OpenAI 兼容接口，结果可朗读。</p>
+<img width="100%" alt="翻译" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/translate.gif" />
+<p><b>翻译</b><br>选中文字，一键翻译；截图也能翻译，译文可直接盖在原文上。支持 DeepL、Google、Azure、Amazon、百度、火山引擎、腾讯云、有道、DeepSeek 与 OpenAI 兼容接口，结果可朗读。</p>
 </td>
 <td width="50%" valign="top">
+<img width="100%" alt="屏幕绘制" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/draw.gif" />
 <p><b>屏幕绘制</b><br>直接在屏幕上书写、标注，边操作边讲解；白板和光标高亮，让演示、教学更直观。</p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img width="100%" alt="拼图" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/collage.gif" />
+<p><b>拼图</b><br>多张图拼成一张：竖向、横向或自由摆放，间距和背景随手调，还能直接标注；拼好后复制、保存或钉在屏幕上。</p>
+</td>
+<td width="50%" valign="top">
+<img width="100%" alt="全局鼠标快捷键" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/shortcuts.gif" />
+<p><b>全局鼠标快捷键</b><br>按住修饰键拖动，直接截图、钉图、识别文字、翻译或扫码（二维码 / 条形码）。</p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img width="100%" alt="扫码" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/scan.gif" />
+<p><b>扫码</b><br>识别选区里的二维码和条形码，一次多个，每个码都在图上标出来。</p>
+</td>
+<td width="50%" valign="top">
+<img width="100%" alt="公式识别" src="https://raw.githubusercontent.com/1003129155/jietuba/readme-media/formula.gif" />
+<p><b>公式识别</b><br>框选公式，得到可编辑的 LaTeX；下载公式模型后离线识别。</p>
 </td>
 </tr>
 </table>
 
-还有：
-
-- **扫码**：识别选区里的二维码和条形码，一次多个。
-- **全局鼠标快捷键**：按住修饰键拖动，直接截图、钉图、识别文字、翻译或扫码（二维码 / 条形码）。
-- **其他**：PDF 导出、截图水印、延时截图、六种界面语言（简中、繁中、英、日、韩、俄）。
+还有：PDF 导出、截图水印、延时截图、六种界面语言（简中、繁中、英、日、韩、俄）。
 
 
 ---
