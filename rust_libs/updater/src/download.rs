@@ -335,6 +335,9 @@ async fn package_from(
 ) -> Result<()> {
     let tag = &release.tag_name;
     let client = client()?;
+    // 从查到新版本的站点开始：是镜像的话，GitHub 在检查时已经连续失败过。
+    let mut hosts: Vec<_> = hosts.iter().collect();
+    hosts.sort_by_key(|host| !release.artifact.urls.iter().any(|url| url.starts_with(host.files)));
     let mut last_error = None;
     for (i, host) in hosts.iter().enumerate() {
         let opened = fetch(&client, &host.file(tag, manifest::FILE), ATTEMPTS, flag)
@@ -905,6 +908,9 @@ mod release_host_tests {
         .to_string()
         .into_bytes()
     }
+    fn github_release() -> Release {
+        parse_release(&serde_json::from_slice(&github_page()).unwrap(), Arch::X64, AppVariant::Lite).unwrap()
+    }
     /// 镜像的说明不是原文，时间是同步的时间。
     fn mirror_page() -> Vec<u8> {
         json!({"tag_name": TAG, "name": TAG, "body": "社区镜像", "created_at": "2027-01-05T00:00:00+08:00"}).to_string().into_bytes()
@@ -933,19 +939,21 @@ mod release_host_tests {
             block_on(latest_from(&self.hosts(), &public_key(1), Arch::X64, AppVariant::Lite, &AtomicBool::new(false)))
         }
         fn package(&self, name: &str) -> Result<Vec<u8>> {
+            self.package_of(&github_release(), name)
+        }
+        fn package_of(&self, release: &Release, name: &str) -> Result<Vec<u8>> {
             let store = temp_dir(name);
-            let result = self.package_in(&store);
+            let result = self.package_in(release, &store);
             // 内容不对或一个字节都没下到时，不留任何东西。
             assert_eq!(fs::read_dir(&store).unwrap().count(), 0);
             let _ = fs::remove_dir_all(&store);
             result
         }
-        fn package_in(&self, store: &Path) -> Result<Vec<u8>> {
-            let release = parse_release(&serde_json::from_slice(&github_page()).unwrap(), Arch::X64, AppVariant::Lite).unwrap();
+        fn package_in(&self, release: &Release, store: &Path) -> Result<Vec<u8>> {
             let dir = store.join("stage");
             fs::create_dir(&dir).unwrap();
             let target = dir.join("package.zip");
-            let result = block_on(package_from(&self.hosts(), &public_key(1), &release, store, &target, &AtomicBool::new(false), |_, _, _| Ok(())));
+            let result = block_on(package_from(&self.hosts(), &public_key(1), release, store, &target, &AtomicBool::new(false), |_, _, _| Ok(())));
             let content = fs::read(&target);
             assert_eq!(result.is_ok(), content.is_ok());
             assert_eq!(fs::read_dir(&dir).unwrap().count(), usize::from(result.is_ok()));
@@ -1004,6 +1012,25 @@ mod release_host_tests {
     }
 
     #[test]
+    fn a_release_found_on_the_mirror_is_downloaded_from_there_first() {
+        let found = |routes: &[(&'static str, Reply)]| {
+            let mut routes = routes.to_vec();
+            routes.extend([("/gitee/latest", Reply::Body(mirror_page())), ("/gitee/manifest", Reply::Body(signed(TAG, 1)))]);
+            let hosts = Hosts::start(routes);
+            let release = hosts.latest().unwrap();
+            (hosts, release)
+        };
+        let (hosts, release) = found(&[("/gitee/package", Reply::Body(CONTENT.to_vec()))]);
+        assert_eq!(hosts.package_of(&release, "from-mirror").unwrap(), CONTENT);
+        assert_eq!(hosts.hits(["/github/manifest", "/github/package", "/gitee/package"]), [0, 0, 1]);
+
+        // 镜像给不出包时仍回到 GitHub。
+        let (hosts, release) = found(&[("/github/package", Reply::Body(CONTENT.to_vec()))]);
+        assert_eq!(hosts.package_of(&release, "back-to-github").unwrap(), CONTENT);
+        assert_eq!(hosts.hits(["/gitee/package", "/github/package"]), [3, 1]);
+    }
+
+    #[test]
     fn a_package_github_cannot_deliver_comes_from_the_mirror() {
         let hosts = Hosts::start(vec![("/github/manifest", Reply::Body(signed(TAG, 1))), ("/gitee/package", Reply::Body(CONTENT.to_vec()))]);
         assert_eq!(hosts.package("partial").unwrap(), CONTENT);
@@ -1014,11 +1041,11 @@ mod release_host_tests {
     fn the_next_update_goes_on_with_the_unfinished_package() {
         let store = temp_dir("unfinished");
         let dropping = Hosts::start(vec![("/github/manifest", Reply::Body(signed(TAG, 1))), ("/github/package", Reply::Ranged(CONTENT.to_vec(), 1))]);
-        assert_eq!(dropping.package_in(&store).unwrap_err().code, "network");
+        assert_eq!(dropping.package_in(&github_release(), &store).unwrap_err().code, "network");
         let kept = store.join(format!("{}.part", sha256(CONTENT)));
         assert_eq!(fs::read(&kept).unwrap(), &CONTENT[..3]);
         let good = Hosts::start(vec![("/github/manifest", Reply::Body(signed(TAG, 1))), ("/github/package", Reply::Ranged(CONTENT.to_vec(), usize::MAX))]);
-        assert_eq!(good.package_in(&store).unwrap(), CONTENT);
+        assert_eq!(good.package_in(&github_release(), &store).unwrap(), CONTENT);
         assert_eq!(good.source.ranges(&Hosts::path("/github/package")), ["bytes=3-"]);
         assert_eq!(fs::read_dir(&store).unwrap().count(), 0);
         let _ = fs::remove_dir_all(&store);
