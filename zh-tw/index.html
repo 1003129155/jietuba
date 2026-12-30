@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+// 首次打开根目录时按浏览器语言转到对应页面，手动选过语言后以选择为准
+(function () {
+  var pages = ["zh-CN", "zh-TW", "ja", "ko", "ru"], lang = null;
+  if (document.documentElement.lang !== "en") return;
+  function match(tag) {
+    if (/^zh/i.test(tag)) return /hant|^zh-(tw|hk|mo)/i.test(tag) ? "zh-TW" : "zh-CN";
+    var base = tag.slice(0, 2).toLowerCase();
+    return base === "en" || pages.indexOf(base) >= 0 ? base : null;
+  }
+  try { lang = localStorage.getItem("lang"); } catch (e) {}
+  (navigator.languages || [navigator.language]).forEach(function (tag) { lang = lang || match(tag); });
+  if (pages.indexOf(lang) < 0) return;
+  location.replace(lang.toLowerCase() + "/" + (location.protocol === "file:" ? "index.html" : "") + location.hash);
+})();
+</script>
+<title>截圖吧 jietuba - 免費開源的 Windows / macOS 截圖工具</title>
+<meta name="description" content="截圖吧：免費開源的 Windows 與 macOS 截圖工具，具備標註、長截圖、OCR、翻譯、釘圖、螢幕錄影和剪貼簿歷史。">
+<link rel="canonical" href="https://1003129155.github.io/jietuba/zh-tw/">
+<link rel="alternate" hreflang="en" href="https://1003129155.github.io/jietuba/">
+<link rel="alternate" hreflang="zh-CN" href="https://1003129155.github.io/jietuba/zh-cn/">
+<link rel="alternate" hreflang="zh-TW" href="https://1003129155.github.io/jietuba/zh-tw/">
+<link rel="alternate" hreflang="ja" href="https://1003129155.github.io/jietuba/ja/">
+<link rel="alternate" hreflang="ko" href="https://1003129155.github.io/jietuba/ko/">
+<link rel="alternate" hreflang="ru" href="https://1003129155.github.io/jietuba/ru/">
+<link rel="alternate" hreflang="x-default" href="https://1003129155.github.io/jietuba/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://1003129155.github.io/jietuba/zh-tw/">
+<meta property="og:title" content="截圖吧 jietuba - 免費開源的 Windows / macOS 截圖工具">
+<meta property="og:description" content="截圖吧：免費開源的 Windows 與 macOS 截圖工具，具備標註、長截圖、OCR、翻譯、釘圖、螢幕錄影和剪貼簿歷史。">
+<meta property="og:image" content="https://repository-images.githubusercontent.com/1122584172/87c194bb-5d24-450e-b7e3-66a559a08f18">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<style>
+:root{color-scheme:light dark;--bg:#f3f6f9;--surface:#fff;--ink:#17212b;--muted:#536372;--line:#d5dde5;--accent:#1565d8;--accent-ink:#fff;--sel:#1e88ff}
+@media (prefers-color-scheme:dark){:root{--bg:#11161c;--surface:#1a222b;--ink:#e7edf3;--muted:#9fb0c0;--line:#2c3946;--accent:#5aa3ff;--accent-ink:#06121f;--sel:#4d9bff}}
+*{box-sizing:border-box}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei","PingFang TC",system-ui,sans-serif}
+html[lang="ko"] body{word-break:keep-all}
+a{color:var(--accent)}
+:focus-visible{outline:3px solid var(--sel);outline-offset:3px}
+.wrap{width:min(1160px,100% - 40px);margin-inline:auto}
+
+header{display:flex;align-items:center;gap:20px;padding:18px 0}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto;color:var(--ink);font-size:18px;font-weight:700;text-decoration:none}
+.brand img{width:32px;height:32px}
+header nav{display:flex;gap:22px}
+header nav a{color:var(--ink);text-decoration:none;white-space:nowrap}
+.lang{font:inherit;font-size:14px;padding:3px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);cursor:pointer}
+
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:56px;align-items:center;padding:32px 0 72px}
+h1{margin:0 0 20px;font-size:clamp(34px,4.2vw,50px);line-height:1.25;text-wrap:balance}
+.lede{margin:0 0 28px;color:var(--muted);font-size:18px}
+.cta{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-block;padding:10px 22px;border:1px solid var(--accent);border-radius:6px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.ghost{background:transparent;border-color:var(--line);color:var(--ink)}
+.note{margin:16px 0 0;color:var(--muted);font-size:14px}
+
+/* 首屏演示套在一个截图选区里 */
+.sel{position:relative;margin-top:28px}
+.sel img{display:block;width:100%;height:auto}
+.frame{position:absolute;inset:-2px;border:2px solid var(--sel);pointer-events:none}
+.frame i{position:absolute;width:11px;height:11px;background:var(--sel);border:2px solid var(--bg)}
+.frame i:nth-child(1){left:-6px;top:-6px}
+.frame i:nth-child(2){left:calc(50% - 5px);top:-6px}
+.frame i:nth-child(3){right:-6px;top:-6px}
+.frame i:nth-child(4){left:-6px;top:calc(50% - 5px)}
+.frame i:nth-child(5){right:-6px;top:calc(50% - 5px)}
+.frame i:nth-child(6){left:-6px;bottom:-6px}
+.frame i:nth-child(7){left:calc(50% - 5px);bottom:-6px}
+.frame i:nth-child(8){right:-6px;bottom:-6px}
+.size{position:absolute;left:-2px;bottom:calc(100% + 10px);padding:5px 8px;border-radius:3px;background:#1b2530;color:#fff;font:12px/1 Consolas,ui-monospace,monospace}
+@media (prefers-reduced-motion:no-preference){
+  .frame{animation:drag .8s .2s cubic-bezier(.3,.7,.2,1) both}
+  @keyframes drag{from{inset:-2px calc(100% - 24px) calc(100% - 24px) -2px}}
+}
+
+section{padding:56px 0;border-top:1px solid var(--line)}
+h2{margin:0 0 4px;font-size:28px}
+.sub{max-width:640px;margin:0 0 30px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 32px}
+figure{margin:0}
+.shot{display:block;width:100%;padding:0;overflow:hidden;border:1px solid var(--line);border-radius:6px;background:var(--surface);cursor:zoom-in}
+.shot img{display:block;width:100%;height:auto}
+h3{margin:14px 0 2px;font-size:18px}
+figcaption p{margin:0;color:var(--muted);font-size:15px}
+.wide{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:32px;align-items:center}
+.wide h3{font-size:22px;margin-top:0}
+
+table{width:100%;max-width:820px;border-collapse:collapse;background:var(--surface);border:1px solid var(--line)}
+th,td{padding:14px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th small,td small{display:block;color:var(--muted);font-weight:400;font-size:13px}
+td a{display:inline-block;margin:2px 12px 2px 0;white-space:nowrap}
+td a small{display:inline;margin-left:4px}
+.tips{max-width:820px;color:var(--muted);font-size:14px}
+
+footer{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--muted);font-size:14px}
+footer p{max-width:820px;margin:0 0 10px}
+footer a{white-space:nowrap}
+
+dialog{padding:0;border:0;background:transparent;width:min(880px,96vw);max-width:96vw}
+dialog img{display:block;width:100%;height:auto;border-radius:6px}
+dialog::backdrop{background:rgba(8,12,18,.82)}
+
+@media (max-width:920px){
+  .hero,.grid,.wide{grid-template-columns:minmax(0,1fr)}
+  .hero{gap:32px;padding-bottom:48px}
+  .wide{gap:14px}
+}
+@media (max-width:560px){
+  header nav{display:none}
+  th,td{padding:10px}
+}
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <a class="brand" href="#top"><img src="../assets/logo.svg" alt="">截圖吧</a>
+  <nav>
+    <a href="#features">功能</a>
+    <a href="#download">下載</a>
+    <a href="https://github.com/1003129155/jietuba">GitHub</a>
+  </nav>
+  <select class="lang" id="lang" aria-label="語言" autocomplete="off"><option value="en" lang="en">English</option><option value="zh-CN" lang="zh-CN">简体中文</option><option value="zh-TW" lang="zh-TW" selected>繁體中文</option><option value="ja" lang="ja">日本語</option><option value="ko" lang="ko">한국어</option><option value="ru" lang="ru">Русский</option></select>
+</header>
+
+<main id="top">
+<div class="wrap hero">
+  <div>
+    <h1>截下來，釘住，<br>隨時找回</h1>
+    <p class="lede">
+      截圖吧是免費開源的 Windows 與 macOS 截圖工具。標註、長截圖、OCR、翻譯、釘圖、螢幕錄影和剪貼簿歷史都在一個程式裡。
+    </p>
+    <div class="cta">
+      <a class="btn" href="#download">免費下載</a>
+      <a class="btn ghost" href="https://apps.microsoft.com/detail/9NJ3LZF3B30X">Microsoft Store</a>
+    </div>
+    <p class="note"><span class="ver"></span> Windows x64 / ARM64，macOS 15 及以上（Apple 晶片）</p>
+  </div>
+  <div class="sel">
+    <span class="size">880 × 660</span>
+    <img src="../assets/annotate.gif" width="880" height="660" alt="截圖與標註">
+    <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+</div>
+
+<div id="features">
+<section>
+  <div class="wrap">
+    <h2>截圖</h2>
+    <p class="sub">智慧辨識視窗和控制項，畫筆、箭頭、序號、馬賽克、聚光燈、浮水印等十餘種標註，隨時復原重做。</p>
+    <div class="grid">
+      <figure><button class="shot" type="button"><img src="../assets/scroll.gif" width="880" height="660" loading="lazy" alt="滾動長截圖"></button>
+        <figcaption><h3>滾動長截圖</h3><p>上下左右四個方向自動拼接，可自動滾動，一鍵裁掉多餘部分。</p></figcaption></figure>
+      <figure><button class="shot" type="button"><img src="../assets/shortcuts.gif" width="880" height="660" loading="lazy" alt="滑鼠快速鍵"></button>
+        <figcaption><h3>滑鼠快速鍵</h3><p>按住輔助按鍵拖曳，直接截圖、釘圖、辨識文字、翻譯或掃碼。</p></figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>取出內容</h2>
+    <p class="sub">圖裡的文字、公式和 QR Code，直接變成能複製、能編輯的內容。</p>
+    <div class="grid">
+      <figure><button class="shot" type="button"><img src="../assets/ocr.gif" width="880" height="660" loading="lazy" alt="文字辨識"></button>
+        <figcaption><h3>文字辨識</h3><p>離線辨識，自動合併換行、整理標點；表格可匯出 Excel。</p></figcaption></figure>
+      <figure><button class="shot" type="button"><img src="../assets/translate.gif" width="880" height="660" loading="lazy" alt="翻譯"></button>
+        <figcaption><h3>翻譯</h3><p>選中文字一鍵翻譯；截圖翻譯可把譯文直接蓋在原文上。支援 DeepL、Google、Azure、OpenAI 相容介面等十種服務。</p></figcaption></figure>
+      <figure><button class="shot" type="button"><img src="../assets/formula.gif" width="880" height="660" loading="lazy" alt="公式辨識"></button>
+        <figcaption><h3>公式辨識</h3><p>框選公式得到可編輯的 LaTeX，下載公式模型後離線辨識。</p></figcaption></figure>
+      <figure><button class="shot" type="button"><img src="../assets/scan.gif" width="880" height="660" loading="lazy" alt="掃碼"></button>
+        <figcaption><h3>掃碼</h3><p>一次辨識選區裡的多個 QR Code 和條碼，每個都在圖上標出來。</p></figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>留在手邊</h2>
+    <p class="sub">截圖、釘圖、剪貼簿三者互通：截完進歷史，從歷史一鍵釘回螢幕，釘圖還能接著標註、取字。</p>
+    <div class="grid">
+      <figure class="wide"><button class="shot" type="button"><img src="../assets/pins.gif" width="880" height="660" loading="lazy" alt="萬物釘圖"></button>
+        <figcaption><h3>萬物釘圖</h3><p>圖片、文字、檔案都能釘在螢幕上，邊看邊用。縮放、標註、取字、翻譯，隨手完成。</p></figcaption></figure>
+      <figure><button class="shot" type="button"><img src="../assets/clipboard.gif" width="880" height="660" loading="lazy" alt="剪貼簿歷史"></button>
+        <figcaption><h3>剪貼簿歷史</h3><p>複製過的內容都記下來，群組收藏、搜尋篩選、多選拖出。</p></figcaption></figure>
+      <figure><button class="shot" type="button"><img src="../assets/collage.gif" width="880" height="660" loading="lazy" alt="拼圖"></button>
+        <figcaption><h3>拼圖</h3><p>多張圖直向、橫向或自由拼成一張，拼好後複製、儲存或釘住。</p></figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>簡報和錄製</h2>
+    <p class="sub">講解、教學、做教學影片時用得上。</p>
+    <div class="grid">
+      <figure><button class="shot" type="button"><img src="../assets/record.gif" width="880" height="660" loading="lazy" alt="GIF / WebP / MP4 錄影"></button>
+        <figcaption><h3>GIF / WebP / MP4 錄影</h3><p>錄製中可標註、可顯示攝影機，錄完可回放剪輯；MP4 可錄系統聲音和麥克風。</p></figcaption></figure>
+      <figure><button class="shot" type="button"><img src="../assets/draw.gif" width="880" height="660" loading="lazy" alt="螢幕繪製"></button>
+        <figcaption><h3>螢幕繪製</h3><p>直接在螢幕上書寫標註，白板和游標醒目提示讓簡報更直觀。</p></figcaption></figure>
+    </div>
+  </div>
+</section>
+</div>
+
+<section id="download">
+  <div class="wrap">
+    <h2>下載 <span class="ver"></span></h2>
+    <p class="sub">免費、免安裝，解壓縮就能用。</p>
+    <table>
+      <tbody>
+        <tr>
+          <th>Windows 完整版<small>內建文字辨識模型，Windows 10 選它</small></th>
+          <td><a data-asset="pp-x64" href="https://github.com/1003129155/jietuba/releases/latest">x64<small></small></a><a data-asset="pp-arm64" href="https://github.com/1003129155/jietuba/releases/latest">ARM64<small></small></a></td>
+        </tr>
+        <tr>
+          <th>Windows 輕量版<small>單一 exe，適合 Windows 11</small></th>
+          <td><a data-asset="lite-x64" href="https://github.com/1003129155/jietuba/releases/latest">x64<small></small></a><a data-asset="lite-arm64" href="https://github.com/1003129155/jietuba/releases/latest">ARM64<small></small></a><a href="https://apps.microsoft.com/detail/9NJ3LZF3B30X">Microsoft Store</a></td>
+        </tr>
+        <tr>
+          <th>macOS<small>macOS 15 及以上，Apple 晶片</small></th>
+          <td><a data-asset="mac" href="https://github.com/1003129155/jietuba/releases/latest">dmg<small></small></a></td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="tips">Windows 跳出執行警告時，按「更多資訊」再選「仍要執行」。macOS 版沒有經過 Apple 公證，第一次打開後到「系統設定 → 隱私權與安全性」按「強制打開」。</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>截圖、辨識、錄影和剪貼簿歷史都在本機處理。除了可以關閉的自動更新，連線功能都需要你手動觸發。 <a href="https://github.com/1003129155/jietuba/blob/master2/README_zh-TW.md#privacy">隱私說明</a></p>
+    <p>Free code signing provided by <a href="https://about.signpath.io/">SignPath.io</a>, certificate by <a href="https://signpath.org/">SignPath Foundation</a>.</p>
+    <p>MIT 開源 · <a href="https://github.com/1003129155/jietuba">GitHub</a> · <a href="https://github.com/1003129155/jietuba/issues">回報問題</a></p>
+  </div>
+</footer>
+
+<dialog id="zoom" aria-label="放大檢視"><img alt=""></dialog>
+
+<script>
+(function () {
+  var picker = document.getElementById("lang"), current = document.documentElement.lang;
+  picker.addEventListener("change", function () {
+    var folder = picker.value === "en" ? "" : picker.value.toLowerCase() + "/";
+    try { localStorage.setItem("lang", picker.value); } catch (e) {}
+    location.href = "../" + folder + (location.protocol === "file:" ? "index.html" : "");
+  });
+  // 按后退回来时，选择框要回到本页的语言
+  addEventListener("pageshow", function () { picker.value = current; });
+
+  var dialog = document.getElementById("zoom"), big = dialog.querySelector("img");
+  document.querySelectorAll(".shot").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var img = button.querySelector("img");
+      big.src = img.src;
+      big.alt = img.alt;
+      dialog.showModal();
+    });
+  });
+  dialog.addEventListener("click", function () { dialog.close(); });
+
+  // 读不到最新版本时，下载链接仍指向发布页
+  fetch("https://api.github.com/repos/1003129155/jietuba/releases/latest")
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (release) {
+      if (!release) return;
+      var version = "v" + release.tag_name.replace(/^release-/, "");
+      document.querySelectorAll(".ver").forEach(function (e) { e.textContent = version; });
+      release.assets.forEach(function (asset) {
+        var m = /^jietuba_(pp|lite)-.*-(x64|arm64)\.zip$/.exec(asset.name);
+        var key = m ? m[1] + "-" + m[2] : /macos-arm64\.dmg$/.test(asset.name) ? "mac" : null;
+        if (!key) return;
+        document.querySelectorAll('[data-asset="' + key + '"]').forEach(function (link) {
+          link.href = asset.browser_download_url;
+          link.querySelector("small").textContent = Math.round(asset.size / 1048576) + " MB";
+        });
+      });
+    })
+    .catch(function () {});
+})();
+</script>
+</body>
+</html>

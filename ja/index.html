@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+// 首次打开根目录时按浏览器语言转到对应页面，手动选过语言后以选择为准
+(function () {
+  var pages = ["zh-CN", "zh-TW", "ja", "ko", "ru"], lang = null;
+  if (document.documentElement.lang !== "en") return;
+  function match(tag) {
+    if (/^zh/i.test(tag)) return /hant|^zh-(tw|hk|mo)/i.test(tag) ? "zh-TW" : "zh-CN";
+    var base = tag.slice(0, 2).toLowerCase();
+    return base === "en" || pages.indexOf(base) >= 0 ? base : null;
+  }
+  try { lang = localStorage.getItem("lang"); } catch (e) {}
+  (navigator.languages || [navigator.language]).forEach(function (tag) { lang = lang || match(tag); });
+  if (pages.indexOf(lang) < 0) return;
+  location.replace(lang.toLowerCase() + "/" + (location.protocol === "file:" ? "index.html" : "") + location.hash);
+})();
+</script>
+<title>jietuba - Windows / macOS 向け無料オープンソースのスクリーンショットツール</title>
+<meta name="description" content="Windows と macOS 向けの無料・オープンソースのスクリーンショットツール。注釈、スクロールキャプチャ、OCR、翻訳、ピン留め、画面録画、クリップボード履歴に対応。">
+<link rel="canonical" href="https://1003129155.github.io/jietuba/ja/">
+<link rel="alternate" hreflang="en" href="https://1003129155.github.io/jietuba/">
+<link rel="alternate" hreflang="zh-CN" href="https://1003129155.github.io/jietuba/zh-cn/">
+<link rel="alternate" hreflang="zh-TW" href="https://1003129155.github.io/jietuba/zh-tw/">
+<link rel="alternate" hreflang="ja" href="https://1003129155.github.io/jietuba/ja/">
+<link rel="alternate" hreflang="ko" href="https://1003129155.github.io/jietuba/ko/">
+<link rel="alternate" hreflang="ru" href="https://1003129155.github.io/jietuba/ru/">
+<link rel="alternate" hreflang="x-default" href="https://1003129155.github.io/jietuba/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://1003129155.github.io/jietuba/ja/">
+<meta property="og:title" content="jietuba - Windows / macOS 向け無料オープンソースのスクリーンショットツール">
+<meta property="og:description" content="Windows と macOS 向けの無料・オープンソースのスクリーンショットツール。注釈、スクロールキャプチャ、OCR、翻訳、ピン留め、画面録画、クリップボード履歴に対応。">
+<meta property="og:image" content="https://repository-images.githubusercontent.com/1122584172/87c194bb-5d24-450e-b7e3-66a559a08f18">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<style>
+:root{color-scheme:light dark;--bg:#f3f6f9;--surface:#fff;--ink:#17212b;--muted:#536372;--line:#d5dde5;--accent:#1565d8;--accent-ink:#fff;--sel:#1e88ff}
+@media (prefers-color-scheme:dark){:root{--bg:#11161c;--surface:#1a222b;--ink:#e7edf3;--muted:#9fb0c0;--line:#2c3946;--accent:#5aa3ff;--accent-ink:#06121f;--sel:#4d9bff}}
+*{box-sizing:border-box}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Segoe UI","Yu Gothic UI","Hiragino Sans",Meiryo,system-ui,sans-serif}
+html[lang="ko"] body{word-break:keep-all}
+a{color:var(--accent)}
+:focus-visible{outline:3px solid var(--sel);outline-offset:3px}
+.wrap{width:min(1160px,100% - 40px);margin-inline:auto}
+
+header{display:flex;align-items:center;gap:20px;padding:18px 0}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto;color:var(--ink);font-size:18px;font-weight:700;text-decoration:none}
+.brand img{width:32px;height:32px}
+header nav{display:flex;gap:22px}
+header nav a{color:var(--ink);text-decoration:none;white-space:nowrap}
+.lang{font:inherit;font-size:14px;padding:3px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);cursor:pointer}
+
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:56px;align-items:center;padding:32px 0 72px}
+h1{margin:0 0 20px;font-size:clamp(34px,4.2vw,50px);line-height:1.25;text-wrap:balance}
+.lede{margin:0 0 28px;color:var(--muted);font-size:18px}
+.cta{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-block;padding:10px 22px;border:1px solid var(--accent);border-radius:6px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.ghost{background:transparent;border-color:var(--line);color:var(--ink)}
+.note{margin:16px 0 0;color:var(--muted);font-size:14px}
+
+/* 首屏演示套在一个截图选区里 */
+.sel{position:relative;margin-top:28px}
+.sel img{display:block;width:100%;height:auto}
+.frame{position:absolute;inset:-2px;border:2px solid var(--sel);pointer-events:none}
+.frame i{position:absolute;width:11px;height:11px;background:var(--sel);border:2px solid var(--bg)}
+.frame i:nth-child(1){left:-6px;top:-6px}
+.frame i:nth-child(2){left:calc(50% - 5px);top:-6px}
+.frame i:nth-child(3){right:-6px;top:-6px}
+.frame i:nth-child(4){left:-6px;top:calc(50% - 5px)}
+.frame i:nth-child(5){right:-6px;top:calc(50% - 5px)}
+.frame i:nth-child(6){left:-6px;bottom:-6px}
+.frame i:nth-child(7){left:calc(50% - 5px);bottom:-6px}
+.frame i:nth-child(8){right:-6px;bottom:-6px}
+.size{position:absolute;left:-2px;bottom:calc(100% + 10px);padding:5px 8px;border-radius:3px;background:#1b2530;color:#fff;font:12px/1 Consolas,ui-monospace,monospace}
+@media (prefers-reduced-motion:no-preference){
+  .frame{animation:drag .8s .2s cubic-bezier(.3,.7,.2,1) both}
+  @keyframes drag{from{inset:-2px calc(100% - 24px) calc(100% - 24px) -2px}}
+}
+
+section{padding:56px 0;border-top:1px solid var(--line)}
+h2{margin:0 0 4px;font-size:28px}
+.sub{max-width:640px;margin:0 0 30px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 32px}
+figure{margin:0}
+.shot{display:block;width:100%;padding:0;overflow:hidden;border:1px solid var(--line);border-radius:6px;background:var(--surface);cursor:zoom-in}
+.shot img{display:block;width:100%;height:auto}
+h3{margin:14px 0 2px;font-size:18px}
+figcaption p{margin:0;color:var(--muted);font-size:15px}
+.wide{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:32px;align-items:center}
+.wide h3{font-size:22px;margin-top:0}
+
+table{width:100%;max-width:820px;border-collapse:collapse;background:var(--surface);border:1px solid var(--line)}
+th,td{padding:14px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th small,td small{display:block;color:var(--muted);font-weight:400;font-size:13px}
+td a{display:inline-block;margin:2px 12px 2px 0;white-space:nowrap}
+td a small{display:inline;margin-left:4px}
+.tips{max-width:820px;color:var(--muted);font-size:14px}
+
+footer{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--muted);font-size:14px}
+footer p{max-width:820px;margin:0 0 10px}
+footer a{white-space:nowrap}
+
+dialog{padding:0;border:0;background:transparent;width:min(880px,96vw);max-width:96vw}
+dialog img{display:block;width:100%;height:auto;border-radius:6px}
+dialog::backdrop{background:rgba(8,12,18,.82)}
+
+@media (max-width:920px){
+  .hero,.grid,.wide{grid-template-columns:minmax(0,1fr)}
+  .hero{gap:32px;padding-bottom:48px}
+  .wide{gap:14px}
+}
+@media (max-width:560px){
+  header nav{display:none}
+  th,td{padding:10px}
+}
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <a class="brand" href="#top"><img src="../assets/logo.svg" alt="">jietuba</a>
+  <nav>
+    <a href="#features">機能</a>
+    <a href="#download">ダウンロード</a>
+    <a href="https://github.com/1003129155/jietuba">GitHub</a>
+  </nav>
+  <select class="lang" id="lang" aria-label="言語" autocomplete="off"><option value="en" lang="en">English</option><option value="zh-CN" lang="zh-CN">简体中文</option><option value="zh-TW" lang="zh-TW">繁體中文</option><option value="ja" lang="ja" selected>日本語</option><option value="ko" lang="ko">한국어</option><option value="ru" lang="ru">Русский</option></select>
+</header>
+
+<main id="top">
+<div class="wrap hero">
+  <div>
+    <h1>撮る、留める、<br>すぐ見つかる</h1>
+    <p class="lede">
+      jietuba は Windows と macOS 向けの無料・オープンソースのスクリーンショットツールです。注釈、スクロールキャプチャ、OCR、翻訳、ピン留め、録画、クリップボード履歴をひとつにまとめました。
+    </p>
+    <div class="cta">
+      <a class="btn" href="#download">無料ダウンロード</a>
+      <a class="btn ghost" href="https://apps.microsoft.com/detail/9NJ3LZF3B30X">Microsoft Store</a>
+    </div>
+    <p class="note"><span class="ver"></span> Windows x64 / ARM64、macOS 15 以降（Apple シリコン）</p>
+  </div>
+  <div class="sel">
+    <span class="size">880 × 660</span>
+    <img src="../assets/annotate.gif" width="880" height="660" alt="キャプチャと注釈">
+    <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+</div>
+
+<div id="features">
+<section>
+  <div class="wrap">
+    <h2>キャプチャ</h2>
+    <p class="sub">ウィンドウやコントロールを自動認識。ペン、矢印、番号、モザイク、スポットライト、透かしなど十数種の注釈を、いつでも元に戻せます。</p>
+    <div class="grid">
+      <figure><button class="shot" type="button"><img src="../assets/scroll.gif" width="880" height="660" loading="lazy" alt="スクロールキャプチャ"></button>
+        <figcaption><h3>スクロールキャプチャ</h3><p>上下左右の 4 方向を自動で結合。自動スクロールにも対応し、余分な部分はワンクリックで切り取れます。</p></figcaption></figure>
+      <figure><button class="shot" type="button"><img src="../assets/shortcuts.gif" width="880" height="660" loading="lazy" alt="マウスショートカット"></button>
+        <figcaption><h3>マウスショートカット</h3><p>修飾キーを押したままドラッグして、キャプチャ、ピン留め、文字認識、翻訳、コード読み取りをすぐに実行。</p></figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>画像から中身を取り出す</h2>
+    <p class="sub">画像の中の文字、数式、QR コードを、コピーや編集ができる形に変えます。</p>
+    <div class="grid">
+      <figure><button class="shot" type="button"><img src="../assets/ocr.gif" width="880" height="660" loading="lazy" alt="OCR 文字認識"></button>
+        <figcaption><h3>OCR 文字認識</h3><p>オフラインで認識し、折り返しの結合や句読点の整理も自動。表は Excel に書き出せます。</p></figcaption></figure>
+      <figure><button class="shot" type="button"><img src="../assets/translate.gif" width="880" height="660" loading="lazy" alt="翻訳"></button>
+        <figcaption><h3>翻訳</h3><p>選択した文字をワンキーで翻訳。スクリーンショットの訳文は原文の上に重ねて表示できます。DeepL、Google、Azure、OpenAI 互換 API など 10 種類のサービスに対応。</p></figcaption></figure>
+      <figure><button class="shot" type="button"><img src="../assets/formula.gif" width="880" height="660" loading="lazy" alt="数式認識"></button>
+        <figcaption><h3>数式認識</h3><p>数式を囲むと、編集できる LaTeX に。数式モデルをダウンロードすれば、オフラインで認識します。</p></figcaption></figure>
+      <figure><button class="shot" type="button"><img src="../assets/scan.gif" width="880" height="660" loading="lazy" alt="コード読み取り"></button>
+        <figcaption><h3>コード読み取り</h3><p>選択範囲内の QR コードとバーコードを一度に複数読み取り、それぞれの位置を画像に示します。</p></figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>いつでも手元に</h2>
+    <p class="sub">キャプチャ、ピン留め、クリップボードがつながります。撮ったものは履歴に残り、ワンクリックで画面にピン留めして、注釈や文字の取り出しを続けられます。</p>
+    <div class="grid">
+      <figure class="wide"><button class="shot" type="button"><img src="../assets/pins.gif" width="880" height="660" loading="lazy" alt="何でもピン留め"></button>
+        <figcaption><h3>何でもピン留め</h3><p>画像、テキスト、ファイルを画面に固定して、見ながら作業。拡大縮小、注釈、文字の取り出し、翻訳もその場で。</p></figcaption></figure>
+      <figure><button class="shot" type="button"><img src="../assets/clipboard.gif" width="880" height="660" loading="lazy" alt="クリップボード履歴"></button>
+        <figcaption><h3>クリップボード履歴</h3><p>コピーしたものをすべて記録。グループ分け、検索、絞り込み、複数項目のドラッグに対応。</p></figcaption></figure>
+      <figure><button class="shot" type="button"><img src="../assets/collage.gif" width="880" height="660" loading="lazy" alt="コラージュ"></button>
+        <figcaption><h3>コラージュ</h3><p>複数の画像を縦、横、自由配置で 1 枚に。そのままコピー、保存、ピン留めできます。</p></figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>見せる、録画する</h2>
+    <p class="sub">デモや授業、手順の説明に。</p>
+    <div class="grid">
+      <figure><button class="shot" type="button"><img src="../assets/record.gif" width="880" height="660" loading="lazy" alt="GIF / WebP / MP4 録画"></button>
+        <figcaption><h3>GIF / WebP / MP4 録画</h3><p>録画中に注釈やカメラ映像を重ねられ、録画後は再生しながら編集できます。MP4 はシステム音声とマイクも録音。</p></figcaption></figure>
+      <figure><button class="shot" type="button"><img src="../assets/draw.gif" width="880" height="660" loading="lazy" alt="画面に直接描画"></button>
+        <figcaption><h3>画面に直接描画</h3><p>画面に直接書き込みながら説明。ホワイトボードとカーソルハイライトで伝わりやすく。</p></figcaption></figure>
+    </div>
+  </div>
+</section>
+</div>
+
+<section id="download">
+  <div class="wrap">
+    <h2>ダウンロード <span class="ver"></span></h2>
+    <p class="sub">無料でインストール不要。展開してすぐ使えます。</p>
+    <table>
+      <tbody>
+        <tr>
+          <th>Windows フル版<small>OCR モデルを同梱。Windows 10 はこちら</small></th>
+          <td><a data-asset="pp-x64" href="https://github.com/1003129155/jietuba/releases/latest">x64<small></small></a><a data-asset="pp-arm64" href="https://github.com/1003129155/jietuba/releases/latest">ARM64<small></small></a></td>
+        </tr>
+        <tr>
+          <th>Windows 軽量版<small>単一の exe、Windows 11 向け</small></th>
+          <td><a data-asset="lite-x64" href="https://github.com/1003129155/jietuba/releases/latest">x64<small></small></a><a data-asset="lite-arm64" href="https://github.com/1003129155/jietuba/releases/latest">ARM64<small></small></a><a href="https://apps.microsoft.com/detail/9NJ3LZF3B30X">Microsoft Store</a></td>
+        </tr>
+        <tr>
+          <th>macOS<small>macOS 15 以降、Apple シリコン</small></th>
+          <td><a data-asset="mac" href="https://github.com/1003129155/jietuba/releases/latest">dmg<small></small></a></td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="tips">Windows の警告が表示されたら「詳細情報」をクリックし、「実行」を選択してください。macOS 版は Apple の公証を受けていないため、最初に開いたあと「システム設定 → プライバシーとセキュリティ」で「このまま開く」をクリックしてください。</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>キャプチャ、OCR、録画、クリップボード履歴はこの PC 上で処理します。オフにできる自動更新を除き、通信する機能はユーザーが操作したときだけ動作します。 <a href="https://github.com/1003129155/jietuba/blob/master2/README_JA.md#privacy">プライバシー</a></p>
+    <p>Free code signing provided by <a href="https://about.signpath.io/">SignPath.io</a>, certificate by <a href="https://signpath.org/">SignPath Foundation</a>.</p>
+    <p>MIT ライセンス · <a href="https://github.com/1003129155/jietuba">GitHub</a> · <a href="https://github.com/1003129155/jietuba/issues">問題を報告</a></p>
+  </div>
+</footer>
+
+<dialog id="zoom" aria-label="拡大表示"><img alt=""></dialog>
+
+<script>
+(function () {
+  var picker = document.getElementById("lang"), current = document.documentElement.lang;
+  picker.addEventListener("change", function () {
+    var folder = picker.value === "en" ? "" : picker.value.toLowerCase() + "/";
+    try { localStorage.setItem("lang", picker.value); } catch (e) {}
+    location.href = "../" + folder + (location.protocol === "file:" ? "index.html" : "");
+  });
+  // 按后退回来时，选择框要回到本页的语言
+  addEventListener("pageshow", function () { picker.value = current; });
+
+  var dialog = document.getElementById("zoom"), big = dialog.querySelector("img");
+  document.querySelectorAll(".shot").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var img = button.querySelector("img");
+      big.src = img.src;
+      big.alt = img.alt;
+      dialog.showModal();
+    });
+  });
+  dialog.addEventListener("click", function () { dialog.close(); });
+
+  // 读不到最新版本时，下载链接仍指向发布页
+  fetch("https://api.github.com/repos/1003129155/jietuba/releases/latest")
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (release) {
+      if (!release) return;
+      var version = "v" + release.tag_name.replace(/^release-/, "");
+      document.querySelectorAll(".ver").forEach(function (e) { e.textContent = version; });
+      release.assets.forEach(function (asset) {
+        var m = /^jietuba_(pp|lite)-.*-(x64|arm64)\.zip$/.exec(asset.name);
+        var key = m ? m[1] + "-" + m[2] : /macos-arm64\.dmg$/.test(asset.name) ? "mac" : null;
+        if (!key) return;
+        document.querySelectorAll('[data-asset="' + key + '"]').forEach(function (link) {
+          link.href = asset.browser_download_url;
+          link.querySelector("small").textContent = Math.round(asset.size / 1048576) + " MB";
+        });
+      });
+    })
+    .catch(function () {});
+})();
+</script>
+</body>
+</html>
