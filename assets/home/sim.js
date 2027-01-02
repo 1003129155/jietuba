@@ -2134,7 +2134,7 @@ const Board = {};
       steps: [
         { on: (n, d) => n === "copy-files" && d > 1, tip: () => { const F = Apps.folder("down"); return !F.files.length ? X.empty : F.picked.length > 1 ? X.copy : ctrl(F.picked.length ? X.more : X.pick); }, cue: () => { const F = Apps.folder("down"); return !F.files.length ? $('[data-p="files"]', wrap) : F.picked.length > 1 ? $('[data-id="down"] .cp') : F.picked.length ? $('[data-id="down"] .all') : $('[data-id="down"] .file'); } },
         { on: n => n === "cut", tip: () => X.cut, cue: () => $("#k-cut") },
-        { on: (n, d) => n === "drop" && d.items.length > 1, tip: () => shut() ? T.openClip : ctrl(picked() > 1 ? X.drag : picked() ? X.tick : X.multi), cue: () => shut() ? $("#k-clip") : picked() > 1 ? (touch ? $(".pull", Clip.win.el) : $('[data-drop="send"]')) : $(".row:not(.mk)", Clip.win.el) }] })),
+        { on: (n, d) => n === "drop" && d.items.length > 1 && view() === "all", /* 从别的场景过来时可能还停在分组里，先带回历史；拖分组里的文字不算 */ tip: () => say("all", T.backAll, ctrl(picked() > 1 ? X.drag : picked() ? X.tick : X.multi)), cue: () => toClip("all", () => picked() > 1 ? (touch ? $(".pull", Clip.win.el) : $('[data-drop="send"]')) : $(".row:not(.mk)", Clip.win.el)) }] })),
     scene("lang", X => ({ icon: "translate", main: () => ["web"], wide: { web: [.04, .035, .5, .93] }, tall: { web: 1 }, clip: [.58, .08],
       steps: [
         { on: n => n === "word-tr", tip: () => Lang.selected() ? X.go : X.select, cue: () => Lang.selected() ? $("#k-tr") : $$(".page p", sim)[1] },
